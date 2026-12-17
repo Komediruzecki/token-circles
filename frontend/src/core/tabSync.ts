@@ -28,8 +28,15 @@ export interface TabWriteMessage {
   kind: 'tc-write'
   /** The owner whose data changed: `account-<id>` or `local`. */
   owner: string
-  /** The profile the write landed on (X-Profile-Id). */
+  /** The profile the write landed on (X-Profile-Id): the first of `profileIds`. */
   profileId: number
+  /**
+   * Every profile the write landed on. A change to a row a household view shows from another
+   * profile lands on that row's profile, not the active one, and an action of several requests can
+   * land on more than one. A tab that reads any of them follows the write. Left out by a tab that
+   * names only `profileId`.
+   */
+  profileIds?: number[]
   /** The entity names the write invalidates. */
   tags: string[]
 }
@@ -61,6 +68,9 @@ function isWriteMessage(data: unknown): data is TabWriteMessage {
     message.kind === 'tc-write' &&
     typeof message.owner === 'string' &&
     typeof message.profileId === 'number' &&
+    (message.profileIds === undefined ||
+      (Array.isArray(message.profileIds) &&
+        message.profileIds.every((id) => typeof id === 'number'))) &&
     Array.isArray(message.tags) &&
     message.tags.every((tag) => typeof tag === 'string')
   )
@@ -69,17 +79,30 @@ function isWriteMessage(data: unknown): data is TabWriteMessage {
 /** Another tab's write: bump what it changed, when it is this owner's and a profile read here. */
 function receive(data: unknown): void {
   if (!owner || !isWriteMessage(data) || data.owner !== owner) return
-  if (!householdProfileIds().includes(data.profileId)) return
+  const landed = data.profileIds && data.profileIds.length > 0 ? data.profileIds : [data.profileId]
+  const read = householdProfileIds()
+  if (!landed.some((id) => read.includes(id))) return
   batch(() => {
     for (const tag of data.tags) invalidateEntity(tag)
   })
 }
 
-/** This tab's write: tell the others. */
-function announce(tags: readonly string[]): void {
+/**
+ * This tab's write: tell the others where it landed. That is the profile each request named, which
+ * for a change to another profile's row is that profile; the active profile only when none named
+ * one.
+ */
+function announce(tags: readonly string[], profileIds: readonly number[]): void {
   if (!channel || !owner) return
+  const landed = profileIds.length > 0 ? [...profileIds] : [activeProfileId()]
   try {
-    channel.postMessage({ kind: 'tc-write', owner, profileId: activeProfileId(), tags: [...tags] })
+    channel.postMessage({
+      kind: 'tc-write',
+      owner,
+      profileId: landed[0]!,
+      profileIds: landed,
+      tags: [...tags],
+    })
   } catch {
     // A closed channel or a message the browser cannot copy: the other tabs catch up on resume.
   }

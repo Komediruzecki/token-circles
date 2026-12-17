@@ -9,6 +9,48 @@ All notable changes to Token Circles are documented here. The format is based on
 
 ## [Unreleased]
 
+### A change to a bill goes to the profile that owns it
+
+- **The row names its profile** (`frontend/src/core/api.ts`, `frontend/src/core/apiProfileScope.ts`):
+  `apiGet`, `apiPut`, `apiPost` and `apiDelete` take a `RowRequest` (`{ profileId }`). A request
+  about an existing row sends that row's `profile_id` as `X-Profile-Id` and no `X-Profile-Ids`;
+  creates still go to the active profile. Every bill change sends it: the editor's read and save
+  (`billForm.ts`, `BillEditorDialog.tsx`), Mark paid and both undos (`billPayment.ts`), pause and
+  delete (`BillsRedesign.tsx`), and the editor launched from Upcoming, the bills line and the
+  Spending orbit (`billEditorLauncher.tsx`). Before, every one went to the active profile, and
+  another profile's bill answered 404 "Bill not found".
+- **The Worker checks that profile as it checks every write** (`worker/src/profile.ts`):
+  `getProfileId` already resolved `X-Profile-Id` with the household levels, so View and edit
+  writes, View only and Totals only refuse in their own words, and nothing falls back to the
+  active profile. A profile the caller no longer reaches (deleted, made private, the member
+  removed) now answers 403 `PROFILE_GONE_REFUSAL` (`shared/householdAccess.ts`) instead of
+  "Profile does not belong to this user, or is invalid".
+- **Local-first resolves it strictly** (`frontend/src/core/storage/handlers/helpers.ts`,
+  `handlers/bills.ts`, `localApiRouter.ts`): `rowWriteProfileId` reads `X-Profile-Id` and answers
+  null for a profile that is not in IndexedDB, which the bill handlers refuse with the same 403.
+  A request without the header keeps the active profile. Account and category checks on an edit
+  use the bill's profile.
+- **Read-only per row** (`frontend/src/core/profileAccess.ts`, `components/WriteGate.tsx`):
+  `rowIsReadOnly(profileId)` and `<Writable profileId>` gate a row by its own profile's level
+  (a profile missing from the loaded list counts as read-only). Bills rows, the detail drawer, the
+  calendar's Pay, Upcoming rows and the editor's Mark unpaid use it.
+- **Whose bill it is** (`components/ProfileOwnerBadge.tsx`): a badge with the profile's initials
+  and name on Bills rows, the detail drawer, Upcoming rows, the bills line and the editor's title,
+  only while the rows span more than one profile. The editor's Category select and its
+  "+ Add category" use the bill's profile.
+- **Other tabs hear the owner's profile** (`core/dataVersions.ts`, `core/apiFetch.ts`,
+  `core/tabSync.ts`): a write listener gets the profiles a write named, and the tab message carries
+  `profileIds` (with `profileId`, the first, kept for older tabs), so a tab reading only the
+  owner's profile refreshes.
+- **The subscription scan counts only the active profile's bills as tracked**
+  (`components/SubscriptionScan.tsx`), as it already read only its charges: another profile's bill
+  of the same name no longer hides a charge, before or after an edit to it.
+- **Tests**: contract scenarios on both runtimes (`shared/contract/scenarios/bills.ts`, with
+  `ContractApi.rowOf`), `worker/test/bills-owner-profile.test.ts` (each share level, a share
+  narrowed or a member removed while the editor is open, the profile deleted, the bill deleted),
+  `frontend/src/features/__tests__/billOwnerProfile.test.tsx` (Upcoming, Bills, the bills line, the
+  editor's Mark unpaid, read-only rows, tab sync, the export a move to the cloud sends) and the scan.
+
 ### Deploy pipeline: roll forward only, prove what went live, keep database copies off GitHub
 
 - **No deploy below the live IndexedDB version** (`frontend/src/core/storage/dbVersion.ts`,

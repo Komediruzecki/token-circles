@@ -10,6 +10,9 @@
  *   on desktop, synced bidirectionally with the unified Subscriptions & Bills list below (c12).
  * - Reuses createBillForm, createCategoryForm, SubscriptionScanModal, and SubscriptionCatalogModal.
  * - Full WriteGate / activeIsReadOnly() gating and OrbitAdd page registration.
+ * - With several profiles selected the list holds each one's bills: a row says whose it is
+ *   (ProfileOwnerBadge), its actions follow that profile's share (rowIsReadOnly), and a change to
+ *   it goes to that profile, never the active one (billForm.ts, billPayment.ts).
  */
 import {
   createEffect,
@@ -22,6 +25,7 @@ import {
   Show,
 } from 'solid-js'
 import { GlobalHeaderActions } from '../../components/GlobalUtility/GlobalHeaderActions'
+import ProfileOwnerBadge, { spansProfiles } from '../../components/ProfileOwnerBadge'
 import SubscriptionCatalogModal from '../../components/SubscriptionCatalogModal'
 import { SubscriptionScanModal } from '../../components/SubscriptionScan'
 import { Writable } from '../../components/WriteGate'
@@ -35,6 +39,7 @@ import {
   showToast,
 } from '../../core/api'
 import { plainMessage } from '../../core/apiError'
+import { activeProfileId } from '../../core/apiProfileScope'
 import { useAppState } from '../../core/appStore'
 import { entityVersion } from '../../core/dataVersions'
 import { takeHashFlag } from '../../core/hashRoute'
@@ -42,7 +47,7 @@ import { headerAddsShown } from '../../core/orbitAdd'
 import { usePageAdds } from '../../core/pageAddsRegistry'
 import { signalPageReady } from '../../core/pageTransition'
 import { gatedSource } from '../../core/pageVisibility'
-import { activeIsReadOnly } from '../../core/profileAccess'
+import { activeIsReadOnly, rowIsReadOnly } from '../../core/profileAccess'
 import { frequencySuffix } from '../../core/subscriptionMath'
 import { stickyPeriodBar } from '../../core/uiPrefs'
 import { localToday } from '../../utils/period'
@@ -76,6 +81,8 @@ interface ExpenseCategory {
   name: string
   type: 'expense' | 'income'
   color: string
+  /** The profile that owns the category: a bill takes its own profile's only. */
+  profile_id?: number | null
 }
 
 const MONTH_SHORT = [
@@ -164,11 +171,12 @@ export default function BillsRedesign() {
   }
 
   const openEditModal = (item: RecurringRecord) => {
-    if (activeIsReadOnly()) return
+    if (rowIsReadOnly(item.profile_id)) return
     setDrawerItemId(null)
     setEditingBill(item)
     billForm.open({
       id: item.id,
+      profile_id: item.profile_id,
       name: item.name,
       amount: item.amount,
       due_date: item.due_date,
@@ -189,8 +197,15 @@ export default function BillsRedesign() {
     },
   })
 
+  // A bill takes a category of its own profile only (both runtimes refuse another's at the field),
+  // so an edit offers that profile's categories, and "+ Add category" adds one there. A new bill
+  // goes to the active profile, and takes the active profile's.
+  const editingProfile = () => editingBill()?.profile_id ?? activeProfileId()
   const categoryOptions = createMemo(() => {
-    const list = categories()
+    const profile = editingProfile()
+    const list = categories().filter(
+      (c) => c.profile_id === undefined || c.profile_id === null || c.profile_id === profile
+    )
     const bill = editingBill()
     const id = bill?.category_id
     if (!id || list.some((c) => c.id === id)) return list
@@ -200,10 +215,11 @@ export default function BillsRedesign() {
   const categoryForm = createCategoryForm({
     color: '#7182a8',
     onSaved: () => setShowCategoryModal(false),
+    profileId: () => editingBill()?.profile_id,
   })
 
   const openCategoryModal = () => {
-    if (activeIsReadOnly()) return
+    if (editingBill() ? rowIsReadOnly(editingBill()?.profile_id) : activeIsReadOnly()) return
     categoryForm.open()
     setShowCategoryModal(true)
   }
@@ -346,9 +362,14 @@ export default function BillsRedesign() {
     return bills().find((b) => b.id === id) ?? null
   })
 
-  // Mutations
+  // With rows from more than one profile, each says whose it is.
+  const multiProfile = createMemo(() => spansProfiles(bills()))
+
+  // Mutations. Each goes to the profile that owns the bill, and only where that profile takes one.
+  const billById = (id: number) => bills().find((b) => b.id === id)
   const markPaid = async (id: number) => {
-    if (activeIsReadOnly()) return
+    const bill = billById(id)
+    if (rowIsReadOnly(bill?.profile_id)) return
     mutateBills((prev) =>
       prev
         ? { ...prev, bills: prev.bills.map((b) => (b.id === id ? { ...b, paid: true } : b)) }
@@ -357,8 +378,7 @@ export default function BillsRedesign() {
     setMarkingPaid(new Set([...markingPaid(), id]))
     try {
       // The toast offers Undo (billPayment.ts); the list follows the undo through the bills version.
-      const name = bills().find((b) => b.id === id)?.name ?? 'Bill'
-      await markBillPaid({ id, name })
+      await markBillPaid({ id, name: bill?.name ?? 'Bill', profile_id: bill?.profile_id })
     } catch (err) {
       // Deleted elsewhere first: the same answer Delete gives, not a failure.
       if (errorStatus(err) === 404) {
@@ -377,12 +397,11 @@ export default function BillsRedesign() {
   }
 
   const togglePause = async (id: number) => {
-    if (activeIsReadOnly()) return
-    const item = bills().find((b) => b.id === id)
-    if (!item) return
+    const item = billById(id)
+    if (!item || rowIsReadOnly(item.profile_id)) return
     const next = isRecurringActive(item) ? 0 : 1
     try {
-      await apiPut(`/api/bills/${id}`, { is_active: next })
+      await apiPut(`/api/bills/${id}`, { is_active: next }, { profileId: item.profile_id })
       showToast(next === 0 ? `Paused "${item.name}".` : `Resumed "${item.name}".`, 'success')
     } catch (err) {
       showToast(
@@ -398,9 +417,10 @@ export default function BillsRedesign() {
   }
 
   const deleteBill = async (id: number) => {
-    if (activeIsReadOnly()) return
+    const item = billById(id)
+    if (rowIsReadOnly(item?.profile_id)) return
     try {
-      await apiDelete(`/api/bills/${id}`)
+      await apiDelete(`/api/bills/${id}`, { profileId: item?.profile_id })
       if (drawerItemId() === id) setDrawerItemId(null)
       showToast('Bill deleted successfully', 'success')
     } catch (err) {
@@ -612,6 +632,9 @@ export default function BillsRedesign() {
                     </span>
                   </div>
                   <div class={styles.rowMeta}>
+                    <Show when={multiProfile()}>
+                      <ProfileOwnerBadge profileId={item.profile_id} class={styles.rowOwner} />{' '}
+                    </Show>
                     {recurringCategoryLabel(item)} · {dueDateLabel(nextDue(item), false)} ·{' '}
                     {frequencyLabel(item.frequency)}
                   </div>
@@ -644,7 +667,7 @@ export default function BillsRedesign() {
                 >
                   <Show when={active()} fallback={<span class={styles.kindBadge}>Paused</span>}>
                     <Show when={!item.paid} fallback={<span class={styles.paidPill}>Paid</span>}>
-                      <Writable>
+                      <Writable profileId={item.profile_id}>
                         <button
                           type="button"
                           class={styles.quickPayBtn}
@@ -1047,6 +1070,7 @@ export default function BillsRedesign() {
         {(item) => (
           <RecurringDetailDrawer
             item={item}
+            showOwner={multiProfile()}
             markingPaid={markingPaid}
             onClose={() => setDrawerItemId(null)}
             onMarkPaid={markPaid}
@@ -1062,6 +1086,8 @@ export default function BillsRedesign() {
         form={billForm}
         editing={editingBill() !== null}
         billId={editingBill()?.id ?? null}
+        profileId={editingBill()?.profile_id ?? null}
+        showOwner={multiProfile()}
         categories={categoryOptions()}
         onClose={closeBillModal}
         categoryForm={categoryForm}

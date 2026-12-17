@@ -69,6 +69,7 @@ import type { RefusedSubscription } from './refusedSubscriptions'
 interface BillRow {
   name: string
   type?: string | null
+  profile_id?: number | null
 }
 
 interface CategoryRow extends KindedCategory {
@@ -220,9 +221,12 @@ export function SubscriptionScanPanel(props: SubscriptionScanPanelProps) {
       ])
       // listRows, not Array.isArray: the server-mode /api/transactions response
       // is a { rows, total } envelope — a bare-array assumption scans nothing.
-      // Only this profile's charges: what the scan finds becomes this profile's bill.
+      // Only this profile's charges: what the scan finds becomes this profile's bill. And only its
+      // bills count as already tracked: another selected profile's bill of the same name tracks
+      // that profile's charge, not this one's, and an edit to it there must not change what the
+      // scan finds here.
       const txns = ofActiveProfile(listRows<ChargeRow>(txnsRes))
-      const bills = listRows<BillRow>(billsRes)
+      const bills = ofActiveProfile(listRows<BillRow>(billsRes))
       const cats = listRows<CategoryRow>(catsRes)
       setCategories(cats)
       setAccounts(new Map(listRows<AccountRow>(accountsRes).map((a) => [a.id, a.name])))

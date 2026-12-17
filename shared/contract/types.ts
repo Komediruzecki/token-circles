@@ -49,6 +49,13 @@ export interface ContractApi {
    */
   readonly household: ContractApi;
   /**
+   * This profile active, with the second one selected too, sending a request about a row of
+   * `profile`: as the app sends a change to a row its household view shows from another profile,
+   * the request names the row's profile (X-Profile-Id), not the active one
+   * (frontend/src/core/apiProfileScope.ts, rowProfileId).
+   */
+  rowOf(profile: number): ContractApi;
+  /**
    * What storage holds for a profile, read below the API, so a deleted profile can still be looked
    * at: the rows of each kind that carry its id, and the rows that hang off the loans, accounts and
    * transactions given (an extra payment belongs to a loan, not to a profile). A row that hangs off

@@ -7,13 +7,18 @@
  * Editing a bill whose latest payment this app recorded, the dialog says when it was paid and
  * offers Mark unpaid, which undoes that payment (billPayment.ts): the later way back from Mark
  * paid, after its toast has gone. Not on a profile the person may not change.
+ *
+ * The bill can be another profile's: with several profiles selected, the lists that open it show
+ * every selected profile's bills. The dialog then says whose it is, reads it there, and its save
+ * and Mark unpaid go there (`profileId`), never to the active profile.
  */
 import { createResource, createSignal, For, Show } from 'solid-js'
 import { Field, FormNotice, SubmitButton } from '../../components/form'
+import ProfileOwnerBadge from '../../components/ProfileOwnerBadge'
 import ToggleField from '../../components/ToggleField'
 import { apiGet, formatDate } from '../../core/api'
 import { entityVersion } from '../../core/dataVersions'
-import { activeIsReadOnly } from '../../core/profileAccess'
+import { rowIsReadOnly } from '../../core/profileAccess'
 import { useSheetViewport } from '../../core/visualViewport'
 import { dialogFocus } from '../../utils/dialogFocus'
 import { farDateWarning } from '../billDue'
@@ -47,6 +52,10 @@ export interface BillEditorDialogProps {
   onCloseCategory: () => void
   /** The saved bill an edit opened, read for its latest payment. Omit when adding. */
   billId?: number | null
+  /** The profile that owns the bill an edit opened: where it is read and its changes go. */
+  profileId?: number | null
+  /** Say whose bill it is: the person has more than one profile in view. */
+  showOwner?: boolean
 }
 
 type BillPayment = BillPaymentFields & { id: number; name: string }
@@ -55,13 +64,19 @@ export default function BillEditorDialog(props: BillEditorDialogProps) {
   useSheetViewport(() => props.open || props.categoryOpen)
 
   // The bill as saved, for its latest payment: read when an edit opens, and again after any bills
-  // write (an undo here, a payment elsewhere), in the active profile a save goes to.
+  // write (an undo here, a payment elsewhere), in the profile that owns it, where a save goes.
   const [saved] = createResource(
     () =>
-      props.open && props.editing && typeof props.billId === 'number' && !activeIsReadOnly()
-        ? `${props.billId}|${entityVersion('bills')}`
+      props.open &&
+      props.editing &&
+      typeof props.billId === 'number' &&
+      !rowIsReadOnly(props.profileId)
+        ? `${props.billId}|${props.profileId ?? ''}|${entityVersion('bills')}`
         : false,
-    async () => apiGet<BillPayment>(`/api/bills/${props.billId}`).catch(() => null)
+    async () =>
+      apiGet<BillPayment>(`/api/bills/${props.billId}`, 'active', {
+        profileId: props.profileId,
+      }).catch(() => null)
   )
   const payment = () => {
     const bill = saved.latest
@@ -71,10 +86,10 @@ export default function BillEditorDialog(props: BillEditorDialogProps) {
   }
   const [undoing, setUndoing] = createSignal(false)
   const markUnpaid = async (bill: BillPayment) => {
-    if (undoing() || activeIsReadOnly()) return
+    if (undoing() || rowIsReadOnly(props.profileId)) return
     setUndoing(true)
     try {
-      await undoBillPayment({ id: bill.id, name: bill.name })
+      await undoBillPayment({ id: bill.id, name: bill.name, profile_id: props.profileId })
     } finally {
       setUndoing(false)
     }
@@ -107,10 +122,19 @@ export default function BillEditorDialog(props: BillEditorDialogProps) {
             }}
           >
             <div class={shell.modalHeader}>
-              <h2 id="bill-modal-heading" class={shell.modalTitle} data-test-id="bill-modal-title">
-                {props.editing ? 'Edit' : 'Add'}{' '}
-                {props.form.values.type === 'subscription' ? 'Subscription' : 'Bill'}
-              </h2>
+              <div class={styles.modalTitleGroup}>
+                <h2
+                  id="bill-modal-heading"
+                  class={shell.modalTitle}
+                  data-test-id="bill-modal-title"
+                >
+                  {props.editing ? 'Edit' : 'Add'}{' '}
+                  {props.form.values.type === 'subscription' ? 'Subscription' : 'Bill'}
+                </h2>
+                <Show when={props.editing && props.showOwner}>
+                  <ProfileOwnerBadge profileId={props.profileId} testId="bill-modal-owner" />
+                </Show>
+              </div>
               <button
                 type="button"
                 class={shell.modalClose}

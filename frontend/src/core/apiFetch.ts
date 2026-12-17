@@ -79,11 +79,22 @@ async function noteEmailUnconfirmed(response: Response): Promise<void> {
 }
 
 /**
+ * The profile a request names (X-Profile-Id): where its write lands. A change to a row of a
+ * household view names the row's own profile, which need not be the active one.
+ */
+function namedProfile(headers: HeadersInit | undefined): number | undefined {
+  if (!headers) return undefined
+  const raw = new Headers(headers).get('X-Profile-Id')
+  const id = raw ? Number(raw.split(',')[0]?.trim()) : Number.NaN
+  return Number.isInteger(id) && id > 0 ? id : undefined
+}
+
+/**
  * Everything that must happen after a completed app-API request, in one place so the two storage
  * branches below cannot drift apart.
  */
 function announceWrite(apiPath: string, init: RequestInit | undefined, ok: boolean): void {
-  invalidateForRequest(apiPath, init?.method, ok, init?.body)
+  invalidateForRequest(apiPath, init?.method, ok, init?.body, namedProfile(init?.headers))
   announceDataChanged(apiPath, init?.method, ok)
 }
 

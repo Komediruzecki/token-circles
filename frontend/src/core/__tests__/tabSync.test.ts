@@ -75,6 +75,7 @@ describe('this tab announces its writes', () => {
         kind: 'tc-write',
         owner: 'account-12',
         profileId: 1,
+        profileIds: [1],
         tags: [
           'bills',
           'transactions',
@@ -117,6 +118,28 @@ describe('this tab announces its writes', () => {
     invalidateForRequest('/api/savings-goals/2', 'PUT', true)
     expect(opened[0]?.posted[0]).toMatchObject({ owner: 'local', profileId: 4 })
   })
+
+  // A household view lists every selected profile's bills, and a change to one goes to the profile
+  // that owns it (X-Profile-Id names it), not the active one. The other tabs hear that profile: a
+  // tab that reads only the owner's profile must refresh, and one that reads only the active
+  // profile has nothing to refresh.
+  it("names the profile a change to another profile's row went to, not the active one", () => {
+    localStorage.setItem('currentProfileId', '1')
+    localStorage.setItem('selectedProfileIds', JSON.stringify([1, 2]))
+    startTabSync('account-12', fakeChannels)
+    invalidateForRequest('/api/bills/7', 'PUT', true, '{"amount":44.5}', 2)
+    expect(opened[0]?.posted[0]).toMatchObject({ profileId: 2, profileIds: [2] })
+  })
+
+  it('names every profile an action of several requests went to', async () => {
+    startTabSync('account-12', fakeChannels)
+    await asOneWrite(async () => {
+      invalidateForRequest('/api/bills/7', 'PUT', true, undefined, 2)
+      invalidateForRequest('/api/bills/9', 'PUT', true, undefined, 3)
+    })
+    expect(opened[0]?.posted).toHaveLength(1)
+    expect(opened[0]?.posted[0]?.profileIds).toEqual([2, 3])
+  })
 })
 
 describe("this tab follows the other tabs' writes", () => {
@@ -132,6 +155,22 @@ describe("this tab follows the other tabs' writes", () => {
     startTabSync('account-12', fakeChannels)
     opened[0]?.hear(message())
     expect(opened[0]?.posted).toEqual([])
+  })
+
+  it("follows a write to the owner's profile it reads, though the writing tab had another active", () => {
+    // This tab reads profile 2 alone; the other tab, with 1 active and 1 and 2 selected, changed a
+    // bill of profile 2.
+    localStorage.setItem('currentProfileId', '2')
+    localStorage.setItem('selectedProfileIds', JSON.stringify([2]))
+    startTabSync('account-12', fakeChannels)
+    opened[0]?.hear(message({ profileId: 2, profileIds: [2], tags: ['bills'] }))
+    expect(entityVersion('bills')).toBe(1)
+    // A write that landed on profile 1 alone is not this tab's to follow.
+    opened[0]?.hear(message({ profileId: 1, profileIds: [1], tags: ['bills'] }))
+    expect(entityVersion('bills')).toBe(1)
+    // Nor is one whose list is malformed.
+    opened[0]?.hear({ ...message({ tags: ['bills'] }), profileIds: ['2'] })
+    expect(entityVersion('bills')).toBe(1)
   })
 
   it('follows a write to any profile it reads, and ignores one it does not', () => {

@@ -16,6 +16,7 @@
 import { env, SELF } from 'cloudflare:test';
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
+  PROFILE_GONE_REFUSAL,
   SUMMARY_ONLY_REFUSAL,
   TOTALS_ONLY_WRITE_REFUSAL,
   VIEW_ONLY_REFUSAL,
@@ -30,7 +31,7 @@ const OUTSIDER = { id: 9952, email: 'outsider-view@example.com', profile: 99521 
 const OWNER_ACCOUNT = 99581;
 const MEMBER_ACCOUNT = 99582;
 const KETTLE = 99591;
-const NOT_YOURS = 'Profile does not belong to this user, or is invalid';
+const NOT_YOURS = PROFILE_GONE_REFUSAL;
 
 type Level = 'private' | 'household_summary' | 'household_view' | 'household_shared';
 const LEVELS: readonly Level[] = [
@@ -313,7 +314,7 @@ describe('the write refusals at the other levels', () => {
     expect(left?.n).toBe(2);
   });
 
-  it('gives a private profile and an outsider the answer it always gave, saying nothing of the profile', async () => {
+  it('gives a private profile and an outsider one answer, saying nothing of the profile', async () => {
     const h = await household();
     await share(h, 'private');
     for (const cookie of [h.memberCookie, h.outsiderCookie]) {

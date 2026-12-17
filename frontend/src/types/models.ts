@@ -406,6 +406,8 @@ export interface Bill {
   type?: string | null
   /** 1 or true when the bill is paid automatically. */
   autopay?: number | boolean | null
+  /** The owning profile's name, where a list of several profiles' bills carries it (Upcoming). */
+  profile_name?: string | null
 }
 
 // ============ SETTINGS ============

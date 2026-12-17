@@ -91,6 +91,12 @@ export interface CategoryFormOptions {
    * (`effectiveKind`). Without it, the one its name suggests.
    */
   guessKind?: (category: { name: string; parent_id: number | null }) => Kind | null
+  /**
+   * The profile a new category goes to, read when the form is sent: the bill's own when the bill
+   * editor adds one while editing a bill of a profile other than the active one, so the bill can
+   * take it. Left out, or answering nothing, the active profile.
+   */
+  profileId?: () => number | null | undefined
 }
 
 export type CategoryForm = Form<CategoryFormValues> & {
@@ -246,7 +252,9 @@ export function createCategoryForm(options: CategoryFormOptions): CategoryForm {
         showToast(shown ? `Saved your changes to "${shown}".` : 'Saved your changes.', 'success')
         return
       }
-      await apiPost('/api/categories', body)
+      const profileId = options.profileId?.()
+      if (profileId === undefined || profileId === null) await apiPost('/api/categories', body)
+      else await apiPost('/api/categories', body, { profileId })
       showToast(`Added "${shown}" to your categories.`, 'success')
     },
     // The toast above says the save happened even when it lands after the dialog was cancelled and

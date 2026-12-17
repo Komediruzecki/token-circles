@@ -27,6 +27,8 @@ const bill = {
   frequency: 'monthly',
   type: 'subscription' as const,
   autopay: 1,
+  // Another profile's bill, as a household view lists it: an edit goes to that profile.
+  profile_id: 4,
 }
 
 function editor() {
@@ -45,7 +47,7 @@ describe('createBillForm edit', () => {
     form.set('amount', '14.99')
     await form.submit()
     expect(mockApiPut).toHaveBeenCalledTimes(1)
-    expect(mockApiPut).toHaveBeenCalledWith('/api/bills/7', { amount: 14.99 })
+    expect(mockApiPut).toHaveBeenCalledWith('/api/bills/7', { amount: 14.99 }, { profileId: 4 })
   })
 
   it('sends only the due date when only the due date changed', async () => {
@@ -53,7 +55,11 @@ describe('createBillForm edit', () => {
     form.open(bill)
     form.set('due_date', '2026-09-01')
     await form.submit()
-    expect(mockApiPut).toHaveBeenCalledWith('/api/bills/7', { dueDate: '2026-09-01' })
+    expect(mockApiPut).toHaveBeenCalledWith(
+      '/api/bills/7',
+      { dueDate: '2026-09-01' },
+      { profileId: 4 }
+    )
   })
 
   it('sends no request when nothing changed', async () => {

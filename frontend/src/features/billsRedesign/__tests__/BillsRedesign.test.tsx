@@ -51,6 +51,8 @@ vi.mock('../../../core/profileAccess', async (importOriginal) => {
   return {
     ...actual,
     activeIsReadOnly: () => mockReadOnly,
+    // Every row here is the active profile's, so its share is the active profile's.
+    rowIsReadOnly: () => mockReadOnly,
   }
 })
 

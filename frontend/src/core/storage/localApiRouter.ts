@@ -591,9 +591,9 @@ const routes: RouteDef[] = [
     pattern: /^\/bills\/(\d+)$/,
     methods: ['GET', 'PUT', 'DELETE'],
     handler: dispatch({
-      GET: (ctx) => h.billsGet(ctx.params),
-      PUT: (ctx) => h.billsUpdate(ctx.params, ctx.body),
-      DELETE: (ctx) => h.billsDelete(ctx.params),
+      GET: (ctx) => h.billsGet(ctx.params, ctx.headers),
+      PUT: (ctx) => h.billsUpdate(ctx.params, ctx.body, ctx.headers),
+      DELETE: (ctx) => h.billsDelete(ctx.params, ctx.headers),
     }),
   },
   {
@@ -609,12 +609,12 @@ const routes: RouteDef[] = [
   {
     pattern: /^\/bills\/(\d+)\/(pay|mark-paid)$/,
     methods: ['POST'],
-    handler: dispatch({ POST: (ctx) => h.billsPayOrMarkPaid(ctx.params) }),
+    handler: dispatch({ POST: (ctx) => h.billsPayOrMarkPaid(ctx.params, ctx.headers) }),
   },
   {
     pattern: /^\/bills\/(\d+)\/mark-unpaid$/,
     methods: ['POST'],
-    handler: dispatch({ POST: (ctx) => h.billsMarkUnpaid(ctx.params, ctx.body) }),
+    handler: dispatch({ POST: (ctx) => h.billsMarkUnpaid(ctx.params, ctx.body, ctx.headers) }),
   },
 
   // Tags

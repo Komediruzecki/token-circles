@@ -1,6 +1,7 @@
 import { createMemo, createResource, createSignal, For, onCleanup, Show } from 'solid-js'
 import { getCategorySvg } from '../../components/CategoryIcon'
 import { RankedBars } from '../../components/charts'
+import ProfileOwnerBadge, { spansProfiles } from '../../components/ProfileOwnerBadge'
 import { TotalsOnlyNote } from '../../components/WidgetBoundary'
 import { api, formatCurrency, formatDate, getLocalCurrency } from '../../core/api'
 import { useAppState } from '../../core/appStore'
@@ -292,6 +293,21 @@ export default function SubscriptionsView(props: SubscriptionsViewProps) {
   const subsLatest = () =>
     subsResource.state === 'errored' || subsResource.error ? undefined : subsResource.latest
   const items = () => subsLatest() ?? []
+  // With several profiles selected the bills can be several profiles': a bill's row says whose it
+  // is, so two of one name can be told apart (its save goes to that profile, billEditorLauncher).
+  const billsSpanProfiles = createMemo(() =>
+    spansProfiles(items().flatMap((item) => (item.bill ? [item.bill] : [])))
+  )
+  /** Whose bill a row is, first on its meta line, when the bills are several profiles'. */
+  const Owner = (p: { item: UnifiedRecurringItem }) => (
+    <Show when={billsSpanProfiles() && p.item.bill}>
+      {(bill) => (
+        <>
+          <ProfileOwnerBadge profileId={bill().profile_id} class={styles.rowOwner} />{' '}
+        </>
+      )}
+    </Show>
+  )
   const loading = () => subsResource.loading && !subsLatest()
   // Every card here is built from this one read, so each says so when it failed.
   const subsError = () => (subsResource.error ? "Couldn't load this. Try again." : null)
@@ -658,6 +674,7 @@ export default function SubscriptionsView(props: SubscriptionsViewProps) {
                               <div style={{ 'min-width': 0 }}>
                                 <ItemName item={item} />
                                 <div class={styles.rowMeta}>
+                                  <Owner item={item} />
                                   {formatFrequency(item.frequency)} · {item.category}
                                 </div>
                               </div>
@@ -695,7 +712,10 @@ export default function SubscriptionsView(props: SubscriptionsViewProps) {
                         </span>
                         <div style={{ 'min-width': 0 }}>
                           <ItemName item={item} />
-                          <div class={styles.rowMeta}>{formatDate(item.nextDate)}</div>
+                          <div class={styles.rowMeta}>
+                            <Owner item={item} />
+                            {formatDate(item.nextDate)}
+                          </div>
                         </div>
                       </div>
                       <span class={styles.rowRight}>
@@ -808,6 +828,14 @@ export default function SubscriptionsView(props: SubscriptionsViewProps) {
                             >
                               {item.name}
                             </button>
+                          </Show>
+                          <Show when={billsSpanProfiles() && item.bill}>
+                            {(bill) => (
+                              <ProfileOwnerBadge
+                                profileId={bill().profile_id}
+                                class={styles.tableOwner}
+                              />
+                            )}
                           </Show>
                         </span>
                       </td>

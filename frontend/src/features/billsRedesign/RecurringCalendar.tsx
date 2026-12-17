@@ -189,6 +189,8 @@ export default function RecurringCalendar(props: RecurringCalendarProps) {
     for (const b of props.bills) map.set(b.id, b)
     return map
   })
+  /** The profile that owns a day's bill, from the list: Pay goes there, and only where it may. */
+  const profileOf = (id: number): number | null => billsById().get(id)?.profile_id ?? null
 
   const dayItems = (day: number): CalendarBill[] => {
     const raw = cal()?.days[String(day)] ?? []
@@ -552,7 +554,7 @@ export default function RecurringCalendar(props: RecurringCalendarProps) {
                         {formatCurrency(entry.amount, getLocalCurrency())}
                       </span>
                       <Show when={!entry.paid} fallback={<span class={styles.paidPill}>Paid</span>}>
-                        <Writable>
+                        <Writable profileId={profileOf(entry.id)}>
                           <button
                             type="button"
                             class={styles.quickPayBtn}

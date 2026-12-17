@@ -15,6 +15,11 @@ import { plainMessage } from '../core/apiError'
 export interface PayableBill {
   id: number
   name: string
+  /**
+   * The profile that owns the bill. Its payment and the undo go there, whichever profile is active
+   * when they are made: a household view lists every selected profile's bills.
+   */
+  profile_id?: number | null
 }
 
 /** The fields a bill carries for its latest payment (migration 0053, and local-first's twin). */
@@ -43,7 +48,8 @@ export async function undoBillPayment(bill: PayableBill, transactionId?: number)
   try {
     await apiPost(
       `/api/bills/${bill.id}/mark-unpaid`,
-      transactionId === undefined ? {} : { transactionId }
+      transactionId === undefined ? {} : { transactionId },
+      { profileId: bill.profile_id }
     )
     showToast(`"${bill.name}" is unpaid again.`, 'success', { channel: CHANNEL })
     return true
@@ -71,7 +77,8 @@ export async function undoBillPayment(bill: PayableBill, transactionId?: number)
 export async function markBillPaid(bill: PayableBill): Promise<number | undefined> {
   const reply = await apiPost<{ ok: boolean; transactionId?: number }>(
     `/api/bills/${bill.id}/mark-paid`,
-    {}
+    {},
+    { profileId: bill.profile_id }
   )
   const transactionId = typeof reply?.transactionId === 'number' ? reply.transactionId : undefined
   showToast(`Marked "${bill.name}" paid.`, 'success', {

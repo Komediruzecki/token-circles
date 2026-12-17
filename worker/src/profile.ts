@@ -3,6 +3,7 @@ import type { AppEnv } from './index';
 import { HttpError } from './http';
 import { defaultCategoryInserts } from './profileData';
 import {
+  PROFILE_GONE_REFUSAL,
   SUMMARY_ONLY_REFUSAL,
   TOTALS_ONLY_WRITE_REFUSAL,
   VIEW_ONLY_REFUSAL,
@@ -149,8 +150,11 @@ export async function ensureProfile(c: Context<AppEnv>): Promise<number> {
 /** Resolve + authorize the active profile. An ABSENT X-Profile-Id gracefully falls back to the
  *  user's first profile (created if needed) — a stale/missing id in the browser must never 403 the
  *  whole app on read. A write (POST/PUT/PATCH/DELETE) that names a profile the user cannot write to
- *  is rejected with 403: with VIEW_ONLY_REFUSAL on a profile shared with them as View only, and
- *  TOTALS_ONLY_WRITE_REFUSAL on one shared as Totals only. A raw-record read
+ *  is rejected with 403: with VIEW_ONLY_REFUSAL on a profile shared with them as View only,
+ *  TOTALS_ONLY_WRITE_REFUSAL on one shared as Totals only, and PROFILE_GONE_REFUSAL on one they do
+ *  not reach at all (deleted, or no longer shared). A write never falls back to another profile:
+ *  the app names the profile that owns the row it changes, which need not be the active one, so a
+ *  fallback would change the wrong profile's rows. A raw-record read
  *  (`readMode = 'read'`) targeting a `household_summary` profile is explicitly rejected with 403
  *  instead of silently falling back to another profile. */
 export async function getProfileId(
@@ -185,7 +189,7 @@ export async function getProfileId(
       if (Number.isFinite(id) && (await canAccessProfile(c.env.DB, userId, id, 'summary'))) {
         throw new HttpError(403, TOTALS_ONLY_WRITE_REFUSAL);
       }
-      throw new HttpError(403, 'Profile does not belong to this user, or is invalid');
+      throw new HttpError(403, PROFILE_GONE_REFUSAL);
     }
   }
   return ensureProfile(c);

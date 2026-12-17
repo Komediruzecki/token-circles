@@ -242,6 +242,12 @@
   flex: 1 1 auto;
 }
 
+/* Whose bill a row is, first on its date line when the card lists several profiles' bills. */
+.upcomingOwner {
+  margin-right: 2px;
+  max-width: 11ch;
+}
+
 .upcomingRowOpens {
   margin: 0 -8px;
   padding: 8px;
