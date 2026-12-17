@@ -212,3 +212,71 @@ test.describe('the subscription scan modal on a tall screen @smoke', () => {
     }
   })
 })
+
+// A bill the person named for what it is ("Rent") while the bank names the payee: the scan asks
+// whether the find is that bill, and one tap teaches the bill the payee's words.
+test.describe('a find that looks like a bill the person has', () => {
+  test('offers Link to Rent at 360 px with no sideways scroll, and the bill keeps the payee', async ({
+    page,
+  }) => {
+    test.setTimeout(120_000)
+    const ctx = page.context()
+    const pid = await profileWith(
+      ctx,
+      [95, 65, 35, 5].map((agoDays) => ({
+        description: 'BRAMBLE LETTINGS LTD',
+        amount: 950,
+        agoDays,
+      }))
+    )
+    // Set up today, so its first date is next month's, on the day the rent comes.
+    const next = new Date(`${iso(5 * day)}T00:00:00Z`)
+    next.setUTCMonth(next.getUTCMonth() + 1)
+    const created = await ctx.request.post(`${E2E_BASE}/api/bills`, {
+      headers: { 'Content-Type': 'application/json', 'X-Profile-Id': String(pid) },
+      data: {
+        name: 'Rent',
+        amount: 950,
+        frequency: 'monthly',
+        dueDate: next.toISOString().slice(0, 10),
+        type: 'bill',
+      },
+    })
+    expect(created.ok()).toBeTruthy()
+    const rent = ((await created.json()) as { id: number }).id
+
+    await page.setViewportSize({ width: 360, height: 740 })
+    await page.goto(`${E2E_BASE}/#bills`, { waitUntil: 'domcontentloaded', timeout: 30000 })
+    await page.getByTestId('bills-tab-subscriptions').click()
+    await page.getByTestId('scan-subscriptions-btn').click()
+    await expect(page.getByTestId('sub-scan-modal')).toBeVisible({ timeout: 15000 })
+
+    const row = page.locator('[data-name="BRAMBLE LETTINGS LTD"]')
+    await expect(row.getByTestId('sub-scan-lookalike')).toContainText('Looks like your Rent bill', {
+      timeout: 15000,
+    })
+    await expect(row.getByTestId('sub-scan-row-checkbox')).not.toBeChecked()
+    const link = row.getByTestId('sub-scan-link')
+    await expect(link).toHaveText('Link to Rent')
+    const box = (await link.boundingBox())!
+    expect(box.height).toBeGreaterThanOrEqual(44)
+    expect(box.x + box.width).toBeLessThanOrEqual(360)
+    const sideways = await page.evaluate(() => {
+      const scroll = document.querySelector('[data-test-id="sub-scan-scroll"]')!
+      return {
+        page: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        list: scroll.scrollWidth - scroll.clientWidth,
+      }
+    })
+    expect(sideways).toEqual({ page: 0, list: 0 })
+
+    await link.click()
+    await expect(row.getByTestId('sub-scan-meta')).toContainText('Tracked as Rent')
+    const bill = await ctx.request.get(`${E2E_BASE}/api/bills/${String(rent)}`, {
+      headers: { 'X-Profile-Id': String(pid) },
+    })
+    expect(((await bill.json()) as { payee_pattern: string }).payee_pattern).toBe(
+      'bramble lettings'
+    )
+  })
+})
