@@ -1,0 +1,974 @@
+/**
+ * What the three example profiles hold, worked out without IndexedDB: seedDemoProfiles (idb.ts)
+ * writes the plan this answers. Every date counts from the day the seed runs, so the data reads
+ * as current on any day: salary reaches the named income this year, budgets cover this month and
+ * the two before it, bills fall due at their next occurrence, and nothing is dated after today.
+ *
+ * Each account opens with a balance on the day before the first of the month twelve months back
+ * (an opening anchor, as the v17 upgrade writes one), and its balance is that plus every row after
+ * it. The opening is worked back from the balance the account should show today, so Mid reads
+ * like a 5,500 a month household and not like 25 years of salary nobody spent.
+ *
+ * Rows name their account by key and their category by name; the writer turns both into ids.
+ */
+
+export type ExampleTier = 'low' | 'mid' | 'high'
+
+export type AccountKey = 'checking' | 'savings' | 'investment' | 'pension'
+
+export interface PlannedAccount {
+  key: AccountKey
+  name: string
+  type: 'giro' | 'savings' | 'ib'
+  currency: 'EUR'
+  /** The balance today: the opening plus every row after it. */
+  balance: number
+  /** The opening anchor's balance, kept as the account's starting balance. */
+  starting_balance: number
+  starting_date: string
+  notes: string
+  drift_check: 0 | 1
+  drift_tolerance: null
+}
+
+export interface PlannedAnchor {
+  account: AccountKey
+  as_of_date: string
+  balance: number
+  source: 'migrated' | 'you'
+  note: string
+  drift_at_save: number | null
+  rows_at_save: number | null
+  rows_from: string | null
+  accepted_at: string | null
+}
+
+export interface PlannedTransaction {
+  description: string
+  amount: number
+  type: 'income' | 'expense' | 'transfer'
+  /** The category's name, or null for a transfer between the profile's own accounts. */
+  category: string | null
+  date: string
+  account: AccountKey
+  transferAccount?: AccountKey
+  beneficiary: string
+  payor: string
+  notes: string
+}
+
+export interface PlannedBill {
+  name: string
+  amount: number
+  category: string
+  frequency: 'monthly' | 'yearly'
+  notes: string
+  type: 'bill' | 'subscription'
+  due_date: string
+  last_paid_date: string
+}
+
+export interface PlannedBudget {
+  category: string
+  amount: number
+  start_date: string
+}
+
+export interface PlannedGoal {
+  name: string
+  target_amount: number
+  current_amount: number
+  deadline: string | null
+  notes: string
+}
+
+export interface PlannedLoan {
+  name: string
+  principal: number
+  interest_rate: number
+  start_date: string
+  term_months: number
+}
+
+export interface PlannedHolding {
+  ticker: string
+  name: string
+  shares: number
+  purchase_price: number
+  purchase_date: string
+}
+
+export interface ExamplePlan {
+  tier: ExampleTier
+  name: string
+  accounts: PlannedAccount[]
+  anchors: PlannedAnchor[]
+  transactions: PlannedTransaction[]
+  bills: PlannedBill[]
+  budgets: PlannedBudget[]
+  goals: PlannedGoal[]
+  loans: PlannedLoan[]
+  holdings: PlannedHolding[]
+  /** The emergency fund plan: the monthly spending it covers. */
+  monthlyExpenses: number
+}
+
+/** A pseudo-random but deterministic whole number from `min` to `max`, from a seed. */
+export function pseudoRand(seed: number, min: number, max: number): number {
+  const x = Math.sin(seed) * 10000
+  const r = x - Math.floor(x)
+  return Math.round(min + r * (max - min))
+}
+
+/**
+ * How one of the example years spends through its months, as shares of the usual: two or three
+ * quiet months, in places of that year's own, at 55 to 70% of the usual, and the rest at 100 to
+ * 103%, scaled so the year averages 1 and spends what it did. Every year had been the same twelve
+ * months give or take 15% per category, so its print was too, and Every print showed 26 seals
+ * that looked alike (3 Nov test run): petals 85 to 100% long, 4.4 share points apart from one
+ * year to the next. Shaped, the short petals move from year to year, 14.4 points apart, and no
+ * month of Mid or High spends more than it earned. `rand` is the seed's own.
+ */
+export function demoYearShape(
+  year: number,
+  rand: (seed: number, min: number, max: number) => number
+): number[] {
+  const quiet = new Set<number>()
+  const count = 2 + rand(year * 31 + 5, 0, 1)
+  for (let i = 0; quiet.size < count && i < 40; i++) quiet.add(rand(year * 97 + i * 13 + 1, 0, 11))
+  const raw = Array.from({ length: 12 }, (_, m) =>
+    quiet.has(m)
+      ? 0.55 + rand(year * 53 + m * 7 + 3, 0, 15) / 100
+      : 1 + rand(year * 53 + m * 7 + 3, 0, 3) / 100
+  )
+  const mean = raw.reduce((sum, r) => sum + r, 0) / raw.length
+  return raw.map((r) => r / mean)
+}
+
+// Extra subscriptions per income tier, on top of each tier's base bills (low already has a
+// phone plan; mid Netflix/Spotify/internet; high Netflix/Spotify/Google One/internet).
+// Names deliberately match subscriptionBrands keywords so the Bills → Subscriptions view
+// shows real brand icons. Low = lean, Mid = typical household, High = subscription-heavy.
+export const DEMO_SUBSCRIPTIONS: Record<
+  ExampleTier,
+  { name: string; amount: number; dueDay: number; notes: string; frequency?: string }[]
+> = {
+  low: [
+    { name: 'Netflix', amount: 7.99, dueDay: 14, notes: 'Basic with ads' },
+    { name: 'Spotify', amount: 5.99, dueDay: 21, notes: 'Student plan' },
+  ],
+  mid: [
+    { name: 'YouTube Premium', amount: 12.99, dueDay: 8, notes: 'Ad-free and background play' },
+    { name: 'Disney+', amount: 9.99, dueDay: 16, notes: 'Standard plan' },
+    { name: 'iCloud+', amount: 2.99, dueDay: 22, notes: '200GB storage' },
+    { name: 'Amazon Prime', amount: 8.99, dueDay: 27, notes: 'Monthly membership' },
+  ],
+  high: [
+    { name: 'YouTube Premium', amount: 12.99, dueDay: 8, notes: 'Ad-free and background play' },
+    { name: 'Disney+', amount: 13.99, dueDay: 16, notes: 'Premium, no ads' },
+    { name: 'HBO Max', amount: 16.99, dueDay: 3, notes: '4K plan' },
+    // Monthly (not the annual plan): the Subscriptions summary shows every amount as
+    // "/mo" and does not normalize yearly plans — an annual price would read misleading.
+    { name: 'Amazon Prime', amount: 8.99, dueDay: 11, notes: 'Prime membership' },
+    { name: 'iCloud+', amount: 9.99, dueDay: 22, notes: '2TB family storage' },
+    { name: 'Xbox Game Pass', amount: 14.99, dueDay: 6, notes: 'Ultimate tier' },
+    { name: 'GitHub', amount: 10, dueDay: 9, notes: 'Copilot Pro' },
+    { name: 'Dropbox', amount: 11.99, dueDay: 24, notes: 'Plus 2TB' },
+    { name: 'Discord', amount: 9.99, dueDay: 19, notes: 'Nitro' },
+  ],
+}
+
+/** A recurring bill as a tier lists it: its day of the month, or its date for a yearly one. */
+interface BillSpec {
+  name: string
+  amount: number
+  category: string
+  notes: string
+  type?: 'subscription'
+  dueDay: number
+  /** A yearly bill: how many days from the seed's day it next falls due. */
+  yearlyInDays?: number
+}
+
+interface AccountSpec {
+  key: AccountKey
+  name: string
+  type: 'giro' | 'savings' | 'ib'
+  /** The balance the account shows today, before rounding the opening to whole euros. */
+  today: number
+  notes: string
+}
+
+interface TierSpec {
+  tier: ExampleTier
+  name: string
+  /** The monthly salary this year. */
+  income: number
+  /** The share of the salary the profile spends in a usual month. */
+  spendFraction: number
+  /**
+   * Whether the profile's years spend to a shape of their own (demoYearShape). Low spends 95% of
+   * what it earns, so a month heavier than usual would spend more than came in; its months
+   * already differ in what they keep, which its prints' bands show.
+   */
+  shaped: boolean
+  /** The Housing row's description; its amount and day are the housing bill's. */
+  housingDescription: string
+  insuranceDescription: string
+  accounts: AccountSpec[]
+  bills: BillSpec[]
+  goals: PlannedGoal[]
+  loans: PlannedLoan[]
+  holdings: PlannedHolding[]
+}
+
+const TIERS: TierSpec[] = [
+  {
+    tier: 'low',
+    name: 'Example Low Income',
+    income: 2500,
+    spendFraction: 0.95,
+    shaped: false,
+    housingDescription: 'Monthly rent',
+    // Low has no car: its insurance is health cover, and its flat's contents insurance is a
+    // yearly bill.
+    insuranceDescription: 'Health insurance',
+    accounts: [
+      { key: 'checking', name: 'Checking Account', type: 'giro', today: 640, notes: '' },
+      { key: 'savings', name: 'Savings Account', type: 'savings', today: 2850, notes: '' },
+    ],
+    bills: [
+      {
+        name: 'Rent Payment',
+        amount: 875,
+        dueDay: 1,
+        notes: 'Monthly rent',
+        category: 'Housing',
+      },
+      {
+        name: 'Electricity Bill',
+        amount: 90,
+        dueDay: 15,
+        notes: 'Monthly electricity',
+        category: 'Utilities',
+      },
+      {
+        name: 'Phone Plan',
+        amount: 35,
+        dueDay: 5,
+        notes: 'Mobile phone',
+        category: 'Subscriptions',
+        type: 'subscription',
+      },
+      {
+        name: 'Contents insurance',
+        amount: 85,
+        dueDay: 0,
+        yearlyInDays: 9,
+        notes: 'Flat contents, yearly',
+        category: 'Insurance',
+      },
+    ],
+    goals: [
+      {
+        name: 'Emergency Fund',
+        target_amount: 3000,
+        current_amount: 500,
+        deadline: null,
+        notes: 'Get started',
+      },
+    ],
+    loans: [],
+    holdings: [],
+  },
+  {
+    tier: 'mid',
+    name: 'Example Mid Income',
+    income: 5500,
+    spendFraction: 0.82,
+    shaped: true,
+    housingDescription: 'Monthly rent',
+    insuranceDescription: 'Car insurance',
+    accounts: [
+      { key: 'checking', name: 'Checking Account', type: 'giro', today: 2380, notes: '' },
+      { key: 'savings', name: 'Savings Account', type: 'savings', today: 19400, notes: '' },
+      { key: 'investment', name: 'Investment Account', type: 'ib', today: 24000, notes: '' },
+    ],
+    bills: [
+      {
+        name: 'Rent Payment',
+        amount: 1650,
+        dueDay: 1,
+        notes: 'Monthly rent',
+        category: 'Housing',
+      },
+      {
+        name: 'Electricity Bill',
+        amount: 130,
+        dueDay: 15,
+        notes: 'Monthly electricity',
+        category: 'Utilities',
+      },
+      {
+        name: 'Internet Service',
+        amount: 60,
+        dueDay: 5,
+        notes: 'Home internet',
+        category: 'Subscriptions',
+        type: 'subscription',
+      },
+      {
+        name: 'Car Insurance',
+        amount: 120,
+        dueDay: 10,
+        notes: 'Auto coverage',
+        category: 'Insurance',
+      },
+      {
+        name: 'Netflix',
+        amount: 15.99,
+        dueDay: 14,
+        notes: 'Standard plan',
+        category: 'Subscriptions',
+        type: 'subscription',
+      },
+      {
+        name: 'Spotify',
+        amount: 11.99,
+        dueDay: 20,
+        notes: 'Individual plan',
+        category: 'Subscriptions',
+        type: 'subscription',
+      },
+      {
+        name: 'Car registration',
+        amount: 310,
+        dueDay: 0,
+        yearlyInDays: 11,
+        notes: 'Registration and road tax, yearly',
+        category: 'Transportation',
+      },
+    ],
+    goals: [
+      {
+        name: 'Emergency Fund',
+        target_amount: 10000,
+        current_amount: 4000,
+        deadline: null,
+        notes: 'Safety net',
+      },
+    ],
+    loans: [
+      {
+        name: 'Car Loan',
+        principal: 18000,
+        interest_rate: 4.9,
+        start_date: '2022-08-01',
+        term_months: 60,
+      },
+    ],
+    holdings: [
+      {
+        ticker: 'VWCE.DE',
+        shares: 25,
+        purchase_price: 95,
+        name: 'Vanguard FTSE All-World',
+        purchase_date: '2022-06-15',
+      },
+      {
+        ticker: 'AAPL',
+        shares: 15,
+        purchase_price: 175,
+        name: 'Apple Inc.',
+        purchase_date: '2022-06-15',
+      },
+    ],
+  },
+  {
+    tier: 'high',
+    name: 'Example High Income',
+    income: 12000,
+    spendFraction: 0.72,
+    shaped: true,
+    housingDescription: 'Mortgage payment',
+    insuranceDescription: 'Health and car insurance',
+    accounts: [
+      { key: 'checking', name: 'Checking Account', type: 'giro', today: 5200, notes: '' },
+      { key: 'savings', name: 'Savings Account', type: 'savings', today: 58000, notes: '' },
+      { key: 'investment', name: 'Investment Account', type: 'ib', today: 150000, notes: '' },
+      {
+        key: 'pension',
+        name: 'Pension fund',
+        type: 'ib',
+        today: 180000,
+        notes: 'Voluntary pension savings',
+      },
+    ],
+    bills: [
+      {
+        name: 'Mortgage Payment',
+        amount: 3360,
+        dueDay: 1,
+        notes: 'Monthly mortgage',
+        category: 'Housing',
+      },
+      {
+        name: 'Electricity Bill',
+        amount: 180,
+        dueDay: 15,
+        notes: 'Monthly electricity',
+        category: 'Utilities',
+      },
+      {
+        name: 'Natural Gas',
+        amount: 95,
+        dueDay: 20,
+        notes: 'Monthly gas',
+        category: 'Utilities',
+      },
+      {
+        name: 'Internet Service',
+        amount: 80,
+        dueDay: 5,
+        notes: 'Fiber internet',
+        category: 'Subscriptions',
+        type: 'subscription',
+      },
+      {
+        name: 'Health Insurance',
+        amount: 420,
+        dueDay: 1,
+        notes: 'Health coverage',
+        category: 'Insurance',
+      },
+      {
+        name: 'Car Insurance',
+        amount: 180,
+        dueDay: 10,
+        notes: 'Auto coverage',
+        category: 'Insurance',
+      },
+      {
+        name: 'Netflix',
+        amount: 15.99,
+        dueDay: 12,
+        notes: 'Premium plan',
+        category: 'Subscriptions',
+        type: 'subscription',
+      },
+      {
+        name: 'Spotify',
+        amount: 11.99,
+        dueDay: 18,
+        notes: 'Family plan',
+        category: 'Subscriptions',
+        type: 'subscription',
+      },
+      {
+        name: 'Google One',
+        amount: 9.99,
+        dueDay: 25,
+        notes: '2TB cloud storage',
+        category: 'Subscriptions',
+        type: 'subscription',
+      },
+      {
+        name: 'Home insurance',
+        amount: 640,
+        dueDay: 0,
+        yearlyInDays: 6,
+        notes: 'Building and contents, yearly',
+        category: 'Insurance',
+      },
+    ],
+    goals: [
+      {
+        name: 'Emergency Fund',
+        target_amount: 30000,
+        current_amount: 18000,
+        deadline: null,
+        notes: '6 months expenses',
+      },
+      {
+        name: 'Vacation',
+        target_amount: 5000,
+        current_amount: 2500,
+        deadline: null,
+        notes: 'Summer trip',
+      },
+    ],
+    loans: [
+      {
+        name: 'Home Mortgage',
+        principal: 250000,
+        interest_rate: 3.5,
+        start_date: '2021-03-01',
+        term_months: 240,
+      },
+      {
+        name: 'Investment Property Loan',
+        principal: 200000,
+        interest_rate: 4.2,
+        start_date: '2023-06-01',
+        term_months: 240,
+      },
+      {
+        name: 'Luxury Car Lease',
+        principal: 55000,
+        interest_rate: 3.9,
+        start_date: '2024-01-15',
+        term_months: 48,
+      },
+    ],
+    holdings: [
+      {
+        ticker: 'AAPL',
+        shares: 50,
+        purchase_price: 175,
+        name: 'Apple Inc.',
+        purchase_date: '2022-06-15',
+      },
+      {
+        ticker: 'MSFT',
+        shares: 30,
+        purchase_price: 380,
+        name: 'Microsoft Corp.',
+        purchase_date: '2022-06-15',
+      },
+      {
+        ticker: 'VWCE.DE',
+        shares: 80,
+        purchase_price: 95,
+        name: 'Vanguard FTSE All-World',
+        purchase_date: '2022-06-15',
+      },
+      {
+        ticker: 'AMZN',
+        shares: 20,
+        purchase_price: 185,
+        name: 'Amazon.com Inc.',
+        purchase_date: '2022-06-15',
+      },
+    ],
+  },
+]
+
+/** The example profiles' names, in the order the seed adds them. */
+export const EXAMPLE_TIER_NAMES: readonly string[] = TIERS.map((t) => t.name)
+
+// Monthly expense templates — fractions of total monthly spending. The order is part of each
+// row's seed: changing it changes every amount.
+const MONTHLY_EXPENSES = [
+  { name: 'Housing', description: 'Monthly rent', pct: 0.37 },
+  { name: 'Groceries', description: 'Grocery shopping', pct: 0.21 },
+  { name: 'Transportation', description: 'Transport pass', pct: 0.11 },
+  { name: 'Utilities', description: 'Electric and water bill', pct: 0.08 },
+  { name: 'Eating out', description: 'Dining out', pct: 0.07 },
+  { name: 'Shopping', description: 'Clothes and supplies', pct: 0.06 },
+  { name: 'Insurance', description: 'Insurance', pct: 0.05 },
+  { name: 'Subscriptions', description: 'Streaming services', pct: 0.05 },
+]
+
+/**
+ * What a category's row is called once a bill paid this month has been taken out of it: the
+ * electricity bill is its own row, so the rest of Utilities is not "Electric and water" again.
+ */
+const REMAINDER: Record<string, string> = {
+  Utilities: 'Water and heating',
+  Insurance: 'Other insurance',
+}
+
+/** Where a bill's payment is taken from when its own category's row is too small for it. */
+const FLEXIBLE = ['Shopping', 'Eating out', 'Groceries', 'Transportation']
+
+/** The budgeted categories. */
+const BUDGETED = [
+  'Housing',
+  'Groceries',
+  'Transportation',
+  'Eating out',
+  'Shopping',
+  'Subscriptions',
+]
+
+/** The first year of example history. */
+export const EXAMPLE_START_YEAR = 2000
+
+/** The salary grows 3% a year, reaching the named income this year. */
+const SALARY_GROWTH = 1.03
+
+/** The share of what a month keeps that the monthly savings transfer moves to Savings. */
+const SAVINGS_SHARE = 0.9
+
+const pad = (n: number) => String(n).padStart(2, '0')
+
+/** A local calendar date as YYYY-MM-DD. */
+export function localDay(date: Date): string {
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
+}
+
+function daysIn(year: number, month0: number): number {
+  return new Date(year, month0 + 1, 0).getDate()
+}
+
+/** `day` in the month `offset` months from (year, month0), on its last day when it is shorter. */
+function dayInMonth(year: number, month0: number, offset: number, day: number): string {
+  const first = new Date(year, month0 + offset, 1)
+  const y = first.getFullYear()
+  const m = first.getMonth()
+  return `${y}-${pad(m + 1)}-${pad(Math.min(day, daysIn(y, m)))}`
+}
+
+function addDays(date: Date, days: number): Date {
+  return new Date(date.getFullYear(), date.getMonth(), date.getDate() + days)
+}
+
+const cents = (n: number) => Math.round(n * 100) / 100
+
+/** The month's rows before bills are taken out of them, as the seed has always drawn them. */
+function monthSpending(
+  spec: TierSpec,
+  year: number,
+  month0: number,
+  monthlyIncome: number,
+  housingAmount: number,
+  shape: number[] | null,
+  lastDay: number,
+  isThisMonth: boolean
+): Array<{ category: string; description: string; amount: number; day: number }> {
+  const total = Math.round(monthlyIncome * spec.spendFraction * (shape ? shape[month0] : 1))
+  const rows = MONTHLY_EXPENSES.map((ex, index) => {
+    const seed = year * 100 + month0 + index * 1000
+    const drawn = pseudoRand(seed, 2, 28)
+    // This month goes no further than today: a day still ahead moves to one already past, spread
+    // over them rather than all on today.
+    const day = isThisMonth
+      ? drawn <= lastDay
+        ? drawn
+        : lastDay <= 2
+          ? lastDay
+          : 2 + ((drawn - 2) % (lastDay - 1))
+      : Math.min(drawn, lastDay)
+    const amount = Math.round(total * ex.pct * (0.85 + pseudoRand(seed + 1, 0, 30) / 100))
+    return { category: ex.name, description: ex.description, amount, day }
+  })
+  // Housing is the rent or mortgage bill: the same amount every month, on its due day. The other
+  // categories take up the difference, so the month spends what it always did and its print
+  // keeps its shape.
+  const before = rows.reduce((sum, r) => sum + r.amount, 0)
+  const housing = rows[0]
+  const others = before - housing.amount
+  const othersAfter = before - housingAmount
+  housing.amount = housingAmount
+  housing.day = 1
+  housing.description = spec.housingDescription
+  // A shaped profile never spends more in a month than came in: a heavy month that would is
+  // held to 98% of the salary. Up to 2025 no month needed it (demoPrintsDiffer); November 2026
+  // did, by 25 for Mid.
+  const cap = spec.shaped ? Math.floor(monthlyIncome * 0.98) : Infinity
+  const othersTarget = Math.min(othersAfter, cap - housingAmount)
+  if (others > 0) {
+    for (const row of rows.slice(1)) row.amount = Math.round((row.amount * othersTarget) / others)
+  }
+  const insurance = rows.find((r) => r.category === 'Insurance')
+  if (insurance) insurance.description = spec.insuranceDescription
+  return rows.filter((r) => r.amount > 0)
+}
+
+/** Bills dated to their next occurrence, paid up for the one just passed. */
+function planBills(spec: TierSpec, today: Date): PlannedBill[] {
+  const year = today.getFullYear()
+  const month0 = today.getMonth()
+  const todayDay = today.getDate()
+  const tierSubscriptions: BillSpec[] = DEMO_SUBSCRIPTIONS[spec.tier].map((s) => ({
+    name: s.name,
+    amount: s.amount,
+    dueDay: s.dueDay,
+    notes: s.notes,
+    category: 'Subscriptions',
+    type: 'subscription',
+  }))
+  return [...spec.bills, ...tierSubscriptions].map((bill) => {
+    if (bill.yearlyInDays !== undefined) {
+      const due = addDays(today, bill.yearlyInDays)
+      const lastPaid = new Date(due.getFullYear() - 1, due.getMonth(), due.getDate())
+      return {
+        name: bill.name,
+        amount: bill.amount,
+        category: bill.category,
+        frequency: 'yearly',
+        notes: bill.notes,
+        type: bill.type ?? 'bill',
+        due_date: localDay(due),
+        last_paid_date: localDay(lastPaid),
+      }
+    }
+    const paidThisMonth = bill.dueDay <= todayDay
+    return {
+      name: bill.name,
+      amount: bill.amount,
+      category: bill.category,
+      frequency: 'monthly',
+      notes: bill.notes,
+      type: bill.type ?? 'bill',
+      due_date: dayInMonth(year, month0, paidThisMonth ? 1 : 0, bill.dueDay),
+      last_paid_date: dayInMonth(year, month0, paidThisMonth ? 0 : -1, bill.dueDay),
+    }
+  })
+}
+
+/**
+ * Take `amount` out of the month's rows: from its own category's row first, then the flexible
+ * categories in turn, so the month spends what it did. A row taken down to nothing goes.
+ */
+function takeFrom(
+  rows: Array<{ category: string; description: string; amount: number }>,
+  category: string,
+  amount: number
+): void {
+  let left = amount
+  for (const name of [category, ...FLEXIBLE]) {
+    const row = rows.find((r) => r.category === name && !('bill' in r))
+    if (!row || left <= 0) continue
+    const taken = Math.min(row.amount, left)
+    row.amount = cents(row.amount - taken)
+    left = cents(left - taken)
+    if (name === category && REMAINDER[name]) row.description = REMAINDER[name]
+  }
+}
+
+function roundUpTo(n: number, step: number): number {
+  return Math.ceil(n / step) * step
+}
+
+function roundDownTo(n: number, step: number): number {
+  return Math.floor(n / step) * step
+}
+
+/**
+ * One budget per budgeted category for this month and the two before it, the same amount each
+ * month. Each covers the most its category spent in those months, with room to spare, except
+ * Eating out, which this month has gone a little over, and Groceries, which is close to its
+ * limit, so the over-budget advice and the alerts have something to say.
+ */
+function planBudgets(
+  rows: PlannedTransaction[],
+  housingAmount: number,
+  today: Date
+): PlannedBudget[] {
+  const year = today.getFullYear()
+  const month0 = today.getMonth()
+  const months = [-2, -1, 0].map((offset) => dayInMonth(year, month0, offset, 1).slice(0, 7))
+  const spent = (category: string, month: string) =>
+    rows
+      .filter((r) => r.type === 'expense' && r.category === category && r.date.startsWith(month))
+      .reduce((sum, r) => sum + r.amount, 0)
+  const thisMonth = months[2]
+  const budgets: PlannedBudget[] = []
+  for (const category of BUDGETED) {
+    let amount: number
+    if (category === 'Housing') amount = housingAmount
+    else if (category === 'Eating out') amount = roundDownTo(spent(category, thisMonth) * 0.94, 10)
+    else if (category === 'Groceries') amount = roundUpTo(spent(category, thisMonth) / 0.93, 10)
+    else amount = roundUpTo(Math.max(...months.map((m) => spent(category, m))) * 1.12, 10)
+    if (amount <= 0) continue
+    for (const month of months) budgets.push({ category, amount, start_date: `${month}-01` })
+  }
+  return budgets
+}
+
+/** The day each account's opening anchor sits on: the day before the month twelve months back. */
+export function openingDay(today: Date): string {
+  return localDay(new Date(today.getFullYear(), today.getMonth() - 12, 0))
+}
+
+/** How a planned row moves each account it touches. */
+function effectsOf(row: PlannedTransaction): Array<{ account: AccountKey; delta: number }> {
+  if (row.type === 'transfer' && row.transferAccount) {
+    return [
+      { account: row.account, delta: -row.amount },
+      { account: row.transferAccount, delta: row.amount },
+    ]
+  }
+  if (row.type === 'income') return [{ account: row.account, delta: row.amount }]
+  if (row.type === 'expense') return [{ account: row.account, delta: -row.amount }]
+  return []
+}
+
+/**
+ * Each account opens with the balance that brings it to what it should show today, worked back
+ * from every row after the opening, in whole euros. Checking never dips below a small cushion on
+ * the way.
+ */
+function planAccounts(
+  spec: TierSpec,
+  rows: PlannedTransaction[],
+  opening: string
+): { accounts: PlannedAccount[]; anchors: PlannedAnchor[] } {
+  const accounts: PlannedAccount[] = []
+  const anchors: PlannedAnchor[] = []
+  const after = [...rows].filter((r) => r.date > opening).sort((a, b) => (a.date < b.date ? -1 : 1))
+  for (const acct of spec.accounts) {
+    let running = 0
+    let lowest = 0
+    for (const row of after) {
+      for (const effect of effectsOf(row)) {
+        if (effect.account !== acct.key) continue
+        running += effect.delta
+        lowest = Math.min(lowest, running)
+      }
+    }
+    const cushion = acct.type === 'giro' ? 150 : 0
+    const start = Math.round(Math.max(acct.today - running, cushion - lowest))
+    accounts.push({
+      key: acct.key,
+      name: acct.name,
+      type: acct.type,
+      currency: 'EUR',
+      balance: cents(start + running),
+      starting_balance: start,
+      starting_date: opening,
+      notes: acct.notes,
+      drift_check: acct.type === 'ib' ? 0 : 1,
+      drift_tolerance: null,
+    })
+    anchors.push({
+      account: acct.key,
+      as_of_date: opening,
+      balance: start,
+      source: 'migrated',
+      note: '',
+      drift_at_save: null,
+      rows_at_save: null,
+      rows_from: null,
+      accepted_at: null,
+    })
+  }
+  return { accounts, anchors }
+}
+
+/** One example profile's plan, on `today` (the person's local date). */
+export function planExampleProfile(spec: TierSpec, today: Date): ExamplePlan {
+  const endYear = today.getFullYear()
+  const endMonth = today.getMonth()
+  const todayDay = today.getDate()
+  const opening = openingDay(today)
+  const housingBill = spec.bills.find((b) => b.category === 'Housing')!
+  const bills = planBills(spec, today)
+  const transactions: PlannedTransaction[] = []
+
+  for (let year = EXAMPLE_START_YEAR; year <= endYear; year++) {
+    const lastMonth = year === endYear ? endMonth : 11
+    const shape = spec.shaped ? demoYearShape(year, pseudoRand) : null
+    const growth = Math.pow(SALARY_GROWTH, year - endYear)
+    const monthlyIncome = Math.round(spec.income * growth)
+    const housingAmount = Math.round(housingBill.amount * growth)
+    for (let month0 = 0; month0 <= lastMonth; month0++) {
+      const monthStr = `${year}-${pad(month0 + 1)}`
+      const isThisMonth = year === endYear && month0 === endMonth
+      // This month's rows go no further than today.
+      const lastDay = isThisMonth ? todayDay : daysIn(year, month0) - 1
+
+      transactions.push({
+        description: 'Monthly Salary',
+        amount: monthlyIncome,
+        type: 'income',
+        category: 'Salary',
+        date: `${monthStr}-01`,
+        account: 'checking',
+        beneficiary: '',
+        payor: 'Employer',
+        notes: '',
+      })
+
+      const spending: Array<{
+        category: string
+        description: string
+        amount: number
+        day: number
+        bill?: true
+      }> = monthSpending(
+        spec,
+        year,
+        month0,
+        monthlyIncome,
+        housingAmount,
+        shape,
+        lastDay,
+        isThisMonth
+      )
+
+      // This month's bills that fell due by today were paid on their day, out of what their
+      // category spends this month.
+      if (isThisMonth) {
+        for (const bill of bills) {
+          if (bill.category === 'Housing' || bill.frequency !== 'monthly') continue
+          if (!bill.last_paid_date.startsWith(monthStr)) continue
+          takeFrom(spending, bill.category, bill.amount)
+          spending.push({
+            category: bill.category,
+            description: bill.name,
+            amount: bill.amount,
+            day: Number(bill.last_paid_date.slice(8, 10)),
+            bill: true,
+          })
+        }
+      }
+
+      let spent = 0
+      for (const row of spending) {
+        if (row.amount <= 0) continue
+        spent += row.amount
+        transactions.push({
+          description: row.description,
+          amount: cents(row.amount),
+          type: 'expense',
+          category: row.category,
+          date: `${monthStr}-${pad(row.day)}`,
+          account: 'checking',
+          beneficiary: row.bill ? row.description : row.category,
+          payor: '',
+          notes: '',
+        })
+      }
+
+      // From the opening on, most of what each month keeps moves to Savings on the 2nd.
+      const savingsDate = `${monthStr}-02`
+      const saved = roundDownTo((monthlyIncome - spent) * SAVINGS_SHARE, 10)
+      if (savingsDate > opening && saved > 0 && (!isThisMonth || todayDay >= 2)) {
+        transactions.push({
+          description: 'Monthly savings',
+          amount: saved,
+          type: 'transfer',
+          category: null,
+          date: savingsDate,
+          account: 'checking',
+          transferAccount: 'savings',
+          beneficiary: '',
+          payor: '',
+          notes: '',
+        })
+      }
+    }
+  }
+
+  const { accounts, anchors } = planAccounts(spec, transactions, opening)
+  return {
+    tier: spec.tier,
+    name: spec.name,
+    accounts,
+    anchors,
+    transactions,
+    bills,
+    budgets: planBudgets(transactions, housingBill.amount, today),
+    goals: spec.goals,
+    loans: spec.loans,
+    holdings: spec.holdings,
+    monthlyExpenses: Math.round(spec.income * spec.spendFraction),
+  }
+}
+
+/** The three example profiles' plans, Low, Mid and High, on `today`. */
+export function planExampleProfiles(today: Date = new Date()): ExamplePlan[] {
+  return TIERS.map((spec) => planExampleProfile(spec, today))
+}
