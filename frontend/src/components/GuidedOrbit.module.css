@@ -92,8 +92,7 @@
 
 .ringWrap {
   position: relative;
-  width: 96px;
-  height: 96px;
+  /* The size is GuidedOrbit's: 132 px, or larger when the text needs it (orbFit.ts). */
   margin: 4px auto 14px;
 }
 .ringArc {
@@ -106,18 +105,24 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 2px;
 }
+/* Every line is measured as drawn: one line each, never wrapped. */
 .ringAmt {
+  display: block;
   font-family: var(--font-display, inherit);
-  font-size: 18px;
-  font-weight: 700;
+  font-size: 20px; /* GuidedOrbit steps it down the ramp to fit */
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
   color: var(--text);
 }
 .ringStep {
+  display: block;
   font-family: var(--font-mono, monospace);
-  font-size: 8px;
+  font-size: 12px;
+  line-height: 1.25;
   letter-spacing: 0.1em;
+  white-space: nowrap;
   color: var(--text-secondary);
 }
 

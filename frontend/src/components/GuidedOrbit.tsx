@@ -12,6 +12,7 @@ import {
   For,
   Match,
   onCleanup,
+  onMount,
   Show,
   Switch,
 } from 'solid-js'
@@ -24,9 +25,11 @@ import { useSheetViewport } from '../core/visualViewport'
 import { dialogFocusWhile } from '../utils/dialogFocus'
 import { localToday } from '../utils/period'
 import styles from './GuidedOrbit.module.css'
+import { fitOrb } from './orbFit'
 import addStyles from './OrbitAdd/OrbitAddEntry.module.css'
 import type { QuickEntryList } from '../core/quickEntryLists'
 import type { Account, Category } from '../types/models'
+import type { Line, OrbFit } from './orbFit'
 
 export interface GuidedOrbitProps {
   isOpen: () => boolean
@@ -71,8 +74,24 @@ function CategoriesDidNotLoad(props: {
 const todayIso = () => localToday()
 const lastAccountKey = () => `lastAccountId:${localStorage.getItem('currentProfileId') || '1'}`
 const STEPS = 3
-const R = 40
-const CIRC = 2 * Math.PI * R
+
+/*
+ * The orb: the step's question, the amount and the step count, inside a ring that fills as you
+ * answer (orbFit.ts). Every line keeps ORB_CLEAR px from the ring's inner edge. The amount steps
+ * down the type ramp to fit; when even 12 px does not, the ring grows instead.
+ */
+/** The ring's box at its usual size, px. */
+const ORB_SIZE = 132
+/** From the box's edge to the ring's centre line, px: room for the arc's round caps. */
+const RING_INSET = 8
+/** The progress arc, the thicker of the two strokes, px. */
+const ARC_STROKE = 6
+const ORB_CLEAR = 6
+const ORB_GAP = 2
+const AMOUNT_SIZES = [20, 16, 14, 12] as const
+const innerOf = (size: number) => size / 2 - RING_INSET - ARC_STROKE / 2
+const sizeOf = (inner: number) => 2 * (inner + RING_INSET + ARC_STROKE / 2)
+const STEP_QUESTION = ['HOW MUCH?', 'CATEGORY', 'CONFIRM'] as const
 
 export function GuidedOrbit(props: GuidedOrbitProps) {
   const [step, setStep] = createSignal(1)
@@ -290,8 +309,52 @@ export function GuidedOrbit(props: GuidedOrbitProps) {
     })
   })
 
-  const progress = () => (step() / STEPS) * CIRC
-  const stepLabel = () => (step() === 1 ? 'HOW MUCH?' : step() === 2 ? 'CATEGORY' : 'CONFIRM')
+  // The orb's fit, measured from the lines as drawn: the browser's own fonts and text size.
+  const [orb, setOrb] = createSignal<OrbFit>({
+    amountPx: AMOUNT_SIZES[0],
+    inner: innerOf(ORB_SIZE),
+  })
+  let askLine: HTMLSpanElement | undefined
+  let amountLine: HTMLSpanElement | undefined
+  let countLine: HTMLSpanElement | undefined
+  // Widths are rounded to whole px when read; the extra px keeps a rounded-down line from fitting
+  // by less than it seems.
+  const lineOf = (el: HTMLElement): Line => ({ width: el.offsetWidth + 1, height: el.offsetHeight })
+  const refit = () => {
+    if (!askLine || !amountLine || !countLine || amountLine.offsetWidth === 0) return
+    const now = orb()
+    const amount = lineOf(amountLine)
+    const next = fitOrb({
+      amountPerPx: { width: amount.width / now.amountPx, height: amount.height / now.amountPx },
+      amountSizes: AMOUNT_SIZES,
+      above: [lineOf(askLine)],
+      below: [lineOf(countLine)],
+      gap: ORB_GAP,
+      clear: ORB_CLEAR,
+      baseInner: innerOf(ORB_SIZE),
+    })
+    if (next.amountPx !== now.amountPx || next.inner !== now.inner) setOrb(next)
+  }
+  const amountText = () => (amount() > 0 ? money(amount()) : '—')
+  createEffect(() => {
+    amountText()
+    step()
+    refit()
+  })
+  // A font arriving late, or the browser drawing text larger, changes a line's size.
+  onMount(() => {
+    void document.fonts?.ready.then(refit)
+    if (typeof ResizeObserver === 'undefined') return
+    const watch = new ResizeObserver(refit)
+    for (const el of [askLine, amountLine, countLine]) if (el) watch.observe(el)
+    onCleanup(() => {
+      watch.disconnect()
+    })
+  })
+  const ringSize = () => sizeOf(orb().inner)
+  const ringR = () => ringSize() / 2 - RING_INSET
+  const circ = () => 2 * Math.PI * ringR()
+  const progress = () => (step() / STEPS) * circ()
 
   return (
     <div
@@ -328,12 +391,20 @@ export function GuidedOrbit(props: GuidedOrbitProps) {
         </button>
 
         {/* progress orbit */}
-        <div class={styles.ringWrap}>
-          <svg width="96" height="96" viewBox="0 0 96 96" aria-hidden="true">
+        <div
+          class={styles.ringWrap}
+          style={{ width: `${ringSize()}px`, height: `${ringSize()}px` }}
+        >
+          <svg
+            width={ringSize()}
+            height={ringSize()}
+            viewBox={`0 0 ${ringSize()} ${ringSize()}`}
+            aria-hidden="true"
+          >
             <circle
-              cx="48"
-              cy="48"
-              r={R}
+              cx={ringSize() / 2}
+              cy={ringSize() / 2}
+              r={ringR()}
               fill="none"
               stroke="var(--budget-bar-bg)"
               stroke-width="4"
@@ -341,22 +412,31 @@ export function GuidedOrbit(props: GuidedOrbitProps) {
               stroke-linecap="round"
             />
             <circle
-              cx="48"
-              cy="48"
-              r={R}
+              cx={ringSize() / 2}
+              cy={ringSize() / 2}
+              r={ringR()}
               fill="none"
               stroke="var(--primary)"
-              stroke-width="6"
+              stroke-width={ARC_STROKE}
               stroke-linecap="round"
-              stroke-dasharray={`${progress()} ${CIRC}`}
-              transform="rotate(-90 48 48)"
+              stroke-dasharray={`${progress()} ${circ()}`}
+              transform={`rotate(-90 ${ringSize() / 2} ${ringSize() / 2})`}
               class={styles.ringArc}
             />
           </svg>
-          <div class={styles.ringCore}>
-            <span class={styles.ringAmt}>{amount() > 0 ? money(amount()) : '—'}</span>
-            <span class={styles.ringStep}>
-              {stepLabel()} · {step()}/{STEPS}
+          <div class={styles.ringCore} style={{ gap: `${ORB_GAP}px` }}>
+            <span ref={askLine} class={styles.ringStep}>
+              {STEP_QUESTION[step() - 1]}
+            </span>
+            <span
+              ref={amountLine}
+              class={styles.ringAmt}
+              style={{ 'font-size': `${orb().amountPx}px` }}
+            >
+              {amountText()}
+            </span>
+            <span ref={countLine} class={styles.ringStep}>
+              {step()}/{STEPS}
             </span>
           </div>
         </div>
