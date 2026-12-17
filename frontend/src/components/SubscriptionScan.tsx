@@ -422,13 +422,9 @@ export function SubscriptionScanPanel(props: SubscriptionScanPanelProps) {
    * the bill added, only not yet paid: the matcher links the charge on the next read of bills, by
    * the payee words it keeps.
    */
-  const linkAnchor = async (billId: number, transactionId: number) => {
+  const linkAnchor = async (billId: number, transactionId: number, profileId: number) => {
     try {
-      await apiPost(
-        `/api/bills/${String(billId)}/mark-paid`,
-        { transactionId },
-        { profileId: activeProfileId() }
-      )
+      await apiPost(`/api/bills/${String(billId)}/mark-paid`, { transactionId }, { profileId })
     } catch (err) {
       if (!(err instanceof ApiError && err.status === 409)) {
         console.error('Failed to link the charge to the new bill', billId, err)
@@ -492,6 +488,8 @@ export function SubscriptionScanPanel(props: SubscriptionScanPanelProps) {
       for (const d of chosen()) {
         try {
           const anchor = anchorOf(d, values[d.key])
+          // The profile the POST names: the bill's own, should the person switch during the add.
+          const profileId = activeProfileId()
           const created = await apiPost<{ id?: unknown } | undefined>(
             '/api/bills',
             billOf(d, values[d.key])
@@ -499,7 +497,7 @@ export function SubscriptionScanPanel(props: SubscriptionScanPanelProps) {
           lastAdded += 1
           setAdded((prev) => new Set(prev).add(d.key))
           if (anchor?.id !== undefined && Number.isInteger(created?.id)) {
-            await linkAnchor(Number(created!.id), anchor.id)
+            await linkAnchor(Number(created!.id), anchor.id, profileId)
           }
         } catch (err) {
           console.error('Failed to add subscription', d.name, err)
