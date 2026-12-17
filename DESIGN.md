@@ -491,7 +491,8 @@ Today across the Dashboard and the 14 redesigned pages (Target on remaining lega
   overlapping brand circles, with "+N" as a circle of its own for the rest, captioned like a single
   charge: its day, then the count and total ("3 · €243.85"). Its accessible name gives the date,
   the count, the total and every name, and a tap opens the day's list, which its Close button
-  shuts. Neighbouring nodes keep at least 52 px between centres. When the card is too narrow for
+  shuts. A node with a single bill opens that bill's editor in one tap; where the editor can't open
+  it (View only, a recurring rule), the node opens the day's list instead. Neighbouring nodes keep at least 52 px between centres. When the card is too narrow for
   that, the line never squeezes: it takes the width it needs plus a quarter and scrolls sideways,
   opening on today. Touch scrolls natively, a mouse drags (a press that moves 6 px or more is a
   drag and opens nothing), the trackpad, shift-wheel and the arrow keys scroll it, and the edge
