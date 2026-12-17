@@ -50,6 +50,7 @@ import { dialogFocusWhile } from '../utils/dialogFocus'
 import { createForm, FormNotice, SubmitButton } from './form'
 import { OrbitSpinner } from './OrbitSpinner'
 import { refusedMessages } from './refusedSubscriptions'
+import { ScanEvidence } from './ScanEvidence'
 import styles from './SubscriptionScan.module.css'
 import type { JSX } from 'solid-js'
 import type { KindedCategory } from '../../../shared/guidance/kinds'
@@ -72,6 +73,11 @@ interface CategoryRow extends KindedCategory {
   type: string
   /** Both runtimes answer it; a row without one is taken as the current profile's. */
   profile_id?: number | null
+}
+
+interface AccountRow {
+  id: number
+  name: string
 }
 
 interface ChargeRow extends DetectableTransaction {
@@ -126,6 +132,12 @@ export interface SubscriptionScanPanelProps {
   hideAddButton?: boolean
   /** Hide Rescan: the setup wizard scans once, right after an import. */
   hideRescan?: boolean
+  /**
+   * Given, each charge under a row's "Show the charges" links to its day on the Transactions page,
+   * and this runs as the link is followed so the host can close. The setup wizard leaves it out:
+   * following a link would leave the wizard.
+   */
+  onOpenTransaction?: () => void
   /**
    * Say nothing in a toast when subscriptions are added: the host's next screen says it (the
    * setup wizard's summary). A toast there sat over the wizard's header and its Back and Close.
@@ -182,15 +194,18 @@ export function SubscriptionScanPanel(props: SubscriptionScanPanelProps) {
   const [detected, setDetected] = createSignal<DetectedSubscription[]>([])
   const [rows, setRows] = createSignal<Record<string, RowState>>({})
   const [categories, setCategories] = createSignal<CategoryRow[]>([])
+  const [accounts, setAccounts] = createSignal<ReadonlyMap<number, string>>(new Map())
   const [added, setAdded] = createSignal<Set<string>>(new Set())
 
   const scan = async () => {
     setScanning(true)
     try {
-      const [txnsRes, billsRes, catsRes] = await Promise.all([
+      const [txnsRes, billsRes, catsRes, accountsRes] = await Promise.all([
         apiGet('/api/transactions'),
         apiGet('/api/bills'),
         apiGet('/api/categories'),
+        // Only names the charges under a row: a scan without them still scans.
+        apiGet('/api/accounts').catch(() => []),
       ])
       // listRows, not Array.isArray: the server-mode /api/transactions response
       // is a { rows, total } envelope — a bare-array assumption scans nothing.
@@ -199,6 +214,7 @@ export function SubscriptionScanPanel(props: SubscriptionScanPanelProps) {
       const bills = listRows<BillRow>(billsRes)
       const cats = listRows<CategoryRow>(catsRes)
       setCategories(cats)
+      setAccounts(new Map(listRows<AccountRow>(accountsRes).map((a) => [a.id, a.name])))
       setNothingToScan(txns.length === 0)
       const found = detectSubscriptions(recentForScan(txns, Date.now()), bills, {
         categories: cats,
@@ -520,6 +536,12 @@ export function SubscriptionScanPanel(props: SubscriptionScanPanelProps) {
             {problem()}
           </p>
         </Show>
+        <ScanEvidence
+          found={d}
+          money={money}
+          accountName={(id) => (id === undefined ? undefined : accounts().get(id))}
+          onOpenTransaction={props.onOpenTransaction}
+        />
       </div>
     )
   }
@@ -694,6 +716,7 @@ export function SubscriptionScanModal(props: SubscriptionScanModalProps) {
             onAdded={props.onAdded}
             emptyHint="Import transactions or add them manually, then rescan."
             onImport={props.onClose}
+            onOpenTransaction={props.onClose}
           />
         </div>
       </div>

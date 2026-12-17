@@ -876,3 +876,92 @@ describe('the scan dialog and focus', () => {
     expect(inert()).toBe(true)
   })
 })
+
+describe('the charges behind a find', () => {
+  /** Three charges to an invented gym, a month apart, from an invented account. */
+  function gymRows() {
+    return [95, 65, 35].map((days, i) => ({
+      ...charge('EXAMPLE GYM MEMBERSHIP', 24.5 + i * 0.2, days),
+      id: 900 + i,
+      account_id: 41,
+    }))
+  }
+
+  beforeEach(() => {
+    apiMocks.apiGet.mockImplementation(async (url: string) => {
+      if (url === '/api/transactions') return gymRows()
+      if (url === '/api/accounts') return [{ id: 41, name: 'Example Current' }]
+      return []
+    })
+  })
+
+  async function mountOne(props: Partial<Parameters<typeof SubscriptionScanPanel>[0]> = {}) {
+    host = document.createElement('div')
+    document.body.appendChild(host)
+    dispose = render(() => <SubscriptionScanPanel active={() => true} {...props} />, host)
+    await vi.waitFor(() => {
+      expect(host.querySelector('[data-test-id="sub-scan-evidence-toggle"]')).not.toBeNull()
+    })
+    return host.querySelector<HTMLButtonElement>('[data-test-id="sub-scan-evidence-toggle"]')!
+  }
+
+  it('opens under the row with each charge, its account, and the gaps and amounts', async () => {
+    const toggle = await mountOne()
+    expect(toggle.textContent).toBe('Show the 3 charges')
+    expect(toggle.getAttribute('aria-expanded')).toBe('false')
+    expect(host.querySelector('[data-test-id="sub-scan-evidence-body"]')).toBeNull()
+
+    toggle.click()
+    expect(toggle.getAttribute('aria-expanded')).toBe('true')
+    const body = host.querySelector('[data-test-id="sub-scan-evidence-body"]')!
+    expect(toggle.getAttribute('aria-controls')).toBe(body.id)
+    const charges = [...body.querySelectorAll('[data-test-id="sub-scan-evidence-charge"]')]
+    expect(charges).toHaveLength(3)
+    // Newest first, with the day, the amount in its currency, the account and the words.
+    const newest = charges[0].textContent ?? ''
+    expect(newest).toContain(dayText(gymRows()[2].date, true))
+    expect(newest).toMatch(/24[.,]90/)
+    expect(newest).toContain('Example Current')
+    expect(newest).toContain('EXAMPLE GYM MEMBERSHIP')
+    expect(host.querySelector('[data-test-id="sub-scan-evidence-gaps"]')?.textContent).toBe(
+      '30 days apart, 2 of 2 gaps monthly'
+    )
+    expect(host.querySelector('[data-test-id="sub-scan-evidence-amounts"]')?.textContent).toMatch(
+      /24[.,]50.* to .*24[.,]90/
+    )
+    // The setup wizard's panel: no link would leave the wizard.
+    expect(body.querySelector('a')).toBeNull()
+
+    toggle.click()
+    expect(host.querySelector('[data-test-id="sub-scan-evidence-body"]')).toBeNull()
+  })
+
+  it('links each charge to its day and account on Transactions when the host can close', async () => {
+    const onOpen = vi.fn()
+    const toggle = await mountOne({ onOpenTransaction: onOpen })
+    toggle.click()
+    const links = [
+      ...host.querySelectorAll<HTMLAnchorElement>('[data-test-id="sub-scan-evidence-charge"] a'),
+    ]
+    expect(links).toHaveLength(3)
+    const day = gymRows()[2].date
+    expect(links[0].getAttribute('href')).toBe(`#transactions?from=${day}&to=${day}&accountId=41`)
+    expect(links[0].getAttribute('aria-label')).toContain('Open in Transactions')
+    links[0].addEventListener('click', (e) => {
+      e.preventDefault()
+    })
+    links[0].click()
+    expect(onOpen).toHaveBeenCalledTimes(1)
+  })
+
+  it('still scans when the accounts cannot be read', async () => {
+    apiMocks.apiGet.mockImplementation(async (url: string) => {
+      if (url === '/api/transactions') return gymRows()
+      if (url === '/api/accounts') throw new Error('offline')
+      return []
+    })
+    const toggle = await mountOne()
+    toggle.click()
+    expect(host.querySelectorAll('[data-test-id="sub-scan-evidence-charge"]')).toHaveLength(3)
+  })
+})

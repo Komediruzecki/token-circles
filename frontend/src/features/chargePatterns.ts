@@ -56,9 +56,16 @@ export interface GroupTxn {
   date: string
   currency: string | null
   raw: string
+  /** The transaction's id, when the row has one: the evidence links to it. */
+  id?: number
+  /** The account it was paid from, when the row says. */
+  accountId?: number
 }
 
 const sameAmount = (a: number, ref: number) => Math.abs(a - ref) <= Math.max(0.5, ref * 0.05)
+
+/** The share of the gaps between the charges that must have the run's cadence to call it steady. */
+export const STEADY_SHARE = 3 / 4
 
 /**
  * The recurring-amount evidence within a group: cluster charges by amount and
@@ -67,15 +74,28 @@ const sameAmount = (a: number, ref: number) => Math.abs(a - ref) <= Math.max(0.5
  * no amount repeats (one-off shopping, or a single charge). This keeps a real
  * "AMAZON PRIME 8.99" cadence detectable amid unrelated "AMAZON.DE" orders that
  * share the group, and follows price changes once the new price has recurred.
+ *
+ * A cluster keeps to one currency: 75 in kuna and 75 in euros are the same number, not the same
+ * price, so charges in two currencies never make one run.
  */
 export function pickAmountCluster<T extends GroupTxn>(txns: T[]): T[] | null {
   if (txns.length < 2) return null
-  const byAmount = [...txns].sort((a, b) => a.amount - b.amount)
+  const currencyOf = (t: T) => t.currency ?? ''
+  const byAmount = [...txns].sort(
+    (a, b) => currencyOf(a).localeCompare(currencyOf(b)) || a.amount - b.amount
+  )
   const clusters: T[][] = []
   for (const txn of byAmount) {
     const last = clusters[clusters.length - 1]
-    if (last && sameAmount(txn.amount, median(last.map((t) => t.amount)))) last.push(txn)
-    else clusters.push([txn])
+    if (
+      last &&
+      currencyOf(last[0]) === currencyOf(txn) &&
+      sameAmount(txn.amount, median(last.map((t) => t.amount)))
+    ) {
+      last.push(txn)
+    } else {
+      clusters.push([txn])
+    }
   }
   const repeating = clusters.filter((c) => c.length >= 2)
   if (repeating.length === 0) return null
@@ -99,6 +119,87 @@ export function gapDays(txns: readonly GroupTxn[]): number[] {
     if (gap >= 2) gaps.push(gap)
   }
   return gaps
+}
+
+/** How many of `gaps` have `cadence`: none when there is no cadence. */
+export function steadyGaps(gaps: readonly number[], cadence: DetectedFrequency | null): number {
+  if (cadence === null) return 0
+  return gaps.filter((gap) => cadenceFromGapDays(gap) === cadence).length
+}
+
+/** Whether a run's gaps keep to its cadence: at least STEADY_SHARE of them have it. */
+export function isSteady(gaps: readonly number[], cadence: DetectedFrequency | null): boolean {
+  return (
+    cadence !== null && gaps.length > 0 && steadyGaps(gaps, cadence) >= gaps.length * STEADY_SHARE
+  )
+}
+
+/** One charge a find was built from, as the scan shows it. */
+export interface EvidenceCharge {
+  id?: number
+  date: string
+  amount: number
+  currency: string | null
+  accountId?: number
+  description: string
+}
+
+/**
+ * What a find was built from, so a person can judge it: the charges behind its price and cadence,
+ * oldest first, the days between them, the range of their amounts, and how many charges to the
+ * same name were left out at other amounts (one-off orders beside a plan, say).
+ */
+export interface ChargeEvidence {
+  charges: EvidenceCharge[]
+  /** The days between the charges, and how many of those gaps have the cadence. Null for one charge. */
+  gaps: { fewest: number; median: number; most: number; steady: number; count: number } | null
+  amounts: { lowest: number; highest: number }
+  leftOut: number
+}
+
+/** A row's id and account, as the evidence keeps them: only those the row has. */
+export function idsOf(txn: { id?: number | null; account_id?: number | null }): {
+  id?: number
+  accountId?: number
+} {
+  return {
+    ...(Number.isInteger(txn.id) ? { id: Number(txn.id) } : {}),
+    ...(Number.isInteger(txn.account_id) ? { accountId: Number(txn.account_id) } : {}),
+  }
+}
+
+const cents = (n: number) => Math.round(n * 100) / 100
+
+/** The evidence for a run picked out of `all` the charges to one name, read at `cadence`. */
+export function chargeEvidence(
+  run: readonly GroupTxn[],
+  all: readonly GroupTxn[],
+  cadence: DetectedFrequency | null
+): ChargeEvidence {
+  const gaps = gapDays(run)
+  const amounts = run.map((t) => t.amount)
+  return {
+    charges: run.map((t) => ({
+      ...(t.id === undefined ? {} : { id: t.id }),
+      date: t.date,
+      amount: cents(t.amount),
+      currency: t.currency,
+      ...(t.accountId === undefined ? {} : { accountId: t.accountId }),
+      description: t.raw,
+    })),
+    gaps:
+      gaps.length === 0
+        ? null
+        : {
+            fewest: Math.min(...gaps),
+            median: median(gaps),
+            most: Math.max(...gaps),
+            steady: steadyGaps(gaps, cadence),
+            count: gaps.length,
+          },
+    amounts: { lowest: cents(Math.min(...amounts)), highest: cents(Math.max(...amounts)) },
+    leftOut: all.length - run.length,
+  }
 }
 
 /** The next charge after `lastMs` at `frequency`, rolled forward so it is never before today. */

@@ -61,6 +61,30 @@ deployments status --json` and `wrangler versions view --json`, and fail unless 
 - Root devDependency `yaml` 2.9.1, the version the lockfile already resolved, for the workflow
   check.
 
+### Subscription scan: no brand from a near-miss word, honest confidence, the charges behind each find
+
+- **A near-miss word no longer names a subscription** (`frontend/src/features/subscriptionDetection.ts`
+  `tokenMatches`). The typo budget meant for "NETFLX" took everyday words for names: "interest" is
+  two edits from the `internet` alias, so three monthly charges with "interest" in their text came
+  out as "Internet" at high confidence; "motion" (one edit from "notion") and "cloud" (one from "icloud")
+  did the same. The budget is now spent only on a token that starts with the keyword's letter, and
+  never on a common word in `AMBIGUOUS_TOKENS`.
+- **A run of charges keeps to one currency** (`frontend/src/features/chargePatterns.ts`
+  `pickAmountCluster`): 60.28 in kuna and 60.28 in euros are the same number, not one price.
+- **High confidence needs a steady cadence.** At least three gaps in four must have the find's
+  cadence (`isSteady`, the `STEADY_SHARE` rule the recurring-payment finder already used, moved to
+  chargePatterns.ts). Two charges at a catalogue price no longer score high without a cadence
+  between them, and two or more charges with no cadence are low, not medium. A find made only of an
+  ambiguous token ("amazon", "apple", "gym") needs three charges at one amount on a steady cadence:
+  two retailer orders at a similar price were proposed as Amazon Prime.
+- **Each find shows the charges it was built from** (`frontend/src/components/ScanEvidence.tsx`,
+  `DetectedSubscription.evidence`, `chargeEvidence`). "Show the N charges" under a row opens the
+  date, amount and currency, account and statement text of each charge, the days between them and
+  how many of those gaps fit the cadence, the range of the amounts, and how many charges to the
+  same name were left out. In the Bills and Import modal each charge links to its day and account
+  on Transactions; the setup wizard's panel has no links. The toggle is 44 px tall on a coarse
+  pointer, and nothing scrolls sideways at 360 px.
+
 ### Backups: pre-anchor files keep their balances; sharing and account state travel
 
 - **A backup made before balance anchors restores every balance as it was**
