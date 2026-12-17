@@ -88,6 +88,18 @@ describe('the date a charge can pay', () => {
     expect(occurrenceNear(bill({ due_date: '2026-11-15' }), '2026-11-08')).toBe('2026-11-15')
   })
 
+  // The scan asks whether charges from before a bill was added look like its: a bill set up today
+  // with next month's date still keeps to the day of the month its past charges came on.
+  it('reads the dates before the first due date too, when asked to', () => {
+    const fromNow = bill({ due_date: '2026-12-15' })
+    expect(occurrenceNear(fromNow, '2026-10-14', { beforeFirstDue: true })).toBe('2026-10-15')
+    expect(occurrenceNear(fromNow, '2026-10-30', { beforeFirstDue: true })).toBeNull()
+    const yearly = bill({ frequency: 'yearly', due_date: '2027-03-10' })
+    expect(occurrenceNear(yearly, '2026-03-01', { beforeFirstDue: true })).toBe('2026-03-10')
+    const weekly = bill({ frequency: 'weekly', due_date: '2026-12-07' })
+    expect(occurrenceNear(weekly, '2026-11-10', { beforeFirstDue: true })).toBe('2026-11-09')
+  })
+
   it('looks back over the current date and the one before it, with their windows', () => {
     expect(matchFrom(bill(), '2026-11-20')).toBe('2026-10-05')
     expect(matchFrom(bill(), '2026-11-04')).toBe('2026-09-05')

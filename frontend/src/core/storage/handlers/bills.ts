@@ -80,6 +80,31 @@ export async function billsPaymentsToCheck(): Promise<Response> {
 }
 
 /**
+ * GET /api/bills/linked-transactions, as the Worker answers it: every payment of the request's
+ * profile that has a transaction, once the matcher has let the charges that came in pay their
+ * bills. The subscription scan reads it so a charge already paying a bill is not a new find. A
+ * profile this browser no longer has pays no bill.
+ */
+export async function billsLinkedTransactions(headers?: HeadersInit): Promise<Response> {
+  const pid = await rowWriteProfileId(headers)
+  if (pid === null) return json({ links: [] })
+  await checkPayments([pid])
+  const db = await getDB()
+  const rows = (await db.getAllFromIndex(PAYMENTS_STORE, 'by_profile', pid)) as Record<
+    string,
+    unknown
+  >[]
+  const links = rows
+    .filter((row) => typeof row.transaction_id === 'number')
+    .map((row) => ({
+      bill_id: row.bill_id as number,
+      transaction_id: row.transaction_id as number,
+    }))
+    .sort((a, b) => a.bill_id - b.bill_id || a.transaction_id - b.transaction_id)
+  return json({ links })
+}
+
+/**
  * POST /api/bills/:id/not-this-one, as the Worker answers it: "Not this one" and "Keep both" in
  * Payments to check. The charge is not the bill's payment, so it is neither linked to the bill nor
  * asked about again. In the bill's own profile, which the request names.

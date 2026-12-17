@@ -724,4 +724,35 @@ export const billMatching = [
       });
     }
   ),
+  // The subscription scan reads which charges pay a bill, so a bill named "Rent" keeps its
+  // landlord's charges out of the new finds. The read lets the matcher run first, as GET /api/bills
+  // does: nothing here reads the bills before it.
+  scenario(
+    "the charges that pay a bill are listed, in the request's profile only",
+    async (api, expect) => {
+      const streaming = await bill(api, expect);
+      const paid = await charge(api, expect);
+      const gym = await bill(api, expect, { name: 'Example Gym', amount: 30 });
+      expectOk(
+        expect,
+        await api.post(`/api/bills/${gym}/mark-paid`, { kind: 'outside' }),
+        'POST mark-paid outside the app'
+      );
+      const theirBill = await bill(api.other, expect);
+      const theirs = await charge(api.other, expect);
+      expectOk(
+        expect,
+        await api.other.post(`/api/bills/${theirBill}/mark-paid`, { transactionId: theirs }),
+        'POST mark-paid in the other profile'
+      );
+
+      const mine = await api.get('/api/bills/linked-transactions');
+      expectOk(expect, mine, 'GET /api/bills/linked-transactions');
+      expect(mine.body).toEqual({ links: [{ bill_id: streaming, transaction_id: paid }] });
+
+      const other = await api.other.get('/api/bills/linked-transactions');
+      expectOk(expect, other, 'GET /api/bills/linked-transactions, the other profile');
+      expect(other.body).toEqual({ links: [{ bill_id: theirBill, transaction_id: theirs }] });
+    }
+  ),
 ];

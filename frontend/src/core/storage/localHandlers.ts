@@ -102,6 +102,7 @@ export {
   billsCreate,
   billsDelete,
   billsGet,
+  billsLinkedTransactions,
   billsList,
   billsPayOrMarkPaid,
   billsPayments,
