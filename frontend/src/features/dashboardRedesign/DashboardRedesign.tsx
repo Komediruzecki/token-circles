@@ -50,6 +50,9 @@ import { adoptBrowserGoal } from '../../core/savingsGoal'
 import { spotlightActive, spotlightStep, tourSteps } from '../../core/spotlightStore'
 import { localToday, monthPeriod, periodsEqual, toRange, toYYYYMM } from '../../utils/period'
 import { daysToDue, dueDateLabel, dueInWords, nextDue } from '../billDue'
+import { createBillForm } from '../billForm'
+import BillEditorDialog from '../billsRedesign/BillEditorDialog'
+import { createCategoryForm } from '../categoryForm'
 import {
   emptyMonthNote,
   latestMonthWithEntries,
@@ -79,6 +82,8 @@ import type { HeatDay } from '../../components/charts'
 import type { CalcTrace, TraceBreakdownItem } from '../../components/TraceDrawer'
 import type * as Models from '../../types/models'
 import type { Period } from '../../utils/period'
+import type { BillKind } from '../billForm'
+import type { BillEditorCategory } from '../billsRedesign/BillEditorDialog'
 import type { DashboardFocus } from './dashboardFocus'
 import type { SummaryMetric } from './SummaryCard'
 
@@ -646,6 +651,61 @@ export default function DashboardRedesign() {
     return [...list].sort((a, b) => daysToDue(a) - daysToDue(b)).slice(0, 5)
   })
 
+  // An Upcoming row opens its bill in the Bills page's editor, as a Bills row's Edit does: not on
+  // a profile the person may not change, and not for a row the editor cannot take (no numeric id,
+  // or a type other than bill or subscription).
+  const [editingBill, setEditingBill] = createSignal<Models.Bill | null>(null)
+  const [categoryDialogOpen, setCategoryDialogOpen] = createSignal(false)
+  const closeBillEditor = () => setEditingBill(null)
+  const billForm = createBillForm({ onSaved: closeBillEditor })
+  const categoryForm = createCategoryForm({
+    color: '#7182a8',
+    onSaved: () => setCategoryDialogOpen(false),
+  })
+
+  const billKindOf = (bill: Models.Bill): BillKind | null => {
+    const type = bill.type || 'bill'
+    return type === 'bill' || type === 'subscription' ? type : null
+  }
+  const opensBill = (bill: Models.Bill) =>
+    !activeIsReadOnly() && Number.isInteger(bill.id) && billKindOf(bill) !== null
+
+  const openBill = (bill: Models.Bill) => {
+    if (!opensBill(bill)) return
+    billForm.open({
+      id: bill.id,
+      name: bill.name,
+      amount: bill.amount,
+      due_date: bill.due_date,
+      category_id: bill.category_id,
+      frequency: bill.frequency ?? 'monthly',
+      type: billKindOf(bill) ?? 'bill',
+      autopay: bill.autopay ?? false,
+    })
+    setEditingBill(bill)
+  }
+
+  // The editor's Category select, read when it opens, as the Bills page reads it.
+  const [editorCategories] = createResource(
+    () => editingBill() !== null && [state.profileVersion, entityVersion('categories')].join('|'),
+    async () => {
+      const list =
+        await apiHouseholdGet<{ id: number; name: string; type: string }[]>('/api/categories')
+      return Array.isArray(list) ? list.filter((c) => c.type === 'expense') : []
+    }
+  )
+  const billCategoryOptions = createMemo<BillEditorCategory[]>(() => {
+    const list = editorCategories.latest ?? []
+    const id = editingBill()?.category_id
+    if (!id || list.some((c) => c.id === id)) return list
+    return [...list, { id, name: "This bill's category" }]
+  })
+  const openCategoryDialog = () => {
+    if (activeIsReadOnly()) return
+    categoryForm.open()
+    setCategoryDialogOpen(true)
+  }
+
   const recentEntries = createMemo(() => (metrics()?.recentTransactions ?? []).slice(0, 6))
 
   const selectedProfileNames = () => state.profiles.map((p) => p.name)
@@ -779,9 +839,32 @@ export default function DashboardRedesign() {
                       const days = () => daysToDue(bill)
                       const isSoonestUrgent = () => idx() === 0 && days() >= 0 && days() <= 3
                       return (
-                        <div class={styles.listRow}>
+                        <div
+                          class={`${styles.listRow} ${styles.upcomingRow}`}
+                          classList={{ [styles.upcomingRowOpens]: opensBill(bill) }}
+                          data-test-id="dashboard-upcoming-row"
+                          onClick={() => {
+                            openBill(bill)
+                          }}
+                        >
                           <div style={{ 'min-width': 0 }}>
-                            <div class={styles.rowPrimary}>{bill.name}</div>
+                            <Show
+                              when={opensBill(bill)}
+                              fallback={<div class={styles.rowPrimary}>{bill.name}</div>}
+                            >
+                              <button
+                                type="button"
+                                class={`${styles.rowPrimary} ${styles.upcomingOpenBtn}`}
+                                data-test-id="dashboard-upcoming-open"
+                                aria-haspopup="dialog"
+                                onClick={(e) => {
+                                  e.stopPropagation()
+                                  openBill(bill)
+                                }}
+                              >
+                                {bill.name}
+                              </button>
+                            </Show>
                             <div class={styles.rowMeta}>
                               {dueDateLabel(nextDue(bill))} ·{' '}
                               <Show when={isSoonestUrgent()} fallback={dueInWords(days())}>
@@ -793,6 +876,21 @@ export default function DashboardRedesign() {
                             </div>
                           </div>
                           <span class={styles.rowAmount}>{money(bill.amount)}</span>
+                          <Show when={opensBill(bill)}>
+                            <span class={styles.upcomingChev} aria-hidden="true">
+                              <svg
+                                width="14"
+                                height="14"
+                                viewBox="0 0 24 24"
+                                fill="none"
+                                stroke="currentColor"
+                                stroke-width="2"
+                                stroke-linecap="round"
+                              >
+                                <path d="M9 6l6 6-6 6" />
+                              </svg>
+                            </span>
+                          </Show>
                         </div>
                       )
                     }}
@@ -1009,6 +1107,18 @@ export default function DashboardRedesign() {
         onClose={() => {
           setTrace(null)
         }}
+      />
+
+      <BillEditorDialog
+        open={editingBill() !== null}
+        form={billForm}
+        editing
+        categories={billCategoryOptions()}
+        onClose={closeBillEditor}
+        categoryForm={categoryForm}
+        categoryOpen={categoryDialogOpen()}
+        onAddCategory={openCategoryDialog}
+        onCloseCategory={() => setCategoryDialogOpen(false)}
       />
     </div>
   )
