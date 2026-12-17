@@ -24,6 +24,7 @@ import { setPeriod } from '../../core/periodStore'
 let reads: string[] = []
 const count = (match: (url: string) => boolean) => reads.filter(match).length
 const pathOf = (url: string) => url.split('?')[0]
+const PREVIOUS_MONTH = 'from=2026-09-01&to=2026-09-30'
 
 function rawRead(url: string): unknown {
   reads.push(url)
@@ -66,7 +67,13 @@ vi.mock('../../core/api', async (importOriginal) => {
 const READERS = [
   {
     reader: 'the monthly totals',
-    reads: () => count((u) => pathOf(u) === '/api/stats/monthly'),
+    reads: () => count((u) => pathOf(u) === '/api/stats/monthly' && !u.includes(PREVIOUS_MONTH)),
+    follows: ['analytics'],
+  },
+  {
+    // October 2026's Kept is compared with September's: a read of its own.
+    reader: "the previous month's totals",
+    reads: () => count((u) => pathOf(u) === '/api/stats/monthly' && u.includes(PREVIOUS_MONTH)),
     follows: ['analytics'],
   },
   {

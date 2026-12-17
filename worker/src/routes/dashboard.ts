@@ -1,4 +1,5 @@
 import { Hono, type Context } from 'hono';
+import { dateWindow } from '../../../shared/dateWindow';
 import type { AppEnv } from '../index';
 import { requireAuth } from '../auth';
 import { getDetailProfileIds, getSummaryProfileIds } from '../profile';
@@ -467,11 +468,7 @@ dashboardRoutes.get('/api/dashboard/summary', requireAuth, async (c) => {
 
 /** A `from`/`to` pair of ISO dates in the query, in order; null when either is missing or junk. */
 function chartWindowFromRequest(c: Context<AppEnv>): { from: string; to: string } | null {
-  const from = c.req.query('from') ?? '';
-  const to = c.req.query('to') ?? '';
-  const iso = /^\d{4}-\d{2}-\d{2}$/;
-  if (!iso.test(from) || !iso.test(to) || from > to) return null;
-  return { from, to };
+  return dateWindow(c.req.query('from'), c.req.query('to'));
 }
 
 // ── GET /api/dashboard/charts ─────────────────────────────────────────────────

@@ -8,6 +8,7 @@ import {
   weeksOfMonth,
 } from '../../../../../shared/calendarWeeks'
 import { excludeInternalTransferPairs } from '../../../../../shared/crossProfileTransfer'
+import { dateWindow, monthsSpanned } from '../../../../../shared/dateWindow'
 import { seedDefaultCategories } from '../idb'
 import {
   computeLocalDataScope,
@@ -102,10 +103,15 @@ export async function analyticsCategoryTrends(query: URLSearchParams): Promise<R
     // A week the month does not have (week 6 of February 2025) names no days, so it answers none,
     // as the Worker does: the whole month under a week's label would be wrong data.
     if (month && week && !picked) return json({ labels: [], datasets: [], numDays: 0 })
+    // Or, with no month, the days asked for (?from&to), as the Worker reads them.
+    const window = month ? null : dateWindow(query.get('from'), query.get('to'))
 
     // Date range
     let startStr: string, endStr: string
-    if (picked) {
+    if (window) {
+      startStr = window.from
+      endStr = window.to
+    } else if (picked) {
       startStr = picked.start
       endStr = picked.end
     } else if (month) {
@@ -189,6 +195,17 @@ export async function analyticsCategoryTrends(query: URLSearchParams): Promise<R
           `${year}-${String(month).padStart(2, '0')}-${String(d).padStart(2, '0')}`,
           labels.length - 1
         )
+      }
+    } else if (window) {
+      // Its months, from the first that has an entry to the last, as the Worker lists them.
+      const dates = txns.map((t) => t.date).sort()
+      const first = dates[0]
+      const last = dates[dates.length - 1]
+      if (first && last) {
+        for (const ym of monthsSpanned(first, last)) {
+          labels.push(`${monthNames[Number(ym.slice(5, 7)) - 1]} ${ym.slice(0, 4)}`)
+          periodMap.set(ym, labels.length - 1)
+        }
       }
     } else {
       for (let m = 0; m < 12; m++) {
@@ -470,6 +487,27 @@ export async function statsMonthly(query: URLSearchParams): Promise<Response> {
       }
       if (t.type === 'income') b.income += getAmount(t as unknown as Record<string, unknown>)
       else b.expense += getAmount(t as unknown as Record<string, unknown>)
+    }
+
+    // Or the days asked for (?from&to), as the Worker reads them: the months that have an entry in
+    // them, a range's edge months counting only its days.
+    const window = dateWindow(query.get('from'), query.get('to'))
+    if (window) {
+      const inWindow = new Map<string, { income: number; expense: number }>()
+      for (const t of profileTxns) {
+        if (t.type !== 'income' && t.type !== 'expense') continue
+        if (t.date < window.from || t.date > window.to) continue
+        const mo = t.date.slice(0, 7)
+        const b = inWindow.get(mo) ?? { income: 0, expense: 0 }
+        if (t.type === 'income') b.income += getAmount(t as unknown as Record<string, unknown>)
+        else b.expense += getAmount(t as unknown as Record<string, unknown>)
+        inWindow.set(mo, b)
+      }
+      return json(
+        [...inWindow.entries()]
+          .sort(([a], [b]) => (a < b ? -1 : 1))
+          .map(([month, b]) => ({ month, income: b.income, expense: b.expense }))
+      )
     }
 
     const now = new Date()

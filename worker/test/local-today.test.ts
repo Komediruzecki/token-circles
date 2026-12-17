@@ -347,6 +347,41 @@ describe('this month and this year are the person’s', () => {
     expect(junk.monthly.map((m) => m.month)).toEqual(['2026-10']);
   });
 
+  it('monthly stats and category trends cover the days asked for (?from&to)', async () => {
+    await at(LATE_ON_THE_7TH);
+    await expense('2025-03-11', 30);
+    await expense('2025-03-12', 75);
+    await expense('2025-07-05', 20);
+    await expense('2025-07-06', 900);
+    type Month = { month: string; expense: number };
+    const stats = await json<Month[]>(
+      'GET',
+      '/api/stats/monthly?from=2025-03-12&to=2025-07-05',
+      TOKYO
+    );
+    // The edge months count only the range's days.
+    expect(stats.map(({ month, expense }) => ({ month, expense }))).toEqual([
+      { month: '2025-03', expense: 75 },
+      { month: '2025-07', expense: 20 },
+    ]);
+    type Trends = { labels: string[]; datasets: { data: number[] }[] };
+    const trends = await json<Trends>(
+      'GET',
+      '/api/analytics/category-trends?type=expense&from=2025-03-12&to=2025-07-05',
+      TOKYO
+    );
+    expect(trends.labels).toEqual(['Mar 2025', 'Apr 2025', 'May 2025', 'Jun 2025', 'Jul 2025']);
+    expect(trends.datasets[0]!.data).toEqual([75, 0, 0, 0, 20]);
+    // A window that is not two days in order is ignored: the year, as before.
+    const junk = await json<Trends>(
+      'GET',
+      '/api/analytics/category-trends?type=expense&year=2025&from=2025-07-05&to=2025-03-12',
+      TOKYO
+    );
+    expect(junk.labels).toHaveLength(12);
+    expect(junk.datasets[0]!.data.reduce((a, b) => a + b, 0)).toBe(1025);
+  });
+
   it('the year list starts at the local year (/api/analytics/distinct-years)', async () => {
     await at(NEW_YEARS_EVE);
     await expense('2026-12-31', 10);

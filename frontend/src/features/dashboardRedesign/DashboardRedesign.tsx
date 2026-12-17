@@ -54,6 +54,7 @@ import {
   localToday,
   monthIn,
   monthPeriod,
+  monthSpanLabel,
   periodsEqual,
   toRange,
   toYYYYMM,
@@ -120,11 +121,6 @@ function monthWithin(monthIso: string, window: { from: string; to: string }) {
 }
 
 /** "January 2025 to December 2025", or the one month. */
-function windowText(window: { from: string; to: string }): string {
-  const first = formatDate(window.from.slice(0, 7), 'monthLong')
-  const last = formatDate(window.to.slice(0, 7), 'monthLong')
-  return first === last ? first : `${first} to ${last}`
-}
 
 export default function DashboardRedesign() {
   const state = useAppState()
@@ -604,7 +600,7 @@ export default function DashboardRedesign() {
           : bounds
     setTrace({
       title: `${titlePrefix} · ${label}`,
-      subtitle: windowText(window),
+      subtitle: monthSpanLabel(window),
       formula: `${titlePrefix} in ${label}\n= ${money(value)}`,
       scope: [`Month: ${label}`],
       inputs: [
