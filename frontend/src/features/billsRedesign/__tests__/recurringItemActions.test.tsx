@@ -167,11 +167,87 @@ describe('mark paid', () => {
       expect((await stored(STREAM)).last_paid_date).toBe(localToday())
     })
     await vi.waitFor(() => {
-      expect(successToasts()).toEqual(['Bill marked as paid'])
+      expect(successToasts()).toEqual(['Marked "Sample Stream" paid.'])
     })
     expect(markPaid(STREAM)).toBeNull()
     expect(squash(row('Sample Stream')!.textContent)).toContain('Paid')
     expect(failureToasts()).toEqual([])
+  })
+
+  it("undoes from the toast: the paid date, the expense and the account's balance come back", async () => {
+    const db = await getDB()
+    const account = (await db.add('accounts', {
+      profile_id: 1,
+      name: 'Sample Giro',
+      type: 'giro',
+      currency: 'EUR',
+      balance: 200,
+    } as never)) as number
+    await seed({ id: STREAM, name: 'Sample Stream', account_id: account })
+    await mountPage()
+
+    markPaid(STREAM)!.click()
+    await vi.waitFor(() => {
+      expect(successToasts()).toEqual(['Marked "Sample Stream" paid.'])
+    })
+    expect(await db.getAll('transactions')).toHaveLength(1)
+    expect(((await db.get('accounts', account)) as { balance: number }).balance).toBe(188)
+    const toast = toasts().find((t) => t.message === 'Marked "Sample Stream" paid.')!
+    expect(toast.action?.label).toBe('Undo')
+
+    toast.action!.onClick()
+
+    await vi.waitFor(async () => {
+      expect((await stored(STREAM)).last_paid_date).toBeNull()
+    })
+    expect(await db.getAll('transactions')).toEqual([])
+    expect(((await db.get('accounts', account)) as { balance: number }).balance).toBe(200)
+    await vi.waitFor(() => {
+      expect(successToasts()).toContain('"Sample Stream" is unpaid again.')
+      // The list follows the undo: the item is unpaid and payable again.
+      expect(markPaid(STREAM)).not.toBeNull()
+    })
+
+    // The same toast's Undo tapped again changes nothing and says why.
+    toast.action!.onClick()
+    await vi.waitFor(() => {
+      expect(toasts().map((t) => t.message)).toContain('That payment was already undone.')
+    })
+    expect(failureToasts()).toEqual([])
+  })
+
+  it('undoes later from the editor: Mark unpaid on the latest payment', async () => {
+    await seed({ id: STREAM, name: 'Sample Stream' })
+    await mountPage()
+    markPaid(STREAM)!.click()
+    await vi.waitFor(async () => {
+      expect((await stored(STREAM)).last_paid_date).toBe(localToday())
+    })
+
+    await openDrawer('Sample Stream')
+    drawerButton('Edit')!.click()
+    const payment = () =>
+      document.querySelector<HTMLElement>('[data-test-id="bill-editor-payment"]')
+    await vi.waitFor(() => {
+      expect(payment()).not.toBeNull()
+    })
+    expect(squash(payment()!.textContent)).toContain('Paid')
+    const unpaid = payment()!.querySelector<HTMLButtonElement>(
+      '[data-test-id="bill-editor-mark-unpaid"]'
+    )!
+    expect(unpaid.tagName).toBe('BUTTON')
+    expect(unpaid.type).toBe('button')
+
+    unpaid.click()
+
+    await vi.waitFor(async () => {
+      expect((await stored(STREAM)).last_paid_date).toBeNull()
+    })
+    expect(await (await getDB()).getAll('transactions')).toEqual([])
+    // Nothing left to undo, so the editor offers it no more.
+    await vi.waitFor(() => {
+      expect(payment()).toBeNull()
+    })
   })
 
   it('offers NO mark-paid action once paid this period, in the row or the drawer, and says Paid', async () => {

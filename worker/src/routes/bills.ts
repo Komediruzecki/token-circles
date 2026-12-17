@@ -16,6 +16,8 @@ import { accept, HttpError, refuse } from '../http';
 import * as db from '../db';
 import { localNow, localToday } from '../local-date';
 import { formatDate } from '../../../shared/dateFormat';
+import { moveStatements, undoneMoves } from '../recompute-balances';
+import { ledgerRowOf, unchangedSince } from './transactions';
 
 // Port of backend/routes/bills.js + backend/repositories/billsRepo.js.
 // Table: bills, LEFT JOINed to categories for name/color. Response shapes are
@@ -37,6 +39,10 @@ export interface BillRow {
   notes: string | null;
   type: string | null;
   autopay: number;
+  /** The latest payment, kept so it can be undone (migration 0053). */
+  payment_transaction_id: number | null;
+  payment_wrote_transaction: number | null;
+  payment_previous_paid_date: string | null;
   category_name?: string | null;
   category_color?: string | null;
 }
@@ -353,9 +359,17 @@ export function markPaidStatements(
     );
   }
 
+  // The claim also keeps what the payment changed, so it can be undone: the expense written first
+  // in this batch (last_insert_rowid() is that INSERT's, as nothing between inserts a row), and the
+  // paid date it replaces (SET reads the row as it was).
   stmts.push(
     DB.prepare(
-      `UPDATE bills SET last_paid_date = ?3 WHERE id = ?1 AND profile_id = ?2 AND ${guard(4)}`
+      `UPDATE bills
+          SET payment_previous_paid_date = last_paid_date,
+              last_paid_date = ?3,
+              payment_transaction_id = last_insert_rowid(),
+              payment_wrote_transaction = 1
+        WHERE id = ?1 AND profile_id = ?2 AND ${guard(4)}`
     ).bind(id, pid, todayStr, periodStart)
   );
   return stmts;
@@ -395,6 +409,106 @@ billsRoutes.post('/api/bills/:id/mark-paid', requireAuth, async (c) => {
   const txLastRowId = results[0]?.meta?.last_row_id;
 
   return c.json({ ok: true, transactionId: txLastRowId });
+});
+
+/** What an undo says when the bill has no payment it recorded. */
+export const NO_PAYMENT_TO_UNDO = 'This bill has no payment to undo.';
+/** What an undo says when the payment its toast named is not the bill's latest any more. */
+export const PAYMENT_ALREADY_UNDONE = 'That payment was already undone.';
+const EXPENSE_CHANGED = "This bill's payment was changed on another device. Reload and try again.";
+
+/**
+ * Undo the bill's latest payment, whatever recorded it: the expense marking paid wrote goes (with
+ * what it moves on its account now, as deleting it on the Transactions page would), an expense the
+ * payment only took stays, and `last_paid_date` goes back to what it was before. The "Marked paid"
+ * toast sends the payment's `transactionId`, so a toast left over from a payment already undone
+ * undoes nothing; the editor's Mark unpaid sends none and undoes the latest.
+ */
+billsRoutes.post('/api/bills/:id/mark-unpaid', requireAuth, async (c) => {
+  const pid = await getProfileId(c);
+  const id = c.req.param('id');
+  const body = (await c.req.json().catch(() => null)) as { transactionId?: unknown } | null;
+  const named = body && body.transactionId != null ? Number(body.transactionId) : null;
+
+  const bill = await db.first<BillRow>(
+    c.env.DB,
+    'SELECT * FROM bills WHERE id = ? AND profile_id = ?',
+    id,
+    pid
+  );
+  if (!bill) throw new HttpError(404, 'Bill not found');
+  if (named !== null && named !== bill.payment_transaction_id) {
+    throw new HttpError(409, PAYMENT_ALREADY_UNDONE);
+  }
+  if (bill.payment_wrote_transaction == null) {
+    throw new HttpError(409, named !== null ? PAYMENT_ALREADY_UNDONE : NO_PAYMENT_TO_UNDO);
+  }
+
+  // The payment this undo claims: still the bill's latest. Every statement carries it, so a second
+  // undo racing this one (two taps, two devices) finds it gone and changes nothing.
+  const claim = {
+    sql: `(SELECT COUNT(*) FROM bills
+            WHERE id = ? AND profile_id = ? AND payment_wrote_transaction IS NOT NULL
+              AND payment_transaction_id IS ?) = 1`,
+    binds: [bill.id, pid, bill.payment_transaction_id] as const,
+  };
+  const tx =
+    bill.payment_wrote_transaction === 1 && bill.payment_transaction_id != null
+      ? await db.first<Parameters<typeof ledgerRowOf>[0]>(
+          c.env.DB,
+          `SELECT id, account_id, transfer_account_id, category_id, type, amount, amount_local,
+                  profile_id, date, transfer_date
+             FROM transactions WHERE id = ? AND profile_id = ?`,
+          bill.payment_transaction_id,
+          pid
+        )
+      : null;
+
+  const stmts: D1PreparedStatement[] = [];
+  if (tx) {
+    // As DELETE /api/transactions/:id takes a row back: each move guarded by the row still being as
+    // read, and the DELETE after them so they still see it.
+    const unchanged = unchangedSince(tx, tx.id, pid);
+    const guard = {
+      sql: `${unchanged.sql} AND ${claim.sql}`,
+      binds: [...unchanged.binds, ...claim.binds],
+    };
+    stmts.push(...moveStatements(c.env.DB, undoneMoves(ledgerRowOf(tx)), pid, guard));
+    stmts.push(
+      c.env.DB.prepare(
+        `DELETE FROM transactions WHERE id = ? AND profile_id = ? AND ${guard.sql}`
+      ).bind(tx.id, pid, ...guard.binds)
+    );
+  }
+  // The bill goes last. When there was an expense to delete it is put back only once that expense
+  // is gone: one changed on another device in between leaves the expense, its account and the bill
+  // as they were, and the undo says so.
+  stmts.push(
+    c.env.DB.prepare(
+      `UPDATE bills
+          SET last_paid_date = payment_previous_paid_date,
+              payment_transaction_id = NULL,
+              payment_wrote_transaction = NULL,
+              payment_previous_paid_date = NULL
+        WHERE id = ? AND profile_id = ? AND ${claim.sql}${
+          tx ? ' AND NOT EXISTS (SELECT 1 FROM transactions WHERE id = ?)' : ''
+        }`
+    ).bind(bill.id, pid, ...claim.binds, ...(tx ? [tx.id] : []))
+  );
+  const results = await c.env.DB.batch(stmts);
+  if ((results[results.length - 1]?.meta?.changes ?? 0) === 0) {
+    const now = await db.first<BillRow>(
+      c.env.DB,
+      'SELECT payment_wrote_transaction FROM bills WHERE id = ? AND profile_id = ?',
+      bill.id,
+      pid
+    );
+    throw new HttpError(
+      409,
+      now?.payment_wrote_transaction == null ? PAYMENT_ALREADY_UNDONE : EXPENSE_CHANGED
+    );
+  }
+  return c.json({ ok: true, last_paid_date: bill.payment_previous_paid_date ?? null });
 });
 
 // Registered after the specific /api/bills/* GET routes so it doesn't shadow them.

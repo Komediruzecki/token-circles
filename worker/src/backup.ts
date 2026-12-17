@@ -944,6 +944,16 @@ async function runChunks(
   return ids;
 }
 
+/** A bill's payment columns (migration 0053) with the expense under its restored id, or none. */
+function paymentTransactionOf(row: Row, transactionMap: Map<number, number>): Row {
+  if (!('payment_transaction_id' in row)) return {};
+  const old = Number(row.payment_transaction_id);
+  return {
+    payment_transaction_id:
+      row.payment_transaction_id == null ? null : (transactionMap.get(old) ?? null),
+  };
+}
+
 function mapped(
   map: Map<number, number>,
   value: unknown,
@@ -1293,6 +1303,10 @@ export async function restoreBackup(
       ...withProfile(row, `bills[${index}]`),
       category_id: mapped(categoryMap, row.category_id, `bills[${index}].category_id`),
       account_id: mapped(accountMap, row.account_id, `bills[${index}].account_id`),
+      // The expense the latest payment is recorded by, under its restored id, so an undo after a
+      // restore deletes that expense and no other. One no longer in the backup (deleted since the
+      // payment) is none: the undo then only puts the paid date back.
+      ...paymentTransactionOf(row, transactionMap),
     }));
     await insertRows('recurring_transactions', data.recurring, (row, index) => ({
       ...withProfile(row, `recurring[${index}]`),

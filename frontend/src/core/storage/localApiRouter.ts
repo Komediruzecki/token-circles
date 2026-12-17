@@ -611,6 +611,11 @@ const routes: RouteDef[] = [
     methods: ['POST'],
     handler: dispatch({ POST: (ctx) => h.billsPayOrMarkPaid(ctx.params) }),
   },
+  {
+    pattern: /^\/bills\/(\d+)\/mark-unpaid$/,
+    methods: ['POST'],
+    handler: dispatch({ POST: (ctx) => h.billsMarkUnpaid(ctx.params, ctx.body) }),
+  },
 
   // Tags
   {

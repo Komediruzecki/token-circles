@@ -330,3 +330,30 @@ export async function billsPayOrMarkPaid(params: Record<string, string>): Promis
   }
   return json({ ok: true, transactionId: result.transactionId })
 }
+
+/** What an undo says when the bill has no payment it recorded (the Worker's words too). */
+const NO_PAYMENT_TO_UNDO = 'This bill has no payment to undo.'
+/** What an undo says when the payment its toast named is not the bill's latest any more. */
+const PAYMENT_ALREADY_UNDONE = 'That payment was already undone.'
+
+/**
+ * Undo the bill's latest payment, as the Worker's mark-unpaid does: the expense marking paid wrote
+ * goes with what it moved, and the paid date goes back. The toast names its payment by
+ * `transactionId`; the editor's Mark unpaid names none and undoes the latest.
+ */
+export async function billsMarkUnpaid(
+  params: Record<string, string>,
+  body: unknown
+): Promise<Response> {
+  const pid = await adapter.getCurrentProfileId()
+  const sent = (body as { transactionId?: unknown } | null)?.transactionId
+  const result = await adapter.unpayBill(
+    idParam(params),
+    pid,
+    sent === undefined || sent === null ? null : Number(sent)
+  )
+  if (result === 'missing') return notFound('Bill')
+  if (result === 'nothing') return json({ error: NO_PAYMENT_TO_UNDO }, 409)
+  if (result === 'already-undone') return json({ error: PAYMENT_ALREADY_UNDONE }, 409)
+  return json({ ok: true, last_paid_date: result.lastPaidDate })
+}

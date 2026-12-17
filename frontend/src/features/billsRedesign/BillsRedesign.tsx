@@ -28,7 +28,6 @@ import { Writable } from '../../components/WriteGate'
 import {
   apiDelete,
   apiHouseholdGet,
-  apiPost,
   apiPut,
   errorStatus,
   formatCurrency,
@@ -49,6 +48,7 @@ import { stickyPeriodBar } from '../../core/uiPrefs'
 import { localToday } from '../../utils/period'
 import { daysToDue, dueDateLabel, nextDue } from '../billDue'
 import { createBillForm } from '../billForm'
+import { markBillPaid } from '../billPayment'
 import { createCategoryForm } from '../categoryForm'
 import shell from '../redesignShell/RedesignShell.module.css'
 import { useStickyHeader } from '../redesignShell/useStickyHeader'
@@ -356,8 +356,9 @@ export default function BillsRedesign() {
     )
     setMarkingPaid(new Set([...markingPaid(), id]))
     try {
-      await apiPost(`/api/bills/${id}/mark-paid`, {})
-      showToast('Bill marked as paid', 'success')
+      // The toast offers Undo (billPayment.ts); the list follows the undo through the bills version.
+      const name = bills().find((b) => b.id === id)?.name ?? 'Bill'
+      await markBillPaid({ id, name })
     } catch (err) {
       // Deleted elsewhere first: the same answer Delete gives, not a failure.
       if (errorStatus(err) === 404) {
@@ -1060,6 +1061,7 @@ export default function BillsRedesign() {
         open={showAddModal()}
         form={billForm}
         editing={editingBill() !== null}
+        billId={editingBill()?.id ?? null}
         categories={categoryOptions()}
         onClose={closeBillModal}
         categoryForm={categoryForm}

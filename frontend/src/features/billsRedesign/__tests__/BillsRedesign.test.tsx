@@ -132,15 +132,16 @@ describe('subscriptionBrands theme contrast contract', () => {
   const ORBIT_DARK_TILE = '#0e1430'
   const DAWN_LIGHT_TILE = '#eef2fc'
 
-  it('marks monochrome brands (Apple, GitHub, Resend, Vercel, Notion, ChatGPT, Linear) as tone mono inheriting --text-primary', () => {
+  // Mono is worked out from the brand colour (brandInk.ts): black, white and grey marks. Linear's
+  // colour is an indigo and iCloud's a blue, so they are drawn in colour.
+  it('marks monochrome brands (Apple, GitHub, Resend, Vercel, Notion, ChatGPT) as tone mono inheriting --text-primary', () => {
     for (const name of [
-      'Apple iCloud+',
+      'Apple TV+',
       'GitHub Copilot',
       'Resend',
       'Vercel Pro',
       'Notion Plus',
       'ChatGPT Plus',
-      'Linear',
     ]) {
       const m = matchBrand(name)
       expect(m.tone, `${name} tone`).toBe('mono')

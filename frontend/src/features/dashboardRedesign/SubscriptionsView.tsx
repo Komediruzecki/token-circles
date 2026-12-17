@@ -10,6 +10,8 @@ import { gatedSource } from '../../core/pageVisibility'
 import { activeIsTotalsOnly } from '../../core/profileAccess'
 import { localToday } from '../../utils/period'
 import { nextDue } from '../billDue'
+import { createBillEditorLauncher } from '../billsRedesign/billEditorLauncher'
+import BrandGlyph from '../BrandGlyph'
 import { matchBrand } from '../subscriptionBrands'
 import DashboardCard from './DashboardCard'
 import styles from './SubscriptionsView.module.css'
@@ -24,6 +26,8 @@ export interface UnifiedRecurringItem {
   nextDate: string
   monthlyEquivalent: number
   category: string
+  /** The bill behind a bill's row, which a tap opens in the editor. None for a recurring rule. */
+  bill?: Models.Bill
 }
 
 export interface DayChargeCluster {
@@ -107,9 +111,28 @@ const CATEGORY_ICON_HINT: Record<string, string> = {
 function renderServiceGlyph(name: string) {
   const brand = matchBrand(name)
   if (brand.displayName) {
-    return <span class={styles.brandGlyph}>{brand.icon()}</span>
+    return <BrandGlyph brand={brand} class={styles.brandGlyph} />
   }
   return getCategorySvg(name, 16)
+}
+
+/** The chevron a row that opens its bill ends with, as on the Upcoming card. */
+function OpenChevron() {
+  return (
+    <span class={styles.openChev} aria-hidden="true">
+      <svg
+        width="14"
+        height="14"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2"
+        stroke-linecap="round"
+      >
+        <path d="M9 6l6 6-6 6" />
+      </svg>
+    </span>
+  )
 }
 
 function renderCategoryGlyph(category: string) {
@@ -152,6 +175,33 @@ export default function SubscriptionsView(props: SubscriptionsViewProps) {
   const state = useAppState()
   const todayIso = () => props.today ?? localToday()
   const [selectedDate, setSelectedDate] = createSignal<string | null>(null)
+
+  // A bill's row under the line opens that bill in the editor, as an Upcoming row does (#825), with
+  // its rules: not on a profile shared View only or Totals only, and not for a recurring rule,
+  // which is not a bill. A save refreshes this view through the bills version it reads.
+  const billEditor = createBillEditorLauncher()
+  const opens = (item: UnifiedRecurringItem) =>
+    item.bill !== undefined && billEditor.opensBill(item.bill)
+  const open = (item: UnifiedRecurringItem) => {
+    if (item.bill) billEditor.openBill(item.bill)
+  }
+  /** The row's name: a button when the row opens its bill, so Enter and Space open it too. */
+  const ItemName = (p: { item: UnifiedRecurringItem }) => (
+    <Show when={opens(p.item)} fallback={<div class={styles.rowPrimary}>{p.item.name}</div>}>
+      <button
+        type="button"
+        class={`${styles.rowPrimary} ${styles.openBtn}`}
+        data-test-id="subs-item-open"
+        aria-haspopup="dialog"
+        onClick={(e) => {
+          e.stopPropagation()
+          open(p.item)
+        }}
+      >
+        {p.item.name}
+      </button>
+    </Show>
+  )
 
   const [subsResource, { refetch }] = createResource(
     gatedSource('dashboard', () => ({
@@ -205,6 +255,7 @@ export default function SubscriptionsView(props: SubscriptionsViewProps) {
           nextDate: iso,
           monthlyEquivalent: toMonthlyEquivalent(Math.abs(bill.amount), freq),
           category,
+          bill,
         })
       }
 
@@ -483,19 +534,31 @@ export default function SubscriptionsView(props: SubscriptionsViewProps) {
                     <div class={styles.listRows}>
                       <For each={cluster().items}>
                         {(item) => (
-                          <div class={styles.listRow} data-test-id={`subs-cluster-item-${item.id}`}>
+                          <div
+                            class={styles.listRow}
+                            classList={{ [styles.rowOpens]: opens(item) }}
+                            data-test-id={`subs-cluster-item-${item.id}`}
+                            onClick={() => {
+                              open(item)
+                            }}
+                          >
                             <div class={styles.rowLead}>
                               <span class={styles.rowIcon} aria-hidden="true">
                                 {renderServiceGlyph(item.name)}
                               </span>
                               <div style={{ 'min-width': 0 }}>
-                                <div class={styles.rowPrimary}>{item.name}</div>
+                                <ItemName item={item} />
                                 <div class={styles.rowMeta}>
                                   {formatFrequency(item.frequency)} · {item.category}
                                 </div>
                               </div>
                             </div>
-                            <span class={styles.rowAmount}>{money(item.amount)}</span>
+                            <span class={styles.rowRight}>
+                              <span class={styles.rowAmount}>{money(item.amount)}</span>
+                              <Show when={opens(item)}>
+                                <OpenChevron />
+                              </Show>
+                            </span>
                           </div>
                         )}
                       </For>
@@ -509,13 +572,20 @@ export default function SubscriptionsView(props: SubscriptionsViewProps) {
               <div class={styles.listRows}>
                 <For each={next30Items()}>
                   {(item) => (
-                    <div class={styles.listRow}>
+                    <div
+                      class={styles.listRow}
+                      classList={{ [styles.rowOpens]: opens(item) }}
+                      data-test-id={`subs-phone-item-${item.id}`}
+                      onClick={() => {
+                        open(item)
+                      }}
+                    >
                       <div class={styles.rowLead}>
                         <span class={styles.rowIcon} aria-hidden="true">
                           {renderServiceGlyph(item.name)}
                         </span>
                         <div style={{ 'min-width': 0 }}>
-                          <div class={styles.rowPrimary}>{item.name}</div>
+                          <ItemName item={item} />
                           <div class={styles.rowMeta}>{formatDate(item.nextDate)}</div>
                         </div>
                       </div>
@@ -523,6 +593,9 @@ export default function SubscriptionsView(props: SubscriptionsViewProps) {
                         <span class={styles.rowAmount}>{money(item.amount)}</span>
                         <Show when={soonestWarmItemId() === item.id}>
                           <span class={styles.warmDot} aria-hidden="true" />
+                        </Show>
+                        <Show when={opens(item)}>
+                          <OpenChevron />
                         </Show>
                       </span>
                     </div>
@@ -631,6 +704,8 @@ export default function SubscriptionsView(props: SubscriptionsViewProps) {
           </a>
         </Show>
       </DashboardCard>
+
+      <billEditor.Dialog />
     </div>
   )
 }

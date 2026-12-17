@@ -89,5 +89,15 @@ export function normalizeLoan<T>(loan: T): T {
 }
 
 export function normalizeBill<T>(bill: T): T {
-  return { category_id: null, last_paid_date: null, next_due_date: null, ...(bill as Row) } as T
+  return {
+    category_id: null,
+    last_paid_date: null,
+    next_due_date: null,
+    // The latest payment, kept so it can be undone: none until the bill is marked paid, as the
+    // Worker's NULL columns (migration 0053) say.
+    payment_transaction_id: null,
+    payment_wrote_transaction: null,
+    payment_previous_paid_date: null,
+    ...(bill as Row),
+  } as T
 }

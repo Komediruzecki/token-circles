@@ -103,6 +103,7 @@ export {
   billsGet,
   billsList,
   billsPayOrMarkPaid,
+  billsMarkUnpaid,
   billsUpcoming,
   billsUpdate,
 } from './handlers/bills'

@@ -1471,11 +1471,75 @@ export class IndexedDBAdapter implements StorageAdapter {
     const transactionId = (await t.objectStore('transactions').add(row)) as number
     // To the cent, as the Worker's mark-paid: 10.3 less 0.1 less 0.2 is 10, not 10.000000000000002.
     await this._applyDeltasInTx(t, datedBalanceDeltas(row), profileId, { toCents: true })
-    await t
-      .objectStore('bills')
-      .put({ ...bill, last_paid_date: payment.date, last_paid: payment.date })
+    // What the payment changed, kept so it can be undone (unpayBill), as the Worker keeps it in the
+    // bill's payment columns (migration 0053).
+    await t.objectStore('bills').put({
+      ...bill,
+      last_paid_date: payment.date,
+      last_paid: payment.date,
+      payment_transaction_id: transactionId,
+      payment_wrote_transaction: 1,
+      payment_previous_paid_date: bill.last_paid_date ?? bill.last_paid ?? null,
+    })
     await t.done
     return { transactionId }
+  }
+
+  /**
+   * Undo a bill's latest payment as the Worker's mark-unpaid does: the expense marking paid wrote
+   * goes, with what it moves on its account now (as deleteTransaction takes a row back), an
+   * expense the payment only took stays, and the paid date goes back to what it was. One
+   * IndexedDB transaction, so a second undo runs after the first and finds nothing to undo.
+   * `transactionId`, when given, is the payment a toast names: a different latest payment, or
+   * none, is 'already-undone'.
+   */
+  async unpayBill(
+    billId: number,
+    profileId: number,
+    transactionId: number | null
+  ): Promise<{ lastPaidDate: string | null } | 'missing' | 'nothing' | 'already-undone'> {
+    const db = await getDB()
+    const t = db.transaction(
+      ['bills', 'transactions', 'accounts', SOURCES_STORE, REVIEWS_STORE, ANCHORS_STORE],
+      'readwrite'
+    )
+    const bill = (await t.objectStore('bills').get(billId)) as Record<string, unknown> | undefined
+    if (!bill || bill.profile_id !== profileId) {
+      await t.done
+      return 'missing'
+    }
+    const recorded = (bill.payment_transaction_id as number | null | undefined) ?? null
+    const wrote = bill.payment_wrote_transaction
+    if (transactionId !== null && transactionId !== recorded) {
+      await t.done
+      return 'already-undone'
+    }
+    if (wrote === null || wrote === undefined) {
+      await t.done
+      return transactionId !== null ? 'already-undone' : 'nothing'
+    }
+    if (wrote === 1 && recorded !== null) {
+      const txStore = t.objectStore('transactions')
+      const old = await txStore.get(recorded)
+      if (old && old.profile_id === profileId) {
+        const deltas = datedBalanceDeltas(old).map((adj) => ({ ...adj, delta: -adj.delta }))
+        await txStore.delete(recorded)
+        await keepSourcesOfDeleted(t.objectStore(SOURCES_STORE), [recorded])
+        await settleReviewsOfDeleted(t.objectStore(REVIEWS_STORE), [recorded])
+        await this._applyDeltasInTx(t, deltas, profileId, { toCents: true })
+      }
+    }
+    const previous = (bill.payment_previous_paid_date as string | null | undefined) ?? null
+    await t.objectStore('bills').put({
+      ...bill,
+      last_paid_date: previous,
+      last_paid: previous,
+      payment_transaction_id: null,
+      payment_wrote_transaction: null,
+      payment_previous_paid_date: null,
+    })
+    await t.done
+    return { lastPaidDate: previous }
   }
 
   async updateTransaction(id: number, tx: Partial<Transaction>): Promise<void> {
@@ -2561,7 +2625,22 @@ export class IndexedDBAdapter implements StorageAdapter {
         if (!rows || !stores.includes(store)) return
         for (const row of rows) await tx.objectStore(store).add(remap(row))
       }
-      await addAll('bills', data.bills)
+      // A bill's latest payment names its expense under the expense's restored id, so an undo after
+      // a restore deletes that expense and no other; one the backup lacks is none.
+      await addAll(
+        'bills',
+        data.bills?.map((bill) =>
+          'payment_transaction_id' in bill
+            ? {
+                ...bill,
+                payment_transaction_id:
+                  bill.payment_transaction_id === null || bill.payment_transaction_id === undefined
+                    ? null
+                    : (transactionIdMap.get(Number(bill.payment_transaction_id)) ?? null),
+              }
+            : bill
+        )
+      )
       await addAll('recurring', data.recurring)
       await addAll('tags', data.tags)
       await addAll('tagRules', data.tagRules)

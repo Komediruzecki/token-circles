@@ -4,6 +4,7 @@ import { getCategorySvg } from '../../components/CategoryIcon'
 import { toast } from '../../core/api'
 import { setPage } from '../../core/appStore'
 import { setSettingsTab } from '../../core/settingsStore'
+import BrandGlyph from '../BrandGlyph'
 import { matchBrand } from '../subscriptionBrands'
 import styles from './ActivityPanel.module.css'
 import {
@@ -87,7 +88,7 @@ function renderActivityIcon(item: ActivityItem) {
   if (brand?.displayName) {
     return (
       <span class={styles.iconBubble} aria-hidden="true">
-        <span class={styles.brandGlyph}>{brand.icon()}</span>
+        <BrandGlyph brand={brand} class={styles.brandGlyph} />
       </span>
     )
   }
