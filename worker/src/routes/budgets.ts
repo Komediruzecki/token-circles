@@ -529,9 +529,15 @@ budgetsRoutes.get('/api/budgets/zero-based', requireAuth, async (c) => {
   );
   const endOfMonth = nextMonth.toISOString().slice(0, 10);
 
-  const categories = await db.all<{ id: number; name: string; color: string; icon: string }>(
+  const categories = await db.all<{
+    id: number;
+    name: string;
+    color: string;
+    icon: string;
+    profile_id: number;
+  }>(
     c.env.DB,
-    `SELECT id, name, color, icon FROM categories
+    `SELECT id, name, color, icon, profile_id FROM categories
       WHERE profile_id IN (${inClause}) AND type = 'expense' AND COALESCE(exclude_from_totals, 0) = 0
       ORDER BY name`,
     ...pids
@@ -600,6 +606,9 @@ budgetsRoutes.get('/api/budgets/zero-based', requireAuth, async (c) => {
     return {
       budget_id: budget?.id ?? null,
       category_id: cat.id,
+      // The profile that owns the category, and its budget: a household view lists every selected
+      // profile's, and a change to one goes to that profile (X-Profile-Id, getProfileId).
+      profile_id: cat.profile_id,
       category_name: cat.name,
       category_color: cat.color,
       category_icon: cat.icon,

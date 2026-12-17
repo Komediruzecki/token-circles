@@ -472,6 +472,12 @@
   text-overflow: ellipsis;
 }
 
+/* Whose category it is, beside its name when the page holds several profiles' categories. */
+.allocOwner {
+  max-width: 11ch;
+  margin-top: 2px;
+}
+
 .slimTrack {
   display: block;
   width: 100%;

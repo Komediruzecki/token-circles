@@ -34,6 +34,7 @@ import { Field, FormNotice, SubmitButton } from '../../components/form'
 import { GlobalHeaderActions } from '../../components/GlobalUtility/GlobalHeaderActions'
 import PageTitle from '../../components/PageTitle'
 import PeriodOrbit from '../../components/PeriodOrbit'
+import ProfileOwnerBadge, { profileNameOf, spansProfiles } from '../../components/ProfileOwnerBadge'
 import { Writable } from '../../components/WriteGate'
 import {
   apiGet,
@@ -55,7 +56,7 @@ import { usePageAdds } from '../../core/pageAddsRegistry'
 import { signalPageReady } from '../../core/pageTransition'
 import { gatedSource, usePageActive } from '../../core/pageVisibility'
 import { usePeriod } from '../../core/periodStore'
-import { activeIsReadOnly } from '../../core/profileAccess'
+import { activeIsReadOnly, rowIsReadOnly } from '../../core/profileAccess'
 import { spotlightActive, spotlightStep, tourSteps } from '../../core/spotlightStore'
 import { stickyPeriodBar } from '../../core/uiPrefs'
 import { useSheetViewport } from '../../core/visualViewport'
@@ -389,9 +390,24 @@ export default function BudgetsRedesign() {
     })
   )
 
+  // With rows from more than one profile, each says whose it is, and each takes a change only
+  // where its own profile does: a budget goes to the profile that owns the category.
+  const multiProfile = createMemo(() => spansProfiles(allocations()))
+  const rowReadOnly = (row: CategoryAllocation | null | undefined) => rowIsReadOnly(row?.profile_id)
+  const allocationOf = (categoryId: number) =>
+    allocations().find((a) => a.category_id === categoryId)
+  /** The rows Allocate offers: those whose profile takes a change. */
+  const allocatable = createMemo(() => allocations().filter((a) => !rowReadOnly(a)))
+  /** A category's name in Allocate's list, with whose it is when names could repeat. */
+  const allocationLabel = (row: CategoryAllocation) =>
+    multiProfile()
+      ? `${row.category_name} (${profileNameOf(row.profile_id) ?? 'Another profile'})`
+      : row.category_name
+
   const allocateForm = createBudgetForm({
     month,
-    nameOf: (id) => allocations().find((a) => a.category_id === id)?.category_name,
+    nameOf: (id) => allocationOf(id)?.category_name,
+    profileOf: (id) => allocationOf(id)?.profile_id,
     onSaved: () => {
       setShowAllocateModal(false)
     },
@@ -404,7 +420,7 @@ export default function BudgetsRedesign() {
 
   // OrbitAdd "Add allocation" chip contract (budgetsAddAllocationWaits.test.tsx)
   const addAllocation = () => {
-    const target = allocations().find((a) => !a.is_budgeted && a.can_allocate) ?? allocations()[0]
+    const target = allocatable().find((a) => !a.is_budgeted && a.can_allocate) ?? allocatable()[0]
     if (target) openAllocateModal(target)
     else showToast('Add an expense category first, then give it a budget here.', 'info')
   }
@@ -427,7 +443,7 @@ export default function BudgetsRedesign() {
   })
 
   const commitInlineLimit = async (row: CategoryAllocation, rawValue: string): Promise<boolean> => {
-    if (activeIsReadOnly() || savingRowId() === row.category_id) return false
+    if (rowReadOnly(row) || savingRowId() === row.category_id) return false
     const clearDraft = () => {
       setDraftLimits((prev) => {
         if (!(row.category_id in prev)) return prev
@@ -463,7 +479,9 @@ export default function BudgetsRedesign() {
 
     setSavingRowId(row.category_id)
     try {
-      await apiPost(`/api/budgets/allocate?month=${encodeURIComponent(month())}`, check.value)
+      await apiPost(`/api/budgets/allocate?month=${encodeURIComponent(month())}`, check.value, {
+        profileId: row.profile_id,
+      })
       showToast(
         `Set ${row.category_name} budget for ${budgetLabel()} to ${formatCurrency(cents, getLocalCurrency())}.`,
         'success'
@@ -481,7 +499,7 @@ export default function BudgetsRedesign() {
   const handleSheetSave = async (e: Event) => {
     e.preventDefault()
     const row = activeSheetRow()
-    if (!row || activeIsReadOnly() || sheetSaving()) return
+    if (!row || rowReadOnly(row) || sheetSaving()) return
     setSheetSaving(true)
     try {
       const ok = await commitInlineLimit(row, sheetAmount())
@@ -492,12 +510,14 @@ export default function BudgetsRedesign() {
   }
 
   const toggleRollover = async (row: CategoryAllocation) => {
-    if (activeIsReadOnly() || !row.budget_id) return
+    if (rowReadOnly(row) || !row.budget_id) return
     setSavingRowId(row.category_id)
     try {
-      await apiPut(`/api/budgets/${row.budget_id}/rollover`, {
-        rollover_enabled: !row.rollover_enabled,
-      })
+      await apiPut(
+        `/api/budgets/${row.budget_id}/rollover`,
+        { rollover_enabled: !row.rollover_enabled },
+        { profileId: row.profile_id }
+      )
       showToast(
         `${row.category_name} rollover turned ${!row.rollover_enabled ? 'on' : 'off'}.`,
         'success'
@@ -1461,6 +1481,12 @@ export default function BudgetsRedesign() {
                                             <span class={styles.allocCatName}>
                                               {row.category_name}
                                             </span>
+                                            <Show when={multiProfile()}>
+                                              <ProfileOwnerBadge
+                                                profileId={row.profile_id}
+                                                class={styles.allocOwner}
+                                              />
+                                            </Show>
                                             <div
                                               class={styles.slimTrack}
                                               data-test-id="budgets-allocation-progress"
@@ -1493,8 +1519,7 @@ export default function BudgetsRedesign() {
                                             class={styles.limitInput}
                                             value={inputVal()}
                                             disabled={
-                                              activeIsReadOnly() ||
-                                              savingRowId() === row.category_id
+                                              rowReadOnly(row) || savingRowId() === row.category_id
                                             }
                                             aria-label={`${row.category_name} monthly budget limit`}
                                             onInput={(e) => {
@@ -1533,7 +1558,7 @@ export default function BudgetsRedesign() {
                                           }}
                                           aria-pressed={row.rollover_enabled}
                                           disabled={
-                                            activeIsReadOnly() ||
+                                            rowReadOnly(row) ||
                                             !row.budget_id ||
                                             savingRowId() === row.category_id
                                           }
@@ -1629,6 +1654,12 @@ export default function BudgetsRedesign() {
                                         {getCategorySvg(row.category_name, 14, row.category_icon)}
                                       </span>
                                       <span class={styles.mobileCatName}>{row.category_name}</span>
+                                      <Show when={multiProfile()}>
+                                        <ProfileOwnerBadge
+                                          profileId={row.profile_id}
+                                          class={styles.allocOwner}
+                                        />
+                                      </Show>
                                       <Show when={row.rollover_enabled}>
                                         <span class={styles.rolloverTag}>Rollover</span>
                                       </Show>
@@ -1683,7 +1714,7 @@ export default function BudgetsRedesign() {
                                       class={styles.limitInput}
                                       value={inputVal()}
                                       disabled={
-                                        activeIsReadOnly() || savingRowId() === row.category_id
+                                        rowReadOnly(row) || savingRowId() === row.category_id
                                       }
                                       aria-label={`${row.category_name} budget limit`}
                                       onInput={(e) => {
@@ -1976,13 +2007,13 @@ export default function BudgetsRedesign() {
                     <option value="" selected={allocateForm.values.category_id === ''}>
                       Select category
                     </option>
-                    <For each={allocations()}>
+                    <For each={allocatable()}>
                       {(cat) => (
                         <option
                           value={String(cat.category_id)}
                           selected={allocateForm.values.category_id === String(cat.category_id)}
                         >
-                          {cat.category_name}
+                          {allocationLabel(cat)}
                         </option>
                       )}
                     </For>
@@ -2060,6 +2091,12 @@ export default function BudgetsRedesign() {
                   <h2 id="budgets-limit-sheet-title" class={shell.modalTitle}>
                     {row().category_name}
                   </h2>
+                  <Show when={multiProfile()}>
+                    <ProfileOwnerBadge
+                      profileId={row().profile_id}
+                      testId="budgets-limit-sheet-owner"
+                    />
+                  </Show>
                 </div>
                 <button
                   type="button"
@@ -2100,7 +2137,7 @@ export default function BudgetsRedesign() {
                       type="button"
                       class={styles.stepperBtn}
                       data-test-id="budgets-sheet-minus-50"
-                      disabled={activeIsReadOnly() || sheetSaving()}
+                      disabled={rowReadOnly(row()) || sheetSaving()}
                       onClick={() => {
                         nudgeSheetAmount(-50)
                       }}
@@ -2113,7 +2150,7 @@ export default function BudgetsRedesign() {
                       inputMode="decimal"
                       class={`${shell.textInput} ${styles.sheetAmountInput}`}
                       value={sheetAmount()}
-                      disabled={activeIsReadOnly() || sheetSaving()}
+                      disabled={rowReadOnly(row()) || sheetSaving()}
                       aria-label={`${row().category_name} monthly limit`}
                       onInput={(e) => {
                         setSheetAmount(e.currentTarget.value)
@@ -2123,7 +2160,7 @@ export default function BudgetsRedesign() {
                       type="button"
                       class={styles.stepperBtn}
                       data-test-id="budgets-sheet-plus-50"
-                      disabled={activeIsReadOnly() || sheetSaving()}
+                      disabled={rowReadOnly(row()) || sheetSaving()}
                       onClick={() => {
                         nudgeSheetAmount(50)
                       }}
@@ -2149,7 +2186,7 @@ export default function BudgetsRedesign() {
                     aria-pressed={row().rollover_enabled}
                     data-test-id="budgets-sheet-rollover"
                     disabled={
-                      activeIsReadOnly() || !row().budget_id || savingRowId() === row().category_id
+                      rowReadOnly(row()) || !row().budget_id || savingRowId() === row().category_id
                     }
                     onClick={() => {
                       void toggleRollover(row())
@@ -2172,7 +2209,7 @@ export default function BudgetsRedesign() {
                   <button
                     type="submit"
                     class={shell.btnPrimary}
-                    disabled={activeIsReadOnly() || sheetSaving()}
+                    disabled={rowReadOnly(row()) || sheetSaving()}
                   >
                     {sheetSaving() ? 'Saving...' : 'Save limit'}
                   </button>

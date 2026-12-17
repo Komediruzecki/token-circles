@@ -732,6 +732,15 @@
   color: var(--text-primary, var(--text));
 }
 
+/* A dialog's title with whose row it edits beside it, when the page holds several profiles' rows
+   (ProfileOwnerBadge). */
+.modalTitleGroup {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
 .modalClose {
   flex-shrink: 0;
   display: inline-flex;

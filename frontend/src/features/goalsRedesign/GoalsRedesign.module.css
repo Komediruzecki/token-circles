@@ -144,6 +144,13 @@
   color: var(--text-secondary);
 }
 
+/* Whose goal it is, under its name when the page holds several profiles' goals. */
+.goalOwnerRow {
+  display: flex;
+  min-width: 0;
+  margin: 2px 0 4px;
+}
+
 .goalActions {
   margin-top: 8px;
   display: flex;

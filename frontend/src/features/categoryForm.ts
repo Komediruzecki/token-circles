@@ -28,6 +28,10 @@
  * keeps, so a kind only a later build knows (which this build shows as the guess) survives a change
  * of colour.
  *
+ * An edit, and the count it asks for, go to the profile that owns the category (`profile_id`), not
+ * the active one: with several profiles selected, the Categories page lists every selected
+ * profile's categories, and a change to another profile's one sent as the active one answered 404.
+ *
  * Turning off "Holds money lent or borrowed" clears the person and loan role on the category's rows,
  * in both runtimes. Before that save the form counts the rows that name a person
  * (GET /api/categories/:id/person-rows) and, when there are any, asks first. Declining sends
@@ -66,6 +70,8 @@ export interface CategoryFormValues {
 /** A category as a page holds one, to open it for editing. */
 export interface EditableCategory {
   id: number
+  /** The profile that owns the category, where an edit goes. */
+  profile_id?: number | null
   name: string
   type: string
   color: string
@@ -240,7 +246,9 @@ export function createCategoryForm(options: CategoryFormOptions): CategoryForm {
       if (editing) {
         if (stored.holdsLoans && body.holds_loans === false) {
           const { count } = await apiGet<{ count: number }>(
-            `/api/categories/${editing.id}/person-rows`
+            `/api/categories/${editing.id}/person-rows`,
+            'active',
+            { profileId: editing.profile_id }
           )
           if (count > 0) {
             const question = loanSwitchOffQuestion(count, body.exclude_from_totals === false)
@@ -248,7 +256,7 @@ export function createCategoryForm(options: CategoryFormOptions): CategoryForm {
             if (!turnOff) throw NOT_SENT
           }
         }
-        await apiPut(`/api/categories/${editing.id}`, body)
+        await apiPut(`/api/categories/${editing.id}`, body, { profileId: editing.profile_id })
         showToast(shown ? `Saved your changes to "${shown}".` : 'Saved your changes.', 'success')
         return
       }

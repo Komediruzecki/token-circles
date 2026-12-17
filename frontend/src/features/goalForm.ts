@@ -13,6 +13,11 @@
  *
  * An edit checks only what it changes, as the runtimes do: a goal saved under older rules (a target
  * of zero, a name over 100 characters) can still be renamed.
+ *
+ * An edit and "Add Funds" go to the profile that owns the goal (`profile_id`), not the active one:
+ * with several profiles selected, the Goals page lists every selected profile's goals, and a change
+ * to another profile's goal sent as the active one answered 404. A new goal goes to the active
+ * profile.
  */
 import { checkContribution, checkGoalCreate, checkGoalEdit } from '../../../shared/goalSchema'
 import { fieldErrorsOf } from '../../../shared/refusal'
@@ -37,6 +42,8 @@ export interface GoalFormValues {
 /** A goal as the page holds one, to open it for editing. */
 export interface EditableGoal {
   id: number
+  /** The profile that owns the goal, where an edit goes. */
+  profile_id?: number | null
   name: string
   target_amount: number
   monthly_contribution: number
@@ -108,7 +115,9 @@ export function createGoalForm(options: GoalFormOptions): GoalForm {
         // Only what changed, so an older tab cannot write its old values back (core/changedFields).
         const changed = changedFields(goalBody(opened), goalBody(values))
         if (Object.keys(changed).length > 0) {
-          await apiPut(`/api/savings-goals/${editing.id}`, changed)
+          await apiPut(`/api/savings-goals/${editing.id}`, changed, {
+            profileId: editing.profile_id,
+          })
         }
         showToast(`Saved your changes to "${name}".`, 'success')
         return
@@ -148,6 +157,8 @@ export interface ContributionFormValues {
 export interface ContributionTarget {
   id: number
   name: string
+  /** The profile that owns the goal, where the money goes. */
+  profile_id?: number | null
 }
 
 export type ContributionForm = Form<ContributionFormValues> & {
@@ -169,7 +180,11 @@ export function createContributionForm(options: ContributionFormOptions): Contri
     send: async (values) => {
       if (!goal) return
       const amount = amountOf(values.amount)
-      await apiPost(`/api/savings-goals/${goal.id}/contribute`, { amount })
+      await apiPost(
+        `/api/savings-goals/${goal.id}/contribute`,
+        { amount },
+        { profileId: goal.profile_id }
+      )
       showToast(`Added ${formatCurrency(Number(amount))} to "${goal.name}".`, 'success')
     },
     saved: () => {

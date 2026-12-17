@@ -11,6 +11,9 @@
  * - Add / Edit Category modal (mobile bottom sheet via useSheetViewport + dialogFocus) reusing
  *   shared createCategoryForm, IconPicker gallery, 12-color constellation palette, and Delete
  *   confirmation behind ConfirmButton.
+ * - With several profiles selected the page holds each one's categories: a row says whose it is
+ *   (ProfileOwnerBadge), its actions follow that profile's share (rowIsReadOnly), and a change to
+ *   it goes to that profile, never the active one (categoryForm.ts).
  */
 import { createMemo, createSignal, For, Show } from 'solid-js'
 import {
@@ -29,6 +32,7 @@ import { Field, FormNotice, SubmitButton } from '../../components/form'
 import { GlobalHeaderActions } from '../../components/GlobalUtility/GlobalHeaderActions'
 import IconPicker from '../../components/IconPicker'
 import PageTitle from '../../components/PageTitle'
+import ProfileOwnerBadge, { spansProfiles } from '../../components/ProfileOwnerBadge'
 import { Writable } from '../../components/WriteGate'
 import {
   apiDelete,
@@ -47,7 +51,7 @@ import { usePageAdds } from '../../core/pageAddsRegistry'
 import { signalPageReady } from '../../core/pageTransition'
 import { refetchOnActive } from '../../core/pageVisibility'
 import { usePeriod } from '../../core/periodStore'
-import { activeIsReadOnly } from '../../core/profileAccess'
+import { activeIsReadOnly, rowIsReadOnly } from '../../core/profileAccess'
 import { stickyPeriodBar } from '../../core/uiPrefs'
 import { useSheetViewport } from '../../core/visualViewport'
 import { dialogFocus } from '../../utils/dialogFocus'
@@ -204,7 +208,9 @@ export default function CategoriesRedesign() {
   })
 
   const openModal = (category: Category | null) => {
-    if (activeIsReadOnly()) return
+    // An edit follows the share of the profile that owns the category; a new one goes to the
+    // active profile.
+    if (category ? rowIsReadOnly(category.profile_id) : activeIsReadOnly()) return
     setEditingCategory(category)
     categoryForm.open(category)
     setShowModal(true)
@@ -256,9 +262,9 @@ export default function CategoriesRedesign() {
   )
 
   const handleDeleteCategory = async (category: Category) => {
-    if (activeIsReadOnly()) return
+    if (rowIsReadOnly(category.profile_id)) return
     try {
-      await apiDelete(`/api/categories/${category.id}`)
+      await apiDelete(`/api/categories/${category.id}`, { profileId: category.profile_id })
       closeModal()
       showToast(`Deleted "${category.name}".`, 'success')
     } catch (err) {
@@ -278,6 +284,9 @@ export default function CategoriesRedesign() {
   }
 
   const lookup = createMemo(() => categoryLookup(categories()))
+
+  // With categories from more than one profile, each says whose it is.
+  const multiProfile = createMemo(() => spansProfiles(categories()))
 
   const expenseCategories = createMemo(() => categories().filter((c) => c.type === 'expense'))
   const incomeCategories = createMemo(() => categories().filter((c) => c.type === 'income'))
@@ -644,6 +653,12 @@ export default function CategoriesRedesign() {
                                 {cat.name}
                               </div>
                               <div class={styles.catRowMeta}>
+                                <Show when={multiProfile()}>
+                                  <ProfileOwnerBadge
+                                    profileId={cat.profile_id}
+                                    class={styles.catOwner}
+                                  />
+                                </Show>
                                 <span class={styles.kindLabel}>
                                   <span
                                     class={styles.colorDot}
@@ -687,7 +702,7 @@ export default function CategoriesRedesign() {
                                   <Show
                                     when={hasBudget()}
                                     fallback={
-                                      <Writable>
+                                      <Writable profileId={cat.profile_id}>
                                         <button
                                           type="button"
                                           class={`${styles.budgetActionBtn} ${styles.setCta}`}
@@ -718,7 +733,7 @@ export default function CategoriesRedesign() {
                                 </Show>
                               </div>
 
-                              <Writable>
+                              <Writable profileId={cat.profile_id}>
                                 <button
                                   type="button"
                                   class={styles.rowIconBtn}
@@ -773,13 +788,23 @@ export default function CategoriesRedesign() {
         >
           <div class={shell.modal}>
             <div class={shell.modalHeader}>
-              <h2
-                id="category-modal-heading"
-                class={shell.modalTitle}
-                data-test-id="category-modal-title"
-              >
-                {editingCategory() ? 'Edit Category' : 'Add Category'}
-              </h2>
+              <div class={shell.modalTitleGroup}>
+                <h2
+                  id="category-modal-heading"
+                  class={shell.modalTitle}
+                  data-test-id="category-modal-title"
+                >
+                  {editingCategory() ? 'Edit Category' : 'Add Category'}
+                </h2>
+                <Show when={multiProfile() && editingCategory()}>
+                  {(category) => (
+                    <ProfileOwnerBadge
+                      profileId={category().profile_id}
+                      testId="category-modal-owner"
+                    />
+                  )}
+                </Show>
+              </div>
               <button
                 type="button"
                 class={shell.modalClose}
@@ -1062,7 +1087,7 @@ export default function CategoriesRedesign() {
 
             <Show when={editingCategory()}>
               {(editing) => (
-                <Writable>
+                <Writable profileId={editing().profile_id}>
                   <div class={styles.dangerSection}>
                     <div class={styles.dangerCopy}>
                       <span class={styles.dangerTitle}>Delete category</span>
