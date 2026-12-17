@@ -1,7 +1,8 @@
 /* Subscriptions focus preset (DESIGN.md sections 4, 7, 9).
    Matches approved Subscriptions mockup and prototype:
    - Hero total + 30-day horizontal timeline with circular warm/azure token nodes, alternating
-     above/below charge callouts, and an accessible azure cluster node for same-day charges.
+     above/below charge callouts, and a stack of brand circles for same-day charges. A month too
+     long for the card scrolls sideways instead of squeezing.
    - Right card: Every month total + single-hue ranked category bars (zero donut charts).
    - Bottom table: all recurring items with service/category icons, cadence, next due, monthly
      share, and charge amount. Phone stacks Every month first, then vertical dated list. */
@@ -57,8 +58,64 @@
 
 .timelineStage {
   position: relative;
+  box-sizing: border-box;
   min-height: 176px;
   padding: 68px 28px 54px;
+}
+
+/*
+ * The line's frame. While the month fits, it is only a box. When the nodes need more room than the
+ * card has at a readable spacing (subscriptionLineLayout.ts), the stage inside takes the width it
+ * needs and this frame scrolls it: native touch scrolling with momentum, trackpad and shift-wheel,
+ * arrow keys once it has focus, and a mouse drag handled in SubscriptionsView.tsx. The edge that
+ * hides more of the line fades out.
+ */
+.lineScroller {
+  position: relative;
+}
+
+.lineScrolls {
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border) transparent;
+  cursor: grab;
+  user-select: none;
+  -webkit-user-select: none;
+  border-radius: 8px;
+}
+
+.lineScrolls > .timelineStage {
+  flex: none;
+}
+
+.lineScrolls:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.lineDragging,
+.lineDragging button {
+  cursor: grabbing;
+}
+
+.lineScrolls[data-fade-start='true'] {
+  mask-image: linear-gradient(to right, transparent 0, #000 40px);
+}
+
+.lineScrolls[data-fade-end='true'] {
+  mask-image: linear-gradient(to left, transparent 0, #000 40px);
+}
+
+.lineScrolls[data-fade-start='true'][data-fade-end='true'] {
+  mask-image: linear-gradient(
+    to right,
+    transparent 0,
+    #000 40px,
+    #000 calc(100% - 40px),
+    transparent 100%
+  );
 }
 
 .timelineAxis {
@@ -163,46 +220,73 @@
   box-shadow: 0 0 0 3px color-mix(in oklab, var(--primary) 26%, transparent);
 }
 
-.clusterNode {
+/*
+ * Several charges on one day: up to three of their brand circles, overlapping, then "+N" for the
+ * rest. The whole stack is one button that opens the day's list. Each face carries a ring in the
+ * card's colour so the overlap reads as separate circles in both themes.
+ */
+.stackNode {
+  position: relative;
+  display: block;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  cursor: pointer;
+}
+
+.stackFace {
+  position: absolute;
+  top: 0;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
-  height: 32px;
-  padding: 0 12px;
-  border: 1px solid var(--primary);
-  border-radius: 999px;
-  background: var(--primary);
-  color: var(--on-primary);
+  box-sizing: border-box;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  border: 2px solid var(--primary);
+  background: var(--bg-secondary);
+  color: var(--text-primary, var(--text));
+  box-shadow: 0 0 0 2px var(--card-bg);
+  transition:
+    background-color var(--motion-fast, 120ms) var(--ease-standard, cubic-bezier(0.22, 1, 0.36, 1)),
+    border-color var(--motion-fast, 120ms) var(--ease-standard, cubic-bezier(0.22, 1, 0.36, 1));
+}
+
+.stackMore {
+  z-index: 0;
+  border-color: var(--border);
+  color: var(--text-secondary);
   font-size: 12px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-  cursor: pointer;
-  transition: background-color var(--motion-fast, 120ms)
-    var(--ease-standard, cubic-bezier(0.22, 1, 0.36, 1));
 }
 
-.clusterNode:hover {
-  background: var(--primary-hover, var(--primary));
+.stackNode:hover .stackFace {
+  background: var(--surface-hover, var(--card-bg));
 }
 
-.clusterNode:focus-visible {
+.stackNode:focus-visible {
   outline: 2px solid var(--primary);
   outline-offset: 2px;
 }
 
-.clusterNodeWarm {
-  border-color: var(--accent-warm);
-  box-shadow: 0 0 0 3px color-mix(in oklab, var(--accent-warm) 22%, transparent);
+.stackNodeWarm {
+  box-shadow: 0 0 0 4px color-mix(in oklab, var(--accent-warm) 18%, transparent);
 }
 
-.clusterCue {
-  font-size: 12px;
-  line-height: 1.25;
-  white-space: nowrap;
-  color: var(--primary-text);
-  font-weight: 500;
+.stackNodeWarm .stackFace:not(.stackMore) {
+  border-color: var(--accent-warm);
+}
+
+.stackNodeSelected {
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--primary) 26%, transparent);
+}
+
+.stackNodeSelected .stackFace {
+  background: color-mix(in oklab, var(--primary) 20%, var(--bg-secondary));
 }
 
 .clusterDetail {
@@ -560,7 +644,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .circleNode,
-  .clusterNode {
+  .stackFace {
     transition: none;
   }
 }

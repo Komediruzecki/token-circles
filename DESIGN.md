@@ -486,6 +486,16 @@ Today across the Dashboard and the 14 redesigned pages (Target on remaining lega
   away. The Dashboard's bills line follows the same rule with its own layout
   (`subscriptionLineLayout.ts`): a callout stays within 24 px of its node, on its own side, then
   the other, then a second row.
+- **The bills line uses its width, then scrolls (Today).** On the Dashboard's Subscriptions focus,
+  charges share a node only when they fall on the same day. That node is a stack of up to three
+  overlapping brand circles, with "+N" as a circle of its own for the rest, captioned like a single
+  charge: its day, then the count and total ("3 · €243.85"). Its accessible name gives the date,
+  the count, the total and every name, and a tap opens the day's list, which its Close button
+  shuts. Neighbouring nodes keep at least 52 px between centres. When the card is too narrow for
+  that, the line never squeezes: it takes the width it needs plus a quarter and scrolls sideways,
+  opening on today. Touch scrolls natively, a mouse drags (a press that moves 6 px or more is a
+  drag and opens nothing), the trackpad, shift-wheel and the arrow keys scroll it, and the edge
+  that hides more of the line fades out. A month that fits never scrolls.
 - **A chart fills its card (Today).** `frontend/src/components/charts/chartBox.ts` measures the
   chart's box and draws 1 SVG unit per CSS px at the height the card gives it, within limits: 39 to
   95% of the width, 220 to 560 px, on wider cards; 85 to 105%, 220 to 420 px, below 460 px. Text on

@@ -1,4 +1,13 @@
-import { createMemo, createResource, createSignal, For, onCleanup, Show } from 'solid-js'
+import {
+  createEffect,
+  createMemo,
+  createResource,
+  createSignal,
+  For,
+  on,
+  onCleanup,
+  Show,
+} from 'solid-js'
 import { getCategorySvg } from '../../components/CategoryIcon'
 import { RankedBars } from '../../components/charts'
 import ProfileOwnerBadge, { spansProfiles } from '../../components/ProfileOwnerBadge'
@@ -15,7 +24,13 @@ import { createBillEditorLauncher } from '../billsRedesign/billEditorLauncher'
 import BrandGlyph from '../BrandGlyph'
 import { matchBrand } from '../subscriptionBrands'
 import DashboardCard from './DashboardCard'
-import { layoutSubscriptionLine, LINE, nodesFit, pillWidth } from './subscriptionLineLayout'
+import {
+  groupSameDay,
+  layoutSubscriptionLine,
+  LINE,
+  stackFaces,
+  stackWidth,
+} from './subscriptionLineLayout'
 import styles from './SubscriptionsView.module.css'
 import type { RankedBarItem } from '../../components/charts'
 import type * as Models from '../../types/models'
@@ -39,8 +54,6 @@ export interface DayChargeCluster {
   items: UnifiedRecurringItem[]
   total: number
   warm: boolean
-  /** Collision-adjusted percentage position along the 30-day track, before the axis is measured. */
-  posPercent: number
   /** The day's own place on the track in percent (10..88), which the measured layout spreads. */
   atPercent: number
 }
@@ -143,32 +156,6 @@ function OpenChevron() {
 function renderCategoryGlyph(category: string) {
   const hint = CATEGORY_ICON_HINT[category.trim().toLowerCase()]
   return getCategorySvg(category, 16, hint)
-}
-
-/** Spread nodes apart horizontally when dates cluster tightly so labels and circles stay legible. */
-function spreadNodePositions(raw: number[], isMulti: boolean[]): number[] {
-  if (raw.length <= 1) return raw.map((v) => Math.min(88, Math.max(10, v)))
-  const baseGap = Math.min(14, 78 / raw.length)
-  const out = raw.map((v) => Math.min(88, Math.max(10, v)))
-  for (let i = 1; i < out.length; i++) {
-    const gap = isMulti[i] || isMulti[i - 1] ? Math.max(baseGap, 17) : baseGap
-    if (out[i]! - out[i - 1]! < gap) {
-      out[i] = out[i - 1]! + gap
-    }
-  }
-  const overflow = out[out.length - 1]! - 88
-  if (overflow > 0) {
-    for (let i = out.length - 1; i >= 0; i--) {
-      out[i] = Math.max(10, out[i]! - overflow)
-      if (i > 0) {
-        const gap = isMulti[i] || isMulti[i - 1] ? Math.max(baseGap, 17) : baseGap
-        if (out[i]! - out[i - 1]! < gap) {
-          out[i - 1] = Math.max(10, out[i]! - gap)
-        }
-      }
-    }
-  }
-  return out
 }
 
 export interface SubscriptionsViewProps {
@@ -322,21 +309,11 @@ export default function SubscriptionsView(props: SubscriptionsViewProps) {
 
   const next30Total = createMemo(() => next30Items().reduce((sum, item) => sum + item.amount, 0))
 
+  // Only charges on the same day share a node (a stack); every other day keeps its own.
   const dayClusters = createMemo<DayChargeCluster[]>(() => {
     const start = todayIso()
-    const grouped = new Map<string, UnifiedRecurringItem[]>()
-    for (const item of next30Items()) {
-      const list = grouped.get(item.nextDate) ?? []
-      list.push(item)
-      grouped.set(item.nextDate, list)
-    }
-    const sorted = [...grouped.entries()].sort((a, b) => a[0].localeCompare(b[0]))
-    const rawPositions = sorted.map(([date]) => (daysBetweenIso(start, date) / 30) * 78 + 10)
-    const multiFlags = sorted.map(([, groupItems]) => groupItems.length > 1)
-    const spread = spreadNodePositions(rawPositions, multiFlags)
-
     let warmUsed = false
-    return sorted.map(([date, groupItems], idx) => {
+    return groupSameDay(next30Items()).map(({ date, items: groupItems }) => {
       const daysAhead = daysBetweenIso(start, date)
       const warm = !warmUsed && daysAhead >= 0 && daysAhead <= 3
       if (warm) warmUsed = true
@@ -346,68 +323,116 @@ export default function SubscriptionsView(props: SubscriptionsViewProps) {
         items: groupItems,
         total: groupItems.reduce((s, it) => s + it.amount, 0),
         warm,
-        posPercent: spread[idx] ?? 50,
-        atPercent: rawPositions[idx] ?? 50,
+        atPercent: (daysAhead / 30) * 78 + 10,
       }
     })
   })
 
   // The desktop line is laid out in pixels along its measured axis (subscriptionLineLayout.ts),
-  // so a crowded week stacks its callouts instead of printing names over names.
+  // so a crowded week stacks its callouts instead of printing names over names. The width read is
+  // the scroller's, less the stage's side padding: when the month needs more than that, the line
+  // takes the width it needs and the scroller lets it move sideways.
   const [axisWidth, setAxisWidth] = createSignal(0)
+  const [edges, setEdges] = createSignal({ start: false, end: false })
+  const [dragging, setDragging] = createSignal(false)
+  let scroller: HTMLDivElement | undefined
   let axisObserver: ResizeObserver | undefined
-  const observeAxis = (el: HTMLDivElement) => {
+  const readEdges = () => {
+    if (!scroller) return
+    const max = scroller.scrollWidth - scroller.clientWidth
+    const next = { start: scroller.scrollLeft > 1, end: max - scroller.scrollLeft > 1 }
+    const cur = edges()
+    if (cur.start !== next.start || cur.end !== next.end) setEdges(next)
+  }
+  // A mouse press that travels this far is a drag, not a click on a node.
+  const DRAG_THRESHOLD = 6
+  let drag: { id: number; x: number; left: number; moved: boolean } | null = null
+  let swallowClick = false
+  const observeScroller = (el: HTMLDivElement) => {
+    scroller = el
     axisObserver?.disconnect()
     const read = () => {
-      const w = Math.floor(el.getBoundingClientRect().width)
-      if (Math.abs(w - axisWidth()) >= 1) setAxisWidth(w)
+      const w = Math.floor(el.clientWidth) - LINE.sidePad * 2
+      if (w > 0 && Math.abs(w - axisWidth()) >= 1) setAxisWidth(w)
+      readEdges()
     }
     read()
     if (typeof ResizeObserver !== 'undefined') {
       axisObserver = new ResizeObserver(read)
       axisObserver.observe(el)
     }
+    // A drag ends with the button let go over whatever node it started on; the click that follows
+    // is the drag's, not a press on that node, so it stops here before any node sees it.
+    el.addEventListener(
+      'click',
+      (e) => {
+        if (!swallowClick) return
+        swallowClick = false
+        e.preventDefault()
+        e.stopPropagation()
+      },
+      { capture: true }
+    )
   }
   onCleanup(() => axisObserver?.disconnect())
 
-  const fullPillText = (cluster: DayChargeCluster) =>
-    `${cluster.items.length} due · ${money(cluster.total)}`
-  // A month too crowded for every pill to show its total drops the totals from the pills; each
-  // pill's accessible label and its list still give them.
-  const compactPills = createMemo(() => {
-    const width = axisWidth()
-    if (width <= 0) return false
-    const widths = dayClusters().map((c) =>
-      c.items.length > 1 ? pillWidth(fullPillText(c)) : LINE.circle
-    )
-    return !nodesFit(width, widths)
-  })
-  const pillText = (cluster: DayChargeCluster) =>
-    compactPills() ? `${cluster.items.length} due` : fullPillText(cluster)
+  const lineScrolls = () => lineLayout().scroll
+  const onLinePointerDown = (e: PointerEvent) => {
+    swallowClick = false
+    // Touch and pen scroll natively, with momentum; only a mouse needs dragging by hand.
+    if (!lineScrolls() || e.pointerType !== 'mouse' || e.button !== 0 || !scroller) return
+    drag = { id: e.pointerId, x: e.clientX, left: scroller.scrollLeft, moved: false }
+  }
+  const onLinePointerMove = (e: PointerEvent) => {
+    if (!drag || e.pointerId !== drag.id || !scroller) return
+    const dx = e.clientX - drag.x
+    if (!drag.moved) {
+      if (Math.abs(dx) < DRAG_THRESHOLD) return
+      drag.moved = true
+      setDragging(true)
+      scroller.setPointerCapture?.(e.pointerId)
+    }
+    e.preventDefault()
+    scroller.scrollLeft = drag.left - dx
+  }
+  const onLinePointerEnd = (e: PointerEvent) => {
+    if (!drag || e.pointerId !== drag.id) return
+    if (drag.moved) swallowClick = true
+    drag = null
+    setDragging(false)
+    if (scroller?.hasPointerCapture?.(e.pointerId)) scroller.releasePointerCapture(e.pointerId)
+  }
+  const onLineKeyDown = (e: KeyboardEvent) => {
+    if (!lineScrolls() || !scroller) return
+    const step = Math.max(120, Math.round(scroller.clientWidth * 0.6))
+    const smooth = !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    const behavior: ScrollBehavior = smooth ? 'smooth' : 'auto'
+    if (e.key === 'ArrowRight') scroller.scrollBy({ left: step, behavior })
+    else if (e.key === 'ArrowLeft') scroller.scrollBy({ left: -step, behavior })
+    else if (e.key === 'Home') scroller.scrollTo({ left: 0, behavior })
+    else if (e.key === 'End') scroller.scrollTo({ left: scroller.scrollWidth, behavior })
+    else return
+    e.preventDefault()
+  }
 
-  type LineCallout = LineCalloutInput & { date: string; kind: 'single' | 'date' | 'cue' }
+  type LineCallout = LineCalloutInput & { date: string; kind: 'single' | 'stack' }
   const lineCallouts = createMemo(() =>
     dayClusters().flatMap((cluster, idx): LineCallout[] => {
       const prefer: 'above' | 'below' = idx % 2 === 0 ? 'above' : 'below'
       const base = { date: cluster.date }
       if (cluster.items.length > 1) {
+        // A stack is captioned like a single charge: its day, then how many and their total.
         return [
           {
             ...base,
-            id: `${cluster.date}:date`,
-            kind: 'date',
-            lines: [formatDate(cluster.date, 'dayMonth')],
-            prefer: 'above',
-            priority: 100 - idx,
-          },
-          {
-            ...base,
-            id: `${cluster.date}:cue`,
-            kind: 'cue',
-            lines: ['Open list'],
-            prefer: 'below',
-            priority: 10 - idx / 100,
-            optional: true,
+            id: `${cluster.date}:stack`,
+            kind: 'stack',
+            lines: [
+              dueCue(cluster.daysAhead, cluster.date),
+              `${cluster.items.length} · ${money(cluster.total)}`,
+            ],
+            prefer,
+            priority: (cluster.warm ? 200 : 100) - idx,
           },
         ]
       }
@@ -429,22 +454,32 @@ export default function SubscriptionsView(props: SubscriptionsViewProps) {
 
   const lineLayout = createMemo<LineLayout>(() => {
     const width = axisWidth()
-    if (width <= 0) return { nodeX: {}, callouts: {}, hidden: [], above: 0, below: 0 }
+    if (width <= 0) {
+      return { width: 0, scroll: false, nodeX: {}, callouts: {}, hidden: [], above: 0, below: 0 }
+    }
     const callouts = lineCallouts()
     return layoutSubscriptionLine(
       width,
       dayClusters().map((cluster) => {
-        const multi = cluster.items.length > 1
         return {
           key: cluster.date,
           at: cluster.atPercent / 100,
-          w: multi ? pillWidth(pillText(cluster)) : LINE.circle,
-          h: multi ? LINE.pillH : LINE.circle,
+          w: stackWidth(cluster.items.length),
+          h: LINE.circle,
           callouts: callouts.filter((c) => c.date === cluster.date),
         }
       })
     )
   })
+
+  // The fades follow the scroll position, and a new layout (a resize, a refreshed month) can move
+  // the ends; read them again once the line has its new width.
+  createEffect(
+    on(
+      () => lineLayout().width,
+      () => requestAnimationFrame(readEdges)
+    )
+  )
 
   const activeCluster = createMemo(
     () => dayClusters().find((c) => c.date === selectedDate()) ?? null
@@ -528,107 +563,150 @@ export default function SubscriptionsView(props: SubscriptionsViewProps) {
 
             <div class={styles.timelineDesktop} data-test-id="subs-timeline-desktop">
               <div
-                class={styles.timelineStage}
-                style={{
-                  'padding-top': `${Math.max(68, lineLayout().above + 8)}px`,
+                class={styles.lineScroller}
+                classList={{
+                  [styles.lineScrolls]: lineScrolls(),
+                  [styles.lineDragging]: dragging(),
                 }}
+                ref={observeScroller}
+                data-test-id="subs-line-scroller"
+                data-scrolls={lineScrolls() ? 'true' : 'false'}
+                data-fade-start={lineScrolls() && edges().start ? 'true' : undefined}
+                data-fade-end={lineScrolls() && edges().end ? 'true' : undefined}
+                tabIndex={lineScrolls() ? 0 : undefined}
+                role={lineScrolls() ? 'region' : undefined}
+                aria-label={lineScrolls() ? 'Charges in the next 30 days' : undefined}
+                onScroll={readEdges}
+                onKeyDown={onLineKeyDown}
+                onPointerDown={onLinePointerDown}
+                onPointerMove={onLinePointerMove}
+                onPointerUp={onLinePointerEnd}
+                onPointerCancel={onLinePointerEnd}
               >
-                <div class={styles.timelineAxis} ref={observeAxis}>
-                  <For each={dayClusters()}>
-                    {(cluster) => {
-                      const isMulti = cluster.items.length > 1
-                      const isOpen = () => selectedDate() === cluster.date
-                      const primaryItem = () => cluster.items[0]!
-                      const label = isMulti
-                        ? `${cluster.items.length} charges on ${formatDate(cluster.date)}, totalling ${money(cluster.total)}`
-                        : `${primaryItem().name}, ${money(cluster.total)} on ${formatDate(cluster.date)}`
-                      const left = () => {
-                        const x = lineLayout().nodeX[cluster.date]
-                        return x === undefined ? `${cluster.posPercent.toFixed(1)}%` : `${x}px`
-                      }
-                      return (
-                        <div class={styles.nodeAnchor} style={{ left: left() }}>
-                          <Show
-                            when={isMulti}
-                            fallback={
+                <div
+                  class={styles.timelineStage}
+                  style={{
+                    'padding-top': `${Math.max(68, lineLayout().above + 8)}px`,
+                    width: lineScrolls() ? `${lineLayout().width + LINE.sidePad * 2}px` : undefined,
+                  }}
+                >
+                  <div class={styles.timelineAxis}>
+                    <For each={dayClusters()}>
+                      {(cluster) => {
+                        const isMulti = cluster.items.length > 1
+                        const isOpen = () => selectedDate() === cluster.date
+                        const primaryItem = () => cluster.items[0]!
+                        const faces = stackFaces(cluster.items.length)
+                        const label = isMulti
+                          ? `${cluster.items.length} charges on ${formatDate(cluster.date)}, totalling ${money(cluster.total)}: ${cluster.items.map((item) => item.name).join(', ')}`
+                          : `${primaryItem().name}, ${money(cluster.total)} on ${formatDate(cluster.date)}`
+                        const left = () => {
+                          const x = lineLayout().nodeX[cluster.date]
+                          return x === undefined ? `${cluster.atPercent.toFixed(1)}%` : `${x}px`
+                        }
+                        const toggle = () => {
+                          setSelectedDate((cur) => (cur === cluster.date ? null : cluster.date))
+                        }
+                        return (
+                          <div class={styles.nodeAnchor} style={{ left: left() }}>
+                            <Show
+                              when={isMulti}
+                              fallback={
+                                <button
+                                  type="button"
+                                  class={styles.circleNode}
+                                  classList={{
+                                    [styles.circleNodeWarm]: cluster.warm,
+                                    [styles.circleNodeSelected]: isOpen(),
+                                  }}
+                                  aria-expanded={isOpen()}
+                                  aria-label={label}
+                                  title={label}
+                                  data-test-id={`subs-day-${cluster.date}`}
+                                  data-warm-touch={cluster.warm ? 'true' : undefined}
+                                  onClick={toggle}
+                                >
+                                  {renderServiceGlyph(primaryItem().name)}
+                                </button>
+                              }
+                            >
                               <button
                                 type="button"
-                                class={styles.circleNode}
+                                class={styles.stackNode}
                                 classList={{
-                                  [styles.circleNodeWarm]: cluster.warm,
-                                  [styles.circleNodeSelected]: isOpen(),
+                                  [styles.stackNodeWarm]: cluster.warm,
+                                  [styles.stackNodeSelected]: isOpen(),
                                 }}
+                                style={{ width: `${stackWidth(cluster.items.length)}px` }}
                                 aria-expanded={isOpen()}
                                 aria-label={label}
                                 title={label}
-                                data-test-id={`subs-day-${cluster.date}`}
+                                data-test-id={`subs-cluster-${cluster.date}`}
+                                data-stack-count={cluster.items.length}
                                 data-warm-touch={cluster.warm ? 'true' : undefined}
-                                onClick={() => {
-                                  setSelectedDate((cur) =>
-                                    cur === cluster.date ? null : cluster.date
-                                  )
-                                }}
+                                onClick={toggle}
                               >
-                                {renderServiceGlyph(primaryItem().name)}
+                                <For each={cluster.items.slice(0, faces.shown)}>
+                                  {(item, i) => (
+                                    <span
+                                      class={styles.stackFace}
+                                      style={{
+                                        left: `${i() * LINE.stackStep}px`,
+                                        'z-index': faces.shown + 1 - i(),
+                                      }}
+                                      data-stack-face=""
+                                    >
+                                      {renderServiceGlyph(item.name)}
+                                    </span>
+                                  )}
+                                </For>
+                                <Show when={faces.extra > 0}>
+                                  <span
+                                    class={`${styles.stackFace} ${styles.stackMore}`}
+                                    style={{ left: `${faces.shown * LINE.stackStep}px` }}
+                                    data-stack-more=""
+                                  >
+                                    +{faces.extra}
+                                  </span>
+                                </Show>
                               </button>
-                            }
-                          >
-                            <button
-                              type="button"
-                              class={styles.clusterNode}
-                              classList={{ [styles.clusterNodeWarm]: cluster.warm }}
-                              aria-expanded={isOpen()}
-                              aria-label={label}
-                              data-test-id={`subs-cluster-${cluster.date}`}
-                              data-warm-touch={cluster.warm ? 'true' : undefined}
-                              onClick={() => {
-                                setSelectedDate((cur) =>
-                                  cur === cluster.date ? null : cluster.date
-                                )
-                              }}
-                            >
-                              <span>{pillText(cluster)}</span>
-                            </button>
-                          </Show>
-                        </div>
-                      )
-                    }}
-                  </For>
-                  <For each={lineCallouts()}>
-                    {(c) => (
-                      <Show when={lineLayout().callouts[c.id]}>
-                        {(box) => (
-                          <div
-                            class={styles.lineLabel}
-                            style={{
-                              left: `${box().x}px`,
-                              top: `${box().y}px`,
-                              width: `${box().w}px`,
-                            }}
-                            aria-hidden="true"
-                            data-line-label={c.kind}
-                          >
-                            <span class={c.kind === 'cue' ? styles.clusterCue : styles.calloutName}>
-                              {c.kind === 'cue' && selectedDate() === c.date
-                                ? 'Hide list'
-                                : c.lines[0]}
-                            </span>
-                            <Show when={c.lines[1]}>
-                              <span class={styles.calloutMeta}>{c.lines[1]}</span>
                             </Show>
                           </div>
-                        )}
-                      </Show>
-                    )}
-                  </For>
-                </div>
-                <div
-                  class={styles.timelineTicks}
-                  style={{ 'margin-top': `${Math.max(52, lineLayout().below + 6)}px` }}
-                >
-                  <For each={tickDates()}>
-                    {(d) => <span data-line-tick="">{formatDate(d, 'dayMonth')}</span>}
-                  </For>
+                        )
+                      }}
+                    </For>
+                    <For each={lineCallouts()}>
+                      {(c) => (
+                        <Show when={lineLayout().callouts[c.id]}>
+                          {(box) => (
+                            <div
+                              class={styles.lineLabel}
+                              style={{
+                                left: `${box().x}px`,
+                                top: `${box().y}px`,
+                                width: `${box().w}px`,
+                              }}
+                              aria-hidden="true"
+                              data-line-label={c.kind}
+                            >
+                              <span class={styles.calloutName}>{c.lines[0]}</span>
+                              <Show when={c.lines[1]}>
+                                <span class={styles.calloutMeta}>{c.lines[1]}</span>
+                              </Show>
+                            </div>
+                          )}
+                        </Show>
+                      )}
+                    </For>
+                  </div>
+                  <div
+                    class={styles.timelineTicks}
+                    style={{ 'margin-top': `${Math.max(52, lineLayout().below + 6)}px` }}
+                  >
+                    <For each={tickDates()}>
+                      {(d) => <span data-line-tick="">{formatDate(d, 'dayMonth')}</span>}
+                    </For>
+                  </div>
                 </div>
               </div>
 
