@@ -3,6 +3,7 @@ import { accounts } from './accounts';
 import { anchors } from './anchors';
 import { analytics } from './analytics';
 import { backup } from './backup';
+import { billPayments } from './billPayments';
 import { bills } from './bills';
 import { budgets } from './budgets';
 import { calculators } from './calculators';
@@ -39,6 +40,7 @@ export const SCENARIOS: Readonly<Record<string, readonly Scenario[]>> = {
   anchors,
   backup,
   bills,
+  billPayments,
   budgets,
   calculators,
   categories,

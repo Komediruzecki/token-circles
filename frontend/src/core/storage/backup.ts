@@ -137,6 +137,7 @@ const OPTIONAL_ARRAYS = [
   'transactionTags',
   'transactionSources',
   'transferReviews',
+  'billPayments',
   'customReports',
   'settingsRows',
 ] as const
@@ -163,6 +164,7 @@ const PROFILE_SCOPED_ARRAYS = [
   'importChoices',
   'transactionSources',
   'transferReviews',
+  'billPayments',
   'budgetsZeroBased',
   'emergencyFundConfig',
   'settingsRows',
@@ -333,6 +335,38 @@ export function validateBackupForLocalRestore(value: unknown): asserts value is 
         )
       }
     }
+  })
+
+  // A payment names a bill the file carries, and the transaction that paid it unless it was paid
+  // outside the app; one per bill and date, and one per transaction, as the store's unique indexes
+  // and the Worker's keep them (worker/src/backup.ts).
+  const billIds = new Set(
+    ((data.bills ?? []) as unknown[]).map((value) => Number(objectRow(value, 'bill').id))
+  )
+  const paidDates = new Set<string>()
+  const paidBy = new Set<number>()
+  const payments = (data.billPayments ?? []) as unknown[]
+  payments.forEach((value, index) => {
+    const row = objectRow(value, `billPayments[${index}]`)
+    const billId = positiveId(row.bill_id, `billPayments[${index}].bill_id`)
+    if (!billIds.has(billId)) {
+      throw new Error(`billPayments[${index}].bill_id references missing bill ${billId}`)
+    }
+    const date = JSON.stringify([billId, keyPart(row.occurrence)])
+    if (paidDates.has(date))
+      throw new Error(`billPayments[${index}] pays a date of bill ${billId} twice`)
+    paidDates.add(date)
+    if (row.transaction_id === null || row.transaction_id === undefined) return
+    const transactionId = positiveId(row.transaction_id, `billPayments[${index}].transaction_id`)
+    if (!transactionIds.has(transactionId)) {
+      throw new Error(
+        `billPayments[${index}].transaction_id references missing transaction ${transactionId}`
+      )
+    }
+    if (paidBy.has(transactionId)) {
+      throw new Error(`billPayments[${index}] names transaction ${transactionId} twice`)
+    }
+    paidBy.add(transactionId)
   })
 
   const receipts = (data.receipts ?? []) as unknown[]

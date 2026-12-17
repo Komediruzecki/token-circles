@@ -351,6 +351,18 @@ describe('two profiles selected: the Bills page', () => {
     expect(ownerName(rowOf(billRows(), SAM.id))).toBe('Sam Sample')
 
     host.querySelector<HTMLButtonElement>(`[data-test-id="row-mark-paid-${SAMS.bill}"]`)!.click()
+    // Mark paid's sheet reads Sam's charges, finds none, and Sam imports nothing: the expense box
+    // starts ticked, so Paid outside the app adds the expense in Sam's profile.
+    const outside = await vi.waitFor(() => {
+      const button = host.querySelector<HTMLButtonElement>('[data-test-id="mark-paid-outside"]')
+      expect(button).not.toBeNull()
+      return button!
+    })
+    expect(host.querySelector('[data-test-id="mark-paid-none"]')).not.toBeNull()
+    expect(
+      host.querySelector<HTMLInputElement>('[data-test-id="mark-paid-add-expense"]')?.checked
+    ).toBe(true)
+    outside.click()
     await vi.waitFor(async () => {
       expect((await storedBill(SAMS.bill))?.last_paid_date).toBe(localToday())
     })

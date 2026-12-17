@@ -49,11 +49,18 @@ function toast(page: Page, text: string) {
   return page.getByRole('region', { name: 'Notifications' }).getByText(text)
 }
 
-/** Bills > Mark Paid on the bill, and the page's own word that it worked. */
+/**
+ * Bills > Mark Paid on the bill, and the page's own word that it worked. No charge is near its
+ * date, so it was paid outside the app; this profile doesn't import, so "Also add it to my
+ * transactions" starts ticked and the payment adds the expense.
+ */
 async function markPaid(page: Page, name: string): Promise<void> {
   const card = unpaidBill(page, name)
   await expect(card).toHaveCount(1, { timeout: 20_000 })
   await card.locator('[data-test-id^="row-mark-paid-"]').click()
+  const sheet = page.getByTestId('mark-paid-sheet')
+  await expect(sheet.getByTestId('mark-paid-add-expense')).toBeChecked()
+  await sheet.getByTestId('mark-paid-outside').click()
   await expect(toast(page, `Marked "${name}" paid.`)).toBeVisible()
 }
 
@@ -145,10 +152,13 @@ test.describe('5.16.1 s12 mark paid [local]', () => {
       await expect(second.getByTestId('bills-header')).toBeVisible({ timeout: 30_000 })
       await expect(unpaidBill(second, name)).toHaveCount(1, { timeout: 20_000 })
 
-      await markPaid(page, name)
-      // The second tab has not heard of it (across tabs a change arrives only on resume,
-      // section 9), so it still offers Mark Paid, and the refusal says why in its own words.
+      // The second tab opens Mark Paid's sheet before the first tab pays.
       await unpaidBill(second, name).locator('[data-test-id^="row-mark-paid-"]').click()
+      const sheet = second.getByTestId('mark-paid-sheet')
+      await expect(sheet.getByTestId('mark-paid-outside')).toBeVisible()
+      await markPaid(page, name)
+      // Its payment is refused, and the refusal says why in its own words.
+      await sheet.getByTestId('mark-paid-outside').click()
       await expect(toast(second, 'Bill already paid for current period')).toBeVisible()
       await expect.poll(() => refusals.length).toBe(1)
       expect(refusals[0]).toEqual({

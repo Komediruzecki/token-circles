@@ -82,7 +82,7 @@ describe('the v15 upgrade', () => {
   it('adds the store of transfers to check, one record per pair of sources in a profile', async () => {
     await v14With([])
     const upgraded = await openWithTodaysCode()
-    expect(upgraded.version).toBe(20)
+    expect(upgraded.version).toBe(21)
     const store = upgraded.transaction('transfer_reviews').objectStore('transfer_reviews')
     expect(store.keyPath).toBe('id')
     expect(store.autoIncrement).toBe(true)
@@ -118,7 +118,7 @@ describe('the v15 upgrade', () => {
 
     // Opened again, nothing changes.
     const reopened = await openWithTodaysCode()
-    expect(reopened.version).toBe(20)
+    expect(reopened.version).toBe(21)
     expect(await reopened.getAll('transaction_sources')).toHaveLength(2)
   })
 })

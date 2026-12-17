@@ -12,8 +12,11 @@ import { localToday } from '../../../utils/period'
 import { ANCHORS_STORE, countingDeltas, latestAnchorDays } from '../anchorStore'
 import { ensureBaseCurrency } from '../baseCurrency'
 import {
+  dropPaymentsOfDeleted,
   getDB,
   keepSourcesOfDeleted,
+  PAYMENT_STORES,
+  paymentStoresOf,
   REVIEWS_STORE,
   settleReviewsOfDeleted,
   SOURCES_STORE,
@@ -244,7 +247,7 @@ export async function crossProfileTransferDelete(
   // Both halves and both balances in one transaction, as the Worker reverses them in one batch.
   const db = await getDB()
   const tx = db.transaction(
-    ['transactions', 'accounts', SOURCES_STORE, REVIEWS_STORE, ANCHORS_STORE],
+    ['transactions', 'accounts', SOURCES_STORE, REVIEWS_STORE, ANCHORS_STORE, ...PAYMENT_STORES],
     'readwrite'
   )
   let legs: CrossProfileLeg[]
@@ -282,6 +285,10 @@ export async function crossProfileTransferDelete(
     )
     await settleReviewsOfDeleted(
       tx.objectStore(REVIEWS_STORE),
+      legs.map((leg) => leg.id)
+    )
+    await dropPaymentsOfDeleted(
+      paymentStoresOf(tx),
       legs.map((leg) => leg.id)
     )
     await tx.done

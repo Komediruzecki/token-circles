@@ -18,7 +18,14 @@ beforeEach(async () => {
   localStorage.setItem('currentProfileId', '1')
   localStorage.setItem('localCurrency', 'GBP')
   const db = await getDB()
-  for (const store of ['profiles', 'bills', 'transactions', 'accounts', 'categories'] as const) {
+  for (const store of [
+    'profiles',
+    'bills',
+    'bill_payments',
+    'transactions',
+    'accounts',
+    'categories',
+  ] as const) {
     await db.clear(store)
   }
   await db.add('profiles', { id: 1, name: 'Personal', created_at: '2026-01-01' })
@@ -82,7 +89,17 @@ describe('marking a bill paid in local-first mode', () => {
     expect(res.status).toBe(200)
     const [row, ...others] = await transactions()
     expect(others).toEqual([])
-    expect(await res.json()).toEqual({ ok: true, transactionId: row!.id })
+    const answer = (await res.json()) as { paymentId: number }
+    expect(answer).toEqual({ ok: true, paymentId: expect.any(Number), transactionId: row!.id })
+    // The payment is a row of its own, recorded, naming the expense.
+    expect(await (await getDB()).get('bill_payments', answer.paymentId)).toMatchObject({
+      profile_id: 1,
+      bill_id: id,
+      transaction_id: row!.id,
+      kind: 'recorded',
+      amount: 120,
+      paid_date: isoDate(new Date()),
+    })
     expect(row).toMatchObject({
       profile_id: 1,
       description: 'Rent',

@@ -63,6 +63,8 @@ test.describe.serial('Bills Reactive CRUD', () => {
     const markPaidBtn = billRow.locator('[data-test-id^="row-mark-paid-"]')
     await expect(markPaidBtn).toBeVisible()
     await markPaidBtn.click()
+    // Mark paid asks how: no charge near the date, so it was paid outside the app.
+    await page.getByTestId('mark-paid-sheet').getByTestId('mark-paid-outside').click()
 
     await expect(billRow.locator('[data-test-id^="row-mark-paid-"]')).toHaveCount(0, {
       timeout: 12000,

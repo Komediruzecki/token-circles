@@ -71,6 +71,11 @@ test.describe('a yearly subscription on a 360 px phone', () => {
       const drawer = page.getByTestId('recurring-detail-drawer')
       await expect(drawer).toBeVisible()
       await drawer.getByTestId('drawer-mark-paid-btn').tap()
+      // Mark paid asks how: no charge near the date, so it was paid outside the app.
+      const sheet = page.getByTestId('mark-paid-sheet')
+      await expect(sheet).toBeVisible()
+      await sheet.getByTestId('mark-paid-outside').tap()
+      await expect(sheet).toBeHidden()
       // A year on, on the month's last day when it is shorter (29 February).
       const lastDay = new Date(due.getFullYear() + 1, due.getMonth() + 1, 0).getDate()
       const nextYear = new Date(

@@ -123,6 +123,11 @@ test.describe('subscriptions line and Mark paid undo at 360 px', () => {
       const drawer = page.getByTestId('recurring-detail-drawer')
       await expect(drawer).toBeVisible()
       await drawer.getByTestId('drawer-mark-paid-btn').tap()
+      // Mark paid asks how: no charge near the date, so it was paid outside the app.
+      const sheet = page.getByTestId('mark-paid-sheet')
+      await expect(sheet).toBeVisible()
+      await sheet.getByTestId('mark-paid-outside').tap()
+      await expect(sheet).toBeHidden()
 
       const toasts = page.getByRole('region', { name: 'Notifications' })
       await expect(toasts.getByText(`Marked "${name}" paid.`)).toBeVisible()

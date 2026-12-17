@@ -122,6 +122,20 @@ function row(name: string): HTMLElement | undefined {
 const markPaid = (id: number) =>
   host.querySelector<HTMLButtonElement>(`[data-test-id="row-mark-paid-${id}"]`)
 
+/**
+ * Answers Mark paid's sheet once it has read the bill's charges: "Paid outside the app", which in
+ * a profile that doesn't import adds the expense too, as "Also add it to my transactions" starts
+ * ticked there.
+ */
+async function payOutside(): Promise<void> {
+  let button: HTMLButtonElement | null = null
+  await vi.waitFor(() => {
+    button = host.querySelector<HTMLButtonElement>('[data-test-id="mark-paid-outside"]')
+    expect(button).not.toBeNull()
+  })
+  button!.click()
+}
+
 const drawer = () => host.querySelector<HTMLElement>('[data-test-id="recurring-detail-drawer"]')
 
 async function openDrawer(name: string): Promise<void> {
@@ -160,6 +174,7 @@ describe('mark paid', () => {
     expect(markPaid(STREAM)).not.toBeNull()
 
     markPaid(STREAM)!.click()
+    await payOutside()
 
     // Paid at once: the button that could be pressed twice is gone before the answer lands.
     expect(markPaid(STREAM)).toBeNull()
@@ -187,6 +202,7 @@ describe('mark paid', () => {
     await mountPage()
 
     markPaid(STREAM)!.click()
+    await payOutside()
     await vi.waitFor(() => {
       expect(successToasts()).toEqual(['Marked "Sample Stream" paid.'])
     })
@@ -220,6 +236,7 @@ describe('mark paid', () => {
     await seed({ id: STREAM, name: 'Sample Stream' })
     await mountPage()
     markPaid(STREAM)!.click()
+    await payOutside()
     await vi.waitFor(async () => {
       expect((await stored(STREAM)).last_paid_date).toBe(localToday())
     })

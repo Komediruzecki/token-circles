@@ -2,20 +2,23 @@
  * RecurringDetailDrawer: flat 420px slide-over (desktop) / keyboard-aware bottom sheet
  * (<= 768px mobile) matching AccountDetailDrawer 1:1.
  *
- * Displays large theme-safe icon tile, scheduled charge, due status, 2x2 cadence/status stats,
- * Mark paid, Edit (opens full billForm modal), Pause/Resume, and ConfirmButton Delete footer.
+ * Displays large theme-safe icon tile, scheduled charge, due status (for a paid bill, how its
+ * latest payment was made), 2x2 cadence/status stats, Mark paid, Edit (opens full billForm modal),
+ * Pause/Resume, and ConfirmButton Delete footer.
  * All write controls are gated by <Writable> on the profile that owns the item: with several
  * profiles selected, the item can be another profile's, and its changes go there.
  */
-import { createMemo, Show } from 'solid-js'
+import { createMemo, createResource, Show } from 'solid-js'
 import ConfirmButton from '../../components/ConfirmButton'
 import ProfileOwnerBadge from '../../components/ProfileOwnerBadge'
 import { Writable } from '../../components/WriteGate'
-import { formatCurrency, getLocalCurrency } from '../../core/api'
+import { apiGet, formatCurrency, getLocalCurrency } from '../../core/api'
+import { entityVersion } from '../../core/dataVersions'
 import { frequencySuffix } from '../../core/subscriptionMath'
 import { useSheetViewport } from '../../core/visualViewport'
 import { dialogFocus } from '../../utils/dialogFocus'
 import { daysToDue, dueDateLabel, dueInWords, nextDue } from '../billDue'
+import { paymentLine } from '../billPayment'
 import shell from '../redesignShell/RedesignShell.module.css'
 import styles from './BillsRedesign.module.css'
 import {
@@ -25,6 +28,7 @@ import {
   recurringKind,
 } from './clusterRecurringItems'
 import RecurringIconTile from './RecurringIconTile'
+import type { BillPaymentFields } from '../billPayment'
 import type { RecurringRecord } from './clusterRecurringItems'
 
 export interface RecurringDetailDrawerProps {
@@ -48,6 +52,20 @@ export default function RecurringDetailDrawer(props: RecurringDetailDrawerProps)
   const isPaying = () => props.markingPaid().has(props.item.id)
   const dueDays = () => daysToDue(props.item)
 
+  // A paid bill's latest payment, for how it was paid: read from the profile that owns the bill when
+  // the drawer opens on it, and again after any bills write.
+  const [detail] = createResource(
+    () => (props.item.paid ? `${props.item.id}|${entityVersion('bills')}` : false),
+    async () =>
+      apiGet<BillPaymentFields & { id: number }>(`/api/bills/${props.item.id}`, 'active', {
+        profileId: props.item.profile_id,
+      }).catch(() => null)
+  )
+  const latestPayment = () => {
+    const bill = detail.latest
+    return bill && bill.id === props.item.id ? (bill.latest_payment ?? null) : null
+  }
+
   const statusText = createMemo(() => {
     if (!active()) return 'Paused'
     if (props.item.paid) return 'Paid this cycle'
@@ -57,7 +75,10 @@ export default function RecurringDetailDrawer(props: RecurringDetailDrawerProps)
 
   const dueSummary = createMemo(() => {
     if (!active()) return 'Paused'
-    if (props.item.paid) return 'Paid this cycle'
+    if (props.item.paid) {
+      const payment = latestPayment()
+      return payment ? paymentLine(payment) : 'Paid this cycle'
+    }
     return dueInWords(dueDays())
   })
 
@@ -136,6 +157,7 @@ export default function RecurringDetailDrawer(props: RecurringDetailDrawerProps)
           </div>
           <div class={styles.drawerHeroMeta}>
             <div
+              data-test-id="recurring-drawer-due"
               classList={{
                 [styles.toneWarn]: active() && !props.item.paid && dueDays() <= 3,
                 [styles.tonePaid]: active() && props.item.paid,

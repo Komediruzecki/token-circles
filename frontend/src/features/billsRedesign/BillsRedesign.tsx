@@ -67,11 +67,13 @@ import {
   recurringCategoryLabel,
   recurringKind,
 } from './clusterRecurringItems'
+import MarkPaidSheet from './MarkPaidSheet'
 import RecurringCalendar from './RecurringCalendar'
 import RecurringDetailDrawer from './RecurringDetailDrawer'
 import RecurringIconTile from './RecurringIconTile'
 import RecurringOrbit, { wholeMoney } from './RecurringOrbit'
 import type { BillKind } from '../billForm'
+import type { MarkPaidBody } from '../billPayment'
 import type { RecurringRecord } from './clusterRecurringItems'
 
 type BillsTab = 'overview' | 'subscriptions' | 'bills' | 'calendar'
@@ -129,6 +131,8 @@ export default function BillsRedesign() {
   const [showCategoryModal, setShowCategoryModal] = createSignal(false)
   const [editingBill, setEditingBill] = createSignal<RecurringRecord | null>(null)
   const [markingPaid, setMarkingPaid] = createSignal<Set<number>>(new Set())
+  /** The bill the Mark paid sheet is open for. */
+  const [payingId, setPayingId] = createSignal<number | null>(null)
 
   const [billsResource, { refetch: refetchBills, mutate: mutateBills }] = createResource(
     gatedSource('bills', () =>
@@ -367,7 +371,22 @@ export default function BillsRedesign() {
 
   // Mutations. Each goes to the profile that owns the bill, and only where that profile takes one.
   const billById = (id: number) => bills().find((b) => b.id === id)
+  const payingBill = createMemo(() => {
+    const id = payingId()
+    return id === null ? null : (billById(id) ?? null)
+  })
+
+  /**
+   * Mark paid asks how first (MarkPaidSheet.tsx): which charge paid it, or outside the app. A drawer
+   * it was asked from stays open under the sheet, and shows the payment once it is made.
+   */
   const markPaid = async (id: number) => {
+    if (rowIsReadOnly(billById(id)?.profile_id)) return
+    setPayingId(id)
+  }
+
+  const pay = async (id: number, body: MarkPaidBody) => {
+    setPayingId(null)
     const bill = billById(id)
     if (rowIsReadOnly(bill?.profile_id)) return
     mutateBills((prev) =>
@@ -378,7 +397,7 @@ export default function BillsRedesign() {
     setMarkingPaid(new Set([...markingPaid(), id]))
     try {
       // The toast offers Undo (billPayment.ts); the list follows the undo through the bills version.
-      await markBillPaid({ id, name: bill?.name ?? 'Bill', profile_id: bill?.profile_id })
+      await markBillPaid({ id, name: bill?.name ?? 'Bill', profile_id: bill?.profile_id }, body)
     } catch (err) {
       // Deleted elsewhere first: the same answer Delete gives, not a failure.
       if (errorStatus(err) === 404) {
@@ -1077,6 +1096,27 @@ export default function BillsRedesign() {
             onTogglePause={togglePause}
             onEdit={openEditModal}
             onDelete={deleteBill}
+          />
+        )}
+      </Show>
+
+      {/* Keyed on the id, not the row: a list reload while it is open keeps the sheet as it is. */}
+      <Show when={payingId()} keyed>
+        {(id) => (
+          <MarkPaidSheet
+            bill={{
+              id,
+              name: payingBill()?.name ?? 'Bill',
+              amount: payingBill()?.amount ?? 0,
+              profile_id: payingBill()?.profile_id,
+            }}
+            onClose={() => setPayingId(null)}
+            onPay={(body) => void pay(id, body)}
+            onGone={() => {
+              setPayingId(null)
+              showToast('That bill was already deleted.', 'info')
+              void refetchBills()
+            }}
           />
         )}
       </Show>
