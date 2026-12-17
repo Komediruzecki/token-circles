@@ -9,7 +9,15 @@
  *   reference bands + Today's money toggle, and compact 3-column mobile scenario table.
  */
 import { createMemo, createSignal, For, onMount, Show } from 'solid-js'
-import { ChartFrame, ChartTooltip } from '../../components/charts'
+import {
+  chartBoxClass,
+  chartBoxFrameClass,
+  ChartFrame,
+  ChartTooltip,
+  createChartBox,
+  layoutLabels,
+  textWidth,
+} from '../../components/charts'
 import { GlobalHeaderActions } from '../../components/GlobalUtility/GlobalHeaderActions'
 import PageTitle from '../../components/PageTitle'
 import { currencySymbol } from '../../core/currencies'
@@ -24,7 +32,6 @@ import {
   signedMoney,
   tickMoney,
   useBaseCurrency,
-  useNarrowContainer,
   wholeMoney,
 } from './calcHelpers'
 import styles from './CalculatorsRedesign.module.css'
@@ -36,7 +43,7 @@ import {
 } from './compoundMath'
 import MobileVerdictBar from './MobileVerdictBar'
 import SliderNumberField from './SliderNumberField'
-import type { TooltipEntry } from '../../components/charts'
+import type { LabelRequest, Segment, TooltipEntry } from '../../components/charts'
 import type { CompoundingFrequency, CompoundPoint } from './compoundMath'
 
 type CalcMode = 'simple' | 'advanced'
@@ -69,7 +76,9 @@ export default function CompoundRedesign() {
   let kpiRef: HTMLDivElement | undefined
   const stuck = useStickyHeader(() => headerRef, stickyPeriodBar)
   const tabRefs: Partial<Record<CalcMode, HTMLButtonElement>> = {}
-  const { isNarrow: isNarrowChart, bindRef: bindChartBox } = useNarrowContainer(460)
+  // The chart fills what its card leaves it, one SVG unit per CSS pixel (chartBox.ts).
+  const chartBox = createChartBox()
+  const isNarrowChart = chartBox.narrow
 
   const [mode, setMode] = createSignal<CalcMode>('simple')
   const [principalRaw, setPrincipalRaw] = createSignal(String(DEFAULT_COMPOUND_INPUT.principal))
@@ -153,8 +162,8 @@ export default function CompoundRedesign() {
 
   const svgGeom = createMemo(() => {
     const phone = isNarrowChart()
-    const W = phone ? 332 : 680
-    const H = phone ? 220 : 264
+    const W = chartBox.width()
+    const H = chartBox.height()
     const pad = phone
       ? { top: 28, right: 56, bottom: 28, left: 48 }
       : { top: 28, right: 78, bottom: 28, left: 58 }
@@ -166,13 +175,14 @@ export default function CompoundRedesign() {
     const optEnd = scen.optimistic[scen.optimistic.length - 1]?.balance ?? 0
     const peakVal = Math.max(proj.finalBalance, showBands() ? optEnd : 0, 1000)
     const { step, yMax } = niceMax(peakVal * 1.06)
-    const yTicks = phone ? [0, step * 2, yMax] : [0, step, step * 2, step * 3, yMax]
+    // Every step once the plot is tall enough to give each one a row.
+    const yTicks = ph < 150 ? [0, step * 2, yMax] : [0, step, step * 2, step * 3, yMax]
 
     const yrs = Math.max(1, years())
     const xPos = (yr: number) => pad.left + (yr / yrs) * pw
     const yPos = (val: number) => pad.top + ph - (Math.max(0, val) / Math.max(1, yMax)) * ph
 
-    const xStepCount = phone ? 3 : 5
+    const xStepCount = Math.max(3, Math.min(8, Math.floor(pw / 90)))
     const xTickSet = new Set<number>([0, yrs])
     for (let i = 1; i < xStepCount; i++) {
       xTickSet.add(Math.round((yrs / xStepCount) * i))
@@ -212,21 +222,15 @@ export default function CompoundRedesign() {
     if (!showBands()) return null
     const scen = scenarios()
     const g = svgGeom()
-    const lastBal = projection().finalBalance
     const end4 = scen.conservative[scen.conservative.length - 1]?.balance ?? 0
     const end8 = scen.optimistic[scen.optimistic.length - 1]?.balance ?? 0
     const y4 = g.yPos(end4)
     const y8 = g.yPos(end8)
-    const yMain = g.yPos(lastBal)
-    const ex = g.xPos(Math.max(1, years())) + 6
     return {
       p4: pathOf(scen.conservative, 'balance'),
       p8: pathOf(scen.optimistic, 'balance'),
-      ex,
       y4,
       y8,
-      show8Label: Math.abs(y8 - yMain) > 15,
-      show4Label: Math.abs(y4 - yMain) > 15 && Math.abs(y4 - y8) > 14,
     }
   })
 
@@ -247,10 +251,105 @@ export default function CompoundRedesign() {
     if (!pt) return null
     const mx = g.xPos(pt.year)
     const my = g.yPos(pt.balance)
-    const tagW = label.length * 6.5 + 22
-    const tx = Math.min(g.W - g.pad.right - tagW - 2, Math.max(g.pad.left + 4, mx - tagW / 2))
-    const ty = Math.max(4, my - 38)
-    return { mx, my, tx, ty, tagW, label }
+    const tagW = textWidth(label, 12, 500) + 24
+    return { mx, my, tagW, label }
+  })
+
+  /**
+   * The end value, the 4% and 8% ends and the milestone tag, placed so none covers another or a
+   * dot (labelLayout.ts). A band label with no room is left off: the toggle above names the band.
+   */
+  const chartLabels = createMemo(() => {
+    const g = svgGeom()
+    const yrs = Math.max(1, years())
+    const ex = g.xPos(yrs)
+    const ey = g.yPos(projection().finalBalance)
+    const endText = compactMoney(projection().finalBalance, currency())
+    const bands = bandPaths()
+    const m = milestone()
+    const dot = (x: number, y: number) => ({ x: x - 6, y: y - 6, w: 12, h: 12 })
+    const obstacles = [dot(ex, ey)]
+    const requests: LabelRequest[] = [
+      {
+        id: 'end',
+        w: textWidth(endText, 12, 600),
+        h: 14,
+        priority: 100,
+        anchor: { x: ex, y: ey },
+        candidates: [
+          { x: ex + 8, y: ey - 7 },
+          { x: ex + 8, y: ey - 22 },
+          { x: ex + 8, y: ey + 6 },
+        ],
+        slide: { step: 3, max: 60 },
+      },
+    ]
+    if (bands) {
+      for (const [id, y] of [
+        ['8', bands.y8],
+        ['4', bands.y4],
+      ] as const) {
+        requests.push({
+          id,
+          w: textWidth(`${id}%`),
+          h: 14,
+          priority: 50,
+          anchor: { x: ex, y },
+          candidates: [{ x: ex + 8, y: y - 7 }],
+          slide: { step: 3, max: 45 },
+        })
+      }
+    }
+    if (m) {
+      obstacles.push(dot(m.mx, m.my))
+      requests.push({
+        id: 'tag',
+        w: m.tagW,
+        h: 22,
+        priority: 80,
+        anchor: { x: m.mx, y: m.my },
+        candidates: [
+          { x: m.mx - m.tagW / 2, y: m.my - 38 },
+          { x: m.mx - m.tagW - 12, y: m.my - 34 },
+          { x: m.mx - m.tagW / 2, y: g.pad.top - 20 },
+          { x: m.mx + 12, y: m.my + 12 },
+          { x: m.mx - m.tagW / 2, y: m.my + 14 },
+        ],
+        slide: { step: 6, max: 60 },
+      })
+    }
+    // The tag keeps off the balance, contribution and band lines when it can.
+    const segments = (pts: CompoundPoint[], field: 'balance' | 'contributions'): Segment[] =>
+      pts.slice(1).map((p, i) => ({
+        x1: g.xPos(pts[i]!.year),
+        y1: g.yPos(pts[i]![field]),
+        x2: g.xPos(p.year),
+        y2: g.yPos(p[field]),
+      }))
+    const lines = [
+      ...segments(projection().points, 'balance'),
+      ...segments(projection().points, 'contributions'),
+    ]
+    if (bands) {
+      lines.push(...segments(scenarios().conservative, 'balance'))
+      lines.push(...segments(scenarios().optimistic, 'balance'))
+    }
+    const { placed } = layoutLabels(requests, {
+      bounds: { x: g.pad.left, y: 2, w: g.W - g.pad.left - 2, h: g.pad.top + g.ph - 2 },
+      obstacles,
+      lines,
+      gap: 3,
+      leaderAfter: 10,
+    })
+    const at = (id: string) => placed.find((p) => p.id === id) ?? null
+    return { end: at('end'), endText, b8: at('8'), b4: at('4'), tag: at('tag') }
+  })
+
+  /** The milestone with where its tag landed, or null when the tag found no room. */
+  const milestoneTag = createMemo(() => {
+    const m = milestone()
+    const tag = chartLabels().tag
+    return m && tag ? { ...m, tx: tag.x, ty: tag.y, leader: tag.leader } : null
   })
 
   const hoverTooltip = createMemo(() => {
@@ -633,209 +732,250 @@ export default function CompoundRedesign() {
               </button>
             </div>
 
-            <ChartFrame sentence={chartSentence()} testId="compound-chart-frame" ref={bindChartBox}>
-              <svg
-                class={styles.chartSvg}
-                viewBox={`0 0 ${svgGeom().W} ${svgGeom().H}`}
-                role="img"
-                aria-label="Compound interest growth projection chart"
-                data-test-id="compound-chart-svg"
-                onMouseLeave={() => {
-                  setHoverIdx(null)
-                }}
+            <div ref={chartBox.ref} class={chartBoxClass}>
+              <ChartFrame
+                sentence={chartSentence()}
+                testId="compound-chart-frame"
+                class={chartBoxFrameClass}
+                style={chartBox.frameStyle()}
               >
-                {/* Horizontal gridlines & Y-axis ticks */}
-                <For each={svgGeom().yTicks}>
-                  {(tv) => {
-                    const y = () => svgGeom().yPos(tv)
-                    return (
+                <svg
+                  class={styles.chartSvg}
+                  viewBox={`0 0 ${svgGeom().W} ${svgGeom().H}`}
+                  role="img"
+                  aria-label="Compound interest growth projection chart"
+                  data-test-id="compound-chart-svg"
+                  onMouseLeave={() => {
+                    setHoverIdx(null)
+                  }}
+                >
+                  {/* Horizontal gridlines & Y-axis ticks */}
+                  <For each={svgGeom().yTicks}>
+                    {(tv) => {
+                      const y = () => svgGeom().yPos(tv)
+                      return (
+                        <>
+                          <line
+                            x1={svgGeom().pad.left}
+                            y1={y().toFixed(1)}
+                            x2={svgGeom().W - svgGeom().pad.right}
+                            y2={y().toFixed(1)}
+                            class={styles.gridLine}
+                          />
+                          <text
+                            x={svgGeom().pad.left - 8}
+                            y={(y() + 4).toFixed(1)}
+                            text-anchor="end"
+                            class={styles.axisText}
+                          >
+                            {tickMoney(tv, currency())}
+                          </text>
+                        </>
+                      )
+                    }}
+                  </For>
+
+                  {/* X-axis ticks */}
+                  <For each={svgGeom().xTicks}>
+                    {(yr) => (
+                      <text
+                        x={svgGeom().xPos(yr).toFixed(1)}
+                        y={svgGeom().H - 6}
+                        text-anchor="middle"
+                        class={styles.axisText}
+                      >
+                        Yr {yr}
+                      </text>
+                    )}
+                  </For>
+
+                  {/* Stacked areas */}
+                  <path d={chartPaths().contribArea} class={styles.areaContrib} />
+                  <path d={chartPaths().growthArea} class={styles.areaGrowth} />
+
+                  {/* Optional 4% / 8% reference lines */}
+                  <Show when={bandPaths()}>
+                    {(bands) => (
                       <>
-                        <line
-                          x1={svgGeom().pad.left}
-                          y1={y().toFixed(1)}
-                          x2={svgGeom().W - svgGeom().pad.right}
-                          y2={y().toFixed(1)}
-                          class={styles.gridLine}
-                        />
+                        <path d={bands().p4} class={styles.lineBandDashed} />
+                        <path d={bands().p8} class={styles.lineBandDashed} />
+                        <For each={[chartLabels().b8, chartLabels().b4]}>
+                          {(r, i) => (
+                            <Show when={r}>
+                              {(box) => (
+                                <>
+                                  <Show when={box().leader}>
+                                    {(l) => (
+                                      <line
+                                        x1={l().x1}
+                                        y1={l().y1}
+                                        x2={l().x2}
+                                        y2={l().y2}
+                                        class={styles.labelLeader}
+                                      />
+                                    )}
+                                  </Show>
+                                  <text
+                                    x={box().x.toFixed(1)}
+                                    y={(box().y + 11).toFixed(1)}
+                                    class={styles.endCaption}
+                                    data-chart-label="band"
+                                  >
+                                    {i() === 0 ? '8%' : '4%'}
+                                  </text>
+                                </>
+                              )}
+                            </Show>
+                          )}
+                        </For>
+                      </>
+                    )}
+                  </Show>
+
+                  {/* Contributions line & Primary balance curve */}
+                  <path d={chartPaths().contribPath} class={styles.lineSecondaryContrib} />
+                  <path d={chartPaths().balPath} class={styles.linePrimary} />
+
+                  {/* Endpoint dot & direct label */}
+                  <circle
+                    cx={svgGeom().xPos(Math.max(1, years())).toFixed(1)}
+                    cy={svgGeom().yPos(projection().finalBalance).toFixed(1)}
+                    r="4.5"
+                    class={styles.endpointDot}
+                  />
+                  <Show when={chartLabels().end}>
+                    {(box) => (
+                      <>
+                        <Show when={box().leader}>
+                          {(l) => (
+                            <line
+                              x1={l().x1}
+                              y1={l().y1}
+                              x2={l().x2}
+                              y2={l().y2}
+                              class={styles.labelLeader}
+                            />
+                          )}
+                        </Show>
                         <text
-                          x={svgGeom().pad.left - 8}
-                          y={(y() + 4).toFixed(1)}
-                          text-anchor="end"
-                          class={styles.axisText}
+                          x={box().x.toFixed(1)}
+                          y={(box().y + 11).toFixed(1)}
+                          class={styles.endLabel}
+                          data-chart-label="end"
                         >
-                          {tickMoney(tv, currency())}
+                          {chartLabels().endText}
                         </text>
                       </>
-                    )
-                  }}
-                </For>
+                    )}
+                  </Show>
 
-                {/* X-axis ticks */}
-                <For each={svgGeom().xTicks}>
-                  {(yr) => (
-                    <text
-                      x={svgGeom().xPos(yr).toFixed(1)}
-                      y={svgGeom().H - 6}
-                      text-anchor="middle"
-                      class={styles.axisText}
-                    >
-                      Yr {yr}
-                    </text>
-                  )}
-                </For>
-
-                {/* Stacked areas */}
-                <path d={chartPaths().contribArea} class={styles.areaContrib} />
-                <path d={chartPaths().growthArea} class={styles.areaGrowth} />
-
-                {/* Optional 4% / 8% reference lines */}
-                <Show when={bandPaths()}>
-                  {(bands) => (
-                    <>
-                      <path d={bands().p4} class={styles.lineBandDashed} />
-                      <path d={bands().p8} class={styles.lineBandDashed} />
-                      <Show when={bands().show8Label}>
+                  {/* Single warm milestone callout */}
+                  <Show when={milestoneTag()}>
+                    {(m) => (
+                      <>
+                        <Show when={m().leader}>
+                          {(l) => (
+                            <line
+                              x1={l().x1}
+                              y1={l().y1}
+                              x2={l().x2}
+                              y2={l().y2}
+                              class={styles.guideDashed}
+                            />
+                          )}
+                        </Show>
+                        <circle
+                          cx={m().mx.toFixed(1)}
+                          cy={m().my.toFixed(1)}
+                          r="4.5"
+                          class={styles.warmMarkerDot}
+                        />
+                        <rect
+                          x={m().tx.toFixed(1)}
+                          y={m().ty.toFixed(1)}
+                          width={m().tagW.toFixed(1)}
+                          height="22"
+                          rx="6"
+                          class={styles.tagBg}
+                          data-chart-label="crossing"
+                        />
+                        <circle
+                          cx={(m().tx + 9).toFixed(1)}
+                          cy={(m().ty + 11).toFixed(1)}
+                          r="3.2"
+                          class={styles.warmPillDot}
+                        />
                         <text
-                          x={bands().ex.toFixed(1)}
-                          y={(bands().y8 + 4).toFixed(1)}
-                          class={styles.endCaption}
+                          x={(m().tx + 17).toFixed(1)}
+                          y={(m().ty + 15).toFixed(1)}
+                          class={styles.tagText}
                         >
-                          8%
+                          {m().label}
                         </text>
-                      </Show>
-                      <Show when={bands().show4Label}>
-                        <text
-                          x={bands().ex.toFixed(1)}
-                          y={(bands().y4 + 4).toFixed(1)}
-                          class={styles.endCaption}
-                        >
-                          4%
-                        </text>
-                      </Show>
-                    </>
-                  )}
-                </Show>
+                      </>
+                    )}
+                  </Show>
 
-                {/* Contributions line & Primary balance curve */}
-                <path d={chartPaths().contribPath} class={styles.lineSecondaryContrib} />
-                <path d={chartPaths().balPath} class={styles.linePrimary} />
-
-                {/* Endpoint dot & direct label */}
-                <circle
-                  cx={svgGeom().xPos(Math.max(1, years())).toFixed(1)}
-                  cy={svgGeom().yPos(projection().finalBalance).toFixed(1)}
-                  r="4.5"
-                  class={styles.endpointDot}
-                />
-                <text
-                  x={(svgGeom().xPos(Math.max(1, years())) + 6).toFixed(1)}
-                  y={(svgGeom().yPos(projection().finalBalance) + 4).toFixed(1)}
-                  class={styles.endLabel}
-                >
-                  {compactMoney(projection().finalBalance, currency())}
-                </text>
-
-                {/* Single warm milestone callout */}
-                <Show when={milestone()}>
-                  {(m) => (
-                    <>
+                  {/* Interactive hover crosshair */}
+                  <Show when={hoverTooltip()}>
+                    {(tip) => (
                       <line
-                        x1={m().mx.toFixed(1)}
-                        y1={(m().ty + 22).toFixed(1)}
-                        x2={m().mx.toFixed(1)}
-                        y2={Math.max(m().ty + 22, m().my - 5).toFixed(1)}
-                        class={styles.guideDashed}
+                        x1={tip().cx.toFixed(1)}
+                        y1={svgGeom().pad.top}
+                        x2={tip().cx.toFixed(1)}
+                        y2={svgGeom().pad.top + svgGeom().ph}
+                        class={styles.crosshairLine}
                       />
-                      <circle
-                        cx={m().mx.toFixed(1)}
-                        cy={m().my.toFixed(1)}
-                        r="4.5"
-                        class={styles.warmMarkerDot}
-                      />
-                      <rect
-                        x={m().tx.toFixed(1)}
-                        y={m().ty.toFixed(1)}
-                        width={m().tagW.toFixed(1)}
-                        height="22"
-                        rx="6"
-                        class={styles.tagBg}
-                      />
-                      <circle
-                        cx={(m().tx + 9).toFixed(1)}
-                        cy={(m().ty + 11).toFixed(1)}
-                        r="3.2"
-                        class={styles.warmPillDot}
-                      />
-                      <text
-                        x={(m().tx + 17).toFixed(1)}
-                        y={(m().ty + 15).toFixed(1)}
-                        class={styles.tagText}
-                      >
-                        {m().label}
-                      </text>
-                    </>
-                  )}
-                </Show>
+                    )}
+                  </Show>
 
-                {/* Interactive hover crosshair */}
+                  {/* Keyboard-focusable hit columns */}
+                  <For each={projection().points}>
+                    {(pt, idx) => {
+                      const colW = () =>
+                        Math.max(10, svgGeom().pw / Math.max(1, projection().points.length))
+                      const cx = () => svgGeom().xPos(pt.year)
+                      return (
+                        <rect
+                          x={(cx() - colW() / 2).toFixed(1)}
+                          y={svgGeom().pad.top}
+                          width={colW().toFixed(1)}
+                          height={svgGeom().ph}
+                          class={styles.hitCol}
+                          tabIndex={0}
+                          role="button"
+                          aria-label={`Year ${pt.year}: balance ${wholeMoney(pt.balance, currency())}, contributed ${wholeMoney(pt.contributions, currency())}`}
+                          onMouseEnter={() => {
+                            setHoverIdx(idx())
+                          }}
+                          onFocus={() => {
+                            setHoverIdx(idx())
+                          }}
+                          onBlur={() => {
+                            setHoverIdx(null)
+                          }}
+                          onClick={() => {
+                            setHoverIdx(idx())
+                          }}
+                        />
+                      )
+                    }}
+                  </For>
+                </svg>
+
                 <Show when={hoverTooltip()}>
                   {(tip) => (
-                    <line
-                      x1={tip().cx.toFixed(1)}
-                      y1={svgGeom().pad.top}
-                      x2={tip().cx.toFixed(1)}
-                      y2={svgGeom().pad.top + svgGeom().ph}
-                      class={styles.crosshairLine}
+                    <ChartTooltip
+                      visible
+                      xPercent={tip().xPercent}
+                      yPercent={tip().yPercent}
+                      title={tip().title}
+                      entries={tip().entries}
                     />
                   )}
                 </Show>
-
-                {/* Keyboard-focusable hit columns */}
-                <For each={projection().points}>
-                  {(pt, idx) => {
-                    const colW = () =>
-                      Math.max(10, svgGeom().pw / Math.max(1, projection().points.length))
-                    const cx = () => svgGeom().xPos(pt.year)
-                    return (
-                      <rect
-                        x={(cx() - colW() / 2).toFixed(1)}
-                        y={svgGeom().pad.top}
-                        width={colW().toFixed(1)}
-                        height={svgGeom().ph}
-                        class={styles.hitCol}
-                        tabIndex={0}
-                        role="button"
-                        aria-label={`Year ${pt.year}: balance ${wholeMoney(pt.balance, currency())}, contributed ${wholeMoney(pt.contributions, currency())}`}
-                        onMouseEnter={() => {
-                          setHoverIdx(idx())
-                        }}
-                        onFocus={() => {
-                          setHoverIdx(idx())
-                        }}
-                        onBlur={() => {
-                          setHoverIdx(null)
-                        }}
-                        onClick={() => {
-                          setHoverIdx(idx())
-                        }}
-                      />
-                    )
-                  }}
-                </For>
-              </svg>
-
-              <Show when={hoverTooltip()}>
-                {(tip) => (
-                  <ChartTooltip
-                    visible
-                    xPercent={tip().xPercent}
-                    yPercent={tip().yPercent}
-                    title={tip().title}
-                    entries={tip().entries}
-                  />
-                )}
-              </Show>
-            </ChartFrame>
+              </ChartFrame>
+            </div>
 
             <div class={styles.legendRow}>
               <span class={styles.legendItem}>

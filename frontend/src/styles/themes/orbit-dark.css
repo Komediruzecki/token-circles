@@ -148,6 +148,13 @@
   --chart-primary-bg: rgba(110, 155, 255, 0.12);
   --chart-grid: rgba(159, 176, 214, 0.08);
   --chart-text: #9fb0d6;
+  /* One colour per retirement lifestyle: its target line, its name on the line and the point it is
+     reached. Clear of the azure line, the money colours and the warm accent. As text each reads at
+     least 8.1:1 on --card-bg (chartLifestyleContrast.test.ts). */
+  --chart-lifestyle-1: #4fd8c8;
+  --chart-lifestyle-2: #c3a6ff;
+  --chart-lifestyle-3: #e6cf6e;
+  --chart-lifestyle-4: #f29ae6;
 
   /* Brand */
   --accent-warm: #f0a860;

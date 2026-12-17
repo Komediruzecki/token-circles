@@ -1113,7 +1113,7 @@ export default function BudgetsRedesign() {
 
                           <text
                             x={CX}
-                            y={CY - 6}
+                            y={CY - 10}
                             text-anchor="middle"
                             class={styles.orbitValue}
                             classList={{ [styles.orbitValueOver]: orbitStats().isOver }}

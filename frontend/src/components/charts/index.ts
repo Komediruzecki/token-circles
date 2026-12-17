@@ -12,3 +12,30 @@ export { default as RankedBars } from './RankedBars'
 export type { RankedBarItem, RankedBarsProps } from './RankedBars'
 export { formatAxisAmount, formatTooltipAmount, niceScale, scaleX, scaleY } from './scales'
 export type { NiceScale, NiceScaleOptions } from './scales'
+export {
+  chartBoxClass,
+  chartBoxFrameClass,
+  createChartBox,
+  fitChartHeight,
+  fitFor,
+  NARROW_BELOW,
+  NARROW_FIT,
+  WIDE_FIT,
+} from './chartBox'
+export type { ChartBox, ChartFit } from './chartBox'
+export {
+  intersects,
+  layoutLabels,
+  overlappingPairs,
+  segmentHitsRect,
+  textWidth,
+} from './labelLayout'
+export type {
+  LabelRequest,
+  LayoutOptions,
+  LayoutResult,
+  PlacedLabel,
+  Point,
+  Rect,
+  Segment,
+} from './labelLayout'

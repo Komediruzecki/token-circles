@@ -163,9 +163,19 @@ const lastOf = (series: number[]) => series[series.length - 1]!
 
 /** The milestone tags drawn on the chart: "Age 61 · Sample Cosy", or the month when no age. */
 const milestoneTags = (root: HTMLElement) =>
-  [...byTestId(root, 'retirement-chart')!.querySelectorAll('text')]
-    .map((t) => t.textContent ?? '')
-    .filter((t) => t.includes(' · '))
+  [
+    ...byTestId(root, 'retirement-chart')!.querySelectorAll(
+      '[data-test-id="retirement-milestone-tag"] text'
+    ),
+  ].map((t) => t.textContent ?? '')
+
+/** The names on the target lines: "Sample Cosy · €450k", in the lifestyle's colour. */
+const targetLabels = (root: HTMLElement) =>
+  [
+    ...byTestId(root, 'retirement-chart')!.querySelectorAll(
+      '[data-test-id="retirement-target-label"]'
+    ),
+  ].map((t) => t.textContent ?? '')
 
 const lead = (root: HTMLElement) =>
   byTestId(root, 'retirement-results')!.querySelector('p')!.textContent ?? ''
@@ -252,7 +262,8 @@ describe('editing', () => {
     const cheap = lead(root)
 
     expect(cheap).not.toBe(expensive)
-    expect(cheap).toMatch(/Sample Cosy \(€360,000\) in .+ at age \d+/)
+    expect(cheap).toMatch(/Sample Cosy in .+ \(age \d+\)/)
+    expect(targetLabels(root)).toEqual(['Sample Cosy · €360k'])
   })
 
   it('shows each lifestyle with its own target', async () => {
@@ -273,8 +284,10 @@ describe('editing', () => {
     expect(assumptions).toContain('€450k pot')
     expect(assumptions).toContain('Sample Grand')
     expect(assumptions).toContain('€1.20M pot')
-    expect(lead(root)).toContain('Sample Cosy (€450,000)')
-    expect(lead(root)).toContain('Sample Grand (€1,200,000)')
+    // The targets are on the chart, each on its own line; the sentence says when they are reached.
+    expect(targetLabels(root)).toEqual(['Sample Cosy · €450k', 'Sample Grand · €1.20M'])
+    expect(lead(root)).toContain('Sample Cosy in ')
+    expect(lead(root)).toContain('Sample Grand in ')
   })
 
   it('adds and removes a lifestyle', async () => {
@@ -921,7 +934,8 @@ describe('the chart marks when each lifestyle is reached', () => {
     }
     const root = await mountPlanner()
     expect(milestoneTags(root)).toEqual([])
-    expect(lead(root)).toContain('Sample Never (€2,700,000) beyond this horizon')
+    expect(targetLabels(root)).toEqual(['Sample Never · €2.70M'])
+    expect(lead(root)).toMatch(/^Sample Never stays out of reach through \d{4}\.$/)
   })
 
   it('clears the markers when the toggle is turned off', async () => {
@@ -965,12 +979,20 @@ describe('the chart marks when each lifestyle is reached', () => {
       ],
     }
     const root = await mountPlanner()
-    const tagTexts = [...byTestId(root, 'retirement-chart')!.querySelectorAll('text')].filter((t) =>
-      (t.textContent ?? '').includes(' · ')
-    )
-    expect(tagTexts).toHaveLength(2)
-    const [y1, y2] = tagTexts.map((t) => Number(t.getAttribute('y')))
-    expect(Math.abs(y1! - y2!)).toBeGreaterThanOrEqual(28)
+    const tagBoxes = [
+      ...byTestId(root, 'retirement-chart')!.querySelectorAll(
+        '[data-test-id="retirement-milestone-tag"] rect'
+      ),
+    ].map((r) => ({
+      x: Number(r.getAttribute('x')),
+      y: Number(r.getAttribute('y')),
+      w: Number(r.getAttribute('width')),
+      h: Number(r.getAttribute('height')),
+    }))
+    expect(tagBoxes).toHaveLength(2)
+    const [a, b] = tagBoxes as [(typeof tagBoxes)[0], (typeof tagBoxes)[0]]
+    const overlap = a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
+    expect(overlap).toBe(false)
   })
 
   it('keeps a tag inside the plot when its crossing is at the very edge', async () => {

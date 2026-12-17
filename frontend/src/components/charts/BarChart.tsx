@@ -39,8 +39,8 @@ export default function BarChart(props: BarChartProps) {
 
   onMount(() => {
     const syncWidth = () => {
-      const w = frameRef?.clientWidth ?? 0
-      if (w > 0) setViewW(Math.max(320, Math.round(w)))
+      const w = frameRef?.getBoundingClientRect().width ?? 0
+      if (w > 0) setViewW(Math.max(260, Math.floor(w)))
     }
     syncWidth()
     if (typeof ResizeObserver !== 'undefined' && frameRef) {

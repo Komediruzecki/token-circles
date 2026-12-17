@@ -12,7 +12,7 @@
  *   real CRUD modal via createRetirementGoalForm + usePageAdds('retirement', { 'retirement-goal' }).
  * - Full WriteGate protection (WriteForm, Writable).
  */
-import { createMemo, createSignal, For, Index, onCleanup, Show } from 'solid-js'
+import { createMemo, createSignal, For, Index, Show } from 'solid-js'
 import { formatDate } from '../../../../shared/dateFormat'
 import { fieldErrorsOf } from '../../../../shared/refusal'
 import { checkRetirementPlan } from '../../../../shared/retirementPlanSchema'
@@ -22,7 +22,13 @@ import {
   normalizeSettings,
   round,
 } from '../../../../shared/retirementSettings'
-import { ChartFrame, ChartTooltip } from '../../components/charts'
+import {
+  chartBoxClass,
+  chartBoxFrameClass,
+  ChartFrame,
+  ChartTooltip,
+  createChartBox,
+} from '../../components/charts'
 import ConfirmButton from '../../components/ConfirmButton'
 import { createForm, Field, FormNotice, SubmitButton } from '../../components/form'
 import { GlobalHeaderActions } from '../../components/GlobalUtility/GlobalHeaderActions'
@@ -45,29 +51,27 @@ import { dialogFocus } from '../../utils/dialogFocus'
 import shell from '../redesignShell/RedesignShell.module.css'
 import { useStickyHeader } from '../redesignShell/useStickyHeader'
 import { createRetirementGoalForm } from '../retirementGoalForm'
+import { layoutProjection, LIFESTYLE_COLOURS } from './projectionLayout'
 import {
   buildChartPoints,
   buildProjectionBundle,
   compactMoney as compactMoneyIn,
   contributionSliderMax as sliderMaxFor,
-  curveValAt,
   goalProgressPct,
   goalsAllocatedTotal as allocatedTotalOf,
   horizonYears as horizonYearsOf,
   milestoneValue,
-  projectionScale,
-  shortLabel,
+  projectionSentence,
   summaryStats,
-  tickMoney as tickMoneyIn,
   tooltipEntries,
   wholeMoney as wholeMoneyIn,
-  yPosition,
 } from './retirementMath'
 import styles from './RetirementRedesign.module.css'
 import type { Lifestyle } from '../../../../shared/retirement'
 import type { DerivedField, RetirementSettings } from '../../../../shared/retirementSettings'
 import type { TooltipEntry } from '../../components/charts'
 import type { EditableRetirementGoal } from '../retirementGoalForm'
+import type { LifestyleLine } from './projectionLayout'
 
 interface SettingsResponse {
   settings: RetirementSettings
@@ -95,8 +99,6 @@ const storedNumber = (value: unknown): number | null =>
 const wholeMoney = (amount: number) => wholeMoneyIn(amount, getLocalCurrency())
 
 const compactMoney = (amount: number) => compactMoneyIn(amount, getLocalCurrency())
-
-const tickMoney = (amount: number) => tickMoneyIn(amount, getLocalCurrency())
 
 function CheckMark() {
   return (
@@ -129,27 +131,8 @@ export default function RetirementRedesign() {
   const [showBand, setShowBand] = createSignal(true)
   const [showMarkers, setShowMarkers] = createSignal(true)
   const [hoverIdx, setHoverIdx] = createSignal<number | null>(null)
-  const [isNarrowChart, setIsNarrowChart] = createSignal(
-    typeof window !== 'undefined' && window.innerWidth < 520
-  )
-  let chartRo: ResizeObserver | null = null
-
-  const bindChartBox = (el: HTMLDivElement) => {
-    chartRo?.disconnect()
-    const syncNarrow = () => {
-      if (el.clientWidth > 0) {
-        setIsNarrowChart(el.clientWidth < 460)
-      }
-    }
-    syncNarrow()
-    if (typeof ResizeObserver === 'undefined') return
-    chartRo = new ResizeObserver(syncNarrow)
-    chartRo.observe(el)
-  }
-
-  onCleanup(() => {
-    chartRo?.disconnect()
-  })
+  // The chart fills what its card leaves it, one SVG unit per CSS pixel (chartBox.ts).
+  const chartBox = createChartBox()
 
   const [goals, setGoals] = createSignal<RetirementGoal[]>([])
   const [showAddModal, setShowAddModal] = createSignal(false)
@@ -361,153 +344,65 @@ export default function RetirementRedesign() {
 
   const primaryLifestyles = createMemo(() => projectionBundle().base.lifestyles.slice(0, 2))
 
+  /** The lifestyles the chart draws: the two the Simple form shows, or every one in Advanced. */
+  const chartLifestyles = createMemo(() =>
+    plan().mode === 'simple' ? primaryLifestyles() : projectionBundle().base.lifestyles
+  )
+
   const projectionLead = createMemo(() => {
-    const ls = primaryLifestyles()
-    if (ls.length === 0) return 'Adjust your assumptions to project your retirement timeline.'
-    const parts = ls.map((l) => {
-      if (l.crossing) {
-        const agePart = l.crossing.age !== null ? ` at age ${Math.floor(l.crossing.age)}` : ''
-        return `${l.label} (${wholeMoney(l.targetToday)}) in ${formatDate(l.crossing.month, 'month')}${agePart}`
-      }
-      return `${l.label} (${wholeMoney(l.targetToday)}) beyond this horizon`
-    })
-    return `Projected crossings: ${parts.join(', ')}.`
+    const pts = chartPoints()
+    const endYear = pts[pts.length - 1]?.year ?? Number(startMonth().slice(0, 4))
+    return projectionSentence(chartLifestyles(), endYear, (m) => formatDate(m, 'month'))
   })
 
-  // SVG layout (1:1 dedicated phone viewBox when narrow so labels stay >= 12px)
-  const svgGeom = createMemo(() => {
-    const phone = isNarrowChart()
-    // The phone drawing is about as wide as it draws (300 units in ~310 px), so 12-unit labels
-    // stay 12 px or more on screen.
-    const W = phone ? 300 : 680
-    const H = phone ? 236 : 264
-    const pad = phone
-      ? { top: 26, right: 58, bottom: 30, left: 44 }
-      : { top: 26, right: 86, bottom: 30, left: 58 }
-    const pw = W - pad.left - pad.right
-    const ph = H - pad.top - pad.bottom
-
+  const chartLayout = createMemo(() => {
     const pts = chartPoints()
-    const last = pts[pts.length - 1]
-    const scale = projectionScale({
+    const startYr = pts[0]?.xYr ?? Number(startMonth().slice(0, 4))
+    const nominal = showNominal()
+    const base = projectionBundle().base
+    const lines: LifestyleLine[] = chartLifestyles().map((life) => ({
+      id: life.id,
+      label: life.label,
+      target: milestoneValue(life, nominal, base),
+      targetToday: life.targetToday,
+      crossing: life.crossing
+        ? {
+            xYr: startYr + life.crossing.index / 12,
+            age: life.crossing.age,
+            monthLabel: formatDate(life.crossing.month, 'month'),
+          }
+        : null,
+    }))
+    return layoutProjection({
+      width: chartBox.width(),
+      height: chartBox.height(),
+      narrow: chartBox.narrow(),
       points: pts,
-      lifestyles: primaryLifestyles(),
-      nominal: showNominal(),
+      lifestyles: lines,
       showBand: showBand(),
       showMarkers: showMarkers(),
-      phone,
+      nominal,
+      startYr,
+      currency: getLocalCurrency(),
+      money: compactMoney,
     })
-    const { yMin, yMax, gridVals } = scale
-
-    const minYr = pts[0]?.xYr ?? Number(startMonth().slice(0, 4))
-    const maxYr = last?.xYr ?? minYr + 25
-    const xPos = (yr: number) => pad.left + ((yr - minYr) / Math.max(1, maxYr - minYr)) * pw
-    const yPos = (val: number) => yPosition(val, scale, pad.top, pad.top + ph)
-
-    const xCount = phone ? 2 : 5
-    const xTicks = Array.from(
-      new Set(
-        Array.from({ length: xCount + 1 }, (_, i) =>
-          Math.round(minYr + ((maxYr - minYr) / xCount) * i)
-        )
-      )
-    )
-
-    return { phone, W, H, pad, pw, ph, yMin, yMax, gridVals, xTicks, xPos, yPos }
   })
 
-  const mainLinePath = createMemo(() => {
-    const pts = chartPoints()
-    if (pts.length <= 1) return null
-    const g = svgGeom()
-    return pts
-      .map(
-        (p, i) => `${i === 0 ? 'M' : 'L'}${g.xPos(p.xYr).toFixed(1)} ${g.yPos(p.val).toFixed(1)}`
-      )
-      .join(' ')
-  })
-
-  const rangeBandData = createMemo(() => {
-    if (!showBand()) return null
-    const pts = chartPoints()
-    if (pts.length <= 1) return null
-    const g = svgGeom()
-    const last = pts[pts.length - 1]!
-    return {
-      hiPath: pts
-        .map(
-          (p, i) => `${i === 0 ? 'M' : 'L'}${g.xPos(p.xYr).toFixed(1)} ${g.yPos(p.hi).toFixed(1)}`
-        )
-        .join(' '),
-      loPath: pts
-        .map(
-          (p, i) => `${i === 0 ? 'M' : 'L'}${g.xPos(p.xYr).toFixed(1)} ${g.yPos(p.lo).toFixed(1)}`
-        )
-        .join(' '),
-      endX: g.xPos(last.xYr) + 6,
-      hiEndY: g.yPos(last.hi) + 4,
-      loEndY: g.yPos(last.lo) + 4,
+  /** Every leader the label layout drew, with the colour of the lifestyle it belongs to. */
+  const chartLeaders = createMemo(() => {
+    const g = chartLayout()
+    const out: Array<{ x1: number; y1: number; x2: number; y2: number; colour: number | null }> = []
+    const add = (
+      leader: { x1: number; y1: number; x2: number; y2: number } | null | undefined,
+      colour: number | null
+    ) => {
+      if (leader) out.push({ ...leader, colour })
     }
-  })
-
-  const endpointData = createMemo(() => {
-    const pts = chartPoints()
-    if (pts.length === 0) return null
-    const last = pts[pts.length - 1]!
-    const g = svgGeom()
-    return {
-      ex: g.xPos(last.xYr),
-      ey: g.yPos(last.val),
-      caption: g.phone ? 'End' : 'Projected',
-      value: compactMoney(last.val),
-    }
-  })
-
-  const milestoneTags = createMemo(() => {
-    if (!showMarkers()) return []
-    const g = svgGeom()
-    const pts = chartPoints()
-    const nominal = showNominal()
-    const startYr = pts[0]?.xYr ?? Number(startMonth().slice(0, 4))
-
-    const placed: Array<{
-      id: string
-      cx: number
-      cy: number
-      tx: number
-      ty: number
-      tagW: number
-      ageStr: string
-    }> = []
-
-    for (const life of primaryLifestyles()) {
-      const cross = life.crossing
-      if (!cross) continue
-      const crossYr = startYr + cross.index / 12
-      const targetVal = nominal ? cross.targetNominal : life.targetToday
-      const dotVal = curveValAt(pts, crossYr, targetVal)
-      const cx = g.xPos(crossYr)
-      const cy = g.yPos(dotVal)
-      if (cy < g.pad.top || cy > g.pad.top + g.ph) continue
-      const ageStr =
-        cross.age !== null
-          ? g.phone
-            ? `${shortLabel(life.label)} · ${Math.floor(cross.age)}`
-            : `Age ${Math.floor(cross.age)} · ${shortLabel(life.label)}`
-          : `${formatDate(cross.month, 'month')} · ${shortLabel(life.label)}`
-      const tagW = ageStr.length * 7.1 + 18
-      const tx = Math.min(g.W - g.pad.right - tagW - 4, Math.max(g.pad.left + 4, cx - tagW / 2))
-      let ty = Math.max(g.pad.top + 2, cy - 38)
-      for (const prev of placed) {
-        const overlapX = tx < prev.tx + prev.tagW + 6 && tx + tagW + 6 > prev.tx
-        const overlapY = Math.abs(ty - prev.ty) < 28
-        if (overlapX && overlapY) {
-          ty = Math.max(g.pad.top + 2, prev.ty - 30)
-        }
-      }
-      placed.push({ id: life.id, cx, cy, tx, ty, tagW, ageStr })
-    }
-    return placed
+    add(g.end?.label?.leader, null)
+    add(g.hiLabel?.leader, null)
+    add(g.loLabel?.leader, null)
+    for (const c of g.crossings) add(c.tag?.leader, c.colour)
+    return out
   })
 
   const hoverTooltip = createMemo(() => {
@@ -515,7 +410,7 @@ export default function RetirementRedesign() {
     if (idx === null) return null
     const pt = chartPoints()[idx]
     if (!pt) return null
-    const g = svgGeom()
+    const g = chartLayout()
     const entries: TooltipEntry[] = tooltipEntries(pt, showBand(), getLocalCurrency())
     return {
       xPercent: (g.xPos(pt.xYr) / g.W) * 100,
@@ -986,9 +881,16 @@ export default function RetirementRedesign() {
                 <Show when={plan().mode === 'simple'}>
                   <div class={styles.lifestylePair}>
                     <For each={primaryLifestyles()}>
-                      {(life) => (
+                      {(life, i) => (
                         <div>
                           <div class={styles.lifeKey} title={life.label}>
+                            <span
+                              class={styles.lifeSwatch}
+                              style={{
+                                '--life': `var(--chart-lifestyle-${(i() % LIFESTYLE_COLOURS) + 1})`,
+                              }}
+                              aria-hidden="true"
+                            />
                             {life.label}
                           </div>
                           <div class={styles.lifeVal}>
@@ -1007,7 +909,12 @@ export default function RetirementRedesign() {
                     <div class={styles.lifestyleList}>
                       <Index each={plan().lifestyles}>
                         {(lifestyle, i) => (
-                          <div class={styles.lifestyleRow}>
+                          <div
+                            class={`${styles.lifestyleRow} ${styles.lifestyleRowSwatch}`}
+                            style={{
+                              '--life': `var(--chart-lifestyle-${(i % LIFESTYLE_COLOURS) + 1})`,
+                            }}
+                          >
                             <Field
                               form={form}
                               name={`lifestyles.${i}.label`}
@@ -1161,54 +1068,59 @@ export default function RetirementRedesign() {
                 </button>
               </div>
 
-              <div ref={bindChartBox} class={shell.chartWrap} data-test-id="retirement-chart">
+              <div
+                ref={chartBox.ref}
+                class={`${shell.chartWrap} ${chartBoxClass}`}
+                data-test-id="retirement-chart"
+              >
                 <ChartFrame
                   sentence={`Projected net worth over ${horizonYears()} years`}
                   testId="retirement-chart-frame"
+                  class={chartBoxFrameClass}
+                  style={chartBox.frameStyle()}
                 >
                   <svg
                     class={styles.projSvg}
-                    viewBox={`0 0 ${svgGeom().W} ${svgGeom().H}`}
+                    viewBox={`0 0 ${chartLayout().W} ${chartLayout().H}`}
                     role="img"
                     aria-label={`Projected net worth over ${horizonYears()} years`}
                     onMouseLeave={() => {
                       setHoverIdx(null)
                     }}
                   >
-                    <For each={svgGeom().gridVals}>
+                    <For each={chartLayout().gridVals}>
                       {(g) => {
-                        const y = () => svgGeom().yPos(g)
+                        const y = () => chartLayout().yPos(g)
+                        const isZero = () => g === 0 && chartLayout().scale.yMin < 0
                         return (
                           <>
                             <line
-                              x1={svgGeom().pad.left}
+                              x1={chartLayout().pad.left}
                               y1={y()}
-                              x2={svgGeom().W - svgGeom().pad.right}
+                              x2={chartLayout().pad.left + chartLayout().pw}
                               y2={y()}
                               class={styles.gridLine}
-                              classList={{ [styles.zeroLine]: g === 0 && svgGeom().yMin < 0 }}
-                              data-test-id={
-                                g === 0 && svgGeom().yMin < 0 ? 'retirement-zero-line' : undefined
-                              }
+                              classList={{ [styles.zeroLine]: isZero() }}
+                              data-test-id={isZero() ? 'retirement-zero-line' : undefined}
                             />
                             <text
-                              x={svgGeom().pad.left - 8}
+                              x={chartLayout().pad.left - 8}
                               y={y() + 4}
                               text-anchor="end"
                               class={styles.axisText}
                             >
-                              {tickMoney(g)}
+                              {chartLayout().tickText(g)}
                             </text>
                           </>
                         )
                       }}
                     </For>
 
-                    <For each={svgGeom().xTicks}>
+                    <For each={chartLayout().xTicks}>
                       {(yr) => (
                         <text
-                          x={svgGeom().xPos(yr)}
-                          y={svgGeom().H - 6}
+                          x={chartLayout().xPos(yr)}
+                          y={chartLayout().H - 8}
                           text-anchor="middle"
                           class={styles.axisText}
                         >
@@ -1217,112 +1129,180 @@ export default function RetirementRedesign() {
                       )}
                     </For>
 
-                    {/* Milestone horizontal guides (below curves) */}
-                    <Show when={showMarkers()}>
-                      <For each={primaryLifestyles()}>
-                        {(life) => {
-                          const y = () =>
-                            svgGeom().yPos(
-                              milestoneValue(life, showNominal(), projectionBundle().base)
-                            )
-                          return (
-                            <Show
-                              when={
-                                y() >= svgGeom().pad.top && y() <= svgGeom().pad.top + svgGeom().ph
-                              }
-                            >
-                              <line
-                                x1={svgGeom().pad.left}
-                                y1={y()}
-                                x2={svgGeom().W - svgGeom().pad.right}
-                                y2={y()}
-                                class={styles.milestoneGuide}
-                              />
-                            </Show>
-                          )
-                        }}
-                      </For>
-                    </Show>
+                    {/* Each lifestyle's target, a dashed line in its own colour (below the curves) */}
+                    <For each={chartLayout().targets}>
+                      {(t) => (
+                        <line
+                          x1={chartLayout().pad.left}
+                          y1={t.y}
+                          x2={chartLayout().pad.left + chartLayout().pw}
+                          y2={t.y}
+                          class={styles.targetLine}
+                          style={{ '--life': `var(--chart-lifestyle-${t.colour})` }}
+                          data-test-id="retirement-target-line"
+                        />
+                      )}
+                    </For>
+
+                    {/* Where each lifestyle is reached: a dashed drop to the axis in its colour */}
+                    <For each={chartLayout().crossings}>
+                      {(c) => (
+                        <line
+                          x1={c.cx}
+                          y1={c.cy}
+                          x2={c.cx}
+                          y2={chartLayout().pad.top + chartLayout().ph}
+                          class={styles.crossingDrop}
+                          style={{ '--life': `var(--chart-lifestyle-${c.colour})` }}
+                        />
+                      )}
+                    </For>
 
                     {/* Neutral dashed ±3% return range */}
-                    <Show when={rangeBandData()}>
+                    <Show when={chartLayout().band}>
                       {(band) => (
                         <>
                           <path d={band().hiPath} class={styles.rangeStroke} />
                           <path d={band().loPath} class={styles.rangeStroke} />
-                          <text x={band().endX} y={band().hiEndY} class={styles.rangeLabel}>
-                            +3%
-                          </text>
-                          <text x={band().endX} y={band().loEndY} class={styles.rangeLabel}>
-                            -3%
-                          </text>
                         </>
                       )}
                     </Show>
 
                     {/* Main straight-segment azure projection line */}
-                    <Show when={mainLinePath()}>
+                    <Show when={chartLayout().mainPath}>
                       {(d) => <path d={d()} class={styles.mainStroke} />}
                     </Show>
 
-                    {/* Endpoint dot and direct neutral ink label */}
-                    <Show when={endpointData()}>
+                    {/* Leaders from a label that had to move to the point it names */}
+                    <For each={chartLeaders()}>
+                      {(l) => (
+                        <line
+                          x1={l.x1}
+                          y1={l.y1}
+                          x2={l.x2}
+                          y2={l.y2}
+                          class={styles.labelLeader}
+                          style={l.colour ? { '--life': `var(--chart-lifestyle-${l.colour})` } : {}}
+                          classList={{ [styles.labelLeaderLife]: l.colour !== null }}
+                        />
+                      )}
+                    </For>
+
+                    <Show when={chartLayout().hiLabel}>
+                      {(r) => (
+                        <text
+                          x={r().x}
+                          y={r().y + 11}
+                          class={styles.rangeLabel}
+                          data-chart-label="band-hi"
+                        >
+                          +3%
+                        </text>
+                      )}
+                    </Show>
+                    <Show when={chartLayout().loLabel}>
+                      {(r) => (
+                        <text
+                          x={r().x}
+                          y={r().y + 11}
+                          class={styles.rangeLabel}
+                          data-chart-label="band-lo"
+                        >
+                          -3%
+                        </text>
+                      )}
+                    </Show>
+
+                    {/* Each target line's name and target, in the line's colour */}
+                    <For each={chartLayout().targets}>
+                      {(t) => (
+                        <Show when={t.label}>
+                          {(r) => (
+                            <text
+                              x={r().x}
+                              y={r().y + 11}
+                              class={styles.targetLabel}
+                              style={{ '--life': `var(--chart-lifestyle-${t.colour})` }}
+                              data-chart-label="target"
+                              data-test-id="retirement-target-label"
+                            >
+                              {t.text}
+                            </text>
+                          )}
+                        </Show>
+                      )}
+                    </For>
+
+                    {/* Endpoint dot and its caption and value */}
+                    <Show when={chartLayout().end}>
                       {(ep) => (
                         <>
-                          <circle cx={ep().ex} cy={ep().ey} r={4.5} class={styles.endDot} />
-                          <text x={ep().ex + 6} y={ep().ey - 3} class={styles.endCaption}>
-                            {ep().caption}
-                          </text>
-                          <text x={ep().ex + 6} y={ep().ey + 13} class={styles.endValue}>
-                            {ep().value}
-                          </text>
+                          <circle cx={ep().x} cy={ep().y} r={4.5} class={styles.endDot} />
+                          <Show when={ep().label}>
+                            {(r) => (
+                              <text
+                                x={r().x}
+                                y={r().y + 11}
+                                class={styles.endCaption}
+                                data-chart-label="end"
+                                data-test-id="retirement-end-label"
+                              >
+                                {ep().caption}
+                                <tspan x={r().x} dy={16} class={styles.endValue}>
+                                  {ep().value}
+                                </tspan>
+                              </text>
+                            )}
+                          </Show>
                         </>
                       )}
                     </Show>
 
-                    {/* Opaque milestone tags layered cleanly above curves with vertical leader stems */}
-                    <For each={milestoneTags()}>
-                      {(item) => (
-                        <>
-                          <line
-                            x1={item.cx}
-                            y1={item.ty + 24}
-                            x2={item.cx}
-                            y2={Math.max(item.ty + 24, item.cy - 5)}
-                            class={styles.milestoneStem}
-                          />
-                          <circle cx={item.cx} cy={item.cy} r={4.5} class={styles.endDot} />
-                          <rect
-                            x={item.tx}
-                            y={item.ty}
-                            width={item.tagW}
-                            height={24}
-                            rx={6}
-                            class={styles.milestoneTagBg}
-                          />
-                          <text
-                            x={item.tx + item.tagW / 2}
-                            y={item.ty + 16}
-                            text-anchor="middle"
-                            class={styles.milestoneTagText}
-                          >
-                            {item.ageStr}
-                          </text>
-                        </>
+                    {/* Crossing dots and their age tags, edged in the lifestyle's colour */}
+                    <For each={chartLayout().crossings}>
+                      {(c) => (
+                        <g style={{ '--life': `var(--chart-lifestyle-${c.colour})` }}>
+                          <circle cx={c.cx} cy={c.cy} r={4.5} class={styles.crossingDot} />
+                          <Show when={c.tag}>
+                            {(r) => (
+                              <g
+                                data-chart-label="crossing"
+                                data-test-id="retirement-milestone-tag"
+                              >
+                                <rect
+                                  x={r().x}
+                                  y={r().y}
+                                  width={r().w}
+                                  height={r().h}
+                                  rx={6}
+                                  class={styles.milestoneTagBg}
+                                />
+                                <text
+                                  x={r().x + r().w / 2}
+                                  y={r().y + 15}
+                                  text-anchor="middle"
+                                  class={styles.milestoneTagText}
+                                >
+                                  {c.text}
+                                </text>
+                              </g>
+                            )}
+                          </Show>
+                        </g>
                       )}
                     </For>
 
                     {/* Accessible hover/focus columns */}
                     <For each={chartPoints()}>
                       {(pt, idx) => {
-                        const colW = () => svgGeom().pw / Math.max(1, chartPoints().length)
-                        const x = () => svgGeom().xPos(pt.xYr) - colW() / 2
+                        const colW = () => chartLayout().pw / Math.max(1, chartPoints().length)
+                        const x = () => chartLayout().xPos(pt.xYr) - colW() / 2
                         return (
                           <rect
                             x={x()}
-                            y={svgGeom().pad.top}
+                            y={chartLayout().pad.top}
                             width={colW()}
-                            height={svgGeom().ph}
+                            height={chartLayout().ph}
                             class={styles.hitCol}
                             tabIndex={0}
                             aria-label={`${pt.year}${pt.age !== null ? ` (Age ${pt.age})` : ''}: ${wholeMoney(pt.val)}`}
@@ -1354,6 +1334,39 @@ export default function RetirementRedesign() {
                   </Show>
                 </ChartFrame>
               </div>
+
+              {/* What did not fit on the plot without covering another label */}
+              <Show when={chartLayout().legend.length > 0}>
+                <ul class={styles.chartLegend} data-test-id="retirement-chart-legend">
+                  <For each={chartLayout().legend}>
+                    {(entry) => (
+                      <li
+                        class={styles.chartLegendItem}
+                        style={
+                          entry.colour ? { '--life': `var(--chart-lifestyle-${entry.colour})` } : {}
+                        }
+                      >
+                        <svg width="18" height="8" viewBox="0 0 18 8" aria-hidden="true">
+                          <line
+                            x1="1"
+                            y1="4"
+                            x2="17"
+                            y2="4"
+                            class={
+                              entry.kind === 'band'
+                                ? styles.rangeStroke
+                                : entry.kind === 'end'
+                                  ? styles.mainStroke
+                                  : styles.targetLine
+                            }
+                          />
+                        </svg>
+                        {entry.text}
+                      </li>
+                    )}
+                  </For>
+                </ul>
+              </Show>
 
               <div class={styles.readoutStrip} data-test-id="retirement-summary">
                 <div>

@@ -174,10 +174,12 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* The drawing is 360 units shown at 288 to 316 px, so its small text is set at 15 units: 12 px or
+   more on screen at any of those widths. */
 .coreLabel {
   fill: var(--text-secondary);
   font-family: var(--font-inter);
-  font-size: 12px;
+  font-size: 15px;
   font-weight: 600;
   letter-spacing: 0.16em;
 }
@@ -185,7 +187,7 @@
 .coreSub {
   fill: var(--text-secondary);
   font-family: var(--font-inter);
-  font-size: 12px;
+  font-size: 15px;
   font-variant-numeric: tabular-nums;
 }
 
@@ -970,7 +972,7 @@
   }
 
   .constellationSvg {
-    max-width: 212px;
+    max-width: 300px;
   }
 
   .constellationLegend {

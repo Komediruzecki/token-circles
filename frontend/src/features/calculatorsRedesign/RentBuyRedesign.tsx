@@ -10,7 +10,15 @@
  * - Flat native SVG crossover chart with Net cost | Total cash paid | Equity vs. invested modes.
  */
 import { createEffect, createMemo, createSignal, For, onCleanup, onMount, Show } from 'solid-js'
-import { ChartFrame, ChartTooltip } from '../../components/charts'
+import {
+  chartBoxClass,
+  chartBoxFrameClass,
+  ChartFrame,
+  ChartTooltip,
+  createChartBox,
+  layoutLabels,
+  textWidth,
+} from '../../components/charts'
 import { GlobalHeaderActions } from '../../components/GlobalUtility/GlobalHeaderActions'
 import PageTitle from '../../components/PageTitle'
 import { currencySymbol } from '../../core/currencies'
@@ -26,13 +34,12 @@ import {
   signedAxis,
   tickMoney,
   useBaseCurrency,
-  useNarrowContainer,
   wholeMoney,
 } from './calcHelpers'
 import styles from './CalculatorsRedesign.module.css'
 import MobileVerdictBar from './MobileVerdictBar'
 import SliderNumberField from './SliderNumberField'
-import type { TooltipEntry } from '../../components/charts'
+import type { LabelRequest, TooltipEntry } from '../../components/charts'
 import type * as Models from '../../types/models'
 import type { RentBuyInput } from './calcHelpers'
 
@@ -109,7 +116,9 @@ export default function RentBuyRedesign(props: Props) {
   let kpiRef: HTMLDivElement | undefined
   const stuck = useStickyHeader(() => headerRef, stickyPeriodBar)
   const tabRefs: Partial<Record<CalcMode, HTMLButtonElement>> = {}
-  const { isNarrow: isNarrowChart, bindRef: bindChartBox } = useNarrowContainer(460)
+  // The chart fills what its card leaves it, one SVG unit per CSS pixel (chartBox.ts).
+  const chartBox = createChartBox()
+  const isNarrowChart = chartBox.narrow
 
   const [form, setForm] = createSignal<FormStrings>({ ...DEFAULT_STRINGS })
   const [advOpen, setAdvOpen] = createSignal(false)
@@ -250,8 +259,8 @@ export default function RentBuyRedesign(props: Props) {
 
   const svgGeom = createMemo(() => {
     const phone = isNarrowChart()
-    const W = phone ? 332 : 680
-    const H = phone ? 220 : 256
+    const W = chartBox.width()
+    const H = chartBox.height()
     const pad = phone
       ? { top: 28, right: 64, bottom: 28, left: 48 }
       : { top: 28, right: 92, bottom: 28, left: 58 }
@@ -273,7 +282,7 @@ export default function RentBuyRedesign(props: Props) {
       horizon <= 1 ? pad.left + pw / 2 : pad.left + ((yr - 1) / (horizon - 1)) * pw
     const yPos = (val: number) => pad.top + ph - ((val - yMin) / Math.max(1, yMax - yMin)) * ph
 
-    const xStepCount = phone ? 3 : 5
+    const xStepCount = Math.max(3, Math.min(8, Math.floor(pw / 90)))
     const xTickSet = new Set<number>([1, horizon])
     for (let i = 1; i < xStepCount; i++) {
       xTickSet.add(Math.max(1, Math.round(1 + ((horizon - 1) / xStepCount) * i)))
@@ -302,50 +311,81 @@ export default function RentBuyRedesign(props: Props) {
     return { buyPath, rentPath }
   })
 
+  /**
+   * The two end labels and the break-even tag, placed so none covers another or a dot
+   * (labelLayout.ts). Two lines that finish together stack their labels with a leader.
+   */
   const endLabels = createMemo(() => {
-    const { last } = calc()
+    const { last, rows, breakEvenYear } = calc()
     const meta = seriesMeta()
     const g = svgGeom()
+    const curr = currency()
     const ex = g.xPos(last.year)
     const eyBuy = g.yPos(last[meta.buyKey])
     const eyRent = g.yPos(last[meta.rentKey])
-    let lblBuyY = eyBuy + 4
-    let lblRentY = eyRent + 4
-    if (Math.abs(lblBuyY - lblRentY) < 18) {
-      if (eyBuy < eyRent) {
-        lblBuyY = eyBuy - 4
-        lblRentY = eyRent + 13
-      } else {
-        lblRentY = eyRent - 4
-        lblBuyY = eyBuy + 13
-      }
+    const buyText = `${meta.buyLabel} ${compactMoney(last[meta.buyKey], curr)}`
+    const rentText = `${meta.rentLabel} ${compactMoney(last[meta.rentKey], curr)}`
+    const dot = (x: number, y: number) => ({ x: x - 6, y: y - 6, w: 12, h: 12 })
+    const obstacles = [dot(ex, eyBuy), dot(ex, eyRent)]
+    const endReq = (id: string, text: string, y: number, priority: number, weight: 400 | 600) => ({
+      id,
+      w: textWidth(text, 12, weight),
+      h: 14,
+      priority,
+      anchor: { x: ex, y },
+      candidates: [
+        { x: ex + 8, y: y - 7 },
+        { x: ex + 8, y: y - 20 },
+        { x: ex + 8, y: y + 6 },
+      ],
+      slide: { step: 3, max: 60 },
+    })
+    const requests: LabelRequest[] = [
+      endReq('buy', buyText, eyBuy, 100, 600),
+      endReq('rent', rentText, eyRent, 90, 400),
+    ]
+    let breakEven: { bx: number; by: number; label: string; tagW: number } | null = null
+    const row = breakEvenYear ? rows[breakEvenYear - 1] : undefined
+    if (chartView() === 'net' && breakEvenYear && row) {
+      const bx = g.xPos(breakEvenYear)
+      const by = g.yPos((row.buyNetCost + row.rentNetCost) / 2)
+      const label = `Break-even · Yr ${breakEvenYear}`
+      const tagW = textWidth(label, 12, 500) + 24
+      breakEven = { bx, by, label, tagW }
+      obstacles.push(dot(bx, by))
+      requests.push({
+        id: 'breakEven',
+        w: tagW,
+        h: 22,
+        priority: 80,
+        anchor: { x: bx, y: by },
+        candidates: [
+          { x: bx - tagW / 2, y: by - 36 },
+          { x: bx - tagW / 2, y: by + 14 },
+          { x: bx - tagW / 2, y: g.pad.top - 20 },
+        ],
+        slide: { step: 6, max: 60 },
+      })
     }
-    const curr = currency()
+    const { placed } = layoutLabels(requests, {
+      bounds: { x: g.pad.left, y: 2, w: g.W - g.pad.left - 2, h: g.pad.top + g.ph - 2 },
+      obstacles,
+      gap: 3,
+      leaderAfter: 10,
+    })
+    const at = (id: string) => placed.find((p) => p.id === id) ?? null
+    const tag = at('breakEven')
     return {
       ex,
       eyBuy,
       eyRent,
-      lblBuyY,
-      lblRentY,
-      buyText: `${meta.buyLabel} ${compactMoney(last[meta.buyKey], curr)}`,
-      rentText: `${meta.rentLabel} ${compactMoney(last[meta.rentKey], curr)}`,
+      buy: at('buy'),
+      rent: at('rent'),
+      buyText,
+      rentText,
+      breakEven:
+        breakEven && tag ? { ...breakEven, tx: tag.x, ty: tag.y, leader: tag.leader } : null,
     }
-  })
-
-  const breakEvenMarker = createMemo(() => {
-    if (chartView() !== 'net') return null
-    const { rows, breakEvenYear } = calc()
-    if (!breakEvenYear) return null
-    const row = rows[breakEvenYear - 1]
-    if (!row) return null
-    const g = svgGeom()
-    const bx = g.xPos(breakEvenYear)
-    const by = g.yPos((row.buyNetCost + row.rentNetCost) / 2)
-    const label = `Break-even · Yr ${breakEvenYear}`
-    const tagW = label.length * 6.4 + 22
-    const tx = Math.min(g.W - g.pad.right - tagW - 2, Math.max(g.pad.left + 4, bx - tagW / 2))
-    const ty = Math.max(4, Math.min(g.pad.top + g.ph - 30, by - 36))
-    return { bx, by, tx, ty, tagW, label }
   })
 
   const hoverTooltip = createMemo(() => {
@@ -856,191 +896,230 @@ export default function RentBuyRedesign(props: Props) {
               </For>
             </div>
 
-            <ChartFrame sentence={chartSentence()} testId="rent-buy-chart" ref={bindChartBox}>
-              <svg
-                class={styles.chartSvg}
-                viewBox={`0 0 ${svgGeom().W} ${svgGeom().H}`}
-                role="img"
-                aria-label="Rent versus Buy comparison chart"
-                data-test-id="rent-buy-chart-svg"
-                onMouseLeave={() => {
-                  setHoverIdx(null)
-                }}
+            <div ref={chartBox.ref} class={chartBoxClass}>
+              <ChartFrame
+                sentence={chartSentence()}
+                testId="rent-buy-chart"
+                class={chartBoxFrameClass}
+                style={chartBox.frameStyle()}
               >
-                <For each={svgGeom().yTicks}>
-                  {(tv) => {
-                    const y = () => svgGeom().yPos(tv)
-                    return (
+                <svg
+                  class={styles.chartSvg}
+                  viewBox={`0 0 ${svgGeom().W} ${svgGeom().H}`}
+                  role="img"
+                  aria-label="Rent versus Buy comparison chart"
+                  data-test-id="rent-buy-chart-svg"
+                  onMouseLeave={() => {
+                    setHoverIdx(null)
+                  }}
+                >
+                  <For each={svgGeom().yTicks}>
+                    {(tv) => {
+                      const y = () => svgGeom().yPos(tv)
+                      return (
+                        <>
+                          <line
+                            x1={svgGeom().pad.left}
+                            y1={y().toFixed(1)}
+                            x2={svgGeom().W - svgGeom().pad.right}
+                            y2={y().toFixed(1)}
+                            class={styles.gridLine}
+                          />
+                          <text
+                            x={svgGeom().pad.left - 8}
+                            y={(y() + 4).toFixed(1)}
+                            text-anchor="end"
+                            class={styles.axisText}
+                          >
+                            {tickMoney(tv, currency())}
+                          </text>
+                        </>
+                      )
+                    }}
+                  </For>
+
+                  <For each={svgGeom().xTicks}>
+                    {(yr) => (
+                      <text
+                        x={svgGeom().xPos(yr).toFixed(1)}
+                        y={svgGeom().H - 6}
+                        text-anchor="middle"
+                        class={styles.axisText}
+                      >
+                        Yr {yr}
+                      </text>
+                    )}
+                  </For>
+
+                  {/* Break-even vertical guide in Net cost mode */}
+                  <Show when={endLabels().breakEven}>
+                    {(be) => (
+                      <line
+                        x1={be().bx.toFixed(1)}
+                        y1={svgGeom().pad.top}
+                        x2={be().bx.toFixed(1)}
+                        y2={svgGeom().pad.top + svgGeom().ph}
+                        class={styles.guideDashed}
+                      />
+                    )}
+                  </Show>
+
+                  {/* Rent dashed secondary curve & Buy primary azure curve */}
+                  <path d={paths().rentPath} class={styles.lineRentDashed} />
+                  <path d={paths().buyPath} class={styles.linePrimary} />
+
+                  {/* Collision-checked right-edge endpoint dots & direct labels */}
+                  <circle
+                    cx={endLabels().ex.toFixed(1)}
+                    cy={endLabels().eyRent.toFixed(1)}
+                    r="3.5"
+                    class={styles.endpointDotSecondary}
+                  />
+                  <circle
+                    cx={endLabels().ex.toFixed(1)}
+                    cy={endLabels().eyBuy.toFixed(1)}
+                    r="4.5"
+                    class={styles.endpointDot}
+                  />
+                  <For
+                    each={[
+                      { box: endLabels().rent, text: endLabels().rentText, cls: styles.endCaption },
+                      { box: endLabels().buy, text: endLabels().buyText, cls: styles.endLabel },
+                    ]}
+                  >
+                    {(item) => (
+                      <Show when={item.box}>
+                        {(box) => (
+                          <>
+                            <Show when={box().leader}>
+                              {(l) => (
+                                <line
+                                  x1={l().x1}
+                                  y1={l().y1}
+                                  x2={l().x2}
+                                  y2={l().y2}
+                                  class={styles.labelLeader}
+                                />
+                              )}
+                            </Show>
+                            <text
+                              x={box().x.toFixed(1)}
+                              y={(box().y + 11).toFixed(1)}
+                              class={item.cls}
+                              data-chart-label="end"
+                            >
+                              {item.text}
+                            </text>
+                          </>
+                        )}
+                      </Show>
+                    )}
+                  </For>
+
+                  {/* Single warm break-even pill */}
+                  <Show when={endLabels().breakEven}>
+                    {(be) => (
                       <>
-                        <line
-                          x1={svgGeom().pad.left}
-                          y1={y().toFixed(1)}
-                          x2={svgGeom().W - svgGeom().pad.right}
-                          y2={y().toFixed(1)}
-                          class={styles.gridLine}
+                        <Show when={be().leader}>
+                          {(l) => (
+                            <line
+                              x1={l().x1}
+                              y1={l().y1}
+                              x2={l().x2}
+                              y2={l().y2}
+                              class={styles.labelLeader}
+                            />
+                          )}
+                        </Show>
+                        <circle
+                          cx={be().bx.toFixed(1)}
+                          cy={be().by.toFixed(1)}
+                          r="5"
+                          class={styles.warmMarkerDot}
+                        />
+                        <rect
+                          x={be().tx.toFixed(1)}
+                          y={be().ty.toFixed(1)}
+                          width={be().tagW.toFixed(1)}
+                          height="22"
+                          rx="6"
+                          class={styles.tagBg}
+                          data-chart-label="crossing"
+                        />
+                        <circle
+                          cx={(be().tx + 9).toFixed(1)}
+                          cy={(be().ty + 11).toFixed(1)}
+                          r="3.2"
+                          class={styles.warmPillDot}
                         />
                         <text
-                          x={svgGeom().pad.left - 8}
-                          y={(y() + 4).toFixed(1)}
-                          text-anchor="end"
-                          class={styles.axisText}
+                          x={(be().tx + 17).toFixed(1)}
+                          y={(be().ty + 15).toFixed(1)}
+                          class={styles.tagText}
                         >
-                          {tickMoney(tv, currency())}
+                          {be().label}
                         </text>
                       </>
-                    )
-                  }}
-                </For>
+                    )}
+                  </Show>
 
-                <For each={svgGeom().xTicks}>
-                  {(yr) => (
-                    <text
-                      x={svgGeom().xPos(yr).toFixed(1)}
-                      y={svgGeom().H - 6}
-                      text-anchor="middle"
-                      class={styles.axisText}
-                    >
-                      Yr {yr}
-                    </text>
-                  )}
-                </For>
-
-                {/* Break-even vertical guide in Net cost mode */}
-                <Show when={breakEvenMarker()}>
-                  {(be) => (
-                    <line
-                      x1={be().bx.toFixed(1)}
-                      y1={svgGeom().pad.top}
-                      x2={be().bx.toFixed(1)}
-                      y2={svgGeom().pad.top + svgGeom().ph}
-                      class={styles.guideDashed}
-                    />
-                  )}
-                </Show>
-
-                {/* Rent dashed secondary curve & Buy primary azure curve */}
-                <path d={paths().rentPath} class={styles.lineRentDashed} />
-                <path d={paths().buyPath} class={styles.linePrimary} />
-
-                {/* Collision-checked right-edge endpoint dots & direct labels */}
-                <circle
-                  cx={endLabels().ex.toFixed(1)}
-                  cy={endLabels().eyRent.toFixed(1)}
-                  r="3.5"
-                  class={styles.endpointDotSecondary}
-                />
-                <circle
-                  cx={endLabels().ex.toFixed(1)}
-                  cy={endLabels().eyBuy.toFixed(1)}
-                  r="4.5"
-                  class={styles.endpointDot}
-                />
-                <text
-                  x={(endLabels().ex + 6).toFixed(1)}
-                  y={endLabels().lblRentY.toFixed(1)}
-                  class={styles.endCaption}
-                >
-                  {endLabels().rentText}
-                </text>
-                <text
-                  x={(endLabels().ex + 6).toFixed(1)}
-                  y={endLabels().lblBuyY.toFixed(1)}
-                  class={styles.endLabel}
-                >
-                  {endLabels().buyText}
-                </text>
-
-                {/* Single warm break-even pill */}
-                <Show when={breakEvenMarker()}>
-                  {(be) => (
-                    <>
-                      <circle
-                        cx={be().bx.toFixed(1)}
-                        cy={be().by.toFixed(1)}
-                        r="5"
-                        class={styles.warmMarkerDot}
+                  <Show when={hoverTooltip()}>
+                    {(tip) => (
+                      <line
+                        x1={tip().cx.toFixed(1)}
+                        y1={svgGeom().pad.top}
+                        x2={tip().cx.toFixed(1)}
+                        y2={svgGeom().pad.top + svgGeom().ph}
+                        class={styles.crosshairLine}
                       />
-                      <rect
-                        x={be().tx.toFixed(1)}
-                        y={be().ty.toFixed(1)}
-                        width={be().tagW.toFixed(1)}
-                        height="22"
-                        rx="6"
-                        class={styles.tagBg}
-                      />
-                      <circle
-                        cx={(be().tx + 9).toFixed(1)}
-                        cy={(be().ty + 11).toFixed(1)}
-                        r="3.2"
-                        class={styles.warmPillDot}
-                      />
-                      <text
-                        x={(be().tx + 17).toFixed(1)}
-                        y={(be().ty + 15).toFixed(1)}
-                        class={styles.tagText}
-                      >
-                        {be().label}
-                      </text>
-                    </>
-                  )}
-                </Show>
+                    )}
+                  </Show>
+
+                  <For each={calc().rows}>
+                    {(row, idx) => {
+                      const colW = () => Math.max(8, svgGeom().pw / Math.max(1, calc().rows.length))
+                      const cx = () => svgGeom().xPos(row.year)
+                      return (
+                        <rect
+                          x={(cx() - colW() / 2).toFixed(1)}
+                          y={svgGeom().pad.top}
+                          width={colW().toFixed(1)}
+                          height={svgGeom().ph}
+                          class={styles.hitCol}
+                          tabIndex={0}
+                          role="button"
+                          aria-label={`Year ${row.year}: ${seriesMeta().buyLabel} ${wholeMoney(row[seriesMeta().buyKey], currency())}, ${seriesMeta().rentLabel} ${wholeMoney(row[seriesMeta().rentKey], currency())}`}
+                          onMouseEnter={() => {
+                            setHoverIdx(idx())
+                          }}
+                          onFocus={() => {
+                            setHoverIdx(idx())
+                          }}
+                          onBlur={() => {
+                            setHoverIdx(null)
+                          }}
+                          onClick={() => {
+                            setHoverIdx(idx())
+                          }}
+                        />
+                      )
+                    }}
+                  </For>
+                </svg>
 
                 <Show when={hoverTooltip()}>
                   {(tip) => (
-                    <line
-                      x1={tip().cx.toFixed(1)}
-                      y1={svgGeom().pad.top}
-                      x2={tip().cx.toFixed(1)}
-                      y2={svgGeom().pad.top + svgGeom().ph}
-                      class={styles.crosshairLine}
+                    <ChartTooltip
+                      visible
+                      xPercent={tip().xPercent}
+                      yPercent={tip().yPercent}
+                      title={tip().title}
+                      entries={tip().entries}
                     />
                   )}
                 </Show>
-
-                <For each={calc().rows}>
-                  {(row, idx) => {
-                    const colW = () => Math.max(8, svgGeom().pw / Math.max(1, calc().rows.length))
-                    const cx = () => svgGeom().xPos(row.year)
-                    return (
-                      <rect
-                        x={(cx() - colW() / 2).toFixed(1)}
-                        y={svgGeom().pad.top}
-                        width={colW().toFixed(1)}
-                        height={svgGeom().ph}
-                        class={styles.hitCol}
-                        tabIndex={0}
-                        role="button"
-                        aria-label={`Year ${row.year}: ${seriesMeta().buyLabel} ${wholeMoney(row[seriesMeta().buyKey], currency())}, ${seriesMeta().rentLabel} ${wholeMoney(row[seriesMeta().rentKey], currency())}`}
-                        onMouseEnter={() => {
-                          setHoverIdx(idx())
-                        }}
-                        onFocus={() => {
-                          setHoverIdx(idx())
-                        }}
-                        onBlur={() => {
-                          setHoverIdx(null)
-                        }}
-                        onClick={() => {
-                          setHoverIdx(idx())
-                        }}
-                      />
-                    )
-                  }}
-                </For>
-              </svg>
-
-              <Show when={hoverTooltip()}>
-                {(tip) => (
-                  <ChartTooltip
-                    visible
-                    xPercent={tip().xPercent}
-                    yPercent={tip().yPercent}
-                    title={tip().title}
-                    entries={tip().entries}
-                  />
-                )}
-              </Show>
-            </ChartFrame>
+              </ChartFrame>
+            </div>
 
             <div class={styles.legendRow}>
               <span class={styles.legendItem}>

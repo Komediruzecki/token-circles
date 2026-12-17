@@ -191,7 +191,7 @@ export default function AccountCircles(props: AccountCirclesProps) {
             />
             <text
               x={CIRCLES_CENTER}
-              y={CIRCLES_CENTER - 4}
+              y={CIRCLES_CENTER - 8}
               text-anchor="middle"
               class={styles.coreValue}
               data-test-id="account-circles-total"
@@ -201,7 +201,7 @@ export default function AccountCircles(props: AccountCirclesProps) {
             </text>
             <text
               x={CIRCLES_CENTER}
-              y={CIRCLES_CENTER + 15}
+              y={CIRCLES_CENTER + 18}
               text-anchor="middle"
               class={styles.coreLabel}
             >
@@ -209,7 +209,7 @@ export default function AccountCircles(props: AccountCirclesProps) {
             </text>
             <text
               x={CIRCLES_CENTER}
-              y={CIRCLES_CENTER + 30}
+              y={CIRCLES_CENTER + 39}
               text-anchor="middle"
               class={styles.coreSub}
             >

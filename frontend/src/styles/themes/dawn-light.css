@@ -158,6 +158,12 @@
   --chart-primary-bg: rgba(59, 111, 224, 0.1);
   --chart-grid: rgba(16, 24, 48, 0.06);
   --chart-text: #5a6788;
+  /* One colour per retirement lifestyle (see the dark theme). As text each reads at least 5.2:1 on
+     --card-bg and 4.6:1 on --bg-secondary (chartLifestyleContrast.test.ts). */
+  --chart-lifestyle-1: #0b7a70;
+  --chart-lifestyle-2: #6b45c6;
+  --chart-lifestyle-3: #86680a;
+  --chart-lifestyle-4: #a3338f;
 
   /* Brand */
   --accent-warm: #d97f2e;

@@ -207,9 +207,11 @@ export interface ChartScale {
 
 export interface ScaleOptions {
   points: ChartPoint[]
-  /** The lifestyles drawn as milestones (the page passes the first two). */
-  lifestyles: LifestyleResult[]
-  nominal: boolean
+  /** The lifestyles drawn as milestones. Ignored when `targets` is given. */
+  lifestyles?: LifestyleResult[]
+  /** The milestone values already in the chart's money: one per drawn target line. */
+  targets?: number[]
+  nominal?: boolean
   showBand: boolean
   showMarkers: boolean
   /** The phone layout labels every other step. */
@@ -224,20 +226,13 @@ export interface ScaleOptions {
  * down in whole steps so 0 stays on a grid line, and the step is sized to the whole range.
  */
 export function projectionScale(opts: ScaleOptions): ChartScale {
-  const { points, lifestyles, nominal, showBand, showMarkers, phone } = opts
-  const maxLifestyle = showMarkers
-    ? Math.max(
-        0,
-        ...lifestyles.map((l) => {
-          const target = nominal
-            ? l.crossing
-              ? l.crossing.targetNominal
-              : l.targetToday
-            : l.targetToday
-          return target * 1.12
-        })
-      )
-    : 0
+  const { points, showBand, showMarkers, phone } = opts
+  const targets =
+    opts.targets ??
+    (opts.lifestyles ?? []).map((l) =>
+      opts.nominal ? (l.crossing ? l.crossing.targetNominal : l.targetToday) : l.targetToday
+    )
+  const maxLifestyle = showMarkers ? Math.max(0, ...targets.map((t) => t * 1.12)) : 0
   const lowest = (p: ChartPoint) => (showBand ? Math.min(p.val, p.hi, p.lo) : p.val)
   const highest = (p: ChartPoint) => (showBand ? Math.max(p.val, p.hi, p.lo) : p.val)
   const minVal = points.reduce((m, p) => Math.min(m, lowest(p)), 0)
@@ -366,4 +361,38 @@ export function shortLabel(label: string, max = 24): string {
         .slice(0, max - 1)
         .join('')
         .trimEnd()}\u2026`
+}
+
+/**
+ * The sentence above the projection chart. The chart's target lines carry each lifestyle's name and
+ * target, so the sentence says only when each is reached, and which ones stay out of reach.
+ * `when` writes a crossing's month ("Mar 2041").
+ */
+export function projectionSentence(
+  lifestyles: ReadonlyArray<Pick<LifestyleResult, 'label' | 'crossing'>>,
+  endYear: number,
+  when: (month: Month) => string
+): string {
+  if (lifestyles.length === 0) return 'Adjust your assumptions to project your retirement timeline.'
+  const list = (items: string[]) =>
+    items.length <= 1
+      ? (items[0] ?? '')
+      : `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`
+  const reached = lifestyles.filter((l) => l.crossing)
+  const missed = lifestyles.filter((l) => !l.crossing)
+  const parts: string[] = []
+  if (reached.length > 0) {
+    const items = reached.map((l) => {
+      const c = l.crossing!
+      const age = c.age !== null ? ` (age ${Math.floor(c.age)})` : ''
+      return `${l.label} in ${when(c.month)}${age}`
+    })
+    parts.push(`Your net worth reaches the target for ${list(items)}.`)
+  }
+  if (missed.length > 0) {
+    const names = list(missed.map((l) => l.label))
+    const verb = missed.length === 1 ? 'stays' : 'stay'
+    parts.push(`${names} ${verb} out of reach through ${endYear}.`)
+  }
+  return parts.join(' ')
 }
