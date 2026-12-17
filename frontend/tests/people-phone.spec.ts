@@ -5,7 +5,9 @@
  * Nothing scrolls sideways, every button is at least 44 px tall and no text is under 12 px.
  *
  * Local-first (the IndexedDB router): the case makes its own people in its own browser, so the
- * Worker's shared fixture is left alone. Invented people and amounts.
+ * Worker's shared fixture is left alone. The example profiles come with people of their own, so the
+ * case starts on a new profile of its own, with one account and nobody in it. Invented people and
+ * amounts.
  */
 import { expect, test } from '@playwright/test'
 import { gotoServerless, openPageAdd } from './test-helpers'
@@ -45,6 +47,32 @@ async function saveRecord(page: Page, amount: string): Promise<void> {
   await page.getByTestId('record-amount-input').fill(amount)
   await page.getByTestId('record-save-btn').click()
   await expect(modal).toBeHidden()
+}
+
+/**
+ * A new profile with one account and nobody in it, made the active one and the only one shown, and
+ * People opened again on it. The example profiles stay as they are.
+ */
+async function startOnOwnProfile(page: Page): Promise<void> {
+  await page.evaluate(async () => {
+    const spec = '/src/core/api.ts'
+    const mod = (await import(/* @vite-ignore */ spec)) as {
+      apiPost: <T>(url: string, body: unknown) => Promise<T>
+    }
+    const profile = await mod.apiPost<{ id: number }>('/api/profiles', {
+      name: 'Flat on Rose Lane',
+    })
+    // Writes land on the active profile and reads cover the selection, both read per request.
+    localStorage.setItem('currentProfileId', String(profile.id))
+    localStorage.setItem('selectedProfileIds', JSON.stringify([profile.id]))
+    await mod.apiPost('/api/accounts', {
+      name: 'Everyday',
+      type: 'checking',
+      starting_balance: 400,
+    })
+  })
+  await page.reload({ waitUntil: 'domcontentloaded' })
+  await expect(page.getByTestId('page-people')).toBeVisible({ timeout: 30_000 })
 }
 
 /**
@@ -138,6 +166,7 @@ test.describe('Who owes whom on a phone', () => {
     test.setTimeout(120_000)
     await leaveOnboarding(page)
     await gotoServerless(page, 'people', 'page-people')
+    await startOnOwnProfile(page)
   })
 
   test('adds, lends, borrows and opens a row in place, and a link from Counterparties opens it', async ({
