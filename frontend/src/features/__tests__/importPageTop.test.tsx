@@ -348,6 +348,12 @@ describe('the card an import leaves', () => {
       return found as HTMLInputElement
     })
     type(name, 'Example ledger')
+    // The card settles first: its balances row comes in once the accounts are read again after the
+    // import (Import.tsx, landed), a moment after the result line. Read before that, the card the
+    // failed Sync must leave alone was not yet the whole card (CI run 50132043836).
+    await vi.waitFor(() => {
+      expect(byTestId('import-after-balances')?.textContent).toContain('3 accounts changed.')
+    })
     const card = byTestId('import-after')!
     const said = card.textContent
     await afterTheReset()
