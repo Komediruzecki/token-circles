@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import { intersects } from '../../../components/charts'
 import {
+  groupSameDay,
   layoutSubscriptionLine,
   LINE,
-  nodesFit,
-  pillWidth,
+  lineNeeds,
   spreadNodes,
+  stackFaces,
+  stackWidth,
 } from '../subscriptionLineLayout'
 import type { LineNodeInput } from '../subscriptionLineLayout'
 
@@ -19,21 +21,25 @@ const NAMES = [
   'Sample Very Long Insurance Premium Name',
 ]
 
-/** A day per entry; a count above 1 makes a pill with a date and an optional cue. */
-function crowd(days: Array<[day: number, count: number]>, compact = false): LineNodeInput[] {
+/** A day per entry; a count above 1 makes a stack of brand circles with its date, count and total. */
+function crowd(days: Array<[day: number, count: number]>): LineNodeInput[] {
   return days.map(([day, count], idx) => {
     const key = `d${day}`
     const at = ((day / 30) * 78 + 10) / 100
+    const prefer = idx % 2 === 0 ? 'above' : 'below'
     if (count > 1) {
-      const text = compact ? `${count} due` : `${count} due · €${(count * 21.5).toFixed(2)}`
       return {
         key,
         at,
-        w: pillWidth(text),
-        h: LINE.pillH,
+        w: stackWidth(count),
+        h: LINE.circle,
         callouts: [
-          { id: `${key}:date`, lines: [`${day} Dec`], prefer: 'above', priority: 100 - idx },
-          { id: `${key}:cue`, lines: ['Open list'], prefer: 'below', priority: 1, optional: true },
+          {
+            id: `${key}:stack`,
+            lines: [`${day} Dec`, `${count} · €${(count * 21.5).toFixed(2)}`],
+            prefer,
+            priority: 100 - idx,
+          },
         ],
       }
     }
@@ -46,7 +52,7 @@ function crowd(days: Array<[day: number, count: number]>, compact = false): Line
         {
           id: `${key}:single`,
           lines: [NAMES[idx % NAMES.length]!, `${day} Dec · €12.99`],
-          prefer: idx % 2 === 0 ? 'above' : 'below',
+          prefer,
           priority: 100 - idx,
         },
       ],
@@ -83,7 +89,7 @@ describe('subscriptions line layout', () => {
       { at: 0.88, w: 36 },
     ])
     for (let i = 1; i < xs.length; i++) expect(xs[i]!).toBeGreaterThan(xs[i - 1]!)
-    expect(xs[1]! - xs[0]!).toBeGreaterThanOrEqual(36 + LINE.nodeGap - 0.01)
+    expect(xs[1]! - xs[0]!).toBeGreaterThanOrEqual(LINE.minPitch - 0.01)
     expect(xs[2]! - xs[1]!).toBeGreaterThanOrEqual(63 + LINE.nodeGap - 0.01)
     expect(xs[3]!).toBeLessThanOrEqual(600 - 18)
   })
@@ -128,7 +134,7 @@ describe('subscriptions line layout', () => {
     }
   })
 
-  it('never overlaps across random crowds, with short pills when full ones do not fit', () => {
+  it('never overlaps across random crowds, fitting or scrolling', () => {
     let seed = 7
     const rand = () => {
       seed = (seed * 16807) % 2147483647
@@ -142,16 +148,99 @@ describe('subscriptions line layout', () => {
         .sort((a, b) => a - b)
         .map((d): [number, number] => [d, rand() < 0.25 ? 2 + Math.floor(rand() * 3) : 1])
       const width = 480 + Math.floor(rand() * 700)
-      // The view's rule: drop totals from the pills when the full pills do not fit.
-      const full = crowd(spec)
-      const nodes = nodesFit(
-        width,
-        full.map((n) => n.w)
-      )
-        ? full
-        : crowd(spec, true)
-      const { clashes } = check(width, nodes)
+      const nodes = crowd(spec)
+      const { clashes, layout } = check(width, nodes)
+      // Neighbours keep the readable spacing whether the line fits or scrolls.
+      const xs = nodes.map((n) => layout.nodeX[n.key]!)
+      for (let i = 1; i < xs.length; i++) {
+        expect(xs[i]! - xs[i - 1]!).toBeGreaterThanOrEqual(LINE.minPitch - 0.01)
+      }
       expect(clashes, `round ${round}, width ${width}`).toEqual([])
+    }
+  })
+
+  it('groups charges only when they fall on the same day', () => {
+    const groups = groupSameDay([
+      { id: 'a', nextDate: '2027-01-05' },
+      { id: 'b', nextDate: '2027-01-06' },
+      { id: 'c', nextDate: '2027-01-05' },
+      { id: 'd', nextDate: '2027-01-04' },
+      { id: 'e', nextDate: '2027-01-05' },
+    ])
+    expect(groups.map((g) => [g.date, g.items.map((i) => i.id)])).toEqual([
+      ['2027-01-04', ['d']],
+      ['2027-01-05', ['a', 'c', 'e']],
+      ['2027-01-06', ['b']],
+    ])
+  })
+
+  it('a stack shows up to three brand circles and counts the rest as +N', () => {
+    expect(stackFaces(1)).toEqual({ shown: 1, extra: 0 })
+    expect(stackFaces(2)).toEqual({ shown: 2, extra: 0 })
+    expect(stackFaces(3)).toEqual({ shown: 3, extra: 0 })
+    expect(stackFaces(4)).toEqual({ shown: 3, extra: 1 })
+    expect(stackFaces(9)).toEqual({ shown: 3, extra: 6 })
+    // Each extra face sits one step right of the last; "+N" takes one face of its own.
+    expect(stackWidth(1)).toBe(LINE.circle)
+    expect(stackWidth(2)).toBe(LINE.circle + LINE.stackStep)
+    expect(stackWidth(3)).toBe(LINE.circle + 2 * LINE.stackStep)
+    expect(stackWidth(4)).toBe(LINE.circle + 3 * LINE.stackStep)
+    expect(stackWidth(12)).toBe(stackWidth(4))
+  })
+
+  it('scrolls only when the nodes do not fit at the readable spacing', () => {
+    const month = crowd([
+      [1, 1],
+      [3, 1],
+      [5, 3],
+      [9, 2],
+      [12, 1],
+      [15, 1],
+      [19, 1],
+      [22, 1],
+      [26, 1],
+      [29, 5],
+    ])
+    const needs = lineNeeds(month)
+    // Ten nodes need at least nine readable gaps between their centres.
+    expect(needs).toBeGreaterThanOrEqual(9 * LINE.minPitch)
+
+    const fits = layoutSubscriptionLine(needs, month)
+    expect(fits.scroll).toBe(false)
+    expect(fits.width).toBe(needs)
+
+    const narrow = layoutSubscriptionLine(needs - 1, month)
+    expect(narrow.scroll).toBe(true)
+    expect(narrow.width).toBeGreaterThan(needs)
+    for (const n of month) {
+      expect(narrow.nodeX[n.key]! - n.w / 2).toBeGreaterThanOrEqual(0)
+      expect(narrow.nodeX[n.key]! + n.w / 2).toBeLessThanOrEqual(narrow.width)
+    }
+
+    // A few charges on a wide card never scroll.
+    const few = crowd([
+      [2, 1],
+      [14, 3],
+      [27, 1],
+    ])
+    expect(layoutSubscriptionLine(560, few).scroll).toBe(false)
+    expect(layoutSubscriptionLine(560, few).width).toBe(560)
+  })
+
+  it('a scrolled month keeps every callout clear of every node and callout', () => {
+    const month = crowd(
+      Array.from({ length: 22 }, (_, i): [number, number] => [
+        i + Math.floor(i / 3),
+        i % 5 === 0 ? 4 : 1,
+      ])
+    )
+    for (const width of [376, 520, 700]) {
+      const { layout, clashes, all } = check(width, month)
+      expect(layout.scroll, `width ${width}`).toBe(true)
+      expect(clashes, `width ${width}`).toEqual([])
+      expect([...Object.keys(layout.callouts), ...layout.hidden].sort()).toEqual([...all].sort())
+      // At the readable spacing every name has room at full or narrowed width.
+      expect(layout.hidden, `width ${width}`).toEqual([])
     }
   })
 })

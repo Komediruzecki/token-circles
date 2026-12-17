@@ -7,7 +7,8 @@
 import { expect, test } from '@playwright/test'
 import { E2E_BASE } from '../e2e-constants'
 import { firstProfileId, login } from '../test-helpers'
-import type { APIRequestContext, Locator } from '@playwright/test'
+import { dayAhead, lineClashes } from './subscription-line-helpers'
+import type { APIRequestContext } from '@playwright/test'
 
 const SIZES = [
   { width: 1024, height: 768 },
@@ -26,14 +27,6 @@ const CROWD = [
   { name: 'Sample News Digital', amount: 9.99, day: 8 },
   { name: 'Sample Parking Permit', amount: 18, day: 9 },
 ]
-
-function dayAhead(days: number): string {
-  const d = new Date()
-  d.setDate(d.getDate() + days)
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(
-    d.getDate()
-  ).padStart(2, '0')}`
-}
 
 async function addBills(request: APIRequestContext, profileId: number): Promise<number[]> {
   // A run cut short by a wrangler restart can leave its bills behind; start from none of them.
@@ -67,40 +60,6 @@ async function addBills(request: APIRequestContext, profileId: number): Promise<
   return ids
 }
 
-/** Pairs of visible callout texts and nodes on the line whose boxes intersect. */
-async function lineClashes(line: Locator): Promise<{ count: number; clashes: string[] }> {
-  return line.evaluate((root) => {
-    // Each callout line, each node and each date under the line.
-    const parts = [
-      ...root.querySelectorAll('[data-line-label] span, [data-line-tick], button'),
-    ].filter((el) => {
-      const r = el.getBoundingClientRect()
-      return r.width > 0 && r.height > 0
-    })
-    const boxes = parts.map((el) => {
-      const r = el.getBoundingClientRect()
-      return { text: (el.textContent ?? '').trim(), x: r.x, y: r.y, w: r.width, h: r.height }
-    })
-    const clashes: string[] = []
-    const tol = 0.5
-    for (let i = 0; i < boxes.length; i++) {
-      for (let j = i + 1; j < boxes.length; j++) {
-        const a = boxes[i]!
-        const b = boxes[j]!
-        if (
-          a.x < b.x + b.w - tol &&
-          b.x < a.x + a.w - tol &&
-          a.y < b.y + b.h - tol &&
-          b.y < a.y + a.h - tol
-        ) {
-          clashes.push(`"${a.text}" x "${b.text}"`)
-        }
-      }
-    }
-    return { count: boxes.length, clashes }
-  })
-}
-
 test.describe('subscriptions line labels never cover each other', () => {
   for (const size of SIZES) {
     test(`${size.width}x${size.height}: a crowded week keeps every callout clear`, async ({
@@ -119,11 +78,12 @@ test.describe('subscriptions line labels never cover each other', () => {
         const line = page.getByTestId('subs-timeline-desktop')
         await expect(line).toBeVisible({ timeout: 30_000 })
         // Every crowd day has its node: a day with one charge names it in the node's label, a day
-        // with more shows a count. The fixture profile's own bills may share a day with the crowd.
+        // with more shows a stack captioned with its count and total. The fixture profile's own
+        // bills may share a day with the crowd.
         const days = new Set(CROWD.map((item) => item.day)).size
         await expect(line.getByRole('button')).not.toHaveCount(0)
         expect(await line.getByRole('button').count()).toBeGreaterThanOrEqual(days)
-        await expect(line.getByText(/^\d+ due/).first()).toBeAttached()
+        await expect(line.getByText(/^\d+ · /).first()).toBeAttached()
         const { count, clashes } = await lineClashes(line)
         expect(count).toBeGreaterThan(CROWD.length)
         expect(clashes).toEqual([])
