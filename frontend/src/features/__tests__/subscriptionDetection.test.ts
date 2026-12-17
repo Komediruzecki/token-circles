@@ -370,3 +370,121 @@ describe('what a scan reads, and what it ticks', () => {
     expect(found.filter(worthTracking).map((d) => d.name)).toEqual(['Netflix', 'Claude'])
   })
 })
+
+describe('near-miss words are not brand names', () => {
+  // A typo budget is for a statement that drops or swaps a letter of the name ("NETFLX"). It used
+  // to take everyday words two letters away for a name: a monthly interest charge became "Internet".
+  const cases: [string, string | null][] = [
+    ['Account interest', null], // "interest" is two edits from the "internet" alias
+    ['Hallway motion sensor', null], // "motion" is one edit from "notion"
+    ['Example Cloud storage', null], // "cloud" is one edit from "icloud"
+    ['Mobilee top-up', null], // a common word is never matched by its typo
+    ['NOTION LABS', 'Notion'],
+    ['Home internet', 'Internet'],
+  ]
+  for (const [text, expected] of cases) {
+    it(`resolves "${text}" -> ${expected}`, () => {
+      expect(matchMerchant(text)?.name ?? null).toBe(expected)
+    })
+  }
+
+  it('proposes nothing from three monthly interest charges', () => {
+    const found = detect([
+      txn('Account interest', 212.4, '2026-04-05'),
+      txn('Account interest', 211.65, '2026-05-05'),
+      txn('Account interest', 210.9, '2026-06-05'),
+    ])
+    expect(found.find((d) => d.name === 'Internet')).toBeUndefined()
+  })
+})
+
+describe('how sure a find is', () => {
+  it('keeps two one-off orders at a similar price from a retailer out of the list', () => {
+    const found = detect([
+      txn('AMAZON MKTPLACE 1A', 58.2, '2026-02-09'),
+      txn('AMAZON MKTPLACE 2B', 61.4, '2026-03-11'),
+      txn('AMAZON MKTPLACE 3C', 23.1, '2026-06-02'),
+    ])
+    expect(found).toEqual([])
+  })
+
+  it('is not high with gaps that keep no cadence', () => {
+    // Monthly three times, then a four-month pause: the median says monthly, the gaps do not agree.
+    const [found] = detect([
+      txn('NETFLIX.COM', 13.99, '2026-01-14'),
+      txn('NETFLIX.COM', 13.99, '2026-02-14'),
+      txn('NETFLIX.COM', 13.99, '2026-03-14'),
+      txn('NETFLIX.COM', 13.99, '2026-07-14'),
+    ])
+    expect(found.frequency).toBe('monthly')
+    expect(found.confidence).toBe('medium')
+  })
+
+  it('is low, not monthly at medium, for two charges a day apart', () => {
+    const [found] = detect([
+      txn('SPOTIFY', 11.99, '2026-06-01'),
+      txn('SPOTIFY', 11.99, '2026-06-02'),
+    ])
+    expect(found.confidence).toBe('low')
+  })
+
+  it('is not high off two charges at a plan price with no cadence between them', () => {
+    const [found] = detect([
+      txn('YOUTUBE PREMIUM', 12.99, '2026-01-03'),
+      txn('YOUTUBE PREMIUM', 12.99, '2026-06-20'),
+    ])
+    expect(found.confidence).not.toBe('high')
+  })
+
+  it('never puts charges in two currencies in one run', () => {
+    // 60.28 in kuna is about 8 euros: the same number, not the same price.
+    const [found] = detect([
+      txn('SPOTIFY', 60.28, '2026-03-01', { currency: 'HRK' }),
+      txn('SPOTIFY', 60.28, '2026-04-01', { currency: 'EUR' }),
+      txn('SPOTIFY', 60.28, '2026-05-01', { currency: 'HRK' }),
+      txn('SPOTIFY', 60.28, '2026-06-01', { currency: 'EUR' }),
+    ])
+    expect(found.confidence).not.toBe('high')
+    expect(found.evidence.charges.every((c) => c.currency === found.currency)).toBe(true)
+  })
+})
+
+describe('the evidence behind a find', () => {
+  it('lists the charges a find was built from, with the spread of its gaps and amounts', () => {
+    const [found] = detect([
+      txn('MIDJOURNEY INC', 21.37, '2026-04-03', { id: 11, account_id: 7 }),
+      txn('MIDJOURNEY INC', 21.12, '2026-05-04', { id: 12, account_id: 7 }),
+      txn('MIDJOURNEY INC', 21.84, '2026-06-03', { id: 13, account_id: 7 }),
+      txn('MIDJOURNEY INC', 120, '2026-06-10', { id: 14, account_id: 7 }),
+    ])
+    expect(found.evidence.charges).toEqual([
+      {
+        id: 11,
+        date: '2026-04-03',
+        amount: 21.37,
+        currency: 'EUR',
+        accountId: 7,
+        description: 'MIDJOURNEY INC',
+      },
+      {
+        id: 12,
+        date: '2026-05-04',
+        amount: 21.12,
+        currency: 'EUR',
+        accountId: 7,
+        description: 'MIDJOURNEY INC',
+      },
+      {
+        id: 13,
+        date: '2026-06-03',
+        amount: 21.84,
+        currency: 'EUR',
+        accountId: 7,
+        description: 'MIDJOURNEY INC',
+      },
+    ])
+    expect(found.evidence.gaps).toEqual({ fewest: 30, median: 30.5, most: 31, steady: 2, count: 2 })
+    expect(found.evidence.amounts).toEqual({ lowest: 21.12, highest: 21.84 })
+    expect(found.evidence.leftOut).toBe(1)
+  })
+})

@@ -16,9 +16,12 @@
 import { localToday } from '../utils/period'
 import {
   cadenceFromGapDays,
+  chargeEvidence,
   commonCurrency,
   DAY_MS,
   gapDays,
+  idsOf,
+  isSteady,
   median,
   nextDueDate,
   normalizeMerchantText,
@@ -30,11 +33,12 @@ import { BRANDS } from './subscriptionBrands'
 import { CATALOG_ITEMS } from './subscriptionCatalog'
 import type { BillType } from '../../../shared/billSchema'
 import type { KindedCategory } from '../../../shared/guidance/kinds'
-import type { DetectedFrequency, GroupTxn } from './chargePatterns'
+import type { ChargeEvidence, DetectedFrequency, GroupTxn } from './chargePatterns'
 import type { CatalogItem, CatalogPlan } from './subscriptionCatalog'
 
 export { cadenceFromGapDays, normalizeMerchantText }
-export type { DetectedFrequency }
+export type { ChargeEvidence, DetectedFrequency }
+export type { EvidenceCharge } from './chargePatterns'
 
 export interface DetectableTransaction {
   description?: string | null
@@ -48,6 +52,10 @@ export interface DetectableTransaction {
   currency?: string | null
   /** The category the entry is filed under: the finder reads its kind, and skips transfers. */
   category_id?: number | null
+  /** The transaction's id: the evidence behind a find links to it. */
+  id?: number | null
+  /** The account it was paid from: the evidence names it. */
+  account_id?: number | null
 }
 
 export interface ExistingBillLike {
@@ -100,6 +108,8 @@ export interface DetectedSubscription {
   catalogItem?: CatalogItem
   /** The catalogue plan whose price matches the observed amount, if any. */
   matchedPlan?: CatalogPlan
+  /** The charges the find was built from, with the gaps and the amounts its confidence reads. */
+  evidence: ChargeEvidence
 }
 
 export interface DetectSubscriptionsOptions {
@@ -220,10 +230,16 @@ export function withinEditDistance(a: string, b: string, max: number): boolean {
   return prev[n] <= max
 }
 
-/** Whole-token match with a typo budget scaled to the keyword length. */
+/**
+ * Whole-token match with a typo budget scaled to the keyword length, for a statement that drops or
+ * swaps a letter of a name ("NETFLX"). The budget is never spent on a common word (AMBIGUOUS_TOKENS:
+ * a near miss of "internet" is "interest" far more often than a typo), nor on a token that starts
+ * with another letter: "motion" is not "notion", nor "cloud" "icloud".
+ */
 function tokenMatches(token: string, keyword: string): boolean {
   // eslint-disable-next-line security/detect-possible-timing-attacks -- merchant text vs catalog keyword; nothing secret
   if (token === keyword) return true
+  if (AMBIGUOUS_TOKENS.has(keyword) || token.charAt(0) !== keyword.charAt(0)) return false
   const budget = keyword.length >= 8 ? 2 : keyword.length >= 5 ? 1 : 0
   return budget > 0 && withinEditDistance(token, keyword, budget)
 }
@@ -435,6 +451,7 @@ export function detectSubscriptions(
       currency: txn.currency ?? null,
       raw: (txn.description || text).trim(),
       payee: payeeText(txn),
+      ...idsOf(txn),
     })
   }
 
@@ -456,14 +473,20 @@ export function detectSubscriptions(
     const amount = Math.round(latest.amount * 100) / 100
     const matchedPlan = planForAmount(group.match.catalogItem, amount)
 
-    // Ambiguous-only evidence must actually look like a plan: repeated with a
-    // stable amount. Otherwise it's shopping, not a subscription.
-    if (group.ambiguous && !stable) continue
+    // One amount (pickAmountCluster keeps a run within 5% of its median, in one currency), on gaps
+    // that keep to one cadence.
+    const firm = stable && isSteady(gaps, cadence)
 
+    // Ambiguous-only evidence must actually look like a plan: three or more charges at a stable
+    // amount on a steady cadence. Two orders at a similar price are shopping, not a subscription.
+    if (group.ambiguous && !(firm && txns.length >= 3)) continue
+
+    // High needs all of it: a run of charges, one amount, gaps on one cadence. Two charges are
+    // enough only at a catalogue price. Charges with no cadence between them are a guess.
     let confidence: DetectionConfidence = 'low'
-    if ((txns.length >= 3 && stable && cadence) || (txns.length >= 2 && stable && matchedPlan)) {
+    if (firm && (txns.length >= 3 || (txns.length >= 2 && matchedPlan))) {
       confidence = 'high'
-    } else if ((txns.length >= 2 && stable) || (txns.length === 1 && matchedPlan)) {
+    } else if ((txns.length >= 2 && stable && cadence) || (txns.length === 1 && matchedPlan)) {
       confidence = 'medium'
     }
 
@@ -491,6 +514,7 @@ export function detectSubscriptions(
       ...(saysMore ? { statementName: said } : {}),
       catalogItem: group.match.catalogItem,
       matchedPlan,
+      evidence: chargeEvidence(txns, all, cadence),
     })
   }
 

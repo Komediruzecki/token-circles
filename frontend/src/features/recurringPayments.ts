@@ -32,9 +32,12 @@
 import { categoryLookup, effectiveKind, holdsTransfers } from '../../../shared/guidance/kinds'
 import {
   cadenceFromGapDays,
+  chargeEvidence,
   commonCurrency,
   DAY_MS,
   gapDays,
+  idsOf,
+  isSteady,
   median,
   nextDueDate,
   normalizeMerchantText,
@@ -67,7 +70,7 @@ export const RECURRING_LIKELY = 4
 export const RUNNING_PERIODS = 1.5
 
 /** The share of the gaps between the charges that must have the payment's cadence. */
-export const STEADY_SHARE = 3 / 4
+export { STEADY_SHARE } from './chargePatterns'
 
 /** Each cadence's period, in days. */
 const PERIOD_DAYS: Record<DetectedFrequency, number> = {
@@ -218,6 +221,7 @@ export function findRecurringPayments(
       raw: (txn.description || payee).trim(),
       payee,
       categoryId,
+      ...idsOf(txn),
     })
   }
 
@@ -229,8 +233,7 @@ export function findRecurringPayments(
     const gaps = gapDays(run)
     const cadence = gaps.length > 0 ? cadenceFromGapDays(median(gaps)) : null
     if (cadence === null) continue
-    const steady = gaps.filter((gap) => cadenceFromGapDays(gap) === cadence).length
-    if (steady < gaps.length * STEADY_SHARE) continue
+    if (!isSteady(gaps, cadence)) continue
     const latest = run[run.length - 1]
     if (opts.todayMs - latest.dateMs > RUNNING_PERIODS * PERIOD_DAYS[cadence] * DAY_MS) continue
 
@@ -256,6 +259,7 @@ export function findRecurringPayments(
       billType: billTypeOf(categoryId, lookup),
       ...(categoryId === null ? {} : { categoryId }),
       sampleDescriptions: [...new Set(run.map((t) => t.raw))].slice(-3),
+      evidence: chargeEvidence(run, charges, cadence),
     })
   }
   return found
