@@ -5,7 +5,8 @@
  * into "Map your data columns to the 12 required fields", category types and a row count, and the
  * day-2 mail sends people there. A statement whose every file is from a bank the app knows now
  * opens on this summary after its dry run: "N26 file recognised: 300 entries, 1 Nov 2025 to 31 Oct
- * 2026." and "Import 300 entries", with the columns behind Check the columns.
+ * 2026." and the import's button, with the columns behind Check the columns. The button and its
+ * label are the Import page's one action (importAction.ts).
  *
  * The count is what the import adds, as setup counts it: the rows picked, less those here already
  * (by index: a row the statement repeats is unpicked and a duplicate at once). The dates are those
@@ -42,8 +43,6 @@ export interface BankSummaryInput {
 
 export interface BankSummary {
   line: string
-  /** The import button's label, or null when there is nothing to import. */
-  button: string | null
   notes: string[]
 }
 
@@ -83,12 +82,10 @@ export function bankSummary(
     return here.size > 0
       ? {
           line: `${recognised}: all ${entries(here.size)} in it are here already.`,
-          button: null,
           notes: [],
         }
       : {
           line: `${recognised}, but none of its rows can be imported as they are.`,
-          button: null,
           notes: ['Check the columns to see why.'],
         }
   }
@@ -114,7 +111,6 @@ export function bankSummary(
   }
   return {
     line: `${recognised}: ${entries(count)}${dates}.`,
-    button: `Import ${entries(count)}`,
     notes,
   }
 }

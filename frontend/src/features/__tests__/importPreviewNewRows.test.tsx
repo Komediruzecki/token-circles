@@ -1,6 +1,7 @@
 /**
- * The import preview's New filter and its counts: New lists exactly the rows the import then
- * adds, and every number above the table is the count of the filter that lists those rows. Run
+ * The import preview's New filter, its counts and its one action: New lists exactly the rows the
+ * import then adds, "Import N new rows" says the same N, and every number above the table is the
+ * count of the filter that lists those rows. Run
  * against the real local-first router on fake-indexeddb, with only Google's side stubbed, as
  * importPageTop.test.tsx is.
  */
@@ -130,14 +131,18 @@ async function previewTheSheet(): Promise<void> {
   await vi.waitFor(
     () => {
       expect(textOf('import-preview-new')).toMatch(/^\d+$/)
-      expect(executeButton()?.disabled).toBe(false)
+      const button = executeButton()
+      expect(button?.textContent).not.toBe('Counting new rows')
+      expect(button?.disabled === false || button?.textContent === 'Nothing new to import').toBe(
+        true
+      )
     },
     { timeout: 8_000 }
   )
 }
 
 function executeButton(): HTMLButtonElement | null {
-  return byTestId('import-execute-selected') as HTMLButtonElement | null
+  return byTestId('import-execute') as HTMLButtonElement | null
 }
 
 /** Run the import, and wait for the flow to start over. */
@@ -194,6 +199,12 @@ describe('the New filter', () => {
     expect(Number(textOf('import-preview-existing'))).toBe(pillCount('existing'))
     expect(Number(textOf('import-preview-waiting'))).toBe(pillCount('waiting'))
 
+    // The import's one action says the same N.
+    expect(executeButton()!.textContent).toBe('Import 4 new rows')
+    expect(byTestId('import-execute-all')).toBeNull()
+    expect(byTestId('import-execute-selected')).toBeNull()
+    expect(byTestId('import-execute-new')).toBeNull()
+
     // The New filter lists those rows, and only them.
     byTestId('import-filter-new')!.click()
     await vi.waitFor(() => {
@@ -220,9 +231,13 @@ describe('the New filter', () => {
     expect(pillCount('new')).toBe(4)
 
     rowBox('Example refund').click()
+    // It never imports under a stale count: the button waits for the recount.
+    expect(executeButton()!.disabled).toBe(true)
     await vi.waitFor(() => {
       expect(pillCount('new')).toBe(3)
       expect(Number(textOf('import-preview-new'))).toBe(3)
+      expect(executeButton()!.textContent).toBe('Import 3 new rows')
+      expect(executeButton()!.disabled).toBe(false)
     })
 
     // Unticking a row the app holds already adds nothing and takes nothing away.
@@ -235,9 +250,26 @@ describe('the New filter', () => {
     rowBox('Example refund').click()
     await vi.waitFor(() => {
       expect(pillCount('new')).toBe(4)
+      expect(executeButton()!.textContent).toBe('Import 4 new rows')
     })
 
     await importAndStartOver()
     expect(await storedTransactions()).toBe(3 + 4)
+  }, 30_000)
+
+  it('says there is nothing new to import when the same sheet comes in again', async () => {
+    sheet.csv = HEADER + WHOLE_SHEET
+    await mountImport()
+    await previewTheSheet()
+    expect(executeButton()!.textContent).toBe('Import 7 new rows')
+    await importAndStartOver()
+    expect(await storedTransactions()).toBe(7)
+
+    await previewTheSheet()
+    expect(executeButton()!.textContent).toBe('Nothing new to import')
+    expect(executeButton()!.disabled).toBe(true)
+    expect(Number(textOf('import-preview-new'))).toBe(0)
+    expect(byTestId('import-filter-new')).toBeNull()
+    expect(pillCount('existing')).toBe(7)
   }, 30_000)
 })

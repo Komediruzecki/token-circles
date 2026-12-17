@@ -14,10 +14,9 @@ import type { ImportFlow } from './importFlow'
 import type { PreviewFilter } from './previewFilter'
 
 /**
- * `embedded`: rendered inside the onboarding wizard, whose footer carries
- * "Import selected (N)" — hide the in-body execute buttons so there's a single
- * visible CTA (the table's selection checkboxes still cover the all/only-new
- * variants). The standalone Import page omits it.
+ * `embedded`: rendered inside Connected sources' preview, whose footer carries the import's
+ * button, so the in-body one is hidden and there is a single visible action. The standalone
+ * Import page omits it.
  */
 export function ImportPreviewStep(props: { flow: ImportFlow; embedded?: boolean }) {
   const flow = props.flow
@@ -26,7 +25,6 @@ export function ImportPreviewStep(props: { flow: ImportFlow; embedded?: boolean 
   // rows/selection/duplicates without remounting the preview.
   const total = () => flow.currentRows().length
   const selected = () => flow.selectedRows().size
-  const duplicates = () => flow.duplicateIndices().length
   const invalidRows = () => flow.invalidRowSet().size
   const selectableTotal = () => total() - invalidRows()
   const linked = () => new Set(flow.linkedRows())
@@ -90,32 +88,23 @@ export function ImportPreviewStep(props: { flow: ImportFlow; embedded?: boolean 
             )}
           </div>
           <Show when={!props.embedded}>
+            {/* One action: the ticked rows, which by default are every new row. Its count is
+                what a dry run of those rows adds (importAction.ts). */}
             <div class={styles.importButtons}>
               <button
+                type="button"
                 class={`${styles.btn} ${styles.btnPrimary}`}
-                data-test-id="import-execute-selected"
+                data-test-id="import-execute"
                 onClick={() => void flow.handleImport('selected')}
-                disabled={flow.selectedRows().size === 0}
+                disabled={flow.importAction().disabled}
               >
-                Import selected ({selected()})
+                {flow.importAction().label}
               </button>
-              {duplicates() > 0 && flow.repeatsAreCopies() && (
-                <button
-                  class={`${styles.btn} ${styles.btnSecondary}`}
-                  data-test-id="import-execute-new"
-                  onClick={() => void flow.handleImport('new')}
-                >
-                  Import only new
-                </button>
-              )}
               <button
-                class={`${styles.btn} ${styles.btnOutline}`}
-                data-test-id="import-execute-all"
-                onClick={() => void flow.handleImport('all')}
+                type="button"
+                class={`${styles.btn} ${styles.btnGhost}`}
+                onClick={flow.resetForm}
               >
-                Import all
-              </button>
-              <button class={`${styles.btn} ${styles.btnGhost}`} onClick={flow.resetForm}>
                 Cancel
               </button>
             </div>

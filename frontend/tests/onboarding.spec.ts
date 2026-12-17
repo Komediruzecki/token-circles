@@ -303,9 +303,11 @@ test.describe('onboarding wizard', () => {
     // starts with, so none is new and the step names none. release/s04-import.spec.ts reads the
     // line with categories of its own.
     await expect(page.getByTestId('onboarding-import-categories')).toHaveCount(0)
+    // The button counts the rows its import adds before it reads as the import.
+    await expect(page.getByTestId('onboarding-import-selected')).toHaveText('Import 7 new rows')
     expect(await footerButtons(page)).toEqual([
       ['onboarding-import-skip', 'Skip'],
-      ['onboarding-import-selected', 'Import 7'],
+      ['onboarding-import-selected', 'Import 7 new rows'],
     ])
     await page.getByTestId('onboarding-import-selected').click()
 
@@ -377,7 +379,7 @@ test.describe('onboarding wizard', () => {
     await page.getByTestId('import-map-description').selectOption({ label: 'What' })
     await page.getByTestId('import-map-amount').selectOption({ label: 'How much' })
     await page.getByTestId('import-continue-preview').click()
-    await page.getByTestId('import-execute-all').click()
+    await page.getByTestId('import-execute').click()
     await expect(page.getByTestId('import-setup')).toContainText('2 transactions are in', {
       timeout: 20000,
     })
@@ -439,7 +441,7 @@ test.describe('onboarding wizard', () => {
       expect(box).toBeLessThanOrEqual(390)
     }
     const importAll = page.getByTestId('onboarding-import-selected')
-    await expect(importAll).toHaveText('Import 6')
+    await expect(importAll).toHaveText('Import 6 new rows')
     await expect(importAll).toBeInViewport()
     await page.getByTestId('onboarding-import-add').scrollIntoViewIfNeeded()
     await expect(page.getByTestId('onboarding-import-add')).toBeInViewport()

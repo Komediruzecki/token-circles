@@ -54,6 +54,21 @@ const apiFetch = vi.fn(async (url: string, init?: RequestInit) => {
       { status: 200 }
     )
   }
+  if (url === '/api/import/execute?dry_run=1' && method === 'POST') {
+    // The preview's dry runs: each row sent would come in.
+    const body = typeof init?.body === 'string' ? init.body : '{}'
+    const sent = (JSON.parse(body) as { rows?: unknown[] }).rows ?? []
+    return new Response(
+      JSON.stringify({
+        imported: sent.length,
+        imported_indices: sent.map((_, i) => i),
+        duplicates: 0,
+        skipped: 0,
+        dry_run: true,
+      }),
+      { status: 200 }
+    )
+  }
   if (url === '/api/import/execute' && method === 'POST') {
     if (executeShouldFail) {
       return new Response(JSON.stringify({ error: 'Rows were rejected by the server' }), {
@@ -207,10 +222,8 @@ describe('Fetch and preview error surfacing', () => {
     )
     continueButton()!.click()
     const importButton = () =>
-      [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find((b) =>
-        b.textContent?.startsWith('Import selected')
-      ) ?? null
-    await waitFor(() => importButton() !== null && !importButton()!.disabled, 'the preview')
+      document.querySelector<HTMLButtonElement>('[role="dialog"] [data-test-id="import-execute"]')
+    await waitFor(() => importButton() !== null && !importButton()!.disabled, 'the preview', 3000)
 
     importButton()!.click()
     const alert = () =>

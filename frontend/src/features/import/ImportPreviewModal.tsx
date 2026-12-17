@@ -1,8 +1,8 @@
 /**
  * Modal shell around the shared ImportPreviewStep, used by Connected Sources' "Fetch & preview".
- * The step is rendered `embedded` (its in-body execute buttons hidden) so this footer owns the
- * single set of import actions. Everything else — the selection table, dedup flags, dry-run
- * verdict, date filter — is the exact same component the Import page uses.
+ * The step is rendered `embedded` (its in-body action hidden) so this footer owns the import's one
+ * action, "Import N new rows", and Cancel. Everything else (the selection table, dedup flags, dry-run
+ * verdict, date filter) is the exact same component the Import page uses.
  *
  * Before the preview it shows Map columns, filled in, while the flow is on that step (Fetch &
  * preview, and a Sync of a sheet a delete marked to check): the step's own Cancel closes the
@@ -23,8 +23,6 @@ export function ImportPreviewModal(props: {
   subtitle?: string
   onClose: () => void
 }) {
-  const selected = () => props.flow.selectedRows().size
-  const duplicates = () => props.flow.duplicateIndices().length
   const mapping = () => props.flow.activeStep() === 'mapping'
 
   return (
@@ -98,31 +96,14 @@ export function ImportPreviewModal(props: {
               >
                 Cancel
               </button>
-              <Show when={duplicates() > 0 && props.flow.repeatsAreCopies()}>
-                <button
-                  class={`${importStyles.btn} ${importStyles.btnSecondary}`}
-                  type="button"
-                  disabled={props.flow.loading()}
-                  onClick={() => void props.flow.handleImport('new')}
-                >
-                  Import only new
-                </button>
-              </Show>
-              <button
-                class={`${importStyles.btn} ${importStyles.btnOutline}`}
-                type="button"
-                disabled={props.flow.loading()}
-                onClick={() => void props.flow.handleImport('all')}
-              >
-                Import all
-              </button>
               <button
                 class={`${importStyles.btn} ${importStyles.btnPrimary}`}
                 type="button"
-                disabled={props.flow.loading() || selected() === 0}
+                data-test-id="import-execute"
+                disabled={props.flow.importAction().disabled}
                 onClick={() => void props.flow.handleImport('selected')}
               >
-                Import selected ({selected()})
+                {props.flow.importAction().label}
               </button>
             </div>
           </Show>

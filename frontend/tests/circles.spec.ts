@@ -59,7 +59,7 @@ async function importStatement(page: Page, statement: string, rows: number): Pro
   await page.getByTestId('import-continue-mapping').click()
   await page.getByTestId('import-continue-preview').click()
   await expect(page.getByTestId('import-preview-total')).toHaveText(String(rows))
-  await page.getByTestId('import-execute-all').click()
+  await page.getByTestId('import-execute').click()
   await expect(page.getByTestId('import-result')).toContainText(`Imported ${rows}`, {
     timeout: 30_000,
   })

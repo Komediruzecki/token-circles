@@ -133,9 +133,9 @@ it("works the handed file's import back from the balance typed in setup", async 
   })
   byTestId('import-continue-preview')!.click()
   await vi.waitFor(() => {
-    expect(byTestId('import-execute-all')).not.toBeNull()
+    expect((byTestId('import-execute') as HTMLButtonElement | null)?.disabled).toBe(false)
   })
-  byTestId('import-execute-all')!.click()
+  byTestId('import-execute')!.click()
 
   // Both entries are dated before the day the figure was typed: the account still reads it.
   await vi.waitFor(
@@ -168,9 +168,9 @@ async function importTheTable(): Promise<void> {
   })
   byTestId('import-continue-preview')!.click()
   await vi.waitFor(() => {
-    expect(byTestId('import-execute-all')).not.toBeNull()
+    expect((byTestId('import-execute') as HTMLButtonElement | null)?.disabled).toBe(false)
   })
-  byTestId('import-execute-all')!.click()
+  byTestId('import-execute')!.click()
   await vi.waitFor(
     () => {
       expect(byTestId('import-result')?.textContent).toContain('Imported 2 transactions')

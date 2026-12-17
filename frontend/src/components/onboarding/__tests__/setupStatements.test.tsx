@@ -159,8 +159,16 @@ async function makeMainAccount(name: string): Promise<void> {
   }, waitLong)
 }
 
-async function importReady(): Promise<void> {
+/** Setup's import button once it has counted the new rows: enabled, then tapped. */
+async function tapImport(): Promise<void> {
+  await vi.waitFor(() => {
+    expect((one('onboarding-import-selected') as HTMLButtonElement | null)?.disabled).toBe(false)
+  }, waitLong)
   one('onboarding-import-selected')!.click()
+}
+
+async function importReady(): Promise<void> {
+  await tapImport()
   await vi.waitFor(() => {
     expect(onboardingStep()).toBe('subscriptions')
   }, waitLong)
@@ -349,7 +357,7 @@ describe('a statement in another currency', () => {
     ])
     expect(all('onboarding-import-currency').map((line) => line.textContent)).toEqual([USD_LINE])
 
-    one('onboarding-import-selected')!.click()
+    await tapImport()
     await vi.waitFor(() => {
       expect(one('onboarding-import-done')?.textContent).toBe(
         'Imported 2 transactions into Main checking.'
@@ -500,7 +508,7 @@ describe('what setup counts as imported', () => {
       ['export.csv', OTHER],
     ])
     await untilStates(['ready', 'unreadable'])
-    one('onboarding-import-selected')!.click()
+    await tapImport()
     await vi.waitFor(() => {
       expect(one('onboarding-import-done')).not.toBeNull()
     }, waitLong)

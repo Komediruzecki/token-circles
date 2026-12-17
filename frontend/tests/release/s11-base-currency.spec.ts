@@ -274,7 +274,7 @@ for (const [pass, test] of both) {
       await expect(page.getByTestId('import-map-currency')).toHaveValue('3')
       await page.getByTestId('import-continue-preview').click()
       await expect(page.getByTestId('import-preview-total')).toHaveText('2')
-      await page.getByTestId('import-execute-all').click()
+      await page.getByTestId('import-execute').click()
       await expect(page.getByTestId('import-result')).toContainText('Imported 2', {
         timeout: 20_000,
       })

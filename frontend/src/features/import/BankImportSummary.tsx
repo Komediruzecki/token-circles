@@ -1,6 +1,7 @@
 /**
  * The summary a statement from a bank the app knows opens on, on the Import page (review M4): what
- * the import brings in, in setup's words (bankSummary.ts), and one button. Check the columns opens
+ * the import brings in, in setup's words (bankSummary.ts), and one button, the Import page's one
+ * action with its label (importAction.ts). Check the columns opens
  * the columns step, from where the preview goes on as before; Cancel starts over, as it does on
  * the other steps.
  */
@@ -54,19 +55,15 @@ export function BankImportSummary(props: {
       </For>
       <Show when={!props.imported()}>
         <div class={styles.actions}>
-          <Show when={summary().button}>
-            {(label) => (
-              <button
-                type="button"
-                class={`${pageStyles.btn} ${pageStyles.btnPrimary} ${styles.action}`}
-                data-test-id="import-summary-import"
-                disabled={flow.loading()}
-                onClick={() => void flow.handleImport('selected')}
-              >
-                {label()}
-              </button>
-            )}
-          </Show>
+          <button
+            type="button"
+            class={`${pageStyles.btn} ${pageStyles.btnPrimary} ${styles.action}`}
+            data-test-id="import-summary-import"
+            disabled={flow.importAction().disabled}
+            onClick={() => void flow.handleImport('selected')}
+          >
+            {flow.importAction().label}
+          </button>
           <button
             type="button"
             class={`${pageStyles.btn} ${pageStyles.btnSecondary} ${styles.action}`}

@@ -65,7 +65,7 @@ function expectFingertips(sizes: { name: string; w: number; h: number }[]): void
 
 async function importAll(page: Page): Promise<void> {
   await page.getByTestId('import-continue-preview').click()
-  await page.getByTestId('import-execute-all').click({ timeout: 20_000 })
+  await page.getByTestId('import-execute').click({ timeout: 20_000 })
   await expect(page.getByTestId('import-result')).toContainText('Imported 3 transactions', {
     timeout: 20_000,
   })
