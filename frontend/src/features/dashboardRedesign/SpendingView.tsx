@@ -44,6 +44,14 @@ export interface SpendingViewProps {
   metrics: Models.DashboardMetrics | null
   yearHeatmapDays: readonly HeatDay[]
   loadingMetrics: boolean
+  /** Set when /api/dashboard failed: By category and Expense entries say so instead of
+   *  showing nothing recorded. */
+  metricsError?: string | null
+  onRetryMetrics?: () => void
+  /** Set when the daily heatmap failed: the pace chart and month calendar say so instead of
+   *  drawing a month of zeros. */
+  heatmapError?: string | null
+  onRetryHeatmap?: () => void
   onCategoryTrace: (item: RankedBarItem) => void
   onDayTrace: (day: HeatDay) => void
 }
@@ -360,6 +368,8 @@ export default function SpendingView(props: SpendingViewProps) {
         loading={props.loadingMetrics}
         loadingVariant="plot"
         minBodyHeight={280}
+        error={props.heatmapError}
+        onRetry={props.onRetryHeatmap}
         testId="spending-pace"
         class={styles.paceCol}
       >
@@ -410,6 +420,8 @@ export default function SpendingView(props: SpendingViewProps) {
         sentence={`Category spending against ${monthNameLabel()} limits.`}
         loading={props.loadingMetrics && categoryItems().length === 0}
         empty={!props.loadingMetrics && categoryItems().length === 0}
+        error={props.metricsError}
+        onRetry={props.onRetryMetrics}
         emptyMessage={`No budgets or category spending in ${monthNameLabel()} yet.`}
         testId="spending-by-category"
         class={styles.catCol}
@@ -436,6 +448,8 @@ export default function SpendingView(props: SpendingViewProps) {
         sentence={`Daily spending calendar for ${monthNameLabel()}.`}
         loading={props.loadingMetrics}
         minBodyHeight={220}
+        error={props.heatmapError}
+        onRetry={props.onRetryHeatmap}
         testId="spending-month-calendar"
         class={styles.calCol}
       >
@@ -456,6 +470,8 @@ export default function SpendingView(props: SpendingViewProps) {
         sentence={`Recent expenses in ${props.periodLabel}.`}
         loading={props.loadingMetrics}
         empty={!props.loadingMetrics && !activeIsTotalsOnly() && expenseEntries().length === 0}
+        error={props.metricsError}
+        onRetry={props.onRetryMetrics}
         emptyMessage={`No expenses recorded in ${props.periodLabel} yet.`}
         testId="spending-entries"
         class={styles.entriesCol}

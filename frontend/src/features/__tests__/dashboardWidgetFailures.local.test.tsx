@@ -66,6 +66,9 @@ const PROBES: Record<Focus, Record<string, Probe>> = {
   spending: {
     'spending-budget-orbit': { text: 'left in your' },
     'spending-by-category': { text: 'Sample Groceries' },
+    'spending-pace': { selector: '[data-test-id="spending-pace-chart"]' },
+    'spending-month-calendar': { selector: '[data-test-id="spending-month-heatgrid"]' },
+    'spending-entries': { text: 'Corner Shop Sample' },
   },
   subscriptions: {
     'subs-next-30-days': { text: 'Sample Gym Pass' },
@@ -111,6 +114,20 @@ const SCENARIOS: Scenario[] = [
     focus: 'overview',
     handlers: ['analyticsDailyHeatmap'],
     failed: ['dashboard-year-grid'],
+  },
+  // Spending draws By category and Expense entries from /api/dashboard, and the pace chart and
+  // month calendar from the daily heatmap: each pair says so when its own read failed.
+  {
+    name: '/api/dashboard on Spending',
+    focus: 'spending',
+    handlers: ['dashboardMain'],
+    failed: ['spending-by-category', 'spending-entries'],
+  },
+  {
+    name: '/api/analytics/daily-heatmap on Spending',
+    focus: 'spending',
+    handlers: ['analyticsDailyHeatmap'],
+    failed: ['spending-pace', 'spending-month-calendar'],
   },
   {
     name: '/api/budgets/summary',

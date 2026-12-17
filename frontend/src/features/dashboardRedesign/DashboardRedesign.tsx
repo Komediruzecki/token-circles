@@ -911,6 +911,10 @@ export default function DashboardRedesign() {
       metrics={metrics()}
       yearHeatmapDays={heatmapData()?.days ?? []}
       loadingMetrics={loadingMetrics()}
+      metricsError={metricsError()}
+      onRetryMetrics={() => void refreshDashboard()}
+      heatmapError={heatmapResource.error ? "Couldn't load this. Try again." : null}
+      onRetryHeatmap={() => void refetchHeatmap()}
       onCategoryTrace={openCategoryTrace}
       onDayTrace={openDayTrace}
     />
