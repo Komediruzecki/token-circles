@@ -499,6 +499,8 @@ export interface DashboardChartData {
   income: number[]
   expenses: number[]
   netWorth: number[]
+  /** The net-worth timeline's months (YYYY-MM), beside `labels`. */
+  netWorthMonths?: string[]
 }
 
 export interface DashboardChartsResponse {

@@ -29,6 +29,8 @@ export function BankImportSummary(props: {
       alreadyHere: flow.existingDuplicateIndices(),
       invalid: flow.invalidRowSet().size,
       newCategories: flow.newCategories(),
+      // The New count the button shows (#829): null until it is in.
+      newRows: flow.newRowCount() === null ? null : flow.newRowIndices(),
     })
   /** The file's name, or how many statements were read together. */
   const title = () => {

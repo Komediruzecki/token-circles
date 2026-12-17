@@ -8,9 +8,10 @@
  * 2026." and the import's button, with the columns behind Check the columns. The button and its
  * label are the Import page's one action (importAction.ts).
  *
- * The count is what the import adds, as setup counts it: the rows picked, less those here already
- * (by index: a row the statement repeats is unpicked and a duplicate at once). The dates are those
- * rows' first and last day.
+ * The count is what the import adds: the rows the dry run of exactly the rows it sends says it
+ * inserts, the count the import's button and the preview's New filter show since #829. Until that
+ * count is in (or when it could not be had), the rows picked, less those here already. The dates
+ * are those rows' first and last day.
  */
 import { bankLabel, counted, dateRangeText, listed } from '../../components/onboarding/FirstImport'
 import { namesItsAccounts } from './importFlow'
@@ -39,6 +40,11 @@ export interface BankSummaryInput {
   invalid: number
   /** The categories the import would create. */
   newCategories: readonly string[]
+  /**
+   * The rows the import inserts, from the dry run of the rows it sends (importFlow's
+   * newRowIndices). Null while that count is on its way or could not be had.
+   */
+  newRows?: readonly number[] | null
 }
 
 export interface BankSummary {
@@ -63,11 +69,11 @@ export function bankSummary(
   const recognised = `${listed(banks)} ${input.files.length === 1 ? 'file' : 'files'} recognised`
 
   const here = new Set(input.alreadyHere)
+  const adds = input.newRows ?? [...input.selected].filter((index) => !here.has(index))
   let count = 0
   let from = ''
   let to = ''
-  for (const index of input.selected) {
-    if (here.has(index)) continue
+  for (const index of adds) {
     count++
     const day =
       input.dateColumn === undefined
@@ -79,9 +85,16 @@ export function bankSummary(
   }
 
   if (count === 0) {
-    return here.size > 0
+    // The dry run found nothing new in rows it could import: they are all here already.
+    const allHere =
+      here.size > 0 ||
+      (input.newRows !== null && input.newRows !== undefined && input.selected.size > 0)
+    return allHere
       ? {
-          line: `${recognised}: all ${entries(here.size)} in it are here already.`,
+          line:
+            here.size > 0
+              ? `${recognised}: all ${entries(here.size)} in it are here already.`
+              : `${recognised}: every entry in it is here already.`,
           notes: [],
         }
       : {

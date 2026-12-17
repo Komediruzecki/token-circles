@@ -275,6 +275,46 @@ export function toYYYYMM(p: Period, now: Date = new Date()): string {
   return (p.preset === 'all' ? to : from).slice(0, 7)
 }
 
+/**
+ * The one month a monthly page (Budgets, the Dashboard's Spending view) shows for a period. A
+ * month is itself. A year or a range carried over from another page is the month in it that is
+ * today, when it has today, and otherwise its last month: "2025" opens on December 2025, Year to
+ * date on this month. Budgets used to take the month the period starts in, and showed January
+ * under a "2025" label.
+ */
+export function monthIn(p: Period, now: Date = new Date()): Period {
+  if (p.mode === 'month') return monthPeriod(p.year, p.month ?? now.getMonth())
+  const { from, to } = toRange(p, now)
+  const today = isoDate(now)
+  const day = from <= today && today <= to ? today : to
+  return monthPeriod(Number(day.slice(0, 4)), Number(day.slice(5, 7)) - 1)
+}
+
+/** At most this many monthly bars in a chart of a period. */
+export const CHART_MONTHS = 12
+
+/**
+ * The dates a chart of monthly bars covers for a period, inclusive. A year is its twelve months; a
+ * range is itself, or its last twelve months when it is longer; a month is the twelve months up to
+ * it, so the month picked is the last bar; All time is the last twelve months. Nothing past today
+ * is asked for in the month that has today. The Dashboard's bars used to be the last twelve months
+ * whatever the period, so with 2025 picked a bar opened the month of this year.
+ */
+export function chartWindow(p: Period, now: Date = new Date()): { from: string; to: string } {
+  const today = isoDate(now)
+  const range = toRange(p, now)
+  let to = p.preset === 'all' ? today : range.to
+  const endMonthStart = `${to.slice(0, 7)}-01`
+  if (to > today && endMonthStart <= today) to = today
+  const end = new Date(`${endMonthStart}T00:00:00`)
+  const earliest = isoDate(startOfMonth(end.getFullYear(), end.getMonth() - (CHART_MONTHS - 1)))
+  if (p.mode === 'year') return { from: range.from, to }
+  if (p.mode === 'range' && p.preset !== 'all' && range.from > earliest) {
+    return { from: range.from, to }
+  }
+  return { from: earliest, to }
+}
+
 function formatRange(from: string, to: string): string {
   const a = new Date(`${from}T00:00:00`)
   const b = new Date(`${to}T00:00:00`)

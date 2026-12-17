@@ -327,6 +327,26 @@ describe('this month and this year are the person’s', () => {
     expect(charts.monthly.find((m) => m.month === '2026-10')?.expense).toBe(75);
   });
 
+  it('the cash-flow chart covers the period it is asked for (/api/dashboard/charts?from&to)', async () => {
+    await at(LATE_ON_THE_7TH);
+    await expense('2025-03-10', 75);
+    await expense('2026-10-08', 40);
+    type Charts = { monthly: { month: string; expense: number }[] };
+    const year = await json<Charts>(
+      'GET',
+      '/api/dashboard/charts?months=12&from=2025-01-01&to=2025-12-31',
+      TOKYO
+    );
+    expect(year.monthly).toEqual([expect.objectContaining({ month: '2025-03', expense: 75 })]);
+    // A window that is not two ISO dates in order is ignored: the months up to today.
+    const junk = await json<Charts>(
+      'GET',
+      '/api/dashboard/charts?months=12&from=2025-12-31&to=2025-01-01',
+      TOKYO
+    );
+    expect(junk.monthly.map((m) => m.month)).toEqual(['2026-10']);
+  });
+
   it('the year list starts at the local year (/api/analytics/distinct-years)', async () => {
     await at(NEW_YEARS_EVE);
     await expense('2026-12-31', 10);

@@ -48,7 +48,15 @@ import { usePeriod } from '../../core/periodStore'
 import { activeIsReadOnly, activeIsTotalsOnly } from '../../core/profileAccess'
 import { adoptBrowserGoal } from '../../core/savingsGoal'
 import { spotlightActive, spotlightStep, tourSteps } from '../../core/spotlightStore'
-import { localToday, monthPeriod, periodsEqual, toRange, toYYYYMM } from '../../utils/period'
+import {
+  chartWindow,
+  localToday,
+  monthIn,
+  monthPeriod,
+  periodsEqual,
+  toRange,
+  toYYYYMM,
+} from '../../utils/period'
 import { daysToDue, dueDateLabel, dueInWords, nextDue } from '../billDue'
 import { createBillEditorLauncher } from '../billsRedesign/billEditorLauncher'
 import {
@@ -101,6 +109,22 @@ function monthBounds(y: number, m: number): { from: string; to: string } {
   return { from: `${y}-${mm}-01`, to: `${y}-${mm}-${String(lastDay).padStart(2, '0')}` }
 }
 
+/** A chart's month (YYYY-MM) as dates, kept inside the dates the chart covers. */
+function monthWithin(monthIso: string, window: { from: string; to: string }) {
+  const month = monthBounds(Number(monthIso.slice(0, 4)), Number(monthIso.slice(5, 7)))
+  return {
+    from: month.from > window.from ? month.from : window.from,
+    to: month.to < window.to ? month.to : window.to,
+  }
+}
+
+/** "January 2025 to December 2025", or the one month. */
+function windowText(window: { from: string; to: string }): string {
+  const first = formatDate(window.from.slice(0, 7), 'monthLong')
+  const last = formatDate(window.to.slice(0, 7), 'monthLong')
+  return first === last ? first : `${first} to ${last}`
+}
+
 export default function DashboardRedesign() {
   const state = useAppState()
   const { period, setPeriod, helpers } = usePeriod()
@@ -126,6 +150,8 @@ export default function DashboardRedesign() {
 
   const [metrics, setMetrics] = createSignal<Models.DashboardMetrics | null>(null)
   const [monthlyData, setMonthlyData] = createSignal<Models.DashboardChartData | null>(null)
+  // The dates the monthly bars cover (chartWindow): what a tapped bar's drawer is kept inside.
+  const [chartsWindow, setChartsWindow] = createSignal<{ from: string; to: string } | null>(null)
   const [loadingMetrics, setLoadingMetrics] = createSignal(true)
   const [periodRefetching, setPeriodRefetching] = createSignal(false)
   const [loadingCharts, setLoadingCharts] = createSignal(true)
@@ -148,6 +174,13 @@ export default function DashboardRedesign() {
     window.removeEventListener('online', handleOnline)
     window.removeEventListener('offline', handleOffline)
   })
+
+  // The one month the Spending view shows: a carried year or range is its month that has today, or
+  // its last month (monthIn), not the month it starts in.
+  const shownMonth = () => {
+    const m = monthIn(period())
+    return { year: m.year, month: m.month ?? 0 }
+  }
 
   const focusYm = () => {
     const [y, m] = toYYYYMM(period()).split('-').map(Number)
@@ -268,7 +301,8 @@ export default function DashboardRedesign() {
 
   const [heatmapResource, { refetch: refetchHeatmap }] = createResource(
     gatedSource('dashboard', () => ({
-      year: focusYm().year,
+      // The year of the month the Spending view shows, so its pace and calendar have their days.
+      year: shownMonth().year,
       pv: state.profileVersion,
       v: entityVersion('analytics'),
       inc: includeExcluded(),
@@ -336,8 +370,11 @@ export default function DashboardRedesign() {
         signalPageReady('dashboard')
       })
 
+    // The bars show the period picked: a year's twelve months, a range, or the twelve months up to
+    // the month picked. They used to be the last twelve months whatever the period.
+    const window = chartWindow(p)
     const chartsPromise = Promise.allSettled([
-      withinTime(api.getDashboardCharts(12, includeExcluded(), selectedTagId())),
+      withinTime(api.getDashboardCharts(12, includeExcluded(), selectedTagId(), window)),
       withinTime(api.getNetWorth()),
     ]).then(([chartsRead, nwRead]) => {
       const chartsData = chartsRead.status === 'fulfilled' ? chartsRead.value : null
@@ -360,7 +397,9 @@ export default function DashboardRedesign() {
           income: monthly.map((m) => m.income || 0),
           expenses: monthly.map((m) => m.expense || 0),
           netWorth: timeline.map((t) => t.balance),
+          netWorthMonths: timeline.map((t) => t.month),
         })
+        setChartsWindow(window)
         setChartsError(chartsData ? null : "Couldn't load this. Try again.")
         setNetWorthError(nwData ? null : "Couldn't load this. Try again.")
         setLoadingCharts(false)
@@ -541,13 +580,14 @@ export default function DashboardRedesign() {
     monthIso?: string
   ) => {
     if (metric === 'networth') {
-      openSummaryTrace('networth')
+      openNetWorthMonth(label, value, monthIso)
       return
     }
+    // The bar's month, inside the dates the chart covers: a range's first and last bars are only
+    // the days of the range in them, as their values are.
+    const window = chartsWindow() ?? chartWindow(period())
     const bounds =
-      monthIso && /^\d{4}-\d{2}/.test(monthIso)
-        ? monthBounds(Number(monthIso.slice(0, 4)), Number(monthIso.slice(5, 7)))
-        : periodFilter()
+      monthIso && /^\d{4}-\d{2}/.test(monthIso) ? monthWithin(monthIso, window) : window
     const titlePrefix = metric === 'income' ? 'Income' : metric === 'expenses' ? 'Expenses' : 'Kept'
     const filter: TransactionFilterParams =
       metric === 'income'
@@ -557,7 +597,7 @@ export default function DashboardRedesign() {
           : bounds
     setTrace({
       title: `${titlePrefix} · ${label}`,
-      subtitle: 'Last 12 months',
+      subtitle: windowText(window),
       formula: `${titlePrefix} in ${label}\n= ${money(value)}`,
       scope: [`Month: ${label}`],
       inputs: [
@@ -567,6 +607,32 @@ export default function DashboardRedesign() {
       filter,
     })
   }
+
+  /**
+   * A point on a net worth line: the balance at the end of that month, and the entries that moved
+   * it in the month. A tap on a past month used to open today's balance.
+   */
+  const openNetWorthMonth = (label: string, value: number, monthIso?: string) => {
+    if (!monthIso || !/^\d{4}-\d{2}/.test(monthIso)) {
+      openSummaryTrace('networth')
+      return
+    }
+    setTrace({
+      title: `Net Worth · ${label}`,
+      subtitle: `Balance at the end of ${label}`,
+      formula: `Sum of all account balances at the end of ${label}\n= ${money(value)}`,
+      scope: ['All accounts in the selected profiles', `Month: ${label}`],
+      inputs: [
+        { label: 'Month', value: label },
+        { label: 'Net worth', value: money(value) },
+      ],
+      filter: monthBounds(Number(monthIso.slice(0, 4)), Number(monthIso.slice(5, 7))),
+      note: `The entries below are what changed it in ${label}.`,
+    })
+  }
+
+  /** The net worth line's point at `index` (the last twelve months of the timeline). */
+  const netWorthPointMonth = (index: number) => monthlyData()?.netWorthMonths?.slice(-12)[index]
 
   const openCategoryTrace = (item: { id: string | number; label: string; amount: number }) => {
     const pf = periodFilter()
@@ -595,7 +661,7 @@ export default function DashboardRedesign() {
     const label = formatDate(day.date)
     setTrace({
       title: `Spending on ${label}`,
-      subtitle: `${focusYm().year} daily spending`,
+      subtitle: `${day.date.slice(0, 4)} daily spending`,
       formula: `Sum of expense transactions on ${label}\n= ${money(day.amount)}`,
       scope: [`Date: ${label}`, 'Type: expense'],
       inputs: [
@@ -609,7 +675,7 @@ export default function DashboardRedesign() {
   const activeTrace = createMemo<CalcTrace | null>(() => {
     const raw = trace()
     if (!raw) return null
-    if (raw.title === 'Net Worth') return raw
+    if (raw.title.startsWith('Net Worth')) return raw
     const tag = activeTag()
     const ds = metrics()?.dataScope
     const scope = [...(raw.scope ?? [])]
@@ -904,8 +970,8 @@ export default function DashboardRedesign() {
 
         <Show when={isVisible('deck-heatmap')}>
           <DashboardCard
-            title={`Spending by day, ${focusYm().year}`}
-            sentence={`Daily spending intensity across ${focusYm().year}.`}
+            title={`Spending by day, ${shownMonth().year}`}
+            sentence={`Daily spending intensity across ${shownMonth().year}.`}
             loading={heatmapResource.loading && !heatmapData()}
             loadingVariant="plot"
             minBodyHeight={144}
@@ -913,7 +979,7 @@ export default function DashboardRedesign() {
             onRetry={() => void refetchHeatmap()}
             headerAction={
               <DataScopeInfo
-                text={`Daily spending across ${focusYm().year}`}
+                text={`Daily spending across ${shownMonth().year}`}
                 metricKind="expense"
                 scope={heatmapData()?.dataScope ?? null}
                 profiles={selectedProfileNames()}
@@ -927,9 +993,9 @@ export default function DashboardRedesign() {
           >
             <HeatGrid
               mode="year"
-              year={focusYm().year}
+              year={shownMonth().year}
               days={heatmapData()?.days ?? []}
-              sentence={`Daily spending across ${focusYm().year}.`}
+              sentence={`Daily spending across ${shownMonth().year}.`}
               testId="dashboard-year-heatgrid"
               onDaySelect={openDayTrace}
             />
@@ -954,8 +1020,8 @@ export default function DashboardRedesign() {
     <SpendingView
       period={period()}
       periodLabel={periodText()}
-      year={focusYm().year}
-      month={focusYm().month}
+      year={shownMonth().year}
+      month={shownMonth().month + 1}
       includeExcluded={includeExcluded()}
       tagId={selectedTagId()}
       metrics={metrics()}
@@ -982,8 +1048,9 @@ export default function DashboardRedesign() {
       loadingCharts={loadingCharts()}
       chartsError={netWorthError()}
       onRetryCharts={() => void refreshDashboard()}
-      onTraceNetWorth={() => {
-        openSummaryTrace('networth')
+      onTraceNetWorth={(point) => {
+        if (point) openNetWorthMonth(point.label, point.value, netWorthPointMonth(point.index))
+        else openSummaryTrace('networth')
       }}
       guidance={guidance()}
       profile={circlesProfile()}

@@ -155,6 +155,8 @@ export default function SpendingView(props: SpendingViewProps) {
 
   const totalSpent = createMemo(() => {
     const fromBudgets = budgetRows().reduce((sum, row) => sum + (row.spent || 0), 0)
+    // The metrics are the period's: a year's spending against one month's budget is not a pace.
+    if (props.period.mode !== 'month') return fromBudgets
     const fromMetrics = props.metrics?.totalExpenses ?? 0
     return fromMetrics > 0 ? fromMetrics : fromBudgets
   })
@@ -272,12 +274,20 @@ export default function SpendingView(props: SpendingViewProps) {
     return `At ${avg} a day over ${days} ${days === 1 ? 'day' : 'days'}, you are ${wholeMoney(Math.abs(diff))} ${direction} last month's pace.`
   })
 
+  // Limits are monthly. For a year or a range the bars are the period's spending, which the
+  // drawer a bar opens lists: a month's limits beside a year's spending matched neither.
+  const showsLimits = () => props.period.mode === 'month'
+  const categorySentence = () =>
+    showsLimits()
+      ? `Category spending against ${monthNameLabel()} limits.`
+      : `Category spending in ${props.periodLabel}.`
+
   const categoryItems = createMemo<RankedBarItem[]>(() => {
     const byId = new Map<
       number,
       { id: number | string; label: string; amount: number; limit?: number }
     >()
-    for (const row of budgetRows()) {
+    for (const row of showsLimits() ? budgetRows() : []) {
       const limit = row.effective_budget ?? row.amount ?? 0
       byId.set(row.category_id, {
         id: row.category_id,
@@ -433,12 +443,16 @@ export default function SpendingView(props: SpendingViewProps) {
 
       <DashboardCard
         title="By category"
-        sentence={`Category spending against ${monthNameLabel()} limits.`}
+        sentence={categorySentence()}
         loading={props.loadingMetrics && categoryItems().length === 0}
         empty={!props.loadingMetrics && categoryItems().length === 0}
         error={props.metricsError}
         onRetry={props.onRetryMetrics}
-        emptyMessage={`No budgets or category spending in ${monthNameLabel()} yet.`}
+        emptyMessage={
+          showsLimits()
+            ? `No budgets or category spending in ${monthNameLabel()} yet.`
+            : `No category spending in ${props.periodLabel} yet.`
+        }
         testId="spending-by-category"
         class={styles.catCol}
       >
@@ -447,11 +461,13 @@ export default function SpendingView(props: SpendingViewProps) {
           fallback={<TotalsOnlyNote id="budget-alerts" title="By category" />}
         >
           <RankedBars
-            sentence={`Category spending against ${monthNameLabel()} limits.`}
+            sentence={categorySentence()}
             items={categoryItems()}
-            guidePercent={totalBudget() > 0 ? todayGuidePercent() : undefined}
+            guidePercent={showsLimits() && totalBudget() > 0 ? todayGuidePercent() : undefined}
             guideLabel={
-              totalBudget() > 0 ? `Today · day ${dayOfMonth()} of ${totalDays()}` : undefined
+              showsLimits() && totalBudget() > 0
+                ? `Today · day ${dayOfMonth()} of ${totalDays()}`
+                : undefined
             }
             testId="spending-category-bars"
             onItemTrace={props.onCategoryTrace}
