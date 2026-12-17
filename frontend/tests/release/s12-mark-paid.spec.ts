@@ -69,9 +69,10 @@ async function today(page: Page): Promise<{ iso: string; shown: string }> {
   return page.evaluate(() => {
     const d = new Date()
     const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-    // The list writes a date day first with the month's name, September as Sep: "4 Nov 2026".
+    // The list writes a date day first with the month's short name and no year, which its month
+    // heading gives: "4 Nov".
     const months = 'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' ')
-    return { iso, shown: `${d.getDate()} ${months[d.getMonth()]} ${d.getFullYear()}` }
+    return { iso, shown: `${d.getDate()} ${months[d.getMonth()]}` }
   })
 }
 
@@ -81,6 +82,11 @@ async function money(page: Page, amount: number, currency: string): Promise<stri
       new Intl.NumberFormat('en-US', { style: 'currency', currency: code }).format(value),
     [amount, currency] as const
   )
+}
+
+/** Budgets' summary writes whole amounts: "€3,613", rounded, with no cents. */
+async function wholeMoney(page: Page, amount: number, currency: string): Promise<string> {
+  return (await money(page, Math.round(amount), currency)).replace(/[.,]00(?=\D*$)/, '')
 }
 
 test.describe('5.16.1 s12 mark paid [local]', () => {
@@ -210,7 +216,7 @@ test.describe('5.16.1 s12 mark paid [local]', () => {
     )
     await goPage(page, 'budgets', 'budgets-header')
     await expect(page.getByTestId('budgets-summary-spent')).toContainText(
-      await money(page, spentBefore, base)
+      await wholeMoney(page, spentBefore, base)
     )
 
     await goPage(page, 'bills', 'bills-header')
@@ -224,7 +230,7 @@ test.describe('5.16.1 s12 mark paid [local]', () => {
     )
     await goPage(page, 'budgets', 'budgets-header')
     await expect(page.getByTestId('budgets-summary-spent')).toContainText(
-      await money(page, spentBefore + 42, base)
+      await wholeMoney(page, spentBefore + 42, base)
     )
   })
 })
