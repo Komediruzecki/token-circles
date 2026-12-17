@@ -7,9 +7,10 @@ import { formatMoment } from '../../../shared/dateFormat'
 import { isProfileVisibility, PROFILE_VISIBILITIES } from '../../../shared/householdSchema'
 import { formatCurrency, formatDate, getLocalCurrency, toast } from '../core/api'
 import { apiFetch } from '../core/apiFetch'
-import { bumpProfileVersion, getProfileVersion } from '../core/appStore'
+import { bumpProfileVersion, getProfileVersion, useAppState } from '../core/appStore'
 import { showConfirm } from '../core/confirmStore'
 import { entityVersion } from '../core/dataVersions'
+import { isExampleProfileName, leaveExamplesForAccount } from '../core/demoMode'
 import { takeHashParam } from '../core/hashRoute'
 import { getStorageMode } from '../core/storage/storageFactory'
 import { useSheetViewport } from '../core/visualViewport'
@@ -126,6 +127,9 @@ function SelectChevron() {
 
 export default function HouseholdManager(props: HouseholdManagerProps) {
   const isCloud = () => getStorageMode() === 'self-hosted'
+  const appState = useAppState()
+  /** Browsing an example profile in local-first: sharing is shown, as it needs an account. */
+  const onExample = () => !isCloud() && isExampleProfileName(appState.currentProfile?.name)
   const money = (amount: number, currency?: string) =>
     formatCurrency(amount, currency || getLocalCurrency())
 
@@ -702,6 +706,40 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
           </div>
         </Show>
       </div>
+
+      {/* ── On an example profile: what sharing does, and that it needs an account ── */}
+      <Show when={onExample()}>
+        <div class={styles.sectionCard} data-test-id="household-sharing-explainer">
+          <div class={styles.headerRow}>
+            <div>
+              <h3 class={styles.title}>Share a profile with your household</h3>
+              <p class={styles.desc}>Sharing needs an account. Pick how much each profile shows:</p>
+            </div>
+          </div>
+          <dl class={styles.levels}>
+            <For each={PROFILE_VISIBILITIES}>
+              {(level) => (
+                <div class={styles.level}>
+                  <dt>{VISIBILITY_LEVELS[level].label}</dt>
+                  <dd>{VISIBILITY_LEVELS[level].help}</dd>
+                </div>
+              )}
+            </For>
+          </dl>
+          <div class={styles.explainerActions}>
+            <button
+              type="button"
+              class={styles.btnPrimary}
+              data-test-id="household-create-account"
+              onClick={() => {
+                leaveExamplesForAccount()
+              }}
+            >
+              Create account
+            </button>
+          </div>
+        </div>
+      </Show>
 
       {/* ── Cloud Multi-User Households & Profile Visibility ── */}
       <Show when={isCloud()}>

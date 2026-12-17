@@ -442,6 +442,10 @@
     font-size: max(16px, 1rem);
     min-height: 44px;
   }
+
+  .explainerActions .btnPrimary {
+    min-height: 44px;
+  }
 }
 
 @media (max-width: 560px) {
@@ -458,6 +462,11 @@
   .householdBox {
     padding: 12px;
   }
+}
+
+/* The example profiles' sharing card: its one button under the levels. */
+.explainerActions {
+  display: flex;
 }
 
 /* The four sharing levels, one line each, above the profiles they apply to. */

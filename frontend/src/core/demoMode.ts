@@ -38,6 +38,15 @@ export function isExampleProfileName(name: string | null | undefined): boolean {
   return typeof name === 'string' && EXAMPLE_PROFILE_NAMES.includes(name)
 }
 
+/**
+ * Leaves the example data for a real account: the device moves into account mode and reloads onto
+ * the sign-in and sign-up screen. The example data strip and Settings, Household both offer it.
+ */
+export function leaveExamplesForAccount(): void {
+  setStorageMode('self-hosted')
+  window.location.reload()
+}
+
 /** Tier used when `?demo` is present but empty or unrecognized. */
 const DEFAULT_TIER: DemoTier = 'mid'
 
