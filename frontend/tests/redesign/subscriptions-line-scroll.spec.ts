@@ -93,10 +93,10 @@ async function withLine(
       localStorage.setItem('dashboard_focus', 'subscriptions')
     }, profile)
     await login(page)
-    const scroller = page.getByTestId('subs-line-scroller')
-    await expect(scroller).toBeVisible({ timeout: 30_000 })
-    await expect(scroller.getByRole('button')).toHaveCount(new Set(charges.map((c) => c.day)).size)
-    await body(scroller)
+    const line = page.getByTestId('subs-timeline-desktop')
+    await expect(line).toBeVisible({ timeout: 30_000 })
+    await expect(line.getByRole('button')).toHaveCount(new Set(charges.map((c) => c.day)).size)
+    await body(page.getByTestId('subs-line-scroller'))
   } finally {
     await page.request.delete(`${E2E_BASE}/api/profiles/${profile}`, {
       headers: { 'X-Profile-Id': String(fixture) },
@@ -116,7 +116,8 @@ test.describe('subscriptions line: same-day stacks and sideways scrolling', () =
     }) => {
       await withLine(page, size, MONTH, async (scroller) => {
         const three = MONTH.filter((c) => c.day === STACK_3_DAY)
-        const stack3 = scroller.getByTestId(`subs-cluster-${dayAhead(STACK_3_DAY)}`)
+        const line = page.getByTestId('subs-timeline-desktop')
+        const stack3 = line.getByTestId(`subs-cluster-${dayAhead(STACK_3_DAY)}`)
         await expect(stack3).toHaveAttribute('data-stack-count', '3')
         await expect(stack3.locator('[data-stack-face]')).toHaveCount(3)
         await expect(stack3.locator('[data-stack-more]')).toHaveCount(0)
@@ -130,13 +131,13 @@ test.describe('subscriptions line: same-day stacks and sideways scrolling', () =
         ).toBeAttached()
 
         // Five on one day: three brand circles, then "+2".
-        const stack5 = scroller.getByTestId(`subs-cluster-${dayAhead(STACK_5_DAY)}`)
+        const stack5 = line.getByTestId(`subs-cluster-${dayAhead(STACK_5_DAY)}`)
         await expect(stack5).toHaveAttribute('data-stack-count', '5')
         await expect(stack5.locator('[data-stack-face]')).toHaveCount(3)
         await expect(stack5.locator('[data-stack-more]')).toHaveText('+2')
 
         // Nothing on the line is drawn over anything else, scrolled or not.
-        const { count, clashes } = await lineClashes(page.getByTestId('subs-timeline-desktop'))
+        const { count, clashes } = await lineClashes(line)
         expect(count).toBeGreaterThan(20)
         expect(clashes).toEqual([])
 
