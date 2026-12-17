@@ -61,6 +61,20 @@ deployments status --json` and `wrangler versions view --json`, and fail unless 
 - Root devDependency `yaml` 2.9.1, the version the lockfile already resolved, for the workflow
   check.
 
+### Subscription scan: one find per plan, and the steady charge wins
+
+- **A plan stays one find when the statement drops its name** (`frontend/src/features/subscriptionDetection.ts`
+  `mergeBrandIntoPlan`). Charges named by a brand ("YOUTUBE") join the one catalogue plan that
+  starts with the brand's name ("YouTube Premium") when both charge the same price in the same
+  currency. A brand with two such plans, or one at another price, stays apart.
+- **A steady monthly charge is no longer hidden by card purchases that share its name**
+  (`frontend/src/features/chargePatterns.ts` `pickAmountCluster`, `preferSteady`). For the named
+  scan, a run of three or more charges on a steady cadence that is still running wins over the
+  cluster holding the latest charge, unless that cluster carries the run on at a new price (it
+  starts after the run ends, on the run's cadence). Two wallet purchases at a similar price used to
+  bury a small store subscription. The recurring-payment finder keeps the old rule: in a year of
+  supermarket receipts a steady run turns up by chance.
+
 ### Subscription scan: no brand from a near-miss word, honest confidence, the charges behind each find
 
 - **A near-miss word no longer names a subscription** (`frontend/src/features/subscriptionDetection.ts`

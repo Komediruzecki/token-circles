@@ -27,6 +27,7 @@ import {
   normalizeMerchantText,
   parseDay,
   pickAmountCluster,
+  sameAmount,
 } from './chargePatterns'
 import { findRecurringPayments, payeeKey, payeeName, payeeText } from './recurringPayments'
 import { BRANDS } from './subscriptionBrands'
@@ -361,6 +362,43 @@ export function matchMerchant(text: string): MerchantMatch | null {
   return null
 }
 
+interface MatchGroup {
+  match: MerchantMatch
+  ambiguous: boolean
+  txns: (GroupTxn & { payee: string })[]
+}
+
+/** The price a group charges now: its latest charge of the run it keeps to, else its latest. */
+function currentCharge(group: MatchGroup): GroupTxn {
+  const byDay = [...group.txns].sort((a, b) => a.dateMs - b.dateMs)
+  const run = pickAmountCluster(byDay, { preferSteady: true }) ?? byDay
+  return run[run.length - 1]
+}
+
+/**
+ * One plan, one find: a group a brand named ("YouTube") joins the one catalogue plan that starts
+ * with the brand's name ("YouTube Premium") when both charge the same price in the same currency.
+ * A statement that stops writing the plan's name used to split one subscription in two finds. A
+ * brand with two such plans, or one at another price, stays apart.
+ */
+function mergeBrandIntoPlan(groups: Map<string, MatchGroup>): void {
+  for (const [key, group] of [...groups]) {
+    if (group.match.matchedVia !== 'brand') continue
+    const plans = [...groups.entries()].filter(
+      ([other, g]) => g.match.matchedVia === 'catalog' && other.startsWith(`${key} `)
+    )
+    if (plans.length !== 1) continue
+    const [, plan] = plans[0]
+    const mine = currentCharge(group)
+    const theirs = currentCharge(plan)
+    if ((mine.currency ?? '') !== (theirs.currency ?? '')) continue
+    if (!sameAmount(mine.amount, theirs.amount)) continue
+    plan.txns.push(...group.txns)
+    plan.ambiguous = plan.ambiguous && group.ambiguous
+    groups.delete(key)
+  }
+}
+
 function isExpense(txn: DetectableTransaction): boolean {
   if (typeof txn.type === 'string' && txn.type !== '') return txn.type === 'expense'
   return txn.amount < 0
@@ -410,12 +448,7 @@ export function detectSubscriptions(
     if (resolved) trackedKeys.add(normalizeMerchantText(resolved.name))
   }
 
-  interface Group {
-    match: MerchantMatch
-    ambiguous: boolean
-    txns: (GroupTxn & { payee: string })[]
-  }
-  const groups = new Map<string, Group>()
+  const groups = new Map<string, MatchGroup>()
   // The expenses no name matched: the finder's to read.
   const leftovers: DetectableTransaction[] = []
 
@@ -455,13 +488,15 @@ export function detectSubscriptions(
     })
   }
 
+  mergeBrandIntoPlan(groups)
+
   const results: DetectedSubscription[] = []
 
   for (const [key, group] of groups) {
     const all = [...group.txns].sort((a, b) => a.dateMs - b.dateMs)
     // The subscription evidence: the dominant repeating-amount cluster when one
     // exists, else everything (single charges, or nothing repeated).
-    const cluster = pickAmountCluster(all)
+    const cluster = pickAmountCluster(all, { preferSteady: true })
     const txns = cluster ?? all
     const stable = cluster !== null
 

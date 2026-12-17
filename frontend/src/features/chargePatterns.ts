@@ -62,7 +62,8 @@ export interface GroupTxn {
   accountId?: number
 }
 
-const sameAmount = (a: number, ref: number) => Math.abs(a - ref) <= Math.max(0.5, ref * 0.05)
+export const sameAmount = (a: number, ref: number): boolean =>
+  Math.abs(a - ref) <= Math.max(0.5, ref * 0.05)
 
 /** The share of the gaps between the charges that must have the run's cadence to call it steady. */
 export const STEADY_SHARE = 3 / 4
@@ -78,7 +79,10 @@ export const STEADY_SHARE = 3 / 4
  * A cluster keeps to one currency: 75 in kuna and 75 in euros are the same number, not the same
  * price, so charges in two currencies never make one run.
  */
-export function pickAmountCluster<T extends GroupTxn>(txns: T[]): T[] | null {
+export function pickAmountCluster<T extends GroupTxn>(
+  txns: T[],
+  opts: { preferSteady?: boolean } = {}
+): T[] | null {
   if (txns.length < 2) return null
   const currencyOf = (t: T) => t.currency ?? ''
   const byAmount = [...txns].sort(
@@ -99,16 +103,66 @@ export function pickAmountCluster<T extends GroupTxn>(txns: T[]): T[] | null {
   }
   const repeating = clusters.filter((c) => c.length >= 2)
   if (repeating.length === 0) return null
+  const lastMs = (c: readonly T[]) => Math.max(...c.map((t) => t.dateMs))
   const latestMs = Math.max(...txns.map((t) => t.dateMs))
   const withLatest = repeating.find((c) => c.some((t) => t.dateMs === latestMs))
+  // With `preferSteady`, a run of three or more charges on a steady cadence wins over the cluster
+  // holding the latest charge, unless that cluster carries the run on at a new price: it starts
+  // after the run ends, and every gap from the run's last charge on has the run's cadence. A run
+  // that stopped while the name kept charging (more than RUNNING_PERIODS before the latest charge)
+  // is an old price and does not win. A small
+  // monthly store charge used to lose to two card purchases at a similar price paid through the
+  // same wallet. Only the named scan asks for it: the name is evidence already, while the
+  // recurring-payment finder would find a steady run by chance in a year of supermarket receipts.
+  if (opts.preferSteady) {
+    const steady = repeating
+      .filter((c) => c.length >= 3 && runIsSteady(c) && stillRunning(c, latestMs))
+      .sort((a, b) => lastMs(b) - lastMs(a) || b.length - a.length)[0]
+    if (steady && steady !== withLatest && !(withLatest && carriesOn(steady, withLatest))) {
+      return [...steady].sort((a, b) => a.dateMs - b.dateMs)
+    }
+  }
   const best =
-    withLatest ??
-    repeating.sort(
-      (a, b) =>
-        b.length - a.length ||
-        Math.max(...b.map((t) => t.dateMs)) - Math.max(...a.map((t) => t.dateMs))
-    )[0]
+    withLatest ?? repeating.sort((a, b) => b.length - a.length || lastMs(b) - lastMs(a))[0]
   return [...best].sort((a, b) => a.dateMs - b.dateMs)
+}
+
+/** Each cadence's period, in days. */
+export const PERIOD_DAYS: Record<DetectedFrequency, number> = {
+  weekly: 7,
+  biweekly: 14,
+  monthly: 30,
+  yearly: 365,
+}
+
+/** A run still runs while its last charge is at most this many periods before the latest one. */
+export const RUNNING_PERIODS = 1.5
+
+/** Whether a steady run's last charge is at most RUNNING_PERIODS periods before `latestMs`. */
+function stillRunning(run: readonly GroupTxn[], latestMs: number): boolean {
+  const gaps = gapDays([...run].sort((a, b) => a.dateMs - b.dateMs))
+  const cadence = gaps.length > 0 ? cadenceFromGapDays(median(gaps)) : null
+  if (cadence === null) return false
+  const lastMs = Math.max(...run.map((t) => t.dateMs))
+  return latestMs - lastMs <= RUNNING_PERIODS * PERIOD_DAYS[cadence] * DAY_MS
+}
+
+/** Whether `next` carries `run` on: it starts after `run` ends, at `run`'s cadence throughout. */
+function carriesOn(run: readonly GroupTxn[], next: readonly GroupTxn[]): boolean {
+  const before = [...run].sort((a, b) => a.dateMs - b.dateMs)
+  const after = [...next].sort((a, b) => a.dateMs - b.dateMs)
+  if (after[0].dateMs <= before[before.length - 1].dateMs) return false
+  const runGaps = gapDays(before)
+  const cadence = runGaps.length > 0 ? cadenceFromGapDays(median(runGaps)) : null
+  const gaps = gapDays([before[before.length - 1], ...after])
+  return cadence !== null && gaps.length > 0 && gaps.every((g) => cadenceFromGapDays(g) === cadence)
+}
+
+/** Whether a run of charges keeps to a cadence: the median gap has one, and most gaps share it. */
+export function runIsSteady(run: readonly GroupTxn[]): boolean {
+  const gaps = gapDays([...run].sort((a, b) => a.dateMs - b.dateMs))
+  const cadence = gaps.length > 0 ? cadenceFromGapDays(median(gaps)) : null
+  return isSteady(gaps, cadence)
 }
 
 /** The day-gaps between consecutive charges (sorted by day), skipping same-day and next-day pairs. */
