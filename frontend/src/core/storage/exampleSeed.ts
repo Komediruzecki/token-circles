@@ -926,7 +926,9 @@ export function planExampleProfile(spec: TierSpec, today: Date): ExamplePlan {
           category: row.category,
           date: `${monthStr}-${pad(row.day)}`,
           account: 'checking',
-          beneficiary: row.bill ? row.description : row.category,
+          // Every row of the month names its category as the payee, a bill's payment too, so
+          // Counterparties lists Insurance once rather than each policy.
+          beneficiary: row.category,
           payor: '',
           notes: '',
         })
