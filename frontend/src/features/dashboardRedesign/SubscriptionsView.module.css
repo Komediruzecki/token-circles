@@ -351,6 +351,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .rowOpens,
+  .tableRowOpens td,
   .openChev {
     transition: none;
   }
@@ -455,6 +456,32 @@
 
 .table tr:last-child td {
   border-bottom: 0;
+}
+
+/* A row whose bill opens in the editor: the whole row takes the tap, as the line's lists do. */
+.tableRowOpens {
+  cursor: pointer;
+}
+
+.tableRowOpens td {
+  height: 44px;
+  box-sizing: border-box;
+  transition: background-color var(--motion-fast, 120ms)
+    var(--ease-standard, cubic-bezier(0.2, 0, 0, 1));
+}
+
+.tableRowOpens:hover td,
+.tableRowOpens:focus-within td {
+  background: var(--surface-hover, var(--bg-secondary));
+}
+
+.tableRowOpens:active td {
+  background: var(--primary-bg, var(--surface-hover, var(--bg-secondary)));
+}
+
+.tableRowOpens .openBtn {
+  font-weight: inherit;
+  color: inherit;
 }
 
 .nameCell {

@@ -28,6 +28,7 @@ import styles from './SearchPanel.module.css'
 import type { SearchField } from '../../../../shared/fuzzySearch'
 import type { AchievementId, Band } from '../../core/achievements/definitions'
 import type * as Models from '../../types/models'
+import type { BillEditorLauncher } from '../billsRedesign/billEditorLauncher'
 import type { DashboardFocus } from './dashboardFocus'
 
 export type SearchScope =
@@ -38,6 +39,11 @@ export interface SearchPanelProps {
   activePage?: string
   onSelectFocus: (focus: DashboardFocus) => void
   onClose: () => void
+  /**
+   * Opens a bill result in the bill editor. The host makes it and draws its dialog, which outlives
+   * this panel: the panel closes as the editor opens. Without one, a bill goes to Subscriptions.
+   */
+  billEditor?: BillEditorLauncher
 }
 
 interface SearchCategory {
@@ -75,6 +81,8 @@ interface SearchRecord {
   badgeBand?: Band
   badgeLit?: boolean
   fields: SearchField[]
+  /** Selecting it opens a dialog (a bill in the editor). */
+  opensDialog?: boolean
   onSelect: () => void
 }
 
@@ -520,7 +528,16 @@ export default function SearchPanel(props: SearchPanelProps) {
             { text: freq, weight: 0.75 },
             { text: `${Math.abs(bill.amount)} ${formattedAmt}`, weight: 0.9 },
           ],
+          // A bill opens in its editor, as on the Dashboard's line (billEditorLauncher.tsx has the
+          // rules: not on a profile shared View only or Totals only). Otherwise, Subscriptions.
+          opensDialog: props.billEditor?.opensBill(bill) ?? false,
           onSelect: () => {
+            const editor = props.billEditor
+            if (editor?.opensBill(bill)) {
+              props.onClose()
+              editor.openBill(bill)
+              return
+            }
             props.onSelectFocus('subscriptions')
             props.onClose()
           },
@@ -1176,6 +1193,7 @@ export default function SearchPanel(props: SearchPanelProps) {
                         type="button"
                         role="option"
                         aria-selected={activeIndex() === idx()}
+                        aria-haspopup={rec.opensDialog ? 'dialog' : undefined}
                         class={styles.resultRow}
                         classList={{ [styles.resultRowActive]: activeIndex() === idx() }}
                         data-test-id={`search-result-${rec.id}`}

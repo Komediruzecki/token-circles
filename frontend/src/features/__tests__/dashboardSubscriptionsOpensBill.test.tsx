@@ -217,6 +217,72 @@ describe("the Dashboard's subscriptions line opens the bill", () => {
   })
 })
 
+describe('the Recurring items table opens the bill', () => {
+  /** The table's row for `name`. */
+  const tableRow = (name: string) =>
+    [...host.querySelectorAll<HTMLElement>('[data-test-id="subs-table-row"]')].find(
+      (row) => row.querySelector('td')?.textContent?.trim() === name
+    ) ?? null
+
+  it('opens from the row, or from its name, a native button for Enter and Space', async () => {
+    await mountLine()
+    const row = tableRow('Sample Water Bill')!
+    const name = row.querySelector<HTMLButtonElement>('[data-test-id="subs-table-open"]')
+    expect(name?.tagName).toBe('BUTTON')
+    expect(name?.type).toBe('button')
+    expect(name?.getAttribute('aria-haspopup')).toBe('dialog')
+
+    row.querySelectorAll('td')[3]!.click()
+    await vi.waitFor(() => {
+      expect(editor()).not.toBeNull()
+    })
+    expect(field('bill-form-name')?.value).toBe('Sample Water Bill')
+    editor()!.querySelector<HTMLButtonElement>('[aria-label="Close bill dialog"]')!.click()
+    await vi.waitFor(() => {
+      expect(editor()).toBeNull()
+    })
+
+    tableRow('YouTube Premium')!
+      .querySelector<HTMLButtonElement>('[data-test-id="subs-table-open"]')!
+      .click()
+    await vi.waitFor(() => {
+      expect(editor()).not.toBeNull()
+    })
+    expect(editor()?.textContent).toContain('Edit Subscription')
+  })
+
+  it('leaves a recurring rule plain, and every row on a View only profile', async () => {
+    await mountLine()
+    const rule = tableRow('Sample Allotment Rent')!
+    expect(rule.querySelector('button')).toBeNull()
+    rule.click()
+    for (let i = 0; i < 10; i++) await new Promise((r) => setTimeout(r, 0))
+    expect(editor()).toBeNull()
+    dispose?.()
+
+    setProfiles([VIEW_ONLY, MEMBERS_OWN] as unknown as Profile[])
+    setCurrentProfile(VIEW_ONLY as unknown as Profile)
+    await mountLine()
+    const water = tableRow('Sample Water Bill')!
+    expect(water.querySelector('button')).toBeNull()
+    water.click()
+    for (let i = 0; i < 10; i++) await new Promise((r) => setTimeout(r, 0))
+    expect(editor()).toBeNull()
+  })
+
+  it('gives an opening row 44 px and hover, focus and press states', async () => {
+    const { readFileSync } = await import('node:fs')
+    const { join } = await import('node:path')
+    const css = readFileSync(
+      join(import.meta.dirname, '..', 'dashboardRedesign', 'SubscriptionsView.module.css'),
+      'utf8'
+    )
+    expect(css).toMatch(/\.tableRowOpens td \{[^}]*height: 44px/)
+    expect(css).toMatch(/\.tableRowOpens:hover td,\s*\.tableRowOpens:focus-within td \{/)
+    expect(css).toMatch(/\.tableRowOpens:active td \{/)
+  })
+})
+
 describe("the line's brand marks", () => {
   it("draw in the brand's colour for each theme, on the line and in its lists", async () => {
     await mountLine()

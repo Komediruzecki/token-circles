@@ -19,6 +19,7 @@ import {
   setGlobalUnreadActivity,
   setGlobalUtilityHostMounted,
 } from '../../core/globalUtilityStore'
+import { createBillEditorLauncher } from '../../features/billsRedesign/billEditorLauncher'
 import ActivityPanel from '../../features/dashboardRedesign/ActivityPanel'
 import {
   getUnreadActivityCount,
@@ -30,6 +31,7 @@ import { railMode } from '../OrbitRail/railState'
 import styles from './GlobalUtilityHost.module.css'
 import ProfilePanel from './ProfilePanel'
 import type { GlobalUtilityPanelKind } from '../../core/globalUtilityStore'
+import type { BillEditorLauncher } from '../../features/billsRedesign/billEditorLauncher'
 import type { GlobalHouseholdActions } from './ProfilePanel'
 
 const PANEL_TITLE: Record<GlobalUtilityPanelKind, string> = {
@@ -46,6 +48,7 @@ function GlobalPanelFrame(props: {
   readonly kind: GlobalUtilityPanelKind
   readonly activePage: string
   readonly household?: GlobalHouseholdActions
+  readonly billEditor: BillEditorLauncher
   readonly onClose: (returnFocus: boolean) => void
 }) {
   let panelRef: HTMLDivElement | undefined
@@ -141,6 +144,7 @@ function GlobalPanelFrame(props: {
           onClose={() => {
             props.onClose(false)
           }}
+          billEditor={props.billEditor}
         />
       </Show>
 
@@ -237,18 +241,26 @@ export function GlobalUtilityHost(props: GlobalUtilityHostProps) {
     )
   )
 
+  // A bill Search finds opens in the bill editor. The panel closes as it opens, so the editor's
+  // dialog is drawn here, beside the panel rather than inside it.
+  const billEditor = createBillEditorLauncher()
+
   return (
-    <Show when={globalUtilityPanel()}>
-      {(kind) => (
-        <GlobalPanelFrame
-          kind={kind()}
-          activePage={state.page}
-          household={props.household}
-          onClose={(returnFocus) => {
-            closeGlobalUtilityPanel(returnFocus)
-          }}
-        />
-      )}
-    </Show>
+    <>
+      <Show when={globalUtilityPanel()}>
+        {(kind) => (
+          <GlobalPanelFrame
+            kind={kind()}
+            activePage={state.page}
+            household={props.household}
+            billEditor={billEditor}
+            onClose={(returnFocus) => {
+              closeGlobalUtilityPanel(returnFocus)
+            }}
+          />
+        )}
+      </Show>
+      <billEditor.Dialog />
+    </>
   )
 }

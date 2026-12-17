@@ -30,7 +30,7 @@ import {
   sameAmount,
 } from './chargePatterns'
 import { findRecurringPayments, payeeKey, payeeName, payeeText } from './recurringPayments'
-import { BRANDS } from './subscriptionBrands'
+import { BRANDS, SHARED_WORDS } from './subscriptionBrands'
 import { CATALOG_ITEMS } from './subscriptionCatalog'
 import type { BillType } from '../../../shared/billSchema'
 import type { KindedCategory } from '../../../shared/guidance/kinds'
@@ -333,7 +333,9 @@ export function matchMerchant(text: string): MerchantMatch | null {
     }
   }
   if (catalogCandidates.length > 0) {
-    catalogCandidates.sort((a, b) => b.key.length - a.key.length)
+    // A shared word ("Medium", "Linear") loses to any other name in the text, then longest wins.
+    const shared = (key: string) => (SHARED_WORDS.has(key) ? 1 : 0)
+    catalogCandidates.sort((a, b) => shared(a.key) - shared(b.key) || b.key.length - a.key.length)
     const best = catalogCandidates[0]
     return {
       name: best.item.name,
@@ -345,16 +347,21 @@ export function matchMerchant(text: string): MerchantMatch | null {
   }
 
   // 2) Brand registry keywords (registry order = specificity contract, e.g.
-  //    OneDrive before Microsoft), longest keyword within a brand first.
-  for (const { brand, keys, catalogItem } of MERCHANT_KEYS.brands) {
-    for (const key of keys) {
-      if (textMatchesKeyword(normText, tokens, key)) {
-        return {
-          name: brand.displayName,
-          matchedVia: 'brand',
-          keyword: key.norm,
-          categoryHints: [brand.defaultCategory],
-          catalogItem,
+  //    OneDrive before Microsoft), longest keyword within a brand first. A shared word
+  //    (SHARED_WORDS) is tried only once no brand's own keyword hit: "ANTHROPIC MAX" is Claude,
+  //    not HBO Max, though HBO Max comes first in the registry.
+  for (const sharedPass of [false, true]) {
+    for (const { brand, keys, catalogItem } of MERCHANT_KEYS.brands) {
+      for (const key of keys) {
+        if (SHARED_WORDS.has(key.norm) !== sharedPass) continue
+        if (textMatchesKeyword(normText, tokens, key)) {
+          return {
+            name: brand.displayName,
+            matchedVia: 'brand',
+            keyword: key.norm,
+            categoryHints: [brand.defaultCategory],
+            catalogItem,
+          }
         }
       }
     }
