@@ -4,32 +4,6 @@
  * shell's buttons; mobile-safe at 360px, dark and light tokens.
  */
 
-.backBtn {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 36px;
-  padding: 0 12px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: var(--card-bg);
-  color: var(--text-primary, var(--text));
-  font-family: inherit;
-  font-size: 13.5px;
-  font-weight: 500;
-  text-decoration: none;
-  cursor: pointer;
-}
-
-.backBtn:hover {
-  background: var(--surface-hover, var(--bg-secondary));
-}
-
-.backBtn:focus-visible {
-  outline: 2px solid var(--primary);
-  outline-offset: 2px;
-}
-
 .errorBanner {
   display: flex;
   align-items: center;
@@ -43,36 +17,6 @@
   background: var(--danger-bg, var(--card-bg));
   color: var(--danger-text, var(--text-primary, var(--text)));
   font-size: 13.5px;
-}
-
-.unnamedBanner {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
-  padding: 14px 18px;
-  border: 1px solid color-mix(in oklab, var(--warning, #d9a441) 50%, var(--border));
-  border-radius: 12px;
-  background: color-mix(in oklab, var(--warning, #d9a441) 9%, var(--card-bg));
-}
-
-.unnamedBannerCopy {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  min-width: 0;
-}
-
-.unnamedBannerTitle {
-  font-size: 14.5px;
-  font-weight: 600;
-  color: var(--text-primary, var(--text));
-}
-
-.unnamedBannerSub {
-  font-size: 13px;
-  color: var(--text-secondary);
 }
 
 .loadingBlock {
@@ -694,12 +638,53 @@
   accent-color: var(--primary);
 }
 
+/* A loan row's checkbox, with a 44 px square around it for a fingertip. The margin keeps the box
+   where it would sit without it, and the square clear of the row's text. */
+.checkHit {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  margin: -12px -10px -12px -12px;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+
 .unnamedRight {
   display: flex;
   flex-direction: column;
   align-items: flex-end;
   gap: 6px;
   flex-shrink: 0;
+}
+
+/* What "Not named yet" holds, beside its Close. */
+.unnamedLead {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.45;
+  color: var(--text-secondary);
+}
+
+/* A loan row's Assign a person and New person. */
+.unnamedActions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+/* Select all, with room for a fingertip. */
+.bulkSelect {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  font-size: 13.5px;
+  cursor: pointer;
 }
 
 .bulkStrip {
@@ -778,7 +763,6 @@
 }
 
 @media (max-width: 768px) {
-  .backBtn,
   .radioBtn {
     min-height: 44px;
   }
@@ -804,8 +788,10 @@
   .unnamedRight {
     width: 100%;
     flex-direction: row;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
+    gap: 8px;
   }
 
   .twoCol,
@@ -824,6 +810,13 @@
       'who who amount handle'
       'meta actions actions actions';
     row-gap: 6px;
+  }
+
+  /* "Not named yet" has no actions on its row: its count and date take the whole line. */
+  .row.rowNoActions {
+    grid-template-areas:
+      'who who amount handle'
+      'meta meta meta meta';
   }
 
   /* The open part runs to the card's edges, its text in line with the row's. */

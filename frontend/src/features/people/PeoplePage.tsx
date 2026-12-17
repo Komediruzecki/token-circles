@@ -16,9 +16,13 @@
  * WHEN a link names a person (`#people?person=<id>`, or the old `#people/<id>`)
  * THEN People opens with that person's row open and brought into view (peopleRoute.ts)
  *
- * Sub-routes:
- *   #people           -> open people, unnamed bucket, household members, collapsible settled list
- *   #people/unnamed   -> loan rows without a person name (per-row and bulk naming)
+ * GIVEN loan rows that name nobody (an import's "borrowed" with no name beside it)
+ * THEN "Not named yet" is the first row of the list, shown only while it has rows
+ * WHEN they open it (or follow `#people?person=unnamed`, or an old link to #people/unnamed)
+ * THEN it opens in place to those rows, each with Assign a person (someone on the list) and New
+ *   person (add them and assign in one step), and Assign selected for several at once
+ * WHEN the last of them is assigned
+ * THEN the row goes, and focus moves to the person they went to
  */
 import {
   createEffect,
@@ -60,8 +64,9 @@ import { localToday } from '../../utils/period'
 import shell from '../redesignShell/RedesignShell.module.css'
 import { useStickyHeader } from '../redesignShell/useStickyHeader'
 import styles from './PeoplePage.module.css'
-import { parsePeopleHash, takePersonFromAddress } from './peopleRoute'
+import { takePersonFromAddress, UNNAMED_ROW } from './peopleRoute'
 import PersonPanel, { ROLE_LABELS } from './PersonPanel'
+import type { JSX } from 'solid-js'
 import type {
   CurrencyOpenBalance,
   HouseholdUnlinkedSummaryItem,
@@ -70,9 +75,10 @@ import type {
   PersonLedgerRow,
   PersonRecord,
   PersonSummaryItem,
+  UnnamedLoanSummary,
 } from '../../../../shared/peopleLedger'
 import type { Account, Category } from '../../types/models'
-import type { PeopleView } from './peopleRoute'
+import type { PeopleRow } from './peopleRoute'
 import type { PanelStatus, PersonDetailData } from './PersonPanel'
 
 interface UnnamedData {
@@ -96,6 +102,12 @@ type EditablePerson = Pick<PersonRecord, 'id' | 'name' | 'note' | 'linked_profil
 type RecordKind = 'lend' | 'borrow' | 'repayment'
 
 const panelId = (personId: number) => `person-panel-${personId}`
+
+/** The open part of "Not named yet". */
+const UNNAMED_PANEL_ID = 'people-unnamed-panel'
+
+/** How the assign dialog opens: on the people list, or on a new person's name. */
+type AssignMode = 'pick' | 'new'
 
 /** The X in each dialog's corner. */
 function CloseIcon() {
@@ -138,24 +150,26 @@ export default function PeoplePage() {
   const stuck = useStickyHeader(() => headerRef, stickyPeriodBar)
   const active = usePageActive('people')
 
-  const [route, setRoute] = createSignal<PeopleView>(parsePeopleHash(window.location.hash).view)
   const [loading, setLoading] = createSignal(true)
   const [loadError, setLoadError] = createSignal<string | null>(null)
 
   const [summary, setSummary] = createSignal<PeopleListSummary | null>(null)
+  // The loan rows that name nobody, read while "Not named yet" is open.
   const [unnamedData, setUnnamedData] = createSignal<UnnamedData | null>(null)
+  const [unnamedStatus, setUnnamedStatus] = createSignal<PanelStatus>('loading')
   const [accounts, setAccounts] = createSignal<Account[]>([])
   const [categories, setCategories] = createSignal<Category[]>([])
 
   const [settledOpen, setSettledOpen] = createSignal<boolean | null>(null)
   const [selectedUnnamedIds, setSelectedUnnamedIds] = createSignal<number[]>([])
 
-  // The open row: whose, their rows as read for it, and how that read went.
-  const [openId, setOpenId] = createSignal<number | null>(null)
+  // The open row (a person's, or "Not named yet"), a person's rows as read for it, and how that
+  // read went.
+  const [openId, setOpenId] = createSignal<PeopleRow | null>(null)
   const [detail, setDetail] = createSignal<PersonDetailData | null>(null)
   const [detailStatus, setDetailStatus] = createSignal<PanelStatus>('loading')
-  /** A person a link asked for: their row is brought into view once the list has them. */
-  const [pendingReveal, setPendingReveal] = createSignal<number | null>(null)
+  /** A row a link asked for: it is brought into view once the list has it. */
+  const [pendingReveal, setPendingReveal] = createSignal<PeopleRow | null>(null)
 
   // Add / Edit Person modal
   const [personModalOpen, setPersonModalOpen] = createSignal(false)
@@ -166,8 +180,17 @@ export default function PeoplePage() {
   const [personFormError, setPersonFormError] = createSignal<string | null>(null)
   const [savingPerson, setSavingPerson] = createSignal(false)
 
-  // Name unnamed rows modal
+  // The assign dialog, for loan rows that name nobody
   const [nameModalIds, setNameModalIds] = createSignal<number[] | null>(null)
+  const [nameModalMode, setNameModalMode] = createSignal<AssignMode>('pick')
+  /**
+   * Who the last assign went to, and the list as it was: once the list is read again, focus goes to
+   * that person when no loan row is left to assign, and back to "Not named yet" when some are.
+   */
+  const [assignedTo, setAssignedTo] = createSignal<{
+    personId: number
+    before: PeopleListSummary | null
+  } | null>(null)
   const [nameTargetChoice, setNameTargetChoice] = createSignal('')
   const [nameNewInput, setNameNewInput] = createSignal('')
   const [nameFormError, setNameFormError] = createSignal<string | null>(null)
@@ -199,22 +222,20 @@ export default function PeoplePage() {
       mergeSource() !== null
   )
 
-  /** Open a person's row and bring it into view once the list has them. */
-  const revealPerson = (personId: number) => {
-    setRoute('list')
-    setOpenId(personId)
-    setPendingReveal(personId)
+  /** Open a row (a person's, or "Not named yet") and bring it into view once the list has it. */
+  const revealRow = (key: PeopleRow) => {
+    setOpenId(key)
+    setPendingReveal(key)
   }
 
-  // A link that names a person: read once, at the start and on each change of address.
+  // A link that names a row: read once, at the start and on each change of address.
   const linked = takePersonFromAddress()
-  if (linked !== null) revealPerson(linked)
+  if (linked !== null) revealRow(linked)
 
   onMount(() => {
     const syncHash = () => {
-      const person = takePersonFromAddress()
-      setRoute(parsePeopleHash(window.location.hash).view)
-      if (person !== null) revealPerson(person)
+      const row = takePersonFromAddress()
+      if (row !== null) revealRow(row)
     }
     window.addEventListener('hashchange', syncHash)
     onCleanup(() => {
@@ -222,15 +243,9 @@ export default function PeoplePage() {
     })
   })
 
-  const navigateTo = (hash: string) => {
-    window.location.hash = hash
-    setRoute(parsePeopleHash(hash).view)
-  }
-
   let loadSeq = 0
   const loadView = async () => {
     const seq = ++loadSeq
-    const current = route()
     setLoadError(null)
     try {
       const [sum, accts, cats] = await Promise.all([
@@ -243,18 +258,6 @@ export default function PeoplePage() {
       setSummary(sum)
       setAccounts(rowsOfProfile(Array.isArray(accts) ? accts : [], activeId))
       setCategories(rowsOfProfile(Array.isArray(cats) ? cats : [], activeId))
-
-      if (current === 'unnamed') {
-        const res = await api.getUnnamedLoanRows()
-        if (seq !== loadSeq) return
-        setUnnamedData(res)
-        setSelectedUnnamedIds((prev) => {
-          const valid = new Set(res.rows.map((r) => r.id))
-          return prev.filter((id) => valid.has(id))
-        })
-      } else {
-        setUnnamedData(null)
-      }
     } catch (err) {
       if (seq !== loadSeq) return
       setLoadError(plainMessage(err, "Couldn't load Who owes whom. Try again."))
@@ -277,7 +280,6 @@ export default function PeoplePage() {
         entityVersion('people'),
         entityVersion('transactions'),
         entityVersion('categories'),
-        route(),
       ] as const,
     () => {
       if (state.profileVersion !== prevProfileVersion) {
@@ -318,7 +320,7 @@ export default function PeoplePage() {
       const personId = openId()
       // Another person's rows never show under this one, even for the moment the read takes.
       if (detail()?.person.id !== personId) setDetail(null)
-      if (personId === null) {
+      if (typeof personId !== 'number') {
         detailSeq++
         return
       }
@@ -326,10 +328,51 @@ export default function PeoplePage() {
     }
   )
 
+  // The loan rows that name nobody: read as "Not named yet" opens, and again whenever what they
+  // are made of changes. What was read stays on screen while it is read again, so an assign does
+  // not flash the list away.
+  let unnamedSeq = 0
+  const loadUnnamed = async () => {
+    const seq = ++unnamedSeq
+    if (!unnamedData()) setUnnamedStatus('loading')
+    try {
+      const res = await api.getUnnamedLoanRows()
+      if (seq !== unnamedSeq || openId() !== UNNAMED_ROW) return
+      setUnnamedData(res)
+      const valid = new Set(res.rows.map((r) => r.id))
+      setSelectedUnnamedIds((prev) => prev.filter((id) => valid.has(id)))
+      setUnnamedStatus('ready')
+    } catch {
+      if (seq !== unnamedSeq) return
+      setUnnamedStatus('error')
+    }
+  }
+  refetchOnActive(
+    'people',
+    () =>
+      [
+        openId() === UNNAMED_ROW,
+        state.profileVersion,
+        entityVersion('people'),
+        entityVersion('transactions'),
+        entityVersion('categories'),
+      ] as const,
+    () => {
+      if (openId() !== UNNAMED_ROW) {
+        unnamedSeq++
+        setUnnamedData(null)
+        setSelectedUnnamedIds([])
+        return
+      }
+      void loadUnnamed()
+    }
+  )
+
   const openPeople = createMemo(() => (summary()?.people ?? []).filter((p) => p.is_open))
   const settledPeople = createMemo(() => (summary()?.people ?? []).filter((p) => !p.is_open))
   const unlinkedHousehold = createMemo(() => summary()?.household_members ?? [])
   const unnamedCount = createMemo(() => summary()?.unnamed.count ?? 0)
+  const unnamedSummary = createMemo(() => summary()?.unnamed ?? null)
   const isSettledExpanded = createMemo(
     () => settledOpen() ?? (openPeople().length === 0 && settledPeople().length > 0)
   )
@@ -357,8 +400,8 @@ export default function PeoplePage() {
     (summary()?.people ?? []).filter((p) => p.id !== personId)
 
   let lists: HTMLDivElement | undefined
-  const toggleOf = (personId: number) =>
-    lists?.querySelector<HTMLButtonElement>(`[data-person-toggle="${personId}"]`) ?? null
+  const toggleOf = (key: PeopleRow) =>
+    lists?.querySelector<HTMLButtonElement>(`[data-person-toggle="${key}"]`) ?? null
 
   /**
    * Close the open row, and give focus back to its name when focus was in the panel or nowhere,
@@ -383,13 +426,13 @@ export default function PeoplePage() {
    * Open or close a row. A row open higher up closes as this one opens, which would pull this row
    * up under the pointer: the page scrolls by as much, so the row stays put.
    */
-  const toggleRow = (person: PersonSummaryItem, button: HTMLButtonElement) => {
+  const toggleRow = (key: PeopleRow, button: HTMLButtonElement) => {
     // A click focuses no button in Safari: this one has to hold focus for Escape to find it.
     button.focus({ preventScroll: true })
     const row = button.closest('li')
     const before = row?.getBoundingClientRect().top ?? 0
-    if (openId() === person.id) setOpenId(null)
-    else setOpenId(person.id)
+    if (openId() === key) setOpenId(null)
+    else setOpenId(key)
     const after = row?.getBoundingClientRect().top ?? 0
     if (after !== before) window.scrollBy({ top: after - before, behavior: 'auto' })
   }
@@ -424,22 +467,29 @@ export default function PeoplePage() {
     })
   })
 
-  // A person a link asked for: once the list has loaded, open the settled list if they are in it
-  // and bring their row into view, with focus on their name. A person the list does not have (a
-  // link to someone since deleted) opens nothing.
+  // A row a link asked for: once the list has loaded, open the settled list if the person is in it
+  // and bring the row into view, with focus on its name. A row the list does not have (a link to
+  // someone since deleted, or to "Not named yet" once every loan row is named) opens nothing.
   createEffect(() => {
-    const personId = pendingReveal()
+    const key = pendingReveal()
     const sum = summary()
-    if (personId === null || !sum || loading() || !active() || route() !== 'list') return
+    if (key === null || !sum || loading() || !active()) return
     setPendingReveal(null)
-    const person = sum.people.find((p) => p.id === personId)
-    if (!person) {
-      if (untrack(openId) === personId) setOpenId(null)
-      return
+    if (key === UNNAMED_ROW) {
+      if (sum.unnamed.count === 0) {
+        if (untrack(openId) === key) setOpenId(null)
+        return
+      }
+    } else {
+      const person = sum.people.find((p) => p.id === key)
+      if (!person) {
+        if (untrack(openId) === key) setOpenId(null)
+        return
+      }
+      if (!person.is_open) setSettledOpen(true)
     }
-    if (!person.is_open) setSettledOpen(true)
     queueMicrotask(() => {
-      const button = toggleOf(personId)
+      const button = toggleOf(key)
       if (!button) return
       button.focus({ preventScroll: true })
       const still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
@@ -465,6 +515,29 @@ export default function PeoplePage() {
     if (!moved) return
     if (!person.is_open) setSettledOpen(true)
     setPendingReveal(person.id)
+  })
+
+  // The last loan row assigned: "Not named yet" goes, and its open part with it.
+  createEffect(() => {
+    if (openId() === UNNAMED_ROW && summary() && !loading() && unnamedCount() === 0) {
+      setOpenId(null)
+    }
+  })
+
+  // After an assign, once the list is read again: focus goes to the person the rows went to when
+  // none is left to assign (their row is brought into view), and to "Not named yet" when some are.
+  createEffect(() => {
+    const wanted = assignedTo()
+    const sum = summary()
+    if (!wanted || !sum || sum === wanted.before) return
+    setAssignedTo(null)
+    if (sum.unnamed.count === 0) {
+      setPendingReveal(wanted.personId)
+      return
+    }
+    queueMicrotask(() => {
+      toggleOf(UNNAMED_ROW)?.focus({ preventScroll: true })
+    })
   })
 
   // Shown open because nobody had a balance, the Settled list stays open when someone in it gets
@@ -608,7 +681,7 @@ export default function PeoplePage() {
       await api.mergePerson(current.id, targetId)
       setMergeSource(null)
       showToast(`Merged ${current.name} into ${targetName}.`, 'success')
-      revealPerson(targetId)
+      revealRow(targetId)
     } catch (err) {
       if (wasOpen && openId() === null) setOpenId(current.id)
       setMergeError(plainMessage(err, "Couldn't merge these people. Try again."))
@@ -617,11 +690,17 @@ export default function PeoplePage() {
     }
   }
 
-  const openNameModal = (ids: number[]) => {
+  /**
+   * The assign dialog for `ids`: on the people list (Assign a person, Assign selected), or on a new
+   * person's name (New person). With nobody on the list yet, it opens on a new person's name.
+   */
+  const openNameModal = (ids: number[], mode: AssignMode = 'pick') => {
     if (activeIsReadOnly() || ids.length === 0) return
     const existing = summary()?.people ?? []
+    const picking = mode === 'pick' && existing.length > 0
+    setNameModalMode(picking ? 'pick' : 'new')
     setNameModalIds(ids)
-    setNameTargetChoice(existing.length > 0 ? String(existing[0]!.id) : '__new__')
+    setNameTargetChoice(picking ? String(existing[0]!.id) : '__new__')
     setNameNewInput('')
     setNameFormError(null)
   }
@@ -635,26 +714,28 @@ export default function PeoplePage() {
     const payload: { ids: number[]; person_id?: number; person_name?: string } = { ids }
     if (choice === '__new__') {
       if (!typed) {
-        setNameFormError('Enter a person name.')
+        setNameFormError("Enter the person's name.")
         return
       }
       payload.person_name = typed
     } else if (choice) {
       payload.person_id = parseInt(choice, 10)
     } else {
-      setNameFormError('Choose or enter a person name.')
+      setNameFormError("Choose a person, or enter a new person's name.")
       return
     }
     setSavingName(true)
     setNameFormError(null)
     try {
+      const before = summary()
       const res = await api.markTransactionsAsLoan(payload)
       setNameModalIds(null)
       setSelectedUnnamedIds([])
-      const noun = res.updated === 1 ? 'row' : 'rows'
+      if (res.person_id !== null) setAssignedTo({ personId: res.person_id, before })
+      const noun = res.updated === 1 ? 'loan row' : 'loan rows'
       showToast(
         res.person_name
-          ? `Named ${res.updated} ${noun} as ${res.person_name}.`
+          ? `Assigned ${res.updated} ${noun} to ${res.person_name}.`
           : `Updated ${res.updated} ${noun}.`,
         'success'
       )
@@ -839,7 +920,7 @@ export default function PeoplePage() {
                 aria-controls={isOpen() ? panelId(person().id) : undefined}
                 aria-describedby="people-row-hint"
                 onClick={(e) => {
-                  toggleRow(person(), e.currentTarget)
+                  toggleRow(person().id, e.currentTarget)
                 }}
               >
                 {person().name}
@@ -959,10 +1040,15 @@ export default function PeoplePage() {
    * The rows of a list, keyed by id: every read of the list hands over new rows, and a list keyed
    * by row would build every row again, and with it an open panel and its chart.
    */
-  const PersonRows = (props: { people: PersonSummaryItem[]; testId: string }) => {
+  const PersonRows = (props: {
+    people: PersonSummaryItem[]
+    testId: string
+    lead?: JSX.Element
+  }) => {
     const ids = createMemo(() => props.people.map((p) => p.id))
     return (
       <ul class={styles.rows} data-test-id={props.testId}>
+        {props.lead}
         <For each={ids()}>
           {(id) => {
             let last = props.people.find((p) => p.id === id)!
@@ -971,6 +1057,254 @@ export default function PeoplePage() {
           }}
         </For>
       </ul>
+    )
+  }
+
+  /** What is open on the loan rows that name nobody: the side and the amount. */
+  const unnamedBalancePhrase = (bal: CurrencyOpenBalance) => {
+    const amount = formatCurrency(Math.abs(bal.open), bal.currency)
+    return bal.open > 0 ? `Owed to you ${amount}` : `You owe ${amount}`
+  }
+
+  const unnamedRows = () => unnamedData()?.rows ?? []
+  const hasPeople = () => (summary()?.people.length ?? 0) > 0
+  const allUnnamedSelected = () =>
+    unnamedRows().length > 0 && selectedUnnamedIds().length === unnamedRows().length
+
+  /**
+   * "Not named yet": the loan rows that name nobody, as a row of the list. It opens in place to
+   * those rows, each with Assign a person and New person, and Assign selected for several at once.
+   */
+  const renderUnnamedRow = (unnamed: () => UnnamedLoanSummary) => {
+    const isOpen = () => openId() === UNNAMED_ROW
+    const rowName = (row: PersonLedgerRow) => row.description || row.category_name || 'Loan row'
+    return (
+      <li
+        class={styles.rowItem}
+        data-test-id="unnamed-row-item"
+        data-open={isOpen() ? '' : undefined}
+      >
+        <div class={`${styles.row} ${styles.rowNoActions}`}>
+          <div class={styles.rowWho}>
+            <h3 class={styles.rowName}>
+              <button
+                type="button"
+                class={styles.rowToggle}
+                data-test-id="unnamed-row-toggle"
+                data-person-toggle={UNNAMED_ROW}
+                aria-expanded={isOpen() ? 'true' : 'false'}
+                aria-controls={isOpen() ? UNNAMED_PANEL_ID : undefined}
+                aria-describedby="people-unnamed-hint"
+                onClick={(e) => {
+                  toggleRow(UNNAMED_ROW, e.currentTarget)
+                }}
+              >
+                Not named yet
+              </button>
+            </h3>
+          </div>
+
+          <p class={styles.rowMeta} data-test-id="unnamed-row-meta">
+            {unnamed().count} {unnamed().count === 1 ? 'loan row' : 'loan rows'}
+            <Show when={unnamed().last_date}>
+              {(d) => <> · Last {formatDate(d(), 'dayMonth')}</>}
+            </Show>
+          </p>
+
+          <div class={styles.rowAmounts} data-test-id="unnamed-row-balance">
+            <For each={unnamed().balances.filter((bal) => bal.open !== 0)}>
+              {(bal) => (
+                <span
+                  class={styles.rowAmount}
+                  classList={{
+                    [styles.toneOwed]: bal.open > 0,
+                    [styles.toneOwe]: bal.open < 0,
+                  }}
+                >
+                  {unnamedBalancePhrase(bal)}
+                </span>
+              )}
+            </For>
+          </div>
+
+          <RowHandle />
+        </div>
+
+        <Show when={isOpen()}>
+          <section
+            id={UNNAMED_PANEL_ID}
+            class={styles.panel}
+            aria-label="Loan rows that name nobody"
+            data-test-id="unnamed-panel"
+          >
+            <div class={styles.panelBar}>
+              <p class={styles.unnamedLead}>
+                Loan rows with no person named. Assign each to someone on your list, or add them as
+                a new person.
+              </p>
+              <div class={styles.panelTools}>
+                <button
+                  type="button"
+                  class={styles.panelClose}
+                  aria-label="Close"
+                  title="Close"
+                  data-test-id="unnamed-panel-close"
+                  onClick={() => {
+                    closePanel(focusWasInLists())
+                  }}
+                >
+                  <CloseIcon />
+                </button>
+              </div>
+            </div>
+
+            <Show when={!unnamedData()}>
+              <Show
+                when={unnamedStatus() === 'error'}
+                fallback={
+                  <div
+                    class={styles.panelSkeleton}
+                    aria-busy="true"
+                    data-test-id="unnamed-panel-loading"
+                  >
+                    <span class={styles.visuallyHidden}>Loading the loan rows</span>
+                  </div>
+                }
+              >
+                <div class={styles.panelError} role="alert" data-test-id="unnamed-panel-error">
+                  <p>These rows did not load. Try again in a moment.</p>
+                  <button
+                    type="button"
+                    class={shell.btnSecondary}
+                    onClick={() => {
+                      void loadUnnamed()
+                    }}
+                  >
+                    Try again
+                  </button>
+                </div>
+              </Show>
+            </Show>
+
+            <Show when={unnamedRows().length > 0}>
+              <Show when={unnamedRows().length > 1}>
+                <Writable>
+                  <div class={styles.bulkStrip} data-test-id="unnamed-bulk-bar">
+                    <label class={styles.bulkSelect}>
+                      <input
+                        type="checkbox"
+                        class={styles.rowCheck}
+                        data-test-id="unnamed-select-all"
+                        checked={allUnnamedSelected()}
+                        onChange={(e) => {
+                          toggleAllUnnamed(e.currentTarget.checked)
+                        }}
+                      />
+                      <span>
+                        {selectedUnnamedIds().length > 0
+                          ? `${selectedUnnamedIds().length} selected`
+                          : 'Select all'}
+                      </span>
+                    </label>
+                    <button
+                      type="button"
+                      class={shell.btnPrimary}
+                      data-test-id="unnamed-bulk-assign-btn"
+                      disabled={selectedUnnamedIds().length === 0}
+                      onClick={() => {
+                        openNameModal(selectedUnnamedIds())
+                      }}
+                    >
+                      Assign selected
+                    </button>
+                  </div>
+                </Writable>
+              </Show>
+
+              <ul class={styles.ledgerList} data-test-id="unnamed-rows">
+                <For each={unnamedRows()}>
+                  {(row) => (
+                    <li class={styles.unnamedRow} data-test-id="unnamed-row" data-row-id={row.id}>
+                      <div class={styles.unnamedLeft}>
+                        <Show when={unnamedRows().length > 1}>
+                          <Writable>
+                            <label class={styles.checkHit}>
+                              <input
+                                type="checkbox"
+                                class={styles.rowCheck}
+                                data-test-id="unnamed-row-check"
+                                aria-label={`Select ${rowName(row)}`}
+                                checked={selectedUnnamedIds().includes(row.id)}
+                                onChange={() => {
+                                  toggleUnnamedRow(row.id)
+                                }}
+                              />
+                            </label>
+                          </Writable>
+                        </Show>
+                        <div class={styles.ledgerInfo}>
+                          <div class={styles.ledgerTitleLine}>
+                            <span class={styles.ledgerDesc}>{rowName(row)}</span>
+                            <Show when={row.loan_role}>
+                              {(role) => <span class={styles.badge}>{ROLE_LABELS[role()]}</span>}
+                            </Show>
+                          </div>
+                          <div class={styles.ledgerMeta}>
+                            {formatDate(row.date)}
+                            <Show when={row.category_name}>{(cat) => <> · {cat()}</>}</Show>
+                            <Show when={row.account_name}>{(acc) => <> · {acc()}</>}</Show>
+                          </div>
+                        </div>
+                      </div>
+
+                      <div class={styles.unnamedRight}>
+                        <span
+                          class={styles.ledgerAmount}
+                          classList={{
+                            [styles.toneOwed]: row.type === 'expense',
+                            [styles.toneOwe]: row.type === 'income',
+                          }}
+                        >
+                          {row.type === 'income' ? '+' : '-'}
+                          {formatCurrency(Math.abs(row.amount), row.currency)}
+                        </span>
+                        <Writable>
+                          <div class={styles.unnamedActions}>
+                            <Show when={hasPeople()}>
+                              <button
+                                type="button"
+                                class={shell.btnSecondary}
+                                data-test-id="unnamed-assign-btn"
+                                aria-label={`Assign ${rowName(row)} to a person`}
+                                onClick={() => {
+                                  openNameModal([row.id], 'pick')
+                                }}
+                              >
+                                Assign a person
+                              </button>
+                            </Show>
+                            <button
+                              type="button"
+                              class={shell.btnSecondary}
+                              data-test-id="unnamed-new-person-btn"
+                              aria-label={`Add a new person for ${rowName(row)}`}
+                              onClick={() => {
+                                openNameModal([row.id], 'new')
+                              }}
+                            >
+                              New person
+                            </button>
+                          </div>
+                        </Writable>
+                      </div>
+                    </li>
+                  )}
+                </For>
+              </ul>
+            </Show>
+          </section>
+        </Show>
+      </li>
     )
   }
 
@@ -1043,22 +1377,9 @@ export default function PeoplePage() {
         </div>
 
         <div class={shell.headerRight}>
-          <Show when={route() === 'unnamed'}>
-            <a
-              href="#people"
-              class={styles.backBtn}
-              data-test-id="people-back-btn"
-              onClick={(e) => {
-                e.preventDefault()
-                navigateTo('#people')
-              }}
-            >
-              Back to people
-            </a>
-          </Show>
           {/* Only while the add button at the bottom right failed to load (core/orbitAdd.ts):
               it carries Add person everywhere else. */}
-          <Show when={route() === 'list' && headerAddsShown()}>
+          <Show when={headerAddsShown()}>
             <Writable>
               <button
                 type="button"
@@ -1097,266 +1418,117 @@ export default function PeoplePage() {
           </div>
         }
       >
-        {/* ── LIST VIEW (#people) ── */}
-        <Show when={route() === 'list'}>
-          <div class={shell.pageGrid} ref={lists}>
-            <span id="people-row-hint" hidden>
-              Shows the balance over time and every row
-            </span>
-            <Show when={unnamedCount() > 0}>
-              <section
-                class={`${styles.unnamedBanner} ${shell.c12}`}
-                data-test-id="people-unnamed-banner"
-              >
-                <div class={styles.unnamedBannerCopy}>
-                  <span class={styles.unnamedBannerTitle}>Not named yet ({unnamedCount()})</span>
-                  <span class={styles.unnamedBannerSub}>
-                    {unnamedCount() === 1
-                      ? '1 loan row has no person name yet.'
-                      : `${unnamedCount()} loan rows have no person name yet.`}
-                  </span>
-                </div>
-                <a
-                  href="#people/unnamed"
-                  class={shell.btnPrimary}
-                  data-test-id="open-unnamed-btn"
-                  onClick={(e) => {
-                    e.preventDefault()
-                    navigateTo('#people/unnamed')
-                  }}
-                >
-                  Name them
-                </a>
-              </section>
-            </Show>
+        {/* ── THE LIST (#people) ── */}
+        <div class={shell.pageGrid} ref={lists}>
+          <span id="people-row-hint" hidden>
+            Shows the balance over time and every row
+          </span>
+          <span id="people-unnamed-hint" hidden>
+            Shows the loan rows that name nobody, to assign each to a person
+          </span>
 
-            <Show
-              when={hasAnything()}
-              fallback={
-                <section
-                  class={`${shell.card} ${shell.c12} ${shell.emptyCard}`}
-                  data-test-id="people-empty"
-                >
-                  <h2 class={shell.emptyTitle}>Nobody owes anybody yet</h2>
-                  <p class={shell.emptyCopy}>
-                    Add the people you lend money to or borrow from. Each loan and repayment stays
-                    out of your spending and budgets.
-                  </p>
-                  <div class={styles.actionRow}>
-                    <Writable>
-                      <button
-                        type="button"
-                        class={shell.btnPrimary}
-                        data-test-id="people-empty-add-btn"
-                        onClick={() => {
-                          openAddPersonModal()
-                        }}
-                      >
-                        Add person
-                      </button>
-                    </Writable>
-                    <a href="#categories" class={shell.btnSecondary}>
-                      Review categories
-                    </a>
-                  </div>
-                </section>
-              }
-            >
-              <Show when={openPeople().length > 0}>
-                <section
-                  class={`${shell.card} ${shell.c12}`}
-                  aria-label="Open balances"
-                  data-test-id="people-open-list"
-                >
-                  <div class={shell.cardHead}>
-                    <h2 class={shell.cardTitle}>Open</h2>
+          <Show
+            when={hasAnything()}
+            fallback={
+              <section
+                class={`${shell.card} ${shell.c12} ${shell.emptyCard}`}
+                data-test-id="people-empty"
+              >
+                <h2 class={shell.emptyTitle}>Nobody owes anybody yet</h2>
+                <p class={shell.emptyCopy}>
+                  Add the people you lend money to or borrow from. Each loan and repayment stays out
+                  of your spending and budgets.
+                </p>
+                <div class={styles.actionRow}>
+                  <Writable>
+                    <button
+                      type="button"
+                      class={shell.btnPrimary}
+                      data-test-id="people-empty-add-btn"
+                      onClick={() => {
+                        openAddPersonModal()
+                      }}
+                    >
+                      Add person
+                    </button>
+                  </Writable>
+                  <a href="#categories" class={shell.btnSecondary}>
+                    Review categories
+                  </a>
+                </div>
+              </section>
+            }
+          >
+            <Show when={openPeople().length > 0 || unnamedCount() > 0}>
+              <section
+                class={`${shell.card} ${shell.c12}`}
+                aria-label="Open balances"
+                data-test-id="people-open-list"
+              >
+                <div class={shell.cardHead}>
+                  <h2 class={shell.cardTitle}>Open</h2>
+                  <Show when={openPeople().length > 0}>
                     <span class={shell.kpiSub}>
                       {openPeople().length} {openPeople().length === 1 ? 'person' : 'people'} with
                       an open balance
                     </span>
-                  </div>
-                  <PersonRows people={openPeople()} testId="people-open-rows" />
-                </section>
-              </Show>
-
-              <Show when={unlinkedHousehold().length > 0}>
-                <section
-                  class={`${shell.card} ${shell.c12}`}
-                  aria-label="Household profiles"
-                  data-test-id="people-household-list"
-                >
-                  <div class={shell.cardHead}>
-                    <h2 class={shell.cardTitle}>Household transfers</h2>
-                    <a href="#settings" class={shell.inlineLink}>
-                      Manage in Settings
-                    </a>
-                  </div>
-                  <p class={shell.cardDesc}>
-                    Cross-profile transfers with other profiles in your household. Link one to a
-                    person to combine them with one-sided loan rows.
-                  </p>
-                  <div class={styles.peopleList}>
-                    <For each={unlinkedHousehold()}>
-                      {(member) => renderUnlinkedHouseholdRow(member)}
-                    </For>
-                  </div>
-                </section>
-              </Show>
-
-              <Show when={settledPeople().length > 0}>
-                <section class={`${shell.card} ${shell.c12}`} data-test-id="people-settled-section">
-                  <button
-                    type="button"
-                    class={styles.settledToggle}
-                    aria-expanded={isSettledExpanded()}
-                    data-test-id="toggle-settled-btn"
-                    onClick={toggleSettled}
-                  >
-                    <span>Settled ({settledPeople().length})</span>
-                    <span>{isSettledExpanded() ? 'Hide' : 'Show'}</span>
-                  </button>
-                  <Show when={isSettledExpanded()}>
-                    <PersonRows people={settledPeople()} testId="people-settled-list" />
                   </Show>
-                </section>
-              </Show>
+                </div>
+                <PersonRows
+                  people={openPeople()}
+                  testId="people-open-rows"
+                  lead={
+                    <Show when={unnamedSummary()?.count ? unnamedSummary() : null}>
+                      {(unnamed) => renderUnnamedRow(unnamed)}
+                    </Show>
+                  }
+                />
+              </section>
             </Show>
-          </div>
-        </Show>
 
-        {/* ── UNNAMED VIEW (#people/unnamed) ── */}
-        <Show when={route() === 'unnamed'}>
-          <div class={shell.pageGrid}>
-            <section class={`${shell.card} ${shell.c12}`} data-test-id="unnamed-rows-card">
-              <div class={shell.cardHead}>
-                <h2 class={shell.cardTitle}>Not named yet</h2>
-                <span class={shell.kpiSub}>
-                  {unnamedData()?.count ?? 0} {(unnamedData()?.count ?? 0) === 1 ? 'row' : 'rows'}
-                </span>
-              </div>
-              <p class={shell.cardDesc}>
-                Loan rows without a person name. Choose who each row belongs to so it moves into
-                their balance.
-              </p>
-
-              <Show
-                when={(unnamedData()?.rows.length ?? 0) > 0}
-                fallback={
-                  <div class={shell.emptyCard} data-test-id="unnamed-empty">
-                    <h3 class={shell.emptyTitle}>Every loan row is named</h3>
-                    <p class={shell.emptyCopy}>There are no unnamed loan rows right now.</p>
-                    <a
-                      href="#people"
-                      class={shell.btnSecondary}
-                      onClick={(e) => {
-                        e.preventDefault()
-                        navigateTo('#people')
-                      }}
-                    >
-                      Back to Who owes whom
-                    </a>
-                  </div>
-                }
+            <Show when={unlinkedHousehold().length > 0}>
+              <section
+                class={`${shell.card} ${shell.c12}`}
+                aria-label="Household profiles"
+                data-test-id="people-household-list"
               >
-                <Writable>
-                  <div class={styles.bulkStrip} data-test-id="unnamed-bulk-bar">
-                    <label style={{ display: 'inline-flex', 'align-items': 'center', gap: '8px' }}>
-                      <input
-                        type="checkbox"
-                        class={styles.rowCheck}
-                        checked={
-                          (unnamedData()?.rows.length ?? 0) > 0 &&
-                          selectedUnnamedIds().length === (unnamedData()?.rows.length ?? 0)
-                        }
-                        onChange={(e) => {
-                          toggleAllUnnamed(e.currentTarget.checked)
-                        }}
-                      />
-                      <span>
-                        {selectedUnnamedIds().length > 0
-                          ? `${selectedUnnamedIds().length} selected`
-                          : 'Select all'}
-                      </span>
-                    </label>
-                    <button
-                      type="button"
-                      class={shell.btnPrimary}
-                      data-test-id="unnamed-bulk-name-btn"
-                      disabled={selectedUnnamedIds().length === 0}
-                      onClick={() => {
-                        openNameModal(selectedUnnamedIds())
-                      }}
-                    >
-                      Name selected
-                    </button>
-                  </div>
-                </Writable>
-
-                <div class={styles.ledgerList}>
-                  <For each={unnamedData()?.rows ?? []}>
-                    {(row) => (
-                      <div class={styles.unnamedRow} data-test-id="unnamed-row">
-                        <div class={styles.unnamedLeft}>
-                          <Writable>
-                            <input
-                              type="checkbox"
-                              class={styles.rowCheck}
-                              aria-label={`Select ${row.description || 'loan row'}`}
-                              checked={selectedUnnamedIds().includes(row.id)}
-                              onChange={() => {
-                                toggleUnnamedRow(row.id)
-                              }}
-                            />
-                          </Writable>
-                          <div class={styles.ledgerInfo}>
-                            <div class={styles.ledgerTitleLine}>
-                              <span class={styles.ledgerDesc}>
-                                {row.description || row.category_name || 'Loan row'}
-                              </span>
-                              <Show when={row.loan_role}>
-                                {(role) => <span class={styles.badge}>{ROLE_LABELS[role()]}</span>}
-                              </Show>
-                            </div>
-                            <div class={styles.ledgerMeta}>
-                              {formatDate(row.date)}
-                              <Show when={row.category_name}>{(cat) => <> · {cat()}</>}</Show>
-                              <Show when={row.account_name}>{(acc) => <> · {acc()}</>}</Show>
-                            </div>
-                          </div>
-                        </div>
-
-                        <div class={styles.unnamedRight}>
-                          <span
-                            class={styles.ledgerAmount}
-                            classList={{
-                              [styles.toneOwed]: row.type === 'expense',
-                              [styles.toneOwe]: row.type === 'income',
-                            }}
-                          >
-                            {row.type === 'income' ? '+' : '-'}
-                            {formatCurrency(Math.abs(row.amount), row.currency)}
-                          </span>
-                          <Writable>
-                            <button
-                              type="button"
-                              class={shell.btnSecondary}
-                              data-test-id="unnamed-name-row-btn"
-                              onClick={() => {
-                                openNameModal([row.id])
-                              }}
-                            >
-                              Name the person
-                            </button>
-                          </Writable>
-                        </div>
-                      </div>
-                    )}
+                <div class={shell.cardHead}>
+                  <h2 class={shell.cardTitle}>Household transfers</h2>
+                  <a href="#settings" class={shell.inlineLink}>
+                    Manage in Settings
+                  </a>
+                </div>
+                <p class={shell.cardDesc}>
+                  Cross-profile transfers with other profiles in your household. Link one to a
+                  person to combine them with one-sided loan rows.
+                </p>
+                <div class={styles.peopleList}>
+                  <For each={unlinkedHousehold()}>
+                    {(member) => renderUnlinkedHouseholdRow(member)}
                   </For>
                 </div>
-              </Show>
-            </section>
-          </div>
-        </Show>
+              </section>
+            </Show>
+
+            <Show when={settledPeople().length > 0}>
+              <section class={`${shell.card} ${shell.c12}`} data-test-id="people-settled-section">
+                <button
+                  type="button"
+                  class={styles.settledToggle}
+                  aria-expanded={isSettledExpanded()}
+                  data-test-id="toggle-settled-btn"
+                  onClick={toggleSettled}
+                >
+                  <span>Settled ({settledPeople().length})</span>
+                  <span>{isSettledExpanded() ? 'Hide' : 'Show'}</span>
+                </button>
+                <Show when={isSettledExpanded()}>
+                  <PersonRows people={settledPeople()} testId="people-settled-list" />
+                </Show>
+              </section>
+            </Show>
+          </Show>
+        </div>
       </Show>
 
       {/* ── ADD / EDIT PERSON MODAL ── */}
@@ -1486,7 +1658,7 @@ export default function PeoplePage() {
         </div>
       </Show>
 
-      {/* ── NAME UNNAMED ROWS MODAL ── */}
+      {/* ── ASSIGN LOAN ROWS MODAL: to someone on the list, or to a new person ── */}
       <Show when={nameModalIds()}>
         {(ids) => (
           <div
@@ -1510,7 +1682,7 @@ export default function PeoplePage() {
             >
               <div class={shell.modalHeader}>
                 <h2 id="name-person-modal-heading" class={shell.modalTitle}>
-                  Name the person
+                  {nameModalMode() === 'new' ? 'New person' : 'Assign a person'}
                 </h2>
                 <button
                   type="button"
@@ -1532,35 +1704,42 @@ export default function PeoplePage() {
                 </Show>
 
                 <p class={shell.cardDesc}>
-                  Assign {ids().length} {ids().length === 1 ? 'loan row' : 'loan rows'} to a person.
+                  {nameModalMode() === 'new'
+                    ? `Add a person and assign ${ids().length === 1 ? 'this loan row' : `these ${ids().length} loan rows`} to them.`
+                    : `Assign ${ids().length} ${ids().length === 1 ? 'loan row' : 'loan rows'} to a person.`}
                 </p>
 
-                <div class={styles.formGroup}>
-                  <label class={styles.formLabel} for="name-person-select">
-                    Person
-                  </label>
-                  <select
-                    id="name-person-select"
-                    class={shell.ctrlSelect}
-                    data-test-id="name-person-select"
-                    value={nameTargetChoice()}
-                    onChange={(e) => setNameTargetChoice(e.currentTarget.value)}
-                  >
-                    <For each={summary()?.people ?? []}>
-                      {(p) => (
-                        <option value={String(p.id)} selected={String(p.id) === nameTargetChoice()}>
-                          {p.name}
-                        </option>
-                      )}
-                    </For>
-                    <option value="__new__">+ New person...</option>
-                  </select>
-                </div>
+                <Show when={nameModalMode() === 'pick'}>
+                  <div class={styles.formGroup}>
+                    <label class={styles.formLabel} for="name-person-select">
+                      Person
+                    </label>
+                    <select
+                      id="name-person-select"
+                      class={shell.ctrlSelect}
+                      data-test-id="name-person-select"
+                      value={nameTargetChoice()}
+                      onChange={(e) => setNameTargetChoice(e.currentTarget.value)}
+                    >
+                      <For each={summary()?.people ?? []}>
+                        {(p) => (
+                          <option
+                            value={String(p.id)}
+                            selected={String(p.id) === nameTargetChoice()}
+                          >
+                            {p.name}
+                          </option>
+                        )}
+                      </For>
+                      <option value="__new__">+ New person...</option>
+                    </select>
+                  </div>
+                </Show>
 
                 <Show when={nameTargetChoice() === '__new__'}>
                   <div class={styles.formGroup}>
                     <label class={styles.formLabel} for="name-person-new-input">
-                      New person name
+                      Their name
                     </label>
                     <input
                       id="name-person-new-input"
@@ -1589,7 +1768,11 @@ export default function PeoplePage() {
                     data-test-id="name-person-submit"
                     disabled={savingName()}
                   >
-                    {savingName() ? 'Saving...' : 'Save'}
+                    {savingName()
+                      ? 'Assigning...'
+                      : nameTargetChoice() === '__new__'
+                        ? 'Add and assign'
+                        : 'Assign'}
                   </button>
                 </div>
               </form>

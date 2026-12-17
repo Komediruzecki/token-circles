@@ -17,6 +17,7 @@ import { toast } from '../../core/api'
 import { plainMessage } from '../../core/apiError'
 import { listImportSources } from '../../core/importSources'
 import pageStyles from '../Import.module.css'
+import { unnamedHref } from '../people/peopleRoute'
 import { WaitingRows } from '../WaitingRows'
 import { ImportBalances } from './ImportBalances'
 import { runFindingAction } from './importFlow'
@@ -145,8 +146,9 @@ export function ImportAfter(props: {
                 `${props.after.unnamedLoanRows} loan rows have no name yet. Name them in Who owes whom.`}
             </p>
           </div>
+          {/* People, with "Not named yet" open on those rows. */}
           <a
-            href="#people/unnamed"
+            href={unnamedHref()}
             class={`${pageStyles.btn} ${pageStyles.btnSecondary} ${styles.action} ${styles.fingertip}`}
             data-test-id="import-after-open-unnamed"
           >

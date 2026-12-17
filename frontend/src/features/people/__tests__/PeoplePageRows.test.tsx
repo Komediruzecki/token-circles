@@ -269,8 +269,9 @@ describe('a person is one compact row', () => {
     expect(q(ana, 'person-edit-btn')?.getAttribute('aria-label')).toBe('Edit Ana')
     expect(q(ana, 'person-lend-btn')?.getAttribute('aria-label')).toBe('Lend to Ana')
     expect(q(ana, 'person-borrow-btn')?.getAttribute('aria-label')).toBe('Borrow from Ana')
-    // Nothing on the page leads to a page of its own for a person, and nothing leads back.
-    expect(host.querySelector('a[href^="#people/"]:not([href="#people/unnamed"])')).toBeNull()
+    // Nothing on the page leads to a page of its own (a person's, or the loan rows that name
+    // nobody), and nothing leads back.
+    expect(host.querySelector('a[href^="#people/"]')).toBeNull()
     expect(q(host, 'people-back-btn')).toBeNull()
     // Add person lives in the add button, not in the header.
     expect(q(host, 'add-person-btn')).toBeNull()

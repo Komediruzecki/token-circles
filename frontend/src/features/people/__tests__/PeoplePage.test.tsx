@@ -1,10 +1,12 @@
 /**
  * Unit tests for PeoplePage ("Who owes whom"):
- * - list view (open people sorted first, multi-currency lines, unnamed banner, collapsible settled)
+ * - the list (open people sorted first, multi-currency lines, "Not named yet" leading the Open
+ *   list, collapsible settled)
  * - an open row (running balance, role-disagreement flag shown verbatim), opened by the old
  *   person address #people/:id, which now opens the person's row on the list
- * - unnamed view (#people/unnamed naming a row)
- * Rows, their actions and the add button's Add person: PeoplePageRows.test.tsx.
+ * - the old #people/unnamed address, which now opens "Not named yet" on the list
+ * Rows, their actions and the add button's Add person: PeoplePageRows.test.tsx. "Not named yet",
+ * its assigning and its going: PeopleNotNamedRow.test.tsx.
  */
 import { render } from 'solid-js/web'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -202,14 +204,23 @@ afterEach(() => {
 })
 
 describe('PeoplePage', () => {
-  it('renders open people with multi-currency lines, unnamed banner, and collapsible settled section', async () => {
+  it('renders open people with multi-currency lines, "Not named yet" first, and collapsible settled section', async () => {
     const host = document.createElement('div')
     document.body.append(host)
     disposers.push(render(() => <PeoplePage />, host))
     await flush()
 
-    expect(host.querySelector('[data-test-id="people-unnamed-banner"]')?.textContent).toContain(
-      'Not named yet (2)'
+    // The loan rows that name nobody lead the Open list, as a row like the others.
+    const firstOpen = host.querySelector('[data-test-id="people-open-rows"] > li')
+    expect(firstOpen?.getAttribute('data-test-id')).toBe('unnamed-row-item')
+    expect(firstOpen?.querySelector('[data-test-id="unnamed-row-toggle"]')?.textContent).toBe(
+      'Not named yet'
+    )
+    expect(firstOpen?.querySelector('[data-test-id="unnamed-row-meta"]')?.textContent).toBe(
+      '2 loan rows · Last 4 May'
+    )
+    expect(firstOpen?.querySelector('[data-test-id="unnamed-row-balance"]')?.textContent).toBe(
+      'Owed to you €35.00'
     )
     const openRows = host.querySelectorAll(
       '[data-test-id="people-open-list"] [data-test-id="person-row"]'
@@ -249,7 +260,7 @@ describe('PeoplePage', () => {
     expect(flag?.textContent).toBe('Repaid, but nothing was open with Ana on 3 May.')
   })
 
-  it('lets the user name unnamed rows from #people/unnamed via markTransactionsAsLoan', async () => {
+  it('opens "Not named yet" on the list from the old #people/unnamed, and assigns a row there', async () => {
     window.location.hash = '#people/unnamed'
     const markSpy = vi.spyOn(api, 'markTransactionsAsLoan').mockResolvedValue({
       ok: true,
@@ -263,7 +274,15 @@ describe('PeoplePage', () => {
     disposers.push(render(() => <PeoplePage />, host))
     await flush()
 
-    const nameBtn = host.querySelector<HTMLButtonElement>('[data-test-id="unnamed-name-row-btn"]')!
+    // The page that address had is gone: People's list, with the row open in place.
+    expect(window.location.hash).toBe('#people')
+    expect(host.querySelector('[data-test-id="people-open-list"]')).not.toBeNull()
+    expect(
+      host.querySelector('[data-test-id="unnamed-row-toggle"]')?.getAttribute('aria-expanded')
+    ).toBe('true')
+    expect(host.querySelector('[data-test-id="people-back-btn"]')).toBeNull()
+
+    const nameBtn = host.querySelector<HTMLButtonElement>('[data-test-id="unnamed-assign-btn"]')!
     nameBtn.click()
     await flush()
 
