@@ -11,6 +11,13 @@
  *   + Quarterly cash-flow summary hairline table.
  * - Flow & Heatmap: tokenized 3-column SVG Cash Flow diagram + full-year HeatGrid.
  * - Zero Chart.js or D3 imports; full TraceDrawer, setHashParam, and TotalsOnlyNote support.
+ *
+ * Every figure and chart follows the period picked, as the Dashboard does (#840): a year, a month or
+ * a custom range. The figures (KPI strip, Where it went, Cash flow, and the drawers they open) cover
+ * the period's days. The monthly charts draw chartWindow's months: the year, the twelve months up to
+ * a month, or a range's months (its last twelve when longer). The heatmap can only draw a year, so
+ * it draws the year of the month monthIn picks and says so. Analytics used to follow only a year or
+ * a month's year: a custom range left it on whatever year it showed before.
  */
 import {
   createEffect,
@@ -24,6 +31,7 @@ import {
   Switch,
 } from 'solid-js'
 import { formatDate } from '../../../../shared/dateFormat'
+import { monthsSpanned } from '../../../../shared/dateWindow'
 import { parseTagIdParam } from '../../../../shared/tagFilter'
 import { buildTransactionFilterHash } from '../../../../shared/transactionFilterUrl'
 import { getCategorySvg } from '../../components/CategoryIcon'
@@ -62,7 +70,18 @@ import { spotlightActive, spotlightStep, tourSteps } from '../../core/spotlightS
 import { stickyPeriodBar } from '../../core/uiPrefs'
 import { useSheetViewport } from '../../core/visualViewport'
 import { dialogFocus } from '../../utils/dialogFocus'
-import { localToday, MONTH_NAMES } from '../../utils/period'
+import {
+  chartWindow,
+  label as periodLabel,
+  localToday,
+  MONTH_NAMES,
+  MONTH_NAMES_SHORT,
+  monthIn,
+  monthSpanLabel,
+  periodsEqual,
+  shift,
+  toRange,
+} from '../../utils/period'
 import shell from '../redesignShell/RedesignShell.module.css'
 import { useStickyHeader } from '../redesignShell/useStickyHeader'
 import {
@@ -70,18 +89,17 @@ import {
   availableYearList,
   buildFlowLayout,
   buildFlowSinks,
-  buildQuarters,
-  buildYearMonths,
+  buildWindowMonths,
+  buildWindowQuarters,
   categoryShareOfExpensesPct,
   hasAnyYearData,
   heatDaysFromDates,
   incomeSourceList,
   keptVsPreviousYear,
   meetsSavingsTarget,
-  monthlyAverage,
-  monthsToRequest,
+  monthlyFetchWindow,
+  perMonth,
   planDayDrillDown,
-  previousYearKept,
   quarterBarWidthPct,
   stripZeroCents,
   topExpenseCategories,
@@ -147,12 +165,21 @@ export default function AnalyticsRedesign() {
       setTab('flow')
     }
   })
-  const [selectedYear, setSelectedYear] = createSignal<number>(
-    period().year || Number(localToday().slice(0, 4))
-  )
-  const [selectedMonth, setSelectedMonth] = createSignal<number>(
-    period().month ?? new Date().getMonth()
-  )
+  // The period's days, for the figures; the months the monthly charts draw (chartWindow, as the
+  // Dashboard's Overview bars); the year the heatmap draws and the year stepper steps from.
+  const figuresWindow = createMemo(() => toRange(period()))
+  const chartMonths = createMemo(() => chartWindow(period()))
+  const isYear = () => period().mode === 'year'
+  const periodText = () => periodLabel(period())
+  const chartText = () => (isYear() ? String(period().year) : monthSpanLabel(chartMonths()))
+  const selectedYear = createMemo(() => monthIn(period()).year)
+  /** The period before, to compare kept with: the year, month or range before. None for All time. */
+  const previousPeriod = createMemo(() => {
+    const p = period()
+    const prev = shift(p, -1)
+    return periodsEqual(prev, p) ? null : prev
+  })
+  const [selectedMonth, setSelectedMonth] = createSignal<number>(0)
   const [includeExcluded, setIncludeExcluded] = createSignal(false)
   const [selectedTagId, setSelectedTagId] = createSignal<number | null>(readHashTagId())
   const [trace, setTrace] = createSignal<CalcTrace | null>(null)
@@ -171,19 +198,21 @@ export default function AnalyticsRedesign() {
   const [dayLoading, setDayLoading] = createSignal(false)
   const [dayNote, setDayNote] = createSignal<string | null>(null)
 
-  // Keep selectedYear and selectedMonth aligned when user picks from global period store
+  // The month to inspect on the income and expenses chart: the month picked, else this month, else
+  // the last month drawn.
   createEffect(() => {
     const p = period()
-    if (p.mode === 'month' || p.mode === 'year') {
-      setSelectedYear(p.year)
-    }
-    if (p.mode === 'month' && p.month !== undefined) {
-      setSelectedMonth(p.month)
-    }
+    const months = monthsSpanned(chartMonths().from, chartMonths().to)
+    const want =
+      p.mode === 'month'
+        ? `${p.year}-${String((p.month ?? 0) + 1).padStart(2, '0')}`
+        : localToday().slice(0, 7)
+    const at = months.indexOf(want)
+    setSelectedMonth(at >= 0 ? at : Math.max(0, months.length - 1))
   })
 
   createEffect(() => {
-    void selectedYear()
+    void chartText()
     void tab()
     setLineHover(null)
     setFlowHover(null)
@@ -260,17 +289,42 @@ export default function AnalyticsRedesign() {
     gatedSource('analytics', () => ({
       pv: state.profileVersion,
       v: entityVersion('analytics'),
-      year: selectedYear(),
+      window: monthlyFetchWindow(figuresWindow(), chartMonths(), localToday()),
       inc: includeExcluded(),
       tagId: selectedTagId(),
     })),
-    async ({ year, inc, tagId }) => {
-      const months = monthsToRequest(year, new Date())
+    async ({ window, inc, tagId }) => {
       const suffix = analyticsQuerySuffix(inc, tagId)
       const data = await withinTime(
-        apiHouseholdGet<MonthlyStatsRow[]>(`/api/stats/monthly?months=${months}${suffix}`)
+        apiHouseholdGet<MonthlyStatsRow[]>(
+          `/api/stats/monthly?from=${window.from}&to=${window.to}${suffix}`
+        )
       )
       return Array.isArray(data) ? data : []
+    }
+  )
+
+  // The period before, for Kept's comparison. A failure only drops the comparison.
+  const [previousRes] = createResource(
+    gatedSource('analytics', () => ({
+      pv: state.profileVersion,
+      v: entityVersion('analytics'),
+      prev: previousPeriod() ? toRange(previousPeriod()!) : null,
+      inc: includeExcluded(),
+      tagId: selectedTagId(),
+    })),
+    async ({ prev, inc, tagId }) => {
+      if (!prev) return null
+      try {
+        const data = await withinTime(
+          apiHouseholdGet<MonthlyStatsRow[]>(
+            `/api/stats/monthly?from=${prev.from}&to=${prev.to}${analyticsQuerySuffix(inc, tagId)}`
+          )
+        )
+        return Array.isArray(data) ? data : null
+      } catch {
+        return null
+      }
     }
   )
 
@@ -278,15 +332,15 @@ export default function AnalyticsRedesign() {
     gatedSource('analytics', () => ({
       pv: state.profileVersion,
       v: entityVersion('analytics'),
-      year: selectedYear(),
+      window: figuresWindow(),
       inc: includeExcluded(),
       tagId: selectedTagId(),
     })),
-    async ({ year, inc, tagId }) => {
+    async ({ window, inc, tagId }) => {
       const suffix = analyticsQuerySuffix(inc, tagId)
       return withinTime(
         apiHouseholdGet<CategoryTrendsResponse>(
-          `/api/analytics/category-trends?type=expense&year=${year}${suffix}`
+          `/api/analytics/category-trends?type=expense&from=${window.from}&to=${window.to}${suffix}`
         )
       )
     }
@@ -296,15 +350,15 @@ export default function AnalyticsRedesign() {
     gatedSource('analytics', () => ({
       pv: state.profileVersion,
       v: entityVersion('analytics'),
-      year: selectedYear(),
+      window: figuresWindow(),
       inc: includeExcluded(),
       tagId: selectedTagId(),
     })),
-    async ({ year, inc, tagId }) => {
+    async ({ window, inc, tagId }) => {
       const suffix = analyticsQuerySuffix(inc, tagId)
       return withinTime(
         apiHouseholdGet<CategoryTrendsResponse>(
-          `/api/analytics/category-trends?type=income&year=${year}${suffix}`
+          `/api/analytics/category-trends?type=income&from=${window.from}&to=${window.to}${suffix}`
         )
       )
     }
@@ -352,23 +406,19 @@ export default function AnalyticsRedesign() {
 
   const availableYears = createMemo(() => availableYearList(yearsData.latest ?? [], selectedYear()))
 
-  const canStepPrev = () => {
+  // The year before or after the one shown. From a month or a range, the year of the month it
+  // opens on is the one shown (selectedYear), so the arrows leave it for the years either side.
+  const yearBeside = (delta: -1 | 1): number | undefined => {
     const yrs = availableYears()
-    return yrs.length > 1 && selectedYear() > yrs[0]!
+    const at = selectedYear()
+    return delta < 0 ? [...yrs].reverse().find((y) => y < at) : yrs.find((y) => y > at)
   }
-  const canStepNext = () => {
-    const yrs = availableYears()
-    return yrs.length > 1 && selectedYear() < yrs[yrs.length - 1]!
-  }
+  const canStepPrev = () => yearBeside(-1) !== undefined
+  const canStepNext = () => yearBeside(1) !== undefined
 
   const stepYear = (delta: -1 | 1) => {
-    const yrs = availableYears()
-    const idx = yrs.indexOf(selectedYear())
-    const next = yrs[idx + delta]
-    if (next !== undefined) {
-      setSelectedYear(next)
-      setPeriod({ mode: 'year', year: next })
-    }
+    const next = yearBeside(delta)
+    if (next !== undefined) setPeriod({ mode: 'year', year: next })
   }
 
   const activeTag = createMemo(() => {
@@ -377,16 +427,44 @@ export default function AnalyticsRedesign() {
     return (tags.latest ?? []).find((t) => t.id === tid) ?? null
   })
 
-  // 12-month series for selected year and previous year
+  // The months the monthly charts draw, and the months of the period's days.
   const yearMonths = createMemo<YearMonthPoint[]>(() =>
-    buildYearMonths(monthlyRows(), selectedYear())
+    buildWindowMonths(monthlyRows(), chartMonths())
   )
-
-  const prevYearKept = createMemo<number | null>(() =>
-    previousYearKept(monthlyRows(), selectedYear())
+  const figureMonths = createMemo<YearMonthPoint[]>(() =>
+    buildWindowMonths(monthlyRows(), figuresWindow())
   )
+  /**
+   * The months to average over: twelve for a year, as before; otherwise the period's months up to
+   * this one, from the first with an entry (All time starts in 1970).
+   */
+  const avgMonths = createMemo(() => {
+    if (isYear()) return 12
+    const now = localToday().slice(0, 7)
+    const months = figureMonths().filter((m) => m.ym <= now)
+    const first = months.findIndex((m) => m.income !== 0 || m.expense !== 0)
+    return first < 0 ? months.length : months.length - first
+  })
+  const perMonthOf = (total: number) => perMonth(total, avgMonths())
+  /** Under an amount: its monthly average, or the period's name when it is one month. */
+  const averageNote = (total: number) =>
+    avgMonths() > 1 ? `${wholeMoney(perMonthOf(total))} / mo avg` : periodText()
 
-  const totals = createMemo(() => yearTotals(yearMonths()))
+  const prevYearKept = createMemo<number | null>(() => {
+    const rows = previousRes.latest
+    if (!rows || rows.length === 0) return null
+    return rows.reduce((sum, r) => sum + ((r.income ?? 0) - (r.expense ?? 0)), 0)
+  })
+  /** What Kept is compared with: "2024", "Feb 2025", or the range before. */
+  const previousText = () => {
+    const prev = previousPeriod()
+    if (!prev) return ''
+    if (prev.mode === 'year') return String(prev.year)
+    if (prev.mode === 'month') return `${MONTH_NAMES_SHORT[prev.month ?? 0]} ${prev.year}`
+    return prev.preset === 'custom' ? 'the period before' : periodLabel(prev)
+  }
+
+  const totals = createMemo(() => yearTotals(figureMonths()))
   const totalIncome = () => totals().income
   const totalExpenses = () => totals().expenses
   const totalKept = () => totals().kept
@@ -420,7 +498,7 @@ export default function AnalyticsRedesign() {
 
   const heatDays = createMemo<HeatDay[]>(() => heatDaysFromDates(heatmapData()?.dates))
 
-  const quarters = createMemo(() => buildQuarters(yearMonths(), selectedYear()))
+  const quarters = createMemo(() => buildWindowQuarters(yearMonths()))
 
   const incomeSources = createMemo(() =>
     incomeSourceList(incomeCatsData()?.datasets ?? [], totalIncome())
@@ -432,52 +510,64 @@ export default function AnalyticsRedesign() {
 
   // Trace drawer helpers
   const openMetricTrace = (metric: 'income' | 'expense' | 'kept' | 'rate') => {
-    const y = selectedYear()
-    const from = `${y}-01-01`
-    const to = `${y}-12-31`
+    const { from, to } = figuresWindow()
+    const when = periodText()
+    const yearly = isYear()
     const inc = totalIncome()
     const exp = totalExpenses()
     const kept = totalKept()
     const rate = savingsRate()
     const tagId = selectedTagId()
+    const average = (total: number) =>
+      avgMonths() > 1 ? [{ label: 'Monthly average', value: wholeMoney(perMonthOf(total)) }] : []
     const map: Record<typeof metric, CalcTrace> = {
       income: {
-        title: `Income (${y})`,
+        title: `Income (${when})`,
         subtitle: formatCurrency(inc, getLocalCurrency()),
-        formula: 'Sum of income transactions across all 12 months',
+        formula: yearly
+          ? 'Sum of income transactions across all 12 months'
+          : `Sum of income transactions in ${when}`,
         inputs: [
-          { label: 'Annual income', value: formatCurrency(inc, getLocalCurrency()) },
-          { label: 'Monthly average', value: wholeMoney(monthlyAverage(inc)) },
+          {
+            label: yearly ? 'Annual income' : 'Income',
+            value: formatCurrency(inc, getLocalCurrency()),
+          },
+          ...average(inc),
         ],
-        scope: [String(y)],
-        breakdown: yearMonths()
+        scope: [when],
+        breakdown: figureMonths()
           .filter((m) => m.income > 0)
-          .map((m) => ({ label: `${m.label} ${y}`, value: wholeMoney(m.income) })),
+          .map((m) => ({ label: m.title ?? m.label, value: wholeMoney(m.income) })),
         filter: { type: 'income', from, to, tagIds: tagId !== null ? [tagId] : undefined },
       },
       expense: {
-        title: `Expenses (${y})`,
+        title: `Expenses (${when})`,
         subtitle: formatCurrency(exp, getLocalCurrency()),
-        formula: 'Sum of expense transactions across all 12 months',
+        formula: yearly
+          ? 'Sum of expense transactions across all 12 months'
+          : `Sum of expense transactions in ${when}`,
         inputs: [
-          { label: 'Annual expenses', value: formatCurrency(exp, getLocalCurrency()) },
-          { label: 'Monthly average', value: wholeMoney(monthlyAverage(exp)) },
+          {
+            label: yearly ? 'Annual expenses' : 'Expenses',
+            value: formatCurrency(exp, getLocalCurrency()),
+          },
+          ...average(exp),
         ],
-        scope: [String(y)],
+        scope: [when],
         breakdown: topCategories()
           .slice(0, 8)
           .map((c) => ({ label: c.name, value: wholeMoney(c.amount) })),
         filter: { type: 'expense', from, to, tagIds: tagId !== null ? [tagId] : undefined },
       },
       kept: {
-        title: `Kept (${y})`,
+        title: `Kept (${when})`,
         subtitle: formatCurrency(kept, getLocalCurrency()),
-        formula: 'Annual income minus annual expenses',
+        formula: yearly ? 'Annual income minus annual expenses' : 'Income minus expenses',
         inputs: [
           { label: 'Income', value: wholeMoney(inc) },
           { label: 'Expenses', value: wholeMoney(exp) },
         ],
-        scope: [String(y)],
+        scope: [when],
         breakdown: [
           { label: 'Income', value: wholeMoney(inc) },
           { label: 'Expenses', value: `-${wholeMoney(exp)}` },
@@ -485,14 +575,16 @@ export default function AnalyticsRedesign() {
         filter: { from, to, tagIds: tagId !== null ? [tagId] : undefined },
       },
       rate: {
-        title: `Savings rate (${y})`,
+        title: `Savings rate (${when})`,
         subtitle: `${rate.toFixed(1)}%`,
-        formula: '(Annual income - Annual expenses) / Annual income',
+        formula: yearly
+          ? '(Annual income - Annual expenses) / Annual income'
+          : '(Income - Expenses) / Income',
         inputs: [
           { label: 'Kept', value: wholeMoney(kept) },
           { label: 'Income', value: wholeMoney(inc) },
         ],
-        scope: [String(y)],
+        scope: [when],
         filter: { from, to, tagIds: tagId !== null ? [tagId] : undefined },
       },
     }
@@ -500,18 +592,21 @@ export default function AnalyticsRedesign() {
   }
 
   const openCategoryTrace = (item: RankedBarItem) => {
-    const y = selectedYear()
+    const { from, to } = figuresWindow()
+    const when = periodText()
     setTrace({
-      title: `${item.label} (${y})`,
+      title: `${item.label} (${when})`,
       subtitle: formatCurrency(item.amount, getLocalCurrency()),
-      formula: 'Sum of expenses in this category for the selected year',
+      formula: isYear()
+        ? 'Sum of expenses in this category for the selected year'
+        : `Sum of expenses in this category in ${when}`,
       inputs: [{ label: 'Category total', value: formatCurrency(item.amount, getLocalCurrency()) }],
-      scope: [String(y)],
+      scope: [when],
       filter: {
         type: 'expense',
         category: item.label,
-        from: `${y}-01-01`,
-        to: `${y}-12-31`,
+        from,
+        to,
         tagIds: selectedTagId() !== null ? [selectedTagId()!] : undefined,
       },
     })
@@ -734,18 +829,21 @@ export default function AnalyticsRedesign() {
             class={styles.yearSelect}
             aria-label="Select year"
             data-test-id="analytics-trends-year"
-            value={String(selectedYear())}
+            value={isYear() ? String(selectedYear()) : 'period'}
             onChange={(e) => {
               const next = Number(e.currentTarget.value)
-              if (Number.isFinite(next)) {
-                setSelectedYear(next)
-                setPeriod({ mode: 'year', year: next })
-              }
+              if (Number.isInteger(next)) setPeriod({ mode: 'year', year: next })
             }}
           >
+            {/* A month or a range carried over from another page: Analytics shows it, and says so. */}
+            <Show when={!isYear()}>
+              <option value="period" selected data-test-id="analytics-period-option">
+                {periodText()}
+              </option>
+            </Show>
             <For each={[...availableYears()].reverse()}>
               {(yr) => (
-                <option value={String(yr)} selected={selectedYear() === yr}>
+                <option value={String(yr)} selected={isYear() && selectedYear() === yr}>
                   {yr}
                 </option>
               )}
@@ -857,11 +955,11 @@ export default function AnalyticsRedesign() {
                 class={shell.inlineLink}
                 data-test-id="analytics-tag-transactions-link"
                 onClick={() => {
-                  const y = selectedYear()
+                  const { from, to } = figuresWindow()
                   window.location.hash = buildTransactionFilterHash({
                     tagIds: [tag().id],
-                    from: `${y}-01-01`,
-                    to: `${y}-12-31`,
+                    from,
+                    to,
                   })
                   setPage('transactions')
                 }}
@@ -903,9 +1001,9 @@ export default function AnalyticsRedesign() {
                 data-tour="analytics-trends"
                 data-tour-empty="true"
               >
-                <h2 class={shell.emptyTitle}>No analytics data for {selectedYear()}</h2>
+                <h2 class={shell.emptyTitle}>No analytics data for {periodText()}</h2>
                 <p class={shell.emptyCopy}>
-                  Record or import transactions for {selectedYear()} to see monthly income, spending
+                  Record or import transactions for {periodText()} to see monthly income, spending
                   breakdown, and daily spending intensity.
                 </p>
                 <button
@@ -947,13 +1045,13 @@ export default function AnalyticsRedesign() {
                       openMetricTrace('income')
                     }}
                   >
-                    <span class={shell.kpiLabel}>Income ({selectedYear()})</span>
+                    <span class={shell.kpiLabel}>
+                      {isYear() ? `Income (${period().year})` : 'Income'}
+                    </span>
                     <span class={`${shell.kpiValue} ${shell.kpiIncome}`}>
                       {wholeMoney(totalIncome())}
                     </span>
-                    <span class={shell.kpiSub}>
-                      {wholeMoney(monthlyAverage(totalIncome()))} / mo avg
-                    </span>
+                    <span class={shell.kpiSub}>{averageNote(totalIncome())}</span>
                   </button>
                 </div>
 
@@ -966,13 +1064,13 @@ export default function AnalyticsRedesign() {
                       openMetricTrace('expense')
                     }}
                   >
-                    <span class={shell.kpiLabel}>Expenses ({selectedYear()})</span>
+                    <span class={shell.kpiLabel}>
+                      {isYear() ? `Expenses (${period().year})` : 'Expenses'}
+                    </span>
                     <span class={`${shell.kpiValue} ${shell.kpiExpense}`}>
                       {wholeMoney(totalExpenses())}
                     </span>
-                    <span class={shell.kpiSub}>
-                      {wholeMoney(monthlyAverage(totalExpenses()))} / mo avg
-                    </span>
+                    <span class={shell.kpiSub}>{averageNote(totalExpenses())}</span>
                   </button>
                 </div>
 
@@ -994,11 +1092,8 @@ export default function AnalyticsRedesign() {
                         [shell.kpiNeg]: (vsPrevYear() ?? 0) < 0,
                       }}
                     >
-                      <Show
-                        when={vsPrevYear() !== null}
-                        fallback={`${wholeMoney(monthlyAverage(totalKept()))} / mo avg`}
-                      >
-                        {`${vsPrevYear()! >= 0 ? '+' : ''}${wholeMoney(vsPrevYear()!)} vs ${selectedYear() - 1}`}
+                      <Show when={vsPrevYear() !== null} fallback={averageNote(totalKept())}>
+                        {`${vsPrevYear()! >= 0 ? '+' : ''}${wholeMoney(vsPrevYear()!)} vs ${previousText()}`}
                       </Show>
                     </span>
                   </button>
@@ -1054,29 +1149,47 @@ export default function AnalyticsRedesign() {
                           value={String(selectedMonth())}
                           onChange={(e) => {
                             const idx = Number(e.currentTarget.value)
-                            if (Number.isInteger(idx) && idx >= 0 && idx < 12) {
+                            if (Number.isInteger(idx) && idx >= 0 && idx < yearMonths().length) {
                               setSelectedMonth(idx)
                               setLineHover(idx)
                             }
                           }}
                         >
-                          <For each={MONTH_NAMES}>
-                            {(monthName, idx) => (
+                          <For each={yearMonths()}>
+                            {(m, idx) => (
                               <option value={String(idx())} selected={selectedMonth() === idx()}>
-                                {monthName}
+                                {isYear()
+                                  ? MONTH_NAMES[Number(m.ym.slice(5, 7)) - 1]
+                                  : (m.title ?? m.label)}
                               </option>
                             )}
                           </For>
                         </select>
                       </div>
                       <p class={shell.cardDesc}>
-                        You kept {wholeMoney(totalKept())} across 12 months in {selectedYear()},
-                        averaging {wholeMoney(monthlyAverage(totalKept()))} a month.
+                        <Show
+                          when={!isYear()}
+                          fallback={
+                            <>
+                              You kept {wholeMoney(totalKept())} across 12 months in {period().year}
+                              , averaging {wholeMoney(perMonthOf(totalKept()))} a month.
+                            </>
+                          }
+                        >
+                          You kept {wholeMoney(totalKept())} in {periodText()}
+                          {avgMonths() > 1
+                            ? `, averaging ${wholeMoney(perMonthOf(totalKept()))} a month`
+                            : ''}
+                          .
+                          {monthSpanLabel(chartMonths()) !== monthSpanLabel(figuresWindow())
+                            ? ` The chart shows ${monthSpanLabel(chartMonths())}.`
+                            : ''}
+                        </Show>
                       </p>
                       <div class={`${shell.cardBody} ${shell.chartWrap}`}>
                         <div ref={lineBox.ref} class={chartBoxClass}>
                           <ChartFrame
-                            sentence={`Monthly income versus expenses for ${selectedYear()}`}
+                            sentence={`Monthly income versus expenses for ${chartText()}`}
                             testId="analytics-income-expense-chart"
                             class={chartBoxFrameClass}
                             style={lineBox.frameStyle()}
@@ -1085,7 +1198,7 @@ export default function AnalyticsRedesign() {
                               class={styles.chartSvg}
                               viewBox={`0 0 ${LINE_W()} ${LINE_H()}`}
                               role="img"
-                              aria-label={`Monthly income versus expenses for ${selectedYear()}`}
+                              aria-label={`Monthly income versus expenses for ${chartText()}`}
                               onMouseLeave={() => {
                                 setLineHover(null)
                               }}
@@ -1179,7 +1292,7 @@ export default function AnalyticsRedesign() {
                                       height={linePlotH()}
                                       class={styles.hitCol}
                                       tabIndex={0}
-                                      aria-label={`${pt.m.label} ${selectedYear()}: Income ${wholeMoney(pt.m.income)}, Expenses ${wholeMoney(pt.m.expense)}`}
+                                      aria-label={`${pt.m.title ?? pt.m.label}: Income ${wholeMoney(pt.m.income)}, Expenses ${wholeMoney(pt.m.expense)}`}
                                       onMouseEnter={() => {
                                         setLineHover(pt.m.index)
                                       }}
@@ -1253,7 +1366,7 @@ export default function AnalyticsRedesign() {
                                   visible={true}
                                   xPercent={(pt().x / LINE_W()) * 100}
                                   yPercent={(Math.min(pt().incY, pt().expY) / LINE_H()) * 100}
-                                  title={`${pt().m.label} ${selectedYear()}`}
+                                  title={pt().m.title ?? pt().m.label}
                                   entries={[
                                     {
                                       label: 'Income',
@@ -1298,19 +1411,20 @@ export default function AnalyticsRedesign() {
                       </div>
                       <p class={shell.cardDesc}>
                         Top {topFiveCategories().length} categories account for {topFiveSharePct()}%
-                        of your {wholeMoney(totalExpenses())} annual spending.
+                        of your {wholeMoney(totalExpenses())}{' '}
+                        {isYear() ? 'annual spending' : `spending in ${periodText()}`}.
                       </p>
                       <div class={shell.cardBody}>
                         <Show
                           when={rankedCategoryItems().length > 0}
                           fallback={
                             <p class={shell.cardDesc}>
-                              No categorized spending recorded in {selectedYear()}.
+                              No categorized spending recorded in {periodText()}.
                             </p>
                           }
                         >
                           <RankedBars
-                            sentence={`Top spending categories in ${selectedYear()}`}
+                            sentence={`Top spending categories in ${periodText()}`}
                             items={rankedCategoryItems()}
                             onItemTrace={openCategoryTrace}
                           />
@@ -1337,8 +1451,10 @@ export default function AnalyticsRedesign() {
                         <div>
                           <h2 class={shell.cardTitle}>Daily spending, {selectedYear()}</h2>
                           <p class={shell.cardDesc}>
-                            Daily spending intensity across {selectedYear()}. Select any day to
-                            inspect its entries.
+                            {isYear()
+                              ? `Daily spending intensity across ${selectedYear()}.`
+                              : `Heatmaps show whole years, so this one shows ${selectedYear()}.`}{' '}
+                            Select any day to inspect its entries.
                           </p>
                         </div>
                       </div>
@@ -1379,20 +1495,20 @@ export default function AnalyticsRedesign() {
                       data-test-id="analytics-net-kept-card"
                     >
                       <div class={shell.cardHead}>
-                        <h2 class={shell.cardTitle}>Monthly net kept, {selectedYear()}</h2>
+                        <h2 class={shell.cardTitle}>Monthly net kept, {chartText()}</h2>
                       </div>
                       <p class={shell.cardDesc}>
                         Positive months sit above zero in neutral ink; deficit months drop below.
                       </p>
                       <div class={`${shell.cardBody} ${shell.chartWrap}`}>
                         <BarChart
-                          sentence={`Monthly net kept across ${selectedYear()}`}
+                          sentence={`Monthly net kept across ${chartText()}`}
                           seriesLabel="Net kept"
                           tone="ink"
                           bars={yearMonths().map((m) => ({
                             label: m.label,
                             value: m.kept,
-                            tooltipTitle: `${m.label} ${selectedYear()}`,
+                            tooltipTitle: m.title ?? m.label,
                           }))}
                         />
                       </div>
@@ -1523,7 +1639,7 @@ export default function AnalyticsRedesign() {
                       data-tour="analytics-sankey"
                     >
                       <div class={shell.cardHead}>
-                        <h2 class={shell.cardTitle}>Cash flow, {selectedYear()}</h2>
+                        <h2 class={shell.cardTitle}>Cash flow, {periodText()}</h2>
                       </div>
                       <p class={shell.cardDesc}>
                         {wholeMoney(totalIncome())} in income flowed into{' '}
@@ -1534,19 +1650,19 @@ export default function AnalyticsRedesign() {
                         <Show
                           when={totalIncome() > 0 || totalExpenses() > 0}
                           fallback={
-                            <p class={shell.cardDesc}>No cash-flow activity in {selectedYear()}.</p>
+                            <p class={shell.cardDesc}>No cash-flow activity in {periodText()}.</p>
                           }
                         >
                           <div class={styles.flowFrameWrap}>
                             <ChartFrame
-                              sentence={`Cash flow for ${selectedYear()} from income into spending categories and savings`}
+                              sentence={`Cash flow for ${periodText()} from income into spending categories and savings`}
                               testId="analytics-flow-svg"
                             >
                               <svg
                                 class={styles.flowSvg}
                                 viewBox={`0 0 ${flowModel().W} ${flowModel().H}`}
                                 role="img"
-                                aria-label={`Cash flow for ${selectedYear()}`}
+                                aria-label={`Cash flow for ${periodText()}`}
                                 onMouseLeave={() => {
                                   setFlowHover(null)
                                 }}
@@ -1744,8 +1860,10 @@ export default function AnalyticsRedesign() {
                         <div>
                           <h2 class={shell.cardTitle}>Daily spending, {selectedYear()}</h2>
                           <p class={shell.cardDesc}>
-                            Daily spending intensity across {selectedYear()}. Select any day to
-                            inspect its entries.
+                            {isYear()
+                              ? `Daily spending intensity across ${selectedYear()}.`
+                              : `Heatmaps show whole years, so this one shows ${selectedYear()}.`}{' '}
+                            Select any day to inspect its entries.
                           </p>
                         </div>
                       </div>

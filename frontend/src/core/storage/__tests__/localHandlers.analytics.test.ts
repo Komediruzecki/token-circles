@@ -9,6 +9,7 @@ import {
   budgetsCreate,
   categoriesCreate,
   reportsCustom,
+  statsMonthly,
   transactionsCreate,
 } from '../localHandlers.js'
 
@@ -109,6 +110,43 @@ describe('localHandlers - analytics and reports', () => {
     expect(trends.labels).toBeInstanceOf(Array)
     expect(trends.datasets).toBeInstanceOf(Array)
     expect(trends.numDays).toBeDefined()
+  })
+
+  it('monthly stats and category trends cover the days asked for (?from&to), as the Worker', async () => {
+    for (const [date, amount] of [
+      ['2025-03-11', 30],
+      ['2025-03-12', 75],
+      ['2025-07-05', 20],
+      ['2025-07-06', 900],
+    ] as const) {
+      await transactionsCreate({
+        amount,
+        type: 'expense',
+        date,
+        description: 'Sample',
+        category_id: catId,
+      })
+    }
+    const window = { from: '2025-03-12', to: '2025-07-05' }
+    const stats = await (await statsMonthly(new URLSearchParams(window))).json()
+    expect(stats).toEqual([
+      { month: '2025-03', income: 0, expense: 75 },
+      // 2025-05-10's 100 from the seed sits inside the range.
+      { month: '2025-05', income: 0, expense: 100 },
+      { month: '2025-07', income: 0, expense: 20 },
+    ])
+    const trends = await (
+      await analyticsCategoryTrends(new URLSearchParams({ type: 'expense', ...window }))
+    ).json()
+    expect(trends.labels).toEqual(['Mar 2025', 'Apr 2025', 'May 2025', 'Jun 2025', 'Jul 2025'])
+    expect(trends.datasets[0].data).toEqual([75, 0, 100, 0, 20])
+    // A reversed window is ignored: the year.
+    const junk = await (
+      await analyticsCategoryTrends(
+        new URLSearchParams({ type: 'expense', year: '2025', from: window.to, to: window.from })
+      )
+    ).json()
+    expect(junk.labels).toHaveLength(12)
   })
 
   it('sankey resolves every link endpoint to a node (no crash)', async () => {

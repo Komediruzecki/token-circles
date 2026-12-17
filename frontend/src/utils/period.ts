@@ -324,6 +324,14 @@ function formatRange(from: string, to: string): string {
   return `${left} – ${right}`
 }
 
+/** The months a window of days spans, by name: "March 2025", or "January 2025 to December 2025". */
+export function monthSpanLabel(window: { from: string; to: string }): string {
+  const name = (iso: string) => `${MONTH_NAMES[Number(iso.slice(5, 7)) - 1]} ${iso.slice(0, 4)}`
+  const first = name(window.from)
+  const last = name(window.to)
+  return first === last ? first : `${first} to ${last}`
+}
+
 /** Human label: "July 2026", "2026", "Year to date", "12 Jun – 5 Jul 2026". */
 export function label(p: Period, now: Date = new Date()): string {
   if (p.mode === 'month') return `${MONTH_NAMES[p.month ?? now.getMonth()]} ${p.year}`

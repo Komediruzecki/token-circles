@@ -10,6 +10,7 @@
  * the rows arrive already in the base currency (or, for a row with no conversion, in its own), and
  * the page formats every figure with the base currency. Nothing here reads or converts a currency.
  */
+import { monthsSpanned } from '../../../../shared/dateWindow'
 import { MONTH_NAMES_SHORT } from '../../utils/period'
 import type { HeatDay } from '../../components/charts'
 
@@ -29,6 +30,8 @@ export interface CategoryTrendsRow {
 export interface YearMonthPoint {
   index: number
   label: string
+  /** The month and its year, for a tooltip or a label that stands alone: "Mar 2025". */
+  title?: string
   ym: string
   income: number
   expense: number
@@ -381,4 +384,84 @@ export function planDayDrillDown(
 /** Removes a trailing ".00" or ",00" from a formatted amount: "$1,234.00" becomes "$1,234". */
 export function stripZeroCents(formatted: string): string {
   return formatted.replace(/[.,]00(?=\D*$)/, '')
+}
+
+// ── A period of any shape ──────────────────────────────────────────────────────
+// Analytics shows the period picked: a year, a month or a custom range. Its figures cover the
+// period's days (`figures`); its monthly charts draw the months chartWindow() gives (`chart`): the
+// year, the twelve months up to a month, or a range's months (its last twelve when longer).
+
+/** A window of days, YYYY-MM-DD to YYYY-MM-DD. */
+export interface DayWindow {
+  from: string
+  to: string
+}
+
+/** One point per month the window spans, from monthly rows (a month with no row is zero). */
+export function buildWindowMonths(
+  rows: readonly MonthlyStatsRow[],
+  window: DayWindow,
+  labels: readonly string[] = MONTH_NAMES_SHORT
+): YearMonthPoint[] {
+  const byYm = new Map<string, MonthlyStatsRow>()
+  for (const r of rows) byYm.set(r.month.slice(0, 7), r)
+  return monthsSpanned(window.from, window.to).map((ym, index) => {
+    const hit = byYm.get(ym)
+    const income = hit?.income ?? 0
+    const expense = hit?.expense ?? 0
+    const label = labels[Number(ym.slice(5, 7)) - 1] ?? ym
+    return {
+      index,
+      label,
+      title: `${label} ${ym.slice(0, 4)}`,
+      ym,
+      income,
+      expense,
+      kept: income - expense,
+    }
+  })
+}
+
+/**
+ * Calendar quarters of the months drawn, in order. A quarter the months only partly cover names
+ * the ones they do: "Q1 2025 (Mar)", "Q3 2025 (Jul–Aug)". A whole year gives Q1 to Q4 as before.
+ */
+export function buildWindowQuarters(months: readonly YearMonthPoint[]): QuarterSummary[] {
+  const groups: { key: string; year: string; q: number; months: YearMonthPoint[] }[] = []
+  for (const m of months) {
+    const year = m.ym.slice(0, 4)
+    const q = Math.floor((Number(m.ym.slice(5, 7)) - 1) / 3) + 1
+    const key = `${year}-${q}`
+    const last = groups[groups.length - 1]
+    if (last?.key === key) last.months.push(m)
+    else groups.push({ key, year, q, months: [m] })
+  }
+  return groups.map((g) => {
+    const income = g.months.reduce((s, m) => s + m.income, 0)
+    const expense = g.months.reduce((s, m) => s + m.expense, 0)
+    const kept = income - expense
+    const first = g.months[0]!.label
+    const last = g.months[g.months.length - 1]!.label
+    const part = g.months.length === 3 ? '' : first === last ? ` (${first})` : ` (${first}–${last})`
+    return {
+      label: `Q${g.q} ${g.year}${part}`,
+      income,
+      expense,
+      kept,
+      rate: savingsRatePct(income, kept),
+    }
+  })
+}
+
+/** The amount per month over `months` months, or the amount itself for one month or none. */
+export function perMonth(total: number, months: number): number {
+  return months > 1 ? total / months : total
+}
+
+/** The window to ask monthly stats for: both windows, ending today at the latest. */
+export function monthlyFetchWindow(figures: DayWindow, chart: DayWindow, today: string): DayWindow {
+  const from = figures.from < chart.from ? figures.from : chart.from
+  const end = figures.to > chart.to ? figures.to : chart.to
+  const to = end > today ? (today < from ? from : today) : end
+  return { from, to }
 }

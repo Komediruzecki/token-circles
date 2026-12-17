@@ -13,6 +13,7 @@ import {
 import { tagFilterClause, tagIdFromRequest } from '../tag-filter';
 import { internalTransferNettingSql } from '../cross-profile-netting';
 import { daysOfWeek, weekLabel, weeksAsked, weeksOfMonth } from '../../../shared/calendarWeeks';
+import { dateWindow, monthsSpanned } from '../../../shared/dateWindow';
 
 // Port of backend/routes/analytics.js — read-only stats/analytics aggregations.
 // All response objects are built by hand with their exact key casing (labels,
@@ -45,8 +46,11 @@ analyticsRoutes.get('/api/stats/monthly', requireAuth, async (c) => {
     endDate.getMonth() - parseInt(String(months)) + 1,
     1
   );
-  const startStr = startDate.toISOString().split('T')[0];
-  const endStr = endDate.toISOString().split('T')[0];
+  // Or the days asked for (?from&to), the period Analytics shows: a range's edge months then
+  // count only the range's days.
+  const window = dateWindow(c.req.query('from'), c.req.query('to'));
+  const startStr = window?.from ?? startDate.toISOString().split('T')[0];
+  const endStr = window?.to ?? endDate.toISOString().split('T')[0];
 
   const netT = internalTransferNettingSql('t', pids);
   const rows = await db.all<{ month: string; type: string | null; total: number | null }>(
@@ -183,11 +187,16 @@ analyticsRoutes.get('/api/analytics/category-trends', requireAuth, async (c) => 
   // A week the month does not have (week 6 of February 2025) names no days, so it answers none:
   // the whole month under a week's label would be wrong data.
   if (month && week && !picked) return c.json({ labels: [], datasets: [], numDays: 0 });
+  // Or, with no month, the days asked for (?from&to): a custom range as Analytics shows it.
+  const window = month ? null : dateWindow(c.req.query('from'), c.req.query('to'));
 
   // Date range.
   let startStr: string;
   let endStr: string;
-  if (picked) {
+  if (window) {
+    startStr = window.from;
+    endStr = window.to;
+  } else if (picked) {
     startStr = picked.start;
     endStr = picked.end;
   } else if (month) {
@@ -280,6 +289,17 @@ analyticsRoutes.get('/api/analytics/category-trends', requireAuth, async (c) => 
     for (let d = 1; d <= lastDay; d++) {
       labels.push(`${monthNamesFull[parseInt(month) - 1]} ${d}`);
       periodMap.set(`${year}-${month}-${String(d).padStart(2, '0')}`, labels.length - 1);
+    }
+  } else if (window) {
+    // A window: its months, from the first that has an entry to the last, so All time does not
+    // answer fifty empty years.
+    const first = transactions[0]?.date;
+    const last = transactions[transactions.length - 1]?.date;
+    if (first && last) {
+      for (const ym of monthsSpanned(first, last)) {
+        labels.push(`${monthNames[Number(ym.slice(5, 7)) - 1]} ${ym.slice(0, 4)}`);
+        periodMap.set(ym, labels.length - 1);
+      }
     }
   } else {
     // Year view: show 12 months.
