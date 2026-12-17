@@ -217,6 +217,29 @@ function savesOnlySettingsNobodyFollows(path: string, body: unknown): boolean {
   )
 }
 
+/**
+ * Told the entity names of every write this tab delivers, once per delivery, after its own counters
+ * are bumped. core/tabSync.ts sets it to pass them to the app's other tabs. Null when nothing
+ * listens. Bumps that are not this tab's writes (a resume, a message from another tab, a direct
+ * `invalidateEntity`) are not passed on, so two tabs never echo each other.
+ */
+let writeListener: ((tags: readonly string[]) => void) | null = null
+
+/** Set or clear the listener above. */
+export function setWriteListener(listener: ((tags: readonly string[]) => void) | null): void {
+  writeListener = listener
+}
+
+function deliver(tags: readonly string[]): void {
+  // One write is one reactive update, however many counters it bumps. A category write bumps
+  // `categories` and `budgets` together; a page that tracks both would otherwise see two separate
+  // changes and refetch everything twice for one save.
+  batch(() => {
+    for (const tag of tags) invalidateEntity(tag)
+  })
+  if (tags.length > 0) writeListener?.(tags)
+}
+
 /** How many `asOneWrite` actions are running, and what their requests bumped meanwhile. */
 let actionsRunning = 0
 const heldTags = new Set<string>()
@@ -247,12 +270,7 @@ export function invalidateForRequest(
     for (const tag of tags) heldTags.add(tag)
     return
   }
-  // One write is one reactive update, however many counters it bumps. A category write bumps
-  // `categories` and `budgets` together; a page that tracks both would otherwise see two separate
-  // changes and refetch everything twice for one save.
-  batch(() => {
-    for (const tag of tags) invalidateEntity(tag)
-  })
+  deliver(tags)
 }
 
 /**
@@ -278,9 +296,7 @@ export async function asOneWrite<T>(work: () => Promise<T>): Promise<T> {
     if (actionsRunning === 0 && heldTags.size > 0) {
       const tags = [...heldTags]
       heldTags.clear()
-      batch(() => {
-        for (const tag of tags) invalidateEntity(tag)
-      })
+      deliver(tags)
     }
   }
 }
@@ -355,4 +371,5 @@ export function __resetDataVersionsForTest(): void {
   slots.clear()
   heldTags.clear()
   sharedReads.clear()
+  writeListener = null
 }

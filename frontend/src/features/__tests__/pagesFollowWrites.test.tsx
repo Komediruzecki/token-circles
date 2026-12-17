@@ -758,6 +758,8 @@ const OWN_WRITES: OwnWrite[] = [
     act: async (root) => {
       click(root, '[data-test-id="goal-edit-btn"]')
       await settle()
+      // An edit sends only what changed, and one with no change sends nothing.
+      typeInto(root, '[data-test-id="goals-form-name"]', 'Renamed goal')
       submit(root, '[data-test-id="goals-modal-submit"]')
     },
     helper: 'apiPut',
@@ -797,6 +799,8 @@ const OWN_WRITES: OwnWrite[] = [
       await openRecurring(root, 1)
       click(root, '[data-test-id="drawer-edit-btn"]')
       await settle()
+      // An edit sends only what changed, and one with no change sends nothing.
+      typeInto(root, '[data-test-id="bill-form-amount"]', '99')
       submit(root, '[data-test-id="bill-form-submit"]')
     },
     helper: 'apiPut',

@@ -322,4 +322,22 @@ describe('PeoplePage', () => {
     expect(options).toContain('Partner Full')
     expect(options).not.toContain('Partner Totals Only')
   })
+
+  it('Edit sends only the fields the person changed, so another tab keeps its note', async () => {
+    const updateSpy = vi.spyOn(api, 'updatePerson').mockResolvedValue({ ok: true } as never)
+    const host = document.createElement('div')
+    document.body.append(host)
+    disposers.push(render(() => <PeoplePage />, host))
+    await flush()
+
+    host.querySelector<HTMLButtonElement>('[aria-label="Edit Ana"]')!.click()
+    await flush()
+    const name = document.querySelector<HTMLInputElement>('[data-test-id="person-name-input"]')!
+    name.value = 'Ana Horvat'
+    name.dispatchEvent(new Event('input', { bubbles: true }))
+    name.form!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
+    await flush()
+
+    expect(updateSpy).toHaveBeenCalledWith(1, { name: 'Ana Horvat' })
+  })
 })

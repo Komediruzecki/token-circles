@@ -1,0 +1,130 @@
+/**
+ * tabSync: a write in one tab refreshes the app's other open tabs.
+ *
+ * WHY THIS EXISTS. Every page stays mounted with the data it fetched, and core/dataVersions.ts
+ * tells it when a write in the same tab changed that data. Nothing told the other tabs. A second
+ * tab refetched only after it had been away for a minute (core/dataRevalidation.ts), so it kept
+ * showing bills already removed elsewhere, and an editor opened there filled from that old list.
+ *
+ * WHAT IT DOES. After this tab delivers a write, it posts the entity names the write invalidates
+ * (the same names `tagsForPath` gives its own counters) on a BroadcastChannel. Every other tab of
+ * the same owner bumps those counters, so the page in view refetches and a hidden page catches up
+ * when it is shown: the path a write in that tab already takes. Local-first is covered as well,
+ * where the tabs share one IndexedDB but each keeps its own lists in memory.
+ *
+ * WHO HEARS IT. The channel is named for the owner: a signed-in account by id, or the browser's
+ * local-first workspace. A message from another owner is ignored, and so is one about a profile the
+ * receiving tab does not read. Signing out closes the channel; signing in opens the new owner's.
+ *
+ * WITHOUT BroadcastChannel nothing is posted or heard, and the app behaves as before: other tabs
+ * refresh when they come back after a minute away or reconnect.
+ */
+import { batch } from 'solid-js'
+import { activeProfileId, householdProfileIds } from './apiProfileScope'
+import { invalidateEntity, setWriteListener } from './dataVersions'
+
+/** What one tab tells the others after a write. */
+export interface TabWriteMessage {
+  kind: 'tc-write'
+  /** The owner whose data changed: `account-<id>` or `local`. */
+  owner: string
+  /** The profile the write landed on (X-Profile-Id). */
+  profileId: number
+  /** The entity names the write invalidates. */
+  tags: string[]
+}
+
+/** The part of a BroadcastChannel this module uses, so a test can hand in its own. */
+export interface TabChannel {
+  postMessage: (message: TabWriteMessage) => void
+  close: () => void
+  onmessage: ((event: MessageEvent) => void) | null
+}
+
+/** Opens the channel with this name, or answers null when the browser has none. */
+export type TabChannelFactory = (name: string) => TabChannel | null
+
+const browserChannel: TabChannelFactory = (name) =>
+  typeof BroadcastChannel === 'undefined'
+    ? null
+    : (new BroadcastChannel(name) as unknown as TabChannel)
+
+export const TAB_CHANNEL_PREFIX = 'tc-writes:'
+
+let channel: TabChannel | null = null
+let owner: string | null = null
+
+function isWriteMessage(data: unknown): data is TabWriteMessage {
+  if (data === null || typeof data !== 'object') return false
+  const message = data as Partial<TabWriteMessage>
+  return (
+    message.kind === 'tc-write' &&
+    typeof message.owner === 'string' &&
+    typeof message.profileId === 'number' &&
+    Array.isArray(message.tags) &&
+    message.tags.every((tag) => typeof tag === 'string')
+  )
+}
+
+/** Another tab's write: bump what it changed, when it is this owner's and a profile read here. */
+function receive(data: unknown): void {
+  if (!owner || !isWriteMessage(data) || data.owner !== owner) return
+  if (!householdProfileIds().includes(data.profileId)) return
+  batch(() => {
+    for (const tag of data.tags) invalidateEntity(tag)
+  })
+}
+
+/** This tab's write: tell the others. */
+function announce(tags: readonly string[]): void {
+  if (!channel || !owner) return
+  try {
+    channel.postMessage({ kind: 'tc-write', owner, profileId: activeProfileId(), tags: [...tags] })
+  } catch {
+    // A closed channel or a message the browser cannot copy: the other tabs catch up on resume.
+  }
+}
+
+/**
+ * Follow and announce writes for `next` (from `onboardingOwnerFor`: `account-<id>`, `local`, or
+ * null when nobody is signed in). Null closes the channel. Calling it again for the same owner
+ * keeps the open channel.
+ */
+export function startTabSync(next: string | null, open: TabChannelFactory = browserChannel): void {
+  if (next !== null && next === owner && channel) return
+  stopTabSync()
+  if (next === null) return
+  let opened: TabChannel | null
+  try {
+    opened = open(`${TAB_CHANNEL_PREFIX}${next}`)
+  } catch {
+    opened = null
+  }
+  if (!opened) return
+  channel = opened
+  owner = next
+  opened.onmessage = (event) => {
+    receive(event.data)
+  }
+  setWriteListener(announce)
+}
+
+/** Stop following and announcing writes: on sign-out, and when the app closes. */
+export function stopTabSync(): void {
+  setWriteListener(null)
+  if (channel) {
+    channel.onmessage = null
+    try {
+      channel.close()
+    } catch {
+      // Already closed.
+    }
+  }
+  channel = null
+  owner = null
+}
+
+/** The owner this tab follows, or null. Test and diagnostic use. */
+export function tabSyncOwner(): string | null {
+  return owner
+}

@@ -116,6 +116,24 @@ export const bills = [
     }
   }),
 
+  scenario('an edit writes only the fields it sends', async (api, expect) => {
+    // Two tabs opened the same bill. The editor sends only what changed, so one tab's new due date
+    // and the other's new amount both stay: neither save carries the other's field back.
+    const id = await bill(api, expect, { amount: 40.25, dueDate: '2026-03-15' });
+    expectOk(expect, await api.put(`/api/bills/${id}`, { dueDate: '2026-04-02' }), 'due date');
+    expectOk(expect, await api.put(`/api/bills/${id}`, { amount: 44.5 }), 'amount');
+    const stored = (await api.get(`/api/bills/${id}`)).body;
+    expect(stored).toMatchObject({
+      name: 'Water',
+      due_date: '2026-04-02',
+      frequency: 'monthly',
+      autopay: false,
+      type: 'bill',
+      category_id: null,
+    });
+    expectMoney(expect, stored.amount, 44.5);
+  }),
+
   scenario("another profile's bill is not read, changed, paid or removed", async (api, expect) => {
     const id = await bill(api, expect);
     const other = api.other;
