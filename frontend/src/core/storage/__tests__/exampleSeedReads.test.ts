@@ -95,6 +95,15 @@ describe.each(PROFILES)('%s, seeded today', (name) => {
       )
       expect(paid.length, `a payment row for ${bill.name}`).toBeGreaterThan(0)
     }
+    // Each is paid to someone: the brand, the landlord or the company, not its category.
+    const categoryNames = new Set((await rowsOf('categories', pid)).map((c) => c.name))
+    for (const bill of paidThisMonth) {
+      const paid = rows.filter(
+        (r) => r.date === bill.last_paid_date && r.category_id === bill.category_id
+      )
+      const payees = paid.map((r) => r.beneficiary).filter((b) => !categoryNames.has(b))
+      expect(payees.length, `${bill.name} names its payee`).toBeGreaterThan(0)
+    }
   })
 
   it('has a yearly bill falling due in the next 30 days', async () => {

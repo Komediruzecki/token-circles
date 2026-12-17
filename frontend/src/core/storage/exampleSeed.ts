@@ -59,6 +59,8 @@ export interface PlannedTransaction {
 
 export interface PlannedBill {
   name: string
+  /** Who its payment row is paid to. */
+  payee: string
   amount: number
   category: string
   frequency: 'monthly' | 'yearly'
@@ -176,6 +178,33 @@ export const DEMO_SUBSCRIPTIONS: Record<
     { name: 'Dropbox', amount: 11.99, dueDay: 24, notes: 'Plus 2TB' },
     { name: 'Discord', amount: 9.99, dueDay: 19, notes: 'Nitro' },
   ],
+}
+
+/**
+ * Who each bill is paid to, all invented: a subscription is paid to its brand, so it keeps its
+ * name. The rent goes to each tier's own landlord.
+ */
+const BILL_PAYEES: Record<string, string> = {
+  'Mortgage Payment': 'Harbourline Bank',
+  'Electricity Bill': 'Voltara Energy',
+  'Natural Gas': 'Gasmora Supply',
+  'Internet Service': 'Fibrenta Internet',
+  'Phone Plan': 'Tellora Mobile',
+  'Car Insurance': 'Ardena Motor Insurance',
+  'Health Insurance': 'Medisfera Health',
+  'Contents insurance': 'Kuterra Home Insurance',
+  'Home insurance': 'Kuterra Home Insurance',
+  'Car registration': 'Vehicle Registration Office',
+}
+const LANDLORDS: Record<ExampleTier, string> = {
+  low: 'Lindgrove Lettings',
+  mid: 'Kestrel Lane Rentals',
+  high: 'Harbourline Bank',
+}
+
+function payeeOf(tier: ExampleTier, bill: { name: string }): string {
+  if (bill.name === 'Rent Payment') return LANDLORDS[tier]
+  return BILL_PAYEES[bill.name] ?? bill.name
 }
 
 /** A recurring bill as a tier lists it: its day of the month, or its date for a yearly one. */
@@ -694,6 +723,7 @@ function planBills(spec: TierSpec, today: Date): PlannedBill[] {
       const lastPaid = new Date(due.getFullYear() - 1, due.getMonth(), due.getDate())
       return {
         name: bill.name,
+        payee: payeeOf(spec.tier, bill),
         amount: bill.amount,
         category: bill.category,
         frequency: 'yearly',
@@ -706,6 +736,7 @@ function planBills(spec: TierSpec, today: Date): PlannedBill[] {
     const paidThisMonth = bill.dueDay <= todayDay
     return {
       name: bill.name,
+      payee: payeeOf(spec.tier, bill),
       amount: bill.amount,
       category: bill.category,
       frequency: 'monthly',
@@ -728,7 +759,7 @@ function takeFrom(
 ): void {
   let left = amount
   for (const name of [category, ...FLEXIBLE]) {
-    const row = rows.find((r) => r.category === name && !('bill' in r))
+    const row = rows.find((r) => r.category === name && !('payee' in r))
     if (!row || left <= 0) continue
     const taken = Math.min(row.amount, left)
     row.amount = cents(row.amount - taken)
@@ -886,7 +917,8 @@ export function planExampleProfile(spec: TierSpec, today: Date): ExamplePlan {
         description: string
         amount: number
         day: number
-        bill?: true
+        /** A bill's payment: who it is paid to. */
+        payee?: string
       }> = monthSpending(
         spec,
         year,
@@ -897,6 +929,9 @@ export function planExampleProfile(spec: TierSpec, today: Date): ExamplePlan {
         lastDay,
         isThisMonth
       )
+      // The rent or mortgage is the housing bill's payment, every month.
+      const housingRow = spending.find((r) => r.category === 'Housing')
+      if (housingRow) housingRow.payee = payeeOf(spec.tier, housingBill)
 
       // This month's bills that fell due by today were paid on their day, out of what their
       // category spends this month.
@@ -910,7 +945,7 @@ export function planExampleProfile(spec: TierSpec, today: Date): ExamplePlan {
             description: bill.name,
             amount: bill.amount,
             day: Number(bill.last_paid_date.slice(8, 10)),
-            bill: true,
+            payee: bill.payee,
           })
         }
       }
@@ -926,9 +961,7 @@ export function planExampleProfile(spec: TierSpec, today: Date): ExamplePlan {
           category: row.category,
           date: `${monthStr}-${pad(row.day)}`,
           account: 'checking',
-          // Every row of the month names its category as the payee, a bill's payment too, so
-          // Counterparties lists Insurance once rather than each policy.
-          beneficiary: row.category,
+          beneficiary: row.payee ?? row.category,
           payor: '',
           notes: '',
         })
