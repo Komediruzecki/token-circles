@@ -11,6 +11,7 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Added
 
 - **Pick a whole year in the period picker.** Turn the ring to another year and a pill named for it, such as 2025, appears just before All time and selects 1 January to 31 December. The header arrows then step a year at a time ("Previous year", "Next year"), and stepping into the current year lands on Year to date, which already covered it. Year to date's own arrows now step by a year too, where they used to jump back by its own length into an unnamed range. The year stays in the link, so a reload keeps it. Budgets are set month by month, so the picker there offers no year pill and says why.
+- **Tour this page, from the page itself.** Every page with a tour shows a compass button beside Search until you take that tour. One tap starts it on the spot. Finish it or end it early and the button goes from that page, on this device and (signed in) on your others. Settings, About, Show page tours again brings the buttons back. The Tours entry in the sidebar is unchanged.
 - **N presses the add button, and T adds a transaction from any page.** Settings, Appearance turns these single-key shortcuts off, "?" with them.
 - **"Transfer or more fields" in the quick entry** opens the full transaction form with what you have entered so far.
 - **Global Search and Activity panels on every page.** Search jumps straight to accounts, transactions, bills, categories, goals, loans, or pages from the top bar, and Activity keeps a history of earned badges and updates.

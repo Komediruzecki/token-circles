@@ -76,7 +76,7 @@ import { keepRestoreNotice, takeRestoreNotice } from '../core/restoreNotice'
 import { isTabVisible, setSettingsTab, settingsTab } from '../core/settingsStore'
 import { setShowShortcuts } from '../core/shortcutsStore'
 import { setSingleKeyShortcuts, singleKeyShortcuts } from '../core/singleKeySwitch'
-import { spotlightActive, spotlightStep, tourSteps } from '../core/spotlightStore'
+import { resetAllTours, spotlightActive, spotlightStep, tourSteps } from '../core/spotlightStore'
 import {
   getStorageAdapter,
   getStorageMode,
@@ -2413,6 +2413,32 @@ export default function Settings() {
                         <circle cx="19" cy="6" r="1.3" fill="currentColor" stroke="none" />
                       </svg>
                       Run setup wizard
+                    </button>
+                    <button
+                      class={styles.btnSecondary}
+                      data-test-id="settings-show-page-tours"
+                      style="min-height: 44px;"
+                      title="Brings back the tour button on every page, and starts every tour over"
+                      onclick={() => {
+                        resetAllTours()
+                        toast('Every page has its tour button again.', 'success')
+                      }}
+                    >
+                      <svg
+                        width="15"
+                        height="15"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="2"
+                        stroke-linejoin="round"
+                        viewBox="0 0 24 24"
+                        style="vertical-align: -2px; margin-right: 6px;"
+                        aria-hidden="true"
+                      >
+                        <circle cx="12" cy="12" r="9" />
+                        <path d="M15.2 8.8l-1.9 4.5-4.5 1.9 1.9-4.5z" />
+                      </svg>
+                      Show page tours again
                     </button>
                   </div>
                   <p style="margin-top: 8px; color: var(--text-secondary); font-size: 12px;">
