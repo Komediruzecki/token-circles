@@ -14,6 +14,12 @@ vi.mock('../api', () => ({
   toast: vi.fn(),
 }))
 
+// The kit's update calls touch a real service worker registration; here they only record.
+vi.mock('@pwa-kit', () => ({
+  requestUpdateCheck: vi.fn(),
+  reloadToLatest: vi.fn(() => new Promise<void>(() => undefined)),
+}))
+
 const BUILD = { version: '0.0.0-test', sha: 'testsha' }
 
 async function freshModule() {
@@ -270,5 +276,80 @@ describe('checkForUpdate signal reconciliation', () => {
     stubVersionJson({ version: '9.9.9', gitSha: 'newsha' }, false)
     await mod.checkForUpdate()
     expect(mod.updateAvailable()).toBe(false)
+  })
+})
+
+describe('the notice waits for the new service worker', () => {
+  /** A page a service worker controls: all `workerWillFollow` reads. */
+  const controlled = () => {
+    Object.defineProperty(window.navigator, 'serviceWorker', {
+      configurable: true,
+      value: { controller: {} },
+    })
+  }
+
+  afterEach(() => {
+    Reflect.deleteProperty(window.navigator, 'serviceWorker')
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('without a controlling worker, announces straight away (nothing else would)', async () => {
+    const mod = await freshModule()
+    const { toast } = await import('../api')
+    stubVersionJson({ version: '9.9.9', gitSha: 'newsha' })
+    await mod.checkForUpdate()
+    expect(vi.mocked(toast)).toHaveBeenCalledTimes(1)
+  })
+
+  it('with one, starts its install and holds the notice until it is waiting', async () => {
+    const mod = await freshModule()
+    const check = vi.mocked((await import('@pwa-kit')).requestUpdateCheck)
+    const { toast } = await import('../api')
+    controlled()
+    stubVersionJson({ version: '9.9.9', gitSha: 'newsha' })
+
+    await mod.checkForUpdate()
+    expect(check).toHaveBeenCalledTimes(1)
+    expect(mod.updateAvailable()).toBe(true)
+    expect(vi.mocked(toast)).not.toHaveBeenCalled()
+    // A second poll while waiting must not jump the gun either.
+    await mod.checkForUpdate()
+    expect(vi.mocked(toast)).not.toHaveBeenCalled()
+
+    mod.noteWaitingBuild()
+    expect(vi.mocked(toast)).toHaveBeenCalledTimes(1)
+    expect(vi.mocked(toast).mock.calls[0][0]).toBe('Token Circles v9.9.9 is ready.')
+  })
+
+  it('announces anyway when the worker never arrives', async () => {
+    vi.useFakeTimers()
+    const mod = await freshModule()
+    const check = vi.mocked((await import('@pwa-kit')).requestUpdateCheck)
+    const { toast } = await import('../api')
+    controlled()
+    stubVersionJson({ version: '9.9.9', gitSha: 'newsha' })
+
+    await mod.checkForUpdate()
+    expect(check).toHaveBeenCalledTimes(1)
+    expect(vi.mocked(toast)).not.toHaveBeenCalled()
+    vi.advanceTimersByTime(mod.WORKER_READY_GRACE_MS)
+    expect(vi.mocked(toast)).toHaveBeenCalledTimes(1)
+  })
+
+  it("the notice's Reload raises the updating overlay at once", async () => {
+    const mod = await freshModule()
+    const { toast } = await import('../api')
+    const overlay = await import('../updateReload')
+    stubVersionJson({ version: '9.9.9', gitSha: 'newsha' })
+    await mod.checkForUpdate()
+    const options = vi.mocked(toast).mock.calls[0][2] as { action: { onClick: () => void } }
+    const reload = vi.mocked((await import('@pwa-kit')).reloadToLatest)
+    options.action.onClick()
+    expect(overlay.updatePhase()).toEqual({ kind: 'updating', slow: false })
+    expect(reload).toHaveBeenCalledTimes(1)
+    overlay.resetUpdateReloadForTests()
   })
 })

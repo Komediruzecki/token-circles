@@ -1,0 +1,89 @@
+/* UpdatingOverlay: a full-screen notice while the app moves to the new build. It covers the page
+   so nobody starts typing into a screen that is about to be replaced. Same layer as the toasts
+   (10000) and after them in Root, so it covers them; InfoTip's panel (10001) stays the top layer. */
+
+.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: max(24px, env(safe-area-inset-top)) 24px max(24px, env(safe-area-inset-bottom));
+  background: color-mix(in oklab, var(--bg, #0a0e1c) 82%, transparent);
+  backdrop-filter: blur(10px);
+  animation: update-fade-in 0.12s ease-out;
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  max-width: 380px;
+  padding: 28px 24px;
+  color: var(--text-primary);
+  text-align: center;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  box-shadow: var(--shadow-lg);
+}
+
+.icon {
+  color: var(--primary);
+}
+
+.title {
+  margin: 0;
+  font-size: 1.1rem;
+  font-weight: 700;
+}
+
+.detail {
+  margin: 0;
+  font-size: 0.92rem;
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+
+.actions {
+  display: flex;
+  gap: 10px;
+  margin-top: 8px;
+}
+
+.primary,
+.secondary {
+  min-height: 44px;
+  padding: 0 1.2rem;
+  font-size: 0.92rem;
+  font-weight: 650;
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.primary {
+  color: var(--on-primary, #0a0e1c);
+  background: var(--primary);
+  border: none;
+}
+
+.secondary {
+  color: var(--text-primary);
+  background: transparent;
+  border: 1px solid var(--border);
+}
+
+@keyframes update-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .overlay {
+    animation: none;
+  }
+}

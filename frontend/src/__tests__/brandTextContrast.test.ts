@@ -241,6 +241,7 @@ const ICONS = [
   'components/CommandBar.module.css:.caret',
   "components/InfoTip.module.css:.trigger:hover, .trigger:focus-visible, .trigger[aria-expanded='true']",
   'components/InstallAppButton.module.css:.icon',
+  'components/UpdatingOverlay.module.css:.icon',
   'components/Layout.module.css:.sidebarNavActive svg',
   'components/VerifyEmailBanner.module.css:.icon',
   'components/onboarding/Onboarding.module.css:.pickGlyph',

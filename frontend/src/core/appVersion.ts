@@ -22,11 +22,12 @@
  * stamp wins. While an update is pending, `serverVersion` exposes what the server is running
  * so the UI can say "vNEW available" without lying about what is currently executing.
  */
-import { reloadToLatest } from '@pwa-kit'
+import { requestUpdateCheck } from '@pwa-kit'
 import { createSignal } from 'solid-js'
 import { toast } from './api'
 import { isEditableTarget } from './domFocus'
 import { hasToastOnChannel, removeToastsByChannel, UPDATE_TOAST_CHANNEL } from './toastStore'
+import { startUpdateReload } from './updateReload'
 
 export interface VersionInfo {
   version?: string
@@ -39,6 +40,15 @@ const FIRST_CHECK_DELAY_MS = 15 * 1000 // let the app settle before the first pr
 /** Longer than a normal toast because it asks for a decision, but not sticky: ignoring it is a
  *  valid answer — the next in-app navigation applies the update anyway. */
 const UPDATE_TOAST_DURATION_MS = 60 * 1000
+/**
+ * How long a deploy found by the version poll waits for the new service worker to finish
+ * installing before the notice goes up anyway. The poll usually wins the race (it runs on every
+ * return to the tab; the browser's own worker check is throttled), and a notice raised before the
+ * worker is ready made Reload wait for the whole install: 3 to 5 seconds of nothing on a phone.
+ * Holding the notice until the worker is waiting makes the tap a swap, not a download. The grace
+ * period covers a worker that never arrives (an install that failed) so the notice still shows.
+ */
+export const WORKER_READY_GRACE_MS = 30 * 1000
 const RELOAD_GUARD_KEY = 'tc-version-reload'
 const RELOAD_HISTORY_KEY = 'tc-version-reload-times'
 /** Rolling cap: at most this many auto-reloads per window, across ALL shas. */
@@ -57,6 +67,29 @@ export { serverVersion }
 
 let pendingReload = false
 let latestServerSha: string | null = null
+/** True once the service worker reported a new build installed and waiting. */
+let workerReady = false
+/** Set while a poll-found deploy waits for its worker before announcing. */
+let announceFallback: ReturnType<typeof setTimeout> | null = null
+
+function clearAnnounceFallback(): void {
+  if (announceFallback !== null) clearTimeout(announceFallback)
+  announceFallback = null
+}
+
+/**
+ * Will a service worker report this deploy on its own? Only when one controls the page and has not
+ * already reported. Without one (dev server, an unsupported browser, a first visit) the notice goes
+ * up straight away, because nothing else will raise it.
+ */
+function workerWillFollow(): boolean {
+  if (workerReady) return false
+  try {
+    return (window.navigator.serviceWorker?.controller ?? null) !== null
+  } catch {
+    return false
+  }
+}
 
 function buildVersion(): string {
   return typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : 'unknown'
@@ -177,10 +210,13 @@ function announceUpdate(): void {
       channel: UPDATE_TOAST_CHANNEL,
       durationMs: UPDATE_TOAST_DURATION_MS,
       action: {
-        // `reloadToLatest`, not `location.reload()` — see reloadForUpdate. A user click skips the
-        // auto-reload guards on purpose: an explicit request must always work, and the kit's own
-        // once-guard absorbs a racing hashchange reload.
-        onClick: () => void reloadToLatest(),
+        // `startUpdateReload` raises the "Updating" overlay at once and then runs the kit's
+        // `reloadToLatest` (see reloadForUpdate for why not `location.reload()`). A user click
+        // skips the auto-reload guards on purpose: an explicit request must always work, and the
+        // overlay's own state ignores a second tap or a racing hashchange reload.
+        onClick: () => {
+          startUpdateReload()
+        },
         label: 'Reload',
       },
     }
@@ -192,11 +228,12 @@ function reloadForUpdate(serverSha: string): void {
   const now = Date.now()
   if (!shouldAutoReload(serverSha, now)) return
   recordAutoReload(serverSha, now)
-  // `reloadToLatest`, not `location.reload()`. The worker answers navigations from its own
-  // precache, so a plain reload lands right back on the build we are trying to leave; this adopts
-  // the waiting worker when there is one and unregisters first when there is not. The guard is
-  // already recorded, so a second hashchange while it works cannot queue another reload.
-  void reloadToLatest()
+  // `reloadToLatest` (through startUpdateReload, which also shows the overlay), not
+  // `location.reload()`. The worker answers navigations from its own precache, so a plain reload
+  // lands right back on the build we are trying to leave; this adopts the waiting worker when there
+  // is one and unregisters first when there is not. The guard is already recorded, so a second
+  // hashchange while it works cannot queue another reload.
+  startUpdateReload()
 }
 
 /**
@@ -209,10 +246,13 @@ function reloadForUpdate(serverSha: string): void {
  * fallback for a worker that never takes control.
  */
 export function noteWaitingBuild(): void {
-  if (!updateAvailable()) {
-    setUpdateAvailable(true)
-    announceUpdate()
-  }
+  workerReady = true
+  clearAnnounceFallback()
+  const wasAvailable = updateAvailable()
+  setUpdateAvailable(true)
+  // A poll may already have found this deploy and held its notice for the worker; this is the
+  // moment it was waiting for. A notice already on screen is left alone.
+  if (!wasAvailable || !hasToastOnChannel(UPDATE_TOAST_CHANNEL)) announceUpdate()
   pendingReload = true
   // No sha to key the guard on: the browser told us there is a newer worker, not which commit it
   // came from. The rolling cap still applies, and adopting a waiting worker cannot loop the way a
@@ -235,6 +275,7 @@ export async function checkForUpdate(): Promise<void> {
     setUpdateAvailable(false)
     pendingReload = false
     latestServerSha = null
+    clearAnnounceFallback()
     // An update notice that was on screen is now a lie (rollback) — take it down.
     removeToastsByChannel(UPDATE_TOAST_CHANNEL)
     return
@@ -244,8 +285,18 @@ export async function checkForUpdate(): Promise<void> {
   setServerVersion(verdict.serverVersion)
   if (!updateAvailable()) {
     setUpdateAvailable(true)
-    announceUpdate()
-  } else if (!hasToastOnChannel(UPDATE_TOAST_CHANNEL)) {
+    if (workerWillFollow()) {
+      // Start the new worker's install now and announce when it is waiting (noteWaitingBuild),
+      // or after the grace period if it never gets there.
+      requestUpdateCheck()
+      announceFallback = setTimeout(() => {
+        announceFallback = null
+        if (updateAvailable() && !hasToastOnChannel(UPDATE_TOAST_CHANNEL)) announceUpdate()
+      }, WORKER_READY_GRACE_MS)
+    } else {
+      announceUpdate()
+    }
+  } else if (announceFallback === null && !hasToastOnChannel(UPDATE_TOAST_CHANNEL)) {
     // The earlier notice expired (or came from the SW signal with no version to name). Each
     // poll re-raises it — now with the server's version — so a user who missed one 60-second
     // toast is not stranded with no visible affordance. A notice still on screen is left
