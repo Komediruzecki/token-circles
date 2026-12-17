@@ -305,13 +305,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-.milestoneGuide {
-  stroke: var(--text-secondary);
-  stroke-width: 1;
-  stroke-dasharray: 3 4;
-  opacity: 0.42;
-}
-
 .mainStroke {
   fill: none;
   stroke: var(--primary);
@@ -328,13 +321,8 @@
 
 .milestoneTagBg {
   fill: var(--card-bg);
-  stroke: var(--border-floating, var(--border));
-  stroke-width: 1;
-}
-
-.milestoneStem {
-  stroke: var(--border-floating, var(--border));
-  stroke-width: 1;
+  stroke: var(--life, var(--border-floating, var(--border)));
+  stroke-width: 1.25;
 }
 
 .milestoneTagText {
@@ -563,5 +551,112 @@
 @media (prefers-reduced-motion: reduce) {
   .toggleChip {
     transition: none;
+  }
+}
+
+/* Lifestyle overlays on the projection: each lifestyle draws in its own --chart-lifestyle-N,
+   passed in as --life, so its target line, its name and the point it is reached pair up without
+   a legend (DESIGN.md section 9, direct labels). */
+.targetLine {
+  stroke: var(--life, var(--text-secondary));
+  stroke-width: 1.5;
+  stroke-dasharray: 6 4;
+  fill: none;
+}
+
+.crossingDrop {
+  stroke: var(--life, var(--text-secondary));
+  stroke-width: 1.25;
+  stroke-dasharray: 3 4;
+  opacity: 0.8;
+}
+
+.crossingDot {
+  fill: var(--life, var(--primary));
+  stroke: var(--card-bg);
+  stroke-width: 1.8;
+}
+
+/* A label's name for a line sits on the plot; a halo of the card keeps grid lines and the band
+   from running through its letters. */
+.targetLabel {
+  fill: var(--life, var(--text-secondary));
+  font-size: 12px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  paint-order: stroke;
+  stroke: var(--card-bg);
+  stroke-width: 3px;
+  stroke-linejoin: round;
+}
+
+.labelLeader {
+  stroke: var(--text-secondary);
+  stroke-width: 1;
+  opacity: 0.7;
+}
+
+.labelLeaderLife {
+  stroke: var(--life);
+  opacity: 0.9;
+}
+
+.chartLegend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.chartLegendItem {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* A lifestyle's swatch, beside its name in the assumptions. */
+.lifeSwatch {
+  display: inline-block;
+  flex: none;
+  width: 10px;
+  height: 10px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: var(--life);
+  vertical-align: baseline;
+}
+
+@media (forced-colors: active) {
+  .targetLine,
+  .crossingDrop,
+  .labelLeaderLife {
+    stroke: CanvasText;
+  }
+
+  .targetLabel,
+  .crossingDot {
+    fill: CanvasText;
+  }
+
+  .lifeSwatch {
+    background: CanvasText;
+  }
+}
+
+/* The lifestyle's colour on its row in the assumptions, the same as its line on the chart. */
+.lifestyleRowSwatch {
+  border-left: 3px solid var(--life);
+  padding-left: 7px;
+}
+
+@media (forced-colors: active) {
+  .lifestyleRowSwatch {
+    border-left-color: CanvasText;
   }
 }

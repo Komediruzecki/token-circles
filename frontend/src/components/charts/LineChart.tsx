@@ -4,8 +4,10 @@ import { createLongPressController } from '../../utils/useTraceTrigger'
 import ChartFrame from './ChartFrame'
 import styles from './charts.module.css'
 import ChartTooltip from './ChartTooltip'
+import { layoutLabels, textWidth } from './labelLayout'
 import { formatAxisAmount, niceScale, scaleX, scaleY } from './scales'
 import type { TooltipEntry } from './ChartTooltip'
+import type { LabelRequest } from './labelLayout'
 
 export interface LinePoint {
   label: string
@@ -58,8 +60,10 @@ export default function LineChart(props: LineChartProps) {
 
   onMount(() => {
     const syncWidth = () => {
-      const w = frameRef?.clientWidth ?? 0
-      if (w > 0) setViewW(Math.max(320, Math.round(w)))
+      const w = frameRef?.getBoundingClientRect().width ?? 0
+      // Floored, and allowed down to phone widths: the drawing is never wider than its frame, so
+      // 12-unit text never draws under 12 px.
+      if (w > 0) setViewW(Math.max(260, Math.floor(w)))
     }
     syncWidth()
     if (typeof ResizeObserver !== 'undefined' && frameRef) {
@@ -198,6 +202,44 @@ export default function LineChart(props: LineChartProps) {
     const coords = secondaryCoords()
     return coords.length > 0 ? coords[coords.length - 1] : null
   }
+
+  /**
+   * The primary end value and the secondary line's name, placed so neither covers the other or
+   * the end of a line (labelLayout.ts). Two lines that finish together stack them.
+   */
+  const endLabels = createMemo(() => {
+    const p = lastPrimary()
+    const sec = props.secondary ? lastSecondary() : null
+    const requests: LabelRequest[] = []
+    const obstacles: Array<{ x: number; y: number; w: number; h: number }> = []
+    const primaryText = p ? axisAmount(p.point.value) : ''
+    const secondaryText = props.secondary?.label ?? ''
+    const near = (id: string, x: number, y: number, w: number, priority: number): LabelRequest => ({
+      id,
+      w,
+      h: 14,
+      priority,
+      anchor: { x, y },
+      candidates: [
+        { x: x + 8, y: y - 7 },
+        { x: x + 8, y: y - 20 },
+        { x: x + 8, y: y + 6 },
+      ],
+      slide: { step: 3, max: 60 },
+    })
+    if (p) {
+      obstacles.push({ x: p.x - 4, y: p.y - 4, w: 8, h: 8 })
+      requests.push(near('primary', p.x, p.y, textWidth(primaryText, 12, 600), 2))
+    }
+    if (sec) requests.push(near('secondary', sec.x, sec.y, textWidth(secondaryText), 1))
+    const { placed } = layoutLabels(requests, {
+      bounds: { x: pad.left, y: 0, w: viewW() - pad.left, h: plotBottom() + 4 },
+      obstacles,
+      gap: 2,
+    })
+    const at = (id: string) => placed.find((r) => r.id === id) ?? null
+    return { primary: at('primary'), secondary: at('secondary'), primaryText, secondaryText }
+  })
 
   return (
     <ChartFrame
@@ -338,26 +380,33 @@ export default function LineChart(props: LineChartProps) {
           }}
         </For>
 
-        <Show when={lastPrimary()}>
-          {(end) => (
+        <Show when={endLabels().primary}>
+          {(box) => (
             <text
-              x={end().x + 8}
-              y={end().y + 4}
+              x={box().x}
+              y={box().y + 11}
               text-anchor="start"
               class={
                 props.animateDraw ? `${styles.endLabel} ${styles.endLabelFade}` : styles.endLabel
               }
               data-test-id="svg-line-end-label"
+              data-chart-label="end"
             >
-              {axisAmount(end().point.value)}
+              {endLabels().primaryText}
             </text>
           )}
         </Show>
 
-        <Show when={props.secondary ? lastSecondary() : null}>
-          {(end) => (
-            <text x={end().x + 8} y={end().y - 6} text-anchor="start" class={styles.secondaryLabel}>
-              {props.secondary?.label}
+        <Show when={endLabels().secondary}>
+          {(box) => (
+            <text
+              x={box().x}
+              y={box().y + 11}
+              text-anchor="start"
+              class={styles.secondaryLabel}
+              data-chart-label="secondary"
+            >
+              {endLabels().secondaryText}
             </text>
           )}
         </Show>

@@ -10,7 +10,15 @@
  *   and a single flat 3-row Coverage tiers card (3, 6, and 12 months of monthly expenses).
  */
 import { createMemo, createSignal, For, Show } from 'solid-js'
-import { ChartFrame, ChartTooltip } from '../../components/charts'
+import {
+  chartBoxClass,
+  chartBoxFrameClass,
+  ChartFrame,
+  ChartTooltip,
+  createChartBox,
+  layoutLabels,
+  textWidth,
+} from '../../components/charts'
 import { GlobalHeaderActions } from '../../components/GlobalUtility/GlobalHeaderActions'
 import PageTitle from '../../components/PageTitle'
 import { apiGet } from '../../core/api'
@@ -29,13 +37,12 @@ import {
   signedAxis,
   tickMoney,
   useBaseCurrency,
-  useNarrowContainer,
   wholeMoney,
 } from './calcHelpers'
 import styles from './CalculatorsRedesign.module.css'
 import MobileVerdictBar from './MobileVerdictBar'
 import SliderNumberField from './SliderNumberField'
-import type { TooltipEntry } from '../../components/charts'
+import type { LabelRequest, TooltipEntry } from '../../components/charts'
 
 interface EmergencyApiResponse {
   avgMonthlyExpenses?: number
@@ -55,7 +62,10 @@ export default function EmergencyFundRedesign() {
   let headerRef: HTMLElement | undefined
   let kpiRef: HTMLDivElement | undefined
   const stuck = useStickyHeader(() => headerRef, stickyPeriodBar)
-  const { isNarrow: isNarrowChart, bindRef: bindChartBox } = useNarrowContainer(460)
+  // The trajectory fills what its card leaves it, one SVG unit per CSS pixel (chartBox.ts).
+  const trajBox = createChartBox({ width: 680, height: 206 })
+  // The gauge keeps its height and draws as wide as it is shown, so its 12-unit text is 12 px.
+  const gaugeBox = createChartBox({ width: 680, height: 74 })
 
   const [loading, setLoading] = createSignal(true)
   const [loadError, setLoadError] = createSignal<string | null>(null)
@@ -187,8 +197,7 @@ export default function EmergencyFundRedesign() {
 
   // 1) Segmented 12-month SVG Runway Gauge geometry
   const gaugeGeom = createMemo(() => {
-    const phone = isNarrowChart()
-    const GW = phone ? 332 : 680
+    const GW = gaugeBox.width()
     const GH = 74
     const padL = 4
     const padR = 4
@@ -223,9 +232,9 @@ export default function EmergencyFundRedesign() {
 
   // 2) Funding Trajectory SVG geometry
   const trajGeom = createMemo(() => {
-    const phone = isNarrowChart()
-    const TW = phone ? 332 : 680
-    const TH = phone ? 184 : 206
+    const phone = trajBox.narrow()
+    const TW = trajBox.width()
+    const TH = trajBox.height()
     const pad = phone
       ? { top: 24, right: 56, bottom: 26, left: 48 }
       : { top: 24, right: 76, bottom: 26, left: 58 }
@@ -260,7 +269,6 @@ export default function EmergencyFundRedesign() {
     const ty = yPos(p.targetAmount)
     const ex = xPos(lastPt?.month ?? p.horizonMonths)
     const ey = yPos(lastPt?.balance ?? cash())
-    const showEndLabel = Math.abs(ey - ty) > 15
 
     let crossing: {
       cx: number
@@ -274,11 +282,77 @@ export default function EmergencyFundRedesign() {
       const cx = xPos(p.monthsToTarget)
       const cy = yPos(p.targetAmount)
       const label = `Goal in ${p.monthsToTarget} mo`
-      const tagW = label.length * 6.5 + 22
-      const bx = Math.min(TW - pad.right - tagW - 2, Math.max(pad.left + 4, cx - tagW / 2))
-      const by = Math.max(4, cy - 34)
-      crossing = { cx, cy, bx, by, tagW, label }
+      const tagW = textWidth(label, 12, 500) + 24
+      crossing = { cx, cy, bx: cx - tagW / 2, by: cy - 34, tagW, label }
     }
+
+    // The goal's name, the end value and the crossing tag never cover each other or a dot.
+    const goalText = `${targetMonths()}m goal`
+    const endText = compactMoney(lastPt?.balance ?? cash(), currency())
+    const plotRight = TW - pad.right
+    const dot = (x: number, y: number) => ({ x: x - 6, y: y - 6, w: 12, h: 12 })
+    const obstacles = [dot(ex, ey)]
+    const requests: LabelRequest[] = [
+      {
+        id: 'end',
+        w: textWidth(endText, 12, 600),
+        h: 14,
+        priority: 100,
+        anchor: { x: ex, y: ey },
+        candidates: [
+          { x: ex + 8, y: ey - 7 },
+          { x: ex + 8, y: ey - 22 },
+          { x: ex + 8, y: ey + 6 },
+        ],
+        slide: { step: 3, max: 60 },
+      },
+    ]
+    if (spend() > 0) {
+      requests.push({
+        id: 'goal',
+        w: textWidth(goalText),
+        h: 14,
+        priority: 90,
+        anchor: { x: plotRight, y: ty },
+        candidates: [
+          { x: plotRight + 6, y: ty - 7 },
+          { x: plotRight + 6, y: ty - 20 },
+          { x: plotRight + 6, y: ty + 6 },
+          { x: plotRight - textWidth(goalText) - 4, y: ty - 16 },
+        ],
+        slide: { step: 3, max: 45 },
+      })
+    }
+    if (crossing) {
+      obstacles.push(dot(crossing.cx, crossing.cy))
+      requests.push({
+        id: 'crossing',
+        w: crossing.tagW,
+        h: 22,
+        priority: 80,
+        anchor: { x: crossing.cx, y: crossing.cy },
+        candidates: [
+          { x: crossing.bx, y: crossing.cy - 34 },
+          { x: crossing.bx, y: crossing.cy + 12 },
+          { x: crossing.cx - crossing.tagW - 12, y: crossing.cy - 30 },
+        ],
+        slide: { step: 6, max: 48 },
+      })
+    }
+    const { placed } = layoutLabels(requests, {
+      bounds: { x: pad.left, y: 2, w: TW - pad.left - 2, h: pad.top + ph - 2 },
+      obstacles,
+      gap: 3,
+      leaderAfter: 10,
+    })
+    const at = (id: string) => placed.find((r) => r.id === id) ?? null
+    const tag = at('crossing')
+    if (crossing && tag) {
+      crossing = { ...crossing, bx: tag.x, by: tag.y }
+    } else {
+      crossing = null
+    }
+    const labels = { end: at('end'), goal: at('goal'), tag, endText, goalText }
 
     return {
       TW,
@@ -295,7 +369,7 @@ export default function EmergencyFundRedesign() {
       ty,
       ex,
       ey,
-      showEndLabel,
+      labels,
       lastBalance: lastPt?.balance ?? cash(),
       crossing,
     }
@@ -608,7 +682,7 @@ export default function EmergencyFundRedesign() {
                 <ChartFrame
                   sentence={`Emergency runway covers ${runwayDisplay()} toward your ${targetMonths()}-month target of ${wholeMoney(plan().targetAmount, currency())}.`}
                   testId="emergency-gauge-frame"
-                  ref={bindChartBox}
+                  ref={gaugeBox.ref}
                 >
                   <svg
                     class={styles.chartSvg}
@@ -688,186 +762,226 @@ export default function EmergencyFundRedesign() {
               </div>
 
               {/* 2) Funding Trajectory Curve */}
-              <ChartFrame sentence={chartLead()} testId="emergency-trajectory-frame">
-                <svg
-                  class={styles.chartSvg}
-                  viewBox={`0 0 ${trajGeom().TW} ${trajGeom().TH}`}
-                  role="img"
-                  aria-label="Emergency fund funding trajectory chart"
-                  data-test-id="emergency-trajectory-svg"
-                  onMouseLeave={() => {
-                    setHoverIdx(null)
-                  }}
+              <div ref={trajBox.ref} class={chartBoxClass}>
+                <ChartFrame
+                  sentence={chartLead()}
+                  testId="emergency-trajectory-frame"
+                  class={chartBoxFrameClass}
+                  style={trajBox.frameStyle()}
                 >
-                  <For each={trajGeom().yTicks}>
-                    {(tv) => {
-                      const y = () => trajGeom().yPos(tv)
-                      return (
-                        <>
-                          <line
-                            x1={trajGeom().pad.left}
-                            y1={y().toFixed(1)}
-                            x2={trajGeom().TW - trajGeom().pad.right}
-                            y2={y().toFixed(1)}
-                            class={styles.gridLine}
-                          />
+                  <svg
+                    class={styles.chartSvg}
+                    viewBox={`0 0 ${trajGeom().TW} ${trajGeom().TH}`}
+                    role="img"
+                    aria-label="Emergency fund funding trajectory chart"
+                    data-test-id="emergency-trajectory-svg"
+                    onMouseLeave={() => {
+                      setHoverIdx(null)
+                    }}
+                  >
+                    <For each={trajGeom().yTicks}>
+                      {(tv) => {
+                        const y = () => trajGeom().yPos(tv)
+                        return (
+                          <>
+                            <line
+                              x1={trajGeom().pad.left}
+                              y1={y().toFixed(1)}
+                              x2={trajGeom().TW - trajGeom().pad.right}
+                              y2={y().toFixed(1)}
+                              class={styles.gridLine}
+                            />
+                            <text
+                              x={trajGeom().pad.left - 8}
+                              y={(y() + 4).toFixed(1)}
+                              text-anchor="end"
+                              class={styles.axisText}
+                            >
+                              {tickMoney(tv, currency())}
+                            </text>
+                          </>
+                        )
+                      }}
+                    </For>
+
+                    <For each={trajGeom().xTicks}>
+                      {(m) => (
+                        <text
+                          x={trajGeom().xPos(m).toFixed(1)}
+                          y={trajGeom().TH - 6}
+                          text-anchor="middle"
+                          class={styles.axisText}
+                        >
+                          {m === 0 ? 'Now' : `+${m}m`}
+                        </text>
+                      )}
+                    </For>
+
+                    {/* Horizontal target threshold line */}
+                    <Show when={spend() > 0}>
+                      <line
+                        x1={trajGeom().pad.left}
+                        y1={trajGeom().ty.toFixed(1)}
+                        x2={trajGeom().TW - trajGeom().pad.right}
+                        y2={trajGeom().ty.toFixed(1)}
+                        class={styles.guideDashed}
+                      />
+                      <Show when={trajGeom().labels.goal}>
+                        {(box) => (
                           <text
-                            x={trajGeom().pad.left - 8}
-                            y={(y() + 4).toFixed(1)}
-                            text-anchor="end"
-                            class={styles.axisText}
+                            x={box().x.toFixed(1)}
+                            y={(box().y + 11).toFixed(1)}
+                            class={styles.endCaption}
+                            data-chart-label="goal"
                           >
-                            {tickMoney(tv, currency())}
+                            {trajGeom().labels.goalText}
+                          </text>
+                        )}
+                      </Show>
+                    </Show>
+
+                    {/* Trajectory area & primary curve */}
+                    <path d={trajGeom().areaPath} class={styles.areaGrowth} />
+                    <path d={trajGeom().linePath} class={styles.linePrimary} />
+
+                    {/* Endpoint dot & direct label */}
+                    <circle
+                      cx={trajGeom().ex.toFixed(1)}
+                      cy={trajGeom().ey.toFixed(1)}
+                      r="4"
+                      class={styles.endpointDot}
+                    />
+                    <Show when={trajGeom().labels.end}>
+                      {(box) => (
+                        <>
+                          <Show when={box().leader}>
+                            {(l) => (
+                              <line
+                                x1={l().x1}
+                                y1={l().y1}
+                                x2={l().x2}
+                                y2={l().y2}
+                                class={styles.labelLeader}
+                              />
+                            )}
+                          </Show>
+                          <text
+                            x={box().x.toFixed(1)}
+                            y={(box().y + 11).toFixed(1)}
+                            class={styles.endLabel}
+                            data-chart-label="end"
+                          >
+                            {trajGeom().labels.endText}
                           </text>
                         </>
-                      )
-                    }}
-                  </For>
+                      )}
+                    </Show>
 
-                  <For each={trajGeom().xTicks}>
-                    {(m) => (
-                      <text
-                        x={trajGeom().xPos(m).toFixed(1)}
-                        y={trajGeom().TH - 6}
-                        text-anchor="middle"
-                        class={styles.axisText}
-                      >
-                        {m === 0 ? 'Now' : `+${m}m`}
-                      </text>
-                    )}
-                  </For>
+                    {/* Single warm target crossing marker */}
+                    <Show when={trajGeom().crossing}>
+                      {(c) => (
+                        <>
+                          <circle
+                            cx={c().cx.toFixed(1)}
+                            cy={c().cy.toFixed(1)}
+                            r="4.5"
+                            class={styles.warmMarkerDot}
+                          />
+                          <Show when={trajGeom().labels.tag?.leader}>
+                            {(l) => (
+                              <line
+                                x1={l().x1}
+                                y1={l().y1}
+                                x2={l().x2}
+                                y2={l().y2}
+                                class={styles.labelLeader}
+                              />
+                            )}
+                          </Show>
+                          <rect
+                            x={c().bx.toFixed(1)}
+                            y={c().by.toFixed(1)}
+                            width={c().tagW.toFixed(1)}
+                            height="22"
+                            rx="6"
+                            class={styles.tagBg}
+                            data-chart-label="crossing"
+                          />
+                          <circle
+                            cx={(c().bx + 9).toFixed(1)}
+                            cy={(c().by + 11).toFixed(1)}
+                            r="3.2"
+                            class={styles.warmPillDot}
+                          />
+                          <text
+                            x={(c().bx + 17).toFixed(1)}
+                            y={(c().by + 15).toFixed(1)}
+                            class={styles.tagText}
+                          >
+                            {c().label}
+                          </text>
+                        </>
+                      )}
+                    </Show>
 
-                  {/* Horizontal target threshold line */}
-                  <Show when={spend() > 0}>
-                    <line
-                      x1={trajGeom().pad.left}
-                      y1={trajGeom().ty.toFixed(1)}
-                      x2={trajGeom().TW - trajGeom().pad.right}
-                      y2={trajGeom().ty.toFixed(1)}
-                      class={styles.guideDashed}
-                    />
-                    <text
-                      x={(trajGeom().TW - trajGeom().pad.right + 6).toFixed(1)}
-                      y={(trajGeom().ty + 4).toFixed(1)}
-                      class={styles.endCaption}
-                    >
-                      {targetMonths()}m goal
-                    </text>
-                  </Show>
-
-                  {/* Trajectory area & primary curve */}
-                  <path d={trajGeom().areaPath} class={styles.areaGrowth} />
-                  <path d={trajGeom().linePath} class={styles.linePrimary} />
-
-                  {/* Endpoint dot & direct label */}
-                  <circle
-                    cx={trajGeom().ex.toFixed(1)}
-                    cy={trajGeom().ey.toFixed(1)}
-                    r="4"
-                    class={styles.endpointDot}
-                  />
-                  <Show when={trajGeom().showEndLabel}>
-                    <text
-                      x={(trajGeom().ex + 6).toFixed(1)}
-                      y={(trajGeom().ey + 4).toFixed(1)}
-                      class={styles.endLabel}
-                    >
-                      {compactMoney(trajGeom().lastBalance, currency())}
-                    </text>
-                  </Show>
-
-                  {/* Single warm target crossing marker */}
-                  <Show when={trajGeom().crossing}>
-                    {(c) => (
-                      <>
-                        <circle
-                          cx={c().cx.toFixed(1)}
-                          cy={c().cy.toFixed(1)}
-                          r="4.5"
-                          class={styles.warmMarkerDot}
+                    <Show when={hoverTooltip()}>
+                      {(tip) => (
+                        <line
+                          x1={tip().cx.toFixed(1)}
+                          y1={trajGeom().pad.top}
+                          x2={tip().cx.toFixed(1)}
+                          y2={trajGeom().pad.top + trajGeom().ph}
+                          class={styles.crosshairLine}
                         />
-                        <rect
-                          x={c().bx.toFixed(1)}
-                          y={c().by.toFixed(1)}
-                          width={c().tagW.toFixed(1)}
-                          height="22"
-                          rx="6"
-                          class={styles.tagBg}
-                        />
-                        <circle
-                          cx={(c().bx + 9).toFixed(1)}
-                          cy={(c().by + 11).toFixed(1)}
-                          r="3.2"
-                          class={styles.warmPillDot}
-                        />
-                        <text
-                          x={(c().bx + 17).toFixed(1)}
-                          y={(c().by + 15).toFixed(1)}
-                          class={styles.tagText}
-                        >
-                          {c().label}
-                        </text>
-                      </>
-                    )}
-                  </Show>
+                      )}
+                    </Show>
+
+                    <For each={plan().trajectory}>
+                      {(pt, idx) => {
+                        const colW = () =>
+                          Math.max(8, trajGeom().pw / Math.max(1, plan().trajectory.length))
+                        const cx = () => trajGeom().xPos(pt.month)
+                        return (
+                          <rect
+                            x={(cx() - colW() / 2).toFixed(1)}
+                            y={trajGeom().pad.top}
+                            width={colW().toFixed(1)}
+                            height={trajGeom().ph}
+                            class={styles.hitCol}
+                            tabIndex={0}
+                            role="button"
+                            aria-label={`${pt.month === 0 ? 'Today' : `In ${pt.month} months`}: balance ${wholeMoney(pt.balance, currency())}`}
+                            onMouseEnter={() => {
+                              setHoverIdx(idx())
+                            }}
+                            onFocus={() => {
+                              setHoverIdx(idx())
+                            }}
+                            onBlur={() => {
+                              setHoverIdx(null)
+                            }}
+                            onClick={() => {
+                              setHoverIdx(idx())
+                            }}
+                          />
+                        )
+                      }}
+                    </For>
+                  </svg>
 
                   <Show when={hoverTooltip()}>
                     {(tip) => (
-                      <line
-                        x1={tip().cx.toFixed(1)}
-                        y1={trajGeom().pad.top}
-                        x2={tip().cx.toFixed(1)}
-                        y2={trajGeom().pad.top + trajGeom().ph}
-                        class={styles.crosshairLine}
+                      <ChartTooltip
+                        visible
+                        xPercent={tip().xPercent}
+                        yPercent={tip().yPercent}
+                        title={tip().title}
+                        entries={tip().entries}
                       />
                     )}
                   </Show>
-
-                  <For each={plan().trajectory}>
-                    {(pt, idx) => {
-                      const colW = () =>
-                        Math.max(8, trajGeom().pw / Math.max(1, plan().trajectory.length))
-                      const cx = () => trajGeom().xPos(pt.month)
-                      return (
-                        <rect
-                          x={(cx() - colW() / 2).toFixed(1)}
-                          y={trajGeom().pad.top}
-                          width={colW().toFixed(1)}
-                          height={trajGeom().ph}
-                          class={styles.hitCol}
-                          tabIndex={0}
-                          role="button"
-                          aria-label={`${pt.month === 0 ? 'Today' : `In ${pt.month} months`}: balance ${wholeMoney(pt.balance, currency())}`}
-                          onMouseEnter={() => {
-                            setHoverIdx(idx())
-                          }}
-                          onFocus={() => {
-                            setHoverIdx(idx())
-                          }}
-                          onBlur={() => {
-                            setHoverIdx(null)
-                          }}
-                          onClick={() => {
-                            setHoverIdx(idx())
-                          }}
-                        />
-                      )
-                    }}
-                  </For>
-                </svg>
-
-                <Show when={hoverTooltip()}>
-                  {(tip) => (
-                    <ChartTooltip
-                      visible
-                      xPercent={tip().xPercent}
-                      yPercent={tip().yPercent}
-                      title={tip().title}
-                      entries={tip().entries}
-                    />
-                  )}
-                </Show>
-              </ChartFrame>
+                </ChartFrame>
+              </div>
 
               <div class={styles.legendRow}>
                 <span class={styles.legendItem}>

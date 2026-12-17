@@ -541,3 +541,39 @@
     border-color: CanvasText;
   }
 }
+
+/* A chart box that fills its card's height (chartBox.ts). The box's height comes from the card;
+   its floor is a share of its own width, so it never collapses and never waits on the chart. The
+   numbers match WIDE_FIT and NARROW_FIT, and chartBox.test.ts holds them together. */
+.box {
+  position: relative;
+  flex: 1 1 auto;
+  display: block;
+  min-width: 0;
+  container-type: inline-size;
+}
+
+.box::before {
+  content: '';
+  display: block;
+  padding-top: max(220px, 39%);
+}
+
+@container (max-width: 459px) {
+  .box::before {
+    padding-top: max(220px, 85%);
+  }
+}
+
+.boxFrame {
+  position: absolute;
+  left: 0;
+  right: 0;
+}
+
+.boxFrame > svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}

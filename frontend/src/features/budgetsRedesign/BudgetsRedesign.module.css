@@ -1291,3 +1291,12 @@
   font-size: 13px;
   color: var(--text-secondary);
 }
+
+/* A phone shows the 352-unit orbit at about 310 px: its small text is set larger in units so it
+   still draws at 12 px or more. */
+@media (max-width: 480px) {
+  .orbitSub,
+  .orbitDayLabel {
+    font-size: 13.7px;
+  }
+}

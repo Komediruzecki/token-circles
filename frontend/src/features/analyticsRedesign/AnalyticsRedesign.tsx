@@ -29,14 +29,19 @@ import { buildTransactionFilterHash } from '../../../../shared/transactionFilter
 import { getCategorySvg } from '../../components/CategoryIcon'
 import {
   BarChart,
+  chartBoxClass,
+  chartBoxFrameClass,
   ChartFrame,
   ChartTooltip,
+  createChartBox,
   formatAxisAmount,
   HeatGrid,
+  layoutLabels,
   niceScale,
   RankedBars,
   scaleX,
   scaleY,
+  textWidth,
 } from '../../components/charts'
 import DataScopeInfo from '../../components/DataScopeInfo'
 import { GlobalHeaderActions } from '../../components/GlobalUtility/GlobalHeaderActions'
@@ -58,7 +63,6 @@ import { stickyPeriodBar } from '../../core/uiPrefs'
 import { useSheetViewport } from '../../core/visualViewport'
 import { dialogFocus } from '../../utils/dialogFocus'
 import { localToday, MONTH_NAMES } from '../../utils/period'
-import { useNarrowContainer } from '../calculatorsRedesign/calcHelpers'
 import shell from '../redesignShell/RedesignShell.module.css'
 import { useStickyHeader } from '../redesignShell/useStickyHeader'
 import {
@@ -581,12 +585,15 @@ export default function AnalyticsRedesign() {
   // Dual straight-segment Income vs Expenses chart layout
   // On a phone the chart draws at about 300 px, so its drawing is 300 units wide: the 12-unit axis
   // labels then stay 12 px or more on screen instead of shrinking to half that.
-  const { isNarrow: isNarrowLine, bindRef: bindLineBox } = useNarrowContainer(460)
-  const lineGeom = createMemo(() =>
-    isNarrowLine()
-      ? { W: 300, H: 228, pad: { top: 20, right: 70, bottom: 28, left: 48 } }
-      : { W: 620, H: 228, pad: { top: 20, right: 86, bottom: 28, left: 60 } }
-  )
+  // It now draws at its real width and fills the card's height (chartBox.ts), one unit per pixel.
+  const lineBox = createChartBox({ width: 620, height: 228 })
+  const lineGeom = createMemo(() => {
+    const W = lineBox.width()
+    const H = lineBox.height()
+    return lineBox.narrow()
+      ? { W, H, pad: { top: 20, right: 70, bottom: 28, left: 48 } }
+      : { W, H, pad: { top: 20, right: 86, bottom: 28, left: 60 } }
+  })
   const LINE_W = () => lineGeom().W
   const LINE_H = () => lineGeom().H
   const LINE_PAD = () => lineGeom().pad
@@ -614,22 +621,44 @@ export default function AnalyticsRedesign() {
     }))
   })
 
+  /**
+   * The two end labels, each a name over its amount, placed so neither covers the other or a dot
+   * (labelLayout.ts). Months where income and expenses end close together stack them.
+   */
   const lineEndLabels = createMemo(() => {
     const pts = lineCoords()
     const last = pts[pts.length - 1]
     if (!last) return null
-    let incY = last.incY
-    let expY = last.expY
-    if (Math.abs(expY - incY) < 30) {
-      if (incY <= expY) {
-        incY -= 14
-        expY += 14
-      } else {
-        expY -= 14
-        incY += 14
+    const inc = wholeMoney(last.m.income)
+    const exp = wholeMoney(last.m.expense)
+    const block = (id: string, name: string, amount: string, y: number, priority: number) => {
+      const w = Math.max(textWidth(name), textWidth(amount, 12, 600))
+      return {
+        id,
+        w,
+        h: 32,
+        priority,
+        anchor: { x: last.x, y },
+        candidates: [
+          { x: last.x + 10, y: y - 16 },
+          { x: last.x + 10, y: y - 34 },
+          { x: last.x + 10, y: y + 2 },
+        ],
+        slide: { step: 3, max: 80 },
       }
     }
-    return { x: last.x + 10, incY, expY, inc: last.m.income, exp: last.m.expense }
+    const dot = (y: number) => ({ x: last.x - 5, y: y - 5, w: 10, h: 10 })
+    const { placed } = layoutLabels(
+      [block('inc', 'Income', inc, last.incY, 2), block('exp', 'Expenses', exp, last.expY, 1)],
+      {
+        bounds: { x: LINE_PAD().left, y: 0, w: LINE_W() - LINE_PAD().left, h: LINE_H() - 18 },
+        obstacles: [dot(last.incY), dot(last.expY)],
+        gap: 3,
+        leaderAfter: 12,
+      }
+    )
+    const at = (id: string) => placed.find((p) => p.id === id) ?? null
+    return { inc: at('inc'), exp: at('exp'), incText: inc, expText: exp }
   })
 
   const hoveredLinePt = createMemo(() => {
@@ -1045,175 +1074,208 @@ export default function AnalyticsRedesign() {
                         averaging {wholeMoney(monthlyAverage(totalKept()))} a month.
                       </p>
                       <div class={`${shell.cardBody} ${shell.chartWrap}`}>
-                        <ChartFrame
-                          sentence={`Monthly income versus expenses for ${selectedYear()}`}
-                          testId="analytics-income-expense-chart"
-                          ref={bindLineBox}
-                        >
-                          <svg
-                            class={styles.chartSvg}
-                            viewBox={`0 0 ${LINE_W()} ${LINE_H()}`}
-                            role="img"
-                            aria-label={`Monthly income versus expenses for ${selectedYear()}`}
-                            onMouseLeave={() => {
-                              setLineHover(null)
-                            }}
+                        <div ref={lineBox.ref} class={chartBoxClass}>
+                          <ChartFrame
+                            sentence={`Monthly income versus expenses for ${selectedYear()}`}
+                            testId="analytics-income-expense-chart"
+                            class={chartBoxFrameClass}
+                            style={lineBox.frameStyle()}
                           >
-                            <For each={lineScale().ticks}>
-                              {(tick) => {
-                                const y = () =>
-                                  scaleY(
-                                    tick,
-                                    lineScale().min,
-                                    lineScale().max,
-                                    LINE_PAD().top,
-                                    LINE_PAD().top + linePlotH()
+                            <svg
+                              class={styles.chartSvg}
+                              viewBox={`0 0 ${LINE_W()} ${LINE_H()}`}
+                              role="img"
+                              aria-label={`Monthly income versus expenses for ${selectedYear()}`}
+                              onMouseLeave={() => {
+                                setLineHover(null)
+                              }}
+                            >
+                              <For each={lineScale().ticks}>
+                                {(tick) => {
+                                  const y = () =>
+                                    scaleY(
+                                      tick,
+                                      lineScale().min,
+                                      lineScale().max,
+                                      LINE_PAD().top,
+                                      LINE_PAD().top + linePlotH()
+                                    )
+                                  return (
+                                    <>
+                                      <line
+                                        x1={LINE_PAD().left}
+                                        y1={y()}
+                                        x2={LINE_W() - LINE_PAD().right}
+                                        y2={y()}
+                                        class={styles.gridLine}
+                                      />
+                                      <text
+                                        x={LINE_PAD().left - 8}
+                                        y={y() + 4}
+                                        text-anchor="end"
+                                        class={styles.axisText}
+                                      >
+                                        {formatAxisAmount(tick)}
+                                      </text>
+                                    </>
                                   )
-                                return (
-                                  <>
-                                    <line
-                                      x1={LINE_PAD().left}
-                                      y1={y()}
-                                      x2={LINE_W() - LINE_PAD().right}
-                                      y2={y()}
-                                      class={styles.gridLine}
-                                    />
+                                }}
+                              </For>
+
+                              <For each={lineCoords()}>
+                                {(pt, i) => (
+                                  // A phone has room for every third month at a readable size.
+                                  <Show when={!lineBox.narrow() || i() % 3 === 0}>
                                     <text
-                                      x={LINE_PAD().left - 8}
-                                      y={y() + 4}
-                                      text-anchor="end"
+                                      x={pt.x}
+                                      y={LINE_H() - 6}
+                                      text-anchor="middle"
                                       class={styles.axisText}
                                     >
-                                      {formatAxisAmount(tick)}
+                                      {pt.m.label}
                                     </text>
+                                  </Show>
+                                )}
+                              </For>
+
+                              <path
+                                d={lineCoords()
+                                  .map(
+                                    (p, i) =>
+                                      `${i === 0 ? 'M' : 'L'}${p.x.toFixed(1)} ${p.incY.toFixed(1)}`
+                                  )
+                                  .join(' ')}
+                                class={styles.incomeStroke}
+                              />
+                              <path
+                                d={lineCoords()
+                                  .map(
+                                    (p, i) =>
+                                      `${i === 0 ? 'M' : 'L'}${p.x.toFixed(1)} ${p.expY.toFixed(1)}`
+                                  )
+                                  .join(' ')}
+                                class={styles.expenseStroke}
+                              />
+
+                              <For each={lineCoords()}>
+                                {(pt) => (
+                                  <>
+                                    <circle
+                                      cx={pt.x}
+                                      cy={pt.incY}
+                                      r={3.2}
+                                      class={styles.incomeDot}
+                                    />
+                                    <circle
+                                      cx={pt.x}
+                                      cy={pt.expY}
+                                      r={3.2}
+                                      class={styles.expenseDot}
+                                    />
+                                    <rect
+                                      x={pt.x - linePlotW() / 24}
+                                      y={LINE_PAD().top}
+                                      width={linePlotW() / 12}
+                                      height={linePlotH()}
+                                      class={styles.hitCol}
+                                      tabIndex={0}
+                                      aria-label={`${pt.m.label} ${selectedYear()}: Income ${wholeMoney(pt.m.income)}, Expenses ${wholeMoney(pt.m.expense)}`}
+                                      onMouseEnter={() => {
+                                        setLineHover(pt.m.index)
+                                      }}
+                                      onFocus={() => {
+                                        setLineHover(pt.m.index)
+                                      }}
+                                      onBlur={() => {
+                                        setLineHover(null)
+                                      }}
+                                    />
                                   </>
-                                )
-                              }}
-                            </For>
+                                )}
+                              </For>
 
-                            <For each={lineCoords()}>
-                              {(pt, i) => (
-                                // A phone has room for every third month at a readable size.
-                                <Show when={!isNarrowLine() || i() % 3 === 0}>
-                                  <text
-                                    x={pt.x}
-                                    y={LINE_H() - 6}
-                                    text-anchor="middle"
-                                    class={styles.axisText}
+                              <Show when={lineEndLabels()}>
+                                {(lbl) => (
+                                  <For
+                                    each={[
+                                      {
+                                        box: lbl().inc,
+                                        name: 'Income',
+                                        amount: lbl().incText,
+                                        cls: styles.endLabelIncome,
+                                      },
+                                      {
+                                        box: lbl().exp,
+                                        name: 'Expenses',
+                                        amount: lbl().expText,
+                                        cls: styles.endLabelExpense,
+                                      },
+                                    ]}
                                   >
-                                    {pt.m.label}
-                                  </text>
-                                </Show>
-                              )}
-                            </For>
+                                    {(item) => (
+                                      <Show when={item.box}>
+                                        {(box) => (
+                                          <>
+                                            <Show when={box().leader}>
+                                              {(l) => (
+                                                <line
+                                                  x1={l().x1}
+                                                  y1={l().y1}
+                                                  x2={l().x2}
+                                                  y2={l().y2}
+                                                  class={styles.labelLeader}
+                                                />
+                                              )}
+                                            </Show>
+                                            <text
+                                              x={box().x}
+                                              y={box().y + 11}
+                                              class={styles.endLabelMuted}
+                                              data-chart-label="end"
+                                            >
+                                              {item.name}
+                                            </text>
+                                            <text x={box().x} y={box().y + 27} class={item.cls}>
+                                              {item.amount}
+                                            </text>
+                                          </>
+                                        )}
+                                      </Show>
+                                    )}
+                                  </For>
+                                )}
+                              </Show>
+                            </svg>
 
-                            <path
-                              d={lineCoords()
-                                .map(
-                                  (p, i) =>
-                                    `${i === 0 ? 'M' : 'L'}${p.x.toFixed(1)} ${p.incY.toFixed(1)}`
-                                )
-                                .join(' ')}
-                              class={styles.incomeStroke}
-                            />
-                            <path
-                              d={lineCoords()
-                                .map(
-                                  (p, i) =>
-                                    `${i === 0 ? 'M' : 'L'}${p.x.toFixed(1)} ${p.expY.toFixed(1)}`
-                                )
-                                .join(' ')}
-                              class={styles.expenseStroke}
-                            />
-
-                            <For each={lineCoords()}>
+                            <Show when={hoveredLinePt()}>
                               {(pt) => (
-                                <>
-                                  <circle cx={pt.x} cy={pt.incY} r={3.2} class={styles.incomeDot} />
-                                  <circle
-                                    cx={pt.x}
-                                    cy={pt.expY}
-                                    r={3.2}
-                                    class={styles.expenseDot}
-                                  />
-                                  <rect
-                                    x={pt.x - linePlotW() / 24}
-                                    y={LINE_PAD().top}
-                                    width={linePlotW() / 12}
-                                    height={linePlotH()}
-                                    class={styles.hitCol}
-                                    tabIndex={0}
-                                    aria-label={`${pt.m.label} ${selectedYear()}: Income ${wholeMoney(pt.m.income)}, Expenses ${wholeMoney(pt.m.expense)}`}
-                                    onMouseEnter={() => {
-                                      setLineHover(pt.m.index)
-                                    }}
-                                    onFocus={() => {
-                                      setLineHover(pt.m.index)
-                                    }}
-                                    onBlur={() => {
-                                      setLineHover(null)
-                                    }}
-                                  />
-                                </>
-                              )}
-                            </For>
-
-                            <Show when={lineEndLabels()}>
-                              {(lbl) => (
-                                <>
-                                  <text x={lbl().x} y={lbl().incY - 2} class={styles.endLabelMuted}>
-                                    Income
-                                  </text>
-                                  <text
-                                    x={lbl().x}
-                                    y={lbl().incY + 13}
-                                    class={styles.endLabelIncome}
-                                  >
-                                    {wholeMoney(lbl().inc)}
-                                  </text>
-                                  <text x={lbl().x} y={lbl().expY - 2} class={styles.endLabelMuted}>
-                                    Expenses
-                                  </text>
-                                  <text
-                                    x={lbl().x}
-                                    y={lbl().expY + 13}
-                                    class={styles.endLabelExpense}
-                                  >
-                                    {wholeMoney(lbl().exp)}
-                                  </text>
-                                </>
+                                <ChartTooltip
+                                  visible={true}
+                                  xPercent={(pt().x / LINE_W()) * 100}
+                                  yPercent={(Math.min(pt().incY, pt().expY) / LINE_H()) * 100}
+                                  title={`${pt().m.label} ${selectedYear()}`}
+                                  entries={[
+                                    {
+                                      label: 'Income',
+                                      value: wholeMoney(pt().m.income),
+                                      tone: 'positive',
+                                    },
+                                    {
+                                      label: 'Expenses',
+                                      value: wholeMoney(pt().m.expense),
+                                      tone: 'negative',
+                                    },
+                                    {
+                                      label: 'Kept',
+                                      value: wholeMoney(pt().m.kept),
+                                      tone: pt().m.kept >= 0 ? 'positive' : 'negative',
+                                    },
+                                  ]}
+                                />
                               )}
                             </Show>
-                          </svg>
-
-                          <Show when={hoveredLinePt()}>
-                            {(pt) => (
-                              <ChartTooltip
-                                visible={true}
-                                xPercent={(pt().x / LINE_W()) * 100}
-                                yPercent={(Math.min(pt().incY, pt().expY) / LINE_H()) * 100}
-                                title={`${pt().m.label} ${selectedYear()}`}
-                                entries={[
-                                  {
-                                    label: 'Income',
-                                    value: wholeMoney(pt().m.income),
-                                    tone: 'positive',
-                                  },
-                                  {
-                                    label: 'Expenses',
-                                    value: wholeMoney(pt().m.expense),
-                                    tone: 'negative',
-                                  },
-                                  {
-                                    label: 'Kept',
-                                    value: wholeMoney(pt().m.kept),
-                                    tone: pt().m.kept >= 0 ? 'positive' : 'negative',
-                                  },
-                                ]}
-                              />
-                            )}
-                          </Show>
-                        </ChartFrame>
+                          </ChartFrame>
+                        </div>
                       </div>
                     </section>
                   </WidgetBoundary>
