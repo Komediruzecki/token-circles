@@ -1230,4 +1230,31 @@ describe('bills the person already has under another name', () => {
     expect(notice()).toBe('')
     expect(apiMocks.showToast).toHaveBeenCalledWith('2 subscriptions added', 'success')
   })
+
+  it('links the charge in the profile the bill went to, if the profile changes during the add', async () => {
+    const netflix = [95, 65, 35, 5].map((days, i) =>
+      withId(1 + i, 'NETFLIX.COM AMSTERDAM', 13.99, days)
+    )
+    answer({ '/api/transactions': netflix })
+    localStorage.setItem('currentProfileId', '1')
+    apiMocks.apiPost.mockImplementation(async (url: string) => {
+      // The person switches profile while the bill is being added.
+      if (url === '/api/bills') {
+        localStorage.setItem('currentProfileId', '2')
+        return { id: 31 }
+      }
+      return { ok: true }
+    })
+    try {
+      const scan = await mount('Netflix')
+      expect(await scan.addSelected()).toBe(1)
+      expect(apiMocks.apiPost).toHaveBeenCalledWith(
+        '/api/bills/31/mark-paid',
+        { transactionId: 4 },
+        { profileId: 1 }
+      )
+    } finally {
+      localStorage.removeItem('currentProfileId')
+    }
+  })
 })

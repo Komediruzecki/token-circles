@@ -830,8 +830,9 @@ Reload and Clear cache & reload did nothing. Signed out and offline, the app did
   another name reads "Tracked as <Bill>".
 - **The scan's add** sends `payee_pattern`. When the row's date is one period after the latest
   charge, not rolled forward (`anchorChargeForRow`), the bill is due on that charge's day and the
-  add posts `mark-paid { transactionId }` to it with the active profile; a 409 (the matcher linked
-  it first) is quiet, any other failure is logged and the bill stays added.
+  add posts `mark-paid { transactionId }` to it in the profile the bill's POST named, read just
+  before it, so a profile switch during the add can't send the link elsewhere; a 409 (the matcher
+  linked it first) is quiet, any other failure is logged and the bill stays added.
 
 ### Bills: charges pay bills on read, and Payments to check asks about the rest
 
