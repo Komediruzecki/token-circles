@@ -62,7 +62,7 @@ import {
 } from './core/bootRecovery'
 import { initDataRevalidation } from './core/dataRevalidation'
 import { entityVersion } from './core/dataVersions'
-import { DEMO_PROFILE_NAME, getDemoTier } from './core/demoMode'
+import { DEMO_PROFILE_NAME, getDemoTier, leaveExamplesForAccount } from './core/demoMode'
 import { isEditableTarget, isInMainNav } from './core/domFocus'
 import { globalUtilityPanel } from './core/globalUtilityStore'
 import { resolvePageFromHash } from './core/hashRoute.js'
@@ -106,7 +106,7 @@ import {
   spotlightStep,
   tourSteps,
 } from './core/spotlightStore'
-import { getStorageMode, setStorageMode } from './core/storage/storageFactory'
+import { getStorageMode } from './core/storage/storageFactory'
 import { startTabSync, stopTabSync } from './core/tabSync'
 import { pages as allPages } from './router.tsx'
 import { dialogOpen } from './utils/dialogFocus'
@@ -489,8 +489,7 @@ export function App() {
     // From demo (client-only) mode, "Sign in" means leaving the demo for a real account:
     // switch to server mode and reload into the full login gate (email/password + Google).
     if (!serverMode) {
-      setStorageMode('self-hosted')
-      window.location.reload()
+      leaveExamplesForAccount()
       return
     }
     setIsLoginModalOpen(true)
