@@ -14,6 +14,7 @@
  */
 
 import { categoryLookup } from '../../../shared/guidance/kinds'
+import { payeePatternOf } from '../../../shared/payeeText'
 import { localToday } from '../utils/period'
 import {
   cadenceFromGapDays,
@@ -37,11 +38,14 @@ import {
   payeeName,
   payeeText,
 } from './recurringPayments'
+import { looksLikeBill, trackingOf } from './scanTracking'
 import { BRANDS, SHARED_WORDS } from './subscriptionBrands'
 import { CATALOG_ITEMS } from './subscriptionCatalog'
 import type { BillType } from '../../../shared/billSchema'
 import type { KindedCategory } from '../../../shared/guidance/kinds'
+import type { PayeeTexts } from '../../../shared/payeeText'
 import type { ChargeEvidence, DetectedFrequency, GroupTxn } from './chargePatterns'
+import type { BillRef, LinkedTransactions } from './scanTracking'
 import type { CatalogItem, CatalogPlan } from './subscriptionCatalog'
 
 export { cadenceFromGapDays, normalizeMerchantText }
@@ -66,9 +70,25 @@ export interface DetectableTransaction {
   account_id?: number | null
 }
 
+/**
+ * A bill the profile has, as the scan reads it. The name alone says whether a find is tracked by
+ * name; the rest says whether it is tracked by its payee, or looks like the bill (scanTracking.ts).
+ */
 export interface ExistingBillLike {
   name: string
   type?: string | null
+  id?: number
+  amount?: number | null
+  frequency?: string | null
+  due_date?: string | null
+  day_of_month?: number | null
+  /** The payee words the bill's charges carry, once it has learned them. */
+  payee_pattern?: string | null
+  /** The range an amount that varies stays in: both or neither. */
+  amount_min?: number | null
+  amount_max?: number | null
+  profile_id?: number | null
+  is_active?: number | boolean | null
 }
 
 export type DetectionConfidence = 'high' | 'medium' | 'low'
@@ -90,8 +110,23 @@ export interface DetectedSubscription {
   suggestedDueDate: string
   /** Category names to try, most specific first (existing categories win). */
   categoryHints: string[]
-  /** A subscription/bill with this brand already exists. */
+  /**
+   * A subscription/bill with this brand already exists, or one of the find's charges pays a bill,
+   * or matches the payee words a bill keeps.
+   */
   alreadyTracked: boolean
+  /** The bill a charge pays, or whose payee words a charge matches, when the scan knows which. */
+  trackedBy?: BillRef
+  /**
+   * For a find not tracked: the bill it looks like, one with no payee words of the same period,
+   * amount and day (scanTracking.ts looksLikeBill). The scan offers to link it, in its profile.
+   */
+  looksLike?: BillRef & { profile_id: number | null }
+  /**
+   * The payee words of the find's charges (shared/payeeText.ts payeePatternOf): what a bill made
+   * from it, or linked to it, keeps so the matcher finds its charges whatever the bill is called.
+   */
+  payeePattern?: string
   /**
    * What found it: the catalogue or the brand registry by name, or the recurring-payment finder
    * (recurringPayments.ts), for a payee neither has a name for.
@@ -125,6 +160,11 @@ export interface DetectSubscriptionsOptions {
   today?: string
   /** The profile's categories: the finder reads the type and the kind of a charge's category. */
   categories?: readonly KindedCategory[]
+  /**
+   * The charges that pay a bill already (GET /api/bills/linked-transactions): their ids, or each
+   * with the bill it pays. A find with one of them is tracked.
+   */
+  linkedTransactionIds?: LinkedTransactions
 }
 
 // Bare tokens that overwhelmingly mean one-off purchases (or common words), not
@@ -412,7 +452,7 @@ export function matchMerchant(text: string): MerchantMatch | null {
 interface MatchGroup {
   match: MerchantMatch
   ambiguous: boolean
-  txns: (GroupTxn & { payee: string })[]
+  txns: (GroupTxn & { payee: string; texts: PayeeTexts })[]
 }
 
 /** The price a group charges now: its latest charge of the run it keeps to, else its latest. */
@@ -463,6 +503,23 @@ function planForAmount(item: CatalogItem | undefined, amount: number): CatalogPl
     ? item.plans
     : [{ label: item.tier ?? 'Standard', price: item.price }]
   return plans.find((p) => Math.abs(p.price - amount) <= tolerance(p.price))
+}
+
+/**
+ * Give each find that is not tracked the bill it looks like (scanTracking.ts looksLikeBill), if
+ * any. A bill that tracks a find already has its payee and is not offered for another.
+ */
+function proposeLookalikes(
+  found: DetectedSubscription[],
+  existingBills: readonly ExistingBillLike[]
+): void {
+  const claimed = new Set(found.flatMap((f) => (f.trackedBy ? [f.trackedBy.id] : [])))
+  for (const find of found) {
+    if (find.alreadyTracked) continue
+    const bill = looksLikeBill(find, existingBills, claimed)
+    if (bill?.id === undefined) continue
+    find.looksLike = { id: bill.id, name: bill.name, profile_id: bill.profile_id ?? null }
+  }
 }
 
 /**
@@ -534,6 +591,7 @@ export function detectSubscriptions(
       currency: txn.currency ?? null,
       raw: (txn.description || text).trim(),
       payee: payeeText(txn),
+      texts: txn,
       ...idsOf(txn),
     })
   }
@@ -578,6 +636,10 @@ export function detectSubscriptions(
     const frequency: DetectedFrequency = cadence ?? 'monthly'
     const said = payeeName(latest.payee)
     const saysMore = payeeKey(said) !== '' && !payeeKey(said).includes(payeeKey(group.match.name))
+    // Every charge the name grouped, the ones at another price too: one paying a bill makes the
+    // payee that bill's.
+    const tracking = trackingOf(group.txns, existingBills, opts.linkedTransactionIds)
+    const pattern = payeePatternOf(txns.map((t) => t.payee))
 
     results.push({
       key,
@@ -592,7 +654,9 @@ export function detectSubscriptions(
       // Next expected charge, rolled forward so it's never in the past.
       suggestedDueDate: nextDueDate(latest.dateMs, frequency, todayMs),
       categoryHints: group.match.categoryHints,
-      alreadyTracked: trackedKeys.has(key),
+      alreadyTracked: trackedKeys.has(key) || tracking.tracked,
+      ...(tracking.by ? { trackedBy: tracking.by } : {}),
+      ...(pattern === null ? {} : { payeePattern: pattern }),
       matchedVia: group.match.matchedVia,
       billType: 'subscription',
       sampleDescriptions: [...new Set(txns.map((t) => t.raw))].slice(-3),
@@ -604,8 +668,13 @@ export function detectSubscriptions(
   }
 
   results.push(
-    ...findRecurringPayments(leftovers, existingBills, { todayMs, categories: opts.categories })
+    ...findRecurringPayments(leftovers, existingBills, {
+      todayMs,
+      categories: opts.categories,
+      linkedTransactionIds: opts.linkedTransactionIds,
+    })
   )
+  proposeLookalikes(results, existingBills)
 
   const confidenceRank: Record<DetectionConfidence, number> = { high: 0, medium: 1, low: 2 }
   return results.sort(
