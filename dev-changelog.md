@@ -54,6 +54,35 @@ All notable changes to Token Circles are documented here. The format is based on
   narrowed or a member removed while the editor is open, the profile deleted, the bill deleted),
   `frontend/src/features/__tests__/billOwnerProfile.test.tsx` (Upcoming, Bills, the bills line, the
   editor's Mark unpaid, read-only rows, tab sync, the export a move to the cloud sends) and the scan.
+### People: "Not named yet" is a row of the list, assigned in place
+
+- **The row** (`frontend/src/features/people/PeoplePage.tsx`, `PeoplePage.module.css`): the loan
+  rows that name nobody (`summary.unnamed`, unchanged on both runtimes) lead the Open list as a
+  row built like a person's, shown only while `unnamed.count > 0`; the Open card shows for it
+  alone when nobody has an open balance. Its toggle (`data-person-toggle="unnamed"`) opens a panel
+  in place that reads `GET /api/people/unnamed/rows` while open, and again on any change to
+  people, transactions, categories or the profile; what was read stays on screen during a
+  re-read. Each row offers Assign a person (hidden while nobody is on the list) and New person;
+  two or more rows add checkboxes, Select all and Assign selected. All three open the existing
+  assign dialog in a mode (`pick` on the people list, `new` on a name) and send one
+  `POST /api/transactions/mark-loan` with `person_id` or `person_name`, as before (the Worker and
+  the local router already resolve a typed name to an existing person). When the count reaches
+  0 the row and its panel go and focus moves to the person the last rows went to; with rows left,
+  focus returns to the row. Each loan row's checkbox has a 44 px label around it, and on a phone
+  the row's count and date take the whole line under its name (`.rowNoActions`: it has no Edit,
+  Lend or Borrow). The banner, the `#people/unnamed` view and its Back button are removed.
+- **Addresses** (`frontend/src/features/people/peopleRoute.ts`): `PeopleRow = number | 'unnamed'`,
+  `unnamedHref()` gives `#people?person=unnamed`, and `takePersonFromAddress()` reads it once,
+  as it does a person's id. The old `#people/unnamed` is rewritten to `#people` (query kept) and
+  opens the row, as the old `#people/<id>` already did for a person. `parsePeopleHash` and
+  `PeopleView` are gone. The import summary's Open Who owes whom
+  (`frontend/src/features/import/ImportAfter.tsx`) links through `unnamedHref()`.
+- **Tests**: `PeopleNotNamedRow.test.tsx` (the row only while rows name nobody; in-place panel;
+  assign to an existing person; new person and assign; bulk; nobody on the list; refused assign;
+  read-only; the row going after the last assign, and staying with rows left; links), updated
+  `PeoplePage.test.tsx`, `PeoplePageRows.test.tsx` and `peopleRoute.test.ts` (old link redirect
+  and a guard against any `#people/unnamed` link), `importAfterUnnamed.test.tsx`, and the 360 px
+  local-first E2E `frontend/tests/people-not-named.spec.ts`.
 
 ### Deploy pipeline: roll forward only, prove what went live, keep database copies off GitHub
 
