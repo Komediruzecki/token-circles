@@ -434,6 +434,11 @@ export interface Bill {
   autopay?: number | boolean | null
   /** The owning profile's name, where a list of several profiles' bills carries it (Upcoming). */
   profile_name?: string | null
+  /** The payee's words its bank charges carry (shared/billMatcher.ts), or null until learned. */
+  payee_pattern?: string | null
+  /** The range an amount that varies stays in: both or neither. */
+  amount_min?: number | null
+  amount_max?: number | null
 }
 
 // ============ SETTINGS ============

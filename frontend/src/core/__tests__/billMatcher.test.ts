@@ -1,0 +1,354 @@
+/**
+ * The bill payments matcher (shared/billMatcher.ts), which both runtimes run whenever bills are
+ * read: which charges link on their own (decision D2), which ones Payments to check asks about,
+ * and what it leaves alone. Invented payees and amounts throughout.
+ */
+import { describe, expect, it } from 'vitest'
+import { amountFits, matchBillPayments } from '../../../../shared/billMatcher'
+import { matchFrom, occurrenceNear } from '../../../../shared/billSchedule'
+import type {
+  MatchBill,
+  MatchCharge,
+  MatchDecision,
+  MatchPayment,
+} from '../../../../shared/billMatcher'
+
+const TODAY = '2026-11-20'
+
+function bill(fields: Partial<MatchBill> = {}): MatchBill {
+  return {
+    id: 1,
+    name: 'Example Streaming',
+    amount: 9.99,
+    frequency: 'monthly',
+    due_date: '2026-01-15',
+    last_paid_date: null,
+    account_id: null,
+    payee_pattern: null,
+    amount_min: null,
+    amount_max: null,
+    is_active: 1,
+    ...fields,
+  }
+}
+
+function charge(
+  id: number,
+  date: string,
+  description: string,
+  amount = -9.99,
+  fields: Partial<MatchCharge> = {}
+): MatchCharge {
+  return {
+    id,
+    date,
+    type: 'expense',
+    description,
+    beneficiary: null,
+    payor: null,
+    amount,
+    amount_local: null,
+    account_id: null,
+    ...fields,
+  }
+}
+
+function run(
+  bills: MatchBill[],
+  charges: MatchCharge[],
+  payments: MatchPayment[] = [],
+  decisions: MatchDecision[] = []
+) {
+  return matchBillPayments({ bills, charges, payments, decisions, today: TODAY })
+}
+
+describe('the date a charge can pay', () => {
+  it('is the bill date whose window holds the charge, and none between windows', () => {
+    const monthly = bill()
+    expect(occurrenceNear(monthly, '2026-11-12')).toBe('2026-11-15')
+    expect(occurrenceNear(monthly, '2026-11-25')).toBe('2026-11-15')
+    expect(occurrenceNear(monthly, '2026-11-26')).toBeNull()
+    // Early for next month's date: 10 days before it.
+    expect(occurrenceNear(monthly, '2026-12-05')).toBe('2026-12-15')
+    // A bill due on the 1st: the charge of 29 December pays 1 January, not 1 December.
+    expect(occurrenceNear(bill({ due_date: '2026-01-01' }), '2026-12-29')).toBe('2027-01-01')
+  })
+
+  it('reaches 30 days for a yearly bill and 3 for a weekly one', () => {
+    const yearly = bill({ frequency: 'yearly', due_date: '2025-03-10' })
+    expect(occurrenceNear(yearly, '2026-02-08')).toBe('2026-03-10')
+    expect(occurrenceNear(yearly, '2026-02-07')).toBeNull()
+    const weekly = bill({ frequency: 'weekly', due_date: '2026-11-02' })
+    expect(occurrenceNear(weekly, '2026-11-12')).toBe('2026-11-09')
+    expect(occurrenceNear(weekly, '2026-11-13')).toBe('2026-11-16')
+  })
+
+  it('is none of the dates before the bill was first due', () => {
+    expect(occurrenceNear(bill({ due_date: '2026-11-15' }), '2026-10-14')).toBeNull()
+    expect(occurrenceNear(bill({ due_date: '2026-11-15' }), '2026-11-08')).toBe('2026-11-15')
+  })
+
+  it('looks back over the current date and the one before it, with their windows', () => {
+    expect(matchFrom(bill(), '2026-11-20')).toBe('2026-10-05')
+    expect(matchFrom(bill(), '2026-11-04')).toBe('2026-09-05')
+    // From 5 December the 15 December date is the current one.
+    expect(matchFrom(bill(), '2026-12-05')).toBe('2026-11-05')
+    expect(matchFrom(bill({ frequency: 'yearly', due_date: '2025-03-10' }), '2026-11-20')).toBe(
+      '2025-02-08'
+    )
+  })
+})
+
+describe('a charge that links on its own', () => {
+  it('pays the date when its payee, date and amount fit, within 5% or 0.50', () => {
+    const answer = run([bill()], [charge(11, '2026-11-14', 'EXAMPLE STREAMING 4411', -10.4)])
+    expect(answer.links).toEqual([
+      {
+        bill_id: 1,
+        occurrence: '2026-11-15',
+        transaction_id: 11,
+        amount: 10.4,
+        paid_date: '2026-11-14',
+      },
+    ])
+    expect(answer.checks).toEqual([])
+    expect(amountFits({ amount: 9.99 }, 10.49)).toBe(true)
+    expect(amountFits({ amount: 9.99 }, 10.5)).toBe(false)
+    expect(amountFits({ amount: 400 }, 419.99)).toBe(true)
+    expect(amountFits({ amount: 400 }, 420.5)).toBe(false)
+  })
+
+  it('counts a charge in another currency at its converted amount', () => {
+    const answer = run(
+      [bill()],
+      [charge(12, '2026-11-15', 'EXAMPLE STREAMING', -11.2, { amount_local: -10.1 })]
+    )
+    expect(answer.links.map((l) => [l.transaction_id, l.amount])).toEqual([[12, 10.1]])
+  })
+
+  it("takes any amount inside the bill's own range", () => {
+    const water = bill({ name: 'Water', amount: 40, amount_min: 30, amount_max: 70 })
+    const answer = run([water], [charge(13, '2026-11-16', 'CITY WATER CO', -66.4)])
+    expect(answer.links.map((l) => l.transaction_id)).toEqual([13])
+  })
+
+  it('finds a payee the bank writes its own way by the pattern the bill learned', () => {
+    const rent = bill({ name: 'Rent', amount: 950, payee_pattern: 'bramble lettings' })
+    const answer = run([rent], [charge(14, '2026-11-15', 'BRAMBLE LETTINGS LTD REF 0042', -950)])
+    expect(answer.links.map((l) => l.transaction_id)).toEqual([14])
+    // Without the pattern the name says nothing about the landlord.
+    expect(
+      run(
+        [bill({ name: 'Rent', amount: 950 })],
+        [charge(14, '2026-11-15', 'BRAMBLE LETTINGS LTD REF 0042', -950)]
+      ).links
+    ).toEqual([])
+  })
+
+  it('takes the charge nearest the date, then the nearer amount, and each charge once', () => {
+    const nearest = run(
+      [bill()],
+      [
+        charge(21, '2026-11-10', 'EXAMPLE STREAMING', -9.99),
+        charge(22, '2026-11-16', 'EXAMPLE STREAMING', -10.3),
+        charge(23, '2026-11-13', 'EXAMPLE STREAMING', -9.99),
+      ]
+    )
+    expect(nearest.links.map((l) => l.transaction_id)).toEqual([22])
+    const sameDay = run(
+      [bill()],
+      [
+        charge(24, '2026-11-14', 'EXAMPLE STREAMING', -10.3),
+        charge(25, '2026-11-16', 'EXAMPLE STREAMING', -9.99),
+      ]
+    )
+    expect(sameDay.links.map((l) => l.transaction_id)).toEqual([25])
+  })
+
+  it('pays the previous date too, the oldest first', () => {
+    const answer = run(
+      [bill()],
+      [charge(31, '2026-10-15', 'EXAMPLE STREAMING'), charge(32, '2026-11-15', 'EXAMPLE STREAMING')]
+    )
+    expect(answer.links.map((l) => [l.occurrence, l.transaction_id])).toEqual([
+      ['2026-10-15', 31],
+      ['2026-11-15', 32],
+    ])
+  })
+
+  it('takes the place of a payment made outside the app', () => {
+    const outside: MatchPayment = {
+      id: 5,
+      bill_id: 1,
+      occurrence: '2026-11-15',
+      transaction_id: null,
+      kind: 'outside',
+      paid_date: '2026-11-13',
+    }
+    const answer = run([bill()], [charge(41, '2026-11-16', 'EXAMPLE STREAMING')], [outside])
+    expect(answer.links).toEqual([])
+    expect(answer.takeovers).toEqual([
+      {
+        payment_id: 5,
+        bill_id: 1,
+        occurrence: '2026-11-15',
+        transaction_id: 41,
+        amount: 9.99,
+        paid_date: '2026-11-16',
+      },
+    ])
+  })
+})
+
+describe('what is left alone', () => {
+  it('leaves a date already paid by a charge, and a charge linked already', () => {
+    const paid: MatchPayment = {
+      id: 6,
+      bill_id: 1,
+      occurrence: '2026-11-15',
+      transaction_id: 50,
+      kind: 'matched',
+      paid_date: '2026-11-15',
+    }
+    const answer = run([bill()], [charge(51, '2026-11-14', 'EXAMPLE STREAMING')], [paid])
+    expect(answer).toEqual({ links: [], takeovers: [], checks: [] })
+  })
+
+  it("leaves a charge the person said is not this bill's, a paused bill, income and a future charge", () => {
+    expect(
+      run(
+        [bill()],
+        [charge(52, '2026-11-14', 'EXAMPLE STREAMING')],
+        [],
+        [{ bill_id: 1, transaction_id: 52 }]
+      )
+    ).toEqual({ links: [], takeovers: [], checks: [] })
+    expect(
+      run([bill({ is_active: 0 })], [charge(53, '2026-11-14', 'EXAMPLE STREAMING')]).links
+    ).toEqual([])
+    expect(
+      run([bill()], [charge(54, '2026-11-14', 'EXAMPLE STREAMING', 9.99, { type: 'income' })]).links
+    ).toEqual([])
+    expect(run([bill()], [charge(55, '2026-11-21', 'EXAMPLE STREAMING')]).links).toEqual([])
+  })
+
+  it('leaves a charge older than the date before the current one', () => {
+    expect(run([bill()], [charge(56, '2026-09-15', 'EXAMPLE STREAMING')]).links).toEqual([])
+  })
+
+  it("does not take a word every bill shares, or a seller's name, as the payee", () => {
+    const plan = bill({ name: 'Monthly plan' })
+    expect(run([plan], [charge(57, '2026-11-15', 'MONTHLY PLAN FEE')]).links).toEqual([])
+    const prime = bill({ name: 'Amazon Prime', amount: 8.99 })
+    expect(run([prime], [charge(58, '2026-11-15', 'AMAZON MKTPLACE', -8.99)]).links).toEqual([])
+    expect(
+      run([prime], [charge(59, '2026-11-15', 'AMAZON PRIME*0X1', -8.99)]).links.map(
+        (l) => l.transaction_id
+      )
+    ).toEqual([59])
+  })
+})
+
+describe('Payments to check', () => {
+  it('asks about a charge outside the amount, and links nothing', () => {
+    const answer = run([bill()], [charge(61, '2026-11-15', 'EXAMPLE STREAMING', -12.99)])
+    expect(answer.links).toEqual([])
+    expect(answer.checks).toEqual([
+      {
+        bill_id: 1,
+        occurrence: '2026-11-15',
+        transaction_id: 61,
+        reason: 'amount',
+        amount: 12.99,
+        expected: 9.99,
+      },
+    ])
+  })
+
+  it("asks about a charge on another account than the bill's", () => {
+    const answer = run(
+      [bill({ account_id: 2 })],
+      [charge(62, '2026-11-15', 'EXAMPLE STREAMING', -9.99, { account_id: 3 })]
+    )
+    expect(answer.links).toEqual([])
+    expect(answer.checks.map((c) => [c.transaction_id, c.reason])).toEqual([[62, 'account']])
+  })
+
+  it('asks each of two bills a charge fits equally well, and links it to neither', () => {
+    const flatA = bill({ id: 1, name: 'Rent', amount: 950, payee_pattern: 'bramble lettings' })
+    const flatB = bill({
+      id: 2,
+      name: 'Rent garage',
+      amount: 950,
+      payee_pattern: 'bramble lettings',
+    })
+    const answer = run([flatA, flatB], [charge(63, '2026-11-15', 'BRAMBLE LETTINGS', -950)])
+    expect(answer.links).toEqual([])
+    expect(answer.checks.map((c) => [c.bill_id, c.reason])).toEqual([
+      [1, 'tie'],
+      [2, 'tie'],
+    ])
+  })
+
+  it('gives the charge to the bill it fits better', () => {
+    const near = bill({ id: 1, name: 'Example Streaming', due_date: '2026-01-15' })
+    const far = bill({ id: 2, name: 'Example Streaming Kids', due_date: '2026-01-20' })
+    const answer = run([near, far], [charge(64, '2026-11-15', 'EXAMPLE STREAMING')])
+    expect(answer.links.map((l) => [l.bill_id, l.transaction_id])).toEqual([[1, 64]])
+    expect(answer.checks).toEqual([])
+  })
+
+  it("asks whether the bank's charge replaces an expense the app recorded for the date", () => {
+    const recorded: MatchPayment = {
+      id: 7,
+      bill_id: 1,
+      occurrence: '2026-11-15',
+      transaction_id: 70,
+      kind: 'recorded',
+      paid_date: '2026-11-14',
+    }
+    const answer = run([bill()], [charge(71, '2026-11-16', 'EXAMPLE STREAMING')], [recorded])
+    expect(answer.links).toEqual([])
+    expect(answer.checks).toEqual([
+      {
+        bill_id: 1,
+        occurrence: '2026-11-15',
+        transaction_id: 71,
+        reason: 'replaces',
+        amount: 9.99,
+        expected: 9.99,
+        payment_id: 7,
+        paid_date: '2026-11-14',
+      },
+    ])
+  })
+
+  it('asks nothing about a date paid outside the app when the charge is outside the amount', () => {
+    const outside: MatchPayment = {
+      id: 8,
+      bill_id: 1,
+      occurrence: '2026-11-15',
+      transaction_id: null,
+      kind: 'outside',
+      paid_date: '2026-11-13',
+    }
+    expect(
+      run([bill()], [charge(72, '2026-11-16', 'EXAMPLE STREAMING', -19.99)], [outside])
+    ).toEqual({ links: [], takeovers: [], checks: [] })
+  })
+})
+
+describe('the same answer twice', () => {
+  it('links nothing more once its links are written', () => {
+    const charges = [charge(81, '2026-11-15', 'EXAMPLE STREAMING')]
+    const first = run([bill()], charges)
+    const payments: MatchPayment[] = first.links.map((l, i) => ({
+      ...l,
+      id: 100 + i,
+      kind: 'matched' as const,
+    }))
+    // A runtime reads only the charges that pay no bill: the linked one is gone from its list.
+    expect(run([bill()], [], payments)).toEqual({ links: [], takeovers: [], checks: [] })
+    expect(run([bill()], charges, payments)).toEqual({ links: [], takeovers: [], checks: [] })
+  })
+})

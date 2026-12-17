@@ -26,6 +26,11 @@
  * - A category and an account are optional; whether each is the profile's is the runtime's
  *   question, answered as a 400 at `category_id` or `account_id`.
  * - The type is bill or subscription; blank is bill. Autopay is on or off; blank is off.
+ * - The payee pattern is the words its bank charges carry for the payee (shared/billMatcher.ts
+ *   finds them by it), stored as shared/payeeText.ts payeeKey writes them, at most
+ *   PAYEE_PATTERN_MAX characters; blank is none.
+ * - An amount that varies keeps a range, amount_min to amount_max: both or neither, each zero or
+ *   more with at most two decimal places, the lowest no more than the highest.
  * - A field an edit leaves out is left alone, and so is one it sends back unchanged (decision 2).
  */
 import {
@@ -39,6 +44,7 @@ import {
   type MoneyWords,
   type Read,
 } from './fieldReaders';
+import { payeeKey } from './payeeText';
 import type { Checked, FieldErrors } from './refusal';
 
 export const BILL_FREQUENCIES = ['weekly', 'biweekly', 'monthly', 'yearly'] as const;
@@ -46,6 +52,7 @@ export type BillFrequency = (typeof BILL_FREQUENCIES)[number];
 export const BILL_TYPES = ['bill', 'subscription'] as const;
 export type BillType = (typeof BILL_TYPES)[number];
 export const BILL_NAME_MAX = 100;
+export const PAYEE_PATTERN_MAX = 60;
 
 /** The words for each refusal. A form shows them under the field; a summary joins them. */
 export const BILL_MESSAGES = {
@@ -66,6 +73,12 @@ export const BILL_MESSAGES = {
   autopay: 'Turn autopay on or off.',
   active: 'Set the bill to active or paused.',
   notes: 'Write the notes as text.',
+  payeePattern: 'Write the payee as text, like the name on your bank statement.',
+  payeePatternLength: `Keep the payee to ${PAYEE_PATTERN_MAX} characters or fewer.`,
+  rangeMin: 'Enter the lowest amount as a number, like 40.00.',
+  rangeMax: 'Enter the highest amount as a number, like 60.00.',
+  rangeBoth: 'Enter both the lowest and the highest amount, or neither.',
+  rangeOrder: 'Make the highest amount at least the lowest.',
 } as const;
 
 const M = BILL_MESSAGES;
@@ -82,6 +95,11 @@ export interface BillInput {
   notes: string;
   type: BillType;
   autopay: boolean;
+  /** The payee's words as payeeKey writes them, or null for none. */
+  payee_pattern: string | null;
+  /** The range an amount that varies stays in: both or neither. */
+  amount_min: number | null;
+  amount_max: number | null;
 }
 
 /** What an edit may change: any of a new bill's fields, and whether it is active. */
@@ -98,6 +116,23 @@ const AMOUNT: MoneyWords = {
   cents: M.amountCents,
   max: M.amountMax,
 };
+
+/** One end of an amount range: zero or more, two decimals at most, or blank for none. */
+const rangeEnd =
+  (message: string) =>
+  (raw: unknown): Read<number | null> => {
+    if (raw === undefined || raw === null || (typeof raw === 'string' && raw.trim() === '')) {
+      return { value: null };
+    }
+    const words: MoneyWords = {
+      missing: message,
+      number: message,
+      range: message,
+      cents: M.amountCents,
+      max: M.amountMax,
+    };
+    return readMoney(raw, words, true);
+  };
 
 /** One of `allowed`, case aside; blank is `blank`. */
 const oneOf =
@@ -134,6 +169,15 @@ const READERS: { [K in Field]: (raw: unknown) => Read<Required<BillEdit>[K] | nu
   type: oneOf(BILL_TYPES, 'bill', M.type),
   autopay: (raw) => readFlag(raw, M.autopay, false),
   is_active: (raw) => readFlag(raw, M.active, true),
+  payee_pattern: (raw) => {
+    if (raw === undefined || raw === null) return { value: null };
+    if (typeof raw !== 'string') return { error: M.payeePattern };
+    const key = payeeKey(raw);
+    if (key.length > PAYEE_PATTERN_MAX) return { error: M.payeePatternLength };
+    return { value: key === '' ? null : key };
+  },
+  amount_min: rangeEnd(M.rangeMin),
+  amount_max: rangeEnd(M.rangeMax),
 };
 
 /** A new bill's fields; whether it is active is an edit's (a new bill is). */
@@ -165,9 +209,25 @@ function readFields(
   return { value, fields };
 }
 
+/**
+ * The range's two ends as they will be stored, `min` and `max`: both or neither, the lowest no
+ * more than the highest. An end already refused says so itself.
+ */
+function checkRange(min: unknown, max: unknown, fields: FieldErrors): void {
+  if (fields.amount_min !== undefined || fields.amount_max !== undefined) return;
+  const hasMin = min !== null && min !== undefined;
+  const hasMax = max !== null && max !== undefined;
+  if (hasMin !== hasMax) {
+    fields[hasMin ? 'amount_max' : 'amount_min'] = M.rangeBoth;
+  } else if (hasMin && hasMax && Number(max) < Number(min)) {
+    fields.amount_max = M.rangeOrder;
+  }
+}
+
 /** A new bill: every field, defaults filled in, or why not. Unknown keys are dropped. */
 export function checkBillCreate(body: unknown): Checked<BillInput> {
   const { value, fields } = readFields(bodyOf(body), CREATE_FIELDS);
+  checkRange(value.amount_min, value.amount_max, fields);
   return Object.keys(fields).length > 0
     ? { ok: false, fields }
     : { ok: true, value: value as BillInput };
@@ -191,6 +251,14 @@ export function checkBillEdit(body: unknown, stored: object): Checked<BillEdit> 
     if (raw !== undefined && !holds(READERS[field], raw, row[field])) changed.add(field);
   }
   const { value, fields } = readFields(record, EDIT_FIELDS, changed);
+  // A range is checked as it will stand: an end the edit leaves alone is the stored one.
+  if (changed.has('amount_min') || changed.has('amount_max')) {
+    checkRange(
+      'amount_min' in value ? value.amount_min : row.amount_min,
+      'amount_max' in value ? value.amount_max : row.amount_max,
+      fields
+    );
+  }
   return Object.keys(fields).length > 0
     ? { ok: false, fields }
     : { ok: true, value: value as BillEdit };

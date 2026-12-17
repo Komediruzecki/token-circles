@@ -25,6 +25,9 @@ describe('a new bill', () => {
         notes: '',
         type: 'bill',
         autopay: false,
+        payee_pattern: null,
+        amount_min: null,
+        amount_max: null,
       },
     })
   })
@@ -58,6 +61,9 @@ describe('a new bill', () => {
         notes: 'family plan',
         type: 'subscription',
         autopay: true,
+        payee_pattern: null,
+        amount_min: null,
+        amount_max: null,
       },
     })
   })
@@ -201,6 +207,74 @@ describe('an edit of a bill', () => {
     expect(checkBillEdit({ category_id: null, account_id: '' }, STORED)).toEqual({
       ok: true,
       value: { category_id: null },
+    })
+  })
+})
+
+// What the payments matcher reads (shared/billMatcher.ts): the payee's words its charges carry, and
+// the range an amount that varies stays in.
+describe("a bill's payee pattern and amount range", () => {
+  const created = (fields: Record<string, unknown>) => checkBillCreate({ ...BILL, ...fields })
+  const value = (checked: ReturnType<typeof checkBillCreate>) => (checked.ok ? checked.value : null)
+
+  it('keeps the payee as the matcher reads it, and a blank as none', () => {
+    expect(value(created({ payee_pattern: '  Bramble-Lettings Ltd. 0042 ' }))?.payee_pattern).toBe(
+      'bramble lettings ltd'
+    )
+    expect(value(created({ payee_pattern: '   ' }))?.payee_pattern).toBeNull()
+    expect(value(created({ payee_pattern: null }))?.payee_pattern).toBeNull()
+  })
+
+  it('refuses a payee that is not text, or too long', () => {
+    expect(refused(created({ payee_pattern: 42 }))).toEqual({ payee_pattern: M.payeePattern })
+    expect(refused(created({ payee_pattern: 'b'.repeat(61) }))).toEqual({
+      payee_pattern: M.payeePatternLength,
+    })
+    expect(value(created({ payee_pattern: 'b'.repeat(60) }))?.payee_pattern).toHaveLength(60)
+  })
+
+  it('keeps a range with both ends, the lowest no more than the highest', () => {
+    expect(value(created({ amount_min: '40', amount_max: 60 }))).toMatchObject({
+      amount_min: 40,
+      amount_max: 60,
+    })
+    expect(value(created({ amount_min: 0, amount_max: 0 }))).toMatchObject({
+      amount_min: 0,
+      amount_max: 0,
+    })
+    expect(refused(created({ amount_min: 40 }))).toEqual({ amount_max: M.rangeBoth })
+    expect(refused(created({ amount_max: 60 }))).toEqual({ amount_min: M.rangeBoth })
+    expect(refused(created({ amount_min: 70, amount_max: 60 }))).toEqual({
+      amount_max: M.rangeOrder,
+    })
+    expect(refused(created({ amount_min: -1, amount_max: 60 }))).toEqual({
+      amount_min: M.rangeMin,
+    })
+    expect(refused(created({ amount_min: 40, amount_max: 'lots' }))).toEqual({
+      amount_max: M.rangeMax,
+    })
+  })
+
+  it('checks an edited range against the end it leaves alone', () => {
+    const stored = { ...BILL, amount_min: 40, amount_max: 60, payee_pattern: 'example energy' }
+    expect(checkBillEdit({ amount_max: 80 }, stored)).toEqual({
+      ok: true,
+      value: { amount_max: 80 },
+    })
+    expect(refused(checkBillEdit({ amount_max: 30 }, stored))).toEqual({
+      amount_max: M.rangeOrder,
+    })
+    expect(refused(checkBillEdit({ amount_min: null }, stored))).toEqual({
+      amount_min: M.rangeBoth,
+    })
+    expect(checkBillEdit({ amount_min: null, amount_max: '' }, stored)).toEqual({
+      ok: true,
+      value: { amount_min: null, amount_max: null },
+    })
+    // The pattern sent back as the person typed it is the one stored.
+    expect(checkBillEdit({ payee_pattern: 'Example Energy' }, stored)).toEqual({
+      ok: true,
+      value: {},
     })
   })
 })

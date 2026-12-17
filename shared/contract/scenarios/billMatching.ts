@@ -1,0 +1,395 @@
+/**
+ * Charges pay bills on their own (shared/billMatcher.ts): whenever bills are read, a charge from
+ * the bill's payee near its date, for its amount, pays it with no new transaction; one that doesn't
+ * quite fit waits in Payments to check (GET /api/bills/payments-to-check) for the person to say
+ * Mark paid or Not this one. Every scenario runs on both runtimes with real dates. Invented names
+ * and amounts.
+ */
+import { BILL_MESSAGES } from '../../billSchema';
+import { BILL_PAYMENT_MESSAGES } from '../../billPayments';
+import { addTransaction, balanceOf, expectMoney, isoDay, listTransactions } from '../helpers';
+import { added, expectOk, scenario } from '../types';
+import type { ContractApi, Expect, Json } from '../types';
+import { account } from './accounts';
+import { billForm } from './bills';
+
+/** Today on both runtimes' calendars, near enough: a charge window is days wide. */
+const today = () => isoDay(new Date());
+
+/** A monthly bill due today, so a charge from today is on its date on either calendar. */
+function bill(api: ContractApi, expect: Expect, fields: Record<string, unknown> = {}) {
+  return added(
+    api,
+    expect,
+    '/api/bills',
+    billForm({ name: 'Example Streaming', amount: 9.99, dueDate: today(), ...fields })
+  );
+}
+
+/** A charge from today, as the bank's statement brings it in. */
+function charge(api: ContractApi, expect: Expect, fields: Record<string, unknown> = {}) {
+  return addTransaction(api, expect, {
+    description: 'EXAMPLE STREAMING 4411',
+    amount: 9.99,
+    date: today(),
+    ...fields,
+  });
+}
+
+/** The bill as the Bills page reads it: GET /api/bills runs the matcher first. */
+async function listed(api: ContractApi, expect: Expect, id: number): Promise<Json> {
+  const reply = await api.get('/api/bills');
+  expectOk(expect, reply, 'GET /api/bills');
+  const row = (reply.body as Json[]).find((b) => b.id === id);
+  expect(row, `bill ${id} is listed`).toBeDefined();
+  return row;
+}
+
+async function stored(api: ContractApi, expect: Expect, id: number): Promise<Json> {
+  const reply = await api.get(`/api/bills/${id}`);
+  expectOk(expect, reply, `GET /api/bills/${id}`);
+  return reply.body;
+}
+
+async function toCheck(api: ContractApi, expect: Expect): Promise<Json[]> {
+  const reply = await api.get('/api/bills/payments-to-check');
+  expectOk(expect, reply, 'GET /api/bills/payments-to-check');
+  expect(Array.isArray(reply.body.checks), JSON.stringify(reply.body)).toBe(true);
+  return reply.body.checks as Json[];
+}
+
+async function paymentsOf(api: ContractApi, expect: Expect, id: number): Promise<Json[]> {
+  const reply = await api.get(`/api/bills/${id}/payments`);
+  expectOk(expect, reply, `GET /api/bills/${id}/payments`);
+  return reply.body.payments as Json[];
+}
+
+export const billMatching = [
+  // The everyday case: the bank's charge comes in, the bill reads paid, and nothing was added.
+  scenario(
+    "a charge from the bill's payee, within 5% of its amount, pays it when bills are read",
+    async (api, expect) => {
+      const streaming = await bill(api, expect);
+      const netflix = await charge(api, expect, { amount: 10.2 });
+
+      expect((await listed(api, expect, streaming)).paid).toBe(true);
+      expect(await listTransactions(api, expect)).toHaveLength(1);
+      const row = await stored(api, expect, streaming);
+      expect(row.latest_payment).toMatchObject({ kind: 'matched', transaction_id: netflix });
+      expectMoney(expect, row.latest_payment.amount, 10.2, 'the payment');
+      expect(typeof row.last_paid_date).toBe('string');
+      expect(await toCheck(api, expect)).toEqual([]);
+
+      // Reading again writes nothing more, and so does every other read that runs it.
+      for (const path of ['/api/bills', '/api/bills/upcoming', '/api/bills/calendar']) {
+        expectOk(expect, await api.get(path), `GET ${path}`);
+      }
+      expect(await paymentsOf(api, expect, streaming)).toHaveLength(1);
+      expect((await api.stored(api.profile))['bill payments']).toBe(1);
+      // A charge the bill already learned from teaches it nothing it names already.
+      expect(row.payee_pattern).toBeNull();
+    }
+  ),
+
+  scenario('a charge outside the amount asks first, and Mark paid pays it', async (api, expect) => {
+    const streaming = await bill(api, expect);
+    const pricier = await charge(api, expect, { amount: 14.99 });
+
+    expect((await listed(api, expect, streaming)).paid).toBe(false);
+    const checks = await toCheck(api, expect);
+    expect(checks).toEqual([
+      expect.objectContaining({
+        bill_id: streaming,
+        bill_name: 'Example Streaming',
+        profile_id: api.profile,
+        transaction_id: pricier,
+        reason: 'amount',
+        occurrence: today(),
+        charge: expect.objectContaining({ id: pricier, description: 'EXAMPLE STREAMING 4411' }),
+      }),
+    ]);
+    expectMoney(expect, checks[0].amount, 14.99, 'the charge');
+    expectMoney(expect, checks[0].expected, 9.99, 'the bill');
+
+    const paid = await api.post(`/api/bills/${streaming}/mark-paid`, { transactionId: pricier });
+    expectOk(expect, paid, 'POST mark-paid with the charge');
+    expect(paid.body).toMatchObject({ ok: true, transactionId: pricier });
+    expect((await listed(api, expect, streaming)).paid).toBe(true);
+    expect((await stored(api, expect, streaming)).latest_payment).toMatchObject({
+      kind: 'confirmed',
+      transaction_id: pricier,
+    });
+    expect(await toCheck(api, expect)).toEqual([]);
+    expect(await listTransactions(api, expect)).toHaveLength(1);
+  }),
+
+  scenario('Not this one is remembered, and the bill stays unpaid', async (api, expect) => {
+    const streaming = await bill(api, expect);
+    const pricier = await charge(api, expect, { amount: 14.99 });
+    expect(await toCheck(api, expect)).toHaveLength(1);
+
+    const declined = await api.post(`/api/bills/${streaming}/not-this-one`, {
+      transactionId: pricier,
+    });
+    expectOk(expect, declined, 'POST not-this-one');
+    expect(declined.body).toEqual({ ok: true });
+    // Saying it twice stores it once.
+    expectOk(
+      expect,
+      await api.post(`/api/bills/${streaming}/not-this-one`, { transactionId: pricier }),
+      'POST not-this-one again'
+    );
+    expect((await api.stored(api.profile))['bill match decisions']).toBe(1);
+
+    for (let read = 0; read < 2; read++) {
+      expect(await toCheck(api, expect)).toEqual([]);
+      expect((await listed(api, expect, streaming)).paid).toBe(false);
+    }
+    expect(await paymentsOf(api, expect, streaming)).toEqual([]);
+
+    // A charge of another profile, and a body with no charge, are refused.
+    const theirs = await charge(api.other, expect);
+    const notMine = await api.post(`/api/bills/${streaming}/not-this-one`, {
+      transactionId: theirs,
+    });
+    expect(notMine.status).toBe(404);
+    expect(notMine.body).toEqual({ error: BILL_PAYMENT_MESSAGES.chargeMissing });
+    const none = await api.post(`/api/bills/${streaming}/not-this-one`, {});
+    expect(none.status).toBe(400);
+    expect(none.body).toEqual({ error: BILL_PAYMENT_MESSAGES.badChoice });
+  }),
+
+  // Paid by card before the import ran: the payment made outside the app becomes the bank's.
+  scenario(
+    "the bank's charge takes the place of a payment made outside the app",
+    async (api, expect) => {
+      const streaming = await bill(api, expect);
+      const outside = await api.post(`/api/bills/${streaming}/mark-paid`, { kind: 'outside' });
+      expectOk(expect, outside, 'POST mark-paid outside the app');
+      const netflix = await charge(api, expect);
+
+      expect((await listed(api, expect, streaming)).paid).toBe(true);
+      expect(await paymentsOf(api, expect, streaming)).toEqual([
+        expect.objectContaining({
+          id: outside.body.paymentId,
+          kind: 'matched',
+          transaction_id: netflix,
+          occurrence: today(),
+        }),
+      ]);
+      expect((await api.stored(api.profile))['bill payments']).toBe(1);
+      expect(await toCheck(api, expect)).toEqual([]);
+    }
+  ),
+
+  scenario(
+    "a payment the app recorded meets the bank's charge: Remove mine takes the recorded one",
+    async (api, expect) => {
+      const everyday = await account(api, expect, 'Everyday', 500);
+      const streaming = await bill(api, expect, { account_id: everyday });
+      const recorded = await api.post(`/api/bills/${streaming}/mark-paid`, { kind: 'recorded' });
+      expectOk(expect, recorded, 'POST mark-paid, recorded');
+      const netflix = await charge(api, expect, { account_id: everyday });
+      expectMoney(expect, await balanceOf(api, expect, everyday), 480.02, 'Everyday, twice paid');
+
+      const checks = await toCheck(api, expect);
+      expect(checks).toEqual([
+        expect.objectContaining({
+          bill_id: streaming,
+          transaction_id: netflix,
+          reason: 'replaces',
+          payment_id: recorded.body.paymentId,
+          paid_date: today(),
+        }),
+      ]);
+      // The recorded one still pays the bill until the person answers.
+      expect((await listed(api, expect, streaming)).paid).toBe(true);
+
+      const removed = await api.post(`/api/bills/${streaming}/mark-paid`, {
+        transactionId: netflix,
+        replaces: recorded.body.paymentId,
+      });
+      expectOk(expect, removed, 'POST mark-paid replacing the recorded payment');
+      expect((await listTransactions(api, expect)).map((t) => t.id)).toEqual([netflix]);
+      expectMoney(expect, await balanceOf(api, expect, everyday), 490.01, 'Everyday');
+      expect(await paymentsOf(api, expect, streaming)).toEqual([
+        expect.objectContaining({ kind: 'confirmed', transaction_id: netflix }),
+      ]);
+      expect((await listed(api, expect, streaming)).paid).toBe(true);
+      expect(await toCheck(api, expect)).toEqual([]);
+
+      // Only a payment recorded by the app or made outside the app gives way to a charge.
+      const again = await api.post(`/api/bills/${streaming}/mark-paid`, {
+        transactionId: netflix,
+        replaces: removed.body.paymentId,
+      });
+      expect(again.status).toBe(409);
+      expect(again.body).toEqual({ error: BILL_PAYMENT_MESSAGES.alreadyPaid });
+      const bogus = await api.post(`/api/bills/${streaming}/mark-paid`, {
+        kind: 'outside',
+        replaces: removed.body.paymentId,
+      });
+      expect(bogus.status).toBe(400);
+      expect(bogus.body).toEqual({ error: BILL_PAYMENT_MESSAGES.badChoice });
+    }
+  ),
+
+  scenario(
+    "a payment the app recorded meets the bank's charge: Keep both keeps both and asks no more",
+    async (api, expect) => {
+      const everyday = await account(api, expect, 'Everyday', 500);
+      const streaming = await bill(api, expect, { account_id: everyday });
+      const recorded = await api.post(`/api/bills/${streaming}/mark-paid`, { kind: 'recorded' });
+      expectOk(expect, recorded, 'POST mark-paid, recorded');
+      const netflix = await charge(api, expect, { account_id: everyday });
+      expect((await toCheck(api, expect)).map((c) => c.reason)).toEqual(['replaces']);
+
+      // Without naming the recorded payment, the charge cannot pay its date.
+      const taken = await api.post(`/api/bills/${streaming}/mark-paid`, { transactionId: netflix });
+      expect(taken.status).toBe(409);
+      expect(taken.body).toEqual({ error: BILL_PAYMENT_MESSAGES.alreadyPaid });
+
+      expectOk(
+        expect,
+        await api.post(`/api/bills/${streaming}/not-this-one`, { transactionId: netflix }),
+        'Keep both'
+      );
+      expect(await toCheck(api, expect)).toEqual([]);
+      expect(await toCheck(api, expect)).toEqual([]);
+      expect(await listTransactions(api, expect)).toHaveLength(2);
+      expectMoney(expect, await balanceOf(api, expect, everyday), 480.02, 'Everyday');
+      expect(await paymentsOf(api, expect, streaming)).toEqual([
+        expect.objectContaining({ kind: 'recorded', id: recorded.body.paymentId }),
+      ]);
+    }
+  ),
+
+  scenario("another profile's charge never pays or asks about a bill", async (api, expect) => {
+    const streaming = await bill(api, expect);
+    // Alone first, a charge outside the amount: the bill's own would be asked about.
+    await charge(api.other, expect, { amount: 14.99 });
+    expect(await toCheck(api, expect)).toEqual([]);
+    expect(await toCheck(api.household, expect)).toEqual([]);
+    // Then one that fits: the bill's own would pay it.
+    const theirs = await charge(api.other, expect);
+
+    expect((await listed(api, expect, streaming)).paid).toBe(false);
+    expect(await toCheck(api, expect)).toEqual([]);
+    // Read across both profiles, as the household switcher reads: still nothing.
+    expectOk(expect, await api.household.get('/api/bills'), 'GET /api/bills, both profiles');
+    expect(await toCheck(api.household, expect)).toEqual([]);
+    expect((await api.stored(api.profile))['bill payments']).toBe(0);
+    expect((await api.stored(api.other.profile))['bill payments']).toBe(0);
+    // Mark paid refuses it too.
+    const linked = await api.post(`/api/bills/${streaming}/mark-paid`, { transactionId: theirs });
+    expect(linked.status).toBe(404);
+  }),
+
+  scenario(
+    'the first charge linked to a bill teaches it the payee its name does not carry',
+    async (api, expect) => {
+      const rent = await bill(api, expect, { name: 'Rent', amount: 950 });
+      const lettings = await charge(api, expect, {
+        description: 'BRAMBLE LETTINGS 0042',
+        amount: 950,
+      });
+      // "Rent" names no word of the charge, so it neither pays the bill nor asks about it.
+      expect((await listed(api, expect, rent)).paid).toBe(false);
+      expect(await toCheck(api, expect)).toEqual([]);
+
+      expectOk(
+        expect,
+        await api.post(`/api/bills/${rent}/mark-paid`, { transactionId: lettings }),
+        'POST mark-paid with the charge'
+      );
+      expect(await stored(api, expect, rent)).toMatchObject({
+        payee_pattern: 'bramble lettings',
+        latest_payment: expect.objectContaining({ kind: 'confirmed', transaction_id: lettings }),
+      });
+    }
+  ),
+
+  scenario(
+    'a charge two bills fit equally well pays neither, and both ask',
+    async (api, expect) => {
+      const rent = await bill(api, expect, {
+        name: 'Rent',
+        amount: 500,
+        payee_pattern: 'Bramble Lettings',
+      });
+      const garage = await bill(api, expect, {
+        name: 'Garage',
+        amount: 500,
+        payee_pattern: 'BRAMBLE LETTINGS',
+      });
+      const lettings = await charge(api, expect, {
+        description: 'BRAMBLE LETTINGS 0042',
+        amount: 500,
+      });
+
+      expect((await listed(api, expect, rent)).paid).toBe(false);
+      expect((await listed(api, expect, garage)).paid).toBe(false);
+      const checks = await toCheck(api, expect);
+      expect(checks).toHaveLength(2);
+      expect(checks).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ bill_id: rent, transaction_id: lettings, reason: 'tie' }),
+          expect.objectContaining({ bill_id: garage, transaction_id: lettings, reason: 'tie' }),
+        ])
+      );
+      // Not this one for one bill leaves the other's to pay on its own.
+      expectOk(
+        expect,
+        await api.post(`/api/bills/${garage}/not-this-one`, { transactionId: lettings }),
+        'POST not-this-one'
+      );
+      expect((await listed(api, expect, rent)).paid).toBe(true);
+      expect(await toCheck(api, expect)).toEqual([]);
+    }
+  ),
+
+  scenario(
+    'a bill keeps a payee pattern and an amount range, and a charge inside the range pays it',
+    async (api, expect) => {
+      const power = await bill(api, expect, {
+        name: 'Power',
+        amount: 50,
+        payee_pattern: '  Example  Energy Co. ',
+        amount_min: 40,
+        amount_max: 60,
+      });
+      expect(await stored(api, expect, power)).toMatchObject({
+        payee_pattern: 'example energy co',
+        amount_min: 40,
+        amount_max: 60,
+      });
+      // 58.00 is 16% over the amount, inside the range.
+      const energy = await charge(api, expect, { description: 'EXAMPLE ENERGY CO 77', amount: 58 });
+      expect((await listed(api, expect, power)).paid).toBe(true);
+      expect((await stored(api, expect, power)).latest_payment).toMatchObject({
+        kind: 'matched',
+        transaction_id: energy,
+      });
+
+      // An edit clears the pattern with a blank, and keeps the range whole.
+      expectOk(expect, await api.put(`/api/bills/${power}`, { payee_pattern: '' }), 'PUT');
+      expect((await stored(api, expect, power)).payee_pattern).toBeNull();
+      const half = await api.put(`/api/bills/${power}`, { amount_min: null });
+      expect(half.status).toBe(400);
+      expect(half.body.fields).toEqual({ amount_min: BILL_MESSAGES.rangeBoth });
+      const upside = await api.put(`/api/bills/${power}`, { amount_min: 70 });
+      expect(upside.status).toBe(400);
+      expect(upside.body.fields).toEqual({ amount_max: BILL_MESSAGES.rangeOrder });
+
+      const refused = await api.post(
+        '/api/bills',
+        billForm({ payee_pattern: 'x'.repeat(61), amount_min: 10 })
+      );
+      expect(refused.status).toBe(400);
+      expect(refused.body.fields).toEqual({
+        payee_pattern: BILL_MESSAGES.payeePatternLength,
+        amount_max: BILL_MESSAGES.rangeBoth,
+      });
+    }
+  ),
+];

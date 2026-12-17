@@ -9,14 +9,8 @@ export type DetectedFrequency = 'weekly' | 'biweekly' | 'monthly' | 'yearly'
 
 export const DAY_MS = 24 * 60 * 60 * 1000
 
-export function normalizeMerchantText(text: string): string {
-  return text
-    .normalize('NFD')
-    .replace(/[̀-ͯ]/g, '')
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, ' ')
-    .trim()
-}
+// The bill payments matcher reads payees the same way, in both runtimes (shared/payeeText.ts).
+export { normalizeMerchantText } from '../../../shared/payeeText'
 
 export function median(values: number[]): number {
   const sorted = [...values].sort((a, b) => a - b)

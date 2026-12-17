@@ -800,6 +800,52 @@ Reload and Clear cache & reload did nothing. Signed out and offline, the app did
   (`entryGraph.test.ts`), and the panel paints `--surface-floating` with the `--border-floating`
   edge (UI-28, `floatingEdges.test.ts`).
 
+### Bills: charges pay bills on read, and Payments to check asks about the rest
+
+- **Migration 0055** (`worker/migrations/0055_bill_payee_pattern.sql`): `bills.payee_pattern`
+  (the payee's words as `shared/payeeText.ts` `payeeKey` reads them), `amount_min` and
+  `amount_max` (an amount that varies; both or neither). An `AFTER UPDATE OF paid_date,
+transaction_id` trigger on `bill_payments` keeps `bills.last_paid_date` on the latest row when a
+  charge takes an outside payment's place. IndexedDB needs no version: the fields are optional and
+  `normalizeBill` defaults them to null. `shared/billSchema.ts` reads them on create and edit
+  (`payeePattern`, `payeePatternLength` at 60 characters of the key, `rangeMin`, `rangeMax`,
+  `rangeBoth`, `rangeOrder`; an edit checks the end it sends against the stored other end).
+- **The matcher runs on read, both runtimes** (`shared/billMatcher.ts` `matchBillPayments`,
+  `worker/src/billMatching.ts` `checkBillPayments`, `IndexedDBAdapter.checkBillPayments` in
+  `frontend/src/core/storage/idb.ts`): `GET /api/bills`, `/upcoming`, `/calendar` and
+  `/payments-to-check` link every charge that fits (`kind: 'matched'`) and turn an `outside`
+  payment into the charge's (same row, `kind: 'matched'`) before they answer. On the Worker it runs
+  only for profiles the caller can write (`canAccessProfile(..., 'write')`); a View only member's
+  read writes nothing and gets no checks. Every write is `INSERT OR IGNORE` / `UPDATE OR IGNORE`
+  guarded on the charge still being an unlinked expense of the profile with no decision against
+  it, so repeated and concurrent reads write each payment once. IndexedDB does the read and the
+  writes in one readwrite transaction. The reminder cron (`worker/src/reminders.ts`) runs it per
+  owned profile before it picks the due bills; a failure is logged and the reminder goes on.
+- **New routes**: `GET /api/bills/payments-to-check` answers `{ checks }`, each a `PaymentCheck`
+  with `bill_name`, `profile_id` and the `charge`, newest charge first, across the selected
+  profiles (`getProfileIds`). `POST /api/bills/:id/not-this-one` `{ transactionId }` writes a
+  `bill_match_decisions` row (idempotent) and answers `{ ok: true }`; a charge outside the bill's
+  profile is 404 `chargeMissing`, a body without a transaction 400 `badChoice`.
+- **Mark paid with a charge** (`linkCharge` in `worker/src/routes/bills.ts`, `_linkChargeInTx` in
+  `idb.ts`): the due date is now `occurrenceNear(bill, chargeDay)` (none: 409 `chargeTooFar`), so a
+  late charge pays the date it belongs to. A payment already on that date answers 409
+  `alreadyPaid` unless `replaces` names it and it is `recorded` or `outside`; then it goes (a
+  recorded expense with it, balances moved back as undo does) and the confirmed row goes in, in one
+  batch. The first link teaches `payee_pattern` when the bill has none and its name's words don't
+  name the charge (`patternToLearn`). Undoing a `matched` or `confirmed` payment writes a decision,
+  so the next read doesn't link the charge straight back; Mark paid can still link it.
+- **Contract**: `shared/contract/scenarios/billMatching.ts` (fits and pays on read, outside the
+  amount asks, Not this one, takeover, Remove mine, Keep both, another profile's charge, learning
+  the payee, a tie, payee pattern and range). `STORED_KINDS` counts `bill match decisions`;
+  `fillProfile` leaves one. The `chargeTooFar` scenario in `billPayments.ts` now puts the charge
+  between two windows. Backups export, validate (both references, no pair twice) and restore
+  `billMatchDecisions` in both runtimes. Worker-only behaviour (View only, the cron, concurrent
+  runs, the trigger) is in `worker/test/bill-matching.test.ts`.
+- **UI**: `frontend/src/features/billsRedesign/PaymentsToCheck.tsx`, above the Bills tabs, lists
+  each check with its charge line and question, Mark paid / Not this one (Remove mine / Keep both
+  for `replaces`), posting with the bill's own `profileId`; hidden on a read-only profile. Mark
+  paid's sheet says a payment made outside the app gives way to the bank's charge.
+
 ### Bills: payments are records, and Mark paid links a charge or records "Paid outside the app"
 
 - **`bill_payments` and `bill_match_decisions`** (`worker/migrations/0054_bill_payments.sql`,

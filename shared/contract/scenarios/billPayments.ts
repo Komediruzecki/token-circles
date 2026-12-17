@@ -191,14 +191,15 @@ export const billPayments = [
   }),
 
   scenario(
-    "Mark paid links only an expense of the bill's own profile, near the date it is due",
+    "Mark paid links only an expense of the bill's own profile, near one of its dates",
     async (api, expect) => {
-      const streaming = await bill(api, expect);
+      // First due 45 days ago, so its dates fall 28 to 31 days apart from then on. A charge 30
+      // days ago is 13 to 16 days from each of the two around it: outside both windows (10 days).
+      const daysAgo = (days: number) => isoDay(new Date(Date.now() - days * 86_400_000));
+      const streaming = await bill(api, expect, { dueDate: daysAgo(45) });
       const theirs = await charge(api.other, expect);
       const refund = await charge(api, expect, { type: 'income', description: 'EXAMPLE REFUND' });
-      const old = await charge(api, expect, {
-        date: isoDay(new Date(Date.now() - 40 * 86_400_000)),
-      });
+      const old = await charge(api, expect, { date: daysAgo(30) });
 
       const notMine = await api.post(`/api/bills/${streaming}/mark-paid`, {
         transactionId: theirs,

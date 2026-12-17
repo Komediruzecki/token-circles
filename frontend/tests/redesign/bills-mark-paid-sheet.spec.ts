@@ -117,12 +117,14 @@ test.describe('Mark paid on a 360 px phone', () => {
     try {
       const name = 'Sample Streaming Plus'
       const bill = await addBill(page.request, profile.headers, name, 9.99)
+      // 12.49 is too far from 9.99 for the charge to pay the bill on its own when the page reads
+      // the bills (shared/billMatcher.ts): it waits in Payments to check, and the sheet offers it.
       const charged = await page.request.post(`${E2E_BASE}/api/transactions`, {
         headers: profile.headers,
         data: {
           type: 'expense',
           description: 'SAMPLE STREAMING PLUS 4411',
-          amount: 9.99,
+          amount: 12.49,
           date: iso(today()),
         },
       })

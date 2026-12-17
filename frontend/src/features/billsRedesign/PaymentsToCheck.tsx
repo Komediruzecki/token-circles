@@ -1,0 +1,179 @@
+/**
+ * Payments to check, above the Bills list: the charges the payments matcher would not count on its
+ * own (shared/billMatcher.ts), each with its question. A charge that fits a bill pays it without
+ * a word; this lists the ones that almost fit, so the person decides.
+ *
+ * - amount, account, tie: "Is this your <Bill> payment?" with why it is asked. Mark paid links
+ *   the charge (POST mark-paid { transactionId }); Not this one says it is not the bill's, and it
+ *   is never asked about again (POST not-this-one).
+ * - replaces: the bank's charge for a date the app already recorded an expense for. Remove mine
+ *   links the charge and takes the recorded expense away (mark-paid with `replaces`); Keep both
+ *   keeps both and asks no more (not-this-one).
+ *
+ * Every answer goes to the bill's own profile. A POST under /api/bills bumps the bills version,
+ * so this list and the page's bills read again, and the answered item goes. It reads again on that
+ * version too, as the page's other reads do. Hidden while there is nothing to check.
+ */
+import { createEffect, createResource, createSignal, For, on, Show } from 'solid-js'
+import { formatDate } from '../../../../shared/dateFormat'
+import {
+  apiHouseholdGet,
+  apiPost,
+  formatCurrency,
+  getLocalCurrency,
+  showToast,
+} from '../../core/api'
+import { plainMessage } from '../../core/apiError'
+import { useAppState } from '../../core/appStore'
+import { entityVersion } from '../../core/dataVersions'
+import { gatedSource } from '../../core/pageVisibility'
+import { rowIsReadOnly } from '../../core/profileAccess'
+import { markBillPaid } from '../billPayment'
+import { payeeName, payeeText } from '../recurringPayments'
+import shell from '../redesignShell/RedesignShell.module.css'
+import styles from './BillsRedesign.module.css'
+import type { PaymentToCheck } from '../../../../shared/billMatcher'
+
+/** The charge in a line: its day, who was paid, and what it took. */
+export function chargeLine(check: PaymentToCheck): string {
+  const text = payeeText(check.charge)
+  const payee = text === '' ? 'No description' : payeeName(text)
+  const amount = formatCurrency(
+    Math.abs(check.charge.amount),
+    check.charge.currency || getLocalCurrency()
+  )
+  return `${formatDate(check.charge.date, 'dayMonth')} · ${payee} · ${amount}`
+}
+
+/** What the item asks about the charge. Amounts in the base currency, as the bill's is. */
+export function checkQuestion(check: PaymentToCheck): string {
+  const bill = check.bill_name
+  const money = (value: number) => formatCurrency(value, getLocalCurrency())
+  switch (check.reason) {
+    case 'replaces':
+      return `Your bank's charge for ${bill} is here. Remove the payment you marked by hand on ${formatDate(check.paid_date ?? check.occurrence, 'dayMonth')}?`
+    case 'account':
+      return `Is this your ${bill} payment? It's on another account.`
+    case 'tie':
+      return `Is this your ${bill} payment? It fits another bill too.`
+    default:
+      return `Is this your ${bill} payment? ${money(check.amount)} instead of ${money(check.expected)}.`
+  }
+}
+
+/** One item's key: a charge can be asked about for two bills (a tie). */
+const keyOf = (check: PaymentToCheck) => `${check.bill_id}|${check.transaction_id}`
+
+export default function PaymentsToCheck() {
+  const state = useAppState()
+  // A failed read shows nothing: the bills list says when the page could not load.
+  const [checks] = createResource(
+    gatedSource('bills', () => [state.profileVersion, entityVersion('bills')].join('|')),
+    async (): Promise<PaymentToCheck[]> => {
+      try {
+        const reply = await apiHouseholdGet<{ checks?: PaymentToCheck[] }>(
+          '/api/bills/payments-to-check'
+        )
+        return Array.isArray(reply?.checks) ? reply.checks : []
+      } catch {
+        return []
+      }
+    }
+  )
+  /** Items answered here, hidden until the list reads again without them. */
+  const [answered, setAnswered] = createSignal<ReadonlySet<string>>(new Set())
+  const [busy, setBusy] = createSignal<ReadonlySet<string>>(new Set())
+  // A fresh read holds only what is still to check.
+  createEffect(
+    on(
+      () => checks.latest,
+      () => setAnswered(new Set<string>()),
+      { defer: true }
+    )
+  )
+  const shown = () => (checks.latest ?? []).filter((check) => !answered().has(keyOf(check)))
+
+  const answer = async (check: PaymentToCheck, pay: boolean) => {
+    const key = keyOf(check)
+    if (busy().has(key) || rowIsReadOnly(check.profile_id)) return
+    setBusy(new Set([...busy(), key]))
+    try {
+      if (pay) {
+        await markBillPaid(
+          { id: check.bill_id, name: check.bill_name, profile_id: check.profile_id },
+          check.reason === 'replaces' && check.payment_id !== undefined
+            ? { transactionId: check.transaction_id, replaces: check.payment_id }
+            : { transactionId: check.transaction_id }
+        )
+      } else {
+        await apiPost(
+          `/api/bills/${check.bill_id}/not-this-one`,
+          { transactionId: check.transaction_id },
+          { profileId: check.profile_id }
+        )
+      }
+      setAnswered(new Set([...answered(), key]))
+    } catch (err) {
+      showToast(
+        plainMessage(
+          err,
+          pay ? "Couldn't mark the bill paid. Try again." : "Couldn't save that. Try again."
+        ),
+        'error'
+      )
+    } finally {
+      const next = new Set(busy())
+      next.delete(key)
+      setBusy(next)
+    }
+  }
+
+  return (
+    <Show when={shown().length > 0}>
+      <section
+        class={`${shell.card} ${shell.c12} ${styles.checks}`}
+        aria-labelledby="payments-to-check-heading"
+        data-test-id="payments-to-check"
+      >
+        <div class={shell.cardHead}>
+          <h2 id="payments-to-check-heading" class={shell.cardTitle}>
+            Payments to check
+          </h2>
+          <span class={styles.kpiHeaderNote}>{shown().length}</span>
+        </div>
+        <ul class={styles.checkList}>
+          <For each={shown()}>
+            {(check) => (
+              <li class={styles.checkItem} data-test-id="payment-check">
+                <p class={styles.checkCharge}>{chargeLine(check)}</p>
+                <p class={styles.checkQuestion}>{checkQuestion(check)}</p>
+                <Show when={!rowIsReadOnly(check.profile_id)}>
+                  <div class={styles.checkActions}>
+                    <button
+                      type="button"
+                      class={shell.btnPrimary}
+                      data-test-id="payment-check-pay"
+                      disabled={busy().has(keyOf(check))}
+                      onClick={() => void answer(check, true)}
+                    >
+                      {check.reason === 'replaces' ? 'Remove mine' : 'Mark paid'}
+                    </button>
+                    <button
+                      type="button"
+                      class={shell.btnSecondary}
+                      data-test-id="payment-check-decline"
+                      disabled={busy().has(keyOf(check))}
+                      onClick={() => void answer(check, false)}
+                    >
+                      {check.reason === 'replaces' ? 'Keep both' : 'Not this one'}
+                    </button>
+                  </div>
+                </Show>
+              </li>
+            )}
+          </For>
+        </ul>
+      </section>
+    </Show>
+  )
+}

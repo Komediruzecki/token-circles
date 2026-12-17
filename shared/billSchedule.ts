@@ -293,6 +293,60 @@ export function chargeWindow(bill: BillTiming, occurrence: string): { from: stri
   return { from: addDays(occurrence, -days), to: addDays(occurrence, days) };
 }
 
+/**
+ * The bill's dates around `day`, in order: two before the one on or before it, that one and the
+ * one after it (for a monthly bill, the months before and after; for a yearly one, the
+ * anniversaries). A date before the bill's first due date is listed all the same.
+ */
+function datesAround(bill: BillTiming, day: string): string[] {
+  const frequency = frequencyOf(bill);
+  const step = STEP_DAYS.get(frequency);
+  if (step !== undefined) {
+    const before = stepOnOrBefore(anchorOf(bill, day), step, day);
+    return [-2, -1, 0, 1].map((n) => addDays(before, n * step));
+  }
+  if (frequency === 'yearly') {
+    const year = Number(day.slice(0, 4));
+    return [-2, -1, 0, 1].map((n) => anniversaryIn(bill, year + n));
+  }
+  const month = `${day.slice(0, 7)}-01`;
+  return [-2, -1, 0, 1].map((n) => addCalendarMonths(month, n, billDay(bill)));
+}
+
+/**
+ * The bill's date whose charge window (chargeWindow) holds `day`, or null when none does: a charge
+ * on `day` can only have paid this one. Every window is shorter than half the bill's period, so at
+ * most one holds a day. A date before the bill's first due date is none of its dates.
+ */
+export function occurrenceNear(bill: BillTiming, day: string): string | null {
+  const date = dateOf(day);
+  if (date === null) return null;
+  const reach = chargeWindowDays(bill);
+  const first = dateOf(bill.due_date);
+  let nearest: string | null = null;
+  for (const candidate of datesAround(bill, date)) {
+    const apart = Math.abs(daysFrom(candidate, date));
+    if (apart > reach || (first !== null && candidate < first)) continue;
+    if (nearest === null || apart < Math.abs(daysFrom(nearest, date))) nearest = candidate;
+  }
+  return nearest;
+}
+
+/**
+ * The first day the payments matcher looks at a bill's charges from on `today`: the start of the
+ * window of the date before the current one, the current one being the latest whose window has
+ * begun. A monthly bill due on the 15th, on 20 November: 5 October.
+ */
+export function matchFrom(bill: BillTiming, today: string): string {
+  const reach = chargeWindowDays(bill);
+  const dates = datesAround(bill, today);
+  let current = 0;
+  dates.forEach((date, i) => {
+    if (addDays(date, -reach) <= today) current = i;
+  });
+  return addDays(dates[Math.max(0, current - 1)], -reach);
+}
+
 /** Whole days from `today` to `date`: negative when it is past. */
 export function daysFrom(today: string, date: string): number {
   return Math.round((Date.parse(date) - Date.parse(today)) / 86_400_000);

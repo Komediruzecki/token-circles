@@ -18,6 +18,7 @@ beforeEach(async () => {
     'profiles',
     'bills',
     'bill_payments',
+    'bill_match_decisions',
     'transactions',
     'accounts',
     'settings',

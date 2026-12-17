@@ -70,6 +70,7 @@ export const STORED_KINDS = [
   'accounts',
   'balance anchors',
   'balance history',
+  'bill match decisions',
   'bill payments',
   'bills',
   'budgets',

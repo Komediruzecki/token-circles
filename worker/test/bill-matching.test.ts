@@ -1,0 +1,225 @@
+/**
+ * Charges pay bills on their own on the Worker (src/billMatching.ts), beyond what the contract
+ * scenarios (shared/contract/scenarios/billMatching.ts) send to both runtimes: a household member
+ * the owner shares a profile with as View only reads it as it is, with no payment written and no
+ * question asked, while View and edit lets the charges pay; two runs at once write each payment
+ * once; the bank's charge taking an outside payment's place moves the bill's paid date; and the
+ * reminder cron lets the imported charge pay the bill before it decides the bill is
+ * due. Invented names, addresses, amounts and dates only.
+ */
+import { env, SELF } from 'cloudflare:test';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { checkBillPayments } from '../src/billMatching';
+import { runScheduledReminders } from '../src/reminders';
+import { sessionCookie } from './helpers/session';
+
+const OWNER = 6071;
+const MEMBER = 6072;
+const OWNED = 60710;
+const MEMBERS_OWN = 60720;
+const HOUSEHOLD = 6079;
+
+type Level = 'household_view' | 'household_shared';
+
+const PROFILES = `${OWNED}, ${MEMBERS_OWN}`;
+const USERS = `${OWNER}, ${MEMBER}`;
+
+/** This file's rows only: the suite shares one database. */
+async function removeRows(): Promise<void> {
+  await env.DB.batch([
+    env.DB.prepare(`DELETE FROM bill_match_decisions WHERE profile_id IN (${PROFILES})`),
+    env.DB.prepare(`DELETE FROM bill_payments WHERE profile_id IN (${PROFILES})`),
+    env.DB.prepare(`DELETE FROM transactions WHERE profile_id IN (${PROFILES})`),
+    env.DB.prepare(`DELETE FROM bills WHERE profile_id IN (${PROFILES})`),
+    env.DB.prepare(`DELETE FROM settings WHERE profile_id IN (${PROFILES})`),
+    env.DB.prepare(`DELETE FROM reminder_dedup WHERE user_id IN (${USERS})`),
+    env.DB.prepare(`DELETE FROM reminder_sends WHERE user_id IN (${USERS})`),
+    env.DB.prepare(`DELETE FROM household_members WHERE household_id = ${HOUSEHOLD}`),
+    env.DB.prepare(`DELETE FROM profiles WHERE id IN (${PROFILES})`),
+    env.DB.prepare(`DELETE FROM households WHERE id = ${HOUSEHOLD}`),
+    env.DB.prepare(`DELETE FROM users WHERE id IN (${USERS})`),
+  ]);
+}
+
+let ownerCookie = '';
+let memberCookie = '';
+
+beforeEach(async () => {
+  await removeRows();
+  await env.DB.batch([
+    env.DB.prepare(
+      "INSERT INTO users (id, email, auth_provider, token_version, plan) VALUES (?, 'matching-owner@example.com', 'password', 1, 'advanced'), (?, 'matching-member@example.com', 'password', 1, 'advanced')"
+    ).bind(OWNER, MEMBER),
+    env.DB.prepare(
+      "INSERT INTO households (id, name, created_by) VALUES (?, 'Alder Sample House', ?)"
+    ).bind(HOUSEHOLD, OWNER),
+    env.DB.prepare(
+      "INSERT INTO household_members (household_id, user_id, role) VALUES (?, ?, 'owner'), (?, ?, 'member')"
+    ).bind(HOUSEHOLD, OWNER, HOUSEHOLD, MEMBER),
+    env.DB.prepare(
+      "INSERT INTO profiles (id, user_id, name, household_id, visibility) VALUES (?, ?, 'Shared', ?, 'household_view')"
+    ).bind(OWNED, OWNER, HOUSEHOLD),
+    env.DB.prepare("INSERT INTO profiles (id, user_id, name) VALUES (?, ?, 'Mine')").bind(
+      MEMBERS_OWN,
+      MEMBER
+    ),
+    // Water's charge fits it; Gym's is 15.00 over, so it is asked about.
+    env.DB.prepare(
+      "INSERT INTO bills (profile_id, name, amount, frequency, due_date, day_of_month, is_active, type) VALUES (?, 'Water', 40, 'monthly', '2026-01-15', 15, 1, 'bill'), (?, 'Gym', 30, 'monthly', '2026-01-15', 15, 1, 'subscription')"
+    ).bind(OWNED, OWNED),
+    env.DB.prepare(
+      "INSERT INTO transactions (profile_id, description, amount, type, date, currency, amount_local) VALUES (?, 'CITY WATER 12', 40, 'expense', '2026-11-14', 'EUR', 40), (?, 'GYM 7781', 45, 'expense', '2026-11-13', 'EUR', 45)"
+    ).bind(OWNED, OWNED),
+  ]);
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date('2026-11-14T07:00:00Z'));
+  ownerCookie = (await sessionCookie(OWNER, 'password', env)).split(';')[0]!;
+  memberCookie = (await sessionCookie(MEMBER, 'password', env)).split(';')[0]!;
+});
+
+afterEach(async () => {
+  vi.useRealTimers();
+  await removeRows();
+});
+
+function get(cookie: string, path: string, headers: Record<string, string>) {
+  return SELF.fetch(`https://example.com${path}`, { headers: { Cookie: cookie, ...headers } });
+}
+
+const share = (level: Level) =>
+  env.DB.prepare('UPDATE profiles SET visibility = ? WHERE id = ?').bind(level, OWNED).run();
+
+async function payments(): Promise<{ kind: string; transaction_id: number }[]> {
+  return (
+    await env.DB.prepare(
+      'SELECT kind, transaction_id FROM bill_payments WHERE profile_id = ? ORDER BY id'
+    )
+      .bind(OWNED)
+      .all<{ kind: string; transaction_id: number }>()
+  ).results;
+}
+
+async function checksFor(cookie: string): Promise<{ bill_name: string; reason: string }[]> {
+  const res = await get(cookie, '/api/bills/payments-to-check', {
+    'X-Profile-Ids': JSON.stringify([OWNED]),
+  });
+  expect(res.status).toBe(200);
+  return ((await res.json()) as { checks: { bill_name: string; reason: string }[] }).checks;
+}
+
+describe('a profile shared with the household', () => {
+  it('View only: a member reads the bills as they are, writing nothing and asked nothing', async () => {
+    for (const path of ['/api/bills', '/api/bills/upcoming', '/api/bills/calendar']) {
+      const res = await get(memberCookie, path, { 'X-Profile-Id': String(OWNED) });
+      expect(res.status, path).toBe(200);
+    }
+    const listed = (await (
+      await get(memberCookie, '/api/bills', { 'X-Profile-Id': String(OWNED) })
+    ).json()) as { name: string; paid: boolean }[];
+    expect(listed.find((b) => b.name === 'Water')?.paid).toBe(false);
+    expect(await checksFor(memberCookie)).toEqual([]);
+    expect(await payments()).toEqual([]);
+  });
+
+  it('View and edit: a member reading the bills lets the charges pay them, and is asked the rest', async () => {
+    await share('household_shared');
+    const listed = (await (
+      await get(memberCookie, '/api/bills', { 'X-Profile-Id': String(OWNED) })
+    ).json()) as { name: string; paid: boolean }[];
+    expect(listed.find((b) => b.name === 'Water')?.paid).toBe(true);
+    expect(await payments()).toEqual([expect.objectContaining({ kind: 'matched' })]);
+    expect(await checksFor(memberCookie)).toEqual([
+      expect.objectContaining({ bill_name: 'Gym', reason: 'amount' }),
+    ]);
+  });
+
+  it("the owner's own read lets the charges pay, whatever the profile shares", async () => {
+    expect(await checksFor(ownerCookie)).toEqual([
+      expect.objectContaining({ bill_name: 'Gym', reason: 'amount' }),
+    ]);
+    expect(await payments()).toEqual([expect.objectContaining({ kind: 'matched' })]);
+  });
+});
+
+describe('the matcher run twice at once', () => {
+  it('writes each payment once', async () => {
+    const [first, second] = await Promise.all([
+      checkBillPayments(env.DB, OWNED, '2026-11-14'),
+      checkBillPayments(env.DB, OWNED, '2026-11-14'),
+    ]);
+    expect(first).toEqual(second);
+    expect(await payments()).toHaveLength(1);
+    await checkBillPayments(env.DB, OWNED, '2026-11-14');
+    expect(await payments()).toHaveLength(1);
+  });
+});
+
+describe("the bank's charge taking the place of a payment made outside the app", () => {
+  it("moves the bill's paid date to the charge's day (migration 0055's trigger)", async () => {
+    const water = await env.DB.prepare(
+      "SELECT id FROM bills WHERE profile_id = ? AND name = 'Water'"
+    )
+      .bind(OWNED)
+      .first<{ id: number }>();
+    await env.DB.prepare(
+      "INSERT INTO bill_payments (profile_id, bill_id, occurrence, kind, amount, paid_date) VALUES (?, ?, '2026-11-15', 'outside', 40, '2026-11-10')"
+    )
+      .bind(OWNED, water!.id)
+      .run();
+    const paidDate = async () =>
+      (
+        await env.DB.prepare('SELECT last_paid_date FROM bills WHERE id = ?')
+          .bind(water!.id)
+          .first<{ last_paid_date: string }>()
+      )?.last_paid_date;
+    expect(await paidDate()).toBe('2026-11-10');
+
+    await checkBillPayments(env.DB, OWNED, '2026-11-14');
+
+    expect(await payments()).toEqual([expect.objectContaining({ kind: 'matched' })]);
+    expect(await paidDate()).toBe('2026-11-14');
+  });
+});
+
+describe('the bills reminder cron', () => {
+  const realFetch = globalThis.fetch;
+  let mailed: string[] = [];
+
+  beforeEach(async () => {
+    await env.DB.batch([
+      env.DB.prepare(
+        "INSERT INTO settings (key, value, profile_id) VALUES ('email_notifications', 'true', ?), ('email_bills_reminders', 'true', ?)"
+      ).bind(OWNED, OWNED),
+      // Gym is not a bill the reminder lists (a subscription); Water is, due tomorrow.
+      env.DB.prepare("UPDATE bills SET due_date = '2026-11-15' WHERE profile_id = ?").bind(OWNED),
+    ]);
+    (env as unknown as Record<string, string>).RESEND_API_KEY = 'rk_test';
+    mailed = [];
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input instanceof Request ? input.url : input);
+      if (url.includes('api.resend.com')) {
+        mailed.push(String(init?.body ?? ''));
+        return new Response('{"id":"re_1"}', { headers: { 'Content-Type': 'application/json' } });
+      }
+      return realFetch(input as RequestInfo, init);
+    }) as typeof fetch;
+  });
+
+  afterEach(() => {
+    globalThis.fetch = realFetch;
+    delete (env as unknown as Record<string, string>).RESEND_API_KEY;
+  });
+
+  it('lets the imported charge pay the bill before it decides the bill is due', async () => {
+    await runScheduledReminders('0 8 * * *', env);
+    expect(await payments()).toEqual([expect.objectContaining({ kind: 'matched' })]);
+    expect(mailed.filter((body) => body.includes('matching-owner@example.com'))).toEqual([]);
+  });
+
+  it('still reminds of a bill no charge has paid', async () => {
+    await env.DB.prepare("DELETE FROM transactions WHERE description = 'CITY WATER 12'").run();
+    await runScheduledReminders('0 8 * * *', env);
+    expect(await payments()).toEqual([]);
+    expect(mailed.filter((body) => body.includes('matching-owner@example.com'))).toHaveLength(1);
+  });
+});

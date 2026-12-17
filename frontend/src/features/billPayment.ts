@@ -36,8 +36,12 @@ export interface BillPaymentFields {
   latest_payment?: BillPayment | null
 }
 
-/** How Mark paid pays the bill (shared/billPayments.ts markPaidChoice reads it). */
-export type MarkPaidBody = { transactionId: number } | { kind: 'outside' } | { kind: 'recorded' }
+/**
+ * How Mark paid pays the bill (shared/billPayments.ts markPaidChoice reads it). `replaces` names
+ * the payment on the charge's date it takes the place of ("Remove mine" in Payments to check).
+ */
+export type MarkPaidBody =
+  { transactionId: number; replaces?: number } | { kind: 'outside' } | { kind: 'recorded' }
 
 /** Which payment an undo removes: the one the toast made, or the bill's latest. */
 export interface UndoTarget {

@@ -128,6 +128,12 @@ export interface BackupData {
    * restore gives each paid bill the rows 0054 gave it (shared/billPayments.ts legacyPaymentRows).
    */
   billPayments: Row[];
+  /**
+   * The charges a person said are not a bill's ("Not this one", "Keep both"), each naming its bill
+   * and its transaction by the backup's ids, so a restore asks none of those again. A backup made
+   * before them has none.
+   */
+  billMatchDecisions: Row[];
   categoryMappings: Row[];
   receipts: Row[];
   receiptFiles: ReceiptFileBackup[];
@@ -188,6 +194,7 @@ const PROFILE_SCOPED_KEYS = [
   'transferReviews',
   'accountAnchors',
   'billPayments',
+  'billMatchDecisions',
   'accounts',
   'budgets',
   'budgetsZeroBased',
@@ -420,6 +427,7 @@ function normalizeBackup(input: unknown): NormalizedBackup {
     carriesAnchors: Array.isArray(data.accountAnchors),
     billPayments: rows(data.billPayments, 'billPayments'),
     carriesPayments: Array.isArray(data.billPayments),
+    billMatchDecisions: rows(data.billMatchDecisions, 'billMatchDecisions'),
     categoryMappings: rows(data.categoryMappings, 'categoryMappings'),
     receipts: rows(data.receipts, 'receipts'),
     receiptFiles,
@@ -589,6 +597,20 @@ function validateBackup(data: NormalizedBackup): Map<number, Uint8Array> {
     requireReference(row, 'bill_id', billIds, `billPayments[${index}]`, false);
     requireReference(row, 'transaction_id', transactionIds, `billPayments[${index}]`);
   });
+  // A decision names its bill and its transaction, both required, once for each pair.
+  const decided = new Set<string>();
+  data.billMatchDecisions.forEach((row, index) => {
+    requireReference(row, 'bill_id', billIds, `billMatchDecisions[${index}]`, false);
+    requireReference(row, 'transaction_id', transactionIds, `billMatchDecisions[${index}]`, false);
+    const pair = JSON.stringify([Number(row.bill_id), Number(row.transaction_id)]);
+    if (decided.has(pair)) {
+      throw new HttpError(
+        422,
+        `billMatchDecisions[${index}] names bill ${row.bill_id} and transaction ${row.transaction_id} twice`
+      );
+    }
+    decided.add(pair);
+  });
   data.receipts.forEach((row, index) =>
     requireReference(row, 'transaction_id', transactionIds, `receipts[${index}]`)
   );
@@ -738,6 +760,7 @@ export async function exportBackup(env: Env, userId: number, pids: number[]): Pr
     transferReviews,
     accountAnchors,
     billPayments,
+    billMatchDecisions,
     categoryMappings,
     receipts,
     balanceHistoryRows,
@@ -785,6 +808,7 @@ export async function exportBackup(env: Env, userId: number, pids: number[]): Pr
     scoped('transfer_reviews', 'ORDER BY id'),
     scoped('account_anchors', 'ORDER BY id'),
     scoped('bill_payments', 'ORDER BY id'),
+    scoped('bill_match_decisions', 'ORDER BY id'),
     scoped('category_mappings'),
     scoped('receipts'),
     child('account_balance_history', 'accounts', 'account_id'),
@@ -914,6 +938,7 @@ export async function exportBackup(env: Env, userId: number, pids: number[]): Pr
     transferReviews,
     accountAnchors,
     billPayments,
+    billMatchDecisions,
     categoryMappings,
     receipts: includedReceipts,
     receiptFiles,
@@ -1389,6 +1414,17 @@ export async function restoreBackup(
       );
       await runChunks(DB, statements);
     }
+    // Each "Not this one" under its restored bill and transaction.
+    await insertRows('bill_match_decisions', data.billMatchDecisions, (row, index) => ({
+      ...withProfile(row, `billMatchDecisions[${index}]`),
+      bill_id: mapped(billMap, row.bill_id, `billMatchDecisions[${index}].bill_id`, false),
+      transaction_id: mapped(
+        transactionMap,
+        row.transaction_id,
+        `billMatchDecisions[${index}].transaction_id`,
+        false
+      ),
+    }));
     await insertRows('recurring_transactions', data.recurring, (row, index) => ({
       ...withProfile(row, `recurring[${index}]`),
       category_id: mapped(categoryMap, row.category_id, `recurring[${index}].category_id`),
