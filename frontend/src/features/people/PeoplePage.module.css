@@ -173,6 +173,35 @@
   box-sizing: border-box;
 }
 
+/*
+ * One set of columns for the whole list: each row takes the list's columns (subgrid) instead of
+ * sizing its own. "Not named yet" has no Edit, Lend or Borrow, so in a grid of its own its actions
+ * column came out empty and its amount stood out to the right of every person's. Sharing the
+ * columns keeps the actions column's width on that row too, so every amount ends on one line.
+ * A browser without subgrid keeps each row's own grid, as before.
+ */
+@supports (grid-template-columns: subgrid) {
+  .rows {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto 24px;
+    column-gap: 12px;
+  }
+
+  .rowItem {
+    display: grid;
+    grid-column: 1 / -1;
+    grid-template-columns: subgrid;
+  }
+
+  .rowItem > * {
+    grid-column: 1 / -1;
+  }
+
+  .row {
+    grid-template-columns: subgrid;
+  }
+}
+
 .rowWho {
   grid-area: who;
   display: flex;

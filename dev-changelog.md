@@ -72,6 +72,18 @@ All notable changes to Token Circles are documented here. The format is based on
   `frontend/src/features/__tests__/scanLeavesOutLoans.test.ts`, a store test in
   `achievementsStore.test.ts`, and a contract scenario in `shared/contract/scenarios/people.ts` that
   holds the badges' month totals to `GET /api/dashboard` on the Worker and in local-first.
+### People: "Not named yet" amounts line up with the person rows
+
+- **One set of columns for the list** (`frontend/src/features/people/PeoplePage.module.css`): `.rows`
+  is a grid of the row's four columns, and `.rowItem` and `.row` take them with
+  `grid-template-columns: subgrid`, inside `@supports`. Each row sized its own `auto` actions
+  column before, so "Not named yet" (`.rowNoActions`, no Edit, Lend or Borrow) had an empty one and
+  its amount ended 193 px right of the person rows' above 600 px. At 600 px and under the actions
+  sit on the second line and the amounts already lined up; they still do.
+- **E2E** `frontend/tests/people-not-named-align.spec.ts`: on local-first's demo people plus two
+  nameless loan rows, measures the right edge of every row's amounts at 12 widths from 360 to
+  1920 px (within 0.5 px) and that nothing scrolls sideways. It failed at every width above 600 px
+  before the change.
 
 ### Bills: payments are records, and Mark paid links a charge or records "Paid outside the app"
 
