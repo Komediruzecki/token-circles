@@ -34,7 +34,7 @@
  */
 import { isLoanCategory } from '../../../shared/dataScope'
 import { categoryLookup, effectiveKind, holdsTransfers } from '../../../shared/guidance/kinds'
-import { payeeKey, payeeText } from '../../../shared/payeeText'
+import { payeeKey, payeePatternOf, payeeText } from '../../../shared/payeeText'
 import {
   cadenceFromGapDays,
   chargeEvidence,
@@ -49,9 +49,12 @@ import {
   parseDay,
   pickAmountCluster,
 } from './chargePatterns'
+import { trackingOf } from './scanTracking'
 import type { BillType } from '../../../shared/billSchema'
 import type { CategoryLookup, Kind, KindedCategory } from '../../../shared/guidance/kinds'
+import type { PayeeTexts } from '../../../shared/payeeText'
 import type { DetectedFrequency, GroupTxn } from './chargePatterns'
+import type { LinkedTransactions } from './scanTracking'
 import type {
   DetectableTransaction,
   DetectedSubscription,
@@ -93,11 +96,15 @@ export interface FindRecurringOptions {
   todayMs: number
   /** The profile's categories: the kind and the type of what the charges are filed under. */
   categories?: readonly KindedCategory[]
+  /** The charges that pay a bill already: a payee with one of them is tracked. */
+  linkedTransactionIds?: LinkedTransactions
 }
 
 interface PayeeCharge extends GroupTxn {
   /** The payee as the entry names it. */
   payee: string
+  /** What the entry says about who it paid, for the payee words a bill keeps. */
+  texts: PayeeTexts
   categoryId: number | null
 }
 
@@ -218,6 +225,7 @@ export function findRecurringPayments(
       currency: txn.currency ?? null,
       raw: (txn.description || payee).trim(),
       payee,
+      texts: txn,
       categoryId,
       ...idsOf(txn),
     })
@@ -238,6 +246,10 @@ export function findRecurringPayments(
     const categoryId = commonCategory(run)
     const name = payeeName(latest.payee)
     const nameKey = payeeKey(name)
+    // Every charge to the payee, the ones at another amount too: one paying a bill makes the payee
+    // that bill's, whatever the bill is called.
+    const tracking = trackingOf(charges, existingBills, opts.linkedTransactionIds)
+    const pattern = payeePatternOf(run.map((t) => t.payee))
     found.push({
       key: `recurring:${key}`,
       name,
@@ -252,7 +264,10 @@ export function findRecurringPayments(
       categoryHints: [],
       // A bill made from this proposal has the name it was proposed under, which can be shorter
       // than the payee's text (cut at NAME_MOST, numbers left out), so its key is checked too.
-      alreadyTracked: tracked.has(key) || (nameKey !== '' && tracked.has(nameKey)),
+      alreadyTracked:
+        tracked.has(key) || (nameKey !== '' && tracked.has(nameKey)) || tracking.tracked,
+      ...(tracking.by ? { trackedBy: tracking.by } : {}),
+      ...(pattern === null ? {} : { payeePattern: pattern }),
       matchedVia: 'recurring',
       billType: billTypeOf(categoryId, lookup),
       ...(categoryId === null ? {} : { categoryId }),
