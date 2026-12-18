@@ -141,6 +141,54 @@ describe('a profile shared with the household', () => {
   });
 });
 
+describe('a read whose match fails', () => {
+  beforeEach(async () => {
+    await env.DB.prepare(
+      "CREATE TRIGGER fail_bill_match BEFORE INSERT ON bill_payments BEGIN SELECT RAISE(ABORT, 'refused by the test'); END"
+    ).run();
+  });
+
+  afterEach(async () => {
+    await env.DB.prepare('DROP TRIGGER IF EXISTS fail_bill_match').run();
+  });
+
+  /** Whether Water reads paid in the route's answer. */
+  const waterPaid: Record<string, (body: unknown) => unknown> = {
+    '/api/bills': (body) =>
+      (body as { name: string; paid: boolean }[]).find((b) => b.name === 'Water')?.paid,
+    '/api/bills/upcoming': (body) =>
+      (body as { name: string; paid: boolean }[]).find((b) => b.name === 'Water')?.paid,
+    '/api/bills/calendar': (body) =>
+      Object.values((body as { days: Record<string, { name: string; paid: boolean }[]> }).days)
+        .flat()
+        .find((b) => b.name === 'Water')?.paid,
+  };
+
+  it.each(Object.keys(waterPaid))(
+    '%s answers the bills as they are, Water unpaid',
+    async (path) => {
+      const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+      const res = await get(ownerCookie, path, { 'X-Profile-Id': String(OWNED) });
+      expect(res.status).toBe(200);
+      expect(waterPaid[path]!(await res.json())).toBe(false);
+      expect(await payments()).toEqual([]);
+      expect(logged).toHaveBeenCalledWith(
+        expect.stringContaining('bill payments match failed'),
+        expect.stringContaining('refused by the test')
+      );
+      logged.mockRestore();
+    }
+  );
+
+  it('/api/bills/payments-to-check answers nothing to check', async () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+    expect(await checksFor(ownerCookie)).toEqual([]);
+    expect(await payments()).toEqual([]);
+    expect(logged).toHaveBeenCalled();
+    logged.mockRestore();
+  });
+});
+
 describe('the matcher run twice at once', () => {
   it('writes each payment once', async () => {
     const [first, second] = await Promise.all([

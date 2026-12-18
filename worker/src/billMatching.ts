@@ -132,6 +132,9 @@ export async function checkBillPayments(
 /**
  * checkBillPayments for each of `profileIds` that `userId` may change. The rest are left as they
  * are and asked nothing about: a View only or Totals only share takes no write.
+ *
+ * A match that fails is logged and leaves that profile's bills as they were, with nothing to
+ * check, as the reminder cron carries on: the read that ran it still answers.
  */
 export async function checkWritableBillPayments(
   DB: D1Database,
@@ -141,8 +144,15 @@ export async function checkWritableBillPayments(
 ): Promise<PaymentToCheck[]> {
   const checks: PaymentToCheck[] = [];
   for (const profileId of new Set(profileIds)) {
-    if (!(await canAccessProfile(DB, userId, profileId, 'write'))) continue;
-    checks.push(...(await checkBillPayments(DB, profileId, today)));
+    try {
+      if (!(await canAccessProfile(DB, userId, profileId, 'write'))) continue;
+      checks.push(...(await checkBillPayments(DB, profileId, today)));
+    } catch (e) {
+      console.error(
+        `[bills] bill payments match failed for profile ${profileId}:`,
+        (e as Error).message
+      );
+    }
   }
   return checks.sort(newestChargeFirst);
 }
