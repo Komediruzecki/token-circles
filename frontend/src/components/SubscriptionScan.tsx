@@ -35,7 +35,7 @@ import { BILL_PAYMENT_MESSAGES } from '../../../shared/billPayments'
 import { BILL_MESSAGES, BILL_NAME_MAX, checkBillCreate } from '../../../shared/billSchema'
 import { BANK_IMPORT_HASH } from '../../../shared/importRoute'
 import { apiGet, apiPost, apiPut, getLocalCurrency, listRows, showToast } from '../core/api'
-import { ApiError } from '../core/apiError'
+import { ApiError, plainMessage } from '../core/apiError'
 import { activeProfileId } from '../core/apiProfileScope'
 import { parseDecimalInput } from '../core/decimalInput'
 import { monthlyEquivalent } from '../core/subscriptionMath'
@@ -491,8 +491,7 @@ export function SubscriptionScanPanel(props: SubscriptionScanPanelProps) {
       showToast(`Unlinked from "${bill.name}".`, 'success', { channel: LINK_CHANNEL })
     } catch (err) {
       console.error('Failed to undo the link', d.name, err)
-      const words = err instanceof ApiError && err.status !== 0 ? err.message : ''
-      showToast(words || UNLINK_FAILED, 'error', { channel: LINK_CHANNEL })
+      showToast(plainMessage(err, UNLINK_FAILED), 'error', { channel: LINK_CHANNEL })
     }
   }
 
