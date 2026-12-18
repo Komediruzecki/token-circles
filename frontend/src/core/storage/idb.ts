@@ -2401,6 +2401,10 @@ export class IndexedDBAdapter implements StorageAdapter {
       await paymentStore.put({
         ...row,
         ...takeover,
+        // Filed under its own date still, as the Worker's UPDATE leaves it: a payment the charge
+        // reached through the date its day covers after the due day moved (paymentCovers) is never
+        // filed again under the new one.
+        occurrence: row.occurrence,
         kind: 'matched',
         replaced_kind: row.kind,
         replaced_amount: row.amount,

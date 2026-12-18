@@ -366,6 +366,36 @@ export const billAutopay = [
   ),
 
   scenario(
+    "after the due day moves, the bank's charge on the new day takes the autopay payment's place",
+    async (api, expect) => {
+      // Autopay recorded today's date; then the bill moves to a day two away, in the same month.
+      const { streaming, everyday, payment } = await recordedToday(api, expect);
+      const t = today();
+      const moved = Number(t.slice(8, 10)) >= 3 ? addDays(t, -2) : addDays(t, 2);
+      expectOk(
+        expect,
+        await api.put(`/api/bills/${streaming}`, { dueDate: moved }),
+        'PUT the due day'
+      );
+      // The payment filed under the old day covers the new day's date (paymentCovers), so the
+      // charge takes its place there, rather than linking beside it and paying the month twice.
+      const bank = await charge(api, expect, { amount: 10.2, account_id: everyday });
+      expect((await listed(api, expect, streaming)).paid).toBe(true);
+      expect(await paymentsOf(api, expect, streaming)).toEqual([
+        expect.objectContaining({
+          id: payment,
+          kind: 'matched',
+          transaction_id: bank,
+          // Never filed again under the new date.
+          occurrence: t,
+        }),
+      ]);
+      expect((await listTransactions(api, expect)).map((row) => row.id)).toEqual([bank]);
+      expectMoney(expect, await balanceOf(api, expect, everyday), 489.8, 'Everyday');
+    }
+  ),
+
+  scenario(
     "the bank's charge outside the tolerance asks, and Replace takes the autopay payment's place",
     async (api, expect) => {
       const { streaming, everyday, expense, payment } = await recordedToday(api, expect, {
