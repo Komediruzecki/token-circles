@@ -843,9 +843,15 @@ Reload and Clear cache & reload did nothing. Signed out and offline, the app did
   amounts compare in the base currency (`baseAmount`, from `amount_local`). `worthTracking` leaves
   out a find with `looksLike`, and Getting started (`orientation.ts`, from the badge snapshot's
   `billLinks`, `api.getBillLinks()`) reads the links, so it counts what the scan ticks.
-- **Undoing a link**: the `Linked to "<Bill>".` toast has Undo (PUT `payee_pattern: null` in the
-  bill's profile). The bill editor (`BillEditorDialog.tsx`) shows `Charges that say "<words>" pay
-  this bill` for a bill with a pattern, with Forget payee.
+- **Undoing a link**: the `Linked to "<Bill>".` toast has Undo. The bill editor
+  (`BillEditorDialog.tsx`) shows `Charges that say "<words>" pay this bill` for a bill with a
+  pattern, with Forget payee. Both call the new `POST /api/bills/:id/forget-payee` (both runtimes,
+  the bill's own profile, `CONTRACT_ROUTES`, two scenarios in `billMatching.ts`), which in one write
+  clears `payee_pattern` and takes back every `matched` payment whose charge the bill's name does
+  not name (`shared/billMatcher.ts` `paymentsToForget`): a row that took over a payment made
+  outside the app is that payment again (`outsidePaymentBehind`), any other goes, and each charge
+  gets a `bill_match_decisions` row. `confirmed` payments stay. It answers `{ ok: true, dropped }`.
+  Clearing the words alone left the bill's dates paid by the wrong payee's charges.
 
 ### Bills: charges pay bills on read, and Payments to check asks about the rest
 
