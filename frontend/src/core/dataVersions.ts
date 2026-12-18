@@ -94,11 +94,7 @@ export function entityVersion(tag: string): number {
  */
 export function invalidateEntity(tag: string): void {
   slot(tag)[1]((n) => n + 1)
-  bumpedAt.set(tag, steadyNow())
 }
-
-/** When each counter last moved, on the steady clock below: how fresh what it read is. */
-const bumpedAt = new Map<string, number>()
 
 /**
  * Writes that change more than the entity in their own URL.
@@ -332,14 +328,11 @@ export async function asOneWrite<T>(work: () => Promise<T>): Promise<T> {
 export function invalidateAllEntities(): void {
   // Everything covers what another tab wrote while this one was away: held, it would be read again.
   heardWhileAway.clear()
+  refreshedAt = steadyNow()
   // One update for all of them: Budgets tracks both `categories` and `budgets`, and would
   // otherwise refetch once per counter on every resume.
-  const at = steadyNow()
   batch(() => {
-    for (const [tag, [, setVersion]] of slots) {
-      setVersion((n) => n + 1)
-      bumpedAt.set(tag, at)
-    }
+    for (const [, setVersion] of slots.values()) setVersion((n) => n + 1)
   })
 }
 
@@ -349,12 +342,18 @@ export function invalidateAllEntities(): void {
  * screen, focused or not (two windows side by side, focus in the captcha's frame), bumps them at
  * once. Release case s08 5.2 found Transactions reading four endpoints twice each on a return
  * after a minute, once for the other tab's write as it came and once for the revalidation; the
- * held writes, and the fresh counters the revalidation skips (`releaseHeardWrites`), make it one.
+ * held writes, and a return right after following one (`releaseHeardWrites`), make it one.
  */
 let away = false
 const heardWhileAway = new Set<string>()
 
-/** A clock that only moves forward: how fresh a counter is does not depend on the wall clock. */
+/**
+ * When this tab last read what is on screen anew, on the steady clock below: another tab's write
+ * followed as it came, or every counter revalidated (a reconnect, a return).
+ */
+let refreshedAt: number | null = null
+
+/** A clock that only moves forward: how long ago a write was followed is not the wall clock's say. */
 function monotonicNow(): number {
   return typeof window === 'undefined' ? Date.now() : window.performance.now()
 }
@@ -371,6 +370,7 @@ export function invalidateHeard(tags: readonly string[]): void {
     for (const tag of tags) heardWhileAway.add(tag)
     return
   }
+  refreshedAt = steadyNow()
   batch(() => {
     for (const tag of tags) invalidateEntity(tag)
   })
@@ -382,29 +382,28 @@ export function holdHeardWrites(): void {
 }
 
 /**
- * This tab is back. `everything`: the return revalidates every counter that has not moved within
- * `freshMs` on the steady clock, as if the app had been away only that long, which revalidates
- * nothing; what was held always goes along. Otherwise only what was held is bumped. One update
- * either way.
+ * This tab is back. `everything`: the return revalidates every counter, which covers what was
+ * held; otherwise only what was held is bumped. One update either way.
  *
- * The steady clock, not the wall clock: a counter another tab's write moved a moment ago read its
- * endpoint a moment ago, however long the wall clock says this tab was away (release case 5.2
- * moves only `Date.now` to stand for its minute).
+ * A return within `justReadMs` of this tab reading what is on screen anew revalidates nothing
+ * more: another tab's write followed as it came (a page on screen, unfocused), or a reconnect
+ * that revalidated everything. A page follows more counters than a write moves (the Transactions
+ * list follows categories, receipts and tags too), so any revalidation would read it again.
+ * Measured on the steady clock: release case 5.2 moves only `Date.now` to stand for its minute
+ * away, as the away window itself is measured.
  */
-export function releaseHeardWrites(everything: boolean, freshMs = 0): void {
+export function releaseHeardWrites(everything: boolean, justReadMs = 0): void {
   away = false
-  const due = new Set(heardWhileAway)
-  heardWhileAway.clear()
-  if (everything) {
-    const at = steadyNow()
-    for (const tag of slots.keys()) {
-      const moved = bumpedAt.get(tag)
-      if (moved === undefined || at - moved >= freshMs) due.add(tag)
-    }
+  const justRead = refreshedAt !== null && steadyNow() - refreshedAt < justReadMs
+  if (everything && !justRead) {
+    invalidateAllEntities()
+    return
   }
-  if (due.size === 0) return
+  if (heardWhileAway.size === 0) return
+  const tags = [...heardWhileAway]
+  heardWhileAway.clear()
   batch(() => {
-    for (const tag of due) invalidateEntity(tag)
+    for (const tag of tags) invalidateEntity(tag)
   })
 }
 
@@ -467,7 +466,7 @@ export function __forgetSharedReadForTest(endpoint: string): void {
 export function __resetDataVersionsForTest(): void {
   away = false
   heardWhileAway.clear()
-  bumpedAt.clear()
+  refreshedAt = null
   slots.clear()
   heldTags.clear()
   heldProfiles.clear()
