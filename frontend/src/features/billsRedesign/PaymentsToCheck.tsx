@@ -11,6 +11,10 @@
  *   keeps both and asks no more (not-this-one). When autopay recorded it, the charge did not fit
  *   it (a charge that fits takes its place on its own), so the question names both amounts, and
  *   Replace does what Remove mine does.
+ * - autopay: a bill with autopay on, on an account the person imports, whose date no import covers
+ *   by the end of its month (shared/billAutopay.ts). "Did your bank pay <Bill>?" Add payment
+ *   records it as autopay would have, the expense dated on the due date; Not paid leaves the date
+ *   unpaid. Both POST /api/bills/:id/autopay, and neither asks again.
  *
  * Every answer goes to the bill's own profile. A POST under /api/bills bumps the bills version,
  * so this list and the page's bills read again, and the answered item goes. It reads again on that
@@ -34,7 +38,25 @@ import { markBillPaid } from '../billPayment'
 import { payeeName, payeeText } from '../recurringPayments'
 import shell from '../redesignShell/RedesignShell.module.css'
 import styles from './BillsRedesign.module.css'
+import type { AutopayAsk } from '../../../../shared/billAutopay'
 import type { PaymentToCheck } from '../../../../shared/billMatcher'
+
+/** One of autopay's questions, as GET /api/bills/payments-to-check lists it (`autopay`). */
+export interface AutopayToAsk extends AutopayAsk {
+  bill_name: string
+  profile_id: number
+}
+
+/** Autopay's question in a line: the due date, the bill and its amount. */
+export function askLine(ask: AutopayToAsk): string {
+  const amount = formatCurrency(ask.amount, getLocalCurrency())
+  return `${formatDate(ask.occurrence, 'dayMonth')} · ${ask.bill_name} · ${amount}`
+}
+
+/** What autopay asks about a date no import covers. */
+export function askQuestion(ask: AutopayToAsk): string {
+  return `No import covers ${formatDate(ask.occurrence, 'dayMonth')} yet. Did your bank pay ${ask.bill_name}?`
+}
 
 /** The charge in a line: its day, who was paid, and what it took. */
 export function chargeLine(check: PaymentToCheck): string {
@@ -80,19 +102,31 @@ export function payLabel(check: PaymentToCheck): string {
 /** One item's key: a charge can be asked about for two bills (a tie). */
 const keyOf = (check: PaymentToCheck) => `${check.bill_id}|${check.transaction_id}`
 
+/** An autopay question's key: one bill's date. */
+const askKey = (ask: AutopayToAsk) => `autopay|${ask.bill_id}|${ask.occurrence}`
+
+interface Questions {
+  checks: PaymentToCheck[]
+  asks: AutopayToAsk[]
+}
+
 export default function PaymentsToCheck() {
   const state = useAppState()
   // A failed read shows nothing: the bills list says when the page could not load.
   const [checks] = createResource(
     gatedSource('bills', () => [state.profileVersion, entityVersion('bills')].join('|')),
-    async (): Promise<PaymentToCheck[]> => {
+    async (): Promise<Questions> => {
       try {
-        const reply = await apiHouseholdGet<{ checks?: PaymentToCheck[] }>(
-          '/api/bills/payments-to-check'
-        )
-        return Array.isArray(reply?.checks) ? reply.checks : []
+        const reply = await apiHouseholdGet<{
+          checks?: PaymentToCheck[]
+          autopay?: AutopayToAsk[]
+        }>('/api/bills/payments-to-check')
+        return {
+          checks: Array.isArray(reply?.checks) ? reply.checks : [],
+          asks: Array.isArray(reply?.autopay) ? reply.autopay : [],
+        }
       } catch {
-        return []
+        return { checks: [], asks: [] }
       }
     }
   )
@@ -107,7 +141,35 @@ export default function PaymentsToCheck() {
       { defer: true }
     )
   )
-  const shown = () => (checks.latest ?? []).filter((check) => !answered().has(keyOf(check)))
+  const shown = () => (checks.latest?.checks ?? []).filter((check) => !answered().has(keyOf(check)))
+  const asked = () => (checks.latest?.asks ?? []).filter((ask) => !answered().has(askKey(ask)))
+  const count = () => shown().length + asked().length
+
+  const answerAsk = async (ask: AutopayToAsk, add: boolean) => {
+    const key = askKey(ask)
+    if (busy().has(key) || rowIsReadOnly(ask.profile_id)) return
+    setBusy(new Set([...busy(), key]))
+    try {
+      await apiPost(
+        `/api/bills/${ask.bill_id}/autopay`,
+        { occurrence: ask.occurrence, add },
+        { profileId: ask.profile_id }
+      )
+      setAnswered(new Set([...answered(), key]))
+    } catch (err) {
+      showToast(
+        plainMessage(
+          err,
+          add ? "Couldn't add the payment. Try again." : "Couldn't save that. Try again."
+        ),
+        'error'
+      )
+    } finally {
+      const next = new Set(busy())
+      next.delete(key)
+      setBusy(next)
+    }
+  }
 
   const answer = async (check: PaymentToCheck, pay: boolean) => {
     const key = keyOf(check)
@@ -145,7 +207,7 @@ export default function PaymentsToCheck() {
   }
 
   return (
-    <Show when={shown().length > 0}>
+    <Show when={count() > 0}>
       <section
         class={`${shell.card} ${shell.c12} ${styles.checks}`}
         aria-labelledby="payments-to-check-heading"
@@ -155,7 +217,7 @@ export default function PaymentsToCheck() {
           <h2 id="payments-to-check-heading" class={shell.cardTitle}>
             Payments to check
           </h2>
-          <span class={styles.kpiHeaderNote}>{shown().length}</span>
+          <span class={styles.kpiHeaderNote}>{count()}</span>
         </div>
         <ul class={styles.checkList}>
           <For each={shown()}>
@@ -182,6 +244,36 @@ export default function PaymentsToCheck() {
                       onClick={() => void answer(check, false)}
                     >
                       {check.reason === 'replaces' ? 'Keep both' : 'Not this one'}
+                    </button>
+                  </div>
+                </Show>
+              </li>
+            )}
+          </For>
+          <For each={asked()}>
+            {(ask) => (
+              <li class={styles.checkItem} data-test-id="payment-check">
+                <p class={styles.checkCharge}>{askLine(ask)}</p>
+                <p class={styles.checkQuestion}>{askQuestion(ask)}</p>
+                <Show when={!rowIsReadOnly(ask.profile_id)}>
+                  <div class={styles.checkActions}>
+                    <button
+                      type="button"
+                      class={shell.btnPrimary}
+                      data-test-id="payment-check-pay"
+                      disabled={busy().has(askKey(ask))}
+                      onClick={() => void answerAsk(ask, true)}
+                    >
+                      Add payment
+                    </button>
+                    <button
+                      type="button"
+                      class={shell.btnSecondary}
+                      data-test-id="payment-check-decline"
+                      disabled={busy().has(askKey(ask))}
+                      onClick={() => void answerAsk(ask, false)}
+                    >
+                      Not paid
                     </button>
                   </div>
                 </Show>

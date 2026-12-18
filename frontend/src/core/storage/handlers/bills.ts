@@ -1,7 +1,12 @@
 /**
  * Bills handlers — IndexedDB-backed implementations
  */
-import { autopayOn, autopayThroughFrom } from '../../../../../shared/billAutopay'
+import {
+  AUTOPAY_MESSAGES,
+  autopayAnswer,
+  autopayOn,
+  autopayThroughFrom,
+} from '../../../../../shared/billAutopay'
 import { newestChargeFirst } from '../../../../../shared/billMatcher'
 import {
   BILL_PAYMENT_MESSAGES,
@@ -50,6 +55,7 @@ import {
 import { normalizeBill } from './normalize'
 import type { PaymentToCheck } from '../../../../../shared/billMatcher'
 import type { BillCharge, BillPayment } from '../../../../../shared/billPayments'
+import type { LocalAutopayToAsk } from '../idb'
 
 /**
  * Let the charges in each of `profileIds` pay their bills, and autopay record the payments that
@@ -61,20 +67,29 @@ import type { BillCharge, BillPayment } from '../../../../../shared/billPayments
  * A match that fails is logged and leaves that profile's bills as they were, with nothing to
  * check, as on the Worker: the read that ran it still answers.
  */
-async function checkPayments(profileIds: readonly number[]): Promise<PaymentToCheck[]> {
+async function checkPayments(
+  profileIds: readonly number[]
+): Promise<{ checks: PaymentToCheck[]; asks: LocalAutopayToAsk[] }> {
   const today = localToday()
   // The base currency an autopay expense is in, as Mark paid's: the browser's own stands in until
   // Settings stores one.
   const currency = await ensureBaseCurrency(undefined, false)
   const checks: PaymentToCheck[] = []
+  const asks: LocalAutopayToAsk[] = []
   for (const pid of new Set(profileIds)) {
     try {
-      checks.push(...(await adapter.checkBillPayments(pid, today, currency)))
+      const answered = await adapter.checkBillPayments(pid, today, currency)
+      checks.push(...answered.checks)
+      asks.push(...answered.asks)
     } catch (e) {
       console.error(`[bills] bill payments match failed for profile ${pid}:`, (e as Error).message)
     }
   }
-  return checks.sort(newestChargeFirst)
+  return {
+    checks: checks.sort(newestChargeFirst),
+    // The oldest date first, as the Worker lists them.
+    asks: asks.sort((a, b) => a.occurrence.localeCompare(b.occurrence) || a.bill_id - b.bill_id),
+  }
 }
 
 /**
@@ -82,7 +97,34 @@ async function checkPayments(profileIds: readonly number[]): Promise<PaymentToCh
  * rather than linking on their own, in the selected profiles, the newest charge first.
  */
 export async function billsPaymentsToCheck(): Promise<Response> {
-  return json({ checks: await checkPayments(adapter.getCurrentProfileIds()) })
+  const { checks, asks } = await checkPayments(adapter.getCurrentProfileIds())
+  return json({ checks, autopay: asks })
+}
+
+/**
+ * POST /api/bills/:id/autopay, as the Worker answers it: the answer to autopay's question about a
+ * date no import covers (shared/billAutopay.ts). `add` records the payment as autopay would have;
+ * `add: false` leaves the date unpaid and asks no more. 409 when the question no longer stands.
+ */
+export async function billsAutopay(
+  params: Record<string, string>,
+  body: unknown,
+  headers?: HeadersInit
+): Promise<Response> {
+  const pid = await rowWriteProfileId(headers)
+  if (pid === null) return profileGone()
+  const answer = autopayAnswer(body)
+  if (answer === null) return json({ error: AUTOPAY_MESSAGES.badAnswer }, 400)
+  const result = await adapter.answerAutopay(
+    idParam(params),
+    pid,
+    answer,
+    localToday(),
+    await ensureBaseCurrency(undefined, false)
+  )
+  if (result === 'missing') return notFound('Bill')
+  if (result === 'settled') return json({ error: AUTOPAY_MESSAGES.settled }, 409)
+  return ok()
 }
 
 /**

@@ -21,7 +21,7 @@
 import { addDays } from '../../shared/calendarMonths';
 import { matchFrom } from '../../shared/billSchedule';
 import { describeChecks, matchBillPayments, newestChargeFirst } from '../../shared/billMatcher';
-import { autopayOn, autopayStart, autopayToRecord } from '../../shared/billAutopay';
+import { autopayOn, autopayPlan, autopayStart } from '../../shared/billAutopay';
 import type {
   CheckedCharge,
   MatchBill,
@@ -29,7 +29,12 @@ import type {
   MatchPayment,
   PaymentToCheck,
 } from '../../shared/billMatcher';
-import type { AutopayBill } from '../../shared/billAutopay';
+import type {
+  AutopayAsk,
+  AutopayBill,
+  AutopayRecord,
+  ImportedDays,
+} from '../../shared/billAutopay';
 import { configuredBaseCurrency } from './base-currency';
 import {
   carryExpenseStatement,
@@ -46,6 +51,44 @@ import { canAccessProfile } from './profile';
 function numberedFrom(sql: string, first: number): string {
   let next = first;
   return sql.replace(/\?(?!\d)/g, () => `?${next++}`);
+}
+
+/** One of autopay's questions as GET /api/bills/payments-to-check lists it (`autopay`). */
+export interface AutopayToAsk extends AutopayAsk {
+  bill_name: string;
+  /** The bill's profile: the answer goes there. */
+  profile_id: number;
+}
+
+/** What a run answers: the matcher's questions about charges, and autopay's. */
+export interface BillQuestions {
+  checks: PaymentToCheck[];
+  asks: AutopayToAsk[];
+}
+
+/**
+ * Where the profile's imports reach (shared/billAutopay.ts ImportedDays): the latest day of a row
+ * with an import_id, or one a transaction_sources row names, on each account and on the profile.
+ */
+export async function importedDays(DB: D1Database, profileId: number): Promise<ImportedDays> {
+  const rows = await db.all<{ account_id: number | null; day: string | null }>(
+    DB,
+    `SELECT t.account_id, MAX(substr(t.date, 1, 10)) AS day
+       FROM transactions t
+      WHERE t.profile_id = ?
+        AND (t.import_id IS NOT NULL
+             OR EXISTS (SELECT 1 FROM transaction_sources s WHERE s.transaction_id = t.id))
+      GROUP BY t.account_id`,
+    profileId
+  );
+  const byAccount = new Map<number, string>();
+  let profile: string | null = null;
+  for (const row of rows) {
+    if (row.day === null) continue;
+    if (row.account_id !== null) byAccount.set(row.account_id, row.day);
+    if (profile === null || row.day > profile) profile = row.day;
+  }
+  return { byAccount, profile };
 }
 
 /** A bill as the matcher and autopay read it. */
@@ -65,13 +108,13 @@ export async function checkBillPayments(
   DB: D1Database,
   profileId: number,
   today: string
-): Promise<PaymentToCheck[]> {
+): Promise<BillQuestions> {
   const recorded = await matchAndRecord(DB, profileId, today, true);
   // A payment autopay just recorded is one the bank's charge can replace: read again, so the
   // question about that charge asks whether to replace it, not whether it pays an open date.
   if (recorded !== true) return recorded;
   const again = await matchAndRecord(DB, profileId, today, false);
-  return again === true ? [] : again;
+  return again === true ? { checks: [], asks: [] } : again;
 }
 
 async function matchAndRecord(
@@ -79,7 +122,7 @@ async function matchAndRecord(
   profileId: number,
   today: string,
   autopay: boolean
-): Promise<PaymentToCheck[] | true> {
+): Promise<BillQuestions | true> {
   const bills = await db.all<CheckedBill>(
     DB,
     `SELECT id, name, amount, frequency, day_of_month, due_date, last_paid_date, is_active,
@@ -88,9 +131,9 @@ async function matchAndRecord(
        FROM bills WHERE profile_id = ? AND is_active = 1`,
     profileId
   );
-  if (bills.length === 0) return [];
+  if (bills.length === 0) return { checks: [], asks: [] };
   const from = bills.map((bill) => matchFrom(bill, today)).sort()[0]!;
-  const [payments, decisions, charges] = await Promise.all([
+  const [payments, decisions, charges, imported] = await Promise.all([
     db.all<MatchPayment>(
       DB,
       `SELECT id, bill_id, occurrence, transaction_id, kind, paid_date
@@ -115,6 +158,7 @@ async function matchAndRecord(
       from,
       today
     ),
+    importedDays(DB, profileId),
   ]);
 
   const { links, takeovers, checks } = matchBillPayments({
@@ -242,55 +286,84 @@ async function matchAndRecord(
     }
   }
 
-  // Autopay, on what the matcher has just made too: a date it filled is paid.
-  const records = autopay
-    ? autopayToRecord({ bills, payments: [...payments, ...links], today })
-    : [];
+  // Autopay, on what the matcher has just made too: a date it filled is paid. It records only on
+  // what the person keeps by hand, and asks about the rest (shared/billAutopay.ts).
+  const plan = autopayPlan({ bills, payments: [...payments, ...links], today, imported });
+  const records = autopay ? plan.records : [];
   if (records.length > 0) {
     const baseCurrency = (await configuredBaseCurrency(DB, profileId)) ?? 'EUR';
     const billById = new Map(bills.map((bill) => [bill.id, bill]));
     for (const record of records) {
-      const bill = billById.get(record.bill_id)!;
-      // Each statement holds only while the bill is still the profile's, active and on autopay,
-      // has not had this date recorded by autopay already, and has no payment on it or a later
-      // date: a second run, a Mark paid or a charge that got there first leaves nothing for this
-      // one to write.
-      const claim: Claim = {
-        sql: `EXISTS (SELECT 1 FROM bills
-                       WHERE id = ? AND profile_id = ? AND autopay = 1 AND is_active = 1
-                         AND (autopay_through IS NULL OR autopay_through < ?))
-              AND NOT EXISTS (SELECT 1 FROM bill_payments WHERE bill_id = ? AND occurrence >= ?)`,
-        binds: [bill.id, profileId, record.occurrence, bill.id, record.occurrence],
-      };
       statements.push(
-        ...recordedPaymentStatements(
+        ...autopayRecordStatements(
           DB,
-          {
-            bill,
-            owner: profileId,
-            date: record.occurrence,
-            occurrence: record.occurrence,
-            paidDate: record.paid_date,
-            kind: 'autopay',
-            baseCurrency,
-          },
-          claim
-        ),
-        // Only once its row is in: the date is autopay's now, and never recorded again.
-        DB.prepare(
-          `UPDATE bills SET autopay_through = ?
-            WHERE id = ? AND profile_id = ?
-              AND (autopay_through IS NULL OR autopay_through < ?)
-              AND EXISTS (SELECT 1 FROM bill_payments
-                           WHERE bill_id = ? AND occurrence = ? AND kind = 'autopay')`
-        ).bind(record.occurrence, bill.id, profileId, record.occurrence, bill.id, record.occurrence)
+          billById.get(record.bill_id)!,
+          record,
+          profileId,
+          baseCurrency
+        )
       );
     }
   }
   if (statements.length > 0) await DB.batch(statements);
   if (records.length > 0) return true;
 
-  return describeChecks(checks, bills, charges, profileId).sort(newestChargeFirst);
+  const names = new Map(bills.map((bill) => [bill.id, bill.name]));
+  return {
+    checks: describeChecks(checks, bills, charges, profileId).sort(newestChargeFirst),
+    asks: plan.asks.map((ask) => ({
+      ...ask,
+      bill_name: names.get(ask.bill_id) ?? '',
+      profile_id: profileId,
+    })),
+  };
+}
+
+/**
+ * The writes that record autopay's payment of `record` for `bill`: the expense Mark paid would write,
+ * dated on the due date, its `autopay` row, and autopay_through moved to the date. Each holds only
+ * while the bill is still the profile's, active and on autopay, has not had this date recorded by
+ * autopay already, and has no payment on it or a later date: a second run, a Mark paid or a charge
+ * that got there first leaves nothing for this one to write. For a read's autopay and for the
+ * answer to autopay's question (POST /api/bills/:id/autopay).
+ */
+export function autopayRecordStatements(
+  DB: D1Database,
+  bill: ExpenseBill & { id: number },
+  record: AutopayRecord,
+  profileId: number,
+  baseCurrency: string
+): D1PreparedStatement[] {
+  const claim: Claim = {
+    sql: `EXISTS (SELECT 1 FROM bills
+                   WHERE id = ? AND profile_id = ? AND autopay = 1 AND is_active = 1
+                     AND (autopay_through IS NULL OR autopay_through < ?))
+          AND NOT EXISTS (SELECT 1 FROM bill_payments WHERE bill_id = ? AND occurrence >= ?)`,
+    binds: [bill.id, profileId, record.occurrence, bill.id, record.occurrence],
+  };
+  return [
+    ...recordedPaymentStatements(
+      DB,
+      {
+        bill,
+        owner: profileId,
+        date: record.occurrence,
+        occurrence: record.occurrence,
+        paidDate: record.paid_date,
+        kind: 'autopay',
+        baseCurrency,
+      },
+      claim
+    ),
+    // Only once its row is in: the date is autopay's now, and never recorded again.
+    DB.prepare(
+      `UPDATE bills SET autopay_through = ?
+        WHERE id = ? AND profile_id = ?
+          AND (autopay_through IS NULL OR autopay_through < ?)
+          AND EXISTS (SELECT 1 FROM bill_payments
+                       WHERE bill_id = ? AND occurrence = ? AND kind = 'autopay')`
+    ).bind(record.occurrence, bill.id, profileId, record.occurrence, bill.id, record.occurrence),
+  ];
 }
 
 /**
@@ -305,12 +378,15 @@ export async function checkWritableBillPayments(
   userId: number,
   profileIds: readonly number[],
   today: string
-): Promise<PaymentToCheck[]> {
+): Promise<BillQuestions> {
   const checks: PaymentToCheck[] = [];
+  const asks: AutopayToAsk[] = [];
   for (const profileId of new Set(profileIds)) {
     try {
       if (!(await canAccessProfile(DB, userId, profileId, 'write'))) continue;
-      checks.push(...(await checkBillPayments(DB, profileId, today)));
+      const answered = await checkBillPayments(DB, profileId, today);
+      checks.push(...answered.checks);
+      asks.push(...answered.asks);
     } catch (e) {
       console.error(
         `[bills] bill payments match failed for profile ${profileId}:`,
@@ -318,5 +394,9 @@ export async function checkWritableBillPayments(
       );
     }
   }
-  return checks.sort(newestChargeFirst);
+  return {
+    checks: checks.sort(newestChargeFirst),
+    // The oldest date first, as the person would have paid them.
+    asks: asks.sort((a, b) => a.occurrence.localeCompare(b.occurrence) || a.bill_id - b.bill_id),
+  };
 }

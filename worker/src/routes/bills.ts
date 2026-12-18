@@ -28,7 +28,13 @@ import {
   undoTarget,
 } from '../../../shared/billPayments';
 import { patternToLearn, paymentsToForget } from '../../../shared/billMatcher';
-import { autopayStart, autopayThroughFrom } from '../../../shared/billAutopay';
+import {
+  AUTOPAY_MESSAGES,
+  autopayAnswer,
+  autopayAsks,
+  autopayStart,
+  autopayThroughFrom,
+} from '../../../shared/billAutopay';
 import type {
   BillCharge,
   BillPayment,
@@ -39,7 +45,7 @@ import type { AppEnv } from '../index';
 import { requireAuth } from '../auth';
 import { configuredBaseCurrency } from '../base-currency';
 import { getProfileId, getProfileIds } from '../profile';
-import { checkWritableBillPayments } from '../billMatching';
+import { autopayRecordStatements, checkWritableBillPayments, importedDays } from '../billMatching';
 import { accept, HttpError, refuse } from '../http';
 import * as db from '../db';
 import { localNow, localToday, rememberTimeZone } from '../local-date';
@@ -311,8 +317,10 @@ billsRoutes.get('/api/bills/calendar', requireAuth, async (c) => {
 // with its bill's name, its profile and the charge, the newest charge first.
 billsRoutes.get('/api/bills/payments-to-check', requireAuth, async (c) => {
   const pids = await getProfileIds(c);
-  const checks = await checkForRequest(c, pids, localToday(c));
-  return c.json({ checks });
+  const { checks, asks } = await checkForRequest(c, pids, localToday(c));
+  // `autopay`: the bills with autopay on whose date no import covers by the end of its month, on
+  // a profile that imports (shared/billAutopay.ts), each asking whether to add the payment.
+  return c.json({ checks, autopay: asks });
 });
 
 // Registered before /api/bills/:id so it isn't shadowed.
@@ -900,6 +908,55 @@ billsRoutes.post('/api/bills/:id/not-this-one', requireAuth, async (c) => {
     bill.id,
     transactionId
   );
+  return c.json({ ok: true });
+});
+
+/**
+ * The answer to autopay's question about a date no import covers (shared/billAutopay.ts): `add`
+ * records the payment as autopay would have, the expense dated on the due date with its `autopay`
+ * row, so the bank's charge can still take its place if it comes; `add: false` leaves the date
+ * unpaid and asks no more. Either moves autopay_through to the date. A question that no longer
+ * stands answers 409.
+ */
+billsRoutes.post('/api/bills/:id/autopay', requireAuth, async (c) => {
+  const pid = await getProfileId(c);
+  const answer = autopayAnswer(await c.req.json().catch(() => null));
+  if (answer === null) throw new HttpError(400, AUTOPAY_MESSAGES.badAnswer);
+  const bill = await billOr404(c, c.req.param('id'), pid);
+  const today = localToday(c);
+  const [payments, imported] = await Promise.all([
+    db.all<{ bill_id: number; occurrence: string }>(
+      c.env.DB,
+      'SELECT bill_id, occurrence FROM bill_payments WHERE bill_id = ?',
+      bill.id
+    ),
+    importedDays(c.env.DB, bill.profile_id),
+  ]);
+  if (!autopayAsks(bill, answer.occurrence, { payments, today, imported })) {
+    throw new HttpError(409, AUTOPAY_MESSAGES.settled);
+  }
+  if (answer.add) {
+    const baseCurrency = (await configuredBaseCurrency(c.env.DB, bill.profile_id)) ?? 'EUR';
+    const record = {
+      bill_id: bill.id,
+      occurrence: answer.occurrence,
+      amount: Math.abs(Number(bill.amount) || 0),
+      paid_date: paidDateFor(bill, answer.occurrence, answer.occurrence, today),
+    };
+    await c.env.DB.batch(
+      autopayRecordStatements(c.env.DB, bill, record, bill.profile_id, baseCurrency)
+    );
+  } else {
+    await db.run(
+      c.env.DB,
+      `UPDATE bills SET autopay_through = ?
+        WHERE id = ? AND profile_id = ? AND (autopay_through IS NULL OR autopay_through < ?)`,
+      answer.occurrence,
+      bill.id,
+      bill.profile_id,
+      answer.occurrence
+    );
+  }
   return c.json({ ok: true });
 });
 
