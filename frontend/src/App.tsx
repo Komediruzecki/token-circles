@@ -86,6 +86,7 @@ import {
 import { PAGE_ADDS } from './core/pageAdds'
 import { initPeriodSync, orbitOpen, stepPeriod } from './core/periodStore'
 import { clearPlanIntent, setHighlightedPlan, storedPlanIntent } from './core/planIntent'
+import { afterFirstPaintWhenIdle, prefetchParts } from './core/prefetchOnIdle'
 import {
   activeIsReadOnly,
   activeIsTotalsOnly,
@@ -124,6 +125,7 @@ import type { Account, Category, Profile } from './types/models'
 const OnboardingWizard = lazy(() => import('./components/onboarding/OnboardingWizard'))
 // Dialogs drawn only once they open, and screens that take the app's place: none is on the first
 // screen of a signed-in or local session, so each is a chunk of its own, drawn inside <OnDemand>.
+// The dialogs a click opens are fetched once the first screen is painted (prefetchOnIdle.ts).
 const ConfirmEmailScreen = lazy(() => import('./components/ConfirmEmailScreen'))
 const KeyboardShortcutsModal = lazy(() => import('./components/KeyboardShortcutsModal'))
 const LoginModal = lazy(() => import('./components/LoginModal'))
@@ -185,6 +187,19 @@ export function App() {
     if (onboardingOpen()) onCleanup(lockDocumentScroll())
   })
   preloadPageTransition(activePage())
+  // The dialogs a click opens, fetched before the click (core/prefetchOnIdle.ts). Sign-in opens
+  // only in account mode: in local-first mode its button leaves for the sign-in screen instead.
+  onCleanup(
+    afterFirstPaintWhenIdle(() => {
+      prefetchParts([
+        ProfileModal,
+        TourSelectionModal,
+        Spotlight,
+        KeyboardShortcutsModal,
+        ...(serverMode ? [LoginModal] : []),
+      ])
+    })
+  )
   const setActivePage = (
     p: PageName,
     opts?: { fromDrawer?: boolean; skipTransition?: boolean }

@@ -1,0 +1,119 @@
+/**
+ * The dialogs a click opens are in before the click, in a real build (core/prefetchOnIdle.ts).
+ * Each is a chunk of its own, drawn inside <OnDemand> in App.tsx, and only a build has them as
+ * chunks: the dev server serves every module on its own.
+ *
+ * Skipped without a build:
+ *
+ *   pnpm exec vite build --mode dev --outDir <dir>
+ *   REDESIGN_BUILD_DIR=<dir> pnpm exec playwright test tests/redesign/dialog-prefetch-build.spec.ts
+ *
+ * The build is served by a Playwright route on a made-up origin, with service workers blocked and
+ * every other request aborted, as add-button-build.spec.ts serves it. Local-first, on the demo
+ * data, at a phone's size.
+ */
+/* eslint-disable security/detect-non-literal-fs-filename -- every path is joined from
+   REDESIGN_BUILD_DIR, the tester's own build */
+import { expect, test } from '@playwright/test'
+import { existsSync, statSync } from 'node:fs'
+import { join } from 'node:path'
+import { crashScreen } from './rail-loading-helpers'
+import type { BrowserContext, Page } from '@playwright/test'
+
+const BUILD = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process
+  ?.env?.REDESIGN_BUILD_DIR
+const ORIGIN = 'http://127.0.0.1:3816'
+
+/** The chunks of the dialogs a click opens in local-first mode, as a build names them. */
+const DIALOGS = {
+  profile: /\/assets\/ProfileModal-[\w-]+\.js$/,
+  tours: /\/assets\/TourSelectionModal-[\w-]+\.js$/,
+  tour: /\/assets\/Spotlight-[\w-]+\.js$/,
+  shortcuts: /\/assets\/KeyboardShortcutsModal-[\w-]+\.js$/,
+} as const
+/** Sign-in opens only in account mode: in local-first mode its button leaves for the gate. */
+const SIGN_IN = /\/assets\/LoginModal-[\w-]+\.js$/
+
+// Skipped unless a build is given: only a build has the dialogs as chunks of their own.
+test.skip(!BUILD, 'set REDESIGN_BUILD_DIR to a build made with --mode dev')
+test.use({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block' })
+
+/** Serve the build to this context, as a static host with an SPA fallback; record every path. */
+async function serveBuild(context: BrowserContext, fetched: string[]): Promise<void> {
+  const root = BUILD as string
+  await context.route('**/*', async (route) => {
+    const url = new URL(route.request().url())
+    if (url.origin !== ORIGIN) return route.abort()
+    fetched.push(url.pathname)
+    let file = join(root, decodeURIComponent(url.pathname))
+    if (!existsSync(file) || statSync(file).isDirectory()) file = join(root, 'index.html')
+    return route.fulfill({ path: file, headers: { 'Cache-Control': 'no-store' } })
+  })
+}
+
+async function openDemo(page: Page) {
+  await page.addInitScript(() => {
+    try {
+      localStorage.setItem('finance_onboarding:local', 'skipped')
+    } catch {
+      /* a frame without storage */
+    }
+  })
+  await page.goto(`${ORIGIN}/?demo=mid#dashboard`, { waitUntil: 'domcontentloaded' })
+  await expect(page.getByTestId('dashboard-container')).toBeVisible({ timeout: 60_000 })
+}
+
+const scripts = (fetched: readonly string[]) => fetched.filter((path) => path.endsWith('.js'))
+
+test('the dialogs a click opens are fetched once the first screen is up, before any click', async ({
+  context,
+  page,
+}) => {
+  const fetched: string[] = []
+  await serveBuild(context, fetched)
+  await openDemo(page)
+  for (const [dialog, chunk] of Object.entries(DIALOGS)) {
+    await expect
+      .poll(() => fetched.some((path) => chunk.test(path)), { message: dialog, timeout: 15_000 })
+      .toBe(true)
+  }
+  expect(fetched.some((path) => SIGN_IN.test(path))).toBe(false)
+
+  // Create Profile opens with nothing more to fetch.
+  const before = scripts(fetched).length
+  await page.getByTestId('strip-profile-btn').click()
+  await page.getByTestId('profile-panel-create').click()
+  await expect(page.getByTestId('profile-modal')).toBeVisible()
+  expect(scripts(fetched).slice(before)).toEqual([])
+})
+
+test('a dialog whose fetch fails reloads nothing, and the click still opens it', async ({
+  context,
+  page,
+}) => {
+  const fetched: string[] = []
+  await serveBuild(context, fetched)
+  const pages = () => fetched.filter((path) => path === '/').length
+  // Refused until the page has asked for it ahead of the click, as after a deploy that replaced
+  // it, or on a train between two stations.
+  let refused = 0
+  let refusing = true
+  await page.route(DIALOGS.profile, (route) => {
+    if (!refusing) return route.fallback()
+    refused += 1
+    return route.abort()
+  })
+  await openDemo(page)
+  await expect.poll(() => refused, { timeout: 15_000 }).toBeGreaterThan(0)
+  // Nobody asked for the dialog yet: the page stays as it is, with no reload of its own. A reload
+  // would fetch the page again before the network goes quiet.
+  await page.waitForLoadState('networkidle')
+  expect(pages()).toBe(1)
+  await expect(crashScreen(page)).toHaveCount(0)
+  await expect(page.getByTestId('dashboard-container')).toBeVisible()
+
+  refusing = false
+  await page.getByTestId('strip-profile-btn').click()
+  await page.getByTestId('profile-panel-create').click()
+  await expect(page.getByTestId('profile-modal')).toBeVisible({ timeout: 15_000 })
+})
