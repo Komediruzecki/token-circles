@@ -283,3 +283,35 @@ describe('a find charged in another currency', () => {
     expect(far.looksLike).toBeUndefined()
   })
 })
+
+// CI, subscription-form-errors.spec.ts in local-first: four NordVPN charges of 11.99 started
+// unticked, as the lookalike of the example data's "Spotify" bill of 11.99, on amount, period and
+// day alone. A bill named for one service is found by its name, not a lookalike for another.
+describe('a bill named for a service', () => {
+  const nordvpn = ['04', '05', '06', '07'].map((m, i) =>
+    paid(80 + i, 'NordVPN', 11.99, `2026-${m}-13`)
+  )
+  const spotify: ExistingBillLike = {
+    id: 12,
+    name: 'Spotify',
+    amount: 11.99,
+    frequency: 'monthly',
+    due_date: '2026-07-20',
+    payee_pattern: null,
+    profile_id: 4,
+    is_active: 1,
+  }
+
+  it('is no lookalike for a find of another service', () => {
+    const vpn = findOf(detect(nordvpn, [spotify]), 'NordVPN')
+    expect(vpn.matchedVia).toBe('catalog')
+    expect(vpn.looksLike).toBeUndefined()
+  })
+
+  it('is no lookalike for a regular payment to a payee that is not that service', () => {
+    const storage = ['04', '05', '06', '07'].map((m, i) =>
+      paid(90 + i, 'EXAMPLE STORAGE', 11.99, `2026-${m}-13`)
+    )
+    expect(findOf(detect(storage, [spotify]), 'EXAMPLE STORAGE').looksLike).toBeUndefined()
+  })
+})

@@ -552,9 +552,20 @@ function proposeLookalikes(
   const claimed = new Set(
     found.flatMap((f) => [...(f.trackedBy ? [f.trackedBy.id] : []), ...(f.nameTrackedBy ?? [])])
   )
+  // The service a bill's name names, if any ("Spotify"): such a bill is found by its name, and is
+  // no lookalike for a find of another service or of a payee with no service name. NordVPN's
+  // charges of 11.99 were offered as the example data's Spotify bill of 11.99.
+  const serviceOf = new Map(
+    existingBills.map((bill) => [bill, matchMerchant(bill.name)?.name ?? null] as const)
+  )
   for (const find of found) {
     if (find.alreadyTracked) continue
-    const bill = looksLikeBill(find, existingBills, claimed)
+    const service = find.matchedVia === 'recurring' ? null : normalizeMerchantText(find.name)
+    const candidates = existingBills.filter((bill) => {
+      const named = serviceOf.get(bill) ?? null
+      return named === null || normalizeMerchantText(named) === service
+    })
+    const bill = looksLikeBill(find, candidates, claimed)
     if (bill?.id === undefined) continue
     find.looksLike = { id: bill.id, name: bill.name, profile_id: bill.profile_id ?? null }
   }
