@@ -569,3 +569,60 @@ describe('what a binding says it did', () => {
     expect(result).toEqual({ billId: 70, linked: 1, leftOut: 2, toCheck: 0 })
   })
 })
+
+describe('a bill with payments converted into a loan payment', () => {
+  // A mortgage due the 1st, paid by charges on the 3rd, filed under 1 Nov and 1 Dec.
+  const MORTGAGE = {
+    id: 80,
+    profile_id: PROFILE,
+    name: 'Northwind Mortgage',
+    amount: 640,
+    due_date: '2026-01-01',
+    day_of_month: 1,
+    frequency: 'monthly',
+    payee_pattern: null,
+    loan_id: null,
+    is_active: 1,
+  }
+
+  it("keeps the bill's day, so its payments stay on its dates and a charge is linked under them", async () => {
+    bills = [MORTGAGE]
+    links = [
+      { bill_id: 80, transaction_id: 40 },
+      { bill_id: 80, transaction_id: 41 },
+    ]
+    payments = {
+      80: [
+        { id: 600, occurrence: '2026-11-01', kind: 'matched', transaction_id: 40 },
+        { id: 601, occurrence: '2026-12-01', kind: 'matched', transaction_id: 41 },
+        // Autopay recorded January on the 1st, before the bank's charge on 3 January came.
+        { id: 602, occurrence: '2027-01-01', kind: 'autopay', transaction_id: null },
+      ],
+    }
+    await bindLoanPayment({
+      loan: LOAN,
+      charge: charge({ id: 42, date: '2027-01-03' }),
+      others: [charge({ id: 40, date: '2026-11-03' }), charge({ id: 41, date: '2026-12-03' })],
+    })
+
+    const put = writes().find((w) => w.method === 'PUT')!
+    expect(put.path).toBe('/api/bills/80')
+    expect(put.body).not.toHaveProperty('due_date')
+    expect(put.body).not.toHaveProperty('day_of_month')
+    // The 3 January charge takes the place of autopay's 1 January payment: one payment that month.
+    expect(
+      writes()
+        .filter((w) => w.path.endsWith('/mark-paid'))
+        .map((w) => w.body)
+    ).toEqual([{ transactionId: 42, replaces: 602 }])
+  })
+
+  it('moves the day of a converted bill that has no payments yet to the one the bank takes', async () => {
+    bills = [{ ...MORTGAGE, payee_pattern: 'northwind bank loan' }]
+    await bindLoanPayment({ loan: LOAN, charge: charge({ id: 42, date: '2027-01-03' }) })
+    expect(writes().find((w) => w.method === 'PUT')?.body).toMatchObject({
+      day_of_month: 3,
+      due_date: '2026-01-03',
+    })
+  })
+})

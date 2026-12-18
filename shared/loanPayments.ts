@@ -188,3 +188,68 @@ export function firstDueDate(earliest: string, day: number): string {
   }
   return '';
 }
+
+/** A charge the bank took for a loan, as the binding's shape and conversion read it. */
+export interface ShapeCharge {
+  id: number;
+  date: string;
+  /** What it took, a positive amount. */
+  amount: number;
+  account_id?: number | null;
+}
+
+/** The most common of `values`; on a tie, the one that comes last (the latest charge's). */
+function mostCommon(values: readonly number[]): number {
+  const counts = new Map<number, number>();
+  for (const value of values) counts.set(value, (counts.get(value) ?? 0) + 1);
+  let best = values[values.length - 1]!;
+  for (const value of values) if ((counts.get(value) ?? 0) > (counts.get(best) ?? 0)) best = value;
+  return best;
+}
+
+/**
+ * What the bank takes, as most of the charges show it: the amount (to the cent) and the day of the
+ * month most of them have, the latest charge's on a tie. A one-off extra payment in a selection
+ * neither sets the bill's amount nor its day.
+ */
+export function paymentShapeOf(charges: readonly ShapeCharge[]): { amount: number; day: number } {
+  const oldestFirst = [...charges].sort((a, b) => a.date.localeCompare(b.date) || a.id - b.id);
+  const cents = mostCommon(oldestFirst.map((c) => Math.round(c.amount * 100)));
+  return {
+    amount: cents / 100,
+    day: mostCommon(oldestFirst.map((c) => Number(c.date.slice(8, 10)))),
+  };
+}
+
+/**
+ * The edit that makes `bill` the payment of loan `loanId`, as `charges` (oldest first) show it:
+ * the loan, type 'bill', the amount most charges show and the latest charge's account. The payee
+ * words are set only on a bill that has learned none: a learned pattern already finds its charges.
+ *
+ * A bill with no payments yet takes the charges' day too (its first due date moves to that day of
+ * its own month). A bill that has payments keeps its day: each payment is filed under one of its
+ * dates, and moving the day would leave them under dates the bill no longer has, so one date reads
+ * paid and missed at once and a month can hold two payments. A charge a few days off the bill's
+ * date still falls near that date, within the charge window, so it links under it.
+ */
+export function billConversion(
+  bill: { due_date?: string | null; payee_pattern?: string | null },
+  loanId: number,
+  charges: readonly ShapeCharge[],
+  payee: string | null | undefined,
+  hasPayments: boolean
+): Record<string, unknown> {
+  const edit: Record<string, unknown> = { loan_id: loanId, type: 'bill' };
+  const latest = charges[charges.length - 1];
+  if (!latest) return edit;
+  const shape = paymentShapeOf(charges);
+  edit.amount = shape.amount;
+  if (!hasPayments) edit.day_of_month = shape.day;
+  if (!hasPayments && bill.due_date) {
+    const moved = startDateOnDay(bill.due_date, shape.day);
+    if (moved) edit.due_date = moved;
+  }
+  if ((latest.account_id ?? null) !== null) edit.account_id = latest.account_id;
+  if (payee && !bill.payee_pattern) edit.payee_pattern = payee;
+  return edit;
+}
