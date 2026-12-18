@@ -91,6 +91,11 @@ export interface AutopayAsk {
   occurrence: string;
   /** The bill's amount, in the base currency. */
   amount: number;
+  /**
+   * On the newest of a bill's questions only, when it has more open dates than AUTOPAY_ASK_DATES:
+   * how many earlier dates also have no import or payment. Those are not asked about.
+   */
+  more?: number;
 }
 
 export interface AutopayPlan {
@@ -177,6 +182,12 @@ function endOfMonth(date: string): string {
 /** How far back autopay asks about a date no import covers: three calendar months. */
 export const AUTOPAY_ASK_MONTHS = 3;
 
+/**
+ * The most of a bill's open dates autopay asks about: the latest three. The newest question counts
+ * the rest; those stay unpaid, and an answer for one is refused.
+ */
+export const AUTOPAY_ASK_DATES = 3;
+
 /** autopayPlan's records alone. */
 export function autopayToRecord(input: AutopayInput): AutopayRecord[] {
   return autopayPlan(input).records;
@@ -209,6 +220,7 @@ export function autopayPlan(input: AutopayInput): AutopayPlan {
       // paid, once its month is over and its charge window has passed: ask.
       const window = chargeWindowDays(bill);
       const bound = through > askFrom ? through : askFrom;
+      const open: string[] = [];
       for (
         let date: string | null = latest;
         date !== null && date > bound;
@@ -216,8 +228,17 @@ export function autopayPlan(input: AutopayInput): AutopayPlan {
       ) {
         if (covered >= date || filedAt.has(`${bill.id}|${date}`)) continue;
         if (input.today <= endOfMonth(date) || input.today <= addDays(date, window)) continue;
-        asks.push({ bill_id: bill.id, occurrence: date, amount });
+        open.push(date);
       }
+      // The latest few, newest first; the newest says how many more are open.
+      open.slice(0, AUTOPAY_ASK_DATES).forEach((date, i) => {
+        const more = open.length - AUTOPAY_ASK_DATES;
+        asks.push(
+          i === 0 && more > 0
+            ? { bill_id: bill.id, occurrence: date, amount, more }
+            : { bill_id: bill.id, occurrence: date, amount }
+        );
+      });
       continue;
     }
     // Kept by hand: autopay records the latest date, within its charge window.

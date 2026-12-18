@@ -197,6 +197,31 @@ describe('autopay where the person imports', () => {
     ])
   })
 
+  it('asks about at most the latest three open dates, and the newest says how many more', () => {
+    // A daily bill, recorded up to 20 November, whose account's imports stop on 1 November. On 5
+    // December, 21 to 30 November are open: ten dates. December's month is not over.
+    const daily = bill({
+      account_id: 7,
+      frequency: 'daily',
+      due_date: '2026-11-01',
+      autopay_through: '2026-11-20',
+    })
+    expect(plan('2026-12-05', daily, imports([[7, '2026-11-01']])).asks).toEqual([
+      { bill_id: 1, occurrence: '2026-11-30', amount: 9.99, more: 7 },
+      { bill_id: 1, occurrence: '2026-11-29', amount: 9.99 },
+      { bill_id: 1, occurrence: '2026-11-28', amount: 9.99 },
+    ])
+    // Three or fewer: no count.
+    expect(
+      plan('2026-12-05', { ...daily, autopay_through: '2026-11-27' }, imports([[7, '2026-11-01']]))
+        .asks
+    ).toEqual([
+      { bill_id: 1, occurrence: '2026-11-30', amount: 9.99 },
+      { bill_id: 1, occurrence: '2026-11-29', amount: 9.99 },
+      { bill_id: 1, occurrence: '2026-11-28', amount: 9.99 },
+    ])
+  })
+
   it('on a profile that imports, a bill that names no account is never recorded, and asks', () => {
     expect(plan('2026-11-16', bill(), imports([[8, '2026-11-15']])).records).toEqual([])
     expect(plan('2026-11-16', bill(), imports([])).records).toHaveLength(1)

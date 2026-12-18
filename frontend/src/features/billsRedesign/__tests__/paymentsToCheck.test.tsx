@@ -306,6 +306,42 @@ describe('Payments to check', () => {
     )
   })
 
+  it('the newest question says how many more dates have no import or payment', async () => {
+    mount(
+      [],
+      [
+        {
+          bill_id: 14,
+          bill_name: 'Example Parking',
+          profile_id: 3,
+          occurrence: '2026-11-30',
+          amount: 2,
+          more: 4,
+        },
+        {
+          bill_id: 14,
+          bill_name: 'Example Parking',
+          profile_id: 3,
+          occurrence: '2026-11-29',
+          amount: 2,
+        },
+        {
+          bill_id: 15,
+          bill_name: 'Example Wash',
+          profile_id: 3,
+          occurrence: '2026-11-30',
+          amount: 6,
+          more: 1,
+        },
+      ]
+    )
+    const [newest, older, single] = await shown(3)
+    expect(text(newest!)).toContain('4 earlier dates have no import or payment either.')
+    expect(newest!.querySelector('[data-test-id="payment-check-more"]')).not.toBeNull()
+    expect(older!.querySelector('[data-test-id="payment-check-more"]')).toBeNull()
+    expect(text(single!)).toContain('1 earlier date has no import or payment either.')
+  })
+
   it('a refused answer says why in a toast, and keeps the item', async () => {
     mockApiPost.mockRejectedValue(
       new ApiError(
