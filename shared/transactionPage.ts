@@ -338,25 +338,12 @@ export function compareInOrder(sort: PageSort, order: PageOrder, a: PageKey, b: 
 // ── Search ──────────────────────────────────────────────────────────────────
 
 /**
- * The capitals to fold for a search in SQL, beyond ASCII, as `[capital, letter]` code points.
- *
- * SQLite's lower() folds ASCII letters only, so `lower(col)` keeps the Č of "ČOKOLADA", the way a
- * bank export spells it, and a search for "čokolada" would miss it. Replacing the capital of each
- * letter beyond ASCII in the needle as well makes the column match where `toLowerCase().includes()`
- * matches in the browser (`matchesSearch`), for every letter with a single capital form. The
- * Worker compares with instr(), not a LIKE or GLOB pattern: D1 refuses patterns over 50 bytes,
- * which a case-folding pattern reached at a dozen letters.
+ * The capitals to fold for a search in SQL, beyond ASCII (shared/textSearch.ts, which the list's
+ * other searches use too). SQLite's lower() keeps the Č of "ČOKOLADA", the way a bank export
+ * spells it: the Worker's keyset path folds those as well, so it matches where `matchesSearch`
+ * matches in the browser.
  */
-export function searchFolds(needle: string): Array<[capital: number, letter: number]> {
-  const folds = new Map<number, number>();
-  for (const ch of needle.toLowerCase()) {
-    const letter = ch.codePointAt(0)!;
-    if (letter < 128) continue;
-    const capital = ch.toUpperCase();
-    if (capital !== ch && [...capital].length === 1) folds.set(capital.codePointAt(0)!, letter);
-  }
-  return [...folds];
-}
+export { searchFolds } from './textSearch';
 
 /** Whether any of the texts contains the needle (already lower-cased), whatever their case. */
 export function matchesSearch(needle: string, texts: ReadonlyArray<string | null | undefined>) {
