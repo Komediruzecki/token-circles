@@ -1,0 +1,376 @@
+/**
+ * Autopay records the payment on the Worker (src/billMatching.ts, shared/billAutopay.ts), beyond
+ * what the contract scenarios (shared/contract/scenarios/billAutopay.ts) send to both runtimes: a
+ * household member the owner shares a profile with as View only reads it as it is, with nothing
+ * recorded, while View and edit records; two runs at once, and every write that lands between a
+ * run's read and its batch, leave one payment and one expense; and the reminder cron records the
+ * payment before it decides the bill is due. Invented names, addresses, amounts and dates only.
+ */
+import { env, SELF } from 'cloudflare:test';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { checkBillPayments } from '../src/billMatching';
+import { runScheduledReminders } from '../src/reminders';
+import { sessionCookie } from './helpers/session';
+
+const OWNER = 6081;
+const MEMBER = 6082;
+const OWNED = 60810;
+const MEMBERS_OWN = 60820;
+const HOUSEHOLD = 6089;
+const TODAY = '2026-11-14';
+
+const PROFILES = `${OWNED}, ${MEMBERS_OWN}`;
+const USERS = `${OWNER}, ${MEMBER}`;
+
+/** This file's rows only: the suite shares one database. */
+async function removeRows(): Promise<void> {
+  await env.DB.batch([
+    env.DB.prepare(`DELETE FROM bill_match_decisions WHERE profile_id IN (${PROFILES})`),
+    env.DB.prepare(`DELETE FROM bill_payments WHERE profile_id IN (${PROFILES})`),
+    env.DB.prepare(`DELETE FROM transactions WHERE profile_id IN (${PROFILES})`),
+    env.DB.prepare(`DELETE FROM bills WHERE profile_id IN (${PROFILES})`),
+    env.DB.prepare(`DELETE FROM accounts WHERE profile_id IN (${PROFILES})`),
+    env.DB.prepare(`DELETE FROM settings WHERE profile_id IN (${PROFILES})`),
+    env.DB.prepare(`DELETE FROM reminder_dedup WHERE user_id IN (${USERS})`),
+    env.DB.prepare(`DELETE FROM reminder_sends WHERE user_id IN (${USERS})`),
+    env.DB.prepare(`DELETE FROM household_members WHERE household_id = ${HOUSEHOLD}`),
+    env.DB.prepare(`DELETE FROM profiles WHERE id IN (${PROFILES})`),
+    env.DB.prepare(`DELETE FROM households WHERE id = ${HOUSEHOLD}`),
+    env.DB.prepare(`DELETE FROM users WHERE id IN (${USERS})`),
+  ]);
+}
+
+let ownerCookie = '';
+let memberCookie = '';
+let account = 0;
+let water = 0;
+
+beforeEach(async () => {
+  await removeRows();
+  await env.DB.batch([
+    env.DB.prepare(
+      "INSERT INTO users (id, email, auth_provider, token_version, plan) VALUES (?, 'autopay-owner@example.com', 'password', 1, 'advanced'), (?, 'autopay-member@example.com', 'password', 1, 'advanced')"
+    ).bind(OWNER, MEMBER),
+    env.DB.prepare(
+      "INSERT INTO households (id, name, created_by) VALUES (?, 'Birch Sample House', ?)"
+    ).bind(HOUSEHOLD, OWNER),
+    env.DB.prepare(
+      "INSERT INTO household_members (household_id, user_id, role) VALUES (?, ?, 'owner'), (?, ?, 'member')"
+    ).bind(HOUSEHOLD, OWNER, HOUSEHOLD, MEMBER),
+    env.DB.prepare(
+      "INSERT INTO profiles (id, user_id, name, household_id, visibility) VALUES (?, ?, 'Shared', ?, 'household_view')"
+    ).bind(OWNED, OWNER, HOUSEHOLD),
+    env.DB.prepare("INSERT INTO profiles (id, user_id, name) VALUES (?, ?, 'Mine')").bind(
+      MEMBERS_OWN,
+      MEMBER
+    ),
+  ]);
+  account = Number(
+    (
+      await env.DB.prepare(
+        "INSERT INTO accounts (profile_id, name, type, currency, balance) VALUES (?, 'Everyday', 'giro', 'EUR', 500)"
+      )
+        .bind(OWNED)
+        .run()
+    ).meta.last_row_id
+  );
+  // Water is due today, the 14th, with autopay on and nothing recorded yet.
+  water = Number(
+    (
+      await env.DB.prepare(
+        "INSERT INTO bills (profile_id, name, amount, frequency, due_date, day_of_month, is_active, type, autopay, account_id) VALUES (?, 'Water', 40, 'monthly', '2026-01-14', 14, 1, 'bill', 1, ?)"
+      )
+        .bind(OWNED, account)
+        .run()
+    ).meta.last_row_id
+  );
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date('2026-11-14T07:00:00Z'));
+  ownerCookie = (await sessionCookie(OWNER, 'password', env)).split(';')[0]!;
+  memberCookie = (await sessionCookie(MEMBER, 'password', env)).split(';')[0]!;
+});
+
+afterEach(async () => {
+  vi.useRealTimers();
+  await removeRows();
+});
+
+function get(cookie: string, path: string) {
+  return SELF.fetch(`https://example.com${path}`, {
+    headers: { Cookie: cookie, 'X-Profile-Id': String(OWNED) },
+  });
+}
+
+const share = (level: 'household_view' | 'household_shared') =>
+  env.DB.prepare('UPDATE profiles SET visibility = ? WHERE id = ?').bind(level, OWNED).run();
+
+async function payments(): Promise<{ id: number; kind: string; transaction_id: number | null }[]> {
+  return (
+    await env.DB.prepare(
+      'SELECT id, kind, transaction_id FROM bill_payments WHERE profile_id = ? ORDER BY id'
+    )
+      .bind(OWNED)
+      .all<{ id: number; kind: string; transaction_id: number | null }>()
+  ).results;
+}
+
+async function expenses(): Promise<{ id: number; date: string; amount: number }[]> {
+  return (
+    await env.DB.prepare(
+      'SELECT id, date, amount FROM transactions WHERE profile_id = ? ORDER BY id'
+    )
+      .bind(OWNED)
+      .all<{ id: number; date: string; amount: number }>()
+  ).results;
+}
+
+async function balance(): Promise<number> {
+  return (await env.DB.prepare('SELECT balance FROM accounts WHERE id = ?')
+    .bind(account)
+    .first<{ balance: number }>())!.balance;
+}
+
+async function through(): Promise<string | null> {
+  return (await env.DB.prepare('SELECT autopay_through FROM bills WHERE id = ?')
+    .bind(water)
+    .first<{ autopay_through: string | null }>())!.autopay_through;
+}
+
+/**
+ * The database, with `between` run once just before the first batch: a write that lands after a
+ * run has read what it needs and before it writes.
+ */
+function racing(between: () => Promise<unknown>): D1Database {
+  let fired = false;
+  return new Proxy(env.DB, {
+    get(target, prop) {
+      if (prop === 'batch') {
+        return async (statements: D1PreparedStatement[]) => {
+          if (!fired) {
+            fired = true;
+            await between();
+          }
+          return target.batch(statements);
+        };
+      }
+      const value = Reflect.get(target, prop);
+      return typeof value === 'function' ? value.bind(target) : value;
+    },
+  });
+}
+
+describe('a profile shared with the household', () => {
+  it('View only: a member reads the bills as they are, and nothing is recorded', async () => {
+    for (const path of ['/api/bills', '/api/bills/upcoming', '/api/bills/calendar']) {
+      expect((await get(memberCookie, path)).status, path).toBe(200);
+    }
+    const listed = (await (await get(memberCookie, '/api/bills')).json()) as { paid: boolean }[];
+    expect(listed[0]?.paid).toBe(false);
+    expect(await payments()).toEqual([]);
+    expect(await expenses()).toEqual([]);
+    expect(await balance()).toBe(500);
+    expect(await through()).toBeNull();
+  });
+
+  it('View and edit: a member reading the bills lets autopay record the payment', async () => {
+    await share('household_shared');
+    const listed = (await (await get(memberCookie, '/api/bills')).json()) as { paid: boolean }[];
+    expect(listed[0]?.paid).toBe(true);
+    const [expense] = await expenses();
+    expect(expense).toMatchObject({ date: TODAY, amount: 40 });
+    expect(await payments()).toEqual([
+      expect.objectContaining({ kind: 'autopay', transaction_id: expense!.id }),
+    ]);
+    expect(await balance()).toBe(460);
+    expect(await through()).toBe(TODAY);
+  });
+
+  it("the owner's own read records it, whatever the profile shares", async () => {
+    expect((await get(ownerCookie, '/api/bills')).status).toBe(200);
+    expect(await payments()).toEqual([expect.objectContaining({ kind: 'autopay' })]);
+  });
+});
+
+describe('autopay run twice at once', () => {
+  it('records one payment and one expense, and debits the account once', async () => {
+    const [first, second] = await Promise.all([
+      checkBillPayments(env.DB, OWNED, TODAY),
+      checkBillPayments(env.DB, OWNED, TODAY),
+    ]);
+    expect(first).toEqual(second);
+    expect(await payments()).toHaveLength(1);
+    expect(await expenses()).toHaveLength(1);
+    expect(await balance()).toBe(460);
+    await checkBillPayments(env.DB, OWNED, TODAY);
+    expect(await payments()).toHaveLength(1);
+    expect(await expenses()).toHaveLength(1);
+  });
+
+  it('writes nothing when another run recorded the date between its read and its write', async () => {
+    await checkBillPayments(
+      racing(() => checkBillPayments(env.DB, OWNED, TODAY)),
+      OWNED,
+      TODAY
+    );
+    expect(await payments()).toEqual([expect.objectContaining({ kind: 'autopay' })]);
+    expect(await expenses()).toHaveLength(1);
+    expect(await balance()).toBe(460);
+  });
+});
+
+describe('a write between autopay reading and writing', () => {
+  it('Mark paid outside the app first: no expense is written', async () => {
+    await checkBillPayments(
+      racing(() =>
+        env.DB.prepare(
+          "INSERT INTO bill_payments (profile_id, bill_id, occurrence, kind, amount, paid_date) VALUES (?, ?, ?, 'outside', 40, ?)"
+        )
+          .bind(OWNED, water, TODAY, TODAY)
+          .run()
+      ),
+      OWNED,
+      TODAY
+    );
+    expect(await payments()).toEqual([expect.objectContaining({ kind: 'outside' })]);
+    expect(await expenses()).toEqual([]);
+    expect(await balance()).toBe(500);
+    expect(await through()).toBeNull();
+  });
+
+  it('a recorded payment undone first: it is not recorded again', async () => {
+    // Another run recorded the date and the person undid it: no row, and autopay_through on it.
+    await checkBillPayments(
+      racing(() =>
+        env.DB.prepare('UPDATE bills SET autopay_through = ? WHERE id = ?').bind(TODAY, water).run()
+      ),
+      OWNED,
+      TODAY
+    );
+    expect(await payments()).toEqual([]);
+    expect(await expenses()).toEqual([]);
+    expect(await balance()).toBe(500);
+  });
+
+  it("the bank's charge deleted first: the autopay payment and its expense stay", async () => {
+    await checkBillPayments(env.DB, OWNED, TODAY);
+    const [recorded] = await payments();
+    const charge = Number(
+      (
+        await env.DB.prepare(
+          "INSERT INTO transactions (profile_id, description, amount, type, date, currency, amount_local) VALUES (?, 'CITY WATER 12', 40, 'expense', ?, 'EUR', 40)"
+        )
+          .bind(OWNED, TODAY)
+          .run()
+      ).meta.last_row_id
+    );
+    await checkBillPayments(
+      racing(() => env.DB.prepare('DELETE FROM transactions WHERE id = ?').bind(charge).run()),
+      OWNED,
+      TODAY
+    );
+    expect(await payments()).toEqual([
+      expect.objectContaining({
+        id: recorded!.id,
+        kind: 'autopay',
+        transaction_id: recorded!.transaction_id,
+      }),
+    ]);
+    expect((await expenses()).map((e) => e.id)).toEqual([recorded!.transaction_id]);
+    expect(await balance()).toBe(460);
+  });
+
+  it("two runs at once with the bank's charge take the expense back once", async () => {
+    await checkBillPayments(env.DB, OWNED, TODAY);
+    const charge = Number(
+      (
+        await env.DB.prepare(
+          "INSERT INTO transactions (profile_id, description, amount, type, date, currency, amount_local, account_id) VALUES (?, 'CITY WATER 12', 40.3, 'expense', ?, 'EUR', 40.3, ?)"
+        )
+          .bind(OWNED, TODAY, account)
+          .run()
+      ).meta.last_row_id
+    );
+    await Promise.all([
+      checkBillPayments(env.DB, OWNED, TODAY),
+      checkBillPayments(env.DB, OWNED, TODAY),
+    ]);
+    expect(await payments()).toEqual([
+      expect.objectContaining({ kind: 'matched', transaction_id: charge }),
+    ]);
+    expect((await expenses()).map((e) => e.id)).toEqual([charge]);
+    // The charge went in as a row only, moving no balance here: the 40 the autopay expense took
+    // comes back once, not twice.
+    expect(await balance()).toBe(500);
+  });
+});
+
+describe('the bills reminder cron', () => {
+  const realFetch = globalThis.fetch;
+  let mailed: string[] = [];
+
+  beforeEach(async () => {
+    await env.DB.prepare(
+      "INSERT INTO settings (key, value, profile_id) VALUES ('email_notifications', 'true', ?), ('email_bills_reminders', 'true', ?)"
+    )
+      .bind(OWNED, OWNED)
+      .run();
+    (env as unknown as Record<string, string>).RESEND_API_KEY = 'rk_test';
+    mailed = [];
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input instanceof Request ? input.url : input);
+      if (url.includes('api.resend.com')) {
+        mailed.push(String(init?.body ?? ''));
+        return new Response('{"id":"re_1"}', { headers: { 'Content-Type': 'application/json' } });
+      }
+      return realFetch(input as RequestInfo, init);
+    }) as typeof fetch;
+  });
+
+  afterEach(() => {
+    globalThis.fetch = realFetch;
+    delete (env as unknown as Record<string, string>).RESEND_API_KEY;
+  });
+
+  it('records the payment before it decides the bill is due, so no reminder goes', async () => {
+    await runScheduledReminders('0 8 * * *', env);
+    expect(await payments()).toEqual([expect.objectContaining({ kind: 'autopay' })]);
+    expect(await expenses()).toEqual([expect.objectContaining({ date: TODAY })]);
+    expect(mailed.filter((body) => body.includes('autopay-owner@example.com'))).toEqual([]);
+  });
+
+  it('still reminds of a bill without autopay', async () => {
+    await env.DB.prepare('UPDATE bills SET autopay = 0 WHERE id = ?').bind(water).run();
+    await runScheduledReminders('0 8 * * *', env);
+    expect(await payments()).toEqual([]);
+    expect(mailed.filter((body) => body.includes('autopay-owner@example.com'))).toHaveLength(1);
+  });
+});
+
+describe('migration 0056', () => {
+  it('starts a bill that had autopay on as a label from the day before, and leaves the rest', async () => {
+    const migration = env.TEST_MIGRATIONS.find((m) => m.name.startsWith('0056_'));
+    const update = migration?.queries.find((q) => q.trim().startsWith('UPDATE bills'));
+    expect(update, 'migration 0056 starts the bills that had autopay on').toBeDefined();
+    const manual = Number(
+      (
+        await env.DB.prepare(
+          "INSERT INTO bills (profile_id, name, amount, frequency, due_date, is_active, type, autopay) VALUES (?, 'Gym', 30, 'monthly', '2026-01-14', 1, 'bill', 0)"
+        )
+          .bind(OWNED)
+          .run()
+      ).meta.last_row_id
+    );
+    // This file's bills only: the suite shares one database.
+    await env.DB.prepare(
+      update!.replace('WHERE autopay = 1', `WHERE autopay = 1 AND profile_id = ${OWNED}`)
+    ).run();
+    const yesterday = (await env.DB.prepare("SELECT date('now', '-1 day') AS day").first<{
+      day: string;
+    }>())!.day;
+    expect(await through()).toBe(yesterday);
+    const gym = await env.DB.prepare('SELECT autopay_through FROM bills WHERE id = ?')
+      .bind(manual)
+      .first<{ autopay_through: string | null }>();
+    expect(gym?.autopay_through).toBeNull();
+  });
+});
