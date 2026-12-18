@@ -129,6 +129,8 @@ declare global {
   interface Window {
     __tcFetchLog?: FetchEntry[]
     __tcFetchWrapped?: boolean
+    /** Requests started and not yet answered. */
+    __tcFetchPending?: number
   }
 }
 
@@ -153,7 +155,10 @@ export async function ensureFetchLog(page: Page): Promise<void> {
         init?.method ?? (input instanceof Request ? input.method : 'GET')
       ).toUpperCase()
       window.__tcFetchLog?.push({ url, method, stack: new Error('fetch').stack ?? '' })
-      return original(input, init)
+      window.__tcFetchPending = (window.__tcFetchPending ?? 0) + 1
+      return original(input, init).finally(() => {
+        window.__tcFetchPending = (window.__tcFetchPending ?? 1) - 1
+      })
     }
   })
 }
@@ -162,14 +167,21 @@ async function fetchLog(page: Page): Promise<FetchEntry[]> {
   return page.evaluate(() => window.__tcFetchLog ?? [])
 }
 
-/** Wait until the page has started no request for `quietMs`. */
+/**
+ * Wait until the page has had no request in flight, and started none, for `quietMs`. In flight
+ * counts too: a write answered after the quiet period would start its refetches after the window
+ * had closed, and on a busy machine the local Worker can take seconds to answer one.
+ */
 export async function settleFetches(page: Page, quietMs = 1500, timeoutMs = 20_000): Promise<void> {
   const end = Date.now() + timeoutMs
   let last = -1
   let since = Date.now()
   while (Date.now() < end) {
-    const n = (await fetchLog(page)).length
-    if (n !== last) {
+    const { n, pending } = await page.evaluate(() => ({
+      n: window.__tcFetchLog?.length ?? 0,
+      pending: window.__tcFetchPending ?? 0,
+    }))
+    if (n !== last || pending > 0) {
       last = n
       since = Date.now()
     } else if (Date.now() - since >= quietMs) {
