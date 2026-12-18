@@ -8,7 +8,7 @@
  * time. Reporting (totals, charts, the primary displayed value) always uses the
  * base-currency value; the original is shown only as secondary context.
  */
-import { convertWithStaticRates } from '../../../shared/transactionPage'
+import { convertWithStaticRates } from '../../../shared/transactionPageRequest'
 import { getLocalCurrency } from './api'
 import { normalizedTransactionAmount } from './transactionAmount'
 
