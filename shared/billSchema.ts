@@ -31,6 +31,8 @@
  *   PAYEE_PATTERN_MAX characters; blank is none.
  * - An amount that varies keeps a range, amount_min to amount_max: both or neither, each zero or
  *   more with at most two decimal places, the lowest no more than the highest.
+ * - A loan payment names its loan, loan_id; blank is none. Whether the loan is the bill's own
+ *   profile's is the runtime's question, answered as a 400 at `loan_id`.
  * - A field an edit leaves out is left alone, and so is one it sends back unchanged (decision 2).
  */
 import {
@@ -79,6 +81,7 @@ export const BILL_MESSAGES = {
   rangeMax: 'Enter the highest amount as a number, like 60.00.',
   rangeBoth: 'Enter both the lowest and the highest amount, or neither.',
   rangeOrder: 'Make the highest amount at least the lowest.',
+  loan: 'Choose one of your loans from the list, or leave it blank.',
 } as const;
 
 const M = BILL_MESSAGES;
@@ -100,6 +103,8 @@ export interface BillInput {
   /** The range an amount that varies stays in: both or neither. */
   amount_min: number | null;
   amount_max: number | null;
+  /** The loan this bill pays (a loan payment), or null for any other bill. */
+  loan_id: number | null;
 }
 
 /** What an edit may change: any of a new bill's fields, and whether it is active. */
@@ -178,6 +183,7 @@ const READERS: { [K in Field]: (raw: unknown) => Read<Required<BillEdit>[K] | nu
   },
   amount_min: rangeEnd(M.rangeMin),
   amount_max: rangeEnd(M.rangeMax),
+  loan_id: (raw) => readId(raw, M.loan, true),
 };
 
 /** A new bill's fields; whether it is active is an edit's (a new bill is). */

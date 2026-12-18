@@ -1,0 +1,179 @@
+/**
+ * A loan's payment as the bank takes it: a bill that names the loan (bills.loan_id, migration
+ * 0057), whose paid occurrences are its bill_payments rows. One set of rules for the Loans page,
+ * the binding flows and the contract scenarios, so both runtimes' answers read the same way.
+ *
+ * - The bank's amount is what its latest linked charge took, else the bill's amount. The bank's
+ *   day is the bill's due day (shared/billSchedule.ts billDay).
+ * - The schedule's payment is the one the loan's schedule expects next (shared/loanSchedule.ts
+ *   loanStatus monthly_payment); its day is the day of the loan's start date, the first payment's.
+ * - The two amounts differ when they are more than 1% of the schedule's apart; the two days differ
+ *   when they are not the same day of the month.
+ * - Paid this month: a payment whose date it covers falls in today's calendar month.
+ * - A new loan payment's first due date is the payment's day nearest the earliest charge seen, so
+ *   every charge found from then on falls near one of its dates (shared/billSchedule.ts
+ *   occurrenceNear skips dates before a bill's first).
+ *
+ * Pure: no clock and no time zone. Dates are YYYY-MM-DD.
+ */
+import { addCalendarMonths, daysInMonth } from './calendarMonths';
+
+/** How far apart the bank's amount and the schedule's may be, as a share of the schedule's. */
+export const AMOUNT_TOLERANCE = 0.01;
+
+const DATE = /^(\d{4})-(\d{2})-(\d{2})/;
+
+/** A bill as these rules read it. */
+export interface LoanPaymentBill {
+  id: number;
+  loan_id?: number | null;
+  amount: number;
+  due_date?: string | null;
+  day_of_month?: number | null;
+  is_active?: number | boolean | null;
+}
+
+/** A paid occurrence as GET /api/bills/:id/payments lists it. */
+export interface LoanPaymentRow {
+  occurrence: string;
+  paid_date: string;
+  amount: number;
+  kind: string;
+  transaction_id: number | null;
+}
+
+/** The day of the month of `date`, or null when it cannot be read. */
+export function dayOfDate(date: string | null | undefined): number | null {
+  const match = DATE.exec(date ?? '');
+  if (!match) return null;
+  const day = Number(match[3]);
+  return day >= 1 && day <= 31 ? day : null;
+}
+
+/** "1st", "2nd", "3rd", "4th", "11th", "21st", "22nd", "31st". */
+export function dayOrdinal(day: number): string {
+  const tens = day % 100;
+  if (tens >= 11 && tens <= 13) return `${day}th`;
+  switch (day % 10) {
+    case 1:
+      return `${day}st`;
+    case 2:
+      return `${day}nd`;
+    case 3:
+      return `${day}rd`;
+    default:
+      return `${day}th`;
+  }
+}
+
+/**
+ * The bill that pays `loanId`, among `bills`: an active one first, then the lowest id. Null when
+ * no bill names the loan.
+ */
+export function paymentBillOf<T extends LoanPaymentBill>(
+  bills: readonly T[],
+  loanId: number
+): T | null {
+  const bound = bills.filter((bill) => bill.loan_id != null && Number(bill.loan_id) === loanId);
+  const active = (bill: T) => bill.is_active !== 0 && bill.is_active !== false;
+  bound.sort((a, b) => Number(active(b)) - Number(active(a)) || a.id - b.id);
+  return bound[0] ?? null;
+}
+
+/** The bill's due day: the day of its first due date, else its day of the month, else null. */
+export function bankDayOf(bill: Pick<LoanPaymentBill, 'due_date' | 'day_of_month'>): number | null {
+  const fromDate = dayOfDate(bill.due_date);
+  if (fromDate !== null) return fromDate;
+  const day = Number(bill.day_of_month);
+  return Number.isInteger(day) && day >= 1 && day <= 31 ? day : null;
+}
+
+/** What the bank takes: its latest linked charge's amount, else the bill's amount. */
+export function bankAmountOf(bill: LoanPaymentBill, payments: readonly LoanPaymentRow[]): number {
+  const linked = payments
+    .filter((p) => p.transaction_id != null && Number(p.amount) > 0)
+    .sort(
+      (a, b) => b.occurrence.localeCompare(a.occurrence) || b.paid_date.localeCompare(a.paid_date)
+    );
+  return linked.length > 0 ? Number(linked[0]!.amount) : Number(bill.amount);
+}
+
+/** The payment covering a date in today's month, the latest first, or null. */
+export function paidThisMonth(
+  payments: readonly LoanPaymentRow[],
+  today: string
+): LoanPaymentRow | null {
+  const month = today.slice(0, 7);
+  const covering = payments
+    .filter((p) => p.occurrence.slice(0, 7) === month)
+    .sort((a, b) => b.paid_date.localeCompare(a.paid_date));
+  return covering[0] ?? null;
+}
+
+/** The bank's payment against the schedule's. */
+export interface ScheduleCheck {
+  bankAmount: number;
+  scheduleAmount: number;
+  /** More than AMOUNT_TOLERANCE of the schedule's apart. False when either is unknown or zero. */
+  amountDiffers: boolean;
+  bankDay: number | null;
+  scheduleDay: number | null;
+  /** Not the same day of the month. False when either is unknown. */
+  dayDiffers: boolean;
+}
+
+/**
+ * The bank's amount and day against the schedule's: `scheduleAmount` is the payment the schedule
+ * expects (0 once the loan is repaid), `startDate` the loan's first payment's date.
+ */
+export function checkAgainstSchedule(
+  bank: { amount: number; day: number | null },
+  schedule: { amount: number; startDate: string | null | undefined }
+): ScheduleCheck {
+  const bankAmount = Number(bank.amount);
+  const scheduleAmount = Number(schedule.amount);
+  const comparable = bankAmount > 0 && scheduleAmount > 0;
+  // In cents, so 646.40 against 640.00 is 6.40 apart, not 6.3999...
+  const apart = Math.abs(Math.round(bankAmount * 100) - Math.round(scheduleAmount * 100));
+  const scheduleDay = dayOfDate(schedule.startDate);
+  return {
+    bankAmount,
+    scheduleAmount,
+    amountDiffers: comparable && apart > Math.round(scheduleAmount * 100) * AMOUNT_TOLERANCE,
+    bankDay: bank.day,
+    scheduleDay,
+    dayDiffers: bank.day !== null && scheduleDay !== null && bank.day !== scheduleDay,
+  };
+}
+
+/**
+ * The loan's start date moved to `day` of the same month ("Use the 10th"), or to that month's last
+ * day when it is shorter. '' when `startDate` cannot be read. Only the day changes: the first
+ * payment's month, and so every month of the schedule, stays.
+ */
+export function startDateOnDay(startDate: string, day: number): string {
+  const match = DATE.exec(startDate);
+  if (!match || !Number.isInteger(day) || day < 1 || day > 31) return '';
+  const [year, month] = [Number(match[1]), Number(match[2])];
+  const landed = Math.min(day, daysInMonth(year, month));
+  return `${match[1]}-${match[2]}-${String(landed).padStart(2, '0')}`;
+}
+
+/**
+ * A new loan payment's first due date: `day` of the month nearest `earliest`, the earliest charge
+ * seen (the month before, its own, or the month after), so the charge falls near it. '' when
+ * `earliest` cannot be read.
+ */
+export function firstDueDate(earliest: string, day: number): string {
+  if (!DATE.test(earliest)) return '';
+  const date = earliest.slice(0, 10);
+  const distance = (a: string, b: string) =>
+    Math.abs(Date.parse(`${a}T00:00:00Z`) - Date.parse(`${b}T00:00:00Z`));
+  let best = '';
+  for (const months of [-1, 0, 1]) {
+    const candidate = addCalendarMonths(date, months, day);
+    if (candidate === '') continue;
+    if (best === '' || distance(candidate, date) < distance(best, date)) best = candidate;
+  }
+  return best;
+}

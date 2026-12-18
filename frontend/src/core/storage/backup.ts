@@ -339,6 +339,27 @@ export function validateBackupForLocalRestore(value: unknown): asserts value is 
     }
   })
 
+  // A loan payment names a loan the file carries, of the bill's own profile, as the Worker checks
+  // it (worker/src/backup.ts). A restore keeps the loans' ids, so the bill still names its loan.
+  const loanProfileById = new Map(
+    ((data.loans ?? []) as unknown[]).map((value) => {
+      const loan = objectRow(value, 'loan')
+      return [Number(loan.id), Number(loan.profile_id)] as const
+    })
+  )
+  ;((data.bills ?? []) as unknown[]).forEach((value, index) => {
+    const bill = objectRow(value, `bills[${index}]`)
+    if (bill.loan_id === null || bill.loan_id === undefined || bill.loan_id === '') return
+    const loanId = positiveId(bill.loan_id, `bills[${index}].loan_id`)
+    const owner = loanProfileById.get(loanId)
+    if (owner === undefined) {
+      throw new Error(`bills[${index}].loan_id references missing loan ${loanId}`)
+    }
+    if (owner !== Number(bill.profile_id)) {
+      throw new Error(`bills[${index}].loan_id references loan ${loanId} in another profile`)
+    }
+  })
+
   // A payment names a bill the file carries, and the transaction that paid it unless it was paid
   // outside the app; one per bill and date, and one per transaction, as the store's unique indexes
   // and the Worker's keep them (worker/src/backup.ts).

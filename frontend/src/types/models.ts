@@ -441,6 +441,8 @@ export interface Bill {
   amount_max?: number | null
   /** The last due date autopay recorded (shared/billAutopay.ts), or null. */
   autopay_through?: string | null
+  /** The loan this bill pays (a loan payment), or null for any other bill. */
+  loan_id?: number | null
 }
 
 // ============ SETTINGS ============

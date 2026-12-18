@@ -564,6 +564,21 @@ function validateBackup(data: NormalizedBackup): Map<number, Uint8Array> {
       requireReference(row, 'transfer_account_id', accountIds, `${key}[${index}]`);
     });
   }
+  // A loan payment names a loan the file carries, of the bill's own profile (migration 0057).
+  const loanProfileById = new Map(
+    data.loans.map((row) => [Number(row.id), Number(row.profile_id)])
+  );
+  data.bills.forEach((row, index) => {
+    requireReference(row, 'loan_id', loanIds, `bills[${index}]`);
+    if (row.loan_id === null || row.loan_id === undefined || row.loan_id === '') return;
+    const loanId = numericId(row.loan_id, `bills[${index}].loan_id`);
+    if (loanProfileById.get(loanId) !== Number(row.profile_id)) {
+      throw new HttpError(
+        422,
+        `bills[${index}].loan_id references loan ${loanId} in another profile`
+      );
+    }
+  });
   data.categoryMappings.forEach((row, index) =>
     requireReference(row, 'category_id', categoryIds, `categoryMappings[${index}]`, false)
   );
@@ -1371,6 +1386,7 @@ export async function restoreBackup(
       ...withProfile(row, `bills[${index}]`),
       category_id: mapped(categoryMap, row.category_id, `bills[${index}].category_id`),
       account_id: mapped(accountMap, row.account_id, `bills[${index}].account_id`),
+      loan_id: mapped(loanMap, row.loan_id, `bills[${index}].loan_id`),
       // Migration 0053's payment columns are read-only since 0054 moved them into bill_payments.
       // A file from before 0054 still carries them: its payment rows are made from them below.
       ...(paymentColumnsIn(row) ? LEGACY_PAYMENT_CLEARED : {}),

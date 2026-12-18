@@ -3235,9 +3235,23 @@ export class IndexedDBAdapter implements StorageAdapter {
     }
   }
 
+  /**
+   * Delete a loan. Its payment stays as a plain bill: every bill of the loan's profile that names
+   * it loses its loan_id in the same transaction, as the Worker's trigger clears it (migration
+   * 0057).
+   */
   async deleteLoan(id: number): Promise<void> {
     const db = await getDB()
-    await db.delete('loans', id)
+    const tx = db.transaction(['loans', 'bills'], 'readwrite')
+    const loan = await tx.objectStore('loans').get(id)
+    if (loan) {
+      const bills = tx.objectStore('bills')
+      for (const bill of await bills.index('by_profile').getAll(loan.profile_id)) {
+        if (Number(bill.loan_id) === id) await bills.put({ ...bill, loan_id: null })
+      }
+      await tx.objectStore('loans').delete(id)
+    }
+    await tx.done
   }
 
   // ---- Balance History ----

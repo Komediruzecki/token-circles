@@ -157,6 +157,22 @@ export async function personBelongsToProfile(
   return row !== null;
 }
 
+/** Whether the loan is the profile's: a bill pays only a loan of its own profile. */
+export async function loanBelongsToProfile(
+  db: D1Database,
+  loanId: number,
+  profileId: number
+): Promise<boolean> {
+  if (!Number.isInteger(loanId) || loanId <= 0) return false;
+  const row = await first<{ id: number }>(
+    db,
+    'SELECT id FROM loans WHERE id = ? AND profile_id = ?',
+    loanId,
+    profileId
+  );
+  return row !== null;
+}
+
 export async function run(db: D1Database, sql: string, ...params: unknown[]): Promise<D1Result> {
   // Writes retry ONLY the export lock (rejected before commit) — see isRetriableWriteError.
   return withD1Retry(
