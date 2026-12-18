@@ -6,6 +6,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   autopayAnswer,
+  autopayAsks,
   autopayOn,
   autopayPlan,
   autopayStart,
@@ -172,21 +173,22 @@ describe('autopay where the person imports', () => {
   })
 
   it('asks about every unpaid date after the last one autopay recorded, up to three months back', () => {
-    // Imports stopped in July. On 20 December: 15 October and November are asked about; 15
-    // December's month is not over, and 15 September is more than three months back.
-    const asks = plan('2026-12-20', onEveryday, imports([[7, '2026-07-31']])).asks
+    // A bill that names no account, on a profile that imports: nothing covers its dates. On 20
+    // December, 15 October and November are asked about; 15 December's month is not over, and 15
+    // September is more than three months back.
+    const asks = plan('2026-12-20', bill(), imports([[8, '2026-12-19']])).asks
     expect(asks.map((a) => a.occurrence)).toEqual(['2026-11-15', '2026-10-15'])
     // Still asked after the bill's next date has come.
     expect(
-      plan('2027-01-16', onEveryday, imports([[7, '2026-07-31']])).asks.map((a) => a.occurrence)
+      plan('2027-01-16', bill(), imports([[8, '2027-01-15']])).asks.map((a) => a.occurrence)
     ).toEqual(['2026-12-15', '2026-11-15'])
     // Not before the last date autopay recorded, and not a date with a payment.
     expect(
       autopayPlan({
-        bills: [bill({ account_id: 7, autopay_through: '2026-10-15' })],
+        bills: [bill({ autopay_through: '2026-10-15' })],
         payments: [{ bill_id: 1, occurrence: '2026-11-15' }],
         today: '2026-12-20',
-        imported: imports([[7, '2026-07-31']]),
+        imported: imports([[8, '2026-12-19']]),
       }).asks
     ).toEqual([])
   })
@@ -198,28 +200,57 @@ describe('autopay where the person imports', () => {
   })
 
   it('asks about at most the latest three open dates, and the newest says how many more', () => {
-    // A daily bill, recorded up to 20 November, whose account's imports stop on 1 November. On 5
-    // December, 21 to 30 November are open: ten dates. December's month is not over.
+    // A daily bill that names no account, recorded up to 20 November, on a profile that imports.
+    // On 5 December, 21 to 30 November are open: ten dates. December's month is not over.
     const daily = bill({
-      account_id: 7,
       frequency: 'daily',
       due_date: '2026-11-01',
       autopay_through: '2026-11-20',
     })
-    expect(plan('2026-12-05', daily, imports([[7, '2026-11-01']])).asks).toEqual([
+    expect(plan('2026-12-05', daily, imports([[8, '2026-12-04']])).asks).toEqual([
       { bill_id: 1, occurrence: '2026-11-30', amount: 9.99, more: 7 },
       { bill_id: 1, occurrence: '2026-11-29', amount: 9.99 },
       { bill_id: 1, occurrence: '2026-11-28', amount: 9.99 },
     ])
     // Three or fewer: no count.
     expect(
-      plan('2026-12-05', { ...daily, autopay_through: '2026-11-27' }, imports([[7, '2026-11-01']]))
+      plan('2026-12-05', { ...daily, autopay_through: '2026-11-27' }, imports([[8, '2026-12-04']]))
         .asks
     ).toEqual([
       { bill_id: 1, occurrence: '2026-11-30', amount: 9.99 },
       { bill_id: 1, occurrence: '2026-11-29', amount: 9.99 },
       { bill_id: 1, occurrence: '2026-11-28', amount: 9.99 },
     ])
+  })
+
+  it('counts an import older than a period and its grace as none: the account is kept by hand', () => {
+    // Everyday's last import, 30 September, is more than 36 days before 16 November.
+    expect(plan('2026-11-16', onEveryday, imports([[7, '2026-09-30']])).records).toEqual([
+      expect.objectContaining({ occurrence: '2026-11-15' }),
+    ])
+    // 36 days back still counts.
+    expect(plan('2026-11-16', onEveryday, imports([[7, '2026-10-11']])).records).toEqual([])
+    // So for a bill that names no account, on a profile whose imports stopped long ago.
+    expect(plan('2026-11-16', bill(), imports([[8, '2026-09-30']])).records).toHaveLength(1)
+  })
+
+  it("asks about no date older than the bill's latest payment", () => {
+    // 1 December is paid outside the app: 15 October and November are history.
+    expect(
+      autopayPlan({
+        bills: [bill({ due_date: '2026-01-01' })],
+        payments: [{ bill_id: 1, occurrence: '2026-12-01' }],
+        today: '2026-12-20',
+        imported: imports([[8, '2026-12-19']]),
+      }).asks
+    ).toEqual([])
+  })
+
+  it('takes an answer for the oldest date asked only', () => {
+    const input = { payments: [], today: '2026-12-20', imported: imports([[8, '2026-12-19']]) }
+    expect(autopayAsks(bill(), '2026-10-15', input)).toBe(true)
+    expect(autopayAsks(bill(), '2026-11-15', input)).toBe(false)
+    expect(autopayAsks(bill(), '2026-09-15', input)).toBe(false)
   })
 
   it('on a profile that imports, a bill that names no account is never recorded, and asks', () => {

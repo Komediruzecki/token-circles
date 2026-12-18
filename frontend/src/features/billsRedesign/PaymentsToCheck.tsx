@@ -14,7 +14,8 @@
  * - autopay: a bill with autopay on, on an account the person imports, whose date no import covers
  *   by the end of its month (shared/billAutopay.ts). "Did your bank pay <Bill>?" Add payment
  *   records it as autopay would have, the expense dated on the due date; Not paid leaves the date
- *   unpaid. Both POST /api/bills/:id/autopay, and neither asks again.
+ *   unpaid. Both POST /api/bills/:id/autopay, and neither asks again. Only a bill's oldest
+ *   question has the answers: autopay takes them in order.
  *
  * Every answer goes to the bill's own profile. A POST under /api/bills bumps the bills version,
  * so this list and the page's bills read again, and the answered item goes. It reads again on that
@@ -153,6 +154,12 @@ export default function PaymentsToCheck() {
   const shown = () => (checks.latest?.checks ?? []).filter((check) => !answered().has(keyOf(check)))
   const asked = () => (checks.latest?.asks ?? []).filter((ask) => !answered().has(askKey(ask)))
   const count = () => shown().length + asked().length
+  /**
+   * Whether `ask` is its bill's oldest open question. Autopay takes the answers oldest first: an
+   * answer moves autopay_through to its date, so a later one first would drop the earlier ones.
+   */
+  const answerable = (ask: AutopayToAsk) =>
+    !asked().some((other) => other.bill_id === ask.bill_id && other.occurrence < ask.occurrence)
 
   const answerAsk = async (ask: AutopayToAsk, add: boolean) => {
     const key = askKey(ask)
@@ -271,7 +278,7 @@ export default function PaymentsToCheck() {
                     </p>
                   )}
                 </Show>
-                <Show when={!rowIsReadOnly(ask.profile_id)}>
+                <Show when={!rowIsReadOnly(ask.profile_id) && answerable(ask)}>
                   <div class={styles.checkActions}>
                     <button
                       type="button"

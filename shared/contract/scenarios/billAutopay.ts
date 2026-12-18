@@ -64,6 +64,42 @@ async function importRows(api: ContractApi, expect: Expect, rows: string[][]): P
   expectOk(expect, reply, 'POST /api/import/execute');
 }
 
+/**
+ * A profile that imports (a row today on Everyday) with an autopay bill that names no account,
+ * restored from a backup with autopay started long ago: nothing covers its dates, so autopay asks
+ * about each one whose month is over (shared/billAutopay.ts importedThrough). Answers the restored
+ * profile's api and the bill.
+ */
+async function askingBill(
+  api: ContractApi,
+  expect: Expect,
+  fields: Record<string, unknown> = {},
+  /** What the backup carries instead: a schedule the form does not offer, a later start. */
+  file: { frequency?: string; autopay_through?: string } = {}
+) {
+  await account(api, expect, 'Everyday', 500);
+  await importRows(api, expect, [[today(), 'Bakery 12', '-4.50', 'Food', 'Everyday', 'expense']]);
+  await autopayBill(api, expect, {
+    name: 'Example Gym',
+    dueDate: addCalendarMonths(`${today().slice(0, 7)}-01`, -6, 1),
+    ...fields,
+  });
+  const taken = await api.unscoped.get('/api/export');
+  expectOk(expect, taken, 'GET /api/export');
+  const backup = taken.body;
+  for (const bill of backup.bills as Json[]) {
+    bill.autopay_through = file.autopay_through ?? '2000-01-01';
+    if (file.frequency !== undefined) bill.frequency = file.frequency;
+  }
+  expectOk(expect, await api.unscoped.post('/api/import', backup), 'POST /api/import');
+  const me = (await profileList(api.unscoped, expect)).find((p) => p.name === 'Me')!;
+  const back = api.as(me.id as number);
+  const bill = ((await back.get('/api/bills')).body as Json[]).find(
+    (b) => b.name === 'Example Gym'
+  )!;
+  return { back, bill: bill.id as number };
+}
+
 /** Autopay's questions, as GET /api/bills/payments-to-check lists them. */
 async function autopayAsks(api: ContractApi, expect: Expect): Promise<Json[]> {
   const reply = await api.get('/api/bills/payments-to-check');
@@ -455,76 +491,95 @@ export const billAutopay = [
   ),
 
   scenario(
-    'autopay asks about each unpaid month no import covers, not only the latest',
+    'autopay asks about each unpaid month nothing covers, and takes the answers oldest first',
     async (api, expect) => {
-      // A monthly bill due on the 1st, on an account whose imports stop four months back. Of the
-      // last three months' dates, the two whose month is over are asked about.
+      // A monthly bill due on the 1st that names no account. Of the last three months' dates, the
+      // two whose month is over are asked about.
       const months = (n: number) => addCalendarMonths(`${today().slice(0, 7)}-01`, n, 1);
-      await account(api, expect, 'Everyday', 500);
-      await importRows(api, expect, [
-        [months(-4), 'Bakery 12', '-4.50', 'Food', 'Everyday', 'expense'],
+      const { back, bill } = await askingBill(api, expect);
+      expect((await autopayAsks(back, expect)).map((a) => a.occurrence)).toEqual([
+        months(-2),
+        months(-1),
       ]);
-      const everydayId = (await api.get('/api/accounts')).body.find(
-        (a: Json) => a.name === 'Everyday'
-      ).id as number;
-      await autopayBill(api, expect, {
-        name: 'Example Gym',
-        dueDate: months(-6),
-        account_id: everydayId,
-      });
-      const taken = await api.unscoped.get('/api/export');
-      expectOk(expect, taken, 'GET /api/export');
-      const file = taken.body;
-      for (const bill of file.bills as Json[]) bill.autopay_through = '2000-01-01';
-      expectOk(expect, await api.unscoped.post('/api/import', file), 'POST /api/import');
-      const me = (await profileList(api.unscoped, expect)).find((p) => p.name === 'Me')!;
-      const back = api.as(me.id as number);
-
-      const asks = await autopayAsks(back, expect);
-      expect(asks.map((a) => a.occurrence)).toEqual([months(-2), months(-1)]);
-      // The older one can still be answered.
+      // The later one first is refused: answering it would leave the earlier one asked no more.
+      const later = await back.post(`/api/bills/${bill}/autopay`, { occurrence: months(-1) });
+      expect(later.status).toBe(409);
+      expect(await paymentsOf(back, expect, bill)).toEqual([]);
+      // The older one is answered, and the later one is still asked.
       expectOk(
         expect,
-        await back.post(`/api/bills/${asks[0].bill_id}/autopay`, { occurrence: months(-2) }),
+        await back.post(`/api/bills/${bill}/autopay`, { occurrence: months(-2) }),
         'Add the older payment'
       );
       expect((await autopayAsks(back, expect)).map((a) => a.occurrence)).toEqual([months(-1)]);
+      expectOk(
+        expect,
+        await back.post(`/api/bills/${bill}/autopay`, { occurrence: months(-1), add: false }),
+        'Not paid'
+      );
+      expect(await autopayAsks(back, expect)).toEqual([]);
+      expect(await paymentsOf(back, expect, bill)).toEqual([
+        expect.objectContaining({ kind: 'autopay', occurrence: months(-2) }),
+      ]);
+    }
+  ),
+
+  scenario(
+    "autopay asks about no date older than the bill's latest payment, and an answer that writes nothing is refused",
+    async (api, expect) => {
+      const months = (n: number) => addCalendarMonths(`${today().slice(0, 7)}-01`, n, 1);
+      const { back, bill } = await askingBill(api, expect);
+      expect((await autopayAsks(back, expect)).map((a) => a.occurrence)).toEqual([
+        months(-2),
+        months(-1),
+      ]);
+      // This month's date is paid outside the app: the older dates are history, not questions.
+      expectOk(
+        expect,
+        await back.post(`/api/bills/${bill}/mark-paid`, { kind: 'outside' }),
+        'Paid outside the app'
+      );
+      expect(await autopayAsks(back, expect)).toEqual([]);
+      const answer = await back.post(`/api/bills/${bill}/autopay`, { occurrence: months(-1) });
+      expect(answer.status).toBe(409);
+      expect(await paymentsOf(back, expect, bill)).toEqual([
+        expect.objectContaining({ kind: 'outside', occurrence: months(0) }),
+      ]);
+      expect(await listTransactions(back, expect)).toHaveLength(1);
+    }
+  ),
+
+  scenario(
+    'an import older than a period and its grace no longer counts: autopay records on that account',
+    async (api, expect) => {
+      // Everyday's last import is three months old: it is kept by hand now, as missed payments
+      // read it, so autopay writes the expense on the due date.
+      const everyday = await account(api, expect, 'Everyday', 500);
+      await importRows(api, expect, [
+        [addCalendarMonths(today(), -3), 'Bakery 12', '-4.50', 'Food', 'Everyday', 'expense'],
+      ]);
+      const streaming = await autopayBill(api, expect, { account_id: everyday });
+      expect((await listed(api, expect, streaming)).paid).toBe(true);
+      expect(await paymentsOf(api, expect, streaming)).toEqual([
+        expect.objectContaining({ kind: 'autopay', occurrence: today() }),
+      ]);
     }
   ),
 
   scenario(
     'autopay asks about the latest three open dates, counts the rest, and refuses an answer for one past them',
     async (api, expect) => {
-      // A daily bill, recorded up to ten days before last month's end, on an account whose imports
-      // stop long before: the last ten days of last month are open.
+      // A daily bill that names no account, recorded up to ten days before last month's end: the
+      // last ten days of last month are open. The bills form offers no daily schedule, so the
+      // backup makes it daily.
       const months = (n: number) => addCalendarMonths(`${today().slice(0, 7)}-01`, n, 1);
       const lastDay = addDays(months(0), -1);
-      await account(api, expect, 'Everyday', 500);
-      await importRows(api, expect, [
-        [months(-5), 'Bakery 12', '-4.50', 'Food', 'Everyday', 'expense'],
-      ]);
-      const everydayId = (await api.get('/api/accounts')).body.find(
-        (a: Json) => a.name === 'Everyday'
-      ).id as number;
-      await autopayBill(api, expect, {
-        name: 'Example Parking',
-        amount: 2,
-        frequency: 'weekly',
-        dueDate: months(-4),
-        account_id: everydayId,
-      });
-      const taken = await api.unscoped.get('/api/export');
-      expectOk(expect, taken, 'GET /api/export');
-      const file = taken.body;
-      // Daily, as a file can carry it: the bills form offers no daily schedule.
-      for (const bill of file.bills as Json[]) {
-        bill.frequency = 'daily';
-        bill.autopay_through = addDays(lastDay, -10);
-      }
-      expectOk(expect, await api.unscoped.post('/api/import', file), 'POST /api/import');
-      const me = (await profileList(api.unscoped, expect)).find((p) => p.name === 'Me')!;
-      const back = api.as(me.id as number);
-
+      const { back } = await askingBill(
+        api,
+        expect,
+        { amount: 2, frequency: 'weekly' },
+        { frequency: 'daily', autopay_through: addDays(lastDay, -10) }
+      );
       const asks = await autopayAsks(back, expect);
       expect(asks.map((a) => a.occurrence)).toEqual([
         addDays(lastDay, -2),

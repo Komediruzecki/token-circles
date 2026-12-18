@@ -897,6 +897,11 @@ Reload and Clear cache & reload did nothing. Signed out and offline, the app did
   settled by the bank's line through the matcher, and autopay writes nothing; one whose imports
   stop short of the date at the end of the date's month gets a question (`asks`). Answers
   `{ records, asks }`.
+- **Final review**: autopay asks about no date older than the bill's latest payment; POST
+  /api/bills/:id/autopay takes only the bill's oldest asked date (`autopayAsks`, the UI offers the
+  answers there only), guards the write on that date alone, and answers 409 when no row was
+  written. `importedThrough(bill, imported, today)` drops an import older than `importStaleDays`
+  (one period and its grace, as shared/billMissed.ts reads it), so such an account is kept by hand.
 - **Review follow-ups**: questions cover each date after `autopay_through`, up to three months
   back (`AUTOPAY_ASK_MONTHS`), with no payment and no import covering it, once its month is over
   and its charge window has passed, at most the latest three per bill (`AUTOPAY_ASK_DATES`; the newest carries `more`, the count of the rest, which POST /api/bills/:id/autopay refuses with 409); a bill that names no account on a profile that imports is

@@ -985,11 +985,22 @@ billsRoutes.post('/api/bills/:id/autopay', requireAuth, async (c) => {
       amount: Math.abs(Number(bill.amount) || 0),
       paid_date: paidDateFor(bill, answer.occurrence, answer.occurrence, today),
     };
-    await c.env.DB.batch(
-      autopayRecordStatements(c.env.DB, bill, record, bill.profile_id, baseCurrency)
+    const statements = autopayRecordStatements(
+      c.env.DB,
+      bill,
+      record,
+      bill.profile_id,
+      baseCurrency,
+      true
     );
+    const results = await c.env.DB.batch(statements);
+    // The payment row goes in before autopay_through moves: none means another request or a
+    // payment got there first, and nothing was written.
+    if ((results[statements.length - 2]?.meta?.changes ?? 0) === 0) {
+      throw new HttpError(409, AUTOPAY_MESSAGES.settled);
+    }
   } else {
-    await db.run(
+    const moved = await db.run(
       c.env.DB,
       `UPDATE bills SET autopay_through = ?
         WHERE id = ? AND profile_id = ? AND (autopay_through IS NULL OR autopay_through < ?)`,
@@ -998,6 +1009,7 @@ billsRoutes.post('/api/bills/:id/autopay', requireAuth, async (c) => {
       bill.profile_id,
       answer.occurrence
     );
+    if ((moved.meta?.changes ?? 0) === 0) throw new HttpError(409, AUTOPAY_MESSAGES.settled);
   }
   return c.json({ ok: true });
 });
