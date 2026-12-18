@@ -50,6 +50,11 @@ Reload and Clear cache & reload did nothing. Signed out and offline, the app did
   (`finance-screen`) is the app opens the app with the notice, skips the plan intent and the setup
   wizard, and reloads once `whenReachable()` resolves (a toast with Reload instead when something
   is half typed). One whose recorded screen is the sign-in screen gets it.
+- **The sign-in captcha says offline** (`Turnstile.tsx`): a script that could not load while the
+  browser is offline says "You're offline, so the verification step can't load." instead of naming
+  an ad blocker or a network filter under a notice that already says offline, in the stuck panel
+  and in the gate's refusal (`captchaStatusMessage(status, offline)`), and loads again by itself
+  once the connection is back. Test: `Turnstile.blocked.test.tsx`.
 - **The crash screen says why a part did not load** (`core/crashCause.ts`, `ErrorBoundary.tsx`
   `crashWords`): offline (`navigator.onLine` false), unreachable (HEAD on the failed file, past
   every cache, gets no answer within 3 s), update (404, 410, or HTML for the file), hiccup (the file

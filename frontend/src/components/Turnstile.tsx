@@ -1,4 +1,5 @@
-import { createSignal, onCleanup, onMount, Show } from 'solid-js'
+import { createEffect, createSignal, on, onCleanup, onMount, Show } from 'solid-js'
+import { connection } from '../core/connectivity'
 import type { CaptchaAction } from '../../../shared/captchaActions'
 
 // Cloudflare Turnstile (CAPTCHA) widget for the public auth forms. Renders ONLY when
@@ -123,14 +124,23 @@ export function waitForTurnstileToken(
   })
 }
 
+/** What the stuck panel says offline, where the script cannot load for want of a connection. */
+export const CAPTCHA_OFFLINE =
+  "You're offline, so the verification step can't load. It loads by itself once you're back online."
+
 /**
  * What to tell the user, given where the captcha got stuck. Exported so the wording lives in one
  * place rather than in near-copies across the two auth forms — and so a test can assert it
  * without driving a widget that, by definition, does not load.
  */
-export function captchaStatusMessage(status: TurnstileStatus): string {
+export function captchaStatusMessage(
+  status: TurnstileStatus,
+  offline: boolean = typeof window !== 'undefined' && !window.navigator.onLine
+): string {
   switch (status) {
     case 'unreachable':
+      // Offline is the reason, not a blocker: the connection notice above already says so.
+      if (offline) return CAPTCHA_OFFLINE
       return `The verification step could not load. It comes from ${CHALLENGE_HOST} — an ad blocker, a privacy extension, or a network filter is almost always the reason. Allow that domain for this site, or try a different network, then retry.`
     case 'failed':
       return 'Verification could not run. That is usually a blocked third-party request, or a temporary problem at Cloudflare. Retry, or try a different network.'
@@ -291,6 +301,14 @@ export default function Turnstile(props: {
 
   onMount(mountWidget)
 
+  // A script that could not load offline loads by itself once the connection is back.
+  createEffect(
+    on(connection, (now, before) => {
+      if (now !== 'online' || before === undefined || before === 'online') return
+      if (status() === 'unreachable') retry()
+    })
+  )
+
   onCleanup(() => {
     disposed = true
     // The form can outlive its widget (the sign-in screen's other steps): a token from a widget
@@ -361,7 +379,7 @@ export default function Turnstile(props: {
             <path d="M12 17h.01" />
           </svg>
           <div>
-            <div>{captchaStatusMessage(status())}</div>
+            <div>{captchaStatusMessage(status(), connection() === 'offline')}</div>
             {/* Loading the script again cannot help a browser Cloudflare does not support. */}
             <Show when={status() !== 'unsupported'}>
               <button
