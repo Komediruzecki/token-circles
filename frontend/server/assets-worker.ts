@@ -17,6 +17,12 @@
  *   - a navigation (an HTML-document request) falls back to `index.html` so the hash-routed
  *     SPA still boots on any path, and that shell is returned with `Cache-Control: no-cache`
  *     so the entry document is never served stale.
+ *
+ * A MISS IS NEVER CACHED
+ * `public/_headers` gives `/assets/*` (and `/email/*`) `Cache-Control: public, max-age=31536000,
+ * immutable`, and the platform applies that rule to the asset layer's 404 as well. A browser that
+ * missed a file once, say during a deploy, would keep the 404 for a year, and clearing Cache
+ * Storage does not reach the HTTP cache. Every 404 that leaves here says `no-store` instead.
  */
 
 interface AssetsBinding {
@@ -42,6 +48,13 @@ function isNavigationRequest(request: Request): boolean {
   return !lastSegment.includes('.') // no file extension → a route, not an asset file
 }
 
+/** The asset layer's 404 with every header it set, except that no cache may keep it. */
+function uncacheable(miss: Response): Response {
+  const headers = new Headers(miss.headers)
+  headers.set('Cache-Control', 'no-store')
+  return new Response(miss.body, { status: miss.status, statusText: miss.statusText, headers })
+}
+
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const assetResponse = await env.ASSETS.fetch(request)
@@ -53,7 +66,7 @@ export default {
     if (isNavigationRequest(request)) {
       const url = new URL(request.url)
       const indexResponse = await env.ASSETS.fetch(new Request(new URL('/', url.origin), request))
-      if (indexResponse.status === 404) return assetResponse // no shell to serve
+      if (indexResponse.status === 404) return uncacheable(assetResponse) // no shell to serve
       const headers = new Headers(indexResponse.headers)
       // The entry document must never be cached hard, so a deploy is picked up on next load.
       headers.set('Cache-Control', 'no-cache')
@@ -65,7 +78,8 @@ export default {
     }
 
     // A 404 on an asset/file path → return it. Do NOT serve index.html: a stale chunk must
-    // fail as a 404, not as a 200 text/html that poisons the module loader.
-    return assetResponse
+    // fail as a 404, not as a 200 text/html that poisons the module loader. And never as a 404
+    // a cache may keep (see A MISS IS NEVER CACHED above).
+    return uncacheable(assetResponse)
   },
 }
