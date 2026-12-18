@@ -41,6 +41,7 @@ import { parseDecimalInput } from '../core/decimalInput'
 import { monthlyEquivalent } from '../core/subscriptionMath'
 import { useSheetViewport } from '../core/visualViewport'
 import BrandGlyph from '../features/BrandGlyph'
+import { linksOf } from '../features/scanTracking'
 import { matchBrand } from '../features/subscriptionBrands'
 import {
   anchorChargeForRow,
@@ -173,23 +174,6 @@ const UNLINK_FAILED = "Couldn't undo the link. Try again."
 /** One toast at a time about a link: an Undo's answer replaces the toast it came from. */
 const LINK_CHANNEL = 'sub-scan-link'
 
-/**
- * The charges that pay a bill, each with the bill it pays, from GET /api/bills/linked-transactions.
- * Anything else (an older runtime, a failed read) is none: the scan goes on by names and payee
- * words.
- */
-function linksOf(reply: unknown): Map<number, number> {
-  const links = new Map<number, number>()
-  const rows = (reply as { links?: unknown } | null)?.links
-  if (!Array.isArray(rows)) return links
-  for (const row of rows as { bill_id?: unknown; transaction_id?: unknown }[]) {
-    if (Number.isInteger(row.transaction_id) && Number.isInteger(row.bill_id)) {
-      links.set(Number(row.transaction_id), Number(row.bill_id))
-    }
-  }
-  return links
-}
-
 /** The form's name for a row's billing period: the price has the row's key. */
 const periodKey = (key: string) => `period:${key}`
 
@@ -288,8 +272,7 @@ export function SubscriptionScanPanel(props: SubscriptionScanPanelProps) {
       const prices: Record<string, string> = {}
       for (const d of found) {
         next[d.key] = {
-          // A find that looks like a bill the person has is asked about first, not added again.
-          included: worthTracking(d) && !d.looksLike,
+          included: worthTracking(d),
           frequency: periodUnknown(d) ? null : d.frequency,
         }
         // As money is written: 4.50, never 4.5.

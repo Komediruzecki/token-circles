@@ -361,3 +361,31 @@ describe('the source', () => {
     expect(fromStore).toBeTypeOf('function')
   })
 })
+
+// Review finding 8: Getting started counted the finds the scan shows as tracked, because it read
+// the scan without the charges that pay a bill already.
+describe('a subscription whose charges pay a bill of another name', () => {
+  const lettings = ['2026-06-01', '2026-07-01', '2026-08-01', '2026-09-01', '2026-10-01'].map(
+    (date, i) =>
+      row(date, { id: 70 + i, amount: -950, description: 'BRAMBLE LETTINGS LTD', category_id: 8 })
+  )
+
+  it('is not counted, as the scan reads it tracked', () => {
+    expect(orientationFacts(source(lettings), NOW).billsSpotted).toBe(1)
+    const linked = source(lettings, { billLinks: new Map([[74, 3]]) })
+    expect(orientationFacts(linked, NOW).billsSpotted).toBe(0)
+  })
+
+  it('is not counted while it looks like a bill the person has, which the scan leaves unticked', () => {
+    const rent = {
+      id: 3,
+      name: 'Rent',
+      amount: 950,
+      frequency: 'monthly',
+      due_date: '2026-11-01',
+      payee_pattern: null,
+      is_active: 1,
+    }
+    expect(orientationFacts(source(lettings, { bills: [rent] }), NOW).billsSpotted).toBe(0)
+  })
+})

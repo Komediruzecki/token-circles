@@ -51,6 +51,8 @@ export interface OrientationSource {
    */
   categories: Array<{ id: number; name: string; exclude_from_totals?: unknown } & KindedCategory>
   loans: unknown[]
+  /** The charges that pay a bill, with the bill each pays: the scan reads their finds as tracked. */
+  billLinks?: ReadonlyMap<number, number>
   /** Null, or left out, when they could not be read. */
   accounts?: readonly FactsAccount[] | null
 }
@@ -76,6 +78,7 @@ export function orientationFacts(source: OrientationSource, nowMs: number): Orie
   const spotted = detectSubscriptions(recentForScan(transactions, nowMs), source.bills, {
     today,
     categories: source.categories,
+    linkedTransactionIds: source.billLinks,
   }).filter(worthTracking)
   const cushion = cushionOf({
     today,

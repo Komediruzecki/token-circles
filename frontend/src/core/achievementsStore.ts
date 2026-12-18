@@ -9,6 +9,7 @@
  * profile into it in Settings earned the active profile that profile's badges, permanently.
  */
 import { createEffect, createRoot, createSignal, on } from 'solid-js'
+import { linksOf } from '../features/scanTracking'
 import { localToday } from '../utils/period'
 import { achievementById } from './achievements/definitions'
 import { evaluateAchievements } from './achievements/evaluate'
@@ -76,6 +77,11 @@ export interface AchievementsSnapshot {
   /** Whole rows: which are excluded from totals decides what the sums of money count. */
   categories: Array<{ id: number; name: string; exclude_from_totals?: unknown }>
   bills: Bill[]
+  /**
+   * The charges that pay a bill, each with the bill it pays: the scan reads a find with one as
+   * tracked, and so does Getting started's count. Empty, or left out, when they could not be read.
+   */
+  billLinks?: ReadonlyMap<number, number>
   /** Null when they could not be read: the badges are worked out all the same. */
   accounts: Account[] | null
   evaluation: Evaluation
@@ -257,6 +263,15 @@ async function loadLoans(profileId: number): Promise<SnapshotLoan[]> {
     }))
 }
 
+/** The charges that pay a bill (scanTracking.ts linksOf). A failed read is none: the count goes on. */
+async function loadBillLinks(): Promise<Map<number, number>> {
+  try {
+    return linksOf(await api.getBillLinks())
+  } catch {
+    return new Map()
+  }
+}
+
 async function run(profileId: number): Promise<UnlockRecord[]> {
   if (activeIsTotalsOnly()) {
     clearState()
@@ -274,6 +289,7 @@ async function run(profileId: number): Promise<UnlockRecord[]> {
     api.getBills(),
     loadLoans(profileId),
     api.getAccounts().catch(() => null),
+    loadBillLinks(),
   ])
   const transactions = ownRows(lists[0], profileId)
   const budgets = ownRows(lists[1], profileId)
@@ -283,6 +299,7 @@ async function run(profileId: number): Promise<UnlockRecord[]> {
   const bills = ownRows(lists[5], profileId)
   const loans = lists[6]
   const accounts = lists[7] === null ? null : ownRows(lists[7], profileId)
+  const billLinks = lists[8]
 
   // The profile changed while the lists loaded. What came back is the old profile's, and so would
   // the write be: in cloud mode it would land in the new profile's settings, because X-Profile-Id
@@ -324,6 +341,7 @@ async function run(profileId: number): Promise<UnlockRecord[]> {
     loans,
     categories,
     bills,
+    billLinks,
     accounts,
     evaluation,
     today,
