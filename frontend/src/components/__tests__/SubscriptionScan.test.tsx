@@ -1179,6 +1179,34 @@ describe('bills the person already has under another name', () => {
     expect(metaOf('BRAMBLE LETTINGS LTD')).not.toContain('Tracked')
   })
 
+  // Review finding 7: a ticked row whose link was on its way was still added, a second bill for the
+  // payee the link was teaching its bill.
+  it('leaves a row out of the add while its link is on its way', async () => {
+    answer({ '/api/transactions': lettings, '/api/bills': [rentBill()] })
+    let answerPut = (): void => undefined
+    apiMocks.apiPut.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          answerPut = () => { resolve({ ok: true }); }
+        })
+    )
+    const scan = await mount('BRAMBLE LETTINGS LTD')
+    rowOf('BRAMBLE LETTINGS LTD')
+      .querySelector<HTMLInputElement>('[data-test-id="sub-scan-row-checkbox"]')!
+      .click()
+    expect(scan.chosenCount()).toBe(1)
+
+    linkButton('BRAMBLE LETTINGS LTD')!.click()
+    expect(scan.chosenCount()).toBe(0)
+    expect(await scan.addSelected()).toBe(0)
+    expect(apiMocks.apiPost).not.toHaveBeenCalled()
+
+    answerPut()
+    await vi.waitFor(() => {
+      expect(metaOf('BRAMBLE LETTINGS LTD')).toContain('Tracked as Rent')
+    })
+  })
+
   it("says the server's words when the link is refused, and its own when nothing answered", async () => {
     answer({ '/api/transactions': lettings, '/api/bills': [rentBill()] })
     apiMocks.apiPut.mockRejectedValueOnce(new ApiError(403, "You don't have access to that."))
