@@ -202,6 +202,16 @@ export const BillSchema = z.object({
   autopay_through: z.string().nullable().optional(),
   // The loan a loan payment pays (migration 0057), or none.
   loan_id: z.number().nullable().optional(),
+  // A date gone by with no payment, or one the import hasn't reached (shared/billMissed.ts).
+  missed_payment: z
+    .object({
+      state: z.enum(['missed', 'waiting']),
+      occurrence: z.string(),
+      misses: z.number(),
+      since: z.string().nullable(),
+    })
+    .nullable()
+    .optional(),
 })
 
 export const SettingsSchema = z.record(z.string(), z.unknown())

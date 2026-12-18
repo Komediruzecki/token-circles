@@ -4,6 +4,7 @@ import { getCategorySvg } from '../../components/CategoryIcon'
 import { toast } from '../../core/api'
 import { setPage } from '../../core/appStore'
 import { setSettingsTab } from '../../core/settingsStore'
+import MissedPaymentPrompt from '../billsRedesign/MissedPayment'
 import BrandGlyph from '../BrandGlyph'
 import { matchBrand } from '../subscriptionBrands'
 import styles from './ActivityPanel.module.css'
@@ -124,8 +125,10 @@ export default function ActivityPanel(props: ActivityPanelProps) {
   const inviteItems = createMemo(() =>
     filteredItems().filter((item) => item.kind === 'household_invite')
   )
+  const needsYou = (item: ActivityItem) => item.kind === 'missed' || item.kind === 'standing_order'
+  const needsYouItems = createMemo(() => filteredItems().filter(needsYou))
   const billItems = createMemo(() =>
-    filteredItems().filter((item) => !item.kept && item.category === 'bills')
+    filteredItems().filter((item) => !item.kept && item.category === 'bills' && !needsYou(item))
   )
   const systemItems = createMemo(() =>
     filteredItems().filter(
@@ -222,6 +225,18 @@ export default function ActivityPanel(props: ActivityPanelProps) {
       <div class={styles.copy}>
         <div class={styles.title}>{item.title}</div>
         <div class={styles.detail}>{item.detail}</div>
+        <Show when={item.kind === 'missed' && item.bill}>
+          {(bill) => (
+            <div class={styles.missedActions}>
+              <MissedPaymentPrompt
+                bill={bill()}
+                today={props.today}
+                hideQuestion
+                onChanged={() => void refreshActivityFeeds()}
+              />
+            </div>
+          )}
+        </Show>
         <div class={styles.metaRow}>
           <span class={styles.date}>{item.dateLabel}</span>
           <button
@@ -401,6 +416,15 @@ export default function ActivityPanel(props: ActivityPanelProps) {
                   Show {hiddenKeptCount()} earlier {hiddenKeptCount() === 1 ? 'badge' : 'badges'}
                 </button>
               </Show>
+            </div>
+          </Show>
+
+          <Show when={needsYouItems().length > 0}>
+            <div class={styles.section} data-test-id="activity-section-needs-you">
+              <div class={styles.sectionLabel}>Needs you</div>
+              <div class={styles.list}>
+                <For each={needsYouItems()}>{(item) => renderRow(item)}</For>
+              </div>
             </div>
           </Show>
 

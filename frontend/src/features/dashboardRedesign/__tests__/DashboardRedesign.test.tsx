@@ -187,3 +187,47 @@ describe('DashboardRedesign shell (PR 1)', () => {
     expect(document.querySelector('[data-test-id="period-pill-all"]')).not.toBeNull()
   })
 })
+
+describe('the Upcoming card', () => {
+  it("puts a payment that hasn't shown up on top as Needs you, with its question and actions", async () => {
+    const post = vi.spyOn(await import('../../../core/api'), 'apiPost').mockResolvedValue({
+      ok: true,
+      paymentId: 9,
+    } as never)
+    vi.spyOn(api, 'getImportLogs').mockResolvedValue([])
+    vi.spyOn(api, 'getBills').mockResolvedValue([
+      {
+        id: 7,
+        name: 'Example Home Loan',
+        amount: 640,
+        due_date: '2026-10-10',
+        category_id: null,
+        recurring: true,
+        last_paid_date: null,
+        next_due_date: '2026-12-10',
+        profile_id: 3,
+        frequency: 'monthly',
+        is_active: 1,
+        type: 'bill',
+        missed_payment: { state: 'missed', occurrence: '2026-12-10', misses: 1, since: null },
+      },
+    ] as never)
+    const host = mount()
+    await vi.waitFor(() => {
+      expect(host.querySelector('[data-test-id="dashboard-needs-you-row"]')).not.toBeNull()
+    })
+    const row = host.querySelector('[data-test-id="dashboard-needs-you-row"]')!
+    expect(row.textContent).toContain('Needs you')
+    expect(row.querySelector('[data-test-id="missed-question"]')?.textContent).toMatch(
+      /^Did you pay Example Home Loan (this|last) month\? The payment due 10 Dec hasn't shown up\.$/
+    )
+    row.querySelector<HTMLButtonElement>('[data-test-id="missed-paid-outside"]')!.click()
+    await vi.waitFor(() => {
+      expect(post).toHaveBeenCalledWith(
+        '/api/bills/7/mark-paid',
+        { kind: 'outside', occurrence: '2026-12-10' },
+        { profileId: 3 }
+      )
+    })
+  })
+})

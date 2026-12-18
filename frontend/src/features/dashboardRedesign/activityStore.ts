@@ -11,6 +11,7 @@
  *   due within 7 days, budget alerts >= 80%, and recent import logs. Respects activeIsTotalsOnly().
  */
 import { createSignal } from 'solid-js'
+import { missedQuestion, standingOrderAdvice } from '../../../../shared/billMissedCopy'
 import { formatMoment } from '../../../../shared/dateFormat'
 import { achievementById } from '../../core/achievements/definitions'
 import { unlocks } from '../../core/achievementsStore'
@@ -49,8 +50,18 @@ export interface ActivityItem {
   /** Household invite metadata when kind === 'household_invite'. */
   inviteId?: number
   householdName?: string
-  kind: 'badge' | 'bill' | 'budget' | 'import' | 'household_invite' | 'household_join'
+  kind:
+    | 'badge'
+    | 'bill'
+    | 'budget'
+    | 'import'
+    | 'household_invite'
+    | 'household_join'
+    | 'missed'
+    | 'standing_order'
   unread: boolean
+  /** The bill a missed payment or the standing-order advice is about. */
+  bill?: Models.Bill
 }
 
 /** Someone accepted an invite the signed-in person sent (GET /api/households/joins). */
@@ -363,6 +374,54 @@ export function dismissActivityItem(id: string): void {
   writeIdSet(DISMISSED_STORAGE_PREFIX, dismissed)
 }
 
+/** Whether `id` was dismissed in this profile: reactive, as Activity's own dismissals are. */
+export function isActivityDismissed(id: string): boolean {
+  version()
+  return readIdSet(DISMISSED_STORAGE_PREFIX).has(id)
+}
+
+/** The Activity item of a bill's missed payment: dismissed per date, as bill items are. */
+export const missedItemId = (billId: number, occurrence: string) => `missed:${billId}:${occurrence}`
+
+/** "Still paying" answered the missed date: no surface asks about it again. */
+export const stillPayingId = (billId: number, occurrence: string) =>
+  `still-paying:${billId}:${occurrence}`
+
+/** The standing-order advice for a bill, shown once by itself after its second miss. */
+export const standingOrderId = (billId: number) => `standing-order:${billId}`
+
+/** "Still paying": the subscription's missed date is answered everywhere, with no payment. */
+export function answerStillPaying(billId: number, occurrence: string): void {
+  const dismissed = readIdSet(DISMISSED_STORAGE_PREFIX)
+  dismissed.add(stillPayingId(billId, occurrence))
+  dismissed.add(missedItemId(billId, occurrence))
+  writeIdSet(DISMISSED_STORAGE_PREFIX, dismissed)
+}
+
+/** Whether a bill's missed payment still asks: missed, active, and not answered "Still paying". */
+export function missedStillAsks(bill: {
+  id: number
+  is_active?: number | boolean | null
+  missed_payment?: Models.Bill['missed_payment']
+}): boolean {
+  const missed = bill.missed_payment
+  if (!missed || missed.state !== 'missed') return false
+  if (bill.is_active === 0 || bill.is_active === false) return false
+  return !isActivityDismissed(stillPayingId(bill.id, missed.occurrence))
+}
+
+/**
+ * The bills whose payment hasn't shown up, the oldest date first: the Dashboard's "Needs you"
+ * rows, from the bills Activity last read. None on a Totals only profile.
+ */
+export function missedBills(): Models.Bill[] {
+  version()
+  if (activeIsTotalsOnly()) return []
+  return liveFeeds()
+    .bills.filter(missedStillAsks)
+    .sort((a, b) => a.missed_payment!.occurrence.localeCompare(b.missed_payment!.occurrence))
+}
+
 export function restoreDismissedBadges(): void {
   const dismissed = readIdSet(DISMISSED_STORAGE_PREFIX)
   let changed = false
@@ -519,6 +578,55 @@ export function getActivityItems(todayOverride?: string): ActivityItem[] {
         kind: 'bill',
         unread: ahead <= 3 && !read.has(id),
       })
+    }
+
+    // 2b. Payments that haven't shown up (shared/billMissed.ts), dismissed per date. A bill's
+    // second miss adds the standing-order advice once, by itself: dismissed, it never comes back.
+    for (const bill of feeds.bills) {
+      if (!missedStillAsks(bill)) continue
+      const missed = bill.missed_payment!
+      const id = missedItemId(bill.id, missed.occurrence)
+      if (!dismissed.has(id)) {
+        items.push({
+          id,
+          category: 'bills',
+          kept: false,
+          title: `${bill.name} (${money(Math.abs(bill.amount))})`,
+          detail: missedQuestion(bill, missed, today),
+          dateIso: missed.occurrence,
+          dateLabel: formatDate(missed.occurrence),
+          actionLabel: 'Open bill',
+          targetHref: '#bills',
+          iconName: bill.name,
+          kind: 'missed',
+          bill,
+          unread: !read.has(id),
+        })
+      }
+      const advice = standingOrderAdvice(bill, missed.occurrence)
+      const adviceId = standingOrderId(bill.id)
+      if (
+        bill.type !== 'subscription' &&
+        missed.misses >= 2 &&
+        advice &&
+        !dismissed.has(adviceId)
+      ) {
+        items.push({
+          id: adviceId,
+          category: 'bills',
+          kept: false,
+          title: `A standing order for ${bill.name}`,
+          detail: advice,
+          dateIso: missed.occurrence,
+          dateLabel: formatDate(missed.occurrence),
+          actionLabel: 'Open bill',
+          targetHref: '#bills',
+          iconName: bill.name,
+          kind: 'standing_order',
+          bill,
+          unread: !read.has(adviceId),
+        })
+      }
     }
 
     // 3. Budget threshold alerts (>= 80% spent).

@@ -61,13 +61,14 @@ import {
 } from '../../utils/period'
 import { daysToDue, dueDateLabel, dueInWords, nextDue } from '../billDue'
 import { createBillEditorLauncher } from '../billsRedesign/billEditorLauncher'
+import MissedPaymentPrompt from '../billsRedesign/MissedPayment'
 import {
   emptyMonthNote,
   latestMonthWithEntries,
   monthChange,
   takeWeekOneMonth,
 } from '../dashboardMonth'
-import { primeActivityBills, refreshActivityFeeds } from './activityStore'
+import { missedBills, primeActivityBills, refreshActivityFeeds } from './activityStore'
 import { dashboardBills } from './dashboardBills'
 import DashboardCard from './DashboardCard'
 import {
@@ -707,6 +708,8 @@ export default function DashboardRedesign() {
     const list = metrics()?.upcomingBills ?? []
     return [...list].sort((a, b) => daysToDue(a) - daysToDue(b)).slice(0, 5)
   })
+  // The payments that haven't shown up (shared/billMissed.ts), on top of the card: "Needs you".
+  const needsYou = createMemo(() => missedBills())
 
   // An Upcoming row opens its bill in the Bills page's editor, as a Bills row's Edit does: not on
   // a profile the person may not change, and not for a row the editor cannot take (no numeric id,
@@ -836,7 +839,12 @@ export default function DashboardRedesign() {
               loading={loadingMetrics()}
               error={metricsError()}
               onRetry={() => void refreshDashboard()}
-              empty={!loadingMetrics() && !activeIsTotalsOnly() && upcomingBills().length === 0}
+              empty={
+                !loadingMetrics() &&
+                !activeIsTotalsOnly() &&
+                upcomingBills().length === 0 &&
+                needsYou().length === 0
+              }
               emptyMessage="No upcoming bills scheduled."
               class={`${styles.span4} ${styles.tabletHalf}`}
             >
@@ -845,6 +853,27 @@ export default function DashboardRedesign() {
                 fallback={<TotalsOnlyNote id="upcoming-bills" title="Upcoming" />}
               >
                 <div class={styles.listRows}>
+                  <For each={needsYou()}>
+                    {(bill) => (
+                      <div
+                        class={`${styles.listRow} ${styles.needsYouRow}`}
+                        data-test-id="dashboard-needs-you-row"
+                      >
+                        <div class={styles.needsYouHead}>
+                          <span class={styles.needsYouLabel}>Needs you</span>
+                          <span class={styles.rowPrimary}>{bill.name}</span>
+                          <span class={styles.rowAmount}>{money(bill.amount)}</span>
+                        </div>
+                        <MissedPaymentPrompt
+                          bill={bill}
+                          onChanged={() => {
+                            void refreshActivityFeeds()
+                            void refreshDashboard()
+                          }}
+                        />
+                      </div>
+                    )}
+                  </For>
                   <For each={upcomingBills()}>
                     {(bill, idx) => {
                       const days = () => daysToDue(bill)

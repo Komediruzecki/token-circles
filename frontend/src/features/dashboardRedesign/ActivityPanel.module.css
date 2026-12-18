@@ -408,3 +408,8 @@
     transition: none;
   }
 }
+
+/* A missed payment's actions under its question (billsRedesign/MissedPayment.tsx). */
+.missedActions {
+  margin-top: 8px;
+}

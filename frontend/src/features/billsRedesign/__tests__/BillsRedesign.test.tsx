@@ -611,3 +611,161 @@ describe('BillsRedesign component integration', () => {
     expect(host.querySelector('[data-test-id="drawer-delete-btn"]')).toBeNull()
   })
 })
+
+describe('a missed payment on the Bills page', () => {
+  let host: HTMLDivElement
+  let dispose: (() => void) | undefined
+
+  const items: RecurringRecord[] = [
+    makeItem({
+      id: 21,
+      name: 'Example Home Loan',
+      amount: 640,
+      type: 'bill',
+      autopay: false,
+      due_date: '2026-12-10',
+      next_due_date: '2026-12-10',
+      profile_id: 4,
+      missed_payment: { state: 'missed', occurrence: '2026-12-10', misses: 1, since: null },
+    }),
+    makeItem({
+      id: 22,
+      name: 'Example Water',
+      amount: 40,
+      type: 'bill',
+      autopay: false,
+      due_date: '2026-12-12',
+      next_due_date: '2026-12-12',
+      missed_payment: { state: 'waiting', occurrence: '2026-12-12', misses: 0, since: null },
+    }),
+    makeItem({
+      id: 23,
+      name: 'Example Gym',
+      amount: 30,
+      due_date: '2026-12-10',
+      next_due_date: '2026-12-10',
+      is_active: 0,
+      missed_payment: { state: 'missed', occurrence: '2026-12-10', misses: 1, since: null },
+    }),
+  ]
+
+  beforeEach(() => {
+    localStorage.clear()
+    localStorage.setItem('currentProfileId', '1')
+    localStorage.setItem('localCurrency', 'EUR')
+    mockReadOnly = false
+    __resetDataVersionsForTest()
+    setProfiles([{ id: 1, name: 'Personal', created_at: '2026-01-01' }] as never)
+    setCurrentProfile({ id: 1, name: 'Personal', created_at: '2026-01-01' } as never)
+    setPage('bills')
+    window.history.replaceState(null, '', '#bills')
+    mockApiHouseholdGet.mockReset()
+    mockApiPost.mockReset()
+    mockApiPost.mockResolvedValue({ ok: true, paymentId: 5 })
+    mockApiHouseholdGet.mockImplementation(async (url: string) => {
+      if (url === '/api/bills') return items
+      if (url === '/api/categories') return []
+      if (url.startsWith('/api/bills/calendar')) {
+        return {
+          year: 2026,
+          month: 12,
+          monthLabel: 'December 2026',
+          firstDow: 2,
+          days: {},
+          summary: { billCount: 0, totalAmount: 0, paidAmount: 0, unpaidAmount: 0 },
+        }
+      }
+      if (url.startsWith('/api/bills/payments-to-check')) return { checks: [] }
+      return []
+    })
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: false,
+      media: query,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      addListener: () => {},
+      removeListener: () => {},
+      onchange: null,
+      dispatchEvent: () => false,
+    }))
+    host = document.createElement('div')
+    document.body.append(host)
+  })
+
+  afterEach(() => {
+    dispose?.()
+    dispose = undefined
+    host.remove()
+    vi.restoreAllMocks()
+    vi.unstubAllGlobals()
+  })
+
+  const row = (name: string) =>
+    [...host.querySelectorAll<HTMLElement>('[data-test-id="recurring-row"]')].find((el) =>
+      el.textContent?.includes(name)
+    )
+
+  it("asks on the bill's row, and Paid outside the app goes to the bill's own profile", async () => {
+    dispose = render(() => <BillsRedesign />, host)
+    await vi.waitFor(() => {
+      expect(
+        row('Example Home Loan')?.querySelector('[data-test-id="missed-question"]')
+      ).toBeTruthy()
+    })
+    expect(
+      row('Example Home Loan')!.querySelector('[data-test-id="missed-question"]')!.textContent
+    ).toMatch(
+      /^Did you pay Example Home Loan (this|last) month\? The payment due 10 Dec hasn't shown up\.$/
+    )
+    row('Example Home Loan')!
+      .querySelector<HTMLButtonElement>('[data-test-id="missed-paid-outside"]')!
+      .click()
+    await vi.waitFor(() => {
+      expect(mockApiPost).toHaveBeenCalledWith(
+        '/api/bills/21/mark-paid',
+        { kind: 'outside', occurrence: '2026-12-10' },
+        { profileId: 4 }
+      )
+    })
+    // The click answered the question: the drawer did not open under it.
+    expect(host.querySelector('[data-test-id="recurring-detail-drawer"]')).toBeNull()
+  })
+
+  it('reads "Waiting for your next import" while the import has not reached the date', async () => {
+    dispose = render(() => <BillsRedesign />, host)
+    await vi.waitFor(() => {
+      expect(row('Example Water')).toBeDefined()
+    })
+    expect(
+      row('Example Water')!.querySelector('[data-test-id="recurring-row-due"]')!.textContent
+    ).toContain('Waiting for your next import')
+    expect(row('Example Water')!.querySelector('[data-test-id="missed-payment"]')).toBeNull()
+  })
+
+  it('asks nothing of a paused bill', async () => {
+    dispose = render(() => <BillsRedesign />, host)
+    await vi.waitFor(() => {
+      expect(row('Example Home Loan')).toBeDefined()
+    })
+    // Paused rows are listed under Paused.
+    host.querySelector<HTMLButtonElement>('[data-test-id="list-filter-paused"]')?.click()
+    await vi.waitFor(() => {
+      expect(row('Example Gym')).toBeDefined()
+    })
+    expect(row('Example Gym')!.querySelector('[data-test-id="missed-payment"]')).toBeNull()
+  })
+
+  it('shows the question with no write buttons on a View only profile', async () => {
+    mockReadOnly = true
+    dispose = render(() => <BillsRedesign />, host)
+    await vi.waitFor(() => {
+      expect(
+        row('Example Home Loan')?.querySelector('[data-test-id="missed-question"]')
+      ).toBeTruthy()
+    })
+    expect(
+      row('Example Home Loan')!.querySelector('[data-test-id="missed-paid-outside"]')
+    ).toBeNull()
+    expect(row('Example Home Loan')!.querySelector('[data-test-id="missed-link"]')).toBeNull()
+  })
+})
