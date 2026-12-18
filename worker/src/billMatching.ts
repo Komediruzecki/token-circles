@@ -114,13 +114,22 @@ const PAYMENT_REACH_DAYS = 31;
 export async function checkBillPayments(
   DB: D1Database,
   profileId: number,
-  today: string
+  today: string,
+  options: {
+    /**
+     * Whether `today` is the person's own date, so autopay may start a bill it has not started on
+     * (autopayStart). The reminder cron says no for a person whose zone it does not know: 08:00
+     * UTC is still the day before from UTC-9 westward. Such bills wait for the person's own read.
+     */
+    start?: boolean;
+  } = {}
 ): Promise<BillQuestions> {
-  const recorded = await matchAndRecord(DB, profileId, today, true);
+  const start = options.start ?? true;
+  const recorded = await matchAndRecord(DB, profileId, today, true, start);
   // A payment autopay just recorded is one the bank's charge can replace: read again, so the
   // question about that charge asks whether to replace it, not whether it pays an open date.
   if (recorded !== true) return recorded;
-  const again = await matchAndRecord(DB, profileId, today, false);
+  const again = await matchAndRecord(DB, profileId, today, false, start);
   return again === true ? { checks: [], asks: [] } : again;
 }
 
@@ -128,7 +137,8 @@ async function matchAndRecord(
   DB: D1Database,
   profileId: number,
   today: string,
-  autopay: boolean
+  autopay: boolean,
+  start: boolean
 ): Promise<BillQuestions | true> {
   const bills = await db.all<CheckedBill>(
     DB,
@@ -290,7 +300,7 @@ async function matchAndRecord(
   // A bill with autopay on that autopay has not started on (it had autopay on before migration
   // 0056, or a file made before it restored it) starts from the day before today, the person's
   // date: the rule reads it so, and the first read writes it down.
-  if (autopay) {
+  if (autopay && start) {
     for (const bill of bills) {
       if (!autopayOn(bill) || bill.autopay_through !== null) continue;
       statements.push(
@@ -331,7 +341,13 @@ async function matchAndRecord(
 
   // Autopay, on what the matcher has just made too: a date it filled is paid. It records only on
   // what the person keeps by hand, and asks about the rest (shared/billAutopay.ts).
-  const plan = autopayPlan({ bills, payments: [...payments, ...links], today, imported });
+  const plan = autopayPlan({
+    // Not started, and not to be started on this date: left out until the person's own read.
+    bills: start ? bills : bills.filter((bill) => bill.autopay_through !== null),
+    payments: [...payments, ...links],
+    today,
+    imported,
+  });
   const records = autopay ? plan.records : [];
   if (records.length > 0) {
     const baseCurrency = (await configuredBaseCurrency(DB, profileId)) ?? 'EUR';
