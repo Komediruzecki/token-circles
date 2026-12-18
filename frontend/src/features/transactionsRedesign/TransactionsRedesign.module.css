@@ -2656,6 +2656,15 @@ select.fieldControl {
   .sheet {
     max-height: calc(var(--vvh, 100dvh) - var(--safe-top) - 8px);
   }
+
+  /* "This is a loan payment" in the bulk bar: its icon, named by the button's aria-label. */
+  .bulkLoanPaymentLabel {
+    display: none;
+  }
+
+  .bulkBtn:has(.bulkLoanPaymentLabel) {
+    min-width: 38px;
+  }
 }
 
 /* Touch / coarse pointer inputs always >= 16px (including landscape touch phones like 852x390) */
