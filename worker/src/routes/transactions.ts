@@ -3,6 +3,7 @@ import { checkChoicesStatement } from '../importChoiceChecks';
 import type { Context } from 'hono';
 import { transactionInvariantError } from '../../../shared/transactionInvariant';
 import { fieldErrorsOf } from '../../../shared/refusal';
+import { CLIENT_KEY_MESSAGE, readClientKey } from '../../../shared/clientKey';
 import {
   editedLocalAmount,
   checkTransactionCreate,
@@ -1176,6 +1177,22 @@ transactionsRoutes.post('/api/transactions/mark-loan', requireAuth, async (c) =>
 // ── POST /api/transactions — create ───────────────────────────────────────────
 // The body is checked with the rules local-first and the Transactions form run
 // (shared/transactionSchema.ts): a refused body answers 400 naming each field, in their words.
+/** The row `profileId` already stored under a quick entry's key, if any. */
+function savedWithKey(DB: D1Database, profileId: number, key: string): Promise<TxRow | null> {
+  return db.first<TxRow>(
+    DB,
+    'SELECT * FROM transactions WHERE profile_id = ? AND client_key = ?',
+    profileId,
+    key
+  );
+}
+
+/** Whether a D1 error is the key's unique index refusing a second row (migration 0059). */
+function clientKeyTaken(err: unknown): boolean {
+  const message = err instanceof Error ? `${err.message} ${String(err.cause ?? '')}` : String(err);
+  return /UNIQUE constraint failed/i.test(message) && /client_key/.test(message);
+}
+
 transactionsRoutes.post('/api/transactions', requireAuth, async (c) => {
   const pid = await getProfileId(c);
   // `pids` (the full selected set) still scopes the multi-profile goal recalc below, matching
@@ -1183,6 +1200,17 @@ transactionsRoutes.post('/api/transactions', requireAuth, async (c) => {
   // write profile `pid` (see below).
   const pids = await getProfileIds(c);
   const body: unknown = await c.req.json();
+  // A quick entry that waited on the device for a connection carries a key of its own, the same on
+  // every resend (shared/clientKey.ts). One this profile already holds is that entry, saved by a
+  // send whose answer was lost: it is answered with that row, before anything about the body is
+  // checked, as the category it names may have been deleted since.
+  const keyRead = readClientKey(body);
+  if (!keyRead.ok) throw refuse({ client_key: CLIENT_KEY_MESSAGE });
+  const clientKey = keyRead.key;
+  if (clientKey !== null) {
+    const saved = await savedWithKey(c.env.DB, pid, clientKey);
+    if (saved) return c.json(saved);
+  }
   const defaults = await transactionDefaults(c, pid);
   const checked = checkTransactionFields(body, defaults);
   // A body refused for its own fields gets the answer local-first gives it, a transfer's missing
@@ -1266,8 +1294,8 @@ transactionsRoutes.post('/api/transactions', requireAuth, async (c) => {
   // its generated id can be read back from the batch result.
   const stmts: D1PreparedStatement[] = [
     c.env.DB.prepare(
-      `INSERT INTO transactions (description, amount, date, beneficiary, payor, category_id, currency, amount_local, means_of_payment, exchange_rate, type, notes, profile_id, account_id, transfer_account_id, person_id, loan_role)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      `INSERT INTO transactions (description, amount, date, beneficiary, payor, category_id, currency, amount_local, means_of_payment, exchange_rate, type, notes, profile_id, account_id, transfer_account_id, person_id, loan_role, client_key)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     ).bind(
       description,
       amount,
@@ -1285,7 +1313,8 @@ transactionsRoutes.post('/api/transactions', requireAuth, async (c) => {
       resolvedAccountId,
       resolvedTransferAccountId,
       person_id,
-      loan_role
+      loan_role,
+      clientKey
     ),
   ];
 
@@ -1309,7 +1338,18 @@ transactionsRoutes.post('/api/transactions', requireAuth, async (c) => {
       pid
     )
   );
-  const [insertResult] = await c.env.DB.batch(stmts);
+  let insertResult: D1Result;
+  try {
+    [insertResult] = await c.env.DB.batch(stmts);
+  } catch (error) {
+    // Two sends of one key at once (two tabs): the other stored it, and the batch, balance moves
+    // and all, was rolled back. That row is the answer.
+    if (clientKey !== null && clientKeyTaken(error)) {
+      const saved = await savedWithKey(c.env.DB, pid, clientKey);
+      if (saved) return c.json(saved);
+    }
+    throw error;
+  }
 
   // Return the created transaction with all fields including timestamps.
   const created = await db.first<TxRow>(
