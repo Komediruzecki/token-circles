@@ -1466,4 +1466,28 @@ describe('a find that pays a loan', () => {
       expect(host.textContent).toContain('Car loan')
     })
   })
+
+  it("isn't offered on a find in another currency: the bill would take the foreign amount", async () => {
+    localStorage.setItem('localCurrency', 'EUR')
+    apiMocks.apiGet.mockImplementation(async (url: string) => {
+      if (url === '/api/transactions') {
+        return [95, 65, 35, 5].map((days, index) => ({
+          ...charge('NORTHWIND BANK LOAN 0091', 700, days),
+          currency: 'USD',
+          amount_local: 640,
+          id: 80 + index,
+        }))
+      }
+      if (url === '/api/loans') return [{ id: 3, name: 'Car loan', profile_id: PROFILE }]
+      return []
+    })
+    host = document.createElement('div')
+    document.body.appendChild(host)
+    dispose = render(() => <SubscriptionScanPanel active={() => true} />, host)
+    await vi.waitFor(() => {
+      expect(host.textContent).toContain('NORTHWIND BANK')
+    })
+    expect(host.querySelector('[data-test-id="sub-scan-loan-payment"]')).toBeNull()
+    localStorage.removeItem('localCurrency')
+  })
 })

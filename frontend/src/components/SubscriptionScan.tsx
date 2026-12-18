@@ -549,6 +549,12 @@ export function SubscriptionScanPanel(props: SubscriptionScanPanelProps) {
    * ones are linked too. None for a find without charge ids.
    */
   const loanSourceOf = (d: DetectedSubscription): LoanPaymentSource | null => {
+    // A find in another currency is not offered: the evidence holds the charge's own amount, and
+    // the loan's bill is kept in the profile's currency.
+    const local = getLocalCurrency()
+    if ([d.currency, ...d.evidence.charges.map((c) => c.currency)].some((c) => c && c !== local)) {
+      return null
+    }
     // The charges are the scanned profile's, which the binding goes to.
     const profileId = scannedProfile()
     const charges: PaymentCharge[] = d.evidence.charges
