@@ -572,6 +572,7 @@ function validateBackup(data: NormalizedBackup): Map<number, Uint8Array> {
     requireReference(row, 'loan_id', loanIds, `bills[${index}]`);
     if (row.loan_id === null || row.loan_id === undefined || row.loan_id === '') return;
     const loanId = numericId(row.loan_id, `bills[${index}].loan_id`);
+    // Present, by the check above: the loan's profile is the bill's own, or the file is refused.
     if (loanProfileById.get(loanId) !== Number(row.profile_id)) {
       throw new HttpError(
         422,

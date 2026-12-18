@@ -249,6 +249,7 @@ export const loanPayments = [
 
   scenario('a backup carries which loan each payment pays', async (api, expect) => {
     const car = await loan(api, expect);
+    const theirs = await loan(api.other, expect, { name: 'Their car' });
     const charge = await loanCharge(api, expect, 0);
     const bill = await added(api, expect, '/api/bills', paymentBill(car, today()));
     await linkAll(api, expect, bill, [charge]);
@@ -258,7 +259,7 @@ export const loanPayments = [
 
     const back = await restoredAsIs(api, expect);
     const loans = (await back.get('/api/loans')).body as Json[];
-    expect(loans).toHaveLength(1);
+    expect(loans.map((l) => l.name)).toEqual(['Car loan']);
     const restored = (await billsOf(back, expect)).find((b) => b.name === 'Car loan');
     expect(restored?.loan_id).toBe(loans[0].id);
     expect(await paymentsOf(back, expect, restored.id)).toHaveLength(1);
@@ -269,6 +270,10 @@ export const loanPayments = [
     broken.bills[0].loan_id = car + 1000;
     const refused = await api.unscoped.post('/api/import', broken);
     expect(refused.status).toBeGreaterThanOrEqual(400);
+    // So is one whose bill names a loan of another profile in the file.
+    const crossed = structuredClone(file);
+    crossed.bills[0].loan_id = theirs;
+    expect((await api.unscoped.post('/api/import', crossed)).status).toBeGreaterThanOrEqual(400);
     expect(((await back.get('/api/loans')).body as Json[]).map((l) => l.id)).toEqual([loans[0].id]);
   }),
 ];
