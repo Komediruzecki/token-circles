@@ -120,7 +120,9 @@ export async function createProfileFromSidebar(
   submit: 'button' | 'enter' = 'button'
 ): Promise<void> {
   await clickInProfileMenu(page, page.getByTestId('profile-create-item'))
-  await expect(page.getByTestId('profile-modal')).toBeVisible()
+  // ProfileModal is loaded on demand. This suite runs on vite dev, which serves the modal's imports
+  // one by one, so under load it took up to 9.5 s to show; a build ships it as one chunk.
+  await expect(page.getByTestId('profile-modal')).toBeVisible({ timeout: 20_000 })
   const input = page.getByTestId('profile-name-input')
   await input.fill(name)
   if (submit === 'enter') await input.press('Enter')
