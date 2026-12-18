@@ -86,7 +86,7 @@ export async function importedDays(DB: D1Database, profileId: number): Promise<I
       DB,
       `SELECT account_id, MAX(substr(date, 1, 10)) AS day
          FROM transactions INDEXED BY idx_transactions_imported
-        WHERE profile_id = ? AND import_id IS NOT NULL
+        WHERE profile_id = ? AND import_id IS NOT NULL AND import_id != ''
         GROUP BY account_id`,
       profileId
     ),
@@ -149,14 +149,20 @@ export async function checkBillPayments(
   return again === true ? { checks: [], asks: [] } : again;
 }
 
-async function matchAndRecord(
+/**
+ * What the matcher reads for the profile on `today`: its active bills, their payments, the
+ * decisions and the charges. Null when it has no active bill.
+ */
+async function matchInputOf(
   DB: D1Database,
   profileId: number,
-  today: string,
-  autopay: boolean,
-  start: boolean,
-  imported: ImportedDays
-): Promise<BillQuestions | true> {
+  today: string
+): Promise<{
+  bills: CheckedBill[];
+  payments: (MatchPayment & { amount: number; replaced_account_id: number | null })[];
+  decisions: MatchDecision[];
+  charges: CheckedCharge[];
+} | null> {
   const bills = await db.all<CheckedBill>(
     DB,
     `SELECT id, name, amount, frequency, day_of_month, due_date, last_paid_date, is_active,
@@ -165,7 +171,7 @@ async function matchAndRecord(
        FROM bills WHERE profile_id = ? AND is_active = 1`,
     profileId
   );
-  if (bills.length === 0) return { checks: [], asks: [] };
+  if (bills.length === 0) return null;
   const from = bills.map((bill) => matchFrom(bill, today)).sort()[0]!;
   // The payments from the matcher's reach on, and autopay's three months back (it can still be
   // taken over: shared/billMatcher.ts autopayTakeoverFrom), and every autopay payment put back
@@ -200,6 +206,50 @@ async function matchAndRecord(
     chargesFrom(bills, payments, today),
     today
   );
+  return { bills, payments, decisions, charges };
+}
+
+/**
+ * The payments the matcher and autopay would write for the profile on `today`, worked out and
+ * written nowhere: for a read by someone who may not change the profile (View only, Totals only),
+ * so a missed payment is not reported for a bill whose charge is in. Each with its bill and date.
+ */
+export async function plannedPayments(
+  DB: D1Database,
+  profileId: number,
+  today: string
+): Promise<{ bill_id: number; occurrence: string; kind: string; paid_date: string }[]> {
+  const [input, imported] = await Promise.all([
+    matchInputOf(DB, profileId, today),
+    importedDays(DB, profileId),
+  ]);
+  if (input === null) return [];
+  const { bills, payments, decisions, charges } = input;
+  const { links } = matchBillPayments({ bills, charges, payments, decisions, today });
+  const { records } = autopayPlan({
+    // Only bills autopay has started on: a read that changes nothing starts none.
+    bills: bills.filter((bill) => bill.autopay_through !== null),
+    payments: [...payments, ...links],
+    today,
+    imported,
+  });
+  return [
+    ...links.map((link) => ({ ...link, kind: 'matched' })),
+    ...records.map((record) => ({ ...record, kind: 'autopay' })),
+  ];
+}
+
+async function matchAndRecord(
+  DB: D1Database,
+  profileId: number,
+  today: string,
+  autopay: boolean,
+  start: boolean,
+  imported: ImportedDays
+): Promise<BillQuestions | true> {
+  const input = await matchInputOf(DB, profileId, today);
+  if (input === null) return { checks: [], asks: [] };
+  const { bills, payments, decisions, charges } = input;
 
   const { links, takeovers, checks } = matchBillPayments({
     bills,
