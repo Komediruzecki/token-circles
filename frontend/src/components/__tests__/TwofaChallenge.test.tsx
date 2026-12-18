@@ -98,6 +98,20 @@ describe('verifying', () => {
     })
   })
 
+  it('signs in with a code pasted as "123 456": no maxlength cuts it to "123 45"', async () => {
+    await mount()
+    const input = codeInput()
+    expect(input.hasAttribute('maxlength')).toBe(false)
+    const event = new Event('paste', { bubbles: true, cancelable: true }) as Event & {
+      clipboardData: { getData: () => string }
+    }
+    event.clipboardData = { getData: () => '123 456' }
+    input.dispatchEvent(event)
+    submit().click()
+    await flush()
+    expect(requests[0]!.body).toEqual({ code: '123456' })
+  })
+
   it('keeps the form and marks the code the Worker does not take', async () => {
     verifyResponse = () =>
       Promise.resolve(

@@ -23,5 +23,6 @@
   border-radius: 8px;
   background: var(--bg, #0b0e14);
   color: var(--text, #e6e8eb);
-  font-size: 14px;
+  /* 16 px, not 14: iOS zooms the page into any field under 16 px when it takes focus. */
+  font-size: 16px;
 }

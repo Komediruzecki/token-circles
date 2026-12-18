@@ -1,0 +1,28 @@
+/* codeEntry: the Paste code button under a one-time-code field, and its one-line note. */
+
+.paste {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  margin: 2px 0 6px;
+  padding: 0 12px;
+  border: 1px solid var(--border, rgba(255, 255, 255, 0.12));
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text, #e6e8eb);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.paste:hover {
+  background: color-mix(in oklab, var(--text, #e6e8eb) 8%, transparent);
+}
+
+.note {
+  margin: 0 0 8px;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
