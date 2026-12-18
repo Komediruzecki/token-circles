@@ -86,6 +86,8 @@ const NOT_FLOATING: Record<string, string> = {
   'components/Layout.module.css .fab': 'a button filled with --primary',
   'components/OrbitAdd/OrbitAdd.module.css .button': 'a button filled with --sidebar-accent',
   'components/OrbitAdd/OrbitAdd.module.css .sat': "a satellite dot on the add button's rim",
+  'features/dashboardRedesign/SubscriptionsView.module.css .stackFace':
+    'a circle in a same-day stack on the bills line, not a surface over content',
   'features/dashboardRedesign/HeaderPanel.module.css .dialog':
     'the redesigned dashboard views dialog: dialogEdges.test.ts checks its edge',
   'components/GlobalUtility/GlobalUtilityHost.module.css .dialog':
