@@ -80,7 +80,8 @@ export default function UpdatingOverlay() {
                     You're offline
                   </h2>
                   <p id="update-failed-detail" class={styles.detail}>
-                    Token Circles needs a connection to fetch {target()}. Connect, then try again.
+                    Token Circles needs a connection to fetch {target()}. It carries on by itself
+                    once you're back online.
                   </p>
                 </Match>
                 <Match when={reason() === 'stuck'}>

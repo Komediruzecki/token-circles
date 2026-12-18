@@ -225,6 +225,9 @@ function announceUpdate(): void {
 
 /** Reload to pick up `serverSha`; guarded against loops. */
 function reloadForUpdate(serverSha: string): void {
+  // Offline, this reload could only raise "You're offline" over the page the person just opened.
+  // It waits for a navigation made online instead, with its one reload for this sha unspent.
+  if (!window.navigator.onLine) return
   const now = Date.now()
   if (!shouldAutoReload(serverSha, now)) return
   recordAutoReload(serverSha, now)

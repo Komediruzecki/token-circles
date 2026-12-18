@@ -134,7 +134,7 @@ describe('startUpdateReload', () => {
     expect(deps.plainReload).not.toHaveBeenCalled()
   })
 
-  it('retry after offline runs the graceful path; retry after stuck reloads plainly', () => {
+  it('retry after offline, and after stuck, both run the graceful path again', () => {
     const offline = { ...stalled(), online: () => false }
     startUpdateReload(offline)
     const back = stalled()
@@ -146,9 +146,83 @@ describe('startUpdateReload', () => {
     const retry = stalled()
     startUpdateReload(retry)
     expect(updatePhase()).toEqual(updating)
-    // The kit's once-only guard would swallow a second graceful attempt.
-    expect(retry.reloadToLatest).not.toHaveBeenCalled()
-    expect(retry.plainReload).toHaveBeenCalledTimes(1)
+    // The kit forgets a reload that went nowhere (pwa-kit requestReload), so the retry is the
+    // whole ladder again, not a plain reload of the cached build.
+    expect(retry.reloadToLatest).toHaveBeenCalledTimes(1)
+    expect(retry.plainReload).not.toHaveBeenCalled()
+  })
+
+  /** A connection that comes back when the test says so. */
+  const connectionBack = () => {
+    let restore!: () => void
+    const back = new Promise<void>((resolve) => {
+      restore = resolve
+    })
+    return { whenOnline: vi.fn(() => back), restore }
+  }
+
+  it('offline at the tap: carries on by itself once the connection is back', async () => {
+    const link = connectionBack()
+    let online = false
+    const deps = { ...stalled(), online: () => online, whenOnline: link.whenOnline }
+    startUpdateReload(deps)
+    expect(updatePhase()).toEqual({ kind: 'failed', reason: 'offline' })
+    expect(deps.reloadToLatest).not.toHaveBeenCalled()
+
+    online = true
+    link.restore()
+    await vi.advanceTimersByTimeAsync(0)
+
+    expect(updatePhase()).toEqual(updating)
+    expect(deps.reloadToLatest).toHaveBeenCalledTimes(1)
+  })
+
+  it('a dismissed offline notice stays dismissed when the connection comes back', async () => {
+    const link = connectionBack()
+    const deps = { ...stalled(), online: () => false, whenOnline: link.whenOnline }
+    startUpdateReload(deps)
+    dismissUpdateFailure()
+
+    link.restore()
+    await vi.advanceTimersByTimeAsync(0)
+
+    expect(updatePhase()).toEqual(idle)
+    expect(deps.reloadToLatest).not.toHaveBeenCalled()
+  })
+
+  it('turns into the offline notice when the kit finds nothing to load from, and retries', async () => {
+    // The browser says online, but the update check got no answer: the dropout mid-update.
+    const link = connectionBack()
+    const deps = {
+      ...stalled(),
+      reloadToLatest: vi.fn(async () => Promise.resolve('offline' as const)),
+      whenOnline: link.whenOnline,
+    }
+    startUpdateReload(deps)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(updatePhase()).toEqual({ kind: 'failed', reason: 'offline' })
+
+    // No plain reload of the old build into the dropout, and no "close every tab" later.
+    vi.advanceTimersByTime(GIVE_UP_AFTER_MS)
+    expect(deps.plainReload).not.toHaveBeenCalled()
+    expect(updatePhase()).toEqual({ kind: 'failed', reason: 'offline' })
+
+    deps.reloadToLatest.mockImplementation(() => new Promise(() => undefined))
+    link.restore()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(updatePhase()).toEqual(updating)
+    expect(deps.reloadToLatest).toHaveBeenCalledTimes(2)
+  })
+
+  it('says offline, not "close every tab", when the connection went while it waited', () => {
+    let online = true
+    const deps = { ...stalled(), online: () => online, whenOnline: connectionBack().whenOnline }
+    startUpdateReload(deps)
+    online = false
+
+    vi.advanceTimersByTime(GIVE_UP_AFTER_MS)
+
+    expect(updatePhase()).toEqual({ kind: 'failed', reason: 'offline' })
   })
 
   it('dismissing a failure clears the overlay', () => {

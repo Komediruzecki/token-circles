@@ -1,0 +1,41 @@
+/*
+ * ConnectionNotice: the line that says the app can't reach Token Circles, and for a moment that
+ * it can again. A strip in the page's own flow, as VerifyEmailBanner is, so nothing floats over a
+ * header or a button on a phone.
+ */
+
+.slot:empty {
+  display: none;
+}
+
+.notice {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 16px;
+  padding: 8px 14px;
+  border: 1px solid color-mix(in oklab, var(--warning) 45%, var(--border));
+  border-radius: var(--radius);
+  background: color-mix(in oklab, var(--warning) 10%, var(--card-bg));
+  color: var(--text);
+}
+
+.icon {
+  flex: none;
+  color: var(--warning-text);
+}
+
+.text {
+  font-size: 13.5px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.back {
+  border-color: color-mix(in oklab, var(--success) 45%, var(--border));
+  background: color-mix(in oklab, var(--success) 10%, var(--card-bg));
+}
+
+.back .icon {
+  color: var(--success-text);
+}

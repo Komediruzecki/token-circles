@@ -220,3 +220,81 @@ describe('recoverFromChunkError', () => {
     expect(pwa.reloadToLatest).not.toHaveBeenCalled()
   })
 })
+
+/**
+ * Offline, a chunk that fails was never on this device: no deploy replaced it, and a reload would
+ * land on the same page without it, or on the browser's offline page. On iPhone on 18 Dec 2026 the
+ * automatic reload went nowhere and left its flag set, so the crash screen's own Reload did nothing
+ * afterwards. The failure is shown instead, and the crash screen waits for the connection.
+ */
+describe('a chunk that fails offline', () => {
+  const goOffline = () => {
+    Object.defineProperty(window.navigator, 'onLine', { value: false, configurable: true })
+  }
+  const listening: Array<[string, EventListenerOrEventListenerObject]> = []
+
+  /** As index.tsx installs it, keeping the listeners to take off again. */
+  async function install(): Promise<typeof BootRecovery> {
+    vi.resetModules()
+    const recovery = await import('../bootRecovery')
+    const add = vi.spyOn(window, 'addEventListener')
+    recovery.installBootRecovery()
+    for (const [type, listener] of add.mock.calls) listening.push([type, listener])
+    add.mockRestore()
+    return recovery
+  }
+
+  afterEach(() => {
+    for (const [type, listener] of listening.splice(0)) window.removeEventListener(type, listener)
+    Reflect.deleteProperty(window.navigator, 'onLine')
+    sessionStorage.clear()
+    pwa.reloadToLatest.mockClear()
+  })
+
+  const missing = (chunk: string) =>
+    new TypeError(`Failed to fetch dynamically imported module: https://x/assets/${chunk}.js`)
+
+  it('reloads nothing, lets the failure through and keeps the one reload for later', async () => {
+    goOffline()
+    await install()
+
+    const event = new Event('vite:preloadError', { cancelable: true })
+    Object.assign(event, { payload: missing('Transactions-b2') })
+    window.dispatchEvent(event)
+
+    expect(event.defaultPrevented).toBe(false)
+    expect(pwa.reloadToLatest).not.toHaveBeenCalled()
+    expect(sessionStorage.getItem('tc-chunk-reloaded')).toBeNull()
+  })
+
+  it('reloads nothing for a page boundary either, and marks no recovery in flight', async () => {
+    goOffline()
+    const recovery = await install()
+
+    expect(recovery.recoverFromChunkError(missing('Budgets-c3'))).toBe(false)
+    expect(recovery.isChunkRecoveryInFlight()).toBe(false)
+    expect(pwa.reloadToLatest).not.toHaveBeenCalled()
+  })
+
+  it('reloads nothing for a failure nobody handled', async () => {
+    goOffline()
+    await install()
+
+    window.dispatchEvent(
+      Object.assign(new Event('unhandledrejection'), { reason: missing('OrbitRail-a1') })
+    )
+
+    expect(pwa.reloadToLatest).not.toHaveBeenCalled()
+  })
+
+  it('stops holding the crash screen back when the reload finds nothing to load from', async () => {
+    pwa.reloadToLatest.mockResolvedValueOnce('offline' as never)
+    const recovery = await install()
+
+    expect(recovery.recoverFromChunkError(missing('Budgets-c3'))).toBe(true)
+    await Promise.resolve()
+    await Promise.resolve()
+
+    expect(recovery.isChunkRecoveryInFlight()).toBe(false)
+  })
+})

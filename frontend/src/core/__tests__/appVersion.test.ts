@@ -353,3 +353,35 @@ describe('the notice waits for the new service worker', () => {
     overlay.resetUpdateReloadForTests()
   })
 })
+
+describe('the automatic reload on a navigation', () => {
+  const original = Object.getOwnPropertyDescriptor(Navigator.prototype, 'onLine')
+
+  afterEach(() => {
+    Reflect.deleteProperty(window.navigator, 'onLine')
+    if (original) Object.defineProperty(Navigator.prototype, 'onLine', original)
+  })
+
+  it('waits while offline, with its one reload left for a later navigation', async () => {
+    const mod = await freshModule()
+    const overlay = await import('../updateReload')
+    stubVersionJson({ version: '9.9.9', gitSha: 'newsha' })
+    await mod.checkForUpdate()
+    const stop = mod.initVersionWatch()
+    try {
+      Object.defineProperty(window.navigator, 'onLine', { value: false, configurable: true })
+      window.dispatchEvent(new Event('hashchange'))
+
+      // No "You're offline" over a page the person just opened, and the guard is unspent.
+      expect(overlay.updatePhase()).toEqual({ kind: 'idle' })
+      expect(mod.shouldAutoReload('newsha', Date.now())).toBe(true)
+
+      Reflect.deleteProperty(window.navigator, 'onLine')
+      window.dispatchEvent(new Event('hashchange'))
+      expect(overlay.updatePhase()).toEqual({ kind: 'updating', slow: false })
+    } finally {
+      stop()
+      overlay.resetUpdateReloadForTests()
+    }
+  })
+})

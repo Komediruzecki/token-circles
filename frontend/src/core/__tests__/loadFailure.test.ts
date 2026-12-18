@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest'
 import { SUMMARY_ONLY_REFUSAL } from '../../../../shared/householdAccess'
 import { ApiError, OFFLINE, UNREACHABLE } from '../apiError'
 import {
+  cardFailure,
   describeFailure,
   failureFollowUp,
   isTotalsOnlyRefusal,
@@ -75,6 +76,39 @@ describe('describeFailure', () => {
     expect(failure.retry).toBe(retry)
   })
 
+  // A request made with the browser's own fetch rejects with its TypeError, worded per browser.
+  // It is the connection, not a bug: "Something went wrong" sent people looking for one.
+  it.each(['Failed to fetch', 'Load failed', 'NetworkError when attempting to fetch resource.'])(
+    'reads the browser\'s "%s" as no connection, not a bug',
+    (message) => {
+      const online = Object.getOwnPropertyDescriptor(Navigator.prototype, 'onLine')
+      try {
+        expect(describeFailure(new TypeError(message)).kind).toBe('unreachable')
+        Object.defineProperty(window.navigator, 'onLine', { value: false, configurable: true })
+        const offline = describeFailure(new TypeError(message))
+        expect(offline.kind).toBe('offline')
+        expect(offline.message).toBe(OFFLINE)
+        expect(offline.retry).toBe(true)
+      } finally {
+        Reflect.deleteProperty(window.navigator, 'onLine')
+        if (online) Object.defineProperty(Navigator.prototype, 'onLine', online)
+      }
+    }
+  )
+
+  it("says offline for a part of the page whose file didn't load offline", () => {
+    Object.defineProperty(window.navigator, 'onLine', { value: false, configurable: true })
+    try {
+      const failure = describeFailure(
+        new TypeError('Failed to fetch dynamically imported module: https://x/assets/Card-a1.js')
+      )
+      expect(failure.kind).toBe('offline')
+      expect(failure.message).toBe(OFFLINE)
+    } finally {
+      Reflect.deleteProperty(window.navigator, 'onLine')
+    }
+  })
+
   it('keeps the technical detail for Details only', () => {
     const failure = describeFailure(new ApiError(500, 'D1_ERROR: no such table: sample'))
     expect(failure.message).not.toContain('D1_ERROR')
@@ -115,7 +149,8 @@ describe('failureFollowUp', () => {
       new Error('Invalid response format'),
     ]) {
       expect(after(error)).not.toMatch(/load/i)
-      expect(after(error)).toMatch(/Try again/)
+      // "Failed to fetch" is the connection now ("…check your connection and try again.").
+      expect(after(error)).toMatch(/try again/i)
     }
   })
 
@@ -124,5 +159,14 @@ describe('failureFollowUp', () => {
     expect(after(new ApiError(401, 'no session'))).toBe(
       'Your session has ended. Sign in again to see this.'
     )
+  })
+})
+
+describe('cardFailure', () => {
+  it("says the connection when that is why a card didn't load, and the card's words otherwise", () => {
+    expect(cardFailure(new ApiError(0, OFFLINE))).toBe(OFFLINE)
+    expect(cardFailure(new ApiError(0, UNREACHABLE))).toBe(UNREACHABLE)
+    expect(cardFailure(new ApiError(500, 'internal'))).toBe("Couldn't load this. Try again.")
+    expect(cardFailure(new LoadTimeoutError(), 'Not this time.')).toBe('Not this time.')
   })
 })

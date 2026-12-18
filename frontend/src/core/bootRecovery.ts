@@ -62,9 +62,27 @@ function markReloaded(): void {
   }
 }
 
-/** Reload once to pick up the new build; if we already tried this session, give up (no loop). */
-function reloadForNewBuild(): void {
-  if (hasReloadedThisSession()) return
+/**
+ * Offline, a chunk that fails was never on this device: no deploy replaced it, and a reload would
+ * land on the same page without it, or on the browser's own offline page. WKWebView keeps the page
+ * when that reload fails, which on iPhone left the crash screen's Reload dead behind it.
+ */
+function offlineNow(): boolean {
+  try {
+    return !window.navigator.onLine
+  } catch {
+    return false
+  }
+}
+
+/**
+ * Reload once to pick up the new build; if we already tried this session, give up (no loop).
+ * Returns whether a reload is now on its way. Offline it is not: the failure shows instead, and
+ * the crash screen says offline and reloads once the connection is back (ErrorBoundary.tsx).
+ */
+function reloadForNewBuild(): boolean {
+  if (hasReloadedThisSession()) return false
+  if (offlineNow()) return false
   markReloaded()
   setRecoveryInFlight(true)
   window.setTimeout(() => setRecoveryInFlight(false), RECOVERY_IN_FLIGHT_MAX_MS)
@@ -73,7 +91,16 @@ function reloadForNewBuild(): void {
   // same dead shell and fails identically, forever. It adopts a waiting worker if there is one,
   // and unregisters first if there is not. The guard is already set, so extra chunk failures
   // arriving while it works cannot queue another reload.
-  void reloadToLatest()
+  void reloadToLatest().then(
+    (outcome) => {
+      // Nothing to load from: the page stays, so the failure must show.
+      if (outcome === 'offline') setRecoveryInFlight(false)
+    },
+    () => {
+      setRecoveryInFlight(false)
+    }
+  )
+  return true
 }
 
 /**
@@ -157,9 +184,7 @@ export function recoverFromChunkError(err: unknown): boolean {
   if (!isChunkLoadError(err)) return false
   if (failedWhileHeld(err)) return false
   if (recoveryInFlight()) return true
-  if (hasReloadedThisSession()) return false
-  reloadForNewBuild()
-  return true
+  return reloadForNewBuild()
 }
 
 /**
@@ -185,6 +210,8 @@ export function installBootRecovery(): void {
   // either: its part's boundary catches it (holdChunkReload).
   window.addEventListener('vite:preloadError', (event) => {
     if (hasReloadedThisSession()) return
+    // Offline there is no reload to quieten the failure for: it goes on to its boundary.
+    if (offlineNow()) return
     if (heldBack(event.payload)) return
     event.preventDefault()
     reloadForNewBuild()
@@ -194,6 +221,7 @@ export function installBootRecovery(): void {
   // the failure this way rather than via vite:preloadError).
   window.addEventListener('unhandledrejection', (event) => {
     if (isChunkLoadError(event.reason)) {
+      if (offlineNow()) return
       if (heldBack(event.reason)) return
       reloadForNewBuild()
     }

@@ -1,4 +1,4 @@
-import { reloadToLatest } from '@pwa-kit'
+import { freshAddress, reloadToLatest } from '@pwa-kit'
 import {
   createSignal,
   ErrorBoundary as SolidErrorBoundary,
@@ -9,8 +9,12 @@ import {
 import { ApiError } from '../core/apiError'
 import { displayVersion } from '../core/appVersion'
 import { isChunkLoadError, isChunkRecoveryInFlight } from '../core/bootRecovery'
+import { boundedWait } from '../core/boundedWait'
+import { reachableNow, whenReachable } from '../core/connectivity'
+import { crashCause, immediateCause, isConnectionCause } from '../core/crashCause'
 import { describeFailure, LoadTimeoutError } from '../core/loadFailure'
 import type { Component, JSX } from 'solid-js'
+import type { CrashCause } from '../core/crashCause'
 
 interface Props {
   children: JSX.Element
@@ -90,58 +94,11 @@ export const ErrorBoundary: Component<Props> = (props) => {
     })
   })
 
-  // `reloadToLatest`, never `location.reload()`: the controlling service worker answers a plain
-  // reload from its own precache, so after a deploy has dropped this build's chunks the modal's
-  // "Reload" would land back on the identical dead build, forever. reloadToLatest adopts a
-  // waiting worker when there is one and unregisters first when there is not; offline it falls
-  // back to the plain reload, which is then the only copy of the app there is.
-  const handleReload = () => {
-    void reloadToLatest()
-  }
-  const handleClearLocalStorage = () => {
-    localStorage.clear()
-    window.location.reload()
-  }
-  const handleClearIndexedDB = async () => {
-    if (window.indexedDB?.databases) {
-      try {
-        const dbs = await window.indexedDB.databases()
-        dbs.forEach((db: any) => {
-          if (db.name) window.indexedDB.deleteDatabase(db.name)
-        })
-      } catch {
-        /* ignore */
-      }
-    }
-    window.location.reload()
-  }
-  // The recovery that actually fixes a stale-cache white screen: drop the service worker and
-  // the Cache Storage (the old app shell + chunks), then reload to fetch the current build.
-  // Unlike the two handlers above, this keeps the user's local data (localStorage/IndexedDB).
-  const handleClearCaches = async () => {
-    try {
-      if ('serviceWorker' in window.navigator) {
-        const regs = await window.navigator.serviceWorker.getRegistrations()
-        await Promise.all(regs.map((r) => r.unregister()))
-      }
-    } catch {
-      /* ignore */
-    }
-    try {
-      if (window.caches) {
-        const keys = await window.caches.keys()
-        await Promise.all(keys.map((k) => window.caches.delete(k)))
-      }
-    } catch {
-      /* ignore */
-    }
-    window.location.reload()
-  }
   const handleDismiss = () => setFatalError(null)
 
   return (
     <SolidErrorBoundary
-      fallback={(err, _reset) => {
+      fallback={(err, reset) => {
         addToLog(`[${new Date().toISOString()}] Render error: ${err.toString()}`)
         // The commonest render error is a lazy route whose chunk died after a deploy — the
         // exact failure bootRecovery is reloading for. While that reload is in flight, render
@@ -153,28 +110,19 @@ export const ErrorBoundary: Component<Props> = (props) => {
             <CrashModal
               error={fatalError() || err}
               logs={errorLog()}
-              isUpdateError={isChunkLoadError(fatalError() || err)}
-              onReload={handleReload}
-              onClearCaches={handleClearCaches}
-              onClearLocalStorage={handleClearLocalStorage}
-              onClearIndexedDB={handleClearIndexedDB}
-              onDismiss={handleDismiss}
+              onDismiss={() => {
+                // A render error replaced the app: Dismiss draws it again. A part whose chunk
+                // failed is asked for anew (lazy() forgets a failed import), so it can arrive now.
+                handleDismiss()
+                reset()
+              }}
             />
           </Show>
         )
       }}
     >
       {fatalError() ? (
-        <CrashModal
-          error={fatalError()!}
-          logs={errorLog()}
-          isUpdateError={isChunkLoadError(fatalError()!)}
-          onReload={handleReload}
-          onClearCaches={handleClearCaches}
-          onClearLocalStorage={handleClearLocalStorage}
-          onClearIndexedDB={handleClearIndexedDB}
-          onDismiss={handleDismiss}
-        />
+        <CrashModal error={fatalError()!} logs={errorLog()} onDismiss={handleDismiss} />
       ) : (
         props.children
       )}
@@ -205,17 +153,336 @@ function crashSentence(error: Error): string {
   return failure.kind === 'broken' ? 'The app hit a problem on this screen.' : failure.message
 }
 
-function CrashModal(props: {
-  error: Error
-  logs: string[]
-  isUpdateError: boolean
-  onReload: () => void
-  onClearCaches: () => void
-  onClearLocalStorage: () => void
-  onClearIndexedDB: () => void
-  onDismiss: () => void
-}) {
+export interface CrashWords {
+  title: string
+  body: string
+  /** The primary button's label when nothing is on its way. */
+  reload: string
+  /** Clear cache & reload, and the two that erase data on this device. */
+  clearing: boolean
+  /** The title's color: a cause the person can fix by waiting or reloading, or a bug. */
+  tone: 'info' | 'danger'
+}
+
+/**
+ * The crash screen's words for each cause (`null` while the file is being asked about). Offline
+ * says offline, never "a new version": a part that is not on this device yet is not an update, and
+ * the buttons that clear the cache or erase data are no answer to a missing connection.
+ */
+export function crashWords(cause: CrashCause | null, error: Error): CrashWords {
+  switch (cause) {
+    case null:
+      return {
+        title: "Part of Token Circles didn't load",
+        body: 'Checking your connection…',
+        reload: 'Reload',
+        clearing: false,
+        tone: 'info',
+      }
+    case 'offline':
+      return {
+        title: "You're offline",
+        body: "Part of Token Circles isn't on this device yet and needs a connection to load. It loads by itself once you're back online.",
+        reload: 'Reload',
+        clearing: false,
+        tone: 'info',
+      }
+    case 'unreachable':
+      return {
+        title: "Can't reach Token Circles",
+        body: 'Part of the app needs a connection to load, and Token Circles is not answering. Check your connection: it loads by itself once the connection works again.',
+        reload: 'Reload',
+        clearing: false,
+        tone: 'info',
+      }
+    case 'update':
+      return {
+        title: 'Update available',
+        body: 'A new version came out and part of the app failed to load. Reload to get it. If that does not help, clear the app cache: your data stays.',
+        reload: 'Reload',
+        clearing: true,
+        tone: 'info',
+      }
+    case 'hiccup':
+      return {
+        title: "Part of Token Circles didn't load",
+        body: 'Reload to try again. If that does not help, clear the app cache: your data stays.',
+        reload: 'Reload',
+        clearing: true,
+        tone: 'info',
+      }
+    case 'broken':
+      return {
+        title: 'Something went wrong',
+        body: `${crashSentence(error)} Reload to carry on. If that does not help, clear the app cache: your data stays. Clearing stored data is the last resort, since it erases local accounts and transactions on this device.`,
+        reload: 'Reload App',
+        clearing: true,
+        tone: 'danger',
+      }
+  }
+}
+
+/**
+ * What the buttons are doing. `waiting`: offline, so the reload waits for the connection instead
+ * of firing into nothing. `stuck`: a reload was asked for and the page is still here.
+ */
+type Busy = 'idle' | 'reloading' | 'waiting' | 'clearing' | 'stuck'
+
+/** After this long with a reload asked for, the page says it did not happen. */
+export const CRASH_STUCK_AFTER_MS = 10_000
+
+/**
+ * When the screen last reloaded by itself on a returning connection. A second automatic reload
+ * within RECONNECT_RELOAD_WINDOW_MS waits for a tap: a file the origin cannot serve would
+ * otherwise reload the page every time the connection check succeeds.
+ */
+const RECONNECT_RELOAD_KEY = 'tc-reconnect-reload'
+const RECONNECT_RELOAD_WINDOW_MS = 60_000
+
+function reloadedOnReconnectLately(): boolean {
+  try {
+    const at = Number(sessionStorage.getItem(RECONNECT_RELOAD_KEY) ?? 0)
+    return at > 0 && Date.now() - at < RECONNECT_RELOAD_WINDOW_MS
+  } catch {
+    return false
+  }
+}
+
+function noteReloadOnReconnect(): void {
+  try {
+    sessionStorage.setItem(RECONNECT_RELOAD_KEY, String(Date.now()))
+  } catch {
+    /* storage blocked: the window guard is lost, the reload is not */
+  }
+}
+
+const replaceLocation = (url: string): void => {
+  window.location.replace(url)
+}
+let navigate = replaceLocation
+
+/** Tests only: stand in for the navigation, which jsdom cannot perform. */
+export function __setCrashNavigationForTest(next: ((url: string) => void) | null): void {
+  navigate = next ?? replaceLocation
+}
+
+/** The navigation every clearing button ends with: a fresh address, which no cache answers. */
+function navigateFresh(): void {
+  navigate(freshAddress())
+}
+
+/** How long each clearing step may take: a browser call that never answers must not hold it. */
+const CLEAR_STEP_MS = 1_500
+
+/** Drop the service workers and Cache Storage, each step bounded. Local data stays. */
+async function clearAppCaches(): Promise<void> {
+  if ('serviceWorker' in window.navigator) {
+    const workers = window.navigator.serviceWorker
+    const registrations = await boundedWait(
+      Promise.resolve().then(() => workers.getRegistrations()),
+      CLEAR_STEP_MS,
+      []
+    )
+    await boundedWait(
+      Promise.all(registrations.map((r) => r.unregister().catch(() => false))),
+      CLEAR_STEP_MS,
+      []
+    )
+  }
+  if (window.caches) {
+    const store = window.caches
+    const keys = await boundedWait(
+      Promise.resolve().then(() => store.keys()),
+      CLEAR_STEP_MS,
+      []
+    )
+    await boundedWait(
+      Promise.all(keys.map((k) => store.delete(k).catch(() => false))),
+      CLEAR_STEP_MS,
+      []
+    )
+  }
+}
+
+/** Delete every IndexedDB database, waiting a bounded time for each delete to go through. */
+async function clearIndexedDb(): Promise<void> {
+  const idb = window.indexedDB as IDBFactory | undefined
+  if (!idb?.databases) return
+  const databases = await boundedWait(
+    Promise.resolve().then(() => idb.databases()),
+    CLEAR_STEP_MS,
+    []
+  )
+  await boundedWait(
+    Promise.all(
+      databases.map(
+        (db) =>
+          new Promise<void>((done) => {
+            if (!db.name) {
+              done()
+              return
+            }
+            const request = idb.deleteDatabase(db.name)
+            request.onsuccess = () => {
+              done()
+            }
+            request.onerror = () => {
+              done()
+            }
+            // Another connection holds it; the delete goes through once that lets go.
+            request.onblocked = () => {
+              done()
+            }
+          })
+      )
+    ),
+    2 * CLEAR_STEP_MS,
+    []
+  )
+}
+
+function CrashModal(props: { error: Error; logs: string[]; onDismiss: () => void }) {
   const [detailsOpen, setDetailsOpen] = createSignal(false)
+  const [cause, setCause] = createSignal<CrashCause | null>(immediateCause(props.error))
+  const [busy, setBusy] = createSignal<Busy>('idle')
+  const words = () => crashWords(cause(), props.error)
+  const connectionCause = () => isConnectionCause(cause())
+
+  let alive = true
+  let stuckTimer: ReturnType<typeof setTimeout> | undefined
+  onCleanup(() => {
+    alive = false
+    clearTimeout(stuckTimer)
+  })
+
+  /** A reload is on its way; if the page is still here after a while, say so. */
+  const expectToLeave = () => {
+    clearTimeout(stuckTimer)
+    stuckTimer = setTimeout(() => {
+      if (alive) setBusy('stuck')
+    }, CRASH_STUCK_AFTER_MS)
+  }
+
+  let waitingForConnection = false
+  /** Hold `then` until the origin answers, saying so on the button. */
+  const onceReachable = (then: () => Promise<void>) => {
+    setBusy('waiting')
+    if (waitingForConnection) return
+    waitingForConnection = true
+    void whenReachable().then(async () => {
+      waitingForConnection = false
+      if (alive) await then()
+    })
+  }
+
+  const reloadNow = async (): Promise<void> => {
+    setBusy('reloading')
+    // `reloadToLatest`, never `location.reload()`: the controlling service worker answers a plain
+    // reload from its own precache, so after a deploy has dropped this build's chunks it would land
+    // back on the same dead build. It adopts a waiting worker, unregisters when there is none, and
+    // ends in a navigation to a fresh address when the reload goes nowhere.
+    const outcome = await reloadToLatest()
+    if (!alive) return
+    if (outcome === 'offline') {
+      onceReachable(reloadNow)
+      return
+    }
+    expectToLeave()
+  }
+
+  const handleReload = async () => {
+    if (busy() === 'reloading' || busy() === 'clearing') return
+    setBusy('reloading')
+    // A part that did not load needs the connection to come back first: a reload offline would
+    // land on the same page without it, or on no page at all.
+    if (isChunkLoadError(props.error) && !(await reachableNow())) {
+      if (alive) onceReachable(reloadNow)
+      return
+    }
+    await reloadNow()
+  }
+
+  const handleClearCaches = async () => {
+    if (busy() === 'clearing') return
+    setBusy('clearing')
+    // Without a connection, the cache is the only copy of the app this device has.
+    if (!(await reachableNow())) {
+      if (alive) {
+        onceReachable(async () => {
+          setBusy('clearing')
+          await clearAppCaches()
+          navigateFresh()
+          expectToLeave()
+        })
+      }
+      return
+    }
+    await clearAppCaches()
+    navigateFresh()
+    expectToLeave()
+  }
+
+  const handleClearLocalStorage = () => {
+    setBusy('clearing')
+    try {
+      localStorage.clear()
+    } catch {
+      /* storage blocked: nothing to clear */
+    }
+    navigateFresh()
+    expectToLeave()
+  }
+
+  const handleClearIndexedDB = async () => {
+    setBusy('clearing')
+    await clearIndexedDb()
+    navigateFresh()
+    expectToLeave()
+  }
+
+  onMount(() => {
+    if (cause() !== null) {
+      if (connectionCause() && !reloadedOnReconnectLately()) {
+        onceReachable(async () => {
+          noteReloadOnReconnect()
+          await reloadNow()
+        })
+      }
+      return
+    }
+    void crashCause(props.error).then((found) => {
+      if (!alive) return
+      setCause(found)
+      if (isConnectionCause(found) && !reloadedOnReconnectLately() && busy() === 'idle') {
+        onceReachable(async () => {
+          noteReloadOnReconnect()
+          await reloadNow()
+        })
+      }
+    })
+  })
+
+  const reloadLabel = () => {
+    switch (busy()) {
+      case 'reloading':
+        return 'Reloading…'
+      case 'waiting':
+        return 'Waiting for a connection…'
+      default:
+        return words().reload
+    }
+  }
+  const statusLine = () => {
+    switch (busy()) {
+      case 'waiting':
+        return "It reloads by itself once you're back online."
+      case 'stuck':
+        return "Token Circles didn't reload. Close it and open it again."
+      default:
+        return ''
+    }
+  }
+
   const buttonBase: JSX.CSSProperties = {
     'min-height': '44px',
     padding: '0.625rem 1rem',
@@ -241,6 +508,7 @@ function CrashModal(props: {
     >
       <div
         data-test-id="crash-modal"
+        data-cause={cause() ?? 'checking'}
         style={{
           background: 'var(--card-bg, #131c39)',
           color: 'var(--text-primary, #eaf0ff)',
@@ -260,12 +528,13 @@ function CrashModal(props: {
             margin: '0 0 0.75rem',
             'font-size': '1.35rem',
             'line-height': 1.25,
-            color: props.isUpdateError
-              ? 'var(--primary-text, #6e9bff)'
-              : 'var(--danger-text, #ff9d9d)',
+            color:
+              words().tone === 'info'
+                ? 'var(--primary-text, #6e9bff)'
+                : 'var(--danger-text, #ff9d9d)',
           }}
         >
-          {props.isUpdateError ? 'Update available' : 'Something went wrong'}
+          {words().title}
         </h2>
         <p
           style={{
@@ -274,9 +543,7 @@ function CrashModal(props: {
             color: 'var(--text-primary, #eaf0ff)',
           }}
         >
-          {props.isUpdateError
-            ? 'A new version came out and part of the app failed to load. Reload to get it. If that does not help, clear the app cache: your data stays.'
-            : `${crashSentence(props.error)} Reload to carry on. If that does not help, clear the app cache: your data stays. Clearing stored data is the last resort, since it erases local accounts and transactions on this device.`}
+          {words().body}
         </p>
 
         {/* The technical detail stays out of sight until asked for: it helps a bug report, and
@@ -373,7 +640,14 @@ function CrashModal(props: {
         <div style={{ display: 'flex', 'flex-direction': 'column', gap: '0.625rem' }}>
           <button
             type="button"
-            onClick={props.onReload}
+            data-test-id="crash-reload"
+            aria-describedby={statusLine() ? 'crash-status' : undefined}
+            disabled={busy() === 'reloading' || busy() === 'clearing'}
+            onClick={() => {
+              // While it waits, a tap asks the connection again rather than nothing.
+              if (busy() === 'waiting') setBusy('idle')
+              void handleReload()
+            }}
             style={{
               ...buttonBase,
               background: 'var(--primary, #6e9bff)',
@@ -381,60 +655,84 @@ function CrashModal(props: {
               border: '1px solid var(--primary, #6e9bff)',
             }}
           >
-            {props.isUpdateError ? 'Reload' : 'Reload App'}
+            {reloadLabel()}
           </button>
-          {/* The safe recovery: drops the service worker + cached shell (the usual cause of a
-              stale-build white screen) but keeps the user's local data. */}
-          <button
-            type="button"
-            onClick={props.onClearCaches}
-            style={{
-              ...buttonBase,
-              background: 'var(--bg-secondary, #0e1430)',
-              color: 'var(--primary-text, #6e9bff)',
-              border: '1px solid var(--primary, #6e9bff)',
-            }}
-          >
-            Clear cache &amp; reload
-          </button>
-
           <p
+            id="crash-status"
+            role="status"
+            data-test-id="crash-status"
             style={{
-              'font-size': '0.8rem',
+              'font-size': '0.85rem',
               'line-height': 1.45,
               color: 'var(--text-secondary, #9fb0d6)',
-              margin: '0.5rem 0 0',
+              margin: 0,
+              display: statusLine() ? 'block' : 'none',
             }}
           >
-            Still stuck? These erase local accounts &amp; transactions on this device:
+            {statusLine()}
           </p>
+          {/* The safe recovery: drops the service worker + cached shell (the usual cause of a
+              stale-build white screen) but keeps the user's local data. Never offered for a
+              missing connection: offline, the cache is the only copy of the app there is. */}
+          <Show when={words().clearing}>
+            <button
+              type="button"
+              data-test-id="crash-clear-cache"
+              disabled={busy() === 'clearing' || busy() === 'reloading'}
+              onClick={() => void handleClearCaches()}
+              style={{
+                ...buttonBase,
+                background: 'var(--bg-secondary, #0e1430)',
+                color: 'var(--primary-text, #6e9bff)',
+                border: '1px solid var(--primary, #6e9bff)',
+              }}
+            >
+              {busy() === 'clearing' ? 'Clearing…' : 'Clear cache & reload'}
+            </button>
+
+            <p
+              style={{
+                'font-size': '0.8rem',
+                'line-height': 1.45,
+                color: 'var(--text-secondary, #9fb0d6)',
+                margin: '0.5rem 0 0',
+              }}
+            >
+              Still stuck? These erase local accounts &amp; transactions on this device:
+            </p>
+            <button
+              type="button"
+              disabled={busy() === 'clearing'}
+              onClick={handleClearLocalStorage}
+              style={{
+                ...buttonBase,
+                background: 'transparent',
+                color: 'var(--danger-text, #ff9d9d)',
+                border: '1px solid var(--danger-outline, #ff9d9d)',
+              }}
+            >
+              Clear Local Storage &amp; Reload
+            </button>
+            <button
+              type="button"
+              disabled={busy() === 'clearing'}
+              onClick={() => void handleClearIndexedDB()}
+              style={{
+                ...buttonBase,
+                background: 'transparent',
+                color: 'var(--danger-text, #ff9d9d)',
+                border: '1px solid var(--danger-outline, #ff9d9d)',
+              }}
+            >
+              Clear IndexedDB &amp; Reload
+            </button>
+          </Show>
           <button
             type="button"
-            onClick={props.onClearLocalStorage}
-            style={{
-              ...buttonBase,
-              background: 'transparent',
-              color: 'var(--danger-text, #ff9d9d)',
-              border: '1px solid var(--danger-outline, #ff9d9d)',
+            data-test-id="crash-dismiss"
+            onClick={() => {
+              props.onDismiss()
             }}
-          >
-            Clear Local Storage &amp; Reload
-          </button>
-          <button
-            type="button"
-            onClick={props.onClearIndexedDB}
-            style={{
-              ...buttonBase,
-              background: 'transparent',
-              color: 'var(--danger-text, #ff9d9d)',
-              border: '1px solid var(--danger-outline, #ff9d9d)',
-            }}
-          >
-            Clear IndexedDB &amp; Reload
-          </button>
-          <button
-            type="button"
-            onClick={props.onDismiss}
             style={{
               ...buttonBase,
               background: 'transparent',

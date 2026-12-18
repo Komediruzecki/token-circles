@@ -109,7 +109,8 @@ describe('Retirement redesign load failures', () => {
     })
     const text = banner.textContent ?? ''
     expect(text).toContain("Your retirement assumptions didn't load.")
-    expect(text).toMatch(/Try again/)
+    // "Failed to fetch" is the connection: "…check your connection and try again."
+    expect(text).toMatch(/try again/i)
     expectPlain(text)
   })
 

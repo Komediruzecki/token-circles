@@ -9,8 +9,13 @@
 import { render } from 'solid-js/web'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { SUMMARY_ONLY_REFUSAL } from '../../../../shared/householdAccess'
-import { ApiError } from '../../core/apiError'
+import { ApiError, OFFLINE } from '../../core/apiError'
 import { bumpProfileVersion, setCurrentProfile, setProfiles } from '../../core/appStore'
+import {
+  __resetConnectivityForTest,
+  __setConnectivityForTest,
+  installConnectivity,
+} from '../../core/connectivity'
 import { TOTALS_ONLY_REASON } from '../../core/loadFailure'
 import { PROFILE_SELECT_EVENT } from '../../core/profileAccess'
 import PageFailure from '../PageFailure'
@@ -125,5 +130,47 @@ describe('the totals-only page', () => {
     dispose = render(() => <TotalsOnlyPage />, host)
     expect(byTestId('totals-only-switch')).toBeNull()
     expect(byTestId('totals-only-dashboard')).not.toBeNull()
+  })
+})
+
+describe('a page that did not load offline', () => {
+  let online = true
+
+  beforeEach(() => {
+    __resetConnectivityForTest()
+    online = false
+    __setConnectivityForTest({ online: () => online, probe: async () => online })
+    installConnectivity()
+    window.dispatchEvent(new Event('offline'))
+  })
+
+  afterEach(() => {
+    __resetConnectivityForTest()
+  })
+
+  it('says offline and loads again by itself once the connection is back', async () => {
+    const onRetry = vi.fn()
+    dispose = render(() => <PageFailure error={new ApiError(0, OFFLINE)} onRetry={onRetry} />, host)
+    expect(byTestId('page-failure')!.textContent).toContain(OFFLINE)
+
+    online = true
+    window.dispatchEvent(new Event('online'))
+    for (let i = 0; i < 5; i += 1) await Promise.resolve()
+
+    expect(onRetry).toHaveBeenCalledTimes(1)
+  })
+
+  it('leaves a page that failed for another reason to its Try again', async () => {
+    const onRetry = vi.fn()
+    dispose = render(
+      () => <PageFailure error={new ApiError(500, 'internal')} onRetry={onRetry} />,
+      host
+    )
+
+    online = true
+    window.dispatchEvent(new Event('online'))
+    for (let i = 0; i < 5; i += 1) await Promise.resolve()
+
+    expect(onRetry).not.toHaveBeenCalled()
   })
 })

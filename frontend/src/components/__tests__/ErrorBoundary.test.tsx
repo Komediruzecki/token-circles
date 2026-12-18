@@ -10,32 +10,62 @@
  */
 import { render } from 'solid-js/web'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { JSX } from 'solid-js'
 
 let inFlight = false
-const reloadToLatest = vi.fn(async () => undefined)
+const reloadToLatest = vi.fn(async (): Promise<'reloading' | 'offline'> => 'reloading')
+/** What the browser says, for both the cause check and the connection check. */
+let online = true
+/** What the origin answers for the failed file: a status, or nothing at all. */
+let fileAnswer: number | 'no-answer' = 404
+/** Whether the origin answers the connection check. */
+let originAnswers = true
+const navigate = vi.fn()
 
 let host: HTMLDivElement
 let dispose: (() => void) | undefined
 
-async function mount() {
+async function mount(children: () => JSX.Element = () => <div data-testid="app-content" />) {
   vi.resetModules()
-  vi.doMock('@pwa-kit', () => ({ reloadToLatest }))
+  vi.doMock('@pwa-kit', async (importOriginal) => ({
+    ...((await importOriginal()) as object),
+    reloadToLatest,
+  }))
   vi.doMock('../../core/bootRecovery', async (importOriginal) => {
     const real = (await importOriginal()) as object
     return { ...real, isChunkRecoveryInFlight: () => inFlight }
   })
-  const { ErrorBoundary } = await import('../ErrorBoundary')
+  const connectivity = await import('../../core/connectivity')
+  connectivity.__setConnectivityForTest({
+    online: () => online,
+    probe: async () => Promise.resolve(online && originAnswers),
+  })
+  const cause = await import('../../core/crashCause')
+  cause.__setCrashCauseSeamsForTest({
+    online: () => online,
+    head: async () =>
+      fileAnswer === 'no-answer'
+        ? Promise.reject(new TypeError('Failed to fetch'))
+        : Promise.resolve(new Response(null, { status: fileAnswer })),
+  })
+  const { ErrorBoundary, __setCrashNavigationForTest } = await import('../ErrorBoundary')
+  __setCrashNavigationForTest(navigate)
   host = document.createElement('div')
   document.body.appendChild(host)
-  dispose = render(
-    () => (
-      <ErrorBoundary>
-        <div data-testid="app-content" />
-      </ErrorBoundary>
-    ),
-    host
-  )
+  dispose = render(() => <ErrorBoundary>{children()}</ErrorBoundary>, host)
+  return connectivity
 }
+
+/** Let the cause check and the connection checks settle. */
+async function settle() {
+  for (let i = 0; i < 10; i += 1) await new Promise((r) => setTimeout(r, 0))
+}
+
+const button = (label: string | RegExp) =>
+  [...document.querySelectorAll('button')].find((b) =>
+    typeof label === 'string' ? b.textContent === label : label.test(b.textContent ?? '')
+  )
+const crashText = () => document.querySelector('[data-test-id="crash-modal"]')?.textContent ?? ''
 
 function rejectWith(message: string) {
   const event = new Event('unhandledrejection') as Event & { reason: Error }
@@ -48,13 +78,20 @@ const updateModal = () => document.body.textContent?.includes('Update available'
 
 beforeEach(() => {
   inFlight = false
-  reloadToLatest.mockClear()
+  online = true
+  fileAnswer = 404
+  originAnswers = true
+  reloadToLatest.mockReset()
+  reloadToLatest.mockResolvedValue('reloading')
+  navigate.mockReset()
+  sessionStorage.clear()
 })
 
 afterEach(() => {
   dispose?.()
   dispose = undefined
   host?.remove()
+  vi.useRealTimers()
   vi.doUnmock('@pwa-kit')
   vi.doUnmock('../../core/bootRecovery')
   vi.resetModules()
@@ -76,6 +113,7 @@ describe('stale-chunk rejections', () => {
     await mount()
 
     rejectWith('Failed to fetch dynamically imported module: /assets/Page-abc.js')
+    await settle()
 
     expect(updateModal()).toBe(true)
   })
@@ -83,11 +121,262 @@ describe('stale-chunk rejections', () => {
   it('reloads through reloadToLatest, never a plain location.reload', async () => {
     await mount()
     rejectWith('Failed to fetch dynamically imported module: /assets/Page-abc.js')
+    await settle()
 
-    const reload = [...document.querySelectorAll('button')].find((b) => b.textContent === 'Reload')
+    const reload = button('Reload')
     expect(reload).toBeDefined()
     reload!.click()
+    await settle()
     expect(reloadToLatest).toHaveBeenCalledTimes(1)
+  })
+})
+
+// ── what the screen says, by cause ─────────────────────────────────────────────────────────────
+
+/**
+ * Seen on an iPhone offline on 18 Dec 2026: "Update available. A new version came out and part of
+ * the app failed to load." over a stylesheet that failed only because there was no connection.
+ */
+describe('a part that did not load, by cause', () => {
+  const cssFailure =
+    'Unable to preload CSS for https://dev.example.test/assets/WidgetBoundary-C-L85IF3.css'
+
+  it('says offline, not a new version, and offers nothing that clears or erases', async () => {
+    online = false
+    await mount()
+
+    rejectWith(cssFailure)
+    await settle()
+
+    expect(crashText()).toContain("You're offline")
+    expect(crashText()).toContain("isn't on this device yet")
+    expect(crashText()).not.toContain('new version')
+    expect(crashText()).not.toContain('Update available')
+    expect(button('Clear cache & reload')).toBeUndefined()
+    expect(button('Clear Local Storage & Reload')).toBeUndefined()
+    expect(button('Clear IndexedDB & Reload')).toBeUndefined()
+    expect(button('Dismiss & Continue')).toBeDefined()
+  })
+
+  it("says Token Circles can't be reached when online but the file gets no answer", async () => {
+    fileAnswer = 'no-answer'
+    originAnswers = false
+    await mount()
+
+    rejectWith(cssFailure)
+    await settle()
+
+    expect(crashText()).toContain("Can't reach Token Circles")
+    expect(crashText()).not.toContain('new version')
+    expect(button('Clear cache & reload')).toBeUndefined()
+  })
+
+  it('says a new version came out when the file is gone from the server', async () => {
+    fileAnswer = 404
+    await mount()
+
+    rejectWith(cssFailure)
+    await settle()
+
+    expect(crashText()).toContain('Update available')
+    expect(crashText()).toContain('A new version came out')
+    expect(button('Clear cache & reload')).toBeDefined()
+  })
+
+  it('says it did not load, without blaming an update, when the file is there after all', async () => {
+    fileAnswer = 200
+    await mount()
+
+    rejectWith(cssFailure)
+    await settle()
+
+    expect(crashText()).toContain("Part of Token Circles didn't load")
+    expect(crashText()).not.toContain('new version')
+    expect(button('Reload')).toBeDefined()
+  })
+
+  it('keeps the bug wording for a crash that is not a part failing to load', async () => {
+    online = false
+    await mount()
+
+    rejectWith('Cannot read properties of undefined')
+    await settle()
+
+    expect(crashText()).toContain('Something went wrong')
+    expect(button('Reload App')).toBeDefined()
+  })
+})
+
+// ── what the buttons do ────────────────────────────────────────────────────────────────────────
+
+describe('recovering from a part that did not load offline', () => {
+  const jsFailure =
+    'Failed to fetch dynamically imported module: https://dev.example.test/assets/Page-abc.js'
+
+  it('reloads by itself once the connection is back', async () => {
+    online = false
+    await mount()
+    rejectWith(jsFailure)
+    await settle()
+    expect(reloadToLatest).not.toHaveBeenCalled()
+
+    online = true
+    window.dispatchEvent(new Event('online'))
+    await settle()
+
+    expect(reloadToLatest).toHaveBeenCalledTimes(1)
+  })
+
+  it('waits for the connection when Reload is tapped offline, and says so', async () => {
+    // It already reloaded by itself once this minute, so only the tap can.
+    sessionStorage.setItem('tc-reconnect-reload', String(Date.now()))
+    online = false
+    await mount()
+    rejectWith(jsFailure)
+    await settle()
+
+    button('Reload')!.click()
+    await settle()
+
+    expect(reloadToLatest).not.toHaveBeenCalled()
+    expect(button('Waiting for a connection…')).toBeDefined()
+    expect(document.querySelector('[data-test-id="crash-status"]')!.textContent).toContain(
+      "It reloads by itself once you're back online."
+    )
+
+    online = true
+    window.dispatchEvent(new Event('online'))
+    await settle()
+    expect(reloadToLatest).toHaveBeenCalledTimes(1)
+  })
+
+  it('reloads by itself at most once a minute, so a file the server cannot send never loops', async () => {
+    sessionStorage.setItem('tc-reconnect-reload', String(Date.now()))
+    online = false
+    await mount()
+    rejectWith(jsFailure)
+    await settle()
+
+    online = true
+    window.dispatchEvent(new Event('online'))
+    await settle()
+
+    expect(reloadToLatest).not.toHaveBeenCalled()
+    expect(button('Reload')).toBeDefined()
+  })
+
+  it('waits for the connection when the reload finds nothing to load from', async () => {
+    // A bug, offline, in a browser with no worker to reload from: the kit reloads nothing.
+    reloadToLatest.mockResolvedValueOnce('offline')
+    originAnswers = false
+    await mount()
+    rejectWith('Cannot read properties of undefined')
+    await settle()
+
+    button('Reload App')!.click()
+    await settle()
+
+    expect(button('Waiting for a connection…')).toBeDefined()
+    expect(reloadToLatest).toHaveBeenCalledTimes(1)
+
+    originAnswers = true
+    window.dispatchEvent(new Event('online'))
+    await settle()
+    expect(reloadToLatest).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('every button does something you can see', () => {
+  const jsFailure =
+    'Failed to fetch dynamically imported module: https://dev.example.test/assets/Page-abc.js'
+
+  it('says Reloading at once, and says so when the page stays where it is', async () => {
+    await mount()
+    rejectWith(jsFailure)
+    await settle()
+    vi.useFakeTimers()
+
+    button('Reload')!.click()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(button('Reloading…')).toBeDefined()
+
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(document.querySelector('[data-test-id="crash-status"]')!.textContent).toContain(
+      "Token Circles didn't reload. Close it and open it again."
+    )
+    // And the button works again: no flag left set for good.
+    button('Reload')!.click()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(reloadToLatest).toHaveBeenCalledTimes(2)
+  })
+
+  it('clears the cache within seconds, even when the browser never answers, then navigates fresh', async () => {
+    const real = Object.getOwnPropertyDescriptor(window.navigator, 'serviceWorker')
+    Object.defineProperty(window.navigator, 'serviceWorker', {
+      configurable: true,
+      value: { getRegistrations: () => new Promise(() => undefined) },
+    })
+    try {
+      await mount()
+      rejectWith(jsFailure)
+      await settle()
+      vi.useFakeTimers()
+
+      button('Clear cache & reload')!.click()
+      await vi.advanceTimersByTimeAsync(0)
+      expect(button('Clearing…')).toBeDefined()
+
+      await vi.advanceTimersByTimeAsync(3_500)
+      expect(navigate).toHaveBeenCalledTimes(1)
+      expect(String(navigate.mock.calls[0]?.[0])).toMatch(/[?&]pwa-fresh=/)
+    } finally {
+      if (real) Object.defineProperty(window.navigator, 'serviceWorker', real)
+      else Reflect.deleteProperty(window.navigator, 'serviceWorker')
+    }
+  })
+
+  it('does not clear the cache offline, where it is the only copy of the app', async () => {
+    fileAnswer = 404
+    await mount()
+    rejectWith('Cannot read properties of undefined')
+    await settle()
+    online = false
+
+    button('Clear cache & reload')!.click()
+    await settle()
+
+    expect(navigate).not.toHaveBeenCalled()
+    expect(button('Waiting for a connection…')).toBeDefined()
+  })
+
+  it('erases local storage and then navigates fresh, rather than reload', async () => {
+    await mount()
+    rejectWith('Cannot read properties of undefined')
+    await settle()
+    localStorage.setItem('k', 'v')
+
+    button('Clear Local Storage & Reload')!.click()
+
+    expect(localStorage.getItem('k')).toBeNull()
+    expect(navigate).toHaveBeenCalledTimes(1)
+  })
+
+  it('draws the app again on Dismiss after a render error', async () => {
+    let fail = true
+    const Child = () => {
+      if (fail) throw new Error('Cannot read properties of undefined')
+      return <div data-test-id="drawn-again" />
+    }
+    await mount(() => <Child />)
+    await settle()
+    expect(crashText()).toContain('Something went wrong')
+
+    fail = false
+    button('Dismiss & Continue')!.click()
+    await settle()
+
+    expect(document.querySelector('[data-test-id="crash-modal"]')).toBeNull()
+    expect(document.querySelector('[data-test-id="drawn-again"]')).not.toBeNull()
   })
 })
 
