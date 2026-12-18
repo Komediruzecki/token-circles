@@ -559,6 +559,44 @@ describe('navigation', () => {
     expect(await response.text()).toContain(ENTRY_JS);
   });
 
+  // Review of #878: the fresh-address navigation, last rung of every reload, served whatever the
+  // network sent. A brief 503, or a captive portal's page, replaced a working cached app.
+  it('keeps the cached shell when the fresh navigation gets an error page', async () => {
+    const h = harness({ routes: healthyRoutes() });
+    await h.runtime.install();
+    h.respond(SHELL_KEY, () => html('<h1>503 Service Unavailable</h1>', 503));
+
+    const response = await h.runtime.handleFetch(navigation('/?pwa-fresh=abc'))!;
+
+    expect(response.status).toBe(200);
+    expect(await response.text()).toContain(ENTRY_JS);
+  });
+
+  it('keeps the cached shell when the fresh navigation ends on another origin', async () => {
+    const h = harness({ routes: healthyRoutes() });
+    await h.runtime.install();
+    h.respond(SHELL_KEY, () => {
+      const portal = html('<h1>Sign in to the wifi</h1>');
+      Object.defineProperty(portal, 'redirected', { value: true });
+      Object.defineProperty(portal, 'url', { value: 'http://portal.example/login' });
+      return portal;
+    });
+
+    const response = await h.runtime.handleFetch(navigation('/?pwa-fresh=abc'))!;
+
+    expect(await response.text()).toContain(ENTRY_JS);
+  });
+
+  it('passes the error page on when there is no cached shell to fall back to', async () => {
+    const h = harness({
+      routes: { ...healthyRoutes(), [SHELL_KEY]: () => html('<h1>503</h1>', 503) },
+    });
+
+    const response = await h.runtime.handleFetch(navigation('/?pwa-fresh=abc'))!;
+
+    expect(response.status).toBe(503);
+  });
+
   it('hands a redirect back to the browser instead of following it', async () => {
     const redirected = html(shellHtml());
     Object.defineProperty(redirected, 'redirected', { value: true });
