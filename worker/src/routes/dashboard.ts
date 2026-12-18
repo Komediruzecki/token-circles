@@ -65,6 +65,15 @@ dashboardRoutes.get('/api/dashboard', requireAuth, async (c) => {
   const tagId = tagIdFromRequest(c);
   const tagFilter = tagFilterClause(tagId, pids, 't');
 
+  // First the charges that came in pay their bills, and autopay records what is due, as before
+  // every read of the Bills page (billMatching.ts), in the profiles the caller may change. Before
+  // every read below: autopay writes an expense and moves a balance, so the totals, the balance and
+  // the recent rows show it, as Upcoming does. A failed match is logged there for its profile, and
+  // the Dashboard shows the rest as it is.
+  if (detailPids.length > 0) {
+    await checkWritableBillPayments(c.env.DB, c.get('userId'), detailPids, localToday(c));
+  }
+
   // Currency setting (kept for parity; not part of the response, matching Express).
   await db.first<{ value: string }>(
     c.env.DB,
@@ -264,12 +273,7 @@ dashboardRoutes.get('/api/dashboard', requireAuth, async (c) => {
   // rule for when a bill falls due next (shared/billSchedule.ts), five at most. It read the due date
   // a bill was saved with, which marking it paid never moves, so a monthly bill left the card for
   // good once that first date had passed; and it listed paused bills.
-  // First the charges that came in pay their bills, as before every read of the Bills page
-  // (billMatching.ts), in the profiles the caller may change. A failed match is logged there, and
-  // the card shows the bills as they are.
-  if (detailPids.length > 0) {
-    await checkWritableBillPayments(c.env.DB, c.get('userId'), detailPids, localToday(c));
-  }
+  // The charges paid their bills, and autopay recorded, at the top of this read.
   const bills =
     detailPids.length === 0
       ? []

@@ -8,7 +8,7 @@ import { toCents } from '../../../../../shared/money'
 import { localToday } from '../../../utils/period'
 import { ANCHORS_STORE, anchorsOfAccount, localEffects } from '../anchorStore'
 import { getDB, seedDemoProfiles } from '../idb'
-import { dashboardUpcomingBills } from './bills'
+import { dashboardBillsFirst, dashboardUpcomingBills } from './bills'
 import {
   computeLocalDataScope,
   excludedCategoryIds,
@@ -247,6 +247,8 @@ export async function reseedDemoData(): Promise<Response> {
 
 export async function dashboardMain(query: URLSearchParams): Promise<Response> {
   try {
+    // Bills first: autopay's expense is in every read below.
+    await dashboardBillsFirst()
     const now = new Date()
     const allTime = query.get('all') === 'true'
     const dateFrom = query.get('date_from')
