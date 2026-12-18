@@ -94,7 +94,11 @@ export function entityVersion(tag: string): number {
  */
 export function invalidateEntity(tag: string): void {
   slot(tag)[1]((n) => n + 1)
+  bumpedAt.set(tag, steadyNow())
 }
+
+/** When each counter last moved, on the steady clock below: how fresh what it read is. */
+const bumpedAt = new Map<string, number>()
 
 /**
  * Writes that change more than the entity in their own URL.
@@ -330,20 +334,36 @@ export function invalidateAllEntities(): void {
   heardWhileAway.clear()
   // One update for all of them: Budgets tracks both `categories` and `budgets`, and would
   // otherwise refetch once per counter on every resume.
+  const at = steadyNow()
   batch(() => {
-    for (const [, setVersion] of slots.values()) setVersion((n) => n + 1)
+    for (const [tag, [, setVersion]] of slots) {
+      setVersion((n) => n + 1)
+      bumpedAt.set(tag, at)
+    }
   })
 }
 
 /**
- * Another tab's writes, heard while this tab is away (core/dataRevalidation.ts: from a blur or a
- * hidden page until it is back). They are bumped when it comes back, in one update with whatever
- * the return bumps itself: release case s08 5.2 found Transactions reading four endpoints twice
- * each on a return after a minute, once for the other tab's write as it came and once for the
- * return's revalidation.
+ * Another tab's writes, heard while this page is hidden (core/dataRevalidation.ts). They are
+ * bumped when it is shown again, in one update with whatever the return bumps itself. A page on
+ * screen, focused or not (two windows side by side, focus in the captcha's frame), bumps them at
+ * once. Release case s08 5.2 found Transactions reading four endpoints twice each on a return
+ * after a minute, once for the other tab's write as it came and once for the revalidation; the
+ * held writes, and the fresh counters the revalidation skips (`releaseHeardWrites`), make it one.
  */
 let away = false
 const heardWhileAway = new Set<string>()
+
+/** A clock that only moves forward: how fresh a counter is does not depend on the wall clock. */
+function monotonicNow(): number {
+  return typeof window === 'undefined' ? Date.now() : window.performance.now()
+}
+let steadyNow: () => number = monotonicNow
+
+/** Tests only: stand in for the steady clock (`null` puts the real one back). */
+export function __setMonotonicClockForTest(clock: (() => number) | null): void {
+  steadyNow = clock ?? monotonicNow
+}
 
 /** Another tab's write (core/tabSync.ts): bump what it changed now, or hold it while away. */
 export function invalidateHeard(tags: readonly string[]): void {
@@ -362,20 +382,29 @@ export function holdHeardWrites(): void {
 }
 
 /**
- * This tab is back. `everything`: the return revalidates every counter, which covers what was
- * held; otherwise only what was held is bumped. One update either way.
+ * This tab is back. `everything`: the return revalidates every counter that has not moved within
+ * `freshMs` on the steady clock, as if the app had been away only that long, which revalidates
+ * nothing; what was held always goes along. Otherwise only what was held is bumped. One update
+ * either way.
+ *
+ * The steady clock, not the wall clock: a counter another tab's write moved a moment ago read its
+ * endpoint a moment ago, however long the wall clock says this tab was away (release case 5.2
+ * moves only `Date.now` to stand for its minute).
  */
-export function releaseHeardWrites(everything: boolean): void {
+export function releaseHeardWrites(everything: boolean, freshMs = 0): void {
   away = false
-  if (everything) {
-    invalidateAllEntities()
-    return
-  }
-  if (heardWhileAway.size === 0) return
-  const tags = [...heardWhileAway]
+  const due = new Set(heardWhileAway)
   heardWhileAway.clear()
+  if (everything) {
+    const at = steadyNow()
+    for (const tag of slots.keys()) {
+      const moved = bumpedAt.get(tag)
+      if (moved === undefined || at - moved >= freshMs) due.add(tag)
+    }
+  }
+  if (due.size === 0) return
   batch(() => {
-    for (const tag of tags) invalidateEntity(tag)
+    for (const tag of due) invalidateEntity(tag)
   })
 }
 
@@ -438,6 +467,7 @@ export function __forgetSharedReadForTest(endpoint: string): void {
 export function __resetDataVersionsForTest(): void {
   away = false
   heardWhileAway.clear()
+  bumpedAt.clear()
   slots.clear()
   heldTags.clear()
   heldProfiles.clear()
