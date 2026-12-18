@@ -27,6 +27,7 @@ import {
 } from '../../../shared/categoryMappingSchema';
 import type { CategoryMappingInput } from '../../../shared/categoryMappingSchema';
 import { suggestCategory } from '../../../shared/autoCategorize';
+import { containsFolded } from '../../../shared/textSearch';
 import type { LearnedMapping, MatchCategory } from '../../../shared/autoCategorize';
 
 // Port of backend/routes/categories.js (repo: backend/repositories/categoriesRepo.js).
@@ -231,9 +232,14 @@ categoriesRoutes.post('/api/categories/auto-map', requireAuth, async (c) => {
     txQuery += ` AND t.id ${idList.sql}`;
     params.push(idList.param);
   } else if (request.description !== null && autoMapsByDescription(request)) {
+    // At any length (shared/textSearch.ts): D1 refuses a LIKE pattern past 50 bytes, which
+    // '%description%' reached at 49 characters.
     const normalizedDesc = autoMapDescription(request.description);
-    txQuery += ' AND (LOWER(t.description) LIKE ? OR LOWER(t.beneficiary) LIKE ?)';
-    params.push('%' + normalizedDesc + '%', '%' + normalizedDesc + '%');
+    txQuery += ` AND (${containsFolded('t.description', normalizedDesc)} OR ${containsFolded(
+      't.beneficiary',
+      normalizedDesc
+    )})`;
+    params.push(normalizedDesc, normalizedDesc);
   }
   txQuery += ' ORDER BY t.id';
 

@@ -615,6 +615,38 @@ export const categories = [
       });
     }
   ),
+  // Auto-map by a description narrows to the entries whose description or beneficiary holds it,
+  // in the form auto-map looks for it (autoMapDescription: lower case letters and digits). The
+  // Worker matched with LIKE '%description%', which D1 refuses past 50 bytes: a description of 49
+  // such characters or more answered 500.
+  scenario(
+    'auto-map by a description finds the entries that hold it, however long it is',
+    async (api, expect) => {
+      const long = 'Monthlysubscriptionpaymentforstreamingservicenumber12345';
+      await uncategorised(api, expect, `Card ${long} ref 7`);
+      await uncategorised(api, expect, 'Netflix monthly');
+      await uncategorised(api, expect, 'Zq 4417');
+
+      const byLong = await api.post('/api/categories/auto-map', {
+        description: long,
+        amount: 15.99,
+      });
+      expectOk(expect, byLong, 'POST auto-map by a long description');
+      expect(byLong.body).toMatchObject({ total: 1 });
+
+      const byShort = await api.post('/api/categories/auto-map', {
+        description: 'NETFLIX',
+        amount: 15.99,
+      });
+      expectOk(expect, byShort, 'POST auto-map by a short description');
+      expect(byShort.body).toMatchObject({ total: 1 });
+
+      // Without an amount it is not narrowed: every uncategorised entry.
+      const unnarrowed = await api.post('/api/categories/auto-map', { description: long });
+      expectOk(expect, unnarrowed, 'POST auto-map without an amount');
+      expect(unnarrowed.body).toMatchObject({ total: 3 });
+    }
+  ),
   // With both profiles selected, the Categories page lists each one's categories. A change to one
   // goes to the profile that owns it, which the app names (ContractApi.rowOf): it was sent as the
   // active profile and answered 404. Two categories of one name, one in each profile, stay two: a
