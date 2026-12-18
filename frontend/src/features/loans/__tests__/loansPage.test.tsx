@@ -85,6 +85,8 @@ let dispose: (() => void) | undefined
 
 /** Every element asked to scroll into view, and how. jsdom has no scrollIntoView of its own. */
 let scrolled: { chip: string | null; options: unknown }[] = []
+/** For each of those, whether it was in the document when asked: a detached one cannot scroll. */
+let scrolledInPage: boolean[] = []
 
 const settle = async () => {
   for (let i = 0; i < 6; i++) await new Promise((res) => setTimeout(res, 0))
@@ -110,8 +112,10 @@ beforeEach(() => {
   }))
   listed = [structuredClone(LOAN)]
   scrolled = []
+  scrolledInPage = []
   Element.prototype.scrollIntoView = function (this: Element, options?: unknown) {
     scrolled.push({ chip: this.getAttribute('data-test-id'), options })
+    scrolledInPage.push(this.isConnected)
   }
   host = document.createElement('div')
   document.body.appendChild(host)
@@ -287,6 +291,21 @@ describe('the picked what-if on a phone', () => {
     expect(scrolled).toEqual([
       { chip: 'loans-template-rate-change', options: { ...INTO_VIEW, behavior: 'auto' } },
     ])
+  })
+
+  // After a reload the compare panel can be built before it is in the document: s16 16.5 logged
+  // the one call landing on a strip that was not connected yet, and the strip stayed at its left
+  // end. The pick is brought into view once the strip is in the page, and only then.
+  it('waits for the strip to be in the page before bringing the pick into view', async () => {
+    host.remove()
+    await mount('#loans/1/compare?b=rate-change.1')
+    expect(el(host, 'loans-template-rate-change')?.getAttribute('aria-pressed')).toBe('true')
+    document.body.appendChild(host)
+    for (let i = 0; i < 3; i++) await new Promise((res) => requestAnimationFrame(res))
+    expect(scrolled).toEqual([
+      { chip: 'loans-template-rate-change', options: { ...INTO_VIEW, behavior: 'auto' } },
+    ])
+    expect(scrolledInPage).toEqual([true])
   })
 
   it('glides to a new pick, and stays put for another preset of the same one', async () => {
