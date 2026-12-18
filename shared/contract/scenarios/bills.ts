@@ -518,6 +518,43 @@ export const bills = [
     );
   }),
 
+  // Each date reads paid by the payment filed under it: paying this week's date leaves last
+  // week's overdue. Every date of the bill read this week's state.
+  scenario("the calendar reads each date's own payment", async (api, expect) => {
+    const today = isoDay(new Date());
+    const cleaner = await bill(api, expect, {
+      name: 'Cleaner',
+      amount: 25,
+      frequency: 'weekly',
+      dueDate: addDays(today, -7),
+    });
+    expectOk(
+      expect,
+      await api.post(`/api/bills/${cleaner}/mark-paid`, { kind: 'outside' }),
+      'POST mark-paid outside the app'
+    );
+
+    /** The calendar's entry for the Cleaner on `date`, and its month's summary. */
+    async function on(date: string): Promise<{ entry: Json; summary: Json }> {
+      const reply = await api.get(
+        `/api/bills/calendar?year=${date.slice(0, 4)}&month=${Number(date.slice(5, 7))}`
+      );
+      expectOk(expect, reply, `GET /api/bills/calendar for ${date}`);
+      const entry = (reply.body.days[String(Number(date.slice(8, 10)))] as Json[]).find(
+        (b) => b.id === cleaner
+      );
+      expect(entry, `the Cleaner on ${date}`).toBeDefined();
+      return { entry, summary: reply.body.summary };
+    }
+
+    const now = await on(today);
+    expect(now.entry).toMatchObject({ date: today, paid: true, is_overdue: false });
+    const last = await on(addDays(today, -7));
+    expect(last.entry).toMatchObject({ paid: false, is_overdue: true });
+    // The month's paid amount counts the one date paid.
+    expectMoney(expect, now.summary.paidAmount, 25, "this month's paid amount");
+  }),
+
   scenario('upcoming bills', async (api, expect) => {
     const today = isoDay(new Date());
     const day = Number(today.slice(8, 10));

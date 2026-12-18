@@ -217,13 +217,28 @@ billsRoutes.get('/api/bills/calendar', requireAuth, async (c) => {
 
   const monthFrom = `${year}-${String(month).padStart(2, '0')}-01`;
   const monthTo = `${year}-${String(month).padStart(2, '0')}-${String(lastDay).padStart(2, '0')}`;
+  // The dates of the month a payment is filed under (bill_payments.occurrence): each date reads
+  // paid by its own payment. Every date read the bill's state today, so paying this week's date of
+  // a weekly bill marked last week's paid too.
+  const filed = new Set(
+    (
+      await db.all<{ bill_id: number; occurrence: string }>(
+        c.env.DB,
+        `SELECT bill_id, occurrence FROM bill_payments
+          WHERE profile_id = ? AND occurrence BETWEEN ? AND ?`,
+        pid,
+        monthFrom,
+        monthTo
+      )
+    ).map((row) => `${row.bill_id}|${row.occurrence}`)
+  );
   bills.forEach((b) => {
     // Each date the bill falls due in the month (shared/billSchedule.ts dueDatesBetween): a monthly
     // bill on its day, or the month's last when the month is shorter, a yearly one in its month
     // only, a weekly or biweekly one on each of its days, none before its first due date. Every
     // bill was drawn once a month on its day of the month, a yearly one in every month.
-    const isPaid = isPaidUp(b, today);
     for (const billDateStr of dueDatesBetween(b, monthFrom, monthTo, today)) {
+      const isPaid = filed.has(`${b.id}|${billDateStr}`);
       days[String(Number(billDateStr.slice(8, 10)))]!.push({
         id: b.id,
         name: b.name,
