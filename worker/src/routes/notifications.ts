@@ -54,6 +54,8 @@ notificationsRoutes.get('/api/notifications/settings', requireAuth, async (c) =>
     budgetAlerts: flag('email_budget_alerts'),
     spendingReport: flag('email_spending_report'),
     billsReminders: flag('email_bills_reminders'),
+    // Subscriptions in the bills email: off until the person turns it on (reminders.ts).
+    billsSubscriptions: map.get('email_bills_subscriptions') === 'true',
     // The week-one mails (weekOne.ts): the account's own switch, and whether one of them can still
     // come. `unsubscribed` below stops them too, whatever the switch says. Settings shows the
     // switch only while a mail can still come.
@@ -104,6 +106,7 @@ notificationsRoutes.put('/api/notifications/settings', requireAuth, async (c) =>
   if ('budgetAlerts' in b) await set('email_budget_alerts', b.budgetAlerts);
   if ('spendingReport' in b) await set('email_spending_report', b.spendingReport);
   if ('billsReminders' in b) await set('email_bills_reminders', b.billsReminders);
+  if ('billsSubscriptions' in b) await set('email_bills_subscriptions', b.billsSubscriptions);
   // The week-one switch belongs to the account, and no plan gates it: Free gets these mails.
   if (typeof b.weekOneMails === 'boolean') {
     await db.run(

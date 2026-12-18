@@ -10,11 +10,13 @@ import {
   renderBudgetAlert,
   renderSpendingReport,
 } from './emailTemplates';
-import type { MailOrigins, RenderedEmail, UpcomingBillRow } from './emailTemplates';
+import type { MailOrigins, MissedBillRow, RenderedEmail, UpcomingBillRow } from './emailTemplates';
 import { DEFAULT_ABOUT_ORIGIN } from '../../shared/articles';
 import { comingUp, type ScheduledBill } from '../../shared/billSchedule';
 import { checkBillPayments } from './billMatching';
 import { calendarDateIn, isTimeZone } from '../../shared/calendarDate';
+import { missedPayments } from './billMissed';
+import { missedQuestion } from '../../shared/billMissedCopy';
 
 // Reminder emails (budget alerts + spending reports + upcoming bills), ported from
 // backend/services/reminderService.js to async D1. The data queries stay faithful to the
@@ -394,20 +396,59 @@ export async function sendSpendingReportForUser(env: Env, u: UserRow): Promise<b
 // of `asOf`: the person's for a preview, the UTC one for the scheduled send. A bill's stored due
 // date is its first, and paying never moves it, so reading that listed every bill set up before
 // today as overdue, paid or not, on the date it was set up with.
+//
+// Missed payments join them (shared/billMissed.ts): a date gone by with no payment once its grace
+// has run out and the import has reached it, with the question the Bills page asks. A missed bill
+// is listed there, not again as overdue. Bills of type `bill` (loan payments are bills too); with
+// `subscriptions` on (the person's opt-in, email_bills_subscriptions), subscriptions as well.
+interface BillsMail {
+  upcoming: UpcomingBillRow[];
+  missed: MissedBillRow[];
+}
+
 async function getUpcomingBills(
   env: Env,
   profileId: number,
-  asOf?: Date
-): Promise<UpcomingBillRow[]> {
-  const bills = await db.all<ScheduledBill & { name: string; amount: number }>(
+  subscriptions: boolean,
+  asOf?: Date,
+  personsDay?: string
+): Promise<BillsMail> {
+  const bills = await db.all<
+    ScheduledBill & {
+      id: number;
+      profile_id: number;
+      name: string;
+      amount: number;
+      type: string | null;
+      account_id: number | null;
+      created_at: string | null;
+    }
+  >(
     env.DB,
-    `SELECT name, amount, frequency, day_of_month, due_date, last_paid_date, is_active
-       FROM bills WHERE profile_id = ? AND is_active = 1 AND type = 'bill'`,
+    `SELECT id, profile_id, name, amount, frequency, day_of_month, due_date, last_paid_date,
+            is_active, type, account_id, created_at
+       FROM bills
+      WHERE profile_id = ? AND is_active = 1
+        AND (type = 'bill' ${subscriptions ? "OR type = 'subscription'" : ''})`,
     profileId
   );
   const today = (asOf ?? new Date()).toISOString().slice(0, 10);
-  return comingUp(bills, today)
-    .filter((bill) => bill.days_until <= 7)
+  // Missed payments on the date the matcher just ran on: the person's, when the send knows it.
+  const missedDay = personsDay ?? today;
+  const missedOf = await missedPayments(env.DB, bills, missedDay);
+  const missed: MissedBillRow[] = [];
+  for (const bill of bills) {
+    const answer = missedOf.get(bill.id);
+    if (answer?.state !== 'missed') continue;
+    missed.push({
+      name: bill.name,
+      amount: bill.amount,
+      occurrence: answer.occurrence,
+      question: missedQuestion(bill, answer, missedDay),
+    });
+  }
+  const upcoming = comingUp(bills, today)
+    .filter((bill) => bill.days_until <= 7 && missedOf.get(bill.id)?.state !== 'missed')
     .map((bill) => ({
       name: bill.name,
       amount: bill.amount,
@@ -415,6 +456,26 @@ async function getUpcomingBills(
       daysUntilDue: bill.days_until,
       overdue: bill.is_overdue,
     }));
+  return { upcoming, missed };
+}
+
+/** Every profile's upcoming and missed bills in one mail's worth, the soonest and oldest first. */
+async function billsMailOf(
+  env: Env,
+  pids: readonly number[],
+  subscriptions: boolean,
+  asOf?: Date,
+  personsDay?: string
+): Promise<BillsMail> {
+  const all: BillsMail = { upcoming: [], missed: [] };
+  for (const pid of pids) {
+    const mail = await getUpcomingBills(env, pid, subscriptions, asOf, personsDay);
+    all.upcoming.push(...mail.upcoming);
+    all.missed.push(...mail.missed);
+  }
+  all.upcoming.sort((a, b) => a.daysUntilDue - b.daysUntilDue);
+  all.missed.sort((a, b) => a.occurrence.localeCompare(b.occurrence));
+  return all;
 }
 
 export async function sendBillsRemindersForUser(env: Env, u: UserRow): Promise<boolean> {
@@ -441,10 +502,11 @@ export async function sendBillsRemindersForUser(env: Env, u: UserRow): Promise<b
       );
     }
   }
-  const all: UpcomingBillRow[] = [];
-  for (const pid of pids) all.push(...(await getUpcomingBills(env, pid)));
+  const subscriptions = await notifEnabled(env, pids[0], 'email_bills_subscriptions');
+  const { upcoming, missed } = await billsMailOf(env, pids, subscriptions, undefined, today);
   const mail = renderBillsReminder({
-    bills: all.sort((a, b) => a.daysUntilDue - b.daysUntilDue),
+    bills: upcoming,
+    missed,
     currency: await profileCurrency(env, pids[0]),
     unsubUrl: unsubscribeUrl(await ensureUnsubToken(env, u), env),
     ...mailOriginsOf(env),
@@ -526,10 +588,11 @@ export async function composeReminderPreview(
   }
 
   if (type === 'bills') {
-    const all: UpcomingBillRow[] = [];
-    for (const pid of pids) all.push(...(await getUpcomingBills(env, pid, now)));
+    const subscriptions = await notifEnabled(env, pids[0], 'email_bills_subscriptions');
+    const { upcoming, missed } = await billsMailOf(env, pids, subscriptions, now);
     return renderBillsReminder({
-      bills: all.sort((a, b) => a.daysUntilDue - b.daysUntilDue),
+      bills: upcoming,
+      missed,
       currency,
       unsubUrl,
       test: true,

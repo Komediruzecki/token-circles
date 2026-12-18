@@ -1159,16 +1159,31 @@ export interface UpcomingBillRow {
   overdue: boolean;
 }
 
-/** The bills overdue or due within a week, each with its amount, due date and how soon. */
+/** A payment that hasn't shown up (shared/billMissed.ts), with the question the app asks. */
+export interface MissedBillRow {
+  name: string;
+  amount: number;
+  /** The date it was due. */
+  occurrence: string;
+  /** shared/billMissedCopy.ts missedQuestion. */
+  question: string;
+}
+
+/**
+ * The bills overdue or due within a week, each with its amount, due date and how soon, and the
+ * payments that haven't shown up, first, each with its question.
+ */
 export function renderBillsReminder(
   opts: {
     bills: UpcomingBillRow[];
+    missed?: MissedBillRow[];
     currency?: string | null;
     unsubUrl?: string | null;
     test?: boolean;
   } & MailOrigins
 ): RenderedEmail | null {
-  if (opts.bills.length === 0) return null;
+  const missed = opts.missed ?? [];
+  if (opts.bills.length === 0 && missed.length === 0) return null;
   const money = (amount: number) => formatMoney(amount, opts.currency);
   const when = (b: UpcomingBillRow) =>
     b.overdue
@@ -1183,54 +1198,94 @@ export function renderBillsReminder(
   const overdue = opts.bills.filter((b) => b.overdue).length;
   const soon = opts.bills.length - overdue;
   const bills = (n: number) => `${n} ${plural(n, 'bill', 'bills')}`;
-  const summary =
+  const upcomingSummary =
     overdue && soon
       ? `${bills(overdue)} overdue, ${soon} due within a week`
       : overdue
         ? `${bills(overdue)} overdue`
-        : `${bills(soon)} due within a week`;
-  const headline =
+        : soon
+          ? `${bills(soon)} due within a week`
+          : '';
+  const upcomingHeadline =
     overdue && soon
       ? `${bills(overdue)} ${plural(overdue, 'is', 'are')} overdue, and ${soon} more ${plural(soon, 'is', 'are')} due within a week.`
       : overdue
         ? `${overdue === 1 ? 'A bill is' : `${overdue} bills are`} overdue.`
         : `${soon === 1 ? 'A bill is' : `${soon} bills are`} due within a week.`;
-  const [first] = opts.bills;
-  const firstWhen = first!.overdue
-    ? 'overdue'
-    : first!.daysUntilDue === 0
-      ? 'due today'
-      : first!.daysUntilDue === 1
-        ? 'due tomorrow'
-        : `due in ${first!.daysUntilDue} days`;
-  const more = opts.bills.length - 1;
+  const missedSummary =
+    missed.length === 1
+      ? "A payment hasn't shown up"
+      : `${missed.length} payments haven't shown up`;
+  const summary =
+    missed.length === 0
+      ? upcomingSummary
+      : upcomingSummary
+        ? `${missedSummary}, ${upcomingSummary}`
+        : missedSummary;
+
+  const upcomingTable: MailTable = {
+    ...(missed.length > 0 ? { title: 'Coming up' } : {}),
+    columns: [
+      { label: 'Bill' },
+      { label: 'Amount', align: 'right' },
+      { label: 'Due', align: 'right' },
+      { label: 'When', align: 'right' },
+    ],
+    rows: opts.bills.map((b) => ({
+      cells: [
+        { text: b.name },
+        { text: money(b.amount) },
+        { text: b.due_date || 'No date', tone: 'soft' },
+        { text: when(b), tone: tone(b), strong: true },
+      ],
+      text: `- ${b.name}: ${money(b.amount)}. ${when(b)}${b.due_date ? ` (${b.due_date})` : ''}.`,
+    })),
+  };
+  const missedTable: MailTable = {
+    title: "Payments that haven't shown up",
+    columns: [{ label: 'Payment' }, { label: 'Amount', align: 'right' }],
+    rows: missed.map((m) => ({
+      cells: [{ text: m.question }, { text: money(m.amount), strong: true }],
+      text: `- ${m.question} ${money(m.amount)}.`,
+    })),
+  };
+
+  let preheader: string;
+  if (missed.length > 0) {
+    preheader = missed[0]!.question;
+  } else {
+    const [first] = opts.bills;
+    const firstWhen = first!.overdue
+      ? 'overdue'
+      : first!.daysUntilDue === 0
+        ? 'due today'
+        : first!.daysUntilDue === 1
+          ? 'due tomorrow'
+          : `due in ${first!.daysUntilDue} days`;
+    const more = opts.bills.length - 1;
+    preheader = `${first!.name}: ${money(first!.amount)}, ${firstWhen}.${more ? ` And ${more} more.` : ''}`;
+  }
+  const upcomingParagraph =
+    "Here's what each one costs and when it falls due. Paid one already? Mark it paid in Bills.";
+  const missedParagraph =
+    'Paid already? Open Bills to link the charge, or mark it paid outside the app.';
   return renderMail({
     subject: `${opts.test ? '[Test] ' : ''}${summary}`,
-    preheader: `${first!.name}: ${money(first!.amount)}, ${firstWhen}.${more ? ` And ${more} more.` : ''}`,
+    preheader,
     art: 'banner',
-    headline,
-    paragraphs: [
-      "Here's what each one costs and when it falls due. Paid one already? Mark it paid in Bills.",
-    ],
-    tables: [
-      {
-        columns: [
-          { label: 'Bill' },
-          { label: 'Amount', align: 'right' },
-          { label: 'Due', align: 'right' },
-          { label: 'When', align: 'right' },
-        ],
-        rows: opts.bills.map((b) => ({
-          cells: [
-            { text: b.name },
-            { text: money(b.amount) },
-            { text: b.due_date || 'No date', tone: 'soft' },
-            { text: when(b), tone: tone(b), strong: true },
-          ],
-          text: `- ${b.name}: ${money(b.amount)}. ${when(b)}${b.due_date ? ` (${b.due_date})` : ''}.`,
-        })),
-      },
-    ],
+    headline: missed.length > 0 ? `${missedSummary}.` : upcomingHeadline,
+    paragraphs:
+      missed.length === 0
+        ? [upcomingParagraph]
+        : opts.bills.length === 0
+          ? [missedParagraph]
+          : [missedParagraph, upcomingParagraph],
+    tables:
+      missed.length === 0
+        ? [upcomingTable]
+        : opts.bills.length === 0
+          ? [missedTable]
+          : [missedTable, upcomingTable],
     buttons: [{ label: 'Open bills', href: `${appOf(opts)}/#bills` }],
     reason: reminderReason('reminders for upcoming bills', opts.test),
     unsubUrl: opts.unsubUrl,
