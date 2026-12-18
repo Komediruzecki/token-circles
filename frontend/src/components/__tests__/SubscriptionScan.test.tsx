@@ -10,7 +10,7 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { createSignal } from 'solid-js'
 import { render } from 'solid-js/web'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { BILL_PAYMENT_MESSAGES } from '../../../../shared/billPayments'
 import { BILL_MESSAGES, BILL_NAME_MAX } from '../../../../shared/billSchema'
 import { ApiError } from '../../core/apiError'
@@ -1406,6 +1406,12 @@ describe('bills the person already has under another name', () => {
 
 describe('a find that pays a loan', () => {
   const PROFILE = 4
+
+  // The button's chunk loads on demand (LoanPaymentAction). Loaded here, so the test that it is
+  // not offered fails when the check breaks, whatever ran first.
+  beforeAll(async () => {
+    await import('../../features/loans/LoanPaymentPicker')
+  })
 
   beforeEach(() => {
     localStorage.setItem('currentProfileId', String(PROFILE))
