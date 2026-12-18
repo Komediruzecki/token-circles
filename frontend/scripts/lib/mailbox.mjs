@@ -303,16 +303,19 @@ export async function startMailbox({
     req.on('data', (chunk) => {
       size += chunk.length
       if (size > MAX_BODY_BYTES && !refused) {
-        // Refused, and the rest is read and dropped, so the sender gets the answer, not a reset.
+        // Refused: the rest is read and dropped, and the answer waits for the end of the body, so
+        // the sender gets it and not a reset. Answered at once, the connection closed behind the
+        // answer while the sender was still writing, and its write failed with EPIPE.
         refused = true
         chunks.length = 0
-        res.setHeader('Connection', 'close')
-        json(res, 413, { error: 'Too large' })
       }
       if (!refused) chunks.push(chunk)
     })
     req.on('end', () => {
-      if (refused) return
+      if (refused) {
+        res.setHeader('Connection', 'close')
+        return json(res, 413, { error: 'Too large' })
+      }
       let body
       try {
         body = JSON.parse(Buffer.concat(chunks).toString('utf8'))
