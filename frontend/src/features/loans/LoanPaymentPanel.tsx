@@ -12,7 +12,7 @@
 import { createResource, For, Show } from 'solid-js'
 import {
   bankAmountOf,
-  bankDayOf,
+  bankDayFrom,
   checkAgainstSchedule,
   dayOrdinal,
   paidThisMonth,
@@ -153,7 +153,7 @@ export function LoanPaymentPanel(props: LoanPaymentPanelProps) {
     const b = bound.latest
     if (!b) return null
     return checkAgainstSchedule(
-      { amount: bankAmountOf(b.bill, b.payments), day: bankDayOf(b.bill) },
+      { amount: bankAmountOf(b.bill, b.payments), day: bankDayFrom(b.bill, b.payments) },
       { amount: props.loan.monthly_payment, startDate: props.loan.start_date }
     )
   }

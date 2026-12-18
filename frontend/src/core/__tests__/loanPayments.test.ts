@@ -7,6 +7,7 @@ import { describe, expect, it } from 'vitest'
 import { billDay, occurrenceNear } from '../../../../shared/billSchedule'
 import {
   bankAmountOf,
+  bankDayFrom,
   bankDayOf,
   checkAgainstSchedule,
   dayOrdinal,
@@ -202,5 +203,34 @@ describe('ordinals', () => {
       '23rd',
       '31st',
     ])
+  })
+})
+
+describe("the bank's day, from the payments it took", () => {
+  // A mortgage due the 1st that the bank charges on the 3rd: converting it kept the bill's day.
+  const mortgage = { due_date: '2026-01-01', day_of_month: 1 }
+
+  it('is the day most linked charges were paid on', () => {
+    expect(
+      bankDayFrom(mortgage, [
+        payment({ occurrence: '2026-10-01', paid_date: '2026-10-03' }),
+        payment({ occurrence: '2026-11-01', paid_date: '2026-11-03' }),
+        payment({ occurrence: '2026-12-01', paid_date: '2026-12-02' }),
+      ])
+    ).toBe(3)
+  })
+
+  it("is the bill's day with no linked charge: a payment made outside the app has no bank day", () => {
+    expect(bankDayFrom(mortgage, [])).toBe(1)
+    expect(
+      bankDayFrom(mortgage, [
+        payment({
+          occurrence: '2026-12-01',
+          paid_date: '2026-12-18',
+          transaction_id: null,
+          kind: 'outside',
+        }),
+      ])
+    ).toBe(1)
   })
 })

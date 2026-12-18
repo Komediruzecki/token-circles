@@ -99,6 +99,27 @@ export function bankDayOf(bill: Pick<LoanPaymentBill, 'due_date' | 'day_of_month
   return keptDay ? kept : null;
 }
 
+/**
+ * The day the bank takes the payment on, from the charges linked to the bill: the day of the month
+ * most of them were paid on, the latest's on a tie. A bill converted into a loan payment keeps its
+ * own day when it has payments (billConversion), so a mortgage due the 1st that the bank charges
+ * on the 3rd says the 3rd here. With no linked charge (none yet, or paid outside the app only),
+ * the bill's day (bankDayOf).
+ */
+export function bankDayFrom(
+  bill: Pick<LoanPaymentBill, 'due_date' | 'day_of_month'>,
+  payments: readonly LoanPaymentRow[]
+): number | null {
+  const days = payments
+    .filter((p) => p.transaction_id != null)
+    .sort(
+      (a, b) => a.paid_date.localeCompare(b.paid_date) || a.occurrence.localeCompare(b.occurrence)
+    )
+    .map((p) => dayOfDate(p.paid_date))
+    .filter((day): day is number => day !== null);
+  return days.length > 0 ? mostCommon(days) : bankDayOf(bill);
+}
+
 /** What the bank takes: its latest linked charge's amount, else the bill's amount. */
 export function bankAmountOf(bill: LoanPaymentBill, payments: readonly LoanPaymentRow[]): number {
   const linked = payments
