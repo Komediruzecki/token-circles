@@ -240,6 +240,24 @@ export const billAutopay = [
   ),
 
   scenario(
+    'the Dashboard alone shows what autopay recorded, in its totals and recent rows as in Upcoming',
+    async (api, expect) => {
+      // Due today on an account kept by hand, and no bills read before the Dashboard.
+      const everyday = await account(api, expect, 'Everyday', 500);
+      const streaming = await autopayBill(api, expect, { account_id: everyday });
+      const dash = await api.get('/api/dashboard');
+      expectOk(expect, dash, 'GET /api/dashboard');
+      const recent = dash.body.recentTransactions as Json[];
+      expect(recent.map((t) => t.description)).toContain('Example Streaming');
+      expectMoney(expect, dash.body.totalExpenses, 9.99, 'the month');
+      // Upcoming reads the same bill paid: it is no longer due today.
+      const upcoming = (dash.body.upcomingBills as Json[]).find((b) => b.id === streaming);
+      expect(upcoming?.next_due_date ?? null).not.toBe(today());
+      expectMoney(expect, await balanceOf(api, expect, everyday), 490.01, 'Everyday');
+    }
+  ),
+
+  scenario(
     'autopay records nothing before the due date, or with autopay off',
     async (api, expect) => {
       const later = await autopayBill(api, expect, { dueDate: fromToday(2) });

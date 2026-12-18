@@ -587,15 +587,24 @@ export async function billsUpcoming(): Promise<Response> {
 }
 
 /**
+ * Before every read of GET /api/dashboard, as the Worker does at its top: the charges that came in
+ * pay their bills, and autopay records what is due, so the totals, the balance and the recent rows
+ * show autopay's expense as Upcoming does. A failed match is logged for its profile
+ * (checkPayments), and the Dashboard shows the rest as it is.
+ */
+export async function dashboardBillsFirst(): Promise<void> {
+  await checkPayments(adapter.getCurrentProfileIds())
+}
+
+/**
  * The Dashboard's Upcoming Bills, as GET /api/dashboard answers them on the Worker: the active bills
  * of the selected profiles that fall due from today through the next 30 days (shared/billSchedule.ts),
  * soonest first, five at most, once the charges that came in have paid theirs. Local-first answered
  * none, so the card showed in cloud mode only.
  */
 export async function dashboardUpcomingBills(): Promise<Record<string, unknown>[]> {
-  // First the charges that came in pay their bills, as before the Bills page's reads; a failed
-  // match is logged and the card shows the bills as they are.
-  await checkPayments(adapter.getCurrentProfileIds())
+  // The charges paid their bills, and autopay recorded, at the top of the Dashboard's read
+  // (dashboardBillsFirst).
   const db = await getDB()
   const profiles = new Map((await db.getAll('profiles')).map((p) => [p.id, p.name]))
   const all: Record<string, unknown>[] = []
