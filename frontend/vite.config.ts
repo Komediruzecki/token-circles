@@ -8,6 +8,7 @@ import { crawlerPolicyPlugin } from './src/crawlerPolicy'
 import { shellChunksPlugin } from './src/shellChunks'
 import { versionJsonPlugin } from './src/buildOutputFiles'
 import { DB_VERSION } from './src/core/storage/dbVersion'
+import { resendWhatWranglerDropped } from './src/devProxyResend'
 import solidPlugin from 'vite-plugin-solid'
 import { devtoolsPlugin as devtools } from 'solid-devtools/vite'
 import fs from 'fs'
@@ -212,6 +213,9 @@ export default defineConfig(({ command, mode }) => {
         '/api': {
           target: process.env.API_PROXY_TARGET || 'http://127.0.0.1:8787',
           changeOrigin: true,
+          // A request wrangler dev dropped before the Worker saw it goes out once more. Dev and
+          // test only, like this proxy (src/devProxyResend.ts).
+          ...resendWhatWranglerDropped(process.env.API_PROXY_TARGET || 'http://127.0.0.1:8787'),
         },
         // Settings → API access prints this origin's /mcp as the endpoint to paste into an MCP
         // client. Without the proxy that URL answers with the SPA's index.html, and the client
