@@ -39,7 +39,7 @@
  */
 import type { ImportedDays } from './billAutopay';
 import { addDays } from './calendarMonths';
-import { billFrequency, coveredDate, datesOnOrBefore, periodEnd } from './billSchedule';
+import { billFrequency, coveredDate, datesOnOrBefore, paymentCovers } from './billSchedule';
 import type { BillTiming } from './billSchedule';
 
 /** What the rule reads of a bill. */
@@ -179,20 +179,6 @@ const dayOf = (value: unknown): string | null =>
 /** Whether a stored flag is off: 0 or false. Anything else counts as active, as is_active reads. */
 const paused = (value: unknown) => value === 0 || value === false || value === '0';
 
-/**
- * The bill's date a payment pays by the day it counts on: the date of the period its paid day ran
- * in, read on the bill's schedule as it is now, so a payment filed under the bill's old day still
- * pays the date its day covers when the due day moved. A paid day past the end of the payment's
- * own date's period counts as that end (a late link pays only its own period, as paidDateFor
- * records it now). Null for a payment with no readable day.
- */
-function paidCovers(bill: MissedBill, row: MissedPaymentRow): string | null {
-  const day = dayOf(row.paid_date);
-  if (day === null) return null;
-  const end = periodEnd(bill, row.occurrence);
-  return coveredDate(bill, end !== '' && day > end ? end : day);
-}
-
 /** Whether a payment answers a miss: recorded by hand once the grace had run out. */
 function answeredLate(row: MissedPaymentRow, date: string, grace: number): boolean {
   if (row.kind !== 'outside' && row.kind !== 'recorded') return false;
@@ -214,9 +200,10 @@ export function missedPayment(input: MissedInput): MissedPayment | null {
       ? input.importedThrough
       : null;
   const autopayed = autopayDone(bill);
-  // The latest date a payment pays: the one it is filed under, or the one its paid day covers.
+  // The latest date a payment pays: the one it is filed under, or the one its paid day covers
+  // (shared/billSchedule.ts paymentCovers, the rule the matcher and the calendar read too).
   const latestFiled = payments.reduce<string | null>((latest, row) => {
-    const covers = paidCovers(bill, row);
+    const covers = paymentCovers(bill, { occurrence: row.occurrence, paid_date: row.paid_date });
     const pays = covers !== null && covers > row.occurrence ? covers : row.occurrence;
     return latest === null || pays > latest ? pays : latest;
   }, null);
@@ -284,7 +271,10 @@ function missesUpTo(input: MissedInput, due: string, grace: number): number {
   const filed = new Map<string, MissedPaymentRow>();
   for (const row of input.payments) {
     // Only forward: an early payment of a date counts for that date, not the one before it.
-    const covers = paidCovers(input.bill, row);
+    const covers = paymentCovers(input.bill, {
+      occurrence: row.occurrence,
+      paid_date: row.paid_date,
+    });
     if (covers !== null && covers > row.occurrence && !filed.has(covers)) filed.set(covers, row);
   }
   for (const row of input.payments) filed.set(row.occurrence, row);
