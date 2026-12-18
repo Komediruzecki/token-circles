@@ -294,8 +294,13 @@ test.describe('The circles as drawn', () => {
       await go(page, 'progress')
       const link = page.locator('[data-circle-row="4"] a')
       await expect(link).toBeVisible({ timeout: 30_000 })
-      await link.focus()
-      await expect(link).toBeFocused()
+      // The row is drawn again once the year's data lands ("Later" becomes "You're here"), and the
+      // new row does not have the old one's focus: wait for that, then focus until it holds.
+      await expect(link).toHaveAttribute('aria-label', /You're here/, { timeout: 30_000 })
+      await expect(async () => {
+        await link.focus()
+        await expect(link).toBeFocused({ timeout: 1_000 })
+      }).toPass({ timeout: 15_000 })
       await page.keyboard.press('Enter')
       await expect(title).toBeFocused()
       const keyed = await outline()

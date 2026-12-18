@@ -9,6 +9,23 @@ All notable changes to Token Circles are documented here. The format is based on
 
 ## [Unreleased]
 
+### Three flaky checks wait for what they test
+
+- **`profile-dropdown.spec.ts`, "create profile and check no duplicates"**: creating a profile
+  shuts the modal at once, then reloads the list and selects the new profile, which closes an open
+  list. The spec opened the list after a fixed 1.5 s and counted its rows 500 ms later. On CI the
+  selection landed in between: the trace shows the chip still naming the old profile at the click,
+  the list open with 3 rows, then shut and renamed, so the count read 0. It failed all three tries
+  on main, on #860 and on #859. It now waits for the chip to name the new profile, opens the list
+  once and waits for the new row.
+- **`circles-layout.spec.ts`, "a circle's heading takes focus when the view opens"**: a circle's
+  row is drawn again when the year's data lands ("Later" becomes "You're here"), and the new row
+  does not keep the old one's focus. The spec focused it before that and failed all three tries on
+  #859. It now waits for the row's label and focuses until the focus holds.
+- **`forgiveRowSearch.test.tsx`**: `vi.waitFor`'s 1 s default ran out in full local suite runs, so
+  it now waits up to 10 s. Its category search passed on the row the description search had left
+  shown; it now clears the results first, so finding the row again is the category's doing.
+
 ### A change to a goal, a category or a budget goes to the profile that owns it
 
 - **Each change names the row's profile** (#843's `RowRequest`): the goal editor's save and Add
@@ -49,6 +66,7 @@ All notable changes to Token Circles are documented here. The format is based on
   `shared/contract/scenarios/householdCreates.ts` on both runtimes,
   `core/storage/__tests__/createProfileId.test.ts`, and the bill editor's "+ Add category" in
   `billOwnerProfile.test.tsx`.
+
 ### Loan rows are not spending in the badges, prints, review, advice, circles or the scan
 
 - **One rule, the Dashboard's**: `shared/dataScope.ts` `countedInTotals(entries, categories)` drops

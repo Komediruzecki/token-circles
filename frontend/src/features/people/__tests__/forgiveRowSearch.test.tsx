@@ -72,19 +72,28 @@ describe('Dashboard search: a forgive row', () => {
     const input = host.querySelector<HTMLInputElement>('[data-test-id="dashboard-search-input"]')!
     const result = () => host.querySelector<HTMLElement>('[data-test-id="search-result-tx:104"]')
 
-    await vi.waitFor(() => {
-      input.value = 'forgave'
-      input.dispatchEvent(new Event('input', { bubbles: true }))
-      expect(result()).not.toBeNull()
-    })
+    /** Types a query, then waits for the panel to answer it. waitFor's own 1 s ran out in the full
+     * suite, where the panel's first data load can take longer. */
+    const search = async (query: string, found: boolean) => {
+      await vi.waitFor(
+        () => {
+          input.value = query
+          input.dispatchEvent(new Event('input', { bubbles: true }))
+          expect(result() !== null).toBe(found)
+        },
+        { timeout: 10_000 }
+      )
+    }
+
+    await search('forgave', true)
     const text = result()!.textContent ?? ''
     expect(text).toContain("Forgave the rest of Ana's loan")
     expect(text).toContain('Gifts')
     expect(text).toContain('−€40.00')
     expect(text).not.toContain('Checking')
 
-    input.value = 'gifts'
-    input.dispatchEvent(new Event('input', { bubbles: true }))
-    expect(result()).not.toBeNull()
+    // By category: clear the row first, so finding it again is the category's doing.
+    await search('no such words', false)
+    await search('gifts', true)
   })
 })

@@ -61,9 +61,10 @@ test('profile dropdown - create profile and check no duplicates @smoke', async (
   const dropdownBtn = page.getByTestId('profile-dropdown-btn')
   await expect(dropdownBtn).toBeVisible({ timeout: 15000 })
   await dropdownBtn.click()
-  await page.waitForTimeout(500)
+  const items = page.locator('[data-profile-id]')
+  await expect(items.first()).toBeVisible({ timeout: 10000 })
 
-  const initialCount = await page.locator('[data-profile-id]').count()
+  const initialCount = await items.count()
 
   // Open the create-profile modal and submit a uniquely named profile.
   await page.getByTestId('profile-create-item').click()
@@ -72,12 +73,14 @@ test('profile dropdown - create profile and check no duplicates @smoke', async (
   const newName = `Test Profile ${Date.now()}`
   await page.getByTestId('profile-name-input').fill(newName)
   await page.getByTestId('profile-create-submit').click()
-  await page.waitForTimeout(1500)
+  await expect(modal).toBeHidden({ timeout: 10000 })
 
-  // Reopen and confirm no duplicate IDs, and that a profile was added.
+  // The modal shuts first; the app then reloads the list and selects the new profile, and the
+  // button is named after it. A fixed 1.5 s wait raced that on a slow runner and read the list as
+  // it shut (0 rows), so wait for the selection, then open the list once.
+  await expect(dropdownBtn).toHaveAccessibleName(new RegExp(newName), { timeout: 15000 })
   await dropdownBtn.click()
-  await page.waitForTimeout(500)
-  const items = page.locator('[data-profile-id]')
+  await expect(items.filter({ hasText: newName })).toHaveCount(1, { timeout: 10000 })
   const finalCount = await items.count()
   expect(finalCount).toBeGreaterThanOrEqual(initialCount + 1)
   const ids: number[] = []
