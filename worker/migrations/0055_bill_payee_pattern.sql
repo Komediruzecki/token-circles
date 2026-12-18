@@ -34,3 +34,22 @@ BEGIN
      SET last_paid_date = (SELECT max(paid_date) FROM bill_payments WHERE bill_id = NEW.bill_id)
    WHERE id = NEW.bill_id;
 END;
+
+-- A deleted transaction takes its payments with it (migration 0054), except a row the bank's
+-- charge took over from a payment made outside the app: that row goes back to the outside payment
+-- it remembers, so deleting the charge or undoing its import leaves the bill paid as it was. The
+-- charge is gone, so no "Not this one" is kept for it.
+DROP TRIGGER IF EXISTS bill_payments_when_transaction_deleted;
+CREATE TRIGGER bill_payments_when_transaction_deleted
+AFTER DELETE ON transactions
+FOR EACH ROW
+BEGIN
+  UPDATE bill_payments
+     SET kind = 'outside', transaction_id = NULL, amount = COALESCE(replaced_amount, 0),
+         paid_date = replaced_paid_date,
+         replaced_kind = NULL, replaced_amount = NULL, replaced_paid_date = NULL
+   WHERE transaction_id = OLD.id AND kind = 'matched' AND replaced_kind = 'outside'
+     AND replaced_paid_date IS NOT NULL;
+  DELETE FROM bill_payments WHERE transaction_id = OLD.id;
+  DELETE FROM bill_match_decisions WHERE transaction_id = OLD.id;
+END;

@@ -83,12 +83,17 @@ async function gymPaidOutsideThenCharged(api: ContractApi, expect: Expect) {
   return { id, paymentId: outside.body.paymentId as number, charge: charged };
 }
 
-/** Gym reads "Paid outside the app" again, for 30.00 today, still paid, and its charge stays out. */
+/**
+ * Gym reads "Paid outside the app" again, for 30.00 today, still paid, and nothing asked. `left`:
+ * the "Not this one" decisions and the transactions there are by then (an undo keeps the charge and
+ * says it is not Gym's; a deleted charge leaves neither).
+ */
 async function expectPaidOutsideAgain(
   api: ContractApi,
   expect: Expect,
   id: number,
-  paymentId: number
+  paymentId: number,
+  left: { decisions: number; transactions: number } = { decisions: 1, transactions: 1 }
 ) {
   for (let read = 0; read < 2; read++) {
     expect((await listed(api, expect, id)).paid).toBe(true);
@@ -104,8 +109,8 @@ async function expectPaidOutsideAgain(
   expectMoney(expect, back.latest_payment.amount, 30, 'the payment made outside the app');
   expect(back.last_paid_date).toBe(today());
   expect(await paymentsOf(api, expect, id)).toHaveLength(1);
-  expect((await api.stored(api.profile))['bill match decisions']).toBe(1);
-  expect(await listTransactions(api, expect)).toHaveLength(1);
+  expect((await api.stored(api.profile))['bill match decisions']).toBe(left.decisions);
+  expect(await listTransactions(api, expect)).toHaveLength(left.transactions);
 }
 
 export const billMatching = [
@@ -243,6 +248,87 @@ export const billMatching = [
       expectOk(expect, undone, 'POST mark-unpaid');
       expect(undone.body).toEqual({ ok: true, last_paid_date: today() });
       await expectPaidOutsideAgain(api, expect, gym.id, gym.paymentId);
+    }
+  ),
+
+  // The bank's charge deleted on the Transactions page: the date goes back to the payment made
+  // outside the app, not to unpaid.
+  scenario(
+    "deleting the bank's charge on a date paid outside the app puts the outside payment back",
+    async (api, expect) => {
+      const gym = await gymPaidOutsideThenCharged(api, expect);
+      expectOk(expect, await api.delete(`/api/transactions/${gym.charge}`), 'DELETE the charge');
+      await expectPaidOutsideAgain(api, expect, gym.id, gym.paymentId, {
+        decisions: 0,
+        transactions: 0,
+      });
+    }
+  ),
+
+  scenario(
+    "Delete all transactions puts the outside payment a bank's charge took over back",
+    async (api, expect) => {
+      const gym = await gymPaidOutsideThenCharged(api, expect);
+      expectOk(expect, await api.delete('/api/transactions'), 'DELETE /api/transactions');
+      await expectPaidOutsideAgain(api, expect, gym.id, gym.paymentId, {
+        decisions: 0,
+        transactions: 0,
+      });
+    }
+  ),
+
+  scenario(
+    "undoing the import that brought the bank's charge puts the outside payment back",
+    async (api, expect) => {
+      const everyday = await account(api, expect, 'Everyday', 500);
+      const gym = await bill(api, expect, { name: 'Gym', amount: 30 });
+      const outside = await api.post(`/api/bills/${gym}/mark-paid`, { kind: 'outside' });
+      expectOk(expect, outside, 'POST mark-paid outside the app');
+      const importId = 'gym-statement';
+      expectOk(
+        expect,
+        await api.post('/api/import/execute', {
+          rows: [[addDays(today(), -2), 'GYM 7781', '-31.00', '', 'Everyday', 'Expense', '']],
+          mapping: {
+            date: 0,
+            description: 1,
+            amount: 2,
+            category: 3,
+            means_of_payment: 4,
+            type: 5,
+            notes: 6,
+          },
+          categoryTypes: { Everyday: 'account' },
+          defaultCurrency: 'EUR',
+          importId,
+        }),
+        'POST /api/import/execute'
+      );
+      const [imported] = await listTransactions(api, expect);
+      expect(imported).toMatchObject({ account_id: everyday, type: 'expense' });
+      expect((await listed(api, expect, gym)).paid).toBe(true);
+      expect(await paymentsOf(api, expect, gym)).toEqual([
+        expect.objectContaining({ kind: 'matched', transaction_id: imported.id }),
+      ]);
+
+      const logged = await api.post('/api/import-logs', {
+        import_id: importId,
+        source: `${importId}.csv`,
+        imported: 1,
+        duplicates_skipped: 0,
+        accounts_created: 0,
+        categories_created: 0,
+      });
+      expectOk(expect, logged, 'POST /api/import-logs');
+      expectOk(
+        expect,
+        await api.delete(`/api/import-logs/${logged.body.id}`),
+        'DELETE /api/import-logs/:id'
+      );
+      await expectPaidOutsideAgain(api, expect, gym, outside.body.paymentId, {
+        decisions: 0,
+        transactions: 0,
+      });
     }
   ),
 
