@@ -32,6 +32,7 @@
  * otherwise: a monthly payment to a person, a pharmacy co-pay, the rent. Pure, no signals and no
  * fetching.
  */
+import { baseAmountOf } from '../../../shared/billPayments'
 import { isLoanCategory } from '../../../shared/dataScope'
 import { categoryLookup, effectiveKind, holdsTransfers } from '../../../shared/guidance/kinds'
 import { payeeKey, payeePatternOf, payeeText } from '../../../shared/payeeText'
@@ -52,7 +53,6 @@ import {
 import { trackingOf } from './scanTracking'
 import type { BillType } from '../../../shared/billSchema'
 import type { CategoryLookup, Kind, KindedCategory } from '../../../shared/guidance/kinds'
-import type { PayeeTexts } from '../../../shared/payeeText'
 import type { DetectedFrequency, GroupTxn } from './chargePatterns'
 import type { LinkedTransactions } from './scanTracking'
 import type {
@@ -104,7 +104,7 @@ interface PayeeCharge extends GroupTxn {
   /** The payee as the entry names it. */
   payee: string
   /** What the entry says about who it paid, for the payee words a bill keeps. */
-  texts: PayeeTexts
+  texts: DetectableTransaction
   categoryId: number | null
 }
 
@@ -283,6 +283,7 @@ export function findRecurringPayments(
       occurrences: run.length,
       firstDate: run[0].date,
       lastDate: latest.date,
+      baseAmount: Math.round(baseAmountOf(latest.texts) * 100) / 100,
       suggestedDueDate: nextDueDate(latest.dateMs, cadence, opts.todayMs),
       categoryHints: [],
       // A bill made from this proposal has the name it was proposed under, which can be shorter
