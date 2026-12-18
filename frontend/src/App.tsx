@@ -96,7 +96,7 @@ import {
 } from './core/profileAccess'
 import { freshProfileList, sharedProfileList } from './core/profileList'
 import { createQuickEntryList } from './core/quickEntryLists'
-import { applyScreenTheme, recordedScreen } from './core/screenTheme'
+import { applyScreenTheme, screenOnRecord } from './core/screenTheme'
 import { lockDocumentScroll } from './core/scrollLock'
 import { setSettingsTab } from './core/settingsStore'
 import { setShowShortcuts, showShortcuts } from './core/shortcutsStore'
@@ -672,7 +672,7 @@ export function App() {
     // (startAgainOnceAnswered). One that was on the sign-in screen gets that screen, whose notice
     // says signing in needs a connection. Read before applyScreenTheme records this boot.
     const noAnswer = session?.kind === 'unanswered'
-    const offlineSignedIn = noAnswer && recordedScreen() === 'app'
+    const offlineSignedIn = noAnswer && screenOnRecord() === 'app'
     // The Worker answered with an error of its own: the connection notice says it is failing.
     if (session?.kind === 'unanswered') noteServerTrouble(session.why === 'server')
     // A password account whose address is not confirmed gets Confirm your email and none of the
