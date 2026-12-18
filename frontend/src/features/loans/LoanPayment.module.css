@@ -98,7 +98,7 @@
 .error {
   margin: 0;
   font-size: 14px;
-  color: var(--danger, #b42318);
+  color: var(--danger-text);
 }
 
 /* A loan's bound payment on the Loans page. */
@@ -118,7 +118,7 @@
 }
 
 .statusPaid {
-  color: var(--success, #1a7f37);
+  color: var(--success-text);
 }
 
 .statusOpen {

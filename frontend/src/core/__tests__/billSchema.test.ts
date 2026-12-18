@@ -26,6 +26,7 @@ describe('a new bill', () => {
         type: 'bill',
         autopay: false,
         payee_pattern: null,
+        loan_id: null,
         amount_min: null,
         amount_max: null,
       },
@@ -62,6 +63,7 @@ describe('a new bill', () => {
         type: 'subscription',
         autopay: true,
         payee_pattern: null,
+        loan_id: null,
         amount_min: null,
         amount_max: null,
       },
@@ -275,6 +277,33 @@ describe("a bill's payee pattern and amount range", () => {
     expect(checkBillEdit({ payee_pattern: 'Example Energy' }, stored)).toEqual({
       ok: true,
       value: {},
+    })
+  })
+})
+
+// Loan payments (shared/loanPayments.ts): a bill names the loan it pays. Whether the loan is the
+// bill's profile's is the runtime's to check (contract scenario loanPayments).
+describe('the loan a bill pays', () => {
+  const created = (fields: Record<string, unknown>) => checkBillCreate({ ...BILL, ...fields })
+  const value = (checked: ReturnType<typeof checkBillCreate>) => (checked.ok ? checked.value : null)
+
+  it('is a loan id, or none', () => {
+    expect(value(created({ loan_id: '3' }))?.loan_id).toBe(3)
+    expect(value(created({ loan_id: '' }))?.loan_id).toBeNull()
+    expect(value(created({}))?.loan_id).toBeNull()
+  })
+
+  it('refuses anything else, at loan_id', () => {
+    expect(refused(created({ loan_id: 'car' }))).toEqual({ loan_id: M.loan })
+    expect(refused(created({ loan_id: -2 }))).toEqual({ loan_id: M.loan })
+  })
+
+  it('is changed by an edit that sends it, and cleared by one that sends none', () => {
+    const stored = { id: 5, name: 'Power', amount: 60, due_date: '2026-10-15', loan_id: null }
+    expect(checkBillEdit({ loan_id: 3 }, stored)).toEqual({ ok: true, value: { loan_id: 3 } })
+    expect(checkBillEdit({ loan_id: null }, { ...stored, loan_id: 3 })).toEqual({
+      ok: true,
+      value: { loan_id: null },
     })
   })
 })
