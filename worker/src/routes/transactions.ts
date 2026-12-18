@@ -546,6 +546,40 @@ transactionsRoutes.get('/api/transactions', requireAuth, async (c) => {
 });
 
 // ── GET /api/transactions/summary — income/expense totals ─────────────────────
+// GET /api/transactions/essentials — every entry of the active profile with what the badges, the
+// circles and Getting started read of it (frontend/src/core/achievementsStore.ts): its date, type,
+// amounts and currency, category, accounts, whether it is reconciled, and the words the
+// subscription scan matches on. Not the names, tags and the rest the full list joins in, about 770
+// bytes an entry, which the badges read again after every write: 7.7 MB at 10,000 entries.
+// Registered before /api/transactions/:id so it isn't shadowed.
+transactionsRoutes.get('/api/transactions/essentials', requireAuth, async (c) => {
+  const pid = await getProfileId(c);
+  const rows = await db.all<{
+    id: number;
+    profile_id: number;
+    date: string;
+    type: string;
+    amount: number;
+    amount_local: number | null;
+    category_id: number | null;
+    account_id: number | null;
+    transfer_account_id: number | null;
+    reconciled: number | null;
+    currency: string;
+    description: string | null;
+    beneficiary: string | null;
+    payor: string | null;
+    notes: string | null;
+  }>(
+    c.env.DB,
+    `SELECT id, profile_id, date, type, amount, amount_local, currency, category_id, account_id,
+            transfer_account_id, reconciled, description, beneficiary, payor, notes
+     FROM transactions WHERE profile_id = ? ORDER BY date, id`,
+    pid
+  );
+  return c.json(rows.map((row) => ({ ...row, reconciled: row.reconciled === 1 })));
+});
+
 // Registered before /api/transactions/:id so it isn't shadowed.
 transactionsRoutes.get('/api/transactions/summary', requireAuth, async (c) => {
   const pids = await getProfileIds(c);

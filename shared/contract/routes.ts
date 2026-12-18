@@ -210,6 +210,7 @@ export const CONTRACT_ROUTES: readonly RouteKey[] = [
   'PUT /api/transactions/bulk',
   'POST /api/transactions/mark-loan',
   'GET /api/transactions/by-tag/:tagId',
+  'GET /api/transactions/essentials',
   'PUT /api/transactions/reconcile-batch',
   'POST /api/transactions/reconcile/bulk',
   'GET /api/transactions/reconcile/summary',

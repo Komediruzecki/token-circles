@@ -472,9 +472,10 @@ describe('adding the subscriptions the scan found', () => {
       'Spotify',
     ])
     expect(successToasts()).toEqual([])
+    // The step's evaluation counts the profile's 8 charges as well as the 2 bills.
     await vi.waitFor(() => {
       expect(byTestId('onboarding-done-summary')?.textContent).toBe(
-        'Personal has 2 regular payments tracked on Bills.'
+        'Personal has 8 transactions and 2 regular payments tracked on Bills.'
       )
     })
   })

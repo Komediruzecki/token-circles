@@ -19,6 +19,7 @@ vi.mock('../api', () => ({
       settingsStore = { ...settingsStore, ...data }
     }),
     getTransactions: vi.fn(async () => calls.transactions ?? []),
+    getTransactionEssentials: vi.fn(async () => calls.transactions ?? []),
     getBudgets: vi.fn(async () => calls.budgets ?? []),
     getGoals: vi.fn(async () => calls.goals ?? []),
     getImportLogs: vi.fn(async () => calls.importLogs ?? []),
@@ -158,6 +159,19 @@ describe('achievementsStore.refreshAchievements', () => {
     expect(newly.map((n) => n.id)).toEqual(['one-month'])
     expect(unlocks().map((u) => u.id)).toEqual(['first-entry', 'named-everything', 'one-month'])
     expect(toasts).toEqual(['Badge unlocked: One month.'])
+  })
+
+  it('reads what the badges count of each entry, not the whole list', async () => {
+    // The whole list is every field of every entry, about 770 bytes each, and the badges read
+    // again after every write: 7.7 MB at 10,000 entries.
+    const { api } = await import('../api')
+    const { refreshAchievements } = await import('../achievementsStore')
+    const essentials = vi.spyOn(api, 'getTransactionEssentials')
+    const everything = vi.spyOn(api, 'getTransactions')
+    const before = { essentials: essentials.mock.calls.length, all: everything.mock.calls.length }
+    await refreshAchievements()
+    expect(essentials.mock.calls.length).toBeGreaterThan(before.essentials)
+    expect(everything.mock.calls.length).toBe(before.all)
   })
 
   it('keeps the loaded arrays in a snapshot, so the page needs no second fetch', async () => {

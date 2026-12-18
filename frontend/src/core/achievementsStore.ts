@@ -28,7 +28,7 @@ import { activeIsReadOnly, activeIsTotalsOnly } from './profileAccess'
 import { openPrints } from './progressRoute'
 import { getStorageMode } from './storage/storageFactory'
 import { addToast, hasToastOnChannel, removeToastsByChannel } from './toastStore'
-import type { Account, Bill, Transaction } from '../types/models'
+import type { Account, Bill, TransactionEssential } from '../types/models'
 import type { EvaluateInput, Evaluation } from './achievements/evaluate'
 import type { UnlockRecord } from './achievements/records'
 
@@ -63,7 +63,11 @@ export function isSelfHosted(): boolean {
 export interface AchievementsSnapshot {
   /** The profile the rows are of: every list is filtered to it (`ownRows`). */
   profileId: number
-  transactions: Transaction[]
+  /**
+   * What the badges, the circles and Getting started read of each entry, its words included for
+   * the subscription scan and the search (GET /api/transactions/essentials).
+   */
+  transactions: TransactionEssential[]
   budgets: EvaluateInput['budgets']
   goals: EvaluateInput['goals']
   importLogs: EvaluateInput['importLogs']
@@ -261,7 +265,8 @@ async function run(profileId: number): Promise<UnlockRecord[]> {
   const key = recordKey(profileId)
   const [settings, ...lists] = await Promise.all([
     api.getSettings(),
-    api.getTransactions(),
+    // What the badges and the rest read of each entry, not every field of it (7.7 MB at 10,000).
+    api.getTransactionEssentials(),
     api.getBudgets(),
     api.getGoals(),
     api.getImportLogs(),

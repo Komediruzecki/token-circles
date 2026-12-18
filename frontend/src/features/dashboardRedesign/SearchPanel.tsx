@@ -46,6 +46,23 @@ export interface SearchPanelProps {
   billEditor?: BillEditorLauncher
 }
 
+/**
+ * What the search reads of an entry. The badges' snapshot holds this much of each
+ * (core/achievementsStore.ts), so the panel can search them before its own read answers.
+ */
+type SearchedEntry = Pick<
+  Models.TransactionEssential,
+  | 'id'
+  | 'date'
+  | 'type'
+  | 'amount'
+  | 'category_id'
+  | 'description'
+  | 'beneficiary'
+  | 'payor'
+  | 'notes'
+> & { category_name?: string | null }
+
 interface SearchCategory {
   id: number
   name: string
@@ -252,9 +269,7 @@ export default function SearchPanel(props: SearchPanelProps) {
 
   // Live index datasets: start from achievementsStore snapshot if available, then hydrate fresh.
   const snap = snapshot()
-  const [transactions, setTransactions] = createSignal<Models.Transaction[]>(
-    snap?.transactions ?? []
-  )
+  const [transactions, setTransactions] = createSignal<SearchedEntry[]>(snap?.transactions ?? [])
   const [bills, setBills] = createSignal<Models.Bill[]>(snap?.bills ?? [])
   const [recurring, setRecurring] = createSignal<Models.RecurringTransaction[]>([])
   const [loans, setLoans] = createSignal<

@@ -772,6 +772,38 @@ export async function reconcileBulk(body: unknown, headers?: HeadersInit): Promi
   return json({ message: `${count} transactions reconciled`, count })
 }
 
+/**
+ * GET /transactions/essentials: the active profile's entries with only what the badges count, as
+ * the Worker answers it (worker/src/routes/transactions.ts): the full list enriches every entry
+ * with names and tags, and the badges read it again after every write.
+ */
+export async function transactionEssentials(): Promise<Response> {
+  const pid = await adapter.getCurrentProfileId()
+  const rows = await adapter.listTransactions({})
+  return json(
+    rows
+      .filter((t) => t.profile_id === pid)
+      .map((t) => ({
+        id: t.id,
+        profile_id: t.profile_id,
+        date: t.date,
+        type: t.type,
+        amount: t.amount,
+        amount_local: (t as { amount_local?: number | null }).amount_local ?? null,
+        currency: t.currency,
+        category_id: t.category_id ?? null,
+        account_id: t.account_id ?? null,
+        transfer_account_id: t.transfer_account_id ?? null,
+        reconciled: Boolean(t.reconciled),
+        description: t.description ?? null,
+        beneficiary: t.beneficiary ?? null,
+        payor: t.payor ?? null,
+        notes: t.notes ?? null,
+      }))
+      .sort((a, b) => (a.date === b.date ? a.id - b.id : a.date < b.date ? -1 : 1))
+  )
+}
+
 export async function reconcileSummary(): Promise<Response> {
   const txns = await adapter.listTransactions()
   const reconciled = txns.filter((t) => t.reconciled)
