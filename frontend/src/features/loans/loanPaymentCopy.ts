@@ -53,9 +53,36 @@ export function useDayLabel(day: number): string {
   return `Use the ${dayOrdinal(day)}`
 }
 
-/** The toast once a payment is bound. */
-export function boundToast(loanName: string): string {
-  return `Linked to "${loanName}". Its payments show on the Loans page.`
+/** What a binding did, as its toast says it, and the toast's kind. */
+export function boundToast(
+  loanName: string,
+  result: { linked: number; leftOut: number; toCheck: number } = {
+    linked: 0,
+    leftOut: 0,
+    toCheck: 0,
+  }
+): { message: string; kind: 'success' | 'warning' } {
+  const { linked, leftOut, toCheck } = result
+  if (leftOut === 0 && toCheck === 0) {
+    return {
+      message: `Linked to "${loanName}". Its payments show on the Loans page.`,
+      kind: 'success',
+    }
+  }
+  const parts = [
+    linked > 0
+      ? `Linked ${String(linked)} payment${linked === 1 ? '' : 's'} to "${loanName}".`
+      : `Nothing new was linked to "${loanName}".`,
+  ]
+  if (leftOut === 1)
+    parts.push("1 wasn't linked: it's on another bill, or its date is paid already.")
+  if (leftOut > 1) {
+    parts.push(
+      `${String(leftOut)} weren't linked: they're on another bill, or their dates are paid already.`
+    )
+  }
+  if (toCheck > 0) parts.push(`Bills asks about ${String(toCheck)} under Payments to check.`)
+  return { message: parts.join(' '), kind: linked > 0 ? 'success' : 'warning' }
 }
 
 /** The bills read missed a bill the charges pay: the binding stops rather than add a second. */

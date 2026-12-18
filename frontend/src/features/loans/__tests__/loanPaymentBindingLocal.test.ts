@@ -147,3 +147,30 @@ describe('two loans paid to one payee', () => {
     expect((await paymentsOf(carBill)).map((p) => p.transaction_id)).toEqual([older.id])
   })
 })
+
+describe('a date paid before the bank charge is bound', () => {
+  // The bill's name shares no word with the bank's text, so the matcher leaves the charge alone.
+  it("lets the bank's charge take the place of a payment made outside the app", async () => {
+    const car = await loan('Car loan')
+    const carBill = await bill({ name: 'Car finance', loan_id: car.id, dueDate: '2026-12-10' })
+    await apiPost(`/api/bills/${String(carBill)}/mark-paid`, { kind: 'outside' }, PROFILE)
+    const tx = await charge('2026-12-10')
+
+    const result = await bindLoanPayment({ loan: car, charge: tx })
+    expect(result).toMatchObject({ linked: 1, leftOut: 0, toCheck: 0 })
+    expect((await paymentsOf(carBill)).map((p) => [p.kind, p.transaction_id])).toEqual([
+      ['confirmed', tx.id],
+    ])
+  })
+
+  it('leaves a date where Mark paid wrote the expense to Payments to check', async () => {
+    const car = await loan('Car loan')
+    const carBill = await bill({ name: 'Car finance', loan_id: car.id, dueDate: '2026-12-10' })
+    await apiPost(`/api/bills/${String(carBill)}/mark-paid`, {}, PROFILE)
+    const tx = await charge('2026-12-10')
+
+    const result = await bindLoanPayment({ loan: car, charge: tx })
+    expect(result).toMatchObject({ linked: 0, leftOut: 0, toCheck: 1 })
+    expect((await paymentsOf(carBill)).map((p) => p.kind)).toEqual(['recorded'])
+  })
+})
