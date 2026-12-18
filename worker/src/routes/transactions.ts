@@ -338,8 +338,7 @@ transactionsRoutes.get('/api/transactions', requireAuth, async (c) => {
     const ids = categoryIdsQ
       .split(',')
       .map((id) => parseInt(id, 10))
-      .filter((id) => !isNaN(id))
-      .slice(0, 80); // a cap kept from when each id took its own bound parameter (D1 allows 100)
+      .filter((id) => !isNaN(id));
     if (ids.length > 0) {
       const idList = db.inList(ids);
       where.push(`t.category_id ${idList.sql}`);
@@ -388,8 +387,7 @@ transactionsRoutes.get('/api/transactions', requireAuth, async (c) => {
     const ids = tagIdsQ
       .split(',')
       .map((id) => parseInt(id, 10))
-      .filter((id) => Number.isInteger(id) && id > 0)
-      .slice(0, 80);
+      .filter((id) => Number.isInteger(id) && id > 0);
     if (ids.length > 0) {
       const idList = db.inList(ids);
       where.push(
@@ -569,8 +567,7 @@ transactionsRoutes.get('/api/transactions/summary', requireAuth, async (c) => {
     const ids = categoryIdsQ
       .split(',')
       .map((id) => parseInt(id, 10))
-      .filter((id) => !isNaN(id))
-      .slice(0, 80); // a cap kept from when each id took its own bound parameter (D1 allows 100)
+      .filter((id) => !isNaN(id));
     if (ids.length > 0) {
       const idList = db.inList(ids);
       sql += ` AND t.category_id ${idList.sql}`;
