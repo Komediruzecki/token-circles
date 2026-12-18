@@ -67,6 +67,7 @@ import { DEMO_PROFILE_NAME, getDemoTier, leaveExamplesForAccount } from './core/
 import { isEditableTarget, isInMainNav } from './core/domFocus'
 import {
   entryQueueOwner,
+  entryQueueWrites,
   forgetEntryQueueOwner,
   lastEntryQueueOwner,
   prepareEntryQueue,
@@ -605,7 +606,7 @@ export function App() {
     if (waitingCount() > 0) {
       // The question is in the chunk that keeps the entries, loaded when the first one waited
       // (core/entryQueueWrites.ts). Should it not load, nothing is signed out unasked.
-      const writes = await import('./core/entryQueueWrites').catch(() => null)
+      const writes = await entryQueueWrites().catch(() => null)
       if (writes === null) {
         toast("Couldn't check the entries waiting on this device. Try signing out again.", 'error')
         return

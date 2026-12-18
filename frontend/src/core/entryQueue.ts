@@ -58,11 +58,6 @@ export interface WaitingEntry {
 export const STORE_PREFIX = 'tc-entry-queue:'
 /** The account last signed in on this device, for an offline start. */
 const OWNER_KEY = 'tc-entry-queue-owner'
-/**
- * The quick entries' lists kept for an offline start, `<owner>:<profile>:<list>` after this
- * (core/entryQueueWrites.ts keeps and reads them). A sign-out on purpose takes them out.
- */
-export const QUICK_LISTS_PREFIX = 'tc-quick-lists:'
 
 const [owner, setOwner] = createSignal<string | null>(null)
 const [entries, setEntries] = createSignal<readonly WaitingEntry[]>([])
@@ -166,6 +161,9 @@ export function closeWaitingEntries(): void {
 export function setEntryQueueOwner(next: string | null): void {
   const account = isAccountOwner(next) ? next : null
   listenToOtherTabs()
+  // Another account than the last one here: the quick lists kept for the others go
+  // (entryQueueWrites.dropQuickLists). Their waiting entries stay, for their next sign-in.
+  if (account !== null && lastEntryQueueOwner() !== account) dropQuickLists(account)
   setOwner(account)
   if (account !== null) {
     try {
@@ -189,23 +187,32 @@ export function lastEntryQueueOwner(): string | null {
 }
 
 /**
- * Signed out on purpose: no account stands in at an offline start any more, and the quick lists
- * kept for one go. The entries stay, under their account, for its next sign-in here.
+ * The chunk that changes what waits, and keeps the quick lists (core/entryQueueWrites.ts). One
+ * place asks for it, so the entry chunk carries its file name once.
+ */
+export const entryQueueWrites = () => import('./entryQueueWrites')
+
+/** Take out every quick list kept on this device but `account`'s (core/entryQueueWrites.ts). */
+function dropQuickLists(account: string | null): void {
+  void entryQueueWrites().then(
+    (writes) => {
+      writes.dropQuickLists(account)
+    },
+    () => undefined
+  )
+}
+
+/**
+ * Signed out on purpose: no account stands in at an offline start any more, and every quick list
+ * kept on this device goes. The entries stay, under their account, for its next sign-in here.
  */
 export function forgetEntryQueueOwner(): void {
-  const account = untrack(owner) ?? lastEntryQueueOwner()
   try {
     localStorage.removeItem(OWNER_KEY)
-    const lists = `${QUICK_LISTS_PREFIX}${account}:`
-    const kept: string[] = []
-    for (let i = 0; account !== null && i < localStorage.length; i += 1) {
-      const item = localStorage.key(i)
-      if (item?.startsWith(lists)) kept.push(item)
-    }
-    for (const item of kept) localStorage.removeItem(item)
   } catch {
     /* nothing to forget */
   }
+  dropQuickLists(null)
   setOwner(null)
   refreshWaitingEntries()
 }
@@ -251,7 +258,7 @@ export async function saveQuickEntry(body: QuickEntryBody): Promise<QuickEntryRe
   } catch (error) {
     const cause = waitsFor(error)
     if (cause === null || untrack(owner) === null) throw error
-    const writes = await import('./entryQueueWrites').catch(() => null)
+    const writes = await entryQueueWrites().catch(() => null)
     if (
       writes === null ||
       !writes.queueEntry({ key, body, profileId, madeAt: Date.now() }, cause)
@@ -268,7 +275,7 @@ export async function saveQuickEntry(body: QuickEntryBody): Promise<QuickEntryRe
  * cache (a first visit, the dev server), it could no longer be fetched.
  */
 export function prepareEntryQueue(): void {
-  if (untrack(owner) !== null) void import('./entryQueueWrites').catch(() => undefined)
+  if (untrack(owner) !== null) void entryQueueWrites().catch(() => undefined)
 }
 
 let sendScheduled = false

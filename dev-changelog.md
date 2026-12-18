@@ -24,10 +24,17 @@ Two gaps in the waiting entries above.
   profile restores it as `ready`, marked stale, so the next open reads again; any other failure
   still says it failed. The owner is `entryQueueOwner()`, which an offline start sets from
   `lastEntryQueueOwner()`, so another account's copy is never read, and nothing is kept or read
-  with no owner (local-first, signed out). `forgetEntryQueueOwner()` (a sign-out on purpose)
-  removes that account's copies. The keep and the read live in the `entryQueueWrites` chunk, which
-  `SHELL_CHUNKS` precaches; `offline-recovery-build.spec.ts` shows an offline start loading it
-  from the worker's cache. The entry chunk only holds the prefix and the clearing.
+  with no owner (local-first, signed out). A write lands only if its read is still the current
+  one and the owner unchanged once the chunk has loaded, so a sign-out in that gap is not undone.
+- **The rule for the copies** (maff's call): they are a cache, not unsaved data, so on a shared
+  device they go sooner than waiting entries. `forgetEntryQueueOwner()` (any sign-out on purpose)
+  removes every `tc-quick-lists:*` key, and `setEntryQueueOwner(account)` for an account other
+  than the last one here (`tc-entry-queue-owner`) removes every key not under that account, so an
+  account whose session ended keeps its names only until someone else signs in. Waiting entries
+  keep #887's rule: per account, until that account signs in again. Both go through
+  `entryQueueWrites.dropQuickLists`. The keep, the read and the drop live in the `entryQueueWrites`
+  chunk, which `SHELL_CHUNKS` precaches; `offline-recovery-build.spec.ts` shows an offline start
+  loading it from the worker's cache.
   `CommandBar` and `GuidedOrbit` now take `QuickEntryList<QuickCategory>` and `<QuickAccount>`, so
   reading a field the copy lacks fails the typecheck.
 - **No request timeout.** `apiFetch` called `fetch` with no signal, so on lie-fi or behind a captive
@@ -40,12 +47,16 @@ Two gaps in the waiting entries above.
   before 15.4, which drops an abort's reason) to `noteNoAnswer()` and `ApiError(0)`, so the entry
   waits with its key; one that landed anyway is answered with its saved row on the resend. A
   caller's own abort is still rethrown as an `AbortError`.
-- **Entry chunk**: 99.53 kB gzip against the 100 kB budget (99.14 kB on main before this).
+- **Entry chunk**: 99.47 kB gzip against the 100 kB budget (99.14 kB on main before this). The
+  entry asks for `entryQueueWrites` through one loader (`entryQueue.entryQueueWrites`), so it
+  carries that chunk's file name once.
 - **Tests**: `quickEntryLists.test.ts` (kept on a good read, restored at an offline start and
   stale, per profile, never another account's, nothing with no owner, a refusal still fails, no
   balances kept), `entryQueue.test.ts` (an add that never settles waits at 15 s with fake timers, a
-  resend that never settles ends the pass with `wait`, a sign-out takes this account's copies and
-  leaves another's), `apiFetch.test.ts` (a timeout is `ApiError(0)` and notes no answer; a caller's
+  resend that never settles ends the pass with `wait`, a sign-out takes every copy, another
+  account signing in takes all but its own, the same account starting again takes none, and
+  waiting entries stay per account throughout; `quickEntryLists.test.ts` also has a sign-out
+  between the answer and the write, which keeps nothing), `apiFetch.test.ts` (a timeout is `ApiError(0)` and notes no answer; a caller's
   abort stays an `AbortError`), `offline-recovery-build.spec.ts` (signed in, online once, reloaded
   offline under the worker: the command bar fills in, the entry waits, and it lands once when back)
   and `offline-entry-queue.spec.ts` (a first POST that reaches the Worker and never answers: the

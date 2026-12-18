@@ -14,7 +14,6 @@ import { showChoice } from './confirmStore'
 import {
   entryItem,
   entryQueueOwner,
-  QUICK_LISTS_PREFIX,
   refreshWaitingEntries,
   scheduleSend,
   storedEntries,
@@ -134,6 +133,14 @@ const KEPT_FIELDS: Readonly<Record<QuickListName, readonly string[]>> = {
   accounts: ['id', 'profile_id', 'name', 'type', 'currency'],
 }
 
+/**
+ * The quick entries' lists kept for an offline start, `<owner>:<profile>:<list>` after this. They
+ * are a copy of names, not unsaved data, so on a shared device they go sooner than the waiting
+ * entries do: all of them on a sign-out on purpose, and every other account's when an account
+ * signs in here (dropQuickLists).
+ */
+const QUICK_LISTS_PREFIX = 'tc-quick-lists:'
+
 function quickListItem(account: string, profileId: number, list: QuickListName): string {
   return `${QUICK_LISTS_PREFIX}${account}:${profileId}:${list}`
 }
@@ -184,5 +191,26 @@ export function keptQuickList(
     )
   } catch {
     return null
+  }
+}
+
+/**
+ * Take out every kept quick list but `account`'s: all of them for null (a sign-out on purpose),
+ * every other account's when `account` signs in here. A session that ended keeps its account's
+ * lists only until someone else signs in on this device.
+ */
+export function dropQuickLists(account: string | null): void {
+  const mine = account === null ? null : `${QUICK_LISTS_PREFIX}${account}:`
+  try {
+    const gone: string[] = []
+    for (let i = 0; i < localStorage.length; i += 1) {
+      const item = localStorage.key(i)
+      if (item?.startsWith(QUICK_LISTS_PREFIX) && (mine === null || !item.startsWith(mine))) {
+        gone.push(item)
+      }
+    }
+    for (const item of gone) localStorage.removeItem(item)
+  } catch {
+    /* storage refused: nothing to take out */
   }
 }

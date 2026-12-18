@@ -36,6 +36,7 @@
 import { createEffect, createSignal, on, untrack } from 'solid-js'
 import { ApiError } from './apiError'
 import { activeProfileId } from './apiProfileScope'
+import { entryQueueWrites } from './entryQueue'
 import type { Accessor } from 'solid-js'
 import type { Account, Category } from '../types/models'
 
@@ -170,9 +171,13 @@ export function createQuickEntryList<T extends { profile_id: number }>(
         const account = options.keep?.owner() ?? null
         if (options.keep && account !== null && pid !== null) {
           const list = options.keep.list
-          void import('./entryQueueWrites').then(
+          void entryQueueWrites().then(
             (writes) => {
-              writes.keepQuickList(account, pid, list, mine)
+              // Only for the read still current, of the account still signed in: a sign-out while
+              // the chunk loaded took this account's lists away, and they must stay gone.
+              if (ask === asked && options.keep?.owner() === account) {
+                writes.keepQuickList(account, pid, list, mine)
+              }
             },
             () => undefined
           )
@@ -215,8 +220,8 @@ export function createQuickEntryList<T extends { profile_id: number }>(
     }
     const list = options.keep.list
     // The worker's install brings this chunk in for an offline start (src/shellChunks.ts).
-    import('./entryQueueWrites').then((writes) => {
-      if (ask !== asked) return
+    entryQueueWrites().then((writes) => {
+      if (ask !== asked || options.keep?.owner() !== account) return
       if (pid !== activeProfileId()) {
         // Another tab moved the active profile meanwhile: read for the one active now.
         if (untrack(options.isOpen)) load(false)
