@@ -16,8 +16,9 @@ import { createResource, createSignal, For, Show } from 'solid-js'
 import { Field, FormNotice, SubmitButton } from '../../components/form'
 import ProfileOwnerBadge from '../../components/ProfileOwnerBadge'
 import ToggleField from '../../components/ToggleField'
-import { apiGet, formatDate } from '../../core/api'
-import { entityVersion } from '../../core/dataVersions'
+import { apiGet, apiPut, formatDate } from '../../core/api'
+import { ApiError } from '../../core/apiError'
+import { entityVersion, invalidateEntity } from '../../core/dataVersions'
 import { rowIsReadOnly } from '../../core/profileAccess'
 import { useSheetViewport } from '../../core/visualViewport'
 import { dialogFocus } from '../../utils/dialogFocus'
@@ -58,7 +59,7 @@ export interface BillEditorDialogProps {
   showOwner?: boolean
 }
 
-type BillPayment = BillPaymentFields & { id: number; name: string }
+type BillPayment = BillPaymentFields & { id: number; name: string; payee_pattern?: string | null }
 
 export default function BillEditorDialog(props: BillEditorDialogProps) {
   useSheetViewport(() => props.open || props.categoryOpen)
@@ -92,6 +93,36 @@ export default function BillEditorDialog(props: BillEditorDialogProps) {
       await undoBillPayment({ id: bill.id, name: bill.name, profile_id: props.profileId })
     } finally {
       setUndoing(false)
+    }
+  }
+  /**
+   * The payee words the saved bill goes by, learned from a charge linked to it or from the
+   * subscription scan's "Link to": only charges with these words pay it. Forgetting them lets
+   * its name find its charges again, and undoes a link that taught it the wrong payee.
+   */
+  const learned = () => {
+    const bill = saved.latest
+    const words = bill && bill.id === props.billId ? (bill.payee_pattern ?? '').trim() : ''
+    return words === '' ? null : words
+  }
+  const [forgetting, setForgetting] = createSignal(false)
+  const [forgetError, setForgetError] = createSignal<string | null>(null)
+  const forgetPayee = async () => {
+    if (forgetting() || rowIsReadOnly(props.profileId) || typeof props.billId !== 'number') return
+    setForgetting(true)
+    setForgetError(null)
+    try {
+      await apiPut(
+        `/api/bills/${String(props.billId)}`,
+        { payee_pattern: null },
+        { profileId: props.profileId }
+      )
+      invalidateEntity('bills')
+    } catch (err) {
+      const words = err instanceof ApiError && err.status !== 0 ? err.message : ''
+      setForgetError(words || "Couldn't forget the payee. Try again.")
+    } finally {
+      setForgetting(false)
     }
   }
   /** A date more than one period ahead is questioned under the field (billDue.ts), not refused. */
@@ -319,6 +350,31 @@ export default function BillEditorDialog(props: BillEditorDialogProps) {
                     </button>
                   </div>
                 )}
+              </Show>
+              <Show when={learned()}>
+                {(words) => (
+                  <div class={styles.editorPayment} data-test-id="bill-editor-payee">
+                    <span>Charges that say "{words()}" pay this bill</span>
+                    <button
+                      type="button"
+                      class={`${shell.btnSecondary} ${styles.editorPaymentBtn}`}
+                      data-test-id="bill-editor-forget-payee"
+                      disabled={forgetting() || rowIsReadOnly(props.profileId)}
+                      onClick={() => void forgetPayee()}
+                    >
+                      {forgetting() ? 'Forgetting...' : 'Forget payee'}
+                    </button>
+                  </div>
+                )}
+              </Show>
+              <Show when={forgetError()}>
+                <p
+                  class={styles.editorPayeeError}
+                  role="alert"
+                  data-test-id="bill-editor-forget-error"
+                >
+                  {forgetError()}
+                </p>
               </Show>
               <div class={shell.modalFooter}>
                 <button type="button" class={shell.btnSecondary} onClick={props.onClose}>
