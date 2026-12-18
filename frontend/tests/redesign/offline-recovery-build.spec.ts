@@ -13,6 +13,9 @@
  *   back.
  * - the connection dropping between the update notice and its Reload now ends on the new build
  *   once it is back, with no tap.
+ * - signed in, opened with no connection, the quick entry said "Your categories didn't load", so
+ *   nothing could be entered to wait for the connection. Now the categories and accounts of the
+ *   last good read stand in, the entry waits on the device, and it lands once when back.
  *
  * Needs two builds of the same tree with different commit ids, as rail-offline.spec.ts does, built
  * with the API on the same origin and no captcha key, so nothing here reaches past 127.0.0.1:
@@ -141,6 +144,95 @@ const workerState = (page: Page) =>
     }
   })
 
+/**
+ * A signed-in account, for the API to answer as the Worker does: who is signed in, one profile,
+ * its categories and accounts, and the entries it saved, one per key (worker migration 0059).
+ * Anything else it is asked is answered with nothing to show.
+ */
+class Account {
+  readonly saved: Array<Record<string, unknown>> = []
+  readonly keysSent: string[] = []
+
+  answer(method: string, path: string, body: string | null): { status: number; json: unknown } {
+    const today = new Date().toISOString()
+    if (path === '/api/auth/me') {
+      return {
+        status: 200,
+        json: {
+          id: 12,
+          email: 'offline@example.test',
+          email_verified: true,
+          auth_provider: 'password',
+        },
+      }
+    }
+    if (path === '/api/profiles') {
+      return { status: 200, json: [{ id: 1, name: 'Personal', created_at: today, is_owner: true }] }
+    }
+    if (path === '/api/categories') {
+      return {
+        status: 200,
+        json: [
+          {
+            id: 7,
+            name: 'Coffee',
+            color: '#8b5a2b',
+            icon: 'coffee',
+            type: 'expense',
+            parent_id: null,
+            tax_deductible: false,
+            created_at: today,
+            profile_id: 1,
+          },
+        ],
+      }
+    }
+    if (path === '/api/accounts') {
+      return {
+        status: 200,
+        json: [
+          {
+            id: 3,
+            name: 'Current account',
+            type: 'checking',
+            currency: 'EUR',
+            balance: 812.4,
+            profile_id: 1,
+          },
+        ],
+      }
+    }
+    if (path === '/api/transactions' && method === 'POST') {
+      const sent = JSON.parse(body ?? '{}') as Record<string, unknown>
+      const key = typeof sent.client_key === 'string' ? sent.client_key : ''
+      this.keysSent.push(key)
+      const before = this.saved.find((row) => row.client_key === key)
+      if (before) return { status: 200, json: before }
+      const row = {
+        beneficiary: '',
+        payor: '',
+        notes: '',
+        exchange_rate: 1,
+        amount_local: null,
+        ...sent,
+        id: 100 + this.saved.length,
+        created_at: today,
+        updated_at: today,
+        profile_id: 1,
+      }
+      this.saved.push(row)
+      return { status: 201, json: row }
+    }
+    if (path === '/api/transactions') {
+      return {
+        status: 200,
+        json: { rows: this.saved, total: this.saved.length, limit: 100, offset: 0 },
+      }
+    }
+    return { status: 200, json: method === 'GET' ? [] : {} }
+  }
+}
+
 interface Phone {
   context: BrowserContext
   /** Take the connection away or give it back: the browser's, and the API's. */
@@ -150,7 +242,8 @@ interface Phone {
 async function newContext(
   browser: Browser,
   mode: 'local' | 'account',
-  viewport = { width: 390, height: 844 }
+  viewport = { width: 390, height: 844 },
+  account?: Account
 ): Promise<Phone> {
   const context = await browser.newContext({
     viewport,
@@ -179,10 +272,14 @@ async function newContext(
         await route.fulfill({ status: 204, headers: cors })
         return
       }
-      await route.fulfill({
+      const answer = account?.answer(request.method(), url.pathname, request.postData()) ?? {
         status: 401,
+        json: { error: 'Unauthorized' },
+      }
+      await route.fulfill({
+        status: answer.status,
         headers: { ...cors, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ error: 'Unauthorized' }),
+        body: JSON.stringify(answer.json),
       })
       return
     }
@@ -224,6 +321,12 @@ async function installed(context: BrowserContext, url: string, ready: string): P
   await expect(page.getByTestId(ready)).toBeVisible({ timeout: 60000 })
   expect((await workerState(page)).controlled).toBe(true)
   return page
+}
+
+/** Open the command bar (Ctrl+K), as a keyboard does. */
+async function openCommandBar(page: Page) {
+  await page.keyboard.press('Control+k')
+  await expect(page.getByLabel('Quick entry', { exact: true })).toBeVisible({ timeout: 10000 })
 }
 
 test.describe('offline recovery', () => {
@@ -364,6 +467,72 @@ test.describe('offline recovery', () => {
     await loaded
     await expect(page.getByTestId('sign-in-screen')).toBeVisible({ timeout: 30000 })
     await expect(page.getByTestId('connection-notice')).toHaveCount(0)
+    await context.close()
+  })
+
+  test('signed in, opened offline: the quick entry still offers the lists, the entry waits, and it lands once when back', async ({
+    browser,
+  }) => {
+    const account = new Account()
+    const { context, setOnline } = await newContext(browser, 'account', undefined, account)
+    host.serve(UPDATE as string)
+    const page = await installed(context, `${ORIGIN}/#dashboard`, 'app-shell')
+
+    // Online once: the command bar reads its lists, and keeps them for an offline start.
+    await openCommandBar(page)
+    await page.getByLabel('Quick entry', { exact: true }).fill('coffee 1')
+    await expect(page.getByRole('button', { name: 'Add entry' })).toBeEnabled({ timeout: 15000 })
+    await page.getByLabel('Quick entry', { exact: true }).fill('')
+    await page.keyboard.press('Escape')
+
+    // The app opened again with no connection: the worker serves it, nothing answers the API.
+    await host.stop()
+    await setOnline(false)
+    await page.reload()
+    await expect(page.getByTestId('app-shell')).toBeVisible({ timeout: 30000 })
+    await expect(page.getByTestId('connection-notice')).toHaveText(
+      "You're offline. Connect to the internet to reach your account."
+    )
+
+    await openCommandBar(page)
+    await page.getByLabel('Quick entry', { exact: true }).fill('coffee 4.50')
+    await expect(page.getByText(/categories didn.t load/i)).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Add entry' })).toBeEnabled({ timeout: 15000 })
+    await page.getByLabel('Quick entry', { exact: true }).press('Enter')
+    await expect(
+      page
+        .getByRole('region', { name: 'Notifications' })
+        .getByText(
+          "No connection, so this entry waits on this device. It's added to your account once you're back online."
+        )
+    ).toBeVisible({ timeout: 15000 })
+    await expect(page.getByTestId('entries-waiting')).toHaveText('1 entry waiting')
+    expect(account.saved).toHaveLength(0)
+
+    // Back: the entry goes with its key, and is in the account once.
+    await host.start()
+    await setOnline(true)
+    await expect.poll(() => account.saved.length, { timeout: 45000 }).toBe(1)
+    await expect(page.getByTestId('entries-waiting')).toHaveCount(0, { timeout: 30000 })
+    expect(account.saved[0]).toMatchObject({ amount: 4.5, category_id: 7, account_id: 3 })
+    expect(new Set(account.keysSent).size).toBe(1)
+    // What was kept for the offline start: both lists, and no balance among them.
+    await expect
+      .poll(() =>
+        page.evaluate(() =>
+          Object.keys(localStorage)
+            .filter((key) => key.startsWith('tc-quick-lists:'))
+            .sort()
+        )
+      )
+      .toEqual(['tc-quick-lists:account-12:1:accounts', 'tc-quick-lists:account-12:1:categories'])
+    const kept = await page.evaluate(() =>
+      localStorage.getItem('tc-quick-lists:account-12:1:accounts')
+    )
+    expect(kept).not.toContain('balance')
+    expect(kept).not.toContain('812')
+
+    await expect(page.getByTestId('crash-modal')).toHaveCount(0)
     await context.close()
   })
 
