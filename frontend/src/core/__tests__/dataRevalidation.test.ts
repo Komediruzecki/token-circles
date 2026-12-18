@@ -12,7 +12,12 @@
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { AWAY_THRESHOLD_MS, initDataRevalidation } from '../dataRevalidation'
-import { __resetDataVersionsForTest, entityVersion, invalidateEntity } from '../dataVersions'
+import {
+  __resetDataVersionsForTest,
+  __setMonotonicClockForTest,
+  entityVersion,
+  invalidateEntity,
+} from '../dataVersions'
 
 /** A manually fired event source, standing in for visibilitychange / focus / online. */
 function makeSource() {
@@ -223,9 +228,17 @@ describe('resume revalidation', () => {
       now: clock.now,
     })
 
-    suspend.fire()
-    clock.advance(AWAY_THRESHOLD_MS + 1)
-    resume.fire()
+    // The steady clock moves with the wall clock here: the write is as old as the absence. (A
+    // counter moved within the last minute of it is fresh, and the return leaves it alone:
+    // awayCoalescing.test.ts.)
+    __setMonotonicClockForTest(clock.now)
+    try {
+      suspend.fire()
+      clock.advance(AWAY_THRESHOLD_MS + 1)
+      resume.fire()
+    } finally {
+      __setMonotonicClockForTest(null)
+    }
 
     expect(entityVersion('categories')).toBe(afterWrite + 1)
   })

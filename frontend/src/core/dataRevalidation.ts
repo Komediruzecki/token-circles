@@ -50,6 +50,8 @@ export interface RevalidationOptions {
   reconnectSources?: ResumeSource[]
   /** Injectable for tests. Defaults to `Date.now`. */
   now?: () => number
+  /** Injectable for tests. Defaults to whether the document is hidden. */
+  hidden?: () => boolean
   awayThresholdMs?: number
 }
 
@@ -117,6 +119,9 @@ function browserSuspendSources(): SuspendSource[] {
  */
 export function initDataRevalidation(options: RevalidationOptions = {}): () => void {
   const now = options.now ?? (() => Date.now())
+  const hidden =
+    options.hidden ??
+    (() => typeof document !== 'undefined' && document.visibilityState === 'hidden')
   const threshold = options.awayThresholdMs ?? AWAY_THRESHOLD_MS
   const resumeSources = options.resumeSources ?? browserResumeSources()
   const suspendSources = options.suspendSources ?? browserSuspendSources()
@@ -126,17 +131,20 @@ export function initDataRevalidation(options: RevalidationOptions = {}): () => v
   // after load — browsers fire one — from refetching data the app just fetched.
   let awaySince: number | null = null
 
-  // While away, another tab's writes are held and bumped with the return, so a page reads each
-  // endpoint once for both (dataVersions.ts invalidateHeard).
+  // A hidden page holds another tab's writes and bumps them with its return, so it reads each
+  // endpoint once for both (dataVersions.ts invalidateHeard). A page still on screen, only
+  // unfocused, follows them at once: two windows side by side, or focus in the captcha's frame.
   const onSuspend = () => {
     if (awaySince === null) awaySince = now()
-    holdHeardWrites()
+    if (hidden()) holdHeardWrites()
   }
 
+  // A return after the away window revalidates every counter that has not moved within it:
+  // one another tab's write moved a moment ago read its endpoint a moment ago.
   const onResume = () => {
     const since = awaySince
     awaySince = null
-    releaseHeardWrites(since !== null && now() - since >= threshold)
+    releaseHeardWrites(since !== null && now() - since >= threshold, threshold)
   }
 
   const teardowns = [
