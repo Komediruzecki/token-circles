@@ -1036,14 +1036,15 @@ export async function upgradeSchema(
     for (const bill of bills) await billStore.put({ ...bill, ...LEGACY_PAYMENT_CLEARED })
   }
 
-  // v22: a loan has one payment bill, as worker migration 0057's unique index holds it. A bill
-  // naming no loan (null) is not in the index. A database that has two bills naming one loan keeps
-  // the one the Loans page reads (shared/loanPayments.ts paymentBillOf: an active one, the lowest
-  // id first) and the others name no loan, so the index can be made.
+  // v24 (written as v22, shipped after main's v23): a loan has one payment bill, as worker
+  // migration 0057's unique index holds it. A bill naming no loan (null) is not in the index. A
+  // database that has two bills naming one loan keeps the one the Loans page reads
+  // (shared/loanPayments.ts paymentBillOf: an active one, the lowest id first) and the others name
+  // no loan, so the index can be made.
   //
-  // Gated on the index being missing, not on oldVersion: another build can take a later version
-  // first (the offline entry queue's v23), and a database it moved past 22 still gets the index and
-  // the repair from whichever upgrade runs next.
+  // Gated on the index being missing, not on oldVersion (dbVersion.ts): a database at 21, 22 or 23,
+  // or one a later build moved past without it, gets the index and the repair from whichever
+  // upgrade runs next.
   if (
     tx &&
     db.objectStoreNames.contains('bills') &&

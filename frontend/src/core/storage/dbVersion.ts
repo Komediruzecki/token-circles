@@ -10,8 +10,13 @@
  * deploy-frontend.yml reads this number from the new build's version.json, compares it with the
  * live build's, and refuses to deploy a lower one.
  */
-// 23: the quick entry's key (idb.ts `by_client_key`). 22 is the bill payments stack's. The two
-// upgrade blocks stand apart: v23's creates its index only if it is missing and touches nothing of
-// v22's, so either may ship first. The one that ships second keeps its block and moves this number
-// past the other's.
-export const DB_VERSION = 23
+// 24: bills.loan_id's unique index (idb.ts `by_loan`, worker migration 0057), with the repair of two
+// bills naming one loan. 23 is the quick entry's key (idb.ts `by_client_key`, worker migration 0059).
+// The loan payments stack wrote its block as 22 and shipped after 23, so it took the next number.
+//
+// The rule for the next upgrade:
+// - Gate the upgrade's work on what is missing (an index, a store, a row's field), not on
+//   oldVersion alone, so a database another branch moved past your number still gets it.
+// - Always bump past main's version when you merge, even if your block was written for a lower
+//   number; never reuse or lower one.
+export const DB_VERSION = 24
