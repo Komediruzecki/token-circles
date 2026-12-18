@@ -23,9 +23,10 @@
  */
 import { occurrenceNear } from '../../../../shared/billSchedule'
 import { firstDueDate, paymentBillOf, startDateOnDay } from '../../../../shared/loanPayments'
-import { payeePatternOf, payeeText } from '../../../../shared/payeeText'
+import { matchesPayeePattern, payeePatternOf, payeeText } from '../../../../shared/payeeText'
 import { apiGet, apiPost, apiPut, listRows } from '../../core/api'
 import { ApiError } from '../../core/apiError'
+import { BILLS_INCOMPLETE, onManyBillsLine } from './loanPaymentCopy'
 
 /** A charge the bank took for the loan, as the binding reads it. */
 export interface PaymentCharge {
@@ -163,14 +164,54 @@ async function billsOf(profileId: number): Promise<BindableBill[]> {
   return rows.filter((bill) => bill.profile_id === undefined || bill.profile_id === profileId)
 }
 
-/** The bill `chargeId` already pays, in `profileId`, or null. */
-async function billPaidBy(profileId: number, chargeId: number): Promise<number | null> {
+/** Every charge that pays a bill in `profileId`: charge id to bill id. */
+async function linksOf(profileId: number): Promise<Map<number, number>> {
   const reply = await apiGet<{ links?: { bill_id: number; transaction_id: number }[] }>(
     '/api/bills/linked-transactions',
     'active',
     { profileId }
   )
-  return reply.links?.find((link) => link.transaction_id === chargeId)?.bill_id ?? null
+  return new Map((reply.links ?? []).map((link) => [link.transaction_id, link.bill_id]))
+}
+
+/** Why a binding stopped before writing anything, in words for the person. */
+export class BindRefusal extends Error {}
+
+const isActive = (bill: BindableBill) => bill.is_active !== 0 && bill.is_active !== false
+
+/**
+ * The bill already there that the charges belong to, or null when there is none and a new bill is
+ * added. The bills the charges pay come first: the one bill they are on is converted (the charge
+ * picked may pay none, its waiting in Payments to check). With none, the one active bill whose
+ * payee words find the charges. Charges on two bills, or two bills whose words find them, stop
+ * the binding: which one is the person's call. A link to a bill the list lacks means the bills
+ * did not load in full, never that there are none.
+ */
+export function existingBillOf(
+  bills: readonly BindableBill[],
+  paidBy: ReadonlyMap<number, number>,
+  charges: readonly PaymentCharge[]
+): BindableBill | null {
+  const byId = new Map(bills.map((bill) => [bill.id, bill]))
+  const paying = new Set<number>()
+  for (const charge of charges) {
+    const billId = paidBy.get(charge.id)
+    if (billId === undefined) continue
+    if (!byId.has(billId)) throw new BindRefusal(BILLS_INCOMPLETE)
+    paying.add(billId)
+  }
+  const named = (ids: readonly number[]) => ids.map((id) => byId.get(id)!)
+  if (paying.size > 1) throw new BindRefusal(onManyBillsLine(named([...paying]).map((b) => b.name)))
+  if (paying.size === 1) return byId.get([...paying][0]!)!
+  const finding = bills.filter(
+    (bill) =>
+      isActive(bill) &&
+      (bill.loan_id ?? null) === null &&
+      Boolean(bill.payee_pattern) &&
+      charges.some((charge) => matchesPayeePattern(bill.payee_pattern!, charge))
+  )
+  if (finding.length > 1) throw new BindRefusal(onManyBillsLine(finding.map((b) => b.name)))
+  return finding[0] ?? null
 }
 
 /** Link each charge to the bill (linkOrder), in the bill's profile. Answers how many linked. */
@@ -242,9 +283,8 @@ export async function bindLoanPayment(request: BindRequest): Promise<BindResult>
   const payee = payeeWordsOf(charges)
   const profileId = loan.profile_id
 
-  const bills = await billsOf(profileId)
-  const paying = await billPaidBy(profileId, charge.id)
-  const converted = paying !== null ? bills.find((b) => b.id === paying) : undefined
+  const [bills, paidBy] = await Promise.all([billsOf(profileId), linksOf(profileId)])
+  const converted = existingBillOf(bills, paidBy, charges)
   let bill: { id: number; profile_id: number } & Parameters<typeof linkOrder>[0]
   if (converted) {
     const edit = conversionOf(converted, loan, charges, payee)
@@ -284,7 +324,9 @@ export async function bindLoanPayment(request: BindRequest): Promise<BindResult>
       }
     }
   }
-  return { billId: bill.id, linked: await linkCharges(bill, charges) }
+  // A charge on this bill already needs no link.
+  const unlinked = charges.filter((c) => paidBy.get(c.id) !== bill.id)
+  return { billId: bill.id, linked: await linkCharges(bill, unlinked) }
 }
 
 /** A transaction as the Transactions page holds one, read as a charge: expenses only. */

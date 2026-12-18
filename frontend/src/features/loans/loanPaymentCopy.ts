@@ -57,3 +57,15 @@ export function useDayLabel(day: number): string {
 export function boundToast(loanName: string): string {
   return `Linked to "${loanName}". Its payments show on the Loans page.`
 }
+
+/** The bills read missed a bill the charges pay: the binding stops rather than add a second. */
+export const BILLS_INCOMPLETE = "Your bills didn't load in full. Try again."
+
+/** The charges belong to more than one bill: which one becomes the loan's is the person's call. */
+export function onManyBillsLine(names: readonly string[]): string {
+  const list =
+    names.length === 2
+      ? `${names[0]} and ${names[1]}`
+      : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`
+  return `These payments are on ${String(names.length)} bills: ${list}. Pick the payments of one of them and try again.`
+}

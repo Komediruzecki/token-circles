@@ -9,6 +9,7 @@ import { render } from 'solid-js/web'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { apiGet, apiPost, showToast } from '../../../core/api'
 import { ApiError } from '../../../core/apiError'
+import { BindRefusal } from '../loanPaymentBinding'
 import { LoanPaymentButton, LoanPaymentPicker } from '../LoanPaymentPicker'
 import type { BindResult, LoanPaymentSource, PickedLoan } from '../loanPaymentBinding'
 
@@ -121,6 +122,19 @@ describe('with loans in the payment profile', () => {
     await settle()
     expect(q('loan-payment-error')?.textContent).toBe('No.')
     expect(closed).not.toHaveBeenCalled()
+  })
+
+  it('says in its own words why a binding stopped before writing', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const { picked } = source(
+      vi.fn(async () =>
+        Promise.reject(new BindRefusal("Your bills didn't load in full. Try again."))
+      )
+    )
+    await open(picked)
+    all('loan-payment-choice')[0]!.click()
+    await settle()
+    expect(q('loan-payment-error')?.textContent).toBe("Your bills didn't load in full. Try again.")
   })
 
   it('"Add a new loan" opens the Add loan form', async () => {

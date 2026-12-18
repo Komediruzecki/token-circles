@@ -329,3 +329,83 @@ describe('a selection with an extra payment in it', () => {
     expect(markPaidOrder()).toEqual([41, 42, 44, 43])
   })
 })
+
+describe('charges a bill holds already', () => {
+  const NORTHWIND = {
+    id: 61,
+    profile_id: PROFILE,
+    name: 'Northwind Bank',
+    amount: 640,
+    due_date: '2026-01-10',
+    day_of_month: 10,
+    frequency: 'monthly',
+    payee_pattern: null,
+    loan_id: null,
+  }
+  /** January to November on the Northwind bill; December's 680 waits in Payments to check. */
+  const year = [...Array(12).keys()].map((m) =>
+    charge({
+      id: 100 + m,
+      date: `2026-${String(m + 1).padStart(2, '0')}-10`,
+      amount: m === 11 ? 680 : 640,
+    })
+  )
+
+  it('converts the bill most of them pay, even when the one picked pays none', async () => {
+    bills = [NORTHWIND]
+    links = year.slice(0, 11).map((c) => ({ bill_id: 61, transaction_id: c.id }))
+    const result = await bindLoanPayment({
+      loan: LOAN,
+      charge: year[11]!,
+      others: year.slice(0, 11),
+    })
+
+    expect(result.billId).toBe(61)
+    expect(writes().filter((w) => w.path === '/api/bills')).toEqual([])
+    expect(writes()[0]).toMatchObject({
+      method: 'PUT',
+      path: '/api/bills/61',
+      body: { loan_id: 3, amount: 640 },
+    })
+    // Only December is linked: the others pay the bill already.
+    expect(
+      writes()
+        .filter((w) => w.path.endsWith('/mark-paid'))
+        .map((w) => [w.path, (w.body as { transactionId: number }).transactionId])
+    ).toEqual([['/api/bills/61/mark-paid', 111]])
+  })
+
+  it('converts the one bill whose payee words find the charge, rather than adding a second', async () => {
+    bills = [{ ...NORTHWIND, payee_pattern: 'northwind bank loan' }]
+    const result = await bindLoanPayment({ loan: LOAN, charge: year[11]! })
+    expect(result.billId).toBe(61)
+    expect(writes().map((w) => `${w.method} ${w.path}`)).toEqual([
+      'PUT /api/bills/61',
+      'POST /api/bills/61/mark-paid',
+    ])
+  })
+
+  it('stops, writing nothing, when the bills read misses a bill the charges pay', async () => {
+    // The links name bill 61, the list has none: a read that failed, not "no bills".
+    bills = []
+    links = [{ bill_id: 61, transaction_id: 100 }]
+    await expect(
+      bindLoanPayment({ loan: LOAN, charge: year[11]!, others: [year[0]!] })
+    ).rejects.toThrow("Your bills didn't load in full. Try again.")
+    expect(writes()).toEqual([])
+  })
+
+  it('stops and names the bills when the charges are on two of them', async () => {
+    bills = [NORTHWIND, { ...NORTHWIND, id: 62, name: 'Car' }]
+    links = [
+      { bill_id: 61, transaction_id: 100 },
+      { bill_id: 62, transaction_id: 101 },
+    ]
+    await expect(
+      bindLoanPayment({ loan: LOAN, charge: year[11]!, others: [year[0]!, year[1]!] })
+    ).rejects.toThrow(
+      'These payments are on 2 bills: Northwind Bank and Car. Pick the payments of one of them and try again.'
+    )
+    expect(writes()).toEqual([])
+  })
+})
