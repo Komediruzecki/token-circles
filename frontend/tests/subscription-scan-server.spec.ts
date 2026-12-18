@@ -259,7 +259,9 @@ test.describe('a find that looks like a bill the person has', () => {
     const link = row.getByTestId('sub-scan-link')
     await expect(link).toHaveText('Link to Rent')
     const box = (await link.boundingBox())!
-    expect(box.height).toBeGreaterThanOrEqual(44)
+    // Rounded, as the other phone specs read the 44 px rule: CI laid the button out at
+    // 43.9996337890625 px, a sub-pixel short of the 44 px its CSS gives it.
+    expect(Math.round(box.height)).toBeGreaterThanOrEqual(44)
     expect(box.x + box.width).toBeLessThanOrEqual(360)
     const sideways = await page.evaluate(() => {
       const scroll = document.querySelector('[data-test-id="sub-scan-scroll"]')!
