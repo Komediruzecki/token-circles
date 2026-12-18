@@ -1187,7 +1187,9 @@ describe('bills the person already has under another name', () => {
     apiMocks.apiPut.mockImplementation(
       () =>
         new Promise((resolve) => {
-          answerPut = () => { resolve({ ok: true }); }
+          answerPut = () => {
+            resolve({ ok: true })
+          }
         })
     )
     const scan = await mount('BRAMBLE LETTINGS LTD')
