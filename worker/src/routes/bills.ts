@@ -11,8 +11,10 @@ import {
   openOccurrence,
   paidDateFor,
   paidFrom,
+  paymentCovers,
   periodBegun,
 } from '../../../shared/billSchedule';
+import { addDays } from '../../../shared/calendarMonths';
 import {
   BILL_PAYMENT_MESSAGES,
   baseAmountOf,
@@ -217,21 +219,31 @@ billsRoutes.get('/api/bills/calendar', requireAuth, async (c) => {
 
   const monthFrom = `${year}-${String(month).padStart(2, '0')}-01`;
   const monthTo = `${year}-${String(month).padStart(2, '0')}-${String(lastDay).padStart(2, '0')}`;
-  // The dates of the month a payment is filed under (bill_payments.occurrence): each date reads
-  // paid by its own payment. Every date read the bill's state today, so paying this week's date of
-  // a weekly bill marked last week's paid too.
-  const filed = new Set(
-    (
-      await db.all<{ bill_id: number; occurrence: string }>(
-        c.env.DB,
-        `SELECT bill_id, occurrence FROM bill_payments
-          WHERE profile_id = ? AND occurrence BETWEEN ? AND ?`,
-        pid,
-        monthFrom,
-        monthTo
-      )
-    ).map((row) => `${row.bill_id}|${row.occurrence}`)
-  );
+  // The dates of the month a payment is filed under (bill_payments.occurrence), or whose paid day
+  // it covers on the bill's schedule as it is now (shared/billSchedule.ts paymentCovers): each date
+  // reads paid by its own payment. Every date read the bill's state today, so paying this week's
+  // date of a weekly bill marked last week's paid too. A payment filed under the bill's old due day
+  // left the new day of that month overdue, while the bill read paid. A year either side holds
+  // every payment that can cover a date of the month.
+  const billById = new Map(bills.map((b) => [b.id, b]));
+  const filed = new Set<string>();
+  for (const row of await db.all<{ bill_id: number; occurrence: string; paid_date: string }>(
+    c.env.DB,
+    `SELECT bill_id, occurrence, paid_date FROM bill_payments
+      WHERE profile_id = ? AND occurrence BETWEEN ? AND ?`,
+    pid,
+    addDays(monthFrom, -370),
+    addDays(monthTo, 370)
+  )) {
+    if (row.occurrence >= monthFrom && row.occurrence <= monthTo) {
+      filed.add(`${row.bill_id}|${row.occurrence}`);
+    }
+    const bill = billById.get(row.bill_id);
+    const covers = bill === undefined ? null : paymentCovers(bill, row);
+    if (covers !== null && covers >= monthFrom && covers <= monthTo) {
+      filed.add(`${row.bill_id}|${covers}`);
+    }
+  }
   bills.forEach((b) => {
     // Each date the bill falls due in the month (shared/billSchedule.ts dueDatesBetween): a monthly
     // bill on its day, or the month's last when the month is shorter, a yearly one in its month

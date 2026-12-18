@@ -890,4 +890,84 @@ export const billMatching = [
     expectOk(expect, forgot, 'POST forget-payee on the restored bill');
     expect(forgot.body).toEqual({ ok: true, dropped: 1 });
   }),
+  // A bill's due day moved (PUT dueDate) after a payment was filed under its old day: the payment
+  // still pays the date its paid day covers on the schedule as it is now. The bank's charge on the
+  // new day asks whether it replaces the payment the app recorded, where it linked beside it and
+  // paid the month twice. Payments are not re-filed: the unique key makes that unsafe.
+  scenario(
+    "a payment filed under a bill's old due day still pays the date its day covers",
+    async (api, expect) => {
+      const t = today();
+      // An old day in the same month as today, whatever today is.
+      const old = Number(t.slice(8, 10)) >= 3 ? addDays(t, -2) : addDays(t, 2);
+      const streaming = await bill(api, expect, { dueDate: old });
+      const recorded = await api.post(`/api/bills/${streaming}/mark-paid`, { kind: 'recorded' });
+      expectOk(expect, recorded, 'POST mark-paid, recorded');
+      expectOk(
+        expect,
+        await api.put(`/api/bills/${streaming}`, { dueDate: t }),
+        'PUT the due day to today'
+      );
+      const bank = await charge(api, expect);
+
+      expect(await toCheck(api, expect)).toEqual([
+        expect.objectContaining({
+          bill_id: streaming,
+          transaction_id: bank,
+          reason: 'replaces',
+          payment_id: recorded.body.paymentId,
+        }),
+      ]);
+      expect(await paymentsOf(api, expect, streaming)).toEqual([
+        expect.objectContaining({ id: recorded.body.paymentId, kind: 'recorded' }),
+      ]);
+    }
+  ),
+
+  scenario(
+    "the calendar reads a date paid when a payment filed under the bill's old day covers it",
+    async (api, expect) => {
+      const t = today();
+      const old = Number(t.slice(8, 10)) >= 3 ? addDays(t, -2) : addDays(t, 2);
+      const streaming = await bill(api, expect, { dueDate: old });
+      expectOk(
+        expect,
+        await api.post(`/api/bills/${streaming}/mark-paid`, { kind: 'outside' }),
+        'POST mark-paid outside the app'
+      );
+      expectOk(
+        expect,
+        await api.put(`/api/bills/${streaming}`, { dueDate: t }),
+        'PUT the due day to today'
+      );
+
+      const query = `?year=${t.slice(0, 4)}&month=${String(Number(t.slice(5, 7)))}`;
+      const calendar = await api.get(`/api/bills/calendar${query}`);
+      expectOk(expect, calendar, 'GET /api/bills/calendar');
+      const day = (calendar.body.days[String(Number(t.slice(8, 10)))] as Json[]).find(
+        (entry) => entry.id === streaming
+      );
+      expect(day).toMatchObject({ date: t, paid: true, is_overdue: false });
+    }
+  ),
+
+  // A charge early for a date whose period has not begun waits for it, and while it waits no other
+  // bill takes it: two gym bills a charge fits as well, one with its date open, the other's date
+  // not yet begun. The open one linked it, where it fits the other as well.
+  scenario(
+    "a charge waiting for one bill's date is taken by no other bill it fits as well",
+    async (api, expect) => {
+      const t = today();
+      const gym = { name: 'Example Gym', amount: 30, frequency: 'weekly' };
+      const open = await bill(api, expect, { ...gym, dueDate: addDays(t, -2) });
+      // Weekly from five days ago: its next date is in two days, and its week has not begun.
+      const ahead = await bill(api, expect, { ...gym, dueDate: addDays(t, -5) });
+      await charge(api, expect, { description: 'EXAMPLE GYM 01', amount: 30 });
+
+      expect((await listed(api, expect, open)).paid).toBe(false);
+      expect(await paymentsOf(api, expect, open)).toEqual([]);
+      expect(await paymentsOf(api, expect, ahead)).toEqual([]);
+      expect(await toCheck(api, expect)).toEqual([]);
+    }
+  ),
 ];

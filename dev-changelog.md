@@ -861,6 +861,18 @@ Reload and Clear cache & reload did nothing. Signed out and offline, the app did
   those payments. Rows from before the column read 0 and stay. Backups carry it (the Worker copies
   every column, local-first every field); contract scenarios in `billMatching.ts` cover a rename and
   a restore.
+- **A moved due day pays nothing twice** (`shared/billSchedule.ts` `paymentCovers`, `periodEnd`):
+  a payment also pays the date its paid day covers on the bill's schedule as it is now, its own
+  date's period end at the latest. The matcher reads that date as having that payment, so after
+  `PUT dueDate` the bank's charge on the new day takes over an outside payment or asks whether it
+  replaces a recorded one, where it linked beside it and paid the month twice. The calendar, in
+  both runtimes, reads such a date paid. Payments are not re-filed (the unique key).
+- **A waiting charge blocks** (`matchBillPayments`): a charge whose best date (nearest, then the
+  nearer amount) has not begun is neither linked nor asked about, so another bill with an open date
+  no longer takes a charge that fits the waiting date as well.
+- **The bill links read is in the offline shell**: `features/billLinksLoad.ts`, which the badge
+  store loads on every first screen, is a chunk of its own listed in `SHELL_CHUNKS`; `linksOf`
+  stays in `features/billLinks.ts`, shared with the scan.
 
 ### Bills: charges pay bills on read, and Payments to check asks about the rest
 
