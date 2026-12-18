@@ -200,6 +200,8 @@ export const BillSchema = z.object({
   amount_max: z.number().nullable().optional(),
   // The last due date autopay recorded (shared/billAutopay.ts), or none.
   autopay_through: z.string().nullable().optional(),
+  // The day a paused bill was resumed (shared/billMissed.ts), or none.
+  resumed_on: z.string().nullable().optional(),
   // The loan a loan payment pays (migration 0057), or none.
   loan_id: z.number().nullable().optional(),
   // A date gone by with no payment, or one the import hasn't reached (shared/billMissed.ts).

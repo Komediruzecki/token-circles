@@ -16,6 +16,8 @@
  *   imported transaction dated at least two days past the date. An account that has never imported
  *   anything waits for no import: its payments are entered by hand, so the grace alone decides.
  *
+ * - The bill was not paused then: a date before resumed_on (the day it was last resumed) went by
+ *   while it was paused, and is neither asked nor counted.
  * - Autopay doesn't answer for it: with autopay on, the dates up to autopay_through are autopay's,
  *   recorded or deliberately left alone when autopay started or resumed.
  *
@@ -46,6 +48,8 @@ export interface MissedBill extends BillTiming {
   /** Autopay on: the dates up to autopay_through are autopay's, recorded or left alone. */
   autopay?: unknown;
   autopay_through?: unknown;
+  /** The day a paused bill was resumed: a date before it went by while it was paused. */
+  resumed_on?: unknown;
 }
 
 /** One of the bill's payments, as bill_payments holds it. */
@@ -187,7 +191,10 @@ export function missedPayment(input: MissedInput): MissedPayment | null {
     paidDay === null || payments.some((row) => dayOf(row.paid_date) === paidDay)
       ? null
       : coveredDate(bill, paidDay);
+  // A date before the resume went by while the bill was paused: it is no question.
+  const resumed = dayOf(bill.resumed_on);
   const paidFrom = (date: string) =>
+    (resumed !== null && date < resumed) ||
     (latestFiled !== null && latestFiled >= date) ||
     (coveredByPaidDate !== null && coveredByPaidDate >= date) ||
     (autopayed !== null && autopayed >= date);
@@ -234,12 +241,15 @@ function paidByDate(input: MissedInput, date: string): boolean {
 /** This miss and the earlier ones the app can tell (see the header). */
 function missesUpTo(input: MissedInput, due: string, grace: number): number {
   const added = dayOf(input.bill.created_at);
+  const resumed = dayOf(input.bill.resumed_on);
   const from = addDays(input.today, -LOOKBACK_DAYS);
   const filed = new Map(input.payments.map((row) => [row.occurrence, row]));
   let misses = 1;
   const earlier = datesOnOrBefore(input.bill, addDays(due, -1), LOOKBACK_DAYS + 1);
   for (const [i, date] of earlier.entries()) {
-    if (date < from || (added !== null && date < added)) break;
+    if (date < from || (added !== null && date < added) || (resumed !== null && date < resumed)) {
+      break;
+    }
     const row = filed.get(date);
     if (row ? answeredLate(row, date, grace) : i === 0 && !paidByDate(input, date)) misses++;
   }

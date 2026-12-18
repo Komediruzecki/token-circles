@@ -101,6 +101,8 @@ export interface BillRow {
   amount_max?: number | null;
   /** The last due date autopay recorded (migration 0056), or null. */
   autopay_through?: string | null;
+  /** The day a paused bill was resumed (migration 0058), or null. */
+  resumed_on?: string | null;
   /** The loan this bill pays (migration 0057), or null for any other bill. */
   loan_id?: number | null;
   category_name?: string | null;
@@ -440,6 +442,11 @@ billsRoutes.put('/api/bills/:id', requireAuth, async (c) => {
   const data: Record<string, unknown> = { ...edit };
   if (edit.autopay !== undefined) data.autopay = edit.autopay ? 1 : 0;
   if (edit.is_active !== undefined) data.is_active = edit.is_active ? 1 : 0;
+  // Resumed: the bill starts again from the person's today, in the same write, so missed payments
+  // don't ask about a date that went by while it was paused (shared/billMissed.ts).
+  if (edit.is_active === true && Number(existing.is_active) === 0) {
+    data.resumed_on = localToday(c);
+  }
   if (Object.keys(data).length > 0) {
     const statements = [
       db.updateStatement(c.env.DB, 'bills', data, 'id = ? AND profile_id = ?', id, pid),

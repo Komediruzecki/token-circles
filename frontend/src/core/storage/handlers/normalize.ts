@@ -106,6 +106,8 @@ export function normalizeBill<T>(bill: T): T {
     autopay_through: null,
     // The loan it pays (migration 0057): none for a bill that is not a loan payment.
     loan_id: null,
+    // The day it was resumed after a pause (migration 0058): none until it is.
+    resumed_on: null,
     ...(bill as Row),
   } as T
 }

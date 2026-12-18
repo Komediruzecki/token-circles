@@ -997,6 +997,10 @@ misses, since } | null` in both runtimes (Worker `worker/src/billMissed.ts`, loc
   - **Migration 0058** sets `bill_payments.created_at = paid_date` for `outside` and `recorded` rows
     made after their paid day (0054's backfill); a restore of a file from before bill payments and
     the IndexedDB v21 upgrade write the paid day themselves.
+  - Migration 0058 also adds `bills.resumed_on` (TEXT NULL): `PUT /api/bills/:id` sets it to the
+    person's date when `is_active` goes from off to on, in the same write, in both runtimes
+    (IndexedDB needs no version: the field defaults to null). A date before it is neither asked
+    nor counted as a miss; a date due on the day of the resume still is. Backups carry it.
 - **Tests**: `frontend/src/core/__tests__/billMissed.test.ts` (rule), contract
   `shared/contract/scenarios/billMissed.ts` (10, both runtimes), `worker/test/bill-missed-reminders.test.ts`,
   frontend tests for the prompt, the Bills row, Activity, the Dashboard and Settings, and
