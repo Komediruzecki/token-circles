@@ -3,7 +3,7 @@
  */
 
 import { readClearedKinds } from '../../../shared/accessCleared'
-import { transactionPageParams } from '../../../shared/transactionPage'
+import { transactionPageParams } from '../../../shared/transactionPageRequest'
 import { ApiError, apiErrorFrom } from './apiError'
 import { apiFetch } from './apiFetch'
 import { profileRequestHeaders, rowProfileHeaders, rowProfileId } from './apiProfileScope'
