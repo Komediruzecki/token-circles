@@ -215,11 +215,19 @@ describe('binding a payment to a loan', () => {
       50
     )
 
+    // The charge picked is this profile's, the loan another's: nothing is read or written, even
+    // with a charge of the loan's profile among the others.
+    vi.mocked(apiGet).mockClear()
     vi.mocked(apiPost).mockClear()
     await expect(
-      bindLoanPayment({ loan: { ...LOAN, profile_id: 8 }, charge: charge() })
-    ).rejects.toThrow()
+      bindLoanPayment({
+        loan: { ...LOAN, profile_id: 8 },
+        charge: charge(),
+        others: [charge({ id: 50, profile_id: 8, date: '2026-11-10' })],
+      })
+    ).rejects.toThrow('The loan is of another profile.')
     expect(writes()).toEqual([])
+    expect(vi.mocked(apiGet)).not.toHaveBeenCalled()
   })
 })
 
