@@ -33,6 +33,10 @@ import type { Plugin } from 'vite'
  * - features/billLinksLoad.ts, which the badge store (core/achievementsStore.ts) loads on demand on
  *   every first screen: the charges that pay a bill, for Getting started's count. Kept out of the
  *   entry chunk for its size, it is still a chunk the first screen fetches.
+ * - Parts a page loads on demand inside it. The bill editor's loan payment row (BillEditorLoanRow)
+ *   and "This is a loan payment" (LoanPaymentPicker, which LoanPaymentAction loads) open from the
+ *   Dashboard, a transaction's drawer and the bulk bar; without them, offline after an update,
+ *   opening a bill from Upcoming took the app down. Each is drawn in features/loans/LoanLazyPart.
  */
 export const SHELL_CHUNKS: readonly string[] = [
   'src/components/OrbitRail/OrbitRail.tsx',
@@ -55,6 +59,8 @@ export const SHELL_CHUNKS: readonly string[] = [
   'src/core/entrySender.ts',
   'src/core/entryQueueWrites.ts',
   'src/features/billLinksLoad.ts',
+  'src/features/loans/BillEditorLoanRow.tsx',
+  'src/features/loans/LoanPaymentPicker.tsx',
 ]
 
 /** What shellChunkFiles reads of a build's output: Rollup's chunks, with Vite's CSS for each. */

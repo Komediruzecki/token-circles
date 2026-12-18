@@ -2,9 +2,12 @@
  * "This is a loan payment" for charges, loaded on demand: the picker, the binding and the Add loan
  * form come with the button's own chunk, the first time a payment is offered, and the pages that
  * offer it (the drawer, the bulk bar, the scan) carry none of them. Nothing shows, and nothing
- * loads, while there is no payment to offer.
+ * loads, while there is no payment to offer. The chunk comes with the install (SHELL_CHUNKS);
+ * one that does not load draws nothing (LoanLazyPart).
  */
-import { lazy, Show, Suspense } from 'solid-js'
+import { lazy, Show } from 'solid-js'
+import { LoanLazyPart } from './LoanLazyPart'
+import styles from './LoanPayment.module.css'
 import type { ChargesPick } from './loanPaymentCharges'
 import type { LoanPaymentButtonProps } from './LoanPaymentPicker'
 
@@ -13,13 +16,17 @@ const Button = lazy(() =>
 )
 
 export function LoanPaymentAction(
-  props: Omit<LoanPaymentButtonProps, 'source'> & { pick: () => ChargesPick | null }
+  props: Omit<LoanPaymentButtonProps, 'source'> & {
+    pick: () => ChargesPick | null
+    /** Hold the button's place (44 px) while it loads, so what is below it does not move. */
+    holdPlace?: boolean
+  }
 ) {
   return (
     <Show when={props.pick()}>
-      <Suspense>
+      <LoanLazyPart placeholder={props.holdPlace ? styles.placeholder : undefined}>
         <Button {...props} />
-      </Suspense>
+      </LoanLazyPart>
     </Show>
   )
 }

@@ -858,6 +858,7 @@ export function SubscriptionScanPanel(props: SubscriptionScanPanelProps) {
         <Show when={!isTracked()}>
           <div class={styles.lookalike}>
             <LoanPaymentAction
+              holdPlace
               look="link"
               testId="sub-scan-loan-payment"
               pick={() => loanSourceOf(d)}

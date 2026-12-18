@@ -391,6 +391,27 @@ test.describe('offline recovery', () => {
     await context.close()
   })
 
+  test('offline, a bill opened from Upcoming has its loan payment row, and the app stays up', async ({
+    browser,
+  }) => {
+    // The bill editor loads its loan payment row on demand (BillEditorLoanRow): its chunk has to
+    // come with the install (SHELL_CHUNKS), as the editor's own does through the Dashboard.
+    const { context, setOnline } = await newContext(browser, 'local')
+    host.serve(FIRST as string)
+    const page = await installed(context, DEMO, 'dashboard-container')
+    await setOnline(false)
+
+    const open = page.getByTestId('dashboard-upcoming-open').first()
+    await expect(open).toBeVisible({ timeout: 30000 })
+    await open.click()
+    await expect(page.getByTestId('bill-modal')).toBeVisible({ timeout: 30000 })
+    await expect(
+      page.getByTestId('bill-editor-loan-payment').or(page.getByTestId('bill-editor-loan-badge'))
+    ).toBeVisible({ timeout: 15000 })
+    await expect(page.getByTestId('crash-modal')).toHaveCount(0)
+    await context.close()
+  })
+
   test('signed out and offline: the sign-in screen says so, keeps one column with the keyboard up, and Continue with no account works', async ({
     browser,
   }) => {
