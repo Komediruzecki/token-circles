@@ -104,8 +104,10 @@ function mountEditor() {
 describe('the bill editor', () => {
   it('offers "This is a loan payment" and converts the bill in its own profile', async () => {
     const form = mountEditor()
-    await settle()
-    expect(q('bill-editor-loan-payment')?.textContent).toBe('This is a loan payment')
+    // The row is loaded on demand.
+    await vi.waitFor(() => {
+      expect(q('bill-editor-loan-payment')?.textContent).toBe('This is a loan payment')
+    })
     q('bill-editor-loan-payment')!.click()
     await settle()
 
@@ -126,16 +128,20 @@ describe('the bill editor', () => {
   it('says a bill that pays a loan is a loan payment, and offers nothing more', async () => {
     stored = { ...stored, loan_id: 3, type: 'bill' }
     mountEditor()
-    await settle()
-    expect(q('bill-editor-loan-badge')?.textContent).toBe('A loan payment')
+    await vi.waitFor(() => {
+      expect(q('bill-editor-loan-badge')?.textContent).toBe('A loan payment')
+    })
     expect(q('bill-editor-loan-payment')).toBeNull()
   })
 
   it('"Not a loan payment" takes the bill off its loan, in its own profile', async () => {
     stored = { ...stored, loan_id: 3, type: 'bill' }
     mountEditor()
-    await settle()
-    const button = q('bill-editor-unbind')!
+    const button = await vi.waitFor(() => {
+      const found = q('bill-editor-unbind')
+      expect(found).not.toBeNull()
+      return found!
+    })
     expect(button.textContent).toBe('Not a loan payment')
     button.click()
     await settle()

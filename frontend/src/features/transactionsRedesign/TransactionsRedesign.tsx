@@ -72,7 +72,7 @@ import { stickyPeriodBar } from '../../core/uiPrefs'
 import { useSheetViewport } from '../../core/visualViewport'
 import { dialogFocus } from '../../utils/dialogFocus'
 import { fromPill, stepLabel, toRange } from '../../utils/period'
-import { bulkCharges, chargesSource } from '../loans/loanPaymentBinding'
+import { bulkCharges } from '../loans/loanPaymentCharges'
 import shell from '../redesignShell/RedesignShell.module.css'
 import { useStickyHeader } from '../redesignShell/useStickyHeader'
 import {
@@ -3370,8 +3370,7 @@ export default function TransactionsRedesign() {
         onMarkAsLoan={handleBulkMarkAsLoan}
         loanPayment={() => {
           const chosen = new Set(selectedTransactions())
-          const picked = bulkCharges(transactions().filter((t) => chosen.has(t.id)))
-          return picked ? chargesSource(picked.charge, picked.others) : null
+          return bulkCharges(transactions().filter((t) => chosen.has(t.id)))
         }}
         onLoanPaymentBound={() => {
           setSelectedTransactions([])

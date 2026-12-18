@@ -155,7 +155,10 @@ describe("a saved expense's drawer", () => {
   it('offers "This is a loan payment", and binds the charge in its own profile', async () => {
     await mountPage()
     await openRow('NORTHWIND BANK LOAN 0091')
-    expect(q('tx-loan-payment')?.textContent).toBe('This is a loan payment')
+    // The button is loaded on demand (LoanPaymentAction).
+    await vi.waitFor(() => {
+      expect(q('tx-loan-payment')?.textContent).toBe('This is a loan payment')
+    })
     q('tx-loan-payment')!.click()
     await settle()
     expect(q('loan-payment-picker')?.textContent).toContain('Which loan does it pay?')
@@ -189,7 +192,9 @@ describe('the bulk bar', () => {
     select('NORTHWIND BANK LOAN 0091')
     select('NORTHWIND BANK LOAN 0088')
     await settle()
-    expect(q('bulk-loan-payment-btn')?.textContent).toBe('This is a loan payment')
+    await vi.waitFor(() => {
+      expect(q('bulk-loan-payment-btn')?.textContent).toBe('This is a loan payment')
+    })
     q('bulk-loan-payment-btn')!.click()
     await settle()
     document.querySelector<HTMLElement>('[data-test-id="loan-payment-choice"]')!.click()
