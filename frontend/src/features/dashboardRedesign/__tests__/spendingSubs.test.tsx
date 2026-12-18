@@ -13,6 +13,7 @@ vi.mock('../../../core/api', async (importOriginal) => {
 
 import { api, formatDate } from '../../../core/api'
 import { setPage } from '../../../core/appStore'
+import { __resetDataVersionsForTest } from '../../../core/dataVersions'
 import { monthPeriod } from '../../../utils/period'
 import BudgetOrbit from '../BudgetOrbit'
 import SpendingView, { resetOrbitDrawState } from '../SpendingView'
@@ -28,6 +29,8 @@ function mount(node: () => ReturnType<typeof BudgetOrbit>) {
 }
 
 beforeEach(() => {
+  // The bill list is shared between readers per write (dashboardBills.ts): start each case clean.
+  __resetDataVersionsForTest()
   resetOrbitDrawState()
   setPage('dashboard')
   mockApiHouseholdGet.mockReset()

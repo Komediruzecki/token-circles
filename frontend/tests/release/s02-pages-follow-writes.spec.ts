@@ -61,8 +61,6 @@ const ACCOUNTS = /^\/api\/accounts$/
  * flow of their own (importFollowsWrites.test.tsx), and each refetches once after a write.
  */
 const IMPORT_ACCOUNTS: Readers = { path: ACCOUNTS, readers: 2 }
-/** The bill list: the Dashboard's Subscriptions focus reads it twice, which 2.9b pins. */
-const BILLS = /^\/api\/bills$/
 const EMERGENCY = /^\/api\/calculator\/emergency-fund/
 /** A category's monthly limit on Categories, drawn over budget: the `budgetOver` class, scoped. */
 const OVER_BUDGET = /(^|[\s_])budgetOver([\s_]|$)/
@@ -709,7 +707,7 @@ for (const [pass, test] of both) {
       await expect(modal).toBeHidden({ timeout: 15_000 })
       await expect(section.getByText(name, { exact: true })).toBeVisible()
 
-      await showFollower(m, 'dashboard', 'dashboard-container', [/^\/api\/recurring$/], [BILLS])
+      await showFollower(m, 'dashboard', 'dashboard-container', [/^\/api\/recurring$/])
       await expect(recurringCard(page).getByText(name, { exact: true })).toBeVisible()
 
       await goPage(page, 'transactions', 'transactions-header')
@@ -719,7 +717,7 @@ for (const [pass, test] of both) {
       await acceptConfirm(page)
       await expect(section.getByText(name, { exact: true })).toHaveCount(0)
 
-      await showFollower(m, 'dashboard', 'dashboard-container', [/^\/api\/recurring$/], [BILLS])
+      await showFollower(m, 'dashboard', 'dashboard-container', [/^\/api\/recurring$/])
       await expect(recurringCard(page).getByText(name, { exact: true })).toHaveCount(0)
     })
   })
@@ -751,14 +749,9 @@ cloudTest.describe('5.16.0 s2 pages follow writes [cloud]', () => {
       const since = await countFrom(page)
       await goPage(page, 'dashboard', 'dashboard-container')
       await expect(recurringCard(page).getByText(name, { exact: true })).toBeVisible()
-      // SubscriptionsView.tsx reads /api/bills for its table, and once the Dashboard's figures are in
-      // DashboardRedesign.tsx (:364) refreshes the Activity feeds, which read /api/bills again
-      // (activityStore.ts:235). Both came with the Dashboard redesign; 2.9 lets the pair through.
-      // Marked here, not at the top: a failure before this point is retried, not taken for the bug.
-      cloudTest.fail(
-        true,
-        'the Subscriptions focus reads /api/bills twice (SubscriptionsView.tsx, DashboardRedesign.tsx:364)'
-      )
+      // SubscriptionsView.tsx lists the bills, and once the Dashboard's figures are in it refreshes
+      // the Activity feeds, which list them too: one read of /api/bills between them
+      // (dashboardBills.ts).
       expectNoRepeats(m, await since(), 'showing the Subscriptions focus after a write')
     }
   )

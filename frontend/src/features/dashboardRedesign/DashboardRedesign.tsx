@@ -68,6 +68,7 @@ import {
   takeWeekOneMonth,
 } from '../dashboardMonth'
 import { primeActivityBills, refreshActivityFeeds } from './activityStore'
+import { dashboardBills } from './dashboardBills'
 import DashboardCard from './DashboardCard'
 import {
   loadInitialFocus,
@@ -361,7 +362,8 @@ export default function DashboardRedesign() {
           setPeriodRefetching(false)
         })
         if (Array.isArray(value.upcomingBills)) primeActivityBills(value.upcomingBills)
-        void refreshActivityFeeds()
+        // The bill list it reads is the Subscriptions focus's: one request for both.
+        void refreshActivityFeeds({ bills: () => dashboardBills(untrack(subscriptionsReload)) })
         signalPageReady('dashboard')
       })
       .catch(() => {
