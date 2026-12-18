@@ -11,6 +11,7 @@ import { monthlyEquivalent } from '../../core/subscriptionMath'
 import { localToday } from '../../utils/period'
 import { daysToDue, dueDateLabel, nextDue } from '../billDue'
 import { matchBrand } from '../subscriptionBrands'
+import type { MissedPayment } from '../../../../shared/billMissed'
 
 export interface RecurringRecord {
   id: number
@@ -31,6 +32,9 @@ export interface RecurringRecord {
   is_active?: number | boolean | null
   /** The loan a loan payment pays (bills.loan_id), or null for any other bill. */
   loan_id?: number | null
+  last_paid_date?: string | null
+  /** A missed or waiting date (shared/billMissed.ts), as GET /api/bills answers it. */
+  missed_payment?: MissedPayment | null
 }
 
 export interface RecurringCluster {

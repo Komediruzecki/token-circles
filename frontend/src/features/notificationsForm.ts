@@ -1,5 +1,5 @@
 /**
- * Settings > Email reminders, on the form kit: the account's address and the four switches, saved
+ * Settings > Email reminders, on the form kit: the account's address and the five switches, saved
  * together. Cloud only: local-first has no account address, and its Settings shows none of this.
  *
  * A refused save was a toast in the corner, with the address still in the field and nothing marked
@@ -22,6 +22,8 @@ export interface NotificationValues {
   budgetAlerts: boolean
   spendingReport: boolean
   billsReminders: boolean
+  /** Subscriptions in the bills email too: off until the person turns it on. */
+  billsSubscriptions: boolean
 }
 
 /** What a save answers: the address now waiting for its link, when the save asked for one. */
@@ -39,6 +41,7 @@ export function notificationValues(loaded: Partial<NotificationValues> | null): 
     budgetAlerts: loaded?.budgetAlerts === true,
     spendingReport: loaded?.spendingReport === true,
     billsReminders: loaded?.billsReminders === true,
+    billsSubscriptions: loaded?.billsSubscriptions === true,
   }
 }
 

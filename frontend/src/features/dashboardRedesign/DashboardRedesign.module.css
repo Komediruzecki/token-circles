@@ -313,3 +313,31 @@
     transform: none;
   }
 }
+
+/* "Needs you": a payment that hasn't shown up, on top of the Upcoming card, with its question and
+   actions under the bill's name (billsRedesign/MissedPayment.tsx). */
+.needsYouRow {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+}
+
+.needsYouHead {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.needsYouHead > .rowPrimary {
+  flex: 1 1 auto;
+}
+
+.needsYouLabel {
+  flex-shrink: 0;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.3px;
+  text-transform: uppercase;
+  color: var(--warning-text, var(--text-secondary));
+}

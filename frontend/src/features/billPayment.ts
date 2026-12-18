@@ -41,7 +41,9 @@ export interface BillPaymentFields {
  * the payment on the charge's date it takes the place of ("Remove mine" in Payments to check).
  */
 export type MarkPaidBody =
-  { transactionId: number; replaces?: number } | { kind: 'outside' } | { kind: 'recorded' }
+  | { transactionId: number; replaces?: number }
+  | { kind: 'outside'; occurrence?: string }
+  | { kind: 'recorded' }
 
 /** Which payment an undo removes: the one the toast made, or the bill's latest. */
 export interface UndoTarget {

@@ -3,6 +3,7 @@
  * Based on database schema and API responses
  */
 import type { AccountType as SharedAccountType } from '../../../shared/accountSchema'
+import type { MissedPayment } from '../../../shared/billMissed'
 import type { DataScopeSummary } from '../../../shared/dataScope'
 
 // ============ BASIC TYPES ============
@@ -443,6 +444,11 @@ export interface Bill {
   autopay_through?: string | null
   /** The loan this bill pays (a loan payment), or null for any other bill. */
   loan_id?: number | null
+  /**
+   * A date gone by with no payment once its grace ran out, or one the import hasn't reached yet
+   * (shared/billMissed.ts), as GET /api/bills answers it. Null when there is neither.
+   */
+  missed_payment?: MissedPayment | null
 }
 
 // ============ SETTINGS ============
@@ -463,6 +469,8 @@ export interface NotificationSettings {
   emailNotifications: boolean
   budgetAlerts: boolean
   billsReminders: boolean
+  /** Subscriptions in the bills email too; off by default. */
+  billsSubscriptions?: boolean
   spendingReport: boolean
   /** The account unsubscribed by the link in a reminder mail; a save with a reminder on lifts it. */
   unsubscribed?: boolean

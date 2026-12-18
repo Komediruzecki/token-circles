@@ -23,6 +23,11 @@ import type { MarkPaidBody } from '../billPayment'
 export interface MarkPaidSheetProps {
   /** The bill, with the profile that owns it: the charges read and the payment go there. */
   bill: { id: number; name: string; amount: number; profile_id?: number | null }
+  /**
+   * An earlier date of the bill's to pay instead of the one due now: a missed payment's (Link a
+   * transaction). The charges listed are those near it, and Paid outside the app files under it.
+   */
+  occurrence?: string
   onClose: () => void
   onPay: (body: MarkPaidBody) => void
   /** The bill was deleted elsewhere first: the page says so and drops it. */
@@ -48,7 +53,8 @@ export default function MarkPaidSheet(props: MarkPaidSheetProps) {
     () => props.bill.id,
     async (id): Promise<BillPaymentsAnswer | null> => {
       try {
-        return await apiGet<BillPaymentsAnswer>(`/api/bills/${id}/payments`, 'active', {
+        const asked = props.occurrence ? `?occurrence=${props.occurrence}` : ''
+        return await apiGet<BillPaymentsAnswer>(`/api/bills/${id}/payments${asked}`, 'active', {
           profileId: props.bill.profile_id,
         })
       } catch (err) {
@@ -74,7 +80,8 @@ export default function MarkPaidSheet(props: MarkPaidSheetProps) {
   }
   /** Undefined until the person touches it: then the profile's default no longer applies. */
   const [addExpense, setAddExpense] = createSignal<boolean | undefined>(undefined)
-  const offersExpense = () => answer.latest?.imports === false
+  // The expense Mark paid adds is dated today, for the date due now: not for a missed one.
+  const offersExpense = () => !props.occurrence && answer.latest?.imports === false
   const addsExpense = () => offersExpense() && (addExpense() ?? true)
   /** Whether the bill can be paid from here: its charges read (or not readable), and not paid. */
   const open = () => {
@@ -88,7 +95,8 @@ export default function MarkPaidSheet(props: MarkPaidSheetProps) {
   }
 
   const payOutside = () => {
-    props.onPay(addsExpense() ? { kind: 'recorded' } : { kind: 'outside' })
+    if (props.occurrence) props.onPay({ kind: 'outside', occurrence: props.occurrence })
+    else props.onPay(addsExpense() ? { kind: 'recorded' } : { kind: 'outside' })
   }
   const linkCharge = () => {
     const id = chosen()
@@ -117,12 +125,12 @@ export default function MarkPaidSheet(props: MarkPaidSheetProps) {
       >
         <div class={shell.modalHeader}>
           <h2 id="mark-paid-heading" class={shell.modalTitle}>
-            Mark paid
+            {props.occurrence ? 'Link a transaction' : 'Mark paid'}
           </h2>
           <button
             type="button"
             class={shell.modalClose}
-            aria-label="Close Mark paid"
+            aria-label={props.occurrence ? 'Close Link a transaction' : 'Close Mark paid'}
             onClick={props.onClose}
           >
             <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">

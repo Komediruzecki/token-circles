@@ -24,6 +24,7 @@ import {
   onMount,
   Show,
 } from 'solid-js'
+import { WAITING_FOR_IMPORT } from '../../../../shared/billMissedCopy'
 import { GlobalHeaderActions } from '../../components/GlobalUtility/GlobalHeaderActions'
 import ProfileOwnerBadge, { spansProfiles } from '../../components/ProfileOwnerBadge'
 import SubscriptionCatalogModal from '../../components/SubscriptionCatalogModal'
@@ -55,6 +56,7 @@ import { daysToDue, dueDateLabel, nextDue } from '../billDue'
 import { createBillForm } from '../billForm'
 import { markBillPaid } from '../billPayment'
 import { createCategoryForm } from '../categoryForm'
+import { missedStillAsks } from '../dashboardRedesign/activityStore'
 import { LoanIcon } from '../loans/LoanIcon'
 import { LOAN_BADGE, LOAN_PAYMENTS_HEADING } from '../loans/loanPaymentCopy'
 import shell from '../redesignShell/RedesignShell.module.css'
@@ -70,6 +72,7 @@ import {
   recurringKind,
 } from './clusterRecurringItems'
 import MarkPaidSheet from './MarkPaidSheet'
+import MissedPaymentPrompt from './MissedPayment'
 import PaymentsToCheck from './PaymentsToCheck'
 import RecurringCalendar from './RecurringCalendar'
 import RecurringDetailDrawer from './RecurringDetailDrawer'
@@ -632,7 +635,11 @@ export default function BillsRedesign() {
     const isYearly = () => item.frequency === 'yearly'
     const isHighlighted = () =>
       lockedClusterId() !== null && clusterIdByItemId().get(item.id) === lockedClusterId()
-    const dueText = () => compactDueWords(item, today())
+    // While the import hasn't reached the bill's date, the row waits for it instead of calling
+    // the bill overdue (shared/billMissed.ts).
+    const waiting = () => active() && item.missed_payment?.state === 'waiting'
+    const dueText = () => (waiting() ? WAITING_FOR_IMPORT : compactDueWords(item, today()))
+    const missedShown = () => missedStillAsks(item)
     const isPaying = () => markingPaid().has(item.id)
 
     return (
@@ -700,6 +707,7 @@ export default function BillsRedesign() {
               [styles.rowDuePaid]: active() && item.paid,
               [styles.rowDueSoon]: active() && !item.paid && isSoonest(),
             }}
+            data-test-id="recurring-row-due"
           >
             <Show when={isYearly()}>
               {formatCurrency(itemMonthlyEquiv(item), getLocalCurrency())}/mo ·{' '}
@@ -744,6 +752,10 @@ export default function BillsRedesign() {
             <path d="M9 6l6 6-6 6" />
           </svg>
         </span>
+
+        <Show when={missedShown()}>
+          <MissedPaymentPrompt bill={item} onChanged={() => void refetchBills()} />
+        </Show>
       </div>
     )
   }

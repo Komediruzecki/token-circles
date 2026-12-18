@@ -1,0 +1,276 @@
+/**
+ * Missed payments on screen (MissedPayment.tsx, shared/billMissedCopy.ts): the question a bill or
+ * loan payment asks and the one a subscription asks, the standing-order advice, and what each
+ * action sends, always to the bill's own profile. A View only or Totals only profile sees the
+ * question with no write buttons. Invented names and amounts.
+ */
+import { render } from 'solid-js/web'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import {
+  missedQuestion,
+  standingOrderAdvice,
+  WAITING_FOR_IMPORT,
+} from '../../../../../shared/billMissedCopy'
+import type * as ApiModule from '../../../core/api'
+import type * as ProfileAccessModule from '../../../core/profileAccess'
+
+const mockApiPost = vi.fn()
+const mockApiPut = vi.fn()
+const mockApiGet = vi.fn()
+const mockShowToast = vi.fn()
+let readOnlyProfiles = new Set<number>()
+
+vi.mock('../../../core/api', async (importOriginal) => {
+  const actual = await importOriginal<typeof ApiModule>()
+  return {
+    ...actual,
+    apiPost: (...args: unknown[]) => mockApiPost(...args),
+    apiPut: (...args: unknown[]) => mockApiPut(...args),
+    apiGet: (...args: unknown[]) => mockApiGet(...args),
+    showToast: (...args: unknown[]) => mockShowToast(...args),
+  }
+})
+
+vi.mock('../../../core/profileAccess', async (importOriginal) => {
+  const actual = await importOriginal<typeof ProfileAccessModule>()
+  return {
+    ...actual,
+    rowIsReadOnly: (id: number | null | undefined) => readOnlyProfiles.has(Number(id)),
+  }
+})
+
+import { missedStillAsks } from '../../dashboardRedesign/activityStore'
+import MissedPaymentPrompt from '../MissedPayment'
+import type { MissedBill } from '../MissedPayment'
+
+let host: HTMLDivElement
+let dispose: (() => void) | undefined
+
+beforeEach(() => {
+  host = document.createElement('div')
+  document.body.appendChild(host)
+  localStorage.clear()
+  localStorage.setItem('localCurrency', 'EUR')
+  readOnlyProfiles = new Set()
+  mockApiPost.mockResolvedValue({ ok: true, paymentId: 91 })
+  mockApiPut.mockResolvedValue({ ok: true })
+  mockApiGet.mockResolvedValue({
+    occurrence: '2027-01-10',
+    window: { from: '2026-12-31', to: '2027-01-20' },
+    imports: true,
+    charges: [],
+    payments: [],
+  })
+})
+
+afterEach(() => {
+  dispose?.()
+  dispose = undefined
+  host.remove()
+  document.body.innerHTML = ''
+  mockApiPost.mockReset()
+  mockApiPut.mockReset()
+  mockApiGet.mockReset()
+  mockShowToast.mockReset()
+})
+
+function loan(fields: Partial<MissedBill> = {}): MissedBill {
+  return {
+    id: 7,
+    name: 'Example Home Loan',
+    amount: 640,
+    type: 'bill',
+    frequency: 'monthly',
+    due_date: '2026-10-10',
+    profile_id: 3,
+    missed_payment: { state: 'missed', occurrence: '2027-01-10', misses: 1, since: '2026-12-10' },
+    ...fields,
+  }
+}
+
+function streaming(fields: Partial<MissedBill> = {}): MissedBill {
+  return loan({
+    id: 8,
+    name: 'Example Streaming',
+    amount: 9.99,
+    type: 'subscription',
+    missed_payment: { state: 'missed', occurrence: '2027-01-10', misses: 1, since: '2026-10-08' },
+    ...fields,
+  })
+}
+
+const testId = (id: string) => host.querySelector<HTMLButtonElement>(`[data-test-id="${id}"]`)
+const flush = () => new Promise((resolve) => setTimeout(resolve, 0))
+
+function mount(bill: MissedBill, onChanged = vi.fn()) {
+  dispose = render(
+    () => <MissedPaymentPrompt bill={bill} today="2027-01-18" onChanged={onChanged} />,
+    host
+  )
+  return onChanged
+}
+
+describe('the words', () => {
+  const missed = (occurrence: string, since: string | null = null) => ({ occurrence, since })
+
+  it('asks a bill or loan payment whether it was paid, in its own period', () => {
+    expect(missedQuestion(loan(), missed('2027-01-10'), '2027-01-18')).toBe(
+      "Did you pay Example Home Loan this month? The payment due 10 Jan hasn't shown up."
+    )
+    expect(missedQuestion(loan(), missed('2026-12-30'), '2027-01-04')).toBe(
+      "Did you pay Example Home Loan last month? The payment due 30 Dec hasn't shown up."
+    )
+    expect(missedQuestion(loan({ frequency: 'yearly' }), missed('2027-01-10'), '2027-01-21')).toBe(
+      "Did you pay Example Home Loan this year? The payment due 10 Jan hasn't shown up."
+    )
+    expect(missedQuestion(loan({ frequency: 'weekly' }), missed('2027-01-11'), '2027-01-15')).toBe(
+      "Did you pay Example Home Loan this week? The payment due 11 Jan hasn't shown up."
+    )
+    expect(
+      missedQuestion(loan({ frequency: 'biweekly' }), missed('2027-01-11'), '2027-01-15')
+    ).toBe("Did you pay Example Home Loan? The payment due 11 Jan hasn't shown up.")
+  })
+
+  it('asks a subscription whether it was cancelled, from the day it was last paid', () => {
+    expect(missedQuestion(streaming(), missed('2027-01-10', '2026-10-08'), '2027-01-18')).toBe(
+      'No Example Streaming charge since 8 Oct. Did you cancel it?'
+    )
+    expect(missedQuestion(streaming(), missed('2027-01-10'), '2027-01-18')).toBe(
+      "The Example Streaming charge due 10 Jan hasn't shown up. Did you cancel it?"
+    )
+  })
+
+  it('advises a standing order two days before the due day', () => {
+    expect(standingOrderAdvice(loan(), '2027-01-10')).toBe(
+      'Ask your bank for a standing order on the 8th, two days before the payment is due. The bank pays it every month, and your next import shows it here.'
+    )
+    expect(standingOrderAdvice(loan(), '2027-01-03')).toContain('on the 1st,')
+    expect(standingOrderAdvice(loan(), '2027-02-13')).toContain('on the 11th,')
+    expect(standingOrderAdvice(loan(), '2027-02-24')).toContain('on the 22nd,')
+    // Monday 11 Jan: the Saturday before.
+    expect(standingOrderAdvice(loan({ frequency: 'weekly' }), '2027-01-11')).toBe(
+      'Ask your bank for a standing order on Saturdays, two days before the payment is due. The bank pays it every week, and your next import shows it here.'
+    )
+    expect(standingOrderAdvice(loan({ frequency: 'yearly' }), '2027-01-10')).toContain(
+      'on 8 Jan, two days before the payment is due. The bank pays it every year'
+    )
+    expect(standingOrderAdvice(loan({ frequency: 'daily' }), '2027-01-10')).toBeNull()
+    expect(WAITING_FOR_IMPORT).toBe('Waiting for your next import')
+  })
+})
+
+describe('a bill or loan payment', () => {
+  it('shows the question with Link a transaction, Paid outside the app and Set up a standing order', () => {
+    mount(loan())
+    expect(testId('missed-question')?.textContent).toBe(
+      "Did you pay Example Home Loan this month? The payment due 10 Jan hasn't shown up."
+    )
+    expect(
+      [...host.querySelectorAll('[data-test-id="missed-payment"] button')].map((b) => b.textContent)
+    ).toEqual(['Link a transaction', 'Paid outside the app', 'Set up a standing order'])
+    expect(testId('missed-stop-tracking')).toBeNull()
+  })
+
+  it("Paid outside the app files a payment under the missed date, in the bill's profile", async () => {
+    const changed = mount(loan())
+    testId('missed-paid-outside')!.click()
+    await flush()
+    expect(mockApiPost).toHaveBeenCalledWith(
+      '/api/bills/7/mark-paid',
+      { kind: 'outside', occurrence: '2027-01-10' },
+      { profileId: 3 }
+    )
+    expect(changed).toHaveBeenCalled()
+  })
+
+  it("Link a transaction opens the sheet on the missed date, read from the bill's profile", async () => {
+    mount(loan())
+    testId('missed-link')!.click()
+    await flush()
+    expect(mockApiGet).toHaveBeenCalledWith(
+      '/api/bills/7/payments?occurrence=2027-01-10',
+      'active',
+      { profileId: 3 }
+    )
+    expect(document.querySelector('#mark-paid-heading')?.textContent).toBe('Link a transaction')
+    // The sheet's own Paid outside the app files under the missed date too, never an expense.
+    expect(document.querySelector('[data-test-id="mark-paid-add-expense"]')).toBeNull()
+    document.querySelector<HTMLButtonElement>('[data-test-id="mark-paid-outside"]')!.click()
+    await flush()
+    expect(mockApiPost).toHaveBeenCalledWith(
+      '/api/bills/7/mark-paid',
+      { kind: 'outside', occurrence: '2027-01-10' },
+      { profileId: 3 }
+    )
+  })
+
+  it('Set up a standing order shows the advice and writes nothing', () => {
+    mount(loan())
+    expect(testId('missed-standing-order-advice')).toBeNull()
+    testId('missed-standing-order')!.click()
+    expect(testId('missed-standing-order-advice')?.textContent).toContain(
+      'Ask your bank for a standing order on the 8th'
+    )
+    expect(mockApiPost).not.toHaveBeenCalled()
+    expect(mockApiPut).not.toHaveBeenCalled()
+  })
+})
+
+describe('a subscription', () => {
+  it('asks whether it was cancelled, with Stop tracking, Link a transaction and Still paying', () => {
+    mount(streaming())
+    expect(testId('missed-question')?.textContent).toBe(
+      'No Example Streaming charge since 8 Oct. Did you cancel it?'
+    )
+    expect(
+      [...host.querySelectorAll('[data-test-id="missed-payment"] button')].map((b) => b.textContent)
+    ).toEqual(['Stop tracking', 'Link a transaction', 'Still paying'])
+  })
+
+  it("Stop tracking pauses the bill in its own profile, as the bill's Pause does", async () => {
+    const changed = mount(streaming())
+    testId('missed-stop-tracking')!.click()
+    await flush()
+    expect(mockApiPut).toHaveBeenCalledWith('/api/bills/8', { is_active: 0 }, { profileId: 3 })
+    expect(changed).toHaveBeenCalled()
+  })
+
+  it('Still paying answers this date only, with no payment', () => {
+    const bill = streaming()
+    const changed = mount(bill)
+    expect(missedStillAsks(bill)).toBe(true)
+    testId('missed-still-paying')!.click()
+    expect(missedStillAsks(bill)).toBe(false)
+    expect(changed).toHaveBeenCalled()
+    expect(mockApiPost).not.toHaveBeenCalled()
+    expect(mockApiPut).not.toHaveBeenCalled()
+    // The next date asks again.
+    expect(
+      missedStillAsks(
+        streaming({
+          missed_payment: {
+            state: 'missed',
+            occurrence: '2027-02-10',
+            misses: 2,
+            since: '2026-10-08',
+          },
+        })
+      )
+    ).toBe(true)
+  })
+})
+
+describe('a profile shared as View only or Totals only', () => {
+  it('sees the question, and no write buttons', () => {
+    readOnlyProfiles = new Set([3])
+    mount(streaming())
+    expect(testId('missed-question')).not.toBeNull()
+    expect(host.querySelectorAll('[data-test-id="missed-payment"] button')).toHaveLength(0)
+    dispose?.()
+    host.innerHTML = ''
+    mount(loan())
+    expect(
+      [...host.querySelectorAll('[data-test-id="missed-payment"] button')].map((b) => b.textContent)
+    ).toEqual(['Set up a standing order'])
+  })
+})

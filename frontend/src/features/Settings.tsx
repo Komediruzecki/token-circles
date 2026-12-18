@@ -750,6 +750,7 @@ export default function Settings() {
         budgetAlerts: boolean
         spendingReport: boolean
         billsReminders: boolean
+        billsSubscriptions?: boolean
         // The account pressed Unsubscribe on the link in a reminder mail. No reminder is sent until
         // "Send me reminders again" lifts it (POST /api/notifications/resubscribe); a save does not.
         unsubscribed?: boolean
@@ -1798,6 +1799,25 @@ export default function Settings() {
                         disabled={!notifForm.values.emailNotifications || emailAlertsLocked()}
                         onChange={(v) => notifForm.set('billsReminders', v)}
                         aria-label="Upcoming bills (daily)"
+                      />
+                    </div>
+                    <div
+                      class={`${styles.row} ${styles.rowSub}`}
+                      style={`opacity:${notifForm.values.emailNotifications && notifForm.values.billsReminders ? 1 : 0.5};`}
+                    >
+                      <span class={styles.rowLabel}>
+                        Subscriptions too, and ask when one stops charging
+                      </span>
+                      <Toggle
+                        checked={() => notifForm.values.billsSubscriptions}
+                        disabled={
+                          !notifForm.values.emailNotifications ||
+                          !notifForm.values.billsReminders ||
+                          emailAlertsLocked()
+                        }
+                        onChange={(v) => notifForm.set('billsSubscriptions', v)}
+                        aria-label="Subscriptions in the bills email"
+                        data-test-id="settings-bills-subscriptions"
                       />
                     </div>
                     <div
