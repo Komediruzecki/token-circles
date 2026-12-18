@@ -158,25 +158,32 @@ export const billAutopay = [
     }
   ),
 
-  scenario('autopay records a date already past, dated on that day', async (api, expect) => {
-    // A weekly bill due yesterday: inside its three-day window.
-    const gym = await autopayBill(api, expect, {
-      name: 'Example Gym',
-      amount: 12.5,
-      frequency: 'weekly',
-      dueDate: fromToday(-1),
-    });
-    expect((await listed(api, expect, gym)).paid).toBe(true);
-    const [row] = await listTransactions(api, expect);
-    expect(String(row.date).slice(0, 10)).toBe(fromToday(-1));
-    expect(await paymentsOf(api, expect, gym)).toEqual([
-      expect.objectContaining({
-        kind: 'autopay',
-        occurrence: fromToday(-1),
-        transaction_id: row.id,
-      }),
-    ]);
-  }),
+  scenario(
+    'autopay records no date that passed before it was on: added, or turned on, for an overdue bill',
+    async (api, expect) => {
+      // A weekly bill due yesterday, inside its three-day window, added with autopay on.
+      const gym = await autopayBill(api, expect, {
+        name: 'Example Gym',
+        amount: 12.5,
+        frequency: 'weekly',
+        dueDate: fromToday(-1),
+      });
+      expect((await listed(api, expect, gym)).paid).toBe(false);
+      expect((await stored(api, expect, gym)).autopay_through).toBe(fromToday(-1));
+      // A monthly bill three days overdue, with autopay turned on after.
+      const paper = await autopayBill(api, expect, {
+        name: 'Example Paper',
+        dueDate: fromToday(-3),
+        autopay: false,
+      });
+      expect((await listed(api, expect, paper)).paid).toBe(false);
+      expectOk(expect, await api.put(`/api/bills/${paper}`, { autopay: true }), 'autopay on');
+      expect((await listed(api, expect, paper)).paid).toBe(false);
+      expect((await stored(api, expect, paper)).autopay_through).toBe(fromToday(-1));
+      expect(await listTransactions(api, expect)).toEqual([]);
+      expect((await api.stored(api.profile))['bill payments']).toBe(0);
+    }
+  ),
 
   scenario(
     'autopay records nothing before the due date, or with autopay off',
@@ -325,6 +332,48 @@ export const billAutopay = [
       expect((await listed(api, expect, streaming)).paid).toBe(true);
       expect(await listTransactions(api, expect)).toHaveLength(1);
       expect(expense).not.toBe(bank);
+    }
+  ),
+
+  scenario(
+    'a paused autopay bill, resumed, records no date that passed while it was paused',
+    async (api, expect) => {
+      // Due three days ago, inside the charge window, and paused before any read recorded it.
+      const late = await autopayBill(api, expect, {
+        name: 'Example Paper',
+        dueDate: fromToday(-3),
+      });
+      const now = await autopayBill(api, expect, { name: 'Example Radio' });
+      for (const id of [late, now]) {
+        expectOk(expect, await api.put(`/api/bills/${id}`, { is_active: false }), 'pause');
+      }
+      expect(await listTransactions(api, expect)).toEqual([]);
+      for (const id of [late, now]) {
+        expectOk(expect, await api.put(`/api/bills/${id}`, { is_active: true }), 'resume');
+      }
+      await listed(api, expect, late);
+      expect(await paymentsOf(api, expect, late)).toEqual([]);
+      // Today's date comes after the resume: autopay records it.
+      expect(await paymentsOf(api, expect, now)).toEqual([
+        expect.objectContaining({ kind: 'autopay', occurrence: today() }),
+      ]);
+      expect(await listTransactions(api, expect)).toHaveLength(1);
+      expect((await stored(api, expect, late)).autopay_through).toBe(fromToday(-1));
+
+      // Undone, then paused and resumed: the date autopay already recorded stays its own, and is
+      // not recorded again.
+      const [recorded] = await paymentsOf(api, expect, now);
+      expectOk(
+        expect,
+        await api.post(`/api/bills/${now}/mark-unpaid`, { paymentId: recorded.id }),
+        'undo'
+      );
+      expectOk(expect, await api.put(`/api/bills/${now}`, { is_active: false }), 'pause');
+      expectOk(expect, await api.put(`/api/bills/${now}`, { is_active: true }), 'resume');
+      await listed(api, expect, now);
+      expect(await paymentsOf(api, expect, now)).toEqual([]);
+      expect(await listTransactions(api, expect)).toEqual([]);
+      expect((await stored(api, expect, now)).autopay_through).toBe(today());
     }
   ),
 

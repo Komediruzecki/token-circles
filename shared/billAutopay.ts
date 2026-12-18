@@ -92,6 +92,19 @@ export function autopayStart(today: string): string {
 }
 
 /**
+ * The `autopay_through` a bill takes when autopay goes on for it on `today`: when it is added with
+ * autopay on, when autopay is turned on, and when a paused bill with autopay on is resumed. The
+ * later of its own and autopayStart(today), so a date that passed before autopay was on, or while
+ * the bill was paused, is not recorded, today's is, and a date autopay already recorded stays its
+ * own.
+ */
+export function autopayThroughFrom(current: unknown, today: string): string {
+  const start = autopayStart(today);
+  const day = dayOf(current);
+  return day !== null && day >= start ? day : start;
+}
+
+/**
  * The payments autopay records on `today`: at most one for each bill, on its open date, when the
  * rules above hold. Bills with autopay off, paused, paid up or not yet due answer none.
  */

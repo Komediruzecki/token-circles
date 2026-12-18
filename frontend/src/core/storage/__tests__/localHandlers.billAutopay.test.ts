@@ -5,7 +5,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { getDB } from '../idb.js'
-import { billsList } from '../localHandlers.js'
+import { billsList, billsUpdate } from '../localHandlers.js'
 
 let billId: number
 
@@ -58,7 +58,26 @@ const read = async () => {
 }
 
 describe('autopay in local-first mode, on the calendar', () => {
+  it('a paused bill, resumed, records no date that passed while it was paused', async () => {
+    const db = await getDB()
+    // Autopay recorded up to 1 November; the bill was paused before 30 November came.
+    await db.put('bills', {
+      ...(await db.get('bills', billId)),
+      is_active: 0,
+      autopay_through: '2026-11-01',
+    })
+    const resumed = await billsUpdate({ p1: String(billId) }, { is_active: true })
+    expect(resumed.status).toBe(200)
+    await read()
+    expect(await payments()).toEqual([])
+    expect(await expenses()).toEqual([])
+    expect((await db.get('bills', billId))?.autopay_through).toBe('2026-12-01')
+  })
+
   it("records last month's date in the next month's first days", async () => {
+    await getDB().then(async (db) =>
+      db.put('bills', { ...(await db.get('bills', billId)), autopay_through: '2026-11-01' })
+    )
     await read()
     expect(await payments()).toEqual([
       expect.objectContaining({ bill_id: billId, kind: 'autopay', occurrence: '2026-11-30' }),

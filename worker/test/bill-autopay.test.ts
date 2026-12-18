@@ -224,6 +224,33 @@ describe('a monthly date at the end of the month', () => {
   });
 });
 
+describe('a paused bill resumed', () => {
+  it('records no date that passed while it was paused', async () => {
+    // Due on the 31st. Autopay recorded up to 1 November; the bill was paused before 30 November.
+    vi.setSystemTime(new Date('2026-12-02T07:00:00Z'));
+    const cookie = (await sessionCookie(OWNER, 'password', env)).split(';')[0]!;
+    await env.DB.prepare(
+      "UPDATE bills SET due_date = '2026-01-31', day_of_month = 31, is_active = 0, autopay_through = '2026-11-01' WHERE id = ?"
+    )
+      .bind(water)
+      .run();
+    const resumed = await SELF.fetch(`https://example.com/api/bills/${water}`, {
+      method: 'PUT',
+      headers: {
+        Cookie: cookie,
+        'X-Profile-Id': String(OWNED),
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ is_active: true }),
+    });
+    expect(resumed.status).toBe(200);
+    expect((await get(cookie, '/api/bills')).status).toBe(200);
+    expect(await payments()).toEqual([]);
+    expect(await expenses()).toEqual([]);
+    expect(await through()).toBe('2026-12-01');
+  });
+});
+
 describe('autopay run twice at once', () => {
   it('records one payment and one expense, and debits the account once', async () => {
     const [first, second] = await Promise.all([
@@ -290,9 +317,9 @@ describe('a write between autopay reading and writing', () => {
     const charge = Number(
       (
         await env.DB.prepare(
-          "INSERT INTO transactions (profile_id, description, amount, type, date, currency, amount_local) VALUES (?, 'CITY WATER 12', 40, 'expense', ?, 'EUR', 40)"
+          "INSERT INTO transactions (profile_id, description, amount, type, date, currency, amount_local, account_id) VALUES (?, 'CITY WATER 12', 40, 'expense', ?, 'EUR', 40, ?)"
         )
-          .bind(OWNED, TODAY)
+          .bind(OWNED, TODAY, account)
           .run()
       ).meta.last_row_id
     );
