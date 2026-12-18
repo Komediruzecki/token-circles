@@ -462,6 +462,50 @@ export function matchFrom(bill: BillTiming, today: string): string {
   return addDays(dates[Math.max(0, current - 1)], -reach);
 }
 
+/**
+ * The frequency the schedule reads the bill as: daily, weekly, biweekly, yearly, or monthly for any
+ * other (blank, or one no screen offers).
+ */
+export function billFrequency(
+  bill: BillTiming
+): 'daily' | 'weekly' | 'biweekly' | 'monthly' | 'yearly' {
+  return frequencyOf(bill) as 'daily' | 'weekly' | 'biweekly' | 'monthly' | 'yearly';
+}
+
+/**
+ * The bill's dates on or before `day`, the latest first, at most `count` of them, none before its
+ * first due date: the dates a payment was due on so far. A monthly bill due on the 31st falls on
+ * each month's last day when the month is shorter.
+ */
+export function datesOnOrBefore(bill: BillTiming, day: string, count: number): string[] {
+  const date = dateOf(day);
+  if (date === null || count <= 0) return [];
+  const first = dateOf(bill.due_date);
+  const frequency = frequencyOf(bill);
+  const step = STEP_DAYS.get(frequency);
+  let nth: (n: number) => string;
+  if (step !== undefined) {
+    const anchor = anchorOf(bill, date);
+    const latest = stepOnOrBefore(anchor, step, date);
+    nth = (n) => addDays(latest, -n * step);
+  } else if (frequency === 'yearly') {
+    const year = Number(date.slice(0, 4));
+    const latestYear = anniversaryIn(bill, year) <= date ? year : year - 1;
+    nth = (n) => anniversaryIn(bill, latestYear - n);
+  } else {
+    const thisMonth = inMonthOf(date, billDay(bill));
+    const back = thisMonth <= date ? 0 : 1;
+    nth = (n) => addCalendarMonths(`${date.slice(0, 7)}-01`, -(n + back), billDay(bill));
+  }
+  const dates: string[] = [];
+  for (let n = 0; dates.length < count; n++) {
+    const candidate = nth(n);
+    if (first !== null && candidate < first) break;
+    dates.push(candidate);
+  }
+  return dates;
+}
+
 /** Whole days from `today` to `date`: negative when it is past. */
 export function daysFrom(today: string, date: string): number {
   return Math.round((Date.parse(date) - Date.parse(today)) / 86_400_000);
