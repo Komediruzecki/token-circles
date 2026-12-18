@@ -275,7 +275,8 @@
 }
 
 :global(html) {
-  scroll-padding-bottom: var(--fab-clearance);
+  /* The add button's strip, and the Transactions bulk bar's while it floats (--bulk-bar-room). */
+  scroll-padding-bottom: calc(var(--fab-clearance) + var(--bulk-bar-room, 0px));
 }
 
 .main {
