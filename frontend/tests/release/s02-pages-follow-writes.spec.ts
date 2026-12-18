@@ -15,9 +15,11 @@ import {
   addAccountUI,
   arrangeCategory,
   arrangeExpense,
+  countFrom,
   dashboardNetWorth,
   emergencyTotal,
   expectGets,
+  expectNoRepeats,
   getsDuring,
   goEmergency,
   localIso,
@@ -27,7 +29,7 @@ import {
   settledValue,
   showFollower,
   shownPage,
-  unfoldDashboardWidgets,
+  writeInTab,
 } from './follow-helpers'
 import { addBankStatement, importAccountOptions, revolutStatement } from './import-helpers'
 import {
@@ -41,9 +43,10 @@ import {
   recurringCard,
   recurringSection,
 } from './page-handles'
-import { both, expect } from './release-fixtures'
+import { both, cloudTest, expect } from './release-fixtures'
 import { goPage } from './release-helpers'
 import type { Locator, Page } from '@playwright/test'
+import type { Readers } from './follow-helpers'
 import type { Mode } from './release-fixtures'
 
 /** A one-row statement, so the Import page has an account picker on screen. */
@@ -53,68 +56,65 @@ const STATEMENT = revolutStatement([
 
 const DASHBOARD_METRICS = /^\/api\/dashboard(\?|$)/
 const ACCOUNTS = /^\/api\/accounts$/
+/**
+ * Import reads the accounts twice by design: the page and Connected Sources each run an import
+ * flow of their own (importFollowsWrites.test.tsx), and each refetches once after a write.
+ */
+const IMPORT_ACCOUNTS: Readers = { path: ACCOUNTS, readers: 2 }
+/** The bill list: the Dashboard's Subscriptions focus reads it twice, which 2.9b pins. */
+const BILLS = /^\/api\/bills$/
 const EMERGENCY = /^\/api\/calculator\/emergency-fund/
+/** A category's monthly limit on Categories, drawn over budget: the `budgetOver` class, scoped. */
+const OVER_BUDGET = /(^|[\s_])budgetOver([\s_]|$)/
+/** A bill's icon on the calendar, drawn paid: RecurringIconTile's `paid` class, module-scoped. */
+const PAID_TILE = /(^|[\s_])paid([\s_]|$)/
 
 // ---------------------------------------------------------------------------------------------
 // Page handles
 // ---------------------------------------------------------------------------------------------
 
-/** Dashboard > Budget radar: "Budget · €spent of €budget", as numbers. */
-async function radarTotals(page: Page): Promise<{ spent: number; budget: number }> {
-  const radar = page
+/** The Dashboard on its Spending focus, which it keeps on the next visit (dashboardFocus.ts). */
+async function showSpendingFocus(page: Page): Promise<void> {
+  await reloadOn(page, 'dashboard', 'dashboard-container')
+  await page.getByTestId('dashboard-focus-spending').click()
+  await expect(page.getByTestId('spending-budget-orbit')).toBeVisible({ timeout: 20_000 })
+}
+
+/**
+ * Dashboard > Spending > Budget orbit: the month's budget, as a number, from the orbit's text
+ * ("Spent €x of €y budget ...", or "... with no monthly budget set"). Undefined while it loads.
+ */
+async function orbitBudget(page: Page): Promise<number | undefined> {
+  const summary = page.getByTestId('dashboard-container').getByTestId('budget-orbit-summary')
+  if ((await summary.count()) === 0) return undefined
+  const text = ((await summary.textContent()) ?? '').trim()
+  if (/with no monthly budget set/.test(text)) return 0
+  const match = /^Spent .+? of (.+?) budget/.exec(text)
+  return match ? parseMoney(match[1]) : undefined
+}
+
+/** Dashboard > Spending > By category: one category's bar, "€spent of €budget (€x over)". */
+function categoryBar(page: Page, category: string): Locator {
+  return page
     .getByTestId('dashboard-container')
-    .locator('section', { has: page.getByRole('heading', { name: 'Budget radar' }) })
-  const line = await radar.locator('li').first().innerText()
-  const match = /·\s*(.+?)\s+of\s+(.+)$/.exec(line.trim())
-  expect(match, `radar legend "${line}"`).toBeTruthy()
-  return { spent: parseMoney(match?.[1] ?? ''), budget: parseMoney(match?.[2] ?? '') }
+    .getByTestId('spending-category-bars')
+    .locator('[data-test-id^="ranked-bar-"]')
+    .filter({ has: page.getByText(category, { exact: true }) })
 }
 
-/** Dashboard > Budget Alerts: the row of one category, if it is alerting. */
-function budgetAlert(page: Page, category: string): Locator {
-  // title > header > card
-  const card = page
-    .getByTestId('dashboard-container')
-    .getByText('Budget Alerts', { exact: true })
-    .locator('xpath=../..')
-  return card.getByText(category, { exact: true })
-}
-
-/** Analytics > Budget flow, set to show this month (it opens on the previous one). */
-async function budgetFlowOnThisMonth(page: Page): Promise<void> {
-  await goPage(page, 'analytics', 'analytics-header')
-  const flow = page.locator('[data-tour="analytics-sankey"]').locator('xpath=..')
-  const now = new Date()
-  const [year, month] = [flow.locator('select').nth(0), flow.locator('select').nth(1)]
-  // Each select loads the flow as it changes, and a slower first answer can land last (the loader
-  // keeps whichever arrives last). So change the year only when it is wrong, and let that answer
-  // land before the month changes.
-  if ((await year.inputValue()) !== String(now.getFullYear())) {
-    await year.selectOption(String(now.getFullYear()))
-    await settledValue(page, () => budgetFlowTitles(page))
-  }
-  await month.selectOption(String(now.getMonth() + 1))
-}
-
-/** The budget flow's link and node titles: "Total Budget → Groceries\n100.00" and the like. */
-async function budgetFlowTitles(page: Page): Promise<string[]> {
-  return page.locator('[data-tour="analytics-sankey"] svg title').allTextContents()
-}
-
-/** Budgets > a category card's "Set Budget", saved with an amount. */
+/** Budgets: a category's row takes its monthly limit in place, and saves it on Enter. */
 async function setBudgetUI(page: Page, category: string, amount: number): Promise<void> {
-  await goPage(page, 'budgets', 'budgets-page')
-  // The card's name heading sits beside its actions: h3 > info > header > actions.
-  const header = page
-    .getByTestId('budgets-page')
-    .getByRole('heading', { name: category, exact: true })
-    .locator('xpath=../..')
-  await header.getByTestId('budgets-category-actions').getByTitle('Set Budget').click()
-  const input = page.getByPlaceholder('500.00')
-  await expect(input).toBeVisible()
-  await input.fill(String(amount))
-  await page.getByRole('button', { name: 'Save Budget' }).click()
-  await expect(input).toBeHidden({ timeout: 15_000 })
+  await goPage(page, 'budgets', 'budgets-header')
+  const row = page.getByTestId('budgets-allocation-row').filter({
+    has: page.getByTestId('budgets-allocation-category').getByText(category, { exact: true }),
+  })
+  const limit = row.getByTestId('budgets-allocation-amount').locator('input')
+  await expect(limit).toBeVisible()
+  await limit.fill(String(amount))
+  await limit.press('Enter')
+  await expect(
+    page.getByRole('region', { name: 'Notifications' }).getByText(`Set ${category} budget for`)
+  ).toBeVisible()
 }
 
 function loanItem(page: Page, name: string): Locator {
@@ -129,16 +129,31 @@ function holdingRow(page: Page, ticker: string): Locator {
     .filter({ has: page.getByTestId('portfolio-ticker').getByText(ticker, { exact: true }) })
 }
 
-/** Dashboard > Portfolio card. */
-function dashboardPortfolio(page: Page): Locator {
-  return page
-    .getByTestId('dashboard-container')
-    .locator('section', { has: page.getByRole('heading', { name: 'Portfolio', exact: true }) })
+/** Dashboard > Wealth focus > Holdings: the top eight positions, by what they cost. */
+function dashboardHoldings(page: Page): Locator {
+  return page.getByTestId('dashboard-container').getByTestId('wealth-holdings-card')
 }
 
-/** Dashboard > Portfolio: the row of one ticker. */
+/** Dashboard > Holdings: the bar of one ticker, which reads its shares times its price. */
 function dashboardHolding(page: Page, ticker: string): Locator {
-  return dashboardPortfolio(page).locator('li', { has: page.getByText(ticker, { exact: true }) })
+  return dashboardHoldings(page)
+    .locator('[data-test-id^="ranked-bar-"]')
+    .filter({ has: page.getByText(ticker, { exact: true }) })
+}
+
+/** Portfolio: a row opens its holding's drawer, which edits it in place and deletes it. */
+async function openHoldingDrawer(page: Page, row: Locator): Promise<Locator> {
+  await row.getByTestId('portfolio-ticker').click()
+  const drawer = page.getByTestId('holding-detail-drawer')
+  await expect(drawer).toBeVisible()
+  return drawer
+}
+
+/** The Dashboard on its Wealth focus, which it keeps on the next visit (dashboardFocus.ts). */
+async function showWealthFocus(page: Page): Promise<void> {
+  await reloadOn(page, 'dashboard', 'dashboard-container')
+  await page.getByTestId('dashboard-focus-wealth').click()
+  await expect(dashboardHoldings(page)).toBeVisible({ timeout: 20_000 })
 }
 
 async function holdingForm(
@@ -169,12 +184,56 @@ function recurringRow(page: Page, name: string): Locator {
     .filter({ has: page.getByTestId('recurring-row-name').getByText(name, { exact: true }) })
 }
 
-function billCard(page: Page, _section: 'upcoming' | 'paid', name: string): Locator {
+function subCard(page: Page, name: string): Locator {
   return recurringRow(page, name)
 }
 
-function subCard(page: Page, name: string): Locator {
-  return recurringRow(page, name)
+/** Bills: a row opens its drawer, which holds Pause, Resume and Delete. */
+async function openRecurringDrawer(page: Page, name: string): Promise<Locator> {
+  await recurringRow(page, name).getByTestId('recurring-row-name').click()
+  const drawer = page.getByTestId('recurring-detail-drawer')
+  await expect(drawer).toBeVisible()
+  return drawer
+}
+
+/** Bills: delete a bill or subscription from its drawer. */
+async function deleteRecurring(page: Page, name: string): Promise<void> {
+  const drawer = await openRecurringDrawer(page, name)
+  await drawer.getByTestId('drawer-delete-btn').click()
+  await acceptConfirm(page)
+  await expect(drawer).toBeHidden()
+}
+
+/**
+ * Mark paid, on a row or as the calendar's Pay, first asks how the bill was paid
+ * (MarkPaidSheet.tsx). This answers "Paid outside the app" and keeps the sheet's own default of
+ * adding the expense.
+ */
+async function payOutsideTheApp(page: Page, trigger: Locator): Promise<void> {
+  await trigger.click()
+  const sheet = page.getByTestId('mark-paid-sheet')
+  await expect(sheet).toBeVisible()
+  await sheet.getByTestId('mark-paid-outside').click()
+  await expect(sheet).toBeHidden()
+}
+
+/** A row the list shows paid: Mark paid is gone from it, and it says Paid (its pill, its due line). */
+async function expectListedPaid(row: Locator): Promise<void> {
+  await expect(row.locator('[data-test-id^="row-mark-paid-"]')).toHaveCount(0)
+  await expect(row).toContainText('Paid')
+}
+
+/** Accounts: a row opens its drawer, which holds Edit and Delete. */
+async function openAccountDrawer(page: Page, card: Locator): Promise<Locator> {
+  await card.getByTestId('account-name').click()
+  const drawer = page.getByTestId('account-detail-drawer')
+  await expect(drawer).toBeVisible()
+  return drawer
+}
+
+/** An amount in whole units, as the account rows and goal cards write it: "€1,500". */
+function wholeMoney(amount: number): string {
+  return money(amount).replace(/[.,]00(?=\D*$)/, '')
 }
 
 /** Bills > Add bill. */
@@ -212,6 +271,10 @@ async function arrangeAccount(m: Mode, name: string, balance: number): Promise<v
 
 for (const [pass, test] of both) {
   test.describe(`5.16.0 s2 pages follow writes [${pass}]`, () => {
+    // Each case shows four to eight pages and lets their requests settle before and after each
+    // (settleFetches waits for 1.5 s of quiet). In cloud that comes to 45 to 65 s a case on a
+    // busy machine, over the 60 s default, so the cases get twice it.
+    test.describe.configure({ timeout: 120_000 })
     test('2.1 a new account reaches the Dashboard, Emergency fund and Import @release', async ({
       m,
     }) => {
@@ -229,7 +292,7 @@ for (const [pass, test] of both) {
       await expect.poll(() => dashboardNetWorth(page)).toBeCloseTo(netWorth0 + 1000, 2)
       await showFollower(m, 'emergency', null, [EMERGENCY])
       await expect.poll(() => emergencyTotal(page)).toBe(fund0 + 1000)
-      await showFollower(m, 'import', 'import-header', [ACCOUNTS])
+      await showFollower(m, 'import', 'import-header', [IMPORT_ACCOUNTS])
       await expect.poll(() => importAccountOptions(page)).toContain(name)
     })
 
@@ -243,19 +306,20 @@ for (const [pass, test] of both) {
       const netWorth0 = await settledValue(page, () => dashboardNetWorth(page))
       const fund0 = await goEmergency(page)
       await addBankStatement(page, 'zz-statement.csv', STATEMENT)
-      expect(await importAccountOptions(page)).toContain(name)
+      await expect.poll(() => importAccountOptions(page)).toContain(name)
       await goPage(page, 'accounts', 'accounts-header')
       const card = accountCard(page, name)
       await expect(card).toHaveCount(1)
 
       const editGets = await getsDuring(m, ACCOUNTS, async () => {
-        await card.getByTestId('account-edit-btn').click()
+        const drawer = await openAccountDrawer(page, card)
+        await drawer.getByTestId('account-edit-btn').click()
         const modal = page.getByTestId('edit-account-modal')
         await expect(modal).toBeVisible()
         await modal.getByPlaceholder('0.00').fill('1500')
         await modal.locator('button[type="submit"]').click()
         await expect(modal).toBeHidden({ timeout: 15_000 })
-        await expect(card.getByTestId('account-balance')).toHaveText(money(1500))
+        await expect(card.getByTestId('account-balance')).toHaveText(wholeMoney(1500))
       })
       expectGets(m, editGets, 1, 'Accounts fetches its list once for the edit')
 
@@ -263,12 +327,13 @@ for (const [pass, test] of both) {
       await expect.poll(() => dashboardNetWorth(page)).toBeCloseTo(netWorth0 + 500, 2)
       await showFollower(m, 'emergency', null, [EMERGENCY])
       await expect.poll(() => emergencyTotal(page)).toBe(fund0 + 500)
-      await showFollower(m, 'import', 'import-header', [ACCOUNTS])
-      expect(await importAccountOptions(page)).toContain(name)
+      await showFollower(m, 'import', 'import-header', [IMPORT_ACCOUNTS])
+      await expect.poll(() => importAccountOptions(page)).toContain(name)
 
       await goPage(page, 'accounts', 'accounts-header')
       const deleteGets = await getsDuring(m, ACCOUNTS, async () => {
-        await card.getByTestId('account-delete-btn').getByRole('button').click()
+        const drawer = await openAccountDrawer(page, card)
+        await drawer.getByTestId('account-delete-btn').click()
         await acceptConfirm(page)
         await expect(card).toHaveCount(0)
       })
@@ -278,62 +343,53 @@ for (const [pass, test] of both) {
       await expect.poll(() => dashboardNetWorth(page)).toBeCloseTo(netWorth0 - 1000, 2)
       await showFollower(m, 'emergency', null, [EMERGENCY])
       await expect.poll(() => emergencyTotal(page)).toBe(fund0 - 1000)
-      await showFollower(m, 'import', 'import-header', [ACCOUNTS])
+      await showFollower(m, 'import', 'import-header', [IMPORT_ACCOUNTS])
       await expect.poll(() => importAccountOptions(page)).not.toContain(name)
     })
 
-    test('2.3 a budget reaches Categories, the Dashboard cards and the budget flow @release', async ({
+    // Analytics had a budget flow (Total Budget to each category) that this case followed too. The
+    // Cash flow that replaced it runs from income into spending and reads no budget, so a budget
+    // has nothing to reach there.
+    test('2.3 a budget reaches Categories and the Dashboard spending cards @release', async ({
       m,
     }) => {
       const { page } = m
       const cat = `zz-bud${m.suffix}`
       const catId = await arrangeCategory(m, cat, '#f97316')
-      // Spent well past the budget about to be set: the alerts card lists the five highest
-      // percentages, and the local-first demo has budgets of its own near or over 100%.
+      // Spent well past the budget about to be set, so its bar on the Dashboard is an over-budget
+      // one: those come first, and the local-first demo has budgets of its own near 100%.
       await arrangeExpense(m, { description: 'zz-budget-spend', amount: 450, categoryId: catId })
-      // Budget Alerts is one of the widgets below "Show more".
-      await unfoldDashboardWidgets(page, [])
-      await reloadOn(page, 'dashboard', 'dashboard-container')
-      const radar0 = await settledValue(page, () => radarTotals(page))
-      await expect(
-        page.getByTestId('dashboard-container').getByText('Budget Alerts', { exact: true })
-      ).toBeVisible()
-      await expect(budgetAlert(page, cat)).toHaveCount(0)
+      await showSpendingFocus(page)
+      const budget0 = await settledValue(page, () => orbitBudget(page))
       await goPage(page, 'categories', 'categories-header')
       const card = categoryCard(page, cat)
       await expect(card).toHaveCount(1)
-      // No budget yet: no "of €…" limit and no meter. (Categories shows spending only against a
-      // budget: the summary it reads has one row per budget.)
-      await expect(card.getByTestId('category-spending')).not.toContainText('of')
-      await expect(card.getByTestId('category-remaining')).toHaveCount(0)
-      await budgetFlowOnThisMonth(page)
-      // Before a budget, the flow uses the spending as the category's budget.
-      await expect.poll(() => budgetFlowTitles(page)).toContain(`Total Budget → ${cat}\n450.00`)
+      // No budget yet: the card offers Set budget, and names no monthly limit.
+      await expect(card.getByTestId('category-spending')).toHaveText(`${wholeMoney(450)} spent`)
+      await expect(card.locator('[data-test-id^="category-set-budget-"]')).toBeVisible()
+      await expect(card.locator('[data-test-id^="category-budget-"]')).toHaveCount(0)
 
       await setBudgetUI(page, cat, 100)
 
       await showFollower(m, 'categories', 'categories-header', [
         /^\/api\/categories$/,
-        /^\/api\/budgets\/summary/,
+        /^\/api\/budgets\/zero-based/,
       ])
-      await expect(card.getByTestId('category-spending')).toContainText(`of ${money(100)}`)
-      // 100 budgeted, 450 spent: the meter's note carries the 350 gap. It reads "-€350.00 left",
-      // not "€350.00 over": the summary caps `percentage` at 100 (worker/src/routes/budgets.ts:182)
-      // and Categories only says "over" past 100. That wording is outside this case.
-      await expect(card.getByTestId('category-remaining')).toContainText(money(350))
-      await showFollower(m, 'dashboard', 'dashboard-container', [
-        /^\/api\/budgets\/alerts\?threshold=0$/,
-        /^\/api\/budgets\/alerts\?threshold=80$/,
-      ])
+      // 100 a month against 450 spent: the card names the limit, drawn over budget.
+      const limit = card.locator('[data-test-id^="category-budget-"]')
+      await expect(limit).toHaveText(`${wholeMoney(100)}/mo`)
+      await expect(limit).toHaveClass(OVER_BUDGET)
+      await expect(card.locator('[data-test-id^="category-set-budget-"]')).toHaveCount(0)
+      // The Dashboard's Spending focus: the orbit's month budget grows by the 100, and the
+      // category's bar reads its spending against it (over-budget bars come first).
+      await showFollower(m, 'dashboard', 'dashboard-container', [/^\/api\/budgets\/summary/])
       await expect
-        .poll(async () => {
-          const r = await radarTotals(page)
-          return [Math.round(r.spent - radar0.spent), Math.round(r.budget - radar0.budget)]
-        })
-        .toEqual([450, 100])
-      await expect(budgetAlert(page, cat)).toHaveCount(1)
-      await showFollower(m, 'analytics', 'analytics-header', [/^\/api\/analytics\/sankey/])
-      await expect.poll(() => budgetFlowTitles(page)).toContain(`Total Budget → ${cat}\n100.00`)
+        .poll(async () => Math.round(((await orbitBudget(page)) ?? Number.NaN) - budget0))
+        .toBe(100)
+      const bar = categoryBar(page, cat)
+      await expect(bar).toContainText(money(450))
+      await expect(bar).toContainText(`of ${money(100)}`)
+      await expect(bar).toContainText(`(${money(350)} over)`)
     })
 
     test('2.4 the loan list updates once per write @release', async ({ m }) => {
@@ -382,12 +438,12 @@ for (const [pass, test] of both) {
       m,
     }) => {
       const { page } = m
-      // Worth more than anything in the demo, so the Dashboard's top five always shows it.
+      // Worth more than anything in the demo, so the Dashboard's top eight always shows it.
       const ticker = 'ZZQX'
       const row = holdingRow(page, ticker)
       const onDashboard = dashboardHolding(page, ticker)
       const HOLDINGS = [/^\/api\/portfolio\/holdings$/]
-      await expect(dashboardPortfolio(page)).toBeVisible({ timeout: 20_000 })
+      await showWealthFocus(page)
       await expect(onDashboard).toHaveCount(0)
       await goPage(page, 'portfolio', 'portfolio-header')
 
@@ -397,15 +453,18 @@ for (const [pass, test] of both) {
       await expect(row).toHaveCount(1)
       await expect(row.locator('td').nth(1)).toHaveText('100')
       await showFollower(m, 'dashboard', 'dashboard-container', HOLDINGS)
-      await expect(onDashboard).toContainText('100 shares')
+      await expect(onDashboard).toContainText(money(100 * 5000))
 
-      // Edit.
+      // Edit, in the holding's drawer, which saves in place.
       await goPage(page, 'portfolio', 'portfolio-header')
-      await row.locator('button[title="Edit"]').click()
-      await holdingForm(page, { shares: 120 })
+      const drawer = await openHoldingDrawer(page, row)
+      await drawer.getByTestId('holding-drawer-shares').fill('120')
+      await drawer.getByTestId('holding-drawer-save').click()
       await expect(row.locator('td').nth(1)).toHaveText('120')
+      await drawer.getByTestId('holding-drawer-close').click()
+      await expect(drawer).toBeHidden()
       await showFollower(m, 'dashboard', 'dashboard-container', HOLDINGS)
-      await expect(onDashboard).toContainText('120 shares')
+      await expect(onDashboard).toContainText(money(120 * 5000))
 
       // Merge: a second buy of the same ticker, merged into the one position.
       await goPage(page, 'portfolio', 'portfolio-header')
@@ -415,12 +474,13 @@ for (const [pass, test] of both) {
       await expect(row).toHaveCount(1)
       await expect(row.locator('td').nth(1)).toHaveText('150')
       await showFollower(m, 'dashboard', 'dashboard-container', HOLDINGS)
-      await expect(onDashboard).toContainText('150 shares')
+      await expect(onDashboard).toContainText(money(150 * 5000))
 
-      // Delete (a native confirm).
+      // Delete, in the drawer too.
       await goPage(page, 'portfolio', 'portfolio-header')
-      page.once('dialog', (dialog) => void dialog.accept())
-      await row.locator('button[title="Delete"]').click()
+      const deleting = await openHoldingDrawer(page, row)
+      await deleting.getByTestId('holding-delete-btn').click()
+      await acceptConfirm(page)
       await expect(row).toHaveCount(0)
       await showFollower(m, 'dashboard', 'dashboard-container', HOLDINGS)
       await expect(onDashboard).toHaveCount(0)
@@ -470,9 +530,7 @@ for (const [pass, test] of both) {
       await expect(shownPage(page).getByText(sub, { exact: true }).first()).toBeVisible()
 
       await goPage(page, 'bills', 'bills-header')
-      await subCard(page, sub).getByTestId('sub-menu-btn').click()
-      await page.getByTestId('overflow-menu').getByRole('menuitem', { name: 'Delete' }).click()
-      await acceptConfirm(page)
+      await deleteRecurring(page, sub)
       await expect(subCard(page, sub)).toHaveCount(0)
       await showFollower(m, 'housing', 'housing-header', [SUBS])
       await expect(shownPage(page).getByText(sub, { exact: true })).toHaveCount(0)
@@ -498,26 +556,31 @@ for (const [pass, test] of both) {
       }
       await reloadOn(page, 'bills', 'bills-header')
       await openBillCalendar(page)
+      // The calendar draws its month once /api/bills/calendar answers, which can take seconds.
       for (const name of [toPause, toMark, toPay])
-        await expect(calendarDot(page, name)).toHaveCount(1)
+        await expect(calendarDot(page, name)).toHaveCount(1, { timeout: 15_000 })
 
-      // Pause the subscription: the gallery's All filter lists active ones only, so it moves to
-      // the Paused filter, and it leaves the calendar.
+      // Pause the subscription from its drawer: the list's All filter shows active ones only, so it
+      // moves to the Paused filter, and it leaves the calendar.
       await page.getByTestId('bills-tab-subscriptions').click()
-      await subCard(page, toPause).getByTestId('sub-menu-btn').click()
-      await page.getByTestId('overflow-menu').getByRole('menuitem', { name: 'Pause' }).click()
+      const drawer = await openRecurringDrawer(page, toPause)
+      await drawer.getByTestId('drawer-pause-btn').click()
+      await expect(drawer.getByTestId('drawer-pause-btn')).toHaveText('Resume')
+      await drawer.getByTestId('recurring-drawer-close').click()
+      await expect(drawer).toBeHidden()
       await expect(subCard(page, toPause)).toHaveCount(0)
-      await shownPage(page)
-        .getByRole('button', { name: /^Paused/ })
-        .click()
+      await page.getByTestId('list-filter-paused').click()
       await expect(subCard(page, toPause)).toContainText('Paused')
       await openBillCalendar(page)
       await expect(calendarDot(page, toPause)).toHaveCount(0)
 
       // Mark one paid on the list: the calendar shows it paid.
       await page.getByTestId('bills-tab-overview').click()
-      await billCard(page, 'upcoming', toMark).getByTestId('bill-mark-paid-btn').click()
-      await expect(billCard(page, 'paid', toMark)).toHaveCount(1)
+      await payOutsideTheApp(
+        page,
+        recurringRow(page, toMark).locator('[data-test-id^="row-mark-paid-"]')
+      )
+      await expectListedPaid(recurringRow(page, toMark))
       await openBillCalendar(page)
       const marked = await calendarPopoverRow(page, toMark)
       await expect(marked).toContainText('Paid')
@@ -527,8 +590,8 @@ for (const [pass, test] of both) {
       await openBillCalendar(page)
       const paying = await calendarPopoverRow(page, toPay)
       const listGets = await getsDuring(m, /^\/api\/bills$/, async () => {
-        await paying.getByRole('button', { name: 'Pay' }).click()
-        await expect(paying).toContainText('✓')
+        await payOutsideTheApp(page, paying.getByRole('button', { name: 'Pay', exact: true }))
+        await expect(paying).toContainText('Paid')
       })
       expectGets(m, listGets, 1, 'the bill list refetches once for a payment made on the calendar')
       // The calendar's data follows too (whether its grid redraws is 2.7b).
@@ -540,16 +603,11 @@ for (const [pass, test] of both) {
       }
       await closeCalendarPopover(paying)
       await page.getByTestId('bills-tab-overview').click()
-      await expect(billCard(page, 'paid', toPay)).toHaveCount(1)
-      await expect(billCard(page, 'upcoming', toPay)).toHaveCount(0)
+      await expectListedPaid(recurringRow(page, toPay))
 
       // Delete one: it leaves the list and the calendar.
-      await billCard(page, 'paid', toMark)
-        .getByTestId('bill-delete-btn')
-        .getByRole('button')
-        .click()
-      await acceptConfirm(page)
-      await expect(billCard(page, 'paid', toMark)).toHaveCount(0)
+      await deleteRecurring(page, toMark)
+      await expect(recurringRow(page, toMark)).toHaveCount(0)
       await openBillCalendar(page)
       await expect(calendarDot(page, toMark)).toHaveCount(0)
       await expect(calendarDot(page, toPay)).toHaveCount(1)
@@ -573,27 +631,19 @@ for (const [pass, test] of both) {
       await reloadOn(page, 'bills', 'bills-header')
       await openBillCalendar(page)
       const dot = calendarDot(page, toPay)
-      await expect(dot).toHaveCount(1)
-      await expect(dot).not.toHaveClass(/dotPaid/)
+      await expect(dot).toHaveCount(1, { timeout: 15_000 })
+      await expect(dot).not.toHaveClass(PAID_TILE)
 
       const row = await calendarPopoverRow(page, toPay)
-      await row.getByRole('button', { name: 'Pay' }).click()
-      await expect(row).toContainText('✓')
+      await payOutsideTheApp(page, row.getByRole('button', { name: 'Pay', exact: true }))
+      await expect(row).toContainText('Paid')
       await closeCalendarPopover(row)
 
-      // Still on the calendar: its dot shows the bill paid. The payment refetches the calendar
-      // (2.7 counts it), but the grid does not redraw. BillCalendar.tsx:255-257 renders the days
-      // with <For each={daysArray()}> over day numbers and reads `cal()!.days[String(day)]` once,
-      // when a day's cell is created. A refetch of the same month gives the same day numbers, so
-      // <For> keeps every cell and the bills it read first. Only reopening the calendar (a
-      // remount) shows the payment. The grid code is the same in v5.15.1, where nothing refetched
-      // an open calendar; #578 added the refetch.
-      // Marked here, not at the top: a failure before this point is retried, not taken for the bug.
-      test.fail(
-        true,
-        'the open bill calendar keeps its old bills after a refetch (BillCalendar.tsx:257)'
-      )
-      await expect(dot).toHaveClass(/dotPaid/, { timeout: 10_000 })
+      // Still on the calendar: its icon shows the bill paid. RecurringCalendar.tsx draws a day's
+      // bills through dayItems(), which takes each one's paid flag from the live bill list, so the
+      // open grid follows the payment. (The BillCalendar before it read a day's bills once, when
+      // the cell was made, and showed a payment only after a reopen.)
+      await expect(dot).toHaveClass(PAID_TILE, { timeout: 10_000 })
     })
 
     test('2.8 goals: one refetch per add, contribution and delete @release', async ({ m }) => {
@@ -617,16 +667,17 @@ for (const [pass, test] of both) {
 
       const contributeGets = await getsDuring(m, GOALS, async () => {
         await card.getByTestId('goal-contribute-btn').click()
-        await card.getByPlaceholder('Amount...').fill('50')
-        await card.getByPlaceholder('Amount...').press('Enter')
-        await expect(card.getByTestId('goal-progress-current')).toContainText(
-          `${money(50)} of ${money(500)}`
-        )
+        const funds = card.getByTestId('goal-contribute-form')
+        await funds.getByTestId('goal-contribute-amount').fill('50')
+        await funds.locator('button[type="submit"]').click()
+        await expect(funds).toHaveCount(0)
+        await expect(card.getByTestId('goal-progress-current')).toHaveText(wholeMoney(50))
+        await expect(card.getByTestId('goal-progress-target')).toHaveText(wholeMoney(500))
       })
       expectGets(m, contributeGets, 1, 'Goals fetches its list once for the contribution')
 
       const deleteGets = await getsDuring(m, GOALS, async () => {
-        await card.getByTestId('goal-delete-btn').getByRole('button').click()
+        await card.getByTestId('goal-delete-btn').click()
         await acceptConfirm(page)
         await expect(card).toHaveCount(0)
       })
@@ -658,7 +709,7 @@ for (const [pass, test] of both) {
       await expect(modal).toBeHidden({ timeout: 15_000 })
       await expect(section.getByText(name, { exact: true })).toBeVisible()
 
-      await showFollower(m, 'dashboard', 'dashboard-container', [/^\/api\/recurring$/])
+      await showFollower(m, 'dashboard', 'dashboard-container', [/^\/api\/recurring$/], [BILLS])
       await expect(recurringCard(page).getByText(name, { exact: true })).toBeVisible()
 
       await goPage(page, 'transactions', 'transactions-header')
@@ -668,8 +719,47 @@ for (const [pass, test] of both) {
       await acceptConfirm(page)
       await expect(section.getByText(name, { exact: true })).toHaveCount(0)
 
-      await showFollower(m, 'dashboard', 'dashboard-container', [/^\/api\/recurring$/])
+      await showFollower(m, 'dashboard', 'dashboard-container', [/^\/api\/recurring$/], [BILLS])
       await expect(recurringCard(page).getByText(name, { exact: true })).toHaveCount(0)
     })
   })
 }
+
+cloudTest.describe('5.16.0 s2 pages follow writes [cloud]', () => {
+  cloudTest(
+    '2.9b the Subscriptions focus asks for the bills once after a write @release',
+    async ({ m }) => {
+      const { page } = m
+      const name = `zz-recur${m.suffix}`
+      const catId = await arrangeCategory(m, `zz-cat${m.suffix}`)
+      await enableRecurringCard(page)
+      await goPage(page, 'transactions', 'transactions-header')
+      // Through the app, as a save on Transactions would be, so the pages it changes follow it.
+      await writeInTab(page, '/api/recurring', {
+        method: 'POST',
+        body: {
+          description: name,
+          amount: 25,
+          type: 'expense',
+          frequency: 'monthly',
+          day_of_month: null,
+          next_date: localIso(),
+          category_id: catId,
+          notes: null,
+        },
+      })
+      const since = await countFrom(page)
+      await goPage(page, 'dashboard', 'dashboard-container')
+      await expect(recurringCard(page).getByText(name, { exact: true })).toBeVisible()
+      // SubscriptionsView.tsx reads /api/bills for its table, and once the Dashboard's figures are in
+      // DashboardRedesign.tsx (:364) refreshes the Activity feeds, which read /api/bills again
+      // (activityStore.ts:235). Both came with the Dashboard redesign; 2.9 lets the pair through.
+      // Marked here, not at the top: a failure before this point is retried, not taken for the bug.
+      cloudTest.fail(
+        true,
+        'the Subscriptions focus reads /api/bills twice (SubscriptionsView.tsx, DashboardRedesign.tsx:364)'
+      )
+      expectNoRepeats(m, await since(), 'showing the Subscriptions focus after a write')
+    }
+  )
+})

@@ -198,13 +198,29 @@ function requestKey(path: string): string {
   return query ? `${u.pathname}?${query}` : u.pathname
 }
 
-/** The requests asked more often than `allowed` says, as "path xN" (ordered parameters). */
-function repeats(gets: readonly string[], allowed: readonly RegExp[] = []): string[] {
+/**
+ * A request that more than one part of a page reads by design, each part refetching it once after
+ * a write: Import's two import flows each read the accounts (importFollowsWrites.test.tsx).
+ */
+export interface Readers {
+  path: RegExp
+  readers: number
+}
+
+/**
+ * The requests asked more often than they may be, as "path xN" (ordered parameters): once, twice
+ * for one in `allowed`, or once per reader for one in `shared`.
+ */
+function repeats(
+  gets: readonly string[],
+  allowed: readonly RegExp[] = [],
+  shared: readonly Readers[] = []
+): string[] {
   const seen = new Map<string, number>()
   for (const p of gets) seen.set(requestKey(p), (seen.get(requestKey(p)) ?? 0) + 1)
-  return [...seen]
-    .filter(([p, n]) => n > (allowed.some((a) => a.test(p)) ? 2 : 1))
-    .map(([p, n]) => `${p} x${String(n)}`)
+  const limit = (p: string) =>
+    shared.find((s) => s.path.test(p))?.readers ?? (allowed.some((a) => a.test(p)) ? 2 : 1)
+  return [...seen].filter(([p, n]) => n > limit(p)).map(([p, n]) => `${p} x${String(n)}`)
 }
 
 function isBadgeEvaluation(entry: FetchEntry): boolean {
@@ -267,8 +283,9 @@ export function expectGets(m: Mode, count: GetCount | null, n: number, what: str
 
 /**
  * Show a page that was mounted before a write, and check it followed: in cloud, showing it
- * fetched each of `keys` exactly once (it was stale: one refetch, not none and not two) and no
- * endpoint twice. Local-first just shows it; the case then checks what is on it.
+ * fetched each of `keys` exactly once (it was stale: one refetch, not none and not two), or once
+ * per reader for a key given as `Readers`, and no endpoint twice. Local-first just shows it; the
+ * case then checks what is on it.
  *
  * `knownTwice` lists requests a page is known to repeat, each pinned by a case of its own that
  * expects to fail until the page is fixed: they may come twice here, and no more.
@@ -277,7 +294,7 @@ export async function showFollower(
   m: Mode,
   route: string,
   ready: string | null,
-  keys: readonly RegExp[],
+  keys: readonly (RegExp | Readers)[],
   knownTwice: readonly RegExp[] = []
 ): Promise<void> {
   const show = async () => {
@@ -298,17 +315,24 @@ export async function showFollower(
     .slice(mark)
     .map(describeFetch)
     .join('\n    ')}`
-  for (const key of keys) {
+  const shared = keys.filter((k): k is Readers => !(k instanceof RegExp))
+  for (const entry of keys) {
+    const key = entry instanceof RegExp ? entry : entry.path
+    const readers = entry instanceof RegExp ? 1 : entry.readers
     const asked = gets.filter((p) => key.test(p))
-    const what = `showing ${route} after the write refetches ${String(key)} once${log}`
+    const times = readers === 1 ? 'once' : `once per reader (${String(readers)})`
+    const what = `showing ${route} after the write refetches ${String(key)} ${times}${log}`
     if (knownTwice.some((k) => asked.some((p) => k.test(requestKey(p))))) {
       expect(asked.length, what).toBeGreaterThanOrEqual(1)
       expect(asked.length, what).toBeLessThanOrEqual(2)
     } else {
-      expect(asked, what).toHaveLength(1)
+      expect(asked, what).toHaveLength(readers)
     }
   }
-  expect(repeats(gets, knownTwice), `showing ${route}: no endpoint fetched twice${log}`).toEqual([])
+  expect(
+    repeats(gets, knownTwice, shared),
+    `showing ${route}: no endpoint fetched twice${log}`
+  ).toEqual([])
 }
 
 /** In cloud: the page's own GETs in `gets` asked nothing twice. */
