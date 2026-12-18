@@ -28,4 +28,15 @@ describe('a pattern learned from a charge', () => {
       findsNext: true,
     })
   })
+
+  // A payee whose name carries a digit or two is a name, not a reference: its pattern keeps it, so
+  // another payee's charge for the same service does not pay the bill.
+  it.each([
+    ['GO2BANK MONTHLY FEE', 'gobank monthly', 'EXAMPLE BANK MONTHLY FEE'],
+    ['W3SCHOOLS PLUS SUBSCRIPTION', 'wschools plus', 'EXAMPLE TUTORS PLUS SUBSCRIPTION'],
+    ['GLS2GO PARCEL SERVICE', 'glsgo parcel', 'EXAMPLE COURIER PARCEL SERVICE'],
+  ])('keeps the name in %s, and leaves another payee out', (description, pattern, other) => {
+    expect(learnedFrom(description)).toEqual({ pattern, findsNext: true })
+    expect(payeeFits({ name: 'Rent', payee_pattern: pattern }, { description: other })).toBe(false)
+  })
 })

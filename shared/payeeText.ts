@@ -87,11 +87,14 @@ const PATTERN_WORDS = 2;
 
 /**
  * Whether a token is a bank's reference rather than a word: its letters and digits take turns three
- * times or more, as in "P0FF8B1C34", whose letters change with the reference. "1password" and
- * "covid19" take turns once.
+ * times or more, with three digits or more, as in "P0FF8B1C34", whose letters change with the
+ * reference. "1password" and "covid19" take turns once; "go2bank", "w3schools" and "gls2go" take
+ * turns three times but carry one digit, so they are payees' names.
  */
 function isReferenceCode(token: string): boolean {
-  return (token.match(/[a-z]+|\d+/g) ?? []).length >= 3;
+  const turns = (token.match(/[a-z]+|\d+/g) ?? []).length;
+  const digits = (token.match(/\d/g) ?? []).length;
+  return turns >= 3 && digits >= 3;
 }
 
 /** The words of `text` a pattern can be made of, in order, without digits or reference codes. */
