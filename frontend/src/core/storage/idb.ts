@@ -201,6 +201,8 @@ export interface LocalAutopayToAsk extends AutopayAsk {
 export interface LocalBillQuestions {
   checks: PaymentToCheck[]
   asks: LocalAutopayToAsk[]
+  /** Where the profile's imports reach, as this run read them: missed payments read it too. */
+  imported?: ImportedDays
 }
 
 type PaymentStore = {
@@ -2158,7 +2160,7 @@ export class IndexedDBAdapter implements StorageAdapter {
       checks = again === true ? { checks: [], asks: [] } : again
     }
     await t.done
-    return checks
+    return { ...checks, imported }
   }
 
   /** _importedDaysInTx in a transaction of its own: what missed payments read (handlers/bills.ts). */

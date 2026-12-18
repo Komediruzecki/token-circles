@@ -60,6 +60,7 @@ import {
   rowWriteProfileId,
 } from './helpers'
 import { normalizeBill } from './normalize'
+import type { ImportedDays } from '../../../../../shared/billAutopay'
 import type { PaymentToCheck } from '../../../../../shared/billMatcher'
 import type { MissedPayment, MissedPaymentRow } from '../../../../../shared/billMissed'
 import type { BillCharge, BillPayment } from '../../../../../shared/billPayments'
@@ -75,20 +76,25 @@ import type { LocalAutopayToAsk } from '../idb'
  * A match that fails is logged and leaves that profile's bills as they were, with nothing to
  * check, as on the Worker: the read that ran it still answers.
  */
-async function checkPayments(
-  profileIds: readonly number[]
-): Promise<{ checks: PaymentToCheck[]; asks: LocalAutopayToAsk[] }> {
+async function checkPayments(profileIds: readonly number[]): Promise<{
+  checks: PaymentToCheck[]
+  asks: LocalAutopayToAsk[]
+  /** Where each profile's imports reach, as its run read them (missedOf reads them again). */
+  imported: Map<number, ImportedDays>
+}> {
   const today = localToday()
   // The base currency an autopay expense is in, as Mark paid's: the browser's own stands in until
   // Settings stores one.
   const currency = await ensureBaseCurrency(undefined, false)
   const checks: PaymentToCheck[] = []
   const asks: LocalAutopayToAsk[] = []
+  const imported = new Map<number, ImportedDays>()
   for (const pid of new Set(profileIds)) {
     try {
       const answered = await adapter.checkBillPayments(pid, today, currency)
       checks.push(...answered.checks)
       asks.push(...answered.asks)
+      if (answered.imported) imported.set(pid, answered.imported)
     } catch (e) {
       console.error(`[bills] bill payments match failed for profile ${pid}:`, (e as Error).message)
     }
@@ -97,6 +103,7 @@ async function checkPayments(
     checks: checks.sort(newestChargeFirst),
     // The oldest date first, as the Worker lists them.
     asks: asks.sort((a, b) => a.occurrence.localeCompare(b.occurrence) || a.bill_id - b.bill_id),
+    imported,
   }
 }
 
@@ -218,7 +225,8 @@ async function categoryLooks(
  */
 async function missedOf(
   bills: readonly Record<string, unknown>[],
-  today: string
+  today: string,
+  known: ReadonlyMap<number, ImportedDays> = new Map()
 ): Promise<Map<number, MissedPayment | null>> {
   const db = await getDB()
   const answers = new Map<number, MissedPayment | null>()
@@ -237,7 +245,7 @@ async function missedOf(
       paymentsOf.set(row.bill_id as number, rows)
     }
     // Where the imports reach: the same reading autopay asks by (idb.ts importedDays).
-    const imported = await adapter.importedDays(pid)
+    const imported = known.get(pid) ?? (await adapter.importedDays(pid))
     for (const bill of bills) {
       if (bill.profile_id !== pid) continue
       answers.set(
@@ -259,7 +267,7 @@ export async function billsList(query?: URLSearchParams): Promise<Response> {
   const db = await getDB()
   const pids = adapter.getCurrentProfileIds()
   try {
-    await checkPayments(pids)
+    const { imported } = await checkPayments(pids)
     const all: Record<string, unknown>[] = []
     for (const pid of pids) {
       const rows = await db.getAllFromIndex('bills', 'by_profile', pid)
@@ -270,7 +278,8 @@ export async function billsList(query?: URLSearchParams): Promise<Response> {
     // next_due_date is never written, and the due date a bill was saved with is only its first.
     const today = localToday()
     const looks = await categoryLooks(pids)
-    const missed = await missedOf(all, today)
+    // Who imports, as the run above read it: read once per Bills read.
+    const missed = await missedOf(all, today, imported)
     const billsWithStatus: Record<string, unknown>[] = all.map((b) => ({
       ...normalizeBill(b),
       category_name: looks.get(b.category_id as number)?.name ?? null,
