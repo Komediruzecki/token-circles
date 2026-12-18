@@ -17,7 +17,7 @@ import { dialogFocus } from '../../utils/dialogFocus'
 import LoanForm from './LoanForm'
 import pageStyles from './LoanForm.module.css'
 import styles from './LoanPayment.module.css'
-import { loansOf } from './loanPaymentBinding'
+import { BindRefusal, loansOf } from './loanPaymentBinding'
 import {
   ADD_NEW_LOAN,
   bankTakesLine,
@@ -70,7 +70,7 @@ export function LoanPaymentPicker(props: LoanPaymentPickerProps) {
       bound(loan, await props.source.bind(loan))
     } catch (err) {
       console.error('Failed to bind the loan payment', loan.id, err)
-      setError(plainMessage(err, BIND_FAILED))
+      setError(err instanceof BindRefusal ? err.message : plainMessage(err, BIND_FAILED))
     } finally {
       setBusy(null)
     }
@@ -84,7 +84,12 @@ export function LoanPaymentPicker(props: LoanPaymentPickerProps) {
       bound(loan, await props.source.bind(loan))
     } catch (err) {
       console.error('Added the loan, but failed to bind its payment', loan.id, err)
-      showToast(`Added "${loan.name}", but couldn't link the payment to it. Try again.`, 'error')
+      showToast(
+        err instanceof BindRefusal
+          ? `Added "${loan.name}". ${err.message}`
+          : `Added "${loan.name}", but couldn't link the payment to it. Try again.`,
+        'error'
+      )
     }
   }
 
