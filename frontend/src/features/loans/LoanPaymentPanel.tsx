@@ -219,7 +219,7 @@ export function LoanPaymentPanel(props: LoanPaymentPanelProps) {
                 {(payment) => (
                   <li class={styles.historyRow} data-test-id="loan-payment-history-row">
                     <span>{formatDate(payment.paid_date)}</span>
-                    <span>{props.money(Number(payment.amount))}</span>
+                    <span>{props.money(payment.amount)}</span>
                   </li>
                 )}
               </For>

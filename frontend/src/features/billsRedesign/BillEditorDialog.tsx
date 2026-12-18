@@ -401,7 +401,7 @@ export default function BillEditorDialog(props: BillEditorDialogProps) {
                 {(bill) => (
                   <div class={styles.editorPayment} data-test-id="bill-editor-loan">
                     <Show
-                      when={bill().loan_id == null}
+                      when={(bill().loan_id ?? null) === null}
                       fallback={
                         <span class={styles.loanBadge} data-test-id="bill-editor-loan-badge">
                           <LoanIcon size={12} />A loan payment

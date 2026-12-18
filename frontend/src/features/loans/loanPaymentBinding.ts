@@ -163,7 +163,7 @@ export function conversionOf(
     const moved = startDateOnDay(bill.due_date, day(charge.date))
     if (moved) edit.due_date = moved
   }
-  if (charge.account_id != null) edit.account_id = charge.account_id
+  if ((charge.account_id ?? null) !== null) edit.account_id = charge.account_id
   if (payee && !bill.payee_pattern) edit.payee_pattern = payee
   return edit
 }
@@ -221,7 +221,7 @@ export async function bindLoanPayment(request: BindRequest): Promise<BindResult>
         },
         { profileId }
       )
-      bill = { id: Number(created.id), profile_id: profileId }
+      bill = { id: created.id, profile_id: profileId }
     }
   }
   return { billId: bill.id, linked: await linkCharges(bill, charges) }
@@ -245,7 +245,7 @@ export function chargeOfTransaction(tx: {
   return {
     id: tx.id,
     date: tx.date.slice(0, 10),
-    amount: Math.abs(Number(tx.amount_local ?? tx.amount)),
+    amount: Math.abs(tx.amount_local ?? tx.amount),
     profile_id: tx.profile_id,
     account_id: tx.account_id ?? null,
     category_id: tx.category_id ?? null,
@@ -307,7 +307,7 @@ export function chargesSource(
 export function billSource(bill: BindableBill): LoanPaymentSource {
   return {
     payee: bill.name,
-    amount: Number(bill.amount),
+    amount: bill.amount,
     firstDate: (bill.due_date ?? '').slice(0, 10),
     profileId: bill.profile_id,
     bind: (loan) => convertBill(bill, loan),
