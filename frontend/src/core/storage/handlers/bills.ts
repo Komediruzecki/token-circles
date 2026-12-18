@@ -11,10 +11,10 @@ import {
   undoTarget,
 } from '../../../../../shared/billPayments'
 import {
-  billDay,
   chargeWindow,
   comingUp,
   daysFrom,
+  dueDatesBetween,
   dueWithin,
   isPaidUp,
   nextDueDate,
@@ -207,32 +207,33 @@ export async function billsCalendar(query?: URLSearchParams): Promise<Response> 
   let billCount = 0
   const looks = await categoryLooks(pids)
 
+  const monthFrom = `${year}-${String(month).padStart(2, '0')}-01`
+  const monthTo = `${year}-${String(month).padStart(2, '0')}-${String(lastDay).padStart(2, '0')}`
   for (const b of bills) {
-    // The bill's day of the month (shared/billSchedule.ts: its due date's), and a day the month does
-    // not have falls on its last day, as shared/calendarMonths.ts moves a monthly date: a bill due on
-    // the 31st was not drawn at all in February, April or June.
-    const day = Math.min(billDay(b), lastDay)
-    const billDateStr = `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`
+    // Each date the bill falls due in the month (shared/billSchedule.ts dueDatesBetween), as the
+    // Worker draws them: a yearly bill in its month only, a weekly or biweekly one on each of its
+    // days, none before its first due date.
     const isPaid = isPaidUp(timing(b), today)
     const amount = Number(b.amount) || 0
+    for (const billDateStr of dueDatesBetween(timing(b), monthFrom, monthTo, today)) {
+      days[String(Number(billDateStr.slice(8, 10)))]!.push({
+        id: b.id,
+        name: b.name,
+        amount,
+        frequency: b.frequency,
+        category_id: b.category_id ?? null,
+        category_name: looks.get(b.category_id as number)?.name ?? null,
+        category_color: looks.get(b.category_id as number)?.color ?? null,
+        date: billDateStr,
+        paid: isPaid,
+        type: (b.type as string) || 'bill',
+        is_overdue: daysFrom(today, billDateStr) < 0 && !isPaid,
+      })
 
-    days[String(day)]!.push({
-      id: b.id,
-      name: b.name,
-      amount,
-      frequency: b.frequency,
-      category_id: b.category_id ?? null,
-      category_name: looks.get(b.category_id as number)?.name ?? null,
-      category_color: looks.get(b.category_id as number)?.color ?? null,
-      date: billDateStr,
-      paid: isPaid,
-      type: (b.type as string) || 'bill',
-      is_overdue: daysFrom(today, billDateStr) < 0 && !isPaid,
-    })
-
-    totalAmount += amount
-    if (isPaid) paidAmount += amount
-    billCount++
+      totalAmount += amount
+      if (isPaid) paidAmount += amount
+      billCount++
+    }
   }
 
   return json({

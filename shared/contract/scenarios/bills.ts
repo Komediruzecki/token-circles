@@ -449,10 +449,73 @@ export const bills = [
     expect(february.body.days['28']).toEqual([
       expect.objectContaining({ name: 'Gym', date: '2026-02-28', type: 'subscription' }),
     ]);
-    expect(february.body.summary).toMatchObject({ billCount: 2 });
+    // Water is first due on 15 March, so February draws the Gym alone.
+    expect(february.body.summary).toMatchObject({ billCount: 1 });
 
     expect((await api.get('/api/bills/calendar?year=2026&month=13')).status).toBe(400);
     expect((await api.get('/api/bills/calendar?year=1800&month=3')).status).toBe(400);
+  }),
+
+  // A bill is drawn on its own dates only: a yearly one in its month, a weekly or biweekly one on
+  // each of its days, none before its first due date. Each was drawn once in every month, on its
+  // day of the month.
+  scenario('the calendar draws each bill on its own dates', async (api, expect) => {
+    const insurance = await bill(api, expect, {
+      name: 'Insurance',
+      amount: 120,
+      dueDate: '2026-06-10',
+      frequency: 'yearly',
+    });
+    const cleaner = await bill(api, expect, {
+      name: 'Cleaner',
+      amount: 25,
+      dueDate: '2026-03-02',
+      frequency: 'weekly',
+    });
+    const allotment = await bill(api, expect, {
+      name: 'Allotment',
+      amount: 8,
+      dueDate: '2026-03-04',
+      frequency: 'biweekly',
+    });
+    const water = await bill(api, expect, { dueDate: '2026-03-15' });
+
+    /** Each bill's days in the month, by id. */
+    async function daysOf(
+      month: number
+    ): Promise<{ days: Record<number, number[]>; summary: Json }> {
+      const reply = await api.get(`/api/bills/calendar?year=2026&month=${month}`);
+      expectOk(expect, reply, `GET /api/bills/calendar for month ${month}`);
+      const days: Record<number, number[]> = {};
+      for (const [day, list] of Object.entries(reply.body.days as Record<string, Json[]>)) {
+        for (const entry of list) {
+          expect(entry.date).toBe(`2026-${String(month).padStart(2, '0')}-${day.padStart(2, '0')}`);
+          (days[entry.id] ??= []).push(Number(day));
+        }
+      }
+      for (const list of Object.values(days)) list.sort((a, b) => a - b);
+      return { days, summary: reply.body.summary };
+    }
+
+    const march = await daysOf(3);
+    expect(march.days).toEqual({
+      [cleaner]: [2, 9, 16, 23, 30],
+      [allotment]: [4, 18],
+      [water]: [15],
+    });
+    expect(march.summary).toMatchObject({ billCount: 8 });
+    expectMoney(expect, march.summary.totalAmount, 5 * 25 + 2 * 8 + 40.25, 'March total');
+
+    // Before any of them was first due, February draws none of them.
+    expect((await daysOf(2)).days).toEqual({});
+    expect((await daysOf(6)).days[insurance]).toEqual([10]);
+    expect((await daysOf(7)).days[insurance]).toBeUndefined();
+    // 2027: the anniversary again.
+    const reply = await api.get('/api/bills/calendar?year=2027&month=6');
+    expectOk(expect, reply, 'GET /api/bills/calendar for June 2027');
+    expect(reply.body.days['10']).toEqual(
+      expect.arrayContaining([expect.objectContaining({ id: insurance, date: '2027-06-10' })])
+    );
   }),
 
   scenario('upcoming bills', async (api, expect) => {
