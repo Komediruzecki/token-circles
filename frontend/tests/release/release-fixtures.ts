@@ -17,7 +17,13 @@
  */
 import { devices, expect, test as base } from '@playwright/test'
 import { E2E_BASE } from '../e2e-constants'
-import type { APIRequestContext, BrowserContext, Page, TestInfo } from '@playwright/test'
+import type {
+  APIRequestContext,
+  APIResponse,
+  BrowserContext,
+  Page,
+  TestInfo,
+} from '@playwright/test'
 
 const DAY = 24 * 60 * 60 * 1000
 
@@ -43,6 +49,24 @@ function tagFor(testInfo: TestInfo): string {
 // Cloud: the Worker, through the API the app itself uses
 // ---------------------------------------------------------------------------------------------
 
+/**
+ * Send a request, and once more if `wrangler dev` dropped it before the Worker saw it.
+ *
+ * wrangler's ProxyWorker keeps a pool of connections to the Worker, and one that sat idle for about
+ * five seconds can be closing on the Worker's side just as a request is written into it. wrangler
+ * retries a GET or HEAD that meets that itself (4.129.1, cloudflare/workers-sdk#15252) and answers
+ * any other method with a 500 whose body starts "Error: Network connection lost.". In a release run
+ * that was six of the fixture's writes in 13 minutes, each failing its case. Sending it again is
+ * safe: of 119 POSTs dropped that way on purpose (a probe on 2026-12-18), the Worker had stored
+ * none. Only that exact answer is retried: the Worker's own errors are JSON (error-response.ts).
+ */
+async function sendPast(send: () => Promise<APIResponse>): Promise<APIResponse> {
+  const res = await send()
+  if (res.status() !== 500) return res
+  if (!(await res.text()).startsWith('Error: Network connection lost.')) return res
+  return send()
+}
+
 /** Requests scoped to one profile, the way the app sends them (`X-Profile-Id`). */
 export class ProfileApi {
   constructor(
@@ -54,7 +78,7 @@ export class ProfileApi {
     return { 'Content-Type': 'application/json', 'X-Profile-Id': String(this.profile.id) }
   }
 
-  private async body<T>(res: Awaited<ReturnType<APIRequestContext['get']>>, what: string) {
+  private async body<T>(res: APIResponse, what: string) {
     const text = await res.text()
     expect(res.ok(), `${what} -> ${res.status()} ${text}`).toBeTruthy()
     return (text ? JSON.parse(text) : null) as T
@@ -69,20 +93,26 @@ export class ProfileApi {
 
   async post<T = Record<string, unknown>>(path: string, data: unknown = {}): Promise<T> {
     return this.body<T>(
-      await this.request.post(`${E2E_BASE}${path}`, { headers: this.headers(), data }),
+      await sendPast(() =>
+        this.request.post(`${E2E_BASE}${path}`, { headers: this.headers(), data })
+      ),
       `POST ${path}`
     )
   }
 
   async put<T = Record<string, unknown>>(path: string, data: unknown = {}): Promise<T> {
     return this.body<T>(
-      await this.request.put(`${E2E_BASE}${path}`, { headers: this.headers(), data }),
+      await sendPast(() =>
+        this.request.put(`${E2E_BASE}${path}`, { headers: this.headers(), data })
+      ),
       `PUT ${path}`
     )
   }
 
   async del(path: string): Promise<void> {
-    const res = await this.request.delete(`${E2E_BASE}${path}`, { headers: this.headers() })
+    const res = await sendPast(() =>
+      this.request.delete(`${E2E_BASE}${path}`, { headers: this.headers() })
+    )
     expect(res.ok(), `DELETE ${path} -> ${res.status()} ${await res.text()}`).toBeTruthy()
   }
 }
@@ -193,7 +223,7 @@ async function waitForApi(request: APIRequestContext): Promise<void> {
 }
 
 async function createProfile(request: APIRequestContext, name: string): Promise<Profile> {
-  const res = await request.post(`${E2E_BASE}/api/profiles`, { data: { name } })
+  const res = await sendPast(() => request.post(`${E2E_BASE}/api/profiles`, { data: { name } }))
   expect(res.ok(), `POST /api/profiles ${name} -> ${res.status()} ${await res.text()}`).toBeTruthy()
   const body = (await res.json()) as { id: number; name: string }
   return { id: body.id, name: body.name }
@@ -356,7 +386,9 @@ export const test = base.extend<{ cloud: CloudWorld; local: LocalWorld }>({
 
     // Every profile this test made, including the ones it created through the UI.
     for (const p of await ownProfiles().catch(() => [] as Profile[])) {
-      await request.delete(`${E2E_BASE}/api/profiles/${p.id}`).catch(() => undefined)
+      await sendPast(() => request.delete(`${E2E_BASE}/api/profiles/${p.id}`)).catch(
+        () => undefined
+      )
     }
   },
 
