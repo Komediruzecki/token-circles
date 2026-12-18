@@ -11,6 +11,7 @@ import {
   openOccurrence,
   paidDateFor,
   paidFrom,
+  periodBegun,
 } from '../../../shared/billSchedule';
 import {
   BILL_PAYMENT_MESSAGES,
@@ -661,6 +662,9 @@ async function linkCharge(
   if (charge.type !== 'expense') throw new HttpError(409, BILL_PAYMENT_MESSAGES.chargeNotExpense);
   const occurrence = occurrenceNear(bill, charge.date.slice(0, 10));
   if (occurrence === null) throw new HttpError(409, BILL_PAYMENT_MESSAGES.chargeTooFar);
+  if (!periodBegun(bill, occurrence, today)) {
+    throw new HttpError(409, BILL_PAYMENT_MESSAGES.chargeTooEarly);
+  }
 
   const existing = await db.first<
     Pick<BillPayment, 'id' | 'kind' | 'transaction_id' | 'amount' | 'paid_date'>

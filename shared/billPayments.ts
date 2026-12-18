@@ -79,6 +79,7 @@ export const BILL_PAYMENT_MESSAGES = {
   chargeNotExpense: 'Only an expense can pay a bill.',
   chargeTaken: 'That charge already pays a bill.',
   chargeTooFar: 'That charge is too far from the date the bill is due.',
+  chargeTooEarly: "That charge pays the next period's bill. Link it once that period starts.",
   noPaymentToUndo: 'This bill has no payment to undo.',
   paymentAlreadyUndone: 'That payment was already undone.',
   expenseChanged: "This bill's payment was changed on another device. Reload and try again.",

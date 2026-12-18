@@ -32,6 +32,7 @@ import {
   occurrenceNear,
   openOccurrence,
   paidDateFor,
+  periodBegun,
 } from '../../../../shared/billSchedule'
 import {
   CHECKED_PERIOD_KIND,
@@ -1767,6 +1768,7 @@ export class IndexedDBAdapter implements StorageAdapter {
     | 'charge-missing'
     | 'charge-not-expense'
     | 'charge-too-far'
+    | 'charge-too-early'
     | 'charge-taken'
   > {
     const db = await getDB()
@@ -1864,6 +1866,7 @@ export class IndexedDBAdapter implements StorageAdapter {
     | 'charge-missing'
     | 'charge-not-expense'
     | 'charge-too-far'
+    | 'charge-too-early'
     | 'charge-taken'
   > {
     const billId = bill.id as number
@@ -1876,6 +1879,7 @@ export class IndexedDBAdapter implements StorageAdapter {
     const day = typeof charge.date === 'string' ? charge.date.slice(0, 10) : ''
     const occurrence = occurrenceNear(timing, day)
     if (occurrence === null) return 'charge-too-far'
+    if (!periodBegun(timing, occurrence, payment.today)) return 'charge-too-early'
     const stores = paymentStoresOf(t)
     const payments = t.objectStore(PAYMENTS_STORE)
     const existing = (await payments.index('by_bill_occurrence').get([billId, occurrence])) as

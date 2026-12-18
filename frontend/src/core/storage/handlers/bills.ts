@@ -547,6 +547,8 @@ export async function billsPayOrMarkPaid(
       return json({ error: BILL_PAYMENT_MESSAGES.chargeNotExpense }, 409)
     case 'charge-too-far':
       return json({ error: BILL_PAYMENT_MESSAGES.chargeTooFar }, 409)
+    case 'charge-too-early':
+      return json({ error: BILL_PAYMENT_MESSAGES.chargeTooEarly }, 409)
     case 'charge-taken':
       return json({ error: BILL_PAYMENT_MESSAGES.chargeTaken }, 409)
     default:
