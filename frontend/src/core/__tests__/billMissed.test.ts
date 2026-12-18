@@ -222,3 +222,22 @@ describe('review: a late charge, a stale import, autopay and the paid date', () 
     expect(missed('2026-12-20', autopay)).toMatchObject({ occurrence: '2026-12-10' })
   })
 })
+
+describe('a bill paused and resumed', () => {
+  it('asks nothing of a date that went by while it was paused, nor counts it as a miss', () => {
+    // Resumed on 12 Nov: 10 Nov went by while it was paused.
+    const resumed = { due_date: '2026-10-10', resumed_on: '2026-11-12' }
+    expect(missed('2026-11-20', resumed)).toBeNull()
+    expect(missed('2026-11-20', { due_date: '2026-10-10' })).toMatchObject({ misses: 2 })
+    // 10 Dec is asked, and is its first miss since the resume.
+    expect(missed('2026-12-20', resumed)).toMatchObject({
+      state: 'missed',
+      occurrence: '2026-12-10',
+      misses: 1,
+    })
+    // A date due on the day it was resumed is asked: the bill starts from that day.
+    expect(
+      missed('2026-11-20', { due_date: '2026-10-10', resumed_on: '2026-11-10' })
+    ).toMatchObject({ occurrence: '2026-11-10' })
+  })
+})

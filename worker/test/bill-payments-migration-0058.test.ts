@@ -64,7 +64,10 @@ describe('migration 0058', () => {
       .bind(PROFILE_ID)
       .run();
 
-    for (const query of queries()) await env.DB.prepare(query).run();
+    // The UPDATE as it ran: the suite's database has the resumed_on column already.
+    for (const query of queries().filter((q) => /^\s*UPDATE/i.test(q.replace(/--[^\n]*\n/g, '')))) {
+      await env.DB.prepare(query).run();
+    }
 
     expect(await madeOn('2026-08-10')).toBe('2026-08-10');
     expect(await madeOn('2026-09-10')).toBe('2026-09-11');

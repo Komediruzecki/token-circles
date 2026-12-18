@@ -15,3 +15,9 @@ UPDATE bill_payments
    AND paid_date IS NOT NULL
    AND date(paid_date) = paid_date
    AND date(paid_date) < date(created_at);
+
+-- The day a paused bill was resumed, on the person's calendar: PUT /api/bills/:id sets it when
+-- is_active goes from off to on. A date before it went by while the bill was paused, so missed
+-- payments neither ask about it nor count it (shared/billMissed.ts), as autopay starts from the
+-- resume (autopay_through). NULL for a bill never resumed.
+ALTER TABLE bills ADD COLUMN resumed_on TEXT;

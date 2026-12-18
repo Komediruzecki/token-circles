@@ -617,6 +617,9 @@ export async function billsUpdate(
   const row: Record<string, unknown> = { ...bill, ...edit }
   if (edit.autopay !== undefined) row.autopay = edit.autopay ? 1 : 0
   if (edit.is_active !== undefined) row.is_active = edit.is_active ? 1 : 0
+  // Resumed: the bill starts again from today, as on the Worker, so missed payments don't ask about
+  // a date that went by while it was paused (shared/billMissed.ts).
+  if (edit.is_active === true && Number(bill.is_active) === 0) row.resumed_on = localToday()
   // Autopay turned on, or a paused bill with autopay on resumed: autopay starts from today, as on
   // the Worker, so no read records a date that passed before autopay was on or while the bill was
   // paused.

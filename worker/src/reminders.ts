@@ -426,7 +426,7 @@ async function getUpcomingBills(
   >(
     env.DB,
     `SELECT id, profile_id, name, amount, frequency, day_of_month, due_date, last_paid_date,
-            is_active, type, account_id, created_at, autopay, autopay_through
+            is_active, type, account_id, created_at, autopay, autopay_through, resumed_on
        FROM bills
       WHERE profile_id = ? AND is_active = 1
         AND (type = 'bill' ${subscriptions ? "OR type = 'subscription'" : ''})`,

@@ -328,4 +328,46 @@ export const billMissed = [
       expect(row?.missed_payment).toMatchObject({ state: 'missed', occurrence: due(), misses: 1 });
     }
   ),
+  scenario(
+    'a bill resumed after a pause is not asked about the date that went by while it was paused',
+    async (api, expect) => {
+      const loan = await loanPayment(api, expect);
+      expect((await listed(api, expect, loan)).missed_payment).toMatchObject({ state: 'missed' });
+      expectOk(expect, await api.put(`/api/bills/${loan}`, { is_active: false }), 'Pause');
+      expectOk(expect, await api.put(`/api/bills/${loan}`, { is_active: true }), 'Resume');
+      const row = await listed(api, expect, loan);
+      // Resumed today, on the person's calendar (near enough: the runner's).
+      expect(/^\d{4}-\d{2}-\d{2}$/.test(String(row.resumed_on)), 'a date').toBe(true);
+      expect(row.resumed_on >= addDays(today(), -1)).toBe(true);
+      expect(row.missed_payment).toBeNull();
+      // An edit that doesn't resume leaves the date as it is.
+      expectOk(expect, await api.put(`/api/bills/${loan}`, { amount: 650 }), 'PUT amount');
+      expect((await listed(api, expect, loan)).resumed_on).toBe(row.resumed_on);
+    }
+  ),
+
+  scenario(
+    'a backup keeps the day a bill was resumed, and the date paused before it is no miss',
+    async (api, expect) => {
+      const monthBefore = addCalendarMonths(due(), -1);
+      const loan = await loanPayment(api, expect, { dueDate: monthBefore });
+      const taken = await api.unscoped.get('/api/export');
+      expectOk(expect, taken, 'GET /api/export');
+      const file = taken.body;
+      // Added before the month before, and resumed the day after it: that date went by paused.
+      for (const row of file.bills as Json[]) {
+        if (row.id !== loan) continue;
+        row.created_at = `${addDays(monthBefore, -3)} 09:00:00`;
+        row.resumed_on = addDays(monthBefore, 1);
+      }
+      expectOk(expect, await api.unscoped.post('/api/import', file), 'POST /api/import');
+      const me = (await profileList(api.unscoped, expect)).find((p) => p.name === 'Me')!;
+      const reply = await api.as(me.id as number).get('/api/bills');
+      expectOk(expect, reply, 'GET /api/bills after the restore');
+      const row = (reply.body as Json[]).find((b) => b.name === 'Example Home Loan');
+      expect(row?.resumed_on).toBe(addDays(monthBefore, 1));
+      // Without the resume, the month before would count too: misses 2.
+      expect(row?.missed_payment).toMatchObject({ state: 'missed', occurrence: due(), misses: 1 });
+    }
+  ),
 ];
