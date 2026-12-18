@@ -155,7 +155,6 @@
   text-overflow: ellipsis;
 }
 
-
 /* While the scrolled page title holds the left side, the button keeps only its dot. */
 .stripCompact {
   flex: none;
@@ -184,9 +183,9 @@
   width: min(300px, calc(100vw - 76px));
   box-sizing: border-box;
   padding: 14px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-floating);
   border-radius: var(--radius, 12px);
-  background: var(--card-bg);
+  background: var(--surface-floating);
   color: var(--text);
   box-shadow: 0 8px 24px rgb(0 0 0 / 18%);
 }

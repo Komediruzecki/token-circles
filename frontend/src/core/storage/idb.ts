@@ -51,7 +51,7 @@ import {
   needsMinimizing,
 } from '../../../../shared/transactionSources'
 import { transferPairKey, waitingPairKey } from '../../../../shared/transferLinks'
-import { householdProfileIds } from '../apiProfileScope'
+import { householdProfileIds, storedProfileSelection } from '../apiProfileScope'
 import {
   ANCHORS_STORE,
   anchorsOfAccount,
@@ -3436,14 +3436,7 @@ export async function refreshExampleProfiles(): Promise<void> {
   const old = await exampleProfilesIn(db)
   const nameOf = new Map(old.map((p) => [p.id, p.name]))
   const currentName = nameOf.get(Number(localStorage.getItem('currentProfileId')))
-  let selected: number[] = []
-  try {
-    const parsed = JSON.parse(localStorage.getItem('selectedProfileIds') ?? '[]') as unknown
-    if (Array.isArray(parsed))
-      selected = parsed.filter((id): id is number => typeof id === 'number')
-  } catch {
-    selected = []
-  }
+  const selected = storedProfileSelection()
 
   if (old.length > 0) {
     await new IndexedDBAdapter().clearProfileData(
