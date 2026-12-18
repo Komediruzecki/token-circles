@@ -76,6 +76,21 @@ function offlineNow(): boolean {
 }
 
 /**
+ * Whether a reload asked for now is sure to happen: a worker serves this page, so the kit reloads
+ * it from its cache at worst, or there is no worker at all, so the kit navigates to a fresh address.
+ * A worker that is registered but does not control the page is neither: with an origin that does
+ * not answer, the kit reloads nothing (`'offline'`).
+ */
+function reloadIsCertain(): boolean {
+  try {
+    if (!('serviceWorker' in window.navigator)) return true
+    return window.navigator.serviceWorker.controller !== null
+  } catch {
+    return false
+  }
+}
+
+/**
  * Reload once to pick up the new build; if we already tried this session, give up (no loop).
  * Returns whether a reload is now on its way. Offline it is not: the failure shows instead, and
  * the crash screen says offline and reloads once the connection is back (ErrorBoundary.tsx).
@@ -93,8 +108,12 @@ function reloadForNewBuild(): boolean {
   // arriving while it works cannot queue another reload.
   void reloadToLatest().then(
     (outcome) => {
-      // Nothing to load from: the page stays, so the failure must show.
-      if (outcome === 'offline') setRecoveryInFlight(false)
+      // Nothing to load from: the page stays, so the failure must show, and the one reload is
+      // given back for when the connection does answer.
+      if (outcome === 'offline') {
+        setRecoveryInFlight(false)
+        clearReloadGuard()
+      }
     },
     () => {
       setRecoveryInFlight(false)
@@ -213,7 +232,12 @@ export function installBootRecovery(): void {
     // Offline there is no reload to quieten the failure for: it goes on to its boundary.
     if (offlineNow()) return
     if (heldBack(event.payload)) return
-    event.preventDefault()
+    // Quietened only for a reload that is sure to happen: a quietened import resolves as
+    // undefined, so if the kit then reloads nothing, the page is left on a TypeError ("Something
+    // went wrong") instead of the chunk's own failure, which the crash screen reads as offline.
+    // Otherwise the failure goes on to its boundary while the reload is tried, and the boundary
+    // stays quiet until the reload has either happened or found nothing to load from.
+    if (reloadIsCertain()) event.preventDefault()
     reloadForNewBuild()
   })
 
