@@ -26,16 +26,15 @@ import { isTouchPrimary, keepTabIn } from '../utils/dialogFocus'
 import { localToday } from '../utils/period'
 import { returnFocus } from '../utils/returnFocus'
 import styles from './CommandBar.module.css'
-import type { QuickEntryList } from '../core/quickEntryLists'
-import type { Account, Category } from '../types/models'
+import type { QuickAccount, QuickCategory, QuickEntryList } from '../core/quickEntryLists'
 
 export interface CommandBarProps {
   isOpen: () => boolean
   onClose: () => void
   /** The active profile's categories, current when shown (App, core/quickEntryLists.ts). */
-  categories: QuickEntryList<Category>
+  categories: QuickEntryList<QuickCategory>
   /** The active profile's accounts, from the same place. */
-  accounts: QuickEntryList<Account>
+  accounts: QuickEntryList<QuickAccount>
   onSave: (transaction: unknown) => void
 }
 

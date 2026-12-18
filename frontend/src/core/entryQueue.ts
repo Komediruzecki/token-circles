@@ -33,6 +33,7 @@ import { api } from './api.js'
 import { ApiError } from './apiError'
 import { activeProfileId } from './apiProfileScope'
 import { whenReachable } from './connectivity'
+import { withAnswerTimeout } from './requestTimeout'
 import type { TransactionCreateParams } from '../types/api'
 import type { Transaction } from '../types/models'
 
@@ -57,6 +58,11 @@ export interface WaitingEntry {
 export const STORE_PREFIX = 'tc-entry-queue:'
 /** The account last signed in on this device, for an offline start. */
 const OWNER_KEY = 'tc-entry-queue-owner'
+/**
+ * The quick entries' lists kept for an offline start, `<owner>:<profile>:<list>` after this
+ * (core/entryQueueWrites.ts keeps and reads them). A sign-out on purpose takes them out.
+ */
+export const QUICK_LISTS_PREFIX = 'tc-quick-lists:'
 
 const [owner, setOwner] = createSignal<string | null>(null)
 const [entries, setEntries] = createSignal<readonly WaitingEntry[]>([])
@@ -183,12 +189,20 @@ export function lastEntryQueueOwner(): string | null {
 }
 
 /**
- * Signed out on purpose: no account stands in at an offline start any more. The entries stay,
- * under their account, for its next sign-in here.
+ * Signed out on purpose: no account stands in at an offline start any more, and the quick lists
+ * kept for one go. The entries stay, under their account, for its next sign-in here.
  */
 export function forgetEntryQueueOwner(): void {
+  const account = untrack(owner) ?? lastEntryQueueOwner()
   try {
     localStorage.removeItem(OWNER_KEY)
+    const lists = `${QUICK_LISTS_PREFIX}${account}:`
+    const kept: string[] = []
+    for (let i = 0; account !== null && i < localStorage.length; i += 1) {
+      const item = localStorage.key(i)
+      if (item?.startsWith(lists)) kept.push(item)
+    }
+    for (const item of kept) localStorage.removeItem(item)
   } catch {
     /* nothing to forget */
   }
@@ -229,7 +243,10 @@ export async function saveQuickEntry(body: QuickEntryBody): Promise<QuickEntryRe
   const key = newEntryKey()
   const profileId = activeProfileId()
   try {
-    const transaction = await api.createTransaction({ ...body, client_key: key })
+    // Lie-fi answers nothing and fails nothing: after a while that counts as no answer too.
+    const transaction = await withAnswerTimeout((signal) =>
+      api.createTransaction({ ...body, client_key: key }, signal)
+    )
     return { kind: 'saved', transaction }
   } catch (error) {
     const cause = waitsFor(error)

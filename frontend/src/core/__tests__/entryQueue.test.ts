@@ -36,6 +36,8 @@ vi.mock('../api.js', () => ({
 }))
 vi.mock('../connectivity', () => ({
   whenReachable: () => net.state.reachable,
+  noteNoAnswer: () => undefined,
+  noteAnswer: () => undefined,
 }))
 
 const ACCOUNT = 'account-12'
@@ -111,6 +113,41 @@ async function addOffline(description: string): Promise<string> {
 }
 
 describe('a quick entry', () => {
+  // Lie-fi or a captive portal: the request neither answers nor fails. iOS gives up after a minute
+  // or more, with the bar or the orb held in submitting all that time.
+  it('whose add never settles waits on the device at 15 s, with its key', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      let signal: AbortSignal | undefined
+      net.createTransaction.mockImplementationOnce(
+        (_body: unknown, given?: AbortSignal) =>
+          new Promise((_resolve, reject) => {
+            signal = given
+            given?.addEventListener('abort', () => {
+              reject(given.reason as Error)
+            })
+          })
+      )
+      let result: string | undefined
+      void queue.saveQuickEntry(body('Market run')).then((saved) => {
+        result = saved.kind
+      })
+
+      await vi.advanceTimersByTimeAsync(14_999)
+      expect(signal).toBeInstanceOf(AbortSignal)
+      expect(result).toBeUndefined()
+
+      await vi.advanceTimersByTimeAsync(1)
+      await vi.waitFor(() => {
+        expect(result).toBe('waiting')
+      })
+      const sent = net.createTransaction.mock.calls[0]?.[0] as { client_key: string }
+      expect(queue.waitingEntries().map((entry) => entry.key)).toEqual([sent.client_key])
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('goes at once with a key of its own, and waits for nothing when answered', async () => {
     net.createTransaction.mockResolvedValueOnce({ id: 1 })
 
@@ -190,6 +227,19 @@ describe('the entries waiting', () => {
     expect(queue.lastEntryQueueOwner()).toBeNull()
   })
 
+  it('take the quick lists kept for an offline start with them on a sign-out on purpose', () => {
+    localStorage.setItem(`tc-quick-lists:${ACCOUNT}:1:categories`, '[]')
+    localStorage.setItem(`tc-quick-lists:${ACCOUNT}:2:accounts`, '[]')
+    localStorage.setItem(`tc-quick-lists:${OTHER_ACCOUNT}:1:categories`, '[]')
+
+    queue.forgetEntryQueueOwner()
+
+    expect(localStorage.getItem(`tc-quick-lists:${ACCOUNT}:1:categories`)).toBeNull()
+    expect(localStorage.getItem(`tc-quick-lists:${ACCOUNT}:2:accounts`)).toBeNull()
+    // Another account's copy is its own: only its sign-out takes it.
+    expect(localStorage.getItem(`tc-quick-lists:${OTHER_ACCOUNT}:1:categories`)).toBe('[]')
+  })
+
   it('go once Token Circles answers, oldest first, each to its own profile with its key', async () => {
     const first = await addOffline('Market run')
     localStorage.setItem('currentProfileId', '2')
@@ -202,8 +252,16 @@ describe('the entries waiting', () => {
     })
 
     expect(net.apiPost.mock.calls).toEqual([
-      ['/api/transactions', { ...body('Market run'), client_key: first }, { profileId: 1 }],
-      ['/api/transactions', { ...body('Bakery'), client_key: second }, { profileId: 2 }],
+      [
+        '/api/transactions',
+        { ...body('Market run'), client_key: first },
+        { profileId: 1, signal: expect.any(AbortSignal) },
+      ],
+      [
+        '/api/transactions',
+        { ...body('Bakery'), client_key: second },
+        { profileId: 2, signal: expect.any(AbortSignal) },
+      ],
     ])
     expect(net.toast).toHaveBeenLastCalledWith(sender.sentWords(2), 'success')
   })
@@ -223,6 +281,35 @@ describe('the entries waiting', () => {
     )
     expect(keys).toEqual([key, key])
     expect(queue.waitingCount()).toBe(0)
+  })
+
+  it('stop the pass at 15 s when a resend never settles, and wait to go again', async () => {
+    const key = await addOffline('Market run')
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      net.apiPost.mockImplementationOnce(
+        (_url: string, _body: unknown, options?: { signal?: AbortSignal }) =>
+          new Promise((_resolve, reject) => {
+            options?.signal?.addEventListener('abort', () => {
+              reject(options.signal?.reason as Error)
+            })
+          })
+      )
+      let outcome: string | undefined
+      void sender.sendWaitingEntries().then((done) => {
+        outcome = done
+      })
+
+      await vi.advanceTimersByTimeAsync(14_999)
+      expect(outcome).toBeUndefined()
+      await vi.advanceTimersByTimeAsync(1)
+      await vi.waitFor(() => {
+        expect(outcome).toBe('wait')
+      })
+      expect(queue.waitingEntries().map((entry) => entry.key)).toEqual([key])
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('keep one the Worker refused, with its reason, and send the next', async () => {

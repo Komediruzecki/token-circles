@@ -26,6 +26,7 @@ import { ApiError, plainMessage } from './apiError'
 import { whenReachable } from './connectivity'
 import { entryQueueOwner, openWaitingEntries, storedEntries, unsentCount } from './entryQueue'
 import { changeEntry } from './entryQueueWrites'
+import { withAnswerTimeout } from './requestTimeout'
 import type { WaitingEntry } from './entryQueue'
 
 /** The reason kept for a refusal that gave none. */
@@ -71,10 +72,13 @@ async function sendOne(
   entry: WaitingEntry
 ): Promise<'saved' | 'refused' | PassOutcome> {
   try {
-    await apiPost(
-      '/api/transactions',
-      { ...entry.body, client_key: entry.key },
-      { profileId: entry.profileId }
+    // As long as the first send waited, and no longer (core/requestTimeout.ts).
+    await withAnswerTimeout((signal) =>
+      apiPost(
+        '/api/transactions',
+        { ...entry.body, client_key: entry.key },
+        { profileId: entry.profileId, signal }
+      )
     )
   } catch (error) {
     if (error instanceof ApiError && error.status === 401) return 'signed-out'
