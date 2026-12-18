@@ -26,7 +26,7 @@ import {
 import {
   baseAmountOf,
   legacyPaymentRows,
-  outsidePaymentBehind,
+  paymentBehind,
   paymentToUndo,
   wroteExpense,
 } from '../../../../shared/billPayments'
@@ -252,23 +252,26 @@ export async function syncBillPaidDates(
 /**
  * A payment whose transaction is being deleted: it goes, or, when the bank's charge took it over
  * from a payment made outside the app, it goes back to that payment (shared/billPayments.ts
- * outsidePaymentBehind), as the Worker's trigger on transactions does (migration 0055).
+ * paymentBehind), as the Worker's trigger on transactions does (migrations 0055 and 0056).
+ * Autopay's comes back with no transaction, and the next read writes its expense again.
  */
 async function releasePaymentOfDeleted(
   payments: PaymentStore,
   row: BillPayment & ReplacedPayment
 ): Promise<void> {
-  const outside = outsidePaymentBehind(row)
-  if (outside === null) {
+  const behind = paymentBehind(row)
+  if (behind === null) {
     await payments.delete(row.id)
     return
   }
+  // Autopay's comes back with no transaction: the next read of the profile's bills writes its
+  // expense again (IndexedDBAdapter._refillAutopayInTx), as the Worker's does.
   await payments.put({
     ...row,
-    kind: 'outside',
+    kind: behind.kind,
     transaction_id: null,
-    amount: outside.amount,
-    paid_date: outside.paid_date,
+    amount: behind.amount,
+    paid_date: behind.paid_date,
     replaced_kind: null,
     replaced_amount: null,
     replaced_paid_date: null,
@@ -2000,10 +2003,13 @@ export class IndexedDBAdapter implements StorageAdapter {
       }
       await payments.delete(existing.id)
     }
-    // A payment made outside the app is remembered, so an undo or a deleted charge puts it back
-    // (shared/billPayments.ts outsidePaymentBehind), as on the Worker. An expense the app recorded
-    // is gone for good.
-    const outside = replacing && existing?.kind === 'outside' ? existing : undefined
+    // A payment made outside the app, or autopay's, is remembered, so an undo or a deleted charge
+    // puts it back (shared/billPayments.ts paymentBehind), as on the Worker: autopay's with its
+    // expense written again. An expense recorded by hand is gone for good.
+    const remembered =
+      replacing && existing && (existing.kind === 'outside' || existing.kind === 'autopay')
+        ? existing
+        : null
     const paymentId = (await payments.add({
       profile_id: owner,
       bill_id: billId,
@@ -2013,11 +2019,11 @@ export class IndexedDBAdapter implements StorageAdapter {
       amount: baseAmountOf(charge),
       paid_date: paidDateFor(timing, occurrence, day, payment.today),
       created_at: payment.createdAt,
-      ...(outside
+      ...(remembered
         ? {
-            replaced_kind: 'outside',
-            replaced_amount: outside.amount,
-            replaced_paid_date: outside.paid_date,
+            replaced_kind: remembered.kind,
+            replaced_amount: remembered.amount,
+            replaced_paid_date: remembered.paid_date,
           }
         : {}),
     })) as number
@@ -2160,6 +2166,34 @@ export class IndexedDBAdapter implements StorageAdapter {
     const fresh = (await billStore.get(record.bill_id)) as Record<string, unknown>
     await billStore.put({ ...fresh, autopay_through: record.occurrence })
     await syncBillPaidDates(paymentStoresOf(t), [record.bill_id])
+    return true
+  }
+
+  /**
+   * Within a transaction on the transactions, accounts and payment stores: the expense of an
+   * `autopay` row put back with none (the bank's charge that had taken its place was undone or
+   * deleted), written again as autopay first wrote it, dated on its due date, as the Worker's
+   * refilledPaymentStatements writes it. Nothing for a row no longer waiting for it, or a bill no
+   * longer the profile's.
+   */
+  private async _refillAutopayInTx(
+    t: any,
+    profileId: number,
+    paymentId: number,
+    currency: string
+  ): Promise<boolean> {
+    const paymentStore = t.objectStore(PAYMENTS_STORE)
+    const row = (await paymentStore.get(paymentId)) as Record<string, unknown> | undefined
+    if (!row || row.kind !== 'autopay' || (row.transaction_id ?? null) !== null) return false
+    const bill = (await t.objectStore('bills').get(row.bill_id)) as
+      Record<string, unknown> | undefined
+    if (!bill || bill.profile_id !== profileId) return false
+    const transactionId = await this._writeBillExpenseInTx(t, bill, {
+      date: row.occurrence as string,
+      currency,
+      createdAt: new Date().toISOString(),
+    })
+    await paymentStore.put({ ...row, transaction_id: transactionId })
     return true
   }
 
@@ -2314,20 +2348,15 @@ export class IndexedDBAdapter implements StorageAdapter {
       if (!row || row.kind !== kind) continue
       if ((row.transaction_id ?? null) !== (kind === 'autopay' ? expenseId : null)) continue
       if ((await paymentStore.index('by_transaction').count(takeover.transaction_id)) > 0) continue
-      // The row takes the charge first, so removing the expense leaves it. One paid outside the
-      // app remembers what it was, so an undo puts that back (as the Worker's row does, migration
-      // 0055).
+      // The row takes the charge first, so removing the expense leaves it. It remembers what it
+      // was, so an undo puts that back (as the Worker's row does, migrations 0055 and 0056).
       await paymentStore.put({
         ...row,
         ...takeover,
         kind: 'matched',
-        ...(kind === 'outside'
-          ? {
-              replaced_kind: row.kind,
-              replaced_amount: row.amount,
-              replaced_paid_date: row.paid_date,
-            }
-          : {}),
+        replaced_kind: row.kind,
+        replaced_amount: row.amount,
+        replaced_paid_date: row.paid_date,
       })
       paid.add(takeover.bill_id)
       if (kind !== 'autopay' || expenseId === null) continue
@@ -2337,6 +2366,18 @@ export class IndexedDBAdapter implements StorageAdapter {
       await this._removeBillExpenseInTx(t, expense, profileId)
     }
     if (paid.size > 0) await syncBillPaidDates(stores, paid)
+
+    // An autopay payment put back with no expense (the bank's charge that had taken its place was
+    // deleted, or its import undone): its expense is written again, as on the Worker.
+    let refilled = 0
+    if (autopay) {
+      const active = new Set(bills.map((bill) => bill.id))
+      for (const row of payments) {
+        if (row.kind !== 'autopay' || row.transaction_id !== null || !active.has(row.bill_id))
+          continue
+        if (await this._refillAutopayInTx(t, profileId, row.id, autopay.currency)) refilled++
+      }
+    }
 
     // Autopay, on what the matcher has just made too: a date it filled is paid. It records only on
     // what the person keeps by hand, and asks about the rest (shared/billAutopay.ts).
@@ -2349,7 +2390,7 @@ export class IndexedDBAdapter implements StorageAdapter {
         createdAt,
       })
     }
-    if (records.length > 0) return true
+    if (records.length > 0 || refilled > 0) return true
     const names = new Map(bills.map((bill) => [bill.id, bill.name]))
     return {
       checks: describeChecks(checks, bills, charges, profileId).sort(newestChargeFirst),
@@ -2482,11 +2523,22 @@ export class IndexedDBAdapter implements StorageAdapter {
   async unpayBill(
     billId: number,
     profileId: number,
-    target: UndoTarget
+    target: UndoTarget,
+    /** The base currency an autopay expense written again is in, as autopay's. */
+    currency = 'EUR'
   ): Promise<{ lastPaidDate: string | null } | 'missing' | 'nothing' | 'already-undone'> {
     const db = await getDB()
     const t = db.transaction(
-      ['transactions', 'accounts', SOURCES_STORE, REVIEWS_STORE, ANCHORS_STORE, ...PAYMENT_STORES],
+      [
+        'transactions',
+        'accounts',
+        'categories',
+        PEOPLE_STORE,
+        SOURCES_STORE,
+        REVIEWS_STORE,
+        ANCHORS_STORE,
+        ...PAYMENT_STORES,
+      ],
       'readwrite'
     )
     const bill = (await t.objectStore('bills').get(billId)) as Record<string, unknown> | undefined
@@ -2525,19 +2577,23 @@ export class IndexedDBAdapter implements StorageAdapter {
         ? await txStore.get(row.transaction_id)
         : undefined
     // A date paid outside the app that the bank's charge took over goes back to the payment made
-    // outside the app, as the row remembers it, rather than to unpaid.
-    const outside = outsidePaymentBehind(row)
-    if (outside) {
+    // outside the app, as the row remembers it, rather than to unpaid. Autopay's comes back too,
+    // with its expense written again.
+    const behind = paymentBehind(row)
+    if (behind) {
       await t.objectStore(PAYMENTS_STORE).put({
         ...row,
-        kind: 'outside',
+        kind: behind.kind,
         transaction_id: null,
-        amount: outside.amount,
-        paid_date: outside.paid_date,
+        amount: behind.amount,
+        paid_date: behind.paid_date,
         replaced_kind: null,
         replaced_amount: null,
         replaced_paid_date: null,
       })
+      if (behind.kind === 'autopay') {
+        await this._refillAutopayInTx(t, owner, row.id, currency)
+      }
       await syncBillPaidDates(stores, [billId])
     } else if (expense && expense.profile_id === owner) {
       // As deleteTransaction takes a row back; the row and the bill's paid date follow it.

@@ -919,7 +919,14 @@ Reload and Clear cache & reload did nothing. Signed out and offline, the app did
   the charge, the expense's note and category move to the charge when it has none
   (`carryExpenseStatement`, `_carryBillExpenseInTx`), and the expense goes with what it moved
   (`expenseRemovalStatements`, `_removeBillExpenseInTx`), each guarded on the row now linking the
-  charge, and only while the expense is as read (`unchangedSince` on the row's UPDATE too). A
+  charge, and only while the expense is as read (`unchangedSince` on the row's UPDATE too). The
+  row remembers it (`replaced_kind = 'autopay'`, `replaced_amount`, `replaced_paid_date`, the
+  columns #857's migration 0055 added), as Replace's `confirmed` row does. Undoing that row puts
+  the `autopay` row back and writes its expense again in the same write
+  (`shared/billPayments.ts` `paymentBehind`, `refilledPaymentStatements`, `_refillAutopayInTx`).
+  Deleting the charge (the transaction delete trigger, recreated in 0056; Delete all
+  transactions; import undo) puts it back with no transaction, and the next bills read writes
+  the expense. A
   charge with no account takes an autopay payment on an account only after asking. Outside the
   tolerance it is a `replaces` check with `payment_kind: 'autopay'`. Mark
   paid's `replaces` now accepts an `autopay` payment and carries note and category the same way;

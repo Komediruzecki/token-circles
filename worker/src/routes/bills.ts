@@ -23,7 +23,7 @@ import {
   latestPayment,
   legacyPaymentFields,
   markPaidChoice,
-  outsidePaymentBehind,
+  paymentBehind,
   paymentToUndo,
   undoTarget,
 } from '../../../shared/billPayments';
@@ -55,6 +55,7 @@ import {
   expenseRemovalStatements,
   recordedExpenseOf,
   recordedPaymentStatements,
+  refilledPaymentStatements,
 } from '../billExpenses';
 import type { Claim, RecordedExpense } from '../billExpenses';
 
@@ -561,10 +562,6 @@ export function linkChargeStatements(
   };
   const statements: D1PreparedStatement[] = [];
   const { replaced } = plan;
-  const outside =
-    replaced?.kind === 'outside' && typeof replaced.paid_date === 'string'
-      ? { amount: Number(replaced.amount) || 0, paid_date: replaced.paid_date }
-      : null;
   if (replaced) {
     const claim: Claim = {
       sql: `(SELECT COUNT(*) FROM bill_payments WHERE id = ? AND bill_id = ? AND kind = ?) = 1
@@ -588,6 +585,11 @@ export function linkChargeStatements(
     }
   }
   const row = statements.length;
+  const remembered =
+    (replaced?.kind === 'outside' || replaced?.kind === 'autopay') &&
+    typeof replaced.paid_date === 'string'
+      ? replaced
+      : null;
   statements.push(
     DB.prepare(
       `INSERT INTO bill_payments
@@ -601,9 +603,12 @@ export function linkChargeStatements(
       charge.id,
       baseAmountOf(charge),
       paidDateFor(bill, plan.occurrence, charge.date.slice(0, 10), today),
-      // A payment made outside the app is remembered, so an undo or a deleted charge puts it back
-      // (shared/billPayments.ts outsidePaymentBehind). An expense the app recorded is gone for good.
-      ...(outside ? ['outside', outside.amount, outside.paid_date] : [null, null, null]),
+      // A payment made outside the app, or autopay's, is remembered, so an undo or a deleted charge
+      // puts it back (shared/billPayments.ts paymentBehind). An expense recorded by hand is gone
+      // for good.
+      ...(remembered
+        ? [remembered.kind, Number(remembered.amount) || 0, remembered.paid_date]
+        : [null, null, null]),
       ...chargeStands.binds
     )
   );
@@ -996,7 +1001,9 @@ billsRoutes.post('/api/bills/:id/mark-unpaid', requireAuth, async (c) => {
     'SELECT replaced_kind, replaced_amount, replaced_paid_date FROM bill_payments WHERE id = ?',
     row.id
   );
-  const outside = replaced ? outsidePaymentBehind({ ...row, ...replaced }) : null;
+  // Autopay's payment that the bank's charge took the place of comes back the same way, and its
+  // expense is written again in the same batch.
+  const behind = replaced ? paymentBehind({ ...row, ...replaced }) : null;
 
   // The payment this undo claims: still there. Every statement carries it, so a second undo racing
   // this one (two taps, two devices) finds it gone and changes nothing.
@@ -1016,16 +1023,35 @@ billsRoutes.post('/api/bills/:id/mark-unpaid', requireAuth, async (c) => {
       ).bind(owner, bill.id, row.transaction_id, ...claim.binds)
     );
   }
-  if (outside) {
-    // Only the row as read, still on the charge: a second undo finds it outside again.
+  if (behind) {
+    // Only the row as read, still on the charge: a second undo finds it put back already.
     stmts.push(
       c.env.DB.prepare(
         `UPDATE bill_payments
-            SET kind = 'outside', transaction_id = NULL, amount = ?, paid_date = ?,
+            SET kind = ?, transaction_id = NULL, amount = ?, paid_date = ?,
                 replaced_kind = NULL, replaced_amount = NULL, replaced_paid_date = NULL
           WHERE id = ? AND bill_id = ? AND kind = ? AND transaction_id = ?`
-      ).bind(outside.amount, outside.paid_date, row.id, bill.id, row.kind, row.transaction_id)
+      ).bind(
+        behind.kind,
+        behind.amount,
+        behind.paid_date,
+        row.id,
+        bill.id,
+        row.kind,
+        row.transaction_id
+      )
     );
+    if (behind.kind === 'autopay') {
+      stmts.push(
+        ...refilledPaymentStatements(c.env.DB, {
+          bill,
+          owner,
+          date: row.occurrence,
+          paymentId: row.id,
+          baseCurrency: (await configuredBaseCurrency(c.env.DB, owner)) ?? 'EUR',
+        })
+      );
+    }
   } else if (tx) {
     // As DELETE /api/transactions/:id takes a row back (expenseRemovalStatements).
     stmts.push(...expenseRemovalStatements(c.env.DB, tx, owner, claim));
@@ -1045,7 +1071,7 @@ billsRoutes.post('/api/bills/:id/mark-unpaid', requireAuth, async (c) => {
     const still = await db.first(c.env.DB, 'SELECT id FROM bill_payments WHERE id = ?', row.id);
     throw new HttpError(
       409,
-      still && !outside
+      still && !behind
         ? BILL_PAYMENT_MESSAGES.expenseChanged
         : BILL_PAYMENT_MESSAGES.paymentAlreadyUndone
     );

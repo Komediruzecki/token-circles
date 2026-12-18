@@ -690,7 +690,12 @@ export async function billsMarkUnpaid(
 ): Promise<Response> {
   const pid = await rowWriteProfileId(headers)
   if (pid === null) return profileGone()
-  const result = await adapter.unpayBill(idParam(params), pid, undoTarget(body))
+  const result = await adapter.unpayBill(
+    idParam(params),
+    pid,
+    undoTarget(body),
+    await ensureBaseCurrency(undefined, false)
+  )
   if (result === 'missing') return notFound('Bill')
   if (result === 'nothing') return json({ error: BILL_PAYMENT_MESSAGES.noPaymentToUndo }, 409)
   if (result === 'already-undone') {

@@ -115,6 +115,51 @@ export function recordedPaymentStatements(
   return statements;
 }
 
+/**
+ * The writes that give an `autopay` row with no transaction (one the bank's charge had taken the
+ * place of, put back by an undo or by deleting that charge) its expense again, as autopay first
+ * wrote it: the expense, the account debit, and the row naming it. Each holds only while the row
+ * is still waiting for it, so a second read writes nothing.
+ */
+export function refilledPaymentStatements(
+  DB: D1Database,
+  payment: {
+    bill: ExpenseBill;
+    owner: number;
+    date: string;
+    paymentId: number;
+    baseCurrency: string;
+  }
+): D1PreparedStatement[] {
+  const claim: Claim = {
+    sql: `EXISTS (SELECT 1 FROM bill_payments
+                   WHERE id = ? AND bill_id = ? AND profile_id = ? AND kind = 'autopay'
+                     AND transaction_id IS NULL)`,
+    binds: [payment.paymentId, payment.bill.id, payment.owner],
+  };
+  const written = recordedPaymentStatements(
+    DB,
+    {
+      bill: payment.bill,
+      owner: payment.owner,
+      date: payment.date,
+      occurrence: payment.date,
+      paidDate: payment.date,
+      kind: 'autopay',
+      baseCurrency: payment.baseCurrency,
+    },
+    claim
+  );
+  // The expense and the debit as Mark paid writes them; the row is the one put back, not a new one.
+  return [
+    ...written.slice(0, -1),
+    DB.prepare(
+      `UPDATE bill_payments SET transaction_id = last_insert_rowid()
+        WHERE id = ? AND bill_id = ? AND kind = 'autopay' AND transaction_id IS NULL`
+    ).bind(payment.paymentId, payment.bill.id),
+  ];
+}
+
 /** The expense `payment` wrote, in the bill's profile `owner`: null for any other payment. */
 export async function recordedExpenseOf(
   DB: D1Database,

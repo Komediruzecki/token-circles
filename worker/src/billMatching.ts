@@ -41,6 +41,7 @@ import {
   expenseById,
   expenseRemovalStatements,
   recordedPaymentStatements,
+  refilledPaymentStatements,
 } from './billExpenses';
 import type { Claim, ExpenseBill, RecordedExpense } from './billExpenses';
 import * as db from './db';
@@ -243,6 +244,7 @@ async function matchAndRecord(
       DB.prepare(
         `UPDATE OR IGNORE bill_payments
             SET transaction_id = ?1, kind = 'matched', amount = ?5, paid_date = ?6,
+                replaced_kind = kind, replaced_amount = amount, replaced_paid_date = paid_date,
                 by_payee_pattern = ?8
           WHERE id = ?4 AND bill_id = ?3 AND kind = 'autopay' AND transaction_id = ?7
             AND NOT EXISTS (SELECT 1 FROM bill_payments x WHERE x.transaction_id = ?1)
@@ -286,6 +288,30 @@ async function matchAndRecord(
     }
   }
 
+  // An autopay payment put back with no expense (the bank's charge that had taken its place was
+  // deleted, or its import undone): its expense is written again, as autopay first wrote it, so
+  // the date stays paid with nothing missing from the account.
+  const refills = autopay
+    ? payments.filter((p) => p.kind === 'autopay' && p.transaction_id === null)
+    : [];
+  if (refills.length > 0) {
+    const baseCurrency = (await configuredBaseCurrency(DB, profileId)) ?? 'EUR';
+    const billById = new Map(bills.map((bill) => [bill.id, bill]));
+    for (const row of refills) {
+      const bill = billById.get(row.bill_id);
+      if (!bill) continue;
+      statements.push(
+        ...refilledPaymentStatements(DB, {
+          bill,
+          owner: profileId,
+          date: row.occurrence,
+          paymentId: row.id,
+          baseCurrency,
+        })
+      );
+    }
+  }
+
   // Autopay, on what the matcher has just made too: a date it filled is paid. It records only on
   // what the person keeps by hand, and asks about the rest (shared/billAutopay.ts).
   const plan = autopayPlan({ bills, payments: [...payments, ...links], today, imported });
@@ -306,7 +332,7 @@ async function matchAndRecord(
     }
   }
   if (statements.length > 0) await DB.batch(statements);
-  if (records.length > 0) return true;
+  if (records.length > 0 || refills.length > 0) return true;
 
   const names = new Map(bills.map((bill) => [bill.id, bill.name]));
   return {
