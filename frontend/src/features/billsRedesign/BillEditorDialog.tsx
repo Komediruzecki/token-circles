@@ -24,6 +24,8 @@ import { useSheetViewport } from '../../core/visualViewport'
 import { dialogFocus } from '../../utils/dialogFocus'
 import { farDateWarning } from '../billDue'
 import { hasUndoablePayment, undoBillPayment } from '../billPayment'
+import { billSource } from '../loans/loanPaymentBinding'
+import { LoanIcon, LoanPaymentButton } from '../loans/LoanPaymentPicker'
 import shell from '../redesignShell/RedesignShell.module.css'
 import styles from './BillsRedesign.module.css'
 import type { BillForm, BillKind } from '../billForm'
@@ -61,6 +63,16 @@ export interface BillEditorDialogProps {
 
 type BillPayment = BillPaymentFields & { id: number; name: string; payee_pattern?: string | null }
 
+/** The saved bill as GET /api/bills/:id answers it, as far as a loan payment reads it. */
+type SavedBill = BillPayment & {
+  amount: number
+  due_date?: string | null
+  day_of_month?: number | null
+  account_id?: number | null
+  payee_pattern?: string | null
+  loan_id?: number | null
+}
+
 export default function BillEditorDialog(props: BillEditorDialogProps) {
   useSheetViewport(() => props.open || props.categoryOpen)
 
@@ -75,7 +87,7 @@ export default function BillEditorDialog(props: BillEditorDialogProps) {
         ? `${props.billId}|${props.profileId ?? ''}|${entityVersion('bills')}`
         : false,
     async () =>
-      apiGet<BillPayment>(`/api/bills/${props.billId}`, 'active', {
+      apiGet<SavedBill>(`/api/bills/${props.billId}`, 'active', {
         profileId: props.profileId,
       }).catch(() => null)
   )
@@ -84,6 +96,11 @@ export default function BillEditorDialog(props: BillEditorDialogProps) {
     return bill && bill.id === props.billId && hasUndoablePayment(bill) && bill.last_paid_date
       ? bill
       : null
+  }
+  /** The saved bill an edit opened, in a profile the person may change. */
+  const savedBill = () => {
+    const bill = saved.latest
+    return bill && bill.id === props.billId && typeof props.profileId === 'number' ? bill : null
   }
   const [undoing, setUndoing] = createSignal(false)
   const markUnpaid = async (bill: BillPayment) => {
@@ -377,6 +394,42 @@ export default function BillEditorDialog(props: BillEditorDialogProps) {
                 >
                   {forgetError()}
                 </p>
+              </Show>
+              {/* A saved bill the bank takes for a loan: convert it into the loan's payment, in the
+                  bill's own profile. One that pays a loan already says so. */}
+              <Show when={savedBill()}>
+                {(bill) => (
+                  <div class={styles.editorPayment} data-test-id="bill-editor-loan">
+                    <Show
+                      when={bill().loan_id == null}
+                      fallback={
+                        <span class={styles.loanBadge} data-test-id="bill-editor-loan-badge">
+                          <LoanIcon size={12} />A loan payment
+                        </span>
+                      }
+                    >
+                      <LoanPaymentButton
+                        testId="bill-editor-loan-payment"
+                        source={() =>
+                          billSource({
+                            id: bill().id,
+                            profile_id: props.profileId ?? 0,
+                            name: bill().name,
+                            amount: bill().amount,
+                            due_date: bill().due_date,
+                            day_of_month: bill().day_of_month,
+                            account_id: bill().account_id,
+                            payee_pattern: bill().payee_pattern,
+                          })
+                        }
+                        onBound={() => {
+                          // Saved as a bill, which the form says too, so Update keeps it one.
+                          props.form.set('type', 'bill')
+                        }}
+                      />
+                    </Show>
+                  </div>
+                )}
               </Show>
               <div class={shell.modalFooter}>
                 <button type="button" class={shell.btnSecondary} onClick={props.onClose}>

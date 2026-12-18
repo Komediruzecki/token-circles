@@ -27,6 +27,8 @@ import { handFocusTo } from '../../core/domFocus'
 import { ORBIT_ADD_BUTTON_ID } from '../../core/orbitAdd'
 import { useSheetViewport } from '../../core/visualViewport'
 import { dialogFocus } from '../../utils/dialogFocus'
+import { chargeOfTransaction, chargesSource } from '../loans/loanPaymentBinding'
+import { LoanPaymentButton } from '../loans/LoanPaymentPicker'
 import shell from '../redesignShell/RedesignShell.module.css'
 import { FORGIVEN_LOAN_LABEL } from './transactionGrouping'
 import styles from './TransactionsRedesign.module.css'
@@ -941,6 +943,24 @@ export default function TransactionDetailDrawer(props: TransactionDetailDrawerPr
                 </Show>
               </div>
             </div>
+
+            {/* A saved expense the bank took for a loan: bind it to the loan (loanPaymentBinding.ts),
+                in the transaction's own profile. Its category stays as it is. */}
+            <Show when={isEditing() && props.transaction}>
+              {(tx) => (
+                <Writable profileId={tx().profile_id}>
+                  <div class={styles.loanPaymentRow}>
+                    <LoanPaymentButton
+                      testId="tx-loan-payment"
+                      source={() => {
+                        const charge = chargeOfTransaction(tx())
+                        return charge ? chargesSource(charge) : null
+                      }}
+                    />
+                  </div>
+                </Writable>
+              )}
+            </Show>
 
             {/* Currency / FX and Counterparty details */}
             <button

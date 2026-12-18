@@ -1,0 +1,281 @@
+/**
+ * "This is a loan payment": the button, and the dialog it opens.
+ *
+ * With loans in the payment's profile: "Which loan does it pay?", the loans, then "Add a new
+ * loan". With none: the Add loan form, prefilled with the payee as the name and the earliest
+ * charge's date as the first payment's, and a note of what the bank takes. Principal, rate and
+ * term stay the person's to fill in (decision D5). Saving it binds the payment to the new loan.
+ *
+ * The loans listed, the loan added and the binding are all in the payment's own profile
+ * (`source.profileId`), never the active one: a household view can show another profile's charge.
+ */
+import { createSignal, For, Match, onMount, Show, Switch } from 'solid-js'
+import { Portal } from 'solid-js/web'
+import { showToast } from '../../core/api'
+import { plainMessage } from '../../core/apiError'
+import { dialogFocus } from '../../utils/dialogFocus'
+import LoanForm from './LoanForm'
+import pageStyles from './LoanForm.module.css'
+import styles from './LoanPayment.module.css'
+import { loansOf } from './loanPaymentBinding'
+import {
+  ADD_NEW_LOAN,
+  bankTakesLine,
+  BIND_FAILED,
+  boundToast,
+  LOAN_PAYMENT_ACTION,
+  LOANS_FAILED,
+  WHICH_LOAN,
+} from './loanPaymentCopy'
+import type { BindResult, LoanPaymentSource, PickedLoan } from './loanPaymentBinding'
+
+export interface LoanPaymentPickerProps {
+  source: LoanPaymentSource
+  onClose: () => void
+  onBound?: (loan: PickedLoan, result: BindResult) => void
+}
+
+type View = 'loading' | 'failed' | 'list' | 'form'
+
+export function LoanPaymentPicker(props: LoanPaymentPickerProps) {
+  const [view, setView] = createSignal<View>('loading')
+  const [loans, setLoans] = createSignal<PickedLoan[]>([])
+  const [busy, setBusy] = createSignal<number | null>(null)
+  const [error, setError] = createSignal('')
+
+  const load = async () => {
+    setView('loading')
+    try {
+      const list = await loansOf(props.source.profileId)
+      setLoans(list)
+      setView(list.length > 0 ? 'list' : 'form')
+    } catch (err) {
+      console.error('Failed to load the loans for a loan payment', err)
+      setView('failed')
+    }
+  }
+  onMount(() => void load())
+
+  const bound = (loan: PickedLoan, result: BindResult) => {
+    showToast(boundToast(loan.name), 'success')
+    props.onBound?.(loan, result)
+    props.onClose()
+  }
+
+  const pick = async (loan: PickedLoan) => {
+    if (busy() !== null) return
+    setBusy(loan.id)
+    setError('')
+    try {
+      bound(loan, await props.source.bind(loan))
+    } catch (err) {
+      console.error('Failed to bind the loan payment', loan.id, err)
+      setError(plainMessage(err, BIND_FAILED))
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  // The loan is in once the form's save resolves; a failed binding after it says so, and the form
+  // closes all the same, so a second save never adds the loan twice.
+  const created = async (added: { id: number; name: string }) => {
+    const loan: PickedLoan = { ...added, profile_id: props.source.profileId }
+    try {
+      bound(loan, await props.source.bind(loan))
+    } catch (err) {
+      console.error('Added the loan, but failed to bind its payment', loan.id, err)
+      showToast(`Added "${loan.name}", but couldn't link the payment to it. Try again.`, 'error')
+    }
+  }
+
+  return (
+    <Switch>
+      <Match when={view() === 'form'}>
+        <LoanForm
+          loan={null}
+          prefill={{
+            name: props.source.payee,
+            start_date: props.source.firstDate,
+            note: bankTakesLine(props.source.amount),
+          }}
+          profileId={props.source.profileId}
+          onCreated={created}
+          onClose={props.onClose}
+        />
+      </Match>
+      <Match when={view() !== 'form'}>
+        <div
+          ref={(el) => {
+            dialogFocus(el, { onEscape: props.onClose })
+          }}
+          class={pageStyles.modalOverlay}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="loan-payment-title"
+          data-test-id="loan-payment-picker"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) props.onClose()
+          }}
+        >
+          <div class={pageStyles.modal}>
+            <div class={pageStyles.modalHeader}>
+              <h3 class={pageStyles.modalTitle} id="loan-payment-title">
+                {WHICH_LOAN}
+              </h3>
+              <button
+                type="button"
+                class={pageStyles.modalClose}
+                aria-label="Close"
+                onClick={() => {
+                  props.onClose()
+                }}
+              >
+                <svg
+                  width="16"
+                  height="16"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  viewBox="0 0 24 24"
+                  aria-hidden="true"
+                >
+                  <path d="M6 18L18 6M6 6l12 12" />
+                </svg>
+              </button>
+            </div>
+            <div class={pageStyles.modalBody}>
+              <p class={styles.message}>{bankTakesLine(props.source.amount)}</p>
+              <Switch>
+                <Match when={view() === 'loading'}>
+                  <p class={styles.message} aria-busy="true">
+                    Loading your loans.
+                  </p>
+                </Match>
+                <Match when={view() === 'failed'}>
+                  <p class={styles.error} role="alert">
+                    {LOANS_FAILED}
+                  </p>
+                  <button type="button" class={styles.action} onClick={() => void load()}>
+                    Try again
+                  </button>
+                </Match>
+                <Match when={view() === 'list'}>
+                  <ul class={styles.choices}>
+                    <For each={loans()}>
+                      {(loan) => (
+                        <li>
+                          <button
+                            type="button"
+                            class={styles.choice}
+                            data-test-id="loan-payment-choice"
+                            disabled={busy() !== null}
+                            onClick={() => void pick(loan)}
+                          >
+                            <span>{loan.name}</span>
+                            <Show when={busy() === loan.id}>
+                              <span class={styles.message}>Linking…</span>
+                            </Show>
+                          </button>
+                        </li>
+                      )}
+                    </For>
+                    <li>
+                      <button
+                        type="button"
+                        class={`${styles.choice} ${styles.choiceNew}`}
+                        data-test-id="loan-payment-new"
+                        disabled={busy() !== null}
+                        onClick={() => setView('form')}
+                      >
+                        {ADD_NEW_LOAN}
+                      </button>
+                    </li>
+                  </ul>
+                  <Show when={error()}>
+                    <p class={styles.error} role="alert" data-test-id="loan-payment-error">
+                      {error()}
+                    </p>
+                  </Show>
+                </Match>
+              </Switch>
+            </div>
+          </div>
+        </div>
+      </Match>
+    </Switch>
+  )
+}
+
+/** A loan's mark: a building with columns, as a bank's. */
+export function LoanIcon(props: { size?: number }) {
+  const size = () => props.size ?? 14
+  return (
+    <svg
+      width={size()}
+      height={size()}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="2"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M3 10l9-6 9 6" />
+      <path d="M5 10v8M9.5 10v8M14.5 10v8M19 10v8" />
+      <path d="M3 20h18" />
+    </svg>
+  )
+}
+
+export interface LoanPaymentButtonProps {
+  /** The payment, or null when there is nothing to bind (the button is not shown). */
+  source: () => LoanPaymentSource | null
+  /** A plain button, or a link-styled one inside a row. */
+  look?: 'button' | 'link'
+  /** The host's own button class, in place of the look's. */
+  class?: string
+  testId?: string
+  onBound?: (loan: PickedLoan, result: BindResult) => void
+}
+
+/** "This is a loan payment", and the picker it opens. */
+export function LoanPaymentButton(props: LoanPaymentButtonProps) {
+  const [open, setOpen] = createSignal<LoanPaymentSource | null>(null)
+  return (
+    <Show when={props.source()}>
+      {(source) => (
+        <>
+          <button
+            type="button"
+            class={props.class ?? (props.look === 'link' ? styles.actionLink : styles.action)}
+            data-test-id={props.testId ?? 'loan-payment-action'}
+            onClick={(e) => {
+              e.stopPropagation()
+              setOpen(source())
+            }}
+          >
+            <Show when={props.look !== 'link' && !props.class}>
+              <LoanIcon />
+            </Show>
+            {LOAN_PAYMENT_ACTION}
+          </button>
+          {/* On the body: a drawer or a row it opens from may be transformed, which a fixed
+              overlay inside it would be drawn within. */}
+          <Show when={open()} keyed>
+            {(picked) => (
+              <Portal>
+                <LoanPaymentPicker
+                  source={picked}
+                  onClose={() => setOpen(null)}
+                  onBound={props.onBound}
+                />
+              </Portal>
+            )}
+          </Show>
+        </>
+      )}
+    </Show>
+  )
+}

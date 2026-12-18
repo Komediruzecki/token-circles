@@ -55,6 +55,8 @@ import { daysToDue, dueDateLabel, nextDue } from '../billDue'
 import { createBillForm } from '../billForm'
 import { markBillPaid } from '../billPayment'
 import { createCategoryForm } from '../categoryForm'
+import { LOAN_BADGE, LOAN_PAYMENTS_HEADING } from '../loans/loanPaymentCopy'
+import { LoanIcon } from '../loans/LoanPaymentPicker'
 import shell from '../redesignShell/RedesignShell.module.css'
 import { useStickyHeader } from '../redesignShell/useStickyHeader'
 import BillEditorDialog from './BillEditorDialog'
@@ -599,129 +601,152 @@ export default function BillsRedesign() {
     )
   }
 
+  // Loan payments (bills that name a loan) go under their own heading, after the other rows.
+  const isLoanPayment = (item: RecurringRecord) => item.loan_id != null
+  const otherListItems = createMemo(() => visibleListItems().filter((i) => !isLoanPayment(i)))
+  const loanListItems = createMemo(() => visibleListItems().filter(isLoanPayment))
+
   const renderRows = () => (
     <Show
       when={visibleListItems().length > 0}
       fallback={<p class={shell.cardDesc}>No items match this filter.</p>}
     >
       <div class={styles.recurringList}>
-        <For each={visibleListItems()}>
-          {(item) => {
-            const active = () => isRecurringActive(item)
-            const kind = () => recurringKind(item)
-            const isSoonest = () => orbitModel().soonestItem?.id === item.id
-            const isYearly = () => item.frequency === 'yearly'
-            const isHighlighted = () =>
-              lockedClusterId() !== null && clusterIdByItemId().get(item.id) === lockedClusterId()
-            const dueText = () => compactDueWords(item, today())
-            const isPaying = () => markingPaid().has(item.id)
-
-            return (
-              <div
-                class={styles.recurringRow}
-                classList={{
-                  [styles.recurringRowHighlighted]: isHighlighted(),
-                  [styles.recurringRowPaused]: !active(),
-                }}
-                data-test-id="recurring-row"
-                data-item-id={item.id}
-                onClick={() => setDrawerItemId(item.id)}
-              >
-                <RecurringIconTile item={item} size="sm" paid={item.paid} />
-
-                <div class={styles.rowCopy}>
-                  <div class={styles.rowTitleLine}>
-                    <button
-                      type="button"
-                      class={styles.rowOpenBtn}
-                      data-read-only-ok="true"
-                      data-test-id="recurring-row-name"
-                      onClick={(e) => {
-                        e.stopPropagation()
-                        setDrawerItemId(item.id)
-                      }}
-                    >
-                      {item.name}
-                    </button>
-                    <span class={styles.kindBadge}>
-                      {kind() === 'bill'
-                        ? item.autopay
-                          ? 'Bill · Autopay'
-                          : 'Regular bill'
-                        : 'Subscription'}
-                    </span>
-                  </div>
-                  <div class={styles.rowMeta}>
-                    <Show when={multiProfile()}>
-                      <ProfileOwnerBadge profileId={item.profile_id} class={styles.rowOwner} />{' '}
-                    </Show>
-                    {recurringCategoryLabel(item)} · {dueDateLabel(nextDue(item), false)} ·{' '}
-                    {frequencyLabel(item.frequency)}
-                  </div>
-                </div>
-
-                <div class={styles.rowAmountCol}>
-                  <span class={styles.rowAmount} data-test-id="recurring-row-amount">
-                    {formatCurrency(item.amount, getLocalCurrency())}
-                    <span class={styles.rowFreq}>/{frequencySuffix(item.frequency)}</span>
-                  </span>
-                  <span
-                    class={styles.rowDue}
-                    classList={{
-                      [styles.rowDuePaid]: active() && item.paid,
-                      [styles.rowDueSoon]: active() && !item.paid && isSoonest(),
-                    }}
-                  >
-                    <Show when={isYearly()}>
-                      {formatCurrency(itemMonthlyEquiv(item), getLocalCurrency())}/mo ·{' '}
-                    </Show>
-                    {dueText()}
-                  </span>
-                </div>
-
-                <div
-                  class={styles.rowActionCol}
-                  onClick={(e) => {
-                    e.stopPropagation()
-                  }}
-                >
-                  <Show when={active()} fallback={<span class={styles.kindBadge}>Paused</span>}>
-                    <Show when={!item.paid} fallback={<span class={styles.paidPill}>Paid</span>}>
-                      <Writable profileId={item.profile_id}>
-                        <button
-                          type="button"
-                          class={styles.quickPayBtn}
-                          data-test-id={`row-mark-paid-${item.id}`}
-                          disabled={isPaying()}
-                          onClick={() => void markPaid(item.id)}
-                        >
-                          {isPaying() ? 'Paying...' : 'Mark paid'}
-                        </button>
-                      </Writable>
-                    </Show>
-                  </Show>
-                </div>
-
-                <span class={styles.chev} aria-hidden="true">
-                  <svg
-                    width="14"
-                    height="14"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="2"
-                    stroke-linecap="round"
-                  >
-                    <path d="M9 6l6 6-6 6" />
-                  </svg>
-                </span>
-              </div>
-            )
-          }}
-        </For>
+        <For each={otherListItems()}>{renderRow}</For>
       </div>
+      <Show when={loanListItems().length > 0}>
+        <h3 class={styles.loanGroupHeading} data-test-id="bills-loan-payments">
+          {LOAN_PAYMENTS_HEADING}
+        </h3>
+        <div class={styles.recurringList} data-test-id="bills-loan-payments-list">
+          <For each={loanListItems()}>{renderRow}</For>
+        </div>
+      </Show>
     </Show>
   )
+
+  const renderRow = (item: RecurringRecord) => {
+    const active = () => isRecurringActive(item)
+    const kind = () => recurringKind(item)
+    const isSoonest = () => orbitModel().soonestItem?.id === item.id
+    const isYearly = () => item.frequency === 'yearly'
+    const isHighlighted = () =>
+      lockedClusterId() !== null && clusterIdByItemId().get(item.id) === lockedClusterId()
+    const dueText = () => compactDueWords(item, today())
+    const isPaying = () => markingPaid().has(item.id)
+
+    return (
+      <div
+        class={styles.recurringRow}
+        classList={{
+          [styles.recurringRowHighlighted]: isHighlighted(),
+          [styles.recurringRowPaused]: !active(),
+        }}
+        data-test-id="recurring-row"
+        data-item-id={item.id}
+        onClick={() => setDrawerItemId(item.id)}
+      >
+        <RecurringIconTile item={item} size="sm" paid={item.paid} />
+
+        <div class={styles.rowCopy}>
+          <div class={styles.rowTitleLine}>
+            <button
+              type="button"
+              class={styles.rowOpenBtn}
+              data-read-only-ok="true"
+              data-test-id="recurring-row-name"
+              onClick={(e) => {
+                e.stopPropagation()
+                setDrawerItemId(item.id)
+              }}
+            >
+              {item.name}
+            </button>
+            <Show
+              when={isLoanPayment(item)}
+              fallback={
+                <span class={styles.kindBadge}>
+                  {kind() === 'bill'
+                    ? item.autopay
+                      ? 'Bill · Autopay'
+                      : 'Regular bill'
+                    : 'Subscription'}
+                </span>
+              }
+            >
+              <span class={styles.loanBadge} data-test-id="recurring-row-loan-badge">
+                <LoanIcon size={12} />
+                {LOAN_BADGE}
+              </span>
+            </Show>
+          </div>
+          <div class={styles.rowMeta}>
+            <Show when={multiProfile()}>
+              <ProfileOwnerBadge profileId={item.profile_id} class={styles.rowOwner} />{' '}
+            </Show>
+            {recurringCategoryLabel(item)} · {dueDateLabel(nextDue(item), false)} ·{' '}
+            {frequencyLabel(item.frequency)}
+          </div>
+        </div>
+
+        <div class={styles.rowAmountCol}>
+          <span class={styles.rowAmount} data-test-id="recurring-row-amount">
+            {formatCurrency(item.amount, getLocalCurrency())}
+            <span class={styles.rowFreq}>/{frequencySuffix(item.frequency)}</span>
+          </span>
+          <span
+            class={styles.rowDue}
+            classList={{
+              [styles.rowDuePaid]: active() && item.paid,
+              [styles.rowDueSoon]: active() && !item.paid && isSoonest(),
+            }}
+          >
+            <Show when={isYearly()}>
+              {formatCurrency(itemMonthlyEquiv(item), getLocalCurrency())}/mo ·{' '}
+            </Show>
+            {dueText()}
+          </span>
+        </div>
+
+        <div
+          class={styles.rowActionCol}
+          onClick={(e) => {
+            e.stopPropagation()
+          }}
+        >
+          <Show when={active()} fallback={<span class={styles.kindBadge}>Paused</span>}>
+            <Show when={!item.paid} fallback={<span class={styles.paidPill}>Paid</span>}>
+              <Writable profileId={item.profile_id}>
+                <button
+                  type="button"
+                  class={styles.quickPayBtn}
+                  data-test-id={`row-mark-paid-${item.id}`}
+                  disabled={isPaying()}
+                  onClick={() => void markPaid(item.id)}
+                >
+                  {isPaying() ? 'Paying...' : 'Mark paid'}
+                </button>
+              </Writable>
+            </Show>
+          </Show>
+        </div>
+
+        <span class={styles.chev} aria-hidden="true">
+          <svg
+            width="14"
+            height="14"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+          >
+            <path d="M9 6l6 6-6 6" />
+          </svg>
+        </span>
+      </div>
+    )
+  }
 
   return (
     <div class={`${shell.page} ${styles.billsPage}`} data-test-id="page-bills">

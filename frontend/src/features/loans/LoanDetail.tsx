@@ -17,6 +17,7 @@ import LoanCompare from './LoanCompare'
 import { monthLong } from './loanCopy'
 import { engineInput, savedExtras } from './loanData'
 import LoanExtras from './LoanExtras'
+import { LoanPaymentPanel } from './LoanPaymentPanel'
 import { createLoanRecord } from './loanRecord'
 import { LOAN_TABS, loansHash } from './loanRoute'
 import styles from './Loans.module.css'
@@ -231,6 +232,12 @@ export default function LoanDetail(props: Props) {
                   </div>
                 </Show>
               </header>
+
+              <LoanPaymentPanel
+                loan={row()}
+                canWrite={props.canWrite}
+                money={props.formats.money}
+              />
 
               <Show when={!props.canWrite}>
                 <p class={styles.notice} data-test-id="loans-detail-owner">

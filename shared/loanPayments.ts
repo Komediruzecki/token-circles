@@ -4,7 +4,7 @@
  * the binding flows and the contract scenarios, so both runtimes' answers read the same way.
  *
  * - The bank's amount is what its latest linked charge took, else the bill's amount. The bank's
- *   day is the bill's due day (shared/billSchedule.ts billDay).
+ *   day is the bill's due day: its day of the month, else its first due date's.
  * - The schedule's payment is the one the loan's schedule expects next (shared/loanSchedule.ts
  *   loanStatus monthly_payment); its day is the day of the loan's start date, the first payment's.
  * - The two amounts differ when they are more than 1% of the schedule's apart; the two days differ
@@ -80,12 +80,15 @@ export function paymentBillOf<T extends LoanPaymentBill>(
   return bound[0] ?? null;
 }
 
-/** The bill's due day: the day of its first due date, else its day of the month, else null. */
+/**
+ * The bill's due day: its day of the month, else the day of its first due date, else null. The day
+ * of the month comes first: a first due date in a short month is clamped (the 31st falls on 28
+ * February), the day it was set up for is not.
+ */
 export function bankDayOf(bill: Pick<LoanPaymentBill, 'due_date' | 'day_of_month'>): number | null {
-  const fromDate = dayOfDate(bill.due_date);
-  if (fromDate !== null) return fromDate;
   const day = Number(bill.day_of_month);
-  return Number.isInteger(day) && day >= 1 && day <= 31 ? day : null;
+  if (bill.day_of_month != null && Number.isInteger(day) && day >= 1 && day <= 31) return day;
+  return dayOfDate(bill.due_date);
 }
 
 /** What the bank takes: its latest linked charge's amount, else the bill's amount. */

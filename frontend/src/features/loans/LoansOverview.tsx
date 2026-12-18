@@ -17,6 +17,7 @@ import { usePageActive } from '../../core/pageVisibility'
 import { activeIsReadOnly } from '../../core/profileAccess'
 import LoanChartPanel from './LoanChartPanel'
 import { monthLong } from './loanCopy'
+import { LoanPaymentStatus } from './LoanPaymentPanel'
 import LoanRing from './LoanRing'
 import styles from './Loans.module.css'
 import type { JSX } from 'solid-js'
@@ -428,6 +429,7 @@ export default function LoansOverview(props: Props) {
                             <p class={styles.cardSub} data-test-id="loans-item-payoff">
                               {endLine(loan())}
                             </p>
+                            <LoanPaymentStatus loan={loan()} />
                             <Show when={!props.canWrite(loan())}>
                               <p class={styles.cardSub} data-test-id="loans-item-owner">
                                 Belongs to {props.ownerName(loan())}

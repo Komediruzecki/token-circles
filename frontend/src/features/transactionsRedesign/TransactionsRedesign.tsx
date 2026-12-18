@@ -72,6 +72,7 @@ import { stickyPeriodBar } from '../../core/uiPrefs'
 import { useSheetViewport } from '../../core/visualViewport'
 import { dialogFocus } from '../../utils/dialogFocus'
 import { fromPill, stepLabel, toRange } from '../../utils/period'
+import { bulkCharges, chargesSource } from '../loans/loanPaymentBinding'
 import shell from '../redesignShell/RedesignShell.module.css'
 import { useStickyHeader } from '../redesignShell/useStickyHeader'
 import {
@@ -3367,6 +3368,15 @@ export default function TransactionsRedesign() {
         onApplyTags={handleBulkApplyTags}
         onCreateTag={createTagInline}
         onMarkAsLoan={handleBulkMarkAsLoan}
+        loanPayment={() => {
+          const chosen = new Set(selectedTransactions())
+          const picked = bulkCharges(transactions().filter((t) => chosen.has(t.id)))
+          return picked ? chargesSource(picked.charge, picked.others) : null
+        }}
+        onLoanPaymentBound={() => {
+          setSelectedTransactions([])
+          setMobileSelectMode(false)
+        }}
       />
 
       {/* Main ledger / list panel: rows load as the list scrolls, and only those near the screen

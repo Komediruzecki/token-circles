@@ -1,0 +1,232 @@
+/**
+ * A loan's bound payment on the Loans page (shared/loanPayments.ts): the bill that names the loan,
+ * read in the loan's own profile, and its paid occurrences as the loan's payment history.
+ *
+ * - `LoanPaymentStatus`, on the overview card: "Paid this month · 10 Jan" or "Not seen yet".
+ * - `LoanPaymentPanel`, on the loan's page: that status, the bank's amount and day against the
+ *   schedule's, with "Use the 10th" to move the schedule's payment day, and the payments seen.
+ *
+ * Nothing shows for a loan with no bound payment. The reads follow the bills, loans and
+ * transactions counters, so a payment linked anywhere in the app shows here without a reload.
+ */
+import { createResource, For, Show } from 'solid-js'
+import {
+  bankAmountOf,
+  bankDayOf,
+  checkAgainstSchedule,
+  dayOrdinal,
+  paidThisMonth,
+  paymentBillOf,
+  startDateOnDay,
+} from '../../../../shared/loanPayments'
+import { apiGet, apiPut, formatDate, listRows, showToast } from '../../core/api'
+import { plainMessage } from '../../core/apiError'
+import { entityVersion, sharedRead } from '../../core/dataVersions'
+import { localToday } from '../../utils/period'
+import styles from './LoanPayment.module.css'
+import {
+  amountMismatchLine,
+  dayMismatchLine,
+  NOT_SEEN_YET,
+  paidThisMonthLine,
+  useDayLabel,
+} from './loanPaymentCopy'
+import type { LoanPaymentBill, LoanPaymentRow } from '../../../../shared/loanPayments'
+
+/** A loan as the panel reads it. */
+export interface PanelLoan {
+  id: number
+  name: string
+  profile_id: number
+  start_date: string
+  /** The payment the schedule expects next; 0 once repaid. */
+  monthly_payment: number
+}
+
+type Bill = LoanPaymentBill & { profile_id?: number }
+
+export interface BoundPayment {
+  bill: Bill
+  payments: LoanPaymentRow[]
+}
+
+/** The profile's bills, one read for every card asking between the same two writes. */
+function billsOf(profileId: number): Promise<Bill[]> {
+  return sharedRead(
+    `/api/bills#loan-payments:${String(profileId)}`,
+    String(profileId),
+    ['bills', 'transactions'],
+    async () => {
+      const rows = listRows<Bill>(await apiGet('/api/bills', 'active', { profileId }))
+      return rows.filter((bill) => bill.profile_id === undefined || bill.profile_id === profileId)
+    }
+  )
+}
+
+/** The loan's bound payment and its paid occurrences, or null when it has none. */
+export async function boundPaymentOf(loan: PanelLoan): Promise<BoundPayment | null> {
+  const bill = paymentBillOf(await billsOf(loan.profile_id), loan.id)
+  if (!bill) return null
+  const reply = await apiGet<{ payments?: LoanPaymentRow[] }>(
+    `/api/bills/${String(bill.id)}/payments`,
+    'active',
+    { profileId: loan.profile_id }
+  )
+  return { bill, payments: reply.payments ?? [] }
+}
+
+function createBoundPayment(loan: () => PanelLoan) {
+  const [bound] = createResource(
+    () => {
+      const l = loan()
+      return [
+        l.id,
+        l.profile_id,
+        entityVersion('bills'),
+        entityVersion('transactions'),
+        entityVersion('loans'),
+      ].join('|')
+    },
+    () =>
+      boundPaymentOf(loan()).catch((err: unknown) => {
+        console.error('Failed to read the payment of loan', loan().id, err)
+        return null
+      })
+  )
+  return bound
+}
+
+function StatusLine(props: { payments: readonly LoanPaymentRow[] }) {
+  const paid = () => paidThisMonth(props.payments, localToday())
+  return (
+    <span
+      class={styles.status}
+      classList={{ [styles.statusPaid]: paid() !== null, [styles.statusOpen]: paid() === null }}
+      data-test-id="loan-payment-status"
+    >
+      <Show
+        when={paid()}
+        fallback={
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <circle cx="12" cy="12" r="8" stroke="currentColor" stroke-width="2" />
+          </svg>
+        }
+      >
+        <svg
+          width="14"
+          height="14"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2.4"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          <path d="M5 12.5l4.5 4.5L19 7.5" />
+        </svg>
+      </Show>
+      {paid() ? paidThisMonthLine(paid()!) : NOT_SEEN_YET}
+    </span>
+  )
+}
+
+/** The overview card's line: whether this month's payment was seen. */
+export function LoanPaymentStatus(props: { loan: PanelLoan }) {
+  const bound = createBoundPayment(() => props.loan)
+  return <Show when={bound.latest}>{(b) => <StatusLine payments={b().payments} />}</Show>
+}
+
+export interface LoanPaymentPanelProps {
+  loan: PanelLoan
+  /** Whether the person may change the loan: "Use the 10th" is a change. */
+  canWrite: boolean
+  /** Money to the cent, in the page's currency. */
+  money: (amount: number) => string
+}
+
+/** The loan page's section about the payment the bank takes. */
+export function LoanPaymentPanel(props: LoanPaymentPanelProps) {
+  const bound = createBoundPayment(() => props.loan)
+
+  const check = () => {
+    const b = bound.latest
+    if (!b) return null
+    return checkAgainstSchedule(
+      { amount: bankAmountOf(b.bill, b.payments), day: bankDayOf(b.bill) },
+      { amount: props.loan.monthly_payment, startDate: props.loan.start_date }
+    )
+  }
+
+  // Only the day of the first payment's date moves, so every month of the schedule stays.
+  const useBankDay = async (day: number) => {
+    const moved = startDateOnDay(props.loan.start_date, day)
+    if (!moved) return
+    try {
+      await apiPut(
+        `/api/loans/${String(props.loan.id)}`,
+        { start_date: moved },
+        { profileId: props.loan.profile_id }
+      )
+      showToast(
+        `The schedule's payments are on the ${dayOrdinal(Number(moved.slice(8, 10)))} now.`,
+        'success'
+      )
+    } catch (err) {
+      showToast(plainMessage(err, "Couldn't move the payment day. Try again."), 'error')
+    }
+  }
+
+  return (
+    <Show when={bound.latest}>
+      {(b) => (
+        <section
+          class={styles.payment}
+          aria-label="The payment your bank takes"
+          data-test-id="loan-payment-panel"
+        >
+          <StatusLine payments={b().payments} />
+          <Show when={check() && amountMismatchLine(check()!)}>
+            {(line) => (
+              <p class={styles.note} data-test-id="loan-payment-amount-note">
+                {line()}
+              </p>
+            )}
+          </Show>
+          <Show when={check() && dayMismatchLine(check()!)}>
+            {(line) => (
+              <div class={styles.noteRow}>
+                <p class={styles.note} data-test-id="loan-payment-day-note">
+                  {line()}
+                </p>
+                <Show when={props.canWrite && check()!.bankDay !== null}>
+                  <button
+                    type="button"
+                    class={styles.useDay}
+                    data-test-id="loan-payment-use-day"
+                    onClick={() => void useBankDay(check()!.bankDay!)}
+                  >
+                    {useDayLabel(check()!.bankDay!)}
+                  </button>
+                </Show>
+              </div>
+            )}
+          </Show>
+          <Show when={b().payments.length > 0}>
+            <h2 class={styles.historyTitle}>Payments seen</h2>
+            <ul class={styles.history} data-test-id="loan-payment-history">
+              <For each={b().payments.slice(0, 12)}>
+                {(payment) => (
+                  <li class={styles.historyRow} data-test-id="loan-payment-history-row">
+                    <span>{formatDate(payment.paid_date)}</span>
+                    <span>{props.money(Number(payment.amount))}</span>
+                  </li>
+                )}
+              </For>
+            </ul>
+          </Show>
+        </section>
+      )}
+    </Show>
+  )
+}
