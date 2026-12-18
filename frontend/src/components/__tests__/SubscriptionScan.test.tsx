@@ -1240,20 +1240,18 @@ describe('bills the person already has under another name', () => {
       apiMocks.apiPost.mock.calls.find(
         ([url, body]) => url === '/api/bills' && (body as { name: string }).name === name
       )?.[1]
-    expect(sentBill('Netflix')).toMatchObject({
-      payee_pattern: 'netflix com',
-      dueDate: daysAgo(5),
-      frequency: 'monthly',
-    })
+    expect(sentBill('Netflix')).toMatchObject({ dueDate: daysAgo(5), frequency: 'monthly' })
     expect(apiMocks.apiPost).toHaveBeenCalledWith(
       '/api/bills/31/mark-paid',
       { transactionId: 4 },
       { profileId: 1 }
     )
-    const rolled = sentBill('Spotify') as { dueDate: string; payee_pattern: string }
-    // The words every charge shares, without the mandate reference they all carry too.
-    expect(rolled.payee_pattern).toBe('spotify')
+    const rolled = sentBill('Spotify') as { dueDate: string }
     expect(rolled.dueDate > localToday()).toBe(true)
+    // Review finding 2: a bill whose name names its charges keeps no payee words, as the matcher's
+    // first link teaches none (patternToLearn): 'netflix com' would miss a later "PAYPAL *NETFLIX".
+    expect(sentBill('Netflix')).not.toHaveProperty('payee_pattern')
+    expect(sentBill('Spotify')).not.toHaveProperty('payee_pattern')
     expect(
       apiMocks.apiPost.mock.calls.filter(([url]) => url === '/api/bills/32/mark-paid')
     ).toEqual([])
@@ -1261,6 +1259,17 @@ describe('bills the person already has under another name', () => {
     expect(errorToasts()).toEqual([])
     expect(notice()).toBe('')
     expect(apiMocks.showToast).toHaveBeenCalledWith('2 subscriptions added', 'success')
+  })
+
+  it("adds a regular payment with its payee's words: its name is the payee's own text", async () => {
+    answer({ '/api/transactions': lettings })
+    apiMocks.apiPost.mockResolvedValue({ id: 41 })
+    const scan = await mount('BRAMBLE LETTINGS LTD')
+    expect(await scan.addSelected()).toBe(1)
+    expect(apiMocks.apiPost).toHaveBeenCalledWith(
+      '/api/bills',
+      expect.objectContaining({ name: 'BRAMBLE LETTINGS LTD', payee_pattern: 'bramble lettings' })
+    )
   })
 
   it('links the charge in the profile the bill went to, if the profile changes during the add', async () => {

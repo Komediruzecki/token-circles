@@ -14,7 +14,7 @@
  */
 
 import { categoryLookup } from '../../../shared/guidance/kinds'
-import { payeePatternOf } from '../../../shared/payeeText'
+import { namesBillByWords, payeePatternOf } from '../../../shared/payeeText'
 import { localToday } from '../utils/period'
 import {
   addPeriod,
@@ -121,6 +121,13 @@ export interface DetectedSubscription {
   trackedBy?: BillRef
   /** The ids of the bills whose name tracks the find: their payee is this one. */
   nameTrackedBy?: number[]
+  /**
+   * A catalogue or brand find whose name names its latest charge as whole words
+   * (shared/payeeText.ts namesBillByWords). A bill added under that name finds its charges by its
+   * name, so the add gives it no payee words, as the matcher's first link teaches none
+   * (billMatcher.ts patternToLearn): "netflix com" would miss a later "PAYPAL *NETFLIX".
+   */
+  namesItsCharges?: true
   /**
    * For a find not tracked: the bill it looks like, one with no payee words of the same period,
    * amount and day (scanTracking.ts looksLikeBill). The scan offers to link it, in its profile.
@@ -673,6 +680,7 @@ export function detectSubscriptions(
     // payee that bill's.
     const tracking = trackingOf(group.txns, existingBills, opts.linkedTransactionIds)
     const pattern = payeePatternOf(txns.map((t) => t.payee))
+    const namesItsCharges = namesBillByWords(group.match.name, latest.texts)
 
     results.push({
       key,
@@ -689,6 +697,7 @@ export function detectSubscriptions(
       categoryHints: group.match.categoryHints,
       alreadyTracked: trackedKeys.has(key) || tracking.tracked,
       ...(trackedKeys.get(key)?.length ? { nameTrackedBy: trackedKeys.get(key) } : {}),
+      ...(namesItsCharges ? { namesItsCharges: true as const } : {}),
       ...(tracking.by ? { trackedBy: tracking.by } : {}),
       ...(pattern === null ? {} : { payeePattern: pattern }),
       matchedVia: group.match.matchedVia,
