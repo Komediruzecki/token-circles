@@ -71,9 +71,9 @@ afterEach(async () => {
 })
 
 /** Start the app in account mode, last on `screen`, and wait for start-up to settle. */
-async function start(screen: 'app' | 'signed-out') {
+async function start(screen: 'app' | 'signed-out' | null) {
   localStorage.setItem('finance_storage_mode', 'self-hosted')
-  localStorage.setItem('finance-screen', screen)
+  if (screen !== null) localStorage.setItem('finance-screen', screen)
   for (const [key, value] of onboardingDecided([1])) localStorage.setItem(key, value)
   const [{ App }, { ErrorBoundary }] = await Promise.all([
     import('../App'),
@@ -143,6 +143,15 @@ describe('the sign-in check at start-up', () => {
   it('signs out on a 403 too', async () => {
     me = async () => Promise.resolve(json({ error: 'Forbidden' }, 403))
     await start('app')
+
+    expect(screenShown()).toBe('sign-in')
+  })
+
+  // Review of #878: with no screen on record (a first visit, or after Clear Local Storage) the
+  // app opened on trust, an empty shell saying "Your account loads once it does".
+  it('gives a browser with no screen on record the sign-in screen when nothing answers', async () => {
+    me = async () => Promise.resolve(json({ error: 'internal' }, 500))
+    await start(null)
 
     expect(screenShown()).toBe('sign-in')
   })
