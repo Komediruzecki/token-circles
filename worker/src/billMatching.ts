@@ -78,21 +78,35 @@ export interface BillQuestions {
  * with an import_id, or one a transaction_sources row names, on each account and on the profile.
  */
 export async function importedDays(DB: D1Database, profileId: number): Promise<ImportedDays> {
-  const rows = await db.all<{ account_id: number | null; day: string | null }>(
-    DB,
-    `SELECT t.account_id, MAX(substr(t.date, 1, 10)) AS day
-       FROM transactions t
-      WHERE t.profile_id = ?
-        AND (t.import_id IS NOT NULL
-             OR EXISTS (SELECT 1 FROM transaction_sources s WHERE s.transaction_id = t.id))
-      GROUP BY t.account_id`,
-    profileId
-  );
+  // Two reads of imported rows only, each through an index of its own (migration 0056's
+  // idx_transactions_imported, and 0045's idx_transaction_sources_profile), rather than every row
+  // of the profile: the rows an import stamped, and the rows a source names.
+  const [stamped, sourced] = await Promise.all([
+    db.all<{ account_id: number | null; day: string | null }>(
+      DB,
+      `SELECT account_id, MAX(substr(date, 1, 10)) AS day
+         FROM transactions INDEXED BY idx_transactions_imported
+        WHERE profile_id = ? AND import_id IS NOT NULL
+        GROUP BY account_id`,
+      profileId
+    ),
+    db.all<{ account_id: number | null; day: string | null }>(
+      DB,
+      `SELECT t.account_id, MAX(substr(t.date, 1, 10)) AS day
+         FROM transaction_sources s INDEXED BY idx_transaction_sources_profile
+         JOIN transactions t ON t.id = s.transaction_id
+        WHERE s.profile_id = ?
+        GROUP BY t.account_id`,
+      profileId
+    ),
+  ]);
   const byAccount = new Map<number, string>();
   let profile: string | null = null;
-  for (const row of rows) {
+  for (const row of [...stamped, ...sourced]) {
     if (row.day === null) continue;
-    if (row.account_id !== null) byAccount.set(row.account_id, row.day);
+    if (row.account_id !== null && row.day > (byAccount.get(row.account_id) ?? '')) {
+      byAccount.set(row.account_id, row.day);
+    }
     if (profile === null || row.day > profile) profile = row.day;
   }
   return { byAccount, profile };
@@ -125,11 +139,13 @@ export async function checkBillPayments(
   } = {}
 ): Promise<BillQuestions> {
   const start = options.start ?? true;
-  const recorded = await matchAndRecord(DB, profileId, today, true, start);
+  // Who imports is read once for both passes.
+  const imported = await importedDays(DB, profileId);
+  const recorded = await matchAndRecord(DB, profileId, today, true, start, imported);
   // A payment autopay just recorded is one the bank's charge can replace: read again, so the
   // question about that charge asks whether to replace it, not whether it pays an open date.
   if (recorded !== true) return recorded;
-  const again = await matchAndRecord(DB, profileId, today, false, start);
+  const again = await matchAndRecord(DB, profileId, today, false, start, imported);
   return again === true ? { checks: [], asks: [] } : again;
 }
 
@@ -138,7 +154,8 @@ async function matchAndRecord(
   profileId: number,
   today: string,
   autopay: boolean,
-  start: boolean
+  start: boolean,
+  imported: ImportedDays
 ): Promise<BillQuestions | true> {
   const bills = await db.all<CheckedBill>(
     DB,
@@ -155,7 +172,7 @@ async function matchAndRecord(
   // with no expense, whatever its age (local-first reads them all as well).
   const paymentsFrom = addDays(from, -PAYMENT_REACH_DAYS);
   const takeoverFrom = autopayTakeoverFrom(today);
-  const [payments, decisions, imported] = await Promise.all([
+  const [payments, decisions] = await Promise.all([
     db.all<MatchPayment & { amount: number; replaced_account_id: number | null }>(
       DB,
       `SELECT id, bill_id, occurrence, transaction_id, kind, paid_date, amount, replaced_account_id
@@ -170,7 +187,6 @@ async function matchAndRecord(
       'SELECT bill_id, transaction_id FROM bill_match_decisions WHERE profile_id = ?',
       profileId
     ),
-    importedDays(DB, profileId),
   ]);
   const charges = await db.all<CheckedCharge>(
     DB,

@@ -4,7 +4,7 @@
  * that hang on the calendar, run on a fixed clock. Invented names and amounts.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { getDB } from '../idb.js'
+import { getDB, IndexedDBAdapter } from '../idb.js'
 import { billsList, billsUpdate } from '../localHandlers.js'
 
 let billId: number
@@ -94,5 +94,32 @@ describe('autopay in local-first mode, on the calendar', () => {
     expect(await expenses()).toEqual([
       expect.objectContaining({ date: '2026-11-30', amount: 4.5, description: 'Example Storage' }),
     ])
+  })
+
+  it('works out who imports once per read, from imported rows only', async () => {
+    const db = await getDB()
+    await db.put('bills', {
+      ...(await db.get('bills', billId)),
+      autopay_through: '2026-11-01',
+    })
+    const looked = vi.spyOn(
+      IndexedDBAdapter.prototype as unknown as { _importedDaysInTx: () => unknown },
+      '_importedDaysInTx'
+    )
+    const indexes = vi.spyOn(IDBObjectStore.prototype, 'index')
+    try {
+      // Autopay records 30 November, so the read runs the matcher twice.
+      await read()
+      expect(await payments()).toHaveLength(1)
+      expect(looked).toHaveBeenCalledTimes(1)
+      // Not every transaction of the profile: the source records name the imported ones.
+      const used = indexes.mock.contexts.map(
+        (store, i) => `${(store as IDBObjectStore).name}.${indexes.mock.calls[i]![0]}`
+      )
+      expect(used).not.toContain('transactions.by_profile')
+    } finally {
+      looked.mockRestore()
+      indexes.mockRestore()
+    }
   })
 })

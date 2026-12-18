@@ -470,6 +470,44 @@ describe('the bills reminder cron', () => {
   });
 });
 
+describe('who imports', () => {
+  it('is worked out once per profile read, from imported rows only', async () => {
+    const asked: string[] = [];
+    const counting = new Proxy(env.DB, {
+      get(target, prop) {
+        if (prop === 'prepare') {
+          return (sql: string) => {
+            asked.push(sql);
+            return target.prepare(sql);
+          };
+        }
+        const value = Reflect.get(target, prop);
+        return typeof value === 'function' ? value.bind(target) : value;
+      },
+    });
+    // Autopay records Water, so the read runs the matcher twice.
+    await checkBillPayments(counting, OWNED, TODAY);
+    expect(await payments()).toHaveLength(1);
+    const imports = asked.filter((sql) => /FROM transaction_sources/.test(sql));
+    expect(imports).toHaveLength(1);
+    // Each of its queries reads imported rows through an index of its own, not every row of the
+    // profile.
+    const queries = asked.filter(
+      (sql) => /import_id IS NOT NULL|FROM transaction_sources/.test(sql) && /GROUP BY/.test(sql)
+    );
+    expect(queries.length).toBeGreaterThan(0);
+    for (const sql of queries) {
+      const plan = (
+        await env.DB.prepare(`EXPLAIN QUERY PLAN ${sql}`).bind(OWNED).all<{ detail: string }>()
+      ).results
+        .map((row) => row.detail)
+        .join(' | ');
+      expect(plan, sql).toMatch(/idx_transactions_imported|idx_transaction_sources_profile/);
+      expect(plan, sql).not.toMatch(/idx_transactions_profile\b(?!_)/);
+    }
+  });
+});
+
 describe('migration 0056', () => {
   it("sets no date: a bill that had autopay on starts on its first read, on that read's date", async () => {
     const migration = env.TEST_MIGRATIONS.find((m) => m.name.startsWith('0056_'));

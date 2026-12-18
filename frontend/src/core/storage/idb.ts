@@ -2089,11 +2089,16 @@ export class IndexedDBAdapter implements StorageAdapter {
       'readwrite'
     )
     const createdAt = new Date().toISOString()
-    let checks = await this._matchAndRecordInTx(t, profileId, today, { currency, createdAt })
+    // Who imports is read once for both passes.
+    const imported = await this._importedDaysInTx(t, profileId)
+    let checks = await this._matchAndRecordInTx(t, profileId, today, imported, {
+      currency,
+      createdAt,
+    })
     // A payment autopay just recorded is one the bank's charge can replace: match again, so the
     // question about that charge asks whether to replace it, not whether it pays an open date.
     if (checks === true) {
-      const again = await this._matchAndRecordInTx(t, profileId, today, null)
+      const again = await this._matchAndRecordInTx(t, profileId, today, imported, null)
       checks = again === true ? { checks: [], asks: [] } : again
     }
     await t.done
@@ -2106,23 +2111,22 @@ export class IndexedDBAdapter implements StorageAdapter {
    * row with an import_id, or one a source record names, on each account and on the profile.
    */
   private async _importedDaysInTx(t: any, profileId: number): Promise<ImportedDays> {
-    const sourced = new Set<number>()
+    // From the source records alone (by_profile), not every transaction of the profile: an import
+    // writes one for each row it brings in, and version 14 gave every row with an import id one
+    // (backfillSourceOf), so they name every imported row.
+    const ids = new Set<number>()
     for (const source of (await t
       .objectStore(SOURCES_STORE)
       .index('by_profile')
       .getAll(profileId)) as { transaction_id?: number | null }[]) {
-      if (typeof source.transaction_id === 'number') sourced.add(source.transaction_id)
+      if (typeof source.transaction_id === 'number') ids.add(source.transaction_id)
     }
+    const txStore = t.objectStore('transactions')
     const byAccount = new Map<number, string>()
     let profile: string | null = null
-    for (const row of (await t
-      .objectStore('transactions')
-      .index('by_profile')
-      .getAll(profileId)) as Record<string, unknown>[]) {
-      const imported =
-        (row.import_id !== null && row.import_id !== undefined && row.import_id !== '') ||
-        sourced.has(row.id as number)
-      if (!imported || typeof row.date !== 'string') continue
+    for (const id of ids) {
+      const row = (await txStore.get(id)) as Record<string, unknown> | undefined
+      if (!row || row.profile_id !== profileId || typeof row.date !== 'string') continue
       const day = row.date.slice(0, 10)
       const account = row.account_id
       if (typeof account === 'number' && day > (byAccount.get(account) ?? '')) {
@@ -2295,6 +2299,7 @@ export class IndexedDBAdapter implements StorageAdapter {
     t: any,
     profileId: number,
     today: string,
+    imported: ImportedDays,
     autopay: { currency: string; createdAt: string } | null
   ): Promise<LocalBillQuestions | true> {
     const billStore = t.objectStore('bills')
@@ -2413,7 +2418,6 @@ export class IndexedDBAdapter implements StorageAdapter {
 
     // Autopay, on what the matcher has just made too: a date it filled is paid. It records only on
     // what the person keeps by hand, and asks about the rest (shared/billAutopay.ts).
-    const imported = await this._importedDaysInTx(t, profileId)
     const plan = autopayPlan({ bills, payments: [...payments, ...links], today, imported })
     const records = autopay ? plan.records : []
     for (const record of records) {
