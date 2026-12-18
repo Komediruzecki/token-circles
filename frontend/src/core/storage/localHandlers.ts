@@ -109,6 +109,7 @@ export {
   billsPayments,
   billsMarkUnpaid,
   billsNotThisOne,
+  billsAutopay,
   billsPaymentsToCheck,
   billsUpcoming,
   billsUpdate,

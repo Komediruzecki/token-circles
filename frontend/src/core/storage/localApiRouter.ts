@@ -637,6 +637,11 @@ const routes: RouteDef[] = [
     handler: dispatch({ POST: (ctx) => h.billsForgetPayee(ctx.params, ctx.headers) }),
   },
   {
+    pattern: /^\/bills\/(\d+)\/autopay$/,
+    methods: ['POST'],
+    handler: dispatch({ POST: (ctx) => h.billsAutopay(ctx.params, ctx.body, ctx.headers) }),
+  },
+  {
     pattern: /^\/bills\/(\d+)\/not-this-one$/,
     methods: ['POST'],
     handler: dispatch({ POST: (ctx) => h.billsNotThisOne(ctx.params, ctx.body, ctx.headers) }),

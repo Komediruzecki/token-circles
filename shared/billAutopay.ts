@@ -18,13 +18,23 @@
  * - it is not paid: no payment is dated in its period (the bill's paid date), and none is filed
  *   under it or a later date, counting the ones the matcher has just made on the same read.
  *
+ * Autopay writes the expense only on what the person keeps by hand (decision A, maff's): when
+ * nothing was ever imported on the bill's account (on the profile, for a bill that names no
+ * account). Where the person imports, the bank's line is the payment and pays the bill through the
+ * matcher, so autopay writes nothing. When an import covers the account up to the date or later,
+ * that is settled. When imports there stop short of the date and still do by the end of the date's
+ * month, the app cannot tell whether that statement will come: autopay asks under Payments to check
+ * whether to add the payment, and one tap adds it. "Imported" means an import_id on the row or a
+ * transaction_sources row naming it, the latest such day on the bill's account, else the profile,
+ * as PR 7's missed payments read it.
+ *
  * `autopay_through` also keeps autopay from recording a date that passed before it was on: a bill
  * added with autopay on, turned on or resumed starts from the day before (autopayThroughFrom), and
  * one with none yet (it had autopay on before migration 0056, local-first kept it from before this
  * version, or a backup made before it restored it) starts from the day before its first read, on
  * the person's calendar (autopayStart), which writes that date.
  */
-import { addDays } from './calendarMonths';
+import { addDays, daysInMonth } from './calendarMonths';
 import { chargeWindowDays, lastDueOnOrBefore, paidDateFor, paidFrom } from './billSchedule';
 import type { BillTiming } from './billSchedule';
 
@@ -34,6 +44,8 @@ export interface AutopayBill extends BillTiming {
   amount: unknown;
   is_active?: unknown;
   autopay?: unknown;
+  /** The account the bill is paid from, or none. */
+  account_id?: unknown;
   /**
    * The last date autopay recorded, YYYY-MM-DD. None for a bill autopay has not started on yet (one
    * that had autopay on before migration 0056, or restored from a file made before it): it starts
@@ -59,8 +71,37 @@ export interface AutopayRecord {
   paid_date: string;
 }
 
+/**
+ * The latest day of an imported row (import_id set, or a transaction_sources row naming it) on each
+ * of the profile's accounts, and on the profile as a whole. PR 7's missed payments read imports the
+ * same way, so the two agree on who imports.
+ */
+export interface ImportedDays {
+  byAccount: ReadonlyMap<number, string>;
+  profile: string | null;
+}
+
+/**
+ * A question autopay asks under Payments to check: the profile imports, but no import covers the
+ * bill's date by the end of its month, so the app cannot tell whether the bank's line will come.
+ * One tap adds the payment (POST /api/bills/:id/autopay).
+ */
+export interface AutopayAsk {
+  bill_id: number;
+  occurrence: string;
+  /** The bill's amount, in the base currency. */
+  amount: number;
+}
+
+export interface AutopayPlan {
+  records: AutopayRecord[];
+  asks: AutopayAsk[];
+}
+
 export interface AutopayInput {
   bills: readonly AutopayBill[];
+  /** Where the profile's imports reach (ImportedDays). None: the profile imports nothing. */
+  imported?: ImportedDays;
   /**
    * The payments of the bills from the matcher's reach on, with the ones the matcher has just made
    * (its links and takeovers) added.
@@ -110,21 +151,48 @@ export function autopayThroughFrom(current: unknown, today: string): string {
 }
 
 /**
+ * The latest day an import covers for the bill: its account's, or the profile's when it names no
+ * account. Null when nothing was imported there: the person keeps that account by hand.
+ */
+export function importedThrough(
+  bill: AutopayBill,
+  imported: ImportedDays | undefined
+): string | null {
+  if (imported === undefined) return null;
+  const account = Number(bill.account_id);
+  if (bill.account_id !== null && bill.account_id !== undefined && Number.isInteger(account)) {
+    return imported.byAccount.get(account) ?? null;
+  }
+  return imported.profile;
+}
+
+/** The last day of the month `date` is in. */
+function endOfMonth(date: string): string {
+  const days = daysInMonth(Number(date.slice(0, 4)), Number(date.slice(5, 7)));
+  return `${date.slice(0, 7)}-${String(days).padStart(2, '0')}`;
+}
+
+/** autopayPlan's records alone. */
+export function autopayToRecord(input: AutopayInput): AutopayRecord[] {
+  return autopayPlan(input).records;
+}
+
+/**
  * The payments autopay records on `today`: at most one for each bill, on its open date, when the
  * rules above hold. Bills with autopay off, paused, paid up or not yet due answer none.
  */
-export function autopayToRecord(input: AutopayInput): AutopayRecord[] {
+export function autopayPlan(input: AutopayInput): AutopayPlan {
   // The latest date each bill has a payment filed under.
   const filed = new Map<number, string>();
   for (const p of input.payments) {
     if (p.occurrence > (filed.get(p.bill_id) ?? '')) filed.set(p.bill_id, p.occurrence);
   }
   const records: AutopayRecord[] = [];
+  const asks: AutopayAsk[] = [];
   for (const bill of input.bills) {
     if (!autopayOn(bill)) continue;
     const occurrence = lastDueOnOrBefore(bill, input.today);
     if (occurrence === null) continue;
-    if (occurrence < addDays(input.today, -chargeWindowDays(bill))) continue;
     const through = dayOf(bill.autopay_through) ?? autopayStart(input.today);
     if (occurrence <= through) continue;
     // Paid in its period: the bill's paid date is in it or after.
@@ -133,12 +201,58 @@ export function autopayToRecord(input: AutopayInput): AutopayRecord[] {
     // A payment filed under the date or a later one pays it, even one counted as paid before its
     // period began, which leaves the bill's paid date behind it.
     if ((filed.get(bill.id) ?? '') >= occurrence) continue;
-    records.push({
-      bill_id: bill.id,
-      occurrence,
-      amount: Math.abs(Number(bill.amount) || 0),
-      paid_date: paidDateFor(bill, occurrence, occurrence, input.today),
-    });
+    const amount = Math.abs(Number(bill.amount) || 0);
+    const covered = importedThrough(bill, input.imported);
+    if (covered === null) {
+      // Kept by hand: autopay records the payment, within the charge window.
+      if (occurrence < addDays(input.today, -chargeWindowDays(bill))) continue;
+      records.push({
+        bill_id: bill.id,
+        occurrence,
+        amount,
+        paid_date: paidDateFor(bill, occurrence, occurrence, input.today),
+      });
+    } else if (covered < occurrence && input.today >= endOfMonth(occurrence)) {
+      // Imported, but no import covers the date by the end of its month: ask.
+      asks.push({ bill_id: bill.id, occurrence, amount });
+    }
+    // Imported up to the date or after: the bank's line is the payment, and the matcher links it.
   }
-  return records;
+  return { records, asks };
+}
+
+/** The answer to one of autopay's questions: add the payment for the date, or leave it. */
+export interface AutopayAnswer {
+  occurrence: string;
+  /** True: add the payment, as autopay would have recorded it. False: leave the date unpaid. */
+  add: boolean;
+}
+
+/** The words both runtimes answer POST /api/bills/:id/autopay with. */
+export const AUTOPAY_MESSAGES = {
+  badAnswer: 'Say which date, and whether to add its payment.',
+  settled: 'That date is settled already.',
+} as const;
+
+/** A request body as an AutopayAnswer: `{ occurrence: 'YYYY-MM-DD', add?: boolean }`, else null. */
+export function autopayAnswer(body: unknown): AutopayAnswer | null {
+  if (body === null || typeof body !== 'object') return null;
+  const { occurrence, add } = body as Record<string, unknown>;
+  if (typeof occurrence !== 'string' || !DATE.test(occurrence) || occurrence.length !== 10) {
+    return null;
+  }
+  if (add !== undefined && typeof add !== 'boolean') return null;
+  return { occurrence, add: add ?? true };
+}
+
+/**
+ * Whether autopay asks about `occurrence` for `bill` now: the answer to a question that no longer
+ * stands (the bank's line came, the date was paid, or a later one opened) is refused.
+ */
+export function autopayAsks(
+  bill: AutopayBill,
+  occurrence: string,
+  input: Omit<AutopayInput, 'bills'>
+): boolean {
+  return autopayPlan({ ...input, bills: [bill] }).asks.some((ask) => ask.occurrence === occurrence);
 }

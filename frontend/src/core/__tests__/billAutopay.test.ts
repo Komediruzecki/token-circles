@@ -4,8 +4,14 @@
  * are left alone. Invented bills and amounts throughout.
  */
 import { describe, expect, it } from 'vitest'
-import { autopayOn, autopayStart, autopayToRecord } from '../../../../shared/billAutopay'
-import type { AutopayBill, AutopayPayment } from '../../../../shared/billAutopay'
+import {
+  autopayAnswer,
+  autopayOn,
+  autopayPlan,
+  autopayStart,
+  autopayToRecord,
+} from '../../../../shared/billAutopay'
+import type { AutopayBill, AutopayPayment, ImportedDays } from '../../../../shared/billAutopay'
 
 function bill(fields: Partial<AutopayBill> = {}): AutopayBill {
   return {
@@ -107,6 +113,83 @@ describe('the date autopay records', () => {
       expect.objectContaining({ occurrence: '2026-11-10', paid_date: '2026-11-10' }),
     ])
     expect(record('2026-12-11', [yearly])).toEqual([])
+  })
+})
+
+describe('autopay where the person imports', () => {
+  const imports = (byAccount: [number, string][], profile: string | null = null): ImportedDays => ({
+    byAccount: new Map(byAccount),
+    profile:
+      profile ??
+      byAccount
+        .map(([, day]) => day)
+        .sort()
+        .at(-1) ??
+      null,
+  })
+  const plan = (today: string, b: AutopayBill, imported: ImportedDays) =>
+    autopayPlan({ bills: [b], payments: [], today, imported })
+  const onEveryday = bill({ account_id: 7 })
+
+  it("records nothing on an account that imports: the bank's line is the payment", () => {
+    // Imports reach the date: settled.
+    expect(plan('2026-11-16', onEveryday, imports([[7, '2026-11-15']]))).toEqual({
+      records: [],
+      asks: [],
+    })
+    // Imports stop short of it, and its month is not over: wait.
+    expect(plan('2026-11-16', onEveryday, imports([[7, '2026-11-10']]))).toEqual({
+      records: [],
+      asks: [],
+    })
+  })
+
+  it("asks at the end of the date's month when no import covers it by then", () => {
+    const ask = { bill_id: 1, occurrence: '2026-11-15', amount: 9.99 }
+    expect(plan('2026-11-29', onEveryday, imports([[7, '2026-11-10']])).asks).toEqual([])
+    expect(plan('2026-11-30', onEveryday, imports([[7, '2026-11-10']]))).toEqual({
+      records: [],
+      asks: [ask],
+    })
+    // Past the charge window it still asks; once an import covers the date, it stops.
+    expect(plan('2026-12-03', onEveryday, imports([[7, '2026-11-10']])).asks).toEqual([ask])
+    expect(plan('2026-12-03', onEveryday, imports([[7, '2026-11-20']])).asks).toEqual([])
+    // A payment on the date answers it.
+    expect(
+      autopayPlan({
+        bills: [onEveryday],
+        payments: [{ bill_id: 1, occurrence: '2026-11-15' }],
+        today: '2026-11-30',
+        imported: imports([[7, '2026-11-10']]),
+      }).asks
+    ).toEqual([])
+  })
+
+  it("records on an account kept by hand, though another of the profile's imports", () => {
+    expect(plan('2026-11-16', onEveryday, imports([[8, '2026-11-15']])).records).toEqual([
+      expect.objectContaining({ occurrence: '2026-11-15' }),
+    ])
+  })
+
+  it('reads the profile for a bill that names no account', () => {
+    expect(plan('2026-11-16', bill(), imports([[8, '2026-11-15']])).records).toEqual([])
+    expect(plan('2026-11-16', bill(), imports([])).records).toHaveLength(1)
+  })
+})
+
+describe('an answer to autopay', () => {
+  it('names a date, and adds the payment unless it says not to', () => {
+    expect(autopayAnswer({ occurrence: '2026-11-15' })).toEqual({
+      occurrence: '2026-11-15',
+      add: true,
+    })
+    expect(autopayAnswer({ occurrence: '2026-11-15', add: false })).toEqual({
+      occurrence: '2026-11-15',
+      add: false,
+    })
+    expect(autopayAnswer({ occurrence: '15 Nov' })).toBeNull()
+    expect(autopayAnswer({ occurrence: '2026-11-15', add: 'yes' })).toBeNull()
+    expect(autopayAnswer(null)).toBeNull()
   })
 })
 

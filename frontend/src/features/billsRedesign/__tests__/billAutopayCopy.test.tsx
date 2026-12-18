@@ -54,7 +54,7 @@ describe('the bill editor', () => {
     )
     const text = document.body.textContent!.replace(/\s+/g, ' ')
     expect(text).toContain(
-      "The app records the payment on its due date. When your bank's charge comes in, it takes that one's place."
+      "The app records the payment on its due date. On an account you import, your bank's line is the payment instead."
     )
     expect(text).not.toContain('Indicate that this charge is paid automatically.')
   })

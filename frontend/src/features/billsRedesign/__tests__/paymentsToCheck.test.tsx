@@ -88,9 +88,9 @@ function check(reason: CheckReason, fields: Partial<PaymentToCheck> = {}): Payme
   }
 }
 
-function mount(checks: PaymentToCheck[]) {
+function mount(checks: PaymentToCheck[], autopay: unknown[] = []) {
   mockApiHouseholdGet.mockImplementation(async (url: string) =>
-    url === '/api/bills/payments-to-check' ? { checks } : []
+    url === '/api/bills/payments-to-check' ? { checks, autopay } : []
   )
   dispose = render(() => <PaymentsToCheck />, host)
 }
@@ -259,6 +259,52 @@ describe('Payments to check', () => {
       )
     }
   )
+
+  it('asks whether autopay paid a date no import covers, and one tap adds the payment', async () => {
+    mount(
+      [],
+      [
+        {
+          bill_id: 12,
+          bill_name: 'Example Insurance',
+          profile_id: 3,
+          occurrence: '2026-10-01',
+          amount: 9.99,
+        },
+        {
+          bill_id: 13,
+          bill_name: 'Example Domain',
+          profile_id: 3,
+          occurrence: '2026-10-01',
+          amount: 15,
+        },
+      ]
+    )
+    const [insurance, domain] = await shown(2)
+    expect(text(insurance!)).toContain(`1 Oct · Example Insurance · ${euro(9.99)}`)
+    expect(text(insurance!)).toContain(
+      'No import covers 1 Oct yet. Did your bank pay Example Insurance?'
+    )
+    expect(button(insurance!, 'payment-check-pay').textContent).toBe('Add payment')
+    expect(button(insurance!, 'payment-check-decline').textContent).toBe('Not paid')
+
+    button(insurance!, 'payment-check-pay').click()
+    await shown(1)
+    expect(mockApiPost).toHaveBeenCalledWith(
+      '/api/bills/12/autopay',
+      { occurrence: '2026-10-01', add: true },
+      { profileId: 3 }
+    )
+    button(domain!, 'payment-check-decline').click()
+    await vi.waitFor(() => {
+      expect(host.querySelector('[data-test-id="payments-to-check"]')).toBeNull()
+    })
+    expect(mockApiPost).toHaveBeenCalledWith(
+      '/api/bills/13/autopay',
+      { occurrence: '2026-10-01', add: false },
+      { profileId: 3 }
+    )
+  })
 
   it('a refused answer says why in a toast, and keeps the item', async () => {
     mockApiPost.mockRejectedValue(

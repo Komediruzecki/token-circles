@@ -877,17 +877,33 @@ Reload and Clear cache & reload did nothing. Signed out and offline, the app did
 ### Bills: autopay records the payment, and the bank's charge takes its place
 
 - **Migration 0056** (`worker/migrations/0056_bill_autopay_through.sql`): `bills.autopay_through`
-  (TEXT NULL), the last due date autopay recorded. Bills with `autopay = 1` when it runs start at
-  `date('now', '-1 day')`, so the first read records no date already past. `bill_payments.kind`
-  has no CHECK, so the new kind `autopay` needs no other change. IndexedDB needs no version: a
-  local bill with autopay on and no `autopay_through` key (kept from before, or restored from an
-  older file) is started the same way inside the next check (`autopayStart`); bills created now
-  store the key as null. The Worker restore starts a file's autopay bill that lacks the key the
-  same way (`worker/src/backup.ts` `autopayFromBefore`).
-- **The rule** (`shared/billAutopay.ts` `autopayToRecord`): for each active bill with autopay on,
-  the open date (`nextDueDate`) when it is on or before today, no older than `chargeWindowDays`,
-  later than `autopay_through`, and has no payment filed under it, counting the matcher's links
-  from the same read. Answers `{ bill_id, occurrence, amount, paid_date }`.
+  (TEXT NULL), the last due date autopay recorded, and `users.time_zone` (TEXT NULL), the IANA
+  zone the app last sent on a bills read (`worker/src/local-date.ts` `rememberTimeZone`), which the
+  reminder cron reads so autopay records on the person's date. The migration sets no date: a bill
+  with autopay on and a NULL `autopay_through` (from before 0056, or restored from an older file)
+  starts from the day before its first read's date (`autopayStart`), which writes it, in both
+  runtimes. Adding a bill with autopay on, turning it on and resuming a paused bill with it on
+  start it from the day before too (`autopayThroughFrom`, the later of the stored date and that
+  one), in the same write. `bill_payments.kind` has no CHECK, so the new kind `autopay` needs no
+  other change. IndexedDB needs no version.
+- **The rule** (`shared/billAutopay.ts` `autopayPlan`): for each active bill with autopay on, its
+  latest date on or before today (`shared/billSchedule.ts` `lastDueOnOrBefore`, so a monthly date
+  late in the month is still recorded in the next month's first days), later than
+  `autopay_through`, unpaid (no paid date in its period, no payment on it or a later date,
+  counting the matcher's links from the same read). Then by where the bill's account is kept
+  (`importedThrough`, `ImportedDays`): an account with no imported row (an `import_id` or a
+  `transaction_sources` row; for a bill with no account, the profile) is kept by hand, and autopay
+  records the payment within `chargeWindowDays`; an account whose imports reach the date is
+  settled by the bank's line through the matcher, and autopay writes nothing; one whose imports
+  stop short of the date at the end of the date's month gets a question (`asks`). Answers
+  `{ records, asks }`.
+- **Autopay's question**: `GET /api/bills/payments-to-check` answers `{ checks, autopay }`, each
+  of `autopay` `{ bill_id, occurrence, amount, bill_name, profile_id }`. `POST
+/api/bills/:id/autopay` `{ occurrence, add? }` (both runtimes, the bill's own profile) records
+  the payment as autopay would have (`add`, the default: the expense dated on the due date with an
+  `autopay` row, so a late bank line can still take its place) or leaves the date unpaid
+  (`add: false`); either moves `autopay_through` to the date. 400 `badAnswer` for a body without a
+  date, 409 `settled` when the question no longer stands (`autopayAsks`).
 - **Where it runs**: after the matcher on the same reads, in the same write. Worker:
   `checkBillPayments` (`worker/src/billMatching.ts`) appends, per record, the expense, the account
   debit and the `autopay` row (`recordedPaymentStatements` in the new `worker/src/billExpenses.ts`,
@@ -903,7 +919,9 @@ Reload and Clear cache & reload did nothing. Signed out and offline, the app did
   the charge, the expense's note and category move to the charge when it has none
   (`carryExpenseStatement`, `_carryBillExpenseInTx`), and the expense goes with what it moved
   (`expenseRemovalStatements`, `_removeBillExpenseInTx`), each guarded on the row now linking the
-  charge. Outside the tolerance it is a `replaces` check with `payment_kind: 'autopay'`. Mark
+  charge, and only while the expense is as read (`unchangedSince` on the row's UPDATE too). A
+  charge with no account takes an autopay payment on an account only after asking. Outside the
+  tolerance it is a `replaces` check with `payment_kind: 'autopay'`. Mark
   paid's `replaces` now accepts an `autopay` payment and carries note and category the same way;
   a hand-recorded payment keeps #857's behaviour.
 - **Readers of kind**: `BILL_PAYMENT_KINDS` adds `autopay`; `wroteExpense(kind)` (recorded or
@@ -911,14 +929,19 @@ Reload and Clear cache & reload did nothing. Signed out and offline, the app did
 - **Refactor**: `ledgerRowOf` and `unchangedSince` move to `worker/src/transaction-rows.ts`
   (re-exported from `routes/transactions.ts`), so `billExpenses.ts` can use them without an import
   cycle through `auth.ts` and the reminder cron.
+- **An account deleted under a bill**: Mark paid's and autopay's expense goes on no account
+  (the Worker's INSERT reads the account through the profile; `_writeBillExpenseInTx` likewise),
+  so the bill still reads in local-first, where the link check used to throw.
 - **UI**: the drawer line "Autopay recorded it · 15 Nov"; the editor's Autopay help "The app
-  records the payment on its due date. When your bank's charge comes in, it takes that one's
-  place."; Payments to check asks "Your bank's charge for <Bill> is 12.49, not 9.99. Replace the
-  payment the app recorded?" with Replace and Keep both.
+  records the payment on its due date. On an account you import, your bank's line is the payment
+  instead."; Payments to check asks "Your bank's charge for <Bill> is 12.49, not 9.99. Replace the
+  payment the app recorded?" with Replace and Keep both, and autopay's "No import covers 1 Oct
+  yet. Did your bank pay <Bill>?" with Add payment and Not paid.
 - **Tests**: `frontend/src/core/__tests__/billAutopay.test.ts`, autopay cases in
-  `billMatcher.test.ts`, `shared/contract/scenarios/billAutopay.ts` (10 scenarios on both
-  runtimes), `worker/test/bill-autopay.test.ts` (View only, races and writes between read and
-  batch, the cron, migration 0056), `billAutopayCopy.test.tsx`, `paymentsToCheck.test.tsx`, and
+  `billMatcher.test.ts`, `shared/contract/scenarios/billAutopay.ts` (scenarios on both runtimes),
+  `worker/test/bill-autopay.test.ts` (View only, races and writes between read and batch, the
+  cron and its zone, migration 0056, month end, resume), `localHandlers.billAutopay.test.ts` (the
+  calendar cases on a fixed clock), `billAutopayCopy.test.tsx`, `paymentsToCheck.test.tsx`, and
   the E2E `frontend/tests/redesign/bills-autopay.spec.ts` at 360 px.
 
 ### Bills: charges pay bills on read, and Payments to check asks about the rest

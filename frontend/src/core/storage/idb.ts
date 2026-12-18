@@ -15,7 +15,7 @@ import {
   plannerRulesOf,
   storedPlannerRules,
 } from '../../../../shared/bankImport/rulesSpec'
-import { autopayOn, autopayStart, autopayToRecord } from '../../../../shared/billAutopay'
+import { autopayAsks, autopayOn, autopayPlan, autopayStart } from '../../../../shared/billAutopay'
 import {
   describeChecks,
   matchBillPayments,
@@ -108,7 +108,13 @@ import {
 import { addKeepingIds, asRetirementGoalRow, isLegacyRetirementGoal } from './retirementGoalRows'
 import { DEFAULT_PROFILE_NAME, fileUnfiledRows } from './unfiledProfileRows'
 import type { IDBPDatabase } from 'idb'
-import type { AutopayBill } from '../../../../shared/billAutopay'
+import type {
+  AutopayAnswer,
+  AutopayAsk,
+  AutopayBill,
+  AutopayRecord,
+  ImportedDays,
+} from '../../../../shared/billAutopay'
 import type {
   CheckedCharge,
   MatchBill,
@@ -183,6 +189,18 @@ export const DECISIONS_STORE = 'bill_match_decisions'
 
 /** The stores a delete that can take payments with it opens, beside its own. */
 export const PAYMENT_STORES = ['bills', PAYMENTS_STORE, DECISIONS_STORE] as const
+
+/** One of autopay's questions, as the Worker's AutopayToAsk lists it. */
+export interface LocalAutopayToAsk extends AutopayAsk {
+  bill_name: string
+  profile_id: number
+}
+
+/** What checkBillPayments answers: the matcher's questions about charges, and autopay's. */
+export interface LocalBillQuestions {
+  checks: PaymentToCheck[]
+  asks: LocalAutopayToAsk[]
+}
 
 type PaymentStore = {
   index(name: 'by_bill' | 'by_transaction' | 'by_profile'): {
@@ -2035,7 +2053,7 @@ export class IndexedDBAdapter implements StorageAdapter {
     profileId: number,
     today: string,
     currency: string
-  ): Promise<PaymentToCheck[]> {
+  ): Promise<LocalBillQuestions> {
     const db = await getDB()
     const t = db.transaction(
       [
@@ -2056,10 +2074,157 @@ export class IndexedDBAdapter implements StorageAdapter {
     // question about that charge asks whether to replace it, not whether it pays an open date.
     if (checks === true) {
       const again = await this._matchAndRecordInTx(t, profileId, today, null)
-      checks = again === true ? [] : again
+      checks = again === true ? { checks: [], asks: [] } : again
     }
     await t.done
     return checks
+  }
+
+  /**
+   * Within a transaction on the transactions and source stores: where the profile's imports reach
+   * (shared/billAutopay.ts ImportedDays), as the Worker's importedDays reads it: the latest day of a
+   * row with an import_id, or one a source record names, on each account and on the profile.
+   */
+  private async _importedDaysInTx(t: any, profileId: number): Promise<ImportedDays> {
+    const sourced = new Set<number>()
+    for (const source of (await t
+      .objectStore(SOURCES_STORE)
+      .index('by_profile')
+      .getAll(profileId)) as { transaction_id?: number | null }[]) {
+      if (typeof source.transaction_id === 'number') sourced.add(source.transaction_id)
+    }
+    const byAccount = new Map<number, string>()
+    let profile: string | null = null
+    for (const row of (await t
+      .objectStore('transactions')
+      .index('by_profile')
+      .getAll(profileId)) as Record<string, unknown>[]) {
+      const imported =
+        (row.import_id !== null && row.import_id !== undefined && row.import_id !== '') ||
+        sourced.has(row.id as number)
+      if (!imported || typeof row.date !== 'string') continue
+      const day = row.date.slice(0, 10)
+      const account = row.account_id
+      if (typeof account === 'number' && day > (byAccount.get(account) ?? '')) {
+        byAccount.set(account, day)
+      }
+      if (profile === null || day > profile) profile = day
+    }
+    return { byAccount, profile }
+  }
+
+  /**
+   * Within a transaction on the transactions, accounts and payment stores: autopay's payment of
+   * `record` for `bill`, as the Worker's autopayRecordStatements writes it: the expense dated on the
+   * due date, its `autopay` row and autopay_through moved to the date. Nothing when the bill is no
+   * longer the profile's or on autopay, the date was recorded already, or it or a later date has a
+   * payment. Answers whether it wrote.
+   */
+  private async _recordAutopayInTx(
+    t: any,
+    profileId: number,
+    record: AutopayRecord,
+    expense: { currency: string; createdAt: string }
+  ): Promise<boolean> {
+    const billStore = t.objectStore('bills')
+    const paymentStore = t.objectStore(PAYMENTS_STORE)
+    const bill = (await billStore.get(record.bill_id)) as Record<string, unknown> | undefined
+    if (!bill || bill.profile_id !== profileId || !autopayOn(bill)) return false
+    if (typeof bill.autopay_through === 'string' && bill.autopay_through >= record.occurrence) {
+      return false
+    }
+    // A payment on the date or a later one: the date is paid.
+    if (
+      (await paymentStore
+        .index('by_bill_occurrence')
+        .count(
+          IDBKeyRange.bound([record.bill_id, record.occurrence], [record.bill_id, '\uffff'])
+        )) > 0
+    )
+      return false
+    const transactionId = await this._writeBillExpenseInTx(t, bill, {
+      date: record.occurrence,
+      currency: expense.currency,
+      createdAt: expense.createdAt,
+    })
+    await paymentStore.add({
+      profile_id: profileId,
+      bill_id: record.bill_id,
+      occurrence: record.occurrence,
+      transaction_id: transactionId,
+      kind: 'autopay',
+      amount: record.amount,
+      paid_date: record.paid_date,
+      created_at: expense.createdAt,
+    })
+    const fresh = (await billStore.get(record.bill_id)) as Record<string, unknown>
+    await billStore.put({ ...fresh, autopay_through: record.occurrence })
+    await syncBillPaidDates(paymentStoresOf(t), [record.bill_id])
+    return true
+  }
+
+  /**
+   * The answer to autopay's question about a date no import covers, as the Worker's
+   * POST /api/bills/:id/autopay takes it: `add` records the payment as autopay would have; `add:
+   * false` leaves the date unpaid and asks no more. 'settled' when the question no longer stands.
+   */
+  async answerAutopay(
+    billId: number,
+    profileId: number,
+    answer: AutopayAnswer,
+    today: string,
+    currency: string
+  ): Promise<'ok' | 'missing' | 'settled'> {
+    const db = await getDB()
+    const t = db.transaction(
+      [
+        'transactions',
+        'accounts',
+        'categories',
+        PEOPLE_STORE,
+        ANCHORS_STORE,
+        SOURCES_STORE,
+        REVIEWS_STORE,
+        ...PAYMENT_STORES,
+      ],
+      'readwrite'
+    )
+    const bill = (await t.objectStore('bills').get(billId)) as Record<string, unknown> | undefined
+    let result: 'ok' | 'missing' | 'settled' = 'ok'
+    if (!bill || bill.profile_id !== profileId) result = 'missing'
+    else {
+      const payments = (await t.objectStore(PAYMENTS_STORE).index('by_bill').getAll(billId)) as {
+        bill_id: number
+        occurrence: string
+      }[]
+      const imported = await this._importedDaysInTx(t, profileId)
+      const timed = {
+        ...billTiming(bill),
+        id: billId,
+        amount: Number(bill.amount) || 0,
+      } as unknown as AutopayBill
+      if (!autopayAsks(timed, answer.occurrence, { payments, today, imported })) {
+        result = 'settled'
+      } else if (answer.add) {
+        const record: AutopayRecord = {
+          bill_id: billId,
+          occurrence: answer.occurrence,
+          amount: Math.abs(Number(bill.amount) || 0),
+          paid_date: paidDateFor(timed, answer.occurrence, answer.occurrence, today),
+        }
+        await this._recordAutopayInTx(t, profileId, record, {
+          currency,
+          createdAt: new Date().toISOString(),
+        })
+      } else if (
+        typeof bill.autopay_through !== 'string' ||
+        bill.autopay_through < answer.occurrence
+      ) {
+        await t.objectStore('bills').put({ ...bill, autopay_through: answer.occurrence })
+      }
+    }
+    await t.done
+    return result
   }
 
   /**
@@ -2072,12 +2237,12 @@ export class IndexedDBAdapter implements StorageAdapter {
     profileId: number,
     today: string,
     autopay: { currency: string; createdAt: string } | null
-  ): Promise<PaymentToCheck[] | true> {
+  ): Promise<LocalBillQuestions | true> {
     const billStore = t.objectStore('bills')
     const rows = (
       (await billStore.index('by_profile').getAll(profileId)) as Record<string, unknown>[]
     ).filter((bill) => bill.is_active !== 0 && bill.is_active !== false)
-    if (rows.length === 0) return []
+    if (rows.length === 0) return { checks: [], asks: [] }
     // A bill kept from before autopay recorded payments, or restored from a backup made before it,
     // has no autopay_through: one with autopay on starts from the day before today, as the Worker
     // starts such bills on their first read, so no date already past is recorded.
@@ -2173,48 +2338,27 @@ export class IndexedDBAdapter implements StorageAdapter {
     }
     if (paid.size > 0) await syncBillPaidDates(stores, paid)
 
-    // Autopay, on what the matcher has just made too: a date it filled is paid.
-    const records = autopay
-      ? autopayToRecord({ bills, payments: [...payments, ...links], today })
-      : []
+    // Autopay, on what the matcher has just made too: a date it filled is paid. It records only on
+    // what the person keeps by hand, and asks about the rest (shared/billAutopay.ts).
+    const imported = await this._importedDaysInTx(t, profileId)
+    const plan = autopayPlan({ bills, payments: [...payments, ...links], today, imported })
+    const records = autopay ? plan.records : []
     for (const record of records) {
-      const bill = (await billStore.get(record.bill_id)) as Record<string, unknown> | undefined
-      // As read a moment ago in this transaction; checked again for the guard's sake, as the
-      // Worker's statements check it.
-      if (!bill || bill.profile_id !== profileId || !autopayOn(bill)) continue
-      if (typeof bill.autopay_through === 'string' && bill.autopay_through >= record.occurrence) {
-        continue
-      }
-      // A payment on the date or a later one: the date is paid.
-      if (
-        (await paymentStore
-          .index('by_bill_occurrence')
-          .count(
-            IDBKeyRange.bound([record.bill_id, record.occurrence], [record.bill_id, '\uffff'])
-          )) > 0
-      )
-        continue
-      const transactionId = await this._writeBillExpenseInTx(t, bill, {
-        date: record.occurrence,
+      await this._recordAutopayInTx(t, profileId, record, {
         currency: autopay!.currency,
         createdAt,
       })
-      await paymentStore.add({
-        profile_id: profileId,
-        bill_id: record.bill_id,
-        occurrence: record.occurrence,
-        transaction_id: transactionId,
-        kind: 'autopay',
-        amount: record.amount,
-        paid_date: record.paid_date,
-        created_at: createdAt,
-      })
-      const fresh = (await billStore.get(record.bill_id)) as Record<string, unknown>
-      await billStore.put({ ...fresh, autopay_through: record.occurrence })
-      await syncBillPaidDates(stores, [record.bill_id])
     }
     if (records.length > 0) return true
-    return describeChecks(checks, bills, charges, profileId).sort(newestChargeFirst)
+    const names = new Map(bills.map((bill) => [bill.id, bill.name]))
+    return {
+      checks: describeChecks(checks, bills, charges, profileId).sort(newestChargeFirst),
+      asks: plan.asks.map((ask) => ({
+        ...ask,
+        bill_name: names.get(ask.bill_id) ?? '',
+        profile_id: profileId,
+      })),
+    }
   }
 
   /**

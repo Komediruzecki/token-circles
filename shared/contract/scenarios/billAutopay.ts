@@ -5,7 +5,7 @@
  * within the bill's tolerance, after a question outside it. Every scenario runs on both runtimes
  * with real dates. Invented names and amounts.
  */
-import { addDays } from '../../calendarMonths';
+import { addCalendarMonths, addDays } from '../../calendarMonths';
 import {
   addCategory,
   addTransaction,
@@ -51,6 +51,24 @@ function charge(api: ContractApi, expect: Expect, fields: Record<string, unknown
     date: today(),
     ...fields,
   });
+}
+
+/** Rows imported as the Import page sends a file: date, text, amount, category, account, type. */
+async function importRows(api: ContractApi, expect: Expect, rows: string[][]): Promise<void> {
+  const reply = await api.post('/api/import/execute', {
+    rows,
+    mapping: { date: 0, description: 1, amount: 2, category: 3, means_of_payment: 4, type: 5 },
+    categoryTypes: { Food: 'expense', Streaming: 'expense' },
+    defaultCurrency: 'EUR',
+  });
+  expectOk(expect, reply, 'POST /api/import/execute');
+}
+
+/** Autopay's questions, as GET /api/bills/payments-to-check lists them. */
+async function autopayAsks(api: ContractApi, expect: Expect): Promise<Json[]> {
+  const reply = await api.get('/api/bills/payments-to-check');
+  expectOk(expect, reply, 'GET /api/bills/payments-to-check');
+  return reply.body.autopay as Json[];
 }
 
 /** The bill as the Bills page reads it: GET /api/bills runs the matcher and autopay first. */
@@ -332,6 +350,107 @@ export const billAutopay = [
       expect((await listed(api, expect, streaming)).paid).toBe(true);
       expect(await listTransactions(api, expect)).toHaveLength(1);
       expect(expense).not.toBe(bank);
+    }
+  ),
+
+  scenario(
+    "on an account the person imports, autopay writes no expense, and the bank's line pays the bill",
+    async (api, expect) => {
+      const everyday = await account(api, expect, 'Everyday', 500);
+      await importRows(api, expect, [
+        [fromToday(-1), 'Bakery 12', '-4.50', 'Food', 'Everyday', 'expense'],
+      ]);
+      const streaming = await autopayBill(api, expect, { account_id: everyday });
+      // Due today, and no statement covers today yet: the app waits for the bank's line.
+      expect((await listed(api, expect, streaming)).paid).toBe(false);
+      expect(await paymentsOf(api, expect, streaming)).toEqual([]);
+      expect(await listTransactions(api, expect)).toHaveLength(1);
+
+      await importRows(api, expect, [
+        [today(), 'EXAMPLE STREAMING 4411', '-9.99', 'Streaming', 'Everyday', 'expense'],
+      ]);
+      expect((await listed(api, expect, streaming)).paid).toBe(true);
+      const [payment] = await paymentsOf(api, expect, streaming);
+      expect(payment).toMatchObject({ kind: 'matched' });
+      expect(await listTransactions(api, expect)).toHaveLength(2);
+      expectMoney(expect, await balanceOf(api, expect, everyday), 485.51, 'Everyday');
+      expect(await autopayAsks(api, expect)).toEqual([]);
+    }
+  ),
+
+  scenario(
+    'on an account kept by hand, autopay writes the expense, though another account imports',
+    async (api, expect) => {
+      await account(api, expect, 'Savings', 100);
+      await importRows(api, expect, [
+        [fromToday(-1), 'Bakery 12', '-4.50', 'Food', 'Savings', 'expense'],
+      ]);
+      const { streaming, everyday } = await recordedToday(api, expect);
+      expect(await paymentsOf(api, expect, streaming)).toEqual([
+        expect.objectContaining({ kind: 'autopay' }),
+      ]);
+      expectMoney(expect, await balanceOf(api, expect, everyday), 490.01, 'Everyday');
+    }
+  ),
+
+  scenario(
+    'when no import covers the date by the end of its month, autopay asks, and one tap adds the payment',
+    async (api, expect) => {
+      // A yearly bill due on the first of the month two months back: its month is over. The
+      // account's imports stop a month before it.
+      const due = addCalendarMonths(`${today().slice(0, 7)}-01`, -2, 1);
+      await account(api, expect, 'Everyday', 500);
+      await importRows(api, expect, [
+        [addDays(due, -30), 'Bakery 12', '-4.50', 'Food', 'Everyday', 'expense'],
+      ]);
+      const everydayId = (await api.get('/api/accounts')).body.find(
+        (a: Json) => a.name === 'Everyday'
+      ).id as number;
+      for (const name of ['Example Insurance', 'Example Domain']) {
+        await autopayBill(api, expect, {
+          name,
+          frequency: 'yearly',
+          dueDate: due,
+          account_id: everydayId,
+        });
+      }
+      // Added today, autopay starts from today: no question here. A backup from before the date,
+      // restored, starts it from long before.
+      expect(await autopayAsks(api, expect)).toEqual([]);
+      const taken = await api.unscoped.get('/api/export');
+      expectOk(expect, taken, 'GET /api/export');
+      const file = taken.body;
+      for (const bill of file.bills as Json[]) bill.autopay_through = '2000-01-01';
+      expectOk(expect, await api.unscoped.post('/api/import', file), 'POST /api/import');
+      const me = (await profileList(api.unscoped, expect)).find((p) => p.name === 'Me')!;
+      const back = api.as(me.id as number);
+
+      const asks = await autopayAsks(back, expect);
+      expect(asks).toEqual([
+        expect.objectContaining({ bill_name: 'Example Insurance', occurrence: due, amount: 9.99 }),
+        expect.objectContaining({ bill_name: 'Example Domain', occurrence: due, amount: 9.99 }),
+      ]);
+      const [insurance, domain] = asks;
+      expectOk(
+        expect,
+        await back.post(`/api/bills/${insurance.bill_id}/autopay`, { occurrence: due }),
+        'Add the payment'
+      );
+      expectOk(
+        expect,
+        await back.post(`/api/bills/${domain.bill_id}/autopay`, { occurrence: due, add: false }),
+        'Not paid'
+      );
+      expect(await autopayAsks(back, expect)).toEqual([]);
+      const [added] = await paymentsOf(back, expect, insurance.bill_id as number);
+      expect(added).toMatchObject({ kind: 'autopay', occurrence: due });
+      expect(
+        String((await transaction(back, expect, added.transaction_id as number)).date).slice(0, 10)
+      ).toBe(due);
+      expect(await paymentsOf(back, expect, domain.bill_id as number)).toEqual([]);
+      // Answered twice: the question no longer stands.
+      const again = await back.post(`/api/bills/${insurance.bill_id}/autopay`, { occurrence: due });
+      expect(again.status).toBe(409);
     }
   ),
 
