@@ -98,7 +98,7 @@ export async function addExpenseUI(
     description: string
     amount: number
     date: string
-    /** The account option's label: "<name> (<type>)". */
+    /** The account option's label: "<name> (<type name>)", like "Main (Savings)" (accountTypes.ts). */
     account: string
     /** The category's name: the form requires one for an expense. */
     category: string
