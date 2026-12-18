@@ -133,8 +133,9 @@ const held: Array<{
 }> = []
 
 /**
- * Hold a stalled chunk request's failure back from the automatic reload. Its part already stands
- * in with a reload of its own, and the page may hold something half typed by the time it fails:
+ * Hold a chunk request's failure back from the automatic reload: a stalled one whose part already
+ * stands in with a reload of its own (ChunkBoundary), or one fetched ahead of a click nobody has
+ * made yet (core/prefetchOnIdle.ts). The page may hold something half typed by the time it fails:
  * reloading it by itself would lose that. Every other chunk keeps its reload.
  */
 export function holdChunkReload(request: Promise<unknown>): void {
