@@ -8,6 +8,7 @@
  */
 import { createRoot, createSignal } from 'solid-js'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { ApiError } from '../apiError'
 import { createQuickEntryList, quickEntrySave } from '../quickEntryLists'
 import type { QuickEntryList } from '../quickEntryLists'
 
@@ -28,6 +29,8 @@ interface Pending {
   forProfile: number
   answer: (list?: Row[]) => void
   fail: () => void
+  /** The read got no answer at all: offline, or the connection dropped on the way. */
+  failNoAnswer: () => void
 }
 
 const flush = () => new Promise((r) => setTimeout(r, 0))
@@ -63,6 +66,9 @@ function mount() {
             },
             fail: () => {
               reject(new Error('dropped'))
+            },
+            failNoAnswer: () => {
+              reject(new ApiError(0, "You're offline. Reconnect and try again."))
             },
           })
         }),
@@ -236,6 +242,38 @@ describe('createQuickEntryList', () => {
     setOpen(false)
     setOpen(true)
     expect(pending).toHaveLength(3)
+  })
+
+  // An entry made offline waits on the device (core/entryQueue.ts). The next one needs the lists:
+  // the first one's save marked them out of date, and their read gets no answer.
+  it('offers this profile’s rows from before when the read on opening gets no answer', async () => {
+    setOpen(true)
+    pending[0].answer()
+    await flush()
+    setOpen(false)
+
+    bump()
+    setOpen(true)
+    expect(pending).toHaveLength(2)
+    pending[1].failNoAnswer()
+    await flush()
+
+    expect(names()).toEqual(['Groceries'])
+    expect(list.status()).toBe('ready')
+    expect(list.isCurrent()).toBe(true)
+  })
+
+  it('offers nothing of another profile when its read gets no answer', async () => {
+    setOpen(true)
+    pending[0].answer()
+    await flush()
+
+    switchTo(2)
+    pending[1].failNoAnswer()
+    await flush()
+
+    expect(list.status()).toBe('error')
+    expect(names()).toEqual([])
   })
 
   it('is not current once another tab moves the active profile, and reads again on open', async () => {

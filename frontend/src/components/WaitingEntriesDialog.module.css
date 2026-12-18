@@ -1,0 +1,165 @@
+/* WaitingEntriesDialog: the quick-entry adds waiting on this device. The overlay and the card are
+   KeyboardShortcutsModal's. */
+
+.overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.5);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1000;
+  padding: 16px;
+  box-sizing: border-box;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.modal {
+  background: var(--card-bg);
+  border: 1px solid var(--border-dialog);
+  border-radius: 12px;
+  width: min(480px, 100%);
+  max-width: 100%;
+  max-height: calc(var(--vvh, 100dvh) - 2rem);
+  display: flex;
+  flex-direction: column;
+  box-shadow: var(--shadow-lg);
+  box-sizing: border-box;
+  margin: auto;
+  overflow: hidden;
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+}
+
+.header h2 {
+  font-size: 18px;
+  font-weight: 700;
+  margin: 0;
+}
+
+.closeBtn {
+  display: inline-flex;
+  background: none;
+  border: none;
+  color: var(--text-secondary);
+  cursor: pointer;
+  padding: 10px;
+  margin: -10px;
+  border-radius: 4px;
+}
+
+.closeBtn:hover {
+  background: var(--bg);
+  color: var(--text);
+}
+
+.body {
+  padding: 16px 20px 20px;
+  overflow-y: auto;
+}
+
+.lead {
+  margin: 0 0 12px;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+
+.list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.item {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 10px 12px;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 4px 12px;
+  align-items: center;
+}
+
+.refused {
+  border-color: color-mix(in oklab, var(--danger) 45%, var(--border));
+}
+
+.what {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+  grid-column: 1;
+}
+
+.description {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.amount {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.status {
+  margin: 0;
+  grid-column: 1;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.refused .status {
+  color: var(--danger-text);
+}
+
+.actions {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  display: flex;
+  gap: 8px;
+}
+
+.fix,
+.drop {
+  min-height: 36px;
+  padding: 0 12px;
+  border-radius: 8px;
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.fix {
+  border: 1px solid var(--accent);
+  background: var(--accent);
+  color: var(--accent-contrast, #fff);
+}
+
+.drop {
+  border: 1px solid var(--border);
+  background: none;
+  color: var(--text);
+}
+
+.drop:hover {
+  background: var(--bg);
+}

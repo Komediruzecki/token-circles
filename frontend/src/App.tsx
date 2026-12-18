@@ -65,6 +65,13 @@ import { initDataRevalidation } from './core/dataRevalidation'
 import { entityVersion, invalidateEntity } from './core/dataVersions'
 import { DEMO_PROFILE_NAME, getDemoTier, leaveExamplesForAccount } from './core/demoMode'
 import { isEditableTarget, isInMainNav } from './core/domFocus'
+import {
+  confirmSignOutWithEntriesWaiting,
+  forgetEntryQueueOwner,
+  lastEntryQueueOwner,
+  setEntryQueueOwner,
+  waitingEntriesOpen,
+} from './core/entryQueue'
 import { globalUtilityPanel } from './core/globalUtilityStore'
 import { resolvePageFromHash } from './core/hashRoute.js'
 import { navigateWithTransition, preloadPageTransition } from './core/lazyPageTransition'
@@ -138,6 +145,8 @@ const TourSelectionModal = lazy(() => import('./components/TourSelectionModal'))
 // own, drawn inside <OnDemand> beside the first screen. The worker's install brings it in, so an
 // offline start still says why nothing loads (src/shellChunks.ts).
 const ConnectionNotice = lazy(() => import('./components/ConnectionNotice'))
+// The quick-entry adds waiting on this device, opened from the notice's Review (core/entryQueue.ts).
+const WaitingEntriesDialog = lazy(() => import('./components/WaitingEntriesDialog'))
 
 /**
  * The pages made of single records. On a profile its owner shares with this person as totals only,
@@ -530,6 +539,8 @@ export function App() {
     setOnboardingOwner(onboardingOwnerFor(serverMode, account?.id))
     // Other tabs of this account hear its writes, and this tab hears theirs (core/tabSync.ts).
     startTabSync(onboardingOwnerFor(serverMode, account?.id))
+    // Quick entries that waited on this device for this account go now (core/entryQueue.ts).
+    setEntryQueueOwner(onboardingOwnerFor(serverMode, account?.id))
     void loadBillingPlan()
     await loadProfiles()
     if (profiles().length > 0) {
@@ -554,6 +565,9 @@ export function App() {
     } catch (_error) {
       logger.error('Logout API call failed', {}, 'App')
     }
+    // Signed out on purpose: entries still waiting stay for this account's next sign-in here, and
+    // no account stands in for an offline start any more (core/entryQueue.ts).
+    forgetEntryQueueOwner()
     // The profile list was the signed-out account's: no reader may be handed it again.
     invalidateEntity('profiles')
     localStorage.removeItem('currentProfileId')
@@ -570,6 +584,15 @@ export function App() {
       await loadProfiles(true)
     }
     setShowDropdown(false)
+  }
+
+  /**
+   * Sign out from the app's own buttons. With quick entries still waiting on this device it asks
+   * first (core/entryQueue.ts): kept for the next sign-in here, dropped, or not signed out.
+   */
+  const signOutAsked = async () => {
+    if (!(await confirmSignOutWithEntriesWaiting())) return
+    await handleLogout()
   }
 
   // Which screen is showing, for its theme; known once start-up has asked who is signed in.
@@ -668,6 +691,13 @@ export function App() {
     setOnboardingOwner(onboardingOwnerFor(serverMode, loggedIn ? accountId : null))
     startTabSync(onboardingOwnerFor(serverMode, loggedIn ? accountId : null))
     lateTeardowns.push(stopTabSync)
+    // Whose quick entries wait on this device: the signed-in account, or, for the app opened on
+    // trust with nothing answering, the account last signed in here (core/entryQueue.ts).
+    setEntryQueueOwner(
+      offlineSignedIn
+        ? lastEntryQueueOwner()
+        : onboardingOwnerFor(serverMode, loggedIn ? accountId : null)
+    )
     // A `?plan=` link from the marketing site, parked in localStorage by planIntent because
     // both the mode switch and sign-in itself reload the page. Now that there is an account,
     // land on the tier the visitor picked. Not logged in yet: leave it stored — the gate is
@@ -900,6 +930,8 @@ export function App() {
     setCurrentProfile(null)
     localStorage.removeItem('currentProfileId')
     startTabSync(onboardingOwnerFor(serverMode, null))
+    // The session ended: waiting entries keep, for the sign-in this asks for (core/entryQueue.ts).
+    setEntryQueueOwner(null)
     handleLogin()
   }
   window.addEventListener('auth:required', handleAuthRequired)
@@ -915,6 +947,7 @@ export function App() {
       setConfirmGate(account)
       setIsAuthenticated(false)
       startTabSync(null)
+      setEntryQueueOwner(null)
     })
   }
   window.addEventListener(EMAIL_UNCONFIRMED_EVENT, handleEmailUnconfirmed)
@@ -1094,7 +1127,7 @@ export function App() {
             setShowDropdown(false)
             setSelectedProfileIds(getSelectedProfileIds())
             if (railMode() === 'drawer') setSidebarCollapsed(true)
-            void handleLogout()
+            void signOutAsked()
           },
           chipRef: (el) => (profileButton = el),
         }}
@@ -1296,7 +1329,7 @@ export function App() {
                         setShowDropdown(false)
                         setSelectedProfileIds(getSelectedProfileIds())
                         if (railMode() === 'drawer') setSidebarCollapsed(true)
-                        void handleLogout()
+                        void signOutAsked()
                       },
                     }}
                   />
@@ -1342,6 +1375,12 @@ export function App() {
               <Show when={showShortcuts()}>
                 <OnDemand>
                   <KeyboardShortcutsModal onClose={() => setShowShortcuts(false)} />
+                </OnDemand>
+              </Show>
+
+              <Show when={waitingEntriesOpen()}>
+                <OnDemand>
+                  <WaitingEntriesDialog />
                 </OnDemand>
               </Show>
 

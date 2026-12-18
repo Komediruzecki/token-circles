@@ -27,6 +27,7 @@
  * next open, or once after the save when the entry stays open.
  */
 import { createEffect, createSignal, on, untrack } from 'solid-js'
+import { ApiError } from './apiError'
 import { activeProfileId } from './apiProfileScope'
 import type { Accessor } from 'solid-js'
 
@@ -139,13 +140,21 @@ export function createQuickEntryList<T extends { profile_id: number }>(
         }
         setHeld({ profileId: pid, items: rowsOfProfile(rows, pid), status: 'ready' })
       },
-      () => {
+      (error: unknown) => {
         if (ask !== asked) return
         // Try again on the next open, whatever is shown now.
         stale = true
         // A failed refresh of this profile's own list keeps what is on screen; anything else says
         // it failed rather than offering rows nobody can file under.
         if (keep) return
+        // No answer at all (offline): this profile's rows from the last read stand in, so a second
+        // entry made offline can still be filed and wait with the first (core/entryQueue.ts). One
+        // that no longer fits comes back refused, with the Worker's reason, for a fix.
+        const noAnswer = error instanceof ApiError && error.status === 0
+        if (noAnswer && shown.status === 'ready' && shown.profileId === pid) {
+          setHeld(shown)
+          return
+        }
         setHeld({ profileId: pid, items: [], status: 'error' })
       }
     )
