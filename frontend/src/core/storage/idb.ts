@@ -2475,12 +2475,30 @@ export class IndexedDBAdapter implements StorageAdapter {
   /**
    * Forget a bill's payee words, as the Worker's forget-payee does: the words go, and so do the
    * payments only they let the matcher make (shared/billMatcher.ts paymentsToForget), each giving
-   * back the payment made outside the app it replaced and becoming "Not this one" for the bill.
-   * One IndexedDB transaction. 'missing' for a bill not in `profileId`.
+   * back the payment it replaced (one made outside the app, or autopay's with its expense written
+   * again) and becoming "Not this one" for the bill. One IndexedDB transaction. 'missing' for a
+   * bill not in `profileId`.
    */
-  async forgetBillPayee(billId: number, profileId: number): Promise<number | 'missing'> {
+  async forgetBillPayee(
+    billId: number,
+    profileId: number,
+    /** The base currency an autopay expense written again is in, as autopay's. */
+    currency = 'EUR'
+  ): Promise<number | 'missing'> {
     const db = await getDB()
-    const t = db.transaction(['transactions', ...PAYMENT_STORES], 'readwrite')
+    const t = db.transaction(
+      [
+        'transactions',
+        'accounts',
+        'categories',
+        PEOPLE_STORE,
+        ANCHORS_STORE,
+        SOURCES_STORE,
+        REVIEWS_STORE,
+        ...PAYMENT_STORES,
+      ],
+      'readwrite'
+    )
     const stores = paymentStoresOf(t)
     const bill = (await stores.bills.get(billId)) as Record<string, unknown> | undefined
     if (!bill || bill.profile_id !== profileId) {
@@ -2525,18 +2543,22 @@ export class IndexedDBAdapter implements StorageAdapter {
         })
       }
       const stored = rows.find((r) => r.id === row.id)!
-      if (row.outside) {
+      if (row.behind) {
         await stores.payments.put({
           ...stored,
-          kind: 'outside',
+          kind: row.behind.kind,
           transaction_id: null,
-          amount: row.outside.amount,
-          paid_date: row.outside.paid_date,
+          amount: row.behind.amount,
+          paid_date: row.behind.paid_date,
           replaced_kind: null,
           replaced_amount: null,
           replaced_paid_date: null,
           by_payee_pattern: 0,
         })
+        // Autopay's payment comes back with its expense, as an undo brings it back.
+        if (row.behind.kind === 'autopay') {
+          await this._refillAutopayInTx(t, owner, row.id, currency)
+        }
       } else {
         await stores.payments.delete(row.id)
       }

@@ -672,7 +672,11 @@ export async function billsForgetPayee(
 ): Promise<Response> {
   const pid = await rowWriteProfileId(headers)
   if (pid === null) return profileGone()
-  const dropped = await adapter.forgetBillPayee(idParam(params), pid)
+  const dropped = await adapter.forgetBillPayee(
+    idParam(params),
+    pid,
+    await ensureBaseCurrency(undefined, false)
+  )
   if (dropped === 'missing') return notFound('Bill')
   return json({ ok: true, dropped })
 }
