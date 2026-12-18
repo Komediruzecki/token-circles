@@ -20,7 +20,9 @@
  * nearer amount, links, and its date and its charge are taken. So a charge the next bill fits worse
  * still pays it when the bill it fits best took a nearer one. A charge two bills' open dates fit
  * equally well links to neither on its own: each asks. A date paid outside the app takes the
- * bank's charge when it comes; a date the app recorded an expense for asks whether to remove it.
+ * bank's charge when it comes, and so does a date autopay recorded an expense for (the expense goes,
+ * shared/billAutopay.ts); a date the person recorded an expense for asks whether to remove it, and
+ * so does an autopay date whose charge does not fit.
  */
 import { baseAmountOf, outsidePaymentBehind } from './billPayments';
 import {
@@ -92,9 +94,16 @@ export interface MatchedPayment {
   by_payee_pattern: 0 | 1;
 }
 
-/** A date paid outside the app that the bank's charge now pays: the row takes the charge. */
+/**
+ * A date paid outside the app, or recorded by autopay, that the bank's charge now pays: the row
+ * takes the charge. For autopay, the expense it wrote (`expense_id`) goes, and its note and
+ * category move to the charge when the charge has none.
+ */
 export interface Takeover extends MatchedPayment {
   payment_id: number;
+  payment_kind: 'outside' | 'autopay';
+  /** For `autopay`: the expense the app wrote, which the charge replaces. */
+  expense_id: number | null;
 }
 
 /**
@@ -118,6 +127,8 @@ export interface PaymentCheck {
   payment_id?: number;
   /** For `replaces`: the day that payment counts as paid on. */
   paid_date?: string;
+  /** For `replaces`: who recorded it, the person (Mark paid) or autopay. */
+  payment_kind?: 'recorded' | 'autopay';
 }
 
 export interface MatchInput {
@@ -329,7 +340,8 @@ export function matchBillPayments(input: MatchInput): MatchResult {
   const takesCharge = (c: Candidate) =>
     c.fits &&
     (c.payment === undefined ||
-      (c.payment.kind === 'outside' && c.payment.transaction_id === null));
+      (c.payment.kind === 'outside' && c.payment.transaction_id === null) ||
+      (c.payment.kind === 'autopay' && c.payment.transaction_id !== null));
   // A charge whose best date has not begun waits for it: it is neither linked nor asked about. A
   // bill whose date was open took it, though it fit the waiting date as well (two gym bills, one
   // due the 28th and one the 1st: the 30 December charge went to the 28th).
@@ -394,7 +406,21 @@ export function matchBillPayments(input: MatchInput): MatchResult {
       by_payee_pattern: pattern !== '' && !namesBillByWords(pick.bill.name, pick.charge) ? 1 : 0,
     };
     if (pick.payment === undefined) result.links.push(row);
-    else result.takeovers.push({ ...row, payment_id: pick.payment.id });
+    else if (pick.payment.kind === 'autopay') {
+      result.takeovers.push({
+        ...row,
+        payment_id: pick.payment.id,
+        payment_kind: 'autopay',
+        expense_id: pick.payment.transaction_id,
+      });
+    } else {
+      result.takeovers.push({
+        ...row,
+        payment_id: pick.payment.id,
+        payment_kind: 'outside',
+        expense_id: null,
+      });
+    }
   }
 
   const slots = new Map<string, Candidate[]>();
@@ -409,7 +435,8 @@ export function matchBillPayments(input: MatchInput): MatchResult {
   );
 
   // What is left asks, once for each date: a date with no payment about the best charge for it, a
-  // date the app recorded an expense for about the bank's charge.
+  // date the app recorded an expense for (by hand, or by autopay for a charge that does not fit)
+  // about the bank's charge.
   for (const [key, list] of ordered) {
     if (settled.has(key)) continue;
     const open = list.filter((c) => !used.has(c.charge.id));
@@ -424,7 +451,7 @@ export function matchBillPayments(input: MatchInput): MatchResult {
       else if (!pick.accountFits) reason = 'account';
       else if (!pick.amountFits) reason = 'amount';
       else continue;
-    } else if (payment.kind === 'recorded') {
+    } else if (payment.kind === 'recorded' || payment.kind === 'autopay') {
       pick = open.sort(better)[0];
       if (!pick) continue;
       reason = 'replaces';
@@ -442,6 +469,7 @@ export function matchBillPayments(input: MatchInput): MatchResult {
     if (reason === 'replaces' && payment !== undefined) {
       check.payment_id = payment.id;
       check.paid_date = payment.paid_date;
+      check.payment_kind = payment.kind === 'autopay' ? 'autopay' : 'recorded';
     }
     result.checks.push(check);
   }
