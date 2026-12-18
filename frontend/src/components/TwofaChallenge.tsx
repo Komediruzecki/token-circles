@@ -2,6 +2,7 @@ import { createSignal, Show } from 'solid-js'
 import { SIGN_IN_MESSAGES } from '../../../shared/signInSchema'
 import { api } from '../core/api'
 import { dialogFocus } from '../utils/dialogFocus'
+import { codeInputProps, PasteCodeButton } from './codeEntry'
 import { createForm, Field, FormNotice, SubmitButton } from './form'
 import layoutStyles from './Layout.module.css'
 import { reloadIntoTheApp, SIGN_IN_FAILED } from './signInForm'
@@ -55,6 +56,12 @@ export default function TwofaChallenge(props: { onBack?: () => void }) {
     failure: SIGN_IN_FAILED,
   })
 
+  const kind = () => (mode() === 'totp' ? 'digits' : 'recovery')
+  const setCode = (value: string) => {
+    form.set('code', value)
+  }
+  let codeField: HTMLInputElement | undefined
+
   const switchMode = (next: 'totp' | 'recovery') => {
     setMode(next)
     form.reset()
@@ -85,18 +92,18 @@ export default function TwofaChallenge(props: { onBack?: () => void }) {
           {(control) => (
             <input
               {...control}
-              type="text"
+              {...codeInputProps(kind, setCode)}
+              ref={(el) => {
+                codeField = el
+              }}
               data-test-id="twofa-code"
               placeholder={mode() === 'totp' ? '123456' : 'XXXXX-XXXXX'}
               value={form.values.code}
-              onInput={(e) => form.set('code', e.currentTarget.value)}
-              autocomplete="one-time-code"
-              inputmode={mode() === 'totp' ? 'numeric' : 'text'}
-              maxlength={mode() === 'totp' ? 6 : 12}
               class={`${styles.input} ${mode() === 'totp' ? styles.code : styles.recovery}`}
             />
           )}
         </Field>
+        <PasteCodeButton kind={kind()} set={setCode} input={() => codeField} testId="twofa-paste" />
         <SubmitButton
           data-test-id="twofa-submit"
           busy={form.submitting()}

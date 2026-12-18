@@ -5,6 +5,7 @@ import { markAccessCleared } from '../core/accessCleared'
 import { api } from '../core/api'
 import CaptchaCheck from './CaptchaCheck'
 import { createCaptchaGate } from './captchaGate'
+import { codeInputProps, PasteCodeButton } from './codeEntry'
 import { createForm, Field, FormNotice, SubmitButton } from './form'
 import layoutStyles from './Layout.module.css'
 import { reloadIntoTheApp, SIGN_IN_FAILED } from './signInForm'
@@ -74,6 +75,9 @@ export default function EmailCodeLogin(props: {
   // The verify form replaces the request form wholesale, dropping focus on <body>; put it on
   // the code field the user is about to type into.
   let codeInput: HTMLInputElement | undefined
+  const setCode = (value: string) => {
+    code.set('code', value)
+  }
   createEffect(() => {
     if (step() === 'verify') codeInput?.focus()
   })
@@ -148,19 +152,21 @@ export default function EmailCodeLogin(props: {
           {(control) => (
             <input
               {...control}
+              {...codeInputProps(() => 'digits', setCode)}
               ref={codeInput}
-              type="text"
               data-test-id="emailcode-code"
               placeholder="123456"
               value={code.values.code}
-              onInput={(e) => code.set('code', e.currentTarget.value)}
-              autocomplete="one-time-code"
-              inputmode="numeric"
-              maxlength={6}
               class={`${styles.input} ${styles.code}`}
             />
           )}
         </Field>
+        <PasteCodeButton
+          kind="digits"
+          set={setCode}
+          input={() => codeInput}
+          testId="emailcode-paste"
+        />
         <SubmitButton
           data-test-id="emailcode-verify"
           busy={code.submitting()}

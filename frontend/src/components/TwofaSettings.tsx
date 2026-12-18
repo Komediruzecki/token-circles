@@ -4,6 +4,7 @@ import { SIGN_IN_MESSAGES } from '../../../shared/signInSchema'
 import { toast } from '../core/api'
 import { apiErrorFrom } from '../core/apiError'
 import { apiFetch } from '../core/apiFetch'
+import { codeInputProps, PasteCodeButton } from './codeEntry'
 import { createForm, Field, FormNotice, SubmitButton } from './form'
 import layoutStyles from './Layout.module.css'
 import { SIGN_IN_FAILED } from './signInForm'
@@ -92,6 +93,15 @@ export default function TwofaSettings() {
     },
     failure: SIGN_IN_FAILED,
   })
+
+  let enrollInput: HTMLInputElement | undefined
+  let disableInput: HTMLInputElement | undefined
+  const setEnrollCode = (value: string) => {
+    enrollForm.set('code', value)
+  }
+  const setDisableCode = (value: string) => {
+    disableForm.set('code', value)
+  }
 
   const resetFlow = () => {
     enrollForm.reset()
@@ -288,15 +298,20 @@ export default function TwofaSettings() {
                 <div style={codeRow}>
                   <input
                     {...control}
-                    type="text"
+                    {...codeInputProps(() => 'digits', setEnrollCode)}
+                    ref={(el) => {
+                      enrollInput = el
+                    }}
                     data-test-id="twofa-enroll-code"
                     placeholder="123456"
                     value={enrollForm.values.code}
-                    onInput={(e) => enrollForm.set('code', e.currentTarget.value)}
-                    autocomplete="one-time-code"
-                    inputmode="numeric"
-                    maxlength={6}
                     class={styles.codeInput}
+                  />
+                  <PasteCodeButton
+                    kind="digits"
+                    set={setEnrollCode}
+                    input={() => enrollInput}
+                    testId="twofa-enroll-paste"
                   />
                   <SubmitButton
                     data-test-id="twofa-enroll-confirm"
@@ -385,13 +400,20 @@ export default function TwofaSettings() {
                 <div style={codeRow}>
                   <input
                     {...control}
-                    type="text"
+                    {...codeInputProps(() => 'either', setDisableCode)}
+                    ref={(el) => {
+                      disableInput = el
+                    }}
                     data-test-id="twofa-disable-code"
                     placeholder="123456"
                     value={disableForm.values.code}
-                    onInput={(e) => disableForm.set('code', e.currentTarget.value)}
-                    autocomplete="one-time-code"
                     class={styles.codeInput}
+                  />
+                  <PasteCodeButton
+                    kind="either"
+                    set={setDisableCode}
+                    input={() => disableInput}
+                    testId="twofa-disable-paste"
                   />
                   <SubmitButton
                     data-test-id="twofa-disable-confirm"
