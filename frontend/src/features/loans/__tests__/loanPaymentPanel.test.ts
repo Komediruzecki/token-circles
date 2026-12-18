@@ -108,3 +108,45 @@ describe('Use the 10th', () => {
     host.remove()
   })
 })
+
+describe('Use the 31st', () => {
+  it("is not offered when the schedule's first month has no 31st, and the note still says so", async () => {
+    vi.mocked(apiGet).mockImplementation(async (path: string) => {
+      if (path === '/api/bills') {
+        return [
+          {
+            id: 9,
+            name: 'Car loan',
+            amount: 640,
+            due_date: '2026-12-31',
+            day_of_month: 31,
+            profile_id: 2,
+            loan_id: 3,
+            is_active: 1,
+          },
+        ]
+      }
+      if (path === '/api/bills/9/payments') return { payments: [] }
+      throw new Error(`unexpected read ${path}`)
+    })
+    const host = document.createElement('div')
+    document.body.appendChild(host)
+    const dispose = render(
+      () =>
+        createComponent(LoanPaymentPanel, {
+          loan: { ...LOAN, start_date: '2026-02-06' },
+          canWrite: true,
+          money: (amount: number) => amount.toFixed(2),
+        }),
+      host
+    )
+    await vi.waitFor(() => {
+      expect(host.querySelector('[data-test-id="loan-payment-day-note"]')?.textContent).toBe(
+        'Your bank takes it on the 31st. The schedule says the 6th.'
+      )
+    })
+    expect(host.querySelector('[data-test-id="loan-payment-use-day"]')).toBeNull()
+    dispose()
+    host.remove()
+  })
+})
