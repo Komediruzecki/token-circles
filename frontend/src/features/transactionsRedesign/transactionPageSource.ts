@@ -67,8 +67,18 @@ export function createPageSource(deps: PageSourceDeps): PageSource {
       throw err
     }
     if (signal.aborted) throw aborted()
+    const here = deps.lookups(list)
     const lookups: PageLookups<Transaction> = {
-      ...deps.lookups(list),
+      ...here,
+      // A row's category by the name the server put on the row: the pager cuts its cursors from
+      // that name (cursorOf), so the order must follow it too. The categories here can disagree:
+      // a household row's category belongs to another profile and is not among them, and a
+      // rename after the read leaves the rows on the old name. Ordering by one name and cutting
+      // cursors by the other skips or repeats rows.
+      categoryOf: (row) => {
+        const cat = here.categoryOf(row)
+        return typeof row.category_name === 'string' ? { ...cat, name: row.category_name } : cat
+      },
       nettedGroups: query.netTransfers
         ? internalTransferGroupIds(list, [...deps.profileIds()])
         : new Set<string>(),
