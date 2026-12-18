@@ -9,6 +9,48 @@ All notable changes to Token Circles are documented here. The format is based on
 
 ## [Unreleased]
 
+### Quick entries from an offline start, and a 15 s limit on an add that hangs
+
+Two gaps in the waiting entries above.
+
+- **An offline start had no lists.** `createQuickEntryList` held categories and accounts in memory
+  only, so at an offline start the first `getCategories('active')` / `getAccounts('active')` got
+  `ApiError(0)` with nothing held and the list went to `error`: the command bar said "Your
+  categories didn't load" and the Guided Orbit stopped at its category step. Each good read is now
+  kept in localStorage under `tc-quick-lists:<owner>:<profileId>:<categories|accounts>`, holding
+  only what the quick entries read (`QuickCategory`: id, profile_id, name, type, color, icon, kind,
+  parent_id, the last two for the command bar's matching; `QuickAccount`: id, profile_id, name,
+  type, currency). No balance or amount is stored. A read with no answer and nothing held for the
+  profile restores it as `ready`, marked stale, so the next open reads again; any other failure
+  still says it failed. The owner is `entryQueueOwner()`, which an offline start sets from
+  `lastEntryQueueOwner()`, so another account's copy is never read, and nothing is kept or read
+  with no owner (local-first, signed out). `forgetEntryQueueOwner()` (a sign-out on purpose)
+  removes that account's copies. The keep and the read live in the `entryQueueWrites` chunk, which
+  `SHELL_CHUNKS` precaches; `offline-recovery-build.spec.ts` shows an offline start loading it
+  from the worker's cache. The entry chunk only holds the prefix and the clearing.
+  `CommandBar` and `GuidedOrbit` now take `QuickEntryList<QuickCategory>` and `<QuickAccount>`, so
+  reading a field the copy lacks fails the typecheck.
+- **No request timeout.** `apiFetch` called `fetch` with no signal, so on lie-fi or behind a captive
+  portal a quick entry sat in submitting until the browser gave up (a minute or more on iOS). New
+  `core/requestTimeout.ts`: `withAnswerTimeout(work, 15_000)` gives `work` a signal from its own
+  `AbortController` (AbortSignal.timeout is iOS 16+, and a timer of our own is cleared once the
+  answer is read, body included). `saveQuickEntry` (through `api.createTransaction(data, signal)`)
+  and `entrySender`'s resend (`apiPost(..., { profileId, signal })`) use it; no other request does.
+  `apiFetch` maps a timeout abort (a `TimeoutError`, or a signal this module aborted, for Safari
+  before 15.4, which drops an abort's reason) to `noteNoAnswer()` and `ApiError(0)`, so the entry
+  waits with its key; one that landed anyway is answered with its saved row on the resend. A
+  caller's own abort is still rethrown as an `AbortError`.
+- **Entry chunk**: 99.53 kB gzip against the 100 kB budget (99.14 kB on main before this).
+- **Tests**: `quickEntryLists.test.ts` (kept on a good read, restored at an offline start and
+  stale, per profile, never another account's, nothing with no owner, a refusal still fails, no
+  balances kept), `entryQueue.test.ts` (an add that never settles waits at 15 s with fake timers, a
+  resend that never settles ends the pass with `wait`, a sign-out takes this account's copies and
+  leaves another's), `apiFetch.test.ts` (a timeout is `ApiError(0)` and notes no answer; a caller's
+  abort stays an `AbortError`), `offline-recovery-build.spec.ts` (signed in, online once, reloaded
+  offline under the worker: the command bar fills in, the entry waits, and it lands once when back)
+  and `offline-entry-queue.spec.ts` (a first POST that reaches the Worker and never answers: the
+  entry waits after 15 s, goes again with the same key and is in the account once).
+
 ### Quick entries that wait for the connection
 
 maff's call: queue new entries only. A quick-entry add (the command bar, the Guided Orbit) that gets
