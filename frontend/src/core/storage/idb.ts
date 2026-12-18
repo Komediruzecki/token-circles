@@ -24,6 +24,7 @@ import {
   patternToLearn,
   paymentsToForget,
 } from '../../../../shared/billMatcher'
+import { isDueDateGoneBy } from '../../../../shared/billMissed'
 import {
   baseAmountOf,
   legacyPaymentRows,
@@ -1850,6 +1851,7 @@ export class IndexedDBAdapter implements StorageAdapter {
     | 'charge-too-far'
     | 'charge-too-early'
     | 'charge-taken'
+    | 'bad-occurrence'
   > {
     const db = await getDB()
     const t = db.transaction(
@@ -1876,7 +1878,13 @@ export class IndexedDBAdapter implements StorageAdapter {
     }
     const owner = bill.profile_id as number
     const timing = billTiming(bill)
-    const occurrence = openOccurrence(timing, payment.today)
+    // Paid outside the app for a missed date (shared/billMissed.ts): filed under that date and
+    // counting as paid on it, so a date in an earlier period leaves the current one unpaid.
+    const missed = choice.kind === 'outside' ? choice.occurrence : undefined
+    if (missed !== undefined && !isDueDateGoneBy(timing, missed, payment.today)) {
+      return done('bad-occurrence' as const)
+    }
+    const occurrence = missed ?? openOccurrence(timing, payment.today)
     const payments = t.objectStore(PAYMENTS_STORE)
     if (
       occurrence === null ||
@@ -1902,7 +1910,7 @@ export class IndexedDBAdapter implements StorageAdapter {
       transaction_id: transactionId ?? null,
       kind: choice.kind,
       amount,
-      paid_date: paidDateFor(timing, occurrence, payment.today, payment.today),
+      paid_date: missed ?? paidDateFor(timing, occurrence, payment.today, payment.today),
       created_at: payment.createdAt,
     })) as number
     await syncBillPaidDates({ bills: t.objectStore('bills'), payments }, [billId])

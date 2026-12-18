@@ -46,6 +46,8 @@ import { requireAuth } from '../auth';
 import { configuredBaseCurrency } from '../base-currency';
 import { getProfileId, getProfileIds } from '../profile';
 import { autopayRecordStatements, checkWritableBillPayments, importedDays } from '../billMatching';
+import { missedPayments } from '../billMissed';
+import { isDueDateGoneBy } from '../../../shared/billMissed';
 import { accept, HttpError, refuse } from '../http';
 import * as db from '../db';
 import { localNow, localToday, rememberTimeZone } from '../local-date';
@@ -142,11 +144,14 @@ billsRoutes.get('/api/bills', requireAuth, async (c) => {
   const today = localToday(c);
 
   // next_due_date is worked out, not read: the column is never written, and the due date a bill
-  // was saved with is only its first.
+  // was saved with is only its first. missed_payment is a date gone by with no payment, or one the
+  // import has not reached yet (shared/billMissed.ts).
+  const missed = await missedPayments(c.env.DB, rows, today);
   const billsWithStatus = rows.map((b) => ({
     ...billResponse(b),
     next_due_date: nextDueDate(b, today),
     paid: isPaidUp(b, today),
+    missed_payment: missed.get(b.id) ?? null,
   }));
 
   // Filter by paid status if requested
@@ -815,10 +820,14 @@ billsRoutes.post('/api/bills/:id/mark-paid', requireAuth, async (c) => {
     return c.json(await linkCharge(c.env.DB, bill, choice, localToday(c)));
   }
 
-  // Pre-flight, for the message: it asks the guard's question before anything is written. It is
-  // NOT what makes this safe — see the guard in markPaidStatements.
   const now = localNow(c);
   const today = localToday(c);
+  if (choice.kind === 'outside' && choice.occurrence !== undefined) {
+    return c.json(await payMissedOutside(c.env.DB, bill, choice.occurrence, today));
+  }
+
+  // Pre-flight, for the message: it asks the guard's question before anything is written. It is
+  // NOT what makes this safe — see the guard in markPaidStatements.
   if (openOccurrence(bill, today) === null) {
     throw new HttpError(409, BILL_PAYMENT_MESSAGES.alreadyPaid);
   }
@@ -848,6 +857,41 @@ billsRoutes.post('/api/bills/:id/mark-paid', requireAuth, async (c) => {
   const transactionId = choice.kind === 'recorded' ? results[0]?.meta?.last_row_id : undefined;
   return c.json({ ok: true, paymentId: claim?.meta?.last_row_id, transactionId });
 });
+
+/**
+ * "Paid outside the app" for a missed payment (shared/billMissed.ts): the row alone, filed under
+ * that date and counting as paid on it, so a date in an earlier period leaves the current one
+ * unpaid. Refused when the date is not one of the bill's dates gone by, or already has a payment:
+ * the insert holds only while it has none, and the unique key on (bill, date) refuses a second.
+ */
+async function payMissedOutside(
+  DB: D1Database,
+  bill: BillRow,
+  occurrence: string,
+  today: string
+): Promise<{ ok: true; paymentId: number | undefined }> {
+  if (!isDueDateGoneBy(bill, occurrence, today)) {
+    throw new HttpError(400, BILL_PAYMENT_MESSAGES.badOccurrence);
+  }
+  let result: D1Result;
+  try {
+    result = await DB.prepare(
+      `INSERT INTO bill_payments (profile_id, bill_id, occurrence, transaction_id, kind, amount, paid_date)
+       SELECT ?1, ?2, ?3, NULL, 'outside', ?4, ?3
+        WHERE EXISTS (SELECT 1 FROM bills WHERE id = ?2 AND profile_id = ?1)
+          AND NOT EXISTS (SELECT 1 FROM bill_payments WHERE bill_id = ?2 AND occurrence = ?3)`
+    )
+      .bind(bill.profile_id, bill.id, occurrence, Math.abs(Number(bill.amount) || 0))
+      .run();
+  } catch (err) {
+    if (uniqueRefusal(err) !== null) throw new HttpError(409, BILL_PAYMENT_MESSAGES.alreadyPaid);
+    throw err;
+  }
+  if ((result.meta?.changes ?? 0) === 0) {
+    throw new HttpError(409, BILL_PAYMENT_MESSAGES.alreadyPaid);
+  }
+  return { ok: true, paymentId: result.meta?.last_row_id };
+}
 
 /**
  * "Not this one" and "Keep both" in Payments to check: the charge `transactionId` names is not
@@ -1159,14 +1203,43 @@ billsRoutes.post('/api/bills/:id/mark-unpaid', requireAuth, async (c) => {
 });
 
 /**
- * What Mark paid's sheet reads: the date it pays, the charges in its window that pay no bill yet
- * (in the bill's own profile, nearest the date first), whether the profile imports, and every
- * payment the bill has.
+ * The date Mark paid's sheet asks about: the one due now (openOccurrence), or `asked`, an earlier
+ * date of the bill's (a missed payment), when it has no payment yet. Null when that date is paid.
+ * A date that is not one of the bill's dates gone by is a 400.
+ */
+async function occurrenceAsked(
+  DB: D1Database,
+  bill: BillRow,
+  asked: string | undefined,
+  today: string
+): Promise<string | null> {
+  if (asked === undefined || asked === '') return openOccurrence(bill, today);
+  if (!isDueDateGoneBy(bill, asked, today)) {
+    throw new HttpError(400, BILL_PAYMENT_MESSAGES.badOccurrence);
+  }
+  const paid = await db.first(
+    DB,
+    'SELECT id FROM bill_payments WHERE bill_id = ? AND occurrence = ?',
+    bill.id,
+    asked
+  );
+  return paid ? null : asked;
+}
+
+/**
+ * What Mark paid's sheet reads: the date it pays (the one due now, or `?occurrence=` for a missed
+ * one), the charges in its window that pay no bill yet (in the bill's own profile, nearest the date
+ * first), whether the profile imports, and every payment the bill has.
  */
 billsRoutes.get('/api/bills/:id/payments', requireAuth, async (c) => {
   const pid = await getProfileId(c);
   const bill = await billOr404(c, c.req.param('id'), pid);
-  const occurrence = openOccurrence(bill, localToday(c));
+  const occurrence = await occurrenceAsked(
+    c.env.DB,
+    bill,
+    c.req.query('occurrence'),
+    localToday(c)
+  );
   const window = occurrence === null ? null : chargeWindow(bill, occurrence);
   const charges =
     window === null

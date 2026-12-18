@@ -87,7 +87,7 @@ export interface BillPaymentsAnswer {
  */
 export type MarkPaidChoice =
   | { kind: 'recorded' }
-  | { kind: 'outside' }
+  | { kind: 'outside'; occurrence?: string }
   | { kind: 'confirmed'; transactionId: number; replaces?: number };
 
 /** The words both runtimes answer Mark paid and its undo with. */
@@ -102,7 +102,10 @@ export const BILL_PAYMENT_MESSAGES = {
   noPaymentToUndo: 'This bill has no payment to undo.',
   paymentAlreadyUndone: 'That payment was already undone.',
   expenseChanged: "This bill's payment was changed on another device. Reload and try again.",
+  badOccurrence: "That isn't a date this bill was due on.",
 } as const;
+
+const OCCURRENCE = /^\d{4}-\d{2}-\d{2}$/;
 
 const positiveId = (value: unknown): number | null => {
   const id = typeof value === 'string' && value.trim() !== '' ? Number(value) : value;
@@ -111,17 +114,26 @@ const positiveId = (value: unknown): number | null => {
 
 /**
  * Read Mark paid's body. `{ transactionId }` links that charge; `{ kind: 'outside' }` records a
- * payment made outside the app; `{ kind: 'recorded' }`, an empty body or none writes the expense,
- * as Mark paid always did. Anything else is refused.
+ * payment made outside the app, for the date due now or, with `occurrence`, for that earlier date
+ * (a missed payment, shared/billMissed.ts); `{ kind: 'recorded' }`, an empty body or none writes
+ * the expense, as Mark paid always did. Anything else is refused.
  */
 export function markPaidChoice(body: unknown): MarkPaidChoice | null {
   if (body === null || body === undefined) return { kind: 'recorded' };
   if (typeof body !== 'object' || Array.isArray(body)) return null;
-  const { kind, transactionId, replaces } = body as {
+  const { kind, transactionId, replaces, occurrence } = body as {
     kind?: unknown;
     transactionId?: unknown;
     replaces?: unknown;
+    occurrence?: unknown;
   };
+  if (occurrence !== undefined && occurrence !== null) {
+    // Only a payment made outside the app names its date: a charge pays the date nearest it.
+    if (kind !== 'outside' || transactionId !== undefined || replaces !== undefined) return null;
+    return typeof occurrence === 'string' && OCCURRENCE.test(occurrence)
+      ? { kind: 'outside', occurrence }
+      : null;
+  }
   const replacing = replaces !== undefined && replaces !== null;
   if (transactionId !== undefined && transactionId !== null) {
     const id = positiveId(transactionId);

@@ -8,6 +8,7 @@ import {
   autopayThroughFrom,
 } from '../../../../../shared/billAutopay'
 import { newestChargeFirst } from '../../../../../shared/billMatcher'
+import { isDueDateGoneBy, LOOKBACK_DAYS, missedPayment } from '../../../../../shared/billMissed'
 import {
   BILL_PAYMENT_MESSAGES,
   declinedCharge,
@@ -28,6 +29,7 @@ import {
   paymentCovers,
 } from '../../../../../shared/billSchedule'
 import { BILL_MESSAGES, checkBillCreate, checkBillEdit } from '../../../../../shared/billSchema'
+import { addDays } from '../../../../../shared/calendarMonths'
 import { formatDate } from '../../../../../shared/dateFormat'
 import { isoDate, localToday } from '../../../utils/period'
 import { ensureBaseCurrency } from '../baseCurrency'
@@ -54,6 +56,7 @@ import {
 } from './helpers'
 import { normalizeBill } from './normalize'
 import type { PaymentToCheck } from '../../../../../shared/billMatcher'
+import type { MissedPayment, MissedPaymentRow } from '../../../../../shared/billMissed'
 import type { BillCharge, BillPayment } from '../../../../../shared/billPayments'
 import type { LocalAutopayToAsk } from '../idb'
 
@@ -202,6 +205,65 @@ async function categoryLooks(
   return looks
 }
 
+/**
+ * Each bill's missed or waiting date on `today` (shared/billMissed.ts), by id, as the Worker's
+ * billMissed.ts reads it: from the bill's own profile only, its payments and the latest imported
+ * transaction on its account (on its profile, for a bill with no account). A transaction is
+ * imported when an import stamped it (import_id) or a source record points at it.
+ */
+async function missedOf(
+  bills: readonly Record<string, unknown>[],
+  today: string
+): Promise<Map<number, MissedPayment | null>> {
+  const db = await getDB()
+  const answers = new Map<number, MissedPayment | null>()
+  const from = addDays(today, -(LOOKBACK_DAYS + 40))
+  for (const pid of new Set(bills.map((b) => b.profile_id as number))) {
+    const paymentsOf = new Map<number, MissedPaymentRow[]>()
+    for (const row of await db.getAllFromIndex(PAYMENTS_STORE, 'by_profile', pid)) {
+      if (typeof row.occurrence !== 'string' || row.occurrence < from) continue
+      const rows = paymentsOf.get(row.bill_id as number) ?? []
+      rows.push({
+        occurrence: row.occurrence,
+        kind: String(row.kind),
+        paid_date: (row.paid_date as string | null | undefined) ?? null,
+        created_at: (row.created_at as string | null | undefined) ?? null,
+      })
+      paymentsOf.set(row.bill_id as number, rows)
+    }
+    const sourced = new Set<unknown>()
+    for (const source of await db.getAllFromIndex(SOURCES_STORE, 'by_profile', pid)) {
+      if (source.transaction_id != null) sourced.add(source.transaction_id)
+    }
+    const throughOf = new Map<number | null, string>()
+    let profileThrough: string | null = null
+    for (const t of await db.getAllFromIndex('transactions', 'by_profile', pid)) {
+      const imported = (typeof t.import_id === 'string' && t.import_id !== '') || sourced.has(t.id)
+      const day = String(t.date ?? '').slice(0, 10)
+      if (!imported || !/^\d{4}-\d{2}-\d{2}$/.test(day)) continue
+      const account = (t.account_id as number | null | undefined) ?? null
+      const known = throughOf.get(account)
+      if (known === undefined || day > known) throughOf.set(account, day)
+      if (profileThrough === null || day > profileThrough) profileThrough = day
+    }
+    for (const bill of bills) {
+      if (bill.profile_id !== pid) continue
+      const account = (bill.account_id as number | null | undefined) ?? null
+      const importedThrough = account === null ? profileThrough : (throughOf.get(account) ?? null)
+      answers.set(
+        bill.id as number,
+        missedPayment({
+          bill: timing(bill),
+          payments: paymentsOf.get(bill.id as number) ?? [],
+          today,
+          importedThrough,
+        })
+      )
+    }
+  }
+  return answers
+}
+
 export async function billsList(query?: URLSearchParams): Promise<Response> {
   const db = await getDB()
   const pids = adapter.getCurrentProfileIds()
@@ -217,6 +279,7 @@ export async function billsList(query?: URLSearchParams): Promise<Response> {
     // next_due_date is never written, and the due date a bill was saved with is only its first.
     const today = localToday()
     const looks = await categoryLooks(pids)
+    const missed = await missedOf(all, today)
     const billsWithStatus: Record<string, unknown>[] = all.map((b) => ({
       ...normalizeBill(b),
       category_name: looks.get(b.category_id as number)?.name ?? null,
@@ -224,6 +287,7 @@ export async function billsList(query?: URLSearchParams): Promise<Response> {
       autopay: b.autopay === 1 || b.autopay === true,
       next_due_date: nextDueDate(timing(b), today),
       paid: isPaidUp(timing(b), today),
+      missed_payment: missed.get(b.id as number) ?? null,
     }))
 
     // Filter by paid status if requested
@@ -462,14 +526,26 @@ const daysApart = (a: string, b: string) => Math.abs(Date.parse(a) - Date.parse(
  */
 export async function billsPayments(
   params: Record<string, string>,
-  headers?: HeadersInit
+  headers?: HeadersInit,
+  query?: URLSearchParams
 ): Promise<Response> {
   const pid = await rowWriteProfileId(headers)
   const bill = pid === null ? null : await billIn(params, pid)
   if (!bill) return notFound('Bill')
   const db = await getDB()
   const owner = bill.profile_id as number
-  const occurrence = openOccurrence(timing(bill), localToday())
+  // The date due now, or an earlier one of the bill's (a missed payment) while it has no payment.
+  const today = localToday()
+  const asked = query?.get('occurrence') ?? ''
+  let occurrence: string | null
+  if (asked === '') {
+    occurrence = openOccurrence(timing(bill), today)
+  } else if (!isDueDateGoneBy(timing(bill), asked, today)) {
+    return json({ error: BILL_PAYMENT_MESSAGES.badOccurrence }, 400)
+  } else {
+    const paid = await db.countFromIndex(PAYMENTS_STORE, 'by_bill_occurrence', [bill.id, asked])
+    occurrence = paid > 0 ? null : asked
+  }
   const window = occurrence === null ? null : chargeWindow(timing(bill), occurrence)
   const charges: BillCharge[] = []
   if (occurrence !== null && window !== null) {
@@ -700,6 +776,8 @@ export async function billsPayOrMarkPaid(
       return json({ error: BILL_PAYMENT_MESSAGES.chargeTooEarly }, 409)
     case 'charge-taken':
       return json({ error: BILL_PAYMENT_MESSAGES.chargeTaken }, 409)
+    case 'bad-occurrence':
+      return json({ error: BILL_PAYMENT_MESSAGES.badOccurrence }, 400)
     default:
       return json({ ok: true, paymentId: result.paymentId, transactionId: result.transactionId })
   }
