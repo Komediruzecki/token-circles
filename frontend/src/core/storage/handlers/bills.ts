@@ -6,10 +6,14 @@ import {
   autopayAnswer,
   autopayOn,
   autopayThroughFrom,
-  importedThrough,
 } from '../../../../../shared/billAutopay'
 import { newestChargeFirst } from '../../../../../shared/billMatcher'
-import { isDueDateGoneBy, LOOKBACK_DAYS, missedPayment } from '../../../../../shared/billMissed'
+import {
+  importedThroughFor,
+  isDueDateGoneBy,
+  LOOKBACK_DAYS,
+  missedPayment,
+} from '../../../../../shared/billMissed'
 import {
   BILL_PAYMENT_MESSAGES,
   declinedCharge,
@@ -210,7 +214,7 @@ async function categoryLooks(
  * Each bill's missed or waiting date on `today` (shared/billMissed.ts), by id, as the Worker's
  * billMissed.ts reads it: from the bill's own profile only, its payments and the latest imported
  * transaction on its account (on its profile, for a bill with no account), read as autopay reads
- * it (idb.ts importedDays, shared/billAutopay.ts importedThrough).
+ * it (idb.ts importedDays), with shared/billMissed.ts importedThroughFor.
  */
 async function missedOf(
   bills: readonly Record<string, unknown>[],
@@ -242,7 +246,7 @@ async function missedOf(
           bill: timing(bill),
           payments: paymentsOf.get(bill.id as number) ?? [],
           today,
-          importedThrough: importedThrough(bill, imported),
+          importedThrough: importedThroughFor(bill, imported),
           imports: imported.profile !== null,
         })
       )

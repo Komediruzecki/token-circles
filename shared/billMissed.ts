@@ -36,6 +36,8 @@
  * those dates were paid. The Bills page offers the standing-order advice by itself once a bill
  * reaches its second miss.
  */
+import { importedThrough } from './billAutopay';
+import type { ImportedDays } from './billAutopay';
 import { addDays } from './calendarMonths';
 import { billFrequency, coveredDate, datesOnOrBefore } from './billSchedule';
 import type { BillTiming } from './billSchedule';
@@ -91,6 +93,21 @@ export interface MissedPayment {
   since: string | null;
   /** Whether the bill's profile imports: the standing-order advice mentions the next import. */
   imports: boolean;
+}
+
+/**
+ * The latest imported day that counts for a bill's missed payments: its account's, or for a bill
+ * that names no account, the profile's. Autopay reads a bill with no account on an importing
+ * profile as covered by no import (shared/billAutopay.ts importedThrough), so it asks; a missed
+ * payment waits for the profile's next import instead, as any account's line can pay it.
+ */
+export function importedThroughFor(
+  bill: { account_id?: unknown },
+  imported: ImportedDays | undefined
+): string | null {
+  if (imported === undefined) return null;
+  const named = bill.account_id !== null && bill.account_id !== undefined;
+  return named ? importedThrough(bill, imported) : imported.profile;
 }
 
 /** How far back earlier misses are counted. */
