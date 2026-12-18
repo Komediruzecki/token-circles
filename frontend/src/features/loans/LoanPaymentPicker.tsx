@@ -18,8 +18,9 @@ import { plainMessage } from '../../core/apiError'
 import { dialogFocus } from '../../utils/dialogFocus'
 import LoanForm from './LoanForm'
 import pageStyles from './LoanForm.module.css'
+import { LoanIcon } from './LoanIcon'
 import styles from './LoanPayment.module.css'
-import { loansOf, paymentBillNames } from './loanPaymentBinding'
+import { chargesSource, loansOf, paymentBillNames } from './loanPaymentBinding'
 import {
   ADD_NEW_LOAN,
   bankTakesLine,
@@ -31,6 +32,9 @@ import {
   WHICH_LOAN,
 } from './loanPaymentCopy'
 import type { BindResult, LoanPaymentSource, PickedLoan } from './loanPaymentBinding'
+import type { ChargesPick } from './loanPaymentCharges'
+
+export { LoanIcon } from './LoanIcon'
 
 export interface LoanPaymentPickerProps {
   source: LoanPaymentSource
@@ -235,28 +239,6 @@ export function LoanPaymentPicker(props: LoanPaymentPickerProps) {
   )
 }
 
-/** A loan's mark: a building with columns, as a bank's. */
-export function LoanIcon(props: { size?: number }) {
-  const size = () => props.size ?? 14
-  return (
-    <svg
-      width={size()}
-      height={size()}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      stroke-width="2"
-      stroke-linecap="round"
-      stroke-linejoin="round"
-      aria-hidden="true"
-    >
-      <path d="M3 10l9-6 9 6" />
-      <path d="M5 10v8M9.5 10v8M14.5 10v8M19 10v8" />
-      <path d="M3 20h18" />
-    </svg>
-  )
-}
-
 export interface LoanPaymentButtonProps {
   /** The payment, or null when there is nothing to bind (the button is not shown). */
   source: () => LoanPaymentSource | null
@@ -314,5 +296,23 @@ export function LoanPaymentButton(props: LoanPaymentButtonProps) {
         </>
       )}
     </Show>
+  )
+}
+
+/**
+ * The button for charges (the drawer, the bulk bar, the scan): the source is built here, from
+ * `pick`, so the pages offering it load the binding only with this module (LoanPaymentAction).
+ */
+export function LoanPaymentChargesButton(
+  props: Omit<LoanPaymentButtonProps, 'source'> & { pick: () => ChargesPick | null }
+) {
+  return (
+    <LoanPaymentButton
+      {...props}
+      source={() => {
+        const pick = props.pick()
+        return pick ? chargesSource(pick.charge, pick.others, pick.payee) : null
+      }}
+    />
   )
 }

@@ -39,20 +39,10 @@ import { matchesPayeePattern, payeePatternOf, payeeText } from '../../../../shar
 import { apiGet, apiPost, apiPut, listRows } from '../../core/api'
 import { ApiError } from '../../core/apiError'
 import { BILLS_INCOMPLETE, onManyBillsLine, onOtherLoanLine } from './loanPaymentCopy'
+import type { PaymentCharge } from './loanPaymentCharges'
 
-/** A charge the bank took for the loan, as the binding reads it. */
-export interface PaymentCharge {
-  id: number
-  date: string
-  /** What it took, a positive amount. */
-  amount: number
-  profile_id: number
-  account_id?: number | null
-  category_id?: number | null
-  description?: string | null
-  beneficiary?: string | null
-  payor?: string | null
-}
+export type { PaymentCharge } from './loanPaymentCharges'
+export { bulkCharges, chargeOfTransaction } from './loanPaymentCharges'
 
 /** A loan the picker offers. */
 export interface PickedLoan {
@@ -419,49 +409,6 @@ export async function bindLoanPayment(request: BindRequest): Promise<BindResult>
   if (own) existing = await paymentsOnBill(bill)
   const counts = await linkCharges(bill, unlinked, existing)
   return { billId: bill.id, ...counts, leftOut: counts.leftOut + elsewhere }
-}
-
-/** A transaction as the Transactions page holds one, read as a charge: expenses only. */
-export function chargeOfTransaction(tx: {
-  id: number
-  type: string
-  date: string
-  amount: number
-  amount_local?: number | null
-  profile_id: number
-  account_id?: number | null
-  category_id?: number | null
-  description?: string | null
-  beneficiary?: string | null
-  payor?: string | null
-}): PaymentCharge | null {
-  if (tx.type !== 'expense' || !Number.isInteger(tx.id)) return null
-  return {
-    id: tx.id,
-    date: tx.date.slice(0, 10),
-    amount: Math.abs(tx.amount_local ?? tx.amount),
-    profile_id: tx.profile_id,
-    account_id: tx.account_id ?? null,
-    category_id: tx.category_id ?? null,
-    description: tx.description ?? null,
-    beneficiary: tx.beneficiary ?? null,
-    payor: tx.payor ?? null,
-  }
-}
-
-/**
- * The charges a bulk selection binds: every one an expense of one profile, else none, so a bulk
- * bind never mixes profiles. The latest is the chosen one.
- */
-export function bulkCharges(
-  txs: readonly Parameters<typeof chargeOfTransaction>[0][]
-): { charge: PaymentCharge; others: PaymentCharge[] } | null {
-  const charges = txs.map(chargeOfTransaction)
-  if (charges.length === 0 || charges.some((c) => c === null)) return null
-  const all = charges as PaymentCharge[]
-  if (new Set(all.map((c) => c.profile_id)).size !== 1) return null
-  const sorted = [...all].sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id)
-  return { charge: sorted[0]!, others: sorted.slice(1) }
 }
 
 /** What a payment brings to "Which loan does it pay?" (LoanPaymentPicker). */

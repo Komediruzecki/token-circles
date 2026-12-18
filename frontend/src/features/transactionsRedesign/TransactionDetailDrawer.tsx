@@ -27,8 +27,8 @@ import { handFocusTo } from '../../core/domFocus'
 import { ORBIT_ADD_BUTTON_ID } from '../../core/orbitAdd'
 import { useSheetViewport } from '../../core/visualViewport'
 import { dialogFocus } from '../../utils/dialogFocus'
-import { chargeOfTransaction, chargesSource } from '../loans/loanPaymentBinding'
-import { LoanPaymentButton } from '../loans/LoanPaymentPicker'
+import { LoanPaymentAction } from '../loans/LoanPaymentAction'
+import { chargeOfTransaction } from '../loans/loanPaymentCharges'
 import shell from '../redesignShell/RedesignShell.module.css'
 import { FORGIVEN_LOAN_LABEL } from './transactionGrouping'
 import styles from './TransactionsRedesign.module.css'
@@ -950,11 +950,11 @@ export default function TransactionDetailDrawer(props: TransactionDetailDrawerPr
               {(tx) => (
                 <Writable profileId={tx().profile_id}>
                   <div class={styles.loanPaymentRow}>
-                    <LoanPaymentButton
+                    <LoanPaymentAction
                       testId="tx-loan-payment"
-                      source={() => {
+                      pick={() => {
                         const charge = chargeOfTransaction(tx())
-                        return charge ? chargesSource(charge) : null
+                        return charge ? { charge, others: [] } : null
                       }}
                     />
                   </div>

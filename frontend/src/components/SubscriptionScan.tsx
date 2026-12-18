@@ -42,8 +42,7 @@ import { monthlyEquivalent } from '../core/subscriptionMath'
 import { useSheetViewport } from '../core/visualViewport'
 import { linksOf } from '../features/billLinks'
 import BrandGlyph from '../features/BrandGlyph'
-import { chargesSource } from '../features/loans/loanPaymentBinding'
-import { LoanPaymentButton } from '../features/loans/LoanPaymentPicker'
+import { LoanPaymentAction } from '../features/loans/LoanPaymentAction'
 import { matchBrand } from '../features/subscriptionBrands'
 import {
   anchorChargeForRow,
@@ -65,7 +64,7 @@ import styles from './SubscriptionScan.module.css'
 import type { JSX } from 'solid-js'
 import type { KindedCategory } from '../../../shared/guidance/kinds'
 import type { FieldErrors } from '../../../shared/refusal'
-import type { LoanPaymentSource, PaymentCharge } from '../features/loans/loanPaymentBinding'
+import type { ChargesPick, PaymentCharge } from '../features/loans/loanPaymentCharges'
 import type { BillRef } from '../features/scanTracking'
 import type {
   DetectableTransaction,
@@ -548,7 +547,7 @@ export function SubscriptionScanPanel(props: SubscriptionScanPanelProps) {
    * one), bound to a loan of that profile. The latest is the payment the bill copies; the earlier
    * ones are linked too. None for a find without charge ids.
    */
-  const loanSourceOf = (d: DetectedSubscription): LoanPaymentSource | null => {
+  const loanSourceOf = (d: DetectedSubscription): ChargesPick | null => {
     // A find in another currency is not offered: the evidence holds the charge's own amount, and
     // the loan's bill is kept in the profile's currency.
     const local = getLocalCurrency()
@@ -569,7 +568,7 @@ export function SubscriptionScanPanel(props: SubscriptionScanPanelProps) {
       }))
       .sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id)
     if (charges.length === 0) return null
-    return chargesSource(charges[0]!, charges.slice(1), d.name)
+    return { charge: charges[0]!, others: charges.slice(1), payee: d.name }
   }
 
   /** How many the last add created, for the host's `addSelected`. */
@@ -858,10 +857,10 @@ export function SubscriptionScanPanel(props: SubscriptionScanPanelProps) {
         </Show>
         <Show when={!isTracked()}>
           <div class={styles.lookalike}>
-            <LoanPaymentButton
+            <LoanPaymentAction
               look="link"
               testId="sub-scan-loan-payment"
-              source={() => loanSourceOf(d)}
+              pick={() => loanSourceOf(d)}
               onBound={(loan, result) => {
                 setLinkedTo((prev) => ({
                   ...prev,

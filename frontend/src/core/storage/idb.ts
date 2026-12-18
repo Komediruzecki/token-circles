@@ -49,7 +49,6 @@ import {
   isImportSourceSchedule,
   sourceJsonObject,
 } from '../../../../shared/importSourceSchema'
-import { paymentBillOf } from '../../../../shared/loanPayments'
 import { toCents } from '../../../../shared/money'
 import {
   loanCategoryDefaults,
@@ -1039,7 +1038,7 @@ export async function upgradeSchema(
   // v24 (written as v22, shipped after main's v23): a loan has one payment bill, as worker
   // migration 0057's unique index holds it. A bill naming no loan (null) is not in the index. A
   // database that has two bills naming one loan keeps the one the Loans page reads
-  // (shared/loanPayments.ts paymentBillOf: an active one, the lowest id first) and the others name
+  // (as shared/loanPayments.ts paymentBillOf picks it: an active one, the lowest id first) and the others name
   // no loan, so the index can be made.
   //
   // Gated on the index being missing, not on oldVersion (dbVersion.ts): a database at 21, 22 or 23,
@@ -1060,14 +1059,17 @@ export async function upgradeSchema(
       list.push(bill)
       byLoan.set(Number(loanId), list)
     }
-    for (const [loanId, named] of byLoan) {
+    for (const named of byLoan.values()) {
       if (named.length < 2) continue
-      const kept = paymentBillOf(
-        named.map((bill) => ({ ...bill, id: Number(bill.id), amount: Number(bill.amount) })),
-        loanId
-      )
+      // As paymentBillOf picks it, written out here so the local database's chunk loads none
+      // of the loan payment code: an active one first, then the lowest id.
+      const active = (bill: Record<string, unknown>) =>
+        bill.is_active !== 0 && bill.is_active !== false
+      const kept = [...named].sort(
+        (a, b) => Number(active(b)) - Number(active(a)) || Number(a.id) - Number(b.id)
+      )[0]
       for (const bill of named) {
-        if (Number(bill.id) !== kept?.id) await billStore.put({ ...bill, loan_id: null })
+        if (bill !== kept) await billStore.put({ ...bill, loan_id: null })
       }
     }
     billStore.createIndex('by_loan', 'loan_id', { unique: true })
