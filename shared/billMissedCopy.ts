@@ -23,15 +23,26 @@ export function isSubscription(bill: { type?: string | null }): boolean {
   return bill.type === 'subscription';
 }
 
-/** "this month", "last month", "this year", "this week"... or '' for a period with no word. */
+/** Months from `from` to `to`, by the calendar: 30 Nov to 2 Jan is 2. */
+const monthsApart = (from: string, to: string) =>
+  (Number(to.slice(0, 4)) - Number(from.slice(0, 4))) * 12 +
+  Number(to.slice(5, 7)) -
+  Number(from.slice(5, 7));
+
+/**
+ * "this month" or "last month", "this year" or "last year", "this week" or "last week", or '' for
+ * a date further back and for a period with no word.
+ */
 function periodWords(bill: BillTiming, occurrence: string, today: string): string {
+  const pick = (apart: number, unit: string) =>
+    apart === 0 ? `this ${unit}` : apart === 1 ? `last ${unit}` : '';
   switch (billFrequency(bill)) {
     case 'monthly':
-      return occurrence.slice(0, 7) === today.slice(0, 7) ? 'this month' : 'last month';
+      return pick(monthsApart(occurrence, today), 'month');
     case 'yearly':
-      return occurrence.slice(0, 4) === today.slice(0, 4) ? 'this year' : 'last year';
+      return pick(Number(today.slice(0, 4)) - Number(occurrence.slice(0, 4)), 'year');
     case 'weekly':
-      return daysFrom(occurrence, today) < 7 ? 'this week' : 'last week';
+      return pick(Math.floor(daysFrom(occurrence, today) / 7), 'week');
     default:
       return '';
   }
@@ -69,13 +80,19 @@ const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Frida
 /**
  * "Set up a standing order": advice only, two days before the bill's date. "Ask your bank for a
  * standing order on the 8th, two days before the payment is due. The bank pays it every month, and
- * your next import shows it here." Null for a daily bill, which no standing order suits.
+ * your next import shows it here." The import goes unsaid on a profile that doesn't import
+ * (`imports` false). Null for a daily bill, which no standing order suits.
  */
-export function standingOrderAdvice(bill: BillTiming, occurrence: string): string | null {
+export function standingOrderAdvice(
+  bill: BillTiming,
+  occurrence: string,
+  imports = true
+): string | null {
   const before = addDays(occurrence, -2);
   if (before === '') return null;
+  // A profile that doesn't import has no next import to show it.
   const tail = (every: string) =>
-    `, two days before the payment is due. The bank pays it ${every}, and your next import shows it here.`;
+    `, two days before the payment is due. The bank pays it ${every}${imports ? ', and your next import shows it here' : ''}.`;
   const weekday = WEEKDAYS[new Date(`${before}T00:00:00Z`).getUTCDay()]!;
   switch (billFrequency(bill)) {
     case 'daily':

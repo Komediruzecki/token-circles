@@ -603,7 +603,7 @@ export function getActivityItems(todayOverride?: string): ActivityItem[] {
           unread: !read.has(id),
         })
       }
-      const advice = standingOrderAdvice(bill, missed.occurrence)
+      const advice = standingOrderAdvice(bill, missed.occurrence, missed.imports)
       const adviceId = standingOrderId(bill.id)
       if (
         bill.type !== 'subscription' &&

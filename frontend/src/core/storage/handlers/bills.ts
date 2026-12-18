@@ -243,6 +243,7 @@ async function missedOf(
           payments: paymentsOf.get(bill.id as number) ?? [],
           today,
           importedThrough: importedThrough(bill, imported),
+          imports: imported.profile !== null,
         })
       )
     }

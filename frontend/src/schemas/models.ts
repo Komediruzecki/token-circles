@@ -209,6 +209,7 @@ export const BillSchema = z.object({
       occurrence: z.string(),
       misses: z.number(),
       since: z.string().nullable(),
+      imports: z.boolean(),
     })
     .nullable()
     .optional(),

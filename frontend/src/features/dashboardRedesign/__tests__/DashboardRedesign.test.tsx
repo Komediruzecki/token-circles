@@ -209,7 +209,13 @@ describe('the Upcoming card', () => {
         frequency: 'monthly',
         is_active: 1,
         type: 'bill',
-        missed_payment: { state: 'missed', occurrence: '2026-12-10', misses: 1, since: null },
+        missed_payment: {
+          state: 'missed',
+          occurrence: '2026-12-10',
+          misses: 1,
+          since: null,
+          imports: true,
+        },
       },
     ] as never)
     const host = mount()
