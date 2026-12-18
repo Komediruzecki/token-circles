@@ -968,7 +968,7 @@
   .modal {
     width: 100%;
     max-width: 100%;
-    max-height: calc(var(--vvh, 100dvh) - 16px);
+    max-height: calc(var(--vvh, 100dvh) - var(--sheet-top-gap));
     border-radius: 16px 16px 0 0;
     border-bottom: 0;
     padding: 16px 16px calc(16px + env(safe-area-inset-bottom, 0px));

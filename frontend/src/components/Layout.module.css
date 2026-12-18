@@ -418,7 +418,7 @@
   /* calc, not max: `max(12px, inset)` resolves to the inset itself once it exceeds 12px, which
      parks the button flush against the status bar (and, in landscape, against the notch) with no
      gap at all. Adding to the inset keeps the same 12px breathing room everywhere. */
-  top: calc(env(safe-area-inset-top, 0px) + 12px);
+  top: calc(var(--safe-top) + 12px);
   left: calc(env(safe-area-inset-left, 0px) + 12px);
   z-index: 101;
   width: 36px;

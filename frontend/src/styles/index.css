@@ -48,6 +48,14 @@
      light theme's --bg-secondary. */
   --btn-primary-bg-hover: color-mix(in oklab, var(--primary) 16%, transparent);
   --btn-primary-border-hover: var(--primary);
+  /* The top safe-area inset (the status bar on a notched phone that lets the page run under it),
+     named once so every layer that must stay out from under it reads the same value. A test can
+     set it to stand in for a notch, which env() cannot be made to do. */
+  --safe-top: env(safe-area-inset-top, 0px);
+  /* What a phone's bottom sheet leaves clear above it: the inset, then 16 px of scrim so it still
+     reads as a sheet. Without the inset a tall sheet ran up under the status bar's ground strip
+     (body::before, below), which hid the top of its header and its close button. */
+  --sheet-top-gap: calc(var(--safe-top) + 16px);
 }
 
 html {
@@ -88,7 +96,7 @@ body::before {
   top: 0;
   left: 0;
   right: 0;
-  height: env(safe-area-inset-top, 0px);
+  height: var(--safe-top);
   background: var(--bg);
   /* Above the highest z-index in the app (10001) — the status bar strip belongs to no component. */
   z-index: 10002;

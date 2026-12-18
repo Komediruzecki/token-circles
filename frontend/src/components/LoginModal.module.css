@@ -119,7 +119,7 @@
   .modal {
     width: 100%;
     max-width: 100%;
-    max-height: calc(var(--vvh, 100dvh) - 16px);
+    max-height: calc(var(--vvh, 100dvh) - var(--sheet-top-gap));
     margin: 0;
     border-radius: 16px 16px 0 0;
     border-bottom: 0;

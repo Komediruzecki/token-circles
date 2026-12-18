@@ -313,6 +313,7 @@
   align-items: center;
   justify-content: center;
   padding: 16px;
+  padding-top: calc(16px + var(--safe-top));
   box-sizing: border-box;
   overflow-x: hidden;
   overflow-y: auto;
@@ -342,7 +343,7 @@
   max-width: 100%;
   max-height: min(720px, calc(100vh - 2rem));
   max-height: min(720px, calc(100dvh - 2rem));
-  max-height: min(720px, calc(var(--vvh, 100dvh) - 2rem));
+  max-height: min(720px, calc(var(--vvh, 100dvh) - 2rem - var(--safe-top)));
   box-sizing: border-box;
   margin: auto;
   display: flex;
@@ -446,7 +447,7 @@
   .modal {
     width: 100%;
     max-width: 100%;
-    max-height: calc(var(--vvh, 100dvh) - 2rem);
+    max-height: calc(var(--vvh, 100dvh) - 2rem - var(--safe-top));
     margin: 0;
     border-radius: 16px 16px 0 0;
     border-bottom: 0;
