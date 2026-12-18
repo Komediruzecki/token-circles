@@ -828,7 +828,8 @@ Reload and Clear cache & reload did nothing. Signed out and offline, the app did
 - **`shared/loanPayments.ts`** (pure): `paymentBillOf`, `bankAmountOf` (the latest linked
   charge, else the bill amount), `bankDayOf` (the due date's day, as `billDay` reads it; the day
   of the month only where a short month clamped the due date, a bill for the 31st on 28 February),
-  `paidThisMonth` (an occurrence in today's month), `checkAgainstSchedule` (amounts differ when
+  `bankDayFrom` (the Loans page's bank day: the day most linked charges were paid on, else
+  `bankDayOf`, so a converted bill that kept its day still shows the bank's), `paidThisMonth` (an occurrence in today's month), `checkAgainstSchedule` (amounts differ when
   more than 1% of the schedule's payment apart, in cents; days when not equal),
   `startDateOnDay` (Use the 10th: the start date's day only, clamped to the month; the Loans page
   offers the button only where it lands on that day) and `firstDueDate` (the latest month that

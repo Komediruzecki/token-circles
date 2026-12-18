@@ -150,3 +150,66 @@ describe('Use the 31st', () => {
     host.remove()
   })
 })
+
+describe("the bank's day on the loan's page", () => {
+  it('is the day the bank took the payments on, not the day a converted bill kept', async () => {
+    vi.mocked(apiGet).mockImplementation(async (path: string) => {
+      if (path === '/api/bills') {
+        return [
+          {
+            id: 9,
+            name: 'Mortgage',
+            amount: 640,
+            due_date: '2026-01-01',
+            day_of_month: 1,
+            profile_id: 2,
+            loan_id: 3,
+            is_active: 1,
+          },
+        ]
+      }
+      if (path === '/api/bills/9/payments') {
+        return {
+          payments: [
+            {
+              occurrence: '2026-11-01',
+              paid_date: '2026-11-03',
+              amount: 640,
+              kind: 'confirmed',
+              transaction_id: 40,
+            },
+            {
+              occurrence: '2026-12-01',
+              paid_date: '2026-12-03',
+              amount: 640,
+              kind: 'confirmed',
+              transaction_id: 41,
+            },
+          ],
+        }
+      }
+      throw new Error(`unexpected read ${path}`)
+    })
+    const host = document.createElement('div')
+    document.body.appendChild(host)
+    const dispose = render(
+      () =>
+        createComponent(LoanPaymentPanel, {
+          loan: { ...LOAN, start_date: '2026-03-01' },
+          canWrite: true,
+          money: (amount: number) => amount.toFixed(2),
+        }),
+      host
+    )
+    await vi.waitFor(() => {
+      expect(host.querySelector('[data-test-id="loan-payment-day-note"]')?.textContent).toBe(
+        'Your bank takes it on the 3rd. The schedule says the 1st.'
+      )
+    })
+    expect(host.querySelector('[data-test-id="loan-payment-use-day"]')?.textContent).toBe(
+      'Use the 3rd'
+    )
+    dispose()
+    host.remove()
+  })
+})
