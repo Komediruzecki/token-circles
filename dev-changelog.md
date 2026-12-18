@@ -944,6 +944,49 @@ Reload and Clear cache & reload did nothing. Signed out and offline, the app did
   store loads on every first screen, is a chunk of its own listed in `SHELL_CHUNKS`; `linksOf`
   stays in `features/billLinks.ts`, shared with the scan.
 
+### Bills: missed payments (decision D6)
+
+- **The rule** (`shared/billMissed.ts` `missedPayment`): the latest bill date with today past date
+  plus grace (`graceDays`: daily 1, weekly and biweekly 3, monthly 5, yearly 10, any other 5) is
+  `missed` when no `bill_payments` row is filed under it or a later date, and the import has caught
+  up: `importedThrough` (the latest imported transaction's day on the bill's account, or its
+  profile for a bill with no account; imported means `import_id` set or a `transaction_sources`
+  row pointing at it) is null or at least date + 2 (`IMPORT_LAG_DAYS`). Otherwise the latest date
+  gone by with no payment is `waiting` while `importedThrough` is short of date + 2. Paused bills
+  answer null. `misses` counts this miss, the date before it when it has no payment either, and
+  every date answered by hand (`outside`, `recorded`) after its grace, within `LOOKBACK_DAYS`
+  (400) and not before the bill's `created_at`. `since` is the latest payment's `paid_date`, else
+  `last_paid_date`. New helpers in `shared/billSchedule.ts`: `billFrequency`, `datesOnOrBefore`.
+  `isDueDateGoneBy` checks a date a request names.
+- **API**: `GET /api/bills` rows carry `missed_payment: { state: 'missed' | 'waiting', occurrence,
+misses, since } | null` in both runtimes (Worker `worker/src/billMissed.ts`, local
+  `handlers/bills.ts` `missedOf`), each bill reading only its own profile's payments and imports.
+  `GET /api/bills/:id/payments?occurrence=YYYY-MM-DD` answers that date and its window instead of
+  the one due now (occurrence null once it has a payment); `POST /api/bills/:id/mark-paid`
+  takes `{ kind: 'outside', occurrence }` and files an `outside` row under that date with
+  `paid_date` = the date, so a date in an earlier period leaves the current one unpaid. A date that
+  is none of the bill's dates gone by is a 400 "That isn't a date this bill was due on."; one with
+  a payment already a 409. `occurrence` with any other kind is a 400. No migration.
+- **Copy** (`shared/billMissedCopy.ts`): `missedQuestion` (period words this or last month, year,
+  week; none for biweekly and daily), `standingOrderAdvice` (two days before the date: the 8th,
+  Saturdays, every other Saturday, 8 Jan; none for daily), `WAITING_FOR_IMPORT`.
+- **Surfaces** (`frontend/src/features/billsRedesign/MissedPayment.tsx`): the Bills row, an
+  Activity item under Needs you (`missed:<bill>:<date>`, dismissed per date) with the standing-order
+  advice item `standing-order:<bill>` after the second miss of a bill (not subscriptions), and the
+  Dashboard's Upcoming card rows "Needs you" (`activityStore.ts` `missedBills`, from the bills
+  Activity reads). Actions send `{ profileId: bill.profile_id }`; View only and Totals only see no
+  write buttons. Still paying stores `still-paying:<bill>:<date>` with the Activity dismissals on
+  this device. Mark paid's sheet takes an `occurrence` and then offers no "Also add it to my
+  transactions".
+- **Email** (`worker/src/reminders.ts`, `emailTemplates.ts` `renderBillsReminder`): missed bills
+  come first in their own table with the question, and are not listed again as overdue. Type
+  `bill` only, plus `subscription` when `settings.email_bills_subscriptions` is `'true'` (off by
+  default; `GET/PUT /api/notifications/settings` `billsSubscriptions`, Settings, Email reminders).
+- **Tests**: `frontend/src/core/__tests__/billMissed.test.ts` (rule), contract
+  `shared/contract/scenarios/billMissed.ts` (6, both runtimes), `worker/test/bill-missed-reminders.test.ts`,
+  frontend tests for the prompt, the Bills row, Activity, the Dashboard and Settings, and
+  `frontend/tests/redesign/bills-missed-payments.spec.ts` at 360 px.
+
 ### Bills: autopay records the payment, and the bank's charge takes its place
 
 - **Migration 0056** (`worker/migrations/0056_bill_autopay_through.sql`): `bills.autopay_through`
