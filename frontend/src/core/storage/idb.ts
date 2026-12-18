@@ -334,6 +334,17 @@ export async function dropPaymentsOfProfilesRows(
   const bills = new Set<number>()
   for (const profileId of new Set(profileIds)) {
     for (const row of await stores.payments.index('by_profile').getAll(profileId)) {
+      // Autopay's payments go with every transaction, as on the Worker, rather than coming back to
+      // write a new expense: the ones the bank's charge took the place of, and any put back
+      // already with no expense.
+      if (
+        row.replaced_kind === 'autopay' ||
+        (row.kind === 'autopay' && row.transaction_id == null)
+      ) {
+        await stores.payments.delete(row.id)
+        bills.add(row.bill_id)
+        continue
+      }
       if (row.transaction_id === null || row.transaction_id === undefined) continue
       await releasePaymentOfDeleted(stores.payments, row)
       bills.add(row.bill_id)

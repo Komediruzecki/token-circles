@@ -793,6 +793,24 @@ export const billAutopay = [
   ),
 
   scenario(
+    'Delete all transactions leaves no autopay payment to bring back, and writes no expense after',
+    async (api, expect) => {
+      const { streaming, everyday } = await recordedToday(api, expect);
+      await charge(api, expect, { amount: 10.2, account_id: everyday });
+      expect((await listed(api, expect, streaming)).paid).toBe(true);
+      expect(await paymentsOf(api, expect, streaming)).toEqual([
+        expect.objectContaining({ kind: 'matched' }),
+      ]);
+
+      expectOk(expect, await api.delete('/api/transactions'), 'DELETE /api/transactions');
+      await listed(api, expect, streaming);
+      expect(await listTransactions(api, expect)).toEqual([]);
+      expect(await paymentsOf(api, expect, streaming)).toEqual([]);
+      expectMoney(expect, await balanceOf(api, expect, everyday), 500, 'Everyday');
+    }
+  ),
+
+  scenario(
     'Replace, then undo, brings the autopay payment back, with its expense',
     async (api, expect) => {
       const { streaming, everyday, payment } = await recordedToday(api, expect);
