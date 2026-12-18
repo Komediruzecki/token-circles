@@ -347,10 +347,19 @@ export function validateBackupForLocalRestore(value: unknown): asserts value is 
       return [Number(loan.id), Number(loan.profile_id)] as const
     })
   )
+  // A loan has one payment bill, as the store's unique index on bills.loan_id keeps it (v22).
+  const billOfLoan = new Map<number, number>()
   ;((data.bills ?? []) as unknown[]).forEach((value, index) => {
     const bill = objectRow(value, `bills[${index}]`)
     if (bill.loan_id === null || bill.loan_id === undefined || bill.loan_id === '') return
     const loanId = positiveId(bill.loan_id, `bills[${index}].loan_id`)
+    const earlier = billOfLoan.get(loanId)
+    if (earlier !== undefined) {
+      throw new Error(
+        `bills[${index}].loan_id names loan ${loanId}, which bills[${earlier}] names already`
+      )
+    }
+    billOfLoan.set(loanId, index)
     const owner = loanProfileById.get(loanId)
     if (owner === undefined) {
       throw new Error(`bills[${index}].loan_id references missing loan ${loanId}`)

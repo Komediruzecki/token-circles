@@ -568,10 +568,21 @@ function validateBackup(data: NormalizedBackup): Map<number, Uint8Array> {
   const loanProfileById = new Map(
     data.loans.map((row) => [Number(row.id), Number(row.profile_id)])
   );
+  // A loan has one payment bill (migration 0057's unique index): a file naming one loan on two
+  // bills is refused whole, before anything is replaced.
+  const billOfLoan = new Map<number, number>();
   data.bills.forEach((row, index) => {
     requireReference(row, 'loan_id', loanIds, `bills[${index}]`);
     if (row.loan_id === null || row.loan_id === undefined || row.loan_id === '') return;
     const loanId = numericId(row.loan_id, `bills[${index}].loan_id`);
+    const earlier = billOfLoan.get(loanId);
+    if (earlier !== undefined) {
+      throw new HttpError(
+        422,
+        `bills[${index}].loan_id names loan ${loanId}, which bills[${earlier}] names already`
+      );
+    }
+    billOfLoan.set(loanId, index);
     // Present, by the check above: the loan's profile is the bill's own, or the file is refused.
     if (loanProfileById.get(loanId) !== Number(row.profile_id)) {
       throw new HttpError(

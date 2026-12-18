@@ -312,4 +312,23 @@ export const loanPayments = [
     expect((await api.unscoped.post('/api/import', crossed)).status).toBeGreaterThanOrEqual(400);
     expect(((await back.get('/api/loans')).body as Json[]).map((l) => l.id)).toEqual([loans[0].id]);
   }),
+  scenario('a backup with two bills naming one loan is refused whole', async (api, expect) => {
+    const car = await loan(api, expect);
+    const bill = await added(api, expect, '/api/bills', paymentBill(car, today()));
+    const plain = await added(api, expect, '/api/bills', billForm({ name: 'Northwind Bank' }));
+
+    const file = (await api.unscoped.get('/api/export')).body;
+    const twice = structuredClone(file);
+    const other = twice.bills.find((b: Json) => b.id === plain);
+    other.loan_id = car;
+    // A loan has one payment bill, as the database holds it (migration 0057's unique index).
+    // (The Worker answers 422, local-first 500, as for every file its check refuses.)
+    const refused = await api.unscoped.post('/api/import', twice);
+    expect(refused.status).toBeGreaterThanOrEqual(400);
+
+    // Nothing was replaced: the bill still names the loan, the other bill names none.
+    expect((await stored(api, expect, bill)).loan_id).toBe(car);
+    expect((await stored(api, expect, plain)).loan_id ?? null).toBeNull();
+    expect((await api.stored(api.profile)).bills).toBe(2);
+  }),
 ];
