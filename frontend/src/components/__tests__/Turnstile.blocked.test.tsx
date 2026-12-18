@@ -360,3 +360,43 @@ describe('Turnstile widget', () => {
     expect(console.warn).not.toHaveBeenCalled()
   })
 })
+
+/**
+ * Offline, the script cannot load either, and the panel blamed an ad blocker or a network filter
+ * under a connection notice that already said "You're offline. Connect to the internet to sign
+ * in." It says offline, and loads by itself once the connection is back.
+ */
+describe('Turnstile widget, offline', () => {
+  it('says offline rather than an ad blocker, and loads again once back online', async () => {
+    const mod = await loadModule()
+    const connectivity = await import('../../core/connectivity')
+    let online = false
+    connectivity.__setConnectivityForTest({ online: () => online, probe: async () => online })
+    connectivity.installConnectivity()
+    window.dispatchEvent(new Event('offline'))
+    try {
+      dispose = render(() => <mod.default action="sign-in" onToken={() => {}} />, host)
+      turnstileScripts()[0].onerror?.(new Event('error'))
+      await vi.waitFor(() => {
+        expect(host.querySelector('[data-test-id="captcha-blocked"]')).toBeTruthy()
+      })
+      const panel = host.querySelector('[data-test-id="captcha-blocked"]')!.textContent ?? ''
+      expect(panel).toContain("You're offline")
+      expect(panel.toLowerCase()).not.toContain('blocker')
+
+      online = true
+      window.dispatchEvent(new Event('online'))
+      await vi.waitFor(() => {
+        expect(turnstileScripts()).toHaveLength(2)
+      })
+    } finally {
+      connectivity.__resetConnectivityForTest()
+    }
+  })
+
+  it('keeps the blocker words when the browser is online', async () => {
+    const { captchaStatusMessage } = await loadModule()
+    expect(captchaStatusMessage('unreachable', false).toLowerCase()).toContain('blocker')
+    expect(captchaStatusMessage('unreachable', true)).toContain("You're offline")
+  })
+})
