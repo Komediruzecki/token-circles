@@ -470,6 +470,40 @@ describe('the bills reminder cron', () => {
   });
 });
 
+describe("the answer to autopay's question", () => {
+  it('is refused when it writes nothing', async () => {
+    // Water names no account on a profile that imports: 14 September and October are asked about.
+    await env.DB.batch([
+      env.DB.prepare(
+        "UPDATE bills SET account_id = NULL, autopay_through = '2026-09-01' WHERE id = ?"
+      ).bind(water),
+      env.DB.prepare(
+        "INSERT INTO transactions (profile_id, description, amount, type, date, currency, amount_local, account_id, import_id) VALUES (?, 'BAKERY 12', 4.5, 'expense', '2026-11-13', 'EUR', 4.5, ?, 'imp-1')"
+      ).bind(OWNED, account),
+      // Something keeps the payment row out, after the read said the date was open.
+      env.DB.prepare(
+        `CREATE TRIGGER keep_out_autopay BEFORE INSERT ON bill_payments
+         WHEN NEW.kind = 'autopay' BEGIN SELECT RAISE(IGNORE); END`
+      ),
+    ]);
+    try {
+      const answer = await SELF.fetch(`https://example.com/api/bills/${water}/autopay`, {
+        method: 'POST',
+        headers: {
+          Cookie: ownerCookie,
+          'X-Profile-Id': String(OWNED),
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ occurrence: '2026-09-14' }),
+      });
+      expect(answer.status).toBe(409);
+      expect(await payments()).toEqual([]);
+    } finally {
+      await env.DB.prepare('DROP TRIGGER IF EXISTS keep_out_autopay').run();
+    }
+  });
+});
+
 describe('who imports', () => {
   it('is worked out once per profile read, from imported rows only', async () => {
     const asked: string[] = [];

@@ -25,8 +25,11 @@
  * that is settled. When imports there stop short of the date and still do by the end of the date's
  * month, the app cannot tell whether that statement will come: autopay asks under Payments to check
  * whether to add the payment, and one tap adds it. "Imported" means an import_id on the row or a
- * transaction_sources row naming it, the latest such day on the bill's account, else the profile,
- * as PR 7's missed payments read it.
+ * transaction_sources row naming it, the latest such day on the bill's account, else the profile.
+ * An import more than a period and its grace old (31 days and 5 for a monthly bill:
+ * importStaleDays) no longer counts: the account is kept by hand now, and autopay records there
+ * again. That is how PR 7's missed payments (shared/billMissed.ts) read who imports, so the two
+ * agree.
  *
  * `autopay_through` also keeps autopay from recording a date that passed before it was on: a bill
  * added with autopay on, turned on or resumed starts from the day before (autopayThroughFrom), and
@@ -73,8 +76,9 @@ export interface AutopayRecord {
 
 /**
  * The latest day of an imported row (import_id set, or a transaction_sources row naming it) on each
- * of the profile's accounts, and on the profile as a whole. PR 7's missed payments read imports the
- * same way, so the two agree on who imports.
+ * of the profile's accounts, and on the profile as a whole. Read through importedThrough with the
+ * day's date, an import more than a period and its grace old counts for nothing, as missed payments
+ * read it.
  */
 export interface ImportedDays {
   byAccount: ReadonlyMap<number, string>;
@@ -156,21 +160,52 @@ export function autopayThroughFrom(current: unknown, today: string): string {
 }
 
 /**
+ * How many days after an account's last import it still counts as imported: one period of the bill
+ * and its grace (shared/billMissed.ts graceDays), 2 for a daily bill, 10 for a weekly one, 17 for
+ * a biweekly one, 36 for a monthly one, 376 for a yearly one. Older, the account is kept by hand.
+ */
+export function importStaleDays(bill: BillTiming): number {
+  // The frequency as shared/billSchedule.ts reads it: monthly for one it does not know.
+  const frequency =
+    typeof bill.frequency === 'string' ? bill.frequency.trim().toLowerCase() : 'monthly';
+  switch (frequency) {
+    case 'daily':
+      return 1 + 1;
+    case 'weekly':
+      return 7 + 3;
+    case 'biweekly':
+      return 14 + 3;
+    case 'yearly':
+      return 366 + 10;
+    default:
+      return 31 + 5;
+  }
+}
+
+/**
  * The latest day an import covers for the bill: its account's. Null when nothing was imported
- * there: the person keeps that account by hand. A bill that names no account is kept by hand only
- * on a profile that imports nothing; on one that imports, no import covers it (an empty string,
- * before every date), since which account's line pays it is not known, and autopay asks.
+ * there, or, given `today`, only longer ago than importStaleDays: the person keeps that account by
+ * hand. A bill that names no account is kept by hand only on a profile that imports nothing (or
+ * not lately); on one that imports, no import covers it (an empty string, before every date),
+ * since which account's line pays it is not known, and autopay asks.
  */
 export function importedThrough(
   bill: AutopayBill,
-  imported: ImportedDays | undefined
+  imported: ImportedDays | undefined,
+  today?: string
 ): string | null {
   if (imported === undefined) return null;
+  const lately = (day: string | null | undefined): string | null =>
+    day === null || day === undefined
+      ? null
+      : today !== undefined && addDays(day, importStaleDays(bill)) < today
+        ? null
+        : day;
   const account = Number(bill.account_id);
   if (bill.account_id !== null && bill.account_id !== undefined && Number.isInteger(account)) {
-    return imported.byAccount.get(account) ?? null;
+    return lately(imported.byAccount.get(account));
   }
-  return imported.profile === null ? null : '';
+  return lately(imported.profile) === null ? null : '';
 }
 
 /** The last day of the month `date` is in. */
@@ -213,13 +248,16 @@ export function autopayPlan(input: AutopayInput): AutopayPlan {
     if (latest === null) continue;
     const through = dayOf(bill.autopay_through) ?? autopayStart(input.today);
     const amount = Math.abs(Number(bill.amount) || 0);
-    const covered = importedThrough(bill, input.imported);
+    const covered = importedThrough(bill, input.imported, input.today);
     if (covered !== null) {
       // Imported: the bank's line is the payment, and the matcher links it. Each date after the
-      // last one autopay recorded, up to three months back, that no import covers and nothing
-      // paid, once its month is over and its charge window has passed: ask.
+      // last one autopay recorded and the bill's latest payment, up to three months back, that no
+      // import covers and nothing paid, once its month is over and its charge window has passed:
+      // ask. A date older than a payment is history, not a question.
       const window = chargeWindowDays(bill);
-      const bound = through > askFrom ? through : askFrom;
+      const lastFiled = filed.get(bill.id) ?? '';
+      let bound = through > askFrom ? through : askFrom;
+      if (lastFiled > bound) bound = lastFiled;
       const open: string[] = [];
       for (
         let date: string | null = latest;
@@ -286,13 +324,16 @@ export function autopayAnswer(body: unknown): AutopayAnswer | null {
 }
 
 /**
- * Whether autopay asks about `occurrence` for `bill` now: the answer to a question that no longer
- * stands (the bank's line came, the date was paid, or a later one opened) is refused.
+ * Whether autopay takes an answer about `occurrence` for `bill` now: it is the oldest date the bill
+ * is asked about. Answering moves autopay_through to the date, so answering a later one first
+ * would leave the earlier ones asked no more; and the answer to a question that no longer stands
+ * (the bank's line came, the date was paid, or it is past the three asked) is refused.
  */
 export function autopayAsks(
   bill: AutopayBill,
   occurrence: string,
   input: Omit<AutopayInput, 'bills'>
 ): boolean {
-  return autopayPlan({ ...input, bills: [bill] }).asks.some((ask) => ask.occurrence === occurrence);
+  const asked = autopayPlan({ ...input, bills: [bill] }).asks.map((ask) => ask.occurrence);
+  return asked.length > 0 && asked.sort()[0] === occurrence;
 }

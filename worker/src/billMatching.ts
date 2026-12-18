@@ -407,13 +407,19 @@ export function autopayRecordStatements(
   bill: ExpenseBill & { id: number },
   record: AutopayRecord,
   profileId: number,
-  baseCurrency: string
+  baseCurrency: string,
+  /**
+   * For the answer to autopay's question: hold back only for a payment on that date. A read's own
+   * record holds back for one on a later date too, as autopayPlan does not record behind a payment.
+   */
+  onlyThatDate = false
 ): D1PreparedStatement[] {
   const claim: Claim = {
     sql: `EXISTS (SELECT 1 FROM bills
                    WHERE id = ? AND profile_id = ? AND autopay = 1 AND is_active = 1
                      AND (autopay_through IS NULL OR autopay_through < ?))
-          AND NOT EXISTS (SELECT 1 FROM bill_payments WHERE bill_id = ? AND occurrence >= ?)`,
+          AND NOT EXISTS (SELECT 1 FROM bill_payments
+                           WHERE bill_id = ? AND occurrence ${onlyThatDate ? '=' : '>='} ?)`,
     binds: [bill.id, profileId, record.occurrence, bill.id, record.occurrence],
   };
   return [

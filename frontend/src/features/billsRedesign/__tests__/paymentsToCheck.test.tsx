@@ -342,6 +342,39 @@ describe('Payments to check', () => {
     expect(text(single!)).toContain('1 earlier date has no import or payment either.')
   })
 
+  it("offers the answers on a bill's oldest question only, as autopay takes them in order", async () => {
+    mount(
+      [],
+      [
+        {
+          bill_id: 16,
+          bill_name: 'Example Gym',
+          profile_id: 3,
+          occurrence: '2026-10-01',
+          amount: 30,
+        },
+        {
+          bill_id: 16,
+          bill_name: 'Example Gym',
+          profile_id: 3,
+          occurrence: '2026-11-01',
+          amount: 30,
+        },
+        {
+          bill_id: 17,
+          bill_name: 'Example Wash',
+          profile_id: 3,
+          occurrence: '2026-11-01',
+          amount: 6,
+        },
+      ]
+    )
+    const [oldest, later, other] = await shown(3)
+    expect(oldest!.querySelector('[data-test-id="payment-check-pay"]')).not.toBeNull()
+    expect(later!.querySelector('[data-test-id="payment-check-pay"]')).toBeNull()
+    expect(other!.querySelector('[data-test-id="payment-check-pay"]')).not.toBeNull()
+  })
+
   it('a refused answer says why in a toast, and keeps the item', async () => {
     mockApiPost.mockRejectedValue(
       new ApiError(

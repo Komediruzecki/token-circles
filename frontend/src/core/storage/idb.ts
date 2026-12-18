@@ -2148,7 +2148,9 @@ export class IndexedDBAdapter implements StorageAdapter {
     t: any,
     profileId: number,
     record: AutopayRecord,
-    expense: { currency: string; createdAt: string }
+    expense: { currency: string; createdAt: string },
+    /** For the answer to autopay's question: hold back only for a payment on that date. */
+    onlyThatDate = false
   ): Promise<boolean> {
     const billStore = t.objectStore('bills')
     const paymentStore = t.objectStore(PAYMENTS_STORE)
@@ -2157,12 +2159,14 @@ export class IndexedDBAdapter implements StorageAdapter {
     if (typeof bill.autopay_through === 'string' && bill.autopay_through >= record.occurrence) {
       return false
     }
-    // A payment on the date or a later one: the date is paid.
+    // A payment on the date or, for a read's own record, a later one: the date is paid.
     if (
       (await paymentStore
         .index('by_bill_occurrence')
         .count(
-          IDBKeyRange.bound([record.bill_id, record.occurrence], [record.bill_id, '\uffff'])
+          onlyThatDate
+            ? IDBKeyRange.only([record.bill_id, record.occurrence])
+            : IDBKeyRange.bound([record.bill_id, record.occurrence], [record.bill_id, '\uffff'])
         )) > 0
     )
       return false
@@ -2275,15 +2279,22 @@ export class IndexedDBAdapter implements StorageAdapter {
           amount: Math.abs(Number(bill.amount) || 0),
           paid_date: paidDateFor(timed, answer.occurrence, answer.occurrence, today),
         }
-        await this._recordAutopayInTx(t, profileId, record, {
-          currency,
-          createdAt: new Date().toISOString(),
-        })
+        // Nothing written (a payment got there first): refused, as on the Worker.
+        const wrote = await this._recordAutopayInTx(
+          t,
+          profileId,
+          record,
+          { currency, createdAt: new Date().toISOString() },
+          true
+        )
+        if (!wrote) result = 'settled'
       } else if (
         typeof bill.autopay_through !== 'string' ||
         bill.autopay_through < answer.occurrence
       ) {
         await t.objectStore('bills').put({ ...bill, autopay_through: answer.occurrence })
+      } else {
+        result = 'settled'
       }
     }
     await t.done
