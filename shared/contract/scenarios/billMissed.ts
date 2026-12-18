@@ -5,8 +5,9 @@
  * date (`occurrence`). Every scenario runs on both runtimes with real dates: a monthly bill first
  * due 8 days ago, past its 5 days of grace. Invented names and amounts.
  */
-import { addCalendarMonths, addDays } from '../../calendarMonths';
+import { addCalendarMonths, addDays, daysInMonth } from '../../calendarMonths';
 import { addTransaction, isoDay } from '../helpers';
+import { profileList } from './profiles';
 import { added, expectOk, scenario } from '../types';
 import type { ContractApi, Expect, Json } from '../types';
 import { account } from './accounts';
@@ -67,6 +68,7 @@ export const billMissed = [
         occurrence: due(),
         misses: 1,
         since: null,
+        imports: false,
       });
 
       // Mark paid's sheet asks about that date: its window, no charges.
@@ -132,6 +134,7 @@ export const billMissed = [
         occurrence: due(),
         misses: 0,
         since: null,
+        imports: true,
       });
 
       await importRows(api, expect, [groceries(addDays(due(), 2))]);
@@ -207,6 +210,7 @@ export const billMissed = [
         occurrence: due(),
         misses: 1,
         since: monthBefore,
+        imports: false,
       });
       expectOk(
         expect,
@@ -231,4 +235,97 @@ export const billMissed = [
     const row = (both.body as Json[]).find((b) => b.id === loan);
     expect(row?.missed_payment).toMatchObject({ state: 'waiting' });
   }),
+  scenario(
+    'a late charge linked to the date before pays that date only, and the next one is still asked',
+    async (api, expect) => {
+      // Dates on the 28th: the latest one at least 6 days gone (past its 5 days of grace), and the
+      // one before it, which the charge on the 1st after it pays, late.
+      let asked = addCalendarMonths(today(), 0, 28);
+      while (addDays(asked, 6) > today()) asked = addCalendarMonths(asked, -1, 28);
+      const before = addCalendarMonths(asked, -1, 28);
+      const lastOfBefore = `${before.slice(0, 8)}${daysInMonth(Number(before.slice(0, 4)), Number(before.slice(5, 7)))}`;
+      const firstAfter = addDays(lastOfBefore, 1);
+      const loan = await loanPayment(api, expect, { dueDate: before });
+      // 700.00 for 640.00: too far off to link on its own, so the person links it.
+      const charge = await addTransaction(api, expect, {
+        description: 'EXAMPLE HOME LOAN 0042',
+        amount: 700,
+        date: firstAfter,
+      });
+      expectOk(
+        expect,
+        await api.post(`/api/bills/${loan}/mark-paid`, { transactionId: charge }),
+        'POST mark-paid with the late charge'
+      );
+      const sheet = await api.get(`/api/bills/${loan}/payments`);
+      expectOk(expect, sheet, 'GET payments');
+      // Paid on the last day of its own month, so the month the charge landed in is still open.
+      expect(sheet.body.payments).toEqual([
+        expect.objectContaining({ occurrence: before, paid_date: lastOfBefore }),
+      ]);
+      expect((await listed(api, expect, loan)).missed_payment).toMatchObject({
+        state: 'missed',
+        occurrence: asked,
+      });
+    }
+  ),
+
+  scenario(
+    'an account that stopped importing more than a period ago is kept by hand: no more waiting',
+    async (api, expect) => {
+      const loan = await loanPayment(api, expect);
+      // The last import, 60 days ago: more than a month and its 5 days of grace.
+      await importRows(api, expect, [groceries(addDays(today(), -60))]);
+      expect((await listed(api, expect, loan)).missed_payment).toMatchObject({
+        state: 'missed',
+        occurrence: due(),
+      });
+    }
+  ),
+
+  scenario(
+    'an autopay bill is never asked about a date autopay left alone when it started',
+    async (api, expect) => {
+      // Added today on an account kept by hand: autopay starts from today, so 8 days ago is no
+      // date of its.
+      const loan = await loanPayment(api, expect, { autopay: true });
+      expect((await listed(api, expect, loan)).missed_payment).toBeNull();
+    }
+  ),
+
+  scenario(
+    'payments a file from before bill payments restores count as made on the day they were paid',
+    async (api, expect) => {
+      const monthBefore = addCalendarMonths(due(), -1);
+      const loan = await loanPayment(api, expect, { dueDate: monthBefore });
+      expectOk(
+        expect,
+        await api.post(`/api/bills/${loan}/mark-paid`, {
+          kind: 'outside',
+          occurrence: monthBefore,
+        }),
+        'POST mark-paid outside for the month before'
+      );
+      const taken = await api.unscoped.get('/api/export');
+      expectOk(expect, taken, 'GET /api/export');
+      const file = taken.body;
+      // The file as it was before bill payments: the paid date on the bill, no payment rows, and a
+      // bill added before that payment was due.
+      delete file.billPayments;
+      delete file.billMatchDecisions;
+      for (const row of file.bills as Json[]) {
+        if (row.name !== 'Example Home Loan') continue;
+        row.last_paid_date = monthBefore;
+        row.created_at = `${addDays(monthBefore, -3)} 09:00:00`;
+      }
+      expectOk(expect, await api.unscoped.post('/api/import', file), 'POST /api/import');
+      const me = (await profileList(api.unscoped, expect)).find((p) => p.name === 'Me')!;
+      const back = api.as(me.id as number);
+      const reply = await back.get('/api/bills');
+      expectOk(expect, reply, 'GET /api/bills after the restore');
+      const row = (reply.body as Json[]).find((b) => b.name === 'Example Home Loan');
+      // The restored payment was made on its day, in time: this is the bill's first miss.
+      expect(row?.missed_payment).toMatchObject({ state: 'missed', occurrence: due(), misses: 1 });
+    }
+  ),
 ];

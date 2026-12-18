@@ -355,7 +355,9 @@ export function paymentCovers(
  * itself, or the first day of the occurrence's period when `day` falls before it and that period
  * has begun by `today`, so the bill reads paid for it. A charge on 29 December that pays the bill
  * due on 1 January counts from 1 January. A charge is only linked once that period has begun
- * (periodBegun); a payment made before it keeps its day.
+ * (periodBegun); a payment made before it keeps its day. A late one stops at the end of the
+ * occurrence's period (periodEnd): the 2 December charge that pays the bill due on 25 November
+ * counts on 30 November, so December is still open.
  */
 export function paidDateFor(
   bill: BillTiming,
@@ -363,6 +365,8 @@ export function paidDateFor(
   day: string,
   today: string
 ): string {
+  const end = periodEnd(bill, occurrence);
+  if (day > end) return end;
   const start = paidFrom(bill, occurrence);
   return day < start && start <= today ? start : day;
 }

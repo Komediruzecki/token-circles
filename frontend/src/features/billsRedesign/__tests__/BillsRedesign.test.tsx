@@ -626,7 +626,13 @@ describe('a missed payment on the Bills page', () => {
       due_date: '2026-12-10',
       next_due_date: '2026-12-10',
       profile_id: 4,
-      missed_payment: { state: 'missed', occurrence: '2026-12-10', misses: 1, since: null },
+      missed_payment: {
+        state: 'missed',
+        occurrence: '2026-12-10',
+        misses: 1,
+        since: null,
+        imports: true,
+      },
     }),
     makeItem({
       id: 22,
@@ -636,7 +642,13 @@ describe('a missed payment on the Bills page', () => {
       autopay: false,
       due_date: '2026-12-12',
       next_due_date: '2026-12-12',
-      missed_payment: { state: 'waiting', occurrence: '2026-12-12', misses: 0, since: null },
+      missed_payment: {
+        state: 'waiting',
+        occurrence: '2026-12-12',
+        misses: 0,
+        since: null,
+        imports: true,
+      },
     }),
     makeItem({
       id: 23,
@@ -645,7 +657,13 @@ describe('a missed payment on the Bills page', () => {
       due_date: '2026-12-10',
       next_due_date: '2026-12-10',
       is_active: 0,
-      missed_payment: { state: 'missed', occurrence: '2026-12-10', misses: 1, since: null },
+      missed_payment: {
+        state: 'missed',
+        occurrence: '2026-12-10',
+        misses: 1,
+        since: null,
+        imports: true,
+      },
     }),
   ]
 

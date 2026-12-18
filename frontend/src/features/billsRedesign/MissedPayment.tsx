@@ -63,7 +63,8 @@ export default function MissedPaymentPrompt(props: MissedPaymentProps) {
   const today = () => props.today ?? localToday()
   const subscription = () => isSubscription(props.bill)
   const question = () => missedQuestion(props.bill, missed(), today())
-  const advice = () => standingOrderAdvice(props.bill, missed().occurrence)
+  const advice = () =>
+    standingOrderAdvice(props.bill, missed().occurrence, missed().imports)
   const readOnly = () => rowIsReadOnly(props.bill.profile_id)
   const payable = () => ({
     id: props.bill.id,

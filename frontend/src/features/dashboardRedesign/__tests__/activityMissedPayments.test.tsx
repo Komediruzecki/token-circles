@@ -59,7 +59,13 @@ function bill(fields: Partial<Models.Bill> = {}): Models.Bill {
     frequency: 'monthly',
     is_active: 1,
     type: 'bill',
-    missed_payment: { state: 'missed', occurrence: '2027-01-10', misses: 1, since: '2026-12-10' },
+    missed_payment: {
+      state: 'missed',
+      occurrence: '2027-01-10',
+      misses: 1,
+      since: '2026-12-10',
+      imports: true,
+    },
     ...fields,
   } as Models.Bill
 }
@@ -111,6 +117,7 @@ describe('a missed payment in Activity', () => {
           occurrence: '2027-02-10',
           misses: 2,
           since: '2026-12-10',
+          imports: true,
         },
       }),
     ])
@@ -123,7 +130,13 @@ describe('a missed payment in Activity', () => {
       name: 'Example Streaming',
       amount: 9.99,
       type: 'subscription',
-      missed_payment: { state: 'missed', occurrence: '2027-01-10', misses: 1, since: '2026-10-08' },
+      missed_payment: {
+        state: 'missed',
+        occurrence: '2027-01-10',
+        misses: 1,
+        since: '2026-10-08',
+        imports: true,
+      },
     })
     await feed([streaming])
     expect(ofKind('missed')[0]?.detail).toBe(
@@ -138,7 +151,13 @@ describe('a missed payment in Activity', () => {
   it('is no item while the import has not reached the date, nor for a paused bill', async () => {
     await feed([
       bill({
-        missed_payment: { state: 'waiting', occurrence: '2027-01-10', misses: 0, since: null },
+        missed_payment: {
+          state: 'waiting',
+          occurrence: '2027-01-10',
+          misses: 0,
+          since: null,
+          imports: true,
+        },
       }),
       bill({ id: 9, is_active: 0 }),
     ])
@@ -150,7 +169,13 @@ describe('a missed payment in Activity', () => {
 describe('the standing-order advice', () => {
   const second = (fields: Partial<Models.Bill> = {}) =>
     bill({
-      missed_payment: { state: 'missed', occurrence: '2027-01-10', misses: 2, since: null },
+      missed_payment: {
+        state: 'missed',
+        occurrence: '2027-01-10',
+        misses: 2,
+        since: null,
+        imports: true,
+      },
       ...fields,
     })
 
@@ -168,7 +193,13 @@ describe('the standing-order advice', () => {
     dismissActivityItem('standing-order:7')
     await feed([
       second({
-        missed_payment: { state: 'missed', occurrence: '2027-02-10', misses: 3, since: null },
+        missed_payment: {
+          state: 'missed',
+          occurrence: '2027-02-10',
+          misses: 3,
+          since: null,
+          imports: true,
+        },
       }),
     ])
     expect(ofKind('standing_order')).toEqual([])

@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from 'vitest'
 import { graceDays, missedPayment } from '../../../../shared/billMissed'
-import { datesOnOrBefore } from '../../../../shared/billSchedule'
+import { datesOnOrBefore, paidDateFor } from '../../../../shared/billSchedule'
 import type { MissedBill, MissedPaymentRow } from '../../../../shared/billMissed'
 
 function bill(fields: Partial<MissedBill> = {}): MissedBill {
@@ -103,6 +103,7 @@ describe('the import has to catch up', () => {
       occurrence: '2026-11-10',
       misses: 0,
       since: null,
+      imports: true,
     })
     // On the day after the date already, instead of overdue.
     const november = { due_date: '2026-11-10' }
@@ -180,5 +181,44 @@ describe("the bill's dates gone by", () => {
       '2027-01-10',
       '2026-01-10',
     ])
+  })
+})
+
+describe('review: a late charge, a stale import, autopay and the paid date', () => {
+  it("a late charge's paid day stops at the end of its own date's month", () => {
+    // Due the 25th: the 2 Dec charge pays 25 Nov, and counts as paid on 30 Nov.
+    expect(paidDateFor(bill(), '2026-11-25', '2026-12-02', '2026-12-03')).toBe('2026-11-30')
+    // A charge within the month keeps its day, and an early one still moves to the period's start.
+    expect(paidDateFor(bill(), '2026-11-25', '2026-11-27', '2026-12-03')).toBe('2026-11-27')
+    expect(paidDateFor(bill(), '2026-12-01', '2026-11-29', '2026-12-03')).toBe('2026-12-01')
+  })
+
+  it("reads the bill's paid date only when no payment row carries it", () => {
+    // A row for 25 Nov paid 2 Dec (made before the cap): December is not paid by it.
+    const late = [{ occurrence: '2026-11-25', kind: 'confirmed', paid_date: '2026-12-02' }]
+    expect(
+      missed('2027-01-01', { due_date: '2026-11-25', last_paid_date: '2026-12-02' }, late)
+    ).toMatchObject({ state: 'missed', occurrence: '2026-12-25' })
+  })
+
+  it('stops waiting for an import more than a period and its grace old', () => {
+    // Due 10 Nov; the last import 3 Oct: 3 Oct + 31 + 5 = 8 Nov, gone by on 20 Nov.
+    expect(missed('2026-11-20', { due_date: '2026-11-10' }, [], '2026-10-03')).toMatchObject({
+      state: 'missed',
+      imports: true,
+    })
+    // An import 2 weeks old still waits.
+    expect(missed('2026-11-20', { due_date: '2026-11-10' }, [], '2026-11-06')).toMatchObject({
+      state: 'waiting',
+    })
+  })
+
+  it('asks nothing of a date autopay left alone, on or before autopay_through', () => {
+    const autopay = { due_date: '2026-11-10', autopay: 1, autopay_through: '2026-11-19' }
+    expect(missed('2026-11-20', autopay)).toBeNull()
+    // With autopay off the date is asked.
+    expect(missed('2026-11-20', { ...autopay, autopay: 0 })).toMatchObject({ state: 'missed' })
+    // A later date autopay did not record is asked.
+    expect(missed('2026-12-20', autopay)).toMatchObject({ occurrence: '2026-12-10' })
   })
 })

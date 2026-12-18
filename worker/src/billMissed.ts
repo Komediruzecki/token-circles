@@ -25,11 +25,16 @@ export type MissedReadBill = MissedBill & {
 /** How far before the lookback a payment's date can sit and still be read: a year's window. */
 const READ_MARGIN_DAYS = 40;
 
-/** Each bill's missed or waiting date on `today`, by bill id: null when it has neither. */
+/**
+ * Each bill's missed or waiting date on `today`, by bill id: null when it has neither. `planned`
+ * are payments worked out and not written (billMatching.ts plannedPayments), for a read by someone
+ * who may not change the profile.
+ */
 export async function missedPayments(
   DB: D1Database,
   bills: readonly MissedReadBill[],
-  today: string
+  today: string,
+  planned: readonly (MissedPaymentRow & { bill_id: number })[] = []
 ): Promise<Map<number, MissedPayment | null>> {
   const answers = new Map<number, MissedPayment | null>();
   const byProfile = new Map<number, MissedReadBill[]>();
@@ -51,7 +56,9 @@ export async function missedPayments(
       importedDays(DB, profileId),
     ]);
     const paymentsOf = new Map<number, MissedPaymentRow[]>();
-    for (const row of payments) {
+    // The payments a read the caller may not change would have written (plannedPayments) count as
+    // written.
+    for (const row of [...payments, ...planned]) {
       const rows = paymentsOf.get(row.bill_id) ?? [];
       rows.push(row);
       paymentsOf.set(row.bill_id, rows);
@@ -64,6 +71,7 @@ export async function missedPayments(
           payments: paymentsOf.get(bill.id) ?? [],
           today,
           importedThrough: importedThrough(bill, imported),
+          imports: imported.profile !== null,
         })
       );
     }

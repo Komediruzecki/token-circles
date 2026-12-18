@@ -16,6 +16,13 @@
  *   imported transaction dated at least two days past the date. An account that has never imported
  *   anything waits for no import: its payments are entered by hand, so the grace alone decides.
  *
+ * - Autopay doesn't answer for it: with autopay on, the dates up to autopay_through are autopay's,
+ *   recorded or deliberately left alone when autopay started or resumed.
+ *
+ * An import more than a period and its grace old (31 days and 5 for a monthly bill) no longer
+ * counts: the account is kept by hand now, so nothing waits for it. The bill's paid date
+ * (last_paid_date) counts only when no payment row carries that day.
+ *
  * While the import has not caught up with the latest date gone by, the bill is waiting instead:
  * the Bills page reads "Waiting for your next import" where it said overdue. Only the latest date
  * past its grace can be missed; only the latest date gone by can be waiting.
@@ -36,6 +43,9 @@ export interface MissedBill extends BillTiming {
   is_active?: unknown;
   /** When the bill was added: earlier dates are not counted as misses. */
   created_at?: unknown;
+  /** Autopay on: the dates up to autopay_through are autopay's, recorded or left alone. */
+  autopay?: unknown;
+  autopay_through?: unknown;
 }
 
 /** One of the bill's payments, as bill_payments holds it. */
@@ -58,6 +68,11 @@ export interface MissedInput {
    * never has.
    */
   importedThrough: string | null;
+  /**
+   * Whether the bill's profile imports at all, for the words: a profile that doesn't has no next
+   * import to mention. Read from importedThrough when not given.
+   */
+  imports?: boolean;
 }
 
 /** A bill's missed or waiting date, as GET /api/bills answers it in `missed_payment`. */
@@ -70,6 +85,8 @@ export interface MissedPayment {
   misses: number;
   /** The day the bill's last payment counts on, or null when it has none. */
   since: string | null;
+  /** Whether the bill's profile imports: the standing-order advice mentions the next import. */
+  imports: boolean;
 }
 
 /** How far back earlier misses are counted. */
@@ -101,6 +118,33 @@ export function isDueDateGoneBy(bill: BillTiming, date: string, today: string): 
 /** How many days past the date the import must reach before a missing payment counts. */
 export const IMPORT_LAG_DAYS = 2;
 
+/** The longest one period of the bill runs, in days: a month is up to 31, a year up to 366. */
+function periodDays(bill: BillTiming): number {
+  switch (billFrequency(bill)) {
+    case 'daily':
+      return 1;
+    case 'weekly':
+      return 7;
+    case 'biweekly':
+      return 14;
+    case 'yearly':
+      return 366;
+    default:
+      return 31;
+  }
+}
+
+/** Whether a stored flag is on: 1 or true. */
+const on = (value: unknown) => value === 1 || value === true || value === '1';
+
+/**
+ * The last date autopay answers for, when the bill has autopay on: up to it, autopay recorded the
+ * payment or, starting or resuming, deliberately left the date alone. Null otherwise.
+ */
+function autopayDone(bill: MissedBill): string | null {
+  return on(bill.autopay) ? dayOf(bill.autopay_through) : null;
+}
+
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 /** The YYYY-MM-DD at the start of a stored value, or null. */
@@ -119,20 +163,34 @@ function answeredLate(row: MissedPaymentRow, date: string, grace: number): boole
 
 /** The bill's missed or waiting date on `today`, or null when it has neither. */
 export function missedPayment(input: MissedInput): MissedPayment | null {
-  const { bill, payments, today, importedThrough } = input;
+  const { bill, payments, today } = input;
   if (paused(bill.is_active)) return null;
   const grace = graceDays(bill);
+  const imports = input.imports ?? input.importedThrough !== null;
+  // An account whose last import is more than a period and its grace old is kept by hand now:
+  // waiting for its next import would wait for good.
+  const importedThrough =
+    input.importedThrough !== null &&
+    addDays(input.importedThrough, periodDays(bill) + grace) >= today
+      ? input.importedThrough
+      : null;
+  const autopayed = autopayDone(bill);
   const latestFiled = payments.reduce<string | null>(
     (latest, row) => (latest === null || row.occurrence > latest ? row.occurrence : latest),
     null
   );
   // The bill's paid date counts too: a payment an older client or an import from before
   // bill_payments recorded there, with no row, still pays the date it covers.
+  // Only when no row carries that day: a row's paid date is the row's own, already counted.
   const paidDay = dayOf(bill.last_paid_date);
-  const coveredByPaidDate = paidDay === null ? null : coveredDate(bill, paidDay);
+  const coveredByPaidDate =
+    paidDay === null || payments.some((row) => dayOf(row.paid_date) === paidDay)
+      ? null
+      : coveredDate(bill, paidDay);
   const paidFrom = (date: string) =>
     (latestFiled !== null && latestFiled >= date) ||
-    (coveredByPaidDate !== null && coveredByPaidDate >= date);
+    (coveredByPaidDate !== null && coveredByPaidDate >= date) ||
+    (autopayed !== null && autopayed >= date);
   const caughtUp = (date: string) =>
     importedThrough === null || importedThrough >= addDays(date, IMPORT_LAG_DAYS);
   const since =
@@ -144,21 +202,33 @@ export function missedPayment(input: MissedInput): MissedPayment | null {
   // The latest date past its grace: missed when unpaid and the import has reached it.
   const [due] = datesOnOrBefore(bill, addDays(today, -(grace + 1)), 1);
   if (due !== undefined && !paidFrom(due) && caughtUp(due)) {
-    return { state: 'missed', occurrence: due, misses: missesUpTo(input, due, grace), since };
+    return {
+      state: 'missed',
+      occurrence: due,
+      misses: missesUpTo(input, due, grace),
+      since,
+      imports,
+    };
   }
 
   // The latest date gone by: waiting while unpaid and the import hasn't reached it.
   const [gone] = datesOnOrBefore(bill, addDays(today, -1), 1);
   if (gone !== undefined && !paidFrom(gone) && !caughtUp(gone)) {
-    return { state: 'waiting', occurrence: gone, misses: 0, since };
+    return { state: 'waiting', occurrence: gone, misses: 0, since, imports };
   }
   return null;
 }
 
-/** Whether the bill's paid date covers `date` or a later one. */
-function paidByDate(bill: MissedBill, date: string): boolean {
-  const paid = dayOf(bill.last_paid_date);
-  return paid !== null && coveredDate(bill, paid) >= date;
+/**
+ * Whether the bill's paid date covers `date` or a later one, when no payment row carries that
+ * day, or autopay answers for it.
+ */
+function paidByDate(input: MissedInput, date: string): boolean {
+  const done = autopayDone(input.bill);
+  if (done !== null && done >= date) return true;
+  const paid = dayOf(input.bill.last_paid_date);
+  if (paid === null || input.payments.some((row) => dayOf(row.paid_date) === paid)) return false;
+  return coveredDate(input.bill, paid) >= date;
 }
 
 /** This miss and the earlier ones the app can tell (see the header). */
@@ -171,7 +241,7 @@ function missesUpTo(input: MissedInput, due: string, grace: number): number {
   for (const [i, date] of earlier.entries()) {
     if (date < from || (added !== null && date < added)) break;
     const row = filed.get(date);
-    if (row ? answeredLate(row, date, grace) : i === 0 && !paidByDate(input.bill, date)) misses++;
+    if (row ? answeredLate(row, date, grace) : i === 0 && !paidByDate(input, date)) misses++;
   }
   return misses;
 }

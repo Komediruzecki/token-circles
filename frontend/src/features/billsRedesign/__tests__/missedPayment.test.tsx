@@ -84,7 +84,13 @@ function loan(fields: Partial<MissedBill> = {}): MissedBill {
     frequency: 'monthly',
     due_date: '2026-10-10',
     profile_id: 3,
-    missed_payment: { state: 'missed', occurrence: '2027-01-10', misses: 1, since: '2026-12-10' },
+    missed_payment: {
+      state: 'missed',
+      occurrence: '2027-01-10',
+      misses: 1,
+      since: '2026-12-10',
+      imports: true,
+    },
     ...fields,
   }
 }
@@ -95,7 +101,13 @@ function streaming(fields: Partial<MissedBill> = {}): MissedBill {
     name: 'Example Streaming',
     amount: 9.99,
     type: 'subscription',
-    missed_payment: { state: 'missed', occurrence: '2027-01-10', misses: 1, since: '2026-10-08' },
+    missed_payment: {
+      state: 'missed',
+      occurrence: '2027-01-10',
+      misses: 1,
+      since: '2026-10-08',
+      imports: true,
+    },
     ...fields,
   })
 }
@@ -132,6 +144,21 @@ describe('the words', () => {
     ).toBe("Did you pay Example Home Loan? The payment due 11 Jan hasn't shown up.")
   })
 
+  it('says "last month" only for the month before, and no period further back', () => {
+    expect(missedQuestion(loan(), missed('2026-11-30'), '2027-01-02')).toBe(
+      "Did you pay Example Home Loan? The payment due 30 Nov hasn't shown up."
+    )
+    expect(missedQuestion(loan(), missed('2026-12-30'), '2027-01-02')).toBe(
+      "Did you pay Example Home Loan last month? The payment due 30 Dec hasn't shown up."
+    )
+    expect(missedQuestion(loan({ frequency: 'yearly' }), missed('2025-12-28'), '2027-01-08')).toBe(
+      "Did you pay Example Home Loan? The payment due 28 Dec hasn't shown up."
+    )
+    expect(missedQuestion(loan({ frequency: 'weekly' }), missed('2027-01-01'), '2027-01-20')).toBe(
+      "Did you pay Example Home Loan? The payment due 1 Jan hasn't shown up."
+    )
+  })
+
   it('asks a subscription whether it was cancelled, from the day it was last paid', () => {
     expect(missedQuestion(streaming(), missed('2027-01-10', '2026-10-08'), '2027-01-18')).toBe(
       'No Example Streaming charge since 8 Oct. Did you cancel it?'
@@ -156,6 +183,10 @@ describe('the words', () => {
       'on 8 Jan, two days before the payment is due. The bank pays it every year'
     )
     expect(standingOrderAdvice(loan({ frequency: 'daily' }), '2027-01-10')).toBeNull()
+    // A profile that doesn't import has no next import to show it.
+    expect(standingOrderAdvice(loan(), '2027-01-10', false)).toBe(
+      'Ask your bank for a standing order on the 8th, two days before the payment is due. The bank pays it every month.'
+    )
     expect(WAITING_FOR_IMPORT).toBe('Waiting for your next import')
   })
 })
@@ -202,6 +233,24 @@ describe('a bill or loan payment', () => {
       '/api/bills/7/mark-paid',
       { kind: 'outside', occurrence: '2027-01-10' },
       { profileId: 3 }
+    )
+  })
+
+  it("leaves the import out of the advice on a profile that doesn't import", () => {
+    mount(
+      loan({
+        missed_payment: {
+          state: 'missed',
+          occurrence: '2027-01-10',
+          misses: 1,
+          since: null,
+          imports: false,
+        },
+      })
+    )
+    testId('missed-standing-order')!.click()
+    expect(testId('missed-standing-order-advice')?.textContent).toBe(
+      'Ask your bank for a standing order on the 8th, two days before the payment is due. The bank pays it every month.'
     )
   })
 
@@ -254,6 +303,7 @@ describe('a subscription', () => {
             occurrence: '2027-02-10',
             misses: 2,
             since: '2026-10-08',
+            imports: true,
           },
         })
       )
