@@ -84,6 +84,23 @@ All notable changes to Token Circles are documented here. The format is based on
   nameless loan rows, measures the right edge of every row's amounts at 12 widths from 360 to
   1920 px (within 0.5 px) and that nothing scrolls sideways. It failed at every width above 600 px
   before the change.
+### Examples: plans the scan can find, balance checks and goals, and Refresh example data
+
+- **Example data**: card charges for every subscription and plans the scan can find (was #845);
+  balance checks, a monthly pace on every goal and retirement plans (was #846).
+- **Seed version** (`frontend/src/core/storage/exampleSeed.ts` `EXAMPLE_SEED_VERSION`, settings key
+  `example_seed`): example data with an older version, or with no record, counts as stale; a
+  browser without example profiles never does.
+- **Refresh example data** (`idb.ts` `refreshExampleProfiles`): deletes and remakes the three
+  example profiles only, then moves `currentProfileId` and the stored selection to the new example
+  of the same name. When rows were added or changed after the seed (`exampleEdits`), the dialog
+  names them first. The stored selection is read through `apiProfileScope.ts`
+  `storedProfileSelection`, which `householdProfileIds` now uses too, so
+  `profileHeadersSingleSource.test.ts` still finds one reader of the key.
+- **Phone strip at 360 px** (`ExampleDataBanner.tsx`): one 44 px Example data button opens a
+  panel. The banner loads `idb.ts` on demand, so the entry chunk stays under its budget
+  (`entryGraph.test.ts`), and the panel paints `--surface-floating` with the `--border-floating`
+  edge (UI-28, `floatingEdges.test.ts`).
 
 ### Bills: payments are records, and Mark paid links a charge or records "Paid outside the app"
 

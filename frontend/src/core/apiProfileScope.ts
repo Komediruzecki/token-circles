@@ -28,17 +28,25 @@ export function activeProfileId(storage: Pick<Storage, 'getItem'> = localStorage
  */
 export function householdProfileIds(storage: Pick<Storage, 'getItem'> = localStorage): number[] {
   const active = activeProfileId(storage)
-  const raw = storage.getItem(SELECTED_PROFILE_IDS_KEY)
-  if (!raw) return [active]
+  const ids = storedProfileSelection(storage)
+  if (ids.length === 0) return [active]
+  return ids.includes(active) ? ids : [active, ...ids]
+}
 
+/**
+ * The selection exactly as stored, without the active profile added: for code that rewrites the
+ * stored value, such as the example profiles coming back under new ids. A read is scoped with
+ * `householdProfileIds`, never with this.
+ */
+export function storedProfileSelection(storage: Pick<Storage, 'getItem'> = localStorage): number[] {
+  const raw = storage.getItem(SELECTED_PROFILE_IDS_KEY)
+  if (!raw) return []
   try {
-    const parsed = JSON.parse(raw)
-    if (!Array.isArray(parsed)) return [active]
-    const ids = [...new Set(parsed.map(positiveInteger).filter((id): id is number => id !== null))]
-    if (ids.length === 0) return [active]
-    return ids.includes(active) ? ids : [active, ...ids]
+    const parsed: unknown = JSON.parse(raw)
+    if (!Array.isArray(parsed)) return []
+    return [...new Set(parsed.map(positiveInteger).filter((id): id is number => id !== null))]
   } catch {
-    return [active]
+    return []
   }
 }
 

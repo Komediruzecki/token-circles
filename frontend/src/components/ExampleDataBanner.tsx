@@ -20,9 +20,11 @@ import { createResource, createSignal, onCleanup, Show } from 'solid-js'
 import { useAppState } from '../core/appStore'
 import { showConfirm } from '../core/confirmStore'
 import { isExampleProfileName } from '../core/demoMode'
-import { exampleDataStale, exampleEdits, refreshExampleProfiles } from '../core/storage/idb'
 import styles from './ExampleDataBanner.module.css'
 import type { Component } from 'solid-js'
+
+/** The local database, loaded when the banner needs it: it is too big for the first screen's script. */
+const localDb = () => import('../core/storage/idb')
 
 export interface ExampleDataBannerProps {
   /** True when the app is running against a server account; the banner only shows local-first. */
@@ -46,7 +48,7 @@ function listed(items: readonly string[]): string {
  * reloads onto the fresh data. Resolves false when they keep what they have.
  */
 export async function refreshExampleData(): Promise<boolean> {
-  const edits = await exampleEdits()
+  const edits = await (await localDb()).exampleEdits()
   if (edits.length > 0) {
     const go = await showConfirm(
       [
@@ -57,7 +59,7 @@ export async function refreshExampleData(): Promise<boolean> {
     )
     if (!go) return false
   }
-  await refreshExampleProfiles()
+  await (await localDb()).refreshExampleProfiles()
   window.location.reload()
   return true
 }
@@ -68,7 +70,9 @@ export const ExampleDataBanner: Component<ExampleDataBannerProps> = (props) => {
     !props.serverMode &&
     Boolean(state.currentProfile && isExampleProfileName(state.currentProfile.name))
   const inStrip = () => props.variant === 'strip'
-  const [stale] = createResource(visible, async (shown) => (shown ? exampleDataStale() : false))
+  const [stale] = createResource(visible, async (shown) =>
+    shown ? (await localDb()).exampleDataStale() : false
+  )
   const [busy, setBusy] = createSignal(false)
   const [open, setOpen] = createSignal(false)
   let root: HTMLDivElement | undefined
