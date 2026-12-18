@@ -11,7 +11,7 @@
  * nothing at all on a device whose data is local.
  */
 import { createEffect, createSignal, on, onCleanup, Show } from 'solid-js'
-import { connection } from '../core/connectivity'
+import { connection, serverIsFailing } from '../core/connectivity'
 import styles from './ConnectionNotice.module.css'
 import type { Connection } from '../core/connectivity'
 
@@ -22,6 +22,18 @@ export type NoticeContext = 'account' | 'sign-in' | 'device'
 export const BACK_ONLINE_MS = 3_000
 
 export const BACK_ONLINE = "You're back online."
+
+/** What the line says while the Worker answers the sign-in check with an error of its own. */
+export function serverTroubleWords(where: NoticeContext): string | null {
+  switch (where) {
+    case 'account':
+      return "Token Circles isn't answering right now. Your account loads once it does."
+    case 'sign-in':
+      return "Token Circles isn't answering right now. Signing in may not work until it does."
+    case 'device':
+      return null
+  }
+}
 
 /** The line for `state` in `where`, or null when there is nothing to say. */
 export function connectionWords(state: Connection, where: NoticeContext): string | null {
@@ -106,13 +118,19 @@ export default function ConnectionNotice(props: { where: NoticeContext }) {
   onCleanup(() => {
     clearTimeout(timer)
   })
-  const words = () => connectionWords(connection(), props.where)
+  const words = () =>
+    connectionWords(connection(), props.where) ??
+    (serverIsFailing() ? serverTroubleWords(props.where) : null)
   return (
     // The live region is always there, so a screen reader hears the line when it appears.
     <div class={styles.slot} role="status" aria-live="polite">
       <Show when={words()}>
         {(text) => (
-          <p class={styles.notice} data-test-id="connection-notice" data-state={connection()}>
+          <p
+            class={styles.notice}
+            data-test-id="connection-notice"
+            data-state={connection() === 'online' ? 'server-failing' : connection()}
+          >
             <NoConnectionIcon />
             <span class={styles.text}>{text()}</span>
           </p>
