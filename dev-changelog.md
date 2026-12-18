@@ -897,6 +897,19 @@ Reload and Clear cache & reload did nothing. Signed out and offline, the app did
   settled by the bank's line through the matcher, and autopay writes nothing; one whose imports
   stop short of the date at the end of the date's month gets a question (`asks`). Answers
   `{ records, asks }`.
+- **Review follow-ups**: questions cover each date after `autopay_through`, up to three months
+  back (`AUTOPAY_ASK_MONTHS`), with no payment and no import covering it, once its month is over
+  and its charge window has passed; a bill that names no account on a profile that imports is
+  never recorded and asks the same way. An autopay payment still holding its expense is taken over
+  up to three months back (`autopayTakeoverFrom`, `chargesFrom`: both runtimes read charges back to
+  its charge window; an older charge pays only that date). An autopay row with no expense is
+  refilled at any age in both runtimes, at its own amount, on the account its expense was on
+  (`bill_payments.replaced_account_id`, 0056). Delete all transactions deletes the rows with
+  `replaced_kind = 'autopay'` and the autopay rows with no expense. The reminder cron starts no
+  autopay for a user with no stored zone (`checkBillPayments(..., { start })`). Who imports is read
+  once per profile per read, from imported rows only (`idx_transactions_imported`, 0056, and the
+  sources' profile index; local-first reads the source records), and `importedDays(DB, profileId)`
+  keeps its signature. A failure keeping the zone is logged and the read answers.
 - **Autopay's question**: `GET /api/bills/payments-to-check` answers `{ checks, autopay }`, each
   of `autopay` `{ bill_id, occurrence, amount, bill_name, profile_id }`. `POST
 /api/bills/:id/autopay` `{ occurrence, add? }` (both runtimes, the bill's own profile) records
