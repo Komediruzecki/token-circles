@@ -85,6 +85,17 @@ describe('a payment on the date', () => {
   })
 })
 
+describe("the bill's paid date", () => {
+  it('pays the date it covers with no payment row, as an older client recorded it', () => {
+    expect(missed('2026-11-20', { last_paid_date: '2026-11-11' })).toBeNull()
+    expect(missed('2026-11-20', { last_paid_date: '2026-10-10' })).toMatchObject({
+      state: 'missed',
+      occurrence: '2026-11-10',
+      misses: 1,
+    })
+  })
+})
+
 describe('the import has to catch up', () => {
   it('waits while the import is short of the date plus two days', () => {
     expect(missed('2026-11-20', {}, [], '2026-11-11')).toEqual({

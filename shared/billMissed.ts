@@ -9,8 +9,9 @@
  * - The bill is active. A paused bill falls due on no date, so it misses none.
  * - The date plus the bill's grace has gone by: 1 day for a daily bill, 3 for a weekly or biweekly
  *   one, 5 for a monthly one, 10 for a yearly one, and 5 for any other.
- * - No payment is filed under that date or a later one. A later date paid says the person pays the
- *   bill, so an older gap is history, not a question.
+ * - No payment is filed under that date or a later one, and the bill's paid date (last_paid_date)
+ *   covers neither. A later date paid says the person pays the bill, so an older gap is history,
+ *   not a question.
  * - The import has caught up: the bill's account (its profile, for a bill with no account) has an
  *   imported transaction dated at least two days past the date. An account that has never imported
  *   anything waits for no import: its payments are entered by hand, so the grace alone decides.
@@ -27,7 +28,7 @@
  * reaches its second miss.
  */
 import { addDays } from './calendarMonths';
-import { billFrequency, datesOnOrBefore } from './billSchedule';
+import { billFrequency, coveredDate, datesOnOrBefore } from './billSchedule';
 import type { BillTiming } from './billSchedule';
 
 /** What the rule reads of a bill. */
@@ -125,7 +126,13 @@ export function missedPayment(input: MissedInput): MissedPayment | null {
     (latest, row) => (latest === null || row.occurrence > latest ? row.occurrence : latest),
     null
   );
-  const paidFrom = (date: string) => latestFiled !== null && latestFiled >= date;
+  // The bill's paid date counts too: a payment an older client or an import from before
+  // bill_payments recorded there, with no row, still pays the date it covers.
+  const paidDay = dayOf(bill.last_paid_date);
+  const coveredByPaidDate = paidDay === null ? null : coveredDate(bill, paidDay);
+  const paidFrom = (date: string) =>
+    (latestFiled !== null && latestFiled >= date) ||
+    (coveredByPaidDate !== null && coveredByPaidDate >= date);
   const caughtUp = (date: string) =>
     importedThrough === null || importedThrough >= addDays(date, IMPORT_LAG_DAYS);
   const since =
@@ -148,6 +155,12 @@ export function missedPayment(input: MissedInput): MissedPayment | null {
   return null;
 }
 
+/** Whether the bill's paid date covers `date` or a later one. */
+function paidByDate(bill: MissedBill, date: string): boolean {
+  const paid = dayOf(bill.last_paid_date);
+  return paid !== null && coveredDate(bill, paid) >= date;
+}
+
 /** This miss and the earlier ones the app can tell (see the header). */
 function missesUpTo(input: MissedInput, due: string, grace: number): number {
   const added = dayOf(input.bill.created_at);
@@ -158,7 +171,7 @@ function missesUpTo(input: MissedInput, due: string, grace: number): number {
   for (const [i, date] of earlier.entries()) {
     if (date < from || (added !== null && date < added)) break;
     const row = filed.get(date);
-    if (row ? answeredLate(row, date, grace) : i === 0) misses++;
+    if (row ? answeredLate(row, date, grace) : i === 0 && !paidByDate(input.bill, date)) misses++;
   }
   return misses;
 }
