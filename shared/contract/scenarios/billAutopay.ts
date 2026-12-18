@@ -493,6 +493,32 @@ export const billAutopay = [
   ),
 
   scenario(
+    'on a profile that imports, a bill naming no account asks about each month nothing paid',
+    async (api, expect) => {
+      const months = (n: number) => addCalendarMonths(`${today().slice(0, 7)}-01`, n, 1);
+      await account(api, expect, 'Everyday', 500);
+      // The profile imports, up to today, but the bill names no account.
+      await importRows(api, expect, [
+        [today(), 'Bakery 12', '-4.50', 'Food', 'Everyday', 'expense'],
+      ]);
+      await autopayBill(api, expect, { name: 'Example Gym', dueDate: months(-6) });
+      const taken = await api.unscoped.get('/api/export');
+      expectOk(expect, taken, 'GET /api/export');
+      const file = taken.body;
+      for (const bill of file.bills as Json[]) bill.autopay_through = '2000-01-01';
+      expectOk(expect, await api.unscoped.post('/api/import', file), 'POST /api/import');
+      const me = (await profileList(api.unscoped, expect)).find((p) => p.name === 'Me')!;
+      const back = api.as(me.id as number);
+
+      expect((await autopayAsks(back, expect)).map((a) => a.occurrence)).toEqual([
+        months(-2),
+        months(-1),
+      ]);
+      expect(await listTransactions(back, expect)).toHaveLength(1);
+    }
+  ),
+
+  scenario(
     'a paused autopay bill, resumed, records no date that passed while it was paused',
     async (api, expect) => {
       // Due three days ago, inside the charge window, and paused before any read recorded it.

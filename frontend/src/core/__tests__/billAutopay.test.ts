@@ -197,9 +197,24 @@ describe('autopay where the person imports', () => {
     ])
   })
 
-  it('reads the profile for a bill that names no account', () => {
+  it('on a profile that imports, a bill that names no account is never recorded, and asks', () => {
     expect(plan('2026-11-16', bill(), imports([[8, '2026-11-15']])).records).toEqual([])
     expect(plan('2026-11-16', bill(), imports([])).records).toHaveLength(1)
+    // Imports reach past its date on another account: which line pays it is not known, so once
+    // its month is over and its window has passed, it asks.
+    const since = bill({ autopay_through: '2026-10-31' })
+    expect(plan('2026-12-01', since, imports([[8, '2026-11-30']])).asks).toEqual([
+      { bill_id: 1, occurrence: '2026-11-15', amount: 9.99 },
+    ])
+    // A payment on the date answers it.
+    expect(
+      autopayPlan({
+        bills: [since],
+        payments: [{ bill_id: 1, occurrence: '2026-11-15' }],
+        today: '2026-12-01',
+        imported: imports([[8, '2026-11-30']]),
+      }).asks
+    ).toEqual([])
   })
 })
 
