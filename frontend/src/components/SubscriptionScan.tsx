@@ -93,11 +93,14 @@ interface ChargeRow extends DetectableTransaction {
 }
 
 /**
- * The rows of the profile the scan adds to, the active one. With the data kept in this browser, a
- * household's lists answer every chosen profile's rows; the Worker answers the scan this profile's.
+ * The rows of `profile`, the one the scan adds to: the one active when it scanned. With the data
+ * kept in this browser, a household's lists answer every chosen profile's rows; the Worker answers
+ * the scan this profile's.
  */
-function ofActiveProfile<Row extends { profile_id?: number | null }>(rows: readonly Row[]): Row[] {
-  const profile = activeProfileId()
+function ofProfile<Row extends { profile_id?: number | null }>(
+  rows: readonly Row[],
+  profile: number
+): Row[] {
   return rows.filter(
     (r) => r.profile_id === null || r.profile_id === undefined || r.profile_id === profile
   )
@@ -236,6 +239,8 @@ export function SubscriptionScanPanel(props: SubscriptionScanPanelProps) {
   const [categories, setCategories] = createSignal<CategoryRow[]>([])
   const [accounts, setAccounts] = createSignal<ReadonlyMap<number, string>>(new Map())
   const [added, setAdded] = createSignal<Set<string>>(new Set())
+  /** The profile the last scan read, where its adds go. */
+  const [scannedProfile, setScannedProfile] = createSignal(activeProfileId())
   /** The rows linked to the bill they looked like, since the last scan, by row key. */
   const [linkedTo, setLinkedTo] = createSignal<Record<string, BillRef>>({})
   /** The rows whose link is on its way. */
@@ -247,6 +252,9 @@ export function SubscriptionScanPanel(props: SubscriptionScanPanelProps) {
 
   const scan = async () => {
     setScanning(true)
+    // The profile the reads below are of, and so the one every bill the scan adds goes to: another
+    // tab can switch the shared active profile before Add is pressed.
+    const profile = activeProfileId()
     try {
       const [txnsRes, billsRes, catsRes, accountsRes, linkedRes] = await Promise.all([
         apiGet('/api/transactions'),
@@ -264,8 +272,9 @@ export function SubscriptionScanPanel(props: SubscriptionScanPanelProps) {
       // bills count as already tracked: another selected profile's bill of the same name tracks
       // that profile's charge, not this one's, and an edit to it there must not change what the
       // scan finds here.
-      const txns = ofActiveProfile(listRows<ChargeRow>(txnsRes))
-      const bills = ofActiveProfile(listRows<BillRow>(billsRes))
+      const txns = ofProfile(listRows<ChargeRow>(txnsRes), profile)
+      const bills = ofProfile(listRows<BillRow>(billsRes), profile)
+      setScannedProfile(profile)
       const cats = listRows<CategoryRow>(catsRes)
       setCategories(cats)
       setAccounts(new Map(listRows<AccountRow>(accountsRes).map((a) => [a.id, a.name])))
@@ -353,7 +362,7 @@ export function SubscriptionScanPanel(props: SubscriptionScanPanelProps) {
    * add writes to. With the data kept in this browser, a household's scan reads every chosen
    * profile's categories, and both runtimes refuse a bill on another profile's.
    */
-  const ownCategories = () => ofActiveProfile(categories())
+  const ownCategories = () => ofProfile(categories(), scannedProfile())
 
   const named = (cats: readonly CategoryRow[], name: string) =>
     cats.find((c) => c.name.toLowerCase() === name.toLowerCase())
@@ -562,11 +571,12 @@ export function SubscriptionScanPanel(props: SubscriptionScanPanelProps) {
       for (const d of chosen()) {
         try {
           const anchor = anchorOf(d, values[d.key])
-          // The profile the POST names: the bill's own, should the person switch during the add.
-          const profileId = activeProfileId()
+          // The profile the scan read: its charges are that profile's, whatever is active now.
+          const profileId = scannedProfile()
           const created = await apiPost<{ id?: unknown } | undefined>(
             '/api/bills',
-            billOf(d, values[d.key])
+            billOf(d, values[d.key]),
+            { profileId }
           )
           lastAdded += 1
           setAdded((prev) => new Set(prev).add(d.key))
