@@ -1243,6 +1243,14 @@
   }
 }
 
+/* Why Forget payee failed, under the line it was pressed on. */
+.editorPayeeError {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: var(--danger-text);
+}
+
 .formLabel {
   display: block;
   font-size: 13px;
