@@ -612,8 +612,7 @@ tagsRoutes.get('/api/transactions/by-tag/:tagId', requireAuth, async (c) => {
     const ids = categoryIds
       .split(',')
       .map(Number)
-      .filter((n) => !isNaN(n))
-      .slice(0, 80); // a cap kept from when each id took its own bound parameter (D1 allows 100)
+      .filter((n) => !isNaN(n));
     if (ids.length) {
       const idList = db.inList(ids);
       sql += ` AND t.category_id ${idList.sql}`;
