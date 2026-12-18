@@ -20,6 +20,7 @@ import {
   matchBillPayments,
   newestChargeFirst,
   patternToLearn,
+  paymentsToForget,
 } from '../../../../shared/billMatcher'
 import {
   baseAmountOf,
@@ -2073,6 +2074,77 @@ export class IndexedDBAdapter implements StorageAdapter {
     }
     await t.done
     return answer
+  }
+
+  /**
+   * Forget a bill's payee words, as the Worker's forget-payee does: the words go, and so do the
+   * payments only they let the matcher make (shared/billMatcher.ts paymentsToForget), each giving
+   * back the payment made outside the app it replaced and becoming "Not this one" for the bill.
+   * One IndexedDB transaction. 'missing' for a bill not in `profileId`.
+   */
+  async forgetBillPayee(billId: number, profileId: number): Promise<number | 'missing'> {
+    const db = await getDB()
+    const t = db.transaction(['transactions', ...PAYMENT_STORES], 'readwrite')
+    const stores = paymentStoresOf(t)
+    const bill = (await stores.bills.get(billId)) as Record<string, unknown> | undefined
+    if (!bill || bill.profile_id !== profileId) {
+      await t.done
+      return 'missing'
+    }
+    const owner = bill.profile_id as number
+    const txStore = t.objectStore('transactions')
+    const rows = (
+      (await stores.payments.index('by_bill').getAll(billId)) as (BillPayment & ReplacedPayment)[]
+    ).filter((row) => row.profile_id === owner && row.kind === 'matched')
+    const withCharges = []
+    for (const row of rows) {
+      const charge =
+        row.transaction_id === null
+          ? undefined
+          : ((await txStore.get(row.transaction_id)) as Record<string, unknown> | undefined)
+      withCharges.push({
+        ...row,
+        charge:
+          charge && charge.profile_id === owner
+            ? {
+                description: (charge.description as string | null | undefined) ?? null,
+                beneficiary: (charge.beneficiary as string | null | undefined) ?? null,
+                payor: (charge.payor as string | null | undefined) ?? null,
+              }
+            : null,
+      })
+    }
+    const forgotten = paymentsToForget({ name: String(bill.name ?? '') }, withCharges)
+    const decisions = t.objectStore(DECISIONS_STORE)
+    for (const row of forgotten) {
+      if ((await decisions.index('by_pair').count([billId, row.transaction_id])) === 0) {
+        await decisions.add({
+          profile_id: owner,
+          bill_id: billId,
+          transaction_id: row.transaction_id,
+          created_at: new Date().toISOString(),
+        })
+      }
+      const stored = rows.find((r) => r.id === row.id)!
+      if (row.outside) {
+        await stores.payments.put({
+          ...stored,
+          kind: 'outside',
+          transaction_id: null,
+          amount: row.outside.amount,
+          paid_date: row.outside.paid_date,
+          replaced_kind: null,
+          replaced_amount: null,
+          replaced_paid_date: null,
+        })
+      } else {
+        await stores.payments.delete(row.id)
+      }
+    }
+    await stores.bills.put({ ...bill, payee_pattern: null })
+    await syncBillPaidDates(stores, [billId])
+    await t.done
+    return forgotten.length
   }
 
   /**

@@ -16,7 +16,7 @@ import { createResource, createSignal, For, Show } from 'solid-js'
 import { Field, FormNotice, SubmitButton } from '../../components/form'
 import ProfileOwnerBadge from '../../components/ProfileOwnerBadge'
 import ToggleField from '../../components/ToggleField'
-import { apiGet, apiPut, formatDate } from '../../core/api'
+import { apiGet, apiPost, formatDate } from '../../core/api'
 import { ApiError } from '../../core/apiError'
 import { entityVersion, invalidateEntity } from '../../core/dataVersions'
 import { rowIsReadOnly } from '../../core/profileAccess'
@@ -98,7 +98,8 @@ export default function BillEditorDialog(props: BillEditorDialogProps) {
   /**
    * The payee words the saved bill goes by, learned from a charge linked to it or from the
    * subscription scan's "Link to": only charges with these words pay it. Forgetting them lets
-   * its name find its charges again, and undoes a link that taught it the wrong payee.
+   * its name find its charges again, and undoes a link that taught it the wrong payee, with the
+   * payments the matcher made from those words.
    */
   const learned = () => {
     const bill = saved.latest
@@ -112,9 +113,10 @@ export default function BillEditorDialog(props: BillEditorDialogProps) {
     setForgetting(true)
     setForgetError(null)
     try {
-      await apiPut(
-        `/api/bills/${String(props.billId)}`,
-        { payee_pattern: null },
+      // The runtime takes back, with the words, the payments only they made (forget-payee).
+      await apiPost(
+        `/api/bills/${String(props.billId)}/forget-payee`,
+        {},
         { profileId: props.profileId }
       )
       invalidateEntity('bills')

@@ -22,10 +22,10 @@
  * equally well links to neither on its own: each asks. A date paid outside the app takes the
  * bank's charge when it comes; a date the app recorded an expense for asks whether to remove it.
  */
-import { baseAmountOf } from './billPayments';
+import { baseAmountOf, outsidePaymentBehind } from './billPayments';
 import { daysFrom, matchFrom, occurrenceNear, paidDateFor, periodBegun } from './billSchedule';
 import { namesBillByWords, payeeFits, payeePatternOf, payeeText } from './payeeText';
-import type { BillCharge, BillPaymentKind } from './billPayments';
+import type { BillCharge, BillPaymentKind, ReplacedPayment } from './billPayments';
 import type { PayeeTexts } from './payeeText';
 import type { BillTiming } from './billSchedule';
 
@@ -402,4 +402,46 @@ export function matchBillPayments(input: MatchInput): MatchResult {
     result.checks.push(check);
   }
   return result;
+}
+
+/** One of a bill's payments as forgetting its payee reads it: the row and the charge it holds. */
+export interface PaymentWithCharge extends ReplacedPayment {
+  id: number;
+  /** What the charge says about who it paid; null when the charge is gone. */
+  charge: PayeeTexts | null;
+}
+
+/** A payment forgetting the payee takes back, and the payment made outside the app it gives back. */
+export interface ForgottenPayment {
+  id: number;
+  transaction_id: number;
+  /** The payment made outside the app the charge took the place of, or null: the row goes. */
+  outside: { amount: number; paid_date: string } | null;
+}
+
+/**
+ * What POST /api/bills/:id/forget-payee takes back, in both runtimes: the payments the matcher
+ * made (`matched`) whose charge the bill's name does not name, which only the payee words it is
+ * forgetting could have let it link. A link the scan made and the person undid a second later had
+ * already let the Bills page pay the bill's dates with the wrong payee's charges. A charge the
+ * person linked (`confirmed`) stays, and so does one the bill's name finds. Each one taken back
+ * gives back the payment made outside the app it replaced (outsidePaymentBehind), if any, and is
+ * "Not this one" for the bill from then on.
+ */
+export function paymentsToForget(
+  bill: { name: string },
+  rows: readonly PaymentWithCharge[]
+): ForgottenPayment[] {
+  return rows
+    .filter(
+      (row): row is PaymentWithCharge & { transaction_id: number } =>
+        row.kind === 'matched' &&
+        row.transaction_id !== null &&
+        !(row.charge !== null && namesBillByWords(bill.name, row.charge))
+    )
+    .map((row) => ({
+      id: row.id,
+      transaction_id: row.transaction_id,
+      outside: outsidePaymentBehind(row),
+    }));
 }

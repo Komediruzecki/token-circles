@@ -10,11 +10,11 @@ import { createBillForm } from '../../billForm'
 import { createCategoryForm } from '../../categoryForm'
 import BillEditorDialog from '../BillEditorDialog'
 
-const apiMocks = vi.hoisted(() => ({ apiGet: vi.fn(), apiPut: vi.fn() }))
+const apiMocks = vi.hoisted(() => ({ apiGet: vi.fn(), apiPost: vi.fn(), apiPut: vi.fn() }))
 
 vi.mock('../../../core/api', async (importOriginal) => {
   const real = await importOriginal<Record<string, unknown>>()
-  return { ...real, apiGet: apiMocks.apiGet, apiPut: apiMocks.apiPut }
+  return { ...real, apiGet: apiMocks.apiGet, apiPost: apiMocks.apiPost, apiPut: apiMocks.apiPut }
 })
 
 let host: HTMLDivElement
@@ -22,6 +22,7 @@ let dispose: (() => void) | undefined
 
 beforeEach(() => {
   apiMocks.apiGet.mockReset()
+  apiMocks.apiPost.mockReset()
   apiMocks.apiPut.mockReset()
   host = document.createElement('div')
   document.body.appendChild(host)
@@ -74,9 +75,10 @@ describe('the payee words a bill goes by', () => {
       name: 'Rent',
       payee_pattern: pattern,
     }))
-    apiMocks.apiPut.mockImplementation(async () => {
+    // Review S3: Forget payee takes back the payments only those words made, on the runtime.
+    apiMocks.apiPost.mockImplementation(async () => {
       pattern = null
-      return { ok: true }
+      return { ok: true, dropped: 0 }
     })
     mountEditor()
     await vi.waitFor(() => {
@@ -87,11 +89,8 @@ describe('the payee words a bill goes by', () => {
     await vi.waitFor(() => {
       expect(payee()).toBeNull()
     })
-    expect(apiMocks.apiPut).toHaveBeenCalledWith(
-      '/api/bills/7',
-      { payee_pattern: null },
-      { profileId: 1 }
-    )
+    expect(apiMocks.apiPost).toHaveBeenCalledWith('/api/bills/7/forget-payee', {}, { profileId: 1 })
+    expect(apiMocks.apiPut).not.toHaveBeenCalled()
   })
 
   it('are not mentioned for a bill that has none', async () => {
