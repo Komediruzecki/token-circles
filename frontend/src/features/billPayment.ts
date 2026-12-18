@@ -101,6 +101,9 @@ export async function undoBillPayment(
 /**
  * Mark the bill paid as `body` says and offer Undo in the toast. Throws what the request threw, so
  * the caller can put its list back; answers the payment and the transaction it names, if any.
+ *
+ * A charge that `replaces` a payment ("Remove mine") offers no Undo: the expense the app recorded
+ * is deleted with what it moved on its account, and undoing the link would not bring it back.
  */
 export async function markBillPaid(
   bill: PayableBill,
@@ -116,6 +119,12 @@ export async function markBillPaid(
   // A Worker from before bill_payments answers no payment id: its undo names the expense instead.
   const target: UndoTarget =
     paymentId !== undefined ? { paymentId } : transactionId !== undefined ? { transactionId } : {}
+  if ('replaces' in body && body.replaces !== undefined) {
+    showToast(`Removed your payment. The bank's charge pays "${bill.name}".`, 'success', {
+      channel: CHANNEL,
+    })
+    return { paymentId, transactionId }
+  }
   showToast(`Marked "${bill.name}" paid.`, 'success', {
     channel: CHANNEL,
     durationMs: UNDO_TOAST_MS,

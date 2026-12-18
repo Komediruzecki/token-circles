@@ -175,6 +175,34 @@ describe('Payments to check', () => {
     )
   })
 
+  // Remove mine deleted the expense the app recorded: undoing the link would not bring it back.
+  it('Remove mine says so in a toast with no Undo, and Mark paid still offers Undo', async () => {
+    mount([
+      check('replaces', { payment_id: 55, paid_date: '2026-11-12' }),
+      check('amount', { bill_id: 8, bill_name: 'Example Music', transaction_id: 42 }),
+    ])
+    const [replaces, amount] = await shown(2)
+    button(replaces!, 'payment-check-pay').click()
+    await vi.waitFor(() => {
+      expect(mockShowToast).toHaveBeenCalledTimes(1)
+    })
+    const [, , removed] = mockShowToast.mock.calls[0]!
+    expect(removed).not.toHaveProperty('action')
+    expect(mockShowToast.mock.calls[0]![0]).toBe(
+      'Removed your payment. The bank\'s charge pays "Example Streaming".'
+    )
+
+    button(amount!, 'payment-check-pay').click()
+    await vi.waitFor(() => {
+      expect(mockShowToast).toHaveBeenCalledTimes(2)
+    })
+    expect(mockShowToast.mock.calls[1]).toEqual([
+      'Marked "Example Music" paid.',
+      'success',
+      expect.objectContaining({ action: expect.objectContaining({ label: 'Undo' }) }),
+    ])
+  })
+
   it.each([
     ['amount', 'Not this one'],
     ['replaces', 'Keep both'],
