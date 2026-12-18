@@ -39,7 +39,14 @@ import {
 } from './billExpenses';
 import type { Claim, ExpenseBill, RecordedExpense } from './billExpenses';
 import * as db from './db';
+import { unchangedSince } from './transaction-rows';
 import { canAccessProfile } from './profile';
+
+/** `sql` with its bare `?` placeholders numbered from `first`, to follow numbered ones. */
+function numberedFrom(sql: string, first: number): string {
+  let next = first;
+  return sql.replace(/\?(?!\d)/g, () => `?${next++}`);
+}
 
 /** A bill as the matcher and autopay read it. */
 type CheckedBill = MatchBill & AutopayBill & ExpenseBill;
@@ -185,6 +192,9 @@ async function matchAndRecord(
   for (const takeover of replacing) {
     const expense = expenses.get(takeover.expense_id!);
     if (!expense) continue;
+    // The row moves only while the expense is as read, as its removal does: an edit in between
+    // leaves the row autopay's and the expense in place, and the next read asks again.
+    const unchanged = unchangedSince(expense, expense.id, profileId);
     statements.push(
       DB.prepare(
         `UPDATE OR IGNORE bill_payments
@@ -192,7 +202,8 @@ async function matchAndRecord(
                 by_payee_pattern = ?8
           WHERE id = ?4 AND bill_id = ?3 AND kind = 'autopay' AND transaction_id = ?7
             AND NOT EXISTS (SELECT 1 FROM bill_payments x WHERE x.transaction_id = ?1)
-            AND ${charged}`
+            AND ${charged}
+            AND ${numberedFrom(unchanged.sql, 9)}`
       ).bind(
         takeover.transaction_id,
         profileId,
@@ -201,7 +212,8 @@ async function matchAndRecord(
         takeover.amount,
         takeover.paid_date,
         expense.id,
-        takeover.by_payee_pattern
+        takeover.by_payee_pattern,
+        ...unchanged.binds
       )
     );
     const claim: Claim = {

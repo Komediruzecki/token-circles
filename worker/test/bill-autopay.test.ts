@@ -339,6 +339,34 @@ describe('a write between autopay reading and writing', () => {
     expect(await balance()).toBe(460);
   });
 
+  it("the expense edited first: the bank's charge takes nothing, and the payment stays autopay's", async () => {
+    await checkBillPayments(env.DB, OWNED, TODAY);
+    const [recorded] = await payments();
+    await env.DB.prepare(
+      "INSERT INTO transactions (profile_id, description, amount, type, date, currency, amount_local, account_id) VALUES (?, 'CITY WATER 12', 40, 'expense', ?, 'EUR', 40, ?)"
+    )
+      .bind(OWNED, TODAY, account)
+      .run();
+    // The person changes the expense autopay wrote to 41 while the run is between read and write.
+    await checkBillPayments(
+      racing(() =>
+        env.DB.prepare('UPDATE transactions SET amount = 41, amount_local = 41 WHERE id = ?')
+          .bind(recorded!.transaction_id)
+          .run()
+      ),
+      OWNED,
+      TODAY
+    );
+    expect(await payments()).toEqual([
+      expect.objectContaining({
+        id: recorded!.id,
+        kind: 'autopay',
+        transaction_id: recorded!.transaction_id,
+      }),
+    ]);
+    expect(await expenses()).toHaveLength(2);
+  });
+
   it("two runs at once with the bank's charge take the expense back once", async () => {
     await checkBillPayments(env.DB, OWNED, TODAY);
     const charge = Number(
