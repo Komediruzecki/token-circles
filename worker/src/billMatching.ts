@@ -225,13 +225,14 @@ async function matchAndRecord(
     for (const record of records) {
       const bill = billById.get(record.bill_id)!;
       // Each statement holds only while the bill is still the profile's, active and on autopay,
-      // has not had this date recorded by autopay already, and has no payment on it: a second run,
-      // a Mark paid or a charge that got there first leaves nothing for this one to write.
+      // has not had this date recorded by autopay already, and has no payment on it or a later
+      // date: a second run, a Mark paid or a charge that got there first leaves nothing for this
+      // one to write.
       const claim: Claim = {
         sql: `EXISTS (SELECT 1 FROM bills
                        WHERE id = ? AND profile_id = ? AND autopay = 1 AND is_active = 1
                          AND (autopay_through IS NULL OR autopay_through < ?))
-              AND NOT EXISTS (SELECT 1 FROM bill_payments WHERE bill_id = ? AND occurrence = ?)`,
+              AND NOT EXISTS (SELECT 1 FROM bill_payments WHERE bill_id = ? AND occurrence >= ?)`,
         binds: [bill.id, profileId, record.occurrence, bill.id, record.occurrence],
       };
       statements.push(

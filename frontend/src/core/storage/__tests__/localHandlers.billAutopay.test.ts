@@ -1,0 +1,70 @@
+/**
+ * Autopay records the payment in local-first mode (idb.ts checkBillPayments), beyond what the
+ * contract scenarios (shared/contract/scenarios/billAutopay.ts) send to both runtimes: the cases
+ * that hang on the calendar, run on a fixed clock. Invented names and amounts.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { getDB } from '../idb.js'
+import { billsList } from '../localHandlers.js'
+
+let billId: number
+
+async function setToday(day: string) {
+  vi.setSystemTime(new Date(`${day}T12:00:00`))
+}
+
+beforeEach(async () => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  await setToday('2026-12-02')
+  localStorage.clear()
+  localStorage.setItem('currentProfileId', '1')
+  const db = await getDB()
+  for (const store of [
+    'profiles',
+    'bills',
+    'bill_payments',
+    'bill_match_decisions',
+    'transactions',
+    'accounts',
+    'settings',
+  ] as const) {
+    await db.clear(store)
+  }
+  await db.add('profiles', { id: 1, name: 'Personal', created_at: '2026-01-01' })
+  // Due on the 31st, so on 30 November in November, with autopay on and nothing recorded yet.
+  billId = (await db.add('bills', {
+    profile_id: 1,
+    name: 'Example Storage',
+    amount: 4.5,
+    frequency: 'monthly',
+    due_date: '2026-01-31',
+    is_active: 1,
+    autopay: 1,
+    autopay_through: null,
+    last_paid_date: null,
+  })) as number
+})
+
+afterEach(() => {
+  vi.useRealTimers()
+})
+
+const payments = async () => (await getDB()).getAll('bill_payments')
+const expenses = async () => (await getDB()).getAll('transactions')
+const read = async () => {
+  const reply = await billsList()
+  expect(reply.status).toBe(200)
+  return (await reply.json()) as { id: number; paid: boolean }[]
+}
+
+describe('autopay in local-first mode, on the calendar', () => {
+  it("records last month's date in the next month's first days", async () => {
+    await read()
+    expect(await payments()).toEqual([
+      expect.objectContaining({ bill_id: billId, kind: 'autopay', occurrence: '2026-11-30' }),
+    ])
+    expect(await expenses()).toEqual([
+      expect.objectContaining({ date: '2026-11-30', amount: 4.5, description: 'Example Storage' }),
+    ])
+  })
+})

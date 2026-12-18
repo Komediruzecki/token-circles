@@ -214,6 +214,32 @@ export function nextDueDate(bill: BillTiming, today: string): string {
 }
 
 /**
+ * The bill's latest date on or before `today`, paid or not, or null while its first due date is
+ * still ahead. Unlike nextDueDate, a monthly bill's date last month stays the latest until this
+ * month's comes: due on the 31st, it is 30 November on 2 December, where nextDueDate already
+ * answers 31 December.
+ */
+export function lastDueOnOrBefore(bill: BillTiming, today: string): string | null {
+  const first = dateOf(bill.due_date);
+  if (first !== null && first > today) return null;
+  const frequency = frequencyOf(bill);
+  const step = STEP_DAYS.get(frequency);
+  if (step !== undefined) {
+    const anchor = anchorOf(bill, today);
+    return anchor > today ? null : stepOnOrBefore(anchor, step, today);
+  }
+  if (frequency === 'yearly') {
+    const year = Number(today.slice(0, 4));
+    const thisYear = anniversaryIn(bill, year);
+    return thisYear <= today ? thisYear : anniversaryIn(bill, year - 1);
+  }
+  const thisMonth = inMonthOf(today, billDay(bill));
+  return thisMonth <= today
+    ? thisMonth
+    : addCalendarMonths(`${today.slice(0, 7)}-01`, -1, billDay(bill));
+}
+
+/**
  * The date a payment made on `date` pays, the one nextDueDate moves past once it is recorded: the
  * month's date for a monthly bill, the anniversary for a yearly one, the date a daily, weekly or
  * biweekly one last fell due. Null for a payment more than a step before a stepped bill's first

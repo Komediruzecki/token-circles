@@ -76,6 +76,23 @@ describe('the date autopay records', () => {
     expect(record('2026-11-16', [bill({ autopay: true, is_active: true })])).toHaveLength(1)
   })
 
+  it("is last month's date after the month turns, while the charge window lasts", () => {
+    // Due on the 31st: 30 November in November. Nobody read the bills that day.
+    const late = bill({ due_date: '2026-01-31' })
+    const november = expect.objectContaining({ occurrence: '2026-11-30', paid_date: '2026-11-30' })
+    expect(record('2026-12-01', [late])).toEqual([november])
+    expect(record('2026-12-10', [late])).toEqual([november])
+    expect(record('2026-12-11', [late])).toEqual([])
+    // Paid in its month, or filed under a later date (Mark paid on 2 December files under 31
+    // December), it is paid.
+    expect(
+      record('2026-12-01', [bill({ due_date: '2026-01-31', last_paid_date: '2026-11-29' })])
+    ).toEqual([])
+    expect(record('2026-12-02', [late], [{ bill_id: 1, occurrence: '2026-12-31' }])).toEqual([])
+    // A first due date still ahead: nothing.
+    expect(record('2026-12-01', [bill({ due_date: '2026-12-31' })])).toEqual([])
+  })
+
   it("files a yearly bill's payment under its anniversary", () => {
     const yearly = bill({ frequency: 'yearly', due_date: '2025-11-10' })
     expect(record('2026-11-12', [yearly])).toEqual([

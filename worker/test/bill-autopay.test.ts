@@ -191,6 +191,39 @@ describe('a profile shared with the household', () => {
   });
 });
 
+describe('a monthly date at the end of the month', () => {
+  it("is recorded in the next month's first days, when nobody read the bills on the day", async () => {
+    // Due on the 31st: 30 November. The first read is on 2 December.
+    await env.DB.prepare('UPDATE bills SET due_date = ?, day_of_month = 31 WHERE id = ?')
+      .bind('2026-01-31', water)
+      .run();
+    await checkBillPayments(env.DB, OWNED, '2026-12-02');
+    expect(await payments()).toEqual([expect.objectContaining({ kind: 'autopay' })]);
+    expect(await expenses()).toEqual([expect.objectContaining({ date: '2026-11-30', amount: 40 })]);
+    expect(await through()).toBe('2026-11-30');
+  });
+
+  it('writes nothing when Mark paid filed a later date between its read and its write', async () => {
+    await env.DB.prepare('UPDATE bills SET due_date = ?, day_of_month = 31 WHERE id = ?')
+      .bind('2026-01-31', water)
+      .run();
+    await checkBillPayments(
+      racing(() =>
+        env.DB.prepare(
+          "INSERT INTO bill_payments (profile_id, bill_id, occurrence, kind, amount, paid_date) VALUES (?, ?, '2026-12-31', 'outside', 40, '2026-12-02')"
+        )
+          .bind(OWNED, water)
+          .run()
+      ),
+      OWNED,
+      '2026-12-02'
+    );
+    expect(await payments()).toEqual([expect.objectContaining({ kind: 'outside' })]);
+    expect(await expenses()).toEqual([]);
+    expect(await balance()).toBe(500);
+  });
+});
+
 describe('autopay run twice at once', () => {
   it('records one payment and one expense, and debits the account once', async () => {
     const [first, second] = await Promise.all([
