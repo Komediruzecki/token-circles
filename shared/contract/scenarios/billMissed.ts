@@ -1,0 +1,232 @@
+/**
+ * Missed payments (shared/billMissed.ts, decision D6): GET /api/bills answers `missed_payment` on
+ * every bill, a date gone by with no payment once its grace has run out and the import has reached
+ * it, or `waiting` while the import has not. "Paid outside the app" and Mark paid's sheet take that
+ * date (`occurrence`). Every scenario runs on both runtimes with real dates: a monthly bill first
+ * due 8 days ago, past its 5 days of grace. Invented names and amounts.
+ */
+import { addCalendarMonths, addDays } from '../../calendarMonths';
+import { addTransaction, isoDay } from '../helpers';
+import { added, expectOk, scenario } from '../types';
+import type { ContractApi, Expect, Json } from '../types';
+import { account } from './accounts';
+import { billForm } from './bills';
+
+/** Today on both runtimes' calendars, near enough: the bills here are days past their grace. */
+const today = () => isoDay(new Date());
+
+/** The date the bills here were due: 8 days ago. */
+const due = () => addDays(today(), -8);
+
+function loanPayment(api: ContractApi, expect: Expect, fields: Record<string, unknown> = {}) {
+  return added(
+    api,
+    expect,
+    '/api/bills',
+    billForm({ name: 'Example Home Loan', amount: 640, dueDate: due(), ...fields })
+  );
+}
+
+/** The bill as the Bills page lists it. */
+async function listed(api: ContractApi, expect: Expect, id: number): Promise<Json> {
+  const reply = await api.get('/api/bills');
+  expectOk(expect, reply, 'GET /api/bills');
+  const row = (reply.body as Json[]).find((b) => b.id === id);
+  expect(row, `bill ${id} is listed`).toBeDefined();
+  return row;
+}
+
+/** Rows imported as the Import page sends a file: date, text, amount, category, account, type. */
+async function importRows(api: ContractApi, expect: Expect, rows: string[][]): Promise<void> {
+  const reply = await api.post('/api/import/execute', {
+    rows,
+    mapping: { date: 0, description: 1, amount: 2, category: 3, means_of_payment: 4, type: 5 },
+    categoryTypes: { Food: 'expense' },
+    defaultCurrency: 'EUR',
+  });
+  expectOk(expect, reply, 'POST /api/import/execute');
+}
+
+/** One grocery expense on `day`, imported to the Everyday account. */
+const groceries = (day: string): string[] => [
+  day,
+  'Greengage Market',
+  '-12.40',
+  'Food',
+  'Everyday',
+  'expense',
+];
+
+export const billMissed = [
+  scenario(
+    'a bill past its grace with no payment, in a profile that does not import, is missed until paid outside the app for that date',
+    async (api, expect) => {
+      const loan = await loanPayment(api, expect);
+      expect((await listed(api, expect, loan)).missed_payment).toEqual({
+        state: 'missed',
+        occurrence: due(),
+        misses: 1,
+        since: null,
+      });
+
+      // Mark paid's sheet asks about that date: its window, no charges.
+      const sheet = await api.get(`/api/bills/${loan}/payments?occurrence=${due()}`);
+      expectOk(expect, sheet, 'GET payments for the missed date');
+      expect(sheet.body).toMatchObject({
+        occurrence: due(),
+        window: { from: addDays(due(), -10), to: addDays(due(), 10) },
+        imports: false,
+        charges: [],
+      });
+
+      const paid = await api.post(`/api/bills/${loan}/mark-paid`, {
+        kind: 'outside',
+        occurrence: due(),
+      });
+      expectOk(expect, paid, 'POST mark-paid outside for the missed date');
+      expect((await listed(api, expect, loan)).missed_payment).toBeNull();
+      const payments = await api.get(`/api/bills/${loan}/payments?occurrence=${due()}`);
+      expectOk(expect, payments, 'GET payments after');
+      expect(payments.body.occurrence, 'the date is paid').toBeNull();
+      expect(payments.body.payments).toEqual([
+        expect.objectContaining({
+          id: paid.body.paymentId,
+          kind: 'outside',
+          occurrence: due(),
+          paid_date: due(),
+          transaction_id: null,
+        }),
+      ]);
+
+      // Twice is refused, and so is a day that is none of the bill's dates.
+      const again = await api.post(`/api/bills/${loan}/mark-paid`, {
+        kind: 'outside',
+        occurrence: due(),
+      });
+      expect(again.status).toBe(409);
+      const notADate = addDays(due(), 1);
+      const refused = await api.post(`/api/bills/${loan}/mark-paid`, {
+        kind: 'outside',
+        occurrence: notADate,
+      });
+      expect(refused.status).toBe(400);
+      expect(refused.body.error).toBe("That isn't a date this bill was due on.");
+      const sheetRefused = await api.get(`/api/bills/${loan}/payments?occurrence=${notADate}`);
+      expect(sheetRefused.status).toBe(400);
+      // Only a payment made outside the app names its date.
+      const recorded = await api.post(`/api/bills/${loan}/mark-paid`, {
+        kind: 'recorded',
+        occurrence: due(),
+      });
+      expect(recorded.status).toBe(400);
+    }
+  ),
+
+  scenario(
+    'a date the import has not reached waits, and is missed once the import is two days past it',
+    async (api, expect) => {
+      const loan = await loanPayment(api, expect);
+      await importRows(api, expect, [groceries(addDays(due(), 1))]);
+      expect((await listed(api, expect, loan)).missed_payment).toEqual({
+        state: 'waiting',
+        occurrence: due(),
+        misses: 0,
+        since: null,
+      });
+
+      await importRows(api, expect, [groceries(addDays(due(), 2))]);
+      expect((await listed(api, expect, loan)).missed_payment).toMatchObject({
+        state: 'missed',
+        occurrence: due(),
+      });
+    }
+  ),
+
+  scenario(
+    "a bill on an account reads that account's imports, and one that never imports waits for none",
+    async (api, expect) => {
+      const everyday = await account(api, expect, 'Everyday', 500);
+      const card = await account(api, expect, 'Card', 0);
+      await importRows(api, expect, [groceries(addDays(due(), 1))]);
+
+      const onEveryday = await loanPayment(api, expect, { account_id: everyday });
+      const onCard = await loanPayment(api, expect, { name: 'Example Car Loan', account_id: card });
+      expect((await listed(api, expect, onEveryday)).missed_payment).toMatchObject({
+        state: 'waiting',
+      });
+      expect((await listed(api, expect, onCard)).missed_payment).toMatchObject({
+        state: 'missed',
+      });
+    }
+  ),
+
+  scenario(
+    'a date with a payment is not missed, and a paused bill misses nothing',
+    async (api, expect) => {
+      const loan = await loanPayment(api, expect);
+      // The bank's charge on the day: the matcher links it when bills are read.
+      await addTransaction(api, expect, {
+        description: 'EXAMPLE HOME LOAN 0042',
+        amount: 640,
+        date: due(),
+      });
+      const row = await listed(api, expect, loan);
+      expect(row.missed_payment).toBeNull();
+
+      const paused = await loanPayment(api, expect, { name: 'Example Car Loan', amount: 210 });
+      expect((await listed(api, expect, paused)).missed_payment).toMatchObject({ state: 'missed' });
+      expectOk(
+        expect,
+        await api.put(`/api/bills/${paused}`, { is_active: false }),
+        'PUT is_active false'
+      );
+      expect((await listed(api, expect, paused)).missed_payment).toBeNull();
+    }
+  ),
+
+  scenario(
+    'a subscription says when it was last paid, and Stop tracking ends the question',
+    async (api, expect) => {
+      const monthBefore = addCalendarMonths(due(), -1);
+      const streaming = await loanPayment(api, expect, {
+        name: 'Example Streaming',
+        amount: 9.99,
+        type: 'subscription',
+        dueDate: monthBefore,
+      });
+      expectOk(
+        expect,
+        await api.post(`/api/bills/${streaming}/mark-paid`, {
+          kind: 'outside',
+          occurrence: monthBefore,
+        }),
+        'POST mark-paid outside for the month before'
+      );
+      expect((await listed(api, expect, streaming)).missed_payment).toEqual({
+        state: 'missed',
+        occurrence: due(),
+        misses: 1,
+        since: monthBefore,
+      });
+      expectOk(
+        expect,
+        await api.put(`/api/bills/${streaming}`, { is_active: false }),
+        'Stop tracking'
+      );
+      const stopped = await listed(api, expect, streaming);
+      expect(stopped.missed_payment).toBeNull();
+      expect(stopped.is_active === 0 || stopped.is_active === false).toBe(true);
+    }
+  ),
+
+  scenario("another profile's imports never make a bill wait", async (api, expect) => {
+    const loan = await loanPayment(api, expect);
+    await importRows(api.other, expect, [groceries(addDays(due(), 1))]);
+    expect((await listed(api, expect, loan)).missed_payment).toMatchObject({ state: 'missed' });
+    // Read across both profiles, as the household switcher reads: the same.
+    const both = await api.household.get('/api/bills');
+    expectOk(expect, both, 'GET /api/bills, both profiles');
+    const row = (both.body as Json[]).find((b) => b.id === loan);
+    expect(row?.missed_payment).toMatchObject({ state: 'missed' });
+  }),
+];

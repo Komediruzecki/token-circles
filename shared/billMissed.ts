@@ -89,6 +89,14 @@ export function graceDays(bill: BillTiming): number {
   }
 }
 
+/**
+ * Whether `date` is one of the bill's dates, on or before `today`: a date "Paid outside the app"
+ * and Mark paid's sheet can be asked about for a missed payment.
+ */
+export function isDueDateGoneBy(bill: BillTiming, date: string, today: string): boolean {
+  return DATE.test(date) && date <= today && datesOnOrBefore(bill, date, 1)[0] === date;
+}
+
 /** How many days past the date the import must reach before a missing payment counts. */
 export const IMPORT_LAG_DAYS = 2;
 
