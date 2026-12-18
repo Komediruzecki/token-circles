@@ -2157,6 +2157,15 @@ export class IndexedDBAdapter implements StorageAdapter {
     return checks
   }
 
+  /** _importedDaysInTx in a transaction of its own: what missed payments read (handlers/bills.ts). */
+  async importedDays(profileId: number): Promise<ImportedDays> {
+    const db = await getDB()
+    const t = db.transaction(['transactions', SOURCES_STORE], 'readonly')
+    const days = await this._importedDaysInTx(t, profileId)
+    await t.done
+    return days
+  }
+
   /**
    * Within a transaction on the transactions and source stores: where the profile's imports reach
    * (shared/billAutopay.ts ImportedDays), as the Worker's importedDays reads it: the latest day of a

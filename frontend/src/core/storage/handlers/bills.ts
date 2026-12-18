@@ -6,6 +6,7 @@ import {
   autopayAnswer,
   autopayOn,
   autopayThroughFrom,
+  importedThrough,
 } from '../../../../../shared/billAutopay'
 import { newestChargeFirst } from '../../../../../shared/billMatcher'
 import { isDueDateGoneBy, LOOKBACK_DAYS, missedPayment } from '../../../../../shared/billMissed'
@@ -208,8 +209,8 @@ async function categoryLooks(
 /**
  * Each bill's missed or waiting date on `today` (shared/billMissed.ts), by id, as the Worker's
  * billMissed.ts reads it: from the bill's own profile only, its payments and the latest imported
- * transaction on its account (on its profile, for a bill with no account). A transaction is
- * imported when an import stamped it (import_id) or a source record points at it.
+ * transaction on its account (on its profile, for a bill with no account), read as autopay reads
+ * it (idb.ts importedDays, shared/billAutopay.ts importedThrough).
  */
 async function missedOf(
   bills: readonly Record<string, unknown>[],
@@ -231,33 +232,17 @@ async function missedOf(
       })
       paymentsOf.set(row.bill_id as number, rows)
     }
-    const sourced = new Set<unknown>()
-    for (const source of await db.getAllFromIndex(SOURCES_STORE, 'by_profile', pid)) {
-      if (source.transaction_id !== null && source.transaction_id !== undefined)
-        sourced.add(source.transaction_id)
-    }
-    const throughOf = new Map<number | null, string>()
-    let profileThrough: string | null = null
-    for (const t of await db.getAllFromIndex('transactions', 'by_profile', pid)) {
-      const imported = (typeof t.import_id === 'string' && t.import_id !== '') || sourced.has(t.id)
-      const day = String(t.date ?? '').slice(0, 10)
-      if (!imported || !/^\d{4}-\d{2}-\d{2}$/.test(day)) continue
-      const account = (t.account_id as number | null | undefined) ?? null
-      const known = throughOf.get(account)
-      if (known === undefined || day > known) throughOf.set(account, day)
-      if (profileThrough === null || day > profileThrough) profileThrough = day
-    }
+    // Where the imports reach: the same reading autopay asks by (idb.ts importedDays).
+    const imported = await adapter.importedDays(pid)
     for (const bill of bills) {
       if (bill.profile_id !== pid) continue
-      const account = (bill.account_id as number | null | undefined) ?? null
-      const importedThrough = account === null ? profileThrough : (throughOf.get(account) ?? null)
       answers.set(
         bill.id as number,
         missedPayment({
           bill: timing(bill),
           payments: paymentsOf.get(bill.id as number) ?? [],
           today,
-          importedThrough,
+          importedThrough: importedThrough(bill, imported),
         })
       )
     }

@@ -5,12 +5,14 @@
  * (frontend/src/core/storage/handlers/bills.ts).
  *
  * Each bill reads only its own profile's rows: its payments, and the latest imported transaction
- * on its account, or on its profile for a bill with no account. A transaction is imported when an
- * import stamped it (import_id) or a source record points at it (transaction_sources).
+ * on its account, or on its profile for a bill with no account, read as autopay reads it
+ * (billMatching.ts importedDays, shared/billAutopay.ts importedThrough).
  */
 import { addDays } from '../../shared/calendarMonths';
+import { importedThrough } from '../../shared/billAutopay';
 import { LOOKBACK_DAYS, missedPayment } from '../../shared/billMissed';
 import type { MissedBill, MissedPayment, MissedPaymentRow } from '../../shared/billMissed';
+import { importedDays } from './billMatching';
 import * as db from './db';
 
 /** A bill as the rule reads it here. */
@@ -45,17 +47,8 @@ export async function missedPayments(
         profileId,
         addDays(today, -(LOOKBACK_DAYS + READ_MARGIN_DAYS))
       ),
-      db.all<{ account_id: number | null; through: string | null }>(
-        DB,
-        `SELECT t.account_id AS account_id, MAX(substr(t.date, 1, 10)) AS through
-           FROM transactions t
-          WHERE t.profile_id = ?1
-            AND ((t.import_id IS NOT NULL AND t.import_id != '')
-                 OR EXISTS (SELECT 1 FROM transaction_sources s
-                             WHERE s.transaction_id = t.id AND s.profile_id = ?1))
-          GROUP BY t.account_id`,
-        profileId
-      ),
+      // Where the imports reach: the same reading autopay asks by (billMatching.ts importedDays).
+      importedDays(DB, profileId),
     ]);
     const paymentsOf = new Map<number, MissedPaymentRow[]>();
     for (const row of payments) {
@@ -63,21 +56,15 @@ export async function missedPayments(
       rows.push(row);
       paymentsOf.set(row.bill_id, rows);
     }
-    const throughOf = new Map<number | null, string>();
-    let profileThrough: string | null = null;
-    for (const row of imported) {
-      if (row.through === null) continue;
-      throughOf.set(row.account_id, row.through);
-      if (profileThrough === null || row.through > profileThrough) profileThrough = row.through;
-    }
     for (const bill of list) {
-      const importedThrough =
-        bill.account_id === null || bill.account_id === undefined
-          ? profileThrough
-          : (throughOf.get(bill.account_id) ?? null);
       answers.set(
         bill.id,
-        missedPayment({ bill, payments: paymentsOf.get(bill.id) ?? [], today, importedThrough })
+        missedPayment({
+          bill,
+          payments: paymentsOf.get(bill.id) ?? [],
+          today,
+          importedThrough: importedThrough(bill, imported),
+        })
       );
     }
   }
