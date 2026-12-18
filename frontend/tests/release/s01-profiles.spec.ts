@@ -77,8 +77,10 @@ for (const [pass, test] of both) {
       await expect(profileButton(page)).toContainText(name)
       expect(await storedSelection(page)).toEqual({ current: created.id, selected: [created.id] })
 
-      // Pages show the new profile's data: the default categories it starts with.
+      // Pages show the new profile's data: the default categories it starts with. The page opens
+      // on its Expenses tab; All lists the income ones too.
       await goPage(page, 'categories', 'categories-header')
+      await page.getByTestId('category-tabs').getByTestId('tab-all').click()
       const own = (await m.rows<{ name: string }>('categories', created.id)).map((c) => c.name)
       expect(own).toEqual(expect.arrayContaining(['Groceries', 'Eating out']))
       await expect(page.getByTestId('category-card')).toHaveCount(own.length)
