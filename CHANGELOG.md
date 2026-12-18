@@ -57,6 +57,8 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **The crash screen's details say where the error happened.** Show details now lists the error's stack under the error, so a crash on a phone, where there is no console, can be copied into a report.
+
 - **"Not named yet" is a row of Who owes whom.** Loan rows that name nobody, like an import's "borrowed" with no name beside it, sit at the top of the list as one row, and only while there are any. It opens in place to those rows. Assign a person gives a row to someone on your list; New person adds them and assigns the row in one step. Tick several and Assign selected does them together. Once the last row has a person the row goes, and you land on the person it went to. The page those rows had is gone: the import summary's link, and any old link to it, opens Who owes whom with the row open.
 - **Accounts whose balance didn't match their history now show the starting balance that matches it.** An account with no transactions and no starting date takes its balance as its starting balance, so its edit form shows the figure the balance is worked out from. The balance itself doesn't change.
 - **One button at the bottom right holds what each page lets you add.** Bills offers Add bill and Add subscription, Accounts offers Add account, and every page offers Add transaction, always last. The page headers no longer carry add buttons.
