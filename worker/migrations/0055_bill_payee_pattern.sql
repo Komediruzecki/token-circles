@@ -20,12 +20,17 @@
 --   replaced_paid_date   was paid outside the app. Undoing the charge, or deleting it, puts those
 --                        back, so the bill reads "Paid outside the app" again. NULL on every other
 --                        row.
+--   by_payee_pattern     1 on a `matched` row only the bill's payee words found: its charge names
+--                        the bill by none of its name's words when the matcher links it. Forgetting
+--                        the payee (POST /api/bills/:id/forget-payee) takes back those rows and no
+--                        others, whatever the bill is called by then. 0 on every other row.
 ALTER TABLE bills ADD COLUMN payee_pattern TEXT;
 ALTER TABLE bills ADD COLUMN amount_min REAL;
 ALTER TABLE bills ADD COLUMN amount_max REAL;
 ALTER TABLE bill_payments ADD COLUMN replaced_kind TEXT;
 ALTER TABLE bill_payments ADD COLUMN replaced_amount REAL;
 ALTER TABLE bill_payments ADD COLUMN replaced_paid_date TEXT;
+ALTER TABLE bill_payments ADD COLUMN by_payee_pattern INTEGER NOT NULL DEFAULT 0;
 
 CREATE TRIGGER IF NOT EXISTS bill_payments_paid_date_after_update
 AFTER UPDATE OF paid_date, transaction_id ON bill_payments
