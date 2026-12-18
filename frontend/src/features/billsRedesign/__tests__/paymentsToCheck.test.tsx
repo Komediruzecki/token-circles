@@ -203,6 +203,40 @@ describe('Payments to check', () => {
     ])
   })
 
+  it('asks whether to replace the payment autopay recorded, naming both amounts', async () => {
+    mount([
+      check('replaces', { payment_id: 56, paid_date: '2026-11-15', payment_kind: 'autopay' }),
+      check('replaces', {
+        bill_id: 11,
+        bill_name: 'Example Music',
+        amount: 9.99,
+        payment_id: 57,
+        paid_date: '2026-11-15',
+        payment_kind: 'autopay',
+      }),
+    ])
+    const [pricier, sameAmount] = await shown(2)
+    expect(text(pricier!)).toContain(
+      `Your bank's charge for Example Streaming is ${euro(14.99)}, not ${euro(9.99)}. Replace the payment the app recorded?`
+    )
+    // Asked for its account, not its amount: the amounts read the same.
+    expect(text(sameAmount!)).toContain(
+      "Your bank's charge for Example Music is here. Replace the payment the app recorded?"
+    )
+    expect(button(pricier!, 'payment-check-pay').textContent).toBe('Replace')
+    expect(button(pricier!, 'payment-check-decline').textContent).toBe('Keep both')
+
+    button(pricier!, 'payment-check-pay').click()
+    await vi.waitFor(() => {
+      expect(items()).toHaveLength(1)
+    })
+    expect(mockApiPost).toHaveBeenCalledWith(
+      '/api/bills/7/mark-paid',
+      { transactionId: 41, replaces: 56 },
+      { profileId: 3 }
+    )
+  })
+
   it.each([
     ['amount', 'Not this one'],
     ['replaces', 'Keep both'],

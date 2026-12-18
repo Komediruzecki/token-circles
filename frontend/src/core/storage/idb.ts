@@ -15,6 +15,7 @@ import {
   plannerRulesOf,
   storedPlannerRules,
 } from '../../../../shared/bankImport/rulesSpec'
+import { autopayOn, autopayStart, autopayToRecord } from '../../../../shared/billAutopay'
 import {
   describeChecks,
   matchBillPayments,
@@ -27,6 +28,7 @@ import {
   legacyPaymentRows,
   outsidePaymentBehind,
   paymentToUndo,
+  wroteExpense,
 } from '../../../../shared/billPayments'
 import {
   matchFrom,
@@ -106,6 +108,7 @@ import {
 import { addKeepingIds, asRetirementGoalRow, isLegacyRetirementGoal } from './retirementGoalRows'
 import { DEFAULT_PROFILE_NAME, fileUnfiledRows } from './unfiledProfileRows'
 import type { IDBPDatabase } from 'idb'
+import type { AutopayBill } from '../../../../shared/billAutopay'
 import type {
   CheckedCharge,
   MatchBill,
@@ -1809,28 +1812,11 @@ export class IndexedDBAdapter implements StorageAdapter {
     let transactionId: number | undefined
     const amount = Math.abs(Number(bill.amount) || 0)
     if (choice.kind === 'recorded') {
-      // A bill has no currency of its own: its amount is in the base currency, so the row says so
-      // and carries amount_local = amount, as the Worker's does.
-      const row = {
-        profile_id: owner,
-        description: bill.name,
-        amount: bill.amount,
-        type: 'expense',
-        category_id: bill.category_id ?? null,
-        account_id: bill.account_id ?? null,
-        transfer_account_id: null,
+      transactionId = await this._writeBillExpenseInTx(t, bill, {
         date: payment.today,
-        notes: bill.notes || '',
         currency: payment.currency,
-        amount_local: bill.amount,
-        exchange_rate: 1,
-        reconciled: 0,
-        created_at: payment.createdAt,
-      } as unknown as Transaction
-      await this._assertTransactionLinks(t, row)
-      transactionId = (await t.objectStore('transactions').add(row)) as number
-      // To the cent, as the Worker's mark-paid: 10.3 less 0.1 less 0.2 is 10, not 10.000000000000002.
-      await this._applyDeltasInTx(t, datedBalanceDeltas(row), owner, { toCents: true })
+        createdAt: payment.createdAt,
+      })
     }
 
     const paymentId = (await payments.add({
@@ -1846,6 +1832,87 @@ export class IndexedDBAdapter implements StorageAdapter {
     await syncBillPaidDates({ bills: t.objectStore('bills'), payments }, [billId])
     await t.done
     return transactionId === undefined ? { paymentId } : { paymentId, transactionId }
+  }
+
+  /**
+   * Within a readwrite transaction on the transactions, accounts, categories, people and anchors
+   * stores: the expense the app writes for a bill's payment, as the Worker's billExpenses.ts
+   * recordedPaymentStatements writes it, for Mark paid's `recorded` and autopay alike. The bill's
+   * amount, account, category and notes, dated `date`, moving the account's balance. A bill has no
+   * currency of its own: its amount is in the base currency, so the row says so and carries
+   * amount_local = amount. Answers the expense's id.
+   */
+  private async _writeBillExpenseInTx(
+    t: any,
+    bill: Record<string, unknown>,
+    expense: { date: string; currency: string; createdAt: string }
+  ): Promise<number> {
+    const owner = bill.profile_id as number
+    const row = {
+      profile_id: owner,
+      description: bill.name,
+      amount: bill.amount,
+      type: 'expense',
+      category_id: bill.category_id ?? null,
+      account_id: bill.account_id ?? null,
+      transfer_account_id: null,
+      date: expense.date,
+      notes: bill.notes || '',
+      currency: expense.currency,
+      amount_local: bill.amount,
+      exchange_rate: 1,
+      reconciled: 0,
+      created_at: expense.createdAt,
+    } as unknown as Transaction
+    await this._assertTransactionLinks(t, row)
+    const id = (await t.objectStore('transactions').add(row)) as number
+    // To the cent, as the Worker's mark-paid: 10.3 less 0.1 less 0.2 is 10, not 10.000000000000002.
+    await this._applyDeltasInTx(t, datedBalanceDeltas(row), owner, { toCents: true })
+    return id
+  }
+
+  /**
+   * Within a readwrite transaction on the transactions, accounts, sources, reviews, anchors and
+   * payment stores: take back an expense the app wrote for a bill's payment, as deleteTransaction
+   * takes a row back: the row, what it moved on its account, and a payment still naming it, the
+   * bill's paid date following. For an undo, "Remove mine", "Replace" and the bank's charge taking
+   * an autopay payment's place.
+   */
+  private async _removeBillExpenseInTx(
+    t: any,
+    expense: Record<string, unknown>,
+    owner: number
+  ): Promise<void> {
+    const id = expense.id as number
+    const deltas = datedBalanceDeltas(expense as any).map((adj) => ({ ...adj, delta: -adj.delta }))
+    await t.objectStore('transactions').delete(id)
+    await keepSourcesOfDeleted(t.objectStore(SOURCES_STORE), [id])
+    await settleReviewsOfDeleted(t.objectStore(REVIEWS_STORE), [id])
+    await dropPaymentsOfDeleted(paymentStoresOf(t), [id])
+    await this._applyDeltasInTx(t, deltas, owner, { toCents: true })
+  }
+
+  /**
+   * The note and category of the expense autopay wrote, given to the bank's charge that takes its
+   * place, each only when the charge has none, as the Worker's carryExpenseStatement does.
+   */
+  private async _carryBillExpenseInTx(
+    t: any,
+    expense: Record<string, unknown>,
+    chargeId: number
+  ): Promise<void> {
+    const store = t.objectStore('transactions')
+    const charge = (await store.get(chargeId)) as Record<string, unknown> | undefined
+    if (!charge) return
+    const notes = typeof charge.notes === 'string' ? charge.notes.trim() : ''
+    const carried = { ...charge }
+    if (notes === '') carried.notes = expense.notes ?? null
+    if (charge.category_id === null || charge.category_id === undefined) {
+      carried.category_id = expense.category_id ?? null
+    }
+    if (carried.notes !== charge.notes || carried.category_id !== charge.category_id) {
+      await store.put(carried)
+    }
   }
 
   /**
@@ -1888,24 +1955,23 @@ export class IndexedDBAdapter implements StorageAdapter {
     const replacing =
       existing !== undefined &&
       choice.replaces === existing.id &&
-      (existing.kind === 'recorded' || existing.kind === 'outside')
+      (existing.kind === 'recorded' || existing.kind === 'autopay' || existing.kind === 'outside')
     if (existing && !replacing) return 'already-paid'
     if ((await payments.index('by_transaction').count(choice.transactionId)) > 0) {
       return 'charge-taken'
     }
     if (existing && replacing) {
       const expense =
-        existing.kind === 'recorded' && existing.transaction_id !== null
+        wroteExpense(existing.kind) && existing.transaction_id !== null
           ? await txStore.get(existing.transaction_id)
           : undefined
       if (expense && expense.profile_id === owner) {
+        // Autopay's expense gives the charge its note and category first, when it has none.
+        if (existing.kind === 'autopay') {
+          await this._carryBillExpenseInTx(t, expense, choice.transactionId)
+        }
         // As unpayBill takes a recorded payment back: the expense, what it moved, and its row.
-        const deltas = datedBalanceDeltas(expense).map((adj) => ({ ...adj, delta: -adj.delta }))
-        await txStore.delete(expense.id)
-        await keepSourcesOfDeleted(t.objectStore(SOURCES_STORE), [expense.id])
-        await settleReviewsOfDeleted(t.objectStore(REVIEWS_STORE), [expense.id])
-        await dropPaymentsOfDeleted(stores, [expense.id])
-        await this._applyDeltasInTx(t, deltas, owner, { toCents: true })
+        await this._removeBillExpenseInTx(t, expense, owner)
       }
       await payments.delete(existing.id)
     }
@@ -1948,25 +2014,71 @@ export class IndexedDBAdapter implements StorageAdapter {
   /**
    * Let the charges of `profileId` pay its active bills on `today`, as the Worker's
    * checkBillPayments does (shared/billMatcher.ts the rule): the payments it answers are written as
-   * `matched` rows, a date paid outside the app takes the bank's charge in place, and the charges it
-   * asks about are answered, newest first. One IndexedDB transaction, so a second tab running it at
-   * the same moment runs after this one and finds nothing left to write.
+   * `matched` rows, a date paid outside the app takes the bank's charge in place, and so does a
+   * date autopay recorded, its expense going with what it moved (its note and category carried to
+   * the charge when the charge has none). Then autopay records the payment of each bill with
+   * autopay on whose date has come (shared/billAutopay.ts): the expense Mark paid would write,
+   * dated on the due date in `currency`, its `autopay` row, and the bill's autopay_through moved
+   * to the date. Answers the charges it asks about, newest first.
+   *
+   * One IndexedDB transaction, so a second tab running it at the same moment runs after this one
+   * and finds nothing left to write.
    */
-  async checkBillPayments(profileId: number, today: string): Promise<PaymentToCheck[]> {
+  async checkBillPayments(
+    profileId: number,
+    today: string,
+    currency: string
+  ): Promise<PaymentToCheck[]> {
     const db = await getDB()
     const t = db.transaction(
-      ['bills', 'transactions', PAYMENTS_STORE, DECISIONS_STORE],
+      [
+        'transactions',
+        'accounts',
+        'categories',
+        PEOPLE_STORE,
+        ANCHORS_STORE,
+        SOURCES_STORE,
+        REVIEWS_STORE,
+        ...PAYMENT_STORES,
+      ],
       'readwrite'
     )
+    const createdAt = new Date().toISOString()
+    let checks = await this._matchAndRecordInTx(t, profileId, today, { currency, createdAt })
+    // A payment autopay just recorded is one the bank's charge can replace: match again, so the
+    // question about that charge asks whether to replace it, not whether it pays an open date.
+    if (checks === true) {
+      const again = await this._matchAndRecordInTx(t, profileId, today, null)
+      checks = again === true ? [] : again
+    }
+    await t.done
+    return checks
+  }
+
+  /**
+   * Within checkBillPayments' transaction: one run of the matcher and, with `autopay` given,
+   * autopay after it on the same reads. Answers the checks, or true when autopay recorded a
+   * payment.
+   */
+  private async _matchAndRecordInTx(
+    t: any,
+    profileId: number,
+    today: string,
+    autopay: { currency: string; createdAt: string } | null
+  ): Promise<PaymentToCheck[] | true> {
+    const billStore = t.objectStore('bills')
     const rows = (
-      (await t.objectStore('bills').index('by_profile').getAll(profileId)) as Record<
-        string,
-        unknown
-      >[]
+      (await billStore.index('by_profile').getAll(profileId)) as Record<string, unknown>[]
     ).filter((bill) => bill.is_active !== 0 && bill.is_active !== false)
-    if (rows.length === 0) {
-      await t.done
-      return []
+    if (rows.length === 0) return []
+    // A bill kept from before autopay recorded payments, or restored from a backup made before it,
+    // has no autopay_through: one with autopay on starts as the Worker's migration 0056 started
+    // such bills, from yesterday, so no date already past is recorded.
+    for (const [i, bill] of rows.entries()) {
+      if (!('autopay_through' in bill) && autopayOn(bill)) {
+        rows[i] = { ...bill, autopay_through: autopayStart(today) }
+        await billStore.put(rows[i])
+      }
     }
     const bills = rows.map(
       (bill) =>
@@ -1975,9 +2087,10 @@ export class IndexedDBAdapter implements StorageAdapter {
           id: bill.id as number,
           name: typeof bill.name === 'string' ? bill.name : '',
           amount: Number(bill.amount) || 0,
-        }) as MatchBill
+        }) as MatchBill & AutopayBill
     )
     const from = bills.map((bill) => matchFrom(bill, today)).sort()[0]!
+    const stores = paymentStoresOf(t)
     const paymentStore = t.objectStore(PAYMENTS_STORE)
     const payments = (await paymentStore.index('by_profile').getAll(profileId)) as MatchPayment[]
     const decisions = (await t
@@ -1985,9 +2098,9 @@ export class IndexedDBAdapter implements StorageAdapter {
       .index('by_profile')
       .getAll(profileId)) as MatchDecision[]
     const linked = new Set(payments.map((row) => row.transaction_id).filter((id) => id !== null))
+    const txStore = t.objectStore('transactions')
     const charges = (
-      (await t
-        .objectStore('transactions')
+      (await txStore
         .index('by_date')
         .getAll(IDBKeyRange.bound(from, `${today}\uffff`))) as CheckedCharge[]
     ).filter(
@@ -2004,7 +2117,7 @@ export class IndexedDBAdapter implements StorageAdapter {
       today,
     })
     const paid = new Set<number>()
-    const createdAt = new Date().toISOString()
+    const createdAt = autopay?.createdAt ?? new Date().toISOString()
     for (const link of links) {
       if (
         (await paymentStore.index('by_bill_occurrence').count([link.bill_id, link.occurrence])) > 0
@@ -2019,26 +2132,78 @@ export class IndexedDBAdapter implements StorageAdapter {
       })
       paid.add(link.bill_id)
     }
-    for (const { payment_id: id, ...takeover } of takeovers) {
+    for (const {
+      payment_id: id,
+      payment_kind: kind,
+      expense_id: expenseId,
+      ...takeover
+    } of takeovers) {
       const row = (await paymentStore.get(id)) as Record<string, unknown> | undefined
-      if (!row || row.kind !== 'outside' || (row.transaction_id ?? null) !== null) continue
+      if (!row || row.kind !== kind) continue
+      if ((row.transaction_id ?? null) !== (kind === 'autopay' ? expenseId : null)) continue
       if ((await paymentStore.index('by_transaction').count(takeover.transaction_id)) > 0) continue
-      // It remembers the payment made outside the app, so an undo puts that back (as the Worker's
-      // row does, migration 0055).
+      // The row takes the charge first, so removing the expense leaves it. One paid outside the
+      // app remembers what it was, so an undo puts that back (as the Worker's row does, migration
+      // 0055).
       await paymentStore.put({
         ...row,
         ...takeover,
         kind: 'matched',
-        replaced_kind: row.kind,
-        replaced_amount: row.amount,
-        replaced_paid_date: row.paid_date,
+        ...(kind === 'outside'
+          ? {
+              replaced_kind: row.kind,
+              replaced_amount: row.amount,
+              replaced_paid_date: row.paid_date,
+            }
+          : {}),
       })
       paid.add(takeover.bill_id)
+      if (kind !== 'autopay' || expenseId === null) continue
+      const expense = (await txStore.get(expenseId)) as Record<string, unknown> | undefined
+      if (!expense || expense.profile_id !== profileId) continue
+      await this._carryBillExpenseInTx(t, expense, takeover.transaction_id)
+      await this._removeBillExpenseInTx(t, expense, profileId)
     }
-    if (paid.size > 0) {
-      await syncBillPaidDates({ bills: t.objectStore('bills'), payments: paymentStore }, paid)
+    if (paid.size > 0) await syncBillPaidDates(stores, paid)
+
+    // Autopay, on what the matcher has just made too: a date it filled is paid.
+    const records = autopay
+      ? autopayToRecord({ bills, payments: [...payments, ...links], today })
+      : []
+    for (const record of records) {
+      const bill = (await billStore.get(record.bill_id)) as Record<string, unknown> | undefined
+      // As read a moment ago in this transaction; checked again for the guard's sake, as the
+      // Worker's statements check it.
+      if (!bill || bill.profile_id !== profileId || !autopayOn(bill)) continue
+      if (typeof bill.autopay_through === 'string' && bill.autopay_through >= record.occurrence) {
+        continue
+      }
+      if (
+        (await paymentStore
+          .index('by_bill_occurrence')
+          .count([record.bill_id, record.occurrence])) > 0
+      )
+        continue
+      const transactionId = await this._writeBillExpenseInTx(t, bill, {
+        date: record.occurrence,
+        currency: autopay!.currency,
+        createdAt,
+      })
+      await paymentStore.add({
+        profile_id: profileId,
+        bill_id: record.bill_id,
+        occurrence: record.occurrence,
+        transaction_id: transactionId,
+        kind: 'autopay',
+        amount: record.amount,
+        paid_date: record.paid_date,
+        created_at: createdAt,
+      })
+      const fresh = (await billStore.get(record.bill_id)) as Record<string, unknown>
+      await billStore.put({ ...fresh, autopay_through: record.occurrence })
+      await syncBillPaidDates(stores, [record.bill_id])
     }
-    await t.done
+    if (records.length > 0) return true
     return describeChecks(checks, bills, charges, profileId).sort(newestChargeFirst)
   }
 
@@ -2202,7 +2367,7 @@ export class IndexedDBAdapter implements StorageAdapter {
       }
     }
     const expense =
-      row.kind === 'recorded' && row.transaction_id !== null
+      wroteExpense(row.kind) && row.transaction_id !== null
         ? await txStore.get(row.transaction_id)
         : undefined
     // A date paid outside the app that the bank's charge took over goes back to the payment made
@@ -2222,12 +2387,7 @@ export class IndexedDBAdapter implements StorageAdapter {
       await syncBillPaidDates(stores, [billId])
     } else if (expense && expense.profile_id === owner) {
       // As deleteTransaction takes a row back; the row and the bill's paid date follow it.
-      const deltas = datedBalanceDeltas(expense).map((adj) => ({ ...adj, delta: -adj.delta }))
-      await txStore.delete(expense.id)
-      await keepSourcesOfDeleted(t.objectStore(SOURCES_STORE), [expense.id])
-      await settleReviewsOfDeleted(t.objectStore(REVIEWS_STORE), [expense.id])
-      await dropPaymentsOfDeleted(stores, [expense.id])
-      await this._applyDeltasInTx(t, deltas, owner, { toCents: true })
+      await this._removeBillExpenseInTx(t, expense, owner)
     } else {
       await stores.payments.delete(row.id)
       await syncBillPaidDates(stores, [billId])

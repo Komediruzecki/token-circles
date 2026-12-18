@@ -198,6 +198,8 @@ export const BillSchema = z.object({
   payee_pattern: z.string().nullable().optional(),
   amount_min: z.number().nullable().optional(),
   amount_max: z.number().nullable().optional(),
+  // The last due date autopay recorded (shared/billAutopay.ts), or none.
+  autopay_through: z.string().nullable().optional(),
 })
 
 export const SettingsSchema = z.record(z.string(), z.unknown())

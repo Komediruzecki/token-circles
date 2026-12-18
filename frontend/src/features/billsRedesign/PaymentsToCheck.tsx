@@ -8,7 +8,9 @@
  *   is never asked about again (POST not-this-one).
  * - replaces: the bank's charge for a date the app already recorded an expense for. Remove mine
  *   links the charge and takes the recorded expense away (mark-paid with `replaces`); Keep both
- *   keeps both and asks no more (not-this-one).
+ *   keeps both and asks no more (not-this-one). When autopay recorded it, the charge did not fit
+ *   it (a charge that fits takes its place on its own), so the question names both amounts, and
+ *   Replace does what Remove mine does.
  *
  * Every answer goes to the bill's own profile. A POST under /api/bills bumps the bills version,
  * so this list and the page's bills read again, and the answered item goes. It reads again on that
@@ -51,6 +53,14 @@ export function checkQuestion(check: PaymentToCheck): string {
   const money = (value: number) => formatCurrency(value, getLocalCurrency())
   switch (check.reason) {
     case 'replaces':
+      if (check.payment_kind === 'autopay') {
+        // The charge can be asked about for its account rather than its amount: then the amounts
+        // read the same, and the question says only that it is here.
+        const differs = Math.round(check.amount * 100) !== Math.round(check.expected * 100)
+        return differs
+          ? `Your bank's charge for ${bill} is ${money(check.amount)}, not ${money(check.expected)}. Replace the payment the app recorded?`
+          : `Your bank's charge for ${bill} is here. Replace the payment the app recorded?`
+      }
       return `Your bank's charge for ${bill} is here. Remove the payment you marked by hand on ${formatDate(check.paid_date ?? check.occurrence, 'dayMonth')}?`
     case 'account':
       return `Is this your ${bill} payment? It's on another account.`
@@ -59,6 +69,12 @@ export function checkQuestion(check: PaymentToCheck): string {
     default:
       return `Is this your ${bill} payment? ${money(check.amount)} instead of ${money(check.expected)}.`
   }
+}
+
+/** The button that pays the bill with the charge: Remove mine, Replace or Mark paid. */
+export function payLabel(check: PaymentToCheck): string {
+  if (check.reason !== 'replaces') return 'Mark paid'
+  return check.payment_kind === 'autopay' ? 'Replace' : 'Remove mine'
 }
 
 /** One item's key: a charge can be asked about for two bills (a tie). */
@@ -156,7 +172,7 @@ export default function PaymentsToCheck() {
                       disabled={busy().has(keyOf(check))}
                       onClick={() => void answer(check, true)}
                     >
-                      {check.reason === 'replaces' ? 'Remove mine' : 'Mark paid'}
+                      {payLabel(check)}
                     </button>
                     <button
                       type="button"
