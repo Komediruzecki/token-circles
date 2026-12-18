@@ -24,7 +24,10 @@ import type { Plugin } from 'vite'
  *   this list does not bring in.
  * - Parts drawn inside <OnDemand> in App.tsx. They used to ride in the entry chunk, and so came
  *   with every install; listing them keeps them working offline without putting them back on the
- *   first screen's critical path.
+ *   first screen's critical path. ConnectionNotice is one: it shows nothing until the connection
+ *   goes, and an offline start is when it has to.
+ * - Code App.tsx imports only when it needs it. core/startAgain.ts runs after a start that got
+ *   no answer from the Worker, which is an offline start.
  */
 export const SHELL_CHUNKS: readonly string[] = [
   'src/components/OrbitRail/OrbitRail.tsx',
@@ -41,6 +44,8 @@ export const SHELL_CHUNKS: readonly string[] = [
   'src/components/ResetPassword.tsx',
   'src/components/Spotlight.tsx',
   'src/components/TourSelectionModal.tsx',
+  'src/components/ConnectionNotice.tsx',
+  'src/core/startAgain.ts',
 ]
 
 /** What shellChunkFiles reads of a build's output: Rollup's chunks, with Vite's CSS for each. */
