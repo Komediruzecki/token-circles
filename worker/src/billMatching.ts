@@ -20,7 +20,13 @@
  */
 import { addDays } from '../../shared/calendarMonths';
 import { matchFrom } from '../../shared/billSchedule';
-import { describeChecks, matchBillPayments, newestChargeFirst } from '../../shared/billMatcher';
+import {
+  autopayTakeoverFrom,
+  chargesFrom,
+  describeChecks,
+  matchBillPayments,
+  newestChargeFirst,
+} from '../../shared/billMatcher';
 import { autopayOn, autopayPlan, autopayStart } from '../../shared/billAutopay';
 import type {
   CheckedCharge,
@@ -134,33 +140,40 @@ async function matchAndRecord(
   );
   if (bills.length === 0) return { checks: [], asks: [] };
   const from = bills.map((bill) => matchFrom(bill, today)).sort()[0]!;
-  const [payments, decisions, charges, imported] = await Promise.all([
+  // The payments from the matcher's reach on, and autopay's three months back (it can still be
+  // taken over: shared/billMatcher.ts autopayTakeoverFrom), and every autopay payment put back
+  // with no expense, whatever its age (local-first reads them all as well).
+  const paymentsFrom = addDays(from, -PAYMENT_REACH_DAYS);
+  const takeoverFrom = autopayTakeoverFrom(today);
+  const [payments, decisions, imported] = await Promise.all([
     db.all<MatchPayment>(
       DB,
       `SELECT id, bill_id, occurrence, transaction_id, kind, paid_date
-         FROM bill_payments WHERE profile_id = ? AND occurrence >= ?`,
+         FROM bill_payments
+        WHERE profile_id = ?
+          AND (occurrence >= ? OR (kind = 'autopay' AND transaction_id IS NULL))`,
       profileId,
-      addDays(from, -PAYMENT_REACH_DAYS)
+      paymentsFrom < takeoverFrom ? paymentsFrom : takeoverFrom
     ),
     db.all<MatchDecision>(
       DB,
       'SELECT bill_id, transaction_id FROM bill_match_decisions WHERE profile_id = ?',
       profileId
     ),
-    db.all<CheckedCharge>(
-      DB,
-      `SELECT t.id, t.date, t.type, t.description, t.beneficiary, t.payor, t.amount, t.currency,
-              t.amount_local, t.account_id
-         FROM transactions t
-        WHERE t.profile_id = ? AND t.type = 'expense'
-          AND substr(t.date, 1, 10) BETWEEN ? AND ?
-          AND NOT EXISTS (SELECT 1 FROM bill_payments p WHERE p.transaction_id = t.id)`,
-      profileId,
-      from,
-      today
-    ),
     importedDays(DB, profileId),
   ]);
+  const charges = await db.all<CheckedCharge>(
+    DB,
+    `SELECT t.id, t.date, t.type, t.description, t.beneficiary, t.payor, t.amount, t.currency,
+            t.amount_local, t.account_id
+       FROM transactions t
+      WHERE t.profile_id = ? AND t.type = 'expense'
+        AND substr(t.date, 1, 10) BETWEEN ? AND ?
+        AND NOT EXISTS (SELECT 1 FROM bill_payments p WHERE p.transaction_id = t.id)`,
+    profileId,
+    chargesFrom(bills, payments, today),
+    today
+  );
 
   const { links, takeovers, checks } = matchBillPayments({
     bills,

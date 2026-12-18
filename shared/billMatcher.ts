@@ -25,7 +25,9 @@
  * so does an autopay date whose charge does not fit.
  */
 import { baseAmountOf, outsidePaymentBehind } from './billPayments';
+import { addCalendarMonths } from './calendarMonths';
 import {
+  chargeWindow,
   daysFrom,
   matchFrom,
   occurrenceNear,
@@ -278,6 +280,63 @@ const sameFit = (a: Candidate, b: Candidate) =>
 
 const slot = (billId: number, occurrence: string) => `${billId}|${occurrence}`;
 
+/**
+ * How far back an autopay payment that still holds the expense the app wrote can be taken over by
+ * the bank's charge: three calendar months, the reach autopay asks within too. A statement
+ * imported once an account is kept by hand no more can bring lines that old, and each takes the
+ * place of autopay's payment for its date rather than standing beside it.
+ */
+export const AUTOPAY_TAKEOVER_MONTHS = 3;
+
+/** The first due date an autopay payment holding its expense is still taken over from. */
+export function autopayTakeoverFrom(today: string): string {
+  return addCalendarMonths(today, -AUTOPAY_TAKEOVER_MONTHS);
+}
+
+/** Whether `payment` is autopay's and still holds the expense the app wrote. */
+const holdsExpense = (payment: Pick<MatchPayment, 'kind' | 'transaction_id'> | undefined) =>
+  payment !== undefined && payment.kind === 'autopay' && payment.transaction_id !== null;
+
+/**
+ * For each bill, the first day of the charge window of its oldest autopay payment that still holds
+ * its expense and is within autopayTakeoverFrom: the matcher looks at charges from there for those
+ * dates, whatever matchFrom says.
+ */
+function autopayReach(
+  bills: readonly MatchBill[],
+  payments: readonly Pick<MatchPayment, 'bill_id' | 'occurrence' | 'kind' | 'transaction_id'>[],
+  today: string
+): Map<number, string> {
+  const byId = new Map(bills.map((bill) => [bill.id, bill]));
+  const since = autopayTakeoverFrom(today);
+  const reach = new Map<number, string>();
+  for (const payment of payments) {
+    const bill = byId.get(payment.bill_id);
+    if (!bill || !holdsExpense(payment) || payment.occurrence < since) continue;
+    const from = chargeWindow(bill, payment.occurrence).from;
+    if (from < (reach.get(bill.id) ?? '\uffff')) reach.set(bill.id, from);
+  }
+  return reach;
+}
+
+/**
+ * The first day a run reads the profile's charges from (both runtimes): each bill's matchFrom,
+ * and the charge window of each autopay payment that still holds its expense, three months back.
+ */
+export function chargesFrom(
+  bills: readonly MatchBill[],
+  payments: readonly Pick<MatchPayment, 'bill_id' | 'occurrence' | 'kind' | 'transaction_id'>[],
+  today: string
+): string {
+  let from = '\uffff';
+  for (const bill of bills) {
+    const day = matchFrom(bill, today);
+    if (day < from) from = day;
+  }
+  for (const day of autopayReach(bills, payments, today).values()) if (day < from) from = day;
+  return from === '\uffff' ? today : from;
+}
+
 export function matchBillPayments(input: MatchInput): MatchResult {
   const linked = new Set<number>();
   const paymentAt = new Map<string, MatchPayment>();
@@ -302,19 +361,23 @@ export function matchBillPayments(input: MatchInput): MatchResult {
   // Charges early for a date whose period has not begun: they link to nothing yet, and they keep
   // another bill from taking them meanwhile (blocked, below).
   const waiting: Candidate[] = [];
+  const reach = autopayReach(input.bills, input.payments, input.today);
   for (const bill of input.bills) {
     if (!isActive(bill)) continue;
     const from = matchFrom(bill, input.today);
+    const earliest = reach.get(bill.id) ?? from;
     for (const charge of input.charges) {
       const day = typeof charge.date === 'string' ? charge.date.slice(0, 10) : '';
       if (charge.type !== 'expense' || linked.has(charge.id)) continue;
-      if (day === '' || day < from || day > input.today) continue;
+      if (day === '' || day < (earliest < from ? earliest : from) || day > input.today) continue;
       if (declined.has(slot(bill.id, String(charge.id)))) continue;
       if (!payeeFits(bill, charge)) continue;
       const occurrence = occurrenceNear(bill, day);
       if (occurrence === null) continue;
       // A charge early for a date whose period has not begun waits for it (periodBegun).
       const begun = periodBegun(bill, occurrence, input.today);
+      // Before matchFrom, a charge is only for a date autopay's payment still holds the expense of.
+      if (day < from && !holdsExpense(paymentAt.get(slot(bill.id, occurrence)))) continue;
       const apart = Math.abs(daysFrom(occurrence, day));
       const amount = baseAmountOf(charge);
       const amountFit = amountFits(bill, amount);
