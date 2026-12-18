@@ -263,11 +263,12 @@ async function loadLoans(profileId: number): Promise<SnapshotLoan[]> {
 }
 
 /**
- * The charges that pay a bill (features/billLinks.ts), loaded on demand: this store is in the entry
- * chunk, which the bill rules behind them are kept out of. A failed load is none: the count goes on.
+ * The charges that pay a bill (features/billLinksLoad.ts), loaded on demand: this store is in the
+ * entry chunk, which the bill rules behind them are kept out of. A failed load is none: the count
+ * goes on. The chunk is in the offline shell (shellChunks.ts), as the first screen loads it.
  */
 function loadBillLinks(): Promise<Map<number, number>> {
-  return import('../features/billLinks')
+  return import('../features/billLinksLoad')
     .then((links) => links.loadBillLinks())
     .catch(() => new Map<number, number>())
 }
