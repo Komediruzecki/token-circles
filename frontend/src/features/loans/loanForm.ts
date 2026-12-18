@@ -138,10 +138,14 @@ export interface LoanFormOptions {
   onCreated?: (loan: { id: number; name: string }) => Promise<void>
 }
 
-/** A new loan's values opened from a loan payment: the payee as its name, its first payment's date. */
+/**
+ * A new loan opened from a loan payment: the payee as its name, and the earliest payment found,
+ * which the form shows as a hint under First payment due. That date is often a payment in the
+ * middle of the loan, so the field starts empty.
+ */
 export interface LoanPrefill {
   name: string
-  start_date: string
+  earliest: string
 }
 
 export function createLoanForm(options: LoanFormOptions): LoanForm {
@@ -184,10 +188,9 @@ export function createLoanForm(options: LoanFormOptions): LoanForm {
   const open = (loan?: EditableLoan | null, prefill?: LoanPrefill) => {
     editing = loan ? { ...loan } : null
     setPeriods(!loan || loan.rate_periods ? 'ready' : 'loading')
-    // Principal, rate and term stay empty: the schedule needs the person's own (decision D5).
-    const fresh = prefill
-      ? { ...BLANK_LOAN, name: prefill.name, start_date: prefill.start_date.slice(0, 10) }
-      : BLANK_LOAN
+    // Principal, rate, term and the first payment's date stay empty: the schedule needs the
+    // person's own (decision D5).
+    const fresh = prefill ? { ...BLANK_LOAN, name: prefill.name } : BLANK_LOAN
     form.reset(
       loan
         ? {

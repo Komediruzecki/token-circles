@@ -196,7 +196,7 @@ describe('with loans in the payment profile', () => {
 })
 
 describe('with no loan yet', () => {
-  it('opens the Add loan form prefilled, principal, rate and term left empty', async () => {
+  it('opens the Add loan form with the payee as its name, the first payment due left empty with the earliest payment found as a hint, and principal, rate and term empty', async () => {
     const { picked } = source()
     await open(picked)
     expect(q('loan-payment-picker')).toBeNull()
@@ -205,9 +205,18 @@ describe('with no loan yet', () => {
     expect(q('loans-form-bank-note')?.textContent).toBe('Your bank takes 640.00 a month.')
     const name = modal.querySelector<HTMLInputElement>('input[placeholder^="e.g."]')!
     expect(name.value).toBe('Northwind Bank')
-    expect(
-      modal.querySelector<HTMLInputElement>('[data-test-id="loans-form-start-date"]')!.value
-    ).toBe('2026-10-09')
+    // The earliest charge found is often a payment in the middle of the loan, not its first.
+    const due = modal.querySelector<HTMLInputElement>('[data-test-id="loans-form-start-date"]')!
+    expect(due.value).toBe('')
+    expect(q('loans-form-start-date-hint')?.textContent).toBe(
+      'The earliest payment found is 9 Oct 2026.'
+    )
+    // The field names the hint, as its description.
+    const described = (due.getAttribute('aria-describedby') ?? '')
+      .split(' ')
+      .map((id) => document.getElementById(id)?.textContent ?? '')
+      .join(' | ')
+    expect(described).toContain('The earliest payment found is 9 Oct 2026.')
     expect(modal.querySelector<HTMLInputElement>('input[placeholder="15000.00"]')!.value).toBe('')
     expect(modal.querySelector<HTMLInputElement>('input[placeholder="5.5"]')!.value).toBe('')
     expect(modal.querySelector<HTMLInputElement>('[data-test-id="loans-form-term"]')!.value).toBe(
@@ -215,7 +224,7 @@ describe('with no loan yet', () => {
     )
   })
 
-  it('refuses a save without principal, rate and term', async () => {
+  it('refuses a save without principal, rate, term and the first payment due', async () => {
     const { picked, bind } = source()
     await open(picked)
     q('loans-modal')!.querySelector<HTMLFormElement>('form')!.requestSubmit()
@@ -231,6 +240,10 @@ describe('with no loan yet', () => {
     type(modal.querySelector<HTMLInputElement>('input[placeholder="15000.00"]')!, '30000')
     type(modal.querySelector<HTMLInputElement>('input[placeholder="5.5"]')!, '5.1')
     type(modal.querySelector<HTMLInputElement>('[data-test-id="loans-form-term"]')!, '60')
+    type(
+      modal.querySelector<HTMLInputElement>('[data-test-id="loans-form-start-date"]')!,
+      '2024-10-09'
+    )
     modal.querySelector<HTMLFormElement>('form')!.requestSubmit()
     await settle()
 
@@ -241,7 +254,7 @@ describe('with no loan yet', () => {
         principal: 30000,
         interest_rate: 5.1,
         term_months: 60,
-        start_date: '2026-10-09',
+        start_date: '2024-10-09',
       }),
       { profileId: PROFILE }
     )

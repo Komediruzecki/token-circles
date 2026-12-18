@@ -9,7 +9,7 @@
  */
 import { createEffect, Index, on, Show } from 'solid-js'
 import { Field, FormNotice, SubmitButton } from '../../components/form'
-import { apiGet } from '../../core/api'
+import { apiGet, formatDate } from '../../core/api'
 import { useSheetViewport } from '../../core/visualViewport'
 import { dialogFocus } from '../../utils/dialogFocus'
 import { createLoanForm } from './loanForm'
@@ -231,6 +231,13 @@ export default function LoanForm(props: Props) {
             label="First payment due"
             class={pageStyles.formGroup}
             labelClass={pageStyles.formLabel}
+            hint={
+              !props.loan && props.prefill?.earliest ? (
+                <span data-test-id="loans-form-start-date-hint">
+                  The earliest payment found is {formatDate(props.prefill.earliest)}.
+                </span>
+              ) : undefined
+            }
           >
             {(control) => (
               <input

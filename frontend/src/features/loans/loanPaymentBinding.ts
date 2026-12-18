@@ -484,7 +484,7 @@ export interface LoanPaymentSource {
   payee: string
   /** What the bank takes each month. */
   amount: number
-  /** A new loan's first payment's date: the earliest charge seen. */
+  /** The earliest charge seen: the hint under a new loan's First payment due. */
   firstDate: string
   /** The profile the payment is in: where the loans are read and the binding goes. */
   profileId: number
