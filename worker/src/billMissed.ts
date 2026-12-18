@@ -6,11 +6,10 @@
  *
  * Each bill reads only its own profile's rows: its payments, and the latest imported transaction
  * on its account, or on its profile for a bill with no account, read as autopay reads it
- * (billMatching.ts importedDays, shared/billAutopay.ts importedThrough).
+ * (billMatching.ts importedDays), with shared/billMissed.ts importedThroughFor.
  */
 import { addDays } from '../../shared/calendarMonths';
-import { importedThrough } from '../../shared/billAutopay';
-import { LOOKBACK_DAYS, missedPayment } from '../../shared/billMissed';
+import { importedThroughFor, LOOKBACK_DAYS, missedPayment } from '../../shared/billMissed';
 import type { MissedBill, MissedPayment, MissedPaymentRow } from '../../shared/billMissed';
 import { importedDays } from './billMatching';
 import * as db from './db';
@@ -70,7 +69,7 @@ export async function missedPayments(
           bill,
           payments: paymentsOf.get(bill.id) ?? [],
           today,
-          importedThrough: importedThrough(bill, imported),
+          importedThrough: importedThroughFor(bill, imported),
           imports: imported.profile !== null,
         })
       );
