@@ -28,23 +28,6 @@ import type { ExistingBillLike } from './subscriptionDetection'
  */
 export type LinkedTransactions = ReadonlySet<number> | ReadonlyMap<number, number>
 
-/**
- * The charges that pay a bill, each with the bill it pays, from GET /api/bills/linked-transactions.
- * Anything else (an older runtime, a failed read) is none: the scan goes on by names and payee
- * words.
- */
-export function linksOf(reply: unknown): Map<number, number> {
-  const links = new Map<number, number>()
-  const rows = (reply as { links?: unknown } | null)?.links
-  if (!Array.isArray(rows)) return links
-  for (const row of rows as { bill_id?: unknown; transaction_id?: unknown }[]) {
-    if (Number.isInteger(row.transaction_id) && Number.isInteger(row.bill_id)) {
-      links.set(Number(row.transaction_id), Number(row.bill_id))
-    }
-  }
-  return links
-}
-
 /** A charge of a find as these rules read it: its id and what it says about who it paid. */
 export interface TrackedCharge {
   id?: number

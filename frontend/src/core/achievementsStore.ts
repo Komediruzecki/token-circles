@@ -9,7 +9,6 @@
  * profile into it in Settings earned the active profile that profile's badges, permanently.
  */
 import { createEffect, createRoot, createSignal, on } from 'solid-js'
-import { linksOf } from '../features/scanTracking'
 import { localToday } from '../utils/period'
 import { achievementById } from './achievements/definitions'
 import { evaluateAchievements } from './achievements/evaluate'
@@ -263,13 +262,14 @@ async function loadLoans(profileId: number): Promise<SnapshotLoan[]> {
     }))
 }
 
-/** The charges that pay a bill (scanTracking.ts linksOf). A failed read is none: the count goes on. */
-async function loadBillLinks(): Promise<Map<number, number>> {
-  try {
-    return linksOf(await api.getBillLinks())
-  } catch {
-    return new Map()
-  }
+/**
+ * The charges that pay a bill (features/billLinks.ts), loaded on demand: this store is in the entry
+ * chunk, which the bill rules behind them are kept out of. A failed load is none: the count goes on.
+ */
+function loadBillLinks(): Promise<Map<number, number>> {
+  return import('../features/billLinks')
+    .then((links) => links.loadBillLinks())
+    .catch(() => new Map<number, number>())
 }
 
 async function run(profileId: number): Promise<UnlockRecord[]> {

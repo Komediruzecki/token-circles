@@ -183,6 +183,29 @@ describe('achievementsStore.refreshAchievements', () => {
     expect(snapshot()!.today).toMatch(/^\d{4}-\d{2}-\d{2}$/)
   })
 
+  // Getting started reads the scan with the charges that pay a bill (orientation.ts). They load
+  // on demand (features/billLinks.ts), out of the entry chunk, and a failed read is none.
+  it('keeps the charges that pay a bill in the snapshot, and none when they cannot be read', async () => {
+    const { apiGet } = await import('../api')
+    const get = vi.mocked(apiGet)
+    get.mockImplementation(async (url: string) =>
+      url === '/api/bills/linked-transactions'
+        ? { links: [{ bill_id: 3, transaction_id: 74 }] }
+        : {}
+    )
+    calls.transactions = month(thisMonth)
+    await refreshAchievements()
+    expect(snapshot()!.billLinks).toEqual(new Map([[74, 3]]))
+
+    get.mockImplementation(async (url: string) => {
+      if (url === '/api/bills/linked-transactions') throw new Error('offline')
+      return {}
+    })
+    await refreshAchievements()
+    expect(snapshot()!.billLinks).toEqual(new Map())
+    get.mockImplementation(async () => ({}))
+  })
+
   it('hands the categories to the badges, so money lent to a friend is not spending', async () => {
     // Each month keeps 800 of its pay, and lends a friend 1,500 under a loan category.
     const lending = (m: string) => [
