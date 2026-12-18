@@ -12,10 +12,28 @@
 import { coveredDate } from './billSchedule';
 import type { BillTiming } from './billSchedule';
 
-/** How a payment came to be recorded (bill_payments.kind). */
-export const BILL_PAYMENT_KINDS = ['matched', 'confirmed', 'outside', 'recorded'] as const;
+/**
+ * How a payment came to be recorded (bill_payments.kind). `autopay` is an expense the app wrote on
+ * the bill's due date because the bill has autopay on (shared/billAutopay.ts); the bank's charge
+ * takes its place when it comes.
+ */
+export const BILL_PAYMENT_KINDS = [
+  'matched',
+  'confirmed',
+  'outside',
+  'recorded',
+  'autopay',
+] as const;
 
 export type BillPaymentKind = (typeof BILL_PAYMENT_KINDS)[number];
+
+/**
+ * Whether a payment of `kind` is an expense the app wrote: Mark paid's (`recorded`) or autopay's.
+ * Its undo takes the expense away, and a charge that takes its place deletes it.
+ */
+export function wroteExpense(kind: unknown): boolean {
+  return kind === 'recorded' || kind === 'autopay';
+}
 
 /** One payment, as GET /api/bills/:id/payments answers it. */
 export interface BillPayment {
@@ -63,8 +81,9 @@ export interface BillPaymentsAnswer {
 
 /**
  * What Mark paid was asked to do. A charge pays the bill's date nearest it (billSchedule.ts
- * occurrenceNear); `replaces` names the payment already on that date that it takes the place of,
- * one the app recorded or one made outside the app ("Remove mine" in Payments to check).
+ * occurrenceNear); `replaces` names the payment already on that date that it takes the place of:
+ * one the app recorded, by hand or by autopay, or one made outside the app ("Remove mine" and
+ * "Replace" in Payments to check).
  */
 export type MarkPaidChoice =
   | { kind: 'recorded' }
@@ -211,7 +230,7 @@ export function legacyPaymentFields(latest: Pick<BillPayment, 'transaction_id' |
 } {
   return {
     payment_transaction_id: latest?.transaction_id ?? null,
-    payment_wrote_transaction: latest === null ? null : latest.kind === 'recorded' ? 1 : 0,
+    payment_wrote_transaction: latest === null ? null : wroteExpense(latest.kind) ? 1 : 0,
     payment_previous_paid_date: null,
   };
 }

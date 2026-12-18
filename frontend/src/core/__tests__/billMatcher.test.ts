@@ -203,11 +203,40 @@ describe('a charge that links on its own', () => {
     expect(answer.takeovers).toEqual([
       {
         payment_id: 5,
+        payment_kind: 'outside',
+        expense_id: null,
         bill_id: 1,
         occurrence: '2026-11-15',
         transaction_id: 41,
         amount: 9.99,
         paid_date: '2026-11-16',
+        by_payee_pattern: 0,
+      },
+    ])
+  })
+
+  it('takes the place of the expense autopay recorded, within the tolerance', () => {
+    const autopay: MatchPayment = {
+      id: 6,
+      bill_id: 1,
+      occurrence: '2026-11-15',
+      transaction_id: 60,
+      kind: 'autopay',
+      paid_date: '2026-11-15',
+    }
+    const answer = run([bill()], [charge(61, '2026-11-17', 'EXAMPLE STREAMING', -10.4)], [autopay])
+    expect(answer.links).toEqual([])
+    expect(answer.checks).toEqual([])
+    expect(answer.takeovers).toEqual([
+      {
+        payment_id: 6,
+        payment_kind: 'autopay',
+        expense_id: 60,
+        bill_id: 1,
+        occurrence: '2026-11-15',
+        transaction_id: 61,
+        amount: 10.4,
+        paid_date: '2026-11-17',
         by_payee_pattern: 0,
       },
     ])
@@ -409,6 +438,34 @@ describe('Payments to check', () => {
         expected: 9.99,
         payment_id: 7,
         paid_date: '2026-11-14',
+        payment_kind: 'recorded',
+      },
+    ])
+  })
+
+  it('asks whether a charge outside the amount replaces the expense autopay recorded', () => {
+    const autopay: MatchPayment = {
+      id: 9,
+      bill_id: 1,
+      occurrence: '2026-11-15',
+      transaction_id: 90,
+      kind: 'autopay',
+      paid_date: '2026-11-15',
+    }
+    const answer = run([bill()], [charge(91, '2026-11-16', 'EXAMPLE STREAMING', -14.99)], [autopay])
+    expect(answer.links).toEqual([])
+    expect(answer.takeovers).toEqual([])
+    expect(answer.checks).toEqual([
+      {
+        bill_id: 1,
+        occurrence: '2026-11-15',
+        transaction_id: 91,
+        reason: 'replaces',
+        amount: 14.99,
+        expected: 9.99,
+        payment_id: 9,
+        paid_date: '2026-11-15',
+        payment_kind: 'autopay',
       },
     ])
   })
