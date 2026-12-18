@@ -7,15 +7,19 @@
  * src/__tests__/quickEntryOffersActiveProfile.test.tsx. These pin the loader's own rules.
  */
 import { createRoot, createSignal } from 'solid-js'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError } from '../apiError'
 import { createQuickEntryList, quickEntrySave } from '../quickEntryLists'
-import type { QuickEntryList } from '../quickEntryLists'
+import type { QuickEntryList, QuickEntryListOptions } from '../quickEntryLists'
 
 interface Row {
   id: number
   name: string
   profile_id: number
+  balance?: number
+  starting_balance?: number
+  currency?: string
+  type?: string
 }
 
 const rows: Row[] = [
@@ -42,7 +46,7 @@ let setOpen: (v: boolean) => void
 let setEnabled: (v: boolean) => void
 let bump: () => void
 
-function mount() {
+function mount(keep?: QuickEntryListOptions<Row>['keep']) {
   createRoot((d) => {
     dispose = d
     const [open, so] = createSignal(false)
@@ -54,6 +58,7 @@ function mount() {
     list = createQuickEntryList<Row>({
       isOpen: open,
       enabled,
+      keep,
       track: () => version(),
       read: () =>
         new Promise<Row[]>((resolve, reject) => {
@@ -365,5 +370,141 @@ describe('createQuickEntryList', () => {
     ).rejects.toThrow('Failed to save entry')
 
     expect(pending).toHaveLength(1)
+  })
+})
+
+/**
+ * An offline start has nothing in memory: the first read of each list gets no answer. The last
+ * good read, kept on this device per account and profile, stands in, so a quick entry can still be
+ * made, and waits with its key (core/entryQueue.ts). A category or account deleted since comes
+ * back refused when the entry is sent, and the entry stays for a fix.
+ */
+describe('a list kept for an offline start', () => {
+  const ACCOUNT = 'account-12'
+  let owner: string | null
+  const keep = (name: 'categories' | 'accounts' = 'categories') => ({
+    list: name,
+    owner: () => owner,
+  })
+  /** As after a reload: nothing in memory, storage as it was. */
+  const reload = (name: 'categories' | 'accounts' = 'categories') => {
+    dispose()
+    pending = []
+    mount(keep(name))
+  }
+  const kept = (name = 'categories', profile = 1, account = ACCOUNT) =>
+    localStorage.getItem(`tc-quick-lists:${account}:${profile}:${name}`)
+
+  beforeEach(() => {
+    owner = ACCOUNT
+    dispose()
+    pending = []
+    mount(keep())
+  })
+
+  it('is kept on every good read, and restored at an offline start, ready but out of date', async () => {
+    setOpen(true)
+    pending[0].answer()
+    await vi.waitFor(() => {
+      expect(kept()).not.toBeNull()
+    })
+
+    reload()
+    setOpen(true)
+    pending[0].failNoAnswer()
+    await vi.waitFor(() => {
+      expect(list.status()).toBe('ready')
+    })
+    expect(names()).toEqual(['Groceries'])
+    expect(list.isCurrent()).toBe(true)
+
+    // Out of date: the next open reads again.
+    setOpen(false)
+    setOpen(true)
+    expect(pending).toHaveLength(2)
+  })
+
+  it('is per profile: profile 2 at an offline start gets profile 2’s rows', async () => {
+    switchTo(2)
+    setOpen(true)
+    pending[0].answer()
+    await vi.waitFor(() => {
+      expect(kept('categories', 2)).not.toBeNull()
+    })
+
+    reload()
+    setOpen(true)
+    pending[0].failNoAnswer()
+    await vi.waitFor(() => {
+      expect(list.status()).toBe('ready')
+    })
+    expect(names()).toEqual(['Eating out', 'Fuel'])
+  })
+
+  it('never shows another account’s copy', async () => {
+    setOpen(true)
+    pending[0].answer()
+    await vi.waitFor(() => {
+      expect(kept()).not.toBeNull()
+    })
+
+    owner = 'account-13'
+    reload()
+    setOpen(true)
+    pending[0].failNoAnswer()
+    await vi.waitFor(() => {
+      expect(list.status()).toBe('error')
+    })
+    expect(names()).toEqual([])
+  })
+
+  it('is neither kept nor read with no account to keep it for', async () => {
+    owner = null
+    setOpen(true)
+    pending[0].answer()
+    await flush()
+    await flush()
+    expect(Object.keys(localStorage).filter((k) => k.startsWith('tc-quick-lists:'))).toEqual([])
+  })
+
+  it('stands in only for no answer: a refused read still says it failed', async () => {
+    setOpen(true)
+    pending[0].answer()
+    await vi.waitFor(() => {
+      expect(kept()).not.toBeNull()
+    })
+
+    reload()
+    setOpen(true)
+    pending[0].fail()
+    await vi.waitFor(() => {
+      expect(list.status()).toBe('error')
+    })
+  })
+
+  it('keeps no balances or amounts of an account, only what a quick entry offers', async () => {
+    reload('accounts')
+    setOpen(true)
+    pending[0].answer([
+      {
+        id: 3,
+        name: 'Current account',
+        profile_id: 1,
+        type: 'checking',
+        currency: 'EUR',
+        balance: 1234.56,
+        starting_balance: 1000,
+      },
+    ])
+    await vi.waitFor(() => {
+      expect(kept('accounts')).not.toBeNull()
+    })
+
+    const stored = JSON.parse(kept('accounts') ?? 'null') as Array<Record<string, unknown>>
+    expect(stored).toEqual([
+      { id: 3, name: 'Current account', profile_id: 1, type: 'checking', currency: 'EUR' },
+    ])
+    expect(kept('accounts')).not.toContain('1234')
+    expect(kept('accounts')).not.toContain('balance')
   })
 })

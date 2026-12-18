@@ -66,6 +66,7 @@ import { entityVersion, invalidateEntity } from './core/dataVersions'
 import { DEMO_PROFILE_NAME, getDemoTier, leaveExamplesForAccount } from './core/demoMode'
 import { isEditableTarget, isInMainNav } from './core/domFocus'
 import {
+  entryQueueOwner,
   forgetEntryQueueOwner,
   lastEntryQueueOwner,
   prepareEntryQueue,
@@ -123,9 +124,10 @@ import { pages as allPages } from './router.tsx'
 import { dialogOpen } from './utils/dialogFocus'
 import { handFocusOn } from './utils/returnFocus'
 import type { SignedInAccount } from './core/api.js'
+import type { QuickAccount, QuickCategory } from './core/quickEntryLists'
 import type { Screen } from './core/screenTheme'
 import type { PageName } from './router.tsx'
-import type { Account, Category, Profile } from './types/models'
+import type { Profile } from './types/models'
 
 // Loaded on demand: only a new account whose setup is not finished, a pristine local-first
 // workspace, or a relaunch from the tour menu ever opens the wizard, so it stays out of the
@@ -303,17 +305,21 @@ export function App() {
     if (quickEntryOpen()) closeOrbitAdd()
   })
   const quickEntryReadable = () => !serverMode || isAuthenticated()
-  const quickCategories = createQuickEntryList<Category>({
+  // Each good read is kept on this device for the account the entry queue is for, so an offline
+  // start still offers both lists and an entry can wait (core/quickEntryLists.ts).
+  const quickCategories = createQuickEntryList<QuickCategory>({
     isOpen: quickEntryOpen,
     enabled: quickEntryReadable,
     track: () => [state.profileVersion, entityVersion('categories')],
     read: () => api.getCategories('active'),
+    keep: { list: 'categories', owner: entryQueueOwner },
   })
-  const quickAccounts = createQuickEntryList<Account>({
+  const quickAccounts = createQuickEntryList<QuickAccount>({
     isOpen: quickEntryOpen,
     enabled: quickEntryReadable,
     track: () => [state.profileVersion, entityVersion('accounts')],
     read: () => api.getAccounts('active'),
+    keep: { list: 'accounts', owner: entryQueueOwner },
   })
 
   // Keep-alive page mounting: pages stay mounted after first visit, hidden

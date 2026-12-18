@@ -25,13 +25,34 @@
  *
  * A quick entry's own save is the exception (quickEntrySave below): what it changes is read on the
  * next open, or once after the save when the entry stays open.
+ *
+ * An offline start holds nothing, and its first read gets no answer: the command bar said "Your
+ * categories didn't load" and the orb stopped at its category step, so nothing could be entered to
+ * wait (core/entryQueue.ts). So each good read is kept on this device, per account and profile
+ * (`keep`, core/entryQueueWrites.ts), and a read with no answer and nothing held offers that copy,
+ * out of date, so the next open reads again. A category or account deleted since comes back
+ * refused when the entry is sent, and the entry stays for a fix.
  */
 import { createEffect, createSignal, on, untrack } from 'solid-js'
 import { ApiError } from './apiError'
 import { activeProfileId } from './apiProfileScope'
 import type { Accessor } from 'solid-js'
+import type { Account, Category } from '../types/models'
 
 export type QuickEntryListStatus = 'loading' | 'ready' | 'error'
+
+/** The lists a quick entry offers, as each is kept for an offline start. */
+export type QuickListName = 'categories' | 'accounts'
+
+/**
+ * What the quick entries read of a category and of an account: all a kept list holds
+ * (core/entryQueueWrites.ts KEPT_FIELDS). A restored row has nothing else, no balance among it.
+ */
+export type QuickCategory = Pick<
+  Category,
+  'id' | 'profile_id' | 'name' | 'type' | 'color' | 'icon' | 'kind' | 'parent_id'
+>
+export type QuickAccount = Pick<Account, 'id' | 'profile_id' | 'name' | 'type' | 'currency'>
 
 /**
  * The rows of one profile. A household read answers for every ticked profile, and local-first
@@ -77,6 +98,12 @@ export interface QuickEntryListOptions<T> {
   track: () => unknown
   /** The read. Whatever profiles it covers, only the active profile's rows are kept. */
   read: () => Promise<T[]>
+  /**
+   * Keep each good read on this device for an offline start, as `list`, under the account
+   * `owner` names (entryQueueOwner: at an offline start, the account last signed in here). Null
+   * keeps and reads nothing. Left out, nothing is kept.
+   */
+  keep?: { list: QuickListName; owner: () => string | null }
 }
 
 const EMPTY: Held<never> = { profileId: null, items: [], status: 'loading' }
@@ -138,7 +165,18 @@ export function createQuickEntryList<T extends { profile_id: number }>(
           if (untrack(options.isOpen)) load(false)
           return
         }
-        setHeld({ profileId: pid, items: rowsOfProfile(rows, pid), status: 'ready' })
+        const mine = rowsOfProfile(rows, pid)
+        setHeld({ profileId: pid, items: mine, status: 'ready' })
+        const account = options.keep?.owner() ?? null
+        if (options.keep && account !== null && pid !== null) {
+          const list = options.keep.list
+          void import('./entryQueueWrites').then(
+            (writes) => {
+              writes.keepQuickList(account, pid, list, mine)
+            },
+            () => undefined
+          )
+        }
       },
       (error: unknown) => {
         if (ask !== asked) return
@@ -155,9 +193,43 @@ export function createQuickEntryList<T extends { profile_id: number }>(
           setHeld(shown)
           return
         }
-        setHeld({ profileId: pid, items: [], status: 'error' })
+        if (noAnswer) restoreKept(ask, pid)
+        else setHeld({ profileId: pid, items: [], status: 'error' })
       }
     )
+  }
+
+  /**
+   * No answer and nothing held (an offline start): the copy kept from this account's last good
+   * read of this profile, if there is one. Ready, but out of date (`stale` is set), so the next
+   * open reads again.
+   */
+  const restoreKept = (ask: number, pid: number | null) => {
+    const failed = () => {
+      if (ask === asked) setHeld({ profileId: pid, items: [], status: 'error' })
+    }
+    const account = options.keep?.owner() ?? null
+    if (!options.keep || account === null || pid === null) {
+      failed()
+      return
+    }
+    const list = options.keep.list
+    // The worker's install brings this chunk in for an offline start (src/shellChunks.ts).
+    import('./entryQueueWrites').then((writes) => {
+      if (ask !== asked) return
+      if (pid !== activeProfileId()) {
+        // Another tab moved the active profile meanwhile: read for the one active now.
+        if (untrack(options.isOpen)) load(false)
+        return
+      }
+      const kept = writes.keptQuickList(account, pid, list)
+      if (kept === null) {
+        failed()
+        return
+      }
+      // Only the fields a quick entry reads were kept (QuickCategory, QuickAccount).
+      setHeld({ profileId: pid, items: kept as unknown as T[], status: 'ready' })
+    }, failed)
   }
 
   createEffect(

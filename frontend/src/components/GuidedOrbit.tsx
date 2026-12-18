@@ -28,17 +28,16 @@ import { localToday } from '../utils/period'
 import styles from './GuidedOrbit.module.css'
 import { fitOrb } from './orbFit'
 import addStyles from './OrbitAdd/OrbitAddEntry.module.css'
-import type { QuickEntryList } from '../core/quickEntryLists'
-import type { Account, Category } from '../types/models'
+import type { QuickAccount, QuickCategory, QuickEntryList } from '../core/quickEntryLists'
 import type { Line, OrbFit } from './orbFit'
 
 export interface GuidedOrbitProps {
   isOpen: () => boolean
   onClose: () => void
   /** The active profile's categories, current when shown (App, core/quickEntryLists.ts). */
-  categories: QuickEntryList<Category>
+  categories: QuickEntryList<QuickCategory>
   /** The active profile's accounts, from the same place. */
-  accounts: QuickEntryList<Account>
+  accounts: QuickEntryList<QuickAccount>
   onSave: (transaction: unknown) => void
 }
 

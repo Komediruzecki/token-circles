@@ -542,12 +542,17 @@ export class ApiClient {
   }
 
   /**
-   * Create a new transaction
+   * Create a new transaction. `signal` stops it: a quick entry's add gives up after a while
+   * (core/requestTimeout.ts).
    */
-  async createTransaction(data: ApiTypes.TransactionCreateParams): Promise<Models.Transaction> {
+  async createTransaction(
+    data: ApiTypes.TransactionCreateParams,
+    signal?: AbortSignal
+  ): Promise<Models.Transaction> {
     return this.request<Models.Transaction>('/transactions', 'transaction', {
       method: 'POST',
       body: data,
+      signal,
     })
   }
 

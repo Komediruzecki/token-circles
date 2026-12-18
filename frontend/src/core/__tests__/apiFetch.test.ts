@@ -322,3 +322,68 @@ describe('a refusal because the address is not confirmed yet', () => {
     expect(heard()).toBe(0)
   })
 })
+
+/**
+ * A quick entry's add, and its resend, wait 15 s for an answer (core/requestTimeout.ts). A request
+ * that ran out of time got no answer, like one that failed outright: ApiError 0, so the entry waits
+ * on the device with its key. An abort the caller made itself is not that, and stays an AbortError.
+ */
+describe('a request that runs out of time', () => {
+  async function loadHanging() {
+    vi.resetModules()
+    vi.stubEnv('VITE_API_URL', API)
+    vi.doMock('../storage/storageFactory', () => ({ getStorageMode: () => 'self-hosted' }))
+    // Neither answers nor fails until its signal says to stop, as lie-fi does.
+    const fetchSpy = vi.fn(
+      (_url: string, init?: RequestInit) =>
+        new Promise<Response>((_resolve, reject) => {
+          init?.signal?.addEventListener('abort', () => {
+            reject(init.signal?.reason as Error)
+          })
+        })
+    )
+    vi.stubGlobal('fetch', fetchSpy)
+    const { apiFetch } = await import('../apiFetch')
+    const timeout = await import('../requestTimeout')
+    const { ApiError } = await import('../apiError')
+    const connectivity = await import('../connectivity')
+    return { apiFetch, timeout, ApiError, connectivity, fetchSpy }
+  }
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('gives ApiError 0 at 15 s, and counts as no answer', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const { apiFetch, timeout, ApiError, connectivity } = await loadHanging()
+    const noAnswer = vi.spyOn(connectivity, 'noteNoAnswer')
+
+    const sent = timeout.withAnswerTimeout((signal) =>
+      apiFetch('/api/transactions', { method: 'POST', signal })
+    )
+    const failed = sent.catch((error: unknown) => error)
+    await vi.advanceTimersByTimeAsync(14_999)
+    expect(noAnswer).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(1)
+
+    const error = await failed
+    expect(error).toBeInstanceOf(ApiError)
+    expect((error as InstanceType<typeof ApiError>).status).toBe(0)
+    expect(noAnswer).toHaveBeenCalled()
+  })
+
+  it('is still an AbortError when the caller aborted it', async () => {
+    const { apiFetch, ApiError, connectivity } = await loadHanging()
+    const noAnswer = vi.spyOn(connectivity, 'noteNoAnswer')
+    const controller = new AbortController()
+
+    const sent = apiFetch('/api/transactions', { method: 'POST', signal: controller.signal })
+    controller.abort()
+
+    const error = await sent.catch((caught: unknown) => caught)
+    expect(error).not.toBeInstanceOf(ApiError)
+    expect((error as Error).name).toBe('AbortError')
+    expect(noAnswer).not.toHaveBeenCalled()
+  })
+})

@@ -6,6 +6,7 @@ import { networkError } from './apiError'
 import { noteAnswer, noteNoAnswer } from './connectivity'
 import { announceDataChanged } from './dataChangedEvent'
 import { invalidateForRequest } from './dataVersions'
+import { ranOutOfTime } from './requestTimeout'
 import { getStorageMode } from './storage/storageFactory'
 import type { StorageMode } from './storage/storageFactory'
 
@@ -129,8 +130,9 @@ export async function apiFetch(url: string, init?: RequestInit): Promise<Respons
       } catch (error) {
         // No answer at all: fetch rejects with a TypeError ("Failed to fetch"), which tells a
         // person nothing. Both client surfaces pass through here, so both get the same ApiError
-        // for it (core/apiError.ts). An abort is the caller's own doing and stays as it is.
-        if (error instanceof TypeError) {
+        // for it (core/apiError.ts). So does a request whose time ran out with no answer
+        // (core/requestTimeout.ts). Any other abort is the caller's own doing and stays as it is.
+        if (error instanceof TypeError || ranOutOfTime(error, init?.signal)) {
           // The connection notice decides whether that was one dropped request or no connection.
           noteNoAnswer()
           throw networkError(error)
