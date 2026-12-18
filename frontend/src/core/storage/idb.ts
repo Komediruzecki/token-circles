@@ -1848,13 +1848,20 @@ export class IndexedDBAdapter implements StorageAdapter {
     expense: { date: string; currency: string; createdAt: string }
   ): Promise<number> {
     const owner = bill.profile_id as number
+    // On the bill's account while the profile still has it; on none once it was deleted, as the
+    // Worker writes it (billExpenses.ts recordedPaymentStatements).
+    const accountId = (bill.account_id ?? null) as number | null
+    const account =
+      accountId === null
+        ? undefined
+        : ((await t.objectStore('accounts').get(accountId)) as { profile_id?: unknown } | undefined)
     const row = {
       profile_id: owner,
       description: bill.name,
       amount: bill.amount,
       type: 'expense',
       category_id: bill.category_id ?? null,
-      account_id: bill.account_id ?? null,
+      account_id: account !== undefined && account.profile_id === owner ? accountId : null,
       transfer_account_id: null,
       date: expense.date,
       notes: bill.notes || '',
