@@ -524,6 +524,29 @@ describe('migration 0056', () => {
     expect(await through()).toBe('2026-11-13');
   });
 
+  it('answers the read when keeping the zone fails', async () => {
+    await env.DB.prepare(
+      `CREATE TRIGGER refuse_time_zone BEFORE UPDATE OF time_zone ON users
+       BEGIN SELECT RAISE(ABORT, 'refused by the test'); END`
+    ).run();
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const read = await SELF.fetch('https://example.com/api/bills', {
+        headers: {
+          Cookie: ownerCookie,
+          'X-Profile-Id': String(OWNED),
+          'X-Time-Zone': 'Europe/Zagreb',
+        },
+      });
+      expect(read.status).toBe(200);
+      expect(await payments()).toEqual([expect.objectContaining({ kind: 'autopay' })]);
+      expect(logged).toHaveBeenCalled();
+    } finally {
+      logged.mockRestore();
+      await env.DB.prepare('DROP TRIGGER IF EXISTS refuse_time_zone').run();
+    }
+  });
+
   it('keeps the zone the app sends, for the cron', async () => {
     const read = await SELF.fetch('https://example.com/api/bills', {
       headers: {

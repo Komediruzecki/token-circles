@@ -109,7 +109,12 @@ function billResponse(bill: BillRow) {
  * for the bills reminder cron (local-date.ts rememberTimeZone).
  */
 async function checkForRequest(c: Context<AppEnv>, pids: readonly number[], today: string) {
-  await rememberTimeZone(c);
+  // Kept as the match is: a failure is logged, and the read still answers.
+  try {
+    await rememberTimeZone(c);
+  } catch (e) {
+    console.error('[bills] keeping the time zone failed:', (e as Error).message);
+  }
   return checkWritableBillPayments(c.env.DB, c.get('userId'), pids, today);
 }
 
