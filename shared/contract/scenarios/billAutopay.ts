@@ -378,6 +378,41 @@ export const billAutopay = [
   ),
 
   scenario(
+    'a bill whose account was deleted still reads, and its payment is written with no account',
+    async (api, expect) => {
+      const card = await account(api, expect, 'Old card', 200);
+      const streaming = await autopayBill(api, expect, { account_id: card });
+      const water = await added(
+        api,
+        expect,
+        '/api/bills',
+        billForm({ name: 'Example Water', dueDate: today(), account_id: card })
+      );
+      expectOk(expect, await api.delete(`/api/accounts/${card}`), 'DELETE the account');
+
+      // Autopay records it, on no account.
+      expect((await listed(api, expect, streaming)).paid).toBe(true);
+      const [recorded] = await paymentsOf(api, expect, streaming);
+      expect(recorded).toMatchObject({ kind: 'autopay' });
+      expect(await transaction(api, expect, recorded.transaction_id as number)).toMatchObject({
+        account_id: null,
+      });
+      // So does Mark paid, adding the expense.
+      expectOk(
+        expect,
+        await api.post(`/api/bills/${water}/mark-paid`, { kind: 'recorded' }),
+        'POST mark-paid'
+      );
+      const [paid] = await paymentsOf(api, expect, water);
+      expect(paid).toMatchObject({ kind: 'recorded' });
+      expect(await transaction(api, expect, paid.transaction_id as number)).toMatchObject({
+        account_id: null,
+      });
+      expect(await listTransactions(api, expect)).toHaveLength(2);
+    }
+  ),
+
+  scenario(
     "a charge with no account asks before it takes the place of an autopay payment on the bill's account",
     async (api, expect) => {
       const { streaming, everyday, expense, payment } = await recordedToday(api, expect);

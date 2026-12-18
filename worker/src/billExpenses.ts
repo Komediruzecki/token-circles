@@ -63,15 +63,21 @@ export function recordedPaymentStatements(
 ): D1PreparedStatement[] {
   const { bill, owner, date } = payment;
   const statements: D1PreparedStatement[] = [
+    // On the bill's account while the profile still has it; on none once it was deleted, as
+    // local-first writes it (idb.ts _writeBillExpenseInTx). The account UPDATE below then finds
+    // nothing to move.
     DB.prepare(
       `INSERT INTO transactions (profile_id, description, amount, type, category_id, account_id, date, notes, currency, amount_local)
-       SELECT ?, ?, ?, 'expense', ?, ?, ?, ?, ?, ? WHERE ${claim.sql}`
+       SELECT ?, ?, ?, 'expense', ?,
+              (SELECT a.id FROM accounts a WHERE a.id = ? AND a.profile_id = ?), ?, ?, ?, ?
+        WHERE ${claim.sql}`
     ).bind(
       owner,
       bill.name,
       bill.amount,
       bill.category_id ?? null,
       bill.account_id ?? null,
+      owner,
       date,
       bill.notes || '',
       payment.baseCurrency,
