@@ -10,7 +10,8 @@
  * - its payee is the bill's: the bill's payee pattern as whole words, else a word of its name
  *   (shared/payeeText.ts payeeFits);
  * - it falls in the window around one of the bill's dates (billSchedule.ts occurrenceNear), from
- *   the date before the current one on (billSchedule.ts matchFrom);
+ *   the date before the current one on (billSchedule.ts matchFrom), and that date's period has
+ *   begun (billSchedule.ts periodBegun): a charge early for the next date waits for it;
  * - its amount, in the base currency, is within 5% or 0.50 of the bill's, whichever is larger, or
  *   inside the bill's own range ("Amount varies"); and it is on the bill's account, when the bill
  *   names one.
@@ -22,7 +23,7 @@
  * bank's charge when it comes; a date the app recorded an expense for asks whether to remove it.
  */
 import { baseAmountOf } from './billPayments';
-import { daysFrom, matchFrom, occurrenceNear, paidDateFor } from './billSchedule';
+import { daysFrom, matchFrom, occurrenceNear, paidDateFor, periodBegun } from './billSchedule';
 import { namesBillByWords, payeeFits, payeePatternOf, payeeText } from './payeeText';
 import type { BillCharge, BillPaymentKind } from './billPayments';
 import type { PayeeTexts } from './payeeText';
@@ -268,6 +269,8 @@ export function matchBillPayments(input: MatchInput): MatchResult {
       if (!payeeFits(bill, charge)) continue;
       const occurrence = occurrenceNear(bill, day);
       if (occurrence === null) continue;
+      // A charge early for a date whose period has not begun waits for it (periodBegun).
+      if (!periodBegun(bill, occurrence, input.today)) continue;
       const apart = Math.abs(daysFrom(occurrence, day));
       const amount = baseAmountOf(charge);
       const amountFit = amountFits(bill, amount);

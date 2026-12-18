@@ -16,6 +16,7 @@ import {
   openOccurrence,
   paidDateFor,
   paidFrom,
+  periodBegun,
 } from '../../../../shared/billSchedule'
 import { addCalendarMonths, addDays } from '../../../../shared/calendarMonths'
 
@@ -413,7 +414,13 @@ describe('the date a linked payment is recorded as paid on (last_paid_date)', ()
     const paid = paidDateFor(bill, '2027-01-01', '2026-12-29', '2027-01-03')
     expect(paid).toBe('2027-01-01')
     expect(isPaidUp({ ...bill, last_paid_date: paid }, '2027-01-03')).toBe(true)
-    expect(paidDateFor(bill, '2027-01-01', '2026-12-29', '2026-12-30')).toBe('2026-12-29')
+  })
+
+  it('is not asked for before that period has begun: the charge waits for it', () => {
+    // Linked on 30 December with its own day, the charge would make December read paid and
+    // January overdue. The matcher and Mark paid wait for 1 January instead.
+    expect(periodBegun(bill, '2027-01-01', '2026-12-30')).toBe(false)
+    expect(periodBegun(bill, '2027-01-01', '2027-01-01')).toBe(true)
   })
 })
 

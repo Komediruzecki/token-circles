@@ -280,10 +280,21 @@ export function openOccurrence(bill: BillTiming, today: string): string | null {
 }
 
 /**
+ * Whether the period of `occurrence` (paidFrom) has begun by `today`. A charge is linked to a date
+ * only from then on: linked sooner, its paid date would fall in the period before, which would
+ * read paid while the date it pays read due. Rent due on the 1st, charged on 29 December, pays
+ * 1 January once January begins; until then December stays as it was.
+ */
+export function periodBegun(bill: BillTiming, occurrence: string, today: string): boolean {
+  return paidFrom(bill, occurrence) <= today;
+}
+
+/**
  * The date a payment of `occurrence`, made on `day`, is recorded as paid on (last_paid_date): `day`
  * itself, or the first day of the occurrence's period when `day` falls before it and that period
  * has begun by `today`, so the bill reads paid for it. A charge on 29 December that pays the bill
- * due on 1 January counts from 1 January; a payment made before the period begins keeps its day.
+ * due on 1 January counts from 1 January. A charge is only linked once that period has begun
+ * (periodBegun); a payment made before it keeps its day.
  */
 export function paidDateFor(
   bill: BillTiming,

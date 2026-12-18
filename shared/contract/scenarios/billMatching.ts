@@ -185,6 +185,31 @@ export const billMatching = [
     }
   ),
 
+  // A weekly bill first due five days ago falls due again in two days. Today's charge pays that
+  // date, whose week has not begun: linked now, it would make this week read paid. It waits, and
+  // Mark paid refuses it too.
+  scenario(
+    'a charge before the period of the date it pays waits, and the period it came in stays open',
+    async (api, expect) => {
+      const cleaner = await bill(api, expect, {
+        name: 'Cleaner',
+        amount: 25,
+        frequency: 'weekly',
+        dueDate: addDays(today(), -5),
+      });
+      const early = await charge(api, expect, { description: 'CLEANER 0042', amount: 25 });
+
+      expect((await listed(api, expect, cleaner)).paid).toBe(false);
+      expect(await paymentsOf(api, expect, cleaner)).toEqual([]);
+      expect(await toCheck(api, expect)).toEqual([]);
+
+      const linked = await api.post(`/api/bills/${cleaner}/mark-paid`, { transactionId: early });
+      expect(linked.status).toBe(409);
+      expect(linked.body).toEqual({ error: BILL_PAYMENT_MESSAGES.chargeTooEarly });
+      expect(await paymentsOf(api, expect, cleaner)).toEqual([]);
+    }
+  ),
+
   scenario('a charge outside the amount asks first, and Mark paid pays it', async (api, expect) => {
     const streaming = await bill(api, expect);
     const pricier = await charge(api, expect, { amount: 14.99 });

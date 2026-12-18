@@ -200,6 +200,43 @@ describe('a charge that links on its own', () => {
   })
 })
 
+describe('a charge that comes before the period of the date it pays', () => {
+  // Rent is due on the 1st. The charge of 29 December pays 1 January, whose period starts on
+  // 1 January: linked on 30 December, its paid date would make December read paid and January
+  // overdue. It waits, asked about nothing, and pays January once January begins.
+  const rent = bill({ name: 'Rent', amount: 900, due_date: '2026-01-01' })
+  const early = charge(91, '2026-12-29', 'RENT 0042', -900)
+
+  it('waits while that period has not begun', () => {
+    expect(
+      matchBillPayments({
+        bills: [rent],
+        charges: [early],
+        payments: [],
+        decisions: [],
+        today: '2026-12-30',
+      })
+    ).toEqual({ links: [], takeovers: [], checks: [] })
+  })
+
+  it('pays it once it begins, counted from its first day', () => {
+    const answer = matchBillPayments({
+      bills: [rent],
+      charges: [early],
+      payments: [],
+      decisions: [],
+      today: '2027-01-01',
+    })
+    expect(answer.links).toEqual([
+      expect.objectContaining({
+        occurrence: '2027-01-01',
+        transaction_id: 91,
+        paid_date: '2027-01-01',
+      }),
+    ])
+  })
+})
+
 describe('what is left alone', () => {
   it('leaves a date already paid by a charge, and a charge linked already', () => {
     const paid: MatchPayment = {
