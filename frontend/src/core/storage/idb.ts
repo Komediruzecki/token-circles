@@ -1904,6 +1904,10 @@ export class IndexedDBAdapter implements StorageAdapter {
       }
       await payments.delete(existing.id)
     }
+    // A payment made outside the app is remembered, so an undo or a deleted charge puts it back
+    // (shared/billPayments.ts outsidePaymentBehind), as on the Worker. An expense the app recorded
+    // is gone for good.
+    const outside = replacing && existing?.kind === 'outside' ? existing : undefined
     const paymentId = (await payments.add({
       profile_id: owner,
       bill_id: billId,
@@ -1913,6 +1917,13 @@ export class IndexedDBAdapter implements StorageAdapter {
       amount: baseAmountOf(charge),
       paid_date: paidDateFor(timing, occurrence, day, payment.today),
       created_at: payment.createdAt,
+      ...(outside
+        ? {
+            replaced_kind: 'outside',
+            replaced_amount: outside.amount,
+            replaced_paid_date: outside.paid_date,
+          }
+        : {}),
     })) as number
     const pattern = patternToLearn(
       {

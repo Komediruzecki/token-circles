@@ -84,6 +84,31 @@ async function gymPaidOutsideThenCharged(api: ContractApi, expect: Expect) {
 }
 
 /**
+ * Gym paid outside the app for 30.00 today, then Mark paid links the bank's charge of 45.00 from
+ * two days ago in that payment's place. 45.00 is too far from 30.00 for the charge to take the row
+ * over on its own.
+ */
+async function gymPaidOutsideThenLinked(api: ContractApi, expect: Expect) {
+  const id = await bill(api, expect, { name: 'Gym', amount: 30 });
+  const outside = await api.post(`/api/bills/${id}/mark-paid`, { kind: 'outside' });
+  expectOk(expect, outside, 'POST mark-paid outside the app');
+  const charged = await charge(api, expect, {
+    description: 'GYM 7781',
+    amount: 45,
+    date: addDays(today(), -2),
+  });
+  const linked = await api.post(`/api/bills/${id}/mark-paid`, {
+    transactionId: charged,
+    replaces: outside.body.paymentId,
+  });
+  expectOk(expect, linked, 'POST mark-paid with the charge, replacing the outside payment');
+  expect(await paymentsOf(api, expect, id)).toEqual([
+    expect.objectContaining({ kind: 'confirmed', transaction_id: charged }),
+  ]);
+  return { id, paymentId: linked.body.paymentId as number, charge: charged };
+}
+
+/**
  * Gym reads "Paid outside the app" again, for 30.00 today, still paid, and nothing asked. `left`:
  * the "Not this one" decisions and the transactions there are by then (an undo keeps the charge and
  * says it is not Gym's; a deleted charge leaves neither).
@@ -257,6 +282,32 @@ export const billMatching = [
     "deleting the bank's charge on a date paid outside the app puts the outside payment back",
     async (api, expect) => {
       const gym = await gymPaidOutsideThenCharged(api, expect);
+      expectOk(expect, await api.delete(`/api/transactions/${gym.charge}`), 'DELETE the charge');
+      await expectPaidOutsideAgain(api, expect, gym.id, gym.paymentId, {
+        decisions: 0,
+        transactions: 0,
+      });
+    }
+  ),
+
+  // Mark paid linking the charge in place of a payment made outside the app remembers it too.
+  scenario(
+    'Undo of a charge Mark paid linked in place of a payment made outside the app puts it back',
+    async (api, expect) => {
+      const gym = await gymPaidOutsideThenLinked(api, expect);
+      expectOk(
+        expect,
+        await api.post(`/api/bills/${gym.id}/mark-unpaid`, { paymentId: gym.paymentId }),
+        'POST mark-unpaid'
+      );
+      await expectPaidOutsideAgain(api, expect, gym.id, gym.paymentId);
+    }
+  ),
+
+  scenario(
+    'deleting a charge Mark paid linked in place of a payment made outside the app puts it back',
+    async (api, expect) => {
+      const gym = await gymPaidOutsideThenLinked(api, expect);
       expectOk(expect, await api.delete(`/api/transactions/${gym.charge}`), 'DELETE the charge');
       await expectPaidOutsideAgain(api, expect, gym.id, gym.paymentId, {
         decisions: 0,
