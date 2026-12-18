@@ -30,7 +30,7 @@ import type { Plugin } from 'vite'
  *   no answer from the Worker, which is an offline start. core/entryQueueWrites.ts keeps the
  *   quick entries that wait on the device, core/entrySender.ts sends them, and
  *   WaitingEntriesDialog lists them: all after an add that got no answer.
- * - features/billLinks.ts, which the badge store (core/achievementsStore.ts) loads on demand on
+ * - features/billLinksLoad.ts, which the badge store (core/achievementsStore.ts) loads on demand on
  *   every first screen: the charges that pay a bill, for Getting started's count. Kept out of the
  *   entry chunk for its size, it is still a chunk the first screen fetches.
  */
@@ -54,7 +54,7 @@ export const SHELL_CHUNKS: readonly string[] = [
   'src/components/WaitingEntriesDialog.tsx',
   'src/core/entrySender.ts',
   'src/core/entryQueueWrites.ts',
-  'src/features/billLinks.ts',
+  'src/features/billLinksLoad.ts',
 ]
 
 /** What shellChunkFiles reads of a build's output: Rollup's chunks, with Vite's CSS for each. */

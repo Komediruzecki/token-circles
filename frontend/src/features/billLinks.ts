@@ -1,11 +1,10 @@
 /**
  * The charges that pay a bill, as GET /api/bills/linked-transactions answers them: read by the
- * subscription scan and by the badge snapshot Getting started counts from. A module of its own,
- * which the badge store loads on demand: that store is in the app's entry chunk, and reaching this
- * through scanTracking.ts pulled the bill matcher, the schedule and the payee rules in with it
- * (about 5 kB gzip, over the entry budget).
+ * subscription scan and, through billLinksLoad.ts, by the badge snapshot Getting started counts
+ * from. A module of its own, importing nothing: the badge store is in the app's entry chunk, and
+ * reaching this through scanTracking.ts pulled the bill matcher, the schedule and the payee rules
+ * in with it (about 5 kB gzip, over the entry budget).
  */
-import { apiGet } from '../core/api'
 
 /**
  * The charges that pay a bill, each with the bill it pays, from GET /api/bills/linked-transactions.
@@ -22,13 +21,4 @@ export function linksOf(reply: unknown): Map<number, number> {
     }
   }
   return links
-}
-
-/** The active profile's charges that pay a bill. A failed read is none: what reads them goes on. */
-export async function loadBillLinks(): Promise<Map<number, number>> {
-  try {
-    return linksOf(await apiGet('/api/bills/linked-transactions'))
-  } catch {
-    return new Map()
-  }
 }
