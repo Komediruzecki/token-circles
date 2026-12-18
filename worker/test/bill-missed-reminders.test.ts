@@ -157,6 +157,23 @@ describe('the bills email', () => {
   });
 });
 
+describe('a bill missed last month and due again this month', () => {
+  it('asks about last month and still reminds of this month', async () => {
+    // Due on the 12th: 12 Oct went by with no payment, and 12 Nov is two days overdue.
+    await env.DB.prepare(
+      "INSERT INTO bills (profile_id, name, amount, frequency, due_date, is_active, type) VALUES (?, 'Example Car Loan', 210, 'monthly', '2026-10-12', 1, 'bill')"
+    )
+      .bind(OWNED)
+      .run();
+    await runScheduledReminders('0 8 * * *', env);
+    const [mail] = mailTo(OWNER_EMAIL);
+    expect(mail!.text).toContain(
+      "Did you pay Example Car Loan last month? The payment due 12 Oct hasn't shown up."
+    );
+    expect(mail!.text).toContain('- Example Car Loan: €210.00. Overdue (2026-11-12).');
+  });
+});
+
 describe('Settings > Email reminders', () => {
   it('has subscriptions in the bills email off by default, and saves the switch', async () => {
     const cookie = (await sessionCookie(OWNER, 'password', env)).split(';')[0]!;

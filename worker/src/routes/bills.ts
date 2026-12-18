@@ -44,8 +44,13 @@ import type {
 import type { AppEnv } from '../index';
 import { requireAuth } from '../auth';
 import { configuredBaseCurrency } from '../base-currency';
-import { getProfileId, getProfileIds } from '../profile';
-import { autopayRecordStatements, checkWritableBillPayments, importedDays } from '../billMatching';
+import { canAccessProfile, getProfileId, getProfileIds } from '../profile';
+import {
+  autopayRecordStatements,
+  checkWritableBillPayments,
+  importedDays,
+  plannedPayments,
+} from '../billMatching';
 import { missedPayments } from '../billMissed';
 import { isDueDateGoneBy } from '../../../shared/billMissed';
 import { accept, HttpError, refuse } from '../http';
@@ -146,7 +151,12 @@ billsRoutes.get('/api/bills', requireAuth, async (c) => {
   // next_due_date is worked out, not read: the column is never written, and the due date a bill
   // was saved with is only its first. missed_payment is a date gone by with no payment, or one the
   // import has not reached yet (shared/billMissed.ts).
-  const missed = await missedPayments(c.env.DB, rows, today);
+  // A read that may not change the profile writes no payment (billMatching.ts): the ones the
+  // matcher would write count all the same, so a charge that came in is no missed payment.
+  const planned = (await canAccessProfile(c.env.DB, c.get('userId'), pid, 'write'))
+    ? []
+    : await plannedPayments(c.env.DB, pid, today);
+  const missed = await missedPayments(c.env.DB, rows, today, planned);
   const billsWithStatus = rows.map((b) => ({
     ...billResponse(b),
     next_due_date: nextDueDate(b, today),

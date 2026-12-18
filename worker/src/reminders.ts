@@ -426,7 +426,7 @@ async function getUpcomingBills(
   >(
     env.DB,
     `SELECT id, profile_id, name, amount, frequency, day_of_month, due_date, last_paid_date,
-            is_active, type, account_id, created_at
+            is_active, type, account_id, created_at, autopay, autopay_through
        FROM bills
       WHERE profile_id = ? AND is_active = 1
         AND (type = 'bill' ${subscriptions ? "OR type = 'subscription'" : ''})`,
@@ -448,7 +448,13 @@ async function getUpcomingBills(
     });
   }
   const upcoming = comingUp(bills, today)
-    .filter((bill) => bill.days_until <= 7 && missedOf.get(bill.id)?.state !== 'missed')
+    .filter((bill) => {
+      // A bill whose missed date is the one it is due on is asked about, not listed again; one
+      // missed last month is still reminded of this month's date.
+      const missed = missedOf.get(bill.id);
+      const asked = missed?.state === 'missed' && missed.occurrence === bill.next_due_date;
+      return bill.days_until <= 7 && !asked;
+    })
     .map((bill) => ({
       name: bill.name,
       amount: bill.amount,

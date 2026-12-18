@@ -121,6 +121,19 @@ describe('a profile shared with the household', () => {
     expect(await payments()).toEqual([]);
   });
 
+  it("View only: a member isn't told a payment is missing when the bank's charge is in", async () => {
+    // Water's charge of 14 Nov pays its 15 Nov date, though nothing is written for a View only
+    // read; Gym's charge is 15.00 over, so its 15 Oct is still missed.
+    const listed = (await (
+      await get(memberCookie, '/api/bills', { 'X-Profile-Id': String(OWNED) })
+    ).json()) as { name: string; missed_payment: { occurrence: string } | null }[];
+    expect(listed.find((b) => b.name === 'Water')?.missed_payment).toBeNull();
+    expect(listed.find((b) => b.name === 'Gym')?.missed_payment).toMatchObject({
+      occurrence: '2026-10-15',
+    });
+    expect(await payments()).toEqual([]);
+  });
+
   it('View and edit: a member reading the bills lets the charges pay them, and is asked the rest', async () => {
     await share('household_shared');
     const listed = (await (
