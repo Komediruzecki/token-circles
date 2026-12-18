@@ -385,6 +385,8 @@ for (const [pass, test] of both) {
 
 // 2.14 is a cloud case: a second tab of the same signed-in browser.
 cloudTest.describe('5.16.0 s2 pages follow writes [cloud]', () => {
+  // 2.14 shows four pages twice and lets each settle; on a busy machine it ran past 60 s.
+  cloudTest.describe.configure({ timeout: 120_000 })
   cloudTest(
     '2.14 tab A shows what tab B wrote, after B was in front for over a minute @release',
     async ({ m }) => {
