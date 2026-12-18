@@ -233,7 +233,8 @@ describe('adding what the scan found', () => {
 
     expect(apiMocks.apiPost).toHaveBeenCalledWith(
       '/api/bills',
-      expect.objectContaining({ name: 'Netflix', amount: 15.49, type: 'subscription' })
+      expect.objectContaining({ name: 'Netflix', amount: 15.49, type: 'subscription' }),
+      { profileId: 1 }
     )
     expect(apiMocks.showToast).toHaveBeenCalledWith('2 subscriptions added', 'success')
     expect(scan.chosenCount()).toBe(0)
@@ -421,11 +422,13 @@ describe('regular payments it has no name for', () => {
 
     expect(apiMocks.apiPost).toHaveBeenCalledWith(
       '/api/bills',
-      expect.objectContaining({ name: GYM, amount: 29.9, type: 'subscription', category_id: 4 })
+      expect.objectContaining({ name: GYM, amount: 29.9, type: 'subscription', category_id: 4 }),
+      { profileId: 1 }
     )
     expect(apiMocks.apiPost).toHaveBeenCalledWith(
       '/api/bills',
-      expect.objectContaining({ name: LANDLORD, amount: 850, type: 'bill', category_id: 1 })
+      expect.objectContaining({ name: LANDLORD, amount: 850, type: 'bill', category_id: 1 }),
+      { profileId: 1 }
     )
   })
 
@@ -1304,7 +1307,8 @@ describe('bills the person already has under another name', () => {
     expect(await scan.addSelected()).toBe(1)
     expect(apiMocks.apiPost).toHaveBeenCalledWith(
       '/api/bills',
-      expect.objectContaining({ name: 'BRAMBLE LETTINGS LTD', payee_pattern: 'bramble lettings' })
+      expect.objectContaining({ name: 'BRAMBLE LETTINGS LTD', payee_pattern: 'bramble lettings' }),
+      { profileId: 1 }
     )
   })
 
@@ -1325,6 +1329,36 @@ describe('bills the person already has under another name', () => {
     try {
       const scan = await mount('Netflix')
       expect(await scan.addSelected()).toBe(1)
+      expect(apiMocks.apiPost).toHaveBeenCalledWith(
+        '/api/bills/31/mark-paid',
+        { transactionId: 4 },
+        { profileId: 1 }
+      )
+    } finally {
+      localStorage.removeItem('currentProfileId')
+    }
+  })
+
+  // Review finding 5: the charges are the profile's that was active when the scan ran. Another tab
+  // switching profile before Add sent the bill to that other profile.
+  it('adds to the profile the scan read, though another tab switched profile since', async () => {
+    const netflix = [95, 65, 35, 5].map((days, i) =>
+      withId(1 + i, 'NETFLIX.COM AMSTERDAM', 13.99, days)
+    )
+    answer({ '/api/transactions': netflix })
+    localStorage.setItem('currentProfileId', '1')
+    apiMocks.apiPost.mockImplementation(async (url: string) =>
+      url === '/api/bills' ? { id: 31 } : { ok: true }
+    )
+    try {
+      const scan = await mount('Netflix')
+      localStorage.setItem('currentProfileId', '2')
+      expect(await scan.addSelected()).toBe(1)
+      expect(apiMocks.apiPost).toHaveBeenCalledWith(
+        '/api/bills',
+        expect.objectContaining({ name: 'Netflix' }),
+        { profileId: 1 }
+      )
       expect(apiMocks.apiPost).toHaveBeenCalledWith(
         '/api/bills/31/mark-paid',
         { transactionId: 4 },
