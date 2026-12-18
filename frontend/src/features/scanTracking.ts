@@ -10,7 +10,8 @@
  * to call the charge the bill's.
  *
  * A find that is not tracked may still look like a bill that has no payee words yet: an active
- * bill of the same period, whose amount the find's fits (shared/billMatcher.ts amountFits) and
+ * bill of the same period, whose amount the find's fits in the base currency (shared/billMatcher.ts
+ * amountFits) and
  * whose schedule has a date near the find's latest charge. The scan asks the person rather than
  * deciding. Pure, no signals and no fetching.
  */
@@ -89,6 +90,8 @@ const frequencyOf = (bill: ExistingBillLike): string =>
 /** What `looksLikeBill` reads of a find. */
 export interface FindShape {
   amount: number
+  /** The latest charge's amount in the base currency, the one bills are kept in. */
+  baseAmount?: number
   frequency: DetectedFrequency
   lastDate: string
 }
@@ -105,19 +108,20 @@ export function looksLikeBill(
   bills: readonly ExistingBillLike[],
   claimed: ReadonlySet<number> = new Set()
 ): ExistingBillLike | undefined {
+  // Bills, and the matcher, read amounts in the base currency: a find charged in another currency
+  // is compared at its converted amount, as the matcher compares its charges.
+  const base = find.baseAmount ?? find.amount
   const fits = bills.filter((bill) => {
     if (typeof bill.id !== 'number' || claimed.has(bill.id)) return false
     if (!isActive(bill) || patternOf(bill) !== '') return false
     if (frequencyOf(bill) !== find.frequency) return false
     const amount = Number(bill.amount)
     if (!Number.isFinite(amount)) return false
-    if (
-      !amountFits({ amount, amount_min: bill.amount_min, amount_max: bill.amount_max }, find.amount)
-    ) {
+    if (!amountFits({ amount, amount_min: bill.amount_min, amount_max: bill.amount_max }, base)) {
       return false
     }
     return occurrenceNear(bill, find.lastDate, { beforeFirstDue: true }) !== null
   })
-  const apart = (bill: ExistingBillLike) => Math.abs(Math.abs(Number(bill.amount)) - find.amount)
+  const apart = (bill: ExistingBillLike) => Math.abs(Math.abs(Number(bill.amount)) - base)
   return fits.sort((a, b) => apart(a) - apart(b) || Number(a.id) - Number(b.id))[0]
 }

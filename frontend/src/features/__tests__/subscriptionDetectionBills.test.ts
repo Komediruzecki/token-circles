@@ -268,3 +268,18 @@ describe('a find whose name names its charges', () => {
     expect(findOf(detect(LETTINGS, []), 'BRAMBLE LETTINGS LTD').namesItsCharges).toBeUndefined()
   })
 })
+
+// Review finding 6: a bill's amount and the matcher's are in the base currency (amount_local). A
+// find charged in another currency was compared in that currency.
+describe('a find charged in another currency', () => {
+  const inDollars = (amount: number, local: number) =>
+    LETTINGS.map((t) => ({ ...t, amount, currency: 'USD', amount_local: local }))
+
+  it('is compared with the bill in the base currency', () => {
+    const near = findOf(detect(inDollars(1030, 950), [rent()]), 'BRAMBLE LETTINGS LTD')
+    expect(near.amount).toBe(1030)
+    expect(near.looksLike).toEqual({ id: 7, name: 'Rent', profile_id: 4 })
+    const far = findOf(detect(inDollars(950, 870), [rent()]), 'BRAMBLE LETTINGS LTD')
+    expect(far.looksLike).toBeUndefined()
+  })
+})

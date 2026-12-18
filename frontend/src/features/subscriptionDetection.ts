@@ -13,6 +13,7 @@
  * only accepted with a stable, recurring amount.
  */
 
+import { baseAmountOf } from '../../../shared/billPayments'
 import { categoryLookup } from '../../../shared/guidance/kinds'
 import { namesBillByWords, payeePatternOf } from '../../../shared/payeeText'
 import { localToday } from '../utils/period'
@@ -45,7 +46,6 @@ import { BRANDS, SHARED_WORDS } from './subscriptionBrands'
 import { CATALOG_ITEMS } from './subscriptionCatalog'
 import type { BillType } from '../../../shared/billSchema'
 import type { KindedCategory } from '../../../shared/guidance/kinds'
-import type { PayeeTexts } from '../../../shared/payeeText'
 import type { ChargeEvidence, DetectedFrequency, EvidenceCharge, GroupTxn } from './chargePatterns'
 import type { BillRef, LinkedTransactions } from './scanTracking'
 import type { CatalogItem, CatalogPlan } from './subscriptionCatalog'
@@ -70,6 +70,8 @@ export interface DetectableTransaction {
   id?: number | null
   /** The account it was paid from: the evidence names it. */
   account_id?: number | null
+  /** The amount in the base currency, for a charge in another one: what bills are compared in. */
+  amount_local?: number | null
 }
 
 /**
@@ -102,6 +104,8 @@ export interface DetectedSubscription {
   name: string
   /** Proposed price: the most recent charge amount (absolute). */
   amount: number
+  /** That amount in the base currency (amount_local when the charge has one), as bills keep theirs. */
+  baseAmount?: number
   currency: string | null
   frequency: DetectedFrequency
   confidence: DetectionConfidence
@@ -481,7 +485,7 @@ export function matchMerchant(text: string): MerchantMatch | null {
 interface MatchGroup {
   match: MerchantMatch
   ambiguous: boolean
-  txns: (GroupTxn & { payee: string; texts: PayeeTexts })[]
+  txns: (GroupTxn & { payee: string; texts: DetectableTransaction })[]
 }
 
 /** The price a group charges now: its latest charge of the run it keeps to, else its latest. */
@@ -692,6 +696,7 @@ export function detectSubscriptions(
       occurrences: txns.length,
       firstDate: txns[0].date,
       lastDate: latest.date,
+      baseAmount: Math.round(baseAmountOf(latest.texts) * 100) / 100,
       // Next expected charge, rolled forward so it's never in the past.
       suggestedDueDate: nextDueDate(latest.dateMs, frequency, todayMs),
       categoryHints: group.match.categoryHints,
