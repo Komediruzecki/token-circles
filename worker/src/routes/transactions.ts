@@ -16,7 +16,7 @@ import type { FieldErrors } from '../../../shared/refusal';
 import type { TransactionDefaults } from '../../../shared/transactionSchema';
 import type { AppEnv } from '../index';
 import { requireAuth } from '../auth';
-import { getProfileId, getProfileIds, ownsProfile } from '../profile';
+import { canAccessProfile, getProfileId, getProfileIds, ownsProfile } from '../profile';
 import { accept, HttpError, refuse } from '../http';
 import { recalcGoalsByCategory } from '../recalc-goals';
 import { reversibleTransferGroups, unlinkTransferGroups } from '../transfer-halves';
@@ -1177,6 +1177,23 @@ transactionsRoutes.post('/api/transactions/mark-loan', requireAuth, async (c) =>
 // ── POST /api/transactions — create ───────────────────────────────────────────
 // The body is checked with the rules local-first and the Transactions form run
 // (shared/transactionSchema.ts): a refused body answers 400 naming each field, in their words.
+/** The profile the request names (X-Profile-Id) when this account may read it, else null. */
+async function readableHeaderProfile(c: Context<AppEnv>): Promise<number | null> {
+  const header = (c.req.header('X-Profile-Id') ?? '').trim();
+  if (!/^\d+$/.test(header)) return null;
+  const id = parseInt(header, 10);
+  return (await canAccessProfile(c.env.DB, c.get('userId'), id, 'read')) ? id : null;
+}
+
+/** Keep `work` running once the answer is gone; without an execution context, it simply runs. */
+function keepAlive(c: Context<AppEnv>, work: Promise<unknown>): void {
+  try {
+    c.executionCtx.waitUntil(work);
+  } catch {
+    /* no ExecutionContext (the app called directly): awaited by the caller as before */
+  }
+}
+
 /** The row `profileId` already stored under a quick entry's key, if any. */
 function savedWithKey(DB: D1Database, profileId: number, key: string): Promise<TxRow | null> {
   return db.first<TxRow>(
@@ -1194,23 +1211,25 @@ function clientKeyTaken(err: unknown): boolean {
 }
 
 transactionsRoutes.post('/api/transactions', requireAuth, async (c) => {
+  const body: unknown = await c.req.json();
+  // A quick entry that waited on the device for a connection carries a key of its own, the same on
+  // every resend (shared/clientKey.ts). One the named profile already holds is that entry, saved by
+  // a send whose answer was lost: it is answered with that row, before anything about the body is
+  // checked (the category it names may have been deleted since), and with read access only, before
+  // the write check (the profile may have become View only since).
+  const keyRead = readClientKey(body);
+  if (!keyRead.ok) throw refuse({ client_key: CLIENT_KEY_MESSAGE });
+  const clientKey = keyRead.key;
+  if (clientKey !== null) {
+    const readable = await readableHeaderProfile(c);
+    const saved = readable === null ? null : await savedWithKey(c.env.DB, readable, clientKey);
+    if (saved) return c.json(saved);
+  }
   const pid = await getProfileId(c);
   // `pids` (the full selected set) still scopes the multi-profile goal recalc below, matching
   // local's getCurrentProfileIds(); balance mutations, by contrast, are scoped to the single
   // write profile `pid` (see below).
   const pids = await getProfileIds(c);
-  const body: unknown = await c.req.json();
-  // A quick entry that waited on the device for a connection carries a key of its own, the same on
-  // every resend (shared/clientKey.ts). One this profile already holds is that entry, saved by a
-  // send whose answer was lost: it is answered with that row, before anything about the body is
-  // checked, as the category it names may have been deleted since.
-  const keyRead = readClientKey(body);
-  if (!keyRead.ok) throw refuse({ client_key: CLIENT_KEY_MESSAGE });
-  const clientKey = keyRead.key;
-  if (clientKey !== null) {
-    const saved = await savedWithKey(c.env.DB, pid, clientKey);
-    if (saved) return c.json(saved);
-  }
   const defaults = await transactionDefaults(c, pid);
   const checked = checkTransactionFields(body, defaults);
   // A body refused for its own fields gets the answer local-first gives it, a transfer's missing
@@ -1361,13 +1380,15 @@ transactionsRoutes.post('/api/transactions', requireAuth, async (c) => {
 
   // Apply auto-apply tag rules to the new row. Deliberately after the balance batch has
   // committed and fail-soft inside autoApplyTagRules — a tagging problem must never fail or
-  // roll back a transaction the user successfully saved.
-  if (created) {
-    await autoApplyTagRules(c.env.DB, pid, created.id as number, created);
-  }
-
-  // Recalculate linked goal progress.
-  if (category_id) await recalcGoalsByCategory(c.env.DB, category_id, pids);
+  // roll back a transaction the user successfully saved. Then recalculate linked goal progress.
+  // Both are kept alive past the answer (waitUntil): a send whose answer is lost on the way can
+  // end the request after the commit, and its resend finds the row by its key and runs neither.
+  const afterInsert = (async () => {
+    if (created) await autoApplyTagRules(c.env.DB, pid, created.id as number, created);
+    if (category_id) await recalcGoalsByCategory(c.env.DB, category_id, pids);
+  })();
+  keepAlive(c, afterInsert);
+  await afterInsert;
 
   return c.json(created);
 });

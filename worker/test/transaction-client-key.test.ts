@@ -9,10 +9,11 @@
  * the body is checked, since the category it names may have been deleted in between. Keys belong
  * to a profile, and a create without one is stored as before.
  */
-import { env, SELF } from 'cloudflare:test';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { createExecutionContext, env, SELF, waitOnExecutionContext } from 'cloudflare:test';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { sessionCookie } from './helpers/session';
+import worker from '../src/index';
 
 const USER = 9861;
 const PROFILE = 98610;
@@ -21,6 +22,12 @@ const EVERYDAY = 986101;
 const ELSEWHERE_ACCOUNT = 986102;
 const GROCERIES = 986103;
 const ELSEWHERE_CATEGORY = 986104;
+// A profile another account shares with this one through a household.
+const SHARER = 9862;
+const HOUSEHOLD = 9863;
+const SHARED = 98612;
+const SHARED_ACCOUNT = 986105;
+const SHARED_CATEGORY = 986106;
 
 const KEY = '0f8c2b1e-5d4a-4c39-9e27-7b1a6c3d2e10';
 
@@ -28,17 +35,29 @@ let cookie = '';
 
 beforeEach(async () => {
   await env.DB.batch([
-    env.DB.prepare('DELETE FROM transactions WHERE profile_id IN (?, ?)').bind(
+    env.DB.prepare('DELETE FROM transactions WHERE profile_id IN (?, ?, ?)').bind(
       PROFILE,
-      OTHER_PROFILE
+      OTHER_PROFILE,
+      SHARED
     ),
-    env.DB.prepare('DELETE FROM categories WHERE profile_id IN (?, ?)').bind(
+    env.DB.prepare('DELETE FROM categories WHERE profile_id IN (?, ?, ?)').bind(
       PROFILE,
-      OTHER_PROFILE
+      OTHER_PROFILE,
+      SHARED
     ),
-    env.DB.prepare('DELETE FROM accounts WHERE profile_id IN (?, ?)').bind(PROFILE, OTHER_PROFILE),
-    env.DB.prepare('DELETE FROM profiles WHERE id IN (?, ?)').bind(PROFILE, OTHER_PROFILE),
-    env.DB.prepare('DELETE FROM users WHERE id = ?').bind(USER),
+    env.DB.prepare('DELETE FROM accounts WHERE profile_id IN (?, ?, ?)').bind(
+      PROFILE,
+      OTHER_PROFILE,
+      SHARED
+    ),
+    env.DB.prepare('DELETE FROM profiles WHERE id IN (?, ?, ?)').bind(
+      PROFILE,
+      OTHER_PROFILE,
+      SHARED
+    ),
+    env.DB.prepare('DELETE FROM household_members WHERE household_id = ?').bind(HOUSEHOLD),
+    env.DB.prepare('DELETE FROM households WHERE id = ?').bind(HOUSEHOLD),
+    env.DB.prepare('DELETE FROM users WHERE id IN (?, ?)').bind(USER, SHARER),
   ]);
   const account = (id: number, profile: number, name: string) =>
     env.DB.prepare(
@@ -64,6 +83,24 @@ beforeEach(async () => {
     account(ELSEWHERE_ACCOUNT, OTHER_PROFILE, 'Elsewhere'),
     category(GROCERIES, PROFILE),
     category(ELSEWHERE_CATEGORY, OTHER_PROFILE),
+    env.DB.prepare(
+      "INSERT INTO users (id, email, auth_provider, token_version) VALUES (?, 'client-key-sharer@example.com', 'password', 1)"
+    ).bind(SHARER),
+    env.DB.prepare("INSERT INTO households (id, name, created_by) VALUES (?, 'Flat', ?)").bind(
+      HOUSEHOLD,
+      SHARER
+    ),
+    env.DB.prepare(
+      "INSERT INTO household_members (household_id, user_id, role) VALUES (?, ?, 'owner')"
+    ).bind(HOUSEHOLD, SHARER),
+    env.DB.prepare(
+      "INSERT INTO household_members (household_id, user_id, role) VALUES (?, ?, 'member')"
+    ).bind(HOUSEHOLD, USER),
+    env.DB.prepare(
+      "INSERT INTO profiles (id, user_id, name, household_id, visibility) VALUES (?, ?, 'Shared', ?, 'household_shared')"
+    ).bind(SHARED, SHARER, HOUSEHOLD),
+    account(SHARED_ACCOUNT, SHARED, 'Shared'),
+    category(SHARED_CATEGORY, SHARED),
   ]);
   cookie = (await sessionCookie(USER, 'password', env)).split(';')[0];
 });
@@ -190,5 +227,54 @@ describe('a quick entry sent again with its key', () => {
     expect(ids[0]).toBe(ids[1]);
     expect(await rowsIn(PROFILE)).toHaveLength(1);
     expect(await balanceOf(EVERYDAY)).toBeCloseTo(1000 - 23.5, 2);
+  });
+
+  // Review of #887: the write check came first, so a resend to a profile that had turned View
+  // only since its first send was saved got a 403, and the app listed a saved entry as not saved.
+  it('is answered with the saved row after its profile turned View only', async () => {
+    const shared = entry({ category_id: SHARED_CATEGORY, account_id: SHARED_ACCOUNT });
+    const first = await create(shared, SHARED);
+    expect(first.status).toBe(200);
+    const saved = (await first.json()) as { id: number };
+    await env.DB.prepare("UPDATE profiles SET visibility = 'household_view' WHERE id = ?")
+      .bind(SHARED)
+      .run();
+
+    const again = await create(shared, SHARED);
+
+    expect(again.status).toBe(200);
+    expect(((await again.json()) as { id: number }).id).toBe(saved.id);
+    // A new entry for that profile is refused as before.
+    const fresh = await create(
+      { ...shared, client_key: 'b26f0c1d-77e3-4a51-9d0e-3c8a2f6e1b97' },
+      SHARED
+    );
+    expect(fresh.status).toBe(403);
+    expect(await rowsIn(SHARED)).toHaveLength(1);
+  });
+
+  // Review of #887: tags and goals followed the row inside the request only, so a request ended
+  // after its commit (the answer lost on the way) left them undone, and the resend, answered by
+  // its key, runs neither.
+  it('keeps the tagging and goal work alive past the answer', async () => {
+    const ctx = createExecutionContext();
+    const kept = vi.spyOn(ctx, 'waitUntil');
+    const answer = await worker.fetch(
+      new Request('https://example.com/api/transactions', {
+        method: 'POST',
+        headers: {
+          Cookie: cookie,
+          'Content-Type': 'application/json',
+          'X-Profile-Id': String(PROFILE),
+        },
+        body: JSON.stringify(entry()),
+      }),
+      env,
+      ctx
+    );
+    await waitOnExecutionContext(ctx);
+
+    expect(answer.status).toBe(200);
+    expect(kept).toHaveBeenCalled();
   });
 });
