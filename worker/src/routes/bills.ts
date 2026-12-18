@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
 import { BILL_MESSAGES, checkBillCreate, checkBillEdit } from '../../../shared/billSchema';
 import {
-  billDay,
+  dueDatesBetween,
   chargeWindow,
   comingUp,
   daysFrom,
@@ -214,31 +214,33 @@ billsRoutes.get('/api/bills/calendar', requireAuth, async (c) => {
   let paidAmount = 0;
   let billCount = 0;
 
+  const monthFrom = `${year}-${String(month).padStart(2, '0')}-01`;
+  const monthTo = `${year}-${String(month).padStart(2, '0')}-${String(lastDay).padStart(2, '0')}`;
   bills.forEach((b) => {
-    // The bill's day of the month (shared/billSchedule.ts: its due date's), and a day the month does
-    // not have falls on its last day, as shared/calendarMonths.ts moves a monthly date: a bill due on
-    // the 31st was not drawn at all in February, April or June.
-    const day = Math.min(billDay(b), lastDay);
-    const billDateStr = `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+    // Each date the bill falls due in the month (shared/billSchedule.ts dueDatesBetween): a monthly
+    // bill on its day, or the month's last when the month is shorter, a yearly one in its month
+    // only, a weekly or biweekly one on each of its days, none before its first due date. Every
+    // bill was drawn once a month on its day of the month, a yearly one in every month.
     const isPaid = isPaidUp(b, today);
+    for (const billDateStr of dueDatesBetween(b, monthFrom, monthTo, today)) {
+      days[String(Number(billDateStr.slice(8, 10)))]!.push({
+        id: b.id,
+        name: b.name,
+        amount: b.amount,
+        frequency: b.frequency,
+        category_id: b.category_id,
+        category_name: b.category_name,
+        category_color: b.category_color,
+        date: billDateStr,
+        paid: isPaid,
+        type: b.type || 'bill',
+        is_overdue: daysFrom(today, billDateStr) < 0 && !isPaid,
+      });
 
-    days[String(day)]!.push({
-      id: b.id,
-      name: b.name,
-      amount: b.amount,
-      frequency: b.frequency,
-      category_id: b.category_id,
-      category_name: b.category_name,
-      category_color: b.category_color,
-      date: billDateStr,
-      paid: isPaid,
-      type: b.type || 'bill',
-      is_overdue: daysFrom(today, billDateStr) < 0 && !isPaid,
-    });
-
-    totalAmount += b.amount;
-    if (isPaid) paidAmount += b.amount;
-    billCount++;
+      totalAmount += b.amount;
+      if (isPaid) paidAmount += b.amount;
+      billCount++;
+    }
   });
 
   return c.json({

@@ -234,6 +234,34 @@ export function occurrenceOf(bill: BillTiming, date: string): string | null {
 }
 
 /**
+ * The dates the bill falls due from `from` through `to`, oldest first, as the Bill Calendar draws
+ * them: each day a payment on which pays that very day (occurrenceOf), from its first due date on.
+ * A monthly bill falls due on its day (or the month's last), a yearly one on its anniversary, a
+ * weekly or biweekly one every seven or fourteen days from its first due date, a daily one every
+ * day. `today` places a stepped bill with no due date, as nextDueDate does.
+ */
+export function dueDatesBetween(
+  bill: BillTiming,
+  from: string,
+  to: string,
+  today: string
+): string[] {
+  const first = dateOf(bill.due_date);
+  const step = STEP_DAYS.get(frequencyOf(bill));
+  const anchor = anchorOf(bill, today);
+  const dates: string[] = [];
+  for (let day = from; day !== '' && day <= to; day = addDays(day, 1)) {
+    if (first !== null && day < first) continue;
+    const due =
+      step !== undefined
+        ? day >= anchor && stepOnOrBefore(anchor, step, day) === day
+        : occurrenceOf(bill, day) === day;
+    if (due) dates.push(day);
+  }
+  return dates;
+}
+
+/**
  * The date a payment made on `day` is filed under (bill_payments.occurrence): the date it pays
  * (occurrenceOf), or, for one that pays none, the first day of the step it was made in, which it
  * pays up as paidFrom says. A weekly bill first due on 31 October, paid on 1 and again on 9
