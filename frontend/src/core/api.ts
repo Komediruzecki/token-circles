@@ -902,6 +902,14 @@ export class ApiClient {
   }
 
   /**
+   * The charges that pay a bill in the active profile: GET /api/bills/linked-transactions, which
+   * the subscription scan and Getting started read so a bill's own charges are no new find.
+   */
+  async getBillLinks(): Promise<unknown> {
+    return this.request<unknown>('/bills/linked-transactions')
+  }
+
+  /**
    * Get a single bill
    */
   async getBill(id: number): Promise<Models.Bill> {

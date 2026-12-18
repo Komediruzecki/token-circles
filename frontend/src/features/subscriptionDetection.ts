@@ -230,11 +230,12 @@ export function recentForScan<T extends { date: string }>(transactions: T[], now
 }
 
 /**
- * Whether a proposal is worth adding: not a bill yet, and more than a low-confidence guess. The
- * scan ticks these, and Getting started counts them.
+ * Whether a proposal is worth adding: not a bill yet, not like one the person has, and more than a
+ * low-confidence guess. The scan ticks these, and Getting started counts them.
  */
 export function worthTracking(found: DetectedSubscription): boolean {
-  return !found.alreadyTracked && found.confidence !== 'low'
+  // One that looks like a bill the person has is asked about first ("Link to <Bill>"), not added.
+  return !found.alreadyTracked && found.confidence !== 'low' && !found.looksLike
 }
 
 /**
