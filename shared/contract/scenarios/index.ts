@@ -30,6 +30,7 @@ import { session } from './session';
 import { settings } from './settings';
 import { sourceRecords } from './sourceRecords';
 import { tags } from './tags';
+import { transactionEssentials } from './transactionEssentials';
 import { transactionPages } from './transactionPages';
 import { transactions } from './transactions';
 import { transferLinks } from './transferLinks';
@@ -68,6 +69,7 @@ export const SCENARIOS: Readonly<Record<string, readonly Scenario[]>> = {
   settings,
   sourceRecords,
   tags,
+  transactionEssentials,
   transactionPages,
   transactions,
   transferLinks,

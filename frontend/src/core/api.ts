@@ -1217,6 +1217,17 @@ export class ApiClient {
   }
 
   /**
+   * The active profile's entries with what the badges, the circles and Getting started read of
+   * each (core/achievementsStore.ts): the full list is about 770 bytes an entry, and the badges
+   * read again after every write.
+   */
+  async getTransactionEssentials(): Promise<Models.TransactionEssential[]> {
+    return this.request(`/transactions/essentials`, undefined, {
+      profileScope: 'active',
+    })
+  }
+
+  /**
    * Batch mark transactions as reconciled by ID list
    */
   async reconcileByIds(transactionIds: number[]): Promise<{ message: string; updated: number }> {

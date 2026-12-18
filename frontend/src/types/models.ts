@@ -59,6 +59,32 @@ export interface Profile {
 }
 
 // ============ TRANSACTIONS ============
+/**
+ * An entry as the badges, the circles and Getting started read it (GET /api/transactions/essentials):
+ * what they count, and the words the subscription scan matches on. Not the names, tags and the rest
+ * the full list joins in.
+ */
+export type TransactionEssential = Pick<
+  Transaction,
+  | 'id'
+  | 'profile_id'
+  | 'date'
+  | 'type'
+  | 'amount'
+  | 'amount_local'
+  | 'currency'
+  | 'category_id'
+  | 'account_id'
+  | 'transfer_account_id'
+  | 'reconciled'
+> & {
+  /** As stored: an import can leave any of them empty. */
+  description: string | null
+  beneficiary: string | null
+  payor: string | null
+  notes: string | null
+}
+
 export interface Transaction {
   id: TransactionId
   description: string

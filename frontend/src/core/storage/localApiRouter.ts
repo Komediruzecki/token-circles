@@ -231,6 +231,11 @@ const routes: RouteDef[] = [
     handler: dispatch({ GET: () => h.reconcileSummary() }),
   },
   {
+    pattern: /^\/transactions\/essentials$/,
+    methods: ['GET'],
+    handler: dispatch({ GET: () => h.transactionEssentials() }),
+  },
+  {
     pattern: /^\/transactions\/reconcile-batch$/,
     methods: ['PUT'],
     handler: dispatch({ PUT: (ctx) => h.reconcileBatch(ctx.body, ctx.headers) }),
