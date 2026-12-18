@@ -60,6 +60,33 @@ online-only with the message they have.
   form or opening a copy forgets the key) and Drop, which asks first. Signing out from the rail or
   the profile panel with entries waiting asks: Sign out (they stay for the next sign-in here), Drop
   them and sign out, or Stay signed in.
+- **After review** (and maff's call on 502, 503 and 504):
+  - The first send also waits on a 502, 503 or 504, with its own toast ("Token Circles isn't
+    answering right now, so this entry waits on this device. It's added to your account once it
+    does."); a plain 500 fails as before.
+  - Fix opens the form in the profile the entry was made in: it switches to it first
+    (`PROFILE_SELECT_EVENT`, as the profile menu would), so the form's lists, its draft values and
+    the create's `X-Profile-Id` are that profile's. When that profile can't be written any more,
+    saving in the one on screen is asked for ("Save it in another profile?") and its category and
+    account are picked there. Each entry shows its profile.
+  - The Worker looks the key up with read access before the write check, so a resend to a profile
+    that turned View only since its first send was saved gets that row. A 403 with no code is
+    kept as the profile's refusal (`profileBlocked`), apart from one about the entry. Each pass
+    asks `/auth/me` first and sends nothing unless the session is still the queue's account.
+  - Each entry is its own localStorage item, `tc-entry-queue:<owner>:<key>`, so two tabs never
+    rewrite one list. A refusal or a removal that storage refuses ends the pass with a wait, and a
+    pass tries each key once. A storage event from another tab schedules a send, so entries a
+    closed tab left are sent by the tabs still open.
+  - Tags and goal progress after the insert run inside `executionCtx.waitUntil` as well as being
+    awaited, so a request ended after its commit still finishes them.
+  - Keeping, changing and dropping entries and the sign-out question are
+    `core/entryQueueWrites.ts`, a chunk in `SHELL_CHUNKS` asked for on the first add that waits;
+    the entry keeps the reads, the counts and the first send. A quick entry opening brings the
+    chunk in (`prepareEntryQueue`), while there may still be a connection to fetch it with: asked
+    for only at the first add with no answer, it failed to load offline with no worker cache, and
+    the add failed with it (Playwright caught it on the dev server). Entry chunk 98.34 kB gzip
+    (98.51 before the move; the review's own additions to the entry take back most of what
+    moved).
 - **Not covered**: an entry whose first send was saved, whose answer was lost, and which someone
   deleted on another device before the resend is stored again, as the key lives on the row. There
   is no request timeout, so a send that hangs holds its quick entry until the browser gives up.
