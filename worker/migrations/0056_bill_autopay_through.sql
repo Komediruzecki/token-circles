@@ -32,6 +32,11 @@ ALTER TABLE users ADD COLUMN time_zone TEXT;
 --                        and the column is cleared.
 ALTER TABLE bill_payments ADD COLUMN replaced_account_id INTEGER;
 
+-- Who imports (worker/src/billMatching.ts importedDays): the latest day of an imported row on each
+-- account, read on every bills read. This index holds only the rows an import stamped.
+CREATE INDEX IF NOT EXISTS idx_transactions_imported
+  ON transactions(profile_id, account_id, date) WHERE import_id IS NOT NULL;
+
 -- A deleted transaction takes its payments with it (migration 0054), except a row the bank's
 -- charge took over (migration 0055 for one made outside the app): it goes back to the payment it
 -- remembers. One that was autopay's comes back as an 'autopay' row with no transaction, and the
