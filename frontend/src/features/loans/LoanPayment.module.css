@@ -83,6 +83,20 @@
   cursor: default;
 }
 
+.choiceName {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-width: 0;
+  text-align: left;
+}
+
+.choiceBill {
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
 .choiceNew {
   color: var(--primary-text, var(--primary));
   font-weight: 600;

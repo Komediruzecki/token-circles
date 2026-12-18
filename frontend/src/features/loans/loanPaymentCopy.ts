@@ -69,3 +69,19 @@ export function onManyBillsLine(names: readonly string[]): string {
       : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`
   return `These payments are on ${String(names.length)} bills: ${list}. Pick the payments of one of them and try again.`
 }
+
+/** The charges pay another loan's bill: the binding stops rather than take it over. */
+export function onOtherLoanLine(loanName: string): string {
+  return `These payments pay the bill for "${loanName}". Pick that loan, or open the bill and choose Not a loan payment first.`
+}
+
+/** The bill editor's button that takes a bill off its loan. */
+export const NOT_A_LOAN_PAYMENT = 'Not a loan payment'
+
+/** The toast once a bill is off its loan. */
+export const UNBOUND_TOAST = "It's a plain bill again. Its payments stay on it."
+
+/** Under a loan in "Which loan does it pay?" that has its payment bill. */
+export function loanHasBillLine(billName: string): string {
+  return `Linked to ${billName} already`
+}

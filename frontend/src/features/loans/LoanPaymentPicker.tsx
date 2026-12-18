@@ -17,13 +17,14 @@ import { dialogFocus } from '../../utils/dialogFocus'
 import LoanForm from './LoanForm'
 import pageStyles from './LoanForm.module.css'
 import styles from './LoanPayment.module.css'
-import { BindRefusal, loansOf } from './loanPaymentBinding'
+import { BindRefusal, loansOf, paymentBillNames } from './loanPaymentBinding'
 import {
   ADD_NEW_LOAN,
   bankTakesLine,
   BIND_FAILED,
   boundToast,
   LOAN_PAYMENT_ACTION,
+  loanHasBillLine,
   LOANS_FAILED,
   WHICH_LOAN,
 } from './loanPaymentCopy'
@@ -40,14 +41,23 @@ type View = 'loading' | 'failed' | 'list' | 'form'
 export function LoanPaymentPicker(props: LoanPaymentPickerProps) {
   const [view, setView] = createSignal<View>('loading')
   const [loans, setLoans] = createSignal<PickedLoan[]>([])
+  const [billNames, setBillNames] = createSignal<Map<number, string>>(new Map())
   const [busy, setBusy] = createSignal<number | null>(null)
   const [error, setError] = createSignal('')
 
   const load = async () => {
     setView('loading')
     try {
-      const list = await loansOf(props.source.profileId)
+      // The marks are a help: a failed bills read leaves them out, not the choice.
+      const [list, names] = await Promise.all([
+        loansOf(props.source.profileId),
+        paymentBillNames(props.source.profileId).catch((err: unknown) => {
+          console.error('Failed to read which loans have a payment bill', err)
+          return new Map<number, string>()
+        }),
+      ])
       setLoans(list)
+      setBillNames(names)
       setView(list.length > 0 ? 'list' : 'form')
     } catch (err) {
       console.error('Failed to load the loans for a loan payment', err)
@@ -177,7 +187,19 @@ export function LoanPaymentPicker(props: LoanPaymentPickerProps) {
                             disabled={busy() !== null}
                             onClick={() => void pick(loan)}
                           >
-                            <span>{loan.name}</span>
+                            <span class={styles.choiceName}>
+                              <span>{loan.name}</span>
+                              <Show when={billNames().get(loan.id)}>
+                                {(name) => (
+                                  <span
+                                    class={styles.choiceBill}
+                                    data-test-id="loan-payment-choice-bill"
+                                  >
+                                    {loanHasBillLine(name())}
+                                  </span>
+                                )}
+                              </Show>
+                            </span>
                             <Show when={busy() === loan.id}>
                               <span class={styles.message}>Linking…</span>
                             </Show>

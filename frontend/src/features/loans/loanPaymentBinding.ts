@@ -9,24 +9,30 @@
  *
  * Which bill:
  *
- * 1. The bill the person converts (the bill editor), when there is one.
- * 2. Else the bill the chosen charge already pays: it becomes the loan payment, rather than a
- *    second bill for the same charges.
- * 3. Else the loan's own payment bill, when it has one: the charges are linked to it.
- * 4. Else a new bill, named after the loan: the chosen charge's amount and day, its account, its
- *    payee words, first due on that day nearest the earliest charge (shared/loanPayments.ts
- *    firstDueDate), so Mark paid can place every one of them.
+ * 1. The bill the person converts (the bill editor), when it names no loan yet.
+ * 2. Else the loan's own payment bill, when it has one: the charges are only linked to it, so its
+ *    amount, day and history stay. A loan has one payment bill; both runtimes refuse a second.
+ * 3. Else the one bill the charges are on (any of them, not only the one picked), else the one
+ *    active bill whose payee words find them: it becomes the loan payment, rather than a second
+ *    bill for the same charges. Charges on two bills stop the binding, naming both.
+ * 4. Else a new bill, named after the loan: the amount and day most charges show, the latest
+ *    charge's account, the payee words, first due on that day near the earliest charge
+ *    (shared/loanPayments.ts firstDueDate), so Mark paid can place every one of them.
  *
- * Then each charge, oldest first, is linked with POST /api/bills/:id/mark-paid { transactionId }.
- * A 409 (the date is paid, the charge pays another bill, or it is too far from any date) or a 404
- * (not the bill's profile's) leaves that charge out; anything else is the binding's failure.
+ * A charge on a bill of another loan stops the binding: that bill is never taken over. A link to a
+ * bill the bills read lacks stops it too: that read failed, which is never "no bills".
+ *
+ * Then each charge on no bill yet is linked with POST /api/bills/:id/mark-paid { transactionId },
+ * each date's charge nearest the bill's amount first (linkOrder). A 409 (the date is paid, the
+ * charge pays another bill, or it is too far from any date) or a 404 (not the bill's profile's)
+ * leaves that charge out; anything else is the binding's failure.
  */
 import { occurrenceNear } from '../../../../shared/billSchedule'
 import { firstDueDate, paymentBillOf, startDateOnDay } from '../../../../shared/loanPayments'
 import { matchesPayeePattern, payeePatternOf, payeeText } from '../../../../shared/payeeText'
 import { apiGet, apiPost, apiPut, listRows } from '../../core/api'
 import { ApiError } from '../../core/apiError'
-import { BILLS_INCOMPLETE, onManyBillsLine } from './loanPaymentCopy'
+import { BILLS_INCOMPLETE, onManyBillsLine, onOtherLoanLine } from './loanPaymentCopy'
 
 /** A charge the bank took for the loan, as the binding reads it. */
 export interface PaymentCharge {
@@ -158,6 +164,22 @@ export async function loansOf(profileId: number): Promise<PickedLoan[]> {
     .map((loan) => ({ id: loan.id, name: loan.name, profile_id: profileId }))
 }
 
+/**
+ * The name of each loan's payment bill in `profileId`, by loan id: "Which loan does it pay?" marks
+ * a loan that has one, where a charge is linked to that bill.
+ */
+export async function paymentBillNames(profileId: number): Promise<Map<number, string>> {
+  const bills = await billsOf(profileId)
+  const names = new Map<number, string>()
+  for (const bill of bills) {
+    const loanId = bill.loan_id ?? null
+    if (loanId === null) continue
+    const own = paymentBillOf(bills, loanId)
+    if (own) names.set(loanId, own.name)
+  }
+  return names
+}
+
 /** The bills of `profileId`, read there. */
 async function billsOf(profileId: number): Promise<BindableBill[]> {
   const rows = listRows<BindableBill>(await apiGet('/api/bills', 'active', { profileId }))
@@ -269,10 +291,18 @@ export function conversionOf(
  */
 export async function convertBill(bill: BindableBill, loan: PickedLoan): Promise<BindResult> {
   if (bill.profile_id !== loan.profile_id) throw new Error('The loan is of another profile.')
+  if ((bill.loan_id ?? null) !== null && bill.loan_id !== loan.id) {
+    throw new BindRefusal(onOtherLoanLine(bill.name))
+  }
   await apiPut(`/api/bills/${String(bill.id)}`, conversionOf(bill, loan), {
     profileId: bill.profile_id,
   })
   return { billId: bill.id, linked: 0 }
+}
+
+/** "Not a loan payment": the bill names no loan any more, in its own profile. Its payments stay. */
+export async function unbindBill(bill: BindableBill): Promise<void> {
+  await apiPut(`/api/bills/${String(bill.id)}`, { loan_id: null }, { profileId: bill.profile_id })
 }
 
 /** Bind the charges to `loan`: the bill it pays, then each charge linked to it. */
@@ -284,48 +314,63 @@ export async function bindLoanPayment(request: BindRequest): Promise<BindResult>
   const profileId = loan.profile_id
 
   const [bills, paidBy] = await Promise.all([billsOf(profileId), linksOf(profileId)])
-  const converted = existingBillOf(bills, paidBy, charges)
+  const byId = new Map(bills.map((b) => [b.id, b]))
+  const paying = charges.flatMap((c) => {
+    const billId = paidBy.get(c.id)
+    return billId === undefined ? [] : [billId]
+  })
+  if (paying.some((id) => !byId.has(id))) throw new BindRefusal(BILLS_INCOMPLETE)
+  // Another loan's bill is never taken over, nor its charges moved: which loan they pay is the
+  // person's to change, in that bill's editor.
+  const otherLoan = paying
+    .map((id) => byId.get(id)!)
+    .find((b) => (b.loan_id ?? null) !== null && b.loan_id !== loan.id)
+  if (otherLoan) {
+    const name = (await loansOf(profileId)).find((l) => l.id === otherLoan.loan_id)?.name
+    throw new BindRefusal(onOtherLoanLine(name ?? otherLoan.name))
+  }
+
   let bill: { id: number; profile_id: number } & Parameters<typeof linkOrder>[0]
-  if (converted) {
+  const own = paymentBillOf(bills, loan.id)
+  const converted = own ? null : existingBillOf(bills, paidBy, charges)
+  if (own) {
+    // The loan's bill only gains links: its amount, day and history stay as they are.
+    bill = own
+  } else if (converted) {
     const edit = conversionOf(converted, loan, charges, payee)
     await apiPut(`/api/bills/${String(converted.id)}`, edit, { profileId })
     bill = { ...converted, ...(edit as Partial<BindableBill>) }
   } else {
-    const own = paymentBillOf(bills, loan.id)
-    if (own) {
-      bill = own
-    } else {
-      const shape = paymentShapeOf(charges)
-      const dueDate = firstDueDate(charges[0]!.date, shape.day)
-      const created = await apiPost<{ id: number }>(
-        '/api/bills',
-        {
-          name: loan.name,
-          amount: shape.amount,
-          dueDate,
-          day_of_month: shape.day,
-          frequency: 'monthly',
-          type: 'bill',
-          autopay: false,
-          category_id: charge.category_id ?? null,
-          account_id: charge.account_id ?? null,
-          ...(payee ? { payee_pattern: payee } : {}),
-          loan_id: loan.id,
-        },
-        { profileId }
-      )
-      bill = {
-        id: created.id,
-        profile_id: profileId,
+    const shape = paymentShapeOf(charges)
+    const dueDate = firstDueDate(charges[0]!.date, shape.day)
+    const created = await apiPost<{ id: number }>(
+      '/api/bills',
+      {
+        name: loan.name,
         amount: shape.amount,
-        due_date: dueDate,
+        dueDate,
         day_of_month: shape.day,
         frequency: 'monthly',
-      }
+        type: 'bill',
+        autopay: false,
+        category_id: charge.category_id ?? null,
+        account_id: charge.account_id ?? null,
+        ...(payee ? { payee_pattern: payee } : {}),
+        loan_id: loan.id,
+      },
+      { profileId }
+    )
+    bill = {
+      id: created.id,
+      profile_id: profileId,
+      amount: shape.amount,
+      due_date: dueDate,
+      day_of_month: shape.day,
+      frequency: 'monthly',
     }
   }
-  // A charge on this bill already needs no link.
-  const unlinked = charges.filter((c) => paidBy.get(c.id) !== bill.id)
+  // A charge on a bill already needs no link: on this one it is in, and one on another bill stays.
+  const unlinked = charges.filter((c) => !paidBy.has(c.id))
   return { billId: bill.id, linked: await linkCharges(bill, unlinked) }
 }
 

@@ -16,15 +16,17 @@ import { createResource, createSignal, For, Show } from 'solid-js'
 import { Field, FormNotice, SubmitButton } from '../../components/form'
 import ProfileOwnerBadge from '../../components/ProfileOwnerBadge'
 import ToggleField from '../../components/ToggleField'
-import { apiGet, apiPost, formatDate } from '../../core/api'
-import { ApiError } from '../../core/apiError'
+import { apiGet, apiPost, formatDate, showToast } from '../../core/api'
+import { ApiError, plainMessage } from '../../core/apiError'
 import { entityVersion, invalidateEntity } from '../../core/dataVersions'
 import { rowIsReadOnly } from '../../core/profileAccess'
 import { useSheetViewport } from '../../core/visualViewport'
 import { dialogFocus } from '../../utils/dialogFocus'
 import { farDateWarning } from '../billDue'
 import { hasUndoablePayment, undoBillPayment } from '../billPayment'
-import { billSource } from '../loans/loanPaymentBinding'
+import loanStyles from '../loans/LoanPayment.module.css'
+import { billSource, unbindBill } from '../loans/loanPaymentBinding'
+import { NOT_A_LOAN_PAYMENT, UNBOUND_TOAST } from '../loans/loanPaymentCopy'
 import { LoanIcon, LoanPaymentButton } from '../loans/LoanPaymentPicker'
 import shell from '../redesignShell/RedesignShell.module.css'
 import styles from './BillsRedesign.module.css'
@@ -101,6 +103,20 @@ export default function BillEditorDialog(props: BillEditorDialogProps) {
   const savedBill = () => {
     const bill = saved.latest
     return bill && bill.id === props.billId && typeof props.profileId === 'number' ? bill : null
+  }
+  // "Not a loan payment": the bill names no loan, in its own profile; its payments stay on it.
+  const [unbinding, setUnbinding] = createSignal(false)
+  const unbind = async (bill: SavedBill) => {
+    if (typeof props.profileId !== 'number' || unbinding()) return
+    setUnbinding(true)
+    try {
+      await unbindBill({ ...bill, profile_id: props.profileId })
+      showToast(UNBOUND_TOAST, 'success')
+    } catch (err) {
+      showToast(plainMessage(err, "Couldn't take the bill off its loan. Try again."), 'error')
+    } finally {
+      setUnbinding(false)
+    }
   }
   const [undoing, setUndoing] = createSignal(false)
   const markUnpaid = async (bill: BillPayment) => {
@@ -403,9 +419,20 @@ export default function BillEditorDialog(props: BillEditorDialogProps) {
                     <Show
                       when={(bill().loan_id ?? null) === null}
                       fallback={
-                        <span class={styles.loanBadge} data-test-id="bill-editor-loan-badge">
-                          <LoanIcon size={12} />A loan payment
-                        </span>
+                        <>
+                          <span class={styles.loanBadge} data-test-id="bill-editor-loan-badge">
+                            <LoanIcon size={12} />A loan payment
+                          </span>
+                          <button
+                            type="button"
+                            class={loanStyles.actionLink}
+                            data-test-id="bill-editor-unbind"
+                            disabled={unbinding()}
+                            onClick={() => void unbind(bill())}
+                          >
+                            {NOT_A_LOAN_PAYMENT}
+                          </button>
+                        </>
                       }
                     >
                       <LoanPaymentButton

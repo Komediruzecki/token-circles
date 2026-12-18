@@ -5,7 +5,7 @@
  */
 import { render } from 'solid-js/web'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { apiGet, apiPut } from '../../../core/api'
+import { apiGet, apiPut, showToast } from '../../../core/api'
 import { setCurrentProfile, setProfiles } from '../../../core/appStore'
 import { createBillForm } from '../../billForm'
 import { createCategoryForm } from '../../categoryForm'
@@ -129,5 +129,24 @@ describe('the bill editor', () => {
     await settle()
     expect(q('bill-editor-loan-badge')?.textContent).toBe('A loan payment')
     expect(q('bill-editor-loan-payment')).toBeNull()
+  })
+
+  it('"Not a loan payment" takes the bill off its loan, in its own profile', async () => {
+    stored = { ...stored, loan_id: 3, type: 'bill' }
+    mountEditor()
+    await settle()
+    const button = q('bill-editor-unbind')!
+    expect(button.textContent).toBe('Not a loan payment')
+    button.click()
+    await settle()
+    expect(vi.mocked(apiPut)).toHaveBeenCalledWith(
+      '/api/bills/61',
+      { loan_id: null },
+      { profileId: OWNER }
+    )
+    expect(vi.mocked(showToast)).toHaveBeenCalledWith(
+      "It's a plain bill again. Its payments stay on it.",
+      'success'
+    )
   })
 })

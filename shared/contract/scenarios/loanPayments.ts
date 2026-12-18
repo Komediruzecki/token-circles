@@ -215,6 +215,34 @@ export const loanPayments = [
   ),
 
   scenario(
+    'a loan has one payment bill: a second naming it is refused, until the first lets it go',
+    async (api, expect) => {
+      const car = await loan(api, expect);
+      const first = await added(api, expect, '/api/bills', paymentBill(car, today()));
+
+      const second = await api.post('/api/bills', paymentBill(car, today(), { name: 'Car again' }));
+      expect(second.status).toBe(400);
+      expect(second.body.fields).toEqual({ loan_id: BILL_MESSAGES.loanTaken });
+
+      const plain = await added(api, expect, '/api/bills', billForm({ name: 'Northwind Bank' }));
+      const taken = await api.put(`/api/bills/${plain}`, { loan_id: car });
+      expect(taken.status).toBe(400);
+      expect(taken.body.fields).toEqual({ loan_id: BILL_MESSAGES.loanTaken });
+      expect((await stored(api, expect, plain)).loan_id ?? null).toBeNull();
+
+      // The bill that names it is saved with it again.
+      const again = await api.put(`/api/bills/${first}`, { loan_id: car, amount: 650 });
+      expectOk(expect, again, 'PUT the payment bill with its own loan');
+
+      // Not a loan payment: the first lets it go, and the other bill may name it.
+      expectOk(expect, await api.put(`/api/bills/${first}`, { loan_id: null }), 'PUT loan_id null');
+      expectOk(expect, await api.put(`/api/bills/${plain}`, { loan_id: car }), 'PUT the other');
+      expect((await stored(api, expect, plain)).loan_id).toBe(car);
+      expect((await stored(api, expect, first)).loan_id ?? null).toBeNull();
+    }
+  ),
+
+  scenario(
     "a payment bound from another profile's charge is that profile's bill, on that profile's loan",
     async (api, expect) => {
       // As a household view sends it: the row's profile named, the active one this profile.

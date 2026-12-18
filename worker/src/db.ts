@@ -173,6 +173,26 @@ export async function loanBelongsToProfile(
   return row !== null;
 }
 
+/**
+ * Whether another bill of the profile names the loan: a loan has one payment bill, the one the
+ * Loans page reads its payments from. `exceptBillId` is the bill being saved.
+ */
+export async function loanHasAnotherBill(
+  db: D1Database,
+  loanId: number,
+  profileId: number,
+  exceptBillId: number | null
+): Promise<boolean> {
+  const row = await first<{ id: number }>(
+    db,
+    'SELECT id FROM bills WHERE loan_id = ? AND profile_id = ? AND id != ? LIMIT 1',
+    loanId,
+    profileId,
+    exceptBillId ?? 0
+  );
+  return row !== null;
+}
+
 export async function run(db: D1Database, sql: string, ...params: unknown[]): Promise<D1Result> {
   // Writes retry ONLY the export lock (rejected before commit) — see isRetriableWriteError.
   return withD1Retry(

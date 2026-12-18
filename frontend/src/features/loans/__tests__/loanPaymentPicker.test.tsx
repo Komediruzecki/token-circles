@@ -124,6 +124,26 @@ describe('with loans in the payment profile', () => {
     expect(closed).not.toHaveBeenCalled()
   })
 
+  it("marks a loan that has its payment bill already, with that bill's name", async () => {
+    const base = vi.mocked(apiGet).getMockImplementation()!
+    vi.mocked(apiGet).mockImplementation(async (path: string, ...rest) => {
+      if (path === '/api/bills') {
+        return [
+          { id: 70, name: 'Northwind Bank', amount: 640, loan_id: 3, profile_id: PROFILE },
+          { id: 71, name: 'Water', amount: 30, loan_id: null, profile_id: PROFILE },
+        ]
+      }
+      return base(path, ...rest)
+    })
+    const { picked } = source()
+    await open(picked)
+    expect(all('loan-payment-choice-bill').map((b) => b.textContent)).toEqual([
+      'Linked to Northwind Bank already',
+    ])
+    expect(all('loan-payment-choice')[0]!.textContent).toContain('Car loan')
+    expect(vi.mocked(apiGet)).toHaveBeenCalledWith('/api/bills', 'active', { profileId: PROFILE })
+  })
+
   it('says in its own words why a binding stopped before writing', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
     const { picked } = source(
