@@ -25,7 +25,7 @@ async function goalAmountsByCategory(
 ): Promise<Map<number, number>> {
   const amounts = new Map<number, number>();
   if (!categoryId || pids.length === 0) return amounts;
-  const inClause = pids.map(() => '?').join(',');
+  const inClause = db.inList(pids);
   const goals = await db.all<{
     id: number;
     category_id: number | null;
@@ -34,9 +34,9 @@ async function goalAmountsByCategory(
   }>(
     d1,
     `SELECT id, category_id, tracking_start_date, substr(created_at, 1, 10) AS created_day
-       FROM savings_goals WHERE category_id = ? AND profile_id IN (${inClause})`,
+       FROM savings_goals WHERE category_id = ? AND profile_id ${inClause.sql}`,
     categoryId,
-    ...pids
+    inClause.param
   );
   for (const g of goals) {
     if (!g.category_id) continue;
@@ -45,9 +45,9 @@ async function goalAmountsByCategory(
       d1,
       `SELECT COALESCE(SUM(ABS(COALESCE(amount_local, amount))), 0) AS total
          FROM transactions
-         WHERE category_id = ? AND profile_id IN (${inClause}) AND date >= ?`,
+         WHERE category_id = ? AND profile_id ${inClause.sql} AND date >= ?`,
       g.category_id,
-      ...pids,
+      inClause.param,
       start
     );
     amounts.set(g.id, total?.total ?? 0);
@@ -61,12 +61,12 @@ async function goalAmountsByCategory(
 // older client could otherwise leave a stale current_amount until the next reload).
 export async function recalcAllGoals(d1: D1Database, pids: number[]): Promise<void> {
   if (pids.length === 0) return;
-  const inClause = pids.map(() => '?').join(',');
+  const inClause = db.inList(pids);
   const cats = await db.all<{ category_id: number }>(
     d1,
     `SELECT DISTINCT category_id FROM savings_goals
-       WHERE category_id IS NOT NULL AND profile_id IN (${inClause})`,
-    ...pids
+       WHERE category_id IS NOT NULL AND profile_id ${inClause.sql}`,
+    inClause.param
   );
   for (const { category_id } of cats) {
     await recalcGoalsByCategory(d1, category_id, pids);
@@ -84,12 +84,12 @@ export async function freshGoalAmounts(
 ): Promise<Map<number, number>> {
   const amounts = new Map<number, number>();
   if (pids.length === 0) return amounts;
-  const inClause = pids.map(() => '?').join(',');
+  const inClause = db.inList(pids);
   const cats = await db.all<{ category_id: number }>(
     d1,
     `SELECT DISTINCT category_id FROM savings_goals
-       WHERE category_id IS NOT NULL AND profile_id IN (${inClause})`,
-    ...pids
+       WHERE category_id IS NOT NULL AND profile_id ${inClause.sql}`,
+    inClause.param
   );
   for (const { category_id } of cats) {
     for (const [id, amount] of await goalAmountsByCategory(d1, category_id, pids)) {

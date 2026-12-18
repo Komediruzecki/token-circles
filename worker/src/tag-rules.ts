@@ -91,11 +91,11 @@ function narrowingClause(criteria: TagRuleCriteria): { sql: string; params: unkn
   if (!narrowable) return { sql: '', params };
   criteria = narrowable;
 
-  // D1 hard-rejects a statement binding more than 100 variables ("too many SQL variables"), and
-  // the pushdown's cost is driven by user-chosen list lengths. Per-clause caps are not enough:
-  // their SUM is what blows the ceiling (50 categories + 25 accounts bound twice + profile_id is
-  // already 101). So spend from ONE budget and skip any clause that no longer fits — safe by the
-  // contract above, since a dropped clause only widens the scan, never the result.
+  // D1 hard-rejects a statement binding more than 100 variables ("too many SQL variables"). Each
+  // list below is bound as one JSON parameter (db.inList), so a clause costs the variables it
+  // binds, not the length of its list. Spend them from ONE budget and skip any clause that no
+  // longer fits — safe by the contract above, since a dropped clause only widens the scan, never
+  // the result.
   let budget = SCAN_PUSHDOWN_BUDGET;
   const take = (cost: number): boolean => {
     if (cost > budget) return false;
@@ -117,19 +117,21 @@ function narrowingClause(criteria: TagRuleCriteria): { sql: string; params: unkn
     parts.push('substr(date, 1, 10) <= ?');
     params.push(criteria.dateTo);
   }
-  if (criteria.types.length && take(criteria.types.length)) {
-    parts.push(`type IN (${criteria.types.map(() => '?').join(',')})`);
-    params.push(...criteria.types);
+  if (criteria.types.length && take(1)) {
+    const types = db.inList(criteria.types);
+    parts.push(`type ${types.sql}`);
+    params.push(types.param);
   }
-  if (criteria.categoryIds.length && take(criteria.categoryIds.length)) {
-    parts.push(`category_id IN (${criteria.categoryIds.map(() => '?').join(',')})`);
-    params.push(...criteria.categoryIds);
+  if (criteria.categoryIds.length && take(1)) {
+    const categories = db.inList(criteria.categoryIds);
+    parts.push(`category_id ${categories.sql}`);
+    params.push(categories.param);
   }
   // Accounts cost DOUBLE: the list is bound once for account_id and again for transfer_account_id.
-  if (criteria.accountIds.length && take(criteria.accountIds.length * 2)) {
-    const ph = criteria.accountIds.map(() => '?').join(',');
-    parts.push(`(account_id IN (${ph}) OR transfer_account_id IN (${ph}))`);
-    params.push(...criteria.accountIds, ...criteria.accountIds);
+  if (criteria.accountIds.length && take(2)) {
+    const ph = db.inList(criteria.accountIds);
+    parts.push(`(account_id ${ph.sql} OR transfer_account_id ${ph.sql})`);
+    params.push(ph.param, ph.param);
   }
   return { sql: parts.length ? ` AND ${parts.join(' AND ')}` : '', params };
 }
@@ -208,9 +210,9 @@ export async function explainTagRule(
   }));
 }
 
-// Chunk size for the id IN-lists below. Kept at 90 (not 100) so the "already tagged" COUNT —
-// which binds `tag_id` PLUS a chunk of ids — stays at 91 binds, under D1's ~100 bound-variable
-// ceiling. The rest of the codebase reserves the same headroom (see transactions.ts bulk chunking).
+// Chunk size for the id IN-lists below, set when each id took its own bound parameter and the
+// "already tagged" COUNT bound `tag_id` plus a chunk (91, under D1's 100). A chunk is one
+// parameter now (db.inList); the size stays as it was.
 const LINK_CHUNK = 90;
 
 /**
@@ -229,12 +231,12 @@ export async function linkTransactionsToTag(
   let alreadyTagged = 0;
   for (let i = 0; i < transactionIds.length; i += LINK_CHUNK) {
     const chunk = transactionIds.slice(i, i + LINK_CHUNK);
-    const ph = chunk.map(() => '?').join(',');
+    const ph = db.inList(chunk);
     const row = await db.first<{ c: number }>(
       database,
-      `SELECT COUNT(*) AS c FROM transaction_tags WHERE tag_id = ? AND transaction_id IN (${ph})`,
+      `SELECT COUNT(*) AS c FROM transaction_tags WHERE tag_id = ? AND transaction_id ${ph.sql}`,
       tagId,
-      ...chunk
+      ph.param
     );
     alreadyTagged += row?.c ?? 0;
   }

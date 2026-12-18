@@ -117,17 +117,17 @@ export function balanceRefreshStatements(
   ];
   const statements: D1PreparedStatement[] = [];
   for (let i = 0; i < ids.length; i += IDS_PER_STATEMENT) {
-    const group = ids.slice(i, i + IDS_PER_STATEMENT);
+    const group = db.inList(ids.slice(i, i + IDS_PER_STATEMENT));
     statements.push(
       profileId === undefined
         ? DB.prepare(
             `UPDATE accounts SET balance = ${COMPUTED_BALANCE_SQL}
-              WHERE id IN (${group.map(() => '?').join(', ')})`
-          ).bind(...group)
+              WHERE id ${group.sql}`
+          ).bind(group.param)
         : DB.prepare(
             `UPDATE accounts SET balance = ${COMPUTED_BALANCE_SQL}
-              WHERE id IN (${group.map(() => '?').join(', ')}) AND profile_id = ?`
-          ).bind(...group, profileId)
+              WHERE id ${group.sql} AND profile_id = ?`
+          ).bind(group.param, profileId)
     );
   }
   return statements;

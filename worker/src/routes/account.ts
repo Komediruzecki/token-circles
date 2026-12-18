@@ -79,11 +79,11 @@ accountRoutes.delete('/api/account', requireAuth, async (c) => {
 
   // Remove R2 receipt objects for those profiles (gather the keys before the rows are deleted).
   if (c.env.RECEIPTS && pids.length) {
-    const ph = pids.map(() => '?').join(',');
+    const ph = db.inList(pids);
     const receipts = await db.all<{ storage_path: string }>(
       c.env.DB,
-      `SELECT storage_path FROM receipts WHERE profile_id IN (${ph})`,
-      ...pids
+      `SELECT storage_path FROM receipts WHERE profile_id ${ph.sql}`,
+      ph.param
     );
     const keys = receipts.map((r) => r.storage_path).filter(Boolean);
     const bucket = c.env.RECEIPTS;
@@ -134,24 +134,24 @@ accountRoutes.delete('/api/account', requireAuth, async (c) => {
   P('UPDATE households SET created_by = NULL WHERE created_by = ?', userId);
   P('DELETE FROM profiles WHERE user_id = ?', userId);
   if (householdIds.length > 0) {
-    const hPh = householdIds.map(() => '?').join(',');
+    const hPh = db.inList(householdIds);
     P(
       `UPDATE profiles SET household_id = NULL, visibility = 'private'
-        WHERE household_id IN (${hPh})
+        WHERE household_id ${hPh.sql}
           AND household_id NOT IN (SELECT DISTINCT household_id FROM household_members)`,
-      ...householdIds
+      hPh.param
     );
     P(
       `DELETE FROM household_invites
-        WHERE household_id IN (${hPh})
+        WHERE household_id ${hPh.sql}
           AND household_id NOT IN (SELECT DISTINCT household_id FROM household_members)`,
-      ...householdIds
+      hPh.param
     );
     P(
       `DELETE FROM households
-        WHERE id IN (${hPh})
+        WHERE id ${hPh.sql}
           AND id NOT IN (SELECT DISTINCT household_id FROM household_members)`,
-      ...householdIds
+      hPh.param
     );
   }
   P('DELETE FROM users WHERE id = ?', userId);

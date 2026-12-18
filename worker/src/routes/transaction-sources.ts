@@ -65,7 +65,9 @@ function reviewsOfDeletedSources(
   pid: number,
   ids: readonly number[] | null
 ): D1PreparedStatement {
-  const which = ids === null ? '' : ` AND id IN (${ids.map(() => '?').join(', ')})`;
+  const list = ids === null ? null : db.inList(ids);
+  const which = list === null ? '' : ` AND id ${list.sql}`;
+  const listParam = list === null ? [] : [list.param];
   return DB.prepare(
     `DELETE FROM transfer_reviews
       WHERE profile_id = ?
@@ -73,7 +75,7 @@ function reviewsOfDeletedSources(
                                   WHERE profile_id = ? AND status = 'deleted'${which})
              OR second_source_id IN (SELECT id FROM transaction_sources
                                       WHERE profile_id = ? AND status = 'deleted'${which}))`
-  ).bind(pid, pid, ...(ids ?? []), pid, ...(ids ?? []));
+  ).bind(pid, pid, ...listParam, pid, ...listParam);
 }
 
 /**
@@ -101,9 +103,9 @@ export async function restoreDeletedSources(
       ...(await db.all<{ id: number; status: string }>(
         DB,
         `SELECT id, status FROM transaction_sources
-          WHERE profile_id = ? AND id IN (${ids.map(() => '?').join(', ')})`,
+          WHERE profile_id = ? AND id ${db.inList(ids).sql}`,
         pid,
-        ...ids
+        db.inList(ids).param
       ))
     );
   }
@@ -117,8 +119,8 @@ export async function restoreDeletedSources(
   const sourceDeletes = groups(request.ids).map((ids) =>
     DB.prepare(
       `DELETE FROM transaction_sources
-        WHERE profile_id = ? AND status = 'deleted' AND id IN (${ids.map(() => '?').join(', ')})`
-    ).bind(pid, ...ids)
+        WHERE profile_id = ? AND status = 'deleted' AND id ${db.inList(ids).sql}`
+    ).bind(pid, db.inList(ids).param)
   );
   const results = await DB.batch([
     ...reviewGroups.map((ids) => reviewsOfDeletedSources(DB, pid, ids)),

@@ -224,17 +224,13 @@ interface ClearProfileDataOptions {
   seedDefaults?: boolean;
 }
 
-function placeholders(count: number): string {
-  return Array.from({ length: count }, () => '?').join(',');
-}
-
 async function receiptKeys(DB: D1Database, profileIds: number[]): Promise<string[]> {
   if (profileIds.length === 0) return [];
-  const ph = placeholders(profileIds.length);
+  const ph = db.inList(profileIds);
   const rows = await db.all<{ storage_path: string | null }>(
     DB,
-    `SELECT storage_path FROM receipts WHERE profile_id IN (${ph})`,
-    ...profileIds
+    `SELECT storage_path FROM receipts WHERE profile_id ${ph.sql}`,
+    ph.param
   );
   return rows.map((row) => row.storage_path).filter((key): key is string => Boolean(key));
 }
@@ -284,7 +280,7 @@ export function profileRowDeletes(
   options: { includeSettings?: boolean } = {}
 ): D1PreparedStatement[] {
   if (profileIds.length === 0) return [];
-  const ph = placeholders(profileIds.length);
+  const ph = db.inList(profileIds);
   const statements: D1PreparedStatement[] = [];
   const add = (sql: string, ...values: unknown[]) => {
     statements.push(DB.prepare(sql).bind(...values));
@@ -292,35 +288,35 @@ export function profileRowDeletes(
 
   add(
     `DELETE FROM account_balance_history
-     WHERE account_id IN (SELECT id FROM accounts WHERE profile_id IN (${ph}))`,
-    ...profileIds
+     WHERE account_id IN (SELECT id FROM accounts WHERE profile_id ${ph.sql})`,
+    ph.param
   );
   add(
     `DELETE FROM transaction_tags
-     WHERE transaction_id IN (SELECT id FROM transactions WHERE profile_id IN (${ph}))`,
-    ...profileIds
+     WHERE transaction_id IN (SELECT id FROM transactions WHERE profile_id ${ph.sql})`,
+    ph.param
   );
   add(
     `DELETE FROM loan_rate_periods
-     WHERE loan_id IN (SELECT id FROM loans WHERE profile_id IN (${ph}))`,
-    ...profileIds
+     WHERE loan_id IN (SELECT id FROM loans WHERE profile_id ${ph.sql})`,
+    ph.param
   );
   add(
     `DELETE FROM loan_prepayments
-     WHERE loan_id IN (SELECT id FROM loans WHERE profile_id IN (${ph}))`,
-    ...profileIds
+     WHERE loan_id IN (SELECT id FROM loans WHERE profile_id ${ph.sql})`,
+    ph.param
   );
   // Unlink any surviving counterpart transfer legs in other profiles before deleting transactions
   // so another profile is never left with an orphaned transfer_group_id.
   statements.push(unlinkTransferHalvesOutside(DB, profileIds));
   for (const table of PROFILE_TABLES) {
-    add(`DELETE FROM ${table} WHERE profile_id IN (${ph})`, ...profileIds);
+    add(`DELETE FROM ${table} WHERE profile_id ${ph.sql}`, ph.param);
   }
   if (options.includeSettings) {
     for (const table of PROFILE_SETUP_TABLES) {
-      add(`DELETE FROM ${table} WHERE profile_id IN (${ph})`, ...profileIds);
+      add(`DELETE FROM ${table} WHERE profile_id ${ph.sql}`, ph.param);
     }
-    add(`DELETE FROM settings WHERE profile_id IN (${ph})`, ...profileIds);
+    add(`DELETE FROM settings WHERE profile_id ${ph.sql}`, ph.param);
   }
   return statements;
 }
@@ -336,7 +332,7 @@ export async function clearProfileData(
   const keys = await receiptKeys(env.DB, pids);
   await deleteReceiptObjects(env.RECEIPTS, keys);
 
-  const ph = placeholders(pids.length);
+  const ph = db.inList(pids);
   const statements = profileRowDeletes(env.DB, pids, options);
   const add = (sql: string, ...values: unknown[]) => {
     statements.push(env.DB.prepare(sql).bind(...values));
@@ -363,8 +359,8 @@ export async function clearProfileData(
   if (options.deleteProfilesForUserId !== undefined) {
     add(
       `DELETE FROM profiles
-       WHERE id IN (${ph}) AND user_id = ?`,
-      ...pids,
+       WHERE id ${ph.sql} AND user_id = ?`,
+      ph.param,
       options.deleteProfilesForUserId
     );
   }

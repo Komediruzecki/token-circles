@@ -259,15 +259,15 @@ defineTool({
       if (!owned) throw new HttpError(403, `Tag ${tagId} does not belong to this profile.`);
     }
 
-    const placeholders = args.transactionIds.map(() => '?').join(',');
+    const placeholders = db.inList(args.transactionIds);
     let updated = 0;
     if (args.categoryId !== undefined) {
       const sql = targetCatHoldsLoans
         ? `UPDATE transactions SET category_id = ?
-            WHERE profile_id = ? AND id IN (${placeholders})`
+            WHERE profile_id = ? AND id ${placeholders.sql}`
         : `UPDATE transactions SET category_id = ?, person_id = NULL, loan_role = NULL
-            WHERE profile_id = ? AND id IN (${placeholders})`;
-      const res = await db.run(c.env.DB, sql, args.categoryId, profileId, ...args.transactionIds);
+            WHERE profile_id = ? AND id ${placeholders.sql}`;
+      const res = await db.run(c.env.DB, sql, args.categoryId, profileId, placeholders.param);
       updated = res.meta.changes ?? 0;
       // Savings goals track category totals; the transactions routes recalc after any category
       // change, and skipping it here would leave goals stale in a way nothing surfaces.
@@ -280,10 +280,10 @@ defineTool({
       const res = await db.run(
         c.env.DB,
         `INSERT OR IGNORE INTO transaction_tags (transaction_id, tag_id)
-         SELECT id, ? FROM transactions WHERE profile_id = ? AND id IN (${placeholders})`,
+         SELECT id, ? FROM transactions WHERE profile_id = ? AND id ${placeholders.sql}`,
         tagId,
         profileId,
-        ...args.transactionIds
+        placeholders.param
       );
       tagged += res.meta.changes ?? 0;
     }

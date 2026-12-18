@@ -111,11 +111,11 @@ async function requireAutomationIfScheduled(
 // ── GET /api/import-sources — all sources across the selected profiles ─────────
 importSourcesRoutes.get('/api/import-sources', requireAuth, async (c) => {
   const pids = await getProfileIds(c);
-  const inClause = pids.map(() => '?').join(',');
+  const inClause = db.inList(pids);
   const rows = await db.all<ImportSourceRow>(
     c.env.DB,
-    `SELECT * FROM import_sources WHERE profile_id IN (${inClause}) ORDER BY id DESC`,
-    ...pids
+    `SELECT * FROM import_sources WHERE profile_id ${inClause.sql} ORDER BY id DESC`,
+    inClause.param
   );
   // Each with the mark its sheet's choices carry: the row says the next import opens Map columns.
   const checks = await choiceChecks(c.env.DB, pids);

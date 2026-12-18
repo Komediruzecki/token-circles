@@ -95,6 +95,18 @@ export async function first<T = Record<string, unknown>>(
 }
 
 /**
+ * An IN list bound as ONE parameter: `WHERE profile_id ${list.sql}` with `list.param` in its place
+ * among the binds. D1 refuses a statement with more than 100 bound parameters
+ * (`D1_ERROR: too many SQL variables at offset ...: SQLITE_ERROR`), so a list built one `?` per id
+ * broke every query once a person had about 100 profiles, categories or rows in it. The list goes
+ * in as a JSON array and json_each reads it back as rows; an empty list matches nothing, as
+ * `IN ()` did.
+ */
+export function inList(values: readonly unknown[]): { sql: string; param: string } {
+  return { sql: 'IN (SELECT value FROM json_each(?))', param: JSON.stringify(values) };
+}
+
+/**
  * True when the given account id exists and belongs to `profileId`. Used to
  * reject client-supplied account_id / transfer_account_id values that reference
  * another user's account (IDOR guard). Rejects non-integer / non-positive ids

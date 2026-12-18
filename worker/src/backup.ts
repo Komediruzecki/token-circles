@@ -697,20 +697,20 @@ function toBase64(buffer: ArrayBuffer): string {
 }
 
 export async function exportBackup(env: Env, userId: number, pids: number[]): Promise<BackupData> {
-  const inClause = pids.map(() => '?').join(',');
+  const inClause = db.inList(pids);
   const scoped = (table: string, order = '') =>
     db.all<Row>(
       env.DB,
-      `SELECT * FROM ${table} WHERE profile_id IN (${inClause}) ${order}`,
-      ...pids
+      `SELECT * FROM ${table} WHERE profile_id ${inClause.sql} ${order}`,
+      inClause.param
     );
   const child = (table: string, parentTable: string, foreignKey: string) =>
     db.all<Row>(
       env.DB,
       `SELECT child.* FROM ${table} child
        JOIN ${parentTable} parent ON parent.id = child.${foreignKey}
-       WHERE parent.profile_id IN (${inClause})`,
-      ...pids
+       WHERE parent.profile_id ${inClause.sql}`,
+      inClause.param
     );
 
   const [
@@ -752,9 +752,9 @@ export async function exportBackup(env: Env, userId: number, pids: number[]): Pr
     db.all<Row>(
       env.DB,
       `SELECT id, name, user_id, created_at, visibility, household_id FROM profiles
-       WHERE user_id = ? AND id IN (${inClause}) ORDER BY id`,
+       WHERE user_id = ? AND id ${inClause.sql} ORDER BY id`,
       userId,
-      ...pids
+      inClause.param
     ),
     scoped('categories'),
     scoped('people', 'ORDER BY id'),
@@ -778,8 +778,8 @@ export async function exportBackup(env: Env, userId: number, pids: number[]): Pr
       env.DB,
       `SELECT tt.* FROM transaction_tags tt
        JOIN transactions t ON t.id = tt.transaction_id
-       WHERE t.profile_id IN (${inClause})`,
-      ...pids
+       WHERE t.profile_id ${inClause.sql}`,
+      inClause.param
     ),
     scoped('transaction_sources', 'ORDER BY id'),
     scoped('transfer_reviews', 'ORDER BY id'),
@@ -1010,32 +1010,34 @@ function mapped(
 
 async function cleanupProfiles(DB: D1Database, profileIds: number[]): Promise<void> {
   if (profileIds.length === 0) return;
-  const placeholders = profileIds.map(() => '?').join(',');
+  const placeholders = db.inList(profileIds);
   const statements: D1PreparedStatement[] = [
     DB.prepare(
       `DELETE FROM account_balance_history WHERE account_id IN
-       (SELECT id FROM accounts WHERE profile_id IN (${placeholders}))`
-    ).bind(...profileIds),
+       (SELECT id FROM accounts WHERE profile_id ${placeholders.sql})`
+    ).bind(placeholders.param),
     DB.prepare(
       `DELETE FROM transaction_tags WHERE transaction_id IN
-       (SELECT id FROM transactions WHERE profile_id IN (${placeholders}))`
-    ).bind(...profileIds),
+       (SELECT id FROM transactions WHERE profile_id ${placeholders.sql})`
+    ).bind(placeholders.param),
     DB.prepare(
       `DELETE FROM loan_rate_periods WHERE loan_id IN
-       (SELECT id FROM loans WHERE profile_id IN (${placeholders}))`
-    ).bind(...profileIds),
+       (SELECT id FROM loans WHERE profile_id ${placeholders.sql})`
+    ).bind(placeholders.param),
     DB.prepare(
       `DELETE FROM loan_prepayments WHERE loan_id IN
-       (SELECT id FROM loans WHERE profile_id IN (${placeholders}))`
-    ).bind(...profileIds),
+       (SELECT id FROM loans WHERE profile_id ${placeholders.sql})`
+    ).bind(placeholders.param),
   ];
   for (const table of PROFILE_TABLES) {
     statements.push(
-      DB.prepare(`DELETE FROM ${table} WHERE profile_id IN (${placeholders})`).bind(...profileIds)
+      DB.prepare(`DELETE FROM ${table} WHERE profile_id ${placeholders.sql}`).bind(
+        placeholders.param
+      )
     );
   }
   statements.push(
-    DB.prepare(`DELETE FROM profiles WHERE id IN (${placeholders})`).bind(...profileIds)
+    DB.prepare(`DELETE FROM profiles WHERE id ${placeholders.sql}`).bind(placeholders.param)
   );
   await DB.batch(statements);
 }
@@ -1682,49 +1684,49 @@ export async function restoreBackup(
       userId
     );
     const oldProfileIds = oldProfiles.map((profile) => profile.id);
+    const oldProfileList = db.inList(oldProfileIds);
     const oldReceiptKeys =
       oldProfileIds.length === 0
         ? []
         : await db.all<{ storage_path: string }>(
             DB,
-            `SELECT storage_path FROM receipts WHERE profile_id IN
-             (${oldProfileIds.map(() => '?').join(',')})`,
-            ...oldProfileIds
+            `SELECT storage_path FROM receipts WHERE profile_id ${oldProfileList.sql}`,
+            oldProfileList.param
           );
 
     const finalStatements: D1PreparedStatement[] = [];
     if (oldProfileIds.length > 0) {
-      const placeholders = oldProfileIds.map(() => '?').join(',');
+      const placeholders = db.inList(oldProfileIds);
       finalStatements.push(
         DB.prepare(
           `DELETE FROM account_balance_history WHERE account_id IN
-           (SELECT id FROM accounts WHERE profile_id IN (${placeholders}))`
-        ).bind(...oldProfileIds),
+           (SELECT id FROM accounts WHERE profile_id ${placeholders.sql})`
+        ).bind(placeholders.param),
         DB.prepare(
           `DELETE FROM transaction_tags WHERE transaction_id IN
-           (SELECT id FROM transactions WHERE profile_id IN (${placeholders}))`
-        ).bind(...oldProfileIds),
+           (SELECT id FROM transactions WHERE profile_id ${placeholders.sql})`
+        ).bind(placeholders.param),
         DB.prepare(
           `DELETE FROM loan_rate_periods WHERE loan_id IN
-           (SELECT id FROM loans WHERE profile_id IN (${placeholders}))`
-        ).bind(...oldProfileIds),
+           (SELECT id FROM loans WHERE profile_id ${placeholders.sql})`
+        ).bind(placeholders.param),
         DB.prepare(
           `DELETE FROM loan_prepayments WHERE loan_id IN
-           (SELECT id FROM loans WHERE profile_id IN (${placeholders}))`
-        ).bind(...oldProfileIds),
+           (SELECT id FROM loans WHERE profile_id ${placeholders.sql})`
+        ).bind(placeholders.param),
         // A transfer half in someone else's profile loses its partner here. The restored rows
         // carry fresh group ids (or none), so this reaches only halves outside this account.
         unlinkTransferHalvesOutside(DB, oldProfileIds)
       );
       for (const table of PROFILE_TABLES) {
         finalStatements.push(
-          DB.prepare(`DELETE FROM ${table} WHERE profile_id IN (${placeholders})`).bind(
-            ...oldProfileIds
+          DB.prepare(`DELETE FROM ${table} WHERE profile_id ${placeholders.sql}`).bind(
+            placeholders.param
           )
         );
       }
       finalStatements.push(
-        DB.prepare(`DELETE FROM profiles WHERE id IN (${placeholders})`).bind(...oldProfileIds)
+        DB.prepare(`DELETE FROM profiles WHERE id ${placeholders.sql}`).bind(placeholders.param)
       );
     }
     finalStatements.push(DB.prepare('DELETE FROM custom_reports WHERE user_id = ?').bind(userId));

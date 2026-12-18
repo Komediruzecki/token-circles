@@ -40,7 +40,7 @@ export const categoriesRoutes = new Hono<AppEnv>();
 // ── Categories: list (listFull, with parent_name join) ────────────────────────
 categoriesRoutes.get('/api/categories', requireAuth, async (c) => {
   const pids = await getProfileIds(c);
-  const ph = pids.map(() => '?').join(',');
+  const ph = db.inList(pids);
 
   // type/income/expense query params narrow by category type.
   const type = c.req.query('type');
@@ -53,12 +53,12 @@ categoriesRoutes.get('/api/categories', requireAuth, async (c) => {
   let sql = `SELECT c.id, c.name, c.color, c.icon, c.type, c.parent_id, c.tax_deductible, c.exclude_from_totals, c.holds_loans, c.kind, c.essential, c.created_at, c.profile_id, p.name as parent_name
              FROM categories c
              LEFT JOIN categories p ON c.parent_id = p.id AND p.profile_id = c.profile_id
-             WHERE c.profile_id IN (${ph})`;
-  const params: unknown[] = [...pids];
+             WHERE c.profile_id ${ph.sql}`;
+  const params: unknown[] = [ph.param];
   if (types.length > 0) {
-    const typePh = types.map(() => '?').join(',');
-    sql += ` AND c.type IN (${typePh})`;
-    params.push(...types);
+    const typePh = db.inList(types);
+    sql += ` AND c.type ${typePh.sql}`;
+    params.push(typePh.param);
   }
   sql += ' ORDER BY c.type, c.name';
 
@@ -227,8 +227,9 @@ categoriesRoutes.post('/api/categories/auto-map', requireAuth, async (c) => {
     `;
   let params: unknown[] = [pid];
   if (request.transaction_ids) {
-    txQuery += ' AND t.id IN (' + request.transaction_ids.map(() => '?').join(',') + ')';
-    params = params.concat(request.transaction_ids);
+    const idList = db.inList(request.transaction_ids);
+    txQuery += ` AND t.id ${idList.sql}`;
+    params.push(idList.param);
   } else if (request.description !== null && autoMapsByDescription(request)) {
     const normalizedDesc = autoMapDescription(request.description);
     txQuery += ' AND (LOWER(t.description) LIKE ? OR LOWER(t.beneficiary) LIKE ?)';

@@ -36,13 +36,13 @@ defineTool({
     // Scoped to this user's own profiles. Unfiltered, this read every account's currency row
     // and only happened to look right because the map is keyed by profile id -- a foreign row
     // whose id collided would have been reported as the user's own.
-    const ids = profiles.map((p) => p.id);
-    const currencies = ids.length
+    const ids = db.inList(profiles.map((p) => p.id));
+    const currencies = profiles.length
       ? await db.all<{ profile_id: number; value: string }>(
           c.env.DB,
           `SELECT profile_id, value FROM settings
-             WHERE key = 'currency' AND profile_id IN (${ids.map(() => '?').join(',')})`,
-          ...ids
+             WHERE key = 'currency' AND profile_id ${ids.sql}`,
+          ids.param
         )
       : [];
     const byProfile = new Map(currencies.map((r) => [r.profile_id, r.value]));
@@ -96,10 +96,12 @@ defineTool({
     if (args.maxAmount !== undefined) add('t.amount <= ?', args.maxAmount);
     if (args.search) add('t.description LIKE ?', `%${args.search}%`);
     if (args.accountIds?.length) {
-      add(`t.account_id IN (${args.accountIds.map(() => '?').join(',')})`, ...args.accountIds);
+      const accounts = db.inList(args.accountIds);
+      add(`t.account_id ${accounts.sql}`, accounts.param);
     }
     if (args.categoryIds?.length) {
-      add(`t.category_id IN (${args.categoryIds.map(() => '?').join(',')})`, ...args.categoryIds);
+      const categories = db.inList(args.categoryIds);
+      add(`t.category_id ${categories.sql}`, categories.param);
     }
 
     const total = await db.first<{ n: number }>(

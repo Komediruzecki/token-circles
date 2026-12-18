@@ -287,8 +287,8 @@ async function getTagsForTransaction(
 // so linking/creating a category goal recomputes immediately, not only on the next
 // transaction change). It counts base-currency value, dated from each goal's tracking start.
 
-// D1 caps bound variables at ~100 per statement. Split an id list into chunks small enough that
-// `chunk.length + extra` placeholders stay under that ceiling (extra = profile-id + SET binds).
+// Split an id list into chunks. The chunks date from when each id took its own bound parameter and
+// D1's cap of 100 a statement set their size; each chunk is one parameter now (db.inList).
 function chunkIds<T>(arr: T[], size: number): T[][] {
   const out: T[][] = [];
   for (let i = 0; i < arr.length; i += size) out.push(arr.slice(i, i + size));
@@ -298,7 +298,7 @@ function chunkIds<T>(arr: T[], size: number): T[][] {
 // ── GET /api/transactions — main list with filters + categories LEFT JOIN ─────
 transactionsRoutes.get('/api/transactions', requireAuth, async (c) => {
   const pids = await getProfileIds(c);
-  const inClause = pids.map(() => '?').join(',');
+  const inClause = db.inList(pids);
 
   const startDate = c.req.query('startDate');
   const endDate = c.req.query('endDate');
@@ -339,10 +339,11 @@ transactionsRoutes.get('/api/transactions', requireAuth, async (c) => {
       .split(',')
       .map((id) => parseInt(id, 10))
       .filter((id) => !isNaN(id))
-      .slice(0, 80); // cap to stay under D1's ~100 bound-variable limit on the IN-list
+      .slice(0, 80); // a cap kept from when each id took its own bound parameter (D1 allows 100)
     if (ids.length > 0) {
-      where.push(`t.category_id IN (${ids.map(() => '?').join(',')})`);
-      params.push(...ids);
+      const idList = db.inList(ids);
+      where.push(`t.category_id ${idList.sql}`);
+      params.push(idList.param);
     }
   }
   if (type) {
@@ -390,10 +391,11 @@ transactionsRoutes.get('/api/transactions', requireAuth, async (c) => {
       .filter((id) => Number.isInteger(id) && id > 0)
       .slice(0, 80);
     if (ids.length > 0) {
+      const idList = db.inList(ids);
       where.push(
-        `EXISTS (SELECT 1 FROM transaction_tags tt JOIN tags tg ON tg.id = tt.tag_id WHERE tt.transaction_id = t.id AND tt.tag_id IN (${ids.map(() => '?').join(',')}) AND tg.profile_id = t.profile_id)`
+        `EXISTS (SELECT 1 FROM transaction_tags tt JOIN tags tg ON tg.id = tt.tag_id WHERE tt.transaction_id = t.id AND tt.tag_id ${idList.sql} AND tg.profile_id = t.profile_id)`
       );
-      params.push(...ids);
+      params.push(idList.param);
     }
   }
   const exclSql = excludeExcluded ? excludeCategorySql(false, 'c') : '';
@@ -411,7 +413,7 @@ transactionsRoutes.get('/api/transactions', requireAuth, async (c) => {
     LEFT JOIN categories c ON t.category_id = c.id AND c.profile_id = t.profile_id
     LEFT JOIN people p ON t.person_id = p.id AND p.profile_id = t.profile_id
     LEFT JOIN receipts r ON r.transaction_id = t.id AND r.profile_id = t.profile_id
-    WHERE t.profile_id IN (${inClause})${whereSql}${exclSql}${netT.clause}
+    WHERE t.profile_id ${inClause.sql}${whereSql}${exclSql}${netT.clause}
   `;
 
   // ORDER BY (allowlisted columns; category_name maps to c.name; amount_abs sorts by base magnitude).
@@ -451,12 +453,11 @@ transactionsRoutes.get('/api/transactions', requireAuth, async (c) => {
   }
   if (hasOffset) sql += ` OFFSET ${off}`;
 
-  const rows = await db.all<TxRow>(c.env.DB, sql, ...pids, ...params, ...netT.params);
+  const rows = await db.all<TxRow>(c.env.DB, sql, inClause.param, ...params, ...netT.params);
 
   // Attach tags in ONE query (was N+1 — a tag query per row, which made large pages time out:
   // ~4800 transactions = ~4800 sequential tag SELECTs).
   if (rows.length) {
-    const profPh = pids.map(() => '?').join(',');
     // Profile-scoped (NOT a per-row IN list of every id) so we never exceed D1's bound-variable
     // limit. transaction_tags is small (only tagged rows exist), so this stays one cheap query.
     const tagRows = await db.all<TagRow & { transaction_id: number }>(
@@ -465,9 +466,9 @@ transactionsRoutes.get('/api/transactions', requireAuth, async (c) => {
          FROM tags t
          JOIN transaction_tags tt ON t.id = tt.tag_id
          JOIN transactions tx ON tx.id = tt.transaction_id
-         WHERE tx.profile_id IN (${profPh})
+         WHERE tx.profile_id ${inClause.sql}
          ORDER BY t.name`,
-      ...pids
+      inClause.param
     );
     const byTx = new Map<number, TagRow[]>();
     for (const tr of tagRows) {
@@ -479,9 +480,9 @@ transactionsRoutes.get('/api/transactions', requireAuth, async (c) => {
       c.env.DB,
       `SELECT transaction_id, COUNT(*) AS n
          FROM transaction_sources
-         WHERE profile_id IN (${profPh}) AND status = 'active' AND transaction_id IS NOT NULL
+         WHERE profile_id ${inClause.sql} AND status = 'active' AND transaction_id IS NOT NULL
          GROUP BY transaction_id`,
-      ...pids
+      inClause.param
     );
     const sourcesByTx = new Map<number, number>();
     for (const sr of sourceCountRows) {
@@ -513,11 +514,11 @@ transactionsRoutes.get('/api/transactions', requireAuth, async (c) => {
     const countJoin = excludeExcluded
       ? ' LEFT JOIN categories c ON t.category_id = c.id AND c.profile_id = t.profile_id'
       : '';
-    const countSql = `SELECT COUNT(*) as c FROM transactions t${countJoin} WHERE t.profile_id IN (${inClause})${whereSql}${exclSql}${netT.clause}`;
+    const countSql = `SELECT COUNT(*) as c FROM transactions t${countJoin} WHERE t.profile_id ${inClause.sql}${whereSql}${exclSql}${netT.clause}`;
     const countRow = await db.first<{ c: number }>(
       c.env.DB,
       countSql,
-      ...pids,
+      inClause.param,
       ...params,
       ...netT.params
     );
@@ -536,7 +537,7 @@ transactionsRoutes.get('/api/transactions', requireAuth, async (c) => {
 // Registered before /api/transactions/:id so it isn't shadowed.
 transactionsRoutes.get('/api/transactions/summary', requireAuth, async (c) => {
   const pids = await getProfileIds(c);
-  const inClause = pids.map(() => '?').join(',');
+  const inClause = db.inList(pids);
   const amountSql = normalizedTransactionAmountSql('t');
 
   const startDate = c.req.query('startDate');
@@ -553,9 +554,9 @@ transactionsRoutes.get('/api/transactions/summary', requireAuth, async (c) => {
       COUNT(*) as count
     FROM transactions t
     LEFT JOIN categories c ON t.category_id = c.id AND c.profile_id = t.profile_id
-    WHERE t.profile_id IN (${inClause})
+    WHERE t.profile_id ${inClause.sql}
   `;
-  const params: unknown[] = [...pids];
+  const params: unknown[] = [inClause.param];
   if (startDate) {
     sql += ' AND t.date >= ?';
     params.push(startDate);
@@ -569,10 +570,11 @@ transactionsRoutes.get('/api/transactions/summary', requireAuth, async (c) => {
       .split(',')
       .map((id) => parseInt(id, 10))
       .filter((id) => !isNaN(id))
-      .slice(0, 80); // cap to stay under D1's ~100 bound-variable limit on the IN-list
+      .slice(0, 80); // a cap kept from when each id took its own bound parameter (D1 allows 100)
     if (ids.length > 0) {
-      sql += ` AND t.category_id IN (${ids.map(() => '?').join(',')})`;
-      params.push(...ids);
+      const idList = db.inList(ids);
+      sql += ` AND t.category_id ${idList.sql}`;
+      params.push(idList.param);
     }
   }
   if (type) {
@@ -607,7 +609,7 @@ transactionsRoutes.get('/api/transactions/summary', requireAuth, async (c) => {
 transactionsRoutes.put('/api/transactions/bulk', requireAuth, async (c) => {
   const pid = await getProfileId(c);
   const pids = [pid];
-  const inClause = pids.map(() => '?').join(',');
+  const inClause = db.inList(pids);
   const b = (await c.req.json()) as Record<string, any>;
   // Support both 'ids' and 'transactionIds' field names.
   const ids: unknown[] = b.ids || b.transactionIds || [];
@@ -621,9 +623,8 @@ transactionsRoutes.put('/api/transactions/bulk', requireAuth, async (c) => {
     throw new HttpError(400, 'Cannot update more than 1000 transactions at once');
   }
 
-  // D1 allows ~100 bound variables per statement; chunk the id list (reserving room for the
-  // profile-id binds and, on UPDATE, the SET binds) so large selections don't trip
-  // "too many SQL variables".
+  // Chunked from when each id took its own bound parameter (D1 allows 100 a statement). A chunk is
+  // one parameter now (db.inList); the chunking stays as it was.
   const idChunks = chunkIds(ids, Math.max(1, 90 - pids.length));
 
   if (typeof action === 'string' && action.toLowerCase() === 'delete') {
@@ -633,7 +634,7 @@ transactionsRoutes.put('/api/transactions/bulk', requireAuth, async (c) => {
     const affectedCategories = new Set<number>();
     const deletedRows: TxRow[] = [];
     for (const chunk of idChunks) {
-      const placeholders = chunk.map(() => '?').join(',');
+      const placeholders = db.inList(chunk);
       // Reverse account balance effects before deleting. Mirrors the single-DELETE handler so
       // transfer/income rows stored with account_id NULL (money credited only to
       // transfer_account_id) are reversed too — the old `if (!tx.account_id) continue` skipped them.
@@ -641,9 +642,9 @@ transactionsRoutes.put('/api/transactions/bulk', requireAuth, async (c) => {
         c.env.DB,
         `SELECT id, category_id, account_id, transfer_account_id, type, amount, amount_local,
                 transfer_group_id, date, transfer_date
-           FROM transactions WHERE profile_id IN (${inClause}) AND id IN (${placeholders})`,
-        ...pids,
-        ...chunk
+           FROM transactions WHERE profile_id ${inClause.sql} AND id ${placeholders.sql}`,
+        inClause.param,
+        placeholders.param
       );
       const unlink = await halvesToUnlink(c, txRows);
       const stmts: D1PreparedStatement[] = [];
@@ -658,9 +659,9 @@ transactionsRoutes.put('/api/transactions/bulk', requireAuth, async (c) => {
       // as a tombstone, migration 0047), so it would count an imported row twice.
       stmts.push(
         c.env.DB.prepare(
-          `DELETE FROM transactions WHERE profile_id IN (${inClause}) AND id IN (${placeholders})
+          `DELETE FROM transactions WHERE profile_id ${inClause.sql} AND id ${placeholders.sql}
            RETURNING id`
-        ).bind(...pids, ...chunk)
+        ).bind(inClause.param, placeholders.param)
       );
       const deleteAt = stmts.length - 1;
       stmts.push(
@@ -810,15 +811,15 @@ transactionsRoutes.put('/api/transactions/bulk', requireAuth, async (c) => {
     const movesBefore: RowEffect[] = [];
     const movesAfter: RowEffect[] = [];
     for (const chunk of idChunks) {
-      const placeholders = chunk.map(() => '?').join(',');
+      const placeholders = db.inList(chunk);
       const stmts: D1PreparedStatement[] = [];
       const rows = await db.all<TxRow>(
         c.env.DB,
         `SELECT id, category_id, account_id, transfer_account_id, type, amount, amount_local,
                 transfer_group_id, date, transfer_date, forgives_person_id
-           FROM transactions WHERE profile_id IN (${inClause}) AND id IN (${placeholders})`,
-        ...pids,
-        ...chunk
+           FROM transactions WHERE profile_id ${inClause.sql} AND id ${placeholders.sql}`,
+        inClause.param,
+        placeholders.param
       );
       const unlink = touchesCrossProfileField ? await halvesToUnlink(c, rows) : [];
       for (const row of rows) {
@@ -854,8 +855,8 @@ transactionsRoutes.put('/api/transactions/bulk', requireAuth, async (c) => {
       // audit D1), the balances of their accounts worked out again in the same batch.
       stmts.push(
         c.env.DB.prepare(
-          `UPDATE transactions SET ${updates.join(', ')} WHERE profile_id IN (${inClause}) AND id IN (${placeholders})`
-        ).bind(...setParams, ...pids, ...chunk)
+          `UPDATE transactions SET ${updates.join(', ')} WHERE profile_id ${inClause.sql} AND id ${placeholders.sql}`
+        ).bind(...setParams, inClause.param, placeholders.param)
       );
       const updateAt = stmts.length - 1;
       if (typeChanging && newType && rows.some((row) => row.type !== newType)) {
@@ -935,7 +936,7 @@ transactionsRoutes.post('/api/transactions/reconcile/bulk', requireAuth, async (
 // GET /api/transactions/reconcile/summary — reconciliation status summary.
 transactionsRoutes.get('/api/transactions/reconcile/summary', requireAuth, async (c) => {
   const pids = await getProfileIds(c);
-  const inClause = pids.map(() => '?').join(',');
+  const inClause = db.inList(pids);
   const amountSql = normalizedTransactionAmountSql();
   const summary = await db.first(
     c.env.DB,
@@ -944,8 +945,8 @@ transactionsRoutes.get('/api/transactions/reconcile/summary', requireAuth, async
       SUM(CASE WHEN reconciled = 1 THEN 1 ELSE 0 END) as reconciled_count,
       SUM(CASE WHEN COALESCE(reconciled, 0) = 0 THEN 1 ELSE 0 END) as unreconciled_count,
       SUM(CASE WHEN COALESCE(reconciled, 0) = 0 THEN ${amountSql} ELSE 0 END) as unreconciled_total
-     FROM transactions WHERE profile_id IN (${inClause})`,
-    ...pids
+     FROM transactions WHERE profile_id ${inClause.sql}`,
+    inClause.param
   );
   return c.json(summary);
 });
@@ -958,12 +959,12 @@ transactionsRoutes.put('/api/transactions/reconcile-batch', requireAuth, async (
   if (!Array.isArray(transaction_ids) || transaction_ids.length === 0) {
     throw new HttpError(400, 'transaction_ids array is required');
   }
-  const placeholders = transaction_ids.map(() => '?').join(',');
+  const placeholders = db.inList(transaction_ids);
   const result = await db.run(
     c.env.DB,
     `UPDATE transactions SET reconciled = 1, reconciled_at = datetime('now')
-     WHERE id IN (${placeholders}) AND profile_id = ?`,
-    ...transaction_ids,
+     WHERE id ${placeholders.sql} AND profile_id = ?`,
+    placeholders.param,
     pid
   );
   return c.json({
@@ -1003,7 +1004,7 @@ transactionsRoutes.post('/api/transactions/mark-loan', requireAuth, async (c) =>
   // Fetch all owned rows in chunks.
   const rows: (TxRow & { category_holds_loans?: number | null })[] = [];
   for (const chunk of chunkIds(uniqueIds, 80)) {
-    const ph = chunk.map(() => '?').join(',');
+    const ph = db.inList(chunk);
     const batchRows = await db.all<TxRow & { category_holds_loans?: number | null }>(
       c.env.DB,
       `SELECT t.id, t.date, t.type, t.amount, t.amount_local, t.currency, t.category_id,
@@ -1012,9 +1013,9 @@ transactionsRoutes.post('/api/transactions/mark-loan', requireAuth, async (c) =>
               COALESCE(c.holds_loans, 0) AS category_holds_loans
          FROM transactions t
          LEFT JOIN categories c ON t.category_id = c.id AND c.profile_id = t.profile_id
-        WHERE t.profile_id = ? AND t.id IN (${ph})`,
+        WHERE t.profile_id = ? AND t.id ${ph.sql}`,
       pid,
-      ...chunk
+      ph.param
     );
     rows.push(...batchRows);
   }

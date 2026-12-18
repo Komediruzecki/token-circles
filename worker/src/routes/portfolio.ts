@@ -39,22 +39,22 @@ function enrich(h: Holding) {
 // Aggregating read across profiles -> getProfileIds.
 portfolioRoutes.get('/api/portfolio/holdings', requireAuth, async (c) => {
   const pids = await getProfileIds(c);
-  const inClause = pids.map(() => '?').join(',');
+  const inClause = db.inList(pids);
   const holdings = await db.all<Holding>(
     c.env.DB,
-    `SELECT * FROM portfolio_holdings WHERE profile_id IN (${inClause}) ORDER BY purchase_date DESC`,
-    ...pids
+    `SELECT * FROM portfolio_holdings WHERE profile_id ${inClause.sql} ORDER BY purchase_date DESC`,
+    inClause.param
   );
   return c.json(holdings.map(enrich));
 });
 
 portfolioRoutes.get('/api/portfolio/summary', requireAuth, async (c) => {
   const pids = await getProfileIds(c);
-  const inClause = pids.map(() => '?').join(',');
+  const inClause = db.inList(pids);
   const holdings = await db.all<Holding>(
     c.env.DB,
-    `SELECT * FROM portfolio_holdings WHERE profile_id IN (${inClause})`,
-    ...pids
+    `SELECT * FROM portfolio_holdings WHERE profile_id ${inClause.sql}`,
+    inClause.param
   );
 
   if (holdings.length === 0) {

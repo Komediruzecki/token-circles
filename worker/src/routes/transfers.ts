@@ -253,22 +253,22 @@ transfersRoutes.get('/api/transfers/balances', requireAuth, async (c) => {
   const accessible = await getAccessibleProfileIds(c.env.DB, userId, 'read');
   if (accessible.length === 0) return c.json({ balances: [], groups: [] });
 
-  const inClause = accessible.map(() => '?').join(',');
+  const inClause = db.inList(accessible);
   const [profiles, legs] = await Promise.all([
     db.all<{ id: number; name: string }>(
       c.env.DB,
-      `SELECT id, name FROM profiles WHERE id IN (${inClause})`,
-      ...accessible
+      `SELECT id, name FROM profiles WHERE id ${inClause.sql}`,
+      inClause.param
     ),
     db.all<CrossProfileLeg>(
       c.env.DB,
       `SELECT id, profile_id, account_id, type, amount, amount_local, currency, date,
               description, transfer_group_id, transfer_role
          FROM transactions
-        WHERE profile_id IN (${inClause})
+        WHERE profile_id ${inClause.sql}
           AND transfer_group_id IS NOT NULL
         ORDER BY date DESC, id DESC`,
-      ...accessible
+      inClause.param
     ),
   ]);
 

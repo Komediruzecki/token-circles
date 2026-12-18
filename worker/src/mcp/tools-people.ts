@@ -125,7 +125,7 @@ defineTool({
 
     for (let i = 0; i < uniqueIds.length; i += 80) {
       const chunk = uniqueIds.slice(i, i + 80);
-      const ph = chunk.map(() => '?').join(',');
+      const ph = db.inList(chunk);
       const batch = await db.all<(typeof rows)[number]>(
         c.env.DB,
         `SELECT t.id, t.date, t.description, t.type, t.amount, t.currency, t.category_id,
@@ -133,9 +133,9 @@ defineTool({
                 COALESCE(c.holds_loans, 0) AS category_holds_loans
            FROM transactions t
            LEFT JOIN categories c ON t.category_id = c.id AND c.profile_id = t.profile_id
-          WHERE t.profile_id = ? AND t.id IN (${ph})`,
+          WHERE t.profile_id = ? AND t.id ${ph.sql}`,
         profileId,
-        ...chunk
+        ph.param
       );
       rows.push(...batch);
     }

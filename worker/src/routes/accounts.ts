@@ -126,7 +126,7 @@ accountsRoutes.post('/api/accounts/recompute-balances', requireAuth, async (c) =
 // account's latest balance on or before it (shared/netWorthTimeline.ts).
 accountsRoutes.get('/api/accounts/history/timeline', requireAuth, async (c) => {
   const pids = await getProfileIds(c);
-  const inClause = pids.map(() => '?').join(',');
+  const inClause = db.inList(pids);
   const [rows, anchors] = await Promise.all([
     db.all<{
       id: number;
@@ -138,8 +138,8 @@ accountsRoutes.get('/api/accounts/history/timeline', requireAuth, async (c) => {
       `SELECT abh.id, abh.account_id, abh.recorded_at, abh.balance
        FROM account_balance_history abh
        JOIN accounts a ON abh.account_id = a.id
-       WHERE a.profile_id IN (${inClause})`,
-      ...pids
+       WHERE a.profile_id ${inClause.sql}`,
+      inClause.param
     ),
     // The balances saved as anchors (L3), "Enter today's balance" among them.
     db.all<AnchorSnapshot>(
@@ -147,8 +147,8 @@ accountsRoutes.get('/api/accounts/history/timeline', requireAuth, async (c) => {
       `SELECT x.id, x.account_id, x.as_of_date, x.balance, x.source
          FROM account_anchors x
          JOIN accounts a ON x.account_id = a.id
-        WHERE a.profile_id IN (${inClause})`,
-      ...pids
+        WHERE a.profile_id ${inClause.sql}`,
+      inClause.param
     ),
   ]);
   const zone = requestTimeZone(c);
