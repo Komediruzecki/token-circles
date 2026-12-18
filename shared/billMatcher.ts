@@ -77,6 +77,12 @@ export interface MatchedPayment {
   transaction_id: number;
   amount: number;
   paid_date: string;
+  /**
+   * 1 when only the bill's payee words found the charge: it names the bill by none of its name's
+   * words. Forgetting the payee takes back these rows (paymentsToForget), and a rename later does
+   * not change which they are. Stored as bill_payments.by_payee_pattern (migration 0055).
+   */
+  by_payee_pattern: 0 | 1;
 }
 
 /** A date paid outside the app that the bank's charge now pays: the row takes the charge. */
@@ -342,12 +348,15 @@ export function matchBillPayments(input: MatchInput): MatchResult {
   // Oldest date first, as they are listed.
   picks.sort((a, b) => a.occurrence.localeCompare(b.occurrence) || a.bill.id - b.bill.id);
   for (const pick of picks) {
+    const pattern =
+      typeof pick.bill.payee_pattern === 'string' ? pick.bill.payee_pattern.trim() : '';
     const row: MatchedPayment = {
       bill_id: pick.bill.id,
       occurrence: pick.occurrence,
       transaction_id: pick.charge.id,
       amount: pick.amount,
       paid_date: paidDateFor(pick.bill, pick.occurrence, pick.day, input.today),
+      by_payee_pattern: pattern !== '' && !namesBillByWords(pick.bill.name, pick.charge) ? 1 : 0,
     };
     if (pick.payment === undefined) result.links.push(row);
     else result.takeovers.push({ ...row, payment_id: pick.payment.id });
@@ -407,6 +416,8 @@ export function matchBillPayments(input: MatchInput): MatchResult {
 /** One of a bill's payments as forgetting its payee reads it: the row and the charge it holds. */
 export interface PaymentWithCharge extends ReplacedPayment {
   id: number;
+  /** Whether only the payee words found its charge when the matcher linked it (migration 0055). */
+  by_payee_pattern?: unknown;
   /** What the charge says about who it paid; null when the charge is gone. */
   charge: PayeeTexts | null;
 }
@@ -421,12 +432,14 @@ export interface ForgottenPayment {
 
 /**
  * What POST /api/bills/:id/forget-payee takes back, in both runtimes: the payments the matcher
- * made (`matched`) whose charge the bill's name does not name, which only the payee words it is
- * forgetting could have let it link. A link the scan made and the person undid a second later had
- * already let the Bills page pay the bill's dates with the wrong payee's charges. A charge the
- * person linked (`confirmed`) stays, and so does one the bill's name finds. Each one taken back
- * gives back the payment made outside the app it replaced (outsidePaymentBehind), if any, and is
- * "Not this one" for the bill from then on.
+ * made (`matched`) because only the payee words found their charge (by_payee_pattern, set when it
+ * linked them). A link the scan made and the person undid a second later had already let the Bills
+ * page pay the bill's dates with the wrong payee's charges. The row records it, rather than this
+ * reading the bill's name now: a bill renamed after its old name found its charges lost those
+ * payments. A charge the person linked (`confirmed`) stays, and so does one the bill's name finds
+ * now, which the matcher would link again by name. Each one taken back gives back the payment made
+ * outside the app it replaced (outsidePaymentBehind), if any, and is "Not this one" for the bill
+ * from then on.
  */
 export function paymentsToForget(
   bill: { name: string },
@@ -437,6 +450,7 @@ export function paymentsToForget(
       (row): row is PaymentWithCharge & { transaction_id: number } =>
         row.kind === 'matched' &&
         row.transaction_id !== null &&
+        (row.by_payee_pattern === 1 || row.by_payee_pattern === true) &&
         !(row.charge !== null && namesBillByWords(bill.name, row.charge))
     )
     .map((row) => ({

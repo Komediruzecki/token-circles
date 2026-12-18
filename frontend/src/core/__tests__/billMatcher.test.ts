@@ -121,6 +121,7 @@ describe('a charge that links on its own', () => {
         transaction_id: 11,
         amount: 10.4,
         paid_date: '2026-11-14',
+        by_payee_pattern: 0,
       },
     ])
     expect(answer.checks).toEqual([])
@@ -207,8 +208,22 @@ describe('a charge that links on its own', () => {
         transaction_id: 41,
         amount: 9.99,
         paid_date: '2026-11-16',
+        by_payee_pattern: 0,
       },
     ])
+  })
+
+  // Forgetting the payee takes back the payments only its words made (paymentsToForget). The row
+  // says so when it is made, as the bill's name could change before the words are forgotten.
+  it('marks a payment only the payee words found, and not one the name finds too', () => {
+    const words = bill({ payee_pattern: 'nimbus cloud' })
+    const [byWords] = run([words], [charge(51, '2026-11-15', 'NIMBUS CLOUD 77')]).links
+    expect(byWords).toMatchObject({ transaction_id: 51, by_payee_pattern: 1 })
+    const [byBoth] = run(
+      [bill({ payee_pattern: 'example streaming' })],
+      [charge(52, '2026-11-15', 'EXAMPLE STREAMING 4411')]
+    ).links
+    expect(byBoth).toMatchObject({ transaction_id: 52, by_payee_pattern: 0 })
   })
 })
 

@@ -841,4 +841,53 @@ export const billMatching = [
       expect(theirs.status).toBe(404);
     }
   ),
+  // Final review, item 8: forget-payee read the bill's current name. A bill renamed after its
+  // charges paid it by its old name lost those payments, which no payee words had made.
+  scenario(
+    'forgetting a payee after a rename keeps the payments the old name made',
+    async (api, expect) => {
+      const streaming = await bill(api, expect);
+      const named = await charge(api, expect);
+      expect((await listed(api, expect, streaming)).paid).toBe(true);
+      expectOk(
+        expect,
+        await api.put(`/api/bills/${streaming}`, { name: 'Evening shows' }),
+        'PUT a new name'
+      );
+      expectOk(
+        expect,
+        await api.put(`/api/bills/${streaming}`, { payee_pattern: 'nimbus cloud' }),
+        'PUT the payee words'
+      );
+
+      const forgot = await api.post(`/api/bills/${streaming}/forget-payee`, {});
+      expectOk(expect, forgot, 'POST forget-payee');
+      expect(forgot.body).toEqual({ ok: true, dropped: 0 });
+      expect((await stored(api, expect, streaming)).latest_payment).toMatchObject({
+        kind: 'matched',
+        transaction_id: named,
+      });
+      expect((await api.stored(api.profile))['bill match decisions']).toBe(0);
+    }
+  ),
+  // Which payments only the payee words made is kept on the row (by_payee_pattern), and a backup
+  // carries it: a restored bill forgets the same payments as the one it came from.
+  scenario('a backup keeps which payments only the payee words made', async (api, expect) => {
+    const streaming = await bill(api, expect);
+    expectOk(
+      expect,
+      await api.put(`/api/bills/${streaming}`, { payee_pattern: 'nimbus cloud' }),
+      'PUT the payee words'
+    );
+    await charge(api, expect, { description: 'NIMBUS CLOUD 77' });
+    expect((await listed(api, expect, streaming)).paid).toBe(true);
+
+    const back = await restoredAsIs(api, expect);
+    const restored = ((await back.get('/api/bills')).body as Json[]).find(
+      (b) => b.name === 'Example Streaming'
+    )!;
+    const forgot = await back.post(`/api/bills/${String(restored.id)}/forget-payee`, {});
+    expectOk(expect, forgot, 'POST forget-payee on the restored bill');
+    expect(forgot.body).toEqual({ ok: true, dropped: 1 });
+  }),
 ];
