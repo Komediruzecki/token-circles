@@ -1,6 +1,7 @@
 /**
  * Bills handlers — IndexedDB-backed implementations
  */
+import { autopayOn, autopayThroughFrom } from '../../../../../shared/billAutopay'
 import { newestChargeFirst } from '../../../../../shared/billMatcher'
 import {
   BILL_PAYMENT_MESSAGES,
@@ -317,9 +318,10 @@ export async function billsCreate(body: unknown, headers?: HeadersInit): Promise
     profile_id: pid,
     ...bill,
     autopay: bill.autopay ? 1 : 0,
-    // The Worker's column defaults; BillSchema requires each key. With autopay_through stored, a
-    // bill with autopay on records its date when it falls due (idb.ts checkBillPayments).
-    autopay_through: null,
+    // The Worker's column defaults; BillSchema requires each key. Added with autopay on, autopay
+    // starts from today (shared/billAutopay.ts autopayThroughFrom): a date already past is not
+    // recorded.
+    autopay_through: bill.autopay ? autopayThroughFrom(null, localToday()) : null,
     last_paid_date: null,
     next_due_date: null,
     recurring: 1,
@@ -473,10 +475,15 @@ export async function billsUpdate(
   }
   const row: Record<string, unknown> = { ...bill, ...edit }
   if (edit.autopay !== undefined) row.autopay = edit.autopay ? 1 : 0
-  // Autopay turned on now, on a bill kept from before autopay recorded payments: it starts as one
-  // added now, not as one that had it on before (idb.ts checkBillPayments).
-  if (edit.autopay === true && !('autopay_through' in row)) row.autopay_through = null
   if (edit.is_active !== undefined) row.is_active = edit.is_active ? 1 : 0
+  // Autopay turned on, or a paused bill with autopay on resumed: autopay starts from today, as on
+  // the Worker, so no read records a date that passed before autopay was on or while the bill was
+  // paused.
+  const turnedOn = edit.autopay === true && Number(bill.autopay) !== 1 && bill.autopay !== true
+  const resumed = edit.is_active === true && Number(bill.is_active) === 0
+  if ((turnedOn || resumed) && autopayOn(row)) {
+    row.autopay_through = autopayThroughFrom(row.autopay_through, localToday())
+  }
   await db.put('bills', row)
   return ok()
 }

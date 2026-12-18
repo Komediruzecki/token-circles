@@ -27,6 +27,7 @@ import {
   undoTarget,
 } from '../../../shared/billPayments';
 import { patternToLearn, paymentsToForget } from '../../../shared/billMatcher';
+import { autopayStart, autopayThroughFrom } from '../../../shared/billAutopay';
 import type {
   BillCharge,
   BillPayment,
@@ -345,6 +346,9 @@ billsRoutes.post('/api/bills', requireAuth, async (c) => {
     profile_id: pid,
     ...bill,
     autopay: bill.autopay ? 1 : 0,
+    // Added with autopay on, autopay starts from today (shared/billAutopay.ts autopayThroughFrom):
+    // a date already past is not recorded.
+    autopay_through: bill.autopay ? autopayThroughFrom(null, localToday(c)) : null,
   });
   return c.json({ id: res.meta.last_row_id });
 });
@@ -378,7 +382,28 @@ billsRoutes.put('/api/bills/:id', requireAuth, async (c) => {
   if (edit.autopay !== undefined) data.autopay = edit.autopay ? 1 : 0;
   if (edit.is_active !== undefined) data.is_active = edit.is_active ? 1 : 0;
   if (Object.keys(data).length > 0) {
-    await db.update(c.env.DB, 'bills', data, 'id = ? AND profile_id = ?', id, pid);
+    const statements = [
+      db.updateStatement(c.env.DB, 'bills', data, 'id = ? AND profile_id = ?', id, pid),
+    ];
+    // Autopay turned on, or a paused bill with autopay on resumed: autopay starts from today, in the
+    // same batch, so no read records a date that passed before autopay was on or while the bill
+    // was paused (shared/billAutopay.ts autopayThroughFrom). A later date autopay already recorded
+    // stays.
+    const turnedOn = edit.autopay === true && Number(existing.autopay) !== 1;
+    const resumed = edit.is_active === true && Number(existing.is_active) === 0;
+    if (turnedOn || resumed) {
+      statements.push(
+        c.env.DB.prepare(
+          `UPDATE bills
+              SET autopay_through = CASE
+                    WHEN autopay_through GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]*'
+                     AND substr(autopay_through, 1, 10) >= ?1 THEN autopay_through
+                    ELSE ?1 END
+            WHERE id = ?2 AND profile_id = ?3 AND autopay = 1`
+        ).bind(autopayStart(localToday(c)), id, pid)
+      );
+    }
+    await c.env.DB.batch(statements);
   }
   return c.json({ ok: true });
 });
