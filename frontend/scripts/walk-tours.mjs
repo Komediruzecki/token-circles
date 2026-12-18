@@ -11,9 +11,9 @@
 // The walk owns the API, because a dead API looks exactly like a broken tour. Pages render their
 // empty states, spotlights have nothing to point at, and every remaining tour MISSes — a report
 // that reads as fifteen UI regressions and is really one dead `wrangler dev`. Not hypothetical:
-// `wrangler dev` has an upstream crash that kills it one to two minutes into a run, which a
-// 15-tour walk always outlives, and which no wrangler version available to this repo avoids.
-// See scripts/lib/worker-supervisor.mjs.
+// `wrangler dev` before 4.129.1 exited on the first proxied request that failed, one to two
+// minutes into a run, which a 15-tour walk always outlived. The pinned version keeps serving, and
+// the supervision stays for anything else. See scripts/lib/worker-supervisor.mjs.
 //
 // So this script starts wrangler itself, watches it, restarts it when it dies, and re-walks the
 // interrupted tour from the start against a fresh one. Worker trouble prints on `[worker]` lines
