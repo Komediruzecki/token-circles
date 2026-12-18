@@ -828,11 +828,24 @@ Reload and Clear cache & reload did nothing. Signed out and offline, the app did
   the bill's `profileId`; the row then reads tracked, toast `Linked to "<Bill>".`, a failure says
   the server's words or "Couldn't link it. Try again." under the row. A tracked row whose bill has
   another name reads "Tracked as <Bill>".
-- **The scan's add** sends `payee_pattern`. When the row's date is one period after the latest
-  charge, not rolled forward (`anchorChargeForRow`), the bill is due on that charge's day and the
-  add posts `mark-paid { transactionId }` to it in the profile the bill's POST named, read just
-  before it, so a profile switch during the add can't send the link elsewhere; a 409 (the matcher
-  linked it first) is quiet, any other failure is logged and the bill stays added.
+- **The scan's add** sends `payee_pattern`, except for a catalogue or brand find whose name names
+  its latest charge (`namesItsCharges`, the rule `patternToLearn` follows). It names the profile
+  the scan read (recorded when it scanned, not read again at Add) on every `POST /api/bills` and
+  `mark-paid`. When the row's date is one period after the latest charge, not rolled forward
+  (`anchorChargeForRow`), the bill is due on that charge's day and the add posts
+  `mark-paid { transactionId }` to it. A refusal is quiet when the new bill holds the charge
+  already (its `/payments` list it: the matcher ran first); otherwise the bill's `due_date` goes
+  to the row's date and the row says why ("Its latest charge pays another bill" for
+  `chargeTaken`). A row whose link is on its way is left out of the add.
+- **Lookalikes, tightened**: a bill tracked by its name (`nameTrackedBy`, both paths) is never
+  offered for another find; a bill whose name resolves to a catalogue or brand entry is offered
+  only for a find of that entry (CI: NordVPN at 11.99 was offered as the example data's Spotify);
+  amounts compare in the base currency (`baseAmount`, from `amount_local`). `worthTracking` leaves
+  out a find with `looksLike`, and Getting started (`orientation.ts`, from the badge snapshot's
+  `billLinks`, `api.getBillLinks()`) reads the links, so it counts what the scan ticks.
+- **Undoing a link**: the `Linked to "<Bill>".` toast has Undo (PUT `payee_pattern: null` in the
+  bill's profile). The bill editor (`BillEditorDialog.tsx`) shows `Charges that say "<words>" pay
+  this bill` for a bill with a pattern, with Forget payee.
 
 ### Bills: charges pay bills on read, and Payments to check asks about the rest
 
