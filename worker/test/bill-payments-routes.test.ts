@@ -4,8 +4,9 @@
  * one charge linked to two bills at once pays one, and the sheet's charges, window and import flag
  * on a fixed date. Invented names, amounts and dates only.
  */
-import { env, SELF } from 'cloudflare:test';
+import { createExecutionContext, env, SELF, waitOnExecutionContext } from 'cloudflare:test';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import worker, { type Env } from '../src/index';
 import { BILL_PAYMENT_MESSAGES } from '../../shared/billPayments';
 import { sessionCookie } from './helpers/session';
 
@@ -137,6 +138,54 @@ describe('Mark paid on the Worker', () => {
     expect([...(await rows(first)), ...(await rows(second))]).toEqual([
       { kind: 'confirmed', transaction_id: netflix },
     ]);
+  });
+
+  it("says the charge is taken when another bill links it between this one's checks and its write", async () => {
+    const first = await bill('Example Streaming');
+    const second = await bill('Example Streaming Family');
+    const netflix = await charge('2026-11-14');
+    // The other request links the charge just before this one's batch: this one's checks found
+    // the charge free, and its guarded insert then writes nothing.
+    let raced = false;
+    const DB = new Proxy(env.DB, {
+      get(target, prop) {
+        if (prop === 'batch') {
+          return async (statements: D1PreparedStatement[]) => {
+            if (!raced) {
+              raced = true;
+              await target
+                .prepare(
+                  "INSERT INTO bill_payments (profile_id, bill_id, occurrence, transaction_id, kind, amount, paid_date) VALUES (?, ?, '2026-11-15', ?, 'confirmed', 9.99, '2026-11-14')"
+                )
+                .bind(PROFILE, first, netflix)
+                .run();
+            }
+            return target.batch(statements);
+          };
+        }
+        const value = Reflect.get(target, prop, target) as unknown;
+        return typeof value === 'function' ? value.bind(target) : value;
+      },
+    });
+    const ctx = createExecutionContext();
+    const reply = await worker.fetch(
+      new Request(`https://example.com/api/bills/${second}/mark-paid`, {
+        method: 'POST',
+        headers: {
+          Cookie: cookie,
+          'Content-Type': 'application/json',
+          'X-Profile-Id': String(PROFILE),
+        },
+        body: JSON.stringify({ transactionId: netflix }),
+      }),
+      { ...env, DB } as unknown as Env,
+      ctx
+    );
+    await waitOnExecutionContext(ctx);
+    expect(raced).toBe(true);
+    expect(reply.status).toBe(409);
+    expect(await reply.json()).toEqual({ error: BILL_PAYMENT_MESSAGES.chargeTaken });
+    expect(await rows(second)).toEqual([]);
   });
 
   it('links a charge from either edge of the window, and none from a day outside it', async () => {
