@@ -966,7 +966,7 @@ misses, since } | null` in both runtimes (Worker `worker/src/billMissed.ts`, loc
   takes `{ kind: 'outside', occurrence }` and files an `outside` row under that date with
   `paid_date` = the date, so a date in an earlier period leaves the current one unpaid. A date that
   is none of the bill's dates gone by is a 400 "That isn't a date this bill was due on."; one with
-  a payment already a 409. `occurrence` with any other kind is a 400. No migration.
+  a payment already a 409. `occurrence` with any other kind is a 400.
 - **Copy** (`shared/billMissedCopy.ts`): `missedQuestion` (period words this or last month, year,
   week; none for biweekly and daily), `standingOrderAdvice` (two days before the date: the 8th,
   Saturdays, every other Saturday, 8 Jan; none for daily), `WAITING_FOR_IMPORT`.
@@ -982,8 +982,23 @@ misses, since } | null` in both runtimes (Worker `worker/src/billMissed.ts`, loc
   come first in their own table with the question, and are not listed again as overdue. Type
   `bill` only, plus `subscription` when `settings.email_bills_subscriptions` is `'true'` (off by
   default; `GET/PUT /api/notifications/settings` `billsSubscriptions`, Settings, Email reminders).
+- **Review fixes**:
+  - `shared/billSchedule.ts` `paidDateFor` caps a late payment's `paid_date` at `periodEnd` of its
+    occurrence (the 2 Dec charge paying 25 Nov counts on 30 Nov), for the matcher, Mark paid's
+    link and autopay alike, and the rule reads `last_paid_date` only when no row carries that day.
+  - An import more than a period plus grace old counts as none (no more waiting); with autopay on,
+    dates up to `autopay_through` are never asked or counted; `missed_payment.imports` says
+    whether the profile imports, and the standing-order advice drops "your next import shows it
+    here" when it doesn't. "last month", "last year" and "last week" only for the one before.
+  - The email drops a bill's upcoming line only when its missed date is that line's date.
+  - `GET /api/bills` for a View only or Totals only reader counts the payments the matcher and
+    autopay would write (`billMatching.ts` `plannedPayments`, written nowhere).
+  - `importedDays` (#868's helper) also ignores a blank `import_id`, as IndexedDB does.
+  - **Migration 0058** sets `bill_payments.created_at = paid_date` for `outside` and `recorded` rows
+    made after their paid day (0054's backfill); a restore of a file from before bill payments and
+    the IndexedDB v21 upgrade write the paid day themselves.
 - **Tests**: `frontend/src/core/__tests__/billMissed.test.ts` (rule), contract
-  `shared/contract/scenarios/billMissed.ts` (6, both runtimes), `worker/test/bill-missed-reminders.test.ts`,
+  `shared/contract/scenarios/billMissed.ts` (10, both runtimes), `worker/test/bill-missed-reminders.test.ts`,
   frontend tests for the prompt, the Bills row, Activity, the Dashboard and Settings, and
   `frontend/tests/redesign/bills-missed-payments.spec.ts` at 360 px.
 
