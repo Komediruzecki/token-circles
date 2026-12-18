@@ -1,0 +1,284 @@
+/**
+ * Binding a payment to a loan (loanPaymentBinding.ts): which bill it lands on, what that bill is
+ * given, and that every request goes to the loan's own profile. No transaction is ever written, so
+ * a bound charge keeps its own category and never gets the People ledger's loan category or a loan
+ * role. Invented names and amounts.
+ */
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { apiGet, apiPost, apiPut } from '../../../core/api'
+import { ApiError } from '../../../core/apiError'
+import { bindLoanPayment, bulkCharges, chargesSource, convertBill } from '../loanPaymentBinding'
+import type { BindableBill, PaymentCharge } from '../loanPaymentBinding'
+
+vi.mock('../../../core/api', async (importOriginal) => {
+  const original = await importOriginal<Record<string, unknown>>()
+  return { ...original, apiGet: vi.fn(), apiPost: vi.fn(), apiPut: vi.fn() }
+})
+
+const PROFILE = 7
+const LOAN = { id: 3, name: 'Car loan', profile_id: PROFILE }
+
+let bills: BindableBill[] = []
+let links: { bill_id: number; transaction_id: number }[] = []
+/** What mark-paid answers per charge id: an error to throw, or nothing for a link. */
+let refusals: Record<number, Error> = {}
+
+function charge(fields: Partial<PaymentCharge> = {}): PaymentCharge {
+  return {
+    id: 41,
+    date: '2026-12-10',
+    amount: 640,
+    profile_id: PROFILE,
+    account_id: 12,
+    category_id: 30,
+    description: 'NORTHWIND BANK LOAN 0091',
+    ...fields,
+  }
+}
+
+/** Every write sent, in the order sent: method, path, body and the profile it named. */
+function writes() {
+  const of = (method: string, mock: typeof apiPost | typeof apiPut) => {
+    const { calls, invocationCallOrder } = vi.mocked(mock).mock
+    return calls.map(([path, body, options], index) => ({
+      order: invocationCallOrder[index]!,
+      write: {
+        method,
+        path,
+        body,
+        profileId: (options as { profileId?: number } | undefined)?.profileId,
+      },
+    }))
+  }
+  return [...of('POST', apiPost), ...of('PUT', apiPut)]
+    .sort((a, b) => a.order - b.order)
+    .map(({ write }) => write)
+}
+
+beforeEach(() => {
+  vi.mocked(apiGet).mockReset()
+  vi.mocked(apiPost).mockReset()
+  vi.mocked(apiPut).mockReset()
+  bills = []
+  links = []
+  refusals = {}
+  vi.mocked(apiGet).mockImplementation(async (path: string) => {
+    if (path === '/api/bills') return structuredClone(bills)
+    if (path === '/api/bills/linked-transactions') return { links: structuredClone(links) }
+    throw new Error(`unexpected read ${path}`)
+  })
+  vi.mocked(apiPost).mockImplementation(async (path: string, body: unknown) => {
+    if (path === '/api/bills') return { id: 90 }
+    const markPaid = /^\/api\/bills\/(\d+)\/mark-paid$/.exec(path)
+    if (markPaid) {
+      const id = (body as { transactionId: number }).transactionId
+      if (refusals[id]) throw refusals[id]
+      return { ok: true, transactionId: id }
+    }
+    throw new Error(`unexpected write ${path}`)
+  })
+  vi.mocked(apiPut).mockResolvedValue({ ok: true })
+})
+
+describe('binding a payment to a loan', () => {
+  it("adds the loan's payment bill from the charge, then links every charge, oldest first", async () => {
+    const result = await bindLoanPayment({
+      loan: LOAN,
+      charge: charge(),
+      others: [charge({ id: 39, date: '2026-10-09' }), charge({ id: 40, date: '2026-11-10' })],
+    })
+
+    expect(result).toEqual({ billId: 90, linked: 3 })
+    expect(writes()).toEqual([
+      {
+        method: 'POST',
+        path: '/api/bills',
+        profileId: PROFILE,
+        body: {
+          name: 'Car loan',
+          amount: 640,
+          // The chosen charge's day, nearest the earliest charge (9 October).
+          dueDate: '2026-10-10',
+          day_of_month: 10,
+          frequency: 'monthly',
+          type: 'bill',
+          autopay: false,
+          category_id: 30,
+          account_id: 12,
+          payee_pattern: 'northwind bank',
+          loan_id: 3,
+        },
+      },
+      ...[39, 40, 41].map((id) => ({
+        method: 'POST',
+        path: '/api/bills/90/mark-paid',
+        body: { transactionId: id },
+        profileId: PROFILE,
+      })),
+    ])
+    // The bills are read in the loan's profile too.
+    for (const [, scope, row] of vi.mocked(apiGet).mock.calls) {
+      expect(scope).toBe('active')
+      expect(row).toEqual({ profileId: PROFILE })
+    }
+  })
+
+  it('writes no transaction: a bound charge keeps its category and gets no loan role', async () => {
+    await bindLoanPayment({ loan: LOAN, charge: charge(), others: [charge({ id: 40 })] })
+    const touched = writes().filter((w) => w.path.startsWith('/api/transactions'))
+    expect(touched).toEqual([])
+    for (const write of writes()) {
+      const body = write.body as Record<string, unknown>
+      expect(body).not.toHaveProperty('loan_role')
+      expect(body).not.toHaveProperty('person_id')
+    }
+  })
+
+  it("links the charges to the loan's own payment bill when it has one", async () => {
+    bills = [{ id: 55, profile_id: PROFILE, name: 'Car loan', amount: 640, loan_id: 3 }]
+    await bindLoanPayment({ loan: LOAN, charge: charge() })
+    expect(writes()).toEqual([
+      {
+        method: 'POST',
+        path: '/api/bills/55/mark-paid',
+        body: { transactionId: 41 },
+        profileId: PROFILE,
+      },
+    ])
+  })
+
+  it('converts the bill the charge already pays, rather than adding a second one', async () => {
+    bills = [
+      {
+        id: 61,
+        profile_id: PROFILE,
+        name: 'Northwind Bank',
+        amount: 600,
+        due_date: '2026-03-06',
+        payee_pattern: null,
+      },
+    ]
+    links = [{ bill_id: 61, transaction_id: 41 }]
+    refusals = { 41: new ApiError(409, 'This charge pays a bill already.') }
+    const result = await bindLoanPayment({ loan: LOAN, charge: charge() })
+
+    expect(result).toEqual({ billId: 61, linked: 0 })
+    expect(writes()[0]).toEqual({
+      method: 'PUT',
+      path: '/api/bills/61',
+      profileId: PROFILE,
+      body: {
+        loan_id: 3,
+        type: 'bill',
+        amount: 640,
+        day_of_month: 10,
+        due_date: '2026-03-10',
+        account_id: 12,
+        payee_pattern: 'northwind bank',
+      },
+    })
+    expect(writes().some((w) => w.path === '/api/bills')).toBe(false)
+  })
+
+  it('keeps the payee words a converted bill learned', async () => {
+    bills = [{ id: 61, profile_id: PROFILE, name: 'Loan', amount: 600, payee_pattern: 'northwind' }]
+    links = [{ bill_id: 61, transaction_id: 41 }]
+    await bindLoanPayment({ loan: LOAN, charge: charge() })
+    expect(writes()[0]?.body).not.toHaveProperty('payee_pattern')
+  })
+
+  it('leaves out a charge Mark paid refuses with a 409 or a 404, and fails on anything else', async () => {
+    refusals = {
+      39: new ApiError(409, 'That date is paid already.'),
+      40: new ApiError(404, 'That charge is not here.'),
+    }
+    const result = await bindLoanPayment({
+      loan: LOAN,
+      charge: charge(),
+      others: [charge({ id: 39, date: '2026-10-10' }), charge({ id: 40, date: '2026-11-10' })],
+    })
+    expect(result.linked).toBe(1)
+
+    refusals = { 41: new ApiError(500, 'Something went wrong.') }
+    await expect(bindLoanPayment({ loan: LOAN, charge: charge() })).rejects.toThrow(
+      'Something went wrong.'
+    )
+  })
+
+  it("never binds a charge of another profile, nor to another profile's loan", async () => {
+    await bindLoanPayment({
+      loan: LOAN,
+      charge: charge(),
+      others: [charge({ id: 50, profile_id: 8, date: '2026-11-10' })],
+    })
+    expect(writes().map((w) => (w.body as { transactionId?: number }).transactionId)).not.toContain(
+      50
+    )
+
+    vi.mocked(apiPost).mockClear()
+    await expect(
+      bindLoanPayment({ loan: { ...LOAN, profile_id: 8 }, charge: charge() })
+    ).rejects.toThrow()
+    expect(writes()).toEqual([])
+  })
+})
+
+describe('converting a bill from its editor', () => {
+  it("names the loan and makes it a bill, in the bill's own profile", async () => {
+    await convertBill({ id: 61, profile_id: PROFILE, name: 'Northwind', amount: 640 }, LOAN)
+    expect(writes()).toEqual([
+      {
+        method: 'PUT',
+        path: '/api/bills/61',
+        body: { loan_id: 3, type: 'bill' },
+        profileId: PROFILE,
+      },
+    ])
+  })
+
+  it("refuses another profile's loan", async () => {
+    await expect(
+      convertBill({ id: 61, profile_id: 8, name: 'Northwind', amount: 640 }, LOAN)
+    ).rejects.toThrow()
+    expect(writes()).toEqual([])
+  })
+})
+
+describe('what a selection binds', () => {
+  const tx = (fields: Record<string, unknown> = {}) => ({
+    id: 41,
+    type: 'expense',
+    date: '2026-12-10',
+    amount: 640,
+    profile_id: PROFILE,
+    description: 'NORTHWIND BANK LOAN 0091',
+    ...fields,
+  })
+
+  it('is every selected expense of one profile, the latest the one picked', () => {
+    const picked = bulkCharges([
+      tx({ id: 39, date: '2026-10-10' }),
+      tx(),
+      tx({ id: 40, date: '2026-11-10' }),
+    ])
+    expect(picked?.charge.id).toBe(41)
+    expect(picked?.others.map((c) => c.id)).toEqual([40, 39])
+  })
+
+  it('is nothing for a selection with an income or two profiles', () => {
+    expect(bulkCharges([tx(), tx({ id: 42, type: 'income' })])).toBeNull()
+    expect(bulkCharges([tx(), tx({ id: 42, profile_id: 8 })])).toBeNull()
+    expect(bulkCharges([])).toBeNull()
+  })
+
+  it("prefills a new loan with the payee and the earliest charge's date", () => {
+    const source = chargesSource(charge(), [charge({ id: 39, date: '2026-10-09' })])
+    expect(source).toMatchObject({
+      payee: 'NORTHWIND BANK LOAN 0091',
+      amount: 640,
+      firstDate: '2026-10-09',
+      profileId: PROFILE,
+    })
+    expect(chargesSource(charge(), [], 'Northwind Bank').payee).toBe('Northwind Bank')
+  })
+})

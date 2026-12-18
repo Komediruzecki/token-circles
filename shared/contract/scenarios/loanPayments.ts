@@ -89,11 +89,16 @@ export const loanPayments = [
     'a charge is bound to an existing loan: its bill names the loan, and the charges pay it',
     async (api, expect) => {
       const everyday = await account(api, expect, 'Everyday', 3000);
+      const housing = await added(api, expect, '/api/categories', {
+        name: 'Car costs',
+        type: 'expense',
+        color: '#2266aa',
+      });
       const car = await loan(api, expect);
       const charges = [
-        await loanCharge(api, expect, 2, { account_id: everyday }),
-        await loanCharge(api, expect, 1, { account_id: everyday }),
-        await loanCharge(api, expect, 0, { account_id: everyday }),
+        await loanCharge(api, expect, 2, { account_id: everyday, category_id: housing }),
+        await loanCharge(api, expect, 1, { account_id: everyday, category_id: housing }),
+        await loanCharge(api, expect, 0, { account_id: everyday, category_id: housing }),
       ];
 
       const bill = await added(
@@ -119,11 +124,14 @@ export const loanPayments = [
       const listed = await billsOf(api, expect);
       expect(paymentBillOf(listed, car)?.id).toBe(bill);
       expect(listed.find((b) => b.id === bill)?.paid).toBe(true);
-      // The charges keep their own category: no People loan category, no loan role.
-      const charge = await api.get(`/api/transactions/${charges[2]}`);
-      expectOk(expect, charge, 'GET the latest charge');
-      expect(charge.body.category_id ?? null).toBeNull();
-      expect(charge.body.loan_role ?? null).toBeNull();
+      // The charges keep their own category: no People loan category, no loan role, no person.
+      for (const id of charges) {
+        const charge = await api.get(`/api/transactions/${id}`);
+        expectOk(expect, charge, `GET charge ${id}`);
+        expect(charge.body.category_id).toBe(housing);
+        expect(charge.body.loan_role ?? null).toBeNull();
+        expect(charge.body.person_id ?? null).toBeNull();
+      }
     }
   ),
 

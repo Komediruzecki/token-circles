@@ -55,5 +55,5 @@ export function useDayLabel(day: number): string {
 
 /** The toast once a payment is bound. */
 export function boundToast(loanName: string): string {
-  return `"${loanName}" now has its payments. The Loans page shows them.`
+  return `Linked to "${loanName}". Its payments show on the Loans page.`
 }
