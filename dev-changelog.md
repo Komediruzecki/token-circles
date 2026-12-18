@@ -806,6 +806,11 @@ Reload and Clear cache & reload did nothing. Signed out and offline, the app did
   and trigger `bills_loan_id_after_loan_delete`, which sets it to NULL when the loan is deleted.
   Local-first does the same in `idb.deleteLoan` (one transaction over `loans` and `bills`, that
   loan's profile only). A loan payment is a bill with `loan_id` set; its `type` stays `bill`.
+  A loan has one payment bill, held by the partial unique index `idx_bills_loan_id` on
+  `bills(loan_id) WHERE loan_id IS NOT NULL`. Local-first holds the same with IndexedDB **v22**
+  (`DB_VERSION` 21 to 22): a unique index `by_loan` on `bills.loan_id`, which leaves out bills
+  naming no loan; an older database with two bills naming one loan keeps the one `paymentBillOf`
+  reads (an active one, the lowest id first) and the others name no loan.
 - **Schema** (`shared/billSchema.ts`): `loan_id` read by `readId`, nullable. `POST`/`PUT
 /api/bills` answer 400 at `loan_id` with `BILL_MESSAGES.loan` for a loan that is not the bill's
   profile's (Worker `loanBelongsToProfile`, local `currentProfileOwns('loans', ...)`), and with
@@ -818,7 +823,7 @@ Reload and Clear cache & reload did nothing. Signed out and offline, the app did
   another profile in a household view is changed in that profile.
 - **Backups**: export carries `loan_id` (`SELECT *`); the Worker restore maps it through the
   loan id map, and both runtimes refuse a file whose bill names a missing loan or another
-  profile's (Worker 422, local import 500 with the same reason).
+  profile's, or two bills naming one loan (Worker 422, local import 500 with the same reason).
 - **`shared/loanPayments.ts`** (pure): `paymentBillOf`, `bankAmountOf` (the latest linked
   charge, else the bill amount), `bankDayOf` (the due date's day, as `billDay` reads it; the day
   of the month only where a short month clamped the due date, a bill for the 31st on 28 February),

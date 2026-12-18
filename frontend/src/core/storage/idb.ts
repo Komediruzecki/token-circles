@@ -49,6 +49,7 @@ import {
   isImportSourceSchedule,
   sourceJsonObject,
 } from '../../../../shared/importSourceSchema'
+import { paymentBillOf } from '../../../../shared/loanPayments'
 import { toCents } from '../../../../shared/money'
 import {
   loanCategoryDefaults,
@@ -1029,6 +1030,38 @@ async function upgradeSchema(
       await payments.add(row)
     }
     for (const bill of bills) await billStore.put({ ...bill, ...LEGACY_PAYMENT_CLEARED })
+  }
+
+  // v22: a loan has one payment bill, as worker migration 0057's unique index holds it. A bill
+  // naming no loan (null) is not in the index. A database that has two bills naming one loan keeps
+  // the one the Loans page reads (shared/loanPayments.ts paymentBillOf: an active one, the lowest
+  // id first) and the others name no loan, so the index can be made.
+  if (oldVersion < 22 && tx && db.objectStoreNames.contains('bills')) {
+    const billStore = tx.objectStore('bills')
+    if (oldVersion >= 1) {
+      const bills = (await billStore.getAll()) as Record<string, unknown>[]
+      const byLoan = new Map<number, Record<string, unknown>[]>()
+      for (const bill of bills) {
+        const loanId = bill.loan_id
+        if (loanId === null || loanId === undefined || loanId === '') continue
+        const list = byLoan.get(Number(loanId)) ?? []
+        list.push(bill)
+        byLoan.set(Number(loanId), list)
+      }
+      for (const [loanId, named] of byLoan) {
+        if (named.length < 2) continue
+        const kept = paymentBillOf(
+          named.map((bill) => ({ ...bill, id: Number(bill.id), amount: Number(bill.amount) })),
+          loanId
+        )
+        for (const bill of named) {
+          if (Number(bill.id) !== kept?.id) await billStore.put({ ...bill, loan_id: null })
+        }
+      }
+    }
+    if (!billStore.indexNames.contains('by_loan')) {
+      billStore.createIndex('by_loan', 'loan_id', { unique: true })
+    }
   }
 }
 
