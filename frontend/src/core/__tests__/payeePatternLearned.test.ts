@@ -29,7 +29,15 @@ describe('a pattern learned from a charge', () => {
     })
   })
 
-  // A payee whose name carries a digit or two is a name, not a reference: its pattern keeps it, so
+  it("leaves out a short reference with two digits, so next month's charge still pays", () => {
+    const pattern = patternToLearn({ name: 'Rent' }, { description: 'LANDLORD AB12CD' })
+    expect(pattern).toBe('landlord')
+    expect(
+      payeeFits({ name: 'Rent', payee_pattern: pattern }, { description: 'LANDLORD QZ88RT' })
+    ).toBe(true)
+  })
+
+  // A payee whose name carries one digit is a name, not a reference: its pattern keeps it, so
   // another payee's charge for the same service does not pay the bill.
   it.each([
     ['GO2BANK MONTHLY FEE', 'gobank monthly', 'EXAMPLE BANK MONTHLY FEE'],
