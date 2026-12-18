@@ -115,6 +115,25 @@ describe('genuine crashes', () => {
       "Cannot read properties of undefined (reading 'sample')"
     )
   })
+
+  it("shows where it happened, with a stack overflow's repeats kept once", async () => {
+    await mount()
+    const error = new RangeError('Maximum call stack size exceeded.')
+    error.stack = [
+      'RangeError: Maximum call stack size exceeded.',
+      ...Array<string>(400).fill('    at loop (https://app.test/assets/index-abc.js:1:10)'),
+      '    at start (https://app.test/assets/index-abc.js:2:5)',
+    ].join('\n')
+    const event = new Event('unhandledrejection') as Event & { reason: Error }
+    event.reason = error
+    window.dispatchEvent(event)
+
+    document.querySelector<HTMLButtonElement>('[data-test-id="crash-details-toggle"]')!.click()
+    const details = document.querySelector('[data-test-id="crash-details"]')!.textContent ?? ''
+    expect(details).toContain('Stack:')
+    expect(details.split('at loop (').length - 1).toBe(1)
+    expect(details).toContain('at start (https://app.test/assets/index-abc.js:2:5)')
+  })
 })
 
 describe('failed requests', () => {

@@ -182,6 +182,23 @@ export const ErrorBoundary: Component<Props> = (props) => {
   )
 }
 
+/**
+ * Where the error happened, for a bug report: the stack without the message line it starts with,
+ * each run of one repeated frame kept once (a stack overflow repeats a frame thousands of times),
+ * and at most 25 lines. A phone has no console, so this is the only place a person can copy it from.
+ */
+export function stackOf(error: unknown): string {
+  const stack = error instanceof Error && typeof error.stack === 'string' ? error.stack : ''
+  const out: string[] = []
+  for (const raw of stack.split('\n')) {
+    const line = raw.trim()
+    if (!line || line === String(error) || line === out[out.length - 1]) continue
+    out.push(line)
+    if (out.length === 25) break
+  }
+  return out.join('\n')
+}
+
 /** What the crash screen says first: what went wrong, in plain words, never the error itself. */
 function crashSentence(error: Error): string {
   const failure = describeFailure(error)
@@ -307,6 +324,16 @@ function CrashModal(props: {
             }}
           >
             <strong>Error:</strong> {props.error.toString()}
+            <Show when={stackOf(props.error)}>
+              {(stack) => (
+                <>
+                  {'\n'}
+                  <strong>Stack:</strong>
+                  {'\n'}
+                  {stack()}
+                </>
+              )}
+            </Show>
             {props.logs.length > 0 && (
               <>
                 <span

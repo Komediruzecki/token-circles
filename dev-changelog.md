@@ -398,6 +398,16 @@ All notable changes to Token Circles are documented here. The format is based on
   `peopleLedger.test.ts`; E2E `frontend/tests/people-ledger.spec.ts` and
   `frontend/tests/redesign/rail.spec.ts` (the 360 px layout and touch targets).
 
+### The crash screen's details include the stack
+
+- **`ErrorBoundary.tsx` `stackOf`**: Show details lists the error's stack under the error: the
+  message line dropped, each run of one repeated frame kept once (a stack overflow repeats one
+  frame thousands of times), at most 25 lines. iOS browsers have no console, so a crash on a phone
+  (a `RangeError: Maximum call stack size exceeded.` on dev on 18 Dec) could only be reported by
+  its message, which does not say where it happened.
+- **Test**: `ErrorBoundary.test.tsx` raises a stack overflow with 400 identical frames and checks
+  the details show the frame once, and the frame below it.
+
 ### A change to a goal, a category or a budget goes to the profile that owns it
 
 - **Each change names the row's profile** (#843's `RowRequest`): the goal editor's save and Add
