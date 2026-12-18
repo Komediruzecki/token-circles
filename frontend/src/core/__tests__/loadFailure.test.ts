@@ -96,6 +96,20 @@ describe('describeFailure', () => {
     }
   )
 
+  // Review of #878: Chrome's stale-chunk error starts with "Failed to fetch", and was read as no
+  // connection: after a deploy, an online page whose chunk was gone said "Couldn't reach Token
+  // Circles. Check your connection" and its reconnect retry never came.
+  it('reads a part whose file is gone, online, as the page failing, not the connection', () => {
+    for (const message of [
+      'Failed to fetch dynamically imported module: https://x/assets/Card-a1.js',
+      'Importing a module script failed.',
+      'Unable to preload CSS for https://x/assets/Card-a1.css',
+    ]) {
+      const failure = describeFailure(new TypeError(message))
+      expect(failure.kind, message).toBe('broken')
+    }
+  })
+
   it("says offline for a part of the page whose file didn't load offline", () => {
     Object.defineProperty(window.navigator, 'onLine', { value: false, configurable: true })
     try {

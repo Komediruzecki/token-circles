@@ -137,8 +137,14 @@ export function describeFailure(error: unknown): Failure {
     }
     return failure('refused', statusMessage(error.status), error.status !== 400)
   }
-  // A part of the page whose file did not load, offline: the connection, not the page.
-  if (isChunkLoadError(error) && browserOffline()) return failure('offline', OFFLINE, true)
+  // A part of the page whose file did not load: offline, the connection; online, the page's own
+  // failure (a deploy replaced the file), whatever words the browser chose for it. Chrome's own,
+  // "Failed to fetch dynamically imported module", would otherwise read as no answer below.
+  if (isChunkLoadError(error)) {
+    return browserOffline()
+      ? failure('offline', OFFLINE, true)
+      : failure('broken', 'Something went wrong showing this. Try again.', true)
+  }
   if (isNoAnswer(error)) {
     return browserOffline()
       ? failure('offline', OFFLINE, true)
