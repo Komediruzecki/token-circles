@@ -7,7 +7,7 @@
  */
 import { BILL_MESSAGES } from '../../billSchema';
 import { BILL_PAYMENT_MESSAGES } from '../../billPayments';
-import { addDays } from '../../calendarMonths';
+import { addCalendarMonths, addDays } from '../../calendarMonths';
 import { addTransaction, balanceOf, expectMoney, isoDay, listTransactions } from '../helpers';
 import { added, expectOk, scenario } from '../types';
 import type { ContractApi, Expect, Json } from '../types';
@@ -306,6 +306,34 @@ export const billMatching = [
       expect(await stored(api, expect, rent)).toMatchObject({
         payee_pattern: 'bramble lettings',
         latest_payment: expect.objectContaining({ kind: 'confirmed', transaction_id: lettings }),
+      });
+    }
+  ),
+
+  // A pattern leaves out a single letter and how the money moved, and still finds a charge with
+  // them between its words: the next one from the same payee pays the bill.
+  scenario(
+    'a payee pattern learned from a charge with a middle initial pays the next one',
+    async (api, expect) => {
+      const previous = addCalendarMonths(today(), -1);
+      const rent = await bill(api, expect, { name: 'Rent', amount: 950, dueDate: previous });
+      const last = await charge(api, expect, {
+        description: 'JOHN A SMITH',
+        amount: 950,
+        date: previous,
+      });
+      expectOk(
+        expect,
+        await api.post(`/api/bills/${rent}/mark-paid`, { transactionId: last }),
+        "POST mark-paid with last month's charge"
+      );
+      expect((await stored(api, expect, rent)).payee_pattern).toBe('john smith');
+
+      const next = await charge(api, expect, { description: 'JOHN A SMITH', amount: 950 });
+      expect((await listed(api, expect, rent)).paid).toBe(true);
+      expect((await stored(api, expect, rent)).latest_payment).toMatchObject({
+        kind: 'matched',
+        transaction_id: next,
       });
     }
   ),
