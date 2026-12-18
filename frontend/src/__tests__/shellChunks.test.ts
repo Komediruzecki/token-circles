@@ -231,4 +231,14 @@ describe('SHELL_CHUNKS', () => {
     expect(parts.length).toBeGreaterThan(0)
     expect(parts.filter((part) => !notWarmed.has(part) && !SHELL_CHUNKS.includes(part))).toEqual([])
   })
+
+  it('holds the code App.tsx imports when it needs it, which an offline start runs', () => {
+    // core/startAgain.ts runs after a start that got no answer: offline, from the worker's cache.
+    // eslint-disable-next-line security/detect-non-literal-fs-filename -- this repo's App.tsx
+    const app = readFileSync(resolve(__dirname, '../App.tsx'), 'utf8')
+    const parts = [...app.matchAll(/import\('\.\/(core\/[^']+)'\)/g)].map(
+      (match) => `src/${match[1]}.ts`
+    )
+    expect(parts.filter((part) => !SHELL_CHUNKS.includes(part))).toEqual([])
+  })
 })

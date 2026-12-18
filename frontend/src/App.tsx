@@ -19,7 +19,6 @@ import AchievementsHost from './components/AchievementsHost'
 import { ChunkBoundary } from './components/ChunkBoundary'
 import CommandBar from './components/CommandBar'
 import ConfirmDialog from './components/ConfirmDialog'
-import ConnectionNotice from './components/ConnectionNotice'
 import { ExampleDataBanner } from './components/ExampleDataBanner'
 import { GlobalHeaderActions } from './components/GlobalUtility/GlobalHeaderActions'
 import { LazyGlobalUtilityHost } from './components/GlobalUtility/lazyGlobalUtility'
@@ -54,14 +53,14 @@ import {
   setSidebarCollapsed as setSidebarCollapsedStore,
   useAppState,
 } from './core/appStore'
-import { initVersionWatch, userIsMidEntry } from './core/appVersion'
+import { initVersionWatch } from './core/appVersion'
 import { loadBillingPlan } from './core/billingStore'
 import {
   isChunkLoadError,
   isChunkRecoveryInFlight,
   recoverFromChunkError,
 } from './core/bootRecovery'
-import { noteServerTrouble, whenReachable } from './core/connectivity'
+import { noteServerTrouble } from './core/connectivity'
 import { initDataRevalidation } from './core/dataRevalidation'
 import { entityVersion, invalidateEntity } from './core/dataVersions'
 import { DEMO_PROFILE_NAME, getDemoTier, leaveExamplesForAccount } from './core/demoMode'
@@ -133,6 +132,10 @@ const ProfileModal = lazy(() => import('./components/ProfileModal'))
 const ResetPassword = lazy(() => import('./components/ResetPassword'))
 const Spotlight = lazy(() => import('./components/Spotlight'))
 const TourSelectionModal = lazy(() => import('./components/TourSelectionModal'))
+// The app's one offline indicator, which shows nothing while the connection holds: a chunk of its
+// own, drawn inside <OnDemand> beside the first screen. The worker's install brings it in, so an
+// offline start still says why nothing loads (src/shellChunks.ts).
+const ConnectionNotice = lazy(() => import('./components/ConnectionNotice'))
 
 /**
  * The pages made of single records. On a profile its owner shares with this person as totals only,
@@ -308,57 +311,6 @@ export function App() {
   onCleanup(() => {
     disposed = true
   })
-
-  /**
-   * Start-up could not tell who is signed in (App's onMount: no answer, or the Worker failing its
-   * own question). Ask again until `/auth/me` itself answers, not the app origin: the API lives on
-   * another host, and a reload on the origin's word alone would repeat while the API stays out of
-   * reach. Then a reload runs start-up again with the answer, when it changes what is on screen:
-   * always for the app opened on trust (`inApp`), and for the sign-in screen only when the
-   * session holds after all. Not over something half typed, and not twice within two minutes, so
-   * a Worker that flaps cannot reload the page in a loop: a toast offers the reload instead.
-   */
-  const startAgainOnceAnswered = async (inApp: boolean): Promise<void> => {
-    let answer: Awaited<ReturnType<typeof api.sessionCheck>>
-    for (let wait = 2_000; ; wait = Math.min(wait * 2, 30_000)) {
-      await whenReachable()
-      if (disposed) return
-      answer = await api.sessionCheck()
-      if (disposed) return
-      if (answer.kind !== 'unanswered') break
-      noteServerTrouble(answer.why === 'server')
-      await new Promise((done) => setTimeout(done, wait))
-      if (disposed) return
-    }
-    noteServerTrouble(false)
-    if (!inApp && answer.kind !== 'signed-in') return
-    const RELOADED_KEY = 'tc-start-again'
-    let lately = false
-    try {
-      const at = Number(sessionStorage.getItem(RELOADED_KEY) ?? 0)
-      lately = at > 0 && Date.now() - at < 2 * 60_000
-    } catch {
-      /* storage blocked: no guard, still one reload per answer */
-    }
-    if (!lately && !userIsMidEntry()) {
-      try {
-        sessionStorage.setItem(RELOADED_KEY, String(Date.now()))
-      } catch {
-        /* see above */
-      }
-      window.location.reload()
-      return
-    }
-    toast('Token Circles is answering again. Reload to load your account.', 'info', {
-      durationMs: 60_000,
-      action: {
-        label: 'Reload',
-        onClick: () => {
-          window.location.reload()
-        },
-      },
-    })
-  }
 
   /**
    * Read the profile list. A failed read keeps the list and the selection as they are: it says
@@ -681,7 +633,15 @@ export function App() {
     if (waiting) setConfirmGate(account)
     const loggedIn = serverMode && ((account !== null && !waiting) || offlineSignedIn)
     setIsAuthenticated(loggedIn)
-    if (noAnswer) void startAgainOnceAnswered(offlineSignedIn)
+    // Asks again until `/auth/me` answers, then starts again (core/startAgain.ts): a chunk of its
+    // own, as it runs only after this start, and the worker's install brings it in for an offline
+    // one (src/shellChunks.ts). Should it not load, the connection notice still says why.
+    if (noAnswer) {
+      void import('./core/startAgain').then(
+        ({ startAgainOnceAnswered }) => startAgainOnceAnswered(offlineSignedIn, () => disposed),
+        () => undefined
+      )
+    }
     // The theme follows the screen from here on: signed out (sign-in, Confirm your email) is dark
     // unless a theme was chosen, the app follows the system. theme-init.js stamped the same answer
     // before first paint from the screen recorded last time, so this changes nothing unless that
@@ -1192,7 +1152,9 @@ export function App() {
               <main class={layoutStyles.main} onTouchStart={onSwipeStart} onTouchEnd={onSwipeEnd}>
                 {/* The app's one offline indicator (ConnectionNotice.tsx): what the connection
                     is for, an account or nothing at all on a device whose data is local. */}
-                <ConnectionNotice where={serverMode ? 'account' : 'device'} />
+                <OnDemand>
+                  <ConnectionNotice where={serverMode ? 'account' : 'device'} />
+                </OnDemand>
                 {/* Above the page host, not inside it: the address is an account matter, and the
                   pages here stay mounted and hidden, so a per-page home would render it once
                   per page. */}
