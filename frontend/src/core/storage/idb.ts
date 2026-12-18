@@ -339,7 +339,7 @@ export async function dropPaymentsOfProfilesRows(
       // already with no expense.
       if (
         row.replaced_kind === 'autopay' ||
-        (row.kind === 'autopay' && row.transaction_id == null)
+        (row.kind === 'autopay' && (row.transaction_id ?? null) === null)
       ) {
         await stores.payments.delete(row.id)
         bills.add(row.bill_id)
