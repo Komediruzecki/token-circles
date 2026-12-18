@@ -31,6 +31,7 @@ import {
   onCleanup,
   Show,
 } from 'solid-js'
+import { BILL_PAYMENT_MESSAGES } from '../../../shared/billPayments'
 import { BILL_MESSAGES, BILL_NAME_MAX, checkBillCreate } from '../../../shared/billSchema'
 import { BANK_IMPORT_HASH } from '../../../shared/importRoute'
 import { apiGet, apiPost, apiPut, getLocalCurrency, listRows, showToast } from '../core/api'
@@ -241,6 +242,8 @@ export function SubscriptionScanPanel(props: SubscriptionScanPanelProps) {
   const [linking, setLinking] = createSignal<ReadonlySet<string>>(new Set())
   /** Why a row's link failed, by row key. */
   const [linkErrors, setLinkErrors] = createSignal<Record<string, string>>({})
+  /** What an added row says about its bill: its latest charge could not be linked to it. */
+  const [addNotes, setAddNotes] = createSignal<Record<string, string>>({})
 
   const scan = async () => {
     setScanning(true)
@@ -288,6 +291,7 @@ export function SubscriptionScanPanel(props: SubscriptionScanPanelProps) {
       setAdded(new Set<string>())
       setLinkedTo({})
       setLinkErrors({})
+      setAddNotes({})
     } catch (err) {
       console.error('Subscription scan failed:', err)
       setNothingToScan(false)
@@ -423,20 +427,52 @@ export function SubscriptionScanPanel(props: SubscriptionScanPanelProps) {
     }
   }
 
+  /** Whether the bill holds the charge already: the matcher linked it before Mark paid could. */
+  const holds = async (billId: number, transactionId: number, profileId: number) => {
+    try {
+      const reply = await apiGet<{ payments?: { transaction_id?: unknown }[] }>(
+        `/api/bills/${String(billId)}/payments`,
+        'active',
+        { profileId }
+      )
+      return (reply?.payments ?? []).some((p) => p.transaction_id === transactionId)
+    } catch {
+      return false
+    }
+  }
+
   /**
-   * Link the charge a new bill starts from to it, in the profile the bill was added to. A 409 means
-   * the charge pays it already (the matcher ran first) and is not news. Any other failure leaves
-   * the bill added, only not yet paid: the matcher links the charge on the next read of bills, by
-   * the payee words it keeps.
+   * Link the charge a new bill starts from to it, in the profile the bill was added to. A refusal
+   * is not news when the bill holds the charge already (the matcher ran first). Any other one
+   * leaves the bill due on that charge's past day, overdue from the start: the bill moves to the
+   * row's date instead, and the row says why. Answers what the row says, or nothing.
    */
-  const linkAnchor = async (billId: number, transactionId: number, profileId: number) => {
+  const linkAnchor = async (
+    billId: number,
+    transactionId: number,
+    profileId: number,
+    rowDate: string
+  ): Promise<string | undefined> => {
+    let refusal: unknown
     try {
       await apiPost(`/api/bills/${String(billId)}/mark-paid`, { transactionId }, { profileId })
+      return undefined
     } catch (err) {
-      if (!(err instanceof ApiError && err.status === 409)) {
-        console.error('Failed to link the charge to the new bill', billId, err)
-      }
+      refusal = err
     }
+    if (await holds(billId, transactionId, profileId)) return undefined
+    console.error('Failed to link the charge to the new bill', billId, refusal)
+    try {
+      await apiPut(`/api/bills/${String(billId)}`, { due_date: rowDate }, { profileId })
+    } catch (err) {
+      console.error('Failed to move the new bill to its next date', billId, err)
+      return "Added. Its latest charge couldn't be linked: set its due date on Bills."
+    }
+    const why =
+      refusal instanceof ApiError && refusal.message === BILL_PAYMENT_MESSAGES.chargeTaken
+        ? 'Its latest charge pays another bill'
+        : "Its latest charge couldn't be linked"
+    return `Added. ${why}, so it's due ${dayText(rowDate)}.`
   }
 
   /**
@@ -535,7 +571,13 @@ export function SubscriptionScanPanel(props: SubscriptionScanPanelProps) {
           lastAdded += 1
           setAdded((prev) => new Set(prev).add(d.key))
           if (anchor?.id !== undefined && Number.isInteger(created?.id)) {
-            await linkAnchor(Number(created!.id), anchor.id, profileId)
+            const note = await linkAnchor(
+              Number(created!.id),
+              anchor.id,
+              profileId,
+              rowDateOf(d, values[d.key])
+            )
+            if (note) setAddNotes((prev) => ({ ...prev, [d.key]: note }))
           }
         } catch (err) {
           console.error('Failed to add subscription', d.name, err)
@@ -776,6 +818,11 @@ export function SubscriptionScanPanel(props: SubscriptionScanPanelProps) {
               </button>
             </div>
           )}
+        </Show>
+        <Show when={addNotes()[d.key]}>
+          <p class={styles.ask} data-test-id="sub-scan-add-note">
+            {addNotes()[d.key]}
+          </p>
         </Show>
         <Show when={!isTracked() && linkErrors()[d.key]}>
           <p class={styles.priceError} role="alert" data-test-id="sub-scan-link-error">

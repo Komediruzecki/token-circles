@@ -11,6 +11,7 @@ import { resolve } from 'node:path'
 import { createSignal } from 'solid-js'
 import { render } from 'solid-js/web'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { BILL_PAYMENT_MESSAGES } from '../../../../shared/billPayments'
 import { BILL_MESSAGES, BILL_NAME_MAX } from '../../../../shared/billSchema'
 import { ApiError } from '../../core/apiError'
 import { orientationFacts } from '../../core/orientation'
@@ -1225,11 +1226,14 @@ describe('bills the person already has under another name', () => {
     const spotify = [100, 70, 40].map((days, i) =>
       withId(21 + i, 'Spotify P0FF8B1C34', 10.99, days)
     )
-    answer({ '/api/transactions': [...netflix, ...spotify] })
+    answer({
+      '/api/transactions': [...netflix, ...spotify],
+      // The matcher linked the charge before Mark paid did: the new bill holds it.
+      '/api/bills/31/payments': { payments: [{ id: 9, bill_id: 31, transaction_id: 4 }] },
+    })
     apiMocks.apiPost.mockImplementation(async (url: string, body: { name?: string }) => {
       if (url === '/api/bills') return { id: body.name === 'Netflix' ? 31 : 32 }
-      // The matcher linked the charge before Mark paid did.
-      throw new ApiError(409, 'This bill is already paid for that date.')
+      throw new ApiError(409, BILL_PAYMENT_MESSAGES.alreadyPaid)
     })
     const scan = await mount('Netflix')
     expect(scan.chosenCount()).toBe(2)
@@ -1258,7 +1262,39 @@ describe('bills the person already has under another name', () => {
     // The 409 is quiet: both were added, and nothing failed.
     expect(errorToasts()).toEqual([])
     expect(notice()).toBe('')
+    expect(apiMocks.apiPut).not.toHaveBeenCalled()
+    expect(host.querySelector('[data-test-id="sub-scan-add-note"]')).toBeNull()
     expect(apiMocks.showToast).toHaveBeenCalledWith('2 subscriptions added', 'success')
+  })
+
+  // Review finding 4: a 409 can also mean another bill holds the charge. The new bill was left due
+  // on that charge's past date, overdue from the start.
+  it("moves the bill to the row's date when another bill holds its latest charge, and says so", async () => {
+    const netflix = [95, 65, 35, 5].map((days, i) =>
+      withId(1 + i, 'NETFLIX.COM AMSTERDAM', 13.99, days)
+    )
+    answer({ '/api/transactions': netflix, '/api/bills/31/payments': { payments: [] } })
+    apiMocks.apiPost.mockImplementation(async (url: string) => {
+      if (url === '/api/bills') return { id: 31 }
+      throw new ApiError(409, BILL_PAYMENT_MESSAGES.chargeTaken)
+    })
+    apiMocks.apiPut.mockResolvedValue({ ok: true })
+    const scan = await mount('Netflix')
+    expect(await scan.addSelected()).toBe(1)
+
+    const next = new Date(`${daysAgo(5)}T00:00:00Z`)
+    next.setUTCMonth(next.getUTCMonth() + 1)
+    const rowDate = next.toISOString().slice(0, 10)
+    expect(apiMocks.apiPut).toHaveBeenCalledWith(
+      '/api/bills/31',
+      { due_date: rowDate },
+      { profileId: 1 }
+    )
+    await vi.waitFor(() => {
+      expect(
+        rowOf('Netflix').querySelector('[data-test-id="sub-scan-add-note"]')?.textContent
+      ).toBe(`Added. Its latest charge pays another bill, so it's due ${dayText(rowDate)}.`)
+    })
   })
 
   it("adds a regular payment with its payee's words: its name is the payee's own text", async () => {
