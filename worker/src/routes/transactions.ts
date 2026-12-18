@@ -42,6 +42,7 @@ import {
   type LoanRole,
 } from '../../../shared/peopleLedger';
 import { FORGIVE_MESSAGES, forgiveRowEditProblems } from '../../../shared/peopleForgive';
+import { containsFolded } from '../../../shared/textSearch';
 import { ensureLoanCategory } from './transfers';
 import { findOrCreatePerson, loadPersonLedger } from './people';
 import {
@@ -51,6 +52,12 @@ import {
   rowMoves,
   undoneMoves,
 } from '../recompute-balances';
+
+/** The texts the list's search reads, each matched as shared/textSearch.ts matches. */
+const SEARCHED = ['t.description', 't.beneficiary', 't.payor', 't.notes'];
+const searchedTexts = (search: string) =>
+  SEARCHED.map((col) => containsFolded(col, search.toLowerCase())).join(' OR ');
+const searchParams = (search: string) => SEARCHED.map(() => search.toLowerCase());
 
 // Port of backend/routes/transactions.js + backend/repositories/transactionsRepo.js.
 // Table: transactions (snake_case columns), LEFT JOINed to categories. The backend's
@@ -365,10 +372,9 @@ transactionsRoutes.get('/api/transactions', requireAuth, async (c) => {
     }
   }
   if (search) {
-    where.push(
-      '(t.description LIKE ? OR t.beneficiary LIKE ? OR t.payor LIKE ? OR t.notes LIKE ?)'
-    );
-    params.push(`%${search}%`, `%${search}%`, `%${search}%`, `%${search}%`);
+    // The words as typed, at any length, whatever their case (shared/textSearch.ts).
+    where.push(`(${searchedTexts(search)})`);
+    params.push(...searchParams(search));
   }
   if (reconciled !== undefined) {
     if (reconciled === '0' || reconciled === 'false') {
@@ -579,9 +585,8 @@ transactionsRoutes.get('/api/transactions/summary', requireAuth, async (c) => {
     params.push(type);
   }
   if (search) {
-    sql +=
-      ' AND (t.description LIKE ? OR t.beneficiary LIKE ? OR t.payor LIKE ? OR t.notes LIKE ?)';
-    params.push(`%${search}%`, `%${search}%`, `%${search}%`, `%${search}%`);
+    sql += ` AND (${searchedTexts(search)})`;
+    params.push(...searchParams(search));
   }
 
   const result = await db.first<{

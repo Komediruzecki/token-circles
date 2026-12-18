@@ -7,6 +7,7 @@ import { localMonth, localToday } from '../local-date';
 import { excludeCategorySql, queryDataScopeSummary } from '../category-exclusion';
 import { dueWithin, type ScheduledBill } from '../../../shared/billSchedule';
 import { addCalendarMonths } from '../../../shared/calendarMonths';
+import { containsFolded } from '../../../shared/textSearch';
 
 /** Every tool accepts this; rpc.ts reads `profileId` off the parsed args to resolve the profile. */
 import { profileArg, DATE, MONTH } from './args';
@@ -94,7 +95,8 @@ defineTool({
     if (args.type) add('t.type = ?', args.type);
     if (args.minAmount !== undefined) add('t.amount >= ?', args.minAmount);
     if (args.maxAmount !== undefined) add('t.amount <= ?', args.maxAmount);
-    if (args.search) add('t.description LIKE ?', `%${args.search}%`);
+    // The words as typed, at any length, whatever their case (shared/textSearch.ts).
+    if (args.search) add(containsFolded('t.description', args.search), args.search.toLowerCase());
     if (args.accountIds?.length) {
       const accounts = db.inList(args.accountIds);
       add(`t.account_id ${accounts.sql}`, accounts.param);
