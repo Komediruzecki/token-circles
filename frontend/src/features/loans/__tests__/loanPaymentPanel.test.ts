@@ -4,14 +4,17 @@
  * X-Profile-Id, so a read in the active profile would miss another profile's loan payment.
  * Invented names and amounts.
  */
+import { createComponent, render } from 'solid-js/web'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { apiGet } from '../../../core/api'
+import { apiGet, apiPut } from '../../../core/api'
 import { __resetDataVersionsForTest } from '../../../core/dataVersions'
-import { boundPaymentOf } from '../LoanPaymentPanel'
+import { boundPaymentOf, LoanPaymentPanel } from '../LoanPaymentPanel'
 
 vi.mock('../../../core/api', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   apiGet: vi.fn(),
+  apiPut: vi.fn(async () => ({ ok: true })),
+  showToast: vi.fn(),
 }))
 
 const LOAN = {
@@ -29,7 +32,15 @@ beforeEach(() => {
     if (path === '/api/bills') {
       return [
         { id: 7, name: 'Water', amount: 30, profile_id: 2, loan_id: null },
-        { id: 9, name: 'Car loan', amount: 640, profile_id: 2, loan_id: 3, is_active: 1 },
+        {
+          id: 9,
+          name: 'Car loan',
+          amount: 640,
+          day_of_month: 10,
+          profile_id: 2,
+          loan_id: 3,
+          is_active: 1,
+        },
       ]
     }
     if (path === '/api/bills/9/payments') {
@@ -63,5 +74,37 @@ describe("a loan's bound payment", () => {
   it('is nothing for a loan no bill names', async () => {
     expect(await boundPaymentOf({ ...LOAN, id: 4 })).toBeNull()
     expect(vi.mocked(apiGet).mock.calls).toEqual([['/api/bills', 'active', { profileId: 2 }]])
+  })
+})
+
+describe('Use the 10th', () => {
+  it("moves the day of the loan's first payment, in the loan's own profile", async () => {
+    const host = document.createElement('div')
+    document.body.appendChild(host)
+    const dispose = render(
+      () =>
+        createComponent(LoanPaymentPanel, {
+          loan: LOAN,
+          canWrite: true,
+          money: (amount: number) => amount.toFixed(2),
+        }),
+      host
+    )
+    const button = await vi.waitFor(() => {
+      const found = host.querySelector<HTMLElement>('[data-test-id="loan-payment-use-day"]')
+      expect(found).not.toBeNull()
+      return found!
+    })
+    expect(button.textContent).toBe('Use the 10th')
+    button.click()
+    await vi.waitFor(() => {
+      expect(vi.mocked(apiPut)).toHaveBeenCalledWith(
+        '/api/loans/3',
+        { start_date: '2026-03-10' },
+        { profileId: 2 }
+      )
+    })
+    dispose()
+    host.remove()
   })
 })
