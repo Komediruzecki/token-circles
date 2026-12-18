@@ -24,7 +24,7 @@
  * shared/billAutopay.ts); a date the person recorded an expense for asks whether to remove it, and
  * so does an autopay date whose charge does not fit.
  */
-import { baseAmountOf, outsidePaymentBehind } from './billPayments';
+import { baseAmountOf, paymentBehind } from './billPayments';
 import { addCalendarMonths } from './calendarMonths';
 import {
   chargeWindow,
@@ -558,12 +558,16 @@ export interface PaymentWithCharge extends ReplacedPayment {
   charge: PayeeTexts | null;
 }
 
-/** A payment forgetting the payee takes back, and the payment made outside the app it gives back. */
+/** A payment forgetting the payee takes back, and the payment it gives back. */
 export interface ForgottenPayment {
   id: number;
   transaction_id: number;
-  /** The payment made outside the app the charge took the place of, or null: the row goes. */
-  outside: { amount: number; paid_date: string } | null;
+  /**
+   * The payment the charge took the place of (shared/billPayments.ts paymentBehind): one made
+   * outside the app, or autopay's, which comes back with its expense written again. Null: the
+   * row goes.
+   */
+  behind: { kind: 'outside' | 'autopay'; amount: number; paid_date: string } | null;
 }
 
 /**
@@ -573,9 +577,9 @@ export interface ForgottenPayment {
  * page pay the bill's dates with the wrong payee's charges. The row records it, rather than this
  * reading the bill's name now: a bill renamed after its old name found its charges lost those
  * payments. A charge the person linked (`confirmed`) stays, and so does one the bill's name finds
- * now, which the matcher would link again by name. Each one taken back gives back the payment made
- * outside the app it replaced (outsidePaymentBehind), if any, and is "Not this one" for the bill
- * from then on.
+ * now, which the matcher would link again by name. Each one taken back gives back the payment it
+ * replaced (paymentBehind: one made outside the app, or autopay's with its expense), if any, and is
+ * "Not this one" for the bill from then on.
  */
 export function paymentsToForget(
   bill: { name: string },
@@ -592,6 +596,6 @@ export function paymentsToForget(
     .map((row) => ({
       id: row.id,
       transaction_id: row.transaction_id,
-      outside: outsidePaymentBehind(row),
+      behind: paymentBehind(row),
     }));
 }

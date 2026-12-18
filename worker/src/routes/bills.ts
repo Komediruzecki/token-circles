@@ -850,6 +850,8 @@ billsRoutes.post('/api/bills/:id/forget-payee', requireAuth, async (c) => {
     replaced_amount: number | null;
     replaced_paid_date: string | null;
     by_payee_pattern: number;
+    replaced_account_id: number | null;
+    occurrence: string;
     description: string | null;
     beneficiary: string | null;
     payor: string | null;
@@ -857,8 +859,8 @@ billsRoutes.post('/api/bills/:id/forget-payee', requireAuth, async (c) => {
   }>(
     c.env.DB,
     `SELECT p.id, p.kind, p.transaction_id, p.replaced_kind, p.replaced_amount,
-            p.replaced_paid_date, p.by_payee_pattern, t.id AS charge_id, t.description,
-            t.beneficiary, t.payor
+            p.replaced_paid_date, p.by_payee_pattern, p.replaced_account_id, p.occurrence,
+            t.id AS charge_id, t.description, t.beneficiary, t.payor
        FROM bill_payments p
        LEFT JOIN transactions t ON t.id = p.transaction_id
       WHERE p.bill_id = ? AND p.profile_id = ? AND p.kind = 'matched'`,
@@ -870,6 +872,9 @@ billsRoutes.post('/api/bills/:id/forget-payee', requireAuth, async (c) => {
     rows.map((row) => ({ ...row, charge: row.charge_id === null ? null : row }))
   );
   const stmts: D1PreparedStatement[] = [];
+  const baseCurrency = forgotten.some((row) => row.behind?.kind === 'autopay')
+    ? ((await configuredBaseCurrency(c.env.DB, bill.profile_id)) ?? 'EUR')
+    : 'EUR';
   for (const row of forgotten) {
     stmts.push(
       c.env.DB.prepare(
@@ -879,19 +884,41 @@ billsRoutes.post('/api/bills/:id/forget-payee', requireAuth, async (c) => {
     );
     // Only the row as read, still matched to that charge: a second forget changes nothing.
     stmts.push(
-      row.outside
+      row.behind
         ? c.env.DB.prepare(
             `UPDATE bill_payments
-                SET kind = 'outside', transaction_id = NULL, amount = ?, paid_date = ?,
+                SET kind = ?, transaction_id = NULL, amount = ?, paid_date = ?,
                     replaced_kind = NULL, replaced_amount = NULL, replaced_paid_date = NULL,
                     by_payee_pattern = 0
               WHERE id = ? AND bill_id = ? AND kind = 'matched' AND transaction_id = ?`
-          ).bind(row.outside.amount, row.outside.paid_date, row.id, bill.id, row.transaction_id)
+          ).bind(
+            row.behind.kind,
+            row.behind.amount,
+            row.behind.paid_date,
+            row.id,
+            bill.id,
+            row.transaction_id
+          )
         : c.env.DB.prepare(
             `DELETE FROM bill_payments
               WHERE id = ? AND bill_id = ? AND kind = 'matched' AND transaction_id = ?`
           ).bind(row.id, bill.id, row.transaction_id)
     );
+    // Autopay's payment comes back with its expense, in the same batch, as an undo brings it back.
+    if (row.behind?.kind === 'autopay') {
+      const read = rows.find((r) => r.id === row.id)!;
+      stmts.push(
+        ...refilledPaymentStatements(c.env.DB, {
+          bill,
+          owner: bill.profile_id,
+          date: read.occurrence,
+          paymentId: row.id,
+          baseCurrency,
+          amount: row.behind.amount,
+          accountId: read.replaced_account_id ?? undefined,
+        })
+      );
+    }
   }
   stmts.push(
     c.env.DB.prepare('UPDATE bills SET payee_pattern = NULL WHERE id = ? AND profile_id = ?').bind(

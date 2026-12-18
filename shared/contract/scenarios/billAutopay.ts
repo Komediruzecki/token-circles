@@ -869,6 +869,68 @@ export const billAutopay = [
   ),
 
   scenario(
+    'Forget payee brings back the autopay payment a charge with those words took the place of',
+    async (api, expect) => {
+      const everyday = await account(api, expect, 'Everyday', 500);
+      const rent = await autopayBill(api, expect, {
+        name: 'Rent',
+        amount: 40,
+        dueDate: addCalendarMonths(today(), -2),
+        account_id: everyday,
+      });
+      // Autopay records today's date on the account kept by hand.
+      expect((await listed(api, expect, rent)).paid).toBe(true);
+      const [recorded] = await paymentsOf(api, expect, rent);
+      expect(recorded).toMatchObject({ kind: 'autopay', occurrence: today() });
+      // Last month's charge, linked by hand, teaches the bill the payee's words.
+      const lastMonth = await charge(api, expect, {
+        description: 'BRAMBLE LETTINGS 0042',
+        amount: 40,
+        account_id: everyday,
+        date: addCalendarMonths(today(), -1),
+      });
+      expectOk(
+        expect,
+        await api.post(`/api/bills/${rent}/mark-paid`, { transactionId: lastMonth }),
+        'Link last month'
+      );
+      expect(typeof (await stored(api, expect, rent)).payee_pattern).toBe('string');
+      // This month's charge says those words: it takes autopay's payment over.
+      const bank = await charge(api, expect, {
+        description: 'BRAMBLE LETTINGS 0043',
+        amount: 40.2,
+        account_id: everyday,
+      });
+      await listed(api, expect, rent);
+      expect(await paymentsOf(api, expect, rent)).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ id: recorded.id, kind: 'matched', transaction_id: bank }),
+        ])
+      );
+      expectMoney(expect, await balanceOf(api, expect, everyday), 419.8, 'Everyday, taken over');
+
+      expectOk(expect, await api.post(`/api/bills/${rent}/forget-payee`, {}), 'Forget payee');
+      // In the same write: autopay's payment is back, with an expense of its own.
+      expectMoney(expect, await balanceOf(api, expect, everyday), 379.8, 'Everyday, at once');
+      const back = (await paymentsOf(api, expect, rent)).find((p) => p.id === recorded.id)!;
+      expect(back).toMatchObject({ kind: 'autopay', occurrence: today() });
+      expect([null, bank, lastMonth]).not.toContain(back.transaction_id);
+      expect(await transaction(api, expect, back.transaction_id as number)).toMatchObject({
+        description: 'Rent',
+        account_id: everyday,
+      });
+      expect((await listed(api, expect, rent)).paid).toBe(true);
+      expect((await stored(api, expect, rent)).latest_payment).toMatchObject({
+        kind: 'autopay',
+        transaction_id: back.transaction_id,
+      });
+      // The charge is "Not this one" for the bill now.
+      expect((await api.stored(api.profile))['bill match decisions']).toBe(1);
+      expect(await listTransactions(api, expect)).toHaveLength(3);
+    }
+  ),
+
+  scenario(
     'Delete all transactions leaves no autopay payment to bring back, and writes no expense after',
     async (api, expect) => {
       const { streaming, everyday } = await recordedToday(api, expect);
