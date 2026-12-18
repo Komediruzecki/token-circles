@@ -847,7 +847,7 @@ Reload and Clear cache & reload did nothing. Signed out and offline, the app did
   charge on no bill goes through `POST /api/bills/:id/mark-paid { transactionId }`, each date's
   charge nearest the bill's amount first (`linkOrder`); a date autopay or an outside payment paid
   sends `replaces`, a date where Mark paid wrote the expense is left to Payments to check, and a
-  409 or 404 leaves the charge out. `BindResult` counts `linked`, `leftOut` and `toCheck`, and
+  409 or 404 leaves the charge out. `BindResult` counts `linked`, `leftOut`, `toCheck` and `early` (left out by Mark paid's 409 `chargeTooEarly`, for a date whose period has not begun), and
   the toast says them. Every request names the loan's profile; a charge or bill of another
   profile is refused before any request. No transaction is written, so a bound charge keeps its
   category and gets no `loan_role`.

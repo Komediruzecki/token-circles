@@ -5,6 +5,7 @@
  * role. Invented names and amounts.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { BILL_PAYMENT_MESSAGES } from '../../../../../shared/billPayments'
 import { apiGet, apiPost, apiPut } from '../../../core/api'
 import { ApiError } from '../../../core/apiError'
 import {
@@ -102,7 +103,7 @@ describe('binding a payment to a loan', () => {
       others: [charge({ id: 39, date: '2026-10-09' }), charge({ id: 40, date: '2026-11-10' })],
     })
 
-    expect(result).toEqual({ billId: 90, linked: 3, leftOut: 0, toCheck: 0 })
+    expect(result).toEqual({ billId: 90, linked: 3, leftOut: 0, toCheck: 0, early: 0 })
     expect(writes()).toEqual([
       {
         method: 'POST',
@@ -176,7 +177,7 @@ describe('binding a payment to a loan', () => {
     refusals = { 41: new ApiError(409, 'This charge pays a bill already.') }
     const result = await bindLoanPayment({ loan: LOAN, charge: charge() })
 
-    expect(result).toEqual({ billId: 61, linked: 0, leftOut: 0, toCheck: 0 })
+    expect(result).toEqual({ billId: 61, linked: 0, leftOut: 0, toCheck: 0, early: 0 })
     expect(writes()[0]).toEqual({
       method: 'PUT',
       path: '/api/bills/61',
@@ -544,7 +545,7 @@ describe('what a binding says it did', () => {
       { transactionId: 40, replaces: 501 },
       { transactionId: 41, replaces: 500 },
     ])
-    expect(result).toMatchObject({ linked: 2, leftOut: 0, toCheck: 0 })
+    expect(result).toMatchObject({ linked: 2, leftOut: 0, toCheck: 0, early: 0 })
   })
 
   it("leaves a date with the app's own expense to Payments to check, and counts it", async () => {
@@ -554,7 +555,7 @@ describe('what a binding says it did', () => {
     }
     const result = await bindLoanPayment({ loan: LOAN, charge: charge() })
     expect(sentBodies()).toEqual([])
-    expect(result).toMatchObject({ linked: 0, leftOut: 0, toCheck: 1 })
+    expect(result).toMatchObject({ linked: 0, leftOut: 0, toCheck: 1, early: 0 })
   })
 
   it('counts the charges Mark paid left out, and those on another bill', async () => {
@@ -566,7 +567,7 @@ describe('what a binding says it did', () => {
       charge: charge(),
       others: [charge({ id: 39, date: '2026-10-10' }), charge({ id: 40, date: '2026-11-10' })],
     })
-    expect(result).toEqual({ billId: 70, linked: 1, leftOut: 2, toCheck: 0 })
+    expect(result).toEqual({ billId: 70, linked: 1, leftOut: 2, toCheck: 0, early: 0 })
   })
 })
 
@@ -624,5 +625,30 @@ describe('a bill with payments converted into a loan payment', () => {
       day_of_month: 3,
       due_date: '2026-01-03',
     })
+  })
+})
+
+describe('a charge for a date whose period has not begun', () => {
+  it('is left out, and counted as early, so the toast can say why', async () => {
+    bills = [
+      {
+        id: 70,
+        profile_id: PROFILE,
+        name: 'Car loan',
+        amount: 640,
+        due_date: '2026-10-10',
+        day_of_month: 10,
+        frequency: 'monthly',
+        loan_id: 3,
+        is_active: 1,
+      },
+    ]
+    refusals = { 42: new ApiError(409, BILL_PAYMENT_MESSAGES.chargeTooEarly) }
+    const result = await bindLoanPayment({
+      loan: LOAN,
+      charge: charge({ id: 42, date: '2027-01-02' }),
+      others: [charge({ id: 41, date: '2026-12-10' })],
+    })
+    expect(result).toEqual({ billId: 70, linked: 1, leftOut: 1, toCheck: 0, early: 1 })
   })
 })
