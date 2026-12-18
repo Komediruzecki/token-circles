@@ -298,6 +298,32 @@ describe('Payments to check', () => {
     expect(answer.checks).toEqual([])
   })
 
+  it('pays each of two bills a charge of its own when one bill fits both charges better', () => {
+    // Gas is due the 15th and Electric the 20th, both paid to Example Energy. Gas fits both
+    // charges better than Electric does, but its date takes the one on the 15th, so the one on the
+    // 17th is Electric's, and nothing is asked.
+    const gas = bill({ id: 1, name: 'Gas', amount: 50, payee_pattern: 'example energy' })
+    const electric = bill({
+      id: 2,
+      name: 'Electric',
+      amount: 50,
+      due_date: '2026-01-20',
+      payee_pattern: 'example energy',
+    })
+    const answer = run(
+      [gas, electric],
+      [
+        charge(65, '2026-11-15', 'EXAMPLE ENERGY 1001', -50),
+        charge(66, '2026-11-17', 'EXAMPLE ENERGY 1002', -50),
+      ]
+    )
+    expect(answer.links.map((l) => [l.bill_id, l.occurrence, l.transaction_id])).toEqual([
+      [1, '2026-11-15', 65],
+      [2, '2026-11-20', 66],
+    ])
+    expect(answer.checks).toEqual([])
+  })
+
   it("asks whether the bank's charge replaces an expense the app recorded for the date", () => {
     const recorded: MatchPayment = {
       id: 7,
