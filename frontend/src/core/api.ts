@@ -3,6 +3,7 @@
  */
 
 import { readClearedKinds } from '../../../shared/accessCleared'
+import { transactionPageParams } from '../../../shared/transactionPage'
 import { ApiError, apiErrorFrom } from './apiError'
 import { apiFetch } from './apiFetch'
 import { profileRequestHeaders, rowProfileHeaders, rowProfileId } from './apiProfileScope'
@@ -16,6 +17,7 @@ import type {
   PersonLedgerRow,
   PersonRecord,
 } from '../../../shared/peopleLedger'
+import type { TransactionPageAnswer, TransactionPageQuery } from '../../../shared/transactionPage'
 import type * as ApiTypes from '../types/api.js'
 import type * as Models from '../types/models.js'
 import type { ApiProfileScope } from './apiProfileScope'
@@ -112,6 +114,7 @@ export class ApiClient {
       headers,
       credentials: 'include',
     }
+    if (options.signal) requestOptions.signal = options.signal
 
     // Attach body if exists
     if (body !== undefined) {
@@ -475,10 +478,31 @@ export class ApiClient {
    * odd one out. Translating in one place keeps the app's vocabulary at the call sites and the
    * worker's on the wire.
    *
-   * Passing NO params deliberately returns every row: TransactionsRedesign.tsx filters and pages
-   * the whole list in the browser and keeps its bulk selection across pages, so `limit` is opt-in
-   * and the default must stay unbounded until that is reworked.
+   * Passing NO params deliberately returns every row, as callers that total a whole list expect
+   * (and the Transactions page against a server from before keyset paging, transactionPageSource.ts).
+   * The Transactions page itself reads one page at a time through `getTransactionPage`.
    */
+  /**
+   * One page of the Transactions list (`GET /api/transactions?keyset=1`, shared/transactionPage.ts),
+   * across the household like the list. A server from before keyset paging ignores `keyset` and
+   * answers its old list instead, which this passes on as it came: transactionPageSource.ts tells
+   * the two apart.
+   */
+  async getTransactionPage(
+    query: TransactionPageQuery,
+    signal?: AbortSignal
+  ): Promise<
+    TransactionPageAnswer<Models.Transaction> | Models.Transaction[] | { rows: unknown[] }
+  > {
+    const answer = await this.request<unknown>(
+      `/transactions?${transactionPageParams(query).toString()}`,
+      'transactionPage',
+      { profileScope: 'household', signal }
+    )
+    return answer as
+      TransactionPageAnswer<Models.Transaction> | Models.Transaction[] | { rows: unknown[] }
+  }
+
   async getTransactions(params?: ApiTypes.TransactionListParams): Promise<Models.Transaction[]> {
     const queryParams = new URLSearchParams()
     if (params?.date_from !== undefined) queryParams.append('startDate', params.date_from)

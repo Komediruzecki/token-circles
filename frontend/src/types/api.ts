@@ -20,6 +20,8 @@ export interface ApiClientOptions {
    * 404 for a row deleted elsewhere while it was being read, say. It still throws the ApiError.
    */
   expectedStatuses?: readonly number[]
+  /** Cancels the request: a list that moved on to another filter drops the one it no longer needs. */
+  signal?: AbortSignal
 }
 
 export interface ApiClientError {

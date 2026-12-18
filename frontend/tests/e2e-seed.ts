@@ -16,9 +16,9 @@ import type { APIRequestContext } from '@playwright/test'
 
 const DAY = 24 * 60 * 60 * 1000
 
-// Two years, five transactions a month. The count matters: the transactions page paginates at 50
-// rows, and the spec that asserts the pagination control appears needs "All time" to exceed one
-// page. Four months did not.
+// Two years, five transactions a month. The count matters: the transactions list reads 50 rows a
+// page, and the specs that scroll it to its end need "All time" to exceed one page. Four months
+// did not.
 const MONTHS_OF_HISTORY = 24
 
 /** `days` ago, as YYYY-MM-DD. */

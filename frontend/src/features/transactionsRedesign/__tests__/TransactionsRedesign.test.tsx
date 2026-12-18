@@ -9,6 +9,7 @@ import { setPeriod } from '../../../core/periodStore'
 import { toasts } from '../../../core/toastStore'
 import * as transferReviewsApi from '../../../core/transferReviews'
 import { monthPeriod } from '../../../utils/period'
+import { asOldServer } from '../../__tests__/transactionPages'
 import {
   accountFlowLabel,
   computePeriodMetrics,
@@ -262,6 +263,7 @@ describe('TransactionsRedesign component integration', () => {
       dispatchEvent: () => false,
     }))
     vi.spyOn(console, 'error').mockImplementation(() => {})
+    asOldServer()
     host = document.createElement('div')
     document.body.append(host)
   })

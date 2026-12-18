@@ -17,6 +17,7 @@ import { setCurrentProfile, setPage, setProfiles } from '../../../core/appStore'
 import { __resetDataVersionsForTest } from '../../../core/dataVersions'
 import { setPeriod } from '../../../core/periodStore'
 import { monthPeriod } from '../../../utils/period'
+import { asOldServer } from '../../__tests__/transactionPages'
 import TransactionsRedesign from '../TransactionsRedesign'
 import type { Transaction } from '../../../types/models'
 
@@ -78,6 +79,7 @@ beforeEach(() => {
   }))
   read = vi.spyOn(api, 'getTransactions').mockResolvedValue(ROWS)
   vi.spyOn(api, 'getCategories').mockResolvedValue([])
+  asOldServer()
   vi.spyOn(api, 'getAccounts').mockResolvedValue([])
   vi.spyOn(api, 'getTags').mockResolvedValue([])
   vi.spyOn(api, 'getRecurring').mockResolvedValue([])

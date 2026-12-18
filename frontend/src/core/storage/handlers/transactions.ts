@@ -17,6 +17,12 @@ import {
 import { parseTagIdParam } from '../../../../../shared/tagFilter'
 import { transactionInvariantError } from '../../../../../shared/transactionInvariant'
 import {
+  PageQueryError,
+  readTransactionPageQuery,
+  selectTransactionPage,
+  wantsKeysetPage,
+} from '../../../../../shared/transactionPage'
+import {
   checkTransactionCreate,
   checkTransactionEdit,
   editedLocalAmount,
@@ -47,6 +53,11 @@ import { ensureLoanCategoryLocal } from './transfers'
 import type { CheckChangeRefusal, RowEffect } from '../../../../../shared/balanceAnchors'
 import type { LoanRole, PersonRecord } from '../../../../../shared/peopleLedger'
 import type { FieldErrors } from '../../../../../shared/refusal'
+import type {
+  PageLookups,
+  PageRow,
+  TransactionPageQuery,
+} from '../../../../../shared/transactionPage'
 import type { TransactionDefaults } from '../../../../../shared/transactionSchema'
 
 /**
@@ -239,7 +250,128 @@ async function checkedPeriodRefusal(
   return checkChangeRefusal(checks, before, after, false)
 }
 
+/**
+ * What the list adds to each stored row, each from the row's own profile as the Worker's joins
+ * read them: its category's name and colour, its person, its receipt, its tags and how many
+ * active sources it has.
+ */
+function rowEnricher(from: {
+  catMap: ReadonlyMap<unknown, Record<string, any>>
+  personMap: ReadonlyMap<unknown, PersonRecord>
+  tagMap: ReadonlyMap<number, Record<string, any>>
+  receipts: readonly Record<string, any>[]
+  sourceRows: readonly Record<string, any>[]
+}): (t: Record<string, any>) => ReturnType<typeof normalizeTransaction> {
+  const { catMap, personMap, tagMap } = from
+  const receiptKey = (profileId: unknown, transactionId: unknown) => `${profileId}:${transactionId}`
+  const receiptByTx = new Map(
+    from.receipts
+      .filter((r) => typeof r.transaction_id === 'number')
+      .map((r) => [receiptKey(r.profile_id, r.transaction_id), r])
+  )
+  const sourcesByTx = new Map<string, number>()
+  for (const src of from.sourceRows) {
+    if (src.status !== 'active' || typeof src.transaction_id !== 'number') continue
+    const key = receiptKey(src.profile_id, src.transaction_id)
+    sourcesByTx.set(key, (sourcesByTx.get(key) ?? 0) + 1)
+  }
+  return (t) => {
+    const linked = catMap.get(t.category_id)
+    const cat = linked?.profile_id === t.profile_id ? linked : undefined
+    const linkedPerson = typeof t.person_id === 'number' ? personMap.get(t.person_id) : undefined
+    const person = linkedPerson?.profile_id === t.profile_id ? linkedPerson : undefined
+    const receipt = receiptByTx.get(receiptKey(t.profile_id, t.id))
+    const tagIds = t.tag_ids as number[] | undefined
+    const tags = Array.isArray(tagIds)
+      ? tagIds
+          .map((tagId) => tagMap.get(tagId))
+          .filter((tag): tag is Record<string, any> => Boolean(tag))
+          .map((tag) => ({ id: tag.id as number, name: tag.name, color: tag.color }))
+      : t.tags
+    return normalizeTransaction({
+      ...t,
+      tags,
+      category_name: cat?.name || null,
+      category_color: cat?.color || null,
+      category_holds_loans: Boolean(cat?.holds_loans),
+      person_name: person?.name ?? null,
+      receipt_id: receipt?.id ?? null,
+      receipt_name: receipt?.original_name ?? null,
+      source_count: sourcesByTx.get(receiptKey(t.profile_id, t.id)) ?? 0,
+    })
+  }
+}
+
+type StoredRow = PageRow & Record<string, any>
+
+/**
+ * `GET /api/transactions?keyset=1` over IndexedDB: the Worker's worker/src/transaction-page.ts,
+ * answered by the shared selector so both runtimes cut the same pages from the same rows. Every row
+ * of the profiles read is loaded, as the totals and the netting need them all; only the page's rows
+ * are enriched.
+ */
+async function transactionPage(params: URLSearchParams): Promise<Response> {
+  let query: TransactionPageQuery
+  try {
+    query = readTransactionPageQuery(params)
+  } catch (err) {
+    if (err instanceof PageQueryError) return json({ error: err.message }, 400)
+    throw err
+  }
+  const db = await getDB()
+  const pids = adapter.getCurrentProfileIds()
+  const byProfile = <R>(store: string) =>
+    Promise.all(pids.map((p) => db.getAllFromIndex(store as never, 'by_profile', p))).then(
+      (lists) => lists.flat() as R[]
+    )
+  const [every, cats, accounts, peopleRows, receipts, tagRows, sourceRows, activeProfileId, base] =
+    await Promise.all([
+      byProfile<StoredRow>('transactions'),
+      byProfile<Record<string, any>>('categories'),
+      byProfile<Record<string, any>>('accounts'),
+      byProfile<PersonRecord>(PEOPLE_STORE),
+      byProfile<Record<string, any>>('receipts'),
+      byProfile<Record<string, any>>('tags'),
+      byProfile<Record<string, any>>(SOURCES_STORE),
+      adapter.getCurrentProfileId(),
+      query.base ? Promise.resolve(query.base) : ensureBaseCurrency(undefined, false),
+    ])
+  const catMap = new Map(cats.map((c) => [c.id, c]))
+  const accountMap = new Map(accounts.map((a) => [a.id, a]))
+  const tagMap = new Map(tagRows.map((tag) => [tag.id as number, tag]))
+  const lookups: PageLookups<StoredRow> = {
+    activeProfileId,
+    categoryOf: (row) => {
+      const cat = catMap.get(row.category_id)
+      return cat && cat.profile_id === row.profile_id ? cat : undefined
+    },
+    accountName: (row, accountId) => {
+      const account = accountMap.get(accountId)
+      return account && account.profile_id === row.profile_id
+        ? String(account.name ?? '')
+        : undefined
+    },
+    tagsOf: (row) =>
+      extractRowTagIds(row)
+        .map((id) => tagMap.get(id))
+        .filter((tag): tag is Record<string, any> => tag?.profile_id === row.profile_id)
+        .map((tag) => ({ id: tag.id as number, name: tag.name as string })),
+    nettedGroups: query.netTransfers ? internalTransferGroupIds(every, pids) : new Set(),
+  }
+  const answer = selectTransactionPage(every, query, lookups, base)
+  const enrich = rowEnricher({
+    catMap,
+    personMap: new Map(peopleRows.map((p) => [p.id, p])),
+    tagMap,
+    receipts,
+    sourceRows,
+  })
+  return json({ ...answer, rows: answer.rows.map(enrich) })
+}
+
 export async function transactionsList(query: URLSearchParams): Promise<Response> {
+  // `keyset=1`: the Transactions page reading one page at a time (shared/transactionPage.ts).
+  if (wantsKeysetPage(query)) return transactionPage(query)
   const filters: Record<string, unknown> = {}
   const df = query.get('startDate') || query.get('date_from')
   const dt = query.get('endDate') || query.get('date_to')
@@ -302,43 +434,8 @@ export async function transactionsList(query: URLSearchParams): Promise<Response
     nettedTransferGroups,
   })
   const txns = narrowed.rows
-  const receiptKey = (profileId: unknown, transactionId: unknown) => `${profileId}:${transactionId}`
-  const receiptByTx = new Map(
-    receipts
-      .filter((r) => typeof r.transaction_id === 'number')
-      .map((r) => [receiptKey(r.profile_id, r.transaction_id), r])
-  )
-  const sourcesByTx = new Map<string, number>()
-  for (const src of sourceRows) {
-    if (src.status !== 'active' || typeof src.transaction_id !== 'number') continue
-    const key = receiptKey(src.profile_id, src.transaction_id)
-    sourcesByTx.set(key, (sourcesByTx.get(key) ?? 0) + 1)
-  }
-  const enriched = txns.map((t) => {
-    const linked = catMap.get(t.category_id)
-    const cat = linked?.profile_id === t.profile_id ? linked : undefined
-    const linkedPerson = typeof t.person_id === 'number' ? personMap.get(t.person_id) : undefined
-    const person = linkedPerson?.profile_id === t.profile_id ? linkedPerson : undefined
-    const receipt = receiptByTx.get(receiptKey(t.profile_id, t.id))
-    const tagIds = t.tag_ids as number[] | undefined
-    const tags = Array.isArray(tagIds)
-      ? tagIds
-          .map((tagId) => tagMap.get(tagId))
-          .filter((tag): tag is Record<string, any> => Boolean(tag))
-          .map((tag) => ({ id: tag.id as number, name: tag.name, color: tag.color }))
-      : t.tags
-    return normalizeTransaction({
-      ...t,
-      tags,
-      category_name: cat?.name || null,
-      category_color: cat?.color || null,
-      category_holds_loans: Boolean(cat?.holds_loans),
-      person_name: person?.name ?? null,
-      receipt_id: receipt?.id ?? null,
-      receipt_name: receipt?.original_name ?? null,
-      source_count: sourcesByTx.get(receiptKey(t.profile_id, t.id)) ?? 0,
-    })
-  })
+  const enrich = rowEnricher({ catMap, personMap, tagMap, receipts, sourceRows })
+  const enriched = txns.map(enrich)
 
   if (query.get('with_total') === '1') {
     return json({

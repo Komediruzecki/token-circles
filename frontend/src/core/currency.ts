@@ -8,6 +8,7 @@
  * time. Reporting (totals, charts, the primary displayed value) always uses the
  * base-currency value; the original is shown only as secondary context.
  */
+import { convertWithStaticRates } from '../../../shared/transactionPage'
 import { getLocalCurrency } from './api'
 import { normalizedTransactionAmount } from './transactionAmount'
 
@@ -18,45 +19,14 @@ export interface AmountFields {
 }
 
 /**
- * Static, approximate FX rates as EUR value of one unit, covering the currencies the
- * app offers as base currencies (Settings) plus HRK. Only used as a LAST-RESORT
- * estimate for a foreign-currency row that has no amount_local — such rows are also
- * flagged (isEstimatedBaseValue) so the user knows the value is approximate. For real
- * conversions the import provides amount_local; this table is not a live FX feed.
- */
-const EUR_PER_UNIT: Record<string, number> = {
-  EUR: 1,
-  USD: 0.92,
-  GBP: 1.17,
-  JPY: 0.0062,
-  CAD: 0.68,
-  AUD: 0.61,
-  CHF: 1.04,
-  CNY: 0.13,
-  INR: 0.011,
-  BRL: 0.18,
-  MXN: 0.054,
-  SGD: 0.69,
-  HKD: 0.12,
-  KRW: 0.00069,
-  SEK: 0.088,
-  NOK: 0.087,
-  DKK: 0.134,
-  NZD: 0.57,
-  ZAR: 0.051,
-  PLN: 0.23,
-  HRK: 0.1328, // pre-EUR Croatian kuna (~7.53 HRK/EUR)
-}
-
-/**
- * Convert an amount from one currency to another using the static table.
+ * Convert an amount from one currency to another using the static table of approximate rates
+ * (shared/transactionPage.ts, EUR_PER_UNIT), which the Worker's page totals estimate with too.
+ * Only a LAST-RESORT estimate for a foreign-currency row that has no amount_local; such rows are
+ * flagged (isEstimatedBaseValue) so the user knows the value is approximate.
  * Returns null when either currency is unknown (caller then keeps the raw amount).
  */
 export function convertToBase(amount: number, from: string, base: string): number | null {
-  const f = EUR_PER_UNIT[from.toUpperCase()]
-  const b = EUR_PER_UNIT[base.toUpperCase()]
-  if (!f || !b) return null
-  return (amount * f) / b
+  return convertWithStaticRates(amount, from, base)
 }
 
 /**

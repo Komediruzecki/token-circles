@@ -692,23 +692,23 @@ describe('a failed write resyncs the list itself, because it bumps nothing', () 
 })
 
 describe('a refetch keeps what the user is doing', () => {
-  it('stays on the page of results the user was reading', async () => {
-    // 50 rows a page: 60 rows make two pages, the second holding 10.
+  it('keeps every row already loaded, the next page included', async () => {
+    // A screen tall enough to want the second page at once: 60 rows load as 50, then 10.
+    vi.stubGlobal('innerHeight', 4000)
     serverRows = Array.from({ length: 60 }, (_, i) => row(100 + i, `Payment ${i + 1}`))
     await mountTransactions()
-    byTestId('transactions-pagination')
-      .querySelector<HTMLButtonElement>('button[aria-label="Next page"]')!
-      .click()
-    await flush()
-    expect(rows()).toHaveLength(10)
+    await vi.waitFor(() => {
+      expect(rows()).toHaveLength(60)
+    })
 
     serverRows = [...serverRows, row(200, 'Late payment')]
     invalidateEntity('transactions')
     await settle()
 
     expect(listReads).toBe(2)
-    // Still the second page: it now holds the 61st row.
-    expect(rows()).toHaveLength(11)
+    // The refetch reads the whole loaded stretch again, in one answer: none of it is lost.
+    expect(rows()).toHaveLength(61)
+    expect(rowFor('Late payment')).toBeDefined()
   })
 
   it('keeps the selection', async () => {
@@ -748,21 +748,22 @@ describe('a refetch keeps what the user is doing', () => {
     expect(selectById('tx-account').value).toBe('1')
   })
 
-  it('shows the newest answer when two refetches overlap', async () => {
+  it('asks again for a write made while a refetch was out, one request at a time', async () => {
     await mountTransactions()
     holdAnswers = true
 
-    // Two writes in quick succession: the first refetch is still out when the second is sent.
+    // Two writes in quick succession: the second lands while the first refetch is still out.
     invalidateEntity('transactions')
     invalidateEntity('transactions')
     await flush()
-    expect(listReads).toBe(3)
+    // The second refetch waits its turn instead of racing the first.
+    expect(listReads).toBe(2)
 
-    const [first, second] = heldAnswers
-    second!([...BASE_ROWS, row(8, 'Cinema')])
+    // The first answer was read before the second write; the second refetch follows it.
+    heldAnswers[0]!(BASE_ROWS)
     await settle()
-    // The first answer was read before the second write and arrives last.
-    first!(BASE_ROWS)
+    expect(listReads).toBe(3)
+    heldAnswers[1]!([...BASE_ROWS, row(8, 'Cinema')])
     await settle()
 
     expect(rowFor('Cinema')).toBeDefined()

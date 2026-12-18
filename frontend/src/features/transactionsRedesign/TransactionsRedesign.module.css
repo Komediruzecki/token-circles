@@ -762,11 +762,27 @@
   border: 1px solid var(--border);
   border-radius: 12px;
   overflow: hidden;
+  /* The list keeps the rows in view still itself (virtualWindow.ts). */
+  overflow-anchor: none;
+}
+
+.ledgerCard:focus,
+.mobileLedgerWrap:focus {
+  outline: none;
+}
+
+.ledgerCard:focus-visible,
+.mobileLedgerWrap:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
 }
 
 .ledgerTable {
   width: 100%;
-  border-collapse: collapse;
+  /* Separate borders keep every row's height its own, so the rows' heights add up exactly to the
+     list's (virtualWindow.ts measures them). */
+  border-collapse: separate;
+  border-spacing: 0;
   table-layout: fixed;
 }
 
@@ -1117,15 +1133,26 @@
   color: var(--text-primary, var(--text));
 }
 
-/* Mobile date-grouped list (<= 768px) */
+/* Mobile date-grouped list (<= 768px): one flat list, so only the rows near the screen render.
+   Each day's rows draw one card between them: the first rounds its top, the last its bottom. */
+.mobileLedgerWrap {
+  min-width: 0;
+}
+
 .mobileLedger {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  /* The list keeps the rows in view still itself (virtualWindow.ts). */
+  overflow-anchor: none;
 }
 
-.dayGroup {
+.mItem {
   min-width: 0;
+}
+
+/* The space between one day and the next, inside the measured item so heights add up. */
+.mItemLast {
+  padding-bottom: 12px;
 }
 
 .dayHeader {
@@ -1147,20 +1174,13 @@
   top: calc(var(--top-strip-h, 44px) + env(safe-area-inset-top, 0px) + 148px);
 }
 
-.dayRows {
-  background: var(--card-bg);
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  overflow: hidden;
-}
-
 .txRowMobile {
   width: 100%;
   min-height: 60px;
   padding: 10px 12px;
-  border: 0;
-  border-bottom: 1px solid var(--border);
-  background: transparent;
+  border: 1px solid var(--border);
+  border-top: 0;
+  background: var(--card-bg);
   color: inherit;
   font-family: inherit;
   display: grid;
@@ -1171,8 +1191,15 @@
   cursor: pointer;
 }
 
-.txRowMobile:last-child {
-  border-bottom: 0;
+.mRowFirst {
+  border-top: 1px solid var(--border);
+  border-top-left-radius: 12px;
+  border-top-right-radius: 12px;
+}
+
+.mRowLast {
+  border-bottom-left-radius: 12px;
+  border-bottom-right-radius: 12px;
 }
 
 .txRowMobile:active,
@@ -1275,74 +1302,145 @@
   white-space: nowrap;
 }
 
-/* Pagination */
-.paginationBar {
+/* Infinite list: spacers, placeholders and the list's end */
+.vSpacer {
+  flex: none;
+}
+
+.vSpacerRow td {
+  padding: 0;
+  border: 0;
+}
+
+/* The previous filter's rows, while the new one's first page is on its way. */
+.listStale {
+  opacity: 0.55;
+}
+
+/* A stretch that was dropped to save memory, or is on its way: bars where its rows will be. */
+.gapRow td,
+.mGap {
+  padding: 0;
+  border: 0;
+  background-image: repeating-linear-gradient(
+    to bottom,
+    transparent 0 14px,
+    var(--skeleton-base) 14px calc(var(--row-h, 53px) - 14px),
+    transparent calc(var(--row-h, 53px) - 14px) var(--row-h, 53px)
+  );
+  background-repeat: no-repeat;
+  background-size: calc(100% - 24px) 100%;
+  background-position: 12px 0;
+}
+
+.skeletonTr td {
+  padding: 0 12px;
+  border-bottom: 1px solid var(--border);
+  vertical-align: middle;
+}
+
+.mSkeleton {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
-  margin-top: 12px;
-  padding: 10px 14px;
+  margin-top: 8px;
+  padding: 0 12px;
   background: var(--card-bg);
   border: 1px solid var(--border);
   border-radius: 12px;
 }
 
-.paginationInfo {
+.skeletonBar {
+  display: block;
+  width: 100%;
+  height: 14px;
+  border-radius: 7px;
+  background: linear-gradient(
+    90deg,
+    var(--skeleton-base) 25%,
+    var(--skeleton-shine) 50%,
+    var(--skeleton-base) 75%
+  );
+  background-size: 200% 100%;
+}
+
+.tailRow td {
+  padding: 0;
+  border: 0;
+}
+
+.loadMoreFailed {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.mobileLedgerWrap .loadMoreFailed {
+  margin-top: 8px;
+  background: var(--card-bg);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+
+.listEnd {
+  margin: 0;
+  padding: 12px;
+  border-top: 1px solid var(--border);
+  text-align: center;
   font-size: 12.5px;
   font-variant-numeric: tabular-nums;
   color: var(--text-secondary);
 }
 
-.paginationControls {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
+.mobileLedgerWrap .listEnd {
+  border-top: 0;
 }
 
-.pageBtn {
+.backToTop {
+  position: fixed;
+  left: 50%;
+  bottom: calc(20px + env(safe-area-inset-bottom, 0px));
+  z-index: 40;
   display: inline-flex;
   align-items: center;
-  justify-content: center;
-  min-width: 34px;
-  height: 34px;
-  padding: 0 9px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: var(--bg-secondary);
+  gap: 6px;
+  min-height: 40px;
+  padding: 0 16px;
+  /* Over the list's cards: painted from the floating pair, so its edge shows on them (UI-28). */
+  border: 1px solid var(--border-floating);
+  border-radius: 999px;
+  background: var(--surface-floating);
   color: var(--text-primary, var(--text));
   font-family: inherit;
   font-size: 13px;
-  font-weight: 500;
-  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  box-shadow: 0 6px 18px rgb(0 0 0 / 14%);
+  transform: translateX(-50%);
   cursor: pointer;
 }
 
-.pageBtn:hover:not(:disabled) {
-  background: var(--surface-hover, var(--card-bg));
+.backToTop:hover {
+  background: var(--surface-hover, var(--bg-secondary));
 }
 
-.pageBtn:disabled {
-  opacity: 0.4;
-  cursor: not-allowed;
-}
-
-.pageBtn:focus-visible {
+.backToTop:focus-visible {
   outline: 2px solid var(--primary);
   outline-offset: 2px;
 }
 
-.pageBtnActive {
-  background: var(--primary);
-  border-color: var(--primary);
-  color: var(--on-primary);
-  font-weight: 600;
-}
-
-.pageBtnActive:hover:not(:disabled) {
-  background: var(--primary);
-  color: var(--on-primary);
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
 }
 
 /* Empty / loading / error states */
@@ -2310,24 +2408,8 @@ select.fieldControl {
     height: 34px;
   }
 
-  .paginationBar {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 8px;
-    padding-right: 76px;
-  }
-
-  .paginationControls {
-    flex-wrap: wrap;
-  }
-
   .bulkBtn {
     min-height: 38px;
-  }
-
-  .pageBtn {
-    min-width: 44px;
-    height: 44px;
   }
 
   /* Mobile keyboard-aware bottom sheet */
@@ -2499,8 +2581,8 @@ select.fieldControl {
 
   .dangerBtn,
   .recurringAddRow,
-  .pageBtn,
-  .bannerAction {
+  .bannerAction,
+  .backToTop {
     min-height: 44px;
   }
 

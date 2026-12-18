@@ -48,6 +48,11 @@ const FLOATING: ReadonlyArray<readonly [file: string, selector: string, what: st
     '.bottomSheet',
     'the interactive Turnstile verification bottom sheet',
   ],
+  [
+    'features/transactionsRedesign/TransactionsRedesign.module.css',
+    '.backToTop',
+    'Back to top, over the Transactions list',
+  ],
 ]
 
 /**
@@ -204,6 +209,7 @@ const TEXT_ON_FLOATING: ReadonlyArray<readonly [file: string, inside: RegExp]> =
   ['components/PasskeyNudge.module.css', /^\./],
   ['components/charts/charts.module.css', /^\.tooltip/],
   ['components/CaptchaCheck.module.css', /^\.(?:bottomSheet|sheet)/],
+  ['features/transactionsRedesign/TransactionsRedesign.module.css', /^\.backToTop/],
 ]
 
 /** Text needs 4.5:1 on whatever it is painted on (WCAG 1.4.3). */

@@ -24,6 +24,7 @@ import { autoApplyTagRules } from '../tag-rules';
 import { excludeCategorySql } from '../category-exclusion';
 import { tagFilterClause, tagIdFromRequest } from '../tag-filter';
 import { internalTransferNettingSql } from '../cross-profile-netting';
+import { transactionPage } from '../transaction-page';
 import * as db from '../db';
 import { localToday } from '../local-date';
 import { configuredBaseCurrency } from '../base-currency';
@@ -304,6 +305,12 @@ function chunkIds<T>(arr: T[], size: number): T[][] {
 
 // ── GET /api/transactions — main list with filters + categories LEFT JOIN ─────
 transactionsRoutes.get('/api/transactions', requireAuth, async (c) => {
+  // `keyset=1` is the Transactions page reading one page at a time by cursor
+  // (worker/src/transaction-page.ts). Without it the route answers as it always has, so /api/v1
+  // clients and every caller of `limit` and `offset` see no change.
+  if (c.req.query('keyset') === '1' || c.req.query('keyset') === 'true') {
+    return transactionPage(c);
+  }
   const pids = await getProfileIds(c);
   const inClause = db.inList(pids);
 
