@@ -7,12 +7,15 @@
  * - Online, an answer lost on the way (the Worker saved the entry, the page never heard): the
  *   entry waits, goes again with the same key, and the Worker answers with the row it saved, so
  *   it is in the account once (worker migration 0059).
+ * - Lie-fi: the add reaches the Worker and its answer never comes, nor any failure. After 15 s
+ *   the entry waits instead of holding the bar in submitting (core/requestTimeout.ts), then goes
+ *   again with its key and is in the account once.
  */
 import { expect, test } from '@playwright/test'
 import { bootApp } from './boot'
 import { E2E_BASE } from './e2e-constants'
 import { deleteAccount, signUpAndIn } from './own-account'
-import type { BrowserContext, Page } from '@playwright/test'
+import type { BrowserContext, Page, Route } from '@playwright/test'
 
 const WAITS =
   "No connection, so this entry waits on this device. It's added to your account once you're back online."
@@ -127,6 +130,61 @@ test.describe('quick entries with no connection', () => {
       expect(await entries(context)).toEqual(['coffee 2.8'])
       await expect(page.getByTestId('entries-waiting')).toHaveCount(0)
     } finally {
+      await deleteAccount(context, email)
+      await context.close()
+    }
+  })
+
+  test('an add that never answers waits after 15 s, and lands once', async ({ browser }) => {
+    const context = await browser.newContext({ storageState: { cookies: [], origins: [] } })
+    const page = await context.newPage()
+    const { email } = await signUpAndIn(context)
+    let held: Route | null = null
+    try {
+      await bootApp(context, 'server', email)
+      await page.goto(`${E2E_BASE}/#dashboard`, { waitUntil: 'domcontentloaded' })
+      await expect(page.getByTestId('dashboard-header')).toBeVisible({ timeout: 30_000 })
+
+      // The first add reaches the Worker, which saves it. Its answer never comes, and nothing
+      // fails either: the request just hangs, as on lie-fi or behind a captive portal.
+      const keys: string[] = []
+      await page.route('**/api/transactions', async (route) => {
+        const request = route.request()
+        if (request.method() !== 'POST') return route.fallback()
+        const sent = JSON.parse(request.postData() ?? '{}') as { client_key?: string }
+        keys.push(sent.client_key ?? '')
+        if (keys.length > 1) return route.fallback()
+        await route.fetch()
+        held = route
+      })
+
+      await page.keyboard.press('Control+k')
+      const quick = page.getByLabel('Quick entry', { exact: true })
+      await expect(quick).toBeVisible({ timeout: 10_000 })
+      await quick.fill('coffee 2.80')
+      await expect(page.getByRole('button', { name: 'Add entry' })).toBeEnabled({ timeout: 15_000 })
+      const sentAt = Date.now()
+      await quick.press('Enter')
+
+      await expect(notifications(page).getByText(WAITS)).toBeVisible({ timeout: 25_000 })
+      const waited = Date.now() - sentAt
+      expect(waited).toBeGreaterThanOrEqual(14_000)
+      test.info().annotations.push({ type: 'waited for an answer', description: `${waited} ms` })
+      // It closed as after a save, rather than staying in submitting.
+      await expect(
+        page.locator('[aria-label="Quick entry command bar"][aria-modal="true"]')
+      ).toHaveCount(0)
+
+      await expect(
+        notifications(page).getByText('The entry that was waiting is in your account now.')
+      ).toBeVisible({ timeout: 30_000 })
+      // Sent twice, with one key, and in the account once.
+      expect(keys).toHaveLength(2)
+      expect(keys[1]).toBe(keys[0])
+      expect(await entries(context)).toEqual(['coffee 2.8'])
+      await expect(page.getByTestId('entries-waiting')).toHaveCount(0)
+    } finally {
+      await (held as Route | null)?.abort().catch(() => undefined)
       await deleteAccount(context, email)
       await context.close()
     }
