@@ -61,7 +61,7 @@ import {
   isChunkRecoveryInFlight,
   recoverFromChunkError,
 } from './core/bootRecovery'
-import { whenReachable } from './core/connectivity'
+import { noteServerTrouble, whenReachable } from './core/connectivity'
 import { initDataRevalidation } from './core/dataRevalidation'
 import { entityVersion } from './core/dataVersions'
 import { DEMO_PROFILE_NAME, getDemoTier, leaveExamplesForAccount } from './core/demoMode'
@@ -309,25 +309,46 @@ export function App() {
   })
 
   /**
-   * Start-up could not ask who is signed in (App's onMount, `offlineSignedIn`): once the question
-   * gets an answer, a reload runs start-up again with it. The answer is `/auth/me`'s own, not the
-   * app origin's: the API lives on another host, and a reload on the origin's word alone would
-   * repeat forever while the API stays out of reach. Not over something half typed; a toast offers
-   * the reload instead.
+   * Start-up could not tell who is signed in (App's onMount: no answer, or the Worker failing its
+   * own question). Ask again until `/auth/me` itself answers, not the app origin: the API lives on
+   * another host, and a reload on the origin's word alone would repeat while the API stays out of
+   * reach. Then a reload runs start-up again with the answer, when it changes what is on screen:
+   * always for the app opened on trust (`inApp`), and for the sign-in screen only when the
+   * session holds after all. Not over something half typed, and not twice within two minutes, so
+   * a Worker that flaps cannot reload the page in a loop: a toast offers the reload instead.
    */
-  const startAgainOnceAnswered = async (): Promise<void> => {
+  const startAgainOnceAnswered = async (inApp: boolean): Promise<void> => {
+    let answer: Awaited<ReturnType<typeof api.sessionCheck>>
     for (let wait = 2_000; ; wait = Math.min(wait * 2, 30_000)) {
       await whenReachable()
       if (disposed) return
-      if ((await api.sessionCheck()).kind !== 'no-answer') break
+      answer = await api.sessionCheck()
+      if (disposed) return
+      if (answer.kind !== 'unanswered') break
+      noteServerTrouble(answer.why === 'server')
       await new Promise((done) => setTimeout(done, wait))
       if (disposed) return
     }
-    if (!userIsMidEntry()) {
+    noteServerTrouble(false)
+    if (!inApp && answer.kind !== 'signed-in') return
+    const RELOADED_KEY = 'tc-start-again'
+    let lately = false
+    try {
+      const at = Number(sessionStorage.getItem(RELOADED_KEY) ?? 0)
+      lately = at > 0 && Date.now() - at < 2 * 60_000
+    } catch {
+      /* storage blocked: no guard, still one reload per answer */
+    }
+    if (!lately && !userIsMidEntry()) {
+      try {
+        sessionStorage.setItem(RELOADED_KEY, String(Date.now()))
+      } catch {
+        /* see above */
+      }
       window.location.reload()
       return
     }
-    toast("You're back online. Reload to load your account.", 'info', {
+    toast('Token Circles is answering again. Reload to load your account.', 'info', {
       durationMs: 60_000,
       action: {
         label: 'Reload',
@@ -638,20 +659,23 @@ export function App() {
     const session = serverMode ? await api.sessionCheck() : null
     if (disposed) return
     const account = session?.kind === 'signed-in' ? session.account : null
-    // Offline, or with nothing answering, the Worker cannot say whether the session still holds.
-    // A browser that was on the app last time opens the app: the connection notice says it is
-    // offline, every page says so where its data would be, and start-up runs again once the
-    // connection is back (below). One that was on the sign-in screen gets that screen, whose
-    // notice says signing in needs a connection. Read before applyScreenTheme records this boot.
-    const noAnswer = session?.kind === 'no-answer'
+    // Offline, with nothing answering, or with the Worker failing its own question (a 500, a 503),
+    // nobody can say whether the session still holds: only a 401 or a 403 is signed out. A
+    // browser that was on the app last time opens the app: the connection notice says why, every
+    // page says so where its data would be, and start-up runs again once `/auth/me` answers
+    // (startAgainOnceAnswered). One that was on the sign-in screen gets that screen, whose notice
+    // says signing in needs a connection. Read before applyScreenTheme records this boot.
+    const noAnswer = session?.kind === 'unanswered'
     const offlineSignedIn = noAnswer && recordedScreen() === 'app'
+    // The Worker answered with an error of its own: the connection notice says it is failing.
+    if (session?.kind === 'unanswered') noteServerTrouble(session.why === 'server')
     // A password account whose address is not confirmed gets Confirm your email and none of the
     // loads below, which the Worker would refuse (EMAIL_UNCONFIRMED). Local-first never waits.
     const waiting = serverMode && account !== null && waitsForConfirmLink(account)
     if (waiting) setConfirmGate(account)
     const loggedIn = serverMode && ((account !== null && !waiting) || offlineSignedIn)
     setIsAuthenticated(loggedIn)
-    if (offlineSignedIn) void startAgainOnceAnswered()
+    if (noAnswer) void startAgainOnceAnswered(offlineSignedIn)
     // The theme follows the screen from here on: signed out (sign-in, Confirm your email) is dark
     // unless a theme was chosen, the app follows the system. theme-init.js stamped the same answer
     // before first paint from the screen recorded last time, so this changes nothing unless that

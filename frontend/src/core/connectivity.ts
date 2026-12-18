@@ -52,6 +52,22 @@ async function asked(): Promise<boolean> {
 const [browserOnline, setBrowserOnline] = createSignal(browserSaysOnline())
 const [answering, setAnswering] = createSignal(true)
 
+/**
+ * Set while the Worker answers the sign-in check with an error of its own (a 500, a 503): the
+ * connection works, Token Circles does not. App's start-up sets and clears it.
+ */
+const [serverTrouble, setServerTrouble] = createSignal(false)
+
+/** Whether the Worker is failing the questions it is asked (see above). Reactive. */
+export function serverIsFailing(): boolean {
+  return serverTrouble()
+}
+
+/** The Worker failed the sign-in check (true), or answered it again (false). */
+export function noteServerTrouble(failing: boolean): void {
+  setServerTrouble(failing)
+}
+
 /** What the app can reach now. Reactive. */
 export function connection(): Connection {
   if (!browserOnline()) return 'offline'
@@ -211,4 +227,5 @@ export function __resetConnectivityForTest(): void {
   probe = async () => probeOrigin('/')
   setBrowserOnline(true)
   setAnswering(true)
+  setServerTrouble(false)
 }

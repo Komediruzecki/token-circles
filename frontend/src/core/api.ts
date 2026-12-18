@@ -206,19 +206,28 @@ export class ApiClient {
   }
 
   /**
-   * Who is signed in, telling a session that ended apart from a request that got no answer. App's
-   * start-up needs the difference: offline, `/auth/me` gets no answer, and treating that as
-   * signed out put a signed-in person on the sign-in screen with no word about the connection.
+   * Who is signed in, telling a session that ended apart from a question that got no answer. Only
+   * the Worker's own "no session" (401, or 403) is signed out. A request that got no answer at
+   * all (`network`), or one the Worker failed to answer (`server`: a 500, a 503 while it starts,
+   * a gateway timeout), says nothing about the session. App's start-up needs the difference:
+   * reading those as signed out put a signed-in person on the sign-in screen for one dropped
+   * connection or one server hiccup.
    */
   async sessionCheck(): Promise<
-    { kind: 'signed-in'; account: SignedInAccount } | { kind: 'signed-out' } | { kind: 'no-answer' }
+    | { kind: 'signed-in'; account: SignedInAccount }
+    | { kind: 'signed-out' }
+    | { kind: 'unanswered'; why: 'network' | 'server' }
   > {
     try {
       return { kind: 'signed-in', account: await this.readSignedInAccount() }
     } catch (error) {
-      return error instanceof ApiError && error.status === 0
-        ? { kind: 'no-answer' }
-        : { kind: 'signed-out' }
+      if (error instanceof ApiError && (error.status === 401 || error.status === 403)) {
+        return { kind: 'signed-out' }
+      }
+      return {
+        kind: 'unanswered',
+        why: error instanceof ApiError && error.status === 0 ? 'network' : 'server',
+      }
     }
   }
 
