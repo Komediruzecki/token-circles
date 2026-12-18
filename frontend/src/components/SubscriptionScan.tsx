@@ -336,7 +336,10 @@ export function SubscriptionScanPanel(props: SubscriptionScanPanelProps) {
   const tracked = createMemo(() => detected().filter(isTrackedRow))
   /** The bills linked from a row since the scan: no other row offers them again. */
   const linkedBills = createMemo(() => new Set(Object.values(linkedTo()).map((bill) => bill.id)))
-  const chosen = createMemo(() => selectable().filter((d) => row(d.key).included))
+  // A row whose link is on its way is its bill's: adding it too made a second bill for the payee.
+  const chosen = createMemo(() =>
+    selectable().filter((d) => row(d.key).included && !linking().has(d.key))
+  )
   const monthlyTotal = createMemo(() =>
     chosen().reduce((sum, d) => {
       const r = row(d.key)
@@ -520,6 +523,8 @@ export function SubscriptionScanPanel(props: SubscriptionScanPanelProps) {
     const pattern = d.payeePattern
     if (!bill || !pattern || linking().has(d.key) || form.submitting()) return
     setLinking((prev) => new Set(prev).add(d.key))
+    // Linked, it is no new bill; refused, it is as it started, unticked.
+    patchRow(d.key, { included: false })
     setLinkErrors((prev) => {
       const { [d.key]: _gone, ...rest } = prev
       return rest
