@@ -151,8 +151,10 @@ export function autopayThroughFrom(current: unknown, today: string): string {
 }
 
 /**
- * The latest day an import covers for the bill: its account's, or the profile's when it names no
- * account. Null when nothing was imported there: the person keeps that account by hand.
+ * The latest day an import covers for the bill: its account's. Null when nothing was imported
+ * there: the person keeps that account by hand. A bill that names no account is kept by hand only
+ * on a profile that imports nothing; on one that imports, no import covers it (an empty string,
+ * before every date), since which account's line pays it is not known, and autopay asks.
  */
 export function importedThrough(
   bill: AutopayBill,
@@ -163,7 +165,7 @@ export function importedThrough(
   if (bill.account_id !== null && bill.account_id !== undefined && Number.isInteger(account)) {
     return imported.byAccount.get(account) ?? null;
   }
-  return imported.profile;
+  return imported.profile === null ? null : '';
 }
 
 /** The last day of the month `date` is in. */
