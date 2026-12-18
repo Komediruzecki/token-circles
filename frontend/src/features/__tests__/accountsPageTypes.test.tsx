@@ -35,6 +35,13 @@ const serverAccounts = [
   row(6, 'Visa', 'credit'),
 ]
 
+// The Accounts page reads the profile list through the read it shares with App
+// (core/profileList.ts).
+vi.mock('../../core/profileList', () => ({
+  sharedProfileList: vi.fn(async () => Promise.resolve([{ id: 1, name: 'Me' }])),
+  freshProfileList: vi.fn(async () => Promise.resolve([{ id: 1, name: 'Me' }])),
+}))
+
 vi.mock('../../core/api', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   apiGet: vi.fn(async (path: string) => {

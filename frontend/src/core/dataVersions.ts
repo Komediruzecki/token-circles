@@ -326,10 +326,56 @@ export async function asOneWrite<T>(work: () => Promise<T>): Promise<T> {
  * nothing at all until the others are next shown.
  */
 export function invalidateAllEntities(): void {
+  // Everything covers what another tab wrote while this one was away: held, it would be read again.
+  heardWhileAway.clear()
   // One update for all of them: Budgets tracks both `categories` and `budgets`, and would
   // otherwise refetch once per counter on every resume.
   batch(() => {
     for (const [, setVersion] of slots.values()) setVersion((n) => n + 1)
+  })
+}
+
+/**
+ * Another tab's writes, heard while this tab is away (core/dataRevalidation.ts: from a blur or a
+ * hidden page until it is back). They are bumped when it comes back, in one update with whatever
+ * the return bumps itself: release case s08 5.2 found Transactions reading four endpoints twice
+ * each on a return after a minute, once for the other tab's write as it came and once for the
+ * return's revalidation.
+ */
+let away = false
+const heardWhileAway = new Set<string>()
+
+/** Another tab's write (core/tabSync.ts): bump what it changed now, or hold it while away. */
+export function invalidateHeard(tags: readonly string[]): void {
+  if (away) {
+    for (const tag of tags) heardWhileAway.add(tag)
+    return
+  }
+  batch(() => {
+    for (const tag of tags) invalidateEntity(tag)
+  })
+}
+
+/** This tab went away: hold what other tabs write until it is back. */
+export function holdHeardWrites(): void {
+  away = true
+}
+
+/**
+ * This tab is back. `everything`: the return revalidates every counter, which covers what was
+ * held; otherwise only what was held is bumped. One update either way.
+ */
+export function releaseHeardWrites(everything: boolean): void {
+  away = false
+  if (everything) {
+    invalidateAllEntities()
+    return
+  }
+  if (heardWhileAway.size === 0) return
+  const tags = [...heardWhileAway]
+  heardWhileAway.clear()
+  batch(() => {
+    for (const tag of tags) invalidateEntity(tag)
   })
 }
 
@@ -375,13 +421,23 @@ export function sharedRead<T>(
   return entry.answer as Promise<T>
 }
 
+/**
+ * Forget the answer `sharedRead` keeps for `endpoint`, so the next reader asks: for the start of a
+ * session, when no earlier answer may stand in (an App mounted again, a sign-out).
+ */
+export function forgetSharedRead(endpoint: string): void {
+  sharedReads.delete(endpoint)
+}
+
 /** Test-only: forget the answer `sharedRead` keeps for `endpoint`. */
 export function __forgetSharedReadForTest(endpoint: string): void {
-  sharedReads.delete(endpoint)
+  forgetSharedRead(endpoint)
 }
 
 /** Test-only: forget every counter so one test's bumps cannot leak into the next. */
 export function __resetDataVersionsForTest(): void {
+  away = false
+  heardWhileAway.clear()
   slots.clear()
   heldTags.clear()
   heldProfiles.clear()

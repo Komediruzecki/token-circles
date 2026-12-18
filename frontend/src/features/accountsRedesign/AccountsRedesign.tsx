@@ -38,6 +38,7 @@ import { usePageAdds } from '../../core/pageAddsRegistry'
 import { signalPageReady } from '../../core/pageTransition'
 import { refetchOnActive } from '../../core/pageVisibility'
 import { activeIsReadOnly } from '../../core/profileAccess'
+import { sharedProfileList } from '../../core/profileList'
 import { normalizedTransactionAmount } from '../../core/transactionAmount'
 import { stickyPeriodBar } from '../../core/uiPrefs'
 import { useSheetViewport } from '../../core/visualViewport'
@@ -129,7 +130,8 @@ export default function AccountsRedesign() {
           | AccountTransaction[]
           | { transactions?: AccountTransaction[]; rows?: AccountTransaction[] }
         >('/api/transactions?limit=500').catch(() => []),
-        apiGet<Array<{ id: number; name: string }>>('/api/profiles').catch(() => []),
+        // Shared with App's household list, which follows the same changes (core/profileList.ts).
+        sharedProfileList().catch((): Array<{ id: number; name: string }> => []),
         apiGet<{ checks: BalanceCheckItem[] }>('/api/balance-checks').catch(() => ({
           checks: [],
         })),
