@@ -94,15 +94,17 @@ export async function checkBillPayments(
     ...links.map((link) =>
       DB.prepare(
         `INSERT OR IGNORE INTO bill_payments
-           (profile_id, bill_id, occurrence, transaction_id, kind, amount, paid_date)
-         SELECT ?2, ?3, ?4, ?1, 'matched', ?5, ?6 WHERE ${charged}`
+           (profile_id, bill_id, occurrence, transaction_id, kind, amount, paid_date,
+            by_payee_pattern)
+         SELECT ?2, ?3, ?4, ?1, 'matched', ?5, ?6, ?7 WHERE ${charged}`
       ).bind(
         link.transaction_id,
         profileId,
         link.bill_id,
         link.occurrence,
         link.amount,
-        link.paid_date
+        link.paid_date,
+        link.by_payee_pattern
       )
     ),
     // The bank's charge for a date paid outside the app: that row takes it, keeping its id, and
@@ -112,7 +114,8 @@ export async function checkBillPayments(
       DB.prepare(
         `UPDATE OR IGNORE bill_payments
             SET transaction_id = ?1, kind = 'matched', amount = ?5, paid_date = ?6,
-                replaced_kind = kind, replaced_amount = amount, replaced_paid_date = paid_date
+                replaced_kind = kind, replaced_amount = amount, replaced_paid_date = paid_date,
+                by_payee_pattern = ?7
           WHERE id = ?4 AND bill_id = ?3 AND kind = 'outside' AND transaction_id IS NULL
             AND NOT EXISTS (SELECT 1 FROM bill_payments x WHERE x.transaction_id = ?1)
             AND ${charged}`
@@ -122,7 +125,8 @@ export async function checkBillPayments(
         takeover.bill_id,
         takeover.payment_id,
         takeover.amount,
-        takeover.paid_date
+        takeover.paid_date,
+        takeover.by_payee_pattern
       )
     ),
   ];

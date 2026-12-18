@@ -847,11 +847,20 @@ Reload and Clear cache & reload did nothing. Signed out and offline, the app did
   (`BillEditorDialog.tsx`) shows `Charges that say "<words>" pay this bill` for a bill with a
   pattern, with Forget payee. Both call the new `POST /api/bills/:id/forget-payee` (both runtimes,
   the bill's own profile, `CONTRACT_ROUTES`, two scenarios in `billMatching.ts`), which in one write
-  clears `payee_pattern` and takes back every `matched` payment whose charge the bill's name does
-  not name (`shared/billMatcher.ts` `paymentsToForget`): a row that took over a payment made
-  outside the app is that payment again (`outsidePaymentBehind`), any other goes, and each charge
-  gets a `bill_match_decisions` row. `confirmed` payments stay. It answers `{ ok: true, dropped }`.
-  Clearing the words alone left the bill's dates paid by the wrong payee's charges.
+  clears `payee_pattern` and takes back every `matched` payment only the payee words made
+  (`shared/billMatcher.ts` `paymentsToForget`): a row that took over a payment made outside the
+  app is that payment again (`outsidePaymentBehind`), any other goes, and each charge gets a
+  `bill_match_decisions` row. `confirmed` payments stay, and so does a charge the bill's name finds
+  now. It answers `{ ok: true, dropped }`. Clearing the words alone left the bill's dates paid by the
+  wrong payee's charges.
+- **Which payments the words made is recorded, not inferred**: migration 0055 adds
+  `bill_payments.by_payee_pattern` (0 or 1, default 0). The matcher sets 1 on a `matched` row, or a
+  takeover, when the bill has payee words and its name's words do not name the charge
+  (`MatchedPayment.by_payee_pattern`), in both runtimes; forget-payee drops only those rows. It
+  read the bill's current name instead, so a bill renamed after its old name found its charges lost
+  those payments. Rows from before the column read 0 and stay. Backups carry it (the Worker copies
+  every column, local-first every field); contract scenarios in `billMatching.ts` cover a rename and
+  a restore.
 
 ### Bills: charges pay bills on read, and Payments to check asks about the rest
 

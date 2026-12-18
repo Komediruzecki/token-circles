@@ -2139,6 +2139,7 @@ export class IndexedDBAdapter implements StorageAdapter {
           replaced_kind: null,
           replaced_amount: null,
           replaced_paid_date: null,
+          by_payee_pattern: 0,
         })
       } else {
         await stores.payments.delete(row.id)

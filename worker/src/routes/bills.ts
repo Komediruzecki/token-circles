@@ -850,6 +850,7 @@ billsRoutes.post('/api/bills/:id/forget-payee', requireAuth, async (c) => {
     replaced_kind: string | null;
     replaced_amount: number | null;
     replaced_paid_date: string | null;
+    by_payee_pattern: number;
     description: string | null;
     beneficiary: string | null;
     payor: string | null;
@@ -857,7 +858,8 @@ billsRoutes.post('/api/bills/:id/forget-payee', requireAuth, async (c) => {
   }>(
     c.env.DB,
     `SELECT p.id, p.kind, p.transaction_id, p.replaced_kind, p.replaced_amount,
-            p.replaced_paid_date, t.id AS charge_id, t.description, t.beneficiary, t.payor
+            p.replaced_paid_date, p.by_payee_pattern, t.id AS charge_id, t.description,
+            t.beneficiary, t.payor
        FROM bill_payments p
        LEFT JOIN transactions t ON t.id = p.transaction_id
       WHERE p.bill_id = ? AND p.profile_id = ? AND p.kind = 'matched'`,
@@ -882,7 +884,8 @@ billsRoutes.post('/api/bills/:id/forget-payee', requireAuth, async (c) => {
         ? c.env.DB.prepare(
             `UPDATE bill_payments
                 SET kind = 'outside', transaction_id = NULL, amount = ?, paid_date = ?,
-                    replaced_kind = NULL, replaced_amount = NULL, replaced_paid_date = NULL
+                    replaced_kind = NULL, replaced_amount = NULL, replaced_paid_date = NULL,
+                    by_payee_pattern = 0
               WHERE id = ? AND bill_id = ? AND kind = 'matched' AND transaction_id = ?`
           ).bind(row.outside.amount, row.outside.paid_date, row.id, bill.id, row.transaction_id)
         : c.env.DB.prepare(
