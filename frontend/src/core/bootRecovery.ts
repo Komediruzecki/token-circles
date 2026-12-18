@@ -123,24 +123,40 @@ function reloadForNewBuild(): boolean {
 }
 
 /**
- * Chunk requests whose part already says that it did not load (ChunkBoundary, once a request has
- * stalled past CHUNK_WAIT_MS), and how each has ended so far.
+ * Chunk requests whose failure is held back from the automatic reload, and how each has ended so
+ * far: one whose part already says that it did not load (ChunkBoundary, once a request has stalled
+ * past CHUNK_WAIT_MS), or one fetched ahead of a click (`ahead`, core/prefetchOnIdle.ts).
  */
 const held: Array<{
   readonly request: Promise<unknown>
+  readonly ahead: boolean
   state: 'open' | 'arrived' | 'failed'
   failure?: unknown
 }> = []
 
 /**
- * Hold a chunk request's failure back from the automatic reload: a stalled one whose part already
- * stands in with a reload of its own (ChunkBoundary), or one fetched ahead of a click nobody has
- * made yet (core/prefetchOnIdle.ts). The page may hold something half typed by the time it fails:
+ * Hold a stalled chunk request's failure back from the automatic reload. Its part already stands
+ * in with a reload of its own, and the page may hold something half typed by the time it fails:
  * reloading it by itself would lose that. Every other chunk keeps its reload.
  */
 export function holdChunkReload(request: Promise<unknown>): void {
+  hold(request, false)
+}
+
+/**
+ * Hold the failure of a chunk fetched ahead of any click (core/prefetchOnIdle.ts) back from the
+ * automatic reload, until a part asks for it. Nobody wanted the part yet, and the page may hold
+ * something half typed. A click that comes while the request is still out is handed that very
+ * request by Solid's lazy, and fails with the very same error: that failure is the click's, and
+ * its part's boundary reloads once (recoverFromChunkError), as a click always did.
+ */
+export function holdPrefetchReload(request: Promise<unknown>): void {
+  hold(request, true)
+}
+
+function hold(request: Promise<unknown>, ahead: boolean): void {
   if (held.some((entry) => entry.request === request)) return
-  const entry: (typeof held)[number] = { request, state: 'open' }
+  const entry: (typeof held)[number] = { request, ahead, state: 'open' }
   held.push(entry)
   request.then(
     () => {
@@ -153,9 +169,14 @@ export function holdChunkReload(request: Promise<unknown>): void {
   )
 }
 
-/** Whether a held request failed with this, the very error Vite or the browser reported. */
-function failedWhileHeld(failure: unknown): boolean {
-  return held.some((entry) => entry.state === 'failed' && entry.failure === failure)
+/**
+ * Whether a held request failed with this, the very error Vite or the browser reported. For a
+ * part's own boundary (`forPart`), a prefetch is not held: the part asked for it.
+ */
+function failedWhileHeld(failure: unknown, forPart = false): boolean {
+  return held.some(
+    (entry) => entry.state === 'failed' && entry.failure === failure && !(forPart && entry.ahead)
+  )
 }
 
 /**
@@ -202,7 +223,7 @@ export function isChunkLoadError(err: unknown): boolean {
  */
 export function recoverFromChunkError(err: unknown): boolean {
   if (!isChunkLoadError(err)) return false
-  if (failedWhileHeld(err)) return false
+  if (failedWhileHeld(err, true)) return false
   if (recoveryInFlight()) return true
   return reloadForNewBuild()
 }

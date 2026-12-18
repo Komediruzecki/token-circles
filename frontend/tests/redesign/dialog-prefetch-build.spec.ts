@@ -117,3 +117,36 @@ test('a dialog whose fetch fails reloads nothing, and the click still opens it',
   await page.getByTestId('profile-panel-create').click()
   await expect(page.getByTestId('profile-modal')).toBeVisible({ timeout: 15_000 })
 })
+
+test('a click while the prefetch is still out, and the chunk fails: one reload, as a click always got', async ({
+  context,
+  page,
+}) => {
+  const fetched: string[] = []
+  await serveBuild(context, fetched)
+  const pages = () => fetched.filter((path) => path === '/').length
+  // The prefetch's request is held until the click has asked for the dialog too, then fails: a
+  // slow phone, after a deploy that replaced the chunk. Every later request is answered.
+  let clicked!: () => void
+  const afterClick = new Promise<void>((resolve) => {
+    clicked = resolve
+  })
+  let holding = 0
+  await page.route(DIALOGS.profile, async (route) => {
+    if (holding > 0) return route.fallback()
+    holding += 1
+    await afterClick
+    return route.abort()
+  })
+  await openDemo(page)
+  await expect.poll(() => holding, { timeout: 15_000 }).toBe(1)
+
+  await page.getByTestId('strip-profile-btn').click()
+  await page.getByTestId('profile-panel-create').click()
+  clicked()
+  // The click's failure is the prefetch's own request failing, and it reloads the page once to
+  // the current build, which then draws the dashboard again.
+  await expect.poll(pages, { timeout: 15_000 }).toBe(2)
+  await expect(page.getByTestId('dashboard-container')).toBeVisible({ timeout: 60_000 })
+  await expect(crashScreen(page)).toHaveCount(0)
+})
