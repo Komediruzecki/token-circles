@@ -9,6 +9,7 @@
 import { forceCloseDatabase } from 'fake-indexeddb'
 import { deleteDB, openDB, unwrap } from 'idb'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { DB_VERSION } from '../dbVersion'
 import { createV12Schema } from './v12Schema'
 import type { IDBPDatabase } from 'idb'
 
@@ -75,7 +76,7 @@ describe('another tab opening a newer build', () => {
     const tab = await loadTab()
     opened.push(await tab.getDB())
 
-    expect(await within(openInAnotherTab(22))).toBe('settled')
+    expect(await within(openInAnotherTab(DB_VERSION + 1))).toBe('settled')
 
     const notice = tab.notice(UPDATE_CHANNEL)
     expect(notice?.message).toBe(
@@ -90,7 +91,7 @@ describe('another tab opening a newer build', () => {
   it('leaves later reads and writes waiting, and raises the notice again once it expired', async () => {
     const tab = await loadTab()
     opened.push(await tab.getDB())
-    await openInAnotherTab(22)
+    await openInAnotherTab(DB_VERSION + 1)
 
     // A failure would reach the pages as empty lists, which read as lost data.
     expect(await within(tab.getDB(), 50)).toBe('waiting')
@@ -134,7 +135,7 @@ describe('an older tab holding the database open', () => {
     const db = await opening
     opened.push(db)
 
-    expect(db.version).toBe(21)
+    expect(db.version).toBe(DB_VERSION)
     expect(tab.notice(BLOCKED_CHANNEL)).toBeUndefined()
   })
 })

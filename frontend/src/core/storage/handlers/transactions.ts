@@ -6,6 +6,7 @@ import {
   confirmsCheckChange,
   confirmsCheckChangeQuery,
 } from '../../../../../shared/balanceAnchors'
+import { CLIENT_KEY_MESSAGE, readClientKey } from '../../../../../shared/clientKey'
 import { internalTransferGroupIds } from '../../../../../shared/crossProfileTransfer'
 import { FORGIVE_MESSAGES, forgiveRowEditProblems } from '../../../../../shared/peopleForgive'
 import {
@@ -488,11 +489,22 @@ async function localCategoryHoldsLoans(
 }
 
 export async function transactionsCreate(body: unknown, headers?: HeadersInit): Promise<Response> {
+  // A quick entry's key (shared/clientKey.ts), which the field check below leaves out of the row.
+  const keyRead = readClientKey(body)
+  if (!keyRead.ok) return refuse({ client_key: CLIENT_KEY_MESSAGE })
+  const clientKey = keyRead.key
   // The Worker's rules and words (shared/transactionSchema.ts). The router has already run this
   // check on the way in; a direct call (tests, other handlers) gets the same answer.
   const checked = checkTransactionCreate(body, await transactionDefaults())
   if (!checked.ok) return refuse(checked.fields)
   const profileId = await writeProfileIdFromHeaders(headers)
+  // An entry this profile stored already under its key is answered with that row, as the Worker
+  // answers a resend. (Local-first answers every write, so its own entries are never sent again:
+  // the router's field check runs first here, where the Worker looks the key up first.)
+  if (clientKey !== null) {
+    const saved = await adapter.transactionWithClientKey(profileId, clientKey)
+    if (saved) return json(normalizeTransaction(saved), 200)
+  }
   const foreign = await foreignLinks(checked.value, profileId)
   if (Object.keys(foreign).length > 0) return refuse(foreign)
   const holdsLoans = await localCategoryHoldsLoans(checked.value.category_id, profileId)
@@ -511,10 +523,20 @@ export async function transactionsCreate(body: unknown, headers?: HeadersInit): 
     profile_id: profileId,
     created_at: now,
     updated_at: now,
+    ...(clientKey === null ? {} : { client_key: clientKey }),
   }
-  const id = await adapter.createTransaction(
-    tx as unknown as Parameters<typeof adapter.createTransaction>[0]
-  )
+  let id: number
+  try {
+    id = await adapter.createTransaction(
+      tx as unknown as Parameters<typeof adapter.createTransaction>[0]
+    )
+  } catch (error) {
+    // Two sends of one key at once (two tabs): the other one stored it, and that row is the answer.
+    const saved =
+      clientKey === null ? undefined : await adapter.transactionWithClientKey(profileId, clientKey)
+    if (saved) return json(normalizeTransaction(saved), 200)
+    throw error
+  }
   // Apply auto-apply tag rules to the new row (mirrors the Worker's create path). Fail-soft
   // inside the helper — the transaction is already stored, so tagging must never fail the create.
   const autoTags = await autoApplyTagRules(id, profileId)

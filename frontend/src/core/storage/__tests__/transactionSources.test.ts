@@ -8,6 +8,7 @@
 import { deleteDB, openDB } from 'idb'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { backfillSourceOf, rawFingerprint } from '../../../../../shared/transactionSources'
+import { DB_VERSION } from '../dbVersion'
 import { adapter } from '../handlers/helpers'
 import { getDB, SOURCES_STORE } from '../idb.js'
 import { crossProfileTransferDelete, importExecute, importLogsDelete } from '../localHandlers.js'
@@ -94,7 +95,7 @@ describe('the v14 upgrade', () => {
     ])
 
     const upgraded = await openWithTodaysCode()
-    expect(upgraded.version).toBe(21)
+    expect(upgraded.version).toBe(DB_VERSION)
     const sources = (await upgraded.getAll(SOURCES_STORE)) as Row[]
     expect(sources.map((s) => [s.transaction_id, s.raw_description, s.raw_counterparty])).toEqual([
       [1, 'Old import', 'Corner shop'],

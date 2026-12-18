@@ -9,6 +9,7 @@
 import { deleteDB, openDB } from 'idb'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { defaultDriftCheck } from '../../../../../shared/balanceAnchors'
+import { DB_VERSION } from '../dbVersion'
 import { addKeepingIds, isLegacyRetirementGoal } from '../retirementGoalRows.js'
 import { createV12Schema } from './v12Schema'
 import type { IDBPDatabase } from 'idb'
@@ -316,7 +317,7 @@ describe('v13 upgrade', () => {
 
     const upgraded = await upgradeFromV12(async () => undefined)
 
-    expect(upgraded.version).toBe(21)
+    expect(upgraded.version).toBe(DB_VERSION)
     expect(schemaOf(upgraded)).toEqual(fresh)
   })
 
@@ -327,7 +328,7 @@ describe('v13 upgrade', () => {
     })
     const after = await contents(upgraded)
 
-    expect(upgraded.version).toBe(21)
+    expect(upgraded.version).toBe(DB_VERSION)
     // Nothing else is touched: every other store holds exactly the rows it held.
     for (const store of Object.keys(before)) {
       if (store === 'goals' || store === 'settings' || store === 'accounts') continue
@@ -403,7 +404,7 @@ describe('v13 upgrade', () => {
 
     const reopened = await openWithTodaysCode()
 
-    expect(reopened.version).toBe(21)
+    expect(reopened.version).toBe(DB_VERSION)
     expect(await contents(reopened)).toEqual(first)
   })
 
@@ -476,7 +477,7 @@ describe('v13 upgrade', () => {
       })
     })
 
-    expect(upgraded.version).toBe(21)
+    expect(upgraded.version).toBe(DB_VERSION)
     expect(await upgraded.getAll('goals')).toEqual([{ id: 3, profile_id: 1, ...SEEDED_SAVINGS }])
     const moved = await upgraded.getAll('retirement_goals')
     // Every row moved, each under an id of its own; only the entries that are not rows are gone.
