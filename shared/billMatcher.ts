@@ -23,7 +23,14 @@
  * bank's charge when it comes; a date the app recorded an expense for asks whether to remove it.
  */
 import { baseAmountOf, outsidePaymentBehind } from './billPayments';
-import { daysFrom, matchFrom, occurrenceNear, paidDateFor, periodBegun } from './billSchedule';
+import {
+  daysFrom,
+  matchFrom,
+  occurrenceNear,
+  paidDateFor,
+  paymentCovers,
+  periodBegun,
+} from './billSchedule';
 import { namesBillByWords, payeeFits, payeePatternOf, payeeText } from './payeeText';
 import type { BillCharge, BillPaymentKind, ReplacedPayment } from './billPayments';
 import type { PayeeTexts } from './payeeText';
@@ -261,9 +268,23 @@ export function matchBillPayments(input: MatchInput): MatchResult {
     if (payment.transaction_id !== null) linked.add(payment.transaction_id);
     paymentAt.set(slot(payment.bill_id, payment.occurrence), payment);
   }
+  // A payment also pays the date its paid day covers on the bill's schedule as it is now
+  // (paymentCovers): after the due day moved, the bank's charge on the new day takes over or asks
+  // about the payment filed under the old one, where it linked beside it and paid the month twice.
+  const billById = new Map(input.bills.map((bill) => [bill.id, bill]));
+  for (const payment of input.payments) {
+    const bill = billById.get(payment.bill_id);
+    const covers = bill === undefined ? null : paymentCovers(bill, payment);
+    if (covers === null || covers === payment.occurrence) continue;
+    const key = slot(payment.bill_id, covers);
+    if (!paymentAt.has(key)) paymentAt.set(key, payment);
+  }
   const declined = new Set(input.decisions.map((d) => slot(d.bill_id, String(d.transaction_id))));
 
   const candidates: Candidate[] = [];
+  // Charges early for a date whose period has not begun: they link to nothing yet, and they keep
+  // another bill from taking them meanwhile (blocked, below).
+  const waiting: Candidate[] = [];
   for (const bill of input.bills) {
     if (!isActive(bill)) continue;
     const from = matchFrom(bill, input.today);
@@ -276,7 +297,7 @@ export function matchBillPayments(input: MatchInput): MatchResult {
       const occurrence = occurrenceNear(bill, day);
       if (occurrence === null) continue;
       // A charge early for a date whose period has not begun waits for it (periodBegun).
-      if (!periodBegun(bill, occurrence, input.today)) continue;
+      const begun = periodBegun(bill, occurrence, input.today);
       const apart = Math.abs(daysFrom(occurrence, day));
       const amount = baseAmountOf(charge);
       const amountFit = amountFits(bill, amount);
@@ -286,7 +307,7 @@ export function matchBillPayments(input: MatchInput): MatchResult {
         charge.account_id === null ||
         charge.account_id === undefined ||
         bill.account_id === charge.account_id;
-      candidates.push({
+      (begun ? candidates : waiting).push({
         bill,
         occurrence,
         charge,
@@ -309,6 +330,20 @@ export function matchBillPayments(input: MatchInput): MatchResult {
     c.fits &&
     (c.payment === undefined ||
       (c.payment.kind === 'outside' && c.payment.transaction_id === null));
+  // A charge whose best date has not begun waits for it: it is neither linked nor asked about. A
+  // bill whose date was open took it, though it fit the waiting date as well (two gym bills, one
+  // due the 28th and one the 1st: the 30 December charge went to the 28th).
+  const asGood = (a: Candidate, b: Candidate) =>
+    a.apart < b.apart || (a.apart === b.apart && a.off <= b.off + 0.005);
+  const blocked = new Set<number>();
+  for (const w of waiting) {
+    if (!takesCharge(w)) continue;
+    const rivals = candidates.filter((c) => c.charge.id === w.charge.id && takesCharge(c));
+    if (rivals.every((c) => asGood(w, c))) blocked.add(w.charge.id);
+  }
+  const open = candidates.filter((c) => !blocked.has(c.charge.id));
+  candidates.length = 0;
+  candidates.push(...open);
   const ranked = candidates
     .filter(takesCharge)
     .sort(

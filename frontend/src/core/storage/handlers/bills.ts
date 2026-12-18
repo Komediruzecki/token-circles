@@ -19,6 +19,7 @@ import {
   isPaidUp,
   nextDueDate,
   openOccurrence,
+  paymentCovers,
 } from '../../../../../shared/billSchedule'
 import { BILL_MESSAGES, checkBillCreate, checkBillEdit } from '../../../../../shared/billSchema'
 import { formatDate } from '../../../../../shared/dateFormat'
@@ -234,14 +235,24 @@ export async function billsCalendar(query?: URLSearchParams): Promise<Response> 
 
   const monthFrom = `${year}-${String(month).padStart(2, '0')}-01`
   const monthTo = `${year}-${String(month).padStart(2, '0')}-${String(lastDay).padStart(2, '0')}`
-  // The dates of the month a payment is filed under: each date reads paid by its own payment, as
-  // on the Worker.
+  // The dates of the month a payment is filed under, or whose paid day it covers on the bill's
+  // schedule as it is now (shared/billSchedule.ts paymentCovers): each date reads paid by its own
+  // payment, as on the Worker. A payment filed under the bill's old due day left the new day of
+  // that month overdue, while the bill read paid.
+  const billById = new Map(bills.map((b) => [b.id as number, b]))
   const filed = new Set<string>()
   for (const pid of pids) {
     for (const row of await db.getAllFromIndex(PAYMENTS_STORE, 'by_profile', pid)) {
       const occurrence = row.occurrence as string
       if (occurrence >= monthFrom && occurrence <= monthTo)
         filed.add(`${row.bill_id}|${occurrence}`)
+      const bill = billById.get(row.bill_id as number)
+      const covers =
+        bill === undefined
+          ? null
+          : paymentCovers(timing(bill), { occurrence, paid_date: row.paid_date })
+      if (covers !== null && covers >= monthFrom && covers <= monthTo)
+        filed.add(`${row.bill_id}|${covers}`)
     }
   }
   for (const b of bills) {

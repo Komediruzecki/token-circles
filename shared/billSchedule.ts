@@ -290,6 +290,41 @@ export function periodBegun(bill: BillTiming, occurrence: string, today: string)
 }
 
 /**
+ * The last day of `occurrence`'s period: the day before the period of the bill's next date begins.
+ * The month's last day for a monthly bill, the day before the next date for a weekly one.
+ */
+export function periodEnd(bill: BillTiming, occurrence: string): string {
+  const frequency = frequencyOf(bill);
+  const step = STEP_DAYS.get(frequency);
+  const next =
+    step !== undefined
+      ? addDays(occurrence, step)
+      : frequency === 'yearly'
+        ? anniversaryIn(bill, Number(occurrence.slice(0, 4)) + 1)
+        : addCalendarMonths(`${occurrence.slice(0, 7)}-01`, 1, billDay(bill));
+  return addDays(paidFrom(bill, next), -1);
+}
+
+/**
+ * The bill's date a payment pays by the day it counts on: the date of the period its paid day ran
+ * in, read on the bill's schedule as it is now, so a payment filed under the bill's old day still
+ * pays the date its day covers once the due day moved. A paid day past the end of the payment's
+ * own date's period counts as that end: a late payment pays only its own period. Null for a
+ * payment with no readable day. The bill payments matcher and the calendar read a date with such
+ * a payment as paid (the missed-payment rule reads it the same way). Payments are never filed
+ * again under the new date: the unique (bill, occurrence) key makes moving them unsafe.
+ */
+export function paymentCovers(
+  bill: BillTiming,
+  payment: { occurrence: string; paid_date: unknown }
+): string | null {
+  const day = dateOf(payment.paid_date);
+  if (day === null) return null;
+  const end = periodEnd(bill, payment.occurrence);
+  return coveredDate(bill, day > end ? end : day);
+}
+
+/**
  * The date a payment of `occurrence`, made on `day`, is recorded as paid on (last_paid_date): `day`
  * itself, or the first day of the occurrence's period when `day` falls before it and that period
  * has begun by `today`, so the bill reads paid for it. A charge on 29 December that pays the bill
