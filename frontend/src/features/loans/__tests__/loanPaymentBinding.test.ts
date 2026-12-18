@@ -290,3 +290,42 @@ describe('what a selection binds', () => {
     expect(chargesSource(charge(), [], 'Northwind Bank').payee).toBe('Northwind Bank')
   })
 })
+
+describe('a selection with an extra payment in it', () => {
+  const markPaidOrder = () =>
+    writes()
+      .filter((w) => w.path.endsWith('/mark-paid'))
+      .map((w) => (w.body as { transactionId: number }).transactionId)
+
+  it('makes the bill of the amount and day most charges show, not the latest one', async () => {
+    await bindLoanPayment({
+      loan: LOAN,
+      // A 5,000 extra on 20 March is the latest charge.
+      charge: charge({ id: 44, date: '2027-03-20', amount: 5000 }),
+      others: [
+        charge({ id: 41, date: '2026-12-10' }),
+        charge({ id: 42, date: '2027-01-10' }),
+        charge({ id: 43, date: '2027-02-10' }),
+      ],
+    })
+    expect(writes()[0]).toMatchObject({
+      method: 'POST',
+      path: '/api/bills',
+      body: { amount: 640, day_of_month: 10, dueDate: '2026-12-10' },
+    })
+  })
+
+  it("links each month's charge nearest the bill's amount first, so an extra doesn't take its slot", async () => {
+    await bindLoanPayment({
+      loan: LOAN,
+      charge: charge({ id: 44, date: '2027-03-10' }),
+      others: [
+        charge({ id: 41, date: '2027-01-10' }),
+        charge({ id: 42, date: '2027-02-10' }),
+        // The extra on 3 March falls near 10 March too.
+        charge({ id: 43, date: '2027-03-03', amount: 5000 }),
+      ],
+    })
+    expect(markPaidOrder()).toEqual([41, 42, 44, 43])
+  })
+})

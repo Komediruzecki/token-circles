@@ -21,6 +21,7 @@
  * A 409 (the date is paid, the charge pays another bill, or it is too far from any date) or a 404
  * (not the bill's profile's) leaves that charge out; anything else is the binding's failure.
  */
+import { occurrenceNear } from '../../../../shared/billSchedule'
 import { firstDueDate, paymentBillOf, startDateOnDay } from '../../../../shared/loanPayments'
 import { payeePatternOf, payeeText } from '../../../../shared/payeeText'
 import { apiGet, apiPost, apiPut, listRows } from '../../core/api'
@@ -55,6 +56,7 @@ export interface BindableBill {
   amount: number
   due_date?: string | null
   day_of_month?: number | null
+  frequency?: string | null
   account_id?: number | null
   payee_pattern?: string | null
   loan_id?: number | null
@@ -92,6 +94,56 @@ export function chargesOfLoan(
     .sort((a, b) => a.date.localeCompare(b.date) || a.id - b.id)
 }
 
+/** The most common of `values`; on a tie, the one that comes last (the latest charge's). */
+function mostCommon(values: readonly number[]): number {
+  const counts = new Map<number, number>()
+  for (const value of values) counts.set(value, (counts.get(value) ?? 0) + 1)
+  let best = values[values.length - 1]!
+  for (const value of values) if ((counts.get(value) ?? 0) > (counts.get(best) ?? 0)) best = value
+  return best
+}
+
+/**
+ * What the bank takes, as most of the charges show it: the amount (to the cent) and the day of the
+ * month most of them have, the latest charge's on a tie. A one-off extra payment in a selection
+ * neither sets the bill's amount nor its day.
+ */
+export function paymentShapeOf(charges: readonly PaymentCharge[]): { amount: number; day: number } {
+  const oldestFirst = [...charges].sort((a, b) => a.date.localeCompare(b.date) || a.id - b.id)
+  const cents = mostCommon(oldestFirst.map((c) => Math.round(c.amount * 100)))
+  return { amount: cents / 100, day: mostCommon(oldestFirst.map((c) => day(c.date))) }
+}
+
+/**
+ * The order the charges are linked in: by the bill date each falls near, oldest first, and within
+ * one date the charge nearest the bill's amount first. So the month's payment takes its date, and
+ * an extra payment the same month is the one Mark paid leaves out.
+ */
+export function linkOrder(
+  bill: Pick<BindableBill, 'amount' | 'due_date' | 'day_of_month' | 'frequency'>,
+  charges: readonly PaymentCharge[]
+): PaymentCharge[] {
+  const timing = {
+    frequency: bill.frequency ?? 'monthly',
+    due_date: bill.due_date,
+    day_of_month: bill.day_of_month,
+  }
+  const placed = charges.map((charge) => ({
+    charge,
+    occurrence: occurrenceNear(timing, charge.date) ?? '9999-12-31',
+    off: Math.abs(Math.round(charge.amount * 100) - Math.round(bill.amount * 100)),
+  }))
+  return placed
+    .sort(
+      (a, b) =>
+        a.occurrence.localeCompare(b.occurrence) ||
+        a.off - b.off ||
+        a.charge.date.localeCompare(b.charge.date) ||
+        a.charge.id - b.charge.id
+    )
+    .map((p) => p.charge)
+}
+
 /** The payee words the charges carry, as the bill keeps them for the matcher. */
 export function payeeWordsOf(charges: readonly PaymentCharge[]): string | null {
   return payeePatternOf(charges.map((c) => payeeText(c)).filter((text) => text !== ''))
@@ -121,13 +173,13 @@ async function billPaidBy(profileId: number, chargeId: number): Promise<number |
   return reply.links?.find((link) => link.transaction_id === chargeId)?.bill_id ?? null
 }
 
-/** Link each charge to the bill, oldest first, in the bill's profile. Answers how many linked. */
+/** Link each charge to the bill (linkOrder), in the bill's profile. Answers how many linked. */
 async function linkCharges(
-  bill: { id: number; profile_id: number },
+  bill: { id: number; profile_id: number } & Parameters<typeof linkOrder>[0],
   charges: readonly PaymentCharge[]
 ): Promise<number> {
   let linked = 0
-  for (const charge of charges) {
+  for (const charge of linkOrder(bill, charges)) {
     try {
       await apiPost(
         `/api/bills/${String(bill.id)}/mark-paid`,
@@ -152,18 +204,20 @@ async function linkCharges(
 export function conversionOf(
   bill: BindableBill,
   loan: PickedLoan,
-  charge?: PaymentCharge,
+  charges: readonly PaymentCharge[] = [],
   payee?: string | null
 ): Record<string, unknown> {
   const edit: Record<string, unknown> = { loan_id: loan.id, type: 'bill' }
-  if (!charge) return edit
-  edit.amount = charge.amount
-  edit.day_of_month = day(charge.date)
+  const latest = charges[charges.length - 1]
+  if (!latest) return edit
+  const shape = paymentShapeOf(charges)
+  edit.amount = shape.amount
+  edit.day_of_month = shape.day
   if (bill.due_date) {
-    const moved = startDateOnDay(bill.due_date, day(charge.date))
+    const moved = startDateOnDay(bill.due_date, shape.day)
     if (moved) edit.due_date = moved
   }
-  if ((charge.account_id ?? null) !== null) edit.account_id = charge.account_id
+  if ((latest.account_id ?? null) !== null) edit.account_id = latest.account_id
   if (payee && !bill.payee_pattern) edit.payee_pattern = payee
   return edit
 }
@@ -191,26 +245,25 @@ export async function bindLoanPayment(request: BindRequest): Promise<BindResult>
   const bills = await billsOf(profileId)
   const paying = await billPaidBy(profileId, charge.id)
   const converted = paying !== null ? bills.find((b) => b.id === paying) : undefined
-  let bill: { id: number; profile_id: number }
+  let bill: { id: number; profile_id: number } & Parameters<typeof linkOrder>[0]
   if (converted) {
-    await apiPut(
-      `/api/bills/${String(converted.id)}`,
-      conversionOf(converted, loan, charge, payee),
-      { profileId }
-    )
-    bill = converted
+    const edit = conversionOf(converted, loan, charges, payee)
+    await apiPut(`/api/bills/${String(converted.id)}`, edit, { profileId })
+    bill = { ...converted, ...(edit as Partial<BindableBill>) }
   } else {
     const own = paymentBillOf(bills, loan.id)
     if (own) {
       bill = own
     } else {
+      const shape = paymentShapeOf(charges)
+      const dueDate = firstDueDate(charges[0]!.date, shape.day)
       const created = await apiPost<{ id: number }>(
         '/api/bills',
         {
           name: loan.name,
-          amount: charge.amount,
-          dueDate: firstDueDate(charges[0]!.date, day(charge.date)),
-          day_of_month: day(charge.date),
+          amount: shape.amount,
+          dueDate,
+          day_of_month: shape.day,
           frequency: 'monthly',
           type: 'bill',
           autopay: false,
@@ -221,7 +274,14 @@ export async function bindLoanPayment(request: BindRequest): Promise<BindResult>
         },
         { profileId }
       )
-      bill = { id: created.id, profile_id: profileId }
+      bill = {
+        id: created.id,
+        profile_id: profileId,
+        amount: shape.amount,
+        due_date: dueDate,
+        day_of_month: shape.day,
+        frequency: 'monthly',
+      }
     }
   }
   return { billId: bill.id, linked: await linkCharges(bill, charges) }
@@ -296,7 +356,7 @@ export function chargesSource(
   const all = chargesOfLoan({ id: 0, name: '', profile_id: charge.profile_id }, [charge, ...others])
   return {
     payee: payee?.trim() || payeeText(charge) || 'Loan',
-    amount: charge.amount,
+    amount: paymentShapeOf(all).amount,
     firstDate: all[0]?.date ?? charge.date,
     profileId: charge.profile_id,
     bind: (loan) => bindLoanPayment({ loan, charge, others }),
