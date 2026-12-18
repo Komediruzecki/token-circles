@@ -119,6 +119,8 @@ export interface DetectedSubscription {
   alreadyTracked: boolean
   /** The bill a charge pays, or whose payee words a charge matches, when the scan knows which. */
   trackedBy?: BillRef
+  /** The ids of the bills whose name tracks the find: their payee is this one. */
+  nameTrackedBy?: number[]
   /**
    * For a find not tracked: the bill it looks like, one with no payee words of the same period,
    * amount and day (scanTracking.ts looksLikeBill). The scan offers to link it, in its profile.
@@ -527,13 +529,17 @@ function planForAmount(item: CatalogItem | undefined, amount: number): CatalogPl
 
 /**
  * Give each find that is not tracked the bill it looks like (scanTracking.ts looksLikeBill), if
- * any. A bill that tracks a find already has its payee and is not offered for another.
+ * any. A bill that tracks a find already has its payee and is not offered for another, whether a
+ * charge, its payee words or its name tracks it: "Netflix", offered for EXAMPLE CLOUD while its own
+ * charges had risen in price, learned 'example cloud' and was paid by the wrong charges.
  */
 function proposeLookalikes(
   found: DetectedSubscription[],
   existingBills: readonly ExistingBillLike[]
 ): void {
-  const claimed = new Set(found.flatMap((f) => (f.trackedBy ? [f.trackedBy.id] : [])))
+  const claimed = new Set(
+    found.flatMap((f) => [...(f.trackedBy ? [f.trackedBy.id] : []), ...(f.nameTrackedBy ?? [])])
+  )
   for (const find of found) {
     if (find.alreadyTracked) continue
     const bill = looksLikeBill(find, existingBills, claimed)
@@ -565,11 +571,18 @@ export function detectSubscriptions(
   // Identities already tracked as a bill/subscription, by normalized name and
   // by resolved merchant identity (a bill named "Netflix Premium" tracks the
   // Netflix brand).
-  const trackedKeys = new Set<string>()
+  // Each key keeps the ids of the bills behind it: those bills have their payee, so none is offered
+  // as another find's lookalike (proposeLookalikes).
+  const trackedKeys = new Map<string, number[]>()
+  const trackBy = (key: string, bill: ExistingBillLike) => {
+    const ids = trackedKeys.get(key) ?? []
+    if (typeof bill.id === 'number') ids.push(bill.id)
+    trackedKeys.set(key, ids)
+  }
   for (const bill of existingBills) {
-    trackedKeys.add(normalizeMerchantText(bill.name))
+    trackBy(normalizeMerchantText(bill.name), bill)
     const resolved = matchMerchant(bill.name)
-    if (resolved) trackedKeys.add(normalizeMerchantText(resolved.name))
+    if (resolved) trackBy(normalizeMerchantText(resolved.name), bill)
   }
 
   const groups = new Map<string, MatchGroup>()
@@ -675,6 +688,7 @@ export function detectSubscriptions(
       suggestedDueDate: nextDueDate(latest.dateMs, frequency, todayMs),
       categoryHints: group.match.categoryHints,
       alreadyTracked: trackedKeys.has(key) || tracking.tracked,
+      ...(trackedKeys.get(key)?.length ? { nameTrackedBy: trackedKeys.get(key) } : {}),
       ...(tracking.by ? { trackedBy: tracking.by } : {}),
       ...(pattern === null ? {} : { payeePattern: pattern }),
       matchedVia: group.match.matchedVia,

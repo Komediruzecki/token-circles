@@ -191,6 +191,46 @@ describe('what is not proposed as the same bill', () => {
     expect(findOf(found, 'EXAMPLE STORAGE').trackedBy).toEqual({ id: 7, name: 'Rent' })
     expect(findOf(found, 'BRAMBLE LETTINGS LTD').looksLike).toBeUndefined()
   })
+
+  // Review finding 1: a bill tracked by its name has its payee already. Offered for another find,
+  // one tap gave "Netflix" the words 'example cloud', and the matcher then paid Netflix with the
+  // cloud's charges.
+  it('a bill whose name tracks a catalogue find, its price since risen', () => {
+    const netflix: ExistingBillLike = {
+      id: 5,
+      name: 'Netflix',
+      amount: 13.99,
+      frequency: 'monthly',
+      due_date: '2026-01-05',
+      payee_pattern: null,
+      profile_id: 4,
+      is_active: 1,
+    }
+    const found = detect(
+      [
+        ...['05', '06', '07'].map((m, i) =>
+          paid(50 + i, 'NETFLIX.COM AMSTERDAM', 15.49, `2026-${m}-05`)
+        ),
+        ...['05', '06', '07'].map((m, i) => paid(60 + i, 'EXAMPLE CLOUD', 13.99, `2026-${m}-09`)),
+      ],
+      [netflix]
+    )
+    expect(findOf(found, 'Netflix').alreadyTracked).toBe(true)
+    expect(findOf(found, 'EXAMPLE CLOUD').looksLike).toBeUndefined()
+  })
+
+  it('a bill whose name tracks a regular payment the finder found', () => {
+    const gym: ExistingBillLike = { ...rent(), id: 6, name: 'Bramble Lettings Ltd' }
+    const found = detect(
+      [
+        ...LETTINGS,
+        ...[1, 2, 3].map((n) => paid(40 + n, 'EXAMPLE STORAGE', 950, `2026-0${4 + n}-01`)),
+      ],
+      [gym]
+    )
+    expect(findOf(found, 'BRAMBLE LETTINGS LTD').alreadyTracked).toBe(true)
+    expect(findOf(found, 'EXAMPLE STORAGE').looksLike).toBeUndefined()
+  })
 })
 
 describe('the charge a new bill starts from', () => {

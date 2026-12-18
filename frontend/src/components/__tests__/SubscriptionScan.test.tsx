@@ -1139,8 +1139,40 @@ describe('bills the person already has under another name', () => {
       { payee_pattern: 'bramble lettings' },
       { profileId: 1 }
     )
-    expect(apiMocks.showToast).toHaveBeenCalledWith('Linked to "Rent".', 'success')
+    expect(apiMocks.showToast).toHaveBeenCalledWith(
+      'Linked to "Rent".',
+      'success',
+      expect.objectContaining({ action: expect.objectContaining({ label: 'Undo' }) })
+    )
     expect(linkButton('BRAMBLE LETTINGS LTD')).toBeNull()
+  })
+
+  // Review finding 1: a wrong link taught the bill another payee's words, and nothing undid it.
+  it("Undo in the toast takes the payee words off the bill again, in the bill's profile", async () => {
+    answer({ '/api/transactions': lettings, '/api/bills': [rentBill({ profile_id: null })] })
+    apiMocks.apiPut.mockResolvedValue({ ok: true })
+    await mount('BRAMBLE LETTINGS LTD')
+    linkButton('BRAMBLE LETTINGS LTD')!.click()
+    await vi.waitFor(() => {
+      expect(metaOf('BRAMBLE LETTINGS LTD')).toContain('Tracked as Rent')
+    })
+    const linked = apiMocks.showToast.mock.calls.find(
+      ([message]) => message === 'Linked to "Rent".'
+    )
+    const undo = (linked?.[2] as { action?: { label: string; onClick: () => void } } | undefined)
+      ?.action
+    expect(undo?.label).toBe('Undo')
+
+    undo!.onClick()
+    await vi.waitFor(() => {
+      expect(linkButton('BRAMBLE LETTINGS LTD')?.textContent).toBe('Link to Rent')
+    })
+    expect(apiMocks.apiPut).toHaveBeenLastCalledWith(
+      '/api/bills/7',
+      { payee_pattern: null },
+      { profileId: null }
+    )
+    expect(metaOf('BRAMBLE LETTINGS LTD')).not.toContain('Tracked')
   })
 
   it("says the server's words when the link is refused, and its own when nothing answered", async () => {
