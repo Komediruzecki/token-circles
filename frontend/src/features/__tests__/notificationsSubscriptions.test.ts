@@ -22,7 +22,7 @@ describe('subscriptions in the bills email', () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
-        sent.push(JSON.parse(String(init?.body ?? '{}')))
+        sent.push(JSON.parse(typeof init?.body === 'string' ? init.body : '{}'))
         return new Response('{"ok":true}', { headers: { 'Content-Type': 'application/json' } })
       })
     )

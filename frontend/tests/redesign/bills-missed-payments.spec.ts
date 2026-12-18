@@ -104,8 +104,9 @@ test.describe('Missed payments on a 360 px phone', () => {
         amount: 9.99,
         type: 'subscription',
       })
-      const asked = `Did you pay ${loanName} (this|last) month\\? The payment due ${dayMonth(daysAgo(8))} hasn't shown up\\.`
-      const question = new RegExp(`^${asked}$`)
+      // "this month", or "last month" when 8 days ago was in the month before.
+      const period = daysAgo(8).getMonth() === today().getMonth() ? 'this' : 'last'
+      const question = `Did you pay ${loanName} ${period} month? The payment due ${dayMonth(daysAgo(8))} hasn't shown up.`
 
       await signInTo(page, profile.id)
       const loanRow = page.getByTestId('recurring-row').filter({ hasText: loanName })
@@ -118,7 +119,7 @@ test.describe('Missed payments on a 360 px phone', () => {
       await page.locator('[data-global-utility="activity"]').first().tap()
       const needsYou = page.getByTestId('activity-section-needs-you')
       await expect(needsYou).toBeVisible({ timeout: 15_000 })
-      await expect(needsYou).toContainText(new RegExp(asked))
+      await expect(needsYou).toContainText(question)
       expect(await sideways(page)).toBeLessThanOrEqual(0)
       await page.keyboard.press('Escape')
       await expect(needsYou).toBeHidden()

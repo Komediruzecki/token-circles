@@ -233,7 +233,8 @@ async function missedOf(
     }
     const sourced = new Set<unknown>()
     for (const source of await db.getAllFromIndex(SOURCES_STORE, 'by_profile', pid)) {
-      if (source.transaction_id != null) sourced.add(source.transaction_id)
+      if (source.transaction_id !== null && source.transaction_id !== undefined)
+        sourced.add(source.transaction_id)
     }
     const throughOf = new Map<number | null, string>()
     let profileThrough: string | null = null
