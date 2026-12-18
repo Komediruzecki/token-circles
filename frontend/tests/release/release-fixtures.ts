@@ -60,7 +60,7 @@ function tagFor(testInfo: TestInfo): string {
  * safe: of 119 POSTs dropped that way on purpose (a probe on 2026-12-18), the Worker had stored
  * none. Only that exact answer is retried: the Worker's own errors are JSON (error-response.ts).
  */
-async function sendPast(send: () => Promise<APIResponse>): Promise<APIResponse> {
+export async function sendPast(send: () => Promise<APIResponse>): Promise<APIResponse> {
   const res = await send()
   if (res.status() !== 500) return res
   if (!(await res.text()).startsWith('Error: Network connection lost.')) return res

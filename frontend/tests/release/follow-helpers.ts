@@ -7,7 +7,7 @@
  */
 import { E2E_BASE } from '../e2e-constants'
 import { openPageAdd } from '../test-helpers'
-import { expect } from './release-fixtures'
+import { expect, sendPast } from './release-fixtures'
 import { dismissOnboardingIfOpen, goPage } from './release-helpers'
 import type { Locator, Page } from '@playwright/test'
 import type { Mode } from './release-fixtures'
@@ -399,11 +399,14 @@ export async function writeElsewhere<T = Record<string, unknown>>(
   const { page } = m
   if (m.kind === 'cloud') {
     const profileId = await page.evaluate(() => localStorage.getItem('currentProfileId') ?? '')
-    const res = await page.request.fetch(`${E2E_BASE}${path}`, {
-      method: init.method,
-      headers: { 'Content-Type': 'application/json', 'X-Profile-Id': profileId },
-      data: init.body === undefined ? undefined : JSON.stringify(init.body),
-    })
+    // Resent once if wrangler dropped it before the Worker saw it, as the fixture's writes are.
+    const res = await sendPast(() =>
+      page.request.fetch(`${E2E_BASE}${path}`, {
+        method: init.method,
+        headers: { 'Content-Type': 'application/json', 'X-Profile-Id': profileId },
+        data: init.body === undefined ? undefined : JSON.stringify(init.body),
+      })
+    )
     const text = await res.text()
     expect(res.ok(), `${init.method} ${path} -> ${String(res.status())} ${text}`).toBe(true)
     return (text ? JSON.parse(text) : null) as T
