@@ -1390,6 +1390,12 @@ export async function restoreBackup(
           row.transaction_id,
           `billPayments[${index}].transaction_id`
         ),
+        // The account autopay's expense was on (migration 0056): the restored one, or none for an
+        // account the file does not carry.
+        replaced_account_id:
+          row.replaced_account_id === null || row.replaced_account_id === undefined
+            ? null
+            : (accountMap.get(Number(row.replaced_account_id)) ?? null),
       }));
     } else {
       const made = legacyPaymentRows(

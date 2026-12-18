@@ -23,6 +23,15 @@ ALTER TABLE bills ADD COLUMN autopay_through TEXT;
 
 ALTER TABLE users ADD COLUMN time_zone TEXT;
 
+-- bill_payments
+--   replaced_account_id  The account the expense autopay wrote was on, kept when the bank's
+--                        charge takes that payment's place (beside 0055's replaced_kind,
+--                        replaced_amount and replaced_paid_date). When the charge is undone or
+--                        deleted and autopay's payment comes back, its expense is written again
+--                        on that account at the payment's own amount, whatever the bill says now,
+--                        and the column is cleared.
+ALTER TABLE bill_payments ADD COLUMN replaced_account_id INTEGER;
+
 -- A deleted transaction takes its payments with it (migration 0054), except a row the bank's
 -- charge took over (migration 0055 for one made outside the app): it goes back to the payment it
 -- remembers. One that was autopay's comes back as an 'autopay' row with no transaction, and the

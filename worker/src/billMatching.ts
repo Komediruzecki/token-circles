@@ -146,9 +146,9 @@ async function matchAndRecord(
   const paymentsFrom = addDays(from, -PAYMENT_REACH_DAYS);
   const takeoverFrom = autopayTakeoverFrom(today);
   const [payments, decisions, imported] = await Promise.all([
-    db.all<MatchPayment>(
+    db.all<MatchPayment & { amount: number; replaced_account_id: number | null }>(
       DB,
-      `SELECT id, bill_id, occurrence, transaction_id, kind, paid_date
+      `SELECT id, bill_id, occurrence, transaction_id, kind, paid_date, amount, replaced_account_id
          FROM bill_payments
         WHERE profile_id = ?
           AND (occurrence >= ? OR (kind = 'autopay' AND transaction_id IS NULL))`,
@@ -258,6 +258,7 @@ async function matchAndRecord(
         `UPDATE OR IGNORE bill_payments
             SET transaction_id = ?1, kind = 'matched', amount = ?5, paid_date = ?6,
                 replaced_kind = kind, replaced_amount = amount, replaced_paid_date = paid_date,
+                replaced_account_id = (SELECT x.account_id FROM transactions x WHERE x.id = ?7),
                 by_payee_pattern = ?8
           WHERE id = ?4 AND bill_id = ?3 AND kind = 'autopay' AND transaction_id = ?7
             AND NOT EXISTS (SELECT 1 FROM bill_payments x WHERE x.transaction_id = ?1)
@@ -320,6 +321,9 @@ async function matchAndRecord(
           date: row.occurrence,
           paymentId: row.id,
           baseCurrency,
+          amount: Number(row.amount) || 0,
+          // Kept from the expense the bank's charge took the place of; none on a row from before.
+          accountId: row.replaced_account_id ?? undefined,
         })
       );
     }

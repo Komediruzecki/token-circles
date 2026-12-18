@@ -118,8 +118,10 @@ export function recordedPaymentStatements(
 /**
  * The writes that give an `autopay` row with no transaction (one the bank's charge had taken the
  * place of, put back by an undo or by deleting that charge) its expense again, as autopay first
- * wrote it: the expense, the account debit, and the row naming it. Each holds only while the row
- * is still waiting for it, so a second read writes nothing.
+ * wrote it: the row's amount, on the account its expense was on (replaced_account_id, migration
+ * 0056; the bill's for a row that kept none), whatever the bill says now. The expense, the account
+ * debit, and the row naming it. Each holds only while the row is still waiting for it, so a second
+ * read writes nothing.
  */
 export function refilledPaymentStatements(
   DB: D1Database,
@@ -129,6 +131,10 @@ export function refilledPaymentStatements(
     date: string;
     paymentId: number;
     baseCurrency: string;
+    /** The payment's own amount. */
+    amount: number;
+    /** The account its expense was on, or undefined for one that kept none. */
+    accountId: number | null | undefined;
   }
 ): D1PreparedStatement[] {
   const claim: Claim = {
@@ -140,7 +146,11 @@ export function refilledPaymentStatements(
   const written = recordedPaymentStatements(
     DB,
     {
-      bill: payment.bill,
+      bill: {
+        ...payment.bill,
+        amount: payment.amount,
+        account_id: payment.accountId === undefined ? payment.bill.account_id : payment.accountId,
+      },
       owner: payment.owner,
       date: payment.date,
       occurrence: payment.date,
@@ -154,7 +164,7 @@ export function refilledPaymentStatements(
   return [
     ...written.slice(0, -1),
     DB.prepare(
-      `UPDATE bill_payments SET transaction_id = last_insert_rowid()
+      `UPDATE bill_payments SET transaction_id = last_insert_rowid(), replaced_account_id = NULL
         WHERE id = ? AND bill_id = ? AND kind = 'autopay' AND transaction_id IS NULL`
     ).bind(payment.paymentId, payment.bill.id),
   ];
