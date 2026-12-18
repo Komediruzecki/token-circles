@@ -27,6 +27,7 @@ import {
   ok,
   profileGone,
   refuse,
+  rowWriteProfileId,
 } from './helpers'
 import { normalizeLoan } from './normalize'
 import type { LoanInput } from '../../../../../shared/loanSchedule'
@@ -115,10 +116,14 @@ export async function loansGet(params: Record<string, string>): Promise<Response
  */
 export async function loansUpdate(
   params: Record<string, string>,
-  body: unknown
+  body: unknown,
+  headers?: HeadersInit
 ): Promise<Response> {
   const id = idParam(params)
-  const loan = await currentProfileRecord('loans', id)
+  // The loan's own profile, which the request names ("Use the 10th" on a household view).
+  const pid = await rowWriteProfileId(headers)
+  if (pid === null) return profileGone()
+  const loan = await currentProfileRecord('loans', id, pid)
   if (!loan) return notFound('Loan')
   const checked = checkLoanEdit(body, loan)
   if (!checked.ok) return refuse(checked.fields)
@@ -129,9 +134,19 @@ export async function loansUpdate(
   return ok()
 }
 
-export async function loansDelete(params: Record<string, string>): Promise<Response> {
+/**
+ * Delete a loan of the profile the request names. Its payment stays as a plain bill: every bill of
+ * that profile naming the loan loses its loan_id in the same transaction (idb.ts deleteLoan), as
+ * the Worker's trigger clears it (migration 0057).
+ */
+export async function loansDelete(
+  params: Record<string, string>,
+  headers?: HeadersInit
+): Promise<Response> {
   const id = idParam(params)
-  if (!(await currentProfileRecord('loans', id))) return notFound('Loan')
+  const pid = await rowWriteProfileId(headers)
+  if (pid === null) return profileGone()
+  if (!(await currentProfileRecord('loans', id, pid))) return notFound('Loan')
   await adapter.deleteLoan(id)
   return ok()
 }

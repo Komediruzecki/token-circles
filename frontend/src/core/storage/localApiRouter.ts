@@ -454,8 +454,8 @@ const routes: RouteDef[] = [
     methods: ['GET', 'PUT', 'DELETE'],
     handler: dispatch({
       GET: (ctx) => h.loansGet(ctx.params),
-      PUT: (ctx) => h.loansUpdate(ctx.params, ctx.body),
-      DELETE: (ctx) => h.loansDelete(ctx.params),
+      PUT: (ctx) => h.loansUpdate(ctx.params, ctx.body, ctx.headers),
+      DELETE: (ctx) => h.loansDelete(ctx.params, ctx.headers),
     }),
   },
   {

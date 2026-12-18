@@ -104,6 +104,8 @@ export function normalizeBill<T>(bill: T): T {
     amount_max: null,
     // The last date autopay recorded (migration 0056): none until it records one.
     autopay_through: null,
+    // The loan it pays (migration 0057): none for a bill that is not a loan payment.
+    loan_id: null,
     ...(bill as Row),
   } as T
 }

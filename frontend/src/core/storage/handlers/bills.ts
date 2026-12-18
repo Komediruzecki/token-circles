@@ -348,13 +348,16 @@ export async function billsCreate(body: unknown, headers?: HeadersInit): Promise
   const bill = checked.value
   const pid = await createProfileId(headers)
   if (pid === null) return profileGone()
-  // The account first, then the category, as the Worker checks them: a bill on another profile's
-  // account and category is refused at the same field in both runtimes.
+  // The account first, then the category, then the loan, as the Worker checks them: a bill on
+  // another profile's account, category or loan is refused at the same field in both runtimes.
   if (!(await currentProfileOwns('accounts', bill.account_id, pid))) {
     return refuse({ account_id: BILL_MESSAGES.account })
   }
   if (!(await currentProfileOwns('categories', bill.category_id, pid))) {
     return refuse({ category_id: BILL_MESSAGES.category })
+  }
+  if (!(await currentProfileOwns('loans', bill.loan_id, pid))) {
+    return refuse({ loan_id: BILL_MESSAGES.loan })
   }
   const record = {
     profile_id: pid,
@@ -514,6 +517,10 @@ export async function billsUpdate(
     !(await currentProfileOwns('categories', edit.category_id, pid))
   ) {
     return refuse({ category_id: BILL_MESSAGES.category })
+  }
+  // A loan payment pays a loan of the bill's own profile.
+  if (edit.loan_id !== undefined && !(await currentProfileOwns('loans', edit.loan_id, pid))) {
+    return refuse({ loan_id: BILL_MESSAGES.loan })
   }
   const row: Record<string, unknown> = { ...bill, ...edit }
   if (edit.autopay !== undefined) row.autopay = edit.autopay ? 1 : 0

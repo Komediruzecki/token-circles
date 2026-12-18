@@ -200,6 +200,8 @@ export const BillSchema = z.object({
   amount_max: z.number().nullable().optional(),
   // The last due date autopay recorded (shared/billAutopay.ts), or none.
   autopay_through: z.string().nullable().optional(),
+  // The loan a loan payment pays (migration 0057), or none.
+  loan_id: z.number().nullable().optional(),
 })
 
 export const SettingsSchema = z.record(z.string(), z.unknown())

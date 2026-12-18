@@ -94,6 +94,8 @@ export interface BillRow {
   amount_max?: number | null;
   /** The last due date autopay recorded (migration 0056), or null. */
   autopay_through?: string | null;
+  /** The loan this bill pays (migration 0057), or null for any other bill. */
+  loan_id?: number | null;
   category_name?: string | null;
   category_color?: string | null;
 }
@@ -349,8 +351,8 @@ billsRoutes.get('/api/bills/linked-transactions', requireAuth, async (c) => {
 });
 
 // The rules and their words are shared/billSchema.ts, which local-first and the Bills dialog run
-// too: a refused body answers 400 { error, fields }. A category or an account of another profile
-// is a 400 at its field; both were a 403 with no field.
+// too: a refused body answers 400 { error, fields }. A category, an account or a loan of another
+// profile is a 400 at its field; the first two were a 403 with no field.
 billsRoutes.post('/api/bills', requireAuth, async (c) => {
   const pid = await getProfileId(c);
   const bill = accept(checkBillCreate(await c.req.json()));
@@ -365,6 +367,9 @@ billsRoutes.post('/api/bills', requireAuth, async (c) => {
     !(await db.categoryBelongsToProfile(c.env.DB, bill.category_id, pid))
   ) {
     throw refuse({ category_id: BILL_MESSAGES.category });
+  }
+  if (bill.loan_id !== null && !(await db.loanBelongsToProfile(c.env.DB, bill.loan_id, pid))) {
+    throw refuse({ loan_id: BILL_MESSAGES.loan });
   }
   const res = await db.insert(c.env.DB, 'bills', {
     profile_id: pid,
@@ -401,6 +406,10 @@ billsRoutes.put('/api/bills/:id', requireAuth, async (c) => {
     !(await db.categoryBelongsToProfile(c.env.DB, edit.category_id, pid))
   ) {
     throw refuse({ category_id: BILL_MESSAGES.category });
+  }
+  // A loan payment pays a loan of the bill's own profile.
+  if (edit.loan_id != null && !(await db.loanBelongsToProfile(c.env.DB, edit.loan_id, pid))) {
+    throw refuse({ loan_id: BILL_MESSAGES.loan });
   }
   const data: Record<string, unknown> = { ...edit };
   if (edit.autopay !== undefined) data.autopay = edit.autopay ? 1 : 0;

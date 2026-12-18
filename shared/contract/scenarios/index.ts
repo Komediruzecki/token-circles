@@ -20,6 +20,7 @@ import { importChoices } from './importChoices';
 import { imports } from './imports';
 import { importReadings } from './importReadings';
 import { importSources } from './importSources';
+import { loanPayments } from './loanPayments';
 import { loanScenarios } from './loans';
 import { people } from './people';
 import { portfolio } from './portfolio';
@@ -62,6 +63,7 @@ export const SCENARIOS: Readonly<Record<string, readonly Scenario[]>> = {
   importReadings,
   importSources,
   loans: loanScenarios,
+  loanPayments,
   people,
   portfolio,
   profiles,
