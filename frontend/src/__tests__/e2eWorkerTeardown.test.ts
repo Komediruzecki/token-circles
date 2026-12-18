@@ -53,9 +53,20 @@ import { createServer } from 'node:http'
 
 const port = Number(process.argv[process.argv.indexOf('--port') + 1])
 const workerd = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1 << 30)'], { stdio: 'ignore' })
-createServer((_req, res) => {
-  res.setHeader('content-type', 'application/json')
-  res.end(JSON.stringify({ wrangler: process.pid, workerd: workerd.pid, args: process.argv.slice(2) }))
+// GET /stall?ms=N: every answer for the next N ms waits until they are up, as a Worker busy with a
+// long request answers its health check late.
+let stalledUntil = 0
+createServer((req, res) => {
+  const url = new URL(req.url, 'http://x')
+  if (url.pathname === '/stall') {
+    stalledUntil = Date.now() + Number(url.searchParams.get('ms'))
+    res.end('stalling')
+    return
+  }
+  setTimeout(() => {
+    res.setHeader('content-type', 'application/json')
+    res.end(JSON.stringify({ wrangler: process.pid, workerd: workerd.pid, args: process.argv.slice(2) }))
+  }, Math.max(0, stalledUntil - Date.now()))
 }).listen(port, '127.0.0.1')
 `
 
@@ -298,4 +309,50 @@ describe.skipIf(process.platform === 'win32')('the e2e Worker webServer', () => 
     }
     await stopLikePlaywright(child, entry.gracefulShutdown)
   }, 30_000)
+
+  // A Worker busy with a long request answers /api/health late, and is not dead. The watchdog used
+  // to give it 2.5 s twice: on 2026-12-18 it killed a live wrangler 561 s into a release run, and
+  // every case with a request in flight failed on a 502. A crash is still caught at once, by the
+  // process exit, so the health poll only has to find a Worker that is wedged for good.
+  it('keeps a wrangler that answers its health check late', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'e2e-worker-patience-'))
+    cleanups.push(() => {
+      rmSync(root, { recursive: true, force: true })
+    })
+    stage(root)
+    const port = await freePort()
+
+    const entry = workerEntry()
+    const command = entry.command!.replace(/^.*&&/, 'true &&')
+    const { child, output } = launch(command, join(root, 'frontend'), port)
+    cleanups.push(() => {
+      killGroup(child.pid)
+    })
+    const pids = await waitForHealth(port, child, output)
+    cleanups.push(() => {
+      killGroup(pids.wrangler)
+    })
+    // The watchdog starts once the supervisor has seen the Worker up, which can be a moment after
+    // the first answer here.
+    const deadline = Date.now() + 10_000
+    while (!output().includes('up in') && Date.now() < deadline) await sleep(100)
+
+    // Long enough that the old watchdog (a probe every 3 s, given 2.5 s, dead at two misses) calls
+    // it dead whatever point of its interval the stall starts at.
+    await new Promise<void>((res, rej) => {
+      get({ host: '127.0.0.1', port, path: '/stall?ms=12000' }, (r) => {
+        r.resume()
+        r.on('end', res)
+      }).on('error', rej)
+    })
+    await sleep(13_000)
+
+    const after = await waitForHealth(port, child, output)
+    expect(
+      after.wrangler,
+      `the watchdog restarted a wrangler that was only slow:\n${output()}`
+    ).toBe(pids.wrangler)
+    expect(output()).not.toContain('DIED')
+    await stopLikePlaywright(child, entry.gracefulShutdown)
+  }, 40_000)
 })

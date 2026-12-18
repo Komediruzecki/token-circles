@@ -12,21 +12,23 @@
 //     cause: { message: 'Network connection lost.' }
 //     at castErrorCause -> emitErrorEvent -> onProxyWorkerMessage
 //
-// The ProxyWorker websocket to workerd drops, ProxyController treats that as fatal, and the
-// process exits — observed at `durationMs` 104348 and 59964 in separate runs, so one to two and a
-// half minutes after startup, and not deterministic.
+// That is ONE proxied request failing, not workerd dying: wrangler up to 4.129.0 treats any
+// request its ProxyWorker cannot hand to the Worker as fatal and exits. Two things make a request
+// fail that way: a client that hangs up while its request body is still arriving, and a request
+// written into a keep-alive connection that the Worker side closes at the same moment. A raw
+// socket that sends half a body and hangs up kills 4.126.0 every time. Under the release suite it
+// died 15 times in 9.5 minutes.
 //
-// **There is no version to pin your way out of it.** It reproduces identically on wrangler
-// 4.116.0 with stable miniflare 4.20260730.0 and on 4.126.0 with the miniflare 5 alpha: same
-// stack, same `Network connection lost` cause. It is an upstream `wrangler dev` bug, so surviving
-// it is the only fix available.
+// wrangler 4.129.1 fixed it (cloudflare/workers-sdk#15252): it retries GET and HEAD, fails a
+// failing request on its own and keeps serving, and worker/package.json pins a version with the
+// fix. This supervisor stays, as a backstop for anything else that takes the Worker down.
 //
-// **And the crash never reaches stdout.** All wrangler prints there is an empty `[ERROR]`; the
-// ProxyController stack and its cause go only to the debug log under ~/.config/.wrangler/logs/
-// (.github/workflows/e2e.yml uploads that directory for exactly this reason). Grepping a job log
-// for the signature comes back empty on runs that crashed, which has already sent one
-// investigation down a wrong root cause. So this class does not look for the signature at all —
-// it watches the process and the health endpoint, neither of which can be silent about it.
+// **And on the versions that crashed, the crash never reached stdout.** All they printed there
+// was an empty `[ERROR]`; the ProxyController stack and its cause went only to the debug log under
+// ~/.config/.wrangler/logs/ (.github/workflows/e2e.yml uploads that directory for exactly this
+// reason). Grepping a job log for the signature came back empty on runs that crashed, which sent
+// one investigation down a wrong root cause. So this class does not look for the signature at all
+// — it watches the process and the health endpoint, neither of which can be silent about it.
 //
 // This class starts wrangler, watches it (process exit AND a health poll, because a wedged worker
 // never exits), restarts it, and recycles it before it reaches an age at which it is known to
@@ -60,9 +62,11 @@ const LOG_TAIL_LINES = 12
  * Hints that wrangler is on its way out. Only an accelerator: a match forces an immediate health
  * probe instead of waiting up to a watchdog tick, and proves nothing on its own.
  *
- * The bare cross is what actually fires. wrangler's dying breath on stdout is an empty `[ERROR]`
- * marker and nothing else — the named errors below go to the debug log file, not here — so
- * matching only those would mean this never triggers. Detection does not depend on any of it.
+ * The bare cross is what fired on the wranglers that died. Their dying breath on stdout was an
+ * empty `[ERROR]` marker and nothing else, the named errors went to the debug log file. Since
+ * 4.129.1 a failed request prints its own `[ERROR] Error inside ProxyWorker` line and wrangler
+ * keeps serving, so a match is often a false alarm: the probe answers and nothing restarts.
+ * Detection does not depend on any of it.
  */
 const DEATH_HINT =
   /\u2718|Error in ProxyController|Error inside ProxyWorker|Network connection lost/
@@ -113,13 +117,25 @@ export class WorkerSupervisor {
    * @param {number} [opts.maxUptimeMs] recycle a worker older than this between units of work;
    *                                    0 disables recycling and leaves only crash recovery
    * @param {Record<string, string>} [opts.vars] `--var` values for this run, over wrangler.jsonc's
+   * @param {number} [opts.healthTimeoutMs] how long a health probe waits for its answer
+   * @param {number} [opts.watchdogStrikes] missed probes in a row that make the worker dead
    * @param {(msg: string) => void} [opts.log]
    */
-  constructor({ port, workerDir, maxUptimeMs = 0, vars = {}, log = console.log }) {
+  constructor({
+    port,
+    workerDir,
+    maxUptimeMs = 0,
+    vars = {},
+    healthTimeoutMs = HEALTH_TIMEOUT_MS,
+    watchdogStrikes = WATCHDOG_STRIKES,
+    log = console.log,
+  }) {
     this.port = port
     this.workerDir = workerDir
     this.maxUptimeMs = maxUptimeMs
     this.vars = vars
+    this.healthTimeoutMs = healthTimeoutMs
+    this.watchdogStrikes = watchdogStrikes
     this.base = `http://127.0.0.1:${port}`
     this.log = (msg) => log(`[worker] ${msg}`)
 
@@ -378,7 +394,7 @@ export class WorkerSupervisor {
   async #healthy() {
     try {
       const res = await fetch(`${this.base}/api/health`, {
-        signal: AbortSignal.timeout(HEALTH_TIMEOUT_MS),
+        signal: AbortSignal.timeout(this.healthTimeoutMs),
       })
       return res.ok
     } catch {
@@ -408,7 +424,7 @@ export class WorkerSupervisor {
         return
       }
       this.strikes++
-      if (this.strikes >= WATCHDOG_STRIKES) {
+      if (this.strikes >= this.watchdogStrikes) {
         this.#markDown(`${this.base}/api/health stopped answering`)
       }
     } finally {

@@ -2,12 +2,13 @@
 // serve-worker — a Playwright `webServer` that keeps `wrangler dev` alive for the whole suite.
 //
 // Playwright starts the Worker once, at the top of a run, and never touches it again. That is
-// fine for a server that stays up. `wrangler dev` does not: it has an upstream crash that kills it
-// one to two minutes into a run (the ProxyWorker websocket to workerd drops and ProxyController
-// treats it as fatal). Nothing restarts it, so from the crash onward every request the vite proxy
-// forwards gets a 502, and every remaining spec in the shard fails against a dead API — a run that
-// reads as a hundred broken tests and is really one dead process. It is the same crash the guided
-// tour gate hit (see scripts/lib/worker-supervisor.mjs), reached a different way.
+// fine for a server that stays up. `wrangler dev` before 4.129.1 did not: the first proxied
+// request that failed made it exit, a minute or two into a run. Nothing restarted it, so from the
+// crash onward every request the vite proxy forwarded got a 502, and every remaining spec in the
+// shard failed against a dead API — a run that reads as a hundred broken tests and is really one
+// dead process. It is the same crash the guided tour gate hit (see
+// scripts/lib/worker-supervisor.mjs), and the pinned wrangler no longer has it. The supervision
+// stays as a backstop.
 //
 // This wrapper hands the Worker to that same supervisor and stays running as the webServer:
 // Playwright waits on /api/health, the supervisor restarts wrangler the instant it dies, and
@@ -67,6 +68,13 @@ const worker = new WorkerSupervisor({
   // Crash recovery only — never a proactive restart under a running spec. See the header.
   maxUptimeMs: 0,
   vars: runVars(),
+  // Patient, because a restart is not free here: every spec with a request in flight fails on a
+  // 502. A Worker busy with a long request answers /api/health late and is not dead, and the
+  // supervisor's default, 2.5 s twice, killed a live wrangler 561 s into a release run on
+  // 2026-12-18. A crash is still caught at once, by the process exit; the poll only has to find a
+  // Worker wedged for good, and three misses of 10 s do that within a minute.
+  healthTimeoutMs: 10_000,
+  watchdogStrikes: 3,
 })
 
 // The supervisor installs its own SIGINT/SIGTERM cleanup (it kills wrangler's process group and
