@@ -158,10 +158,15 @@ export function LoanPaymentPanel(props: LoanPaymentPanelProps) {
     )
   }
 
+  // "Use the 31st" only where the first payment's month has the 31st: startDateOnDay clamps to
+  // the month's last day, and the schedule would still say another day.
+  const landsOn = (day: number | null) =>
+    day !== null && Number(startDateOnDay(props.loan.start_date, day).slice(8, 10)) === day
+
   // Only the day of the first payment's date moves, so every month of the schedule stays.
   const useBankDay = async (day: number) => {
     const moved = startDateOnDay(props.loan.start_date, day)
-    if (!moved) return
+    if (!moved || !landsOn(day)) return
     try {
       await apiPut(
         `/api/loans/${String(props.loan.id)}`,
@@ -199,7 +204,7 @@ export function LoanPaymentPanel(props: LoanPaymentPanelProps) {
                 <p class={styles.note} data-test-id="loan-payment-day-note">
                   {line()}
                 </p>
-                <Show when={props.canWrite && check()!.bankDay !== null}>
+                <Show when={props.canWrite && landsOn(check()!.bankDay)}>
                   <button
                     type="button"
                     class={styles.useDay}
