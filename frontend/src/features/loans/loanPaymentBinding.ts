@@ -208,8 +208,15 @@ async function linksOf(profileId: number): Promise<Map<number, number>> {
   return new Map((reply.links ?? []).map((link) => [link.transaction_id, link.bill_id]))
 }
 
-/** Why a binding stopped before writing anything, in words for the person. */
-export class BindRefusal extends Error {}
+/**
+ * Why a binding stopped before writing anything, in words for the person: an ApiError of 409, so
+ * plainMessage says its words as it says the runtime's.
+ */
+export class BindRefusal extends ApiError {
+  constructor(message: string) {
+    super(409, message)
+  }
+}
 
 const isActive = (bill: BindableBill) => bill.is_active !== 0 && bill.is_active !== false
 
