@@ -800,6 +800,51 @@ Reload and Clear cache & reload did nothing. Signed out and offline, the app did
   (`entryGraph.test.ts`), and the panel paints `--surface-floating` with the `--border-floating`
   edge (UI-28, `floatingEdges.test.ts`).
 
+### Loan payments: a bill names the loan it pays
+
+- **Migration 0057** (`worker/migrations/0057_bill_loan_id.sql`): `bills.loan_id INTEGER NULL`
+  and trigger `bills_loan_id_after_loan_delete`, which sets it to NULL when the loan is deleted.
+  Local-first does the same in `idb.deleteLoan` (one transaction over `loans` and `bills`, that
+  loan's profile only). A loan payment is a bill with `loan_id` set; its `type` stays `bill`.
+- **Schema** (`shared/billSchema.ts`): `loan_id` read by `readId`, nullable;
+  `BILL_MESSAGES.loan`. `POST`/`PUT /api/bills` answer 400 at `loan_id` for a loan that is not the
+  bill's profile's (Worker `loanBelongsToProfile`, local `currentProfileOwns('loans', ...)`).
+  Local `billsCreate`, `loansCreate`, `loansUpdate` and `loansDelete` now take the row's profile
+  from `X-Profile-Id` (`rowWriteProfileId`, `profileGone()` 403), as the Worker's `getProfileId`
+  does, so a loan payment of another profile in a household view lands in that profile.
+- **Backups**: export carries `loan_id` (`SELECT *`); the Worker restore maps it through the
+  loan id map, and both runtimes refuse a file whose bill names a missing loan or another
+  profile's (Worker 422, local import 500 with the same reason).
+- **`shared/loanPayments.ts`** (pure): `paymentBillOf`, `bankAmountOf` (the latest linked
+  charge, else the bill amount), `bankDayOf` (day of month, else the first due date's day),
+  `paidThisMonth` (an occurrence in today's month), `checkAgainstSchedule` (amounts differ when
+  more than 1% of the schedule's payment apart, in cents; days when not equal),
+  `startDateOnDay` (Use the 10th: the start date's day only, clamped to the month) and
+  `firstDueDate` (the payment's day in the month nearest the earliest charge, so `billDay` reads
+  the bank's day and `occurrenceNear` places every charge).
+- **Binding** (`frontend/src/features/loans/loanPaymentBinding.ts`): converts the bill the chosen
+  charge already pays (`PUT { loan_id, type: 'bill', amount, day_of_month, due_date, account_id,
+payee_pattern if none }`), else uses the loan's own payment bill, else adds one named after the
+  loan (amount, day, account, category and payee words of the charge). Then each charge of the
+  loan's profile, oldest first, goes through `POST /api/bills/:id/mark-paid { transactionId }`;
+  a 409 or 404 leaves that charge out. Every request names the loan's profile; a charge or bill
+  of another profile is refused before any request. No transaction is written, so a bound charge
+  keeps its category and gets no `loan_role`.
+- **UI**: `LoanPaymentButton` and `LoanPaymentPicker` ("Which loan does it pay?", the loans of the
+  payment's profile, "Add a new loan"; with none, `LoanForm` prefilled with name, start date and
+  "Your bank takes 640.00 a month."). Entry points: the scan's find rows, the transaction
+  drawer (saved expenses), the bulk bar (expenses of one profile) and the bill editor (a saved
+  bill with no loan; one with a loan shows "A loan payment"). Bills groups `loan_id` rows under
+  "Loan payments" with a Loan badge. Loans shows `LoanPaymentStatus` on each card and
+  `LoanPaymentPanel` on a loan's page (status, payments seen, the amount and day notes, Use the
+  10th as `PUT /api/loans/:id { start_date }` in the loan's profile; read in the loan's profile).
+- **Tests**: contract scenarios `shared/contract/scenarios/loanPayments.ts` (7, both runtimes);
+  `loanPayments.test.ts`, `loanPaymentBinding.test.ts`, `loanPaymentPicker.test.tsx`,
+  `loanPaymentPanel.test.ts`, `loanPaymentPages.test.tsx` (real local-first router),
+  `transactionLoanPayment.test.tsx`, `billEditorLoanPayment.test.tsx`, a scan case in
+  `SubscriptionScan.test.tsx`; E2E `frontend/tests/loan-payments.spec.ts` at 360 px with touch.
+  No route was added, so `CONTRACT_ROUTES` is unchanged.
+
 ### Subscription scan: bills tracked by their payee, "Looks like your X bill", adds that start paid
 
 - **New route** `GET /api/bills/linked-transactions`, both runtimes, in the request's own profile
