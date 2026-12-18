@@ -47,35 +47,39 @@ describe('isChunkLoadError', () => {
   })
 })
 
+/** The listeners `install` put on the window, taken off again after each test. */
+const onWindow: Array<[string, EventListenerOrEventListenerObject]> = []
+
+/** A fresh copy of the module with its listeners on the window, as index.tsx installs them. */
+async function install(): Promise<typeof BootRecovery> {
+  vi.resetModules()
+  const recovery = await import('../bootRecovery')
+  const add = vi.spyOn(window, 'addEventListener')
+  recovery.installBootRecovery()
+  for (const [type, listener] of add.mock.calls) onWindow.push([type, listener])
+  add.mockRestore()
+  return recovery
+}
+
+function takeListenersOff(): void {
+  for (const [type, listener] of onWindow.splice(0)) window.removeEventListener(type, listener)
+}
+
+/** What Vite's preload helper does when a chunk or its stylesheet fails: it tells the window. */
+function preloadError(payload: unknown): Event {
+  const event = new Event('vite:preloadError', { cancelable: true })
+  Object.assign(event, { payload })
+  window.dispatchEvent(event)
+  return event
+}
+
 describe('the one reload for a chunk that failed', () => {
-  let installed: Array<[string, EventListenerOrEventListenerObject]> = []
-
-  /** A fresh copy of the module with its listeners on the window, as index.tsx installs them. */
-  async function install(): Promise<typeof BootRecovery> {
-    vi.resetModules()
-    const recovery = await import('../bootRecovery')
-    const add = vi.spyOn(window, 'addEventListener')
-    recovery.installBootRecovery()
-    installed = add.mock.calls.map(([type, listener]) => [type, listener])
-    add.mockRestore()
-    return recovery
-  }
-
   afterEach(() => {
-    for (const [type, listener] of installed) window.removeEventListener(type, listener)
-    installed = []
+    takeListenersOff()
     sessionStorage.clear()
     pwa.reloadToLatest.mockClear()
     vi.useRealTimers()
   })
-
-  /** What Vite's preload helper does when a chunk or its stylesheet fails: it tells the window. */
-  function preloadError(payload: unknown): Event {
-    const event = new Event('vite:preloadError', { cancelable: true })
-    Object.assign(event, { payload })
-    window.dispatchEvent(event)
-    return event
-  }
 
   /** A chunk's failure that nothing handled. */
   function unhandled(reason: unknown): void {
@@ -231,21 +235,8 @@ describe('a chunk that fails offline', () => {
   const goOffline = () => {
     Object.defineProperty(window.navigator, 'onLine', { value: false, configurable: true })
   }
-  const listening: Array<[string, EventListenerOrEventListenerObject]> = []
-
-  /** As index.tsx installs it, keeping the listeners to take off again. */
-  async function install(): Promise<typeof BootRecovery> {
-    vi.resetModules()
-    const recovery = await import('../bootRecovery')
-    const add = vi.spyOn(window, 'addEventListener')
-    recovery.installBootRecovery()
-    for (const [type, listener] of add.mock.calls) listening.push([type, listener])
-    add.mockRestore()
-    return recovery
-  }
-
   afterEach(() => {
-    for (const [type, listener] of listening.splice(0)) window.removeEventListener(type, listener)
+    takeListenersOff()
     Reflect.deleteProperty(window.navigator, 'onLine')
     sessionStorage.clear()
     pwa.reloadToLatest.mockClear()
@@ -258,9 +249,7 @@ describe('a chunk that fails offline', () => {
     goOffline()
     await install()
 
-    const event = new Event('vite:preloadError', { cancelable: true })
-    Object.assign(event, { payload: missing('Transactions-b2') })
-    window.dispatchEvent(event)
+    const event = preloadError(missing('Transactions-b2'))
 
     expect(event.defaultPrevented).toBe(false)
     expect(pwa.reloadToLatest).not.toHaveBeenCalled()
@@ -296,6 +285,62 @@ describe('a chunk that fails offline', () => {
     await Promise.resolve()
 
     expect(recovery.isChunkRecoveryInFlight()).toBe(false)
+  })
+})
+
+/**
+ * Review of #878: `vite:preloadError` was quietened before the reload's outcome was known. With a
+ * worker registered that does not control the page, and an origin that does not answer (wifi
+ * with no internet behind it), the kit reloads nothing ('offline'), and the quietened import had
+ * already resolved as undefined: the page ended on "Something went wrong" instead of the offline
+ * screen, with the one reload spent.
+ */
+describe('quieting a chunk failure only for a reload that is certain', () => {
+  /** A registered worker: `controller` null when it does not serve this page. */
+  const worker = (controller: object | null) => {
+    Object.defineProperty(window.navigator, 'serviceWorker', {
+      configurable: true,
+      value: { controller },
+    })
+  }
+
+  afterEach(() => {
+    takeListenersOff()
+    Reflect.deleteProperty(window.navigator, 'serviceWorker')
+    sessionStorage.clear()
+    pwa.reloadToLatest.mockReset()
+    pwa.reloadToLatest.mockImplementation(() => Promise.resolve())
+  })
+
+  const missing = (chunk: string) =>
+    new TypeError(`Failed to fetch dynamically imported module: https://x/assets/${chunk}.js`)
+
+  it('lets the failure through when no worker controls the page, and still tries the reload', async () => {
+    worker(null)
+    await install()
+
+    expect(preloadError(missing('Transactions-b2')).defaultPrevented).toBe(false)
+    expect(pwa.reloadToLatest).toHaveBeenCalledTimes(1)
+  })
+
+  it('quietens it when a worker controls the page: a reload from its cache always happens', async () => {
+    worker({})
+    await install()
+
+    expect(preloadError(missing('Transactions-b2')).defaultPrevented).toBe(true)
+  })
+
+  it('gives the one reload back when the kit found nothing to load from', async () => {
+    worker(null)
+    pwa.reloadToLatest.mockResolvedValueOnce('offline' as never)
+    const recovery = await install()
+
+    preloadError(missing('Transactions-b2'))
+    await Promise.resolve()
+    await Promise.resolve()
+
+    expect(recovery.isChunkRecoveryInFlight()).toBe(false)
+    expect(sessionStorage.getItem('tc-chunk-reloaded')).toBeNull()
   })
 })
 
