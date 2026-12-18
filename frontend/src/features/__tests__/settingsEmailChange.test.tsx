@@ -365,6 +365,7 @@ describe('the address and the switches, saved together', () => {
         budgetAlerts: false,
         spendingReport: true,
         billsReminders: true,
+        billsSubscriptions: false,
       },
     ])
     expect(lastToast()).toMatchObject({ type: 'success', message: 'Notification settings saved.' })
