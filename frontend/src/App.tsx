@@ -63,7 +63,7 @@ import {
 } from './core/bootRecovery'
 import { noteServerTrouble, whenReachable } from './core/connectivity'
 import { initDataRevalidation } from './core/dataRevalidation'
-import { entityVersion } from './core/dataVersions'
+import { entityVersion, invalidateEntity } from './core/dataVersions'
 import { DEMO_PROFILE_NAME, getDemoTier, leaveExamplesForAccount } from './core/demoMode'
 import { isEditableTarget, isInMainNav } from './core/domFocus'
 import { globalUtilityPanel } from './core/globalUtilityStore'
@@ -94,6 +94,7 @@ import {
   PROFILE_SELECT_EVENT,
   readOnlyReason,
 } from './core/profileAccess'
+import { freshProfileList, sharedProfileList } from './core/profileList'
 import { createQuickEntryList } from './core/quickEntryLists'
 import { applyScreenTheme, recordedScreen } from './core/screenTheme'
 import { lockDocumentScroll } from './core/scrollLock'
@@ -369,7 +370,10 @@ export function App() {
   const loadProfiles = async (autoSelect = false) => {
     let data: Profile[]
     try {
-      data = await api.getProfiles()
+      // Shared with every other reader of the list between the same two changes, Accounts for
+      // one, so a reconnect reads it once (core/profileList.ts). Read afresh at the start of a
+      // session (`autoSelect`: start-up, a local-first sign-out), and shared from there.
+      data = await (autoSelect ? freshProfileList() : sharedProfileList())
     } catch {
       return
     }
@@ -583,6 +587,8 @@ export function App() {
     } catch (_error) {
       logger.error('Logout API call failed', {}, 'App')
     }
+    // The profile list was the signed-out account's: no reader may be handed it again.
+    invalidateEntity('profiles')
     localStorage.removeItem('currentProfileId')
     setConfirmGate(null)
     setIsAuthenticated(false)

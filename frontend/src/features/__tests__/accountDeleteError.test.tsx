@@ -26,6 +26,17 @@ const ACCOUNT = {
   profile_id: 1,
 }
 
+// The Accounts page reads the profile list through the read it shares with App
+// (core/profileList.ts).
+vi.mock('../../core/profileList', () => ({
+  sharedProfileList: vi.fn(async () =>
+    Promise.resolve([{ id: 1, name: 'Sam Sample', is_owner: true }])
+  ),
+  freshProfileList: vi.fn(async () =>
+    Promise.resolve([{ id: 1, name: 'Sam Sample', is_owner: true }])
+  ),
+}))
+
 vi.mock('../../core/api', async (importOriginal) => {
   const actual = await importOriginal<typeof ApiModule>()
   return {

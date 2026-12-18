@@ -28,7 +28,7 @@
  * takes its triggers as an argument — the native shell passes `App.addListener('appStateChange')`
  * instead of touching this file.
  */
-import { invalidateAllEntities } from './dataVersions'
+import { holdHeardWrites, invalidateAllEntities, releaseHeardWrites } from './dataVersions'
 
 /**
  * How long the app must have been away before a resume revalidates. Long enough that alt-tabbing
@@ -126,16 +126,17 @@ export function initDataRevalidation(options: RevalidationOptions = {}): () => v
   // after load — browsers fire one — from refetching data the app just fetched.
   let awaySince: number | null = null
 
+  // While away, another tab's writes are held and bumped with the return, so a page reads each
+  // endpoint once for both (dataVersions.ts invalidateHeard).
   const onSuspend = () => {
     if (awaySince === null) awaySince = now()
+    holdHeardWrites()
   }
 
   const onResume = () => {
     const since = awaySince
     awaySince = null
-    if (since === null) return
-    if (now() - since < threshold) return
-    invalidateAllEntities()
+    releaseHeardWrites(since !== null && now() - since >= threshold)
   }
 
   const teardowns = [
@@ -146,6 +147,8 @@ export function initDataRevalidation(options: RevalidationOptions = {}): () => v
 
   return () => {
     for (const teardown of teardowns) teardown()
+    // Nothing returns this tab any more: what was held is bumped now rather than never.
+    releaseHeardWrites(false)
   }
 }
 

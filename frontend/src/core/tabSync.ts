@@ -19,9 +19,8 @@
  * WITHOUT BroadcastChannel nothing is posted or heard, and the app behaves as before: other tabs
  * refresh when they come back after a minute away or reconnect.
  */
-import { batch } from 'solid-js'
 import { activeProfileId, householdProfileIds } from './apiProfileScope'
-import { invalidateEntity, setWriteListener } from './dataVersions'
+import { invalidateHeard, setWriteListener } from './dataVersions'
 
 /** What one tab tells the others after a write. */
 export interface TabWriteMessage {
@@ -82,9 +81,8 @@ function receive(data: unknown): void {
   const landed = data.profileIds && data.profileIds.length > 0 ? data.profileIds : [data.profileId]
   const read = householdProfileIds()
   if (!landed.some((id) => read.includes(id))) return
-  batch(() => {
-    for (const tag of data.tags) invalidateEntity(tag)
-  })
+  // Held while this tab is away, and bumped with its return (dataVersions.ts invalidateHeard).
+  invalidateHeard(data.tags)
 }
 
 /**

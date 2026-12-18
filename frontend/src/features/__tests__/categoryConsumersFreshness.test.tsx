@@ -22,6 +22,7 @@ import { apiPost } from '../../core/api'
 import { setPage } from '../../core/appStore'
 import {
   __resetDataVersionsForTest,
+  invalidateAllEntities,
   invalidateEntity,
   invalidateForRequest,
 } from '../../core/dataVersions'
@@ -273,6 +274,28 @@ describe('Budgets follows every write that moves its figures', () => {
     await settle()
 
     expect(planFetches).toHaveBeenCalledTimes(2)
+  })
+
+  // Checked on 18 Dec 2026 after "Budgets follows only `budgets`, so a category renamed elsewhere
+  // or a reconnect may not reach it": a category write in this tab or another bumps `budgets`
+  // through the fan-out (ALSO_INVALIDATES, tabSync relays the full list), and a reconnect or a
+  // resume bumps every counter. Pinned here rather than changed.
+  it('shows a category renamed elsewhere, and reads once on a reconnect', async () => {
+    const root = await mountPage('budgets', '../budgetsRedesign/BudgetsRedesign')
+    expect(root.textContent).toContain('Groceries')
+
+    serverCategories = serverCategories.map((c) =>
+      c.name === 'Groceries' ? { ...c, name: 'Food shop' } : c
+    )
+    invalidateForRequest('/api/categories/1', 'PUT', true)
+    await settle()
+    expect(root.textContent).toContain('Food shop')
+    expect(planFetches).toHaveBeenCalledTimes(2)
+
+    // What the browser's online event does (core/dataRevalidation.ts revalidateNow).
+    invalidateAllEntities()
+    await settle()
+    expect(planFetches).toHaveBeenCalledTimes(3)
   })
 
   it('defers the refetch while hidden and flushes it once on the next show', async () => {

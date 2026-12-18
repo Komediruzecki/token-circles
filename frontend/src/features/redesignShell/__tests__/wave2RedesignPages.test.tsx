@@ -17,6 +17,13 @@ const mockGetRecurring = vi.fn()
 const mockGetLoans = vi.fn()
 const mockGetGoals = vi.fn()
 
+// The Accounts page reads the profile list through the read it shares with App
+// (core/profileList.ts).
+vi.mock('../../../core/profileList', () => ({
+  sharedProfileList: vi.fn(async () => Promise.resolve([{ id: 1, name: 'Personal' }])),
+  freshProfileList: vi.fn(async () => Promise.resolve([{ id: 1, name: 'Personal' }])),
+}))
+
 vi.mock('../../../core/api', async (importOriginal) => {
   const actual = await importOriginal<typeof ApiModule>()
   return {
