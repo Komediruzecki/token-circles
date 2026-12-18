@@ -62,6 +62,8 @@ describe('PUT /api/notifications/settings', () => {
       budgetAlerts: true,
       spendingReport: true,
       billsReminders: true,
+      // Subscriptions in the bills email start off (missed payments, decision D6).
+      billsSubscriptions: false,
       weekOneMails: true,
       weekOneAhead: false,
       unsubscribed: false,
