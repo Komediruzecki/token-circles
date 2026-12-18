@@ -7,7 +7,7 @@
  * Nothing here is stored: the picks live in the address (decision R7), so the page only reports
  * them upward and renders whatever the address says.
  */
-import { createEffect, createMemo, createSignal, For, on, Show } from 'solid-js'
+import { createEffect, createMemo, createSignal, For, on, onCleanup, Show } from 'solid-js'
 import {
   applyWhatIf,
   buildWhatIf,
@@ -45,6 +45,9 @@ import type { LoanInput } from '../../../../shared/loanSchedule'
 import type { ChartSeries } from './LoanBalanceChart'
 import type { Formats } from './loanCopy'
 import type { ScenarioMode, ScenarioPick } from './loanRoute'
+
+/** How many frames the pick's scroll waits for the strip to be in the page before it gives up. */
+const STRIP_ATTACH_FRAMES = 30
 
 interface Props {
   loan: LoanInput
@@ -303,19 +306,36 @@ export default function LoanCompare(props: Props) {
   // On a phone the chips scroll sideways and the strip starts at its left end, so a pick past the
   // edge, Rate change after a reload, would sit out of sight. The picked chip is brought into view
   // when the strip appears and whenever another template is picked; another preset of the same
-  // template leaves the strip where it is. At once when the strip appears or motion is turned
-  // down, gliding otherwise.
+  // template leaves the strip where it is, and so does anything else, so it never undoes a scroll
+  // of the person's own. At once when the strip appears or motion is turned down, gliding
+  // otherwise.
+  //
+  // After a reload the strip can exist before it is in the document, and a detached element does
+  // not scroll: the one call landed there and the strip stayed at its left end. So the scroll
+  // waits, a frame at a time, until the strip is in the page.
   const [strip, setStrip] = createSignal<HTMLDivElement>()
   const pickedTemplate = createMemo(() => props.b?.choice.template)
   createEffect(
     on([strip, pickedTemplate], ([el], before) => {
-      const chip = el?.querySelector<HTMLElement>('[aria-pressed="true"]')
+      if (!el) return
       const glide =
         before?.[0] === el && !window.matchMedia('(prefers-reduced-motion: reduce)').matches
-      chip?.scrollIntoView({
-        block: 'nearest',
-        inline: 'center',
-        behavior: glide ? 'smooth' : 'auto',
+      let frame = 0
+      let framesLeft = STRIP_ATTACH_FRAMES
+      const bringIntoView = () => {
+        if (!el.isConnected) {
+          if (framesLeft-- > 0) frame = requestAnimationFrame(bringIntoView)
+          return
+        }
+        el.querySelector<HTMLElement>('[aria-pressed="true"]')?.scrollIntoView({
+          block: 'nearest',
+          inline: 'center',
+          behavior: glide ? 'smooth' : 'auto',
+        })
+      }
+      bringIntoView()
+      onCleanup(() => {
+        cancelAnimationFrame(frame)
       })
     })
   )
