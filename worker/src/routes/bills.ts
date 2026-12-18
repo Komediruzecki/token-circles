@@ -698,13 +698,14 @@ async function linkCharge(
     }
     throw err;
   }
-  // No row: the charge was edited or deleted between the read and the write, and the batch
-  // changed nothing.
+  // No row: the batch's guard found the charge changed since this request read it, and the batch
+  // changed nothing. Edited or deleted, the charge is missing; still as read, another request
+  // linked it to a bill in between.
   if ((results[row]?.meta?.changes ?? 0) === 0) {
     throw new HttpError(
       409,
       (await stillAsRead())
-        ? BILL_PAYMENT_MESSAGES.alreadyPaid
+        ? BILL_PAYMENT_MESSAGES.chargeTaken
         : BILL_PAYMENT_MESSAGES.chargeMissing
     );
   }
