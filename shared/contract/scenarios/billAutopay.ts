@@ -793,6 +793,32 @@ export const billAutopay = [
   ),
 
   scenario(
+    'an autopay payment brought back is written again as it was, though the bill changed since',
+    async (api, expect) => {
+      const { streaming, everyday, payment } = await recordedToday(api, expect);
+      const savings = await account(api, expect, 'Savings', 300);
+      const bank = await charge(api, expect, { amount: 10.2, account_id: everyday });
+      expect((await listed(api, expect, streaming)).paid).toBe(true);
+      // The bill moves to another account at another amount; then the charge is deleted.
+      expectOk(
+        expect,
+        await api.put(`/api/bills/${streaming}`, { amount: 12.5, account_id: savings }),
+        'edit the bill'
+      );
+      expectOk(expect, await api.delete(`/api/transactions/${bank}`), 'DELETE the charge');
+      await listed(api, expect, streaming);
+      const [back] = await paymentsOf(api, expect, streaming);
+      expect(back).toMatchObject({ id: payment, kind: 'autopay' });
+      expectMoney(expect, back.amount, 9.99, 'the payment');
+      const expense = await transaction(api, expect, back.transaction_id as number);
+      expect(expense).toMatchObject({ account_id: everyday });
+      expectMoney(expect, Math.abs(expense.amount), 9.99, 'the expense');
+      expectMoney(expect, await balanceOf(api, expect, everyday), 490.01, 'Everyday');
+      expectMoney(expect, await balanceOf(api, expect, savings), 300, 'Savings');
+    }
+  ),
+
+  scenario(
     'Delete all transactions leaves no autopay payment to bring back, and writes no expense after',
     async (api, expect) => {
       const { streaming, everyday } = await recordedToday(api, expect);

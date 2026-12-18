@@ -594,8 +594,8 @@ export function linkChargeStatements(
     DB.prepare(
       `INSERT INTO bill_payments
          (profile_id, bill_id, occurrence, transaction_id, kind, amount, paid_date,
-          replaced_kind, replaced_amount, replaced_paid_date)
-       SELECT ?, ?, ?, ?, 'confirmed', ?, ?, ?, ?, ? WHERE ${chargeStands.sql}`
+          replaced_kind, replaced_amount, replaced_paid_date, replaced_account_id)
+       SELECT ?, ?, ?, ?, 'confirmed', ?, ?, ?, ?, ?, ? WHERE ${chargeStands.sql}`
     ).bind(
       owner,
       bill.id,
@@ -604,11 +604,16 @@ export function linkChargeStatements(
       baseAmountOf(charge),
       paidDateFor(bill, plan.occurrence, charge.date.slice(0, 10), today),
       // A payment made outside the app, or autopay's, is remembered, so an undo or a deleted charge
-      // puts it back (shared/billPayments.ts paymentBehind). An expense recorded by hand is gone
-      // for good.
+      // puts it back (shared/billPayments.ts paymentBehind), autopay's on the account its expense
+      // was on. An expense recorded by hand is gone for good.
       ...(remembered
-        ? [remembered.kind, Number(remembered.amount) || 0, remembered.paid_date]
-        : [null, null, null]),
+        ? [
+            remembered.kind,
+            Number(remembered.amount) || 0,
+            remembered.paid_date,
+            remembered.kind === 'autopay' ? (remembered.expense?.account_id ?? null) : null,
+          ]
+        : [null, null, null, null]),
       ...chargeStands.binds
     )
   );
@@ -996,9 +1001,12 @@ billsRoutes.post('/api/bills/:id/mark-unpaid', requireAuth, async (c) => {
   const tx = await recordedExpenseOf(c.env.DB, row, owner);
   // A date paid outside the app that the bank's charge took over goes back to the payment made
   // outside the app, as the row remembers it (migration 0055), rather than to unpaid.
-  const replaced = await db.first<Omit<ReplacedPayment, 'kind' | 'transaction_id'>>(
+  const replaced = await db.first<
+    Omit<ReplacedPayment, 'kind' | 'transaction_id'> & { replaced_account_id: number | null }
+  >(
     c.env.DB,
-    'SELECT replaced_kind, replaced_amount, replaced_paid_date FROM bill_payments WHERE id = ?',
+    `SELECT replaced_kind, replaced_amount, replaced_paid_date, replaced_account_id
+       FROM bill_payments WHERE id = ?`,
     row.id
   );
   // Autopay's payment that the bank's charge took the place of comes back the same way, and its
@@ -1049,6 +1057,8 @@ billsRoutes.post('/api/bills/:id/mark-unpaid', requireAuth, async (c) => {
           date: row.occurrence,
           paymentId: row.id,
           baseCurrency: (await configuredBaseCurrency(c.env.DB, owner)) ?? 'EUR',
+          amount: behind.amount,
+          accountId: replaced?.replaced_account_id ?? undefined,
         })
       );
     }

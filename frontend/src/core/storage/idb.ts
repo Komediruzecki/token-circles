@@ -1999,11 +1999,13 @@ export class IndexedDBAdapter implements StorageAdapter {
     if ((await payments.index('by_transaction').count(choice.transactionId)) > 0) {
       return 'charge-taken'
     }
+    let replacedAccount: number | null = null
     if (existing && replacing) {
       const expense =
         wroteExpense(existing.kind) && existing.transaction_id !== null
           ? await txStore.get(existing.transaction_id)
           : undefined
+      replacedAccount = (expense?.account_id as number | null | undefined) ?? null
       if (expense && expense.profile_id === owner) {
         // Autopay's expense gives the charge its note and category first, when it has none.
         if (existing.kind === 'autopay') {
@@ -2035,6 +2037,7 @@ export class IndexedDBAdapter implements StorageAdapter {
             replaced_kind: remembered.kind,
             replaced_amount: remembered.amount,
             replaced_paid_date: remembered.paid_date,
+            replaced_account_id: remembered.kind === 'autopay' ? replacedAccount : null,
           }
         : {}),
     })) as number
@@ -2199,12 +2202,23 @@ export class IndexedDBAdapter implements StorageAdapter {
     const bill = (await t.objectStore('bills').get(row.bill_id)) as
       Record<string, unknown> | undefined
     if (!bill || bill.profile_id !== profileId) return false
-    const transactionId = await this._writeBillExpenseInTx(t, bill, {
-      date: row.occurrence as string,
-      currency,
-      createdAt: new Date().toISOString(),
-    })
-    await paymentStore.put({ ...row, transaction_id: transactionId })
+    // At the payment's own amount, on the account its expense was on, whatever the bill says now,
+    // as the Worker's refilledPaymentStatements writes it.
+    const kept = row.replaced_account_id
+    const transactionId = await this._writeBillExpenseInTx(
+      t,
+      {
+        ...bill,
+        amount: Number(row.amount) || 0,
+        account_id: kept === undefined || kept === null ? bill.account_id : kept,
+      },
+      {
+        date: row.occurrence as string,
+        currency,
+        createdAt: new Date().toISOString(),
+      }
+    )
+    await paymentStore.put({ ...row, transaction_id: transactionId, replaced_account_id: null })
     return true
   }
 
@@ -2361,8 +2375,13 @@ export class IndexedDBAdapter implements StorageAdapter {
       if (!row || row.kind !== kind) continue
       if ((row.transaction_id ?? null) !== (kind === 'autopay' ? expenseId : null)) continue
       if ((await paymentStore.index('by_transaction').count(takeover.transaction_id)) > 0) continue
+      const expense =
+        kind === 'autopay' && expenseId !== null
+          ? ((await txStore.get(expenseId)) as Record<string, unknown> | undefined)
+          : undefined
       // The row takes the charge first, so removing the expense leaves it. It remembers what it
-      // was, so an undo puts that back (as the Worker's row does, migrations 0055 and 0056).
+      // was, and autopay's the account its expense was on, so an undo puts that back (as the
+      // Worker's row does, migrations 0055 and 0056).
       await paymentStore.put({
         ...row,
         ...takeover,
@@ -2370,10 +2389,10 @@ export class IndexedDBAdapter implements StorageAdapter {
         replaced_kind: row.kind,
         replaced_amount: row.amount,
         replaced_paid_date: row.paid_date,
+        replaced_account_id: (expense?.account_id as number | null | undefined) ?? null,
       })
       paid.add(takeover.bill_id)
       if (kind !== 'autopay' || expenseId === null) continue
-      const expense = (await txStore.get(expenseId)) as Record<string, unknown> | undefined
       if (!expense || expense.profile_id !== profileId) continue
       await this._carryBillExpenseInTx(t, expense, takeover.transaction_id)
       await this._removeBillExpenseInTx(t, expense, profileId)
