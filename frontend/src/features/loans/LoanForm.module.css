@@ -238,3 +238,14 @@
     transition: none;
   }
 }
+
+/* What the bank takes, above the fields of a loan opened from a loan payment. */
+.bank-note {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: color-mix(in oklab, var(--primary) 8%, var(--card-bg));
+  color: var(--text);
+  font-size: 14px;
+  line-height: 1.4;
+}

@@ -83,6 +83,23 @@ const LOAN = {
 let host: HTMLDivElement
 let dispose: (() => void) | undefined
 
+/**
+ * The next reads of `path` answered by `answers`, in turn, and every other read as the store
+ * answers it: the page reads the loans' bound payments (GET /api/bills) beside the loan itself.
+ */
+function nextReadsOf(path: string, answers: Array<() => Promise<unknown>>) {
+  const base = vi.mocked(apiGet).getMockImplementation()!
+  const left = [...answers]
+  vi.mocked(apiGet).mockImplementation(async (asked, ...rest) => {
+    if (asked === path && left.length > 0) {
+      const answer = left.shift()!
+      if (left.length === 0) vi.mocked(apiGet).mockImplementation(base)
+      return answer()
+    }
+    return base(asked, ...rest)
+  })
+}
+
 /** Every element asked to scroll into view, and how. jsdom has no scrollIntoView of its own. */
 let scrolled: { chip: string | null; options: unknown }[] = []
 /** For each of those, whether it was in the document when asked: a detached one cannot scroll. */
@@ -241,10 +258,12 @@ describe('Compare', () => {
     const held = new Promise<void>((resolve) => {
       release = resolve
     })
-    vi.mocked(apiGet).mockImplementationOnce(async () => {
-      await held
-      return structuredClone(LOAN)
-    })
+    nextReadsOf('/api/loans/1', [
+      async () => {
+        await held
+        return structuredClone(LOAN)
+      },
+    ])
     const root = await mount('#loans')
     await click(root, 'loans-item-what-if')
     await click(root, 'loans-tab-extras')
@@ -1115,9 +1134,10 @@ describe('the chart under a card', () => {
     delete row.prepayments
     listed = [row]
     vi.mocked(apiGet).mockClear()
-    vi.mocked(apiGet)
-      .mockRejectedValueOnce(new TypeError('Failed to fetch'))
-      .mockImplementationOnce(async () => structuredClone(BOAT))
+    nextReadsOf('/api/loans/2', [
+      () => Promise.reject(new TypeError('Failed to fetch')),
+      async () => structuredClone(BOAT),
+    ])
 
     const root = await mount('#loans')
     await openChart(root, 'Test boat')

@@ -16,12 +16,22 @@ import { createLoanForm } from './loanForm'
 import pageStyles from './LoanForm.module.css'
 import styles from './Loans.module.css'
 import type { LoanRow, StoredLoan } from './loanData'
+import type { LoanPrefill } from './loanForm'
 
 interface Props {
   /** The loan being edited, or null to add one. */
   loan: LoanRow | null
   /** Open with the rate periods in view: from the Extra payments tab's "Edit rates". */
   focusRates?: boolean
+  /**
+   * A new loan opened from a loan payment ("This is a loan payment" with no loan yet): its name
+   * and first payment's date, and the note that says what the bank takes.
+   */
+  prefill?: LoanPrefill & { note: string }
+  /** The profile a new loan goes to: the payment's own. Left out, the active profile. */
+  profileId?: number
+  /** A new loan is in: bind the payment. */
+  onCreated?: (loan: { id: number; name: string }) => Promise<void>
   onClose: () => void
 }
 
@@ -30,6 +40,8 @@ export default function LoanForm(props: Props) {
     onSaved: () => {
       props.onClose()
     },
+    profileId: () => props.profileId,
+    onCreated: props.onCreated,
   })
   useSheetViewport(() => true)
   let ratesRef: HTMLDivElement | undefined
@@ -43,7 +55,7 @@ export default function LoanForm(props: Props) {
       () => props.loan,
       async (loan) => {
         if (!loan) {
-          form.open(null)
+          form.open(null, props.prefill)
           return
         }
         const known = loan.listed.rate_periods
@@ -125,6 +137,13 @@ export default function LoanForm(props: Props) {
         </div>
         <form class={pageStyles.modalBody} {...form.attrs}>
           <FormNotice form={form} testId="loans-form-notice" />
+          <Show when={!props.loan && props.prefill}>
+            {(prefill) => (
+              <p class={pageStyles.bankNote} data-test-id="loans-form-bank-note">
+                {prefill().note}
+              </p>
+            )}
+          </Show>
           <Field
             form={form}
             name="name"

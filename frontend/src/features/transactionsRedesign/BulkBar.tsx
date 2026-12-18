@@ -5,10 +5,12 @@
 import { createEffect, createSignal, For, Show } from 'solid-js'
 import { useSheetViewport } from '../../core/visualViewport'
 import { dialogFocus } from '../../utils/dialogFocus'
+import { LoanPaymentButton } from '../loans/LoanPaymentPicker'
 import shell from '../redesignShell/RedesignShell.module.css'
 import styles from './TransactionsRedesign.module.css'
 import type { JSX } from 'solid-js'
 import type { LoanRole } from '../../../../shared/peopleLedger'
+import type { LoanPaymentSource } from '../loans/loanPaymentBinding'
 
 interface SimpleCategory {
   id: number
@@ -45,6 +47,13 @@ export interface BulkBarProps {
   onChangeType: (type: string) => void
   onApplyTags: (tagIds: number[], mode: 'add' | 'remove') => void | Promise<void>
   onCreateTag: (name: string) => Promise<SimpleTag | null>
+  /**
+   * "This is a loan payment" for the selection: offered when every selected row is an expense of
+   * one profile (loanPaymentBinding.ts bulkCharges), null otherwise.
+   */
+  loanPayment?: () => LoanPaymentSource | null
+  /** The selection was bound to a loan. */
+  onLoanPaymentBound?: () => void
   onMarkAsLoan?: (params: {
     person_id?: number | null
     person_name?: string | null
@@ -214,6 +223,12 @@ export default function BulkBar(props: BulkBarProps) {
                 Mark as a loan
               </button>
             </Show>
+            <LoanPaymentButton
+              class={styles.bulkBtn}
+              testId="bulk-loan-payment-btn"
+              source={() => props.loanPayment?.() ?? null}
+              onBound={() => props.onLoanPaymentBound?.()}
+            />
             <button
               type="button"
               class={styles.bulkBtn}

@@ -58,8 +58,8 @@ export interface EditableLoan {
 export type PeriodsState = 'ready' | 'loading' | 'failed'
 
 export type LoanForm = Form<LoanFormValues> & {
-  /** Fill the form for a new loan, or with `loan` to edit it. */
-  open: (loan?: EditableLoan | null) => void
+  /** Fill the form for a new loan (prefilled from a loan payment), or with `loan` to edit it. */
+  open: (loan?: EditableLoan | null, prefill?: LoanPrefill) => void
   /** The rate periods of the loan being edited arrived from its own read. */
   periodsRead: (periods: StoredRatePeriod[]) => void
   /** They could not be read: a save leaves them as they are. */
@@ -126,6 +126,22 @@ export function periodValues(period: StoredRatePeriod): RatePeriodValues {
 export interface LoanFormOptions {
   /** After a save: close the dialog. */
   onSaved: () => void
+  /**
+   * The profile a new loan is added to: a loan payment's own, which a household view need not
+   * have active. Left out, the active profile.
+   */
+  profileId?: () => number | undefined
+  /**
+   * A new loan is in: bind the payment the form was opened for. It says how that went itself, so
+   * the form's own "Added" toast is left out.
+   */
+  onCreated?: (loan: { id: number; name: string }) => Promise<void>
+}
+
+/** A new loan's values opened from a loan payment: the payee as its name, its first payment's date. */
+export interface LoanPrefill {
+  name: string
+  start_date: string
 }
 
 export function createLoanForm(options: LoanFormOptions): LoanForm {
@@ -147,7 +163,16 @@ export function createLoanForm(options: LoanFormOptions): LoanForm {
         showToast(`Saved your changes to "${name}".`, 'success')
         return
       }
-      await apiPost('/api/loans', body)
+      const profileId = options.profileId?.()
+      const created = await apiPost<{ id: number }>(
+        '/api/loans',
+        body,
+        profileId === undefined ? undefined : { profileId }
+      )
+      if (options.onCreated) {
+        await options.onCreated({ id: Number(created.id), name })
+        return
+      }
       showToast(`Added "${name}" to your loans.`, 'success')
     },
     saved: () => {
@@ -156,9 +181,13 @@ export function createLoanForm(options: LoanFormOptions): LoanForm {
     failure: "Couldn't save the loan. Try again.",
   })
 
-  const open = (loan?: EditableLoan | null) => {
+  const open = (loan?: EditableLoan | null, prefill?: LoanPrefill) => {
     editing = loan ? { ...loan } : null
     setPeriods(!loan || loan.rate_periods ? 'ready' : 'loading')
+    // Principal, rate and term stay empty: the schedule needs the person's own (decision D5).
+    const fresh = prefill
+      ? { ...BLANK_LOAN, name: prefill.name, start_date: prefill.start_date.slice(0, 10) }
+      : BLANK_LOAN
     form.reset(
       loan
         ? {
@@ -170,7 +199,7 @@ export function createLoanForm(options: LoanFormOptions): LoanForm {
             start_date: (loan.start_date ?? '').slice(0, 10),
             rate_periods: (loan.rate_periods ?? []).map(periodValues),
           }
-        : BLANK_LOAN
+        : fresh
     )
   }
 

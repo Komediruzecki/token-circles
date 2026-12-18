@@ -2703,3 +2703,10 @@ select.fieldControl {
     transition: none;
   }
 }
+
+/* "This is a loan payment" in a saved expense's drawer. */
+.loanPaymentRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}

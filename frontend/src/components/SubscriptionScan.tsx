@@ -42,6 +42,8 @@ import { monthlyEquivalent } from '../core/subscriptionMath'
 import { useSheetViewport } from '../core/visualViewport'
 import { linksOf } from '../features/billLinks'
 import BrandGlyph from '../features/BrandGlyph'
+import { chargesSource } from '../features/loans/loanPaymentBinding'
+import { LoanPaymentButton } from '../features/loans/LoanPaymentPicker'
 import { matchBrand } from '../features/subscriptionBrands'
 import {
   anchorChargeForRow,
@@ -63,6 +65,7 @@ import styles from './SubscriptionScan.module.css'
 import type { JSX } from 'solid-js'
 import type { KindedCategory } from '../../../shared/guidance/kinds'
 import type { FieldErrors } from '../../../shared/refusal'
+import type { LoanPaymentSource, PaymentCharge } from '../features/loans/loanPaymentBinding'
 import type { BillRef } from '../features/scanTracking'
 import type {
   DetectableTransaction,
@@ -540,6 +543,29 @@ export function SubscriptionScanPanel(props: SubscriptionScanPanelProps) {
     }
   }
 
+  /**
+   * "This is a loan payment" on a find: its charges, of the profile the scan adds to (the active
+   * one), bound to a loan of that profile. The latest is the payment the bill copies; the earlier
+   * ones are linked too. None for a find without charge ids.
+   */
+  const loanSourceOf = (d: DetectedSubscription): LoanPaymentSource | null => {
+    // The charges are the scanned profile's, which the binding goes to.
+    const profileId = scannedProfile()
+    const charges: PaymentCharge[] = d.evidence.charges
+      .filter((c) => c.id !== undefined)
+      .map((c) => ({
+        id: c.id!,
+        date: c.date.slice(0, 10),
+        amount: Math.abs(c.amount),
+        profile_id: profileId,
+        account_id: c.accountId ?? null,
+        description: c.description,
+      }))
+      .sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id)
+    if (charges.length === 0) return null
+    return chargesSource(charges[0]!, charges.slice(1), d.name)
+  }
+
   /** How many the last add created, for the host's `addSelected`. */
   let lastAdded = 0
 
@@ -823,6 +849,21 @@ export function SubscriptionScanPanel(props: SubscriptionScanPanelProps) {
           <p class={styles.ask} data-test-id="sub-scan-add-note">
             {addNotes()[d.key]}
           </p>
+        </Show>
+        <Show when={!isTracked()}>
+          <div class={styles.lookalike}>
+            <LoanPaymentButton
+              look="link"
+              testId="sub-scan-loan-payment"
+              source={() => loanSourceOf(d)}
+              onBound={(loan, result) => {
+                setLinkedTo((prev) => ({
+                  ...prev,
+                  [d.key]: { id: result.billId, name: loan.name },
+                }))
+              }}
+            />
+          </div>
         </Show>
         <Show when={!isTracked() && linkErrors()[d.key]}>
           <p class={styles.priceError} role="alert" data-test-id="sub-scan-link-error">

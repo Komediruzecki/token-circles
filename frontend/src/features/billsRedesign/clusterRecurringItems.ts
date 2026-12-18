@@ -29,6 +29,8 @@ export interface RecurringRecord {
   created_at?: string
   type?: string | null
   is_active?: number | boolean | null
+  /** The loan a loan payment pays (bills.loan_id), or null for any other bill. */
+  loan_id?: number | null
 }
 
 export interface RecurringCluster {

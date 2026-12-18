@@ -1,0 +1,59 @@
+/**
+ * The words a loan payment is told in: on the Loans page, in "Which loan does it pay?" and in the
+ * Add loan form it opens. Amounts are written to the cent with no currency sign ("640.00"), as the
+ * bank's statement line reads.
+ */
+import { dayOrdinal } from '../../../../shared/loanPayments'
+import { formatDate } from '../../core/api'
+import type { LoanPaymentRow, ScheduleCheck } from '../../../../shared/loanPayments'
+
+const CENTS = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+
+/** 640 as "640.00", 1250.5 as "1,250.50". */
+export function plainAmount(amount: number): string {
+  return CENTS.format(amount)
+}
+
+export const LOAN_PAYMENT_ACTION = 'This is a loan payment'
+export const WHICH_LOAN = 'Which loan does it pay?'
+export const ADD_NEW_LOAN = 'Add a new loan'
+export const NOT_SEEN_YET = 'Not seen yet'
+export const LOAN_BADGE = 'Loan'
+export const LOAN_PAYMENTS_HEADING = 'Loan payments'
+export const BIND_FAILED = "Couldn't link the payment to the loan. Try again."
+export const LOANS_FAILED = "Your loans didn't load. Try again."
+
+/** "Your bank takes 640.00 a month." */
+export function bankTakesLine(amount: number): string {
+  return `Your bank takes ${plainAmount(amount)} a month.`
+}
+
+/** "Paid this month · 10 Jan", from the payment covering this month. */
+export function paidThisMonthLine(payment: Pick<LoanPaymentRow, 'paid_date'>): string {
+  return `Paid this month · ${formatDate(payment.paid_date, 'dayMonth')}`
+}
+
+/**
+ * "Your bank takes 640.00 a month. This schedule expects 646.40. Check the rate or the balance."
+ * Null when the two are within 1%.
+ */
+export function amountMismatchLine(check: ScheduleCheck): string | null {
+  if (!check.amountDiffers) return null
+  return `${bankTakesLine(check.bankAmount)} This schedule expects ${plainAmount(check.scheduleAmount)}. Check the rate or the balance.`
+}
+
+/** "Your bank takes it on the 10th. The schedule says the 6th." Null when the days agree. */
+export function dayMismatchLine(check: ScheduleCheck): string | null {
+  if (!check.dayDiffers || check.bankDay === null || check.scheduleDay === null) return null
+  return `Your bank takes it on the ${dayOrdinal(check.bankDay)}. The schedule says the ${dayOrdinal(check.scheduleDay)}.`
+}
+
+/** "Use the 10th". */
+export function useDayLabel(day: number): string {
+  return `Use the ${dayOrdinal(day)}`
+}
+
+/** The toast once a payment is bound. */
+export function boundToast(loanName: string): string {
+  return `"${loanName}" now has its payments. The Loans page shows them.`
+}

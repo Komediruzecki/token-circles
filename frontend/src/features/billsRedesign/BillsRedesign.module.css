@@ -1667,3 +1667,27 @@
 .checkActions button {
   min-height: 44px;
 }
+
+/* A loan payment's badge: the kind badge's look, kept on a phone where the kind badge is not. */
+.loanBadge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 500;
+  padding: 1px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--bg-secondary);
+  color: var(--text-secondary);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+/* "Loan payments": the heading over a list's loan payments. */
+.loanGroupHeading {
+  margin: 14px 0 2px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
