@@ -223,8 +223,8 @@ export default function BulkBar(props: BulkBarProps) {
                 Mark as a loan
               </button>
             </Show>
-            {/* On a short landscape phone the words go and the icon stays, so the bar keeps to one
-                line and leaves the list its room (--bulk-bar-room). */}
+            {/* On a bar too narrow for its words the icon stays alone (a container query on the
+                bar), so the bar keeps to its line and leaves the list its room (--bulk-bar-room). */}
             <LoanPaymentAction
               class={styles.bulkBtn}
               labelClass={styles.bulkLoanPaymentLabel}

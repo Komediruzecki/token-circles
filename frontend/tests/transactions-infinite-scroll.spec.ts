@@ -1042,3 +1042,47 @@ for (const screen of [WIDTHS[1]!, WIDTHS[3]!]) {
     })
   })
 }
+
+// The bulk bar keeps its count and its buttons on one line on landscape phones wide enough for
+// it, "This is a loan payment" included: at 667x375 it wrapped once that button was added, and
+// the row the arrows were on went under the bar (the test above). A container query on the bar
+// shows that button's icon alone, and sets the buttons closer, where the bar is narrow.
+for (const size of [
+  { width: 932, height: 430 },
+  { width: 740, height: 360 },
+  { width: 667, height: 375 },
+]) {
+  test.describe(`The bulk bar on a ${String(size.width)}x${String(size.height)} landscape phone`, () => {
+    test.use({ viewport: size })
+    let profileId: number | undefined
+    test.afterEach(async ({ page }) => {
+      await removeProfile(page, profileId)
+      profileId = undefined
+    })
+
+    test('keeps its count and buttons on one line, "This is a loan payment" named', async ({
+      page,
+    }) => {
+      profileId = await openCloud(page, 200)
+      if (size.width <= 768) {
+        await ledger(page).getByTestId('transactions-filter-toggle').click()
+        await page.getByTestId('filter-sheet-select-mode').click()
+        await entry(page, 1).click()
+      } else {
+        await ledger(page).getByLabel('Select Sample entry 1', { exact: true }).check()
+      }
+      const bar = ledger(page).getByTestId('bulk-action-bar')
+      const loan = bar.getByTestId('bulk-loan-payment-btn')
+      await expect(loan).toBeVisible()
+      await expect(loan).toHaveAccessibleName('This is a loan payment')
+      const lines = await bar.evaluate((el) => {
+        const tops = [...el.children].map((child) => child.getBoundingClientRect())
+        const count = tops[0]!
+        const actions = tops[1]!
+        return { count: count.top + count.height / 2, actions: actions.top + actions.height / 2 }
+      })
+      // Side by side: their middles are level, where a wrap puts the buttons a line below.
+      expect(Math.abs(lines.count - lines.actions)).toBeLessThan(8)
+    })
+  })
+}
