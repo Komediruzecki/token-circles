@@ -592,6 +592,23 @@ export async function billsPayOrMarkPaid(
 }
 
 /**
+ * POST /api/bills/:id/forget-payee, as the Worker answers it: the Link's Undo in the subscription
+ * scan and Forget payee in the bill's editor. The bill forgets its payee words, and the payments
+ * only they made go, each giving back what it replaced. In the bill's own profile, which the
+ * request names.
+ */
+export async function billsForgetPayee(
+  params: Record<string, string>,
+  headers?: HeadersInit
+): Promise<Response> {
+  const pid = await rowWriteProfileId(headers)
+  if (pid === null) return profileGone()
+  const dropped = await adapter.forgetBillPayee(idParam(params), pid)
+  if (dropped === 'missing') return notFound('Bill')
+  return json({ ok: true, dropped })
+}
+
+/**
  * Undo one of the bill's payments, as the Worker's mark-unpaid does: the one `paymentId` names
  * (the toast's), the one an older toast named by its `transactionId`, or else the latest (the
  * editor's Mark unpaid). A recorded payment's expense goes with what it moved; a linked charge

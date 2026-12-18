@@ -101,6 +101,7 @@ export {
   billsCalendar,
   billsCreate,
   billsDelete,
+  billsForgetPayee,
   billsGet,
   billsLinkedTransactions,
   billsList,

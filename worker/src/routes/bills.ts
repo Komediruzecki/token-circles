@@ -24,7 +24,7 @@ import {
   paymentToUndo,
   undoTarget,
 } from '../../../shared/billPayments';
-import { patternToLearn } from '../../../shared/billMatcher';
+import { patternToLearn, paymentsToForget } from '../../../shared/billMatcher';
 import type {
   BillCharge,
   BillPayment,
@@ -835,6 +835,72 @@ billsRoutes.post('/api/bills/:id/mark-paid', requireAuth, async (c) => {
  * this bill's payment, so the matcher neither links it to the bill nor asks about it again. The
  * charge must be in the bill's own profile. Saying it twice stores it once.
  */
+// Forget the bill's payee words: the Link's Undo in the subscription scan and Forget payee in the
+// bill's editor. The words go, and so, in the same write, do the payments only they let the
+// matcher make (shared/billMatcher.ts paymentsToForget): each gives back the payment made outside
+// the app it replaced, if any, and is "Not this one" for the bill, so the next read does not link
+// it back. Only clearing payee_pattern left the bill's dates paid by the wrong payee's charges.
+billsRoutes.post('/api/bills/:id/forget-payee', requireAuth, async (c) => {
+  const pid = await getProfileId(c);
+  const bill = await billOr404(c, c.req.param('id'), pid);
+  const rows = await db.all<{
+    id: number;
+    kind: BillPayment['kind'];
+    transaction_id: number | null;
+    replaced_kind: string | null;
+    replaced_amount: number | null;
+    replaced_paid_date: string | null;
+    description: string | null;
+    beneficiary: string | null;
+    payor: string | null;
+    charge_id: number | null;
+  }>(
+    c.env.DB,
+    `SELECT p.id, p.kind, p.transaction_id, p.replaced_kind, p.replaced_amount,
+            p.replaced_paid_date, t.id AS charge_id, t.description, t.beneficiary, t.payor
+       FROM bill_payments p
+       LEFT JOIN transactions t ON t.id = p.transaction_id
+      WHERE p.bill_id = ? AND p.profile_id = ? AND p.kind = 'matched'`,
+    bill.id,
+    bill.profile_id
+  );
+  const forgotten = paymentsToForget(
+    bill,
+    rows.map((row) => ({ ...row, charge: row.charge_id === null ? null : row }))
+  );
+  const stmts: D1PreparedStatement[] = [];
+  for (const row of forgotten) {
+    stmts.push(
+      c.env.DB.prepare(
+        `INSERT OR IGNORE INTO bill_match_decisions (profile_id, bill_id, transaction_id)
+         VALUES (?, ?, ?)`
+      ).bind(bill.profile_id, bill.id, row.transaction_id)
+    );
+    // Only the row as read, still matched to that charge: a second forget changes nothing.
+    stmts.push(
+      row.outside
+        ? c.env.DB.prepare(
+            `UPDATE bill_payments
+                SET kind = 'outside', transaction_id = NULL, amount = ?, paid_date = ?,
+                    replaced_kind = NULL, replaced_amount = NULL, replaced_paid_date = NULL
+              WHERE id = ? AND bill_id = ? AND kind = 'matched' AND transaction_id = ?`
+          ).bind(row.outside.amount, row.outside.paid_date, row.id, bill.id, row.transaction_id)
+        : c.env.DB.prepare(
+            `DELETE FROM bill_payments
+              WHERE id = ? AND bill_id = ? AND kind = 'matched' AND transaction_id = ?`
+          ).bind(row.id, bill.id, row.transaction_id)
+    );
+  }
+  stmts.push(
+    c.env.DB.prepare('UPDATE bills SET payee_pattern = NULL WHERE id = ? AND profile_id = ?').bind(
+      bill.id,
+      bill.profile_id
+    )
+  );
+  await c.env.DB.batch(stmts);
+  return c.json({ ok: true, dropped: forgotten.length });
+});
+
 billsRoutes.post('/api/bills/:id/not-this-one', requireAuth, async (c) => {
   const pid = await getProfileId(c);
   const transactionId = declinedCharge(await c.req.json().catch(() => null));

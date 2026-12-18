@@ -755,4 +755,90 @@ export const billMatching = [
       expect(other.body).toEqual({ links: [{ bill_id: theirBill, transaction_id: theirs }] });
     }
   ),
+  // A link from the subscription scan, undone (POST /api/bills/:id/forget-payee): the words go,
+  // and so do the payments only those words let the matcher make, in one write. A date the cloud
+  // charge took over from a payment made outside the app is that payment again, and the charge is
+  // "Not this one", so nothing links it back.
+  scenario(
+    'forgetting a payee takes back the payments only its words made, and gives back what they replaced',
+    async (api, expect) => {
+      const streaming = await bill(api, expect);
+      expectOk(
+        expect,
+        await api.post(`/api/bills/${streaming}/mark-paid`, { kind: 'outside' }),
+        'POST mark-paid outside the app'
+      );
+      expectOk(
+        expect,
+        await api.put(`/api/bills/${streaming}`, { payee_pattern: 'nimbus cloud' }),
+        'PUT the payee words'
+      );
+      const cloud = await charge(api, expect, { description: 'NIMBUS CLOUD 77' });
+      // The Bills page's read lets the matcher pay the date with the cloud charge, by its words.
+      expect((await listed(api, expect, streaming)).paid).toBe(true);
+      expect(await paymentsOf(api, expect, streaming)).toEqual([
+        expect.objectContaining({ kind: 'matched', transaction_id: cloud }),
+      ]);
+
+      const forgot = await api.post(`/api/bills/${streaming}/forget-payee`, {});
+      expectOk(expect, forgot, 'POST forget-payee');
+      expect(forgot.body).toEqual({ ok: true, dropped: 1 });
+
+      const row = await stored(api, expect, streaming);
+      expect(row.payee_pattern).toBeNull();
+      expect(row.latest_payment).toMatchObject({ kind: 'outside', transaction_id: null });
+      expect((await listed(api, expect, streaming)).paid).toBe(true);
+      expect(await paymentsOf(api, expect, streaming)).toEqual([
+        expect.objectContaining({ kind: 'outside', transaction_id: null }),
+      ]);
+      expect((await api.stored(api.profile))['bill match decisions']).toBe(1);
+      expect(await toCheck(api, expect)).toEqual([]);
+    }
+  ),
+
+  scenario(
+    "forgetting a payee keeps a charge the bill's name finds, a charge the person linked, and other profiles' bills",
+    async (api, expect) => {
+      const streaming = await bill(api, expect);
+      const named = await charge(api, expect);
+      expect((await listed(api, expect, streaming)).paid).toBe(true);
+      const rent = await bill(api, expect, { name: 'Rent', amount: 950 });
+      const lettings = await charge(api, expect, {
+        description: 'BRAMBLE LETTINGS 0042',
+        amount: 950,
+      });
+      expectOk(
+        expect,
+        await api.post(`/api/bills/${rent}/mark-paid`, { transactionId: lettings }),
+        'POST mark-paid with the charge'
+      );
+      for (const id of [streaming, rent]) {
+        expectOk(
+          expect,
+          await api.put(`/api/bills/${id}`, { payee_pattern: 'bramble lettings' }),
+          `PUT the payee words on ${String(id)}`
+        );
+      }
+
+      for (const id of [streaming, rent]) {
+        const forgot = await api.post(`/api/bills/${id}/forget-payee`, {});
+        expectOk(expect, forgot, `POST forget-payee on ${String(id)}`);
+        expect(forgot.body).toEqual({ ok: true, dropped: 0 });
+        expect((await stored(api, expect, id)).payee_pattern).toBeNull();
+      }
+      expect((await stored(api, expect, streaming)).latest_payment).toMatchObject({
+        kind: 'matched',
+        transaction_id: named,
+      });
+      expect((await stored(api, expect, rent)).latest_payment).toMatchObject({
+        kind: 'confirmed',
+        transaction_id: lettings,
+      });
+      expect((await api.stored(api.profile))['bill match decisions']).toBe(0);
+
+      // Another profile's request finds no such bill.
+      const theirs = await api.other.post(`/api/bills/${streaming}/forget-payee`, {});
+      expect(theirs.status).toBe(404);
+    }
+  ),
 ];

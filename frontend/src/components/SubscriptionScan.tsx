@@ -472,16 +472,19 @@ export function SubscriptionScanPanel(props: SubscriptionScanPanelProps) {
 
   /**
    * Undo of "Link to <Bill>": the bill forgets the payee words it was given (it had none: a
-   * lookalike never has), in its own profile, and the row offers the link again.
+   * lookalike never has), and the payments only they made, in its own profile, and the row offers
+   * the link again.
    */
   const unlinkBill = async (
     d: DetectedSubscription,
     bill: BillRef & { profile_id: number | null }
   ) => {
     try {
-      await apiPut(
-        `/api/bills/${String(bill.id)}`,
-        { payee_pattern: null },
+      // On the runtime, in one write: the words had already let the Bills page's matcher pay the
+      // bill with this payee's charges, and those payments go with them (forget-payee).
+      await apiPost(
+        `/api/bills/${String(bill.id)}/forget-payee`,
+        {},
         { profileId: bill.profile_id }
       )
       setLinkedTo((prev) => {

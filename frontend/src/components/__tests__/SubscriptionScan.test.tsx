@@ -1167,15 +1167,19 @@ describe('bills the person already has under another name', () => {
       ?.action
     expect(undo?.label).toBe('Undo')
 
+    // Review S3: the words had already let the matcher pay the bill with the payee's charges.
+    // Undo asks the runtime to take those back with the words, in one write.
+    apiMocks.apiPost.mockResolvedValue({ ok: true, dropped: 1 })
     undo!.onClick()
     await vi.waitFor(() => {
       expect(linkButton('BRAMBLE LETTINGS LTD')?.textContent).toBe('Link to Rent')
     })
-    expect(apiMocks.apiPut).toHaveBeenLastCalledWith(
-      '/api/bills/7',
-      { payee_pattern: null },
+    expect(apiMocks.apiPost).toHaveBeenCalledWith(
+      '/api/bills/7/forget-payee',
+      {},
       { profileId: null }
     )
+    expect(apiMocks.apiPut).toHaveBeenCalledTimes(1)
     expect(metaOf('BRAMBLE LETTINGS LTD')).not.toContain('Tracked')
   })
 

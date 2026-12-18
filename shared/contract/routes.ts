@@ -47,6 +47,7 @@ export const CONTRACT_ROUTES: readonly RouteKey[] = [
   'POST /api/bills/:id/mark-unpaid',
   'GET /api/bills/:id/payments',
   'POST /api/bills/:id/not-this-one',
+  'POST /api/bills/:id/forget-payee',
   'GET /api/bills/calendar',
   'GET /api/bills/linked-transactions',
   'GET /api/bills/payments-to-check',
