@@ -23,6 +23,7 @@ import { nextDue } from '../billDue'
 import { createBillEditorLauncher } from '../billsRedesign/billEditorLauncher'
 import BrandGlyph from '../BrandGlyph'
 import { matchBrand } from '../subscriptionBrands'
+import { dashboardBills } from './dashboardBills'
 import DashboardCard from './DashboardCard'
 import {
   groupSameDay,
@@ -215,7 +216,8 @@ export default function SubscriptionsView(props: SubscriptionsViewProps) {
     async () => {
       if (activeIsTotalsOnly()) return [] as UnifiedRecurringItem[]
       const [billsRes, recRes] = await Promise.allSettled([
-        withinTime(api.getBills()),
+        // One read with the Activity feeds the Dashboard refreshes (dashboardBills.ts).
+        withinTime(dashboardBills(props.reload ?? 0)),
         withinTime(api.getRecurring()),
       ])
       const bills =

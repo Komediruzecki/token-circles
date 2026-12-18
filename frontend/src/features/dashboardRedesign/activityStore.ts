@@ -210,8 +210,14 @@ async function fetchHouseholdJoins(): Promise<HouseholdJoin[] | null> {
   }
 }
 
-/** Fetch fresh bills, budget alerts, recent import logs, and pending household invites. */
-export async function refreshActivityFeeds(): Promise<void> {
+/**
+ * Fetch fresh bills, budget alerts, recent import logs, and pending household invites. `bills`
+ * reads the bill list instead of asking for it: the Dashboard passes the read its Subscriptions
+ * focus shares (dashboardBills.ts), so the two ask once.
+ */
+export async function refreshActivityFeeds(
+  options: { bills?: () => Promise<Models.Bill[]> } = {}
+): Promise<void> {
   const seq = ++refreshSeq
   const key = profileStorageKey()
   const invitesPromise = fetchIncomingHouseholdInvites()
@@ -231,8 +237,9 @@ export async function refreshActivityFeeds(): Promise<void> {
     return
   }
 
+  const readBills = options.bills ?? (() => api.getBills())
   const [billsRes, alertsRes, importsRes, fetchedInvites, fetchedJoins] = await Promise.all([
-    api.getBills().then(
+    readBills().then(
       (value) => ({ ok: true as const, value }),
       () => ({ ok: false as const, value: [] as Models.Bill[] })
     ),

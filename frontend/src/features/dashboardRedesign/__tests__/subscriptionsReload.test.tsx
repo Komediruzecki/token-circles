@@ -30,6 +30,7 @@ vi.mock('../../../core/api', async (importOriginal) => {
 
 import { api } from '../../../core/api'
 import { setPage } from '../../../core/appStore'
+import { __resetDataVersionsForTest, invalidateForRequest } from '../../../core/dataVersions'
 import DashboardRedesign from '../DashboardRedesign'
 
 let dispose: (() => void) | undefined
@@ -69,6 +70,8 @@ function mountAt(hash: string) {
 
 beforeEach(() => {
   localStorage.clear()
+  // The bill list is shared between readers per write (dashboardBills.ts): start each case clean.
+  __resetDataVersionsForTest()
   setPage('dashboard')
   bills = [bill(1, 'Sample Water Bill')]
   vi.spyOn(api, 'getDashboard').mockResolvedValue({
@@ -128,6 +131,29 @@ describe("the Dashboard's Subscriptions view reads again", () => {
     await vi.waitFor(() => {
       expect(tableNames()).toEqual(['Sample Gym Pass'])
     })
+  })
+})
+
+describe('after a write', () => {
+  it('reads the bill list once, for the Subscriptions focus and the Activity feeds both', async () => {
+    const getBills = vi.spyOn(api, 'getBills')
+    const reads = () => getBills.mock.calls.length
+    mountAt('#dashboard?focus=subscriptions')
+    await vi.waitFor(() => {
+      expect(tableNames()).toEqual(['Sample Water Bill'])
+    })
+    // The figures are in, and the Activity feeds the Dashboard refreshes after them have read.
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    const before = reads()
+
+    // A category renamed in another tab: the bills join its name, and the figures move with it.
+    bills = [bill(1, 'Sample Water Bill'), bill(2, 'Sample Gym Pass')]
+    invalidateForRequest('/api/categories/1', 'PUT', true)
+    await vi.waitFor(() => {
+      expect(tableNames()).toEqual(['Sample Water Bill', 'Sample Gym Pass'])
+    })
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(reads() - before).toBe(1)
   })
 })
 
