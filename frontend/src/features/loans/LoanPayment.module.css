@@ -33,6 +33,13 @@
   cursor: default;
 }
 
+/* Where a loan payment part will be, while it loads (LoanLazyPart): its height, nothing drawn. */
+.placeholder {
+  display: inline-block;
+  min-height: 44px;
+  vertical-align: middle;
+}
+
 .actionLink {
   min-height: 44px;
   padding: 0;

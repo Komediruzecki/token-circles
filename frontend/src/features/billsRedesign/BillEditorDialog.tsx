@@ -12,7 +12,7 @@
  * every selected profile's bills. The dialog then says whose it is, reads it there, and its save
  * and Mark unpaid go there (`profileId`), never to the active profile.
  */
-import { createResource, createSignal, For, lazy, Show, Suspense } from 'solid-js'
+import { createResource, createSignal, For, lazy, Show } from 'solid-js'
 import { Field, FormNotice, SubmitButton } from '../../components/form'
 import ProfileOwnerBadge from '../../components/ProfileOwnerBadge'
 import ToggleField from '../../components/ToggleField'
@@ -24,6 +24,8 @@ import { useSheetViewport } from '../../core/visualViewport'
 import { dialogFocus } from '../../utils/dialogFocus'
 import { farDateWarning } from '../billDue'
 import { hasUndoablePayment, undoBillPayment } from '../billPayment'
+import { LoanLazyPart } from '../loans/LoanLazyPart'
+import loanStyles from '../loans/LoanPayment.module.css'
 import shell from '../redesignShell/RedesignShell.module.css'
 import styles from './BillsRedesign.module.css'
 import type { BillForm, BillKind } from '../billForm'
@@ -71,7 +73,8 @@ type SavedBill = BillPayment & {
   loan_id?: number | null
 }
 
-// The loan payment row, on demand: the editor's chunk names none of the loan payment code.
+// The loan payment row, on demand: the editor's chunk names none of the loan payment code. Its
+// chunk comes with the install (SHELL_CHUNKS); one that does not load draws nothing (LoanLazyPart).
 const BillEditorLoanRow = lazy(() => import('../loans/BillEditorLoanRow'))
 
 export default function BillEditorDialog(props: BillEditorDialogProps) {
@@ -401,7 +404,7 @@ export default function BillEditorDialog(props: BillEditorDialogProps) {
               <Show when={savedBill()}>
                 {(bill) => (
                   <div class={styles.editorPayment} data-test-id="bill-editor-loan">
-                    <Suspense>
+                    <LoanLazyPart placeholder={loanStyles.placeholder}>
                       <BillEditorLoanRow
                         bill={bill()}
                         profileId={props.profileId ?? 0}
@@ -411,7 +414,7 @@ export default function BillEditorDialog(props: BillEditorDialogProps) {
                           props.form.set('type', 'bill')
                         }}
                       />
-                    </Suspense>
+                    </LoanLazyPart>
                   </div>
                 )}
               </Show>

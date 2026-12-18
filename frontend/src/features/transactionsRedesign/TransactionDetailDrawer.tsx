@@ -951,6 +951,7 @@ export default function TransactionDetailDrawer(props: TransactionDetailDrawerPr
                 <Writable profileId={tx().profile_id}>
                   <div class={styles.loanPaymentRow}>
                     <LoanPaymentAction
+                      holdPlace
                       testId="tx-loan-payment"
                       pick={() => {
                         const charge = chargeOfTransaction(tx())
