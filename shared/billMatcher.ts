@@ -260,6 +260,12 @@ interface Candidate {
   fits: boolean;
   accountFits: boolean;
   amountFits: boolean;
+  /**
+   * Whether the charge is on the bill's account, or the bill names none. A charge with no account
+   * fits a bill on one, but takes an autopay payment's place only after asking: the expense it
+   * removes gives that account back what it took, and nothing takes it again.
+   */
+  sameAccount: boolean;
   payment: MatchPayment | undefined;
 }
 
@@ -329,6 +335,10 @@ export function matchBillPayments(input: MatchInput): MatchResult {
         fits: accountFits && amountFit,
         accountFits,
         amountFits: amountFit,
+        sameAccount:
+          bill.account_id === null ||
+          bill.account_id === undefined ||
+          bill.account_id === charge.account_id,
         payment: paymentAt.get(slot(bill.id, occurrence)),
       });
     }
@@ -341,7 +351,7 @@ export function matchBillPayments(input: MatchInput): MatchResult {
     c.fits &&
     (c.payment === undefined ||
       (c.payment.kind === 'outside' && c.payment.transaction_id === null) ||
-      (c.payment.kind === 'autopay' && c.payment.transaction_id !== null));
+      (c.payment.kind === 'autopay' && c.payment.transaction_id !== null && c.sameAccount));
   // A charge whose best date has not begun waits for it: it is neither linked nor asked about. A
   // bill whose date was open took it, though it fit the waiting date as well (two gym bills, one
   // due the 28th and one the 1st: the 30 December charge went to the 28th).

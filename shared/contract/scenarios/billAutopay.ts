@@ -329,6 +329,29 @@ export const billAutopay = [
   ),
 
   scenario(
+    "a charge with no account asks before it takes the place of an autopay payment on the bill's account",
+    async (api, expect) => {
+      const { streaming, everyday, expense, payment } = await recordedToday(api, expect);
+      // The amount fits, but the charge names no account: taking the payment's place would give
+      // Everyday back the 9.99 the expense took, with nothing taking it again.
+      const bank = await charge(api, expect, { account_id: null });
+      expect(await toCheck(api, expect)).toEqual([
+        expect.objectContaining({
+          bill_id: streaming,
+          transaction_id: bank,
+          reason: 'replaces',
+          payment_kind: 'autopay',
+          payment_id: payment,
+        }),
+      ]);
+      expect(await paymentsOf(api, expect, streaming)).toEqual([
+        expect.objectContaining({ id: payment, kind: 'autopay', transaction_id: expense }),
+      ]);
+      expectMoney(expect, await balanceOf(api, expect, everyday), 490.01, 'Everyday');
+    }
+  ),
+
+  scenario(
     "the bank's charge outside the tolerance asks, and Keep both keeps both",
     async (api, expect) => {
       const { streaming, everyday, expense, payment } = await recordedToday(api, expect);
