@@ -100,10 +100,12 @@ async function register(
 
   const onUpdateReady = vi.fn();
   const reload = vi.fn();
+  const navigate = vi.fn();
   module.registerServiceWorker({
     buildId: options.buildId ?? PAGE_BUILD,
     container: asContainer(container),
     reload,
+    navigate,
     onUpdateReady,
   });
   await settle();
@@ -476,14 +478,23 @@ describe('the foreground re-check', () => {
 // ── reloadToLatest ─────────────────────────────────────────────────────────────────────────────
 
 describe('reloadToLatest — the reload that escapes the worker cache', () => {
+  /** The origin answers: the case every rung below is about, apart from offline. */
+  const answers = async (): Promise<boolean> => Promise.resolve(true);
+
   it('adopts a waiting worker and reloads once it takes control', async () => {
     const module = await freshModule();
     const container = new FakeContainer();
     const waiting = new FakeWorker('99f00d1');
     container.registration.waiting = waiting;
     const reload = vi.fn();
+    const navigate = vi.fn();
 
-    const pending = module.reloadToLatest({ container: asContainer(container), reload });
+    const pending = module.reloadToLatest({
+      container: asContainer(container),
+      reload,
+      navigate,
+      probe: answers,
+    });
     await settle();
     expect(waiting.received).toContainEqual({ type: SKIP_WAITING_MESSAGE });
 
@@ -498,8 +509,14 @@ describe('reloadToLatest — the reload that escapes the worker cache', () => {
     const container = new FakeContainer();
     container.registration.waiting = null;
     const reload = vi.fn();
+    const navigate = vi.fn();
 
-    await module.reloadToLatest({ container: asContainer(container), reload });
+    await module.reloadToLatest({
+      container: asContainer(container),
+      reload,
+      navigate,
+      probe: answers,
+    });
 
     // Checked for a new worker first, found none, then unregistered so the next navigation comes
     // from the origin and the current build reinstalls clean.
@@ -518,8 +535,14 @@ describe('reloadToLatest — the reload that escapes the worker cache', () => {
       return Promise.resolve(undefined);
     });
     const reload = vi.fn();
+    const navigate = vi.fn();
 
-    const pending = module.reloadToLatest({ container: asContainer(container), reload });
+    const pending = module.reloadToLatest({
+      container: asContainer(container),
+      reload,
+      navigate,
+      probe: answers,
+    });
     await settle();
 
     expect(container.registration.update).toHaveBeenCalledTimes(1);
@@ -549,8 +572,14 @@ describe('reloadToLatest — the reload that escapes the worker cache', () => {
     container.registration.waiting = null;
     container.registration.installing = incoming;
     const reload = vi.fn();
+    const navigate = vi.fn();
 
-    const pending = module.reloadToLatest({ container: asContainer(container), reload });
+    const pending = module.reloadToLatest({
+      container: asContainer(container),
+      reload,
+      navigate,
+      probe: answers,
+    });
     await settle();
 
     expect(container.registration.update).not.toHaveBeenCalled();
@@ -581,8 +610,14 @@ describe('reloadToLatest — the reload that escapes the worker cache', () => {
         return Promise.resolve(undefined);
       });
       const reload = vi.fn();
+      const navigate = vi.fn();
 
-      const pending = module.reloadToLatest({ container: asContainer(container), reload });
+      const pending = module.reloadToLatest({
+        container: asContainer(container),
+        reload,
+        navigate,
+        probe: answers,
+      });
       await vi.advanceTimersByTimeAsync(2_000);
       expect(container.registration.unregister).not.toHaveBeenCalled();
       expect(reload).not.toHaveBeenCalled();
@@ -606,8 +641,14 @@ describe('reloadToLatest — the reload that escapes the worker cache', () => {
       container.registration.waiting = null;
       container.registration.installing = broken;
       const reload = vi.fn();
+      const navigate = vi.fn();
 
-      const pending = module.reloadToLatest({ container: asContainer(container), reload });
+      const pending = module.reloadToLatest({
+        container: asContainer(container),
+        reload,
+        navigate,
+        probe: answers,
+      });
       await vi.advanceTimersByTimeAsync(0);
       expect(reload).not.toHaveBeenCalled();
 
@@ -628,10 +669,18 @@ describe('reloadToLatest — the reload that escapes the worker cache', () => {
     try {
       const module = await freshModule();
       const container = new FakeContainer();
+      // A worker serves this page: a reload comes back from its cache.
+      container.controller = new FakeWorker();
       container.registration.waiting = null;
       const reload = vi.fn();
+      const navigate = vi.fn();
 
-      await module.reloadToLatest({ container: asContainer(container), reload });
+      await module.reloadToLatest({
+        container: asContainer(container),
+        reload,
+        navigate,
+        probe: answers,
+      });
 
       // Deleting the registration would trade a broken build for no build at all.
       expect(container.registration.unregister).not.toHaveBeenCalled();
@@ -648,8 +697,14 @@ describe('reloadToLatest — the reload that escapes the worker cache', () => {
       const container = new FakeContainer();
       container.registration.waiting = new FakeWorker('99f00d1');
       const reload = vi.fn();
+      const navigate = vi.fn();
 
-      const pending = module.reloadToLatest({ container: asContainer(container), reload });
+      const pending = module.reloadToLatest({
+        container: asContainer(container),
+        reload,
+        navigate,
+        probe: answers,
+      });
       await vi.advanceTimersByTimeAsync(5_000);
       await pending;
 
@@ -660,26 +715,39 @@ describe('reloadToLatest — the reload that escapes the worker cache', () => {
     }
   });
 
-  it('reloads plainly when nothing is registered', async () => {
+  it('navigates to a fresh address when nothing is registered', async () => {
     const module = await freshModule();
     const container = new FakeContainer();
     container.getRegistration.mockResolvedValueOnce(undefined);
     const reload = vi.fn();
+    const navigate = vi.fn();
 
-    await module.reloadToLatest({ container: asContainer(container), reload });
+    await module.reloadToLatest({
+      container: asContainer(container),
+      reload,
+      navigate,
+      probe: answers,
+    });
 
-    expect(reload).toHaveBeenCalledTimes(1);
+    expect(navigate).toHaveBeenCalledTimes(1);
+    expect(String(navigate.mock.calls[0]?.[0])).toMatch(/[?&]pwa-fresh=/);
   });
 
-  it('reloads plainly when the container cannot be asked', async () => {
+  it('navigates to a fresh address when the container cannot be asked', async () => {
     const module = await freshModule();
     const container = new FakeContainer();
     container.getRegistration.mockRejectedValueOnce(new Error('InvalidStateError'));
     const reload = vi.fn();
+    const navigate = vi.fn();
 
-    await module.reloadToLatest({ container: asContainer(container), reload });
+    await module.reloadToLatest({
+      container: asContainer(container),
+      reload,
+      navigate,
+      probe: answers,
+    });
 
-    expect(reload).toHaveBeenCalledTimes(1);
+    expect(navigate).toHaveBeenCalledTimes(1);
   });
 
   it('still reloads when unregistering itself fails', async () => {
@@ -688,8 +756,14 @@ describe('reloadToLatest — the reload that escapes the worker cache', () => {
     container.registration.waiting = null;
     container.registration.unregister.mockRejectedValueOnce(new Error('nope'));
     const reload = vi.fn();
+    const navigate = vi.fn();
 
-    await module.reloadToLatest({ container: asContainer(container), reload });
+    await module.reloadToLatest({
+      container: asContainer(container),
+      reload,
+      navigate,
+      probe: answers,
+    });
 
     expect(reload).toHaveBeenCalledTimes(1);
   });
@@ -699,10 +773,256 @@ describe('reloadToLatest — the reload that escapes the worker cache', () => {
     const container = new FakeContainer();
     container.registration.waiting = null;
     const reload = vi.fn();
+    const navigate = vi.fn();
 
-    await module.reloadToLatest({ container: asContainer(container), reload });
-    await module.reloadToLatest({ container: asContainer(container), reload });
+    await module.reloadToLatest({
+      container: asContainer(container),
+      reload,
+      navigate,
+      probe: answers,
+    });
+    await module.reloadToLatest({
+      container: asContainer(container),
+      reload,
+      navigate,
+      probe: answers,
+    });
 
     expect(reload).toHaveBeenCalledTimes(1);
+  });
+});
+
+// ── reloadToLatest, whatever the browser does ──────────────────────────────────────────────────
+
+/**
+ * Seen on iPhone (Firefox and Chrome, both WKWebView) on 18 Dec 2026: offline, a chunk failed,
+ * bootRecovery called `reloadToLatest`, the reload went nowhere, and every later tap on Reload
+ * returned at once, even after reconnecting, because a module flag said a reload was on its way
+ * forever. These cases hold the ladder to three rules: no latch outlives the reload it guards,
+ * every wait has a bound, and the last rung is a navigation no cache has answered before.
+ */
+describe('reloadToLatest — no latch, no unbounded wait, a fresh navigation last', () => {
+  const seams = (online: () => boolean = () => true) => ({
+    reload: vi.fn(),
+    navigate: vi.fn(),
+    probe: vi.fn(async () => Promise.resolve(true)),
+    online,
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('navigates to a fresh address when the browser has no service worker at all', async () => {
+    const module = await freshModule();
+    const s = seams();
+
+    const outcome = await module.reloadToLatest({ container: null, ...s });
+
+    expect(outcome).toBe('reloading');
+    expect(s.navigate).toHaveBeenCalledTimes(1);
+    expect(String(s.navigate.mock.calls[0]?.[0])).toMatch(/[?&]pwa-fresh=/);
+    expect(s.reload).not.toHaveBeenCalled();
+  });
+
+  it('reloads nothing offline when no worker could serve the page, and says so', async () => {
+    const module = await freshModule();
+    const s = seams(() => false);
+
+    const outcome = await module.reloadToLatest({ container: null, ...s });
+
+    // A navigation now would land on the browser's own offline page, or nowhere at all.
+    expect(outcome).toBe('offline');
+    expect(s.navigate).not.toHaveBeenCalled();
+    expect(s.reload).not.toHaveBeenCalled();
+  });
+
+  it('goes ahead once the network is back, however often it said offline before', async () => {
+    const module = await freshModule();
+    let online = false;
+    const s = seams(() => online);
+
+    expect(await module.reloadToLatest({ container: null, ...s })).toBe('offline');
+    expect(await module.reloadToLatest({ container: null, ...s })).toBe('offline');
+    online = true;
+    expect(await module.reloadToLatest({ container: null, ...s })).toBe('reloading');
+
+    expect(s.navigate).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not wait for a registration lookup that never answers', async () => {
+    vi.useFakeTimers();
+    const module = await freshModule();
+    const container = new FakeContainer();
+    container.controller = new FakeWorker();
+    container.getRegistration.mockImplementation(async () => new Promise(() => undefined));
+    const s = seams();
+
+    const pending = module.reloadToLatest({ container: asContainer(container), ...s });
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(s.navigate).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1_000);
+
+    expect(await pending).toBe('reloading');
+    expect(s.navigate).toHaveBeenCalledTimes(1);
+    expect(String(s.navigate.mock.calls[0]?.[0])).toMatch(/[?&]pwa-fresh=/);
+  });
+
+  it('does not wait for an update check that never settles', async () => {
+    vi.useFakeTimers();
+    const module = await freshModule();
+    const container = new FakeContainer();
+    container.controller = new FakeWorker();
+    container.registration.update.mockImplementation(async () => new Promise(() => undefined));
+    const s = seams();
+
+    const pending = module.reloadToLatest({ container: asContainer(container), ...s });
+    await vi.advanceTimersByTimeAsync(3_000);
+    expect(s.reload).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(2_000);
+
+    expect(await pending).toBe('reloading');
+    // The origin answered the probe, so the old worker goes and the reload reaches the network.
+    expect(s.probe).toHaveBeenCalled();
+    expect(container.registration.unregister).toHaveBeenCalledTimes(1);
+    expect(s.reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not wait for an unregister that never settles', async () => {
+    vi.useFakeTimers();
+    const module = await freshModule();
+    const container = new FakeContainer();
+    container.controller = new FakeWorker();
+    container.registration.unregister.mockImplementation(async () => new Promise(() => undefined));
+    const s = seams();
+
+    const pending = module.reloadToLatest({ container: asContainer(container), ...s });
+    await vi.advanceTimersByTimeAsync(2_000);
+
+    expect(await pending).toBe('reloading');
+    expect(s.reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the worker when the origin does not answer, though the browser says online', async () => {
+    const module = await freshModule();
+    const container = new FakeContainer();
+    container.controller = new FakeWorker();
+    container.registration.update.mockRejectedValue(new TypeError('Failed to fetch'));
+    const s = seams();
+    s.probe.mockResolvedValue(false);
+
+    const outcome = await module.reloadToLatest({ container: asContainer(container), ...s });
+
+    // Wifi with no internet behind it: the worker's cache is the only copy of the app there is.
+    expect(container.registration.unregister).not.toHaveBeenCalled();
+    expect(outcome).toBe('reloading');
+    expect(s.reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('says offline when the origin does not answer and no worker controls the page', async () => {
+    const module = await freshModule();
+    const container = new FakeContainer();
+    container.controller = null;
+    container.registration.update.mockRejectedValue(new TypeError('Load failed'));
+    const s = seams();
+    s.probe.mockResolvedValue(false);
+
+    const outcome = await module.reloadToLatest({ container: asContainer(container), ...s });
+
+    expect(outcome).toBe('offline');
+    expect(container.registration.unregister).not.toHaveBeenCalled();
+    expect(s.reload).not.toHaveBeenCalled();
+    expect(s.navigate).not.toHaveBeenCalled();
+  });
+
+  it('adopts a waiting worker offline: that update is already on the device', async () => {
+    const module = await freshModule();
+    const container = new FakeContainer();
+    container.controller = new FakeWorker();
+    const waiting = new FakeWorker('99f00d1');
+    container.registration.waiting = waiting;
+    const s = seams(() => false);
+
+    const pending = module.reloadToLatest({ container: asContainer(container), ...s });
+    await settle();
+    expect(waiting.received).toContainEqual({ type: SKIP_WAITING_MESSAGE });
+    container.dispatchEvent(new Event('controllerchange'));
+
+    expect(await pending).toBe('reloading');
+    expect(s.reload).toHaveBeenCalledTimes(1);
+    expect(container.registration.unregister).not.toHaveBeenCalled();
+  });
+
+  it('follows a reload that left the page where it was with a navigation to a fresh address', async () => {
+    vi.useFakeTimers();
+    const module = await freshModule();
+    const container = new FakeContainer();
+    container.controller = new FakeWorker();
+    const s = seams();
+
+    await module.reloadToLatest({ container: asContainer(container), ...s });
+    expect(s.reload).toHaveBeenCalledTimes(1);
+    expect(s.navigate).not.toHaveBeenCalled();
+
+    // Still here: WKWebView keeps the page when a reload fails before any answer arrives.
+    await vi.advanceTimersByTimeAsync(4_100);
+
+    expect(s.navigate).toHaveBeenCalledTimes(1);
+    const fresh = new URL(String(s.navigate.mock.calls[0]?.[0]));
+    expect(fresh.searchParams.get('pwa-fresh')).toMatch(/\w+/);
+    // Same place in the app: the hash route survives.
+    expect(fresh.hash).toBe(window.location.hash);
+  });
+
+  it('does not chase a reload the page has already left for', async () => {
+    vi.useFakeTimers();
+    const module = await freshModule();
+    const container = new FakeContainer();
+    container.controller = new FakeWorker();
+    const s = seams();
+
+    await module.reloadToLatest({ container: asContainer(container), ...s });
+    window.dispatchEvent(new Event('pagehide'));
+    await vi.advanceTimersByTimeAsync(20_000);
+
+    expect(s.navigate).not.toHaveBeenCalled();
+  });
+
+  it('asks once while a reload is on its way, and again once the page has outlived it', async () => {
+    vi.useFakeTimers();
+    const module = await freshModule();
+    const container = new FakeContainer();
+    container.controller = new FakeWorker();
+    const s = seams();
+
+    await module.reloadToLatest({ container: asContainer(container), ...s });
+    await module.reloadToLatest({ container: asContainer(container), ...s });
+    expect(s.reload).toHaveBeenCalledTimes(1);
+
+    // The reload and the fresh navigation after it both went nowhere. That is no reason for the
+    // next tap to do nothing.
+    await vi.advanceTimersByTimeAsync(9_000);
+    await module.reloadToLatest({ container: asContainer(container), ...s });
+
+    expect(s.reload).toHaveBeenCalledTimes(2);
+  });
+
+  it('lets the accepted update reload again once its first reload went nowhere', async () => {
+    const waiting = new FakeWorker('99f00d1');
+    const { container, applyUpdate, reload, module } = await register({ waiting });
+    vi.useFakeTimers();
+
+    applyUpdate();
+    // The swap: the waiting worker is the active one now.
+    container.registration.waiting = null;
+    container.controller = waiting;
+    container.dispatchEvent(new Event('controllerchange'));
+    expect(reload).toHaveBeenCalledTimes(1);
+
+    await vi.advanceTimersByTimeAsync(9_000);
+    const s = seams();
+    await module.reloadToLatest({ container: asContainer(container), ...s });
+
+    expect(s.reload).toHaveBeenCalledTimes(1);
   });
 });
