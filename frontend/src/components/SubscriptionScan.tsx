@@ -163,6 +163,12 @@ const ONE_CHARGE = 'One charge so far. Monthly or yearly?'
 /** What a row says when linking it to the bill it looks like failed with no words of the server's. */
 const LINK_FAILED = "Couldn't link it. Try again."
 
+/** What the toast says when its Undo failed with no words of the server's. */
+const UNLINK_FAILED = "Couldn't undo the link. Try again."
+
+/** One toast at a time about a link: an Undo's answer replaces the toast it came from. */
+const LINK_CHANNEL = 'sub-scan-link'
+
 /**
  * The charges that pay a bill, each with the bill it pays, from GET /api/bills/linked-transactions.
  * Anything else (an older runtime, a failed read) is none: the scan goes on by names and payee
@@ -433,6 +439,32 @@ export function SubscriptionScanPanel(props: SubscriptionScanPanelProps) {
   }
 
   /**
+   * Undo of "Link to <Bill>": the bill forgets the payee words it was given (it had none: a
+   * lookalike never has), in its own profile, and the row offers the link again.
+   */
+  const unlinkBill = async (
+    d: DetectedSubscription,
+    bill: BillRef & { profile_id: number | null }
+  ) => {
+    try {
+      await apiPut(
+        `/api/bills/${String(bill.id)}`,
+        { payee_pattern: null },
+        { profileId: bill.profile_id }
+      )
+      setLinkedTo((prev) => {
+        const { [d.key]: _gone, ...rest } = prev
+        return rest
+      })
+      showToast(`Unlinked from "${bill.name}".`, 'success', { channel: LINK_CHANNEL })
+    } catch (err) {
+      console.error('Failed to undo the link', d.name, err)
+      const words = err instanceof ApiError && err.status !== 0 ? err.message : ''
+      showToast(words || UNLINK_FAILED, 'error', { channel: LINK_CHANNEL })
+    }
+  }
+
+  /**
    * "Link to <Bill>": the bill a find looks like keeps the find's payee words, in the bill's own
    * profile, and the row reads tracked by it. A failure is said under the row, in the server's
    * words when it gave some.
@@ -453,7 +485,12 @@ export function SubscriptionScanPanel(props: SubscriptionScanPanelProps) {
         { profileId: bill.profile_id }
       )
       setLinkedTo((prev) => ({ ...prev, [d.key]: { id: bill.id, name: bill.name } }))
-      if (!props.quiet) showToast(`Linked to "${bill.name}".`, 'success')
+      // Undo even in the setup wizard: a wrong link teaches the bill another payee's words, and the
+      // matcher would pay the bill with that payee's charges from then on.
+      showToast(`Linked to "${bill.name}".`, 'success', {
+        channel: LINK_CHANNEL,
+        action: { label: 'Undo', onClick: () => void unlinkBill(d, bill) },
+      })
     } catch (err) {
       console.error('Failed to link the find to its bill', d.name, err)
       const words = err instanceof ApiError && err.status !== 0 ? err.message : ''

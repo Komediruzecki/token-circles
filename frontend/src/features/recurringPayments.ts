@@ -192,6 +192,21 @@ function billTypeOf(categoryId: number | null, lookup: CategoryLookup): BillType
   return kind !== null && SUBSCRIPTION_KINDS.has(kind) ? 'subscription' : 'bill'
 }
 
+/** The ids of the bills whose name tracks a payee's key or its proposed name's, as a find keeps them. */
+function nameTrackers(
+  tracked: ReadonlyMap<string, number[]>,
+  key: string,
+  nameKey: string
+): { nameTrackedBy?: number[] } {
+  const ids = [
+    ...new Set([
+      ...(tracked.get(key) ?? []),
+      ...(nameKey === '' ? [] : (tracked.get(nameKey) ?? [])),
+    ]),
+  ]
+  return ids.length > 0 ? { nameTrackedBy: ids } : {}
+}
+
 /**
  * The regular payments among `expenses`: the expenses the named match left over, each a dated
  * expense with a non-zero amount.
@@ -202,7 +217,15 @@ export function findRecurringPayments(
   opts: FindRecurringOptions
 ): DetectedSubscription[] {
   const lookup = categoryLookup(opts.categories ?? [])
-  const tracked = new Set(existingBills.map((bill) => payeeKey(bill.name)))
+  // The bills each name key tracks, by id: those bills have their payee already.
+  const tracked = new Map<string, number[]>()
+  for (const bill of existingBills) {
+    const key = payeeKey(bill.name)
+    tracked.set(key, [
+      ...(tracked.get(key) ?? []),
+      ...(typeof bill.id === 'number' ? [bill.id] : []),
+    ])
+  }
 
   const payees = new Map<string, PayeeCharge[]>()
   for (const txn of expenses) {
@@ -266,6 +289,7 @@ export function findRecurringPayments(
       // than the payee's text (cut at NAME_MOST, numbers left out), so its key is checked too.
       alreadyTracked:
         tracked.has(key) || (nameKey !== '' && tracked.has(nameKey)) || tracking.tracked,
+      ...nameTrackers(tracked, key, nameKey),
       ...(tracking.by ? { trackedBy: tracking.by } : {}),
       ...(pattern === null ? {} : { payeePattern: pattern }),
       matchedVia: 'recurring',
