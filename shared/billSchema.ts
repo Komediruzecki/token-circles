@@ -82,6 +82,7 @@ export const BILL_MESSAGES = {
   rangeBoth: 'Enter both the lowest and the highest amount, or neither.',
   rangeOrder: 'Make the highest amount at least the lowest.',
   loan: 'Choose one of your loans from the list, or leave it blank.',
+  loanTaken: 'That loan has its payment bill already. Link the charges to that bill instead.',
 } as const;
 
 const M = BILL_MESSAGES;

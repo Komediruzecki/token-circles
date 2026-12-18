@@ -117,3 +117,33 @@ describe('a year of charges, eleven on a bill and December waiting to be checked
     ).toEqual(year.map((t) => t.id))
   })
 })
+
+describe('two loans paid to one payee', () => {
+  it("never turns one loan's bill into the other's", async () => {
+    const car = await loan('Car loan')
+    const home = await loan('Home loan')
+    const carBill = await bill({ name: 'Car loan', loan_id: car.id })
+    const tx = await charge('2026-12-10')
+    await markPaid(carBill, tx)
+
+    await expect(bindLoanPayment({ loan: home, charge: tx })).rejects.toThrow(
+      'These payments pay the bill for "Car loan".'
+    )
+    const bills = await billsNow()
+    expect(bills.map((b) => [b.name, b.loan_id])).toEqual([['Car loan', car.id]])
+  })
+
+  it("links a charge to the loan's own bill without rolling its amount back", async () => {
+    const car = await loan('Car loan')
+    const carBill = await bill({ name: 'Car loan', loan_id: car.id, amount: 660 })
+    const older = await charge('2026-11-10', 640)
+    await bindLoanPayment({ loan: car, charge: older })
+    const stored = await apiGet<{ amount: number }>(
+      `/api/bills/${String(carBill)}`,
+      'active',
+      PROFILE
+    )
+    expect(stored.amount).toBe(660)
+    expect((await paymentsOf(carBill)).map((p) => p.transaction_id)).toEqual([older.id])
+  })
+})

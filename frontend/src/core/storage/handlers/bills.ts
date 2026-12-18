@@ -243,6 +243,23 @@ export async function billsList(query?: URLSearchParams): Promise<Response> {
 }
 
 /**
+ * Whether another bill of the profile names the loan: a loan has one payment bill, the one the
+ * Loans page reads its payments from (the Worker's db.loanHasAnotherBill). `exceptBillId` is the
+ * bill being saved.
+ */
+async function loanHasAnotherBill(
+  loanId: number,
+  pid: number,
+  exceptBillId: number | null
+): Promise<boolean> {
+  const db = await getDB()
+  const rows = await db.getAllFromIndex('bills', 'by_profile', pid)
+  return rows.some(
+    (row) => Number(row.loan_id) === loanId && Number(row.id) !== (exceptBillId ?? 0)
+  )
+}
+
+/**
  * GET /api/bills/calendar?year=&month= — mirror of the worker route of the same path.
  * The Bills Calendar tab 404'd in serverless/demo mode because only the worker served it.
  */
@@ -358,6 +375,10 @@ export async function billsCreate(body: unknown, headers?: HeadersInit): Promise
   }
   if (!(await currentProfileOwns('loans', bill.loan_id, pid))) {
     return refuse({ loan_id: BILL_MESSAGES.loan })
+  }
+  // A loan has one payment bill.
+  if (bill.loan_id !== null && (await loanHasAnotherBill(bill.loan_id, pid, null))) {
+    return refuse({ loan_id: BILL_MESSAGES.loanTaken })
   }
   const record = {
     profile_id: pid,
@@ -521,6 +542,14 @@ export async function billsUpdate(
   // A loan payment pays a loan of the bill's own profile.
   if (edit.loan_id !== undefined && !(await currentProfileOwns('loans', edit.loan_id, pid))) {
     return refuse({ loan_id: BILL_MESSAGES.loan })
+  }
+  // A loan has one payment bill: another bill naming it keeps it.
+  if (
+    edit.loan_id !== undefined &&
+    edit.loan_id !== null &&
+    (await loanHasAnotherBill(edit.loan_id, pid, Number(bill.id)))
+  ) {
+    return refuse({ loan_id: BILL_MESSAGES.loanTaken })
   }
   const row: Record<string, unknown> = { ...bill, ...edit }
   if (edit.autopay !== undefined) row.autopay = edit.autopay ? 1 : 0

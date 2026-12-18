@@ -371,6 +371,10 @@ billsRoutes.post('/api/bills', requireAuth, async (c) => {
   if (bill.loan_id !== null && !(await db.loanBelongsToProfile(c.env.DB, bill.loan_id, pid))) {
     throw refuse({ loan_id: BILL_MESSAGES.loan });
   }
+  // A loan has one payment bill.
+  if (bill.loan_id !== null && (await db.loanHasAnotherBill(c.env.DB, bill.loan_id, pid, null))) {
+    throw refuse({ loan_id: BILL_MESSAGES.loanTaken });
+  }
   const res = await db.insert(c.env.DB, 'bills', {
     profile_id: pid,
     ...bill,
@@ -410,6 +414,13 @@ billsRoutes.put('/api/bills/:id', requireAuth, async (c) => {
   // A loan payment pays a loan of the bill's own profile.
   if (edit.loan_id != null && !(await db.loanBelongsToProfile(c.env.DB, edit.loan_id, pid))) {
     throw refuse({ loan_id: BILL_MESSAGES.loan });
+  }
+  // A loan has one payment bill: another bill naming it keeps it.
+  if (
+    edit.loan_id != null &&
+    (await db.loanHasAnotherBill(c.env.DB, edit.loan_id, pid, existing.id))
+  ) {
+    throw refuse({ loan_id: BILL_MESSAGES.loanTaken });
   }
   const data: Record<string, unknown> = { ...edit };
   if (edit.autopay !== undefined) data.autopay = edit.autopay ? 1 : 0;

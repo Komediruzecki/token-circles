@@ -7,7 +7,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { apiGet, apiPost, apiPut } from '../../../core/api'
 import { ApiError } from '../../../core/apiError'
-import { bindLoanPayment, bulkCharges, chargesSource, convertBill } from '../loanPaymentBinding'
+import {
+  bindLoanPayment,
+  bulkCharges,
+  chargesSource,
+  convertBill,
+  unbindBill,
+} from '../loanPaymentBinding'
 import type { BindableBill, PaymentCharge } from '../loanPaymentBinding'
 
 vi.mock('../../../core/api', async (importOriginal) => {
@@ -407,5 +413,91 @@ describe('charges a bill holds already', () => {
       'These payments are on 2 bills: Northwind Bank and Car. Pick the payments of one of them and try again.'
     )
     expect(writes()).toEqual([])
+  })
+})
+
+describe('a bill that pays a loan already', () => {
+  const CAR_BILL = {
+    id: 70,
+    profile_id: PROFILE,
+    name: 'Car loan',
+    amount: 640,
+    due_date: '2026-01-10',
+    day_of_month: 10,
+    frequency: 'monthly',
+    payee_pattern: 'northwind bank loan',
+    loan_id: 3,
+    is_active: 1,
+  }
+  const HOME = { id: 4, name: 'Home loan', profile_id: PROFILE }
+
+  beforeEach(() => {
+    const base = vi.mocked(apiGet).getMockImplementation()!
+    vi.mocked(apiGet).mockImplementation(async (path: string, ...rest) => {
+      if (path === '/api/loans') return [LOAN, HOME]
+      return base(path, ...rest)
+    })
+  })
+
+  it("is never turned into another loan's: the binding stops and says whose it is", async () => {
+    bills = [CAR_BILL]
+    links = [{ bill_id: 70, transaction_id: 41 }]
+    await expect(bindLoanPayment({ loan: HOME, charge: charge() })).rejects.toThrow(
+      'These payments pay the bill for "Car loan". Pick that loan, or open the bill and choose Not a loan payment first.'
+    )
+    expect(writes()).toEqual([])
+  })
+
+  it("only links to it when it is this loan's, and leaves its amount and day as they are", async () => {
+    bills = [CAR_BILL]
+    links = [{ bill_id: 70, transaction_id: 41 }]
+    await bindLoanPayment({
+      loan: LOAN,
+      charge: charge(),
+      // An older charge, at an older amount and day: binding it again rolls nothing back.
+      others: [charge({ id: 30, date: '2026-02-06', amount: 600 })],
+    })
+    expect(writes().filter((w) => w.method === 'PUT')).toEqual([])
+    expect(writes().map((w) => w.path)).toEqual(['/api/bills/70/mark-paid'])
+  })
+
+  it("is not taken over by a payee match: another loan's bill is passed over", async () => {
+    // Car and Home are both paid to NORTHWIND BANK LOAN: the Home charge is new, on no bill.
+    bills = [CAR_BILL]
+    await bindLoanPayment({ loan: HOME, charge: charge({ id: 50 }) })
+    expect(writes()[0]).toMatchObject({ method: 'POST', path: '/api/bills', body: { loan_id: 4 } })
+    expect(writes().some((w) => w.path === '/api/bills/70')).toBe(false)
+  })
+
+  it("is the loan's when the loan has one: charges on another bill are left where they are", async () => {
+    bills = [
+      CAR_BILL,
+      { ...CAR_BILL, id: 61, name: 'Northwind Bank', loan_id: null, payee_pattern: null },
+    ]
+    links = [{ bill_id: 61, transaction_id: 40 }]
+    await bindLoanPayment({
+      loan: LOAN,
+      charge: charge(),
+      others: [charge({ id: 40, date: '2026-11-10' })],
+    })
+    expect(writes().map((w) => `${w.method} ${w.path} ${JSON.stringify(w.body)}`)).toEqual([
+      'POST /api/bills/70/mark-paid {"transactionId":41}',
+    ])
+  })
+})
+
+describe('the bill editor', () => {
+  it('refuses to convert a bill that names another loan', async () => {
+    await expect(
+      convertBill({ id: 70, profile_id: PROFILE, name: 'Car loan', amount: 640, loan_id: 9 }, LOAN)
+    ).rejects.toThrow()
+    expect(writes()).toEqual([])
+  })
+
+  it('takes a bill off its loan, in its own profile', async () => {
+    await unbindBill({ id: 70, profile_id: 2, name: 'Car loan', amount: 640, loan_id: 3 })
+    expect(writes()).toEqual([
+      { method: 'PUT', path: '/api/bills/70', body: { loan_id: null }, profileId: 2 },
+    ])
   })
 })
