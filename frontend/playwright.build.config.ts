@@ -9,13 +9,14 @@ import { defineConfig, devices } from '@playwright/test'
  *   git commit --allow-empty -m tmp && pnpm exec vite build --mode dev --outDir <second>
  *   REDESIGN_BUILD_DIR=<first> REDESIGN_UPDATE_DIR=<second> pnpm run test:e2e:build
  *
- * The second build is only for rail-offline.spec.ts, which needs two builds with different commit
- * ids; the others read REDESIGN_BUILD_DIR. CI runs this in e2e.yml's "Build specs" job.
+ * The second build is for the specs that need two builds with different commit ids (rail-offline,
+ * update-reload-build, offline-recovery-build); the others read REDESIGN_BUILD_DIR. CI runs this
+ * in e2e.yml's "Build specs" job.
  */
 export default defineConfig({
   testDir: './tests/redesign',
   testMatch:
-    /(rail-build|add-button-build|rail-offline|shell-chunks-build|update-reload-build)\.spec\.ts$/,
+    /(rail-build|add-button-build|rail-offline|shell-chunks-build|update-reload-build|offline-recovery-build)\.spec\.ts$/,
   // rail-offline.spec.ts serves each build on one port in turn.
   workers: 1,
   retries: process.env.CI ? 1 : 0,

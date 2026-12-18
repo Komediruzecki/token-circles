@@ -14,9 +14,12 @@ export const placeholder = (page: Page) => page.getByTestId('rail-placeholder')
 export const failedColumn = (page: Page) => page.getByTestId('rail-failed')
 export const reloadControl = (page: Page) =>
   failedColumn(page).getByRole('button', { name: 'Reload', exact: true })
-/** The app's root crash screen, in either of its two flavours. */
-export const crashScreen = (page: Page) =>
-  page.getByRole('heading', { name: /^(?:Update available|App Crashed)$/ })
+/**
+ * The app's root crash screen, whatever it says: offline, can't reach, update, didn't load or
+ * a bug (ErrorBoundary.tsx crashWords). By its box, not its heading, so a new wording cannot make
+ * a "no crash screen" check pass by not matching.
+ */
+export const crashScreen = (page: Page) => page.getByTestId('crash-modal')
 
 /** Press Tab from the top of the page until `target` has focus; how many presses it took, or 0. */
 export async function tabsTo(page: Page, target: Locator, most = 8): Promise<number> {

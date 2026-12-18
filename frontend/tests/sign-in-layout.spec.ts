@@ -96,6 +96,18 @@ const VIEWPORTS: readonly ViewportCase[] = [
     checkSubmitWithBox: false,
     checkReachFooterByScroll: true,
   },
+  // A portrait phone with the keyboard up in Chrome or Firefox on iOS: their WKWebView shrinks
+  // the layout viewport, which Safari does not, to about 450 px on a 390 x 844 phone.
+  {
+    name: '390x450-keyboard',
+    width: 390,
+    height: 450,
+    isMobile: true,
+    hasTouch: true,
+    zeroScrollNoBox: false,
+    checkSubmitWithBox: false,
+    checkReachFooterByScroll: true,
+  },
   {
     name: '390x360-keyboard',
     width: 390,
