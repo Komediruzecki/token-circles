@@ -83,6 +83,7 @@ import {
   transactionValues,
 } from '../transactionForm'
 import BulkBar from './BulkBar'
+import { stepTarget } from './listKeys'
 import RecurringStrip from './RecurringStrip'
 import TransactionDetailDrawer from './TransactionDetailDrawer'
 import TransactionFilterSheet from './TransactionFilterSheet'
@@ -828,6 +829,19 @@ export default function TransactionsRedesign() {
   let listKeyUsed: string | null = null
   let listScopeUsed: string | null = null
 
+  // On a server that predates keyset paging, the source holds every row it read. A write to what
+  // the rows hold, seen while the page is hidden too, makes the next list read them again: a list
+  // started while hidden (a period stepped on the Dashboard) would cut the rows read before it.
+  createEffect(
+    on(
+      () => [entityVersion('transactions'), entityVersion('categories'), entityVersion('tags')],
+      () => {
+        source.invalidate()
+      },
+      { defer: true }
+    )
+  )
+
   /** Start the list over, from its top, for the filters, scope and profile now. */
   const startList = () => {
     const scope = JSON.stringify([scopeNow(), activeId()])
@@ -1502,38 +1516,79 @@ export default function TransactionsRedesign() {
   // The keyboard on the phone list: one stop at the list's top, then Up and Down through the rows
   // and Enter to open one. The rows stay tap targets with no stop of their own: a control must
   // never pass under the add button on a phone (DESIGN.md), and a row is the width of the screen.
+  // A step is read from the list's items (listKeys.ts): a day header is stepped over, and a step
+  // into a stretch let go, or onto the next page, waits for it and is taken when it lands.
   let listKeysRef: HTMLButtonElement | undefined
-  const mobileRows = () =>
-    Array.from(listEl()?.querySelectorAll<HTMLElement>('[data-test-id="transactions-row"]') ?? [])
-  const focusMobileRow = (row: HTMLElement | undefined) => {
+  const itemNode = (key: string) =>
+    Array.from(listEl()?.querySelectorAll<HTMLElement>('[data-vkey]') ?? []).find(
+      (node) => node.dataset.vkey === key
+    )
+  const rowNode = (key: string) =>
+    itemNode(key)?.querySelector<HTMLElement>('[data-test-id="transactions-row"]') ?? null
+  const focusMobileRow = (row: HTMLElement | null | undefined) => {
     if (!row) return false
     row.focus({ preventScroll: true })
     row.scrollIntoView({ block: 'nearest' })
     return true
   }
-  /** From the stop at the top: the first row on screen, else the first one rendered. */
+  /** What the sticky header covers at the screen's top, measured as scrollListToTop does. */
+  const coveredTop = () =>
+    stickyPeriodBar() && headerRef ? Math.max(0, headerRef.getBoundingClientRect().bottom) : 0
+  /** From the stop at the top: the first row below what covers the screen, else the first. */
   const enterMobileRows = () => {
-    const rows = mobileRows()
-    focusMobileRow(rows.find((row) => row.getBoundingClientRect().bottom > 0) ?? rows[0])
+    const rows = Array.from(
+      listEl()?.querySelectorAll<HTMLElement>('[data-test-id="transactions-row"]') ?? []
+    )
+    const top = coveredTop()
+    focusMobileRow(rows.find((row) => row.getBoundingClientRect().top >= top) ?? rows[0])
+  }
+  let pendingStep: { from: string; by: 1 | -1 } | null = null
+  const keyOfRow = (row: HTMLElement) => row.closest<HTMLElement>('[data-vkey]')?.dataset.vkey
+  /** Brings item `index` in, so the stretch it is gets fetched and its rows rendered. */
+  const scrollItemIn = (index: number, by: 1 | -1) => {
+    const offsets = untrack(virtual.offsets)
+    const edge = by > 0 ? offsets[index]! : offsets[index + 1]!
+    window.scrollTo(0, Math.max(0, virtual.listTop() + edge - (window.innerHeight || 800) / 2))
   }
   const stepMobileRow = (from: HTMLElement, by: 1 | -1) => {
-    const rows = mobileRows()
-    const at = rows.indexOf(from)
-    if (at >= 0 && focusMobileRow(rows[at + by])) return
-    if (by < 0 && untrack(virtual.range).start === 0) {
+    const key = keyOfRow(from)
+    if (!key) return
+    pendingStep = null
+    const target = stepTarget(untrack(built).items, key, by)
+    if (target.kind === 'row' && focusMobileRow(rowNode(target.key))) return
+    if (target.kind !== 'none') {
+      scrollItemIn(target.index, by)
+      pendingStep = { from: key, by }
+    } else if (by < 0) {
       listKeysRef?.focus()
-      return
+    } else if (pager.tail === 'more' || pager.tail === 'loading') {
+      // Past the last row loaded: the next page brings the row to go to.
+      pendingStep = { from: key, by }
     }
-    // Past the rows rendered: the list renders on half a screen further, then the step is taken.
-    window.scrollBy(0, by * Math.round((window.innerHeight || 800) / 2))
-    requestAnimationFrame(() => {
-      requestAnimationFrame(() => {
-        const again = mobileRows()
-        const i = again.indexOf(from)
-        if (i >= 0) focusMobileRow(again[i + by])
-      })
-    })
   }
+  // A step that waited is taken once its row is rendered, while focus is still where it was.
+  createEffect(
+    on(
+      virtual.rendered,
+      () => {
+        const step = pendingStep
+        if (!step) return
+        queueMicrotask(() => {
+          if (pendingStep !== step) return
+          // Focus moved on elsewhere: the step is dropped. On the page itself it is still the
+          // step's: the row it is from can be made again as the rows it waited for land.
+          const active = document.activeElement
+          if (active !== null && active !== document.body && active !== rowNode(step.from)) {
+            pendingStep = null
+            return
+          }
+          const target = stepTarget(untrack(built).items, step.from, step.by)
+          if (target.kind === 'row' && focusMobileRow(rowNode(target.key))) pendingStep = null
+        })
+      },
+      { defer: true }
+    )
+  )
   const mobileRowKey = (event: KeyboardEvent, open: () => void) => {
     const row = event.currentTarget as HTMLElement
     if (event.target !== row) return
@@ -1544,6 +1599,74 @@ export default function TransactionsRedesign() {
       event.preventDefault()
       open()
     }
+  }
+
+  // Focus stays with its row. A row's element is made again when it changes (a save, a neighbour
+  // added or deleted on its day) and goes when the row is deleted: focus on it would drop to the
+  // page, and from the drawer to the add button. The row and the control focus is on are kept and
+  // given back to the row's new element; for a deleted row, to the row after it, else before it.
+  const FOCUSABLE = 'button, input, select, a[href], [tabindex]'
+  let heldFocus: { key: string; part: number; el: Element; lostAt?: number } | null = null
+  const holdFocus = (event: FocusEvent) => {
+    const el = event.target instanceof Element ? event.target : null
+    const item = el?.closest<HTMLElement>('[data-vkey]')
+    if (el && item?.dataset.vkey && listEl()?.contains(item)) {
+      const part = Array.from(item.querySelectorAll(FOCUSABLE)).indexOf(el)
+      heldFocus = { key: item.dataset.vkey, part, el }
+    } else if (el && !el.closest('[role="dialog"], [role="alertdialog"], [aria-modal="true"]')) {
+      // Somewhere else on the page, not into a dialog the row opened (or its confirm).
+      heldFocus = null
+    }
+  }
+  const heldTarget = (): HTMLElement | null => {
+    const held = heldFocus
+    const item = held ? itemNode(held.key) : undefined
+    if (!held || !item) return null
+    return item.querySelectorAll<HTMLElement>(FOCUSABLE)[Math.max(0, held.part)] ?? null
+  }
+  onMount(() => {
+    document.addEventListener('focusin', holdFocus)
+    onCleanup(() => {
+      document.removeEventListener('focusin', holdFocus)
+    })
+  })
+  createEffect(
+    on(
+      virtual.rendered,
+      () => {
+        const held = heldFocus
+        if (!held || held.el.isConnected) return
+        queueMicrotask(() => {
+          if (heldFocus !== held || held.el.isConnected) return
+          const active = document.activeElement
+          if (active !== null && active !== document.body) return
+          const target = heldTarget()
+          if (target) {
+            target.focus({ preventScroll: true })
+            return
+          }
+          // Not rendered: made again a render later, or scrolled away from. It is kept a moment
+          // for the first, then forgotten.
+          held.lostAt ??= Date.now()
+          if (Date.now() - held.lostAt > 1000) heldFocus = null
+        })
+      },
+      { defer: true }
+    )
+  )
+  /** A row about to go: focus held on it moves to the row after it, else the one before. */
+  const passHeldFocusOn = (key: string) => {
+    const held = heldFocus
+    if (held?.key !== key) return
+    const { items } = untrack(built)
+    const at = items.findIndex((item) => item.key === key)
+    const next =
+      items.slice(at + 1).find((item) => item.kind === 'row') ??
+      items
+        .slice(0, Math.max(0, at))
+        .reverse()
+        .find((item) => item.kind === 'row')
+    heldFocus = next ? { ...held, key: next.key } : null
   }
 
   // The bulk bar floats at the foot of the screen (BulkBar's .bulkBar): it takes the list panel's
@@ -1763,6 +1886,7 @@ export default function TransactionsRedesign() {
         return
       }
     }
+    passHeldFocusOn(`r:${String(tx.id)}`)
     pager.remove(new Set([tx.id]))
     dropFromSelection([tx.id])
     closeDrawer()
@@ -2484,6 +2608,7 @@ export default function TransactionsRedesign() {
             [styles.txRowMobileSelected]: selected(),
             [styles.mRowFirst]: item.first,
             [styles.mRowLast]: item.last,
+            [styles.txRowStickyOffset]: stickyPeriodBar(),
           }}
           data-test-id="transactions-row"
           tabIndex={-1}
@@ -2522,6 +2647,7 @@ export default function TransactionsRedesign() {
                 type="button"
                 class={styles.txTitleBtn}
                 data-test-id="transactions-cell-description"
+                tabIndex={-1}
                 onClick={(e) => {
                   e.stopPropagation()
                   activateMobileRow()
@@ -3231,6 +3357,7 @@ export default function TransactionsRedesign() {
       <div
         id="transactions-ledger-panel"
         ref={panelRef}
+        class={styles.ledgerPanel}
         style={{ 'padding-bottom': bulkRoom() > 0 ? `${String(bulkRoom())}px` : undefined }}
         role="tabpanel"
         aria-labelledby={`tx-tab-${activePillId()}`}
@@ -3595,6 +3722,7 @@ export default function TransactionsRedesign() {
       <Show when={drawerMode()}>
         {(mode) => (
           <TransactionDetailDrawer
+            returnFocusTo={heldTarget}
             mode={mode()}
             transaction={drawerTx()}
             readOnlyReason={lockedHint()}

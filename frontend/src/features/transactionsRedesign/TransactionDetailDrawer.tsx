@@ -64,6 +64,8 @@ function AccountsDidNotLoad(props: {
 }
 
 export interface TransactionDetailDrawerProps {
+  /** Where focus goes as the drawer shuts when its opener has gone (a deleted row's neighbour). */
+  returnFocusTo?: () => HTMLElement | null
   mode: 'add' | 'edit' | 'copy' | 'readonly'
   transaction: Transaction | null
   readOnlyReason: string | null
@@ -177,7 +179,7 @@ export default function TransactionDetailDrawer(props: TransactionDetailDrawerPr
         ref={(el) => {
           dialogFocus(el, {
             onEscape: props.onClose,
-            returnTo: () => document.getElementById(ORBIT_ADD_BUTTON_ID),
+            returnTo: () => props.returnFocusTo?.() ?? document.getElementById(ORBIT_ADD_BUTTON_ID),
           })
         }}
         class={styles.sheet}

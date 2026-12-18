@@ -15,7 +15,7 @@ import {
   setPage,
   setProfiles,
 } from '../../../core/appStore'
-import { __resetDataVersionsForTest } from '../../../core/dataVersions'
+import { __resetDataVersionsForTest, invalidateForRequest } from '../../../core/dataVersions'
 import { setOrbitAddFailed } from '../../../core/orbitAdd'
 import { setPeriod } from '../../../core/periodStore'
 import { readOnlyReason } from '../../../core/profileAccess'
@@ -210,6 +210,26 @@ describe('on an old server, a profile switched while the list is hidden', () => 
         '4',
         '3',
       ])
+    })
+  })
+})
+
+describe('on an old server, a list started while hidden after a write', () => {
+  it('reads the rows again, not the ones it read before the write', async () => {
+    await mount([tx(1, 1), tx(2, 1)])
+    const after = [tx(1, 1), tx(2, 1), tx(3, 1)]
+    // A read made while the list is hidden answers at once; one made once it shows waits.
+    vi.spyOn(api, 'getTransactions').mockImplementation(
+      () => (getPage() === 'transactions' ? new Promise(() => {}) : Promise.resolve(after)) as never
+    )
+    // On the Dashboard: a quick add, then a step of the period there.
+    setPage('dashboard')
+    invalidateForRequest('/api/transactions', 'POST', true)
+    setPeriod({ mode: 'year', year: 2026 })
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    setPage('transactions')
+    await vi.waitFor(() => {
+      expect(rows()).toHaveLength(3)
     })
   })
 })

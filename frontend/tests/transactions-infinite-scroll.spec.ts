@@ -235,6 +235,19 @@ function apart(
   )
 }
 
+/** Whether focus is anywhere inside the phone list. */
+const insideList = (page: Page) =>
+  page.evaluate(() =>
+    Boolean(document.activeElement?.closest('[data-test-id="transactions-mobile-list"]'))
+  )
+
+/** Puts focus on the row of entry `n`, as the arrows would. */
+async function focusRowOf(page: Page, n: number): Promise<void> {
+  await entry(page, n).evaluate((el) => {
+    el.closest<HTMLElement>('[data-test-id="transactions-row"]')?.focus()
+  })
+}
+
 /** The entry number of the row that has focus, or -1 when focus is not on a row. */
 const focusedEntry = (page: Page) =>
   page.evaluate(() => {
@@ -674,6 +687,11 @@ for (const screen of WIDTHS) {
       expect(reached).toBe(true)
       const box = (await stop.boundingBox())!
       expect(apart(box, (await page.getByTestId('orbit-add-btn').boundingBox())!, 6)).toBe(true)
+      // One more Tab leaves the list: none of its rows, nor anything in them, is a stop.
+      await page.keyboard.press('Tab')
+      expect(await insideList(page), 'Tab went on into the list').toBe(false)
+      await page.keyboard.press('Shift+Tab')
+      await expect(stop).toBeFocused()
 
       // Down goes into the rows, Up from the first goes back to the stop.
       await page.keyboard.press('ArrowDown')
@@ -703,6 +721,68 @@ for (const screen of WIDTHS) {
       await expect.poll(() => focusedEntry(page)).toBe(PAGE + 4)
     })
 
+    test('focus stays with its row through a save, and moves on after a delete', async ({
+      page,
+    }) => {
+      test.skip(!screen.phone, "the phone list's keyboard")
+      profileId = await openCloud(page, 200)
+      await ledger(page).getByTestId('transactions-list-keys').focus()
+      for (let i = 0; i < 3; i += 1) await page.keyboard.press('ArrowDown')
+      await expect.poll(() => focusedEntry(page)).toBe(3)
+      const drawer = page.getByTestId('tx-detail-drawer')
+      // A save brings the row back changed, as a new element: focus comes back to it, and the
+      // arrows go on from it.
+      await page.keyboard.press('Enter')
+      await expect(drawer).toBeVisible()
+      await page.getByTestId('tx-notes').fill('Checked against the receipt')
+      await page.getByTestId('tx-save-btn').click()
+      await expect(drawer).toBeHidden()
+      await expect(busy(page)).toHaveCount(0)
+      await frames(page, 3)
+      await expect.poll(() => focusedEntry(page)).toBe(3)
+      await page.keyboard.press('ArrowDown')
+      await expect.poll(() => focusedEntry(page)).toBe(4)
+      // A delete takes the row away: focus goes to the row after it, not to the add button.
+      await page.keyboard.press('Enter')
+      await expect(drawer).toBeVisible()
+      await page.getByTestId('tx-delete-btn').click()
+      const confirm = page.getByTestId('confirm-accept')
+      await confirm.waitFor({ state: 'visible', timeout: 2000 }).catch(() => undefined)
+      if (await confirm.isVisible()) await confirm.click()
+      await expect(drawer).toBeHidden()
+      await expect.poll(() => focusedEntry(page)).toBe(5)
+    })
+
+    test('a step onto the next page waits for it, then lands on its first row', async ({
+      page,
+    }) => {
+      test.skip(!screen.phone, "the phone list's keyboard")
+      const pages = await holdNextPages(page)
+      profileId = await openCloud(page, 200)
+      pages.hold()
+      // To the last row of the first page; the next page is asked for and held (no wait for it).
+      for (let i = 0; i < 40 && !(await centreOn(page, `Sample entry ${String(PAGE)}`)); i += 1) {
+        await page.evaluate(() => {
+          window.scrollBy(0, window.innerHeight)
+        })
+        await frames(page, 2)
+      }
+      await frames(page, 3)
+      await focusRowOf(page, PAGE)
+      await expect.poll(() => focusedEntry(page)).toBe(PAGE)
+      const before = await page.evaluate(() => window.scrollY)
+      // The next page is on its way: the step waits, focus stays, and the screen does not run on.
+      await page.keyboard.press('ArrowDown')
+      await page.keyboard.press('ArrowDown')
+      await frames(page, 4)
+      expect(await focusedEntry(page)).toBe(PAGE)
+      expect(Math.abs((await page.evaluate(() => window.scrollY)) - before)).toBeLessThan(120)
+      // The page lands below the screen: the screen stays where it is, and the step is taken.
+      pages.release()
+      await expect.poll(() => focusedEntry(page)).toBe(PAGE + 1)
+      expect(Math.abs((await page.evaluate(() => window.scrollY)) - before)).toBeLessThan(200)
+    })
+
     test('an old link with a page number opens the list at its top', async ({ page }) => {
       const errors: string[] = []
       page.on('pageerror', (error) => errors.push(error.message))
@@ -722,6 +802,56 @@ for (const screen of WIDTHS) {
       await allTime(page)
       await expect(entry(page, 1)).toBeInViewport()
       expect(errors).toEqual([])
+    })
+  })
+}
+
+for (const sized of [
+  { label: 'a landscape phone, 740x360', width: 740, height: 360, pinned: false },
+  { label: 'a phone, 390, with the period bar pinned', width: 390, height: 844, pinned: true },
+]) {
+  test.describe(`Transactions keyboard on ${sized.label}`, () => {
+    test.use({ viewport: { width: sized.width, height: sized.height } })
+    let profileId: number | undefined
+    test.afterEach(async ({ page }) => {
+      await removeProfile(page, profileId)
+      profileId = undefined
+    })
+
+    test('the arrows keep the row they are on in sight, under nothing', async ({ page }) => {
+      if (sized.pinned) {
+        await page.addInitScript(() => {
+          localStorage.setItem('finance-sticky-period-bar', 'true')
+        })
+      }
+      profileId = await openCloud(page, 200)
+      const bar = ledger(page).getByTestId('bulk-action-bar')
+      if (!sized.pinned) {
+        // With rows selected the bulk bar floats at the foot of a short screen.
+        await ledger(page).getByTestId('transactions-filter-toggle').click()
+        await page.getByTestId('filter-sheet-select-mode').click()
+        await entry(page, 1).click()
+        await expect(bar).toBeVisible()
+      } else {
+        // Deep in the list, so the period bar is pinned over it; Up brings rows in from above.
+        await scrollToEntry(page, 30)
+        await focusRowOf(page, 30)
+      }
+      if (!sized.pinned) await ledger(page).getByTestId('transactions-list-keys').focus()
+      for (let step = 1; step <= 8; step += 1) {
+        await page.keyboard.press(sized.pinned ? 'ArrowUp' : 'ArrowDown')
+        await expect.poll(() => focusedEntry(page)).not.toBe(-1)
+        await frames(page, 2)
+        const row = await page.evaluate(() => {
+          const box = document.activeElement!.getBoundingClientRect()
+          return { top: box.top, bottom: box.bottom }
+        })
+        const header = (await ledger(page).locator('header').first().boundingBox())!
+        const covered = sized.pinned ? header.y + header.height : 44
+        expect(row.top, `step ${String(step)}: under the top`).toBeGreaterThanOrEqual(covered - 1)
+        const foot = sized.pinned ? sized.height : (await bar.boundingBox())!.y
+        expect(row.bottom, `step ${String(step)}: under the foot`).toBeLessThanOrEqual(foot + 1)
+      }
     })
   })
 }

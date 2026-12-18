@@ -785,6 +785,14 @@
 }
 
 .ledgerCard:focus,
+/* Nothing in the list's panel anchors the browser's scroll: the list keeps the rows in view still
+   itself (virtualWindow.ts). The placeholders and the list's end sit after the rows, and at the
+   end of a page they were often all the browser could anchor on: a page landing above them moved
+   the screen down by the height of its rows. */
+.ledgerPanel {
+  overflow-anchor: none;
+}
+
 .mobileLedgerWrap {
   position: relative;
 }
@@ -846,8 +854,14 @@
 }
 
 .txRowMobile {
+  /* Under the sticky day header; the room at the bottom is html's scroll-padding (Layout). */
   scroll-margin-top: calc(var(--top-strip-h, 44px) + 48px);
-  scroll-margin-bottom: calc(var(--fab-clearance, 96px) + var(--bulk-bar-room, 0px));
+}
+
+/* With the period bar pinned, the day headers stand below it (.dayHeaderStickyOffset): so do
+   the rows a key brings in. */
+.txRowStickyOffset {
+  scroll-margin-top: calc(var(--top-strip-h, 44px) + 48px + 148px);
 }
 
 .ledgerCard:focus-visible,
@@ -2616,6 +2630,10 @@ select.fieldControl {
   .dayHeader,
   .dayHeaderStickyOffset {
     top: var(--top-strip-h, 44px);
+  }
+
+  .txRowStickyOffset {
+    scroll-margin-top: calc(var(--top-strip-h, 44px) + 48px);
   }
 
   .kpiGrid {
