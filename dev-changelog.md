@@ -9,6 +9,100 @@ All notable changes to Token Circles are documented here. The format is based on
 
 ## [Unreleased]
 
+### Losing the connection: at start, mid-use and mid-update, and crash-screen buttons that recover
+
+Reported on iPhone on 18 Dec 2026 (Firefox and Chrome there are both WKWebView), on build
+5.17.6-604-gd302d9b3: offline and signed in, the crash screen said "Update available. A new version
+came out" over `Unable to preload CSS for …/assets/WidgetBoundary-C-L85IF3.css`; after reconnecting,
+Reload and Clear cache & reload did nothing. Signed out and offline, the app did not load.
+
+- **The kit's reload ladder has no latch and no unbounded wait** (`packages/pwa-kit/src/register.ts`).
+  `reloadToLatest` started with `if (reloading) return` on a module flag nothing reset:
+  bootRecovery's automatic reload offline went nowhere (WKWebView keeps the page when a reload
+  fails before any answer), and every later Reload returned at once. Now every reload goes through
+  `requestReload`, which drops a second request only while one may still be on its way
+  (`RELOAD_UNLOAD_GRACE_MS`, 4 s, twice), follows a reload that left the page where it was with a
+  navigation to a fresh address (`freshAddress`, `?pwa-fresh=<time>`, hash kept), and is called
+  off by `pagehide`. Concurrent calls share one climb. `getRegistration()` (1.5 s), `update()`
+  (4 s) and `unregister()` (1.5 s) are bounded. It returns `ReloadOutcome`: `'offline'` when
+  nothing could be loaded (no network and no worker to serve the page), in which case it reloads
+  nothing. It unregisters only when the origin answers: `update()` resolving, or `probeOrigin()`
+  (HEAD past the HTTP cache, 3 s), so wifi with no internet behind it no longer deletes the only
+  copy of the app. A waiting worker is adopted offline too. No service worker support at all
+  (`container: null`) is a fresh-address navigation, or `'offline'`.
+- **The worker fetches a fresh-address navigation from the network first**
+  (`sw-runtime.ts` `FRESH_NAVIGATION_PARAM`, `handleShellNavigation`), whichever build it is, and
+  falls back to its cached shell only when the network does not answer. `forgetFreshNavigation()`
+  (index.tsx) takes the parameter off the address once the page is up.
+- **One connectivity state** (`frontend/src/core/connectivity.ts`): `navigator.onLine` and its
+  events, plus requests that got no answer (`apiFetch` calls `noteNoAnswer` / `noteAnswer`). A
+  dropped request starts a probe (HEAD `/`, no-store); `unreachable` only when that gets no answer
+  either. `whenReachable()` is one shared loop (the online event, a page shown again, a probe every
+  2 s doubling to 30 s).
+- **The app's one offline indicator** (`components/ConnectionNotice.tsx`), above the page in App and
+  at the top of the sign-in card (`.banners`, now drawn for every stage): "You're offline. Connect
+  to the internet to reach your account.", "… to sign in.", or "Your data on this device still
+  works." in local-first; "Can't reach Token Circles. …" when online with nothing answering; "You're
+  back online." for 3 s. The Dashboard summary card's own "Offline. Showing figures saved on this
+  device." note and its online/offline listeners are gone.
+- **Signed in and offline at start, the app opens** (App.tsx, `api.sessionCheck()`): `/auth/me`
+  with no answer is `no-answer`, not signed out. A browser whose recorded screen
+  (`finance-screen`) is the app opens the app with the notice, skips the plan intent and the setup
+  wizard, and reloads once `whenReachable()` resolves (a toast with Reload instead when something
+  is half typed). One whose recorded screen is the sign-in screen gets it.
+- **The crash screen says why a part did not load** (`core/crashCause.ts`, `ErrorBoundary.tsx`
+  `crashWords`): offline (`navigator.onLine` false), unreachable (HEAD on the failed file, past
+  every cache, gets no answer within 3 s), update (404, 410, or HTML for the file), hiccup (the file
+  is there) or broken (not a chunk). Offline and unreachable say so, never "a new version", offer
+  no Clear cache & reload and no erase buttons, reload by themselves once `whenReachable()`
+  resolves (at most once a minute, `tc-reconnect-reload`), and their Reload waits for the
+  connection ("Waiting for a connection…").
+- **Every crash-screen button shows what it is doing at once and ends in a navigation**: Reload
+  ("Reloading…", then "Token Circles didn't reload. Close it and open it again." after 10 s, with the
+  button working again); Clear cache & reload (each `getRegistrations`, `unregister`, `caches.keys`
+  and `caches.delete` step bounded to 1.5 s, then a fresh-address navigation, and offline it waits
+  for the connection rather than delete the only copy); the two erase buttons (bounded IndexedDB
+  deletes, then a fresh-address navigation instead of `location.reload()`); Dismiss & Continue
+  calls the render boundary's `reset()`, which did nothing before.
+- **bootRecovery does not reload offline** (`core/bootRecovery.ts`): a chunk that fails while
+  `navigator.onLine` is false is let through to its boundary unprevented, spends no session guard
+  and marks no recovery in flight; a `reloadToLatest` that says `'offline'` releases the in-flight
+  flag so the crash screen shows.
+- **The update overlay recovers from a dropout** (`core/updateReload.ts`, #855's flow): a new `lost`
+  event turns an update into `failed: offline` when the kit reloaded nothing or the connection went
+  before the give-up, and an offline notice retries by itself once `whenReachable()` resolves (a
+  dismissed one stays dismissed). A retry after `stuck` runs the kit again instead of a plain reload.
+  The automatic reload on a hashchange (`appVersion.ts` `reloadForUpdate`) waits while offline,
+  with its guard unspent.
+- **The boot watchdog in index.html asks the origin first**: with no answer it keeps the worker and
+  Cache Storage, shows "You're offline" with no reset, and reloads to a fresh address once the
+  origin answers; online it clears them as before, each step bounded to 1.5 s, and navigates to a
+  fresh address.
+- **Failures read the connection** (`core/loadFailure.ts` `describeFailure`): the browser's own
+  "Failed to fetch", "Load failed" and "NetworkError…" TypeErrors are `offline` or `unreachable`,
+  not `broken`, and a chunk failure offline is `offline`. `PageFailure` tries again by itself when
+  the connection comes back for an offline or unreachable failure. The rail's Reload waits for the
+  connection (`core/reloadWhenOnline.ts`, `RailFailed.tsx`).
+- **Writes offline**: there is no offline queue. A change saved offline on a signed-in account
+  fails with `ApiError(0, OFFLINE)`; the quick entry toasts "You're offline. Reconnect and try
+  again." and keeps the entry, and the form kit says it under the form.
+- **Tests**: `packages/pwa-kit/test/register.test.ts` (no service worker, a lookup, update or
+  unregister that never settles, the origin not answering, offline then online, the adopted worker
+  offline, the fresh-address last rung, `pagehide`, the latch released, the accepted update
+  reloading again); `sw-runtime.test.ts` (fresh navigation from the network, cached shell when it
+  is gone); `frontend/src/core/__tests__/connectivity.test.ts`, `crashCause.test.ts`;
+  `components/__tests__/ErrorBoundary.test.tsx` (copy by cause, the automatic reload and its
+  once-a-minute guard, Reload waiting, the stuck notice, bounded clearing, Dismiss),
+  `ConnectionNotice.test.tsx`, `PageFailure.test.tsx`; `bootRecovery.test.ts`,
+  `updateReload.test.ts`, `appVersion.test.ts`, `loadFailure.test.ts`;
+  `src/__tests__/bootWatchdog.test.ts` (index.html's script, run with stand-ins); Playwright
+  `tests/redesign/offline-recovery-build.spec.ts` (an old build whose chunks are gone, offline then
+  back; signed out offline with the keyboard up and Continue with no account; signed in offline at
+  start; a dropout between the update notice and Reload), `tests/offline-mid-use.spec.ts` (the
+  notice, a quick entry saved offline, the refetch on reconnect) and a 390 x 450 keyboard case in
+  `tests/sign-in-layout.spec.ts`. Chromium only: Playwright's WebKit is not the WKWebView an iPhone
+  browser runs.
+
 ### Three flaky checks wait for what they test
 
 - **`profile-dropdown.spec.ts`, "create profile and check no duplicates"**: creating a profile
