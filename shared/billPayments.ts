@@ -204,6 +204,28 @@ export function outsidePaymentBehind(
 }
 
 /**
+ * The payment that undoing `row`, or deleting its charge, puts back: the one made outside the app
+ * that the bank's charge took over (outsidePaymentBehind), or autopay's, which the bank's charge
+ * took the place of, on its own or by Replace. Autopay's comes back as an `autopay` row with no
+ * transaction yet, and its expense is written again (worker/src/billExpenses.ts
+ * refilledPaymentStatements, idb.ts _refillAutopayInTx). Null when the undo takes the row away.
+ */
+export function paymentBehind(
+  row: ReplacedPayment
+): { kind: 'outside' | 'autopay'; amount: number; paid_date: string } | null {
+  const outside = outsidePaymentBehind(row);
+  if (outside !== null) return { kind: 'outside', ...outside };
+  if (row.kind !== 'matched' && row.kind !== 'confirmed') return null;
+  if (row.transaction_id === null) return null;
+  if (row.replaced_kind !== 'autopay' || typeof row.replaced_paid_date !== 'string') return null;
+  return {
+    kind: 'autopay',
+    amount: Number(row.replaced_amount) || 0,
+    paid_date: row.replaced_paid_date,
+  };
+}
+
+/**
  * The payment an undo takes from `rows` (one bill's): the one named, else the latest. Null when
  * the one named is gone (already undone) or the bill has none.
  */

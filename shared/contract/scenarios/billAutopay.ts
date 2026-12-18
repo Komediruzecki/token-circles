@@ -600,6 +600,96 @@ export const billAutopay = [
   ),
 
   scenario(
+    "undoing the bank's charge that took an autopay payment's place brings the payment back, with its expense",
+    async (api, expect) => {
+      const music = await addCategory(api, expect, 'Streaming');
+      const { streaming, everyday, payment } = await recordedToday(api, expect, {
+        category_id: music,
+      });
+      const bank = await charge(api, expect, { amount: 10.2, account_id: everyday });
+      expect((await listed(api, expect, streaming)).paid).toBe(true);
+      expect(await paymentsOf(api, expect, streaming)).toEqual([
+        expect.objectContaining({ id: payment, kind: 'matched', transaction_id: bank }),
+      ]);
+      expectMoney(expect, await balanceOf(api, expect, everyday), 489.8, 'Everyday, the charge');
+
+      expectOk(
+        expect,
+        await api.post(`/api/bills/${streaming}/mark-unpaid`, { paymentId: payment }),
+        'undo the link'
+      );
+      // The undo itself writes the expense again: the account has it before any bills read.
+      expect(await listTransactions(api, expect)).toHaveLength(2);
+      expectMoney(expect, await balanceOf(api, expect, everyday), 479.81, 'Everyday, at once');
+      // The bill is paid by autopay again, with a new expense, and the charge stays the bank's.
+      expect((await listed(api, expect, streaming)).paid).toBe(true);
+      const [back] = await paymentsOf(api, expect, streaming);
+      expect(back).toMatchObject({ id: payment, kind: 'autopay', occurrence: today() });
+      expect(back.transaction_id).not.toBe(bank);
+      expect(await transaction(api, expect, back.transaction_id as number)).toMatchObject({
+        description: 'Example Streaming',
+        account_id: everyday,
+        category_id: music,
+      });
+      expect(await listTransactions(api, expect)).toHaveLength(2);
+      expectMoney(expect, await balanceOf(api, expect, everyday), 479.81, 'Everyday, both');
+      expect(await toCheck(api, expect)).toEqual([]);
+    }
+  ),
+
+  scenario(
+    "deleting the bank's charge that took an autopay payment's place brings the payment back, with its expense",
+    async (api, expect) => {
+      const { streaming, everyday, payment } = await recordedToday(api, expect);
+      const bank = await charge(api, expect, { amount: 10.2, account_id: everyday });
+      expect((await listed(api, expect, streaming)).paid).toBe(true);
+      expect(await listTransactions(api, expect)).toHaveLength(1);
+
+      expectOk(expect, await api.delete(`/api/transactions/${bank}`), 'DELETE the charge');
+      expect((await listed(api, expect, streaming)).paid).toBe(true);
+      const [back] = await paymentsOf(api, expect, streaming);
+      expect(back).toMatchObject({ id: payment, kind: 'autopay', occurrence: today() });
+      expect(back.transaction_id).not.toBeNull();
+      const [expense] = await listTransactions(api, expect);
+      expect(expense).toMatchObject({ id: back.transaction_id, description: 'Example Streaming' });
+      expectMoney(expect, await balanceOf(api, expect, everyday), 490.01, 'Everyday');
+      // Read again, nothing more is written.
+      await listed(api, expect, streaming);
+      expect(await listTransactions(api, expect)).toHaveLength(1);
+    }
+  ),
+
+  scenario(
+    'Replace, then undo, brings the autopay payment back, with its expense',
+    async (api, expect) => {
+      const { streaming, everyday, payment } = await recordedToday(api, expect);
+      const bank = await charge(api, expect, { amount: 12.49, account_id: everyday });
+      expectOk(
+        expect,
+        await api.post(`/api/bills/${streaming}/mark-paid`, {
+          transactionId: bank,
+          replaces: payment,
+        }),
+        'Replace'
+      );
+      const [confirmed] = await paymentsOf(api, expect, streaming);
+      expect(confirmed).toMatchObject({ kind: 'confirmed', transaction_id: bank });
+      expectOk(
+        expect,
+        await api.post(`/api/bills/${streaming}/mark-unpaid`, { paymentId: confirmed.id }),
+        'undo'
+      );
+      expect((await listed(api, expect, streaming)).paid).toBe(true);
+      const [back] = await paymentsOf(api, expect, streaming);
+      expect(back).toMatchObject({ kind: 'autopay', occurrence: today() });
+      expect(back.transaction_id).not.toBe(bank);
+      expect(back.transaction_id).not.toBeNull();
+      expect(await listTransactions(api, expect)).toHaveLength(2);
+      expectMoney(expect, await balanceOf(api, expect, everyday), 477.52, 'Everyday, both');
+    }
+  ),
+
+  scenario(
     'a backup keeps what autopay recorded, and one made before autopay records no date past',
     async (api, expect) => {
       await recordedToday(api, expect);

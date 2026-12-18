@@ -22,3 +22,30 @@
 ALTER TABLE bills ADD COLUMN autopay_through TEXT;
 
 ALTER TABLE users ADD COLUMN time_zone TEXT;
+
+-- A deleted transaction takes its payments with it (migration 0054), except a row the bank's
+-- charge took over (migration 0055 for one made outside the app): it goes back to the payment it
+-- remembers. One that was autopay's comes back as an 'autopay' row with no transaction, and the
+-- next read of the profile's bills writes its expense again, as autopay first wrote it
+-- (worker/src/billMatching.ts), so deleting the charge or undoing its import leaves the date paid
+-- and nothing missing from the account. The charge is gone, so no "Not this one" is kept for it.
+DROP TRIGGER IF EXISTS bill_payments_when_transaction_deleted;
+CREATE TRIGGER bill_payments_when_transaction_deleted
+AFTER DELETE ON transactions
+FOR EACH ROW
+BEGIN
+  UPDATE bill_payments
+     SET kind = 'outside', transaction_id = NULL, amount = COALESCE(replaced_amount, 0),
+         paid_date = replaced_paid_date,
+         replaced_kind = NULL, replaced_amount = NULL, replaced_paid_date = NULL
+   WHERE transaction_id = OLD.id AND kind IN ('matched', 'confirmed') AND replaced_kind = 'outside'
+     AND replaced_paid_date IS NOT NULL;
+  UPDATE bill_payments
+     SET kind = 'autopay', transaction_id = NULL, amount = COALESCE(replaced_amount, 0),
+         paid_date = replaced_paid_date,
+         replaced_kind = NULL, replaced_amount = NULL, replaced_paid_date = NULL
+   WHERE transaction_id = OLD.id AND kind IN ('matched', 'confirmed') AND replaced_kind = 'autopay'
+     AND replaced_paid_date IS NOT NULL;
+  DELETE FROM bill_payments WHERE transaction_id = OLD.id;
+  DELETE FROM bill_match_decisions WHERE transaction_id = OLD.id;
+END;
