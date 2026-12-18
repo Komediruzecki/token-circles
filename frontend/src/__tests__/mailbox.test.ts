@@ -360,6 +360,46 @@ describe('the mailbox', () => {
     expect(readdirSync(box.dir)).toEqual([])
   })
 
+  // A sender still writing when the mailbox refuses must get the 413, not a reset. The mailbox
+  // used to answer as soon as a body passed the limit and close the connection behind the answer,
+  // so a sender writing the rest got EPIPE, which failed the case above now and then.
+  it('refuses a mail too large to take once all of it is in', async () => {
+    const box = await start()
+    const huge = Buffer.from(mail({ html: 'x'.repeat(3 * 1024 * 1024) }))
+    const seen = await new Promise<string[]>((res) => {
+      const events: string[] = []
+      const req = request(
+        {
+          host: '127.0.0.1',
+          port: box.port,
+          method: 'POST',
+          path: '/emails',
+          headers: {
+            Host: `127.0.0.1:${box.port}`,
+            'Content-Type': 'application/json',
+            'Content-Length': String(huge.length),
+          },
+        },
+        (response) => {
+          events.push(`answered ${String(response.statusCode)}`)
+          response.resume()
+        }
+      )
+      req.on('error', (err: NodeJS.ErrnoException) => events.push(`error ${String(err.code)}`))
+      req.on('finish', () => events.push('sent'))
+      req.on('close', () => {
+        res(events)
+      })
+      // Past the limit, a pause long enough for an answer, then the rest.
+      const cut = 2.5 * 1024 * 1024
+      req.write(huge.subarray(0, cut))
+      setTimeout(() => {
+        req.end(huge.subarray(cut))
+      }, 300)
+    })
+    expect(seen.sort()).toEqual(['answered 413', 'sent'])
+  })
+
   it('answers only requests addressed to this machine', async () => {
     const box = await start()
     await call(box, 'POST', '/emails', mail())
