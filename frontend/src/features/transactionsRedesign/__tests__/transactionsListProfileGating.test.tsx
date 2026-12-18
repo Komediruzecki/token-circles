@@ -13,6 +13,7 @@ import { __resetDataVersionsForTest } from '../../../core/dataVersions'
 import { setOrbitAddFailed } from '../../../core/orbitAdd'
 import { setPeriod } from '../../../core/periodStore'
 import { readOnlyReason } from '../../../core/profileAccess'
+import { asOldServer } from '../../__tests__/transactionPages'
 import TransactionsRedesign from '../TransactionsRedesign'
 import type { Transaction } from '../../../types/models'
 
@@ -67,6 +68,7 @@ beforeEach(() => {
   }))
   vi.spyOn(console, 'error').mockImplementation(() => {})
   vi.spyOn(api, 'getCategories').mockResolvedValue([])
+  asOldServer()
   vi.spyOn(api, 'getAccounts').mockResolvedValue([])
   vi.spyOn(api, 'getTags').mockResolvedValue([])
   vi.spyOn(api, 'getRecurring').mockResolvedValue([])
@@ -119,7 +121,7 @@ describe("another profile's rows", () => {
     await mount([tx(1, 1), tx(2, 2), tx(3, 1)])
 
     const all = host.querySelector<HTMLInputElement>(
-      'thead input[type=checkbox][aria-label="Select all transactions on this page"]'
+      'thead input[type=checkbox][aria-label="Select all loaded transactions"]'
     )!
     all.checked = true
     all.dispatchEvent(new Event('change', { bubbles: true }))

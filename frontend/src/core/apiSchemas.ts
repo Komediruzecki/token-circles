@@ -19,6 +19,34 @@ export const apiSchemas = {
     z.object({ rows: z.array(Schemas.TransactionSchema) }).loose(),
   ]),
   transaction: Schemas.TransactionSchema,
+  // `GET /api/transactions?keyset=1` (shared/transactionPage.ts), or the old list a server from
+  // before keyset paging answers the same request with (transactionPageSource.ts falls back).
+  transactionPage: z.union([
+    z.object({
+      keyset: z.literal(true),
+      rows: z.array(Schemas.TransactionSchema),
+      next_cursor: z.string().nullable(),
+      day_totals: z
+        .record(z.string(), z.object({ net: z.number(), flow: z.boolean(), transfers: z.number() }))
+        .optional(),
+      summary: z
+        .object({
+          count: z.number(),
+          income: z.number(),
+          expense: z.number(),
+          income_count: z.number(),
+          expense_count: z.number(),
+          transfer_count: z.number(),
+          uncategorised: z.number(),
+          uncategorised_all: z.number(),
+          reconciled: z.number(),
+          scope_count: z.number(),
+        })
+        .optional(),
+    }),
+    z.array(z.unknown()),
+    z.object({ rows: z.array(z.unknown()) }).loose(),
+  ]),
   categories: z.array(Schemas.CategorySchema),
   category: Schemas.CategorySchema,
   accounts: z.array(Schemas.AccountSchema),

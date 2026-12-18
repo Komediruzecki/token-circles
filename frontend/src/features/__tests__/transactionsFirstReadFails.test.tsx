@@ -72,7 +72,7 @@ const text = () =>
     .join(' ')
 
 async function mountWithFirstReadFailing() {
-  const read = vi.spyOn(api, 'getTransactions').mockRejectedValueOnce(new Error('offline'))
+  const read = vi.spyOn(api, 'getTransactionPage').mockRejectedValueOnce(new Error('offline'))
   setPage('transactions')
   const { default: Transactions } = await import('../transactionsRedesign/TransactionsRedesign')
   dispose = render(() => <Transactions />, host)

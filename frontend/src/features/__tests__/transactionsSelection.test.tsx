@@ -213,9 +213,10 @@ describe('a row hidden by a filter', () => {
     )!
     search.value = 'Coffee'
     search.dispatchEvent(new Event('input', { bubbles: true }))
-    await flush()
-
-    expect(rowByDescription(root, 'Books'), 'filtered out of the table').toBeUndefined()
+    // The list asks for the matches once typing pauses.
+    await vi.waitFor(() => {
+      expect(rowByDescription(root, 'Books'), 'filtered out of the table').toBeUndefined()
+    })
     expect(rowByDescription(root, 'Coffee'), 'the match is listed').toBeDefined()
     expect(selectionCount(root), 'but still selected').toBe('1 selected')
   })

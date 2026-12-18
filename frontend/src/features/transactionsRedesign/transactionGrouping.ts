@@ -11,6 +11,7 @@ import { formatDate } from '../../../../shared/dateFormat'
 import { formatCurrency, getLocalCurrency } from '../../core/api'
 import { txBaseValue } from '../../core/currency'
 import { isoDate, localToday, parseLocalDate } from '../../utils/period'
+import type { PageSummary } from '../../../../shared/transactionPage'
 import type { Category, Transaction } from '../../types/models'
 
 export type TypeFilter = 'all' | 'expense' | 'income' | 'transfer'
@@ -171,6 +172,32 @@ export function computePeriodMetrics(transactions: readonly Transaction[]): Peri
     incomeCount,
     expenseCount,
     transferCount,
+    incomeSharePct,
+    expenseSharePct,
+    savingsRatePct,
+  }
+}
+
+/**
+ * The same KPI figures from the server's summary of the whole filtered list (shared/transactionPage.ts),
+ * which the page no longer holds in full. No summary yet reads as an empty period.
+ */
+export function summaryMetrics(summary: PageSummary | null | undefined): PeriodMetrics {
+  const income = summary?.income ?? 0
+  const expenses = summary?.expense ?? 0
+  const net = income - expenses
+  const volume = income + expenses
+  const incomeSharePct = volume > 0 ? Math.round((income / volume) * 1000) / 10 : 0
+  const expenseSharePct = volume > 0 ? Math.max(0, Math.round((100 - incomeSharePct) * 10) / 10) : 0
+  const savingsRatePct = income > 0 ? Math.round((net / income) * 1000) / 10 : null
+  return {
+    income,
+    expenses,
+    net,
+    count: summary?.count ?? 0,
+    incomeCount: summary?.income_count ?? 0,
+    expenseCount: summary?.expense_count ?? 0,
+    transferCount: summary?.transfer_count ?? 0,
     incomeSharePct,
     expenseSharePct,
     savingsRatePct,

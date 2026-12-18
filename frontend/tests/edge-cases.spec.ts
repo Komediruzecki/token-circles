@@ -18,18 +18,22 @@ test.describe('Edge Cases & Error Handling', () => {
     await expect(page.getByTestId('dashboard-header')).toBeVisible({ timeout: 15000 })
   })
 
-  test('should paginate a large transaction dataset', async ({ page }) => {
+  test('should read a large transaction dataset to its end by scrolling', async ({ page }) => {
     await navigateToRoute(page, 'transactions')
     await expect(page.getByTestId('transactions-table')).toBeVisible({ timeout: 10000 })
-    // The page opens on the current calendar month, where the seed puts 50-70 rows against a
-    // 50-row page — right on the boundary. Widen to all time, which the seed fills across years.
-    // Scoped to this page: visited pages stay mounted, so the dashboard's period bar is still in
-    // the DOM and a bare test-id matches two elements.
-    await page.getByTestId('page-transactions').getByTestId('period-label').click()
+    // Widen to all time, which the seed fills across years: more than one 50-row page. Scoped to
+    // this page: visited pages stay mounted, so the dashboard's period bar is still in the DOM and
+    // a bare test-id matches two elements.
+    const tx = page.getByTestId('page-transactions')
+    await tx.getByTestId('period-label').click()
     await page.getByTestId('period-pill-all').click()
-    await expect(page.getByTestId('transactions-pagination').first()).toBeVisible({
-      timeout: 10000,
-    })
+    await expect(tx.getByTestId('transactions-row').first()).toBeVisible({ timeout: 10000 })
+    // Scrolling hard to the end, again and again, reads every page and ends on the list's end.
+    const end = tx.getByTestId('transactions-list-end')
+    await expect(async () => {
+      await page.mouse.wheel(0, 20000)
+      await expect(end).toBeVisible({ timeout: 1000 })
+    }).toPass({ timeout: 20000 })
   })
 
   test('should reject an empty account form (modal stays open)', async ({ page }) => {

@@ -20,18 +20,26 @@ test.describe('UI Components', () => {
     expect(await page.getByTestId('transactions-row').count()).toBeGreaterThan(0)
   })
 
-  test('Pagination renders for the seeded transaction volume', async ({ page }) => {
+  test('The list loads the seeded volume as it is scrolled', async ({ page }) => {
     await login(page)
     await navigateToRoute(page, 'transactions')
-    // The page opens on the current calendar month, where the seed puts 50-70 rows against a
-    // 50-row page — right on the boundary, so pagination appeared or not by luck of the draw.
-    // Widen to all time first: the seed spans many years, so >1 page is certain. Scoped to this
-    // page: visited pages stay mounted, so a bare test-id also matches the dashboard's period bar.
-    await page.getByTestId('page-transactions').getByTestId('period-label').click()
+    // The list reads 50 rows a page. Widen to all time first: the seed spans two years, so more
+    // than one page is certain. Scoped to this page: visited pages stay mounted, so a bare test-id
+    // also matches the dashboard's period bar.
+    const tx = page.getByTestId('page-transactions')
+    await tx.getByTestId('period-label').click()
     await page.getByTestId('period-pill-all').click()
-    await expect(page.getByTestId('transactions-pagination').first()).toBeVisible({
-      timeout: 10000,
-    })
+    await expect(tx.getByTestId('transactions-row').first()).toBeVisible({ timeout: 10000 })
+    // No pager to click: scrolling to the end loads the rest, a page at a time, until the end of
+    // the list says how many entries it holds.
+    const end = tx.getByTestId('transactions-list-end')
+    await expect(async () => {
+      await page.evaluate(() => {
+        window.scrollTo(0, document.documentElement.scrollHeight)
+      })
+      await expect(end).toBeVisible({ timeout: 1000 })
+    }).toPass({ timeout: 20000 })
+    await expect(end).toHaveText(/^[\d,]+ entries$/)
   })
 
   test('Filter bar is visible', async ({ page }) => {

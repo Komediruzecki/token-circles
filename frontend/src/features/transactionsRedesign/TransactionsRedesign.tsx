@@ -32,7 +32,12 @@ import {
 import { formatDate, formatMoment } from '../../../../shared/dateFormat'
 import { personNameKey } from '../../../../shared/peopleLedger'
 import { parseTransactionFilterHash } from '../../../../shared/transactionFilterUrl'
-import { isUncategorised } from '../../../../shared/uncategorised'
+import {
+  dayOf,
+  PAGE_IDS_MAX,
+  PAGE_LIMIT_MAX,
+  PAGE_SEARCH_MAX,
+} from '../../../../shared/transactionPage'
 import AutoCategorizeModal from '../../components/AutoCategorizeModal'
 import { getCategorySvg } from '../../components/CategoryIcon'
 import { createForm } from '../../components/form'
@@ -83,22 +88,49 @@ import TransactionDetailDrawer from './TransactionDetailDrawer'
 import TransactionFilterSheet from './TransactionFilterSheet'
 import {
   accountFlowLabel,
-  computePeriodMetrics,
   countSecondaryFilters,
+  dayGroupLabel,
   dayGroupNetLabel,
-  filterTransactionsList,
   formatSignedMoney,
-  groupTransactionsByDate,
+  summaryMetrics,
 } from './transactionGrouping'
+import { TransactionPager } from './transactionPager'
+import { createPageSource } from './transactionPageSource'
 import styles from './TransactionsRedesign.module.css'
+import { indexAt } from './virtualList'
+import { createVirtualWindow } from './virtualWindow'
 import type { LoanRole } from '../../../../shared/peopleLedger'
 import type { TransactionFilterParams } from '../../../../shared/transactionFilterUrl'
+import type { PageSort } from '../../../../shared/transactionPage'
 import type { MultiSelectOption } from '../../components/MultiSelectDropdown'
 import type { Category, Receipt, Tag, Transaction } from '../../types/models'
 import type { TransactionFormValues } from '../transactionForm'
 import type { SortField, SortOrder, TypeFilter } from './transactionGrouping'
+import type { BaseQuery, Segment } from './transactionPager'
 
-const ITEMS_PER_PAGE = 50
+/** Rows held at most: pages far from the screen give theirs up past this, and come back on the way. */
+const HELD_ROWS_MAX = 600
+/** Heights before an item is first measured, close to what each layout draws. */
+const ESTIMATES = {
+  desktop: { row: 53, day: 37 },
+  mobile: { row: 61, day: 47 },
+} as const
+const SORT_KEYS: Record<SortField, PageSort> = {
+  date: 'date',
+  description: 'description',
+  category: 'category_name',
+  amount: 'amount_abs',
+}
+/** The most uncategorised entries Auto-categorize reads when it opens. */
+const AUTO_ROWS_MAX = 5000
+/** How long typing in the search waits before the list asks for the new matches. */
+const SEARCH_WAIT_MS = 250
+
+/** One line of the list as the virtual window places it. */
+type ListItem =
+  | { kind: 'row'; key: string; estimate: number; tx: Transaction; first: boolean; last: boolean }
+  | { kind: 'day'; key: string; estimate: number; day: string }
+  | { kind: 'gap'; key: string; estimate: number; seg: Segment<Transaction>; state: string }
 const SHORT_ACCOUNT_TYPES: Record<string, string> = {
   giro: 'Checking',
   savings: 'Savings',
@@ -231,16 +263,18 @@ export default function TransactionsRedesign() {
       period,
       () => {
         setTraceRangeOverride(null)
-        setCurrentPage(1)
       },
       { defer: true }
     )
   )
 
-  const [transactions, setTransactions] = createSignal<Transaction[]>([])
-  const [initialLoad, setInitialLoad] = createSignal(true)
-  const [firstReadFailed, setFirstReadFailed] = createSignal(false)
+  // Bumped whenever the pager's state changes (below): everything the list shows reads through it.
+  const [listVersion, setListVersion] = createSignal(0)
+  const [liveMessage, setLiveMessage] = createSignal('')
   const [selectedTransactions, setSelectedTransactions] = createSignal<number[]>([])
+  // The rows behind the selection as they were when picked, so a bulk action and its confirmation
+  // still know them after their page was dropped or a filter hid them.
+  const selectedRows = new Map<number, Transaction>()
   const [mobileSelectMode, setMobileSelectMode] = createSignal(false)
   const [mobileSearchOpen, setMobileSearchOpen] = createSignal(false)
   const [filterSheetOpen, setFilterSheetOpen] = createSignal(false)
@@ -281,12 +315,26 @@ export default function TransactionsRedesign() {
   const [selectedCategories, setSelectedCategories] = createSignal<number[]>([])
   const [selectedTags, setSelectedTags] = createSignal<number[]>([])
   const [selectedAccountIds, setSelectedAccountIds] = createSignal<number[]>([])
-  const [currentPage, setCurrentPage] = createSignal(1)
   const [sortField, setSortField] = createSignal<SortField>('date')
   const [sortOrder, setSortOrder] = createSignal<SortOrder>('desc')
   const [filterType, setFilterType] = createSignal<TypeFilter>('all')
   const [searchTerm, setSearchTerm] = createSignal('')
   const [showReconciled, setShowReconciled] = createSignal(true)
+  // The search the list asks for: what was typed, once typing pauses. Clearing it is immediate.
+  const [searchQuery, setSearchQuery] = createSignal('')
+  createEffect(
+    on(searchTerm, (term) => {
+      const next = term.trim().toLowerCase().slice(0, PAGE_SEARCH_MAX)
+      if (next === '') {
+        setSearchQuery('')
+        return
+      }
+      const timer = setTimeout(() => setSearchQuery(next), SEARCH_WAIT_MS)
+      onCleanup(() => {
+        clearTimeout(timer)
+      })
+    })
+  )
 
   const activeId = createMemo(
     on([() => state.profileVersion, () => state.currentProfile?.id], () => activeProfileId())
@@ -466,7 +514,7 @@ export default function TransactionsRedesign() {
         return tagsOk
       })
     } catch (error) {
-      if (errorStatus(error) === 409) await refreshTransactions()
+      if (errorStatus(error) === 409) refreshList()
       throw error
     }
 
@@ -654,26 +702,129 @@ export default function TransactionsRedesign() {
     })
   })
 
-  // Data loading with newest-answer-wins guards
-  let listAsked = 0
-  let listShown = 0
-  const refreshTransactions = async () => {
-    const asked = ++listAsked
-    try {
+  // The list's pages (transactionPager.ts), one request at a time: from the server, or cut here
+  // from every row when the server predates keyset paging (transactionPageSource.ts).
+  const source = createPageSource({
+    request: (query, signal) => api.getTransactionPage(query, signal),
+    everyRow: async () => {
       const data = (await api.getTransactions()) as Transaction[] | { rows?: Transaction[] }
-      if (asked < listShown) return
-      listShown = asked
-      const list = Array.isArray(data) ? data : (data?.rows ?? [])
-      setTransactions(list)
-      setFirstReadFailed(false)
-    } catch (error) {
-      console.error('Failed to reload transactions:', error)
-      if (listShown === 0) setFirstReadFailed(true)
-    } finally {
-      setInitialLoad(false)
-      signalPageReady('transactions')
-    }
+      return Array.isArray(data) ? data : (data?.rows ?? [])
+    },
+    lookups: () => {
+      const cats = categoryById()
+      const accountRows = new Map(accounts().map((acc) => [acc.id, acc]))
+      return {
+        activeProfileId: activeId(),
+        categoryOf: (row) => {
+          const cat = typeof row.category_id === 'number' ? cats.get(row.category_id) : undefined
+          const owned =
+            cat?.profile_id === undefined ||
+            cat.profile_id === null ||
+            cat.profile_id === row.profile_id
+          if (cat && owned) return cat
+          // Until the categories are in, a row's category is taken at its word.
+          if (!categoriesLoaded() && typeof row.category_id === 'number') {
+            return { name: row.category_name ?? '' }
+          }
+          return undefined
+        },
+        accountName: (row, accountId) => {
+          const acc = accountRows.get(accountId)
+          return acc && acc.profile_id === row.profile_id ? acc.name : undefined
+        },
+        tagsOf: (row) => row.tags ?? [],
+      }
+    },
+    profileIds: () => householdProfileIds(),
+  })
+
+  let phaseSeen = 'idle'
+  let tailSeen = 'more'
+  let loadsSeen = 0
+  const pager = new TransactionPager<Transaction>({
+    fetchPage: (query, signal) => source.fetchPage(query, signal),
+    sizeOf: (seg) => segmentHeight(seg.key),
+    onChange: () => {
+      if (phaseSeen === 'first' && pager.phase !== 'first') {
+        // The new list is in: the rows that were in view belonged to the one before it.
+        virtual.forget()
+        signalPageReady('transactions')
+      }
+      if (pager.loads !== loadsSeen) {
+        loadsSeen = pager.loads
+        const n = pager.lastAdded
+        if (n > 0) setLiveMessage(`Loaded ${n} more ${n === 1 ? 'entry' : 'entries'}.`)
+      }
+      if (pager.tail === 'failed' && tailSeen !== 'failed') {
+        setLiveMessage("Couldn't load more entries.")
+      }
+      phaseSeen = pager.phase
+      tailSeen = pager.tail
+      setListVersion((v) => v + 1)
+    },
+  })
+
+  /** Every row the list holds, in its order. */
+  const transactions = createMemo(() => {
+    listVersion()
+    return pager.loadedRows()
+  })
+  const listPhase = () => {
+    listVersion()
+    return pager.phase
   }
+  const listTail = () => {
+    listVersion()
+    return pager.tail
+  }
+  const listStale = () => {
+    listVersion()
+    return pager.stale
+  }
+  const listBusy = () => {
+    listVersion()
+    return pager.busy !== null
+  }
+  const summary = () => {
+    listVersion()
+    return pager.summary
+  }
+
+  /** Data changed: read the stretch on screen again, with the totals. */
+  const refreshList = () => {
+    source.invalidate()
+    pager.refresh()
+  }
+
+  // The filters as the server reads them. Any change starts the list over at its top.
+  const baseQuery = createMemo<BaseQuery, BaseQuery | undefined>(
+    () => {
+      const range = periodRange()
+      const type = filterType()
+      const q = searchQuery()
+      return {
+        from: range?.from,
+        to: range?.to,
+        type: type === 'all' ? undefined : type,
+        uncategorised: uncategorisedOnly() || undefined,
+        q: q || undefined,
+        categoryIds: selectedCategories().length > 0 ? [...selectedCategories()] : undefined,
+        accountIds: selectedAccountIds().length > 0 ? [...selectedAccountIds()] : undefined,
+        tagIds: selectedTags().length > 0 ? [...selectedTags()] : undefined,
+        reconciled: showReconciled() ? undefined : false,
+        excludeExcluded: traceExcludeExcluded() || undefined,
+        netTransfers: traceNetTransfers() || undefined,
+        sort: SORT_KEYS[sortField()],
+        order: sortOrder(),
+        base: getLocalCurrency(),
+      }
+    },
+    undefined,
+    { equals: (a, b) => JSON.stringify(a) === JSON.stringify(b) }
+  )
+  /** What the list was last started for: its filters, scope and profile. */
+  const listKey = createMemo(() => JSON.stringify([baseQuery(), scopeNow(), activeId()]))
+  let listKeyUsed: string | null = null
 
   refetchOnActive(
     'transactions',
@@ -685,7 +836,13 @@ export default function TransactionsRedesign() {
       entityVersion('tags'),
     ],
     () => {
-      void refreshTransactions()
+      if (pager.query === null) {
+        listKeyUsed = listKey()
+        pager.reset(baseQuery())
+        return
+      }
+      refreshList()
+      void validateSelection()
     }
   )
 
@@ -922,7 +1079,6 @@ export default function TransactionsRedesign() {
         setTraceExcludeExcluded(Boolean(parsed.excludeExcluded))
         setTraceNetTransfers(Boolean(parsed.netTransfers))
         setTraceBannerLabel(parsed.trace ?? null)
-        setCurrentPage(1)
 
         if (parsed.categoryId === undefined && !parsed.category) {
           setSelectedCategories([])
@@ -956,7 +1112,6 @@ export default function TransactionsRedesign() {
         setTraceBannerLabel(null)
         if (parsed.search) {
           setSearchTerm(parsed.search)
-          setCurrentPage(1)
         }
         if (parsed.type) setFilterType(parsed.type)
         if (categories().length > 0) {
@@ -1002,7 +1157,6 @@ export default function TransactionsRedesign() {
       setShowReconciled(true)
       setUncategorisedOnly(true)
       setPeriod(fromPill('all'))
-      setCurrentPage(1)
     })
   }
 
@@ -1019,13 +1173,45 @@ export default function TransactionsRedesign() {
     })
   })
 
-  // Keep selected transaction IDs a subset of held transactions
-  createEffect(() => {
-    const present = new Set(transactions().map((t) => t.id))
+  // A selection outlives a filter and a dropped page, so it cannot be pruned to the rows held.
+  // After every write it is checked against the server instead: entries deleted since they were
+  // picked leave it, and the rest are kept as they are now.
+  let selectionAsked = 0
+  const validateSelection = async () => {
+    const ids = untrack(selectedTransactions)
+    if (ids.length === 0) return
+    const asked = ++selectionAsked
+    const present = new Map<number, Transaction>()
+    try {
+      for (let i = 0; i < ids.length; i += PAGE_IDS_MAX) {
+        const answer = await source.fetchPage(
+          { ids: ids.slice(i, i + PAGE_IDS_MAX), sort: 'date', order: 'desc', limit: PAGE_IDS_MAX },
+          new AbortController().signal
+        )
+        for (const row of answer.rows) present.set(row.id, row)
+      }
+    } catch {
+      return
+    }
+    if (asked !== selectionAsked) return
+    for (const [id, row] of present) if (selectedRows.has(id)) selectedRows.set(id, row)
+    const asking = new Set(ids)
+    const gone = (id: number) => asking.has(id) && !present.has(id)
+    for (const id of ids) if (gone(id)) selectedRows.delete(id)
+    setSelectedTransactions((prev) => (prev.some(gone) ? prev.filter((id) => !gone(id)) : prev))
+  }
+
+  /** A selected row, as held now or as it was when picked. */
+  const selectedRow = (id: number): Transaction | undefined =>
+    transactions().find((t) => t.id === id) ?? selectedRows.get(id)
+
+  const dropFromSelection = (ids: Iterable<number>) => {
+    const out = new Set(ids)
+    for (const id of out) selectedRows.delete(id)
     setSelectedTransactions((prev) =>
-      prev.every((id) => present.has(id)) ? prev : prev.filter((id) => present.has(id))
+      prev.some((id) => out.has(id)) ? prev.filter((id) => !out.has(id)) : prev
     )
-  })
+  }
 
   const ownTags = createMemo(() => {
     const active = activeId()
@@ -1079,79 +1265,249 @@ export default function TransactionsRedesign() {
     return map
   })
 
-  const ownCategoryIds = createMemo((): Set<number> | null => {
-    if (!categoriesLoaded()) return null
-    const active = activeId()
-    return new Set(
-      categories()
-        .filter(
-          (c) => c.profile_id === undefined || c.profile_id === null || c.profile_id === active
-        )
-        .map((c) => c.id)
-    )
-  })
+  // A number, so the type pills built from it stay the same elements while it holds: a new
+  // summary object for every page would rebuild them and drop the focus from the pill just chosen.
+  const uncategorizedInPeriodCount = createMemo(() => summary()?.uncategorised ?? 0)
+  const metrics = createMemo(() => summaryMetrics(summary()))
 
-  const isUncategorisedEntry = (tx: Transaction): boolean => {
-    if (tx.profile_id !== activeId()) return false
-    const own = ownCategoryIds()
-    return isUncategorised(tx, (id) => own === null || own.has(id))
+  // ---- The list as the virtual window places it (virtualWindow.ts) ----
+  const [listEl, setListEl] = createSignal<HTMLElement>()
+  let panelRef: HTMLDivElement | undefined
+  let listStartRef: HTMLElement | undefined
+  const layout = () => (isMobile() ? 'mobile' : 'desktop')
+
+  // A row keeps its item, and so its DOM, while it reads the same: a refresh that brings the
+  // rows on screen back unchanged moves nothing and keeps focus where it was.
+  let itemCache = new Map<string, ListItem>()
+  const rowText = new WeakMap<Transaction, string>()
+  const textOf = (tx: Transaction) => {
+    let text = rowText.get(tx)
+    if (text === undefined) {
+      text = JSON.stringify(tx)
+      rowText.set(tx, text)
+    }
+    return text
   }
 
-  const uncategorizedTransactions = createMemo(() =>
-    transactions().filter((tx) => isUncategorisedEntry(tx))
-  )
-
-  const uncategorizedInPeriodCount = createMemo(() => {
-    const pr = periodRange()
-    return uncategorizedTransactions().filter(
-      (tx) => !pr || (tx.date >= pr.from && tx.date <= pr.to)
-    ).length
+  /** The items in list order: day headers, rows, and dropped stretches as one block each. */
+  const built = createMemo(() => {
+    listVersion()
+    const sizes = ESTIMATES[layout()]
+    const grouped = pager.query?.sort === 'date'
+    type Proto =
+      | { kind: 'row'; key: string; tx: Transaction; seg: number }
+      | { kind: 'day'; key: string; day: string; seg: number }
+      | { kind: 'gap'; key: string; seg: Segment<Transaction> }
+    const protos: Proto[] = []
+    const keys = new Set<string>()
+    let prevDay: string | null = null
+    for (const seg of pager.segments) {
+      if (!seg.rows) {
+        protos.push({ kind: 'gap', key: `g:${seg.key}`, seg })
+        prevDay = null
+        continue
+      }
+      for (const tx of seg.rows) {
+        const day = dayOf(tx.date)
+        if (grouped && day !== prevDay) {
+          // A day split by a dropped stretch heads both of its parts.
+          const key = keys.has(`h:${day}`) ? `h:${day}:${seg.key}` : `h:${day}`
+          keys.add(key)
+          protos.push({ kind: 'day', key, day, seg: seg.key })
+        }
+        prevDay = day
+        protos.push({ kind: 'row', key: `r:${tx.id}`, tx, seg: seg.key })
+      }
+    }
+    const items: ListItem[] = []
+    const segOf: number[] = []
+    const next = new Map<string, ListItem>()
+    for (let i = 0; i < protos.length; i++) {
+      const proto = protos[i]!
+      const cached = itemCache.get(proto.key)
+      let item: ListItem
+      if (proto.kind === 'gap') {
+        const estimate =
+          proto.seg.size > 0 ? proto.seg.size : Math.max(1, proto.seg.count) * sizes.row
+        item =
+          cached?.kind === 'gap' &&
+          cached.seg === proto.seg &&
+          cached.state === proto.seg.state &&
+          cached.estimate === estimate
+            ? cached
+            : { kind: 'gap', key: proto.key, estimate, seg: proto.seg, state: proto.seg.state }
+        segOf.push(proto.seg.key)
+      } else if (proto.kind === 'day') {
+        item =
+          cached?.kind === 'day' && cached.estimate === sizes.day
+            ? cached
+            : { kind: 'day', key: proto.key, estimate: sizes.day, day: proto.day }
+        segOf.push(proto.seg)
+      } else {
+        const first = protos[i - 1]?.kind !== 'row'
+        const last = protos[i + 1]?.kind !== 'row'
+        item =
+          cached?.kind === 'row' &&
+          cached.first === first &&
+          cached.last === last &&
+          cached.estimate === sizes.row &&
+          (cached.tx === proto.tx || textOf(cached.tx) === textOf(proto.tx))
+            ? cached
+            : { kind: 'row', key: proto.key, estimate: sizes.row, tx: proto.tx, first, last }
+        segOf.push(proto.seg)
+      }
+      items.push(item)
+      next.set(item.key, item)
+    }
+    itemCache = next
+    return { items, segOf }
   })
 
-  const filteredTransactions = createMemo(() =>
-    filterTransactionsList({
-      transactions: transactions(),
-      categories: categories(),
-      accountsById: accountsById(),
-      filterType: filterType(),
-      uncategorisedOnly: uncategorisedOnly(),
-      isUncategorised: isUncategorisedEntry,
-      periodRange: periodRange(),
-      searchTerm: searchTerm(),
-      selectedCategories: selectedCategories(),
-      selectedAccountIds: selectedAccountIds(),
-      selectedTags: selectedTags(),
-      showReconciled: showReconciled(),
-      traceExcludeExcluded: traceExcludeExcluded(),
-      traceNetTransfers: traceNetTransfers(),
-      householdProfileIds: householdProfileIds(),
-      sortField: sortField(),
-      sortOrder: sortOrder(),
-    })
-  )
+  const virtual = createVirtualWindow<ListItem>({
+    items: () => built().items,
+    list: listEl,
+    active: pageShown,
+    layout,
+    overscan: 800,
+  })
 
-  const metrics = createMemo(() => computePeriodMetrics(filteredTransactions()))
+  /** The height a segment's items take now: what it keeps when it gives its rows up. */
+  const segmentHeight = (segKey: number): number => {
+    const { items, segOf } = untrack(built)
+    let sum = 0
+    for (let i = 0; i < items.length; i++) {
+      if (segOf[i] === segKey) sum += virtual.sizeOf([items[i]!])
+    }
+    return sum
+  }
 
-  const totalPages = createMemo(() =>
-    Math.max(1, Math.ceil(filteredTransactions().length / ITEMS_PER_PAGE))
-  )
+  // On the phone the day header of the rows at the top of the screen stays rendered, so it sticks.
+  const pinnedHeader = createMemo(() => {
+    if (!isMobile()) return null
+    const items = built().items
+    const { start } = virtual.range()
+    // The range is for this list (virtualWindow.ts), but a header it cannot find is no reason to
+    // take the page down: nothing is pinned for that moment.
+    if (start === 0 || start > items.length || items[start]?.kind === 'day') return null
+    for (let i = start - 1; i >= 0; i--) {
+      const item = items[i]
+      if (!item || item.kind === 'gap') return null
+      if (item.kind === 'day') return { item, index: i }
+    }
+    return null
+  })
+  const topSpace = () => {
+    const o = virtual.offsets()
+    const pinned = pinnedHeader()
+    return o[pinned ? pinned.index : virtual.range().start] ?? 0
+  }
+  const pinnedGap = () => {
+    const o = virtual.offsets()
+    const pinned = pinnedHeader()
+    if (!pinned) return 0
+    return Math.max(0, (o[virtual.range().start] ?? 0) - (o[pinned.index + 1] ?? 0))
+  }
+  const bottomSpace = () => {
+    const o = virtual.offsets()
+    return Math.max(0, virtual.total() - (o[virtual.range().end] ?? 0))
+  }
 
+  // What the screen needs: the next page within a screen and a half of the end, and the dropped
+  // stretches on screen or about to be, nearest first. The pager asks for one at a time.
   createEffect(() => {
-    const max = totalPages()
-    if (currentPage() > max) setCurrentPage(max)
+    const view = virtual.view()
+    const offsets = virtual.offsets()
+    const { start, end } = virtual.range()
+    const { items, segOf } = built()
+    if (!pageShown() || listPhase() !== 'ready') return
+    const total = offsets[offsets.length - 1] ?? 0
+    const nearEnd = total - view.bottom < view.height * 1.5
+    const wanted: Array<{ key: number; distance: number }> = []
+    for (let i = start; i < end; i++) {
+      const item = items[i]
+      if (item?.kind !== 'gap' || item.seg.state === 'failed') continue
+      const top = offsets[i]!
+      const bottom = offsets[i + 1]!
+      const distance =
+        bottom < view.top ? view.top - bottom : top > view.bottom ? top - view.bottom : 0
+      wanted.push({ key: item.seg.key, distance })
+    }
+    wanted.sort((a, b) => a.distance - b.distance)
+    const at = Math.min(items.length - 1, indexAt(offsets, Math.max(0, view.top)))
+    const onScreen = at >= 0 ? (segOf[at] ?? null) : null
+    untrack(() => {
+      pager.want(
+        nearEnd,
+        wanted.map((w) => w.key),
+        onScreen
+      )
+    })
   })
 
-  const paginatedTransactions = createMemo(() => {
-    const start = (currentPage() - 1) * ITEMS_PER_PAGE
-    return filteredTransactions().slice(start, start + ITEMS_PER_PAGE)
+  // Memory stays bounded: past HELD_ROWS_MAX rows, the pages furthest from the screen give their
+  // rows up and keep their height, so nothing on screen moves.
+  createEffect(() => {
+    listVersion()
+    const view = virtual.view()
+    if (!pageShown() || pager.loadedCount() <= HELD_ROWS_MAX + pager.pageSize) return
+    const offsets = untrack(virtual.offsets)
+    const { items, segOf } = untrack(built)
+    const margin = view.height * 3
+    const near = new Set<number>()
+    for (let i = 0; i < items.length; i++) {
+      if (offsets[i + 1]! >= view.top - margin && offsets[i]! <= view.bottom + margin) {
+        near.add(segOf[i]!)
+      }
+    }
+    untrack(() => {
+      pager.drop(HELD_ROWS_MAX, (seg) => near.has(seg.key))
+    })
   })
 
-  const dateGroups = createMemo(() => groupTransactionsByDate(paginatedTransactions()))
+  /** A new filter starts the list at its top: scroll back up to it when the person is below. */
+  const scrollListToTop = () => {
+    if (!panelRef || typeof window === 'undefined' || !untrack(pageShown)) return
+    const covered =
+      stickyPeriodBar() && headerRef ? Math.max(0, headerRef.getBoundingClientRect().bottom) : 56
+    const target = panelRef.getBoundingClientRect().top + window.scrollY - covered - 8
+    if (window.scrollY > target) window.scrollTo(0, Math.max(0, target))
+  }
 
-  const selectableOnPage = createMemo(() => paginatedTransactions().filter((t) => !isForeignRow(t)))
+  // Filters, order, search, period or profile changed: a new list, from its top. The request
+  // still out is aborted and whatever it answers is ignored (transactionPager.ts).
+  // Compared with the key the list was last started for, not the memo's previous value: a link's
+  // filters applied on mount land before this effect first runs, and must still start a new list.
+  createEffect(() => {
+    const key = listKey()
+    if (pager.query === null || key === listKeyUsed) return
+    untrack(() => {
+      listKeyUsed = key
+      virtual.forget()
+      pager.reset(baseQuery())
+      scrollListToTop()
+    })
+  })
 
-  const allOnPageSelected = createMemo(() => {
-    const selectable = selectableOnPage()
+  const backToTopShown = createMemo(
+    () => listPhase() === 'ready' && virtual.view().top > virtual.view().height * 2
+  )
+  const backToTop = () => {
+    const view = untrack(virtual.view)
+    const reduce =
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    // Far down, a smooth scroll would pass every page on the way: jump instead.
+    const behavior: ScrollBehavior = reduce || view.top > view.height * 4 ? 'auto' : 'smooth'
+    window.scrollTo({ top: 0, behavior })
+    // The button goes once the top is reached: focus goes to the list's start, so the next Tab
+    // goes on from there, without scrolling a second time.
+    listStartRef?.focus({ preventScroll: true })
+  }
+
+  const selectableLoaded = createMemo(() => transactions().filter((t) => !isForeignRow(t)))
+
+  const allLoadedSelected = createMemo(() => {
+    const selectable = selectableLoaded()
     if (selectable.length === 0) return false
     const selectedSet = new Set(selectedTransactions())
     return selectable.every((t) => selectedSet.has(t.id))
@@ -1175,7 +1531,7 @@ export default function TransactionsRedesign() {
       traceBannerLabel() !== null
   )
 
-  const reconciledCount = createMemo(() => transactions().filter((t) => t.reconciled).length)
+  const reconciledCount = () => summary()?.reconciled ?? 0
 
   const periodLabel = createMemo(() => helpers.label(period()))
   const localCurrency = () => getLocalCurrency()
@@ -1208,7 +1564,6 @@ export default function TransactionsRedesign() {
         setUncategorisedOnly(false)
         setFilterType(id)
       }
-      setCurrentPage(1)
     })
   }
 
@@ -1246,7 +1601,6 @@ export default function TransactionsRedesign() {
       setTraceNetTransfers(false)
       setTraceBannerLabel(null)
       setPeriodWidenedFor(null)
-      setCurrentPage(1)
     })
     if (window.location.hash.includes('?')) {
       history.replaceState(history.state, '', '#transactions')
@@ -1261,23 +1615,28 @@ export default function TransactionsRedesign() {
       setSortField(field)
       setSortOrder(field === 'date' || field === 'amount' ? 'desc' : 'asc')
     }
-    setCurrentPage(1)
   }
 
   // Selection toggles
   const toggleRowSelection = (id: number) => {
-    setSelectedTransactions((prev) =>
-      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
-    )
+    if (selectedTransactions().includes(id)) {
+      dropFromSelection([id])
+      return
+    }
+    const row = transactions().find((t) => t.id === id)
+    if (row) selectedRows.set(id, row)
+    setSelectedTransactions((prev) => [...prev, id])
   }
 
-  const toggleAllOnPage = (checked: boolean) => {
-    const pageIds = selectableOnPage().map((t) => t.id)
+  // Select all picks the rows the list holds, never every match of the filter: each bulk action
+  // takes the ids it is given, so it only touches rows the person could see when picking them.
+  const toggleAllLoaded = (checked: boolean) => {
+    const loaded = selectableLoaded()
     if (checked) {
-      setSelectedTransactions((prev) => [...new Set([...prev, ...pageIds])])
+      for (const row of loaded) selectedRows.set(row.id, row)
+      setSelectedTransactions((prev) => [...new Set([...prev, ...loaded.map((t) => t.id)])])
     } else {
-      const drop = new Set(pageIds)
-      setSelectedTransactions((prev) => prev.filter((id) => !drop.has(id)))
+      dropFromSelection(loaded.map((t) => t.id))
     }
   }
 
@@ -1292,12 +1651,13 @@ export default function TransactionsRedesign() {
       if (done.kept) return
     } catch (error) {
       if (errorStatus(error) !== 404) {
-        await refreshTransactions()
+        refreshList()
         toast(plainMessage(error, "Couldn't delete that transaction."), 'error')
         return
       }
     }
-    setTransactions((prev) => prev.filter((t) => t.id !== tx.id))
+    pager.remove(new Set([tx.id]))
+    dropFromSelection([tx.id])
     closeDrawer()
     toast(`Deleted "${tx.description}".`, 'success')
   }
@@ -1332,15 +1692,16 @@ export default function TransactionsRedesign() {
         }
       )
       if (!confirmed) return
-      const before = listAsked
+      const before = pager.stats.started
       await unlinkTransfer(tx.id, false)
       toast('Transfer unlinked into two rows.', 'success')
       closeDrawer()
-      if (listAsked === before) await refreshTransactions()
+      if (pager.stats.started === before) refreshList()
     } catch (error) {
       const status = errorStatus(error)
       toast(plainMessage(error, "Couldn't unlink this transfer. Try again."), 'error')
-      await refreshTransactions()
+      refreshList()
+      await pager.settled()
       if (status === 404 || status === 409) {
         const updated = transactions().find((t) => t.id === tx.id)
         if (!updated || (updated.source_count ?? 0) < 2) {
@@ -1358,8 +1719,10 @@ export default function TransactionsRedesign() {
     const ids = selectedTransactions()
     if (ids.length === 0) return
     const noun = `transaction${ids.length !== 1 ? 's' : ''}`
-    const chosen = new Set(ids)
-    const imported = transactions().filter((t) => chosen.has(t.id) && isImported(t)).length
+    const imported = ids.filter((id) => {
+      const row = selectedRow(id)
+      return row !== undefined && isImported(row)
+    }).length
     await showConfirm(transactionDeleteLine(ids.length, imported), {
       title: `Delete ${ids.length} selected ${noun}?`,
       danger: true,
@@ -1374,11 +1737,11 @@ export default function TransactionsRedesign() {
           )
           if (done.kept) return
         } catch (error) {
-          await refreshTransactions()
+          refreshList()
           throw error
         }
-        const removed = new Set(ids)
-        setTransactions((prev) => prev.filter((t) => !removed.has(t.id)))
+        pager.remove(new Set(ids))
+        selectedRows.clear()
         setSelectedTransactions([])
         setMobileSelectMode(false)
       },
@@ -1597,6 +1960,36 @@ export default function TransactionsRedesign() {
     }
   }
 
+  // Auto-categorize works through the uncategorised entries, not only the loaded ones: it reads
+  // them when it opens, a page of PAGE_LIMIT_MAX at a time.
+  const [autoRows, setAutoRows] = createSignal<Transaction[]>([])
+  createEffect(
+    on(isAutoCategorizeModalOpen, (open) => {
+      if (!open) return
+      let cancelled = false
+      onCleanup(() => {
+        cancelled = true
+      })
+      void (async () => {
+        const rows: Transaction[] = []
+        let cursor: string | undefined
+        try {
+          do {
+            const answer = await source.fetchPage(
+              { uncategorised: true, sort: 'date', order: 'desc', limit: PAGE_LIMIT_MAX, cursor },
+              new AbortController().signal
+            )
+            rows.push(...answer.rows)
+            cursor = answer.next_cursor ?? undefined
+          } while (cursor && rows.length < AUTO_ROWS_MAX && !cancelled)
+        } catch (error) {
+          console.error('Failed to read the uncategorised entries:', error)
+        }
+        if (!cancelled) setAutoRows(rows)
+      })()
+    })
+  )
+
   const handleAutoApplyCategory = async (transactionId: number, categoryId: number) => {
     await api.updateTransaction(transactionId, { category_id: categoryId })
   }
@@ -1608,9 +2001,8 @@ export default function TransactionsRedesign() {
   }
 
   const retryFirstRead = () => {
-    setFirstReadFailed(false)
-    setInitialLoad(true)
-    void refreshTransactions()
+    source.invalidate()
+    pager.retry()
   }
 
   const toggleMobileSearch = () => {
@@ -1651,7 +2043,6 @@ export default function TransactionsRedesign() {
         label: `Category: ${name}`,
         remove: () => {
           setSelectedCategories((prev) => prev.filter((id) => id !== catId))
-          setCurrentPage(1)
         },
       })
     }
@@ -1662,7 +2053,6 @@ export default function TransactionsRedesign() {
         label: `Account: ${name}`,
         remove: () => {
           setSelectedAccountIds((prev) => prev.filter((id) => id !== accId))
-          setCurrentPage(1)
         },
       })
     }
@@ -1673,7 +2063,6 @@ export default function TransactionsRedesign() {
         label: `Tag: ${name}`,
         remove: () => {
           setSelectedTags((prev) => prev.filter((id) => id !== tagId))
-          setCurrentPage(1)
         },
       })
     }
@@ -1683,25 +2072,10 @@ export default function TransactionsRedesign() {
         label: 'Reconciled: Hidden',
         remove: () => {
           setShowReconciled(true)
-          setCurrentPage(1)
         },
       })
     }
     return chips
-  })
-
-  const visiblePageNumbers = createMemo(() => {
-    const total = totalPages()
-    const current = currentPage()
-    const maxVisible = 5
-    if (total <= maxVisible) {
-      return Array.from({ length: total }, (_, i) => i + 1)
-    }
-    const half = Math.floor(maxVisible / 2)
-    let start = Math.max(1, current - half)
-    const end = Math.min(total, start + maxVisible - 1)
-    start = Math.max(1, end - maxVisible + 1)
-    return Array.from({ length: end - start + 1 }, (_, i) => start + i)
   })
 
   const renderSortChevron = (field: SortField) => (
@@ -1730,7 +2104,7 @@ export default function TransactionsRedesign() {
     return ''
   }
 
-  const renderDesktopRow = (tx: Transaction) => {
+  const renderDesktopRow = (tx: Transaction, vkey: string) => {
     const selected = () => selectedTransactions().includes(tx.id)
     const foreign = () => isForeignRow(tx)
     const fxLine = () => fxLineFor(tx)
@@ -1742,6 +2116,8 @@ export default function TransactionsRedesign() {
           [styles.txTrReconciled]: Boolean(tx.reconciled),
         }}
         data-test-id="transactions-row"
+        data-vkey={vkey}
+        aria-rowindex={virtual.indexOf(vkey) + 2}
         onClick={() => {
           openInspectOrEditDrawer(tx)
         }}
@@ -1876,6 +2252,256 @@ export default function TransactionsRedesign() {
           <Show when={fxLine()}>{(fx) => <div class={styles.amtFx}>{fx()}</div>}</Show>
         </td>
       </tr>
+    )
+  }
+
+  /** A day's net as its header shows it: every matching entry of the day, loaded or not. */
+  const dayNetLabel = (day: string): string => {
+    listVersion()
+    const total = pager.dayTotals.get(day)
+    if (!total) return ''
+    return dayGroupNetLabel(
+      { dailyNet: total.net, hasIncomeOrExpense: total.flow, transferCount: total.transfers },
+      localCurrency()
+    )
+  }
+
+  /** The height rows are drawn at now, for the placeholders that stand in for them. */
+  const rowHeight = createMemo(() => {
+    const rows = virtual.rendered().filter((item) => item.kind === 'row')
+    if (rows.length === 0) return ESTIMATES[layout()].row
+    return Math.round(virtual.sizeOf(rows) / rows.length)
+  })
+
+  const entriesLabel = () => {
+    const n = summary()?.count ?? transactions().length
+    return `${n.toLocaleString()} ${n === 1 ? 'entry' : 'entries'}`
+  }
+
+  const renderListEnd = () => (
+    <p class={styles.listEnd} data-test-id="transactions-list-end">
+      {entriesLabel()}
+    </p>
+  )
+
+  const renderLoadMoreFailed = (message = "Couldn't load more entries.") => (
+    <div class={styles.loadMoreFailed} data-test-id="transactions-load-more-failed">
+      <span>{message}</span>
+      <button
+        type="button"
+        class={shell.btnSecondary}
+        onClick={() => {
+          pager.retry()
+        }}
+      >
+        Retry
+      </button>
+    </div>
+  )
+
+  /** A dropped stretch: placeholder rows at the height the real ones took, until they are back. */
+  const gapStyle = (item: Extract<ListItem, { kind: 'gap' }>) => ({
+    height: `${item.estimate}px`,
+    '--row-h': `${rowHeight()}px`,
+  })
+
+  const renderDesktopItem = (item: ListItem) => {
+    if (item.kind === 'row') return renderDesktopRow(item.tx, item.key)
+    if (item.kind === 'day') {
+      return (
+        <tr
+          class={styles.dayDividerRow}
+          data-test-id="transactions-day-group"
+          data-vkey={item.key}
+          aria-rowindex={virtual.indexOf(item.key) + 2}
+        >
+          <td colSpan={6}>
+            <div class={styles.dayDividerFlex}>
+              <span>{dayGroupLabel(item.day)}</span>
+              <span class={styles.dayDividerNet}>{dayNetLabel(item.day)}</span>
+            </div>
+          </td>
+        </tr>
+      )
+    }
+    return (
+      <tr
+        class={styles.gapRow}
+        data-vkey={item.key}
+        data-test-id="transactions-gap"
+        aria-hidden={item.state === 'failed' ? undefined : 'true'}
+      >
+        <td colSpan={6} style={gapStyle(item)}>
+          <Show when={item.state === 'failed'}>
+            {renderLoadMoreFailed("Couldn't load these entries.")}
+          </Show>
+        </td>
+      </tr>
+    )
+  }
+
+  const renderMobileRow = (item: Extract<ListItem, { kind: 'row' }>) => {
+    const tx = item.tx
+    const selected = () => selectedTransactions().includes(tx.id)
+    const foreign = () => isForeignRow(tx)
+    const subline = () => {
+      const flow = accountFlowLabel(tx, accountsById())
+      const linked = (tx.source_count ?? 0) >= 2 ? `From ${tx.source_count} rows` : ''
+      const parts: string[] = []
+      if (tx.type !== 'transfer') parts.push(tx.category_name || 'Uncategorized')
+      if (flow) parts.push(flow)
+      if (linked) parts.push(linked)
+      return parts.join(' · ')
+    }
+    const fxLine = () => fxLineFor(tx)
+    const activateMobileRow = () => {
+      if (mobileSelectMode()) {
+        if (!foreign()) toggleRowSelection(tx.id)
+        return
+      }
+      openInspectOrEditDrawer(tx)
+    }
+    return (
+      <div
+        class={styles.mItem}
+        classList={{ [styles.mItemLast]: item.last }}
+        data-vkey={item.key}
+        role="listitem"
+      >
+        <div
+          class={styles.txRowMobile}
+          classList={{
+            [styles.txRowMobileSelected]: selected(),
+            [styles.mRowFirst]: item.first,
+            [styles.mRowLast]: item.last,
+          }}
+          data-test-id="transactions-row"
+          onClick={activateMobileRow}
+        >
+          <span
+            class={styles.txTile}
+            classList={{
+              [styles.txTileCheck]: mobileSelectMode(),
+              [styles.txTileCheckSelected]: mobileSelectMode() && selected(),
+            }}
+            aria-hidden="true"
+          >
+            <Show when={mobileSelectMode()} fallback={renderCategoryGlyph(tx, 16)}>
+              <Show when={selected()}>
+                <svg
+                  width="15"
+                  height="15"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2.5"
+                  viewBox="0 0 24 24"
+                >
+                  <path d="M5 13l4 4L19 7" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+              </Show>
+            </Show>
+          </span>
+
+          <span class={styles.txMid}>
+            <span class={styles.txLine1}>
+              <button
+                type="button"
+                class={styles.txTitleBtn}
+                data-test-id="transactions-cell-description"
+                onClick={(e) => {
+                  e.stopPropagation()
+                  activateMobileRow()
+                }}
+              >
+                {tx.description || 'Untitled entry'}
+              </button>
+              <Show when={typeof tx.receipt_id === 'number'}>
+                <svg
+                  class={styles.txMicroIcon}
+                  width="12"
+                  height="12"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  viewBox="0 0 24 24"
+                  aria-label="Receipt attached"
+                >
+                  <path
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    d="M21.44 11.05l-9.19 9.19a6 6 0 01-8.49-8.49l9.19-9.19a4 4 0 015.66 5.66l-9.2 9.19a2 2 0 01-2.83-2.83l8.49-8.48"
+                  />
+                </svg>
+              </Show>
+              <Show when={tx.reconciled}>
+                <svg
+                  class={styles.txMicroIconOk}
+                  width="12"
+                  height="12"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2.2"
+                  viewBox="0 0 24 24"
+                  aria-label="Reconciled"
+                >
+                  <path
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"
+                  />
+                </svg>
+              </Show>
+            </span>
+            <span class={styles.txLine2}>{subline()}</span>
+          </span>
+
+          <span class={styles.txRight} data-test-id="transactions-cell-amount">
+            <span
+              class={styles.txAmount}
+              classList={{
+                [styles.toneIncome]: tx.type === 'income',
+                [styles.toneExpense]: tx.type === 'expense',
+                [styles.toneTransfer]: tx.type === 'transfer',
+              }}
+            >
+              {formatRowAmount(tx)}
+            </span>
+            <Show when={fxLine()}>{(fx) => <span class={styles.amtFx}>{fx()}</span>}</Show>
+          </span>
+        </div>
+      </div>
+    )
+  }
+
+  const renderMobileItem = (item: ListItem) => {
+    if (item.kind === 'row') return renderMobileRow(item)
+    if (item.kind === 'day') {
+      return (
+        <div
+          class={styles.dayHeader}
+          classList={{ [styles.dayHeaderStickyOffset]: stickyPeriodBar() }}
+          data-test-id="transactions-day-group"
+          data-vkey={item.key}
+          role="listitem"
+        >
+          <span>{dayGroupLabel(item.day)}</span>
+          <span class={styles.dayDividerNet}>{dayNetLabel(item.day)}</span>
+        </div>
+      )
+    }
+    return (
+      <div
+        class={styles.mGap}
+        style={gapStyle(item)}
+        data-vkey={item.key}
+        data-test-id="transactions-gap"
+        role={item.state === 'failed' ? 'listitem' : undefined}
+        aria-hidden={item.state === 'failed' ? undefined : 'true'}
+      >
+        <Show when={item.state === 'failed'}>
+          {renderLoadMoreFailed("Couldn't load these entries.")}
+        </Show>
+      </div>
     )
   }
 
@@ -2024,7 +2650,6 @@ export default function TransactionsRedesign() {
                 value={searchTerm()}
                 onInput={(e) => {
                   setSearchTerm(e.currentTarget.value)
-                  setCurrentPage(1)
                 }}
               />
               <Show when={searchTerm().length > 0}>
@@ -2034,7 +2659,6 @@ export default function TransactionsRedesign() {
                   aria-label="Clear search"
                   onClick={() => {
                     setSearchTerm('')
-                    setCurrentPage(1)
                   }}
                 >
                   <svg
@@ -2157,7 +2781,6 @@ export default function TransactionsRedesign() {
                 value={searchTerm()}
                 onInput={(e) => {
                   setSearchTerm(e.currentTarget.value)
-                  setCurrentPage(1)
                 }}
               />
               <Show when={searchTerm().length > 0}>
@@ -2167,7 +2790,6 @@ export default function TransactionsRedesign() {
                   aria-label="Clear search"
                   onClick={() => {
                     setSearchTerm('')
-                    setCurrentPage(1)
                   }}
                 >
                   <svg
@@ -2248,14 +2870,13 @@ export default function TransactionsRedesign() {
 
       <Show when={uncategorisedOnly()}>
         <div class={styles.statusBanner} data-test-id="uncategorised-note" role="status">
-          <span>{uncategorisedNote(filteredTransactions().length)}</span>
+          <span>{uncategorisedNote(summary()?.count ?? 0)}</span>
           <button
             type="button"
             class={styles.bannerAction}
             data-test-id="uncategorised-show-all"
             onClick={() => {
               setUncategorisedOnly(false)
-              setCurrentPage(1)
             }}
           >
             Show every entry
@@ -2350,7 +2971,6 @@ export default function TransactionsRedesign() {
           renderIcon={(opt) => getCategorySvg(opt.label, 14, opt.icon ?? null)}
           onChange={(next) => {
             setSelectedCategories(next)
-            setCurrentPage(1)
           }}
         />
 
@@ -2363,7 +2983,6 @@ export default function TransactionsRedesign() {
           selectedIds={selectedAccountIds()}
           onChange={(next) => {
             setSelectedAccountIds(next)
-            setCurrentPage(1)
           }}
         />
 
@@ -2376,7 +2995,6 @@ export default function TransactionsRedesign() {
           selectedIds={selectedTags()}
           onChange={(next) => {
             setSelectedTags(next)
-            setCurrentPage(1)
           }}
         />
 
@@ -2388,7 +3006,6 @@ export default function TransactionsRedesign() {
           data-test-id="filter-reconciled"
           onClick={() => {
             setShowReconciled(!showReconciled())
-            setCurrentPage(1)
           }}
         >
           {showReconciled()
@@ -2493,14 +3110,16 @@ export default function TransactionsRedesign() {
         onMarkAsLoan={handleBulkMarkAsLoan}
       />
 
-      {/* Main ledger / list panel */}
+      {/* Main ledger / list panel: rows load as the list scrolls, and only those near the screen
+          are rendered (virtualWindow.ts) */}
       <div
         id="transactions-ledger-panel"
+        ref={panelRef}
         role="tabpanel"
         aria-labelledby={`tx-tab-${activePillId()}`}
       >
         <Switch>
-          <Match when={initialLoad() && transactions().length === 0}>
+          <Match when={listPhase() === 'idle' || (listPhase() === 'first' && !listStale())}>
             <div class={styles.loadingCard} data-test-id="transactions-loading" aria-busy="true">
               <div class={styles.skeletonRow} />
               <div class={styles.skeletonRow} />
@@ -2509,11 +3128,15 @@ export default function TransactionsRedesign() {
             </div>
           </Match>
 
-          <Match when={firstReadFailed()}>
+          <Match when={listPhase() === 'failed'}>
             <TransactionsDidNotLoad onRetry={retryFirstRead} focusTarget={headingForFocus} />
           </Match>
 
-          <Match when={transactions().length === 0}>
+          <Match
+            when={
+              !listStale() && transactions().length === 0 && (summary()?.scope_count ?? 0) === 0
+            }
+          >
             <div
               class={styles.emptyCard}
               data-test-id="transactions-empty"
@@ -2552,7 +3175,7 @@ export default function TransactionsRedesign() {
             </div>
           </Match>
 
-          <Match when={filteredTransactions().length === 0}>
+          <Match when={!listStale() && built().items.length === 0 && listTail() === 'done'}>
             <div
               class={styles.emptyCard}
               data-test-id="transactions-filter-empty"
@@ -2595,171 +3218,82 @@ export default function TransactionsRedesign() {
           <Match when={isMobile()}>
             {/* Mobile date-grouped compact rows (<= 768px, zero horizontal scroll) */}
             <div
-              class={styles.mobileLedger}
-              data-test-id="transactions-mobile-list"
-              data-tour="transactions-table"
+              ref={(el) => {
+                listStartRef = el
+              }}
+              class={styles.mobileLedgerWrap}
+              tabIndex={-1}
             >
-              <For each={dateGroups()}>
-                {(group) => (
-                  <div class={styles.dayGroup} data-test-id="transactions-day-group">
-                    <div
-                      class={styles.dayHeader}
-                      classList={{ [styles.dayHeaderStickyOffset]: stickyPeriodBar() }}
-                    >
-                      <span>{group.label}</span>
-                      <span class={styles.dayDividerNet}>
-                        {dayGroupNetLabel(group, localCurrency())}
-                      </span>
-                    </div>
-                    <div class={styles.dayRows}>
-                      <For each={group.transactions}>
-                        {(tx) => {
-                          const selected = () => selectedTransactions().includes(tx.id)
-                          const foreign = () => isForeignRow(tx)
-                          const subline = () => {
-                            const flow = accountFlowLabel(tx, accountsById())
-                            const linked =
-                              (tx.source_count ?? 0) >= 2 ? `From ${tx.source_count} rows` : ''
-                            const parts: string[] = []
-                            if (tx.type !== 'transfer')
-                              parts.push(tx.category_name || 'Uncategorized')
-                            if (flow) parts.push(flow)
-                            if (linked) parts.push(linked)
-                            return parts.join(' · ')
-                          }
-                          const fxLine = () => fxLineFor(tx)
-                          const activateMobileRow = () => {
-                            if (mobileSelectMode()) {
-                              if (!foreign()) toggleRowSelection(tx.id)
-                              return
-                            }
-                            openInspectOrEditDrawer(tx)
-                          }
-                          return (
-                            <div
-                              class={styles.txRowMobile}
-                              classList={{ [styles.txRowMobileSelected]: selected() }}
-                              data-test-id="transactions-row"
-                              onClick={activateMobileRow}
-                            >
-                              <span
-                                class={styles.txTile}
-                                classList={{
-                                  [styles.txTileCheck]: mobileSelectMode(),
-                                  [styles.txTileCheckSelected]: mobileSelectMode() && selected(),
-                                }}
-                                aria-hidden="true"
-                              >
-                                <Show
-                                  when={mobileSelectMode()}
-                                  fallback={renderCategoryGlyph(tx, 16)}
-                                >
-                                  <Show when={selected()}>
-                                    <svg
-                                      width="15"
-                                      height="15"
-                                      fill="none"
-                                      stroke="currentColor"
-                                      stroke-width="2.5"
-                                      viewBox="0 0 24 24"
-                                    >
-                                      <path
-                                        d="M5 13l4 4L19 7"
-                                        stroke-linecap="round"
-                                        stroke-linejoin="round"
-                                      />
-                                    </svg>
-                                  </Show>
-                                </Show>
-                              </span>
-
-                              <span class={styles.txMid}>
-                                <span class={styles.txLine1}>
-                                  <button
-                                    type="button"
-                                    class={styles.txTitleBtn}
-                                    data-test-id="transactions-cell-description"
-                                    onClick={(e) => {
-                                      e.stopPropagation()
-                                      activateMobileRow()
-                                    }}
-                                  >
-                                    {tx.description || 'Untitled entry'}
-                                  </button>
-                                  <Show when={typeof tx.receipt_id === 'number'}>
-                                    <svg
-                                      class={styles.txMicroIcon}
-                                      width="12"
-                                      height="12"
-                                      fill="none"
-                                      stroke="currentColor"
-                                      stroke-width="2"
-                                      viewBox="0 0 24 24"
-                                      aria-label="Receipt attached"
-                                    >
-                                      <path
-                                        stroke-linecap="round"
-                                        stroke-linejoin="round"
-                                        d="M21.44 11.05l-9.19 9.19a6 6 0 01-8.49-8.49l9.19-9.19a4 4 0 015.66 5.66l-9.2 9.19a2 2 0 01-2.83-2.83l8.49-8.48"
-                                      />
-                                    </svg>
-                                  </Show>
-                                  <Show when={tx.reconciled}>
-                                    <svg
-                                      class={styles.txMicroIconOk}
-                                      width="12"
-                                      height="12"
-                                      fill="none"
-                                      stroke="currentColor"
-                                      stroke-width="2.2"
-                                      viewBox="0 0 24 24"
-                                      aria-label="Reconciled"
-                                    >
-                                      <path
-                                        stroke-linecap="round"
-                                        stroke-linejoin="round"
-                                        d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"
-                                      />
-                                    </svg>
-                                  </Show>
-                                </span>
-                                <span class={styles.txLine2}>{subline()}</span>
-                              </span>
-
-                              <span class={styles.txRight} data-test-id="transactions-cell-amount">
-                                <span
-                                  class={styles.txAmount}
-                                  classList={{
-                                    [styles.toneIncome]: tx.type === 'income',
-                                    [styles.toneExpense]: tx.type === 'expense',
-                                    [styles.toneTransfer]: tx.type === 'transfer',
-                                  }}
-                                >
-                                  {formatRowAmount(tx)}
-                                </span>
-                                <Show when={fxLine()}>
-                                  {(fx) => <span class={styles.amtFx}>{fx()}</span>}
-                                </Show>
-                              </span>
-                            </div>
-                          )
-                        }}
-                      </For>
-                    </div>
-                  </div>
-                )}
-              </For>
+              <div
+                ref={setListEl}
+                class={styles.mobileLedger}
+                classList={{ [styles.listStale]: listStale() }}
+                data-test-id="transactions-mobile-list"
+                data-tour="transactions-table"
+                role="list"
+                aria-label="Transactions"
+                aria-busy={listBusy() || listStale() ? 'true' : 'false'}
+              >
+                <div
+                  class={styles.vSpacer}
+                  style={{ height: `${topSpace()}px` }}
+                  aria-hidden="true"
+                />
+                <Show when={pinnedHeader()?.item} keyed>
+                  {(item) => renderMobileItem(item)}
+                </Show>
+                <Show when={pinnedHeader()}>
+                  <div
+                    class={styles.vSpacer}
+                    style={{ height: `${pinnedGap()}px` }}
+                    aria-hidden="true"
+                  />
+                </Show>
+                <For each={virtual.rendered()}>{(item) => renderMobileItem(item)}</For>
+                <div
+                  class={styles.vSpacer}
+                  style={{ height: `${bottomSpace()}px` }}
+                  aria-hidden="true"
+                />
+              </div>
+              <Switch>
+                <Match when={listTail() === 'failed'}>{renderLoadMoreFailed()}</Match>
+                <Match when={listTail() !== 'done'}>
+                  <For each={[0, 1, 2]}>
+                    {() => (
+                      <div
+                        class={styles.mSkeleton}
+                        style={{ height: `${rowHeight()}px` }}
+                        aria-hidden="true"
+                        data-test-id="transactions-skeleton"
+                      >
+                        <span class={styles.skeletonBar} />
+                      </div>
+                    )}
+                  </For>
+                </Match>
+                <Match when={built().items.length > 0}>{renderListEnd()}</Match>
+              </Switch>
             </div>
           </Match>
 
           <Match when={!isMobile()}>
             {/* Desktop fixed-layout 6-column aligned ledger (> 768px, zero horizontal scroll) */}
             <div
+              ref={(el) => {
+                listStartRef = el
+              }}
               class={styles.ledgerCard}
               data-test-id="transactions-table"
               data-tour="transactions-table"
+              tabIndex={-1}
             >
-              <table class={styles.ledgerTable}>
+              <table
+                class={styles.ledgerTable}
+                classList={{ [styles.listStale]: listStale() }}
+                aria-rowcount={-1}
+                aria-busy={listBusy() || listStale() ? 'true' : 'false'}
+              >
                 <colgroup>
                   <col class={styles.colCheck} />
                   <col class={styles.colDate} />
@@ -2774,11 +3308,12 @@ export default function TransactionsRedesign() {
                       <input
                         type="checkbox"
                         class={styles.rowCheck}
-                        aria-label="Select all transactions on this page"
-                        disabled={selectableOnPage().length === 0}
-                        checked={allOnPageSelected()}
+                        aria-label="Select all loaded transactions"
+                        title="Selects the entries loaded so far"
+                        disabled={selectableLoaded().length === 0}
+                        checked={allLoadedSelected()}
                         onChange={(e) => {
-                          toggleAllOnPage(e.currentTarget.checked)
+                          toggleAllLoaded(e.currentTarget.checked)
                         }}
                       />
                     </th>
@@ -2833,83 +3368,80 @@ export default function TransactionsRedesign() {
                     </th>
                   </tr>
                 </thead>
+                <tbody ref={setListEl}>
+                  <tr class={styles.vSpacerRow} aria-hidden="true">
+                    <td colSpan={6} style={{ height: `${topSpace()}px` }} />
+                  </tr>
+                  <For each={virtual.rendered()}>{(item) => renderDesktopItem(item)}</For>
+                  <tr class={styles.vSpacerRow} aria-hidden="true">
+                    <td colSpan={6} style={{ height: `${bottomSpace()}px` }} />
+                  </tr>
+                </tbody>
                 <tbody>
-                  <Show
-                    when={sortField() === 'date'}
-                    fallback={
-                      <For each={paginatedTransactions()}>{(tx) => renderDesktopRow(tx)}</For>
-                    }
-                  >
-                    <For each={dateGroups()}>
-                      {(group) => (
-                        <>
-                          <tr class={styles.dayDividerRow} data-test-id="transactions-day-group">
-                            <td colSpan={6}>
-                              <div class={styles.dayDividerFlex}>
-                                <span>{group.label}</span>
-                                <span class={styles.dayDividerNet}>
-                                  {dayGroupNetLabel(group, localCurrency())}
-                                </span>
-                              </div>
+                  <Switch>
+                    <Match when={listTail() === 'failed'}>
+                      <tr class={styles.tailRow}>
+                        <td colSpan={6}>{renderLoadMoreFailed()}</td>
+                      </tr>
+                    </Match>
+                    <Match when={listTail() !== 'done'}>
+                      <For each={[0, 1, 2]}>
+                        {() => (
+                          <tr
+                            class={styles.skeletonTr}
+                            aria-hidden="true"
+                            data-test-id="transactions-skeleton"
+                          >
+                            <td colSpan={6} style={{ height: `${rowHeight()}px` }}>
+                              <span class={styles.skeletonBar} />
                             </td>
                           </tr>
-                          <For each={group.transactions}>{(tx) => renderDesktopRow(tx)}</For>
-                        </>
-                      )}
-                    </For>
-                  </Show>
+                        )}
+                      </For>
+                    </Match>
+                  </Switch>
                 </tbody>
               </table>
+              <Show when={listTail() === 'done' && built().items.length > 0}>
+                {renderListEnd()}
+              </Show>
             </div>
           </Match>
         </Switch>
 
-        {/* Reactive flat hairline pagination */}
-        <Show when={filteredTransactions().length > ITEMS_PER_PAGE}>
-          <nav
-            class={styles.paginationBar}
-            aria-label="Transactions pagination"
-            data-test-id="transactions-pagination"
-          >
-            <span class={styles.paginationInfo}>
-              {filteredTransactions().length} entries (page {currentPage()} of {totalPages()})
-            </span>
-            <div class={styles.paginationControls}>
-              <button
-                type="button"
-                class={styles.pageBtn}
-                aria-label="Previous page"
-                disabled={currentPage() <= 1}
-                onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-              >
-                Prev
-              </button>
-              <For each={visiblePageNumbers()}>
-                {(num) => (
-                  <button
-                    type="button"
-                    class={styles.pageBtn}
-                    classList={{ [styles.pageBtnActive]: num === currentPage() }}
-                    aria-current={num === currentPage() ? 'page' : undefined}
-                    onClick={() => setCurrentPage(num)}
-                  >
-                    {num}
-                  </button>
-                )}
-              </For>
-              <button
-                type="button"
-                class={styles.pageBtn}
-                aria-label="Next page"
-                disabled={currentPage() >= totalPages()}
-                onClick={() => setCurrentPage((p) => Math.min(totalPages(), p + 1))}
-              >
-                Next
-              </button>
-            </div>
-          </nav>
-        </Show>
+        <div
+          class={styles.srOnly}
+          role="status"
+          aria-live="polite"
+          data-test-id="transactions-live"
+        >
+          {liveMessage()}
+        </div>
       </div>
+
+      <Show when={backToTopShown()}>
+        <button
+          type="button"
+          class={styles.backToTop}
+          data-test-id="transactions-back-to-top"
+          onClick={backToTop}
+        >
+          <svg
+            width="16"
+            height="16"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M12 19V5M5 12l7-7 7 7" />
+          </svg>
+          <span>Back to top</span>
+        </button>
+      </Show>
 
       {/* Period Orbit picker */}
       <Show when={orbitPickerOpen()}>
@@ -2983,24 +3515,20 @@ export default function TransactionsRedesign() {
           selectedAccountIds={selectedAccountIds()}
           selectedTags={selectedTags()}
           showReconciled={showReconciled()}
-          uncategorizedCount={uncategorizedTransactions().length}
+          uncategorizedCount={summary()?.uncategorised_all ?? 0}
           mobileSelectMode={mobileSelectMode()}
-          matchCount={filteredTransactions().length}
+          matchCount={summary()?.count ?? 0}
           onCategoriesChange={(ids) => {
             setSelectedCategories(ids)
-            setCurrentPage(1)
           }}
           onAccountsChange={(ids) => {
             setSelectedAccountIds(ids)
-            setCurrentPage(1)
           }}
           onTagsChange={(ids) => {
             setSelectedTags(ids)
-            setCurrentPage(1)
           }}
           onToggleReconciled={() => {
             setShowReconciled((v) => !v)
-            setCurrentPage(1)
           }}
           onOpenAutoCategorize={() => setAutoCategorizeModalOpen(true)}
           onToggleMobileSelectMode={() => {
@@ -3124,7 +3652,7 @@ export default function TransactionsRedesign() {
         <AutoCategorizeModal
           isOpen={isAutoCategorizeModalOpen}
           onClose={() => setAutoCategorizeModalOpen(false)}
-          uncategorizedTransactions={uncategorizedTransactions}
+          uncategorizedTransactions={autoRows}
           categories={activeCategories}
           accountName={(id) => accountsById().get(id)}
           onApply={handleAutoApplyCategory}

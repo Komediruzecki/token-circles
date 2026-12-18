@@ -74,15 +74,19 @@ test.describe('Transactions', () => {
     await expect(page.getByTestId('transactions-sort-date')).toBeVisible()
   })
 
-  test('should paginate when the period spans more than one page', async ({ page }) => {
-    // The default view is period-scoped (the current month → a handful of rows), so pagination is
-    // correctly absent. Switch to "All time": the demo seed spans 2000–present, far more than one
-    // 50-row page, so the pagination control renders. Scope the pill to the transactions page —
-    // keep-alive can leave other pages' PeriodBars mounted in the DOM.
+  test('should load the next page when the list is scrolled to its end', async ({ page }) => {
+    // "All time" holds more than one 50-row page, and the list reads them as it is scrolled: no
+    // pager. Scope the pill to the transactions page — keep-alive can leave other pages'
+    // PeriodBars mounted in the DOM.
     const tx = page.getByTestId('page-transactions')
     await tx.getByTestId('period-label').click()
     await page.getByTestId('period-pill-all').click()
-    await expect(tx.getByTestId('transactions-pagination').first()).toBeVisible()
+    await expect(tx.getByTestId('transactions-row').first()).toBeVisible()
+    await expect(tx.getByTestId('transactions-pagination')).toHaveCount(0)
+    await page.evaluate(() => {
+      window.scrollTo(0, document.documentElement.scrollHeight)
+    })
+    await expect(tx.getByTestId('transactions-live')).toHaveText(/^Loaded \d+ more entr(y|ies)\.$/)
   })
 
   test('should filter transactions by category', async ({ page }) => {
