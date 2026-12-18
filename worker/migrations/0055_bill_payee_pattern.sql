@@ -15,10 +15,11 @@
 -- as it follows an insert and a delete (migration 0054).
 --
 -- bill_payments
---   replaced_kind,       What the row was before the bank's charge took it over: 'outside', with
---   replaced_amount,     the amount and the day it was paid outside the app. Undoing the charge
---   replaced_paid_date   puts those back, so the bill reads "Paid outside the app" again. NULL on
---                        every other row.
+--   replaced_kind,       What the date's payment was before the bank's charge took its place, by
+--   replaced_amount,     the matcher or by Mark paid: 'outside', with the amount and the day it
+--   replaced_paid_date   was paid outside the app. Undoing the charge, or deleting it, puts those
+--                        back, so the bill reads "Paid outside the app" again. NULL on every other
+--                        row.
 ALTER TABLE bills ADD COLUMN payee_pattern TEXT;
 ALTER TABLE bills ADD COLUMN amount_min REAL;
 ALTER TABLE bills ADD COLUMN amount_max REAL;
@@ -35,8 +36,8 @@ BEGIN
    WHERE id = NEW.bill_id;
 END;
 
--- A deleted transaction takes its payments with it (migration 0054), except a row the bank's
--- charge took over from a payment made outside the app: that row goes back to the outside payment
+-- A deleted transaction takes its payments with it (migration 0054), except a row whose charge
+-- took the place of a payment made outside the app: that row goes back to the outside payment
 -- it remembers, so deleting the charge or undoing its import leaves the bill paid as it was. The
 -- charge is gone, so no "Not this one" is kept for it.
 DROP TRIGGER IF EXISTS bill_payments_when_transaction_deleted;
@@ -48,7 +49,7 @@ BEGIN
      SET kind = 'outside', transaction_id = NULL, amount = COALESCE(replaced_amount, 0),
          paid_date = replaced_paid_date,
          replaced_kind = NULL, replaced_amount = NULL, replaced_paid_date = NULL
-   WHERE transaction_id = OLD.id AND kind = 'matched' AND replaced_kind = 'outside'
+   WHERE transaction_id = OLD.id AND kind IN ('matched', 'confirmed') AND replaced_kind = 'outside'
      AND replaced_paid_date IS NOT NULL;
   DELETE FROM bill_payments WHERE transaction_id = OLD.id;
   DELETE FROM bill_match_decisions WHERE transaction_id = OLD.id;

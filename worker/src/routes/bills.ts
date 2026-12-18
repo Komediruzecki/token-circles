@@ -504,8 +504,17 @@ function expenseRemovalStatements(
 /** What linkChargeStatements is given about the date the charge pays. */
 interface LinkPlan {
   occurrence: string;
-  /** The payment on that date it takes the place of, with its expense when the app wrote one. */
-  replaced: { id: number; kind: string; expense: RecordedExpense | null } | null;
+  /**
+   * The payment on that date it takes the place of, with its expense when the app wrote one, and
+   * what it was paid and when, which the new row remembers for one made outside the app.
+   */
+  replaced: {
+    id: number;
+    kind: string;
+    amount?: number;
+    paid_date?: string;
+    expense: RecordedExpense | null;
+  } | null;
   /** The payee pattern the bill learns from the charge, or null. */
   pattern: string | null;
 }
@@ -535,6 +544,10 @@ export function linkChargeStatements(
   };
   const statements: D1PreparedStatement[] = [];
   const { replaced } = plan;
+  const outside =
+    replaced?.kind === 'outside' && typeof replaced.paid_date === 'string'
+      ? { amount: Number(replaced.amount) || 0, paid_date: replaced.paid_date }
+      : null;
   if (replaced) {
     const claim: Claim = {
       sql: `(SELECT COUNT(*) FROM bill_payments WHERE id = ? AND bill_id = ? AND kind = ?) = 1
@@ -556,8 +569,10 @@ export function linkChargeStatements(
   const row = statements.length;
   statements.push(
     DB.prepare(
-      `INSERT INTO bill_payments (profile_id, bill_id, occurrence, transaction_id, kind, amount, paid_date)
-       SELECT ?, ?, ?, ?, 'confirmed', ?, ? WHERE ${chargeStands.sql}`
+      `INSERT INTO bill_payments
+         (profile_id, bill_id, occurrence, transaction_id, kind, amount, paid_date,
+          replaced_kind, replaced_amount, replaced_paid_date)
+       SELECT ?, ?, ?, ?, 'confirmed', ?, ?, ?, ?, ? WHERE ${chargeStands.sql}`
     ).bind(
       owner,
       bill.id,
@@ -565,6 +580,9 @@ export function linkChargeStatements(
       charge.id,
       baseAmountOf(charge),
       paidDateFor(bill, plan.occurrence, charge.date.slice(0, 10), today),
+      // A payment made outside the app is remembered, so an undo or a deleted charge puts it back
+      // (shared/billPayments.ts outsidePaymentBehind). An expense the app recorded is gone for good.
+      ...(outside ? ['outside', outside.amount, outside.paid_date] : [null, null, null]),
       ...chargeStands.binds
     )
   );
@@ -642,9 +660,12 @@ async function linkCharge(
   const occurrence = occurrenceNear(bill, charge.date.slice(0, 10));
   if (occurrence === null) throw new HttpError(409, BILL_PAYMENT_MESSAGES.chargeTooFar);
 
-  const existing = await db.first<Pick<BillPayment, 'id' | 'kind' | 'transaction_id'>>(
+  const existing = await db.first<
+    Pick<BillPayment, 'id' | 'kind' | 'transaction_id' | 'amount' | 'paid_date'>
+  >(
     DB,
-    'SELECT id, kind, transaction_id FROM bill_payments WHERE bill_id = ? AND occurrence = ?',
+    `SELECT id, kind, transaction_id, amount, paid_date FROM bill_payments
+      WHERE bill_id = ? AND occurrence = ?`,
     bill.id,
     occurrence
   );
@@ -668,6 +689,8 @@ async function linkCharge(
           ? {
               id: existing.id,
               kind: existing.kind,
+              amount: existing.amount,
+              paid_date: existing.paid_date,
               expense: await recordedExpenseOf(DB, existing, owner),
             }
           : null,
@@ -858,8 +881,8 @@ billsRoutes.post('/api/bills/:id/mark-unpaid', requireAuth, async (c) => {
         `UPDATE bill_payments
             SET kind = 'outside', transaction_id = NULL, amount = ?, paid_date = ?,
                 replaced_kind = NULL, replaced_amount = NULL, replaced_paid_date = NULL
-          WHERE id = ? AND bill_id = ? AND kind = 'matched' AND transaction_id = ?`
-      ).bind(outside.amount, outside.paid_date, row.id, bill.id, row.transaction_id)
+          WHERE id = ? AND bill_id = ? AND kind = ? AND transaction_id = ?`
+      ).bind(outside.amount, outside.paid_date, row.id, bill.id, row.kind, row.transaction_id)
     );
   } else if (tx) {
     // As DELETE /api/transactions/:id takes a row back (expenseRemovalStatements).
