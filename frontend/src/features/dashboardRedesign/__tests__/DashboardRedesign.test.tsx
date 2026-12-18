@@ -25,6 +25,7 @@ vi.mock('../../../core/api', async (importOriginal) => {
 
 import { api } from '../../../core/api'
 import { setPage } from '../../../core/appStore'
+import { __resetDataVersionsForTest } from '../../../core/dataVersions'
 import DashboardRedesign from '../DashboardRedesign'
 
 let dispose: (() => void) | undefined
@@ -195,6 +196,9 @@ describe('the Upcoming card', () => {
       paymentId: 9,
     } as never)
     vi.spyOn(api, 'getImportLogs').mockResolvedValue([])
+    // The Dashboard reads the bills once between writes (dashboardBills.ts): this test's own list,
+    // not one an earlier test's render left shared.
+    __resetDataVersionsForTest()
     vi.spyOn(api, 'getBills').mockResolvedValue([
       {
         id: 7,
