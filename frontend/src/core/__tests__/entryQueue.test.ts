@@ -41,6 +41,16 @@ vi.mock('../connectivity', () => ({
 }))
 
 const ACCOUNT = 'account-12'
+
+/** Every kept quick list in storage, sorted. (jsdom's storage lists no keys to Object.keys.) */
+function keptLists(): string[] {
+  const found: string[] = []
+  for (let i = 0; i < localStorage.length; i += 1) {
+    const key = localStorage.key(i)
+    if (key?.startsWith('tc-quick-lists:')) found.push(key)
+  }
+  return found.sort()
+}
 const OTHER_ACCOUNT = 'account-13'
 
 /** What a quick entry sends (CommandBar.tsx), before its key. */
@@ -227,16 +237,54 @@ describe('the entries waiting', () => {
     expect(queue.lastEntryQueueOwner()).toBeNull()
   })
 
-  it('take the quick lists kept for an offline start with them on a sign-out on purpose', () => {
+  // The kept lists are a cache of names, not unsaved data: on a shared device none outlives a
+  // sign-out on purpose, or another account signing in here (a session that ended keeps its own
+  // otherwise). Waiting entries are unsaved, and stay with their account in both cases.
+  it('take every kept quick list with them on a sign-out on purpose, and keep the waiting entries', async () => {
+    await addOffline('Market run')
     localStorage.setItem(`tc-quick-lists:${ACCOUNT}:1:categories`, '[]')
     localStorage.setItem(`tc-quick-lists:${ACCOUNT}:2:accounts`, '[]')
     localStorage.setItem(`tc-quick-lists:${OTHER_ACCOUNT}:1:categories`, '[]')
 
     queue.forgetEntryQueueOwner()
 
-    expect(localStorage.getItem(`tc-quick-lists:${ACCOUNT}:1:categories`)).toBeNull()
-    expect(localStorage.getItem(`tc-quick-lists:${ACCOUNT}:2:accounts`)).toBeNull()
-    // Another account's copy is its own: only its sign-out takes it.
+    await vi.waitFor(() => {
+      expect(keptLists()).toEqual([])
+    })
+    queue.setEntryQueueOwner(ACCOUNT)
+    expect(queue.waitingCount()).toBe(1)
+  })
+
+  it('leave only the signed-in account’s kept lists when another account signs in here', async () => {
+    await addOffline('Market run')
+    localStorage.setItem(`tc-quick-lists:${ACCOUNT}:1:categories`, '[]')
+    localStorage.setItem(`tc-quick-lists:${OTHER_ACCOUNT}:1:categories`, '[]')
+    localStorage.setItem('tc-quick-lists:account-14:1:accounts', '[]')
+
+    // The session ended (auth:required), and someone else signs in on this device.
+    queue.setEntryQueueOwner(null)
+    queue.setEntryQueueOwner(OTHER_ACCOUNT)
+
+    await vi.waitFor(() => {
+      expect(keptLists()).toEqual([`tc-quick-lists:${OTHER_ACCOUNT}:1:categories`])
+    })
+    // The first account's waiting entry is unsaved data: it stays for its next sign-in.
+    expect(queue.waitingCount()).toBe(0)
+    queue.setEntryQueueOwner(ACCOUNT)
+    expect(queue.waitingCount()).toBe(1)
+  })
+
+  it('leave every kept list alone when the same account starts again', async () => {
+    // The sign-in before this test was the first on the device: let what it took out be done.
+    await settled()
+    localStorage.setItem(`tc-quick-lists:${ACCOUNT}:1:categories`, '[]')
+    localStorage.setItem(`tc-quick-lists:${OTHER_ACCOUNT}:1:categories`, '[]')
+
+    await load()
+    queue.setEntryQueueOwner(ACCOUNT)
+    await settled()
+
+    expect(localStorage.getItem(`tc-quick-lists:${ACCOUNT}:1:categories`)).toBe('[]')
     expect(localStorage.getItem(`tc-quick-lists:${OTHER_ACCOUNT}:1:categories`)).toBe('[]')
   })
 

@@ -6,7 +6,7 @@
  * The App-level behaviour, with the real orb and command bar in both storage modes, is in
  * src/__tests__/quickEntryOffersActiveProfile.test.tsx. These pin the loader's own rules.
  */
-import { createRoot, createSignal } from 'solid-js'
+import { createEffect, createRoot, createSignal } from 'solid-js'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError } from '../apiError'
 import { createQuickEntryList, quickEntrySave } from '../quickEntryLists'
@@ -38,6 +38,16 @@ interface Pending {
 }
 
 const flush = () => new Promise((r) => setTimeout(r, 0))
+
+/** Every kept quick list in storage, sorted. (jsdom's storage lists no keys to Object.keys.) */
+function keptLists(): string[] {
+  const found: string[] = []
+  for (let i = 0; i < localStorage.length; i += 1) {
+    const key = localStorage.key(i)
+    if (key?.startsWith('tc-quick-lists:')) found.push(key)
+  }
+  return found.sort()
+}
 
 let pending: Pending[]
 let dispose: () => void
@@ -458,13 +468,39 @@ describe('a list kept for an offline start', () => {
     expect(names()).toEqual([])
   })
 
+  // A sign-out while the read's copy is on its way to storage: the copy must not land after the
+  // sign-out took the account's lists away.
+  it('is not kept when the account signs out between the answer and the write', async () => {
+    // Signed out in the turn after the answer is shown: after its account was read, before the
+    // chunk that keeps it has answered.
+    let signedOut = false
+    createRoot(() => {
+      createEffect(() => {
+        if (list.status() !== 'ready' || signedOut) return
+        signedOut = true
+        queueMicrotask(() => {
+          owner = null
+          setEnabled(false)
+        })
+      })
+    })
+    setOpen(true)
+    pending[0].answer()
+    await flush()
+    await flush()
+    await new Promise((done) => setTimeout(done, 50))
+
+    expect(signedOut).toBe(true)
+    expect(keptLists()).toEqual([])
+  })
+
   it('is neither kept nor read with no account to keep it for', async () => {
     owner = null
     setOpen(true)
     pending[0].answer()
     await flush()
     await flush()
-    expect(Object.keys(localStorage).filter((k) => k.startsWith('tc-quick-lists:'))).toEqual([])
+    expect(keptLists()).toEqual([])
   })
 
   it('stands in only for no answer: a refused read still says it failed', async () => {
