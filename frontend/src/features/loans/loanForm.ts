@@ -170,7 +170,7 @@ export function createLoanForm(options: LoanFormOptions): LoanForm {
         profileId === undefined ? undefined : { profileId }
       )
       if (options.onCreated) {
-        await options.onCreated({ id: Number(created.id), name })
+        await options.onCreated({ id: created.id, name })
         return
       }
       showToast(`Added "${name}" to your loans.`, 'success')

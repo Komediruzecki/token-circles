@@ -602,7 +602,7 @@ export default function BillsRedesign() {
   }
 
   // Loan payments (bills that name a loan) go under their own heading, after the other rows.
-  const isLoanPayment = (item: RecurringRecord) => item.loan_id != null
+  const isLoanPayment = (item: RecurringRecord) => (item.loan_id ?? null) !== null
   const otherListItems = createMemo(() => visibleListItems().filter((i) => !isLoanPayment(i)))
   const loanListItems = createMemo(() => visibleListItems().filter(isLoanPayment))
 
