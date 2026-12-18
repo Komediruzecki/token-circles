@@ -493,6 +493,56 @@ export const billAutopay = [
   ),
 
   scenario(
+    'autopay asks about the latest three open dates, counts the rest, and refuses an answer for one past them',
+    async (api, expect) => {
+      // A daily bill, recorded up to ten days before last month's end, on an account whose imports
+      // stop long before: the last ten days of last month are open.
+      const months = (n: number) => addCalendarMonths(`${today().slice(0, 7)}-01`, n, 1);
+      const lastDay = addDays(months(0), -1);
+      await account(api, expect, 'Everyday', 500);
+      await importRows(api, expect, [
+        [months(-5), 'Bakery 12', '-4.50', 'Food', 'Everyday', 'expense'],
+      ]);
+      const everydayId = (await api.get('/api/accounts')).body.find(
+        (a: Json) => a.name === 'Everyday'
+      ).id as number;
+      await autopayBill(api, expect, {
+        name: 'Example Parking',
+        amount: 2,
+        frequency: 'weekly',
+        dueDate: months(-4),
+        account_id: everydayId,
+      });
+      const taken = await api.unscoped.get('/api/export');
+      expectOk(expect, taken, 'GET /api/export');
+      const file = taken.body;
+      // Daily, as a file can carry it: the bills form offers no daily schedule.
+      for (const bill of file.bills as Json[]) {
+        bill.frequency = 'daily';
+        bill.autopay_through = addDays(lastDay, -10);
+      }
+      expectOk(expect, await api.unscoped.post('/api/import', file), 'POST /api/import');
+      const me = (await profileList(api.unscoped, expect)).find((p) => p.name === 'Me')!;
+      const back = api.as(me.id as number);
+
+      const asks = await autopayAsks(back, expect);
+      expect(asks.map((a) => a.occurrence)).toEqual([
+        addDays(lastDay, -2),
+        addDays(lastDay, -1),
+        lastDay,
+      ]);
+      expect(asks.find((a) => a.occurrence === lastDay)).toMatchObject({ more: 7 });
+      expect(asks.filter((a) => a.more !== undefined)).toHaveLength(1);
+      // A date past the three is not asked, so an answer for it is refused.
+      const refused = await back.post(`/api/bills/${asks[0].bill_id}/autopay`, {
+        occurrence: addDays(lastDay, -5),
+      });
+      expect(refused.status).toBe(409);
+      expect(await listTransactions(back, expect)).toHaveLength(1);
+    }
+  ),
+
+  scenario(
     'on a profile that imports, a bill naming no account asks about each month nothing paid',
     async (api, expect) => {
       const months = (n: number) => addCalendarMonths(`${today().slice(0, 7)}-01`, n, 1);

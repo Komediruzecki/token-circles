@@ -899,7 +899,7 @@ Reload and Clear cache & reload did nothing. Signed out and offline, the app did
   `{ records, asks }`.
 - **Review follow-ups**: questions cover each date after `autopay_through`, up to three months
   back (`AUTOPAY_ASK_MONTHS`), with no payment and no import covering it, once its month is over
-  and its charge window has passed; a bill that names no account on a profile that imports is
+  and its charge window has passed, at most the latest three per bill (`AUTOPAY_ASK_DATES`; the newest carries `more`, the count of the rest, which POST /api/bills/:id/autopay refuses with 409); a bill that names no account on a profile that imports is
   never recorded and asks the same way. An autopay payment still holding its expense is taken over
   up to three months back (`autopayTakeoverFrom`, `chargesFrom`: both runtimes read charges back to
   its charge window; an older charge pays only that date). An autopay row with no expense is

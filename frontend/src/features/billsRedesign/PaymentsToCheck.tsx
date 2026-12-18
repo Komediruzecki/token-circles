@@ -53,6 +53,15 @@ export function askLine(ask: AutopayToAsk): string {
   return `${formatDate(ask.occurrence, 'dayMonth')} · ${ask.bill_name} · ${amount}`
 }
 
+/** The line under the newest question when a bill has more open dates than it asks about. */
+export function askMoreLine(ask: AutopayToAsk): string | null {
+  const more = ask.more ?? 0
+  if (more <= 0) return null
+  return more === 1
+    ? '1 earlier date has no import or payment either.'
+    : `${more} earlier dates have no import or payment either.`
+}
+
 /** What autopay asks about a date no import covers. */
 export function askQuestion(ask: AutopayToAsk): string {
   return `No import covers ${formatDate(ask.occurrence, 'dayMonth')} yet. Did your bank pay ${ask.bill_name}?`
@@ -255,6 +264,13 @@ export default function PaymentsToCheck() {
               <li class={styles.checkItem} data-test-id="payment-check">
                 <p class={styles.checkCharge}>{askLine(ask)}</p>
                 <p class={styles.checkQuestion}>{askQuestion(ask)}</p>
+                <Show when={askMoreLine(ask)}>
+                  {(line) => (
+                    <p class={styles.checkCharge} data-test-id="payment-check-more">
+                      {line()}
+                    </p>
+                  )}
+                </Show>
                 <Show when={!rowIsReadOnly(ask.profile_id)}>
                   <div class={styles.checkActions}>
                     <button
