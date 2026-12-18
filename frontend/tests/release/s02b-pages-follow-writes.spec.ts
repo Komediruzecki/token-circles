@@ -73,13 +73,22 @@ async function openPlanner(page: Page): Promise<{ input: Locator; save: Locator 
   return { input, save }
 }
 
-/** Save a net worth into the active profile's retirement plan, through the API. */
-async function arrangePlanNetWorth(m: Mode, netWorth: number): Promise<void> {
+/**
+ * Save `changes` into the active profile's retirement plan, through the API. The planner shows its
+ * net worth field only in Advanced mode, and a plan starts in Simple (shared/retirementSettings.ts),
+ * so a case that types a net worth saves Advanced first: switching on the page would be an edit.
+ */
+async function arrangePlan(m: Mode, changes: Record<string, unknown>): Promise<void> {
   const current = await m.api<{ settings: Record<string, unknown> }>('/api/retirement/settings')
   await m.api('/api/retirement/settings', {
     method: 'PUT',
-    body: { ...current.settings, netWorth },
+    body: { ...current.settings, ...changes },
   })
+}
+
+/** An amount in whole units, as goal cards and the Categories budget button write it: "€500". */
+function wholeMoney(amount: number): string {
+  return money(amount).replace(/[.,]00(?=\D*$)/, '')
 }
 
 function retirementGoal(page: Page, name: string): Locator {
@@ -90,6 +99,9 @@ function retirementGoal(page: Page, name: string): Locator {
 
 for (const [pass, test] of both) {
   test.describe(`5.16.0 s2 pages follow writes [${pass}]`, () => {
+    // Each case shows several pages and lets their requests settle before and after each; in
+    // cloud that took 32 to 54 s a case on a busy machine, close to the 60 s default.
+    test.describe.configure({ timeout: 120_000 })
     test('2.10 a transaction in a year with none reaches Reports, Counterparties and Emergency fund @release', async ({
       m,
     }) => {
@@ -107,7 +119,10 @@ for (const [pass, test] of both) {
       await expect.poll(() => reportYearOptions(page)).toContain(String(new Date().getFullYear()))
       expect(await reportYearOptions(page)).not.toContain(year)
       await goPage(page, 'counterparties')
-      await expect(page.locator('[data-tour="counterparties-header"]')).toBeVisible()
+      // The directory is drawn once its transactions are in, which can take seconds in cloud.
+      await expect(page.locator('[data-tour="counterparties-header"]')).toBeVisible({
+        timeout: 20_000,
+      })
       await page.getByTestId('cp-period-select').selectOption('all')
       await expect(counterparty(page, payee)).toHaveCount(0)
       const fund0 = await goEmergency(page)
@@ -116,14 +131,16 @@ for (const [pass, test] of both) {
         description: 'zz old receipt',
         amount: 40,
         date: `${year}-06-15`,
-        account: `${account} (savings)`,
+        account: `${account} (Savings)`,
         category,
         beneficiary: payee,
       })
 
       await showFollower(m, 'settings', 'settings-header', [/^\/api\/analytics\/distinct-years/])
       await expect.poll(() => reportYearOptions(page)).toContain(year)
-      await showFollower(m, 'counterparties', null, [/^\/api\/counterparties/])
+      // The redesigned page builds its directory from the transactions (f11d51cc), and reads no
+      // /api/counterparties.
+      await showFollower(m, 'counterparties', null, [/^\/api\/transactions(\?|$)/])
       await page.getByTestId('cp-search-input').fill(payee)
       await expect(counterparty(page, payee)).toHaveCount(1)
       await showFollower(m, 'emergency', null, [EMERGENCY])
@@ -145,6 +162,7 @@ for (const [pass, test] of both) {
     test('2.12 an unsaved planner edit survives a resume @release', async ({ m }) => {
       const { page } = m
       const goal = `zz-ret${m.suffix}`
+      await arrangePlan(m, { mode: 'advanced' })
       const { input, save } = await openPlanner(page)
       const loaded = await input.inputValue()
       const typed = loaded === '123456' ? '654321' : '123456'
@@ -185,8 +203,9 @@ for (const [pass, test] of both) {
       const { page } = m
       // Profile b's plan, saved with a net worth nobody would type by accident.
       await switchProfile(page, m.b.id)
-      await arrangePlanNetWorth(m, 222222)
+      await arrangePlan(m, { mode: 'advanced', netWorth: 222222 })
       await switchProfile(page, m.a.id)
+      await arrangePlan(m, { mode: 'advanced' })
 
       const { input, save } = await openPlanner(page)
       expect(await input.inputValue()).not.toBe('222222')
@@ -249,16 +268,19 @@ for (const [pass, test] of both) {
       await expect(modal).toBeVisible()
       await modal.getByTestId('goals-form-name').fill(goal)
       await modal.getByTestId('goals-form-target').fill('500')
-      await modal.locator('select').selectOption({ label: `${cat} (expense)` })
+      await modal.getByTestId('goals-form-category').selectOption({ label: cat })
       await modal.getByTestId('goals-modal-submit').click()
       await expect(modal).toBeHidden({ timeout: 15_000 })
       const progress = goalCard(page, goal).getByTestId('goal-progress-current')
-      await expect(progress).toContainText(`${money(0)} of ${money(500)}`)
+      await expect(progress).toHaveText(wholeMoney(0))
+      await expect(goalCard(page, goal).getByTestId('goal-progress-target')).toHaveText(
+        wholeMoney(500)
+      )
 
       // The command bar (Ctrl+K): an expense of 50 in that category.
       await commandBarExpense(page, 'zz lunch 50', cat)
 
-      await expect(progress).toContainText(`${money(50)} of ${money(500)}`, { timeout: 15_000 })
+      await expect(progress).toHaveText(wholeMoney(50), { timeout: 15_000 })
     })
 
     test('2.17 a renamed, recoloured category reaches the recurring lists and Housing @release', async ({
@@ -383,8 +405,13 @@ cloudTest.describe('5.16.0 s2 pages follow writes [cloud]', () => {
       await goPage(page, 'accounts', 'accounts-header')
       await expect(accountCard(page, acc)).toHaveCount(0)
       await goPage(page, 'categories', 'categories-header')
-      const spending = categoryCard(page, cat).getByTestId('category-spending')
-      await expect(spending).toContainText(/€0\.00\s*of €200\.00/)
+      const card = categoryCard(page, cat)
+      const spending = card.getByTestId('category-spending')
+      // Nothing spent yet: no spending line, and the budget on its button.
+      await expect(card.locator('[data-test-id^="category-budget-"]')).toHaveText(
+        `${wholeMoney(200)}/mo`
+      )
+      await expect(spending).toHaveCount(0)
       await goPage(page, 'dashboard', 'dashboard-container')
       const netWorth0 = await settledValue(page, () => dashboardNetWorth(page))
 
@@ -432,7 +459,8 @@ cloudTest.describe('5.16.0 s2 pages follow writes [cloud]', () => {
       await expect
         .poll(() => dashboardNetWorth(page), { timeout: 15_000 })
         .toBeCloseTo(netWorth0 + 500 - 75, 2)
-      // Analytics asks two things twice on every refresh: 2.14b pins that, so here they may.
+      // Analytics asks stats/monthly for the period and the one before, and category-trends for
+      // expenses and for income: two of each by design, each a different question.
       await showFollower(
         m,
         'analytics',
@@ -445,9 +473,12 @@ cloudTest.describe('5.16.0 s2 pages follow writes [cloud]', () => {
       await expect(accountCard(page, acc)).toHaveCount(1)
       await showFollower(m, 'categories', 'categories-header', [
         /^\/api\/categories$/,
-        /^\/api\/budgets\/summary/,
+        /^\/api\/budgets\/zero-based/,
       ])
-      await expect(spending).toContainText(/€75\.00\s*of €200\.00/)
+      await expect(spending).toHaveText(`${wholeMoney(75)} spent`)
+      await expect(card.locator('[data-test-id^="category-budget-"]')).toHaveText(
+        `${wholeMoney(200)}/mo`
+      )
       await tabB.close()
     }
   )
@@ -481,18 +512,9 @@ cloudTest.describe('5.16.0 s2 pages follow writes [cloud]', () => {
       const since = await countFrom(page)
       await goPage(page, 'analytics', 'analytics-header')
       await expect.poll(() => analyticsMonthExpense(page)).toBeCloseTo(expense0 + 60, 2)
-      // Three loaders of Analytics.tsx overlap. The analyticsData resource (:105) fetches
-      // category-trends?type&year (:121) and stats/monthly?months=24 (:124); monthlyStatsResource
-      // (:285) fetches the same stats/monthly URL again (:297); loadStackedData, run by
-      // refetchOnActive (:532), fetches category-trends with the same year and type in the other
-      // order (:442). The overlap is older (v5.15.1 runs all three on mount), but #578 made all
-      // three follow every write, so each write that reaches Analytics now asks both twice. Not
-      // in section 9; the double fetches it lists are a tag, a cash account and quick add.
-      // Marked here, not at the top: a failure before this point is retried, not taken for the bug.
-      cloudTest.fail(
-        true,
-        'Analytics fetches stats/monthly and category-trends twice per refresh (Analytics.tsx:124, :297, :442)'
-      )
+      // This used to be pinned as failing: three loaders of the legacy Analytics.tsx asked
+      // stats/monthly and category-trends twice per refresh. The redesigned page (eff300e8; the
+      // legacy one went in 0e73797a) asks each question once, and this case now passes.
       expectNoRepeats(m, await since(), 'showing Analytics after one expense')
     }
   )
