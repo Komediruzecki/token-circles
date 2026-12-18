@@ -32,6 +32,12 @@ function watchdog(env: Env) {
     addEventListener: (type: string, listener: (event: unknown) => void) => {
       listeners.set(type, [...(listeners.get(type) ?? []), listener])
     },
+    removeEventListener: (type: string, listener: (event: unknown) => void) => {
+      listeners.set(
+        type,
+        (listeners.get(type) ?? []).filter((held) => held !== listener)
+      )
+    },
     caches: {
       keys: async () => Promise.resolve(['tokencircles-assets-1']),
       delete: async (key: string) => {
@@ -88,6 +94,7 @@ function watchdog(env: Env) {
   const script = document.createElement('script')
   script.src = 'https://dev.example.test/assets/index-OLDHASH1.js'
   return {
+    window: fakeWindow,
     assetFailed: () => {
       fire('error', { target: script })
     },
@@ -197,5 +204,52 @@ describe('the boot watchdog, online', () => {
     expect(w.navigated).toEqual([])
     expect(w.panel()?.textContent).toContain('Update needed')
     expect(w.panel()?.textContent).toContain('Reset app cache & reload')
+  })
+})
+
+/** Review of #878: two ways the watchdog's waiting went wrong. */
+describe('the boot watchdog, waiting', () => {
+  it("reloads by itself once back, after the Update needed panel's Reload found no connection", async () => {
+    sessionStorage.setItem('tc-recovered', String(Date.now()))
+    const env: Env = { online: true, origin: 'answers', registrations: 'answer' }
+    const w = watchdog(env)
+    w.assetFailed()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(w.panel()?.textContent).toContain('Update needed')
+
+    env.online = false
+    env.origin = 'fails'
+    const reload = [...w.panel()!.querySelectorAll('button')].find(
+      (b) => b.textContent === 'Reload'
+    )!
+    reload.click()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(w.panel()?.textContent).toContain('loads by itself once')
+
+    env.online = true
+    env.origin = 'answers'
+    w.fire('online')
+    await vi.advanceTimersByTimeAsync(0)
+
+    expect(w.navigated).toHaveLength(1)
+    expect(w.navigated[0]).toContain('pwa-fresh=')
+  })
+
+  it('stands down when the app boots under its panel, and reloads nothing', async () => {
+    const env: Env = { online: false, origin: 'fails', registrations: 'answer' }
+    const w = watchdog(env)
+    w.assetFailed()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(w.panel()).not.toBeNull()
+
+    // A slow connection: the app finished loading after the watchdog gave up on it.
+    w.window.__APP_BOOTED__ = true
+    env.online = true
+    env.origin = 'answers'
+    w.fire('online')
+    await vi.advanceTimersByTimeAsync(5_000)
+
+    expect(w.navigated).toEqual([])
+    expect(w.panel()).toBeNull()
   })
 })

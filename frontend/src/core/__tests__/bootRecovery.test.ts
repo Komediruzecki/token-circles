@@ -298,3 +298,18 @@ describe('a chunk that fails offline', () => {
     expect(recovery.isChunkRecoveryInFlight()).toBe(false)
   })
 })
+
+describe('markBooted', () => {
+  it("takes index.html's watchdog panel down when the app boots under it", async () => {
+    vi.resetModules()
+    const recovery = await import('../bootRecovery')
+    const panel = document.createElement('div')
+    panel.id = 'tc-recovery'
+    document.body.appendChild(panel)
+
+    recovery.markBooted()
+
+    expect(document.getElementById('tc-recovery')).toBeNull()
+    expect(window.__APP_BOOTED__).toBe(true)
+  })
+})
