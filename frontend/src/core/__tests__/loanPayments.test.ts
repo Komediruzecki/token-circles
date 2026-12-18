@@ -70,7 +70,7 @@ describe('the bank against the schedule: days', () => {
 })
 
 describe("the bank's amount and day", () => {
-  const bill = { id: 3, amount: 640, due_date: '2026-11-28', day_of_month: 31 }
+  const bill = { id: 3, amount: 640, due_date: '2026-11-10', day_of_month: 10 }
 
   it('is what the latest linked charge took, else the bill amount', () => {
     expect(bankAmountOf(bill, [])).toBe(640)
@@ -83,9 +83,21 @@ describe("the bank's amount and day", () => {
     ).toBe(645)
   })
 
-  it('takes the day of the month before the first due date, which a short month clamps', () => {
-    expect(bankDayOf(bill)).toBe(31)
+  it("is the due date's day, as the bill's schedule reads it (billSchedule.ts billDay)", () => {
+    // The Bills dialog edits the due date and never sends a day of the month, and an older local
+    // bill carries the 1st: the due date decides.
+    expect(bankDayOf({ due_date: '2026-11-10', day_of_month: 1 })).toBe(10)
+    expect(bankDayOf({ due_date: '2026-11-10', day_of_month: 6 })).toBe(10)
+    expect(bankDayOf({ due_date: '2026-11-28', day_of_month: 31 })).toBe(28)
     expect(bankDayOf({ due_date: '2026-11-28', day_of_month: null })).toBe(28)
+  })
+
+  it('keeps the day of the month only where a short month clamped the due date', () => {
+    expect(bankDayOf({ due_date: '2027-02-28', day_of_month: 31 })).toBe(31)
+    expect(bankDayOf({ due_date: '2026-11-30', day_of_month: 31 })).toBe(31)
+    expect(bankDayOf({ due_date: '2026-11-30', day_of_month: 30 })).toBe(30)
+    expect(bankDayOf({ due_date: '2027-02-28', day_of_month: 10 })).toBe(28)
+    expect(bankDayOf({ due_date: null, day_of_month: 12 })).toBe(12)
     expect(bankDayOf({ due_date: null, day_of_month: null })).toBeNull()
   })
 })
