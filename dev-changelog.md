@@ -990,6 +990,10 @@ misses, since } | null` in both runtimes (Worker `worker/src/billMissed.ts`, loc
     dates up to `autopay_through` are never asked or counted; `missed_payment.imports` says
     whether the profile imports, and the standing-order advice drops "your next import shows it
     here" when it doesn't. "last month", "last year" and "last week" only for the one before.
+  - A date counts as paid when a payment's paid day covers it on the bill's schedule as it is now,
+    not only when a row is filed under that exact date, so a bill whose due day moved keeps the
+    payments filed under its old day. A paid day past its own date's period counts as that
+    period's end, so a late link still pays only its own period.
   - The email drops a bill's upcoming line only when its missed date is that line's date.
   - `GET /api/bills` for a View only or Totals only reader counts the payments the matcher and
     autopay would write (`billMatching.ts` `plannedPayments`, written nowhere).

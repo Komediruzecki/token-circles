@@ -241,3 +241,40 @@ describe('a bill paused and resumed', () => {
     ).toMatchObject({ occurrence: '2026-11-10' })
   })
 })
+
+describe('a bill whose due day moved', () => {
+  it("counts a date paid when a payment's day covers it, though the payment is filed under the old day", () => {
+    // Due the 1st, paid on the 3rd for 1 Nov and 1 Dec; then moved to the 3rd.
+    const movedBill = { due_date: '2026-01-03', last_paid_date: '2026-12-03' }
+    const paid = [
+      {
+        occurrence: '2026-11-01',
+        kind: 'matched',
+        paid_date: '2026-11-03',
+        created_at: '2026-11-03',
+      },
+      {
+        occurrence: '2026-12-01',
+        kind: 'matched',
+        paid_date: '2026-12-03',
+        created_at: '2026-12-03',
+      },
+    ]
+    expect(missed('2026-12-18', movedBill, paid, '2026-12-17')).toBeNull()
+    // January's 3rd is a new question, and its first miss: December's is paid.
+    expect(missed('2027-01-10', movedBill, paid, '2027-01-09')).toMatchObject({
+      state: 'missed',
+      occurrence: '2027-01-03',
+      misses: 1,
+    })
+  })
+
+  it('still lets a late link pay only its own period', () => {
+    // Filed under 25 Nov, paid 2 Dec before paid days were capped: December stays open.
+    const late = [{ occurrence: '2026-11-25', kind: 'confirmed', paid_date: '2026-12-02' }]
+    expect(missed('2027-01-01', { due_date: '2026-11-25' }, late)).toMatchObject({
+      state: 'missed',
+      occurrence: '2026-12-25',
+    })
+  })
+})

@@ -370,4 +370,22 @@ export const billMissed = [
       expect(row?.missed_payment).toMatchObject({ state: 'missed', occurrence: due(), misses: 1 });
     }
   ),
+  scenario(
+    'a bill whose due day moves stays paid for a date its payment under the old day covers',
+    async (api, expect) => {
+      // On the 20th: the latest one at least 6 days gone. The payment was made for the 18th.
+      let asked = addCalendarMonths(today(), 0, 20);
+      while (addDays(asked, 6) > today()) asked = addCalendarMonths(asked, -1, 20);
+      const oldDay = addDays(asked, -2);
+      const loan = await loanPayment(api, expect, { dueDate: oldDay });
+      expectOk(
+        expect,
+        await api.post(`/api/bills/${loan}/mark-paid`, { kind: 'outside', occurrence: oldDay }),
+        'POST mark-paid outside for the old day'
+      );
+      // The bank moves the payment to the 20th, and the bill with it.
+      expectOk(expect, await api.put(`/api/bills/${loan}`, { due_date: asked }), 'PUT due_date');
+      expect((await listed(api, expect, loan)).missed_payment).toBeNull();
+    }
+  ),
 ];
