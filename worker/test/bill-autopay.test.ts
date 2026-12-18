@@ -425,6 +425,10 @@ describe('the bills reminder cron', () => {
   });
 
   it('records the payment before it decides the bill is due, so no reminder goes', async () => {
+    // Started already: autopay recorded up to 1 November.
+    await env.DB.prepare("UPDATE bills SET autopay_through = '2026-11-01' WHERE id = ?")
+      .bind(water)
+      .run();
     await runScheduledReminders('0 8 * * *', env);
     expect(await payments()).toEqual([expect.objectContaining({ kind: 'autopay' })]);
     expect(await expenses()).toEqual([expect.objectContaining({ date: TODAY })]);
@@ -440,6 +444,22 @@ describe('the bills reminder cron', () => {
     await runScheduledReminders('0 8 * * *', env);
     expect(await payments()).toEqual([]);
     expect(await expenses()).toEqual([]);
+  });
+
+  it('leaves a bill autopay has not started on alone for a person whose zone it does not know', async () => {
+    // No zone stored: 07:00 UTC may still be the day before for them, so the cron neither starts
+    // autopay nor records; their own first read does.
+    await runScheduledReminders('0 8 * * *', env);
+    expect(await payments()).toEqual([]);
+    expect(await expenses()).toEqual([]);
+    expect(await through()).toBeNull();
+    // With a zone stored, it starts.
+    await env.DB.prepare("UPDATE users SET time_zone = 'Europe/Zagreb' WHERE id = ?")
+      .bind(OWNER)
+      .run();
+    await env.DB.prepare('DELETE FROM reminder_dedup WHERE user_id = ?').bind(OWNER).run();
+    await runScheduledReminders('0 8 * * *', env);
+    expect(await payments()).toEqual([expect.objectContaining({ kind: 'autopay' })]);
   });
 
   it('still reminds of a bill without autopay', async () => {

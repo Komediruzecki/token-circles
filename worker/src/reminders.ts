@@ -432,7 +432,7 @@ export async function sendBillsRemindersForUser(env: Env, u: UserRow): Promise<b
   const today = calendarDateIn(isTimeZone(u.time_zone) ? u.time_zone : 'UTC');
   for (const pid of pids) {
     try {
-      await checkBillPayments(env.DB, pid, today);
+      await checkBillPayments(env.DB, pid, today, { start: isTimeZone(u.time_zone) });
     } catch (e) {
       // A failed match leaves the bills as they were: the reminder still goes.
       console.error(
