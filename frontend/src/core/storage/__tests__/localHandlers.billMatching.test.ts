@@ -6,6 +6,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { adapter } from '../handlers/helpers'
+import { dashboardMain } from '../handlers/importExport'
 import { getDB } from '../idb.js'
 import {
   billsCalendar,
@@ -90,6 +91,11 @@ describe('a read whose match fails', () => {
       'coming up',
       () => billsUpcoming(),
       (body) => body.find((b: { id: number }) => b.id === billId),
+    ],
+    [
+      'the Dashboard',
+      () => dashboardMain(new URLSearchParams()),
+      (body) => body.upcomingBills.find((b: { id: number }) => b.id === billId),
     ],
     [
       'the calendar',

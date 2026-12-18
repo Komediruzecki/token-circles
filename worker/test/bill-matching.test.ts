@@ -158,6 +158,10 @@ describe('a read whose match fails', () => {
       (body as { name: string; paid: boolean }[]).find((b) => b.name === 'Water')?.paid,
     '/api/bills/upcoming': (body) =>
       (body as { name: string; paid: boolean }[]).find((b) => b.name === 'Water')?.paid,
+    '/api/dashboard': (body) =>
+      (body as { upcomingBills: { name: string; paid: boolean }[] }).upcomingBills.find(
+        (b) => b.name === 'Water'
+      )?.paid,
     '/api/bills/calendar': (body) =>
       Object.values((body as { days: Record<string, { name: string; paid: boolean }[]> }).days)
         .flat()
