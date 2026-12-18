@@ -67,7 +67,8 @@ export function LoanPaymentPicker(props: LoanPaymentPickerProps) {
   onMount(() => void load())
 
   const bound = (loan: PickedLoan, result: BindResult) => {
-    showToast(boundToast(loan.name), 'success')
+    const said = boundToast(loan.name, result)
+    showToast(said.message, said.kind)
     props.onBound?.(loan, result)
     props.onClose()
   }

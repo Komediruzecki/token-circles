@@ -80,8 +80,20 @@ export interface BindRequest {
 
 export interface BindResult {
   billId: number
-  /** The charges linked to it. */
+  /** The charges linked to it now. */
   linked: number
+  /** Charges not linked: on another bill, a date paid already, or too far from any date. */
+  leftOut: number
+  /** Charges on a date where the app wrote the expense: Payments to check asks about them. */
+  toCheck: number
+}
+
+/** A payment of the bill, as GET /api/bills/:id/payments answers it. */
+interface PaymentOnBill {
+  id: number
+  occurrence: string
+  kind: string
+  transaction_id: number | null
 }
 
 const day = (date: string) => Number(date.slice(8, 10))
@@ -236,26 +248,65 @@ export function existingBillOf(
   return finding[0] ?? null
 }
 
-/** Link each charge to the bill (linkOrder), in the bill's profile. Answers how many linked. */
+/**
+ * Link each charge to the bill (linkOrder), in the bill's profile. A date autopay paid, or one
+ * paid outside the app, takes the bank's charge in its place (`replaces`), as Payments to check
+ * does. A date where Mark paid wrote the expense is left to Payments to check, which asks before
+ * removing the person's own entry.
+ */
 async function linkCharges(
   bill: { id: number; profile_id: number } & Parameters<typeof linkOrder>[0],
-  charges: readonly PaymentCharge[]
-): Promise<number> {
-  let linked = 0
+  charges: readonly PaymentCharge[],
+  existing: readonly PaymentOnBill[]
+): Promise<Pick<BindResult, 'linked' | 'leftOut' | 'toCheck'>> {
+  const timing = {
+    frequency: bill.frequency ?? 'monthly',
+    due_date: bill.due_date,
+    day_of_month: bill.day_of_month,
+  }
+  const byDate = new Map(existing.map((p) => [p.occurrence, p]))
+  const replaced = new Set<number>()
+  const counts = { linked: 0, leftOut: 0, toCheck: 0 }
   for (const charge of linkOrder(bill, charges)) {
+    const occurrence = occurrenceNear(timing, charge.date)
+    const there = occurrence === null ? undefined : byDate.get(occurrence)
+    if (there?.kind === 'recorded') {
+      counts.toCheck += 1
+      continue
+    }
+    const takesPlace =
+      there !== undefined &&
+      (there.kind === 'autopay' || there.kind === 'outside') &&
+      !replaced.has(there.id)
     try {
       await apiPost(
         `/api/bills/${String(bill.id)}/mark-paid`,
-        { transactionId: charge.id },
+        takesPlace
+          ? { transactionId: charge.id, replaces: there.id }
+          : { transactionId: charge.id },
         { profileId: bill.profile_id }
       )
-      linked += 1
+      if (takesPlace) replaced.add(there.id)
+      counts.linked += 1
     } catch (err) {
-      if (err instanceof ApiError && (err.status === 409 || err.status === 404)) continue
+      if (err instanceof ApiError && (err.status === 409 || err.status === 404)) {
+        counts.leftOut += 1
+        continue
+      }
       throw err
     }
   }
-  return linked
+  return counts
+}
+
+/** The bill's payments, read in its profile. */
+async function paymentsOnBill(bill: { id: number; profile_id: number }): Promise<PaymentOnBill[]> {
+  const reply = await apiGet<{ payments?: PaymentOnBill[] }>(
+    `/api/bills/${String(bill.id)}/payments`,
+    'active',
+    { profileId: bill.profile_id }
+  )
+  return reply.payments ?? []
 }
 
 /**
@@ -297,7 +348,7 @@ export async function convertBill(bill: BindableBill, loan: PickedLoan): Promise
   await apiPut(`/api/bills/${String(bill.id)}`, conversionOf(bill, loan), {
     profileId: bill.profile_id,
   })
-  return { billId: bill.id, linked: 0 }
+  return { billId: bill.id, linked: 0, leftOut: 0, toCheck: 0 }
 }
 
 /** "Not a loan payment": the bill names no loan any more, in its own profile. Its payments stay. */
@@ -371,7 +422,10 @@ export async function bindLoanPayment(request: BindRequest): Promise<BindResult>
   }
   // A charge on a bill already needs no link: on this one it is in, and one on another bill stays.
   const unlinked = charges.filter((c) => !paidBy.has(c.id))
-  return { billId: bill.id, linked: await linkCharges(bill, unlinked) }
+  const elsewhere = charges.filter((c) => paidBy.has(c.id) && paidBy.get(c.id) !== bill.id).length
+  const existing = own || converted ? await paymentsOnBill(bill) : []
+  const counts = await linkCharges(bill, unlinked, existing)
+  return { billId: bill.id, ...counts, leftOut: counts.leftOut + elsewhere }
 }
 
 /** A transaction as the Transactions page holds one, read as a charge: expenses only. */

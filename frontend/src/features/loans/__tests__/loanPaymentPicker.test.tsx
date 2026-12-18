@@ -52,7 +52,9 @@ afterEach(() => {
   vi.mocked(showToast).mockReset()
 })
 
-function source(bind = vi.fn(async (): Promise<BindResult> => ({ billId: 90, linked: 2 }))) {
+function source(
+  bind = vi.fn(async (): Promise<BindResult> => ({ billId: 90, linked: 2, leftOut: 0, toCheck: 0 }))
+) {
   const picked: LoanPaymentSource = {
     payee: 'Northwind Bank',
     amount: 640,
@@ -106,12 +108,38 @@ describe('with loans in the payment profile', () => {
     await settle()
     const loan: PickedLoan = { id: 3, name: 'Car loan', profile_id: PROFILE }
     expect(bind).toHaveBeenCalledWith(loan)
-    expect(bound).toHaveBeenCalledWith(loan, { billId: 90, linked: 2 })
+    expect(bound).toHaveBeenCalledWith(loan, { billId: 90, linked: 2, leftOut: 0, toCheck: 0 })
     expect(vi.mocked(showToast)).toHaveBeenCalledWith(
       'Linked to "Car loan". Its payments show on the Loans page.',
       'success'
     )
     expect(closed).toHaveBeenCalled()
+  })
+
+  it('says how many it linked, and what it left out or left to Payments to check', async () => {
+    const { picked } = source(
+      vi.fn(async () => ({ billId: 90, linked: 2, leftOut: 1, toCheck: 1 }))
+    )
+    await open(picked)
+    all('loan-payment-choice')[0]!.click()
+    await settle()
+    expect(vi.mocked(showToast)).toHaveBeenCalledWith(
+      'Linked 2 payments to "Car loan". 1 wasn\'t linked: it\'s on another bill, or its date is paid already. Bills asks about 1 under Payments to check.',
+      'success'
+    )
+  })
+
+  it("doesn't say Linked when nothing was", async () => {
+    const { picked } = source(
+      vi.fn(async () => ({ billId: 90, linked: 0, leftOut: 0, toCheck: 2 }))
+    )
+    await open(picked)
+    all('loan-payment-choice')[0]!.click()
+    await settle()
+    expect(vi.mocked(showToast)).toHaveBeenCalledWith(
+      'Nothing new was linked to "Car loan". Bills asks about 2 under Payments to check.',
+      'warning'
+    )
   })
 
   it('says why when the binding fails, and stays open', async () => {

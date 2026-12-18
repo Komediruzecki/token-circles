@@ -28,6 +28,11 @@ let bills: BindableBill[] = []
 let links: { bill_id: number; transaction_id: number }[] = []
 /** What mark-paid answers per charge id: an error to throw, or nothing for a link. */
 let refusals: Record<number, Error> = {}
+/** Each bill's payments, as GET /api/bills/:id/payments answers them. */
+let payments: Record<
+  number,
+  { id: number; occurrence: string; kind: string; transaction_id: number | null }[]
+> = {}
 
 function charge(fields: Partial<PaymentCharge> = {}): PaymentCharge {
   return {
@@ -68,9 +73,12 @@ beforeEach(() => {
   bills = []
   links = []
   refusals = {}
+  payments = {}
   vi.mocked(apiGet).mockImplementation(async (path: string) => {
     if (path === '/api/bills') return structuredClone(bills)
     if (path === '/api/bills/linked-transactions') return { links: structuredClone(links) }
+    const paymentsPath = /^\/api\/bills\/(\d+)\/payments$/.exec(path)
+    if (paymentsPath) return { payments: structuredClone(payments[Number(paymentsPath[1])] ?? []) }
     throw new Error(`unexpected read ${path}`)
   })
   vi.mocked(apiPost).mockImplementation(async (path: string, body: unknown) => {
@@ -94,7 +102,7 @@ describe('binding a payment to a loan', () => {
       others: [charge({ id: 39, date: '2026-10-09' }), charge({ id: 40, date: '2026-11-10' })],
     })
 
-    expect(result).toEqual({ billId: 90, linked: 3 })
+    expect(result).toEqual({ billId: 90, linked: 3, leftOut: 0, toCheck: 0 })
     expect(writes()).toEqual([
       {
         method: 'POST',
@@ -168,7 +176,7 @@ describe('binding a payment to a loan', () => {
     refusals = { 41: new ApiError(409, 'This charge pays a bill already.') }
     const result = await bindLoanPayment({ loan: LOAN, charge: charge() })
 
-    expect(result).toEqual({ billId: 61, linked: 0 })
+    expect(result).toEqual({ billId: 61, linked: 0, leftOut: 0, toCheck: 0 })
     expect(writes()[0]).toEqual({
       method: 'PUT',
       path: '/api/bills/61',
@@ -499,5 +507,65 @@ describe('the bill editor', () => {
     expect(writes()).toEqual([
       { method: 'PUT', path: '/api/bills/70', body: { loan_id: null }, profileId: 2 },
     ])
+  })
+})
+
+describe('what a binding says it did', () => {
+  const OWN = {
+    id: 70,
+    profile_id: PROFILE,
+    name: 'Car loan',
+    amount: 640,
+    due_date: '2026-10-10',
+    day_of_month: 10,
+    frequency: 'monthly',
+    loan_id: 3,
+    is_active: 1,
+  }
+  const sentBodies = () =>
+    writes()
+      .filter((w) => w.path.endsWith('/mark-paid'))
+      .map((w) => w.body)
+
+  it("lets the bank's charge take the place of autopay's payment, or one made outside the app", async () => {
+    bills = [OWN]
+    payments = {
+      70: [
+        { id: 500, occurrence: '2026-12-10', kind: 'autopay', transaction_id: 900 },
+        { id: 501, occurrence: '2026-11-10', kind: 'outside', transaction_id: null },
+      ],
+    }
+    const result = await bindLoanPayment({
+      loan: LOAN,
+      charge: charge(),
+      others: [charge({ id: 40, date: '2026-11-10' })],
+    })
+    expect(sentBodies()).toEqual([
+      { transactionId: 40, replaces: 501 },
+      { transactionId: 41, replaces: 500 },
+    ])
+    expect(result).toMatchObject({ linked: 2, leftOut: 0, toCheck: 0 })
+  })
+
+  it("leaves a date with the app's own expense to Payments to check, and counts it", async () => {
+    bills = [OWN]
+    payments = {
+      70: [{ id: 502, occurrence: '2026-12-10', kind: 'recorded', transaction_id: 901 }],
+    }
+    const result = await bindLoanPayment({ loan: LOAN, charge: charge() })
+    expect(sentBodies()).toEqual([])
+    expect(result).toMatchObject({ linked: 0, leftOut: 0, toCheck: 1 })
+  })
+
+  it('counts the charges Mark paid left out, and those on another bill', async () => {
+    bills = [OWN, { ...OWN, id: 61, name: 'Northwind Bank', loan_id: null }]
+    links = [{ bill_id: 61, transaction_id: 39 }]
+    refusals = { 40: new ApiError(409, 'Bill already paid for current period') }
+    const result = await bindLoanPayment({
+      loan: LOAN,
+      charge: charge(),
+      others: [charge({ id: 39, date: '2026-10-10' }), charge({ id: 40, date: '2026-11-10' })],
+    })
+    expect(result).toEqual({ billId: 70, linked: 1, leftOut: 2, toCheck: 0 })
   })
 })
