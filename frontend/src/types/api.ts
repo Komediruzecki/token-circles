@@ -115,6 +115,8 @@ export type TransactionCreateParams = Omit<
   'id' | 'created_at' | 'updated_at' | 'profile_id'
 > & {
   profile_id?: Models.ProfileId
+  /** A quick entry's key, the same on every resend (core/entryQueue.ts, shared/clientKey.ts). */
+  client_key?: string
 }
 
 export type BudgetCreateParams = Omit<Models.Budget, 'id' | 'created_at'>

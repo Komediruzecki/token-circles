@@ -15,10 +15,11 @@ import {
   Show,
   untrack,
 } from 'solid-js'
-import { api, getLocalCurrency, toast } from '../core/api'
+import { getLocalCurrency, toast } from '../core/api'
 import { plainMessage } from '../core/apiError'
 import { handFocusTo } from '../core/domFocus'
 import { parseEntry } from '../core/entry/parseEntry'
+import { saveQuickEntry } from '../core/entryQueue'
 import { quickEntrySave } from '../core/quickEntryLists'
 import { useSheetViewport } from '../core/visualViewport'
 import { isTouchPrimary, keepTabIn } from '../utils/dialogFocus'
@@ -217,7 +218,9 @@ export function CommandBar(props: CommandBarProps) {
     try {
       // Closing, the lists read what the save changed on the next open; kept open, once after it.
       await quickEntrySave(async () => {
-        const tx = await api.createTransaction({
+        // No answer, and it waits on this device instead (core/entryQueue.ts): kept, so the bar
+        // closes or clears as after a save, without the save's toast.
+        const result = await saveQuickEntry({
           description: eDescription() || 'Quick entry',
           amount,
           date: eDate(),
@@ -232,7 +235,7 @@ export function CommandBar(props: CommandBarProps) {
           account_id: accountId(),
         })
         if (accountId() !== null) localStorage.setItem(lastAccountKey(), String(accountId()))
-        props.onSave(tx)
+        if (result.kind === 'saved') props.onSave(result.transaction)
         if (keepOpen) {
           resetDraft()
           if (!isTouchPrimary()) inputRef?.focus()

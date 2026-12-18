@@ -16,9 +16,10 @@ import {
   Show,
   Switch,
 } from 'solid-js'
-import { api, getLocalCurrency, toast } from '../core/api'
+import { getLocalCurrency, toast } from '../core/api'
 import { plainMessage } from '../core/apiError'
 import { handFocusTo, isEditableTarget } from '../core/domFocus'
+import { saveQuickEntry } from '../core/entryQueue'
 import { quickEntrySave } from '../core/quickEntryLists'
 import { leaveTransactionDraft } from '../core/transactionDraft'
 import { useSheetViewport } from '../core/visualViewport'
@@ -225,7 +226,9 @@ export function GuidedOrbit(props: GuidedOrbitProps) {
     try {
       // The save closes the orb: the lists read what it changed on the next open, not now.
       await quickEntrySave(async () => {
-        const tx = await api.createTransaction({
+        // No answer, and it waits on this device instead (core/entryQueue.ts): kept, so the orb
+        // closes as after a save, without the save's toast.
+        const result = await saveQuickEntry({
           description: note() || category()?.name || 'Quick entry',
           amount: amt,
           date: date(),
@@ -240,7 +243,7 @@ export function GuidedOrbit(props: GuidedOrbitProps) {
           account_id: account()?.id ?? null,
         })
         if (account()) localStorage.setItem(lastAccountKey(), String(account()!.id))
-        props.onSave(tx)
+        if (result.kind === 'saved') props.onSave(result.transaction)
         props.onClose()
       })
     } catch (err) {

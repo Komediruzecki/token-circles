@@ -58,6 +58,7 @@ import { isEstimatedBaseValue, originalAmountLabel, txBaseValue } from '../../co
 import { asOneWrite, entityVersion } from '../../core/dataVersions'
 import { isImported, transactionDeleteLine } from '../../core/deleteDisclosure'
 import { handFocusTo } from '../../core/domFocus'
+import { forgetWaitingEntry } from '../../core/entryQueue'
 import { takeHashFlag } from '../../core/hashRoute'
 import { headerAddsShown, openQuickEntry } from '../../core/orbitAdd'
 import { signalPageReady } from '../../core/pageTransition'
@@ -384,7 +385,12 @@ export default function TransactionsRedesign() {
     return accs[0]!.id
   }
 
+  /** The key of the waiting entry the add form is fixing (WaitingEntriesDialog), if it is. */
+  let fixingKey: string | null = null
+
   const closeDrawer = () => {
+    // A fix left unsaved leaves its entry waiting, and no later save may take its key.
+    fixingKey = null
     setDrawerMode(null)
     setDrawerTx(null)
     setSelectedFile(null)
@@ -472,9 +478,16 @@ export default function TransactionsRedesign() {
           )
           if (done.kept) throw new ApiError(409, CHECK_KEPT)
         } else {
-          const created = await api.createTransaction(
-            body as Parameters<typeof api.createTransaction>[0]
-          )
+          const key = fixingKey
+          const created = await api.createTransaction({
+            ...(body as Parameters<typeof api.createTransaction>[0]),
+            ...(key === null ? {} : { client_key: key }),
+          })
+          // Saved: the waiting entry it fixes leaves the list (core/entryQueue.ts).
+          if (key !== null) {
+            forgetWaitingEntry(key)
+            fixingKey = null
+          }
           savedId =
             (created as { id?: number; transaction_id?: number }).id ??
             (created as { id?: number; transaction_id?: number }).transaction_id ??
@@ -599,6 +612,7 @@ export default function TransactionsRedesign() {
     Boolean(t.beneficiary || t.payor || (t.currency && t.currency !== getLocalCurrency()))
 
   const openAddDrawer = () => {
+    fixingKey = null
     if (activeIsReadOnly()) {
       showReadOnlyNotice()
       return
@@ -688,6 +702,7 @@ export default function TransactionsRedesign() {
     setExistingReceipt(null)
     revokePreviewUrl()
     formAtOpen = untrack(formFields)
+    fixingKey = null
     setDrawerMode('copy')
   }
 
@@ -698,6 +713,8 @@ export default function TransactionsRedesign() {
     if (!draft) return
     untrack(() => {
       openAddDrawer()
+      // A waiting entry the Worker refused, opened here to be fixed: saved with its own key.
+      fixingKey = draft.clientKey ?? null
       const values = draftValues(draft, txForm.values, activeId())
       if (values.account_id !== null) accountToPreselect = false
       txForm.reset(values)

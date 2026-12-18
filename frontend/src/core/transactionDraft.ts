@@ -24,6 +24,11 @@ export interface TransactionDraft {
   readonly note: string
   /** The profile whose categories and accounts the ids are: null when none was read yet. */
   readonly profileId: number | null
+  /**
+   * A waiting quick entry the Worker refused, opened to be fixed (WaitingEntriesDialog): the form
+   * saves it with this key, and the entry leaves the list once saved (core/entryQueue.ts).
+   */
+  readonly clientKey?: string
 }
 
 const waiting = /* @__PURE__ */ createSignal<TransactionDraft | null>(null)

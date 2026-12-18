@@ -9,9 +9,13 @@
  *
  * Its words depend on what needs the connection: a signed-in account, the sign-in itself, or
  * nothing at all on a device whose data is local.
+ *
+ * Signed in, it also counts the quick-entry adds waiting on this device for the connection
+ * (core/entryQueue.ts), online too while any waits for a fix, and Review opens their list.
  */
 import { createEffect, createSignal, on, onCleanup, Show } from 'solid-js'
 import { connection, serverIsFailing } from '../core/connectivity'
+import { openWaitingEntries, refusedCount, waitingCount } from '../core/entryQueue'
 import styles from './ConnectionNotice.module.css'
 import type { Connection } from '../core/connectivity'
 
@@ -51,6 +55,34 @@ export function connectionWords(state: Connection, where: NoticeContext): string
     case 'device':
       return `${lead} Your data on this device still works.`
   }
+}
+
+/** The count of quick entries waiting on this device, with how many need a fix. */
+export function waitingWords(count: number, refused: number): string | null {
+  if (count === 0) return null
+  const waiting = `${count} ${count === 1 ? 'entry' : 'entries'} waiting`
+  if (refused === 0) return waiting
+  return `${waiting}, ${refused} ${refused === 1 ? 'needs' : 'need'} a fix`
+}
+
+function WaitingIcon() {
+  return (
+    <svg
+      class={styles.icon}
+      viewBox="0 0 24 24"
+      width="18"
+      height="18"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="2"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+      aria-hidden="true"
+    >
+      <circle cx="12" cy="12" r="8.5" />
+      <path d="M12 7.5V12l3 2" />
+    </svg>
+  )
 }
 
 function NoConnectionIcon() {
@@ -121,22 +153,41 @@ export default function ConnectionNotice(props: { where: NoticeContext }) {
   const words = () =>
     connectionWords(connection(), props.where) ??
     (serverIsFailing() ? serverTroubleWords(props.where) : null)
+  const waiting = () =>
+    props.where === 'account' ? waitingWords(waitingCount(), refusedCount()) : null
+  const state = () => {
+    if (words() === null) return 'entries-waiting'
+    return connection() === 'online' ? 'server-failing' : connection()
+  }
   return (
     // The live region is always there, so a screen reader hears the line when it appears.
     <div class={styles.slot} role="status" aria-live="polite">
-      <Show when={words()}>
-        {(text) => (
-          <p
-            class={styles.notice}
-            data-test-id="connection-notice"
-            data-state={connection() === 'online' ? 'server-failing' : connection()}
-          >
+      <Show when={words() !== null || waiting() !== null}>
+        <p class={styles.notice} data-test-id="connection-notice" data-state={state()}>
+          <Show when={words() !== null} fallback={<WaitingIcon />}>
             <NoConnectionIcon />
-            <span class={styles.text}>{text()}</span>
-          </p>
-        )}
+          </Show>
+          <Show when={words()}>{(text) => <span class={styles.text}>{text()}</span>}</Show>
+          <Show when={waiting()}>
+            {(line) => (
+              <>
+                <span class={styles.waiting} data-test-id="entries-waiting">
+                  {line()}
+                </span>
+                <button
+                  type="button"
+                  class={styles.review}
+                  data-test-id="entries-waiting-review"
+                  onClick={openWaitingEntries}
+                >
+                  Review
+                </button>
+              </>
+            )}
+          </Show>
+        </p>
       </Show>
-      <Show when={words() === null && backOnline()}>
+      <Show when={words() === null && waiting() === null && backOnline()}>
         <p
           class={`${styles.notice} ${styles.back}`}
           data-test-id="connection-notice"

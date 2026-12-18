@@ -1,0 +1,156 @@
+/**
+ * entrySender — sends the entries that wait on this device (core/entryQueue.ts) once Token Circles
+ * answers: oldest first, each to the profile it was made in, with the key it was first sent with.
+ *
+ * - **Saved**: the entry leaves the list. A resend of one the Worker saved already is answered
+ *   with that row (its key), so it lands once.
+ * - **Refused** (a 4xx about the entry): it stays, with the Worker's reason, for a fix or a drop,
+ *   and the next one goes.
+ * - **No answer, the Worker failing (5xx), too many requests**: the pass stops, and the next
+ *   try waits for the connection and for a little longer each time (2 s, doubling to a minute).
+ * - **Signed out (401)**: it stops until someone signs in (entryQueue.setEntryQueueOwner).
+ *
+ * One pass at a time in a tab, and one across the tabs of an account (Web Locks, where the browser
+ * has them; where it does not, the keys still keep a second send from landing twice).
+ *
+ * A chunk of its own: it runs only once an add got no answer, never before the first screen
+ * (scripts/check-entry-size.mjs), and the worker's install brings it in (src/shellChunks.ts).
+ */
+import { apiPost, toast } from './api.js'
+import { ApiError, plainMessage } from './apiError'
+import { whenReachable } from './connectivity'
+import {
+  changeEntry,
+  entryQueueOwner,
+  openWaitingEntries,
+  storedEntries,
+  unsentCount,
+} from './entryQueue'
+import type { WaitingEntry } from './entryQueue'
+
+/** The reason kept for a refusal that gave none. */
+export const REFUSED_FALLBACK = "Token Circles didn't take this entry."
+
+/** What the toast says once waiting entries are in. */
+export function sentWords(count: number): string {
+  return count === 1
+    ? 'The entry that was waiting is in your account now.'
+    : `The ${count} entries that were waiting are in your account now.`
+}
+
+/** What the toast says when the Worker refused waiting entries. */
+export function refusedWords(count: number): string {
+  return count === 1
+    ? "An entry that was waiting wasn't saved. Review it to fix it or drop it."
+    : `${count} entries that were waiting weren't saved. Review them to fix them or drop them.`
+}
+
+/** How a pass ended: everything that could go went, or it waits for the connection or a sign-in. */
+export type PassOutcome = 'done' | 'wait' | 'signed-out'
+
+/**
+ * An answer that refuses the entry itself, which a resend would only get again. No answer, the
+ * Worker failing, a rate limit and an unconfirmed address are about the moment or the account.
+ */
+export function refusesEntry(error: unknown): boolean {
+  if (!(error instanceof ApiError)) return false
+  const { status } = error
+  if (status < 400 || status === 401 || status === 408 || status === 429 || status >= 500) {
+    return false
+  }
+  return error.code !== 'EMAIL_UNCONFIRMED'
+}
+
+async function sendOne(
+  account: string,
+  entry: WaitingEntry
+): Promise<'saved' | 'refused' | PassOutcome> {
+  try {
+    await apiPost(
+      '/api/transactions',
+      { ...entry.body, client_key: entry.key },
+      { profileId: entry.profileId }
+    )
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 401) return 'signed-out'
+    if (!refusesEntry(error)) return 'wait'
+    const reason = plainMessage(error, REFUSED_FALLBACK)
+    changeEntry(account, entry.key, (held) => ({ ...held, refused: reason }))
+    return 'refused'
+  }
+  changeEntry(account, entry.key, () => null)
+  return 'saved'
+}
+
+async function pass(): Promise<PassOutcome> {
+  const account = entryQueueOwner()
+  if (account === null) return 'done'
+  let saved = 0
+  let refused = 0
+  let outcome: PassOutcome = 'done'
+  // Read afresh before each: another tab may have sent some, or the person dropped one.
+  for (;;) {
+    if (entryQueueOwner() !== account) break
+    const next = storedEntries(account).find((entry) => entry.refused === undefined)
+    if (next === undefined) break
+    const sent = await sendOne(account, next)
+    if (sent === 'saved') saved += 1
+    else if (sent === 'refused') refused += 1
+    else {
+      outcome = sent
+      break
+    }
+  }
+  if (saved > 0) toast(sentWords(saved), 'success')
+  if (refused > 0) {
+    toast(refusedWords(refused), 'warning', {
+      durationMs: 15_000,
+      action: { label: 'Review', onClick: openWaitingEntries },
+    })
+  }
+  return outcome
+}
+
+/** Run `work` alone across this account's tabs, where the browser can say so. */
+async function alone(work: () => Promise<PassOutcome>): Promise<PassOutcome> {
+  const account = entryQueueOwner()
+  const locks = typeof window === 'undefined' ? undefined : window.navigator.locks
+  if (account === null || typeof locks?.request !== 'function') return work()
+  return locks.request(`tc-entry-queue:${account}`, work)
+}
+
+let running: Promise<PassOutcome> | null = null
+
+/** One pass over what waits now. Callers meanwhile share it. */
+export function sendWaitingEntries(): Promise<PassOutcome> {
+  running ??= alone(pass).finally(() => {
+    running = null
+  })
+  return running
+}
+
+let scheduled = false
+
+/** Send what waits, now if Token Circles answers, otherwise once it does. Asking again is free. */
+export function sendWhenAnswered(): void {
+  if (scheduled) return
+  scheduled = true
+  void (async () => {
+    try {
+      for (let wait = 2_000; entryQueueOwner() !== null && unsentCount() > 0;) {
+        await whenReachable()
+        if ((await sendWaitingEntries()) !== 'wait') break
+        await new Promise((done) => setTimeout(done, wait))
+        wait = Math.min(wait * 2, 60_000)
+      }
+    } finally {
+      scheduled = false
+    }
+  })()
+}
+
+/** Tests only: a pass or a wait left from one test does not reach the next. */
+export function __resetEntrySenderForTest(): void {
+  running = null
+  scheduled = false
+}

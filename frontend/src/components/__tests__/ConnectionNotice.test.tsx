@@ -8,6 +8,7 @@ import {
   __setConnectivityForTest,
   installConnectivity,
 } from '../../core/connectivity'
+import * as queue from '../../core/entryQueue'
 import ConnectionNotice, { BACK_ONLINE, BACK_ONLINE_MS, connectionWords } from '../ConnectionNotice'
 import type { NoticeContext } from '../ConnectionNotice'
 
@@ -100,5 +101,70 @@ describe('ConnectionNotice', () => {
 
     await vi.advanceTimersByTimeAsync(BACK_ONLINE_MS)
     expect(notice()).toBeNull()
+  })
+})
+
+/**
+ * Quick-entry adds waiting on this device (core/entryQueue.ts): the notice counts them, says when
+ * some need a fix, and opens the list. Signed in only: the sign-in screen and local-first have
+ * none.
+ */
+describe('ConnectionNotice, with entries waiting', () => {
+  const ACCOUNT = 'account-12'
+  const waiting = (key: string, refused?: string) => ({
+    key,
+    profileId: 1,
+    madeAt: Number(key.slice(-1)),
+    body: { description: 'Market run', amount: 5, date: '2026-12-18', currency: 'EUR' },
+    ...(refused === undefined ? {} : { refused }),
+  })
+
+  beforeEach(() => {
+    localStorage.clear()
+  })
+
+  afterEach(() => {
+    queue.__resetEntryQueueForTest()
+    localStorage.clear()
+  })
+
+  function hold(...entries: Array<ReturnType<typeof waiting>>) {
+    localStorage.setItem(`tc-entry-queue:${ACCOUNT}`, JSON.stringify(entries))
+    queue.setEntryQueueOwner(ACCOUNT)
+  }
+
+  it('counts them beside the offline line', () => {
+    online = false
+    hold(waiting('k-1'), waiting('k-2'))
+    mount('account')
+    window.dispatchEvent(new Event('offline'))
+
+    expect(notice()?.textContent).toContain(
+      "You're offline. Connect to the internet to reach your account."
+    )
+    expect(host.querySelector('[data-test-id="entries-waiting"]')?.textContent).toBe(
+      '2 entries waiting'
+    )
+  })
+
+  it('stays online while one waits for a fix, and Review opens the list', () => {
+    hold(waiting('k-1', 'Choose one of your accounts from the list.'))
+    mount('account')
+
+    expect(notice()?.getAttribute('data-state')).toBe('entries-waiting')
+    expect(host.querySelector('[data-test-id="entries-waiting"]')?.textContent).toBe(
+      '1 entry waiting, 1 needs a fix'
+    )
+    host.querySelector<HTMLButtonElement>('[data-test-id="entries-waiting-review"]')!.click()
+    expect(queue.waitingEntriesOpen()).toBe(true)
+  })
+
+  it('counts none on the sign-in screen', () => {
+    online = false
+    hold(waiting('k-1'))
+    mount('sign-in')
+    window.dispatchEvent(new Event('offline'))
+
+    expect(host.querySelector('[data-test-id="entries-waiting"]')).toBeNull()
   })
 })
