@@ -136,7 +136,7 @@ describe('a read whose match fails', () => {
     try {
       const reply = await billsPaymentsToCheck()
       expect(reply.status).toBe(200)
-      expect(await reply.json()).toEqual({ checks: [] })
+      expect(await reply.json()).toEqual({ checks: [], autopay: [] })
       expect(logged).toHaveBeenCalled()
     } finally {
       failed.mockRestore()
