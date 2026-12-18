@@ -58,7 +58,7 @@ import { isEstimatedBaseValue, originalAmountLabel, txBaseValue } from '../../co
 import { asOneWrite, entityVersion } from '../../core/dataVersions'
 import { isImported, transactionDeleteLine } from '../../core/deleteDisclosure'
 import { handFocusTo } from '../../core/domFocus'
-import { forgetWaitingEntry } from '../../core/entryQueue'
+import { forgetWaitingEntry } from '../../core/entryQueueWrites'
 import { takeHashFlag } from '../../core/hashRoute'
 import { headerAddsShown, openQuickEntry } from '../../core/orbitAdd'
 import { signalPageReady } from '../../core/pageTransition'

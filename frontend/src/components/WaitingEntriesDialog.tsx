@@ -6,18 +6,21 @@
  *
  * Nothing leaves this list without the person: a fix takes an entry out once the Transactions
  * form has saved it (with the same key), and a drop asks first.
+ *
+ * A fix is made in the profile the entry was made in: the form files under the profile on screen,
+ * so it switches to that one first, as the profile menu would. When that profile can't take it
+ * any more (deleted, no longer shared, View only, Totals only), saving it in the one on screen is
+ * the person's choice, asked for, and its category and account are picked again there.
  */
 import { For, Show } from 'solid-js'
 import { formatDate } from '../../../shared/dateFormat'
-import { formatCurrency } from '../core/api'
+import { formatCurrency, toast } from '../core/api'
+import { getCurrentProfile, getProfiles } from '../core/appStore'
 import { showConfirm } from '../core/confirmStore'
 import { connection } from '../core/connectivity'
-import {
-  closeWaitingEntries,
-  forgetWaitingEntry,
-  refusedCount,
-  waitingEntries,
-} from '../core/entryQueue'
+import { closeWaitingEntries, refusedCount, waitingEntries } from '../core/entryQueue'
+import { forgetWaitingEntry } from '../core/entryQueueWrites'
+import { isReadOnly, PROFILE_SELECT_EVENT } from '../core/profileAccess'
 import { leaveTransactionDraft } from '../core/transactionDraft'
 import { useSheetViewport } from '../core/visualViewport'
 import { dialogFocus } from '../utils/dialogFocus'
@@ -29,12 +32,51 @@ export const DROP_MESSAGE = 'It never reached your account, so dropping it delet
 
 /** What the line under an entry says. */
 export function entryStatus(entry: WaitingEntry, online: boolean): string {
-  if (entry.refused !== undefined) return `Not saved: ${entry.refused}`
+  if (entry.refused !== undefined) {
+    return entry.profileBlocked
+      ? `Can't save it there: ${entry.refused}`
+      : `Not saved: ${entry.refused}`
+  }
   return online ? 'Waiting to be sent' : 'Waiting for a connection'
 }
 
-/** Open the Transactions form with the entry, which takes it out of the list once saved. */
-function fix(entry: WaitingEntry): void {
+/** The profile an entry was made in, by name. */
+export function entryProfileName(entry: WaitingEntry): string {
+  return getProfiles().find((p) => p.id === entry.profileId)?.name ?? 'A profile you no longer have'
+}
+
+/**
+ * Open the Transactions form with the entry, in the profile it was made in, or in the one on
+ * screen once the person says so. The form takes it out of the list once saved.
+ */
+async function fix(entry: WaitingEntry): Promise<void> {
+  const made = getProfiles().find((p) => p.id === entry.profileId)
+  const here = getCurrentProfile()
+  if (made !== undefined && !isReadOnly(made) && entry.profileBlocked !== true) {
+    if (here?.id !== made.id) {
+      window.dispatchEvent(
+        new CustomEvent(PROFILE_SELECT_EVENT, { detail: { profileId: made.id } })
+      )
+    }
+  } else {
+    if (here === null || isReadOnly(here)) {
+      toast('Open a profile you can add entries to, then fix this one there.', 'warning')
+      return
+    }
+    const sure = await showConfirm(
+      [
+        `${made?.name ?? 'The profile it was made in'} can't take this entry any more.`,
+        `Save it in ${here.name} instead? You pick its category and account there.`,
+      ],
+      {
+        title: 'Save it in another profile?',
+        confirmText: `Fix it in ${here.name}`,
+        cancelText: 'Keep it waiting',
+      }
+    )
+    if (!sure) return
+  }
+  // The draft names the profile its ids belong to: in another profile, the form offers its own.
   leaveTransactionDraft({
     type: entry.body.type === 'income' ? 'income' : 'expense',
     amount: String(entry.body.amount),
@@ -125,7 +167,8 @@ export default function WaitingEntriesDialog() {
                       </span>
                     </div>
                     <p class={styles.status} data-test-id="waiting-entry-status">
-                      {formatDate(entry.body.date)} · {entryStatus(entry, online())}
+                      {entryProfileName(entry)} · {formatDate(entry.body.date)} ·{' '}
+                      {entryStatus(entry, online())}
                     </p>
                     <div class={styles.actions}>
                       <Show when={entry.refused !== undefined}>
@@ -134,7 +177,7 @@ export default function WaitingEntriesDialog() {
                           class={styles.fix}
                           data-test-id="waiting-entry-fix"
                           onClick={() => {
-                            fix(entry)
+                            void fix(entry)
                           }}
                         >
                           Fix

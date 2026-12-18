@@ -15,19 +15,23 @@
  * - **Refused, it stays.** An answer that refuses the entry (a category or account deleted since,
  *   the profile no longer shared, a field the rules refuse) keeps it here with the reason, for the
  *   person to fix on the Transactions form or to drop. Nothing goes without them.
- * - **Per account.** Kept in localStorage under `tc-entry-queue:<owner>`, tabSync's owner for the
- *   account (`account-<id>`), so a reload keeps them and another account signing in here never
- *   sends them; each entry names its profile. An offline start opens the app before anyone can
- *   say whose it is: the account last signed in on this device stands in, as the app itself opens
- *   on trust (App.tsx).
+ * - **Per account, one item per entry.** Each entry is its own localStorage item,
+ *   `tc-entry-queue:<owner>:<key>` (tabSync's owner for the account, `account-<id>`), so two tabs
+ *   writing at once never overwrite each other's entries, a reload keeps them, and another account
+ *   signing in here never sends them. An offline start opens the app before anyone can say whose
+ *   it is: the account last signed in on this device stands in, as the app itself opens on trust
+ *   (App.tsx).
+ * - **What is here, and what is not.** Reading the entries, their counts and the first send are
+ *   in the entry chunk, as the quick entries are. Every change to the list (keeping, refusing,
+ *   dropping) and the sign-out question are core/entryQueueWrites.ts, a chunk of its own asked for
+ *   on the first add that waits.
  * - **Only new entries.** Edits and deletes need the connection and say so. Local-first never
  *   waits: its own runtime always answers.
  */
 import { createSignal, untrack } from 'solid-js'
-import { api, toast } from './api.js'
+import { api } from './api.js'
 import { ApiError } from './apiError'
 import { activeProfileId } from './apiProfileScope'
-import { showChoice } from './confirmStore'
 import { whenReachable } from './connectivity'
 import type { TransactionCreateParams } from '../types/api'
 import type { Transaction } from '../types/models'
@@ -45,15 +49,14 @@ export interface WaitingEntry {
   readonly madeAt: number
   /** Why the Worker refused it, in the Worker's words. Absent while it waits to go. */
   readonly refused?: string
+  /** The refusal is the profile's, not the entry's: it can no longer be written by this account. */
+  readonly profileBlocked?: true
 }
 
-const STORE_PREFIX = 'tc-entry-queue:'
+/** Each entry's item is this, its account, ':' and its key. */
+export const STORE_PREFIX = 'tc-entry-queue:'
 /** The account last signed in on this device, for an offline start. */
 const OWNER_KEY = 'tc-entry-queue-owner'
-
-/** What the quick entry says when its add waits here. */
-export const WAITING_TOAST =
-  "No connection, so this entry waits on this device. It's added to your account once you're back online."
 
 const [owner, setOwner] = createSignal<string | null>(null)
 const [entries, setEntries] = createSignal<readonly WaitingEntry[]>([])
@@ -76,44 +79,47 @@ function isWaitingEntry(value: unknown): value is WaitingEntry {
   )
 }
 
-/** The waiting entries of `account`, oldest first. Unreadable storage holds none. */
-export function storedEntries(account: string): WaitingEntry[] {
-  try {
-    const raw = localStorage.getItem(STORE_PREFIX + account)
-    if (raw === null) return []
-    const parsed: unknown = JSON.parse(raw)
-    return Array.isArray(parsed)
-      ? parsed.filter(isWaitingEntry).sort((a, b) => a.madeAt - b.madeAt)
-      : []
-  } catch {
-    return []
-  }
+/** The item an entry of `account` is kept in. */
+export function entryItem(account: string, key: string): string {
+  return `${STORE_PREFIX}${account}:${key}`
 }
 
-/** Store `list` as `account`'s waiting entries. False when storage refused it. */
-function store(account: string, list: readonly WaitingEntry[]): boolean {
+/** The waiting entries of `account`, oldest first. Unreadable storage holds none. */
+export function storedEntries(account: string): WaitingEntry[] {
+  const prefix = `${STORE_PREFIX}${account}:`
+  const found: WaitingEntry[] = []
   try {
-    if (list.length === 0) localStorage.removeItem(STORE_PREFIX + account)
-    else localStorage.setItem(STORE_PREFIX + account, JSON.stringify(list))
-    return true
+    for (let i = 0; i < localStorage.length; i += 1) {
+      const item = localStorage.key(i)
+      if (item === null || !item.startsWith(prefix)) continue
+      const parsed: unknown = JSON.parse(localStorage.getItem(item) ?? 'null')
+      if (isWaitingEntry(parsed)) found.push(parsed)
+    }
   } catch {
-    return false
+    return found
   }
+  return found.sort((a, b) => a.madeAt - b.madeAt)
 }
 
 /** Read the signed-in account's entries again: after a change here or in another tab. */
-function refresh(): void {
+export function refreshWaitingEntries(): void {
   const account = untrack(owner)
   setEntries(account === null ? [] : storedEntries(account))
 }
 
 let listening = false
 
+/**
+ * Another tab changed the entries. They are read again here, and sent from here too: the tab
+ * that made them may have closed before the connection came back.
+ */
 function listenToOtherTabs(): void {
   if (listening || typeof window === 'undefined') return
   listening = true
   window.addEventListener('storage', (event) => {
-    if (event.key === null || event.key.startsWith(STORE_PREFIX)) refresh()
+    if (event.key !== null && !event.key.startsWith(STORE_PREFIX)) return
+    refreshWaitingEntries()
+    if (unsentCount() > 0) scheduleSend()
   })
 }
 
@@ -162,7 +168,7 @@ export function setEntryQueueOwner(next: string | null): void {
       /* storage refused: an offline start then has no stand-in, and its adds fail as before */
     }
   }
-  refresh()
+  refreshWaitingEntries()
   if (account !== null && unsentCount() > 0) scheduleSend()
 }
 
@@ -187,95 +193,37 @@ export function forgetEntryQueueOwner(): void {
     /* nothing to forget */
   }
   setOwner(null)
-  refresh()
+  refreshWaitingEntries()
 }
 
-/** Change one entry of `account`, or take it out (`next` null). */
-export function changeEntry(
-  account: string,
-  key: string,
-  next: (entry: WaitingEntry) => WaitingEntry | null
-): void {
-  const list = storedEntries(account).flatMap((entry) => {
-    if (entry.key !== key) return [entry]
-    const changed = next(entry)
-    return changed === null ? [] : [changed]
-  })
-  store(account, list)
-  if (untrack(owner) === account) refresh()
-}
-
-/** Take an entry out: dropped by the person, or saved through the Transactions form. */
-export function forgetWaitingEntry(key: string): void {
-  const account = untrack(owner)
-  if (account !== null) changeEntry(account, key, () => null)
-}
-
-/** Take every entry of the signed-in account out (sign-out, "Drop them"). */
-export function dropAllWaitingEntries(): void {
-  const account = untrack(owner)
-  if (account === null) return
-  store(account, [])
-  refresh()
+/** A key nobody else's entry has: a random UUID, or 128 random bits before iOS 15.4. */
+function newEntryKey(): string {
+  const cryptoApi = globalThis.crypto
+  if (typeof cryptoApi.randomUUID === 'function') return cryptoApi.randomUUID()
+  return [...cryptoApi.getRandomValues(new Uint32Array(4))].map((n) => n.toString(36)).join('-')
 }
 
 /**
- * Before a sign-out from the app's buttons: with entries waiting, ask. True to sign out, with the
- * entries kept for this account's next sign-in here or dropped; false to stay signed in.
+ * An answer that never came (status 0), or Token Circles saying it can't take it right now (502,
+ * 503, 504): the entry can wait and go again, its key keeping it from landing twice. A plain 500
+ * fails as before; it may be a fault that would only repeat.
  */
-export async function confirmSignOutWithEntriesWaiting(): Promise<boolean> {
-  const count = untrack(entries).length
-  if (count === 0) return true
-  const choice = await showChoice(
-    [
-      count === 1
-        ? "1 entry hasn't reached your account yet."
-        : `${count} entries haven't reached your account yet.`,
-      'Signed out, they stay on this device and go the next time you sign in here.',
-    ],
-    {
-      title: 'Sign out with entries waiting?',
-      confirmText: 'Sign out',
-      alternativeText: count === 1 ? 'Drop it and sign out' : 'Drop them and sign out',
-      cancelText: 'Stay signed in',
-    }
-  )
-  if (choice === 'cancel') return false
-  if (choice === 'alternative') dropAllWaitingEntries()
-  return true
-}
+export type WaitCause = 'connection' | 'server'
 
-/** A key nobody else's entry has: a random UUID. */
-export function newEntryKey(): string {
-  const cryptoApi = globalThis.crypto
-  if (typeof cryptoApi.randomUUID === 'function') return cryptoApi.randomUUID()
-  // Before iOS 15.4 there is no randomUUID: the same shape, version 4, from random bytes.
-  const bytes = cryptoApi.getRandomValues(new Uint8Array(16))
-  bytes[6] = (bytes[6] & 0x0f) | 0x40
-  bytes[8] = (bytes[8] & 0x3f) | 0x80
-  const hex = [...bytes].map((b) => b.toString(16).padStart(2, '0')).join('')
-  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`
-}
-
-/** Keep an entry to send later. False when it cannot be kept: nobody signed in, or no storage. */
-export function queueEntry(entry: Omit<WaitingEntry, 'refused'>): boolean {
-  const account = untrack(owner)
-  if (account === null) return false
-  const list = storedEntries(account)
-  if (!list.some((held) => held.key === entry.key)) {
-    if (!store(account, [...list, entry])) return false
-  }
-  refresh()
-  scheduleSend()
-  return true
+function waitsFor(error: unknown): WaitCause | null {
+  if (!(error instanceof ApiError)) return null
+  if (error.status === 0) return 'connection'
+  return error.status === 502 || error.status === 503 || error.status === 504 ? 'server' : null
 }
 
 export type QuickEntryResult =
   { readonly kind: 'saved'; readonly transaction: Transaction } | { readonly kind: 'waiting' }
 
 /**
- * Save a quick entry: sent at once, with a key of its own. With no answer it waits here and goes
- * once Token Circles answers ('waiting'); an answer, a refusal or a failure, is thrown as before.
+ * Save a quick entry: sent at once, with a key of its own. With no answer, or Token Circles not
+ * able to take it right now, it waits here and goes once it answers ('waiting'); any other answer
+ * is thrown as before. So is the wait itself when it cannot be kept: nobody signed in to keep it
+ * for, no storage, or the chunk that keeps it out of reach.
  */
 export async function saveQuickEntry(body: QuickEntryBody): Promise<QuickEntryResult> {
   const key = newEntryKey()
@@ -284,11 +232,26 @@ export async function saveQuickEntry(body: QuickEntryBody): Promise<QuickEntryRe
     const transaction = await api.createTransaction({ ...body, client_key: key })
     return { kind: 'saved', transaction }
   } catch (error) {
-    const noAnswer = error instanceof ApiError && error.status === 0
-    if (!noAnswer || !queueEntry({ key, body, profileId, madeAt: Date.now() })) throw error
-    toast(WAITING_TOAST, 'info')
+    const cause = waitsFor(error)
+    if (cause === null || untrack(owner) === null) throw error
+    const writes = await import('./entryQueueWrites').catch(() => null)
+    if (
+      writes === null ||
+      !writes.queueEntry({ key, body, profileId, madeAt: Date.now() }, cause)
+    ) {
+      throw error
+    }
     return { kind: 'waiting' }
   }
+}
+
+/**
+ * A quick entry opened: bring in the chunk that keeps entries, while there may still be a
+ * connection to fetch it with. Kept for the moment its add gets no answer, when, with no worker
+ * cache (a first visit, the dev server), it could no longer be fetched.
+ */
+export function prepareEntryQueue(): void {
+  if (untrack(owner) !== null) void import('./entryQueueWrites').catch(() => undefined)
 }
 
 let sendScheduled = false

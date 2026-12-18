@@ -7,6 +7,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as ApiErrors from '../apiError'
 import type * as EntryQueue from '../entryQueue'
+import type * as EntryQueueWrites from '../entryQueueWrites'
 import type * as EntrySender from '../entrySender'
 
 const net = vi.hoisted(() => {
@@ -24,11 +25,12 @@ const net = vi.hoisted(() => {
     createTransaction: vi.fn(),
     apiPost: vi.fn(),
     toast: vi.fn(),
+    sessionCheck: vi.fn(),
   }
 })
 
 vi.mock('../api.js', () => ({
-  api: { createTransaction: net.createTransaction },
+  api: { createTransaction: net.createTransaction, sessionCheck: net.sessionCheck },
   apiPost: net.apiPost,
   toast: net.toast,
 }))
@@ -63,6 +65,7 @@ const noAnswer = () => new ApiErrorCls(0, "You're offline. Reconnect and try aga
 const settled = () => new Promise((done) => setTimeout(done, 20))
 
 let queue: typeof EntryQueue
+let writes: typeof EntryQueueWrites
 let sender: typeof EntrySender
 /** The ApiError of the modules loaded now: a reload makes a class of its own. */
 let ApiErrorCls: typeof ApiErrors.ApiError
@@ -71,6 +74,7 @@ let ApiErrorCls: typeof ApiErrors.ApiError
 async function load(): Promise<void> {
   vi.resetModules()
   queue = await import('../entryQueue')
+  writes = await import('../entryQueueWrites')
   sender = await import('../entrySender')
   ApiErrorCls = (await import('../apiError')).ApiError
 }
@@ -84,6 +88,8 @@ beforeEach(async () => {
   net.createTransaction.mockReset()
   net.apiPost.mockReset()
   net.toast.mockReset()
+  net.sessionCheck.mockReset()
+  net.sessionCheck.mockResolvedValue({ kind: 'signed-in', account: { id: 12 } })
   await load()
   queue.setEntryQueueOwner(ACCOUNT)
 })
@@ -123,7 +129,7 @@ describe('a quick entry', () => {
     expect(queue.storedEntries(ACCOUNT)).toEqual([
       expect.objectContaining({ key, profileId: 1, body: body('Market run') }),
     ])
-    expect(net.toast).toHaveBeenCalledWith(queue.WAITING_TOAST, 'info')
+    expect(net.toast).toHaveBeenCalledWith(writes.WAITING_TOAST, 'info')
   })
 
   it('fails as before when the answer refuses it, keeping nothing', async () => {
@@ -269,9 +275,9 @@ describe('the entries waiting', () => {
     const dropped = await addOffline('Market run')
     const fixed = await addOffline('Bakery')
 
-    queue.forgetWaitingEntry(dropped)
+    writes.forgetWaitingEntry(dropped)
     expect(queue.waitingEntries().map((e) => e.key)).toEqual([fixed])
-    queue.forgetWaitingEntry(fixed)
+    writes.forgetWaitingEntry(fixed)
     expect(queue.waitingCount()).toBe(0)
   })
 })
@@ -287,12 +293,12 @@ describe('signing out with entries waiting', () => {
   }
 
   it('asks nothing with none waiting', async () => {
-    expect(await queue.confirmSignOutWithEntriesWaiting()).toBe(true)
+    expect(await writes.confirmSignOutWithEntriesWaiting()).toBe(true)
   })
 
   it('asks first, and staying signed in keeps everything', async () => {
     await addOffline('Market run')
-    const answer = queue.confirmSignOutWithEntriesWaiting()
+    const answer = writes.confirmSignOutWithEntriesWaiting()
     const request = await asked()
     expect(request.title).toBe('Sign out with entries waiting?')
     expect(request.message).toEqual([
@@ -312,16 +318,111 @@ describe('signing out with entries waiting', () => {
     await addOffline('Bakery')
     const { acceptConfirm, chooseAlternative } = await import('../confirmStore')
 
-    const kept = queue.confirmSignOutWithEntriesWaiting()
+    const kept = writes.confirmSignOutWithEntriesWaiting()
     await acceptConfirm((await asked()).id)
     expect(await kept).toBe(true)
     expect(queue.storedEntries(ACCOUNT)).toHaveLength(2)
 
-    const dropped = queue.confirmSignOutWithEntriesWaiting()
+    const dropped = writes.confirmSignOutWithEntriesWaiting()
     const request = await asked()
     expect(request.alternativeText).toBe('Drop them and sign out')
     chooseAlternative(request.id)
     expect(await dropped).toBe(true)
     expect(queue.storedEntries(ACCOUNT)).toEqual([])
+  })
+})
+
+/** Review of #887, and maff's call on 502, 503 and 504. */
+describe('the queue, as reviewed', () => {
+  it('waits too when Token Circles cannot take it right now, and a plain 500 fails as before', async () => {
+    for (const status of [502, 503, 504]) {
+      net.createTransaction.mockRejectedValueOnce(new ApiErrorCls(status, 'Try again shortly.'))
+      expect((await queue.saveQuickEntry(body(`entry ${status}`))).kind).toBe('waiting')
+    }
+    expect(net.toast).toHaveBeenLastCalledWith(writes.SERVER_WAITING_TOAST, 'info')
+    expect(queue.waitingCount()).toBe(3)
+
+    net.createTransaction.mockRejectedValueOnce(new ApiErrorCls(500, 'Something went wrong.'))
+    await expect(queue.saveQuickEntry(body('Market run'))).rejects.toThrow('Something went wrong.')
+    expect(queue.waitingCount()).toBe(3)
+  })
+
+  // Two tabs rewriting one list could each drop the other's entry.
+  it('keeps each entry in an item of its own, and rewrites no other', async () => {
+    await addOffline('Market run')
+    const written = vi.spyOn(localStorage, 'setItem')
+    try {
+      const key = await addOffline('Bakery')
+      expect(written.mock.calls.map((call) => call[0])).toEqual([
+        `tc-entry-queue:${ACCOUNT}:${key}`,
+      ])
+    } finally {
+      written.mockRestore()
+    }
+  })
+
+  it('sends nothing with another account’s session in this browser', async () => {
+    await addOffline('Market run')
+    net.sessionCheck.mockResolvedValue({ kind: 'signed-in', account: { id: 13 } })
+
+    expect(await sender.sendWaitingEntries()).toBe('signed-out')
+    expect(net.apiPost).not.toHaveBeenCalled()
+    expect(queue.waitingCount()).toBe(1)
+  })
+
+  it('keeps a refusal about the profile apart from one about the entry', async () => {
+    const gone = await addOffline('Market run')
+    const wrong = await addOffline('Bakery')
+    net.apiPost
+      .mockRejectedValueOnce(
+        new ApiErrorCls(403, 'This profile was deleted or is no longer shared with you.')
+      )
+      .mockRejectedValueOnce(new ApiErrorCls(400, 'Choose a category from the list.'))
+
+    await sender.sendWaitingEntries()
+
+    const byKey = new Map(queue.waitingEntries().map((entry) => [entry.key, entry]))
+    expect(byKey.get(gone)?.profileBlocked).toBe(true)
+    expect(byKey.get(wrong)?.profileBlocked).toBeUndefined()
+    expect(byKey.get(wrong)?.refused).toBe('Choose a category from the list.')
+  })
+
+  it('waits, rather than sending again at once, when a refusal cannot be written down', async () => {
+    await addOffline('Market run')
+    net.apiPost
+      .mockRejectedValueOnce(new ApiErrorCls(400, 'Choose a category from the list.'))
+      .mockResolvedValue({ id: 9 })
+    const full = vi.spyOn(localStorage, 'setItem').mockImplementation(() => {
+      throw new DOMException('full', 'QuotaExceededError')
+    })
+    try {
+      expect(await sender.sendWaitingEntries()).toBe('wait')
+    } finally {
+      full.mockRestore()
+    }
+    expect(net.apiPost).toHaveBeenCalledTimes(1)
+  })
+
+  it('sends what another tab left waiting, after that tab closed', async () => {
+    const left = {
+      key: 'left-by-another-tab',
+      body: body('Market run'),
+      profileId: 1,
+      madeAt: 1,
+    }
+    localStorage.setItem(`tc-entry-queue:${ACCOUNT}:${left.key}`, JSON.stringify(left))
+    window.dispatchEvent(
+      new StorageEvent('storage', { key: `tc-entry-queue:${ACCOUNT}:${left.key}` })
+    )
+    expect(queue.waitingCount()).toBe(1)
+    net.apiPost.mockResolvedValue({ id: 9 })
+
+    net.state.backOnline()
+    await vi.waitFor(() => {
+      expect(queue.waitingCount()).toBe(0)
+    })
+    expect(net.apiPost.mock.calls[0][1]).toEqual(
+      expect.objectContaining({ client_key: 'left-by-another-tab' })
+    )
   })
 })

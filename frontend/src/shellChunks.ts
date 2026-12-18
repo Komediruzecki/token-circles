@@ -27,9 +27,9 @@ import type { Plugin } from 'vite'
  *   first screen's critical path. ConnectionNotice is one: it shows nothing until the connection
  *   goes, and an offline start is when it has to.
  * - Code App.tsx imports only when it needs it. core/startAgain.ts runs after a start that got
- *   no answer from the Worker, which is an offline start. core/entrySender.ts sends the quick
- *   entries that waited on the device, and WaitingEntriesDialog lists them: both after an add
- *   that got no answer.
+ *   no answer from the Worker, which is an offline start. core/entryQueueWrites.ts keeps the
+ *   quick entries that wait on the device, core/entrySender.ts sends them, and
+ *   WaitingEntriesDialog lists them: all after an add that got no answer.
  */
 export const SHELL_CHUNKS: readonly string[] = [
   'src/components/OrbitRail/OrbitRail.tsx',
@@ -50,6 +50,7 @@ export const SHELL_CHUNKS: readonly string[] = [
   'src/core/startAgain.ts',
   'src/components/WaitingEntriesDialog.tsx',
   'src/core/entrySender.ts',
+  'src/core/entryQueueWrites.ts',
 ]
 
 /** What shellChunkFiles reads of a build's output: Rollup's chunks, with Vite's CSS for each. */
