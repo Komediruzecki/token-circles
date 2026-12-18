@@ -31,25 +31,33 @@ Reload and Clear cache & reload did nothing. Signed out and offline, the app did
   copy of the app. A waiting worker is adopted offline too. No service worker support at all
   (`container: null`) is a fresh-address navigation, or `'offline'`.
 - **The worker fetches a fresh-address navigation from the network first**
-  (`sw-runtime.ts` `FRESH_NAVIGATION_PARAM`, `handleShellNavigation`), whichever build it is, and
-  falls back to its cached shell only when the network does not answer. `forgetFreshNavigation()`
-  (index.tsx) takes the parameter off the address once the page is up.
+  (`sw-runtime.ts` `FRESH_NAVIGATION_PARAM`, `handleShellNavigation`), whichever build it is, as
+  long as it is an HTML document from this origin. Its cached shell stands in when the network does
+  not answer, answers with an error page (a brief 503 from Pages), sends something other than HTML,
+  or redirects off the origin (a captive portal's sign-in). `forgetFreshNavigation()` (index.tsx)
+  takes the parameter off the address once the page is up.
 - **One connectivity state** (`frontend/src/core/connectivity.ts`): `navigator.onLine` and its
   events, plus requests that got no answer (`apiFetch` calls `noteNoAnswer` / `noteAnswer`). A
   dropped request starts a probe (HEAD `/`, no-store); `unreachable` only when that gets no answer
   either. `whenReachable()` is one shared loop (the online event, a page shown again, a probe every
   2 s doubling to 30 s).
 - **The app's one offline indicator** (`components/ConnectionNotice.tsx`), above the page in App and
-  at the top of the sign-in card (`.banners`, now drawn for every stage): "You're offline. Connect
+  at the top of the sign-in card (`.banners`, now drawn for every stage). It is a chunk of its own,
+  drawn inside `<OnDemand>` and precached through `SHELL_CHUNKS`, as it shows nothing until the
+  connection goes: "You're offline. Connect
   to the internet to reach your account.", "… to sign in.", or "Your data on this device still
   works." in local-first; "Can't reach Token Circles. …" when online with nothing answering; "You're
   back online." for 3 s. The Dashboard summary card's own "Offline. Showing figures saved on this
   device." note and its online/offline listeners are gone.
 - **Signed in and offline at start, the app opens** (App.tsx, `api.sessionCheck()`): `/auth/me`
   with no answer is `no-answer`, not signed out. A browser whose recorded screen
-  (`finance-screen`) is the app opens the app with the notice, skips the plan intent and the setup
-  wizard, and reloads once `whenReachable()` resolves (a toast with Reload instead when something
-  is half typed). One whose recorded screen is the sign-in screen gets it.
+  (`finance-screen`, `screenOnRecord()`) is the app opens the app with the notice, skips the plan
+  intent and the setup wizard, and reloads once `whenReachable()` resolves (a toast with Reload
+  instead when something is half typed). One whose recorded screen is the sign-in screen gets it,
+  and so does one with nothing recorded: a first visit, or local storage cleared from the crash
+  screen. The asking again is `core/startAgain.ts`, a chunk App imports after such a start,
+  precached through `SHELL_CHUNKS` (`shellChunks.test.ts` fails for a `core/` module App imports
+  that the list leaves out).
 - **The sign-in captcha says offline** (`Turnstile.tsx`): a script that could not load while the
   browser is offline says "You're offline, so the verification step can't load." instead of naming
   an ad blocker or a network filter under a notice that already says offline, in the stuck panel
@@ -72,7 +80,13 @@ Reload and Clear cache & reload did nothing. Signed out and offline, the app did
 - **bootRecovery does not reload offline** (`core/bootRecovery.ts`): a chunk that fails while
   `navigator.onLine` is false is let through to its boundary unprevented, spends no session guard
   and marks no recovery in flight; a `reloadToLatest` that says `'offline'` releases the in-flight
-  flag so the crash screen shows.
+  flag and gives the session guard back, so the crash screen shows. Online, `vite:preloadError` is
+  prevented only when the reload is certain: a worker controls the page (it reloads from its cache
+  at worst) or there is no service worker support (a fresh-address navigation). A registered
+  worker that does not control the page, with an origin that does not answer (wifi with no
+  internet behind it), reloads nothing, and a prevented import would resolve as `undefined` and
+  end on "Something went wrong"; unprevented, the chunk's own error reaches the crash screen, which
+  says offline.
 - **The update overlay recovers from a dropout** (`core/updateReload.ts`, #855's flow): a new `lost`
   event turns an update into `failed: offline` when the kit reloaded nothing or the connection went
   before the give-up, and an offline notice retries by itself once `whenReachable()` resolves (a
@@ -82,10 +96,15 @@ Reload and Clear cache & reload did nothing. Signed out and offline, the app did
 - **The boot watchdog in index.html asks the origin first**: with no answer it keeps the worker and
   Cache Storage, shows "You're offline" with no reset, and reloads to a fresh address once the
   origin answers; online it clears them as before, each step bounded to 1.5 s, and navigates to a
-  fresh address.
+  fresh address. The Update needed panel's Reload starts the same wait when the origin does not
+  answer, as its line promises. The wait (one loop however often it is asked for) stands down if
+  the app boots meanwhile, a slow start the 3 s probe gave up on: it takes the panel off and
+  reloads nothing, and `markBooted()` takes `#tc-recovery` off too.
 - **Failures read the connection** (`core/loadFailure.ts` `describeFailure`): the browser's own
   "Failed to fetch", "Load failed" and "NetworkError…" TypeErrors are `offline` or `unreachable`,
-  not `broken`, and a chunk failure offline is `offline`. `PageFailure` tries again by itself when
+  not `broken`, and a chunk failure offline is `offline`. Online a chunk failure is `broken`,
+  whatever the browser's words: Chrome's "Failed to fetch dynamically imported module" read as no
+  answer, so a page whose chunk a deploy took away said "Couldn't reach Token Circles". `PageFailure` tries again by itself when
   the connection comes back for an offline or unreachable failure. The rail's Reload waits for the
   connection (`core/reloadWhenOnline.ts`, `RailFailed.tsx`).
 - **Only a 401 or a 403 signs out at start-up** (`api.sessionCheck`): anything else is
@@ -100,11 +119,26 @@ Reload and Clear cache & reload did nothing. Signed out and offline, the app did
   `core/profileList.ts` shares `GET /api/profiles` between App's household list (follows
   `households`) and Accounts' owner names (follows `profiles`) through `sharedRead`, keyed on both
   counters; App reads it afresh at the start of a session (`forgetSharedRead`) and sign-out bumps
-  `profiles`. Another tab's writes heard while this tab is away (a blur or a hidden page, until it
-  is back) are held (`dataVersions.ts` `invalidateHeard`, `holdHeardWrites`, `releaseHeardWrites`)
-  and bumped with the return in one update; a reconnect meanwhile covers them. Budgets was checked
+  `profiles`. Another tab's writes heard while this page is hidden are held (`dataVersions.ts`
+  `invalidateHeard`, `holdHeardWrites`, `releaseHeardWrites`) and bumped with the return in one
+  update; a reconnect meanwhile covers them. A page on screen bumps them at once, focused or not
+  (two windows side by side, focus in the captcha's frame). A return after the away window then
+  revalidates everything, unless this tab read what is on screen anew within the last 10 s on the
+  steady clock (`performance.now()`, `JUST_READ_MS`): another tab's write followed as it came, or
+  a reconnect. Counting by counter was not enough: the Transactions list follows categories,
+  receipts and tags too, so release case 5.2 still read it twice. That case moves only
+  `Date.now`, and in headless Chromium a page behind another stays `visible`, so it takes this
+  path. Budgets was checked
   and not changed: a category write bumps `budgets` through `ALSO_INVALIDATES`, tabSync relays the
   full list, and a reconnect bumps every counter (pinned in `categoryConsumersFreshness.test.tsx`).
+- **The entry chunk** (scripts/check-entry-size.mjs, budget 100 kB gzip): 93.57 kB on main
+  cc65a560 and 97.19 kB with this branch, from `vite build --mode dev --sourcemap` attributed per
+  source file through the source map. What stays is what runs at start (connectivity, the start-up
+  session check, the shared profile read, the away hold) or what has to work with no network:
+  the crash screen and its cause (`ErrorBoundary.tsx` +2.96 kB raw, `crashCause.ts` 0.94 kB), the
+  kit's reload ladder (`register.ts` +1.56 kB), `connectivity.ts` (1.34 kB), and the smaller
+  failure paths. A lazy crash screen would fail in exactly the case it is for: a deploy that took
+  the old build's files away, or a start offline.
 - **Writes offline**: there is no offline queue. A change saved offline on a signed-in account
   fails with `ApiError(0, OFFLINE)`; the quick entry toasts "You're offline. Reconnect and try
   again." and keeps the entry, and the form kit says it under the form.
@@ -112,7 +146,7 @@ Reload and Clear cache & reload did nothing. Signed out and offline, the app did
   unregister that never settles, the origin not answering, offline then online, the adopted worker
   offline, the fresh-address last rung, `pagehide`, the latch released, the accepted update
   reloading again); `sw-runtime.test.ts` (fresh navigation from the network, cached shell when it
-  is gone); `frontend/src/core/__tests__/connectivity.test.ts`, `crashCause.test.ts`;
+  is gone, answers with an error page or ends on another origin); `frontend/src/core/__tests__/connectivity.test.ts`, `crashCause.test.ts`;
   `components/__tests__/ErrorBoundary.test.tsx` (copy by cause, the automatic reload and its
   once-a-minute guard, Reload waiting, the stuck notice, bounded clearing, Dismiss),
   `ConnectionNotice.test.tsx`, `PageFailure.test.tsx`; `bootRecovery.test.ts`,
