@@ -8,7 +8,13 @@
 import { render } from 'solid-js/web'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { api } from '../../../core/api'
-import { setCurrentProfile, setPage, setProfiles } from '../../../core/appStore'
+import {
+  bumpProfileVersion,
+  getPage,
+  setCurrentProfile,
+  setPage,
+  setProfiles,
+} from '../../../core/appStore'
 import { __resetDataVersionsForTest } from '../../../core/dataVersions'
 import { setOrbitAddFailed } from '../../../core/orbitAdd'
 import { setPeriod } from '../../../core/periodStore'
@@ -178,5 +184,32 @@ describe('on a View only profile', () => {
       expect(host.querySelector('[data-test-id="tx-readonly-notice"]')).not.toBeNull()
     })
     expect(host.querySelector('[data-test-id="tx-save-btn"]')).toBeNull()
+  })
+})
+
+describe('on an old server, a profile switched while the list is hidden', () => {
+  it('starts the new list from a fresh read, not from the rows read for the old profile', async () => {
+    await mount([tx(1, 1), tx(2, 1)])
+    const partner = [tx(3, 2), tx(4, 2), tx(5, 2)]
+    // A read made while the list is hidden answers at once; one made once it shows waits, so
+    // what shows first is what the list was started with while hidden.
+    vi.spyOn(api, 'getTransactions').mockImplementation(
+      () =>
+        (getPage() === 'transactions' ? new Promise(() => {}) : Promise.resolve(partner)) as never
+    )
+    // On another page, the person switches to the partner's profile, then comes back.
+    setPage('dashboard')
+    localStorage.setItem('currentProfileId', '2')
+    setCurrentProfile(PARTNER as never)
+    bumpProfileVersion()
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    setPage('transactions')
+    await vi.waitFor(() => {
+      expect(rows().map((row) => /Sample row (\d+)/.exec(row.textContent ?? '')?.[1])).toEqual([
+        '5',
+        '4',
+        '3',
+      ])
+    })
   })
 })

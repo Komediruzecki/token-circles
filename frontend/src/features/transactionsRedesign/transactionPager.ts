@@ -27,6 +27,12 @@ import type {
 /** A filter set: the query without the paging fields the pager fills in. */
 export type BaseQuery = Omit<TransactionPageQuery, 'limit' | 'cursor' | 'until' | 'withSummary'>
 
+/** Where a refresh's stretch ends: at the end of the list, or at `bound` (inclusive). */
+interface RefreshEnd {
+  reachesEnd: boolean
+  bound: string | null
+}
+
 export type PagerRow = KeyedRow
 
 export type FetchPage<R> = (
@@ -276,6 +282,8 @@ export class TransactionPager<R extends PagerRow> {
     this.running = kind
     let query: TransactionPageQuery
     let run: Segment<R>[] = []
+    // For a refresh: whether its stretch runs to the end of the list, and where it ends if not.
+    let end: RefreshEnd = { reachesEnd: false, bound: null }
     if (kind === 'first') {
       query = { ...base, limit: this.pageSize, withSummary: true }
     } else if (kind === 'next') {
@@ -296,14 +304,19 @@ export class TransactionPager<R extends PagerRow> {
       run = this.liveRun()
       const first = run[0]
       const last = run[run.length - 1]
-      const reachesEnd = last === this.segments[this.segments.length - 1] && this.tail === 'done'
+      // The stretch ends at its last row; a top segment emptied by deletes has no row and no
+      // cursor, and ends where the segment below it begins. With nothing below and the list's end
+      // in (or nothing to bound it), it runs to the end of the list.
+      const below = last ? this.segments[this.segments.indexOf(last) + 1] : undefined
+      const bound = last ? (last.until ?? below?.after ?? null) : null
+      end = { reachesEnd: !below && (this.tail === 'done' || bound === null), bound }
       query = first
         ? {
             ...base,
             limit: this.windowLimit,
             withSummary: true,
             cursor: first.after ?? undefined,
-            until: reachesEnd ? undefined : (last!.until ?? undefined),
+            until: end.reachesEnd ? undefined : (bound ?? undefined),
           }
         : { ...base, limit: 1, withSummary: true }
     }
@@ -334,7 +347,7 @@ export class TransactionPager<R extends PagerRow> {
     this.running = null
     this.controller = null
     if (failed || !answer) this.fail(kind, target)
-    else this.apply(kind, answer, query, run, target)
+    else this.apply(kind, answer, query, run, end, target)
     this.changed()
     this.pump()
   }
@@ -344,6 +357,8 @@ export class TransactionPager<R extends PagerRow> {
       this.phase = 'failed'
       this.segments = []
       this.stale = false
+      // No list to refresh: a retry starts over from the first page, which reads what is there.
+      this.wantRefresh = false
     } else if (kind === 'next') {
       this.tail = 'failed'
       this.wantNext = false
@@ -358,6 +373,7 @@ export class TransactionPager<R extends PagerRow> {
     answer: TransactionPageAnswer<R>,
     query: TransactionPageQuery,
     run: Segment<R>[],
+    end: RefreshEnd,
     target?: Segment<R>
   ) {
     if (kind === 'first') this.dayTotals.clear()
@@ -407,10 +423,9 @@ export class TransactionPager<R extends PagerRow> {
     // Every segment outside the run is released below, so only the answer itself can repeat a row.
     const rows = dedupe(raw, new Set())
     const fresh = this.chunk(rows, run[0]!.after, raw)
-    const last = run[run.length - 1]!
-    const reachedEnd = query.until === undefined
-    if (answer.next_cursor && !reachedEnd && last.until) {
-      fresh.push(this.droppedSegment(answer.next_cursor, last.until))
+    // Read from what the request was for, not from its until: an emptied top segment has none.
+    if (answer.next_cursor && !end.reachesEnd && end.bound) {
+      fresh.push(this.droppedSegment(answer.next_cursor, end.bound))
     }
     // Segments outside the run were fetched before this write: drop them, so they come back
     // current when the person scrolls to them.
@@ -418,7 +433,7 @@ export class TransactionPager<R extends PagerRow> {
       if (i < start || i >= start + run.length) this.release(seg)
     })
     this.segments.splice(start, run.length, ...fresh)
-    if (reachedEnd) this.tail = answer.next_cursor ? 'more' : 'done'
+    if (end.reachesEnd) this.tail = answer.next_cursor ? 'more' : 'done'
   }
 
   /** The cursor the next page starts after. */

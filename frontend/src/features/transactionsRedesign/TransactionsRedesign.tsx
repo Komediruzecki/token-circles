@@ -825,6 +825,18 @@ export default function TransactionsRedesign() {
   /** What the list was last started for: its filters, scope and profile. */
   const listKey = createMemo(() => JSON.stringify([baseQuery(), scopeNow(), activeId()]))
   let listKeyUsed: string | null = null
+  let listScopeUsed: string | null = null
+
+  /** Start the list over, from its top, for the filters, scope and profile now. */
+  const startList = () => {
+    const scope = JSON.stringify([scopeNow(), activeId()])
+    // On a server that predates keyset paging, the source holds every row it read for one scope
+    // and profile. Another one reads again; a filter change cuts the same rows anew.
+    if (scope !== listScopeUsed) source.invalidate()
+    listScopeUsed = scope
+    listKeyUsed = listKey()
+    pager.reset(baseQuery())
+  }
 
   refetchOnActive(
     'transactions',
@@ -837,8 +849,7 @@ export default function TransactionsRedesign() {
     ],
     () => {
       if (pager.query === null) {
-        listKeyUsed = listKey()
-        pager.reset(baseQuery())
+        startList()
         return
       }
       refreshList()
@@ -1481,9 +1492,8 @@ export default function TransactionsRedesign() {
     const key = listKey()
     if (pager.query === null || key === listKeyUsed) return
     untrack(() => {
-      listKeyUsed = key
       virtual.forget()
-      pager.reset(baseQuery())
+      startList()
       scrollListToTop()
     })
   })
@@ -1992,6 +2002,9 @@ export default function TransactionsRedesign() {
 
   const handleAutoApplyCategory = async (transactionId: number, categoryId: number) => {
     await api.updateTransaction(transactionId, { category_id: categoryId })
+    // Saved: it leaves the modal's list at once (AutoCategorizeModal's applyAll counts on it), so
+    // a second Apply after some saves failed sends only those again.
+    setAutoRows((rows) => rows.filter((row) => row.id !== transactionId))
   }
 
   const headingForFocus = () => {

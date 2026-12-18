@@ -334,6 +334,73 @@ describe('the transactions pager', () => {
     expect(idsOf(pager)).toHaveLength(80)
   })
 
+  it('settles when the first page fails while a refresh waits its turn', async () => {
+    const server = heldServer(() => ledger(10))
+    const pager = new TransactionPager<Row>({ fetchPage: server.fetchPage, onChange: () => {} })
+    pager.reset(BASE)
+    // A write lands while the first page is out, and then that page fails. Code that waits for
+    // the list to settle after a write (unlinking a transfer) must not wait for ever.
+    pager.refresh()
+    server.calls[0]!.reject(new Error('offline'))
+    await settle()
+    expect(pager.phase).toBe('failed')
+    let settledNow = false
+    void pager.settled().then(() => {
+      settledNow = true
+    })
+    await settle()
+    expect(settledNow).toBe(true)
+  })
+
+  it('does not take a refresh of an empty top stretch for the end of the list', async () => {
+    let rows = ledger(200)
+    const server = instantServer(() => rows)
+    const pager = new TransactionPager<Row>({
+      fetchPage: server.fetchPage,
+      onChange: () => {},
+      sizeOf: (seg) => (seg.rows?.length ?? 0) * 60,
+    })
+    pager.reset(BASE)
+    await settle()
+    pager.want(true)
+    await settle()
+    pager.want(true)
+    await settle()
+    expect(pager.loadedCount()).toBe(150)
+    const top = pager.segments[0]!
+    const gone = new Set(top.rows!.map((row) => row.id))
+    pager.drop(50, (seg) => seg === top)
+    // Every row on screen is deleted in another tab; each write refreshes the stretch on screen.
+    rows = rows.filter((row) => !gone.has(row.id))
+    pager.refresh()
+    await settle()
+    expect(pager.loadedCount()).toBe(0)
+    pager.refresh()
+    await settle()
+    // The stretches below stay what they were: nothing loaded twice, no stretch overlapping
+    // another, and the list still ends after them.
+    expect(pager.tail).toBe('more')
+    const loaded = idsOf(pager)
+    const below = pager.segments.filter((seg) => seg.state === 'dropped')
+    expect(below).toHaveLength(2)
+    pager.want(
+      false,
+      below.map((seg) => seg.key)
+    )
+    await settle()
+    pager.want(
+      false,
+      pager.segments.filter((s) => s.state === 'dropped').map((s) => s.key)
+    )
+    await settle()
+    pager.want(true)
+    await settle()
+    const all = idsOf(pager)
+    expect(new Set(all).size).toBe(all.length)
+    expect(all).toEqual(ordered(rows))
+    expect(loaded.some((id) => gone.has(id))).toBe(false)
+  })
+
   it('reports a failed first page, and starts over on retry', async () => {
     let fail = true
     const rows = ledger(10)

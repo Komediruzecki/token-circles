@@ -56,9 +56,11 @@ function ledger(n: number): Transaction[] {
   })
 }
 
+const GROCERIES = { id: 7, name: 'Groceries', type: 'expense', color: '#228855', profile_id: 1 }
+
 const lookups: PageLookups<Transaction> = {
   activeProfileId: 1,
-  categoryOf: () => undefined,
+  categoryOf: (row) => (row.category_id === GROCERIES.id ? GROCERIES : undefined),
   accountName: () => undefined,
   tagsOf: () => [],
   nettedGroups: new Set(),
@@ -337,5 +339,50 @@ describe('an old link with ?page=', () => {
     expect(asked).toHaveLength(0)
     expect(descriptions()[0]).toBe('Sample entry 1')
     expect(errors).not.toHaveBeenCalled()
+  })
+})
+
+describe('Auto-categorize over the list it reads', () => {
+  it('drops each entry that saved, so a second Apply sends only what failed', async () => {
+    holding = false
+    // Six uncategorised entries among filed ones.
+    rows = ledger(60).map((row, i) => (i < 6 ? row : { ...row, category_id: GROCERIES.id }))
+    vi.spyOn(api, 'getCategories').mockResolvedValue([GROCERIES] as never)
+    vi.spyOn(api, 'getCategoryMappings').mockResolvedValue([] as never)
+    const refused = new Set<number>()
+    const update = vi.spyOn(api, 'updateTransaction').mockImplementation((id: number) => {
+      // Entries 2 and 4 do not save the first time.
+      if ((id === 2 || id === 4) && !refused.has(id)) {
+        refused.add(id)
+        return Promise.reject(new Error('offline'))
+      }
+      return Promise.resolve({} as never)
+    })
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    await mount(800)
+    await flush()
+    byTestId('auto-categorize-btn')!.click()
+    await flush()
+    await flush()
+    const picks = () =>
+      host!.querySelectorAll<HTMLSelectElement>('[data-test-id="auto-cat-manual-select"]')
+    expect(picks()).toHaveLength(6)
+    for (const pick of picks()) {
+      pick.value = String(GROCERIES.id)
+      pick.dispatchEvent(new Event('input', { bubbles: true }))
+      pick.dispatchEvent(new Event('change', { bubbles: true }))
+    }
+    await flush()
+    byTestId('auto-cat-apply')!.click()
+    await flush()
+    await flush()
+    expect(update).toHaveBeenCalledTimes(6)
+    // The four that saved leave the list; the two that did not stay, still picked.
+    expect(picks()).toHaveLength(2)
+    update.mockClear()
+    byTestId('auto-cat-apply')!.click()
+    await flush()
+    await flush()
+    expect(update.mock.calls.map((call) => call[0]).sort()).toEqual([2, 4])
   })
 })
