@@ -3,11 +3,12 @@ import { render } from 'solid-js/web'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const held: Promise<unknown>[] = []
-vi.mock('../bootRecovery', () => ({
-  holdChunkReload: vi.fn((request: Promise<unknown>) => {
+vi.mock('../bootRecovery', () => {
+  const hold = vi.fn((request: Promise<unknown>) => {
     held.push(request)
-  }),
-}))
+  })
+  return { holdChunkReload: hold, holdPrefetchReload: hold }
+})
 
 const { afterFirstPaintWhenIdle, IDLE_WAIT_MS, NO_IDLE_DELAY_MS, prefetchParts } =
   await import('../prefetchOnIdle')
@@ -96,17 +97,66 @@ describe('afterFirstPaintWhenIdle', () => {
   })
 })
 
+/** A part whose load is settled by hand. */
+function part() {
+  let resolve!: () => void
+  let reject!: (reason: unknown) => void
+  const request = new Promise<void>((res, rej) => {
+    resolve = res
+    reject = rej
+  })
+  return { preload: vi.fn(() => request), resolve, reject }
+}
+
 describe('prefetchParts', () => {
   afterEach(() => {
     held.length = 0
+    vi.restoreAllMocks()
   })
 
-  it("starts each part's load and holds each request back from the automatic reload", () => {
+  it('holds each request back from the automatic reload until a part asks for it', async () => {
     const requests = [Promise.resolve('a'), Promise.resolve('b')]
     const parts = requests.map((request) => ({ preload: vi.fn(() => request) }))
-    prefetchParts(parts)
-    for (const part of parts) expect(part.preload).toHaveBeenCalledTimes(1)
+    await prefetchParts(parts)
+    for (const each of parts) expect(each.preload).toHaveBeenCalledTimes(1)
     expect(held).toEqual(requests)
+  })
+
+  it('loads one part at a time', async () => {
+    const [first, second] = [part(), part()]
+    const done = prefetchParts([first, second])
+    expect(first.preload).toHaveBeenCalledTimes(1)
+    expect(second.preload).not.toHaveBeenCalled()
+    first.resolve()
+    second.resolve()
+    await done
+    expect(second.preload).toHaveBeenCalledTimes(1)
+  })
+
+  // A browser that keeps a failed module fetch (WebKit before bug 319492) would answer a later
+  // click with that failure: after one, the rest wait for their clicks, as before.
+  it('loads no more parts after one fails', async () => {
+    const [first, second] = [part(), part()]
+    const done = prefetchParts([first, second])
+    first.reject(new TypeError('Failed to fetch dynamically imported module'))
+    await done
+    expect(second.preload).not.toHaveBeenCalled()
+  })
+
+  it('loads nothing while offline, and stops if the connection drops on the way', async () => {
+    const online = vi.spyOn(window.navigator, 'onLine', 'get').mockReturnValue(false)
+    const offline = part()
+    await prefetchParts([offline])
+    expect(offline.preload).not.toHaveBeenCalled()
+
+    online.mockReturnValue(true)
+    const [first, second] = [part(), part()]
+    const done = prefetchParts([first, second])
+    online.mockReturnValue(false)
+    first.resolve()
+    await done
+    expect(first.preload).toHaveBeenCalledTimes(1)
+    expect(second.preload).not.toHaveBeenCalled()
   })
 
   it('draws a fetched dialog at once, and a dialog whose fetch failed loads on the click', async () => {
@@ -115,8 +165,7 @@ describe('prefetchParts', () => {
 
     // Fetched: the click draws it in the same pass, with nothing left to wait for.
     const Fetched = lazy(() => Promise.resolve(arrived))
-    prefetchParts([Fetched])
-    await held[0]
+    await prefetchParts([Fetched])
     const host = document.createElement('div')
     const dispose = render(() => <Fetched />, host)
     expect(host.querySelector('[data-test-id="dialog"]')).not.toBeNull()
@@ -128,7 +177,7 @@ describe('prefetchParts', () => {
       .mockRejectedValueOnce(new TypeError('Failed to fetch dynamically imported module'))
       .mockResolvedValue(arrived)
     const Failed = lazy(load)
-    prefetchParts([Failed])
+    await prefetchParts([Failed])
     await expect(held[1]).rejects.toThrow('Failed to fetch')
     const again = document.createElement('div')
     const disposeAgain = render(() => <Failed />, again)

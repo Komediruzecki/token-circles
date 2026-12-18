@@ -191,7 +191,7 @@ export function App() {
   // only in account mode: in local-first mode its button leaves for the sign-in screen instead.
   onCleanup(
     afterFirstPaintWhenIdle(() => {
-      prefetchParts([
+      void prefetchParts([
         ProfileModal,
         TourSelectionModal,
         Spotlight,

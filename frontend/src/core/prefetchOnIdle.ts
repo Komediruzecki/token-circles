@@ -8,7 +8,7 @@
  * installed app reads them from that worker's cache: they are on its install list
  * (src/shellChunks.ts).
  */
-import { holdChunkReload } from './bootRecovery'
+import { holdPrefetchReload } from './bootRecovery'
 
 /** A part that loads its own chunk, as Solid's `lazy` components do. */
 export interface Preloadable {
@@ -16,13 +16,27 @@ export interface Preloadable {
 }
 
 /**
- * Starts each part's load. A load that fails is held back from the automatic reload
- * (core/bootRecovery.ts): nobody has asked for the part yet, and the page may hold something half
- * typed. Solid's `lazy` forgets a failed load, so the click that opens the part asks again, and a
- * failure then is handled as it always was.
+ * Loads the parts one at a time, while the page is online, and none after one fails.
+ *
+ * - A load that fails is held back from the automatic reload until a part asks for it
+ *   (holdPrefetchReload, core/bootRecovery.ts): nobody wanted the part yet, and the page may hold
+ *   something half typed. Solid's `lazy` forgets a failed load, so the click asks again.
+ * - Chromium and Firefox fetch a module again after a failed import; WebKit kept the failure
+ *   until bug 319492 (fixed in August 2026), and a failed dependency still keeps its importer
+ *   failing there (bug 327747). A failure seen ahead of the click could answer that click too, so
+ *   nothing is fetched ahead offline, and after one failure the rest wait for their clicks.
  */
-export function prefetchParts(parts: readonly Preloadable[]): void {
-  for (const part of parts) holdChunkReload(part.preload())
+export async function prefetchParts(parts: readonly Preloadable[]): Promise<void> {
+  for (const part of parts) {
+    if (!window.navigator.onLine) return
+    const request = part.preload()
+    holdPrefetchReload(request)
+    try {
+      await request
+    } catch {
+      return
+    }
+  }
 }
 
 /** The longest the work waits for an idle moment once the first frame is painted. */
