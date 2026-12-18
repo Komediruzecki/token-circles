@@ -67,6 +67,9 @@ let host: HTMLDivElement
 let dispose: (() => void) | undefined
 
 beforeAll(async () => {
+  // The button's chunk loads on demand (LoanPaymentAction). Loaded here, so a test that it is
+  // not offered fails when the check breaks, whatever ran first.
+  await import('../loans/LoanPaymentPicker')
   await import('../transactionsRedesign/TransactionsRedesign')
 }, 120_000)
 
