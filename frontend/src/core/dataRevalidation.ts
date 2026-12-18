@@ -36,6 +36,13 @@ import { holdHeardWrites, invalidateAllEntities, releaseHeardWrites } from './da
  */
 export const AWAY_THRESHOLD_MS = 60_000
 
+/**
+ * How recently this tab must have read what is on screen anew for a return to skip its
+ * revalidation (dataVersions.ts `releaseHeardWrites`): the same moment, give or take a slow
+ * machine, as when someone writes in one window and clicks into the other.
+ */
+export const JUST_READ_MS = 10_000
+
 /** Subscribe to one resume signal. Returns its unsubscribe. */
 export type ResumeSource = (onResume: () => void) => () => void
 
@@ -139,12 +146,12 @@ export function initDataRevalidation(options: RevalidationOptions = {}): () => v
     if (hidden()) holdHeardWrites()
   }
 
-  // A return after the away window revalidates every counter that has not moved within it:
-  // one another tab's write moved a moment ago read its endpoint a moment ago.
+  // A return after the away window revalidates everything, unless this tab read what is on
+  // screen anew within the last few seconds (another tab's write followed, a reconnect).
   const onResume = () => {
     const since = awaySince
     awaySince = null
-    releaseHeardWrites(since !== null && now() - since >= threshold, threshold)
+    releaseHeardWrites(since !== null && now() - since >= threshold, JUST_READ_MS)
   }
 
   const teardowns = [

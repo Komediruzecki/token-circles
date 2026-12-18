@@ -10,8 +10,10 @@
  * a visible window (two side by side, or focus in the captcha's frame) from following them.
  *
  * Now a hidden page holds another tab's writes and bumps them with its return, a visible one
- * bumps them at once, and a return after a minute revalidates only the counters that have not
- * moved within the last minute, on a clock that only moves forward.
+ * bumps them at once, and a return after a minute revalidates everything unless this tab read
+ * what is on screen anew within the last few seconds, on a clock that only moves forward. Counting
+ * by counter was not enough: the Transactions list follows categories, receipts and tags as well,
+ * so revalidating only the counters the write left alone still read it twice.
  */
 import { createEffect, createRoot } from 'solid-js'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -63,9 +65,14 @@ const suspend = makeSource()
 const resume = makeSource()
 const reconnect = makeSource()
 
-/** How often a page following the four touched counters reads, and one following categories. */
+/**
+ * How often a page following the four touched counters reads, one following categories, and the
+ * Transactions list, which follows transactions with categories, receipts and tags
+ * (TransactionsRedesign.tsx): release case 5.2 counts its reads.
+ */
 let reads = 0
 let categoryReads = 0
+let listReads = 0
 
 /** Time passes: `wallMs` on the wall clock, `steadyMs` (default the same) on the steady one. */
 function pass(wallMs: number, steadyMs = wallMs) {
@@ -82,6 +89,7 @@ beforeEach(() => {
   hidden = false
   reads = 0
   categoryReads = 0
+  listReads = 0
   startTabSync('account-12', fakeChannel)
   stop = initDataRevalidation({
     suspendSources: [suspend.subscribe],
@@ -102,6 +110,12 @@ beforeEach(() => {
       entityVersion('categories')
       if (firstCategories) firstCategories = false
       else categoryReads += 1
+    })
+    let firstList = true
+    createEffect(() => {
+      for (const tag of ['transactions', 'categories', 'receipts', 'tags']) entityVersion(tag)
+      if (firstList) firstList = false
+      else listReads += 1
     })
     return done
   })
@@ -131,26 +145,29 @@ describe("another tab's write, with this window on screen", () => {
     expect(reads).toBe(1)
   })
 
-  it('is not read again by a return after a minute, which reads everything else once', () => {
+  it('is not read again by a return right after it, whatever else the page follows', () => {
     suspend.fire()
     otherTabWrites()
     expect(reads).toBe(1)
+    expect(listReads).toBe(1)
 
     // As release case 5.2 does it: the wall clock says a minute, the write was a moment ago.
     pass(AWAY_THRESHOLD_MS + 1_000, 1_000)
     resume.fire()
 
     expect(reads).toBe(1)
-    expect(categoryReads).toBe(1)
+    expect(listReads).toBe(1)
   })
 
-  it('is read again by a return after a long time, when it is no longer fresh', () => {
+  it('is followed by the whole revalidation on a return well after it', () => {
     suspend.fire()
     otherTabWrites()
-    pass(2 * 60 * 60_000)
+    pass(AWAY_THRESHOLD_MS + 1_000)
     resume.fire()
 
     expect(reads).toBe(2)
+    expect(listReads).toBe(2)
+    expect(categoryReads).toBe(1)
   })
 })
 
