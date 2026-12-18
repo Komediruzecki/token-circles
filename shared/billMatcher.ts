@@ -14,8 +14,10 @@
  * - its amount, in the base currency, is within 5% or 0.50 of the bill's, whichever is larger, or
  *   inside the bill's own range ("Amount varies"); and it is on the bill's account, when the bill
  *   names one.
- * A charge that fits every rule but the last links only when the person says so. Of several
- * charges for one date, the nearest the date wins, then the nearer amount. A charge two bills fit
+ * A charge that fits every rule but the last links only when the person says so. The dates and
+ * charges that fit are paired best first, across every bill: the pair nearest its date, then the
+ * nearer amount, links, and its date and its charge are taken. So a charge the next bill fits worse
+ * still pays it when the bill it fits best took a nearer one. A charge two bills' open dates fit
  * equally well links to neither on its own: each asks. A date paid outside the app takes the
  * bank's charge when it comes; a date the app recorded an expense for asks whether to remove it.
  */
@@ -232,6 +234,7 @@ interface Candidate {
   /** Whether it links without asking: amount and account fit. */
   fits: boolean;
   accountFits: boolean;
+  amountFits: boolean;
   payment: MatchPayment | undefined;
 }
 
@@ -267,6 +270,7 @@ export function matchBillPayments(input: MatchInput): MatchResult {
       if (occurrence === null) continue;
       const apart = Math.abs(daysFrom(occurrence, day));
       const amount = baseAmountOf(charge);
+      const amountFit = amountFits(bill, amount);
       const accountFits =
         bill.account_id === null ||
         bill.account_id === undefined ||
@@ -281,61 +285,60 @@ export function matchBillPayments(input: MatchInput): MatchResult {
         amount,
         apart,
         off: Math.abs(amount - Math.abs(Number(bill.amount) || 0)),
-        fits: accountFits && amountFits(bill, amount),
+        fits: accountFits && amountFit,
         accountFits,
+        amountFits: amountFit,
         payment: paymentAt.get(slot(bill.id, occurrence)),
       });
     }
   }
 
-  // A charge that links on its own to the dates of two bills goes to the better fit; to neither,
-  // and each asks, when they fit it equally well.
+  // Every date and charge that fit, best first (nearest the date, then the nearer amount, then the
+  // older transaction): the best pair left links, and its date and its charge are taken, until no
+  // pair is left. A charge two dates still open fit equally well links to neither, and each asks.
   const takesCharge = (c: Candidate) =>
     c.fits &&
     (c.payment === undefined ||
       (c.payment.kind === 'outside' && c.payment.transaction_id === null));
+  const ranked = candidates
+    .filter(takesCharge)
+    .sort(
+      (a, b) => better(a, b) || a.occurrence.localeCompare(b.occurrence) || a.bill.id - b.bill.id
+    );
   const byCharge = new Map<number, Candidate[]>();
-  for (const c of candidates) {
-    if (!takesCharge(c)) continue;
+  for (const c of ranked) {
     const list = byCharge.get(c.charge.id) ?? [];
     list.push(c);
     byCharge.set(c.charge.id, list);
   }
-  const tied = new Set<number>();
-  const owner = new Map<number, number>();
-  for (const [chargeId, list] of byCharge) {
-    const sorted = [...list].sort(better);
-    // Two candidates for one charge are two bills': a bill's windows never overlap.
-    if (sorted.length > 1 && sameFit(sorted[0], sorted[1])) {
-      tied.add(chargeId);
-    } else {
-      owner.set(chargeId, sorted[0].bill.id);
-    }
-  }
-
-  // Each date takes the best charge it can, oldest date first; each charge pays once.
   const result: MatchResult = { links: [], takeovers: [], checks: [] };
   const used = new Set<number>();
+  const tied = new Set<number>();
   const settled = new Set<string>();
-  const slots = new Map<string, Candidate[]>();
-  for (const c of candidates) {
-    const key = slot(c.bill.id, c.occurrence);
-    const list = slots.get(key) ?? [];
-    list.push(c);
-    slots.set(key, list);
-  }
-  const ordered = [...slots.entries()].sort(
-    ([, a], [, b]) => a[0].occurrence.localeCompare(b[0].occurrence) || a[0].bill.id - b[0].bill.id
-  );
-  for (const [key, list] of ordered) {
-    const pick = list
-      .filter(
-        (c) => takesCharge(c) && owner.get(c.charge.id) === c.bill.id && !used.has(c.charge.id)
-      )
-      .sort(better)[0];
-    if (!pick) continue;
+  const picks: Candidate[] = [];
+  for (const pick of ranked) {
+    const key = slot(pick.bill.id, pick.occurrence);
+    if (settled.has(key) || used.has(pick.charge.id) || tied.has(pick.charge.id)) continue;
+    // Two candidates for one charge are two bills': a bill's windows never overlap.
+    const rival = byCharge
+      .get(pick.charge.id)!
+      .some(
+        (c) =>
+          c.bill.id !== pick.bill.id &&
+          !settled.has(slot(c.bill.id, c.occurrence)) &&
+          sameFit(c, pick)
+      );
+    if (rival) {
+      tied.add(pick.charge.id);
+      continue;
+    }
     used.add(pick.charge.id);
     settled.add(key);
+    picks.push(pick);
+  }
+  // Oldest date first, as they are listed.
+  picks.sort((a, b) => a.occurrence.localeCompare(b.occurrence) || a.bill.id - b.bill.id);
+  for (const pick of picks) {
     const row: MatchedPayment = {
       bill_id: pick.bill.id,
       occurrence: pick.occurrence,
@@ -346,6 +349,17 @@ export function matchBillPayments(input: MatchInput): MatchResult {
     if (pick.payment === undefined) result.links.push(row);
     else result.takeovers.push({ ...row, payment_id: pick.payment.id });
   }
+
+  const slots = new Map<string, Candidate[]>();
+  for (const c of candidates) {
+    const key = slot(c.bill.id, c.occurrence);
+    const list = slots.get(key) ?? [];
+    list.push(c);
+    slots.set(key, list);
+  }
+  const ordered = [...slots.entries()].sort(
+    ([, a], [, b]) => a[0].occurrence.localeCompare(b[0].occurrence) || a[0].bill.id - b[0].bill.id
+  );
 
   // What is left asks, once for each date: a date with no payment about the best charge for it, a
   // date the app recorded an expense for about the bank's charge.
@@ -358,7 +372,11 @@ export function matchBillPayments(input: MatchInput): MatchResult {
     if (payment === undefined) {
       pick = open.sort(better)[0];
       if (!pick) continue;
-      reason = tied.has(pick.charge.id) ? 'tie' : !pick.accountFits ? 'account' : 'amount';
+      // A charge whose amount fits is asked about only for why it did not link.
+      if (tied.has(pick.charge.id)) reason = 'tie';
+      else if (!pick.accountFits) reason = 'account';
+      else if (!pick.amountFits) reason = 'amount';
+      else continue;
     } else if (payment.kind === 'recorded') {
       pick = open.sort(better)[0];
       if (!pick) continue;

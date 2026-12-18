@@ -7,6 +7,7 @@
  */
 import { BILL_MESSAGES } from '../../billSchema';
 import { BILL_PAYMENT_MESSAGES } from '../../billPayments';
+import { addDays } from '../../calendarMonths';
 import { addTransaction, balanceOf, expectMoney, isoDay, listTransactions } from '../helpers';
 import { added, expectOk, scenario } from '../types';
 import type { ContractApi, Expect, Json } from '../types';
@@ -345,6 +346,47 @@ export const billMatching = [
       );
       expect((await listed(api, expect, rent)).paid).toBe(true);
       expect(await toCheck(api, expect)).toEqual([]);
+    }
+  ),
+
+  // Gas fits both charges better than Electric does, but its date takes the nearer one: the other
+  // pays Electric, and nothing is asked "50.00 instead of 50.00".
+  scenario(
+    'two bills of one payee each take a charge, when one of them fits both better',
+    async (api, expect) => {
+      const gas = await bill(api, expect, {
+        name: 'Gas',
+        amount: 50,
+        dueDate: addDays(today(), -5),
+        payee_pattern: 'example energy',
+      });
+      const electric = await bill(api, expect, {
+        name: 'Electric',
+        amount: 50,
+        payee_pattern: 'example energy',
+      });
+      const first = await charge(api, expect, {
+        description: 'EXAMPLE ENERGY 1001',
+        amount: 50,
+        date: addDays(today(), -5),
+      });
+      const second = await charge(api, expect, {
+        description: 'EXAMPLE ENERGY 1002',
+        amount: 50,
+        date: addDays(today(), -3),
+      });
+
+      expect(await toCheck(api, expect)).toEqual([]);
+      expect((await listed(api, expect, gas)).paid).toBe(true);
+      expect((await listed(api, expect, electric)).paid).toBe(true);
+      expect((await stored(api, expect, gas)).latest_payment).toMatchObject({
+        kind: 'matched',
+        transaction_id: first,
+      });
+      expect((await stored(api, expect, electric)).latest_payment).toMatchObject({
+        kind: 'matched',
+        transaction_id: second,
+      });
     }
   ),
 
