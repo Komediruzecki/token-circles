@@ -35,6 +35,20 @@ export function requestTimeZone(c: Context<AppEnv>): string {
   return c.get('timeZone') ?? FALLBACK_ZONE;
 }
 
+/**
+ * Keeps the zone the app sent on the caller's user row (users.time_zone, migration 0056), for the
+ * bills reminder cron, which has no request to read a calendar from. A request with no zone this
+ * runtime knows leaves the stored one as it is. Writes only when the zone changed.
+ */
+export async function rememberTimeZone(c: Context<AppEnv>): Promise<void> {
+  const sent = c.req.header(TIME_ZONE_HEADER);
+  const userId = c.get('userId');
+  if (!isTimeZone(sent) || !userId) return;
+  await c.env.DB.prepare('UPDATE users SET time_zone = ? WHERE id = ? AND time_zone IS NOT ?')
+    .bind(sent, userId, sent)
+    .run();
+}
+
 /** Today on the person's calendar, YYYY-MM-DD. */
 export function localToday(c: Context<AppEnv>): string {
   return calendarDateIn(requestTimeZone(c));

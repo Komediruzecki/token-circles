@@ -16,7 +16,7 @@ function bill(fields: Partial<AutopayBill> = {}): AutopayBill {
     last_paid_date: null,
     is_active: 1,
     autopay: 1,
-    autopay_through: null,
+    autopay_through: '2026-01-01',
     ...fields,
   }
 }
@@ -48,6 +48,14 @@ describe('the date autopay records', () => {
     // A daily bill takes the day itself.
     expect(record('2026-11-20', [bill({ frequency: 'daily', due_date: '2026-11-01' })])).toEqual([
       expect.objectContaining({ occurrence: '2026-11-20' }),
+    ])
+  })
+
+  it('with none recorded yet, is no date before today: autopay starts from the day before', () => {
+    // A bill that had autopay on before migration 0056, or restored from a file made before it.
+    expect(record('2026-11-16', [bill({ autopay_through: null })])).toEqual([])
+    expect(record('2026-11-15', [bill({ autopay_through: null })])).toEqual([
+      expect.objectContaining({ occurrence: '2026-11-15' }),
     ])
   })
 

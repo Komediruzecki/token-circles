@@ -194,7 +194,9 @@ describe('a profile shared with the household', () => {
 describe('a monthly date at the end of the month', () => {
   it("is recorded in the next month's first days, when nobody read the bills on the day", async () => {
     // Due on the 31st: 30 November. The first read is on 2 December.
-    await env.DB.prepare('UPDATE bills SET due_date = ?, day_of_month = 31 WHERE id = ?')
+    await env.DB.prepare(
+      "UPDATE bills SET due_date = ?, day_of_month = 31, autopay_through = '2026-11-01' WHERE id = ?"
+    )
       .bind('2026-01-31', water)
       .run();
     await checkBillPayments(env.DB, OWNED, '2026-12-02');
@@ -204,7 +206,9 @@ describe('a monthly date at the end of the month', () => {
   });
 
   it('writes nothing when Mark paid filed a later date between its read and its write', async () => {
-    await env.DB.prepare('UPDATE bills SET due_date = ?, day_of_month = 31 WHERE id = ?')
+    await env.DB.prepare(
+      "UPDATE bills SET due_date = ?, day_of_month = 31, autopay_through = '2026-11-01' WHERE id = ?"
+    )
       .bind('2026-01-31', water)
       .run();
     await checkBillPayments(
@@ -294,7 +298,8 @@ describe('a write between autopay reading and writing', () => {
     expect(await payments()).toEqual([expect.objectContaining({ kind: 'outside' })]);
     expect(await expenses()).toEqual([]);
     expect(await balance()).toBe(500);
-    expect(await through()).toBeNull();
+    // Started from the day before, and nothing recorded.
+    expect(await through()).toBe('2026-11-13');
   });
 
   it('a recorded payment undone first: it is not recorded again', async () => {
@@ -426,6 +431,17 @@ describe('the bills reminder cron', () => {
     expect(mailed.filter((body) => body.includes('autopay-owner@example.com'))).toEqual([]);
   });
 
+  it("records on the person's date, in the zone the app last sent", async () => {
+    // 07:00 UTC on 14 November is 21:00 on 13 November in Honolulu: Water, due on the 14th, is
+    // not due there yet.
+    await env.DB.prepare("UPDATE users SET time_zone = 'Pacific/Honolulu' WHERE id = ?")
+      .bind(OWNER)
+      .run();
+    await runScheduledReminders('0 8 * * *', env);
+    expect(await payments()).toEqual([]);
+    expect(await expenses()).toEqual([]);
+  });
+
   it('still reminds of a bill without autopay', async () => {
     await env.DB.prepare('UPDATE bills SET autopay = 0 WHERE id = ?').bind(water).run();
     await runScheduledReminders('0 8 * * *', env);
@@ -435,30 +451,33 @@ describe('the bills reminder cron', () => {
 });
 
 describe('migration 0056', () => {
-  it('starts a bill that had autopay on as a label from the day before, and leaves the rest', async () => {
+  it("sets no date: a bill that had autopay on starts on its first read, on that read's date", async () => {
     const migration = env.TEST_MIGRATIONS.find((m) => m.name.startsWith('0056_'));
-    const update = migration?.queries.find((q) => q.trim().startsWith('UPDATE bills'));
-    expect(update, 'migration 0056 starts the bills that had autopay on').toBeDefined();
-    const manual = Number(
-      (
-        await env.DB.prepare(
-          "INSERT INTO bills (profile_id, name, amount, frequency, due_date, is_active, type, autopay) VALUES (?, 'Gym', 30, 'monthly', '2026-01-14', 1, 'bill', 0)"
-        )
-          .bind(OWNED)
-          .run()
-      ).meta.last_row_id
-    );
-    // This file's bills only: the suite shares one database.
+    expect(migration?.queries.some((q) => q.trim().startsWith('UPDATE'))).toBe(false);
+    // Had autopay on as a label: due on the 10th, four days before the read and inside the window.
     await env.DB.prepare(
-      update!.replace('WHERE autopay = 1', `WHERE autopay = 1 AND profile_id = ${OWNED}`)
-    ).run();
-    const yesterday = (await env.DB.prepare("SELECT date('now', '-1 day') AS day").first<{
-      day: string;
-    }>())!.day;
-    expect(await through()).toBe(yesterday);
-    const gym = await env.DB.prepare('SELECT autopay_through FROM bills WHERE id = ?')
-      .bind(manual)
-      .first<{ autopay_through: string | null }>();
-    expect(gym?.autopay_through).toBeNull();
+      "UPDATE bills SET due_date = '2026-01-10', day_of_month = 10, autopay_through = NULL WHERE id = ?"
+    )
+      .bind(water)
+      .run();
+    await checkBillPayments(env.DB, OWNED, TODAY);
+    expect(await payments()).toEqual([]);
+    expect(await expenses()).toEqual([]);
+    expect(await through()).toBe('2026-11-13');
+  });
+
+  it('keeps the zone the app sends, for the cron', async () => {
+    const read = await SELF.fetch('https://example.com/api/bills', {
+      headers: {
+        Cookie: ownerCookie,
+        'X-Profile-Id': String(OWNED),
+        'X-Time-Zone': 'Pacific/Honolulu',
+      },
+    });
+    expect(read.status).toBe(200);
+    const user = await env.DB.prepare('SELECT time_zone FROM users WHERE id = ?')
+      .bind(OWNER)
+      .first<{ time_zone: string | null }>();
+    expect(user?.time_zone).toBe('Pacific/Honolulu');
   });
 });

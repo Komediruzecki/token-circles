@@ -74,6 +74,15 @@ describe('autopay in local-first mode, on the calendar', () => {
     expect((await db.get('bills', billId))?.autopay_through).toBe('2026-12-01')
   })
 
+  it('a bill autopay has not started on starts from the day before its first read', async () => {
+    // autopay_through null: kept from before autopay recorded payments, or restored from a Worker
+    // backup of a bill that had autopay on before migration 0056.
+    await read()
+    expect(await payments()).toEqual([])
+    expect(await expenses()).toEqual([])
+    expect((await (await getDB()).get('bills', billId))?.autopay_through).toBe('2026-12-01')
+  })
+
   it("records last month's date in the next month's first days", async () => {
     await getDB().then(async (db) =>
       db.put('bills', { ...(await db.get('bills', billId)), autopay_through: '2026-11-01' })

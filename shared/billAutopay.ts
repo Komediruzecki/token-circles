@@ -18,10 +18,11 @@
  * - it is not paid: no payment is dated in its period (the bill's paid date), and none is filed
  *   under it or a later date, counting the ones the matcher has just made on the same read.
  *
- * `autopay_through` also keeps the first run from recording dates already past for bills that had
- * autopay on before it recorded anything: migration 0056 sets it to the day before it ran, and a
- * bill local-first kept from before this version, or a backup made before it restores, starts the
- * same way (autopayStart).
+ * `autopay_through` also keeps autopay from recording a date that passed before it was on: a bill
+ * added with autopay on, turned on or resumed starts from the day before (autopayThroughFrom), and
+ * one with none yet (it had autopay on before migration 0056, local-first kept it from before this
+ * version, or a backup made before it restored it) starts from the day before its first read, on
+ * the person's calendar (autopayStart), which writes that date.
  */
 import { addDays } from './calendarMonths';
 import { chargeWindowDays, lastDueOnOrBefore, paidDateFor, paidFrom } from './billSchedule';
@@ -33,7 +34,11 @@ export interface AutopayBill extends BillTiming {
   amount: unknown;
   is_active?: unknown;
   autopay?: unknown;
-  /** The last date autopay recorded, YYYY-MM-DD, or none. */
+  /**
+   * The last date autopay recorded, YYYY-MM-DD. None for a bill autopay has not started on yet (one
+   * that had autopay on before migration 0056, or restored from a file made before it): it starts
+   * from autopayStart(today) on its first read, which writes that date.
+   */
   autopay_through?: unknown;
 }
 
@@ -120,8 +125,8 @@ export function autopayToRecord(input: AutopayInput): AutopayRecord[] {
     const occurrence = lastDueOnOrBefore(bill, input.today);
     if (occurrence === null) continue;
     if (occurrence < addDays(input.today, -chargeWindowDays(bill))) continue;
-    const through = dayOf(bill.autopay_through);
-    if (through !== null && occurrence <= through) continue;
+    const through = dayOf(bill.autopay_through) ?? autopayStart(input.today);
+    if (occurrence <= through) continue;
     // Paid in its period: the bill's paid date is in it or after.
     const paid = dayOf(bill.last_paid_date);
     if (paid !== null && paid >= paidFrom(bill, occurrence)) continue;

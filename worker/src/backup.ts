@@ -34,7 +34,6 @@ import { isUserStateKey } from '../../shared/accountStateKeys';
 import { isProfileVisibility } from '../../shared/householdSchema';
 import { defaultDriftCheck } from '../../shared/balanceAnchors';
 import { legacyPaymentRows } from '../../shared/billPayments';
-import { autopayOn, autopayStart } from '../../shared/billAutopay';
 
 /**
  * A review item's detail with its ids moved to the restored ones: the accounts a card top-up could
@@ -1021,15 +1020,6 @@ function paymentColumnsIn(row: Row): boolean {
   return Object.keys(LEGACY_PAYMENT_CLEARED).some((key) => key in row);
 }
 
-/**
- * Whether a bill row from a file made before migration 0056 had autopay on: it had it as a label,
- * so it starts as 0056 started such bills, from the day before (shared/billAutopay.ts
- * autopayStart), and the first read records no date already past.
- */
-function autopayFromBefore(row: Row): boolean {
-  return !('autopay_through' in row) && autopayOn({ autopay: row.autopay, is_active: 1 });
-}
-
 function mapped(
   map: Map<number, number>,
   value: unknown,
@@ -1384,9 +1374,8 @@ export async function restoreBackup(
       // Migration 0053's payment columns are read-only since 0054 moved them into bill_payments.
       // A file from before 0054 still carries them: its payment rows are made from them below.
       ...(paymentColumnsIn(row) ? LEGACY_PAYMENT_CLEARED : {}),
-      ...(autopayFromBefore(row)
-        ? { autopay_through: autopayStart(new Date().toISOString().slice(0, 10)) }
-        : {}),
+      // A file from before migration 0056 has no autopay_through: the bill keeps NULL, and its
+      // first read starts autopay on the person's calendar (shared/billAutopay.ts autopayStart).
     }));
     // Each payment under its restored bill and transaction. A file made before bill payments carries
     // none: each paid bill it puts back gets the rows migration 0054 gave it, made from its paid date,
