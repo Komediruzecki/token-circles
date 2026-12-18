@@ -1705,6 +1705,15 @@ transactionsRoutes.delete('/api/transactions', requireAuth, async (c) => {
     ).bind(pid, pid),
     c.env.DB.prepare('DELETE FROM transfer_reviews WHERE profile_id = ?').bind(pid),
     c.env.DB.prepare('DELETE FROM transaction_sources WHERE profile_id = ?').bind(pid),
+    // Autopay's payments go with every transaction rather than coming back to write a new expense
+    // (migration 0056's trigger puts one back for a single deleted charge): the ones the bank's
+    // charge took the place of, and any put back already with no expense. A payment made outside
+    // the app that a charge took over still goes back to that payment, as the trigger does it.
+    c.env.DB.prepare(
+      `DELETE FROM bill_payments
+        WHERE profile_id = ?
+          AND (replaced_kind = 'autopay' OR (kind = 'autopay' AND transaction_id IS NULL))`
+    ).bind(pid),
     c.env.DB.prepare('DELETE FROM transactions WHERE profile_id = ?').bind(pid),
     // Only the active write profile's balances, worked out again with no rows left: each account's
     // latest balance anchor, or its starting balance when it has none. The anchors stay: they are
