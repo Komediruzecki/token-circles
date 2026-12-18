@@ -3,7 +3,7 @@
  */
 
 import { readClearedKinds } from '../../../shared/accessCleared'
-import { apiErrorFrom } from './apiError'
+import { ApiError, apiErrorFrom } from './apiError'
 import { apiFetch } from './apiFetch'
 import { profileRequestHeaders, rowProfileHeaders, rowProfileId } from './apiProfileScope'
 import { normalizeCurrencyCode } from './currencies'
@@ -201,27 +201,45 @@ export class ApiClient {
    * shows it the Confirm your email screen (waitsForConfirmLink).
    */
   async signedInAccount(): Promise<SignedInAccount | null> {
+    const check = await this.sessionCheck()
+    return check.kind === 'signed-in' ? check.account : null
+  }
+
+  /**
+   * Who is signed in, telling a session that ended apart from a request that got no answer. App's
+   * start-up needs the difference: offline, `/auth/me` gets no answer, and treating that as
+   * signed out put a signed-in person on the sign-in screen with no word about the connection.
+   */
+  async sessionCheck(): Promise<
+    { kind: 'signed-in'; account: SignedInAccount } | { kind: 'signed-out' } | { kind: 'no-answer' }
+  > {
     try {
-      const me = await this.request<{
-        id?: unknown
-        email?: unknown
-        email_verified?: unknown
-        auth_provider?: unknown
-        billing_account?: unknown
-      }>('/auth/me', undefined)
-      return {
-        id: typeof me?.id === 'number' ? me.id : null,
-        email: typeof me?.email === 'string' ? me.email : '',
-        // Absent is a server with no opinion, which is no reason to stop anyone.
-        emailVerified:
-          me?.email_verified === undefined || me?.email_verified === null
-            ? true
-            : Boolean(me.email_verified),
-        provider: typeof me?.auth_provider === 'string' ? me.auth_provider : null,
-        billingAccount: Boolean(me?.billing_account),
-      }
-    } catch {
-      return null
+      return { kind: 'signed-in', account: await this.readSignedInAccount() }
+    } catch (error) {
+      return error instanceof ApiError && error.status === 0
+        ? { kind: 'no-answer' }
+        : { kind: 'signed-out' }
+    }
+  }
+
+  private async readSignedInAccount(): Promise<SignedInAccount> {
+    const me = await this.request<{
+      id?: unknown
+      email?: unknown
+      email_verified?: unknown
+      auth_provider?: unknown
+      billing_account?: unknown
+    }>('/auth/me', undefined)
+    return {
+      id: typeof me?.id === 'number' ? me.id : null,
+      email: typeof me?.email === 'string' ? me.email : '',
+      // Absent is a server with no opinion, which is no reason to stop anyone.
+      emailVerified:
+        me?.email_verified === undefined || me?.email_verified === null
+          ? true
+          : Boolean(me.email_verified),
+      provider: typeof me?.auth_provider === 'string' ? me.auth_provider : null,
+      billingAccount: Boolean(me?.billing_account),
     }
   }
 

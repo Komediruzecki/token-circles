@@ -9,8 +9,8 @@
  * that failed. So are its stylesheet and the glyph it draws (RailIcon.tsx), and nothing else of the
  * rail.
  */
-import { reloadToLatest } from '@pwa-kit'
-import { Match, Show, Switch } from 'solid-js'
+import { createSignal, Match, Show, Switch } from 'solid-js'
+import { reloadWhenOnline } from '../../core/reloadWhenOnline'
 import layoutStyles from '../Layout.module.css'
 import { LogoMark } from '../Logo'
 import { drawerState } from './RailDrawer'
@@ -19,12 +19,16 @@ import { RailIcon, RELOAD } from './RailIcon'
 import { railMode } from './railState'
 
 const LINE = 'The menu did not load.'
+/** While Reload waits for the connection: offline, a reload would come back without the menu. */
+const WAITING_LINE = "You're offline. The menu loads once you're back online."
 
 export function RailFailed() {
+  const [waiting, setWaiting] = createSignal(false)
+  const line = () => (waiting() ? WAITING_LINE : LINE)
   // Back to the build the origin serves, as the crash screen's Reload does: a plain reload could
-  // land on a worker's copy of a build whose chunks are gone.
+  // land on a worker's copy of a build whose chunks are gone. Offline it waits for the connection.
   const reload = () => {
-    void reloadToLatest()
+    void reloadWhenOnline(() => setWaiting(true))
   }
   const disc = () => (
     <span class={styles.railReloadDisc}>
@@ -43,8 +47,8 @@ export function RailFailed() {
       <div class={styles.railFailedHead}>
         <LogoMark size={28} />
         <Show when={open()}>
-          <p id="rail-failed-line" class={styles.railFailedLine}>
-            {LINE}
+          <p id="rail-failed-line" class={styles.railFailedLine} role="status">
+            {line()}
           </p>
         </Show>
       </div>
@@ -62,7 +66,7 @@ export function RailFailed() {
         </Match>
         {/* The captioned rail carries its labels, as every token there does. */}
         <Match when={railMode() === 'captioned'}>
-          <button type="button" class={styles.railReload} title={LINE} onClick={reload}>
+          <button type="button" class={styles.railReload} title={line()} onClick={reload}>
             {disc()}
             <span class={styles.railReloadLabel}>Reload</span>
           </button>
@@ -72,7 +76,7 @@ export function RailFailed() {
             type="button"
             class={styles.railReload}
             aria-label="Reload"
-            title={LINE}
+            title={line()}
             onClick={reload}
           >
             {disc()}

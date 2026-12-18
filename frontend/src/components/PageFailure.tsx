@@ -3,10 +3,12 @@
  * never the raw error. A refusal of single records on a profile shared as totals only shows the
  * same page a records page shows for it (TotalsOnlyPage). Anything else says the page didn't load,
  * offers Try again and the Dashboard, and keeps the technical detail behind Details. A profile
- * switch tries again by itself: the page reads everything afresh for the new profile.
+ * switch tries again by itself: the page reads everything afresh for the new profile. So does a
+ * connection coming back, for a page that did not load because it was gone.
  */
 import { createEffect, createSignal, on, onMount, Show } from 'solid-js'
 import { getProfileVersion } from '../core/appStore'
+import { connection } from '../core/connectivity'
 import { describeFailure } from '../core/loadFailure'
 import { logger } from '../core/logger'
 import styles from './PageFailure.module.css'
@@ -28,6 +30,14 @@ export default function PageFailure(props: { error: unknown; onRetry: () => void
       },
       { defer: true }
     )
+  )
+  // A page that did not load for want of a connection loads again by itself once it is back.
+  createEffect(
+    on(connection, (now, before) => {
+      if (now !== 'online' || before === undefined || before === 'online') return
+      const kind = failure().kind
+      if (kind === 'offline' || kind === 'unreachable') props.onRetry()
+    })
   )
   return (
     <Show when={failure().kind !== 'totals-only'} fallback={<TotalsOnlyPage />}>

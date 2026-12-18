@@ -42,7 +42,7 @@ import {
   setActiveDashboardFocus,
 } from '../../core/globalUtilityStore'
 import { useGuidance } from '../../core/guidance'
-import { withinTime } from '../../core/loadFailure'
+import { cardFailure, withinTime } from '../../core/loadFailure'
 import { signalPageReady } from '../../core/pageTransition'
 import { gatedSource, refetchOnActive } from '../../core/pageVisibility'
 import { usePeriod } from '../../core/periodStore'
@@ -143,9 +143,6 @@ export default function DashboardRedesign() {
     createSignal<SummaryMetric>(loadSavedSummaryMetric())
   const [selectedTagId, setSelectedTagIdSignal] = createSignal<number | null>(readHashTagId())
   const [includeExcluded, setIncludeExcluded] = createSignal(false)
-  const [offline, setOffline] = createSignal(
-    typeof window !== 'undefined' ? !window.navigator.onLine : false
-  )
 
   const initialPrefs = loadWidgetPrefs()
   const [visibleWidgets, setVisibleWidgets] = createSignal<string[]>(initialPrefs.visible)
@@ -163,19 +160,6 @@ export default function DashboardRedesign() {
   const [chartsError, setChartsError] = createSignal<string | null>(null)
   const [netWorthError, setNetWorthError] = createSignal<string | null>(null)
   const [trace, setTrace] = createSignal<CalcTrace | null>(null)
-
-  const handleOnline = () => {
-    setOffline(false)
-  }
-  const handleOffline = () => {
-    setOffline(true)
-  }
-  window.addEventListener('online', handleOnline)
-  window.addEventListener('offline', handleOffline)
-  onCleanup(() => {
-    window.removeEventListener('online', handleOnline)
-    window.removeEventListener('offline', handleOffline)
-  })
 
   // The one month the Spending view shows: a carried year or range is its month that has today, or
   // its last month (monthIn), not the month it starts in.
@@ -366,9 +350,9 @@ export default function DashboardRedesign() {
         void refreshActivityFeeds({ bills: () => dashboardBills(untrack(subscriptionsReload)) })
         signalPageReady('dashboard')
       })
-      .catch(() => {
+      .catch((error: unknown) => {
         batch(() => {
-          setMetricsError("Couldn't load this. Try again.")
+          setMetricsError(cardFailure(error))
           setLoadingMetrics(false)
           setPeriodRefetching(false)
         })
@@ -384,10 +368,12 @@ export default function DashboardRedesign() {
     ]).then(([chartsRead, nwRead]) => {
       const chartsData = chartsRead.status === 'fulfilled' ? chartsRead.value : null
       const nwData = nwRead.status === 'fulfilled' ? nwRead.value : null
+      const chartsFailure = chartsRead.status === 'rejected' ? cardFailure(chartsRead.reason) : null
+      const nwFailure = nwRead.status === 'rejected' ? cardFailure(nwRead.reason) : null
       if (!chartsData && !nwData) {
         batch(() => {
-          setChartsError("Couldn't load this. Try again.")
-          setNetWorthError("Couldn't load this. Try again.")
+          setChartsError(chartsFailure)
+          setNetWorthError(nwFailure)
           setLoadingCharts(false)
         })
         return
@@ -405,8 +391,8 @@ export default function DashboardRedesign() {
           netWorthMonths: timeline.map((t) => t.month),
         })
         setChartsWindow(window)
-        setChartsError(chartsData ? null : "Couldn't load this. Try again.")
-        setNetWorthError(nwData ? null : "Couldn't load this. Try again.")
+        setChartsError(chartsData ? null : chartsFailure)
+        setNetWorthError(nwData ? null : nwFailure)
         setLoadingCharts(false)
       })
     })
@@ -811,7 +797,6 @@ export default function DashboardRedesign() {
             waitingPeriod={periodRefetching()}
             error={metricsError()}
             empty={summaryEmpty()}
-            offline={offline()}
             onRetry={() => void refreshDashboard()}
             class={`${styles.span4} ${styles.heroRight} ${styles.heroCard} ${styles.phoneFirst}`}
           />
@@ -990,7 +975,7 @@ export default function DashboardRedesign() {
             loading={heatmapResource.loading && !heatmapData()}
             loadingVariant="plot"
             minBodyHeight={144}
-            error={heatmapResource.error ? "Couldn't load this. Try again." : null}
+            error={heatmapResource.error ? cardFailure(heatmapResource.error) : null}
             onRetry={() => void refetchHeatmap()}
             headerAction={
               <DataScopeInfo
@@ -1044,7 +1029,7 @@ export default function DashboardRedesign() {
       loadingMetrics={loadingMetrics()}
       metricsError={metricsError()}
       onRetryMetrics={() => void refreshDashboard()}
-      heatmapError={heatmapResource.error ? "Couldn't load this. Try again." : null}
+      heatmapError={heatmapResource.error ? cardFailure(heatmapResource.error) : null}
       onRetryHeatmap={() => void refetchHeatmap()}
       onCategoryTrace={openCategoryTrace}
       onDayTrace={openDayTrace}

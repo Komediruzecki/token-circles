@@ -3,6 +3,7 @@
  * Routes API calls to either the real backend (self-hosted) or IndexedDB (serverless)
  */
 import { networkError } from './apiError'
+import { noteAnswer, noteNoAnswer } from './connectivity'
 import { announceDataChanged } from './dataChangedEvent'
 import { invalidateForRequest } from './dataVersions'
 import { getStorageMode } from './storage/storageFactory'
@@ -129,9 +130,14 @@ export async function apiFetch(url: string, init?: RequestInit): Promise<Respons
         // No answer at all: fetch rejects with a TypeError ("Failed to fetch"), which tells a
         // person nothing. Both client surfaces pass through here, so both get the same ApiError
         // for it (core/apiError.ts). An abort is the caller's own doing and stays as it is.
-        if (error instanceof TypeError) throw networkError(error)
+        if (error instanceof TypeError) {
+          // The connection notice decides whether that was one dropped request or no connection.
+          noteNoAnswer()
+          throw networkError(error)
+        }
         throw error
       }
+      noteAnswer()
       announceWrite(apiPath, init, response.ok)
       // Only the Worker answers this; local-first has no account to confirm.
       await noteEmailUnconfirmed(response)

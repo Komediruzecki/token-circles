@@ -18,6 +18,7 @@ import {
 import CaptchaCheck from './CaptchaCheck'
 import { createCaptchaGate } from './captchaGate'
 import CheckInbox from './CheckInbox'
+import ConnectionNotice from './ConnectionNotice'
 import EmailCodeLogin from './EmailCodeLogin'
 import FinishSignUp from './FinishSignUp'
 import { Field, FormNotice, SubmitButton } from './form'
@@ -277,6 +278,46 @@ export default function LoginScreen() {
           </p>
         </div>
 
+        {/* Above every stage: the connection notice, offline or not, then the form's own two
+            notices. In the split card this row spans both columns. */}
+        <div class={styles.banners}>
+          <ConnectionNotice where="sign-in" />
+          <Show when={stage() === 'form' && notice()}>
+            <div data-test-id="auth-notice" class={styles.notice}>
+              <svg
+                width="16"
+                height="16"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="var(--success, #22c55e)"
+                stroke-width="2.5"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                class={styles.noticeIcon}
+              >
+                <path d="M20 6L9 17l-5-5" />
+              </svg>
+              <span>{notice()}</span>
+            </div>
+          </Show>
+
+          <Show when={stage() === 'form' && linkProblem()}>
+            <div data-test-id="link-problem" role="status" class={styles.linkProblem}>
+              <p class={styles.linkProblemText}>{linkProblem()}</p>
+              <button
+                type="button"
+                data-test-id="link-problem-resend"
+                class={styles.accountLink}
+                onClick={() => {
+                  switchTo('confirm')
+                }}
+              >
+                Send the link again
+              </button>
+            </div>
+          </Show>
+        </div>
+
         <Show
           when={stage() === 'form'}
           fallback={
@@ -305,45 +346,6 @@ export default function LoginScreen() {
             )
           }
         >
-          <Show when={notice() || linkProblem()}>
-            <div class={styles.banners}>
-              <Show when={notice()}>
-                <div data-test-id="auth-notice" class={styles.notice}>
-                  <svg
-                    width="16"
-                    height="16"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="var(--success, #22c55e)"
-                    stroke-width="2.5"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                    class={styles.noticeIcon}
-                  >
-                    <path d="M20 6L9 17l-5-5" />
-                  </svg>
-                  <span>{notice()}</span>
-                </div>
-              </Show>
-
-              <Show when={linkProblem()}>
-                <div data-test-id="link-problem" role="status" class={styles.linkProblem}>
-                  <p class={styles.linkProblemText}>{linkProblem()}</p>
-                  <button
-                    type="button"
-                    data-test-id="link-problem-resend"
-                    class={styles.accountLink}
-                    onClick={() => {
-                      switchTo('confirm')
-                    }}
-                  >
-                    Send the link again
-                  </button>
-                </div>
-              </Show>
-            </div>
-          </Show>
-
           <Show when={mode() === 'login' || mode() === 'register'}>
             <div class={styles.providerSection}>
               <button

@@ -19,6 +19,7 @@ import AchievementsHost from './components/AchievementsHost'
 import { ChunkBoundary } from './components/ChunkBoundary'
 import CommandBar from './components/CommandBar'
 import ConfirmDialog from './components/ConfirmDialog'
+import ConnectionNotice from './components/ConnectionNotice'
 import { ExampleDataBanner } from './components/ExampleDataBanner'
 import { GlobalHeaderActions } from './components/GlobalUtility/GlobalHeaderActions'
 import { LazyGlobalUtilityHost } from './components/GlobalUtility/lazyGlobalUtility'
@@ -53,13 +54,14 @@ import {
   setSidebarCollapsed as setSidebarCollapsedStore,
   useAppState,
 } from './core/appStore'
-import { initVersionWatch } from './core/appVersion'
+import { initVersionWatch, userIsMidEntry } from './core/appVersion'
 import { loadBillingPlan } from './core/billingStore'
 import {
   isChunkLoadError,
   isChunkRecoveryInFlight,
   recoverFromChunkError,
 } from './core/bootRecovery'
+import { whenReachable } from './core/connectivity'
 import { initDataRevalidation } from './core/dataRevalidation'
 import { entityVersion } from './core/dataVersions'
 import { DEMO_PROFILE_NAME, getDemoTier, leaveExamplesForAccount } from './core/demoMode'
@@ -93,7 +95,7 @@ import {
   readOnlyReason,
 } from './core/profileAccess'
 import { createQuickEntryList } from './core/quickEntryLists'
-import { applyScreenTheme } from './core/screenTheme'
+import { applyScreenTheme, recordedScreen } from './core/screenTheme'
 import { lockDocumentScroll } from './core/scrollLock'
 import { setSettingsTab } from './core/settingsStore'
 import { setShowShortcuts, showShortcuts } from './core/shortcutsStore'
@@ -305,6 +307,36 @@ export function App() {
   onCleanup(() => {
     disposed = true
   })
+
+  /**
+   * Start-up could not ask who is signed in (App's onMount, `offlineSignedIn`): once the question
+   * gets an answer, a reload runs start-up again with it. The answer is `/auth/me`'s own, not the
+   * app origin's: the API lives on another host, and a reload on the origin's word alone would
+   * repeat forever while the API stays out of reach. Not over something half typed; a toast offers
+   * the reload instead.
+   */
+  const startAgainOnceAnswered = async (): Promise<void> => {
+    for (let wait = 2_000; ; wait = Math.min(wait * 2, 30_000)) {
+      await whenReachable()
+      if (disposed) return
+      if ((await api.sessionCheck()).kind !== 'no-answer') break
+      await new Promise((done) => setTimeout(done, wait))
+      if (disposed) return
+    }
+    if (!userIsMidEntry()) {
+      window.location.reload()
+      return
+    }
+    toast("You're back online. Reload to load your account.", 'info', {
+      durationMs: 60_000,
+      action: {
+        label: 'Reload',
+        onClick: () => {
+          window.location.reload()
+        },
+      },
+    })
+  }
 
   /**
    * Read the profile list. A failed read keeps the list and the selection as they are: it says
@@ -603,14 +635,23 @@ export function App() {
     // Past each await below, a closed App stops (`disposed`, above loadProfiles).
     // Local-first (serverless) mode has no account session: skip /api/auth/me so the app never
     // treats a local workspace as signed in (no Manage Account or Logout without an account).
-    const account = serverMode ? await api.signedInAccount() : null
+    const session = serverMode ? await api.sessionCheck() : null
     if (disposed) return
+    const account = session?.kind === 'signed-in' ? session.account : null
+    // Offline, or with nothing answering, the Worker cannot say whether the session still holds.
+    // A browser that was on the app last time opens the app: the connection notice says it is
+    // offline, every page says so where its data would be, and start-up runs again once the
+    // connection is back (below). One that was on the sign-in screen gets that screen, whose
+    // notice says signing in needs a connection. Read before applyScreenTheme records this boot.
+    const noAnswer = session?.kind === 'no-answer'
+    const offlineSignedIn = noAnswer && recordedScreen() === 'app'
     // A password account whose address is not confirmed gets Confirm your email and none of the
     // loads below, which the Worker would refuse (EMAIL_UNCONFIRMED). Local-first never waits.
     const waiting = serverMode && account !== null && waitsForConfirmLink(account)
     if (waiting) setConfirmGate(account)
-    const loggedIn = serverMode && account !== null && !waiting
+    const loggedIn = serverMode && ((account !== null && !waiting) || offlineSignedIn)
     setIsAuthenticated(loggedIn)
+    if (offlineSignedIn) void startAgainOnceAnswered()
     // The theme follows the screen from here on: signed out (sign-in, Confirm your email) is dark
     // unless a theme was chosen, the app follows the system. theme-init.js stamped the same answer
     // before first paint from the screen recorded last time, so this changes nothing unless that
@@ -618,14 +659,15 @@ export function App() {
     screenKnown = true
     applyScreenTheme(screenNow())
     // Onboarding is decided per account: the signed-in one, or local-first's one local account.
-    setOnboardingOwner(onboardingOwnerFor(serverMode, loggedIn ? account.id : null))
-    startTabSync(onboardingOwnerFor(serverMode, loggedIn ? account.id : null))
+    const accountId = account?.id ?? null
+    setOnboardingOwner(onboardingOwnerFor(serverMode, loggedIn ? accountId : null))
+    startTabSync(onboardingOwnerFor(serverMode, loggedIn ? accountId : null))
     lateTeardowns.push(stopTabSync)
     // A `?plan=` link from the marketing site, parked in localStorage by planIntent because
     // both the mode switch and sign-in itself reload the page. Now that there is an account,
     // land on the tier the visitor picked. Not logged in yet: leave it stored — the gate is
     // rendering, and sign-in reloads back through here.
-    if (loggedIn) {
+    if (loggedIn && !noAnswer) {
       const wanted = storedPlanIntent()
       if (wanted) {
         clearPlanIntent()
@@ -770,7 +812,7 @@ export function App() {
     // an account whose record is not finished, from one GET of /api/account/state; local-first,
     // a workspace with no accounts, transactions or bills and no decision. Runs after the loading
     // gate clears so it never delays app start.
-    if (loggedIn || !serverMode) void maybeOfferOnboarding(() => disposed)
+    if ((loggedIn && !noAnswer) || !serverMode) void maybeOfferOnboarding(() => disposed)
   })
 
   // Swipe left/right (mobile/tablet) steps the focus period — like 1Money, but the
@@ -1118,6 +1160,9 @@ export function App() {
               </button>
 
               <main class={layoutStyles.main} onTouchStart={onSwipeStart} onTouchEnd={onSwipeEnd}>
+                {/* The app's one offline indicator (ConnectionNotice.tsx): what the connection
+                    is for, an account or nothing at all on a device whose data is local. */}
+                <ConnectionNotice where={serverMode ? 'account' : 'device'} />
                 {/* Above the page host, not inside it: the address is an account matter, and the
                   pages here stay mounted and hidden, so a per-page home would render it once
                   per page. */}

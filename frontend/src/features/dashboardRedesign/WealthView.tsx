@@ -5,7 +5,7 @@ import { TotalsOnlyNote, WidgetBoundary } from '../../components/WidgetBoundary'
 import { api, formatCurrency, getLocalCurrency } from '../../core/api'
 import { useAppState } from '../../core/appStore'
 import { entityVersion } from '../../core/dataVersions'
-import { withinTime } from '../../core/loadFailure'
+import { cardFailure, withinTime } from '../../core/loadFailure'
 import { gatedSource } from '../../core/pageVisibility'
 import { householdHoldings } from '../../core/portfolioHoldings'
 import { activeIsTotalsOnly } from '../../core/profileAccess'
@@ -222,7 +222,7 @@ export default function WealthView(props: WealthViewProps) {
         sentence="Current balances across all accounts."
         loading={accountsResource.loading && !accountsLatest()}
         minBodyHeight={260}
-        error={accountsResource.error ? "Couldn't load this. Try again." : null}
+        error={accountsResource.error ? cardFailure(accountsResource.error) : null}
         onRetry={() => void refetchAccounts()}
         empty={!accountsResource.loading && !activeIsTotalsOnly() && rankedAccounts().length === 0}
         emptyTitle="No accounts added yet."
@@ -295,7 +295,7 @@ export default function WealthView(props: WealthViewProps) {
         }
         loading={holdingsResource.loading && !holdingsLatest()}
         minBodyHeight={220}
-        error={holdingsResource.error ? "Couldn't load this. Try again." : null}
+        error={holdingsResource.error ? cardFailure(holdingsResource.error) : null}
         onRetry={() => void refetchHoldings()}
         empty={!holdingsResource.loading && !activeIsTotalsOnly() && holdingItems().length === 0}
         emptyTitle="No portfolio holdings recorded yet."

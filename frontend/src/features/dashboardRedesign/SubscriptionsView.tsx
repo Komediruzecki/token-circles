@@ -15,7 +15,7 @@ import { TotalsOnlyNote } from '../../components/WidgetBoundary'
 import { api, formatCurrency, formatDate, getLocalCurrency } from '../../core/api'
 import { useAppState } from '../../core/appStore'
 import { entityVersion } from '../../core/dataVersions'
-import { withinTime } from '../../core/loadFailure'
+import { cardFailure, withinTime } from '../../core/loadFailure'
 import { gatedSource } from '../../core/pageVisibility'
 import { activeIsTotalsOnly } from '../../core/profileAccess'
 import { localToday } from '../../utils/period'
@@ -226,7 +226,10 @@ export default function SubscriptionsView(props: SubscriptionsViewProps) {
         recRes.status === 'fulfilled' && Array.isArray(recRes.value) ? recRes.value : []
 
       if (billsRes.status === 'rejected' && recRes.status === 'rejected') {
-        throw new Error('Failed to load recurring items')
+        // The bills read's own failure, so the card can say why (offline, for one).
+        throw billsRes.reason instanceof Error
+          ? billsRes.reason
+          : new Error('Failed to load recurring items')
       }
 
       const out: UnifiedRecurringItem[] = []
@@ -299,7 +302,7 @@ export default function SubscriptionsView(props: SubscriptionsViewProps) {
   )
   const loading = () => subsResource.loading && !subsLatest()
   // Every card here is built from this one read, so each says so when it failed.
-  const subsError = () => (subsResource.error ? "Couldn't load this. Try again." : null)
+  const subsError = () => (subsResource.error ? cardFailure(subsResource.error) : null)
 
   const next30Items = createMemo(() => {
     const start = todayIso()

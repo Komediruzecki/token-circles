@@ -1,6 +1,6 @@
 /* @refresh reload */
 import './styles/index.css'
-import { installPwaInstallListeners, registerServiceWorker } from '@pwa-kit'
+import { forgetFreshNavigation, installPwaInstallListeners, registerServiceWorker } from '@pwa-kit'
 import { render } from 'solid-js/web'
 import { preloadGlobalUtility } from './components/GlobalUtility/lazyGlobalUtility'
 import { preloadOrbitAdd } from './components/OrbitAdd/lazyOrbitAdd'
@@ -8,6 +8,7 @@ import { preloadOrbitRail } from './components/OrbitRail/lazyOrbitRail'
 import { consumeAccessClearedRedirect } from './core/accessCleared'
 import { noteWaitingBuild } from './core/appVersion'
 import { installBootRecovery, markBooted } from './core/bootRecovery'
+import { installConnectivity } from './core/connectivity'
 import { applyDemoModeFromUrl } from './core/demoMode'
 import { consumeEmailVerifyRedirect } from './core/emailVerification'
 import { consumeForgotPasswordLink } from './core/forgotPasswordLink'
@@ -17,6 +18,14 @@ import { Root } from './Root'
 // Install the stale-chunk recovery listeners before anything renders, so a failed dynamic
 // import after a deploy quietly reloads to the fresh build instead of surfacing a parse error.
 installBootRecovery()
+
+// Whether Token Circles can be reached, for the notice, the crash screen and every reload that
+// waits for the connection (core/connectivity.ts). Before render, so the first screen knows.
+installConnectivity()
+
+// A reload that went nowhere ends in a navigation to a fresh address (?pwa-fresh=…, pwa-kit's
+// reloadToLatest). The page is up now: the parameter has done its job and leaves the address bar.
+forgetFreshNavigation()
 
 // A shared demo link (?demo=high|mid|low) must switch to client-only mode before
 // <App/> reads the storage mode, so do it here — before render().

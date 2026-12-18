@@ -54,7 +54,6 @@ export interface SummaryCardProps {
   waitingPeriod?: boolean
   error: string | null
   empty: boolean
-  offline: boolean
   onRetry: () => void
   class?: string
 }
@@ -244,12 +243,6 @@ export default function SummaryCard(props: SummaryCardProps) {
       tourAnchor="dashboard-metrics"
       class={props.class}
     >
-      <Show when={props.offline}>
-        <div class={styles.offlineBanner} data-test-id="dashboard-offline-note">
-          Offline. Showing figures saved on this device.
-        </div>
-      </Show>
-
       <div ref={setListEl} class={styles.list} role="radiogroup" aria-label="Summary figures">
         <For each={rows()}>
           {(row, index) => {

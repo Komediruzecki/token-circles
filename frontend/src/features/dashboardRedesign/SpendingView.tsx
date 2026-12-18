@@ -5,7 +5,7 @@ import { TotalsOnlyNote } from '../../components/WidgetBoundary'
 import { apiHouseholdGet, formatCurrency, formatDate, getLocalCurrency } from '../../core/api'
 import { useAppState } from '../../core/appStore'
 import { entityVersion } from '../../core/dataVersions'
-import { withinTime } from '../../core/loadFailure'
+import { cardFailure, withinTime } from '../../core/loadFailure'
 import { gatedSource } from '../../core/pageVisibility'
 import { activeIsTotalsOnly } from '../../core/profileAccess'
 import { localToday } from '../../utils/period'
@@ -355,7 +355,7 @@ export default function SpendingView(props: SpendingViewProps) {
         sentence={orbitSentence()}
         loading={budgetsResource.loading && !budgetsLatest()}
         minBodyHeight={280}
-        error={budgetsResource.error ? "Couldn't load this. Try again." : null}
+        error={budgetsResource.error ? cardFailure(budgetsResource.error) : null}
         onRetry={() => void refetchBudgets()}
         testId="spending-budget-orbit"
         class={styles.orbitCol}

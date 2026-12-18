@@ -208,7 +208,7 @@ describe('DashboardRedesign Overview (PR 3)', () => {
     })
   })
 
-  it('exposes all PR 3 test hooks, at most one warm element, year grid, and offline banner', async () => {
+  it('exposes all PR 3 test hooks, at most one warm element, year grid, and no offline banner of its own', async () => {
     const host = mount()
 
     await vi.waitFor(() => {
@@ -240,10 +240,10 @@ describe('DashboardRedesign Overview (PR 3)', () => {
     // Two bills are due within 3 days, yet only the soonest takes the warm accent.
     expect(host.querySelectorAll('[data-warm-touch="true"]').length).toBeLessThanOrEqual(1)
 
+    // Offline is said once for the whole app (ConnectionNotice), not by the Dashboard's own card.
     window.dispatchEvent(new Event('offline'))
-    expect(host.querySelector('[data-test-id="dashboard-offline-note"]')?.textContent).toContain(
-      'Offline'
-    )
+    expect(host.querySelector('[data-test-id="dashboard-offline-note"]')).toBeNull()
+    window.dispatchEvent(new Event('online'))
   })
 
   it('keeps the four Summary metric rows visible on an empty month when prior months have history', async () => {

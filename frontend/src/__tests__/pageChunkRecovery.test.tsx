@@ -31,7 +31,10 @@ import { urlOf } from '../features/__tests__/dashboardFixtures'
 import type { Component } from 'solid-js'
 
 const pwa = vi.hoisted(() => ({ reloadToLatest: vi.fn(async () => undefined) }))
-vi.mock('@pwa-kit', () => ({ reloadToLatest: pwa.reloadToLatest }))
+vi.mock('@pwa-kit', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  reloadToLatest: pwa.reloadToLatest,
+}))
 
 const lazyFailure = vi.hoisted(() => ({
   error: null as Error | null,
@@ -71,6 +74,8 @@ const json = (body: unknown, status = 200) =>
 function workerStandIn() {
   return async (input: RequestInfo | URL) => {
     const path = urlOf(input).pathname
+    // The deploy that replaced the build took its chunks with it.
+    if (path.startsWith('/assets/')) return new Response(null, { status: 404 })
     if (path === '/api/auth/me') return json({ id: 1, username: 'sam', role: 'user' })
     if (path === '/api/profiles') return json(PROFILES)
     if (path === '/api/settings') return json({ currency: 'EUR', locale: 'en-US' })
@@ -181,7 +186,9 @@ describe('per-page ErrorBoundary chunk-load escalation', () => {
     )
     expect(reloadButton).toBeDefined()
     reloadButton!.click()
-    expect(pwa.reloadToLatest).toHaveBeenCalledTimes(1)
+    await vi.waitFor(() => {
+      expect(pwa.reloadToLatest).toHaveBeenCalledTimes(1)
+    })
   })
 
   it('keeps non-chunk page errors inside PageFailure', async () => {

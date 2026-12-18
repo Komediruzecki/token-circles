@@ -59,7 +59,13 @@
          script runs with zero dependencies: if an app asset errors before boot, or the app
          hasn't signaled boot in time, it clears the service worker + caches and reloads once
          per cooldown window (a plain reload won't fix a stale SW), then falls back to a
-         manual recovery panel. -->
+         manual recovery panel.
+
+         Offline it does none of that. An asset that fails offline was never on this device, so
+         it is no stale build, and the worker it would clear is the only copy of the app there
+         is. It asks the origin first (HEAD, past every cache); with no answer it says so and
+         reloads once the connection is back. Every wait is bounded, and every reload goes to a
+         fresh address (?pwa-fresh=, which the worker fetches from the network first). -->
     <script>
       ;(function () {
         var booted = function () {
@@ -74,45 +80,126 @@
           return /\/assets\//.test(el.src || el.href || '')
         }
 
+        // `promise`, or nothing once `ms` pass: a browser call that never answers must not hold
+        // a recovery that is meant to end in a reload.
+        function within(promise, ms) {
+          return new Promise(function (resolve) {
+            var timer = setTimeout(resolve, ms)
+            promise.then(
+              function (value) {
+                clearTimeout(timer)
+                resolve(value)
+              },
+              function () {
+                clearTimeout(timer)
+                resolve()
+              }
+            )
+          })
+        }
+
         function clearCachesAndSW() {
           var tasks = []
           try {
             if ('serviceWorker' in navigator) {
               tasks.push(
-                navigator.serviceWorker
-                  .getRegistrations()
-                  .then(function (rs) {
-                    return Promise.all(
-                      rs.map(function (r) {
+                within(navigator.serviceWorker.getRegistrations(), 1500).then(function (rs) {
+                  return within(
+                    Promise.all(
+                      (rs || []).map(function (r) {
                         return r.unregister()
                       })
-                    )
-                  })
-                  .catch(function () {})
+                    ),
+                    1500
+                  )
+                })
               )
             }
             if (window.caches && caches.keys) {
               tasks.push(
-                caches
-                  .keys()
-                  .then(function (ks) {
-                    return Promise.all(
-                      ks.map(function (k) {
+                within(caches.keys(), 1500).then(function (ks) {
+                  return within(
+                    Promise.all(
+                      (ks || []).map(function (k) {
                         return caches.delete(k)
                       })
-                    )
-                  })
-                  .catch(function () {})
+                    ),
+                    1500
+                  )
+                })
               )
             }
           } catch (e) {}
           return Promise.all(tasks).catch(function () {})
         }
 
-        function showPanel() {
+        // Whether the origin answers at all. HEAD: the worker answers GET only, and no-store
+        // keeps the HTTP cache out of it.
+        function reachable() {
+          if (navigator.onLine === false) return Promise.resolve(false)
+          if (!window.fetch) return Promise.resolve(true)
+          var asked
+          try {
+            asked = fetch('/', { method: 'HEAD', cache: 'no-store' }).then(function () {
+              return true
+            })
+          } catch (e) {
+            return Promise.resolve(false)
+          }
+          return within(asked, 3000).then(function (ok) {
+            return ok === true
+          })
+        }
+
+        function freshAddress() {
+          var hashAt = location.href.indexOf('#')
+          var base = hashAt === -1 ? location.href : location.href.slice(0, hashAt)
+          var hash = hashAt === -1 ? '' : location.href.slice(hashAt)
+          base = base.replace(/([?&])pwa-fresh=[^&]*(&|$)/, '$1').replace(/[?&]$/, '')
+          var sep = base.indexOf('?') === -1 ? '?' : '&'
+          return base + sep + 'pwa-fresh=' + Date.now().toString(36) + hash
+        }
+
+        function reloadFresh() {
+          location.replace(freshAddress())
+        }
+
+        // Reload once the origin answers: on the browser's online event, and every few seconds.
+        function reloadWhenOnline() {
+          var done = false
+          var check = function () {
+            if (done) return
+            reachable().then(function (ok) {
+              if (!ok || done) return
+              done = true
+              clearInterval(timer)
+              reloadFresh()
+            })
+          }
+          var timer = setInterval(check, 5000)
+          window.addEventListener('online', check)
+        }
+
+        function button(text, primary) {
+          var b = document.createElement('button')
+          b.type = 'button'
+          b.textContent = text
+          b.setAttribute(
+            'style',
+            primary
+              ? 'display:block;width:100%;margin:0 0 10px;padding:12px;border:none;border-radius:8px;' +
+                  'background:#3b82f6;color:#fff;font-size:1rem;font-weight:600;cursor:pointer'
+              : 'display:block;width:100%;padding:12px;border:1px solid #334155;border-radius:8px;' +
+                  'background:transparent;color:#f1f5f9;font-size:1rem;cursor:pointer'
+          )
+          return b
+        }
+
+        function showPanel(offline) {
           if (document.getElementById('tc-recovery')) return
           var wrap = document.createElement('div')
           wrap.id = 'tc-recovery'
+          wrap.setAttribute('data-offline', offline ? 'true' : 'false')
           wrap.setAttribute(
             'style',
             'position:fixed;inset:0;z-index:2147483647;display:flex;align-items:center;' +
@@ -122,40 +209,40 @@
           var box = document.createElement('div')
           box.setAttribute('style', 'max-width:420px')
           var h = document.createElement('h1')
-          h.textContent = 'Update needed'
+          h.textContent = offline ? "You're offline" : 'Update needed'
           h.setAttribute('style', 'font-size:1.4rem;font-weight:600;margin:0 0 10px')
           var p = document.createElement('p')
-          p.textContent =
-            'A new version was released and this page could not finish loading. ' +
-            'Reload to get the latest, or reset the app cache if that does not help.'
+          p.setAttribute('role', 'status')
+          p.textContent = offline
+            ? "Token Circles needs a connection to finish loading. It loads by itself once you're back online."
+            : 'A new version was released and this page could not finish loading. ' +
+              'Reload to get the latest, or reset the app cache if that does not help.'
           p.setAttribute('style', 'color:#94a3b8;line-height:1.6;margin:0 0 20px')
-          var reload = document.createElement('button')
-          reload.textContent = 'Reload'
-          reload.setAttribute(
-            'style',
-            'display:block;width:100%;margin:0 0 10px;padding:12px;border:none;border-radius:8px;' +
-              'background:#3b82f6;color:#fff;font-size:1rem;font-weight:600;cursor:pointer'
-          )
+          var reload = button('Reload', true)
           reload.addEventListener('click', function () {
-            location.reload()
-          })
-          var reset = document.createElement('button')
-          reset.textContent = 'Reset app cache & reload'
-          reset.setAttribute(
-            'style',
-            'display:block;width:100%;padding:12px;border:1px solid #334155;border-radius:8px;' +
-              'background:transparent;color:#f1f5f9;font-size:1rem;cursor:pointer'
-          )
-          reset.addEventListener('click', function () {
-            reset.textContent = 'Resetting…'
-            clearCachesAndSW().then(function () {
-              location.reload()
+            reload.textContent = 'Reloading…'
+            reachable().then(function (ok) {
+              if (ok) {
+                reloadFresh()
+                return
+              }
+              // Offline, a reload would land on the browser's own offline page.
+              reload.textContent = 'Waiting for a connection…'
+              p.textContent =
+                "Still offline. Token Circles loads by itself once you're back online."
             })
           })
           box.appendChild(h)
           box.appendChild(p)
           box.appendChild(reload)
-          box.appendChild(reset)
+          if (!offline) {
+            var reset = button('Reset app cache & reload', false)
+            reset.addEventListener('click', function () {
+              reset.textContent = 'Resetting…'
+              clearCachesAndSW().then(reloadFresh)
+            })
+            box.appendChild(reset)
+          }
           wrap.appendChild(box)
           ;(document.body || document.documentElement).appendChild(wrap)
         }
@@ -163,26 +250,32 @@
         function recover() {
           if (recovering || booted()) return
           recovering = true
-          // One auto-recovery per cooldown window, not per session: back-to-back releases can
-          // legitimately need this twice in one long-lived tab (each deploy gets one clean
-          // clear+reload), while a genuinely broken build still can't loop — repeats inside
-          // the window hand off to the user panel. The legacy value '1' parses as an ancient
-          // timestamp, so pre-cooldown sessions are allowed to recover again.
-          var RECOVER_COOLDOWN_MS = 2 * 60 * 1000
-          var recentlyTried = false
-          try {
-            var last = Number(sessionStorage.getItem('tc-recovered') || 0)
-            recentlyTried = last > 0 && Date.now() - last < RECOVER_COOLDOWN_MS
-          } catch (e) {}
-          if (recentlyTried) {
-            showPanel()
-            return
-          }
-          try {
-            sessionStorage.setItem('tc-recovered', String(Date.now()))
-          } catch (e) {}
-          clearCachesAndSW().then(function () {
-            location.reload()
+          reachable().then(function (ok) {
+            if (booted()) return
+            if (!ok) {
+              showPanel(true)
+              reloadWhenOnline()
+              return
+            }
+            // One auto-recovery per cooldown window, not per session: back-to-back releases can
+            // legitimately need this twice in one long-lived tab (each deploy gets one clean
+            // clear+reload), while a genuinely broken build still can't loop — repeats inside
+            // the window hand off to the user panel. The legacy value '1' parses as an ancient
+            // timestamp, so pre-cooldown sessions are allowed to recover again.
+            var RECOVER_COOLDOWN_MS = 2 * 60 * 1000
+            var recentlyTried = false
+            try {
+              var last = Number(sessionStorage.getItem('tc-recovered') || 0)
+              recentlyTried = last > 0 && Date.now() - last < RECOVER_COOLDOWN_MS
+            } catch (e) {}
+            if (recentlyTried) {
+              showPanel(false)
+              return
+            }
+            try {
+              sessionStorage.setItem('tc-recovered', String(Date.now()))
+            } catch (e) {}
+            clearCachesAndSW().then(reloadFresh)
           })
         }
 

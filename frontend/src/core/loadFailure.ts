@@ -8,6 +8,7 @@
  */
 import { SUMMARY_ONLY_REFUSAL } from '../../../shared/householdAccess'
 import { ApiError, OFFLINE, statusMessage, UNREACHABLE } from './apiError'
+import { isChunkLoadError } from './bootRecovery'
 
 export type FailureKind =
   | 'totals-only'
@@ -84,6 +85,24 @@ function isBadAnswer(error: unknown): boolean {
   )
 }
 
+/**
+ * The browser's own words for a request that got no answer, from a fetch made outside apiFetch:
+ * Chrome's "Failed to fetch", Safari's "Load failed", Firefox's "NetworkError when attempting to
+ * fetch resource.".
+ */
+function isNoAnswer(error: unknown): boolean {
+  return (
+    error instanceof TypeError &&
+    /failed to fetch|load failed|networkerror|network error|network request failed/i.test(
+      error.message
+    )
+  )
+}
+
+function browserOffline(): boolean {
+  return typeof window !== 'undefined' && !window.navigator.onLine
+}
+
 function technicalDetail(error: unknown): string {
   if (error instanceof ApiError) return `HTTP ${error.status}: ${error.message}`
   if (error instanceof Error) return `${error.name}: ${error.message}`
@@ -118,6 +137,13 @@ export function describeFailure(error: unknown): Failure {
     }
     return failure('refused', statusMessage(error.status), error.status !== 400)
   }
+  // A part of the page whose file did not load, offline: the connection, not the page.
+  if (isChunkLoadError(error) && browserOffline()) return failure('offline', OFFLINE, true)
+  if (isNoAnswer(error)) {
+    return browserOffline()
+      ? failure('offline', OFFLINE, true)
+      : failure('unreachable', UNREACHABLE, true)
+  }
   if (isBadAnswer(error)) {
     return failure('bad-answer', "The answer for this couldn't be read. Try again.", true)
   }
@@ -142,4 +168,17 @@ export function failureFollowUp(failure: Pick<Failure, 'kind' | 'message'>): str
     default:
       return failure.message
   }
+}
+
+/** What a card says by default when its data did not load. */
+export const CARD_FAILURE = "Couldn't load this. Try again."
+
+/**
+ * A card's words for a load that failed: the connection's when that is why ("You're offline.
+ * Reconnect and try again."), so no card says something broke when nothing did; otherwise the
+ * card's own `fallback`. It loads again by itself once the connection is back (dataRevalidation).
+ */
+export function cardFailure(error: unknown, fallback: string = CARD_FAILURE): string {
+  const failure = describeFailure(error)
+  return failure.kind === 'offline' || failure.kind === 'unreachable' ? failure.message : fallback
 }
