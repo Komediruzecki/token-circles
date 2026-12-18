@@ -14,6 +14,7 @@ import { tagFilterClause, tagIdFromRequest } from '../tag-filter';
 import { computeProfilesPeopleLoansNetWorth } from './people';
 import { internalTransferNettingSql } from '../cross-profile-netting';
 import { dueWithin, type ScheduledBill } from '../../../shared/billSchedule';
+import { checkWritableBillPayments } from '../billMatching';
 import {
   anchorsByAccount,
   periodBalanceChange,
@@ -263,6 +264,12 @@ dashboardRoutes.get('/api/dashboard', requireAuth, async (c) => {
   // rule for when a bill falls due next (shared/billSchedule.ts), five at most. It read the due date
   // a bill was saved with, which marking it paid never moves, so a monthly bill left the card for
   // good once that first date had passed; and it listed paused bills.
+  // First the charges that came in pay their bills, as before every read of the Bills page
+  // (billMatching.ts), in the profiles the caller may change. A failed match is logged there, and
+  // the card shows the bills as they are.
+  if (detailPids.length > 0) {
+    await checkWritableBillPayments(c.env.DB, c.get('userId'), detailPids, localToday(c));
+  }
   const bills =
     detailPids.length === 0
       ? []

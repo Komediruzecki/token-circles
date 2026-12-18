@@ -165,6 +165,26 @@ export const billMatching = [
     }
   ),
 
+  // The Dashboard is often the first page read after an import: its Upcoming bills answers the
+  // bills as the Bills page would, paid by the charge that came in.
+  scenario(
+    'the Dashboard alone lets a charge pay its bill, so Upcoming does not list it unpaid',
+    async (api, expect) => {
+      const streaming = await bill(api, expect);
+      const netflix = await charge(api, expect);
+
+      const dash = await api.get('/api/dashboard');
+      expectOk(expect, dash, 'GET /api/dashboard');
+      const listed = (dash.body.upcomingBills as Json[]).filter((b) => b.id === streaming);
+      expect(listed.filter((b) => !b.paid)).toEqual([]);
+      expect((await api.stored(api.profile))['bill payments']).toBe(1);
+      expect((await stored(api, expect, streaming)).latest_payment).toMatchObject({
+        kind: 'matched',
+        transaction_id: netflix,
+      });
+    }
+  ),
+
   scenario('a charge outside the amount asks first, and Mark paid pays it', async (api, expect) => {
     const streaming = await bill(api, expect);
     const pricier = await charge(api, expect, { amount: 14.99 });
