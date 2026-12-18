@@ -67,7 +67,8 @@ afterEach(() => {
 const PROFILE = { profileId: 1 }
 
 /** A loan whose schedule pays on the 6th, a bill for it taken on the 10th, and two charges. */
-async function seedLoanPayment(options: { paidThisMonth: boolean }) {
+async function seedLoanPayment(options: { paidThisMonth: boolean; profileId?: number }) {
+  const PROFILE = { profileId: options.profileId ?? 1 }
   const loan = await apiPost<{ id: number }>(
     '/api/loans',
     {
@@ -206,5 +207,28 @@ describe('the Loans page', () => {
     await vi.waitFor(() => {
       expect(q('loan-payment-day-note')).toBeNull()
     })
+  })
+})
+
+describe('in a household', () => {
+  it("reads the loan's payment in the loan's own profile, not the active one", async () => {
+    const db = await getDB()
+    await db.add('profiles', { id: 2, name: 'Family', created_at: '2026-01-01T00:00:00.000Z' })
+    setProfiles([
+      { id: 1, name: 'Me' },
+      { id: 2, name: 'Family' },
+    ] as never)
+    localStorage.setItem('selectedProfileIds', JSON.stringify([1, 2]))
+    const { loanId } = await seedLoanPayment({ paidThisMonth: true, profileId: 2 })
+    await mountLoans(`#loans/${String(loanId)}`)
+    await vi.waitFor(() => {
+      expect(q('loan-payment-panel')).not.toBeNull()
+    })
+    expect(squash(q('loan-payment-status')?.textContent)).toBe('Paid this month · 10 Dec')
+    expect(all('loan-payment-history-row')).toHaveLength(2)
+
+    // The page changes only the active profile's loans, so the note is said and the button is not.
+    expect(q('loan-payment-day-note')).not.toBeNull()
+    expect(q('loan-payment-use-day')).toBeNull()
   })
 })
