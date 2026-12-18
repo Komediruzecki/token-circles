@@ -20,7 +20,6 @@ import {
   reloadOn,
   settledValue,
   settleFetches,
-  shownPage,
   writeElsewhere,
   writeInTab,
 } from './follow-helpers'
@@ -83,10 +82,11 @@ async function shownOption(select: Locator): Promise<string> {
 }
 
 /** Budgets: a category's card (h3 > info > header > card). */
-function budgetsCard(page: Page, category: string): Locator {
-  return shownPage(page)
-    .getByRole('heading', { level: 3, name: category, exact: true })
-    .locator('xpath=../../..')
+/** Budgets: a category's row, which takes its monthly limit in place. */
+function budgetRow(page: Page, category: string): Locator {
+  return page.getByTestId('budgets-allocation-row').filter({
+    has: page.getByTestId('budgets-allocation-category').getByText(category, { exact: true }),
+  })
 }
 
 function thisMonthStart(): string {
@@ -177,13 +177,13 @@ for (const [pass, test] of both) {
         },
       })
       await reloadOn(page, 'goals', 'page-goals')
-      const line = goalCard(page, goal).getByTestId('goal-date')
-      await expect(line).toContainText(before)
+      // The card names the category in its "Linked:" pill (GoalsRedesign.tsx).
+      const linked = goalCard(page, goal).getByText(/^Linked: /)
+      await expect(linked).toHaveText(`Linked: ${before}`)
 
       await renameCategory(page, before, after)
       await goPage(page, 'goals', 'page-goals')
-      await expect(line).toContainText(after)
-      await expect(line).not.toContainText(before)
+      await expect(linked).toHaveText(`Linked: ${after}`)
     })
 
     test('4.1 a first budget unlocks the First budget badge @release', async ({ m }) => {
@@ -209,9 +209,12 @@ for (const [pass, test] of both) {
       await ensureFetchLog(page)
       await settleFetches(page, 3000)
 
-      await budgetsCard(page, category).getByTitle('Set Budget').click()
-      await page.getByPlaceholder('500.00').fill('100')
-      await page.getByRole('button', { name: 'Save Budget' }).click()
+      const limit = budgetRow(page, category)
+        .getByTestId('budgets-allocation-amount')
+        .locator('input')
+      await expect(limit).toBeVisible()
+      await limit.fill('100')
+      await limit.press('Enter')
 
       await expect(
         page
@@ -298,17 +301,16 @@ cloudTest.describe('5.16.0 s8 regression 09-25 [cloud]', () => {
         body: expenseBody(`zz budget spend${m.suffix}`, 45, categoryId, accountId),
       })
 
-      // Budgets' list follows two counters (categories and budgets); a reconnect bumps every
-      // counter, in one update, so each of the page's endpoints is asked once.
-      const asked = await getsDuring(m, /^\/api\/categories(\?|$)/, async () => {
+      // The page reads four endpoints (BudgetsRedesign.tsx, the redesign: eff300e8); the legacy
+      // page's /api/categories and /api/budgets/summary are no longer among them. A reconnect bumps
+      // every counter in one update, so each is asked once.
+      const asked = await getsDuring(m, /^\/api\/budgets\/zero-based\?/, async () => {
         await m.context.setOffline(true)
         await m.context.setOffline(false)
       })
-      expectGets(m, asked, 1, 'Budgets asks for its categories once on reconnect')
+      expectGets(m, asked, 1, 'Budgets asks for its month once on reconnect')
       const log = `\n    ${(asked?.seen ?? []).join('\n    ')}`
       for (const endpoint of [
-        /^\/api\/budgets\/summary\?/,
-        /^\/api\/budgets\/zero-based\?/,
         /^\/api\/budgets\/zero-based\/summary\?/,
         /^\/api\/budgets\/forecast\?/,
         /^\/api\/budgets\/improvements\?/,

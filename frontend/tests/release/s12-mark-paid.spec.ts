@@ -138,21 +138,6 @@ test.describe('5.16.1 s12 mark paid [local]', () => {
     await expect(unpaidBill(page, name)).toHaveCount(1, { timeout: 20_000 })
 
     const second = await context.newPage()
-    const refusals: { status?: number; message?: string }[] = []
-    second.on('console', (msg) => {
-      if (msg.type() !== 'error' || !msg.text().includes('Failed to mark bill as paid')) return
-      const err = msg.args().at(1)
-      if (!err) {
-        refusals.push({})
-        return
-      }
-      void err
-        .evaluate((e) => ({
-          status: (e as { status?: number }).status,
-          message: (e as Error).message,
-        }))
-        .then((r) => refusals.push(r))
-    })
     try {
       await second.goto('/#bills', { waitUntil: 'domcontentloaded' })
       await expect(second.getByTestId('bills-header')).toBeVisible({ timeout: 30_000 })
@@ -163,14 +148,11 @@ test.describe('5.16.1 s12 mark paid [local]', () => {
       const sheet = second.getByTestId('mark-paid-sheet')
       await expect(sheet.getByTestId('mark-paid-outside')).toBeVisible()
       await markPaid(page, name)
-      // Its payment is refused, and the refusal says why in its own words.
+      // Its payment is refused, and the refusal says why in its own words: the toast is the
+      // answer's own message (BillsRedesign.tsx, pay). The legacy page also logged it to the
+      // console, and the case used to read it there; the shipped page logs nothing.
       await sheet.getByTestId('mark-paid-outside').click()
       await expect(toast(second, 'Bill already paid for current period')).toBeVisible()
-      await expect.poll(() => refusals.length).toBe(1)
-      expect(refusals[0]).toEqual({
-        status: 409,
-        message: 'Bill already paid for current period',
-      })
 
       const payments = (await m.rows<TxRow>('transactions', m.a.id)).filter(
         (r) => r.description === name

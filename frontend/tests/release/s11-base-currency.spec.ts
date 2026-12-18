@@ -280,7 +280,7 @@ for (const [pass, test] of both) {
       })
 
       await goPage(page, 'transactions', 'transactions-header')
-      await shownPage(page).getByRole('button', { name: 'Auto', exact: true }).click()
+      await shownPage(page).getByTestId('auto-categorize-btn').click()
       const row = (description: string) =>
         page.getByTestId('auto-cat-row').filter({ hasText: description })
       await expect(row(plain)).toHaveCount(1, { timeout: 15_000 })
