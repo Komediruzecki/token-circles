@@ -39,10 +39,11 @@ export default defineConfig({
   testDir: './tests',
   fullyParallel: true,
   forbidOnly: process.env.CI !== undefined,
-  // Two retries on CI, none locally. One retry covers a single dropped fetch. The second exists
+  // Two retries on CI, none locally. One retry covers a single dropped fetch. The second was added
   // for the wrangler crash: the Worker is supervised and comes back within a few seconds (see the
-  // webServer command below), but a spec caught in that gap fails, and its immediate retry can
-  // land in the same gap before the restart finishes. A third attempt clears that residual.
+  // webServer command below), but a spec caught in that gap failed, and its immediate retry could
+  // land in the same gap before the restart finished. wrangler 4.129.1 no longer exits on a failed
+  // request (scripts/lib/worker-supervisor.mjs), so the second retry is now a backstop.
   // Locally, retries only hide the flake you are trying to see.
   retries: process.env.CI ? 2 : 0,
   // Capped, not one-per-CPU. Every worker drives the same local D1 through one wrangler process,
@@ -87,7 +88,7 @@ export default defineConfig({
           {
             name: 'release',
             testDir: './tests/release',
-            // The wrangler crash (see webServer below) fails whatever case is mid-request; a retry
+            // A request the Worker drops (see webServer below) fails whatever case made it; a retry
             // absorbs it and the report still lists the case as flaky, so nothing is hidden.
             retries: 2,
             use: { ...devices['Desktop Chrome'], storageState: STORAGE_STATE },
@@ -115,9 +116,10 @@ export default defineConfig({
       // are applied first because a fresh checkout has an empty database and every route 500s
       // against one. JWT_SECRET comes from worker/.dev.vars.
       //
-      // Not `wrangler dev` directly: it crashes a minute or two into a run and nothing here would
-      // restart it, which turned one death into a whole failed shard. serve-worker.mjs supervises
-      // it — same babysitter the tour gate uses — and brings it back within seconds. It runs from
+      // Not `wrangler dev` directly: before 4.129.1 it exited a minute or two into a run, on the
+      // first proxied request that failed, and nothing here would restart it, which turned one
+      // death into a whole failed shard. serve-worker.mjs supervises it — same babysitter the tour
+      // gate uses — and brings it back within seconds if anything else takes it down. It runs from
       // frontend/ (its imports live there); the migrate step stays in the worker via `-C`.
       command: `pnpm -C ../worker run d1:migrate:local && node scripts/serve-worker.mjs`,
       url: `${E2E_API_BASE}/api/health`,

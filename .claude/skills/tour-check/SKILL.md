@@ -113,21 +113,24 @@ Everything the Worker does prints on `[worker]` lines and is counted separately 
   at castErrorCause -> emitErrorEvent -> onProxyWorkerMessage
 ```
 
-The ProxyWorker websocket to workerd drops, ProxyController treats it as fatal, and wrangler
-exits — measured at `durationMs: 104348`, roughly 100s after startup, though not deterministic. A
-15-tour walk always outlives that, so it could never finish in one wrangler lifetime.
+One proxied request failed, and wrangler exited — measured at `durationMs: 104348`, roughly 100s
+after startup, though not deterministic. A 15-tour walk always outlives that, so it could never
+finish in one wrangler lifetime.
 
-**There is no version to pin your way out of this.** It reproduces identically on wrangler 4.116.0
-with stable miniflare 4.20260730.0 (death at 154s) and on 4.126.0 with the miniflare 5 alpha
-(death at ~104s) — same stack, same cause. It is an upstream `wrangler dev` bug. Surviving it is
-the only fix available, and that is what the supervision above is.
+**Fixed upstream in wrangler 4.129.1** (cloudflare/workers-sdk#15252), which `worker/package.json`
+pins. Up to 4.129.0, `wrangler dev` treated any request its ProxyWorker could not hand to the
+Worker as fatal: a client hanging up mid-upload, or a request written into a keep-alive connection
+the Worker side was closing. A raw socket that sends half a request body and hangs up kills 4.126.0
+every time; 4.129.1 logs `Error inside ProxyWorker (the affected request failed; the dev server
+continues)` and keeps serving. The supervision above stays as a backstop.
 
-**Do not try to grep a CI log for this signature.** It never reaches stdout. All wrangler prints
-there is an empty `[ERROR]` marker; the ProxyController stack and the `Network connection lost`
-cause go only to the debug log under `~/.config/.wrangler/logs/`, which
-`.github/workflows/e2e.yml` uploads as an artifact for exactly this reason. A grep of job stdout
-for "ProxyController" comes back empty on runs that _did_ crash — which has already sent one
-investigation to a wrong root cause. Count the empty `[ERROR]` lines, or read the uploaded log.
+**On a wrangler that crashes, do not grep a CI log for this signature.** Those versions never
+printed it to stdout: all they printed there was an empty `[ERROR]` marker, and the
+ProxyController stack and the `Network connection lost` cause went only to the debug log under
+`~/.config/.wrangler/logs/`, which `.github/workflows/e2e.yml` uploads as an artifact for exactly
+this reason. A grep of job stdout for "ProxyController" came back empty on runs that _did_ crash,
+which sent one investigation to a wrong root cause. Count the empty `[ERROR]` lines, or read the
+uploaded log.
 
 ## Architecture (where things live)
 

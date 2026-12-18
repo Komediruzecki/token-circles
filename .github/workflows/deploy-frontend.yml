@@ -212,9 +212,9 @@ jobs:
             echo "The live ${APP_URL}/version.json answered HTTP ${status:-nothing}; asking the Cloudflare API as well."
           fi
 
-          if (cd frontend && CI=true npx --yes wrangler@4.126.0 deployments status --env "$DEPLOY_ENV" --json > "$tmp/deployment.json") \
+          if (cd frontend && CI=true npx --yes wrangler@4.129.1 deployments status --env "$DEPLOY_ENV" --json > "$tmp/deployment.json") \
             && version_id="$(node scripts/deploy-checks.mjs active-version-id "$tmp/deployment.json")" \
-            && (cd frontend && CI=true npx --yes wrangler@4.126.0 versions view "$version_id" --env "$DEPLOY_ENV" --json > "$tmp/version.json"); then
+            && (cd frontend && CI=true npx --yes wrangler@4.129.1 versions view "$version_id" --env "$DEPLOY_ENV" --json > "$tmp/version.json"); then
             args+=(--live-version "$tmp/version.json")
           else
             echo "Could not read the active frontend version through the Cloudflare API."
@@ -224,7 +224,7 @@ jobs:
 
       # `--tag` and `--message` stamp the uploaded Worker version with this build. The step after reads
       # them back through the Cloudflare API, and the next deploy's IndexedDB check reads its db=.
-      # Same wrangler (4.126.0) as worker/package.json, so both deploys run one Cloudflare CLI.
+      # Same wrangler (4.129.1) as worker/package.json, so both deploys run one Cloudflare CLI.
       - name: Deploy (${{ steps.env.outputs.env }})
         if: env.DEPLOY_ENABLED == 'true' && steps.env.outputs.env != 'preview' && steps.dev_freshness.outputs.deploy != 'false'
         shell: bash
@@ -240,7 +240,7 @@ jobs:
         run: |
           set -euo pipefail
           message="$(node ../scripts/deploy-checks.mjs stamp --version "$BUILD_VERSION" --sha "$BUILD_SHA" --db-version "$BUILD_DB_VERSION")"
-          CI=true npx --yes wrangler@4.126.0 deploy --env "$DEPLOY_ENV" --tag "$BUILD_SHORT_SHA" --message "$message"
+          CI=true npx --yes wrangler@4.129.1 deploy --env "$DEPLOY_ENV" --tag "$BUILD_SHORT_SHA" --message "$message"
 
       - name: Confirm the active frontend version through the Cloudflare API (${{ steps.env.outputs.env }})
         if: env.DEPLOY_ENABLED == 'true' && steps.env.outputs.env != 'preview' && steps.dev_freshness.outputs.deploy != 'false'
@@ -257,9 +257,9 @@ jobs:
           set -euo pipefail
           tmp="$(mktemp -d)"
           trap 'rm -rf "$tmp"' EXIT
-          CI=true npx --yes wrangler@4.126.0 deployments status --env "$DEPLOY_ENV" --json > "$tmp/deployment.json"
+          CI=true npx --yes wrangler@4.129.1 deployments status --env "$DEPLOY_ENV" --json > "$tmp/deployment.json"
           version_id="$(node ../scripts/deploy-checks.mjs active-version-id "$tmp/deployment.json")"
-          CI=true npx --yes wrangler@4.126.0 versions view "$version_id" --env "$DEPLOY_ENV" --json > "$tmp/version.json"
+          CI=true npx --yes wrangler@4.129.1 versions view "$version_id" --env "$DEPLOY_ENV" --json > "$tmp/version.json"
           node ../scripts/deploy-checks.mjs verify-active "$tmp/version.json" \
             --sha "$BUILD_SHA" --version "$BUILD_VERSION" --db-version "$BUILD_DB_VERSION"
           {
@@ -354,14 +354,14 @@ jobs:
 
           # Attempt version upload
           UPLOAD_SUCCESS=true
-          npx wrangler@4.126.0 versions upload --env preview 2>&1 | tee upload.log || UPLOAD_SUCCESS=false
+          npx wrangler@4.129.1 versions upload --env preview 2>&1 | tee upload.log || UPLOAD_SUCCESS=false
 
           if [ "$UPLOAD_SUCCESS" = "false" ]; then
             if grep -qE "does not yet exist|deploy command first" upload.log; then
               echo "Worker finance-manager-preview does not exist yet. Running deploy first to initialize it..."
-              npx wrangler@4.126.0 deploy --env preview
+              npx wrangler@4.129.1 deploy --env preview
               echo "Retrying version upload..."
-              npx wrangler@4.126.0 versions upload --env preview 2>&1 | tee upload.log
+              npx wrangler@4.129.1 versions upload --env preview 2>&1 | tee upload.log
             else
               echo "Wrangler upload failed with an unrelated error."
               exit 1
