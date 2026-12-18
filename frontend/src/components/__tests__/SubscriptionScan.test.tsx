@@ -1219,8 +1219,8 @@ describe('bills the person already has under another name', () => {
       { profileId: 1 }
     )
     const rolled = sentBill('Spotify') as { dueDate: string; payee_pattern: string }
-    // The words every charge shares: the letters of the mandate reference they all carry too.
-    expect(rolled.payee_pattern).toBe('spotify ff')
+    // The words every charge shares, without the mandate reference they all carry too.
+    expect(rolled.payee_pattern).toBe('spotify')
     expect(rolled.dueDate > localToday()).toBe(true)
     expect(
       apiMocks.apiPost.mock.calls.filter(([url]) => url === '/api/bills/32/mark-paid')
