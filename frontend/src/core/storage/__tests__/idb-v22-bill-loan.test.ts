@@ -22,7 +22,7 @@ type Row = Record<string, unknown>
 async function v21With(bills: Row[], version = 21) {
   await deleteDB(DB_NAME)
   const v21 = await openDB(DB_NAME, version, {
-    upgrade(upgrading) {
+    upgrade(upgrading, _old, _new, upgradeTx) {
       createV12Schema(upgrading)
       upgrading
         .createObjectStore('retirement_goals', { keyPath: 'id', autoIncrement: true })
@@ -57,6 +57,12 @@ async function v21With(bills: Row[], version = 21) {
       const people = upgrading.createObjectStore('people', { keyPath: 'id', autoIncrement: true })
       people.createIndex('by_profile', 'profile_id')
       people.createIndex('by_name_key', ['profile_id', 'name_key'], { unique: true })
+      // v23, the quick entry's key (main's upgrade, worker migration 0059).
+      if (version >= 23) {
+        upgradeTx
+          .objectStore('transactions')
+          .createIndex('by_client_key', ['profile_id', 'client_key'], { unique: true })
+      }
       const payments = upgrading.createObjectStore('bill_payments', {
         keyPath: 'id',
         autoIncrement: true,
@@ -134,7 +140,11 @@ describe('bills.loan_id in IndexedDB', () => {
       bill(5, 'Water'),
     ])
     const upgraded = await openWithTodaysCode()
-    expect(upgraded.version).toBe(22)
+    expect(upgraded.version).toBe(24)
+    // Both blocks ran: main's v23 index and this stack's.
+    expect(
+      Array.from(upgraded.transaction('transactions').objectStore('transactions').indexNames)
+    ).toContain('by_client_key')
     expect(((await upgraded.getAll('bills')) as Row[]).map((b) => [b.id, b.loan_id])).toEqual([
       [1, null],
       [2, 5],
@@ -147,7 +157,7 @@ describe('bills.loan_id in IndexedDB', () => {
     ).rejects.toThrow()
   })
 
-  it('makes the index and repairs the duplicates on a database a later build moved past 22 without them', async () => {
+  it("upgrades main's v23 database, which has the quick entry's index and not this one", async () => {
     await v21With(
       [
         bill(1, 'Car loan', { loan_id: 5 }),
@@ -156,13 +166,38 @@ describe('bills.loan_id in IndexedDB', () => {
       ],
       23
     )
+    const upgraded = await openWithTodaysCode()
+    expect(upgraded.version).toBe(24)
+    expect(Array.from(upgraded.transaction('bills').objectStore('bills').indexNames)).toContain(
+      'by_loan'
+    )
+    expect(((await upgraded.getAll('bills')) as Row[]).map((b) => [b.id, b.loan_id])).toEqual([
+      [1, 5],
+      [2, null],
+      [3, null],
+    ])
+    await expect(
+      upgraded.add('bills', bill(4, 'Car loan, a third', { loan_id: 5 }))
+    ).rejects.toThrow()
+  })
+
+  it('makes the index and repairs the duplicates on a database a later build moved past this one without them', async () => {
+    const { DB_VERSION } = await import('../dbVersion.js')
+    await v21With(
+      [
+        bill(1, 'Car loan', { loan_id: 5 }),
+        bill(2, 'Car loan, again', { loan_id: 5 }),
+        bill(3, 'Water'),
+      ],
+      DB_VERSION + 1
+    )
     vi.resetModules()
     const { upgradeSchema } = await import('../idb.js')
-    db = (await openDB(DB_NAME, 24, {
+    db = (await openDB(DB_NAME, DB_VERSION + 2, {
       upgrade: (upgrading, oldVersion, newVersion, tx) =>
         upgradeSchema(upgrading as never, oldVersion, newVersion, tx),
     })) as unknown as IDBPDatabase
-    expect(db.version).toBe(24)
+    expect(db.version).toBe(DB_VERSION + 2)
     expect(Array.from(db.transaction('bills').objectStore('bills').indexNames)).toContain('by_loan')
     expect(((await db.getAll('bills')) as Row[]).map((b) => [b.id, b.loan_id])).toEqual([
       [1, 5],

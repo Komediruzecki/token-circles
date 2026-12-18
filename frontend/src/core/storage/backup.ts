@@ -347,7 +347,7 @@ export function validateBackupForLocalRestore(value: unknown): asserts value is 
       return [Number(loan.id), Number(loan.profile_id)] as const
     })
   )
-  // A loan has one payment bill, as the store's unique index on bills.loan_id keeps it (v22).
+  // A loan has one payment bill, as the store's unique index on bills.loan_id keeps it (IndexedDB v24).
   const billOfLoan = new Map<number, number>()
   ;((data.bills ?? []) as unknown[]).forEach((value, index) => {
     const bill = objectRow(value, `bills[${index}]`)

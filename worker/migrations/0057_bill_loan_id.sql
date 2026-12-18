@@ -4,7 +4,7 @@
 -- bills
 --   loan_id  The loan of the bill's own profile it pays, or NULL for any other bill. Both runtimes
 --            refuse a loan of another profile at this field (400). A loan has one payment bill:
---            the unique index below holds it (local-first: IndexedDB v22's unique index), under
+--            the unique index below holds it (local-first: IndexedDB v24's unique index), under
 --            the routes' own 400 at this field and the backups' refusal of a file naming one
 --            loan twice. NULL is outside the index, so any number of bills name no loan.
 --

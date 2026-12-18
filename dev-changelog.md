@@ -807,8 +807,9 @@ Reload and Clear cache & reload did nothing. Signed out and offline, the app did
   Local-first does the same in `idb.deleteLoan` (one transaction over `loans` and `bills`, that
   loan's profile only). A loan payment is a bill with `loan_id` set; its `type` stays `bill`.
   A loan has one payment bill, held by the partial unique index `idx_bills_loan_id` on
-  `bills(loan_id) WHERE loan_id IS NOT NULL`. Local-first holds the same with IndexedDB **v22**
-  (`DB_VERSION` 21 to 22): a unique index `by_loan` on `bills.loan_id`, which leaves out bills
+  `bills(loan_id) WHERE loan_id IS NOT NULL`. Local-first holds the same with IndexedDB **v24**
+  (`DB_VERSION` 23 to 24, past main's v23; the block is gated on the index being missing, so it
+  runs on a database at 21, 22 or 23): a unique index `by_loan` on `bills.loan_id`, which leaves out bills
   naming no loan; an older database with two bills naming one loan keeps the one `paymentBillOf`
   reads (an active one, the lowest id first) and the others name no loan.
 - **Schema** (`shared/billSchema.ts`): `loan_id` read by `readId`, nullable. `POST`/`PUT
