@@ -85,10 +85,21 @@ const HOW_IT_MOVED = new Set([
 /** How many words a payee pattern keeps: enough to tell payees apart, few enough to survive a bank's trailing references. */
 const PATTERN_WORDS = 2;
 
-/** The words of `text` a pattern can be made of, in order. */
+/**
+ * Whether a token is a bank's reference rather than a word: its letters and digits take turns three
+ * times or more, as in "P0FF8B1C34", whose letters change with the reference. "1password" and
+ * "covid19" take turns once.
+ */
+function isReferenceCode(token: string): boolean {
+  return (token.match(/[a-z]+|\d+/g) ?? []).length >= 3;
+}
+
+/** The words of `text` a pattern can be made of, in order, without digits or reference codes. */
 function patternWords(text: string): string[] {
-  return payeeKey(text)
+  return normalizeMerchantText(text)
     .split(' ')
+    .filter((token) => !isReferenceCode(token))
+    .map((token) => token.replace(/\d+/g, ''))
     .filter((word) => word.length >= 2 && !HOW_IT_MOVED.has(word));
 }
 
@@ -115,11 +126,19 @@ function textsOf(charge: PayeeTexts): string[] {
     .map((text) => text.trim().replace(REVOLUT_TO, ''));
 }
 
-/** Whether one of the charge's texts holds the pattern's words side by side, as whole words. */
+/**
+ * Whether one of the charge's texts holds the pattern's words side by side, as whole words: as the
+ * bank wrote them, or once the words a pattern never keeps are left out (how the money moved, a
+ * reference code). A pattern made from a charge so finds that charge, and next month's.
+ */
 export function matchesPayeePattern(pattern: string, charge: PayeeTexts): boolean {
   const wanted = payeeKey(pattern);
   if (wanted === '') return false;
-  return textsOf(charge).some((text) => ` ${payeeKey(text)} `.includes(` ${wanted} `));
+  return textsOf(charge).some(
+    (text) =>
+      ` ${payeeKey(text)} `.includes(` ${wanted} `) ||
+      ` ${patternWords(text).join(' ')} `.includes(` ${wanted} `)
+  );
 }
 
 /** Words in bill names that say nothing about who is paid. */
