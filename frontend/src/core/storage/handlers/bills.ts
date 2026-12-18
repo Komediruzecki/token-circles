@@ -54,12 +54,20 @@ import type { BillCharge, BillPayment } from '../../../../../shared/billPayments
  * says whether a bill is paid, as the Worker does before GET /api/bills, /upcoming, /calendar and
  * /payments-to-check. Every profile this browser keeps is the person's own, so each takes the
  * writes. Answers the charges it asks about, newest first.
+ *
+ * A match that fails is logged and leaves that profile's bills as they were, with nothing to
+ * check, as on the Worker: the read that ran it still answers.
  */
 async function checkPayments(profileIds: readonly number[]): Promise<PaymentToCheck[]> {
   const today = localToday()
   const checks: PaymentToCheck[] = []
-  for (const pid of new Set(profileIds))
-    checks.push(...(await adapter.checkBillPayments(pid, today)))
+  for (const pid of new Set(profileIds)) {
+    try {
+      checks.push(...(await adapter.checkBillPayments(pid, today)))
+    } catch (e) {
+      console.error(`[bills] bill payments match failed for profile ${pid}:`, (e as Error).message)
+    }
+  }
   return checks.sort(newestChargeFirst)
 }
 

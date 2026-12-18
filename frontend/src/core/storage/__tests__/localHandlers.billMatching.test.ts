@@ -5,8 +5,15 @@
  * names and amounts.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { adapter } from '../handlers/helpers'
 import { getDB } from '../idb.js'
-import { billsList, billsMarkUnpaid, billsPaymentsToCheck } from '../localHandlers.js'
+import {
+  billsCalendar,
+  billsList,
+  billsMarkUnpaid,
+  billsPaymentsToCheck,
+  billsUpcoming,
+} from '../localHandlers.js'
 
 let billId: number
 let chargeId: number
@@ -72,5 +79,62 @@ describe('charges paying bills in local-first mode', () => {
     expect(((await (await billsPaymentsToCheck()).json()) as { checks: unknown[] }).checks).toEqual(
       []
     )
+  })
+})
+
+describe('a read whose match fails', () => {
+  // The bill as each read answers it: listed, coming up, or on its calendar day.
+  const reads: [string, () => Promise<Response>, (body: any) => { paid: boolean } | undefined][] = [
+    ['the list', () => billsList(), (body) => body.find((b: { id: number }) => b.id === billId)],
+    [
+      'coming up',
+      () => billsUpcoming(),
+      (body) => body.find((b: { id: number }) => b.id === billId),
+    ],
+    [
+      'the calendar',
+      () => billsCalendar(),
+      (body) =>
+        Object.values(body.days as Record<string, { id: number; paid: boolean }[]>)
+          .flat()
+          .find((b) => b.id === billId),
+    ],
+  ]
+
+  it.each(reads)('%s answers the bill as it is, unpaid', async (_what, read, billOf) => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const failed = vi
+      .spyOn(adapter, 'checkBillPayments')
+      .mockRejectedValue(new Error('refused by the test'))
+    try {
+      const reply = await read()
+      expect(reply.status).toBe(200)
+      expect(billOf(await reply.json())).toMatchObject({ paid: false })
+      expect(failed).toHaveBeenCalled()
+      expect(logged).toHaveBeenCalledWith(
+        expect.stringContaining('bill payments match failed'),
+        'refused by the test'
+      )
+      expect(await payments()).toEqual([])
+    } finally {
+      failed.mockRestore()
+      logged.mockRestore()
+    }
+  })
+
+  it('Payments to check answers nothing to check', async () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const failed = vi
+      .spyOn(adapter, 'checkBillPayments')
+      .mockRejectedValue(new Error('refused by the test'))
+    try {
+      const reply = await billsPaymentsToCheck()
+      expect(reply.status).toBe(200)
+      expect(await reply.json()).toEqual({ checks: [] })
+      expect(logged).toHaveBeenCalled()
+    } finally {
+      failed.mockRestore()
+      logged.mockRestore()
+    }
   })
 })
