@@ -26,6 +26,378 @@ All notable changes to Token Circles are documented here. The format is based on
   it now waits up to 10 s. Its category search passed on the row the description search had left
   shown; it now clears the results first, so finding the row again is the category's doing.
 
+### Sign-in codes: a pasted code fills the field, and a Paste code button
+
+- **One module for the four code fields** (`frontend/src/components/codeEntry.tsx`):
+  `TwofaChallenge.tsx`, `EmailCodeLogin.tsx` and both fields in `TwofaSettings.tsx` use
+  `codeInputProps(kind, set)` and `PasteCodeButton`. On iOS (Firefox, which is WebKit) a code
+  copied from an authenticator would not paste into the empty field.
+- **No `maxlength`**: it was 6, which cut a pasted "123 456" or "123-456" to "123 45".
+  `normalizeCode(raw, kind)` runs on input and on paste: `digits` (app and email codes) keeps
+  digits only, up to 6, so "Your code is 482913" works; `recovery` drops whitespace only; `either`
+  (turning two-step off) reads six digits as an app code and anything else as a recovery code.
+- **A paste replaces the field** with the code, so pasting over a half-typed code does not splice
+  the two. A paste with no code in it is left to the browser.
+- **Paste code** (a clipboard SVG icon) renders only where `navigator.clipboard.readText()` exists
+  (`canReadClipboard`). A refused read, or a clipboard with no code, focuses the field and says so
+  in one line.
+- **Attributes**: `autocomplete="one-time-code"`, `inputmode` numeric or text by kind,
+  `autocapitalize` and `autocorrect` off, `spellcheck` false. The code fields in
+  `TwofaSettings.module.css` go from 14 px to 16 px, as iOS zooms into anything smaller.
+- **Tests**: `components/__tests__/codeEntry.test.tsx` (21: the normalisation table, a paste into
+  an empty or half-typed field, typing, recovery mode, and the button hidden, filling, finding no
+  code and refused); `TwofaChallenge.test.tsx` signs in with "123 456" pasted, which fails on
+  main's `maxlength`; E2E `frontend/tests/twofa-code-paste.spec.ts` at 390x844 with touch, for the
+  2FA step and the emailed code (the input is the element at its centre, not `user-select: none`,
+  not readonly, 16 px, no `maxlength`, a real `ClipboardEvent('paste')` fills six digits, and the
+  button fills it). Playwright's WebKit does not start on the dev host, so the missing Paste
+  callout itself was not reproduced; the fix does not depend on it.
+
+### Phone sheets and tall dialogs stay below the top inset
+
+- **The cause was geometry, not stacking.** On phones every bottom sheet capped itself at
+  `max-height: calc(var(--vvh, 100dvh) - 16px)`, so a tall sheet's top stopped 16 px from the top
+  of the viewport whatever the inset. With `viewport-fit=cover` the top inset is about 47 px, and
+  `body::before` paints an opaque strip that tall at z-index 10002, which covered the sheet's top
+  31 px and the top of its close button (the bill editor at 390x664 with a simulated 47 px inset:
+  `dialogTop 16, closeTop 33`).
+- **Two tokens** on `:root` in `frontend/src/styles/index.css`:
+  `--safe-top: env(safe-area-inset-top, 0px)` and `--sheet-top-gap: calc(var(--safe-top) + 16px)`.
+- **All 20 phone sheet max-heights** subtract `--sheet-top-gap` (the dialog stylesheets under
+  `frontend/src/components/` and `frontend/src/features/`). With no inset that is the same 16 px as
+  before, so nothing moves on Android or desktop.
+- **Centred dialogs that can grow tall** (`ConfirmDialog`, `BalanceCheck`, `ApiAccess`,
+  `SubscriptionScan`, `ImportPreviewModal`) add the inset to their top padding and max-height.
+- **`body::before`, the phone strip (`OrbitRail/RailDrawer.module.css`) and the menu button** read
+  `--safe-top`, so a test can stand in for a notch: a desktop browser cannot set `env()`.
+- **E2E** `frontend/tests/dialogs-phone-header.spec.ts`, local-first on the demo data at 390x844
+  and 390x664, each with inset 0 and 47 (through `--safe-top`): the bill editor from
+  Subscriptions, quick entry, the full transaction form, and the add dialogs on accounts, bills,
+  goals, categories, budgets, loans, housing, portfolio and retirement. At the close button's
+  centre `elementFromPoint` returns the close button, and the button and the panel start at or
+  below the inset. On main's CSS 3 of the 12 cases fail (bill editor, quick entry and transaction
+  form at inset 47), and so do the page-add sweeps. The runs are Chromium with the iPhone 13 Pro
+  profile: there is no WebKit project in `playwright.config.ts`.
+- **Not changed**: while a dialog is open, toasts run across the top of the screen by design
+  (`Toast.module.css`) and can lie over a sheet's close button until they expire. The spec hides
+  them for its hit test.
+
+### Dashboard: same-day stacks on the bills line, and a line that scrolls when the month does not fit
+
+- **Same-day stacks** (`frontend/src/features/dashboardRedesign/subscriptionLineLayout.ts`
+  `groupSameDay`, `stackFaces`, `stackWidth`): charges share a node only when they fall on the same
+  day. The node shows up to three overlapping brand circles and "+N" for the rest, with a callout
+  like a single charge's (the day, then the count and total, "3 · €80.99"), and its accessible
+  name gives the date, the count, the total and every name. It replaces the "N due" pill and its
+  "Open list" / "Hide list" cue.
+- **Fit first, then scroll** (`lineNeeds`, `spreadNodes`, `layoutSubscriptionLine`): neighbouring
+  nodes keep at least 52 px between centres. When the card cannot hold that, the line takes the
+  width it needs plus a quarter and scrolls sideways, opening on today. On main at 1024x768 a
+  crowded month had squeezed the "3 due" pill under the "2 due" pill.
+- **Scrolling** (`SubscriptionsView.tsx`, `.lineScrolls` in `SubscriptionsView.module.css`): native
+  touch, trackpad and shift-wheel scrolling; a mouse drags (`DRAG_THRESHOLD`: a press that moves
+  6 px or more is a drag, opens nothing and selects no text); while it scrolls the line is
+  focusable and Left, Right, Home and End move it (`onLineKeyDown`); `data-fade-start` and
+  `data-fade-end` fade the edge that hides more. A plain vertical wheel still scrolls the page, and
+  there are no arrow buttons: at 44 px they would sit over the edge nodes and callouts.
+- **One tap to the editor**: a node with a single bill opens that bill's editor through the
+  launcher the rows use (`billsRedesign/billEditorLauncher.tsx`, #833). Where the editor cannot
+  open it (View only, a recurring rule) the node opens the day's list. A stack always opens the
+  list, and a drag opens nothing.
+- **DESIGN.md** section 9 records the stack, scroll and one-tap rules.
+- **Tests**: `dashboardRedesign/__tests__/subscriptionLineLayout.test.ts` (only same-day charges
+  grouped, faces and "+N", scroll mode only when the nodes do not fit at the minimum spacing, no
+  overlaps in random crowds or in a scrolled month); E2E
+  `frontend/tests/redesign/subscriptions-line-scroll.spec.ts` at 1024x768, 1280x800 and 1440x900,
+  each test on its own profile (a stack's count, total and "+N"; a drag scrolls and opens nothing;
+  a single node of a scrolled line opens its editor; a row of a stack's list opens its bill; the
+  wheel and the arrow keys scroll; nothing overlaps, with #839's measure moved to
+  `subscription-line-helpers.ts`; a month that fits does not scroll);
+  `features/__tests__/dashboardSubscriptionsOpensBill.test.tsx` (one tap, `aria-haspopup="dialog"`);
+  `subscriptions-line-labels.spec.ts` now looks for the stack caption instead of "N due".
+
+### Update: the new worker is ready before the notice, and Reload shows progress
+
+- **Why Reload sat still for 3 to 5 seconds**: the version poll (`frontend/src/core/appVersion.ts`)
+  runs on every return to the tab, while the browser's own service-worker check is throttled to
+  once in 15 minutes, so the poll nearly always found a deploy and raised the notice before the new
+  worker existed. `reloadToLatest` then fetched `sw.js`, waited up to 2.5 s for the install and,
+  when that timed out, unregistered and reloaded from the network, all after the tap with nothing
+  on screen.
+- **Worker first, notice second** (`checkForUpdate`): when the poll finds a deploy and a worker
+  controls the page, it calls `requestUpdateCheck()` from `@pwa-kit` and holds the notice until the
+  new worker is waiting (`noteWaitingBuild`). `WORKER_READY_GRACE_MS` (30 s) still raises it if the
+  worker never arrives. With no worker (dev server, unsupported browser) it goes up at once.
+- **Progress** (`frontend/src/components/UpdatingOverlay.tsx`, mounted in `Root.tsx` beside the
+  toasts, outside App's loading gate): Reload, and the hashchange auto-reload, raise "Updating
+  Token Circles…" with the orbit spinner and "Switching to" the target version. It is a modal
+  dialog at z-index 10000, after the toasts, so InfoTip (10001) stays the top layer.
+- **State machine** (`frontend/src/core/updateReload.ts` `nextUpdatePhase`, `startUpdateReload`):
+  after `SLOW_AFTER_MS` (4 s) the wording says it is slow; after `FALLBACK_RELOAD_AFTER_MS` (10 s)
+  with no reload, a plain `location.reload()`; after `GIVE_UP_AFTER_MS` (20 s) the overlay says to
+  close every tab or the installed app and reopen, with Try again and Not now
+  (`dismissUpdateFailure`). Offline at the tap, it says so instead of reloading the cached build.
+- **Measured** in the new build spec at 390x844 in Chromium: tap to reload starting went from
+  153 ms to 12 ms, and tap to the new build drawn from 1534 ms to 1377 ms. With
+  `UPDATE_RELOAD_LATENCY_MS=300` standing in for a phone round trip, they went from 7155 ms to
+  84 ms and from 14321 ms to 2450 ms; the install now happens before the notice, in the
+  background.
+- **Tests**: `core/__tests__/updateReload.test.ts` (the transition table, and the timers: slow,
+  plain-reload fallback, give-up, offline, retry, dismiss, a throwing graceful path);
+  `core/__tests__/appVersion.test.ts` (the notice held for a controlling worker and released by
+  `noteWaitingBuild` or the grace timer, at once without one, and its Reload raising the overlay);
+  `frontend/tests/redesign/update-reload-build.spec.ts`, added to `playwright.build.config.ts`,
+  serves build A, installs it, deploys build B and taps Reload (its checks of a waiting worker, the
+  overlay inside 100 ms and the reload starting inside 1 s all fail on main). The overlay's icon
+  is on the brand-icon list in `brandTextContrast.test.ts`.
+
+### Dashboard: Upcoming opens a bill in the Bills page's editor
+
+- **One editor, two owners** (`frontend/src/features/billsRedesign/BillEditorDialog.tsx`): the
+  Bills page's Add or Edit dialog and its Add Category dialog moved out of `BillsRedesign.tsx` into
+  a component that takes the form, whether it is an edit, the category options, close and the
+  add-category flow. Bills renders it where it was, with its own forms; the Dashboard renders its
+  own copy with its own `createBillForm` (since #833 through `createBillEditorLauncher` in
+  `billEditorLauncher.tsx`). Of the 337 lines moved, 329 are identical once each `props.x` is
+  mapped back to the Bills name it replaced.
+- **Rows that open** (`dashboardRedesign/DashboardRedesign.tsx`, `DashboardRedesign.module.css`):
+  hover, focus and press tint an Upcoming row, and a chevron (a Bills row's SVG path) moves 2 px on
+  hover or focus and stays put under reduced motion. The bill's name is a native button, so Tab
+  reaches it and Enter or Space opens it; a click or tap anywhere on the row opens it too. Rows are
+  at least 44 px tall.
+- **Rows that stay plain** (no button, chevron or tab stop): every row on a View only profile, as
+  Bills opens no editor there; a row without a numeric id; a row whose type is neither bill nor
+  subscription. A Totals only profile still shows its note instead of the list.
+- **Prefill**: name, amount, due date, category, frequency, type and autopay, as a Bills row's Edit
+  does, and a subscription opens as a subscription. `Bill` (`frontend/src/types/models.ts`) gains
+  `autopay?: number | boolean | null`, which both backends already sent.
+- **Refresh and requests**: after a save Upcoming reloads through the existing bills to dashboard
+  invalidation in `core/dataVersions.ts`. The editor reads `/api/categories` only when it opens,
+  so loading the Dashboard makes no extra request.
+- **Profile**: as merged, a save went to the active profile, as an edit on Bills did then. "A change
+  to a bill goes to the profile that owns it" (#843) sends it to the bill's own profile.
+- **Tests**: `frontend/src/features/__tests__/dashboardUpcomingOpensBill.test.tsx` on the
+  local-first router over fake-indexeddb (opening from the row and from the name, a subscription
+  as a subscription, saving a new amount and due date, View only rows plain, an unknown type
+  plain; 5 of its 6 fail with `DashboardRedesign.tsx` put back to main); E2E
+  `frontend/tests/redesign/dashboard-upcoming-opens-bill.spec.ts` on a 360x800 touch phone (rows
+  53.5 to 54.5 px tall, a scroll width of 360, Enter and a tap open the editor, saving 31.85 shows
+  in the row).
+
+### People: Forgive the rest of a loan
+
+- **A forgive row is an ordinary expense** (`shared/peopleForgive.ts` `planForgive`): in the
+  expense category picked (one that does not hold loans), on no account, dated the day the client
+  sends (its local today), described by `forgiveDescription` ("Forgave the rest of Ana's loan"),
+  with the person in the new `transactions.forgives_person_id`. `person_id` and `loan_role` stay
+  empty, so the rules for rows outside a loan category are unchanged. It is a column of its own
+  because the transaction form sends `person_id: null` for every row outside a loan category and
+  never sends this one; a new `loan_role` value would have needed its CHECK constraint, and so the
+  transactions table, rebuilt.
+- **Migration 0052** (`worker/migrations/0052_forgiven_loans.sql`, additive):
+  `forgives_person_id INTEGER REFERENCES people(id)` and an index on (`profile_id`,
+  `forgives_person_id`). No IndexedDB version: the local handlers filter a profile's rows in
+  memory.
+- **`POST /api/people/:id/forgive`** with `{ currency, category_id, date? }`, both runtimes
+  (`worker/src/routes/people.ts`, `frontend/src/core/storage/handlers/people.ts`), checked by
+  `checkForgive` and built by `planForgive`. 201 answers the row and the balances after it, 404 a
+  person outside the profile; `FORGIVE_MESSAGES` cover no currency, nothing owed to you in it (also
+  when you owe them), a loan or income category, and a date that is not a real day. In a foreign
+  currency the row's `amount_local` is the ledger's `open_local`.
+- **Ledger** (`shared/peopleLedger.ts` `ledgerRowDelta`, `forgivenPersonIdOf`): a forgive row
+  counts as minus its amount whatever its type, carries no role, is never flagged, and its source
+  is `'forgiven'`. It counts wherever a person's open amount is read: `GET /api/people`,
+  `/api/people/:id/rows`, the dashboard and net worth `peopleLoans`, and MCP `list_people` and
+  `get_person_rows`, also on a profile with no loan category left. Deleting a person a forgive row
+  names answers 409, and a merge moves forgive rows to the target.
+- **Edit guards** (`forgiveRowEditProblems`, `worker/src/routes/transactions.ts`,
+  `handlers/transactions.ts`): an edit, bulk edit or mark-as-loan that would make the row a loan
+  row, or money in, is refused with "This row forgives a loan. Delete it to open the loan again.";
+  one that would put it on an account with "A forgive row stays off your accounts: the money left
+  one when you lent it.", since the lent money would otherwise leave the balance twice.
+- **People** (`frontend/src/features/people/PeoplePage.tsx`, now `PersonPanel.tsx` after #830's
+  rows that open in place): each currency they owe you in gets Forgive the rest, a form that says
+  what will happen, takes a spending category and confirms with "Forgive €40.00". The new row
+  reads Forgiven with its category and Remove, which asks first, then deletes it. Hidden on a
+  read-only profile. Only money owed to you can be forgiven; the other direction is a follow-up.
+- **Transactions** (`transactionsRedesign/transactionGrouping.ts`, `TransactionDetailDrawer.tsx`,
+  `features/transactionForm.ts`): a forgive row reads "Forgiven loan" where other rows show their
+  account, not "Unassigned". The drawer shows that as plain text in place of the account picker,
+  and the form check asks no account of it, so an edit can be saved; before, the form demanded an
+  account and the server refused any. A copy of the row is an ordinary new row.
+- **The line under the net worth chart** (`dashboardRedesign/WealthView.tsx`,
+  `WealthView.module.css`): the "Open with people" strip becomes one neutral line, "Not counted in
+  net worth: €265.00 owed to you, €62.50 you owe. Who owes whom". A zero side is left out,
+  currencies are joined with " · ", the line is hidden when nothing is open (the old strip rendered
+  empty when every amount rounded to zero), and its link is 44 px tall on phones (19 px before).
+  `peopleLoans` is unchanged.
+- **Restore** (`worker/src/backup.ts`, `frontend/src/core/storage/idb.ts`,
+  `frontend/src/core/storage/backup.ts`): both restores map `forgives_person_id` through the person
+  map, as they do `person_id`. Before, the Worker's `POST /api/import` answered 500
+  (`FOREIGN KEY constraint failed`) and restored nothing, and the local restore kept the old id, so
+  the person owed the forgiven amount again. Both refuse, before anything is replaced, a forgive
+  row naming a person the file does not carry or one in another profile (422 on the Worker).
+- **The net worth chart, measured and left as it is**: `/api/dashboard/net-worth` walks back from
+  today's account total by each month's income less spending, so a forgive row (spending on no
+  account) lowers the forgive month's change and raises every month-end before it by the amount.
+  Today's total and `momBalanceDelta` do not move.
+- **Tests**: 9 contract scenarios in `shared/contract/scenarios/people.ts` on both runtimes
+  (settling, delete opens the loan again, refusals and 404, two currencies, delete 409 and merge,
+  refused edits, no loan category, exports, search and PDFs with a row on no account, backup and
+  restore); `features/people/__tests__/peopleForgive.test.ts`, `PeoplePageForgive.test.tsx` and
+  `forgiveRowSearch.test.tsx`; `core/storage/__tests__/peopleForgiveLocal.test.ts`,
+  `forgiveRowPdf.test.ts` and `forgiveBackupRestore.test.ts`;
+  `transactionsRedesign/__tests__/forgiveRowLabel.test.tsx`;
+  `dashboardRedesign/__tests__/wealthPeopleLoans.test.tsx`;
+  `worker/test/forgiven-loans-migration-0052.test.ts`, `forgive-backup-restore.test.ts` and
+  `mcp-tools-people.test.ts`.
+- **Known limits**: no MCP tool makes a forgive row; turning on "Holds money lent or borrowed" for
+  a category that holds one is not guarded; with every loan category off, a forgive row on its own
+  reads as "you owe"; there is no idempotency key.
+
+### Ledger: an account's balance before its first check works back from that check
+
+- **The rule** (`shared/balanceAnchors.ts` `balanceAsOf`, `worksBackFromFirstCheck`): for a day
+  before an account's first check, an account with no starting balance, no starting date and no
+  opening anchor now reads the first check's balance less the rows after that day, up to the
+  check. Before, it read the check's own balance, so with a check typed mid-month before that
+  month's rows were imported, the month change under Net Worth counted only the rows after the
+  check and every month before it showed none. A first anchor that is an opening (`migrated`), a
+  starting balance other than 0, and a starting date with a starting balance of 0 keep their
+  rules. Today's balance does not change.
+- `periodBalanceLowerBound` (the Worker's dashboard row window) needs no change: with rows cut to
+  (bound, end], the rows the work-back would need cancel out of the month's change, and a unit
+  test pins that for a check inside the month and after it. `balanceAsOf` and
+  `periodBalanceChange` take the starting date as an optional last argument, which both dashboard
+  callers pass.
+- **`works_back_from`** (the first check's day, or null; `worksBackFrom`) on
+  `GET /api/accounts/:id/anchors` and `GET /api/accounts`, both runtimes.
+- **`POST /api/accounts/:id/opening`** with `{ as_of_date, balance, balance_date? }`, both runtimes
+  (`checkOpening`, `planOpening`; `worker/src/routes/anchors.ts`,
+  `frontend/src/core/storage/handlers/anchors.ts`): adds a `migrated` anchor on `as_of_date`, with
+  `balance` less the rows in (`as_of_date`, `balance_date`] when the balance is from a later day;
+  sets the account's `starting_balance` and `starting_date`; and records the first check again
+  (`drift_at_save`, `rows_at_save`, `rows_from`), since its period now starts at the opening. It is
+  refused with a field error when the account already has an opening, has no check yet, opens on
+  or after its first check, or gives a balance day outside [opening day, first check]. No
+  migration: it writes columns that already exist.
+- **Screens**: Balance check (`frontend/src/features/BalanceCheck.tsx`) gets a "Before your first
+  check" section that says how the balance is worked out until that day, and Add opening balance
+  opens an inline form (Opened on, Balance, and an optional Balance on). The account drawer
+  (`accountsRedesign/AccountDetailDrawer.tsx`) says the same for the active profile's accounts,
+  and its Add opening balance (only where the profile can write) opens the dialog on that form.
+- **Check line wording** (`BalanceCheck.tsx` `CheckLine`): an unflagged check said "within what
+  this account allows" of the drift now, while the flag is decided by the drift at save. It now
+  says "within" only of the drift at save and gives the drift now beside it when the two differ
+  ("Off by 42.00 now. When it was saved it was off by 2.00, within what this account allows.").
+- **Tests**: `frontend/src/core/__tests__/workBackFromFirstCheck.test.ts` (10); a contract scenario
+  in `shared/contract/scenarios/anchors.ts` on both runtimes (month changes before and after an
+  opening, `works_back_from` in both reports, the four refusals, the first check recorded again,
+  an import row that still waits at the check); `features/__tests__/balanceCheck.test.tsx` (the
+  section, the form and the wording) and `accountDrawerWorksBack.test.tsx` (2).
+- **Not done**: no screen removes an opening. The anchor DELETE accepts one, but it would leave the
+  starting balance and date in place.
+
+### Ledger: a check holds import rows only while its period still has the rows it counted
+
+- **What was wrong**: Delete all transactions and Undo import keep an account's balance checks but
+  remove the rows those checks counted. Importing the same file again then held every row dated
+  inside a checked period at a check instead of importing it, because a check held rows in its
+  period whatever had happened to them.
+- **The rule** (`shared/balanceAnchors.ts` `agreesWithRows`, `lastHoldingAnchor`, `rowsNow`,
+  `withRowsNow`): each anchor records how many rows its period counted (`rows_at_save`) and the
+  day that period started after (`rows_from`, the anchor before it), so adding or removing another
+  check later does not change which rows a check counted. `insideCheckedPeriod` asks for the
+  latest check that counts and still has its rows, and holds a row only when the period it lands
+  in still agrees. An anchor with `rows_at_save` null (an opening, a first check, a row written by
+  an older client) agrees, and a row on or before the first anchor is history, both as before.
+- **Accept, save and edit** (`acceptedAgreement`; `worker/src/anchors.ts`,
+  `frontend/src/core/storage/handlers/anchors.ts`, `anchorStore.ts`): accepting a check records the
+  drift it agrees with (`drift_at_save` set to its drift now) and its period's rows now;
+  `accepted_at` keeps the first accept, and accepting again records them again. Before, accept set
+  only `accepted_at`. Saving a check records its rows, and an edit records them again only when its
+  balance or day changes.
+- **Both runtimes**: `checksForAccounts(..., { rows: true })` and `worker/src/routes/imports.ts`
+  on the Worker, `handlers/importFlow.ts` in local-first. The soft lock and the Import anyway
+  refusal read the ledgers without row counts, so every check agrees there, as before.
+- **Migration 0051** (`worker/migrations/0051_anchor_rows_agreed.sql`, additive): nullable
+  `account_anchors.rows_at_save INTEGER` and `account_anchors.rows_from TEXT`, then a backfill so
+  every check saved before agrees with the rows its period has now, counting a row where
+  `rowEffects` counts it (each side of a transfer on its own date). IndexedDB version 20 runs the
+  same backfill (`anchorStore.ts` `writeRowsAgreed`) with the local rule that a transfer with no
+  destination moves nothing. Backups already carry both columns (the export reads `SELECT *`, the
+  restore inserts by `columnsFor(table)`, the local backup copies whole records).
+- **Not the drift rule**: holding only while a check's drift matches the drift it agreed with was
+  built as a mutation of the branch and failed three of the nine new scenarios (an earlier check
+  with a difference added before, Import anyway, and rows that cancel out).
+- **Copy**: the Delete all warning (`frontend/src/core/deleteDisclosure.ts`) adds "Your balance
+  checks stay, and the rows they counted come back without waiting at them."; the MCP
+  `accept_anchor` description (`worker/src/mcp/tools-anchors.ts`) says what accepting records.
+- **Tests**: 9 contract scenarios in `shared/contract/scenarios/checkedPeriod.ts` on both runtimes
+  (6 fail against main's code; the 3 that pass are guards that hold either way); unit tests in
+  `frontend/src/core/__tests__/balanceAnchors.test.ts`;
+  `worker/test/anchor-rows-migration-0051.test.ts` (the SQL backfill against `ledgerOf` and
+  `anchorPeriods` on invented data); `idb-v20-anchor-rows.test.ts`;
+  `worker/test/mcp-accept-anchor.test.ts`. Eight test files that pin the IndexedDB version now
+  expect 20.
+- **Known limit**: deleting one row by hand inside a checked period (after the soft lock asks)
+  lowers that period's count, so its check stops holding import rows until it is saved again,
+  edited or accepted.
+
+### People: Who owes whom, a ledger per person and currency
+
+- **Schema** (`worker/migrations/0050_people_ledger.sql`, IndexedDB version 19 in
+  `frontend/src/core/storage/idb.ts`): a `people` table and store, `categories.holds_loans`, and
+  `transactions.person_id` and `transactions.loan_role` (`lent`, `borrowed`, `repaid`). The
+  migration moves only existing cross-profile `borrowed` and `reimbursement` transfer legs into a
+  dedicated category per (`profile_id`, type) with `holds_loans = 1` and `exclude_from_totals = 1`,
+  under a name that does not clash; it never matches or changes an ordinary category by name.
+- **Shared engine** (`shared/peopleLedger.ts`): case-folded `personNameKey`; per-currency running
+  open balances in date order, open being money out less money in (`computePersonRowLedger`);
+  `inferLoanRole` and `assignChronologicalLoanRoles`; `loanRoleDisagreementFlag`, which flags a
+  row and never rewrites it; and `computePeopleSummary`, which merges linked household transfer
+  legs without counting them twice.
+- **Categories and totals**: the "Holds money lent or borrowed" switch (`shared/categorySchema.ts`,
+  `features/categoryForm.ts`, `CategoriesRedesign.tsx`) keeps `exclude_from_totals` on while it is
+  on. Clearing it, or deleting or resetting a loan category, clears `person_id` and `loan_role` on
+  its rows. Household transfers find their category through `ensureLoanCategory(profileId, type)`
+  instead of by name. Categories with `exclude_from_totals` are left out of budget spending,
+  zero-based income, history, alerts, forecast and backfill queries on both runtimes.
+- **Net worth**: `/api/dashboard` and `/api/dashboard/net-worth` carry an optional `peopleLoans`
+  (owed to you, you owe, net, per currency; `computePeopleLoansNetWorth`) only while a balance is
+  open, shown on the Dashboard's Wealth view and not counted in the total.
+- **Routes, both runtimes** (`worker/src/routes/people.ts`,
+  `frontend/src/core/storage/handlers/people.ts`): `/api/people` create, read, update and delete
+  (409 on a duplicate name, or on deleting a person who has rows), `GET /api/people/unnamed/rows`,
+  `GET /api/people/:id/rows`, `POST /api/people/:id/merge` and `POST /api/transactions/mark-loan`.
+  `DELETE /api/transactions` keeps `people`.
+- **Import and MCP**: a "Money lent or borrowed" (`loan`) role in import mapping and rules
+  (`shared/importMapping.ts`, `shared/bankImport/rulesSpec.ts`), the person's name taken after
+  duplicates and transfer linking (`extractLoanPersonName`), a notice for rows that name nobody, and
+  roles assigned in date order. MCP tools `list_people`, `get_person_rows`, `mark_loan_rows` and
+  `merge_people` (the last two dry run first) in `worker/src/mcp/tools-people.ts`, and `personName`
+  and `loanRole` on `create_transactions`.
+- **Backups and wipes**: `people` travels in backup and restore with `profile_id`,
+  `linked_profile_id` and `transactions.person_id` remapped (`worker/src/backup.ts`,
+  `frontend/src/core/storage/backup.ts`), goes with a profile's wipe or delete, and is listed in
+  `worker/scripts/time-machine.ts`.
+- **Screens**: the Who owes whom page (`frontend/src/features/people/PeoplePage.tsx`, `#people`, in
+  the rail's Tools group) with open, settled and unnamed views, a person's rows with running
+  balances and flags, recording a loan or a repayment, edit, merge and delete, down to 360 px; loan
+  fields, and a confirm before a row leaves a loan category, in `TransactionDetailDrawer.tsx`;
+  Mark as a loan in `BulkBar.tsx`; links from `CounterpartiesRedesign.tsx` and
+  `HouseholdManager.tsx`. Later changes: "Not named yet" became a row of the list (its own section
+  below) and #830's rows open in place.
+- **Defaults taken**: open loans stay out of the net worth total; Forgive the rest was left for
+  later (now its own section above); partners sharing one profile keep plain transfers that name no
+  person.
+- **Tests**: 11 contract scenarios in `shared/contract/scenarios/people.ts` on both runtimes;
+  `worker/test/people-migration-0050.test.ts`, `people-backup-hardening.test.ts` and
+  `mcp-tools-people.test.ts`; `idb-v19-people-ledger.test.ts`;
+  `features/people/__tests__/PeoplePage.test.tsx`, `peopleIntegrations.test.tsx` and
+  `peopleLedger.test.ts`; E2E `frontend/tests/people-ledger.spec.ts` and
+  `frontend/tests/redesign/rail.spec.ts` (the 360 px layout and touch targets).
+
 ### A change to a goal, a category or a budget goes to the profile that owns it
 
 - **Each change names the row's profile** (#843's `RowRequest`): the goal editor's save and Add
@@ -90,6 +462,7 @@ All notable changes to Token Circles are documented here. The format is based on
   `frontend/src/features/__tests__/scanLeavesOutLoans.test.ts`, a store test in
   `achievementsStore.test.ts`, and a contract scenario in `shared/contract/scenarios/people.ts` that
   holds the badges' month totals to `GET /api/dashboard` on the Worker and in local-first.
+
 ### People: "Not named yet" amounts line up with the person rows
 
 - **One set of columns for the list** (`frontend/src/features/people/PeoplePage.module.css`): `.rows`
@@ -102,6 +475,7 @@ All notable changes to Token Circles are documented here. The format is based on
   nameless loan rows, measures the right edge of every row's amounts at 12 widths from 360 to
   1920 px (within 0.5 px) and that nothing scrolls sideways. It failed at every width above 600 px
   before the change.
+
 ### Examples: plans the scan can find, balance checks and goals, and Refresh example data
 
 - **Example data**: card charges for every subscription and plans the scan can find (was #845);
