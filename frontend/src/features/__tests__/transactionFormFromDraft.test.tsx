@@ -207,6 +207,14 @@ describe('the full form, opened from the quick entry', () => {
     await formOpens()
 
     byTestId('tx-type-transfer').click()
+    // The page loads its accounts on its own, after the form can open (TransactionsRedesign's
+    // loadAccounts). Until they are in, the destination lists none, and a value set on it does not
+    // take: the save is then refused for having no destination, and nothing is stored.
+    await vi.waitFor(() => {
+      expect(
+        byTestId('tx-transfer-account').querySelector(`option[value="${String(SAVINGS)}"]`)
+      ).not.toBeNull()
+    }, 5000)
     const to = byTestId('tx-transfer-account')
     to.value = String(SAVINGS)
     to.dispatchEvent(new Event('input', { bubbles: true }))
