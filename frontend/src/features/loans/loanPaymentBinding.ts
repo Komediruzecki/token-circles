@@ -28,7 +28,12 @@
  * leaves that charge out; anything else is the binding's failure.
  */
 import { occurrenceNear } from '../../../../shared/billSchedule'
-import { firstDueDate, paymentBillOf, startDateOnDay } from '../../../../shared/loanPayments'
+import {
+  billConversion,
+  firstDueDate,
+  paymentBillOf,
+  paymentShapeOf as sharedPaymentShapeOf,
+} from '../../../../shared/loanPayments'
 import { matchesPayeePattern, payeePatternOf, payeeText } from '../../../../shared/payeeText'
 import { apiGet, apiPost, apiPut, listRows } from '../../core/api'
 import { ApiError } from '../../core/apiError'
@@ -96,8 +101,6 @@ interface PaymentOnBill {
   transaction_id: number | null
 }
 
-const day = (date: string) => Number(date.slice(8, 10))
-
 /** The charges of `loan`'s profile among `charges`, each once, oldest first. */
 export function chargesOfLoan(
   loan: PickedLoan,
@@ -113,24 +116,9 @@ export function chargesOfLoan(
     .sort((a, b) => a.date.localeCompare(b.date) || a.id - b.id)
 }
 
-/** The most common of `values`; on a tie, the one that comes last (the latest charge's). */
-function mostCommon(values: readonly number[]): number {
-  const counts = new Map<number, number>()
-  for (const value of values) counts.set(value, (counts.get(value) ?? 0) + 1)
-  let best = values[values.length - 1]!
-  for (const value of values) if ((counts.get(value) ?? 0) > (counts.get(best) ?? 0)) best = value
-  return best
-}
-
-/**
- * What the bank takes, as most of the charges show it: the amount (to the cent) and the day of the
- * month most of them have, the latest charge's on a tie. A one-off extra payment in a selection
- * neither sets the bill's amount nor its day.
- */
+/** What the bank takes, as most of the charges show it (shared/loanPayments.ts). */
 export function paymentShapeOf(charges: readonly PaymentCharge[]): { amount: number; day: number } {
-  const oldestFirst = [...charges].sort((a, b) => a.date.localeCompare(b.date) || a.id - b.id)
-  const cents = mostCommon(oldestFirst.map((c) => Math.round(c.amount * 100)))
-  return { amount: cents / 100, day: mostCommon(oldestFirst.map((c) => day(c.date))) }
+  return sharedPaymentShapeOf(charges)
 }
 
 /**
@@ -317,30 +305,17 @@ async function paymentsOnBill(bill: { id: number; profile_id: number }): Promise
 }
 
 /**
- * The edit that makes `bill` the loan's payment, as `charge` shows it: the loan, type 'bill', the
- * charge's amount and account, and its day (the first due date moves to that day of its own month).
- * The payee words are set only on a bill that has learned none: a learned pattern already finds
- * its charges.
+ * The edit that makes `bill` the loan's payment, as `charges` show it (shared/loanPayments.ts
+ * billConversion): a bill that has payments keeps its day, so they stay on its dates.
  */
 export function conversionOf(
   bill: BindableBill,
   loan: PickedLoan,
   charges: readonly PaymentCharge[] = [],
-  payee?: string | null
+  payee?: string | null,
+  hasPayments = false
 ): Record<string, unknown> {
-  const edit: Record<string, unknown> = { loan_id: loan.id, type: 'bill' }
-  const latest = charges[charges.length - 1]
-  if (!latest) return edit
-  const shape = paymentShapeOf(charges)
-  edit.amount = shape.amount
-  edit.day_of_month = shape.day
-  if (bill.due_date) {
-    const moved = startDateOnDay(bill.due_date, shape.day)
-    if (moved) edit.due_date = moved
-  }
-  if ((latest.account_id ?? null) !== null) edit.account_id = latest.account_id
-  if (payee && !bill.payee_pattern) edit.payee_pattern = payee
-  return edit
+  return billConversion(bill, loan.id, charges, payee, hasPayments)
 }
 
 /**
@@ -389,13 +364,17 @@ export async function bindLoanPayment(request: BindRequest): Promise<BindResult>
   }
 
   let bill: { id: number; profile_id: number } & Parameters<typeof linkOrder>[0]
+  /** The payments the bill has, which the links take the place of or leave to check. */
+  let existing: PaymentOnBill[] = []
   const own = paymentBillOf(bills, loan.id)
   const converted = own ? null : existingBillOf(bills, paidBy, charges)
   if (own) {
     // The loan's bill only gains links: its amount, day and history stay as they are.
     bill = own
   } else if (converted) {
-    const edit = conversionOf(converted, loan, charges, payee)
+    // Read first: a bill that has payments keeps its day, so they stay on its dates.
+    existing = await paymentsOnBill(converted)
+    const edit = conversionOf(converted, loan, charges, payee, existing.length > 0)
     await apiPut(`/api/bills/${String(converted.id)}`, edit, { profileId })
     bill = { ...converted, ...(edit as Partial<BindableBill>) }
   } else {
@@ -430,7 +409,7 @@ export async function bindLoanPayment(request: BindRequest): Promise<BindResult>
   // A charge on a bill already needs no link: on this one it is in, and one on another bill stays.
   const unlinked = charges.filter((c) => !paidBy.has(c.id))
   const elsewhere = charges.filter((c) => paidBy.has(c.id) && paidBy.get(c.id) !== bill.id).length
-  const existing = own || converted ? await paymentsOnBill(bill) : []
+  if (own) existing = await paymentsOnBill(bill)
   const counts = await linkCharges(bill, unlinked, existing)
   return { billId: bill.id, ...counts, leftOut: counts.leftOut + elsewhere }
 }

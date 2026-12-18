@@ -7,7 +7,8 @@
  */
 import { BILL_MESSAGES } from '../../billSchema';
 import { addCalendarMonths } from '../../calendarMonths';
-import { firstDueDate, paidThisMonth, paymentBillOf } from '../../loanPayments';
+import { billDay, occurrenceOf } from '../../billSchedule';
+import { billConversion, firstDueDate, paidThisMonth, paymentBillOf } from '../../loanPayments';
 import { addTransaction, expectMoney, isoDay } from '../helpers';
 import { added, expectOk, scenario } from '../types';
 import type { ContractApi, Expect, Json } from '../types';
@@ -331,4 +332,60 @@ export const loanPayments = [
     expect((await stored(api, expect, plain)).loan_id ?? null).toBeNull();
     expect((await api.stored(api.profile)).bills).toBe(2);
   }),
+  scenario(
+    'converting a bill that has payments keeps its day, so they stay on its dates',
+    async (api, expect) => {
+      // A mortgage due the 1st, its charges taken on the 3rd and filed under the 1st.
+      const car = await loan(api, expect);
+      const firstOf = (months: number) => `${monthsAgo(months).slice(0, 7)}-01`;
+      const thirdOf = (months: number) => `${monthsAgo(months).slice(0, 7)}-03`;
+      const mortgage = await added(
+        api,
+        expect,
+        '/api/bills',
+        billForm({
+          name: 'Northwind Mortgage',
+          amount: 640,
+          dueDate: firstOf(3),
+          day_of_month: 1,
+          type: 'bill',
+          frequency: 'monthly',
+        })
+      );
+      const charges = [];
+      for (const months of [2, 1]) {
+        const date = thirdOf(months);
+        charges.push({ id: await loanCharge(api, expect, months, { date }), date, amount: 640 });
+      }
+      await linkAll(
+        api,
+        expect,
+        mortgage,
+        charges.map((c) => c.id)
+      );
+      const before = await paymentsOf(api, expect, mortgage);
+      expect(before.map((p: Json) => p.occurrence).sort()).toEqual([firstOf(2), firstOf(1)]);
+
+      // The binding's edit: the loan, and the bank's amount, from the charges the bill holds.
+      const edit = billConversion(
+        await stored(api, expect, mortgage),
+        car,
+        charges,
+        'northwind bank loan',
+        before.length > 0
+      );
+      expectOk(expect, await api.put(`/api/bills/${mortgage}`, edit), 'PUT the conversion');
+
+      const row = await stored(api, expect, mortgage);
+      expect(row.loan_id).toBe(car);
+      // Every payment is still on one of the bill's own dates: none reads missed, none twice.
+      expect(billDay(row)).toBe(1);
+      for (const payment of await paymentsOf(api, expect, mortgage)) {
+        expect(occurrenceOf(row, payment.occurrence)).toBe(payment.occurrence);
+      }
+      expect(
+        (await paymentsOf(api, expect, mortgage)).map((p: Json) => p.transaction_id).sort()
+      ).toEqual(charges.map((c) => c.id).sort());
+    }
+  ),
 ];

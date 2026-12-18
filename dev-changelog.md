@@ -839,7 +839,9 @@ Reload and Clear cache & reload did nothing. Signed out and offline, the app did
   naming that loan; a link to a bill the bills read lacks stops it too (that read failed). The
   loan's own payment bill only gains links. Else the one bill the charges are on, or the one
   active unbound bill whose `payee_pattern` finds them, is converted (`PUT { loan_id, type:
-'bill', amount, day_of_month, due_date, account_id, payee_pattern if none }`); charges on two
+'bill', amount, account_id, payee_pattern if none }`, built by `billConversion`, plus
+  `day_of_month` and `due_date` only on a bill with no payments yet: one that has payments keeps
+  its day, so they stay on its dates); charges on two
   bills stop the binding, naming both. Else a bill named after the loan is added. Amount and day
   are the ones most charges show (`paymentShapeOf`), so an extra payment sets neither. Each
   charge on no bill goes through `POST /api/bills/:id/mark-paid { transactionId }`, each date's
