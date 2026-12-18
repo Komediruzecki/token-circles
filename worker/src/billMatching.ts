@@ -8,11 +8,20 @@
  * profile the caller may change: a profile shared as View only or Totals only is read as it is,
  * with no write and no question. Running it twice writes nothing the second time, and two runs at
  * once write each payment once: the unique keys on bill_payments (bill and date, transaction) keep
- * the second insert out, and a takeover changes only a row still paid outside the app.
+ * the second insert out, and a takeover changes only a row still paid outside the app or still
+ * autopay's.
+ *
+ * After the matcher, on the same reads and in the same batch, autopay records the payment of each
+ * bill with autopay on whose date has come (shared/billAutopay.ts): the expense Mark paid would
+ * write, dated on the due date, its `autopay` row, and the bill's autopay_through moved to the date.
+ * When the bank's charge for that date comes and fits, it takes the row's place, and the expense
+ * goes with what it moved (billExpenses.ts), its note and category carried to the charge when the
+ * charge has none.
  */
 import { addDays } from '../../shared/calendarMonths';
 import { matchFrom } from '../../shared/billSchedule';
 import { describeChecks, matchBillPayments, newestChargeFirst } from '../../shared/billMatcher';
+import { autopayToRecord } from '../../shared/billAutopay';
 import type {
   CheckedCharge,
   MatchBill,
@@ -20,8 +29,20 @@ import type {
   MatchPayment,
   PaymentToCheck,
 } from '../../shared/billMatcher';
+import type { AutopayBill } from '../../shared/billAutopay';
+import { configuredBaseCurrency } from './base-currency';
+import {
+  carryExpenseStatement,
+  expenseById,
+  expenseRemovalStatements,
+  recordedPaymentStatements,
+} from './billExpenses';
+import type { Claim, ExpenseBill, RecordedExpense } from './billExpenses';
 import * as db from './db';
 import { canAccessProfile } from './profile';
+
+/** A bill as the matcher and autopay read it. */
+type CheckedBill = MatchBill & AutopayBill & ExpenseBill;
 
 /**
  * The most days before the date a bill's matcher looks from that a payment can be filed under: a
@@ -30,18 +51,33 @@ import { canAccessProfile } from './profile';
 const PAYMENT_REACH_DAYS = 31;
 
 /**
- * Match the profile's charges to its active bills on `today` and write the payments the rule
- * answers. Answers the charges it asks about, newest first.
+ * Match the profile's charges to its active bills on `today`, record autopay's payments, and write
+ * what both answer in one batch. Answers the charges it asks about, newest first.
  */
 export async function checkBillPayments(
   DB: D1Database,
   profileId: number,
   today: string
 ): Promise<PaymentToCheck[]> {
-  const bills = await db.all<MatchBill>(
+  const recorded = await matchAndRecord(DB, profileId, today, true);
+  // A payment autopay just recorded is one the bank's charge can replace: read again, so the
+  // question about that charge asks whether to replace it, not whether it pays an open date.
+  if (recorded !== true) return recorded;
+  const again = await matchAndRecord(DB, profileId, today, false);
+  return again === true ? [] : again;
+}
+
+async function matchAndRecord(
+  DB: D1Database,
+  profileId: number,
+  today: string,
+  autopay: boolean
+): Promise<PaymentToCheck[] | true> {
+  const bills = await db.all<CheckedBill>(
     DB,
     `SELECT id, name, amount, frequency, day_of_month, due_date, last_paid_date, is_active,
-            account_id, payee_pattern, amount_min, amount_max
+            account_id, payee_pattern, amount_min, amount_max, autopay, autopay_through,
+            category_id, notes
        FROM bills WHERE profile_id = ? AND is_active = 1`,
     profileId
   );
@@ -110,13 +146,51 @@ export async function checkBillPayments(
     // The bank's charge for a date paid outside the app: that row takes it, keeping its id, and
     // remembers what it was, so an undo puts the outside payment back (migration 0055). Only a row
     // still outside with no charge, and only a charge no row has. The SET reads the row as it was.
-    ...takeovers.map((takeover) =>
-      DB.prepare(
-        `UPDATE OR IGNORE bill_payments
+    ...takeovers
+      .filter((takeover) => takeover.payment_kind === 'outside')
+      .map((takeover) =>
+        DB.prepare(
+          `UPDATE OR IGNORE bill_payments
             SET transaction_id = ?1, kind = 'matched', amount = ?5, paid_date = ?6,
                 replaced_kind = kind, replaced_amount = amount, replaced_paid_date = paid_date,
                 by_payee_pattern = ?7
           WHERE id = ?4 AND bill_id = ?3 AND kind = 'outside' AND transaction_id IS NULL
+            AND NOT EXISTS (SELECT 1 FROM bill_payments x WHERE x.transaction_id = ?1)
+            AND ${charged}`
+        ).bind(
+          takeover.transaction_id,
+          profileId,
+          takeover.bill_id,
+          takeover.payment_id,
+          takeover.amount,
+          takeover.paid_date,
+          takeover.by_payee_pattern
+        )
+      ),
+  ];
+
+  // The bank's charge for a date autopay recorded: that row takes it, keeping its id, and the
+  // expense autopay wrote goes, its note and category carried to the charge when the charge has
+  // none. Only a row still autopay's with that expense, and only a charge no row has; the carry and
+  // the removal only once the row links the charge, and the removal only while the expense is as
+  // read.
+  const replacing = takeovers.filter(
+    (takeover) => takeover.payment_kind === 'autopay' && takeover.expense_id !== null
+  );
+  const expenses = new Map<number, RecordedExpense>();
+  for (const takeover of replacing) {
+    const expense = await expenseById(DB, takeover.expense_id!, profileId);
+    if (expense) expenses.set(expense.id, expense);
+  }
+  for (const takeover of replacing) {
+    const expense = expenses.get(takeover.expense_id!);
+    if (!expense) continue;
+    statements.push(
+      DB.prepare(
+        `UPDATE OR IGNORE bill_payments
+            SET transaction_id = ?1, kind = 'matched', amount = ?5, paid_date = ?6,
+                by_payee_pattern = ?8
+          WHERE id = ?4 AND bill_id = ?3 AND kind = 'autopay' AND transaction_id = ?7
             AND NOT EXISTS (SELECT 1 FROM bill_payments x WHERE x.transaction_id = ?1)
             AND ${charged}`
       ).bind(
@@ -126,11 +200,67 @@ export async function checkBillPayments(
         takeover.payment_id,
         takeover.amount,
         takeover.paid_date,
+        expense.id,
         takeover.by_payee_pattern
       )
-    ),
-  ];
+    );
+    const claim: Claim = {
+      sql: `EXISTS (SELECT 1 FROM bill_payments
+                     WHERE id = ? AND bill_id = ? AND transaction_id = ? AND kind = 'matched')`,
+      binds: [takeover.payment_id, takeover.bill_id, takeover.transaction_id],
+    };
+    statements.push(
+      carryExpenseStatement(DB, expense.id, takeover.transaction_id, profileId, claim),
+      ...expenseRemovalStatements(DB, expense, profileId, claim)
+    );
+  }
+
+  // Autopay, on what the matcher has just made too: a date it filled is paid.
+  const records = autopay
+    ? autopayToRecord({ bills, payments: [...payments, ...links], today })
+    : [];
+  if (records.length > 0) {
+    const baseCurrency = (await configuredBaseCurrency(DB, profileId)) ?? 'EUR';
+    const billById = new Map(bills.map((bill) => [bill.id, bill]));
+    for (const record of records) {
+      const bill = billById.get(record.bill_id)!;
+      // Each statement holds only while the bill is still the profile's, active and on autopay,
+      // has not had this date recorded by autopay already, and has no payment on it: a second run,
+      // a Mark paid or a charge that got there first leaves nothing for this one to write.
+      const claim: Claim = {
+        sql: `EXISTS (SELECT 1 FROM bills
+                       WHERE id = ? AND profile_id = ? AND autopay = 1 AND is_active = 1
+                         AND (autopay_through IS NULL OR autopay_through < ?))
+              AND NOT EXISTS (SELECT 1 FROM bill_payments WHERE bill_id = ? AND occurrence = ?)`,
+        binds: [bill.id, profileId, record.occurrence, bill.id, record.occurrence],
+      };
+      statements.push(
+        ...recordedPaymentStatements(
+          DB,
+          {
+            bill,
+            owner: profileId,
+            date: record.occurrence,
+            occurrence: record.occurrence,
+            paidDate: record.paid_date,
+            kind: 'autopay',
+            baseCurrency,
+          },
+          claim
+        ),
+        // Only once its row is in: the date is autopay's now, and never recorded again.
+        DB.prepare(
+          `UPDATE bills SET autopay_through = ?
+            WHERE id = ? AND profile_id = ?
+              AND (autopay_through IS NULL OR autopay_through < ?)
+              AND EXISTS (SELECT 1 FROM bill_payments
+                           WHERE bill_id = ? AND occurrence = ? AND kind = 'autopay')`
+        ).bind(record.occurrence, bill.id, profileId, record.occurrence, bill.id, record.occurrence)
+      );
+    }
+  }
   if (statements.length > 0) await DB.batch(statements);
+  if (records.length > 0) return true;
 
   return describeChecks(checks, bills, charges, profileId).sort(newestChargeFirst);
 }
