@@ -219,14 +219,16 @@ export const billMissed = [
     }
   ),
 
-  scenario("another profile's imports never make a bill wait", async (api, expect) => {
+  scenario("another profile's imports never decide whether a bill waits", async (api, expect) => {
     const loan = await loanPayment(api, expect);
-    await importRows(api.other, expect, [groceries(addDays(due(), 1))]);
-    expect((await listed(api, expect, loan)).missed_payment).toMatchObject({ state: 'missed' });
+    await importRows(api, expect, [groceries(addDays(due(), 1))]);
+    // The other profile's import has reached today: read with the bill's, it would end the wait.
+    await importRows(api.other, expect, [groceries(today())]);
+    expect((await listed(api, expect, loan)).missed_payment).toMatchObject({ state: 'waiting' });
     // Read across both profiles, as the household switcher reads: the same.
     const both = await api.household.get('/api/bills');
     expectOk(expect, both, 'GET /api/bills, both profiles');
     const row = (both.body as Json[]).find((b) => b.id === loan);
-    expect(row?.missed_payment).toMatchObject({ state: 'missed' });
+    expect(row?.missed_payment).toMatchObject({ state: 'waiting' });
   }),
 ];
