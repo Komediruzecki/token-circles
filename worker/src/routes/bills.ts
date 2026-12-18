@@ -42,8 +42,13 @@ import { accept, HttpError, refuse } from '../http';
 import * as db from '../db';
 import { localNow, localToday } from '../local-date';
 import { formatDate } from '../../../shared/dateFormat';
-import { moveStatements, undoneMoves } from '../recompute-balances';
-import { ledgerRowOf, unchangedSince } from './transactions';
+import {
+  carryExpenseStatement,
+  expenseRemovalStatements,
+  recordedExpenseOf,
+  recordedPaymentStatements,
+} from '../billExpenses';
+import type { Claim, RecordedExpense } from '../billExpenses';
 
 // Port of backend/routes/bills.js + backend/repositories/billsRepo.js.
 // Table: bills, LEFT JOINed to categories for name/color. Response shapes are
@@ -78,6 +83,8 @@ export interface BillRow {
   /** The range an amount that varies stays in (migration 0055): both or neither. */
   amount_min?: number | null;
   amount_max?: number | null;
+  /** The last due date autopay recorded (migration 0056), or null. */
+  autopay_through?: string | null;
   category_name?: string | null;
   category_color?: string | null;
 }
@@ -434,119 +441,37 @@ export function markPaidStatements(
   // "Since its period began" is shared/billSchedule.ts's paidFrom: the first of the month, 30 days
   // before a yearly bill's anniversary, or the date a weekly or biweekly bill last fell due.
   const periodStart = paidFrom(bill, todayStr);
-  const guard = (param: number) => `(SELECT COUNT(*) FROM bills
-                   WHERE id = ?1 AND profile_id = ?2
-                     AND (last_paid_date IS NULL OR last_paid_date < ?${param})) = 1`;
-
-  const stmts: D1PreparedStatement[] = [];
-  const id = bill.id;
+  const claim: Claim = {
+    sql: `(SELECT COUNT(*) FROM bills
+            WHERE id = ? AND profile_id = ?
+              AND (last_paid_date IS NULL OR last_paid_date < ?)) = 1`,
+    binds: [bill.id, pid, periodStart],
+  };
   const owner = bill.profile_id ?? pid;
   const occurrence = openOccurrence(bill, todayStr) ?? nextDueDate(bill, todayStr);
 
   if (choice.kind === 'recorded') {
-    stmts.push(
-      DB.prepare(
-        `INSERT INTO transactions (profile_id, description, amount, type, category_id, account_id, date, notes, currency, amount_local)
-         SELECT ?4, ?5, ?6, 'expense', ?7, ?8, ?3, ?9, ?10, ?6 WHERE ${guard(11)}`
-      ).bind(
-        id,
-        pid,
-        todayStr,
-        pid,
-        bill.name,
-        bill.amount,
-        bill.category_id,
-        bill.account_id ?? null,
-        bill.notes || '',
+    return recordedPaymentStatements(
+      DB,
+      {
+        bill,
+        owner,
+        date: todayStr,
+        occurrence,
+        paidDate: todayStr,
+        kind: 'recorded',
         baseCurrency,
-        periodStart
-      )
+      },
+      claim
     );
-
-    if (bill.account_id != null) {
-      stmts.push(
-        DB.prepare(
-          // To the cent: 10.3 less 0.1 less 0.2 is 10, not 10.000000000000002. Dated on or before
-          // the account's latest balance anchor, the payment changes that anchor's drift instead,
-          // and leaves the balance alone (recompute-balances.ts).
-          `UPDATE accounts SET balance = ROUND(balance - ?4, 2)
-           WHERE id = ?5 AND profile_id = ?2 AND ${guard(6)}
-             AND NOT EXISTS (SELECT 1 FROM account_anchors x
-                              WHERE x.account_id = accounts.id AND x.as_of_date >= ?3)`
-        ).bind(id, pid, todayStr, bill.amount, bill.account_id, periodStart)
-      );
-    }
-
-    // The row names the expense written first in this batch: last_insert_rowid() is that
-    // INSERT's, as the account UPDATE between them inserts nothing.
-    stmts.push(
-      DB.prepare(
-        `INSERT INTO bill_payments (profile_id, bill_id, occurrence, transaction_id, kind, amount, paid_date)
-         SELECT ?4, ?1, ?5, last_insert_rowid(), 'recorded', ?6, ?3 WHERE ${guard(7)}`
-      ).bind(id, pid, todayStr, owner, occurrence, bill.amount, periodStart)
-    );
-    return stmts;
   }
 
   // Paid outside the app: the row alone.
-  stmts.push(
+  return [
     DB.prepare(
       `INSERT INTO bill_payments (profile_id, bill_id, occurrence, transaction_id, kind, amount, paid_date)
-       SELECT ?4, ?1, ?5, NULL, 'outside', ?6, ?3 WHERE ${guard(7)}`
-    ).bind(id, pid, todayStr, owner, occurrence, bill.amount, periodStart)
-  );
-  return stmts;
-}
-
-/** A guard every statement of a batch carries: SQL that holds, and its values. */
-interface Claim {
-  sql: string;
-  binds: readonly unknown[];
-}
-
-/** The expense a `recorded` payment wrote, as DELETE /api/transactions/:id reads a row. */
-type RecordedExpense = Parameters<typeof ledgerRowOf>[0] & { id: number };
-
-/** The expense `payment` wrote, in the bill's profile `owner`: null for any other payment. */
-async function recordedExpenseOf(
-  DB: D1Database,
-  payment: Pick<BillPayment, 'kind' | 'transaction_id'>,
-  owner: number
-): Promise<RecordedExpense | null> {
-  if (payment.kind !== 'recorded' || payment.transaction_id == null) return null;
-  return db.first<RecordedExpense>(
-    DB,
-    `SELECT id, account_id, transfer_account_id, category_id, type, amount, amount_local,
-            profile_id, date, transfer_date
-       FROM transactions WHERE id = ? AND profile_id = ?`,
-    payment.transaction_id,
-    owner
-  );
-}
-
-/**
- * The statements that take the expense back, as DELETE /api/transactions/:id does: each move on
- * its account guarded by the row still being as read and by `claim`, and the DELETE after them so
- * they still see it. The delete takes its payment row with it (migration 0054's trigger).
- */
-function expenseRemovalStatements(
-  DB: D1Database,
-  tx: RecordedExpense,
-  owner: number,
-  claim: Claim
-): D1PreparedStatement[] {
-  const unchanged = unchangedSince(tx, tx.id, owner);
-  const guard = {
-    sql: `${unchanged.sql} AND ${claim.sql}`,
-    binds: [...unchanged.binds, ...claim.binds],
-  };
-  return [
-    ...moveStatements(DB, undoneMoves(ledgerRowOf(tx)), owner, guard),
-    DB.prepare(`DELETE FROM transactions WHERE id = ? AND profile_id = ? AND ${guard.sql}`).bind(
-      tx.id,
-      owner,
-      ...guard.binds
-    ),
+       SELECT ?, ?, ?, NULL, 'outside', ?, ? WHERE ${claim.sql}`
+    ).bind(owner, bill.id, occurrence, bill.amount, todayStr, ...claim.binds),
   ];
 }
 
@@ -603,6 +528,10 @@ export function linkChargeStatements(
             AND ${chargeStands.sql}`,
       binds: [replaced.id, bill.id, replaced.kind, ...chargeStands.binds],
     };
+    // Autopay's expense gives the charge its note and category first, when the charge has none.
+    if (replaced.expense && replaced.kind === 'autopay') {
+      statements.push(carryExpenseStatement(DB, replaced.expense.id, charge.id, owner, claim));
+    }
     if (replaced.expense) {
       statements.push(...expenseRemovalStatements(DB, replaced.expense, owner, claim));
     } else {
@@ -724,7 +653,7 @@ async function linkCharge(
   const replacing =
     existing !== null &&
     choice.replaces === existing.id &&
-    (existing.kind === 'recorded' || existing.kind === 'outside');
+    (existing.kind === 'recorded' || existing.kind === 'autopay' || existing.kind === 'outside');
   if (existing && !replacing) throw new HttpError(409, BILL_PAYMENT_MESSAGES.alreadyPaid);
   if (await db.first(DB, 'SELECT id FROM bill_payments WHERE transaction_id = ?', charge.id)) {
     throw new HttpError(409, BILL_PAYMENT_MESSAGES.chargeTaken);
