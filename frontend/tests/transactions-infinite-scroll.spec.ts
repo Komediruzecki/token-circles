@@ -221,6 +221,29 @@ const frames = (page: Page, count = 2) =>
     for (let i = 0; i < n; i += 1) await new Promise((r) => requestAnimationFrame(r))
   }, count)
 
+/** Whether two boxes are apart by at least `gap` pixels, across or up and down. */
+function apart(
+  a: { x: number; y: number; width: number; height: number },
+  b: { x: number; y: number; width: number; height: number },
+  gap: number
+): boolean {
+  return (
+    a.x + a.width + gap <= b.x ||
+    b.x + b.width + gap <= a.x ||
+    a.y + a.height + gap <= b.y ||
+    b.y + b.height + gap <= a.y
+  )
+}
+
+/** The entry number of the row that has focus, or -1 when focus is not on a row. */
+const focusedEntry = (page: Page) =>
+  page.evaluate(() => {
+    const row = document.activeElement?.closest('[data-test-id="transactions-row"]')
+    const text = row?.querySelector('[data-test-id="transactions-cell-description"]')?.textContent
+    const match = /^Sample entry (\d+)/.exec(text?.trim() ?? '')
+    return match ? Number(match[1]) : -1
+  })
+
 /**
  * Puts the row whose description reads `label` mid-screen, if it is rendered. Found and scrolled to
  * in one step: between a count and a later scroll, a page landing or the list letting rows go can
@@ -558,7 +581,8 @@ for (const screen of WIDTHS) {
         return
       }
 
-      // A tick deep in the list: the bar shows above the list, and the rows on screen stay put.
+      // A tick deep in the list: the bar floats at the foot of the screen, and the rows on screen
+      // stay put.
       await scrollToEntry(page, 120)
       const seen = await entryBelow(page, screen.height * 0.35)
       expect(seen).not.toBeNull()
@@ -589,6 +613,94 @@ for (const screen of WIDTHS) {
       await page.getByTestId('confirm-accept').click()
       await expectEntries(page, 350)
       await expect(rows(page).first()).toContainText(`Sample entry ${String(PAGE + 1)}`)
+    })
+
+    test('the bulk bar floats at the foot of the screen, clear of the add button', async ({
+      page,
+    }) => {
+      profileId = await openCloud(page, 400)
+      const bar = ledger(page).getByTestId('bulk-action-bar')
+      const add = page.getByTestId('orbit-add-btn')
+      if (screen.phone) {
+        await ledger(page).getByTestId('transactions-filter-toggle').click()
+        await page.getByTestId('filter-sheet-select-mode').click()
+        await entry(page, 2).click()
+        await entry(page, 3).click()
+      } else {
+        await ledger(page)
+          .getByRole('checkbox', { name: 'Select Sample entry 2', exact: true })
+          .check()
+        await ledger(page)
+          .getByRole('checkbox', { name: 'Select Sample entry 3', exact: true })
+          .check()
+      }
+      await expect(bar).toContainText('2 selected')
+      const atFoot = async () => {
+        await expect(bar).toBeInViewport({ ratio: 1 })
+        const box = (await bar.boundingBox())!
+        // At the foot of the screen, and nowhere on the add button or its ring.
+        expect(box.y + box.height).toBeGreaterThan(screen.height * 0.75)
+        expect(apart(box, (await add.boundingBox())!, 6)).toBe(true)
+        return box
+      }
+      await atFoot()
+      // Far down the list it is still there, and Back to top stands clear of it.
+      await scrollToEntry(page, 150)
+      const box = await atFoot()
+      const back = ledger(page).getByTestId('transactions-back-to-top')
+      await expect(back).toBeVisible()
+      expect(apart((await back.boundingBox())!, box, 4)).toBe(true)
+      // It still acts on what is selected, from where it floats.
+      await bar.getByRole('button', { name: 'Delete', exact: true }).click()
+      await page.getByTestId('confirm-accept').click()
+      await expectEntries(page, 398)
+      await expect(bar).toBeHidden()
+    })
+
+    test('the phone list takes the keyboard: one stop, then Up and Down, and Enter opens', async ({
+      page,
+    }) => {
+      test.skip(!screen.phone, "the table's rows take Tab, each by its checkbox")
+      profileId = await openCloud(page, 200)
+      const stop = ledger(page).getByTestId('transactions-list-keys')
+      // Tab reaches the one stop at the list's top; no row is a stop of its own.
+      await ledger(page).getByTestId('transactions-filter-toggle').focus()
+      let reached = false
+      for (let i = 0; i < 40 && !reached; i += 1) {
+        await page.keyboard.press('Tab')
+        expect(await focusedEntry(page), 'Tab stopped on a row').toBe(-1)
+        reached = await stop.evaluate((el) => el === document.activeElement)
+      }
+      expect(reached).toBe(true)
+      const box = (await stop.boundingBox())!
+      expect(apart(box, (await page.getByTestId('orbit-add-btn').boundingBox())!, 6)).toBe(true)
+
+      // Down goes into the rows, Up from the first goes back to the stop.
+      await page.keyboard.press('ArrowDown')
+      await expect.poll(() => focusedEntry(page)).toBe(1)
+      await page.keyboard.press('ArrowUp')
+      await expect(stop).toBeFocused()
+      await page.keyboard.press('ArrowDown')
+      await expect.poll(() => focusedEntry(page)).toBe(1)
+
+      // Down walks on past the first page, loading as it goes.
+      for (let i = 0; i < 200 && (await focusedEntry(page)) < PAGE + 5; i += 1) {
+        await page.keyboard.press('ArrowDown')
+        await frames(page, 2)
+      }
+      expect(await focusedEntry(page)).toBe(PAGE + 5)
+      await page.keyboard.press('ArrowUp')
+      await expect.poll(() => focusedEntry(page)).toBe(PAGE + 4)
+      await expect(entry(page, PAGE + 4)).toBeInViewport()
+
+      // Enter opens the row the arrows are on, as a tap does; closing it comes back to the row.
+      await page.keyboard.press('Enter')
+      const drawer = page.getByTestId('tx-detail-drawer')
+      await expect(drawer).toBeVisible()
+      await expect(drawer).toContainText(`Sample entry ${String(PAGE + 4)}`)
+      await page.keyboard.press('Escape')
+      await expect(drawer).toBeHidden()
+      await expect.poll(() => focusedEntry(page)).toBe(PAGE + 4)
     })
 
     test('an old link with a page number opens the list at its top', async ({ page }) => {
