@@ -9,6 +9,72 @@ All notable changes to Token Circles are documented here. The format is based on
 
 ## [Unreleased]
 
+### Quick entries that wait for the connection
+
+maff's call: queue new entries only. A quick-entry add (the command bar, the Guided Orbit) that gets
+no answer waits on the device and is sent once the connection is back; edits and deletes stay
+online-only with the message they have.
+
+- **The key** (`shared/clientKey.ts`): every quick entry is sent with `client_key`, a random UUID
+  (`crypto.randomUUID`, or one built from `getRandomValues` before iOS 15.4). The Worker stores it
+  (migration **0059**, `transactions.client_key`, unique `(profile_id, client_key)` where it is not
+  null) and looks it up first in `POST /api/transactions`: a profile's row with that key is the
+  answer, 200, before the body is checked (its category may be gone by the resend), with no second
+  balance move. Two sends at once (two tabs) both pass the lookup; the second insert's
+  `UNIQUE constraint failed` rolls its batch back and is answered with the first row. Any other key
+  shape is a 400 at `client_key`. Every other insert names its columns and stores none.
+- **Local-first** keeps keys the same way: IndexedDB **v23** adds `by_client_key` on
+  `['profile_id', 'client_key']`, unique (v22 is the bill stack's; the blocks are independent), and
+  `transactionsCreate` answers a key the profile holds with its row (200; a new one is 201). Its
+  router checks the fields before the handler sees the key, unlike the Worker, which does not matter
+  as local-first answers every write and never resends. `createTransaction` catches the aborted
+  transaction a refused add leaves.
+- **The queue** (`core/entryQueue.ts`, in the entry chunk; `core/entrySender.ts`, a chunk of its own
+  in `SHELL_CHUNKS`): `saveQuickEntry` sends with a fresh key; `ApiError(0)` (no answer) keeps the
+  entry in localStorage under `tc-entry-queue:<owner>` (tabSync's `account-<id>`) with its body,
+  its profile and `madeAt`, and toasts "No connection, so this entry waits on this device. It's
+  added to your account once you're back online." The quick entry then closes or clears as after a
+  save. Storage that refuses, or nobody to keep it for (local-first, signed out), throws the
+  original error as before. A reload keeps the entries; another account's never show. An offline
+  start opens the app before anyone knows the account: the last one signed in here
+  (`tc-entry-queue-owner`) stands in, and a sign-out on purpose forgets it.
+- **Sending**: once `whenReachable()` resolves, oldest first, each with `apiPost(..., { profileId })`
+  so it lands in the profile it was made in whatever is on screen. 2xx leaves the list; a 4xx about
+  the entry keeps it with the Worker's words (`refused`) and the next one goes; no answer, 5xx, 408,
+  429 or `EMAIL_UNCONFIRMED` stop the pass and the next waits 2 s doubling to a minute; 401 stops
+  until a sign-in (`setEntryQueueOwner`). One pass at a time per tab, and per account across tabs
+  with Web Locks where the browser has them (the key covers the rest). Toasts: "The 2 entries that
+  were waiting are in your account now." and, for refusals, a warning with Review. No create is
+  refused for a balance check: the Worker's anchor checks (`anchor_check_changes`, 409) apply to
+  edits, deletes and bulk changes; a create on or before an anchor moves its drift instead.
+- **The second entry offline** needs the lists: the first one's save marks them out of date, and the
+  read on the next open gets no answer. `quickEntryLists.ts` now keeps the profile's rows from the
+  last read when a read gets no answer (`ApiError(0)`), and still says it failed for another
+  profile or for an answer that refuses. An offline start has no lists yet, so its quick entries
+  cannot be filled in until the first read.
+- **On screen**: `ConnectionNotice` counts them for an account ("2 entries waiting", ", 1 needs a
+  fix"), online too while any waits, with Review, which opens `WaitingEntriesDialog` (lazy, in
+  `SHELL_CHUNKS`): each entry with "Waiting for a connection", "Waiting to be sent" or "Not saved:
+  <reason>", Fix for a refused one (the Transactions form with its values through
+  `transactionDraft.clientKey`, saved with the same key, and then it leaves the list; closing the
+  form or opening a copy forgets the key) and Drop, which asks first. Signing out from the rail or
+  the profile panel with entries waiting asks: Sign out (they stay for the next sign-in here), Drop
+  them and sign out, or Stay signed in.
+- **Not covered**: an entry whose first send was saved, whose answer was lost, and which someone
+  deleted on another device before the resend is stored again, as the key lives on the row. There
+  is no request timeout, so a send that hangs holds its quick entry until the browser gives up.
+- **Tests**: `worker/test/transaction-client-key.test.ts` (a resend lands once with one balance
+  move, after its category was deleted too, keys per profile, no key as before, a bad key, two at
+  once); `core/storage/__tests__/clientKey.test.ts` and `idb-v23-client-key.test.ts`;
+  `core/__tests__/entryQueue.test.ts` (sent at once with a key, kept with no answer, refusals and
+  no storage throw, a reload, per account, the stand-in, oldest first to each profile, the same key
+  after a lost answer, a refused one kept and the next sent, 401, 5xx, 429 and an unconfirmed
+  address wait, drop, and the sign-out question); `quickEntryLists.test.ts` (rows kept with no
+  answer, none of another profile); `ConnectionNotice.test.tsx`, `WaitingEntriesDialog.test.tsx`;
+  Playwright `tests/offline-entry-queue.spec.ts` (two entries offline, counted, each in the account
+  once when back; an answer dropped on the way, sent again with one key, in the account once).
+  The upgrade tests read `DB_VERSION` instead of a number.
+
 ### Losing the connection: at start, mid-use and mid-update, and crash-screen buttons that recover
 
 Reported on iPhone on 18 Dec 2026 (Firefox and Chrome there are both WKWebView), on build
@@ -139,9 +205,9 @@ Reload and Clear cache & reload did nothing. Signed out and offline, the app did
   kit's reload ladder (`register.ts` +1.56 kB), `connectivity.ts` (1.34 kB), and the smaller
   failure paths. A lazy crash screen would fail in exactly the case it is for: a deploy that took
   the old build's files away, or a start offline.
-- **Writes offline**: there is no offline queue. A change saved offline on a signed-in account
-  fails with `ApiError(0, OFFLINE)`; the quick entry toasts "You're offline. Reconnect and try
-  again." and keeps the entry, and the form kit says it under the form.
+- **Writes offline**: an edit or a delete saved offline on a signed-in account fails with
+  `ApiError(0, OFFLINE)`, and the form kit says it under the form. A quick entry waits on the
+  device instead (next section).
 - **Tests**: `packages/pwa-kit/test/register.test.ts` (no service worker, a lookup, update or
   unregister that never settles, the origin not answering, offline then online, the adopted worker
   offline, the fresh-address last rung, `pagehide`, the latch released, the accepted update
