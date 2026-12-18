@@ -8,14 +8,15 @@
  *
  * A bill's date is recorded when all of these hold:
  * - the bill is active and has autopay on;
- * - the date is the bill's open one: the one after its last paid date (shared/billSchedule.ts
- *   nextDueDate);
- * - it is today or earlier, so nothing is recorded before it is due;
+ * - the date is the bill's latest on or before today (shared/billSchedule.ts lastDueOnOrBefore),
+ *   so nothing is recorded before it is due, and a monthly date late in the month is still
+ *   recorded in the next month's first days;
  * - it is no older than the bill's charge window (chargeWindowDays: 10 days for a monthly bill), so
  *   a bill nobody looked at for a month is not recorded for a date long past;
  * - it is later than the bill's `autopay_through` (migration 0056), the last date autopay recorded,
  *   so an autopay payment the person undid or deleted is not recorded again; and
- * - no payment is filed under it, counting the ones the matcher has just made on the same read.
+ * - it is not paid: no payment is dated in its period (the bill's paid date), and none is filed
+ *   under it or a later date, counting the ones the matcher has just made on the same read.
  *
  * `autopay_through` also keeps the first run from recording dates already past for bills that had
  * autopay on before it recorded anything: migration 0056 sets it to the day before it ran, and a
@@ -23,7 +24,7 @@
  * same way (autopayStart).
  */
 import { addDays } from './calendarMonths';
-import { chargeWindowDays, nextDueDate, paidDateFor } from './billSchedule';
+import { chargeWindowDays, lastDueOnOrBefore, paidDateFor, paidFrom } from './billSchedule';
 import type { BillTiming } from './billSchedule';
 
 /** What the autopay rule reads of a bill. */
@@ -95,18 +96,25 @@ export function autopayStart(today: string): string {
  * rules above hold. Bills with autopay off, paused, paid up or not yet due answer none.
  */
 export function autopayToRecord(input: AutopayInput): AutopayRecord[] {
-  const filed = new Set(input.payments.map((p) => `${p.bill_id}|${p.occurrence}`));
+  // The latest date each bill has a payment filed under.
+  const filed = new Map<number, string>();
+  for (const p of input.payments) {
+    if (p.occurrence > (filed.get(p.bill_id) ?? '')) filed.set(p.bill_id, p.occurrence);
+  }
   const records: AutopayRecord[] = [];
   for (const bill of input.bills) {
     if (!autopayOn(bill)) continue;
-    const occurrence = nextDueDate(bill, input.today);
-    if (occurrence > input.today) continue;
+    const occurrence = lastDueOnOrBefore(bill, input.today);
+    if (occurrence === null) continue;
     if (occurrence < addDays(input.today, -chargeWindowDays(bill))) continue;
     const through = dayOf(bill.autopay_through);
     if (through !== null && occurrence <= through) continue;
-    // A payment filed under the date pays it, even one counted as paid before its period began,
-    // which leaves the bill's paid date behind it.
-    if (filed.has(`${bill.id}|${occurrence}`)) continue;
+    // Paid in its period: the bill's paid date is in it or after.
+    const paid = dayOf(bill.last_paid_date);
+    if (paid !== null && paid >= paidFrom(bill, occurrence)) continue;
+    // A payment filed under the date or a later one pays it, even one counted as paid before its
+    // period began, which leaves the bill's paid date behind it.
+    if ((filed.get(bill.id) ?? '') >= occurrence) continue;
     records.push({
       bill_id: bill.id,
       occurrence,

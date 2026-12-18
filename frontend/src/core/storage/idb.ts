@@ -2178,10 +2178,13 @@ export class IndexedDBAdapter implements StorageAdapter {
       if (typeof bill.autopay_through === 'string' && bill.autopay_through >= record.occurrence) {
         continue
       }
+      // A payment on the date or a later one: the date is paid.
       if (
         (await paymentStore
           .index('by_bill_occurrence')
-          .count([record.bill_id, record.occurrence])) > 0
+          .count(
+            IDBKeyRange.bound([record.bill_id, record.occurrence], [record.bill_id, '\uffff'])
+          )) > 0
       )
         continue
       const transactionId = await this._writeBillExpenseInTx(t, bill, {
