@@ -145,6 +145,7 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **The three-dot menu on a subscription works from the keyboard.** It opens on its first item with a ring around it, the arrows move through the rest, and Escape or Tab takes you back to the button.
 - **The (i) on Dashboard's Net Worth, Income, Expenses and Balance cards opens its explanation right under the icon.** It opened about 430 px lower, where the card cut it off, so on a laptop or a phone you saw nothing.
 - **Dialogs open with the cursor inside, keep Tab inside them, close with Escape, and put you back on the button that opened them.** The Quick add button no longer sits on top of an open dialog.
+- **A part of the app that failed to load once loads again.** The server let browsers keep a missing file for a year, so a browser that missed one during an update kept failing on it, and clearing the app cache did not help. A missing file is no longer kept.
 
 ## [5.17.6] — 2026-11-01
 

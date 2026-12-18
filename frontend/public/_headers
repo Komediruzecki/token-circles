@@ -30,6 +30,8 @@
   Strict-Transport-Security: max-age=31536000; includeSubDomains
 
 # Content-hashed build output (JS, CSS, self-hosted fonts, images) — safe to cache forever.
+# The platform applies this to a MISS as well; server/assets-worker.ts rewrites every 404 to
+# `Cache-Control: no-store`, so a file missed once (say mid-deploy) is not kept missing for a year.
 /assets/*
   Cache-Control: public, max-age=31536000, immutable
 

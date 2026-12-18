@@ -8352,6 +8352,20 @@ byte for byte main's, and 85 differ.
     the merchant rule and English words containing `hbo` (such as `dashboard` or `neighborhood`) do
     not false-match `Subscriptions`.
 
+### A 404 from the assets Worker is never cached
+
+- **`frontend/server/assets-worker.ts` answers every 404 with `Cache-Control: no-store`**, the
+  miss on a file path and the navigation that finds no shell, keeping every other header the asset
+  layer set. `frontend/public/_headers` gives `/assets/*` and `/email/*`
+  `public, max-age=31536000, immutable`, and Workers Static Assets applies that rule to the asset
+  layer's 404 too: on 18 Dec 2026 dev answered `/assets/WidgetBoundary-C-L85IF3.css` with a 404
+  carrying it. A browser that missed a hashed file once (a deploy window, a build being replaced)
+  kept the 404 in its HTTP cache for a year, where neither clearing Cache Storage nor unregistering
+  the service worker reaches it. The `_headers` comment says so beside the rule.
+- **Tests**: `frontend/src/__tests__/assetsWorker.test.ts`: a missing CSS file and JS chunk, a HEAD
+  request and a miss outside `/assets` all answer 404 with `no-store`; a file that exists keeps its
+  immutable header; a navigation still gets the shell with `no-cache`.
+
 ### Lines for CHANGELOG.md when the benchmarks gate opens
 
 The production build holds back the benchmarks and the questions that choose their figures
