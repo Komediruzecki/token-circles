@@ -15,6 +15,13 @@ const localStorageMock = (function () {
     clear() {
       store = {}
     },
+    // Listing what is stored, as the real Storage can (core/entryQueue.ts reads its entries so).
+    get length() {
+      return Object.keys(store).length
+    },
+    key(index: number) {
+      return Object.keys(store)[index] ?? null
+    },
   }
 })()
 

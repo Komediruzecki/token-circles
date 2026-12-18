@@ -129,7 +129,9 @@ describe('ConnectionNotice, with entries waiting', () => {
   })
 
   function hold(...entries: Array<ReturnType<typeof waiting>>) {
-    localStorage.setItem(`tc-entry-queue:${ACCOUNT}`, JSON.stringify(entries))
+    for (const entry of entries) {
+      localStorage.setItem(queue.entryItem(ACCOUNT, entry.key), JSON.stringify(entry))
+    }
     queue.setEntryQueueOwner(ACCOUNT)
   }
 

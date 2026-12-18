@@ -6,17 +6,19 @@
  */
 import { render } from 'solid-js/web'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { setCurrentProfile, setProfiles } from '../../core/appStore'
 import { acceptConfirm, confirmRequests, resolveConfirm } from '../../core/confirmStore'
 import * as queue from '../../core/entryQueue'
+import { PROFILE_SELECT_EVENT } from '../../core/profileAccess'
 import { takeTransactionDraft } from '../../core/transactionDraft'
 import WaitingEntriesDialog, { DROP_TITLE } from '../WaitingEntriesDialog'
 
 const ACCOUNT = 'account-12'
 
-function waiting(key: string, madeAt: number, refused?: string) {
+function waiting(key: string, madeAt: number, refused?: string, profileId = 1) {
   return {
     key,
-    profileId: 1,
+    profileId,
     madeAt,
     body: {
       description: key === 'k-1' ? 'Market run' : 'Bakery',
@@ -39,16 +41,22 @@ function waiting(key: string, madeAt: number, refused?: string) {
 let host: HTMLDivElement
 let dispose: (() => void) | undefined
 
+const PERSONAL = { id: 1, name: 'Personal', is_owner: true }
+const HOUSEHOLD = { id: 2, name: 'Household', is_owner: true }
+
+/** The list as stored, an item per entry, with Personal on screen. */
+function hold(...entries: Array<ReturnType<typeof waiting>>) {
+  for (const entry of entries) {
+    localStorage.setItem(queue.entryItem(ACCOUNT, entry.key), JSON.stringify(entry))
+  }
+  queue.setEntryQueueOwner(ACCOUNT)
+}
+
 beforeEach(() => {
   localStorage.clear()
-  localStorage.setItem(
-    `tc-entry-queue:${ACCOUNT}`,
-    JSON.stringify([
-      waiting('k-1', 1, 'Choose one of your accounts from the list.'),
-      waiting('k-2', 2),
-    ])
-  )
-  queue.setEntryQueueOwner(ACCOUNT)
+  setProfiles([PERSONAL, HOUSEHOLD] as never)
+  setCurrentProfile(PERSONAL as never)
+  hold(waiting('k-1', 1, 'Choose one of your accounts from the list.'), waiting('k-2', 2))
   queue.openWaitingEntries()
   host = document.createElement('div')
   document.body.appendChild(host)
@@ -56,6 +64,8 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  setProfiles([])
+  setCurrentProfile(null)
   dispose?.()
   host.remove()
   for (const request of confirmRequests()) resolveConfirm(request.id, false)
@@ -109,5 +119,62 @@ describe('WaitingEntriesDialog', () => {
     await vi.waitFor(() => {
       expect(queue.waitingEntries().map((entry) => entry.key)).toEqual(['k-1'])
     })
+  })
+})
+
+/**
+ * Review of #887: Fix saved the entry in whichever profile was on screen. One made in Household,
+ * refused for a deleted category and fixed with Personal on screen landed in Personal and moved a
+ * Personal balance.
+ */
+describe('WaitingEntriesDialog, fixing in the right profile', () => {
+  beforeEach(() => {
+    dispose?.()
+    localStorage.clear()
+    hold(
+      waiting('k-1', 1, 'Choose a category from the list.', HOUSEHOLD.id),
+      waiting('k-2', 2, 'This profile was deleted or is no longer shared with you.', 3)
+    )
+    dispose = render(() => <WaitingEntriesDialog />, host)
+  })
+
+  it('says which profile each entry was made in', () => {
+    expect(statusOf(rows()[0])).toContain('Household')
+    expect(statusOf(rows()[1])).toContain('A profile you no longer have')
+  })
+
+  it('switches to the entry’s profile before opening the form', () => {
+    const asked: unknown[] = []
+    const listen = (event: Event) => asked.push((event as CustomEvent).detail)
+    window.addEventListener(PROFILE_SELECT_EVENT, listen)
+    try {
+      rows()[0].querySelector<HTMLButtonElement>('[data-test-id="waiting-entry-fix"]')!.click()
+    } finally {
+      window.removeEventListener(PROFILE_SELECT_EVENT, listen)
+    }
+
+    expect(asked).toEqual([{ profileId: HOUSEHOLD.id }])
+    expect(takeTransactionDraft()).toEqual(
+      expect.objectContaining({ clientKey: 'k-1', profileId: HOUSEHOLD.id })
+    )
+  })
+
+  it('asks before saving it in the profile on screen when its own is out of reach', async () => {
+    rows()[1].querySelector<HTMLButtonElement>('[data-test-id="waiting-entry-fix"]')!.click()
+    await vi.waitFor(() => {
+      expect(confirmRequests()).toHaveLength(1)
+    })
+    expect(confirmRequests()[0].title).toBe('Save it in another profile?')
+    expect(confirmRequests()[0].confirmText).toBe('Fix it in Personal')
+    expect(takeTransactionDraft()).toBeNull()
+
+    await acceptConfirm(confirmRequests()[0].id)
+    await vi.waitFor(() => {
+      expect(window.location.hash).toBe('#transactions')
+    })
+    // Its ids are its own profile's: on Personal, the form offers Personal's category and account.
+    expect(takeTransactionDraft()).toEqual(
+      expect.objectContaining({ clientKey: 'k-2', profileId: 3 })
+    )
   })
 })

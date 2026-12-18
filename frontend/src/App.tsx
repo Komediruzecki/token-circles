@@ -66,10 +66,11 @@ import { entityVersion, invalidateEntity } from './core/dataVersions'
 import { DEMO_PROFILE_NAME, getDemoTier, leaveExamplesForAccount } from './core/demoMode'
 import { isEditableTarget, isInMainNav } from './core/domFocus'
 import {
-  confirmSignOutWithEntriesWaiting,
   forgetEntryQueueOwner,
   lastEntryQueueOwner,
+  prepareEntryQueue,
   setEntryQueueOwner,
+  waitingCount,
   waitingEntriesOpen,
 } from './core/entryQueue'
 import { globalUtilityPanel } from './core/globalUtilityStore'
@@ -285,6 +286,10 @@ export function App() {
   // refused, and a list kept from before a switch offered the previous profile's. See
   // core/quickEntryLists.ts. Cloud mode needs a session before it can read (avoids a 401).
   const quickEntryOpen = () => isQuickAddOpen() || isGuidedOpen()
+  // An entry that gets no answer waits on this device; what keeps it is brought in as one opens.
+  createEffect(() => {
+    if (quickEntryOpen()) prepareEntryQueue()
+  })
   // Neither entry stays open on a profile the person may not change: a switch to one shuts an entry
   // left open on the profile before, and so would any way in that skipped the openers above.
   createEffect(() => {
@@ -591,7 +596,16 @@ export function App() {
    * first (core/entryQueue.ts): kept for the next sign-in here, dropped, or not signed out.
    */
   const signOutAsked = async () => {
-    if (!(await confirmSignOutWithEntriesWaiting())) return
+    if (waitingCount() > 0) {
+      // The question is in the chunk that keeps the entries, loaded when the first one waited
+      // (core/entryQueueWrites.ts). Should it not load, nothing is signed out unasked.
+      const writes = await import('./core/entryQueueWrites').catch(() => null)
+      if (writes === null) {
+        toast("Couldn't check the entries waiting on this device. Try signing out again.", 'error')
+        return
+      }
+      if (!(await writes.confirmSignOutWithEntriesWaiting())) return
+    }
     await handleLogout()
   }
 

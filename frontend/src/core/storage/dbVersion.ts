@@ -10,6 +10,8 @@
  * deploy-frontend.yml reads this number from the new build's version.json, compares it with the
  * live build's, and refuses to deploy a lower one.
  */
-// 23: the quick entry's key (idb.ts `by_client_key`). 22 is held by the bill payments stack, whose
-// own upgrade block runs on its own whichever lands first.
+// 23: the quick entry's key (idb.ts `by_client_key`). 22 is the bill payments stack's. The two
+// upgrade blocks stand apart: v23's creates its index only if it is missing and touches nothing of
+// v22's, so either may ship first. The one that ships second keeps its block and moves this number
+// past the other's.
 export const DB_VERSION = 23

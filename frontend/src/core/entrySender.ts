@@ -8,7 +8,12 @@
  *   and the next one goes.
  * - **No answer, the Worker failing (5xx), too many requests**: the pass stops, and the next
  *   try waits for the connection and for a little longer each time (2 s, doubling to a minute).
- * - **Signed out (401)**: it stops until someone signs in (entryQueue.setEntryQueueOwner).
+ * - **Signed out (401)**, or the session now another account's (another sign-in in this browser):
+ *   it stops until this account signs in (entryQueue.setEntryQueueOwner). Each pass first asks
+ *   `/auth/me` whose session the cookie is.
+ * - **The profile out of reach** (a 403: deleted, no longer shared, View only, Totals only): it
+ *   stays, marked as the profile's refusal rather than the entry's, for a fix elsewhere or a drop.
+ *   The Worker looks the key up with read access first, so one it saved already is answered.
  *
  * One pass at a time in a tab, and one across the tabs of an account (Web Locks, where the browser
  * has them; where it does not, the keys still keep a second send from landing twice).
@@ -16,16 +21,11 @@
  * A chunk of its own: it runs only once an add got no answer, never before the first screen
  * (scripts/check-entry-size.mjs), and the worker's install brings it in (src/shellChunks.ts).
  */
-import { apiPost, toast } from './api.js'
+import { api, apiPost, toast } from './api.js'
 import { ApiError, plainMessage } from './apiError'
 import { whenReachable } from './connectivity'
-import {
-  changeEntry,
-  entryQueueOwner,
-  openWaitingEntries,
-  storedEntries,
-  unsentCount,
-} from './entryQueue'
+import { entryQueueOwner, openWaitingEntries, storedEntries, unsentCount } from './entryQueue'
+import { changeEntry } from './entryQueueWrites'
 import type { WaitingEntry } from './entryQueue'
 
 /** The reason kept for a refusal that gave none. */
@@ -61,6 +61,11 @@ export function refusesEntry(error: unknown): boolean {
   return error.code !== 'EMAIL_UNCONFIRMED'
 }
 
+/** A refusal about the profile the entry goes to rather than the entry: a 403 that names no code. */
+export function blocksProfile(error: unknown): boolean {
+  return error instanceof ApiError && error.status === 403 && error.code === undefined
+}
+
 async function sendOne(
   account: string,
   entry: WaitingEntry
@@ -75,24 +80,48 @@ async function sendOne(
     if (error instanceof ApiError && error.status === 401) return 'signed-out'
     if (!refusesEntry(error)) return 'wait'
     const reason = plainMessage(error, REFUSED_FALLBACK)
-    changeEntry(account, entry.key, (held) => ({ ...held, refused: reason }))
-    return 'refused'
+    const blocked = blocksProfile(error)
+    const kept = changeEntry(account, entry.key, (held) => ({
+      ...held,
+      refused: reason,
+      ...(blocked ? { profileBlocked: true as const } : {}),
+    }))
+    // A refusal that could not be written down would be sent again at once: wait instead.
+    return kept ? 'refused' : 'wait'
   }
-  changeEntry(account, entry.key, () => null)
-  return 'saved'
+  return changeEntry(account, entry.key, () => null) ? 'saved' : 'wait'
+}
+
+/** Whether the session this browser holds is still `account`'s: 'wait' when nothing answers. */
+async function stillSignedIn(account: string): Promise<true | PassOutcome> {
+  const session = await api.sessionCheck()
+  if (session.kind === 'unanswered') return 'wait'
+  if (session.kind !== 'signed-in' || `account-${session.account.id}` !== account) {
+    return 'signed-out'
+  }
+  return true
 }
 
 async function pass(): Promise<PassOutcome> {
   const account = entryQueueOwner()
   if (account === null) return 'done'
+  // Sent with this browser's cookie: it must still be this account's session, not one another
+  // sign-in in this browser has put in its place.
+  const session = await stillSignedIn(account)
+  if (session !== true) return session
   let saved = 0
   let refused = 0
   let outcome: PassOutcome = 'done'
-  // Read afresh before each: another tab may have sent some, or the person dropped one.
+  // Each entry once a pass, read afresh before each: another tab may have sent some, or the
+  // person dropped one.
+  const tried = new Set<string>()
   for (;;) {
     if (entryQueueOwner() !== account) break
-    const next = storedEntries(account).find((entry) => entry.refused === undefined)
+    const next = storedEntries(account).find(
+      (entry) => entry.refused === undefined && !tried.has(entry.key)
+    )
     if (next === undefined) break
+    tried.add(next.key)
     const sent = await sendOne(account, next)
     if (sent === 'saved') saved += 1
     else if (sent === 'refused') refused += 1
