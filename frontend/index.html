@@ -164,15 +164,38 @@
           location.replace(freshAddress())
         }
 
-        // Reload once the origin answers: on the browser's online event, and every few seconds.
+        // Reload once the origin answers: on the browser's online event, and every few seconds. One
+        // loop however often it is asked for. It stands down if the app boots meanwhile (a slow
+        // start the 3 s probe gave up on): the panel goes, and nothing that loaded is thrown away.
+        var waitingForConnection = false
         function reloadWhenOnline() {
+          if (waitingForConnection) return
+          waitingForConnection = true
           var done = false
+          var stop = function () {
+            done = true
+            clearInterval(timer)
+            window.removeEventListener('online', check)
+          }
+          var standDown = function () {
+            stop()
+            var panel = document.getElementById('tc-recovery')
+            if (panel && panel.parentNode) panel.parentNode.removeChild(panel)
+          }
           var check = function () {
             if (done) return
+            if (booted()) {
+              standDown()
+              return
+            }
             reachable().then(function (ok) {
-              if (!ok || done) return
-              done = true
-              clearInterval(timer)
+              if (done) return
+              if (booted()) {
+                standDown()
+                return
+              }
+              if (!ok) return
+              stop()
               reloadFresh()
             })
           }
@@ -226,10 +249,12 @@
                 reloadFresh()
                 return
               }
-              // Offline, a reload would land on the browser's own offline page.
+              // Offline, a reload would land on the browser's own offline page. It waits instead, and
+              // the line is true: the reload comes by itself once the connection is back.
               reload.textContent = 'Waiting for a connection…'
               p.textContent =
                 "Still offline. Token Circles loads by itself once you're back online."
+              reloadWhenOnline()
             })
           })
           box.appendChild(h)

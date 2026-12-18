@@ -235,5 +235,8 @@ export function installBootRecovery(): void {
  */
 export function markBooted(): void {
   window.__APP_BOOTED__ = true
+  // A slow start can finish under index.html's watchdog panel (it gives the origin 3 s to answer):
+  // the app is here now, so the panel goes.
+  document.getElementById('tc-recovery')?.remove()
   window.setTimeout(clearReloadGuard, 10_000)
 }
