@@ -19,11 +19,17 @@ import {
   latestPayment,
   legacyPaymentFields,
   markPaidChoice,
+  outsidePaymentBehind,
   paymentToUndo,
   undoTarget,
 } from '../../../shared/billPayments';
 import { patternToLearn } from '../../../shared/billMatcher';
-import type { BillCharge, BillPayment, MarkPaidChoice } from '../../../shared/billPayments';
+import type {
+  BillCharge,
+  BillPayment,
+  MarkPaidChoice,
+  ReplacedPayment,
+} from '../../../shared/billPayments';
 import type { AppEnv } from '../index';
 import { requireAuth } from '../auth';
 import { configuredBaseCurrency } from '../base-currency';
@@ -799,7 +805,8 @@ export const PAYMENT_ALREADY_UNDONE = BILL_PAYMENT_MESSAGES.paymentAlreadyUndone
  * named by its `transactionId`, or else the latest (the editor's Mark unpaid). The row goes, so
  * the date it covered is open again and last_paid_date goes back to the payment before (a trigger,
  * migration 0054). A `recorded` payment's expense goes too, with what it moves on its account now,
- * as deleting it on the Transactions page would; a linked charge stays, as it is the bank's.
+ * as deleting it on the Transactions page would; a linked charge stays, as it is the bank's. A
+ * charge that took the place of a payment made outside the app gives that payment back instead.
  */
 billsRoutes.post('/api/bills/:id/mark-unpaid', requireAuth, async (c) => {
   const pid = await getProfileId(c);
@@ -817,6 +824,14 @@ billsRoutes.post('/api/bills/:id/mark-unpaid', requireAuth, async (c) => {
 
   const owner = bill.profile_id;
   const tx = await recordedExpenseOf(c.env.DB, row, owner);
+  // A date paid outside the app that the bank's charge took over goes back to the payment made
+  // outside the app, as the row remembers it (migration 0055), rather than to unpaid.
+  const replaced = await db.first<Omit<ReplacedPayment, 'kind' | 'transaction_id'>>(
+    c.env.DB,
+    'SELECT replaced_kind, replaced_amount, replaced_paid_date FROM bill_payments WHERE id = ?',
+    row.id
+  );
+  const outside = replaced ? outsidePaymentBehind({ ...row, ...replaced }) : null;
 
   // The payment this undo claims: still there. Every statement carries it, so a second undo racing
   // this one (two taps, two devices) finds it gone and changes nothing.
@@ -836,7 +851,17 @@ billsRoutes.post('/api/bills/:id/mark-unpaid', requireAuth, async (c) => {
       ).bind(owner, bill.id, row.transaction_id, ...claim.binds)
     );
   }
-  if (tx) {
+  if (outside) {
+    // Only the row as read, still on the charge: a second undo finds it outside again.
+    stmts.push(
+      c.env.DB.prepare(
+        `UPDATE bill_payments
+            SET kind = 'outside', transaction_id = NULL, amount = ?, paid_date = ?,
+                replaced_kind = NULL, replaced_amount = NULL, replaced_paid_date = NULL
+          WHERE id = ? AND bill_id = ? AND kind = 'matched' AND transaction_id = ?`
+      ).bind(outside.amount, outside.paid_date, row.id, bill.id, row.transaction_id)
+    );
+  } else if (tx) {
     // As DELETE /api/transactions/:id takes a row back (expenseRemovalStatements).
     stmts.push(...expenseRemovalStatements(c.env.DB, tx, owner, claim));
   } else {
@@ -850,11 +875,14 @@ billsRoutes.post('/api/bills/:id/mark-unpaid', requireAuth, async (c) => {
   const results = await c.env.DB.batch(stmts);
   if ((results[results.length - 1]?.meta?.changes ?? 0) === 0) {
     // Gone already: undone by another request. Still there: its expense changed on another device
-    // in between, and the expense, its account and the bill stay as they were.
+    // in between, and the expense, its account and the bill stay as they were. A row put back
+    // outside the app by another request, or gone with its charge, was undone either way.
     const still = await db.first(c.env.DB, 'SELECT id FROM bill_payments WHERE id = ?', row.id);
     throw new HttpError(
       409,
-      still ? BILL_PAYMENT_MESSAGES.expenseChanged : BILL_PAYMENT_MESSAGES.paymentAlreadyUndone
+      still && !outside
+        ? BILL_PAYMENT_MESSAGES.expenseChanged
+        : BILL_PAYMENT_MESSAGES.paymentAlreadyUndone
     );
   }
   const after = await db.first<{ last_paid_date: string | null }>(

@@ -156,6 +156,32 @@ export function latestPayment<T extends Pick<BillPayment, 'id' | 'occurrence'>>(
 }
 
 /**
+ * What a row the bank's charge took over was before (bill_payments.replaced_*, migration 0055): a
+ * payment made outside the app, its amount and the day it was paid. The replaced_ fields are null
+ * on every other row.
+ */
+export interface ReplacedPayment {
+  kind: BillPaymentKind;
+  transaction_id: number | null;
+  replaced_kind?: string | null;
+  replaced_amount?: number | null;
+  replaced_paid_date?: string | null;
+}
+
+/**
+ * The payment made outside the app that undoing `row` puts back: a charge the matcher linked in
+ * that payment's place goes, and the payment is what pays the date again. Null when the undo takes
+ * the row away.
+ */
+export function outsidePaymentBehind(
+  row: ReplacedPayment
+): { amount: number; paid_date: string } | null {
+  if (row.kind !== 'matched' || row.transaction_id === null) return null;
+  if (row.replaced_kind !== 'outside' || typeof row.replaced_paid_date !== 'string') return null;
+  return { amount: Number(row.replaced_amount) || 0, paid_date: row.replaced_paid_date };
+}
+
+/**
  * The payment an undo takes from `rows` (one bill's): the one named, else the latest. Null when
  * the one named is gone (already undone) or the bill has none.
  */

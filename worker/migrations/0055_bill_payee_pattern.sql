@@ -13,9 +13,18 @@
 -- that row in place (transaction_id, kind, amount, paid_date) rather than deleting it and adding
 -- another, so its id stays what an Undo toast named. The bill's last_paid_date follows the update,
 -- as it follows an insert and a delete (migration 0054).
+--
+-- bill_payments
+--   replaced_kind,       What the row was before the bank's charge took it over: 'outside', with
+--   replaced_amount,     the amount and the day it was paid outside the app. Undoing the charge
+--   replaced_paid_date   puts those back, so the bill reads "Paid outside the app" again. NULL on
+--                        every other row.
 ALTER TABLE bills ADD COLUMN payee_pattern TEXT;
 ALTER TABLE bills ADD COLUMN amount_min REAL;
 ALTER TABLE bills ADD COLUMN amount_max REAL;
+ALTER TABLE bill_payments ADD COLUMN replaced_kind TEXT;
+ALTER TABLE bill_payments ADD COLUMN replaced_amount REAL;
+ALTER TABLE bill_payments ADD COLUMN replaced_paid_date TEXT;
 
 CREATE TRIGGER IF NOT EXISTS bill_payments_paid_date_after_update
 AFTER UPDATE OF paid_date, transaction_id ON bill_payments
