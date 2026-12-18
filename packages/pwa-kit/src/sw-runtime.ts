@@ -63,6 +63,13 @@ export const BUILD_ID_MESSAGE = 'pwa-kit:build-id';
  */
 export const STALE_BUILD_MESSAGE = 'pwa-kit:stale-build';
 
+/**
+ * A query parameter on a navigation that must not come back from any cache: `reloadToLatest`'s
+ * last rung puts a fresh value in it, so the HTTP cache has never seen the address, and a worker
+ * built from this kit fetches such a navigation from the network first (`handleShellNavigation`).
+ */
+export const FRESH_NAVIGATION_PARAM = 'pwa-fresh';
+
 /** What a build id falls back to when no git or CI sha was available. */
 export const UNKNOWN_BUILD_ID = 'unknown';
 
@@ -427,13 +434,40 @@ export function createServiceWorkerRuntime(options: SwRuntimeOptions): ServiceWo
     return undefined;
   };
 
+  /** A navigation `reloadToLatest` sent to a fresh address, so that no cache answers it. */
+  const wantsFresh = (request: Request): boolean => {
+    try {
+      return new URL(request.url).searchParams.has(FRESH_NAVIGATION_PARAM);
+    } catch {
+      return false;
+    }
+  };
+
   const handleShellNavigation = async (request: Request): Promise<Response> => {
     const cache = await bestEffort(() => env.caches.open(cacheName));
+    if (wantsFresh(request)) {
+      // The page this worker served did not come back, so the network's answer, whichever build it
+      // is. The cached shell stands in only when the network does not answer at all.
+      try {
+        return await shellFromNetwork(request, cache);
+      } catch (error) {
+        const shell = cache === undefined ? undefined : await bestEffort(() => readShell(cache));
+        if (shell !== undefined) return shell;
+        throw error;
+      }
+    }
     const shell = cache === undefined ? undefined : await bestEffort(() => readShell(cache));
     if (shell !== undefined) return shell;
 
     // No shell yet: the worker is controlling before its install finished, or its install failed.
-    // Serve the network and adopt what comes back only if it is this build's.
+    return shellFromNetwork(request, cache);
+  };
+
+  /** The network's document for a navigation, adopted as the shell only if it is this build's. */
+  const shellFromNetwork = async (
+    request: Request,
+    cache: Cache | undefined
+  ): Promise<Response> => {
     const response = await env.fetch(request);
     // A redirect followed *inside* the worker keeps the requested URL in the address bar while
     // showing the target's content. Hand it back and let the browser perform it, which is what

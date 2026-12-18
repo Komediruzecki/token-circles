@@ -15,11 +15,25 @@ export {
 } from './install';
 export type { BeforeInstallPromptEvent, InstallOutcome } from './install';
 
-export { registerServiceWorker, reloadToLatest, requestUpdateCheck } from './register';
-export type { RegisterServiceWorkerOptions, ReloadToLatestOptions } from './register';
+export {
+  PROBE_TIMEOUT_MS,
+  RELOAD_UNLOAD_GRACE_MS,
+  forgetFreshNavigation,
+  freshAddress,
+  probeOrigin,
+  registerServiceWorker,
+  reloadToLatest,
+  requestUpdateCheck,
+} from './register';
+export type {
+  RegisterServiceWorkerOptions,
+  ReloadOutcome,
+  ReloadToLatestOptions,
+} from './register';
 
 export {
   BUILD_ID_MESSAGE,
+  FRESH_NAVIGATION_PARAM,
   SKIP_WAITING_MESSAGE,
   STALE_BUILD_MESSAGE,
   UNKNOWN_BUILD_ID,

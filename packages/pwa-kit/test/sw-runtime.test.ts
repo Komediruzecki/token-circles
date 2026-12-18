@@ -530,6 +530,35 @@ describe('navigation', () => {
     expect(await h.cacheEntries()).not.toContain(SHELL_KEY);
   });
 
+  it('fetches a fresh-address navigation from the network, whatever build it is', async () => {
+    // reloadToLatest's last rung: an address no cache has answered, asked for because the page
+    // this worker serves did not come back. The origin may already run another build.
+    const h = harness({ routes: healthyRoutes() });
+    await h.runtime.install();
+    h.respond(SHELL_KEY, () => html(shellHtml(FOREIGN_JS)));
+    h.fetched.length = 0;
+
+    const response = await h.runtime.handleFetch(navigation('/?pwa-fresh=abc'))!;
+
+    expect(h.fetched).toEqual([SHELL_KEY]);
+    expect(await response.text()).toContain(FOREIGN_JS);
+    // The other build's shell is served, never stored as this build's.
+    const cache = await h.caches.open(h.runtime.cacheName);
+    expect(await (await cache.match(SHELL_KEY))!.text()).toContain(ENTRY_JS);
+  });
+
+  it('answers a fresh-address navigation from the precache when the network is gone', async () => {
+    const h = harness({ routes: healthyRoutes() });
+    await h.runtime.install();
+    h.respond(SHELL_KEY, () => {
+      throw new TypeError('Failed to fetch');
+    });
+
+    const response = await h.runtime.handleFetch(navigation('/?pwa-fresh=abc#dashboard'))!;
+
+    expect(await response.text()).toContain(ENTRY_JS);
+  });
+
   it('hands a redirect back to the browser instead of following it', async () => {
     const redirected = html(shellHtml());
     Object.defineProperty(redirected, 'redirected', { value: true });

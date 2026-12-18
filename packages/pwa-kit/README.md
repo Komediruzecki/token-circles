@@ -79,7 +79,16 @@ a request proves the origin has moved on.
 `reloadToLatest()` is the reload to use everywhere, never `location.reload()`. The controlling
 worker answers a plain reload out of its own precache, so when the running build's chunks are gone
 a reload re-serves the same dead shell and fails identically, forever. It climbs a ladder instead:
-adopt the waiting worker → else unregister and reload → else (offline) reload plainly.
+adopt the waiting worker → else, if the origin answers, unregister and reload → else reload from
+the worker's cache, or, with no worker to serve the page, reload nothing and resolve `'offline'`
+so the caller can say so and ask again once the connection is back (`probeOrigin()` tells).
+
+Every wait on the way is bounded, so it always resolves within seconds, and nothing latches: a
+second call while a reload is on its way does nothing, and once the page has outlived that reload
+the next call climbs again. A reload that leaves the page where it was (WKWebView keeps the page
+when a reload fails before any answer) is followed by a navigation to a fresh address
+(`freshAddress()`, `?pwa-fresh=`), which the worker fetches from the network first; call
+`forgetFreshNavigation()` once the page is up to take the parameter off the address bar.
 
 ## Consuming it
 
@@ -96,8 +105,8 @@ The tests live here (`test/`) and run under the frontend's vitest, which is alia
 `@pwa-kit`. That way CI covers the kit with no extra job. When this becomes its own repository it
 brings its own runner and the tests move with it unchanged.
 
-104 cases: 11 for install, 58 for the caching rules against a fake CacheStorage, 35 for the
-registration and update flow against a fake `ServiceWorkerContainer`. Every one of them is a thing
+128 cases: 16 for install, 60 for the caching rules against a fake CacheStorage, 52 for the
+registration, update and reload flow against a fake `ServiceWorkerContainer`. Every one of them is a thing
 that happened or would have — a deploy landing between two fetches, a chunk answered with
 index.html and a 200, a cache surviving from a build whose chunks are gone. In a browser each
 needs a deployment to reproduce.
