@@ -6,13 +6,14 @@
   align-items: center;
   justify-content: center;
   padding: 20px;
+  padding-top: calc(20px + var(--safe-top));
   background: var(--modal-overlay, rgba(4, 6, 14, 0.72));
 }
 
 .modal {
   width: 100%;
   max-width: 1040px;
-  max-height: 90vh;
+  max-height: calc(90vh - var(--safe-top));
   display: flex;
   flex-direction: column;
   background: var(--surface);

@@ -37,7 +37,7 @@
   box-sizing: border-box;
   width: 100%;
   max-width: min(460px, 100%);
-  max-height: calc(var(--vvh, 100dvh) - 16px);
+  max-height: calc(var(--vvh, 100dvh) - var(--sheet-top-gap));
   overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;

@@ -389,7 +389,7 @@
   .sheet {
     width: 100%;
     height: auto;
-    max-height: calc(var(--vvh, 100dvh) - 16px);
+    max-height: calc(var(--vvh, 100dvh) - var(--sheet-top-gap));
     border-radius: 16px 16px 0 0;
     border-bottom-width: 0;
   }
