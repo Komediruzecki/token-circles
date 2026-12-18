@@ -92,6 +92,15 @@ describe('read tools', () => {
     expect(search.rows[0].description).toBe('Salary');
   });
 
+  it('list_transactions searches the words as typed, at any length', async () => {
+    // Past 48 characters a LIKE pattern outgrew D1's 50-byte limit, and % matched every row.
+    expect((await call('list_transactions', { search: 'x'.repeat(60) })).rows).toHaveLength(0);
+    expect((await call('list_transactions', { search: '%' })).rows).toHaveLength(0);
+    const caseless = await call('list_transactions', { search: 'SALARY' });
+    expect(caseless.rows.map((row: { description: string }) => row.description)).toEqual([
+      'Salary',
+    ]);
+  });
   it('list_transactions paginates and reports truncation at the cap', async () => {
     const page = await call('list_transactions', { limit: 2 });
     expect(page.rows).toHaveLength(2);

@@ -154,3 +154,36 @@ describe('GET /api/transactions — the 1000-row page', () => {
     expect(body.total).toBe(1200);
   });
 });
+
+describe('GET /api/transactions — search takes the words as typed', () => {
+  const describeAs = (id: number, description: string) =>
+    env.DB.prepare('UPDATE transactions SET description = ? WHERE id = ?')
+      .bind(description, id)
+      .run();
+
+  it('finds a description longer than the 50-byte pattern D1 allows', async () => {
+    const long = 'Standing order to the building society for flat 3, March';
+    expect(long.length).toBeGreaterThan(48);
+    await describeAs(2, long);
+    expect(ids(await list(`?search=${encodeURIComponent(long)}`))).toEqual([2]);
+  });
+
+  it('takes % and _ as themselves, not as wildcards', async () => {
+    await describeAs(1, 'Fees, 100% refunded');
+    expect(ids(await list(`?search=${encodeURIComponent('%')}`))).toEqual([1]);
+    expect(ids(await list(`?search=${encodeURIComponent('_')}`))).toEqual([]);
+  });
+
+  it('matches letters beyond ASCII whatever their case', async () => {
+    await describeAs(3, 'ČOKOLADA fina');
+    expect(ids(await list(`?search=${encodeURIComponent('čokolada')}`))).toEqual([3]);
+  });
+
+  it('answers the summary for a long search too', async () => {
+    const res = await SELF.fetch(
+      `https://example.com/api/transactions/summary?search=${'x'.repeat(60)}`,
+      { headers: { Cookie: cookie, 'X-Profile-Id': '1' } }
+    );
+    expect(res.status).toBe(200);
+  });
+});
