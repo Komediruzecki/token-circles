@@ -6,6 +6,7 @@
  * this browser, per profile (core/bankImport/rulesStore.ts), not on the server, so the cases
  * arrange them in localStorage, where the app reads them.
  */
+import { settleBadges } from './badge-helpers'
 import {
   acceptConfirm,
   accountCard,
@@ -138,6 +139,12 @@ async function previewRequests(m: Mode): Promise<FetchEntry[]> {
   await arrangeAccountOf(m, { name: account, type: 'giro', balance: 1000 })
   await reloadOn(page, 'import', 'import-header')
   await addBankStatement(page, fileFor(m, 'preview'), statementFor(m))
+  // The reload sets the profile, and the badges are evaluated 1.2 s later (AchievementsHost). On a
+  // fresh profile that evaluation earns badges from history and saves them (achievementsStore.ts
+  // saves only what is newly earned). On a busy machine the save came after the window opened,
+  // and read as the preview's doing. So it is let finish first: a preview that set off an
+  // evaluation would still show its reads and its save here.
+  await settleBadges(page)
   const since = await allFetchesFrom(page)
   await previewStatement(page, account, 2)
   return since()
@@ -145,6 +152,9 @@ async function previewRequests(m: Mode): Promise<FetchEntry[]> {
 
 for (const [pass, test] of both) {
   test.describe(`5.16.0 s4 import [${pass}]`, () => {
+    // In cloud a case here took 38 to 60 s on a busy machine (each step waits for the page's
+    // requests to settle), and 4.2 ran past the 60 s default; the cases get twice it.
+    test.describe.configure({ timeout: 120_000 })
     test('4.1 an account created in place is offered and picked at once @release', async ({
       m,
     }) => {
