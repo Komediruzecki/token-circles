@@ -77,7 +77,7 @@ online-only with the message they have.
   `UNIQUE constraint failed` rolls its batch back and is answered with the first row. Any other key
   shape is a 400 at `client_key`. Every other insert names its columns and stores none.
 - **Local-first** keeps keys the same way: IndexedDB **v23** adds `by_client_key` on
-  `['profile_id', 'client_key']`, unique (v22 is the bill stack's; the blocks are independent), and
+  `['profile_id', 'client_key']`, unique (the bill stack's block ships as v24; the blocks are independent), and
   `transactionsCreate` answers a key the profile holds with its row (200; a new one is 201). Its
   router checks the fields before the handler sees the key, unlike the Worker, which does not matter
   as local-first answers every write and never resends. `createTransaction` catches the aborted
