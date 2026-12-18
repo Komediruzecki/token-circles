@@ -47,11 +47,11 @@ export async function queryDataScopeSummary(
   includeExcluded: boolean
 ): Promise<DataScopeSummary | undefined> {
   if (pids.length === 0) return includeExcluded ? buildDataScopeSummary([], true) : undefined;
-  const inClause = pids.map(() => '?').join(',');
+  const inClause = db.inList(pids);
   const excludedCats = await db.all<{ id: number; name: string; type: string }>(
     d1,
-    `SELECT id, name, type FROM categories WHERE profile_id IN (${inClause}) AND COALESCE(exclude_from_totals, 0) = 1`,
-    ...pids
+    `SELECT id, name, type FROM categories WHERE profile_id ${inClause.sql} AND COALESCE(exclude_from_totals, 0) = 1`,
+    inClause.param
   );
 
   if (excludedCats.length === 0) {
@@ -62,7 +62,7 @@ export async function queryDataScopeSummary(
   const typeClause = opts.type ? ' AND t.type = ?' : " AND t.type IN ('income', 'expense')";
   const tagFilter = tagFilterClause(opts.tagId ?? null, pids, 't');
   const netT = internalTransferNettingSql('t', pids);
-  const params: unknown[] = [...pids, opts.startDate, opts.endDate];
+  const params: unknown[] = [inClause.param, opts.startDate, opts.endDate];
   if (opts.type) params.push(opts.type);
   params.push(...tagFilter.params, ...netT.params);
 
@@ -76,7 +76,7 @@ export async function queryDataScopeSummary(
     `SELECT t.category_id, t.type, SUM(COALESCE(t.amount_local, t.amount)) as total, COUNT(*) as count
        FROM transactions t
        JOIN categories c ON t.category_id = c.id AND c.profile_id = t.profile_id
-      WHERE t.profile_id IN (${inClause})
+      WHERE t.profile_id ${inClause.sql}
         AND COALESCE(c.exclude_from_totals, 0) = 1
         AND t.date >= ? AND t.date ${endOp} ?${typeClause}${tagFilter.sql}${netT.clause}
       GROUP BY t.category_id, t.type`,

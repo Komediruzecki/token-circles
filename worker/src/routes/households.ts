@@ -437,7 +437,7 @@ householdsRoutes.get('/api/households', requireAuth, async (c) => {
   if (households.length === 0) return c.json([]);
 
   const hIds = households.map((h) => h.id);
-  const inClause = hIds.map(() => '?').join(',');
+  const inClause = db.inList(hIds);
   const managerIds = households
     .filter((h) => h.my_role === 'owner' || h.my_role === 'admin')
     .map((h) => h.id);
@@ -455,9 +455,9 @@ householdsRoutes.get('/api/households', requireAuth, async (c) => {
       `SELECT hm.household_id, hm.user_id, hm.role, hm.joined_at, u.email, u.username
          FROM household_members hm
          JOIN users u ON u.id = hm.user_id
-        WHERE hm.household_id IN (${inClause})
+        WHERE hm.household_id ${inClause.sql}
         ORDER BY hm.joined_at, hm.user_id`,
-      ...hIds
+      inClause.param
     ),
     managerIds.length > 0
       ? db.all<{
@@ -475,11 +475,11 @@ householdsRoutes.get('/api/households', requireAuth, async (c) => {
                ON inv_hm.household_id = hi.household_id
               AND inv_hm.user_id = hi.invited_by
               AND inv_hm.role IN ('owner', 'admin')
-            WHERE hi.household_id IN (${managerIds.map(() => '?').join(',')})
+            WHERE hi.household_id ${db.inList(managerIds).sql}
               AND hi.accepted_at IS NULL
               AND datetime(hi.expires_at) > datetime('now')
             ORDER BY hi.created_at DESC`,
-          ...managerIds
+          db.inList(managerIds).param
         )
       : Promise.resolve([]),
     db.all<{
@@ -492,10 +492,10 @@ householdsRoutes.get('/api/households', requireAuth, async (c) => {
       c.env.DB,
       `SELECT id, name, user_id, household_id, visibility
          FROM profiles
-        WHERE household_id IN (${inClause})
+        WHERE household_id ${inClause.sql}
           AND (user_id = ? OR visibility IN ('household_shared', 'household_view', 'household_summary'))
         ORDER BY id`,
-      ...hIds,
+      inClause.param,
       userId
     ),
   ]);

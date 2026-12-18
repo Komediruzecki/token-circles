@@ -471,11 +471,11 @@ export async function composeReminderPreview(
   // history — computing the current calendar month would yield an empty report / an
   // all-0% alert when the data ends months earlier. (Bills are forward-looking, so the
   // bills preview always uses the real "now".)
-  const inClause = pids.map(() => '?').join(',');
+  const inClause = db.inList(pids);
   const latest = await db.first<{ d: string | null }>(
     env.DB,
-    `SELECT MAX(date) AS d FROM transactions WHERE profile_id IN (${inClause})`,
-    ...pids
+    `SELECT MAX(date) AS d FROM transactions WHERE profile_id ${inClause.sql}`,
+    inClause.param
   );
   let asOf = now;
   if (latest?.d) {

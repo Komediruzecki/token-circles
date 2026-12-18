@@ -65,7 +65,7 @@ async function loadSavedSettings(c: Context<AppEnv>): Promise<Record<string, unk
  */
 async function loadFacts(c: Context<AppEnv>) {
   const pids = await getProfileIds(c);
-  const inClause = pids.map(() => '?').join(',');
+  const inClause = db.inList(pids);
 
   // The window ends today on the person's calendar.
   const since = localNow(c);
@@ -75,21 +75,21 @@ async function loadFacts(c: Context<AppEnv>) {
   const [accounts, cashflow, goal] = await Promise.all([
     db.all<{ balance: number }>(
       c.env.DB,
-      `SELECT balance FROM accounts WHERE profile_id IN (${inClause})`,
-      ...pids
+      `SELECT balance FROM accounts WHERE profile_id ${inClause.sql}`,
+      inClause.param
     ),
     db.all<CashflowRow>(
       c.env.DB,
       `SELECT date, ${normalizedTransactionAmountSql()} AS amount, type FROM transactions
-       WHERE profile_id IN (${inClause}) AND type IN ('income', 'expense') AND date >= ?`,
-      ...pids,
+       WHERE profile_id ${inClause.sql} AND type IN ('income', 'expense') AND date >= ?`,
+      inClause.param,
       sinceStr
     ),
     db.first<{ current_age: number }>(
       c.env.DB,
-      `SELECT current_age FROM retirement_goals WHERE profile_id IN (${inClause})
+      `SELECT current_age FROM retirement_goals WHERE profile_id ${inClause.sql}
        ORDER BY created_at DESC, id DESC LIMIT 1`,
-      ...pids
+      inClause.param
     ),
   ]);
 
@@ -104,12 +104,12 @@ async function loadFacts(c: Context<AppEnv>) {
 // profiles -> getProfileIds; settings keyed off the first profile, as upstream).
 retirementGoalsRoutes.get('/api/retirement-goals', requireAuth, async (c) => {
   const pids = await getProfileIds(c);
-  const inClause = pids.map(() => '?').join(',');
+  const inClause = db.inList(pids);
   const rows = await db.all(
     c.env.DB,
     // created_at has whole seconds: goals saved within one tie, and the later id is the newer.
-    `SELECT * FROM retirement_goals WHERE profile_id IN (${inClause}) ORDER BY created_at DESC, id DESC`,
-    ...pids
+    `SELECT * FROM retirement_goals WHERE profile_id ${inClause.sql} ORDER BY created_at DESC, id DESC`,
+    inClause.param
   );
   const settings = await db.first<{ value: string }>(
     c.env.DB,

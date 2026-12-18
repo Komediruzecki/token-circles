@@ -21,7 +21,7 @@ exportRoutes.get('/api/export/:type', requireAuth, async (c) => {
   const type = c.req.param('type');
   if (!isExportKind(type)) return c.json({ error: EXPORT_MESSAGES.kind }, 400);
   const pids = await getProfileIds(c);
-  const inClause = pids.map(() => '?').join(',');
+  const inClause = db.inList(pids);
 
   let rows: Record<string, unknown>[];
   switch (type) {
@@ -30,22 +30,22 @@ exportRoutes.get('/api/export/:type', requireAuth, async (c) => {
         c.env.DB,
         `SELECT t.date, t.description, t.amount, t.type, t.currency, t.means_of_payment, t.beneficiary, t.payor, t.notes, c.name as category
          FROM transactions t LEFT JOIN categories c ON t.category_id = c.id AND c.profile_id = t.profile_id
-         WHERE t.profile_id IN (${inClause}) ORDER BY t.date DESC, t.id DESC`,
-        ...pids
+         WHERE t.profile_id ${inClause.sql} ORDER BY t.date DESC, t.id DESC`,
+        inClause.param
       );
       break;
     case 'categories':
       rows = await db.all(
         c.env.DB,
-        `SELECT name, color, icon, type, parent_id FROM categories WHERE profile_id IN (${inClause}) ORDER BY id`,
-        ...pids
+        `SELECT name, color, icon, type, parent_id FROM categories WHERE profile_id ${inClause.sql} ORDER BY id`,
+        inClause.param
       );
       break;
     case 'accounts':
       rows = await db.all(
         c.env.DB,
-        `SELECT name, type, currency, balance, notes FROM accounts WHERE profile_id IN (${inClause}) ORDER BY id`,
-        ...pids
+        `SELECT name, type, currency, balance, notes FROM accounts WHERE profile_id ${inClause.sql} ORDER BY id`,
+        inClause.param
       );
       break;
     case 'budgets':
@@ -55,8 +55,8 @@ exportRoutes.get('/api/export/:type', requireAuth, async (c) => {
            b.rollover_amount, b.rollover_used, b.created_at, b.profile_id, c.name as category_name
          FROM budgets b
          JOIN categories c ON b.category_id = c.id AND c.profile_id = b.profile_id
-         WHERE b.profile_id IN (${inClause}) ORDER BY b.id`,
-        ...pids
+         WHERE b.profile_id ${inClause.sql} ORDER BY b.id`,
+        inClause.param
       );
       break;
     case 'loans':
@@ -64,16 +64,16 @@ exportRoutes.get('/api/export/:type', requireAuth, async (c) => {
         c.env.DB,
         `SELECT l.name, l.principal, l.interest_rate, l.start_date, l.term_months,
            (SELECT SUM(amount) FROM loan_prepayments WHERE loan_id = l.id) as total_prepaid
-         FROM loans l WHERE l.profile_id IN (${inClause}) ORDER BY l.id`,
-        ...pids
+         FROM loans l WHERE l.profile_id ${inClause.sql} ORDER BY l.id`,
+        inClause.param
       );
       break;
     case 'recurring':
       rows = await db.all(
         c.env.DB,
         `SELECT description, amount, type, frequency, day_of_month, next_date, notes, active
-         FROM recurring_transactions WHERE profile_id IN (${inClause}) ORDER BY id`,
-        ...pids
+         FROM recurring_transactions WHERE profile_id ${inClause.sql} ORDER BY id`,
+        inClause.param
       );
       break;
   }

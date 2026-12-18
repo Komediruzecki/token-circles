@@ -32,15 +32,15 @@ export const budgetsRoutes = new Hono<AppEnv>();
 // budgetsRepo.listByProfiles — aggregating read across owned profiles.
 budgetsRoutes.get('/api/budgets', requireAuth, async (c) => {
   const pids = await getProfileIds(c);
-  const inClause = pids.map(() => '?').join(',');
+  const inClause = db.inList(pids);
   const rows = await db.all(
     c.env.DB,
     `SELECT b.*, c.name as category_name, c.color as category_color, c.icon as category_icon
      FROM budgets b
      JOIN categories c ON b.category_id = c.id AND c.profile_id = b.profile_id
-     WHERE b.profile_id IN (${inClause})
+     WHERE b.profile_id ${inClause.sql}
      ORDER BY b.id DESC`,
-    ...pids
+    inClause.param
   );
   return c.json(rows);
 });
@@ -87,7 +87,7 @@ budgetsRoutes.get('/api/budgets/summary', requireAuth, async (c) => {
   // Multi-profile (household) selection, matching GET /api/budgets so the summary
   // covers the same profiles as the list.
   const pids = await getProfileIds(c);
-  const inClause = pids.map(() => '?').join(',');
+  const inClause = db.inList(pids);
   const year = c.req.query('year');
   const month = c.req.query('month');
   const now = localNow(c);
@@ -109,9 +109,9 @@ budgetsRoutes.get('/api/budgets/summary', requireAuth, async (c) => {
     `SELECT b.*, c.name as category_name, c.color as category_color, c.icon as category_icon
      FROM budgets b
      JOIN categories c ON b.category_id = c.id AND c.profile_id = b.profile_id
-     WHERE b.profile_id IN (${inClause}) AND b.start_date >= ? AND b.start_date < ?
+     WHERE b.profile_id ${inClause.sql} AND b.start_date >= ? AND b.start_date < ?
      ORDER BY replace(substr(b.created_at, 1, 19), 'T', ' '), b.id`,
-    ...pids,
+    inClause.param,
     startDate,
     endDate
   );
@@ -121,10 +121,10 @@ budgetsRoutes.get('/api/budgets/summary', requireAuth, async (c) => {
     `SELECT t.category_id, SUM(COALESCE(t.amount_local, t.amount)) as total
        FROM transactions t
        JOIN categories c ON t.category_id = c.id AND c.profile_id = t.profile_id
-       WHERE t.profile_id IN (${inClause}) AND t.date >= ? AND t.date < ? AND t.type = 'expense'
+       WHERE t.profile_id ${inClause.sql} AND t.date >= ? AND t.date < ? AND t.type = 'expense'
          AND t.category_id IS NOT NULL AND COALESCE(c.exclude_from_totals, 0) = 0
        GROUP BY t.category_id`,
-    ...pids,
+    inClause.param,
     startDate,
     endDate
   );
@@ -148,9 +148,9 @@ budgetsRoutes.get('/api/budgets/summary', requireAuth, async (c) => {
     c.env.DB,
     `SELECT b.category_id, b.amount, b.rollover_enabled, b.rollover_amount, b.rollover_used
        FROM budgets b
-       WHERE b.profile_id IN (${inClause}) AND b.start_date >= ? AND b.start_date < ?
+       WHERE b.profile_id ${inClause.sql} AND b.start_date >= ? AND b.start_date < ?
        ORDER BY replace(substr(b.created_at, 1, 19), 'T', ' '), b.id`,
-    ...pids,
+    inClause.param,
     prevStart,
     prevEnd
   );
@@ -160,10 +160,10 @@ budgetsRoutes.get('/api/budgets/summary', requireAuth, async (c) => {
     `SELECT t.category_id, SUM(COALESCE(t.amount_local, t.amount)) as total
        FROM transactions t
        JOIN categories c ON t.category_id = c.id AND c.profile_id = t.profile_id
-       WHERE t.profile_id IN (${inClause}) AND t.date >= ? AND t.date < ? AND t.type = 'expense'
+       WHERE t.profile_id ${inClause.sql} AND t.date >= ? AND t.date < ? AND t.type = 'expense'
          AND t.category_id IS NOT NULL AND COALESCE(c.exclude_from_totals, 0) = 0
        GROUP BY t.category_id`,
-    ...pids,
+    inClause.param,
     prevStart,
     prevEnd
   );
@@ -203,7 +203,7 @@ budgetsRoutes.get('/api/budgets/history', requireAuth, async (c) => {
   // Multi-profile (household) selection, matching GET /api/budgets. category_id is
   // globally unique, so the IN clause simply widens the search to the owning profile.
   const pids = await getProfileIds(c);
-  const inClause = pids.map(() => '?').join(',');
+  const inClause = db.inList(pids);
   const categoryId = c.req.query('category_id');
   const months = c.req.query('months') ?? 6;
 
@@ -218,11 +218,11 @@ budgetsRoutes.get('/api/budgets/history', requireAuth, async (c) => {
          AND t.date >= b.start_date
          AND t.date < date(b.start_date, '+1 month')
          AND t.type = 'expense'
-       WHERE b.profile_id IN (${inClause}) AND b.category_id = ?
+       WHERE b.profile_id ${inClause.sql} AND b.category_id = ?
        GROUP BY b.start_date
        ORDER BY b.start_date DESC
        LIMIT ?`,
-    ...pids,
+    inClause.param,
     parseInt(String(categoryId)),
     parseInt(String(months))
   );
@@ -234,7 +234,7 @@ budgetsRoutes.get('/api/budgets/history', requireAuth, async (c) => {
 budgetsRoutes.get('/api/budgets/improvements', requireAuth, async (c) => {
   // Multi-profile (household) selection, matching GET /api/budgets.
   const pids = await getProfileIds(c);
-  const inClause = pids.map(() => '?').join(',');
+  const inClause = db.inList(pids);
   const months = c.req.query('months') ?? 6;
   const numMonths = parseInt(String(months));
 
@@ -251,7 +251,7 @@ budgetsRoutes.get('/api/budgets/improvements', requireAuth, async (c) => {
           AND t.profile_id = b.profile_id
           AND t.date >= b.start_date
           AND t.date < date(b.start_date, '+1 month')
-        WHERE b.profile_id IN (${inClause})
+        WHERE b.profile_id ${inClause.sql}
         -- One row per budget. Grouped by start_date, the budgets of one month collapsed into one
         -- row whose budget_amount was any one of theirs, not their sum.
         GROUP BY b.id
@@ -278,7 +278,7 @@ budgetsRoutes.get('/api/budgets/improvements', requireAuth, async (c) => {
       FROM aggregated
       ORDER BY month DESC
       LIMIT ?`,
-    ...pids,
+    inClause.param,
     numMonths
   );
 
@@ -291,9 +291,9 @@ budgetsRoutes.get('/api/budgets/improvements', requireAuth, async (c) => {
       `SELECT c.name, c.color, b.amount as budget_amount
          FROM budgets b
          JOIN categories c ON c.id = b.category_id AND c.profile_id = b.profile_id
-         WHERE b.profile_id IN (${inClause}) AND strftime('%Y-%m', b.start_date) = ?
+         WHERE b.profile_id ${inClause.sql} AND strftime('%Y-%m', b.start_date) = ?
          ORDER BY b.amount DESC`,
-      ...pids,
+      inClause.param,
       latestMonth
     );
   }
@@ -521,7 +521,7 @@ budgetsRoutes.get('/api/budgets/zero-based/summary', requireAuth, async (c) => {
 budgetsRoutes.get('/api/budgets/zero-based', requireAuth, async (c) => {
   // Multi-profile (household) selection, matching GET /api/budgets.
   const pids = await getProfileIds(c);
-  const inClause = pids.map(() => '?').join(',');
+  const inClause = db.inList(pids);
   const month = c.req.query('month') || localMonth(c);
   const startOfMonth = `${month}-01`;
   const nextMonth = new Date(
@@ -538,16 +538,16 @@ budgetsRoutes.get('/api/budgets/zero-based', requireAuth, async (c) => {
   }>(
     c.env.DB,
     `SELECT id, name, color, icon, profile_id FROM categories
-      WHERE profile_id IN (${inClause}) AND type = 'expense' AND COALESCE(exclude_from_totals, 0) = 0
+      WHERE profile_id ${inClause.sql} AND type = 'expense' AND COALESCE(exclude_from_totals, 0) = 0
       ORDER BY name`,
-    ...pids
+    inClause.param
   );
 
   const budgets = await db.all<BudgetRow>(
     c.env.DB,
-    `SELECT * FROM budgets WHERE profile_id IN (${inClause}) AND start_date >= ? AND start_date < ? AND period = 'monthly'
+    `SELECT * FROM budgets WHERE profile_id ${inClause.sql} AND start_date >= ? AND start_date < ? AND period = 'monthly'
       ORDER BY replace(substr(created_at, 1, 19), 'T', ' '), id`,
-    ...pids,
+    inClause.param,
     startOfMonth,
     endOfMonth
   );
@@ -561,10 +561,10 @@ budgetsRoutes.get('/api/budgets/zero-based', requireAuth, async (c) => {
     `SELECT t.category_id, SUM(COALESCE(t.amount_local, t.amount)) as total
        FROM transactions t
        JOIN categories c ON t.category_id = c.id AND c.profile_id = t.profile_id
-       WHERE t.profile_id IN (${inClause}) AND t.date >= ? AND t.date < ? AND t.type = 'expense'
+       WHERE t.profile_id ${inClause.sql} AND t.date >= ? AND t.date < ? AND t.type = 'expense'
          AND t.category_id IS NOT NULL AND COALESCE(c.exclude_from_totals, 0) = 0
        GROUP BY t.category_id`,
-    ...pids,
+    inClause.param,
     startOfMonth,
     endOfMonth
   );
@@ -577,9 +577,9 @@ budgetsRoutes.get('/api/budgets/zero-based', requireAuth, async (c) => {
     `SELECT SUM(COALESCE(t.amount_local, t.amount)) as total
        FROM transactions t
        LEFT JOIN categories c ON t.category_id = c.id AND c.profile_id = t.profile_id
-       WHERE t.profile_id IN (${inClause}) AND t.date >= ? AND t.date < ? AND t.type = 'income'
+       WHERE t.profile_id ${inClause.sql} AND t.date >= ? AND t.date < ? AND t.type = 'income'
          AND COALESCE(c.exclude_from_totals, 0) = 0`,
-    ...pids,
+    inClause.param,
     startOfMonth,
     endOfMonth
   );
@@ -588,8 +588,8 @@ budgetsRoutes.get('/api/budgets/zero-based', requireAuth, async (c) => {
   const alreadyBudgetedRow = await db.first<{ total: number | null }>(
     c.env.DB,
     `SELECT SUM(amount) as total FROM budgets
-       WHERE profile_id IN (${inClause}) AND start_date >= ? AND start_date < ?`,
-    ...pids,
+       WHERE profile_id ${inClause.sql} AND start_date >= ? AND start_date < ?`,
+    inClause.param,
     startOfMonth,
     endOfMonth
   );
@@ -637,7 +637,7 @@ budgetsRoutes.get('/api/budgets/zero-based', requireAuth, async (c) => {
 budgetsRoutes.get('/api/budgets/forecast', requireAuth, async (c) => {
   // Multi-profile (household) selection, matching GET /api/budgets.
   const pids = await getProfileIds(c);
-  const inClause = pids.map(() => '?').join(',');
+  const inClause = db.inList(pids);
   const month = c.req.query('month') || localMonth(c);
 
   // Every budget up to and including `month`. start_date is a date and `month` a month, so they
@@ -648,9 +648,9 @@ budgetsRoutes.get('/api/budgets/forecast', requireAuth, async (c) => {
     `SELECT b.*, c.name as category_name, c.color as category_color
        FROM budgets b
        JOIN categories c ON c.id = b.category_id AND c.profile_id = b.profile_id
-       WHERE b.profile_id IN (${inClause}) AND substr(b.start_date, 1, 7) <= ?
+       WHERE b.profile_id ${inClause.sql} AND substr(b.start_date, 1, 7) <= ?
        ORDER BY b.start_date DESC`,
-    ...pids,
+    inClause.param,
     month
   );
 
@@ -685,9 +685,9 @@ budgetsRoutes.get('/api/budgets/forecast', requireAuth, async (c) => {
         AND t.date >= b.start_date
         AND t.date < date(b.start_date, '+1 month')
         AND t.type = 'expense'
-      WHERE b.profile_id IN (${inClause})
+      WHERE b.profile_id ${inClause.sql}
       GROUP BY month, b.category_id, b.period`,
-    ...pids
+    inClause.param
   );
 
   const categoryAverages: Record<number, { total: number; count: number; avgAmount: number }> = {};
@@ -771,7 +771,7 @@ budgetsRoutes.get('/api/budgets/forecast', requireAuth, async (c) => {
           AND t.profile_id = b.profile_id
           AND t.date >= b.start_date
           AND t.date < date(b.start_date, '+1 month')
-        WHERE b.profile_id IN (${inClause}) AND strftime('%Y-%m', b.start_date) <= ?
+        WHERE b.profile_id ${inClause.sql} AND strftime('%Y-%m', b.start_date) <= ?
         GROUP BY b.id
       )
       SELECT month, SUM(budget_amount) as total_budget, SUM(spent) as total_spent
@@ -779,7 +779,7 @@ budgetsRoutes.get('/api/budgets/forecast', requireAuth, async (c) => {
       GROUP BY month
       ORDER BY month DESC
       LIMIT ?`,
-    ...pids,
+    inClause.param,
     now.toISOString().slice(0, 7),
     6
   );

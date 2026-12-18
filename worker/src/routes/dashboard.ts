@@ -57,8 +57,8 @@ interface AccountRow {
 dashboardRoutes.get('/api/dashboard', requireAuth, async (c) => {
   const pids = await getSummaryProfileIds(c);
   const detailPids = await getDetailProfileIds(c);
-  const inClause = pids.map(() => '?').join(',');
-  const detailInClause = detailPids.map(() => '?').join(',');
+  const inClause = db.inList(pids);
+  const detailInClause = db.inList(detailPids);
   const includeExcluded = includeExcludedFromRequest(c);
   const exclSql = excludeCategorySql(includeExcluded, 'c');
   const tagId = tagIdFromRequest(c);
@@ -67,9 +67,9 @@ dashboardRoutes.get('/api/dashboard', requireAuth, async (c) => {
   // Currency setting (kept for parity; not part of the response, matching Express).
   await db.first<{ value: string }>(
     c.env.DB,
-    `SELECT value FROM settings WHERE key = ? AND (profile_id IN (${inClause}) OR profile_id IS NULL) ORDER BY profile_id DESC LIMIT 1`,
+    `SELECT value FROM settings WHERE key = ? AND (profile_id ${inClause.sql} OR profile_id IS NULL) ORDER BY profile_id DESC LIMIT 1`,
     'local_currency',
-    ...pids
+    inClause.param
   );
 
   const dateFrom = c.req.query('date_from');
@@ -112,9 +112,9 @@ dashboardRoutes.get('/api/dashboard', requireAuth, async (c) => {
     `SELECT t.type, SUM(COALESCE(t.amount_local, t.amount)) as total, COUNT(*) as count
      FROM transactions t
      LEFT JOIN categories c ON t.category_id = c.id AND c.profile_id = t.profile_id
-     WHERE t.profile_id IN (${inClause}) AND t.date >= ? AND t.date <= ?${exclSql}${tagFilter.sql}${netT.clause}
+     WHERE t.profile_id ${inClause.sql} AND t.date >= ? AND t.date <= ?${exclSql}${tagFilter.sql}${netT.clause}
      GROUP BY t.type`,
-    ...pids,
+    inClause.param,
     startDate,
     endDate,
     ...tagFilter.params,
@@ -136,9 +136,9 @@ dashboardRoutes.get('/api/dashboard', requireAuth, async (c) => {
         `SELECT t.type, SUM(COALESCE(t.amount_local, t.amount)) as total
          FROM transactions t
          LEFT JOIN categories c ON t.category_id = c.id AND c.profile_id = t.profile_id
-         WHERE t.profile_id IN (${inClause}) AND t.date >= ? AND t.date <= ?${exclSql}${tagFilter.sql}${netT.clause}
+         WHERE t.profile_id ${inClause.sql} AND t.date >= ? AND t.date <= ?${exclSql}${tagFilter.sql}${netT.clause}
          GROUP BY t.type`,
-        ...pids,
+        inClause.param,
         prevStartDate,
         prevEndDate,
         ...tagFilter.params,
@@ -161,8 +161,8 @@ dashboardRoutes.get('/api/dashboard', requireAuth, async (c) => {
       ? []
       : await db.all(
           c.env.DB,
-          `SELECT t.*, c.name as category_name, c.color as category_color, c.icon as category_icon FROM transactions t LEFT JOIN categories c ON t.category_id = c.id AND c.profile_id = t.profile_id WHERE t.profile_id IN (${detailInClause}) AND t.date >= ? AND t.date <= ?${detailTagFilter.sql} ORDER BY t.date DESC, t.id DESC LIMIT 10`,
-          ...detailPids,
+          `SELECT t.*, c.name as category_name, c.color as category_color, c.icon as category_icon FROM transactions t LEFT JOIN categories c ON t.category_id = c.id AND c.profile_id = t.profile_id WHERE t.profile_id ${detailInClause.sql} AND t.date >= ? AND t.date <= ?${detailTagFilter.sql} ORDER BY t.date DESC, t.id DESC LIMIT 10`,
+          detailInClause.param,
           startDate,
           endDate,
           ...detailTagFilter.params
@@ -171,8 +171,8 @@ dashboardRoutes.get('/api/dashboard', requireAuth, async (c) => {
   // Category breakdown for expenses.
   const expenseByCategory = await db.all(
     c.env.DB,
-    `SELECT c.name as category_name, c.color as category_color, SUM(COALESCE(t.amount_local, t.amount)) as total FROM transactions t LEFT JOIN categories c ON t.category_id = c.id AND c.profile_id = t.profile_id WHERE t.profile_id IN (${inClause}) AND t.type = 'expense' AND t.date >= ? AND t.date <= ?${exclSql}${tagFilter.sql}${netT.clause} GROUP BY c.id, c.name, c.color ORDER BY total DESC`,
-    ...pids,
+    `SELECT c.name as category_name, c.color as category_color, SUM(COALESCE(t.amount_local, t.amount)) as total FROM transactions t LEFT JOIN categories c ON t.category_id = c.id AND c.profile_id = t.profile_id WHERE t.profile_id ${inClause.sql} AND t.type = 'expense' AND t.date >= ? AND t.date <= ?${exclSql}${tagFilter.sql}${netT.clause} GROUP BY c.id, c.name, c.color ORDER BY total DESC`,
+    inClause.param,
     startDate,
     endDate,
     ...tagFilter.params,
@@ -183,8 +183,8 @@ dashboardRoutes.get('/api/dashboard', requireAuth, async (c) => {
   const accounts = await db.all<AccountRow>(
     c.env.DB,
     `SELECT id, name, type, currency, balance, starting_balance, starting_date
-       FROM accounts WHERE profile_id IN (${inClause})`,
-    ...pids
+       FROM accounts WHERE profile_id ${inClause.sql}`,
+    inClause.param
   );
   const balance = accounts.reduce((sum, a) => sum + (a.balance || 0), 0);
 
@@ -202,9 +202,9 @@ dashboardRoutes.get('/api/dashboard', requireAuth, async (c) => {
         c.env.DB,
         `SELECT id, account_id, as_of_date, balance, source
            FROM account_anchors
-          WHERE profile_id IN (${inClause})
+          WHERE profile_id ${inClause.sql}
           ORDER BY as_of_date, id`,
-        ...pids
+        inClause.param
       );
       const anchorsMap = anchorsByAccount(anchors);
       const minAfter = periodBalanceLowerBound(accounts, anchorsMap, prevEndDate, endDate);
@@ -214,10 +214,10 @@ dashboardRoutes.get('/api/dashboard', requireAuth, async (c) => {
               c.env.DB,
               `SELECT account_id, transfer_account_id, type, amount, amount_local, date, transfer_date
                  FROM transactions
-                WHERE profile_id IN (${inClause})
+                WHERE profile_id ${inClause.sql}
                   AND (date <= ? OR (transfer_date IS NOT NULL AND transfer_date != '' AND transfer_date <= ?))
                   AND (account_id IS NOT NULL OR transfer_account_id IS NOT NULL)`,
-              ...pids,
+              inClause.param,
               endDate,
               endDate
             )
@@ -225,10 +225,10 @@ dashboardRoutes.get('/api/dashboard', requireAuth, async (c) => {
               c.env.DB,
               `SELECT account_id, transfer_account_id, type, amount, amount_local, date, transfer_date
                  FROM transactions
-                WHERE profile_id IN (${inClause})
+                WHERE profile_id ${inClause.sql}
                   AND ((date > ? AND date <= ?) OR (transfer_date IS NOT NULL AND transfer_date != '' AND transfer_date > ? AND transfer_date <= ?))
                   AND (account_id IS NOT NULL OR transfer_account_id IS NOT NULL)`,
-              ...pids,
+              inClause.param,
               minAfter,
               endDate,
               minAfter,
@@ -268,8 +268,8 @@ dashboardRoutes.get('/api/dashboard', requireAuth, async (c) => {
       ? []
       : await db.all<ScheduledBill & Record<string, unknown>>(
           c.env.DB,
-          `SELECT b.*, p.name as profile_name FROM bills b LEFT JOIN profiles p ON b.profile_id = p.id WHERE b.profile_id IN (${detailInClause})`,
-          ...detailPids
+          `SELECT b.*, p.name as profile_name FROM bills b LEFT JOIN profiles p ON b.profile_id = p.id WHERE b.profile_id ${detailInClause.sql}`,
+          detailInClause.param
         );
   const upcomingBills = dueWithin(bills, localToday(c), 30).slice(0, 5);
 
@@ -302,8 +302,8 @@ dashboardRoutes.get('/api/dashboard', requireAuth, async (c) => {
 dashboardRoutes.get('/api/dashboard/summary', requireAuth, async (c) => {
   const pids = await getSummaryProfileIds(c);
   const detailPids = await getDetailProfileIds(c);
-  const inClause = pids.map(() => '?').join(',');
-  const detailInClause = detailPids.map(() => '?').join(',');
+  const inClause = db.inList(pids);
+  const detailInClause = db.inList(detailPids);
   const includeExcluded = includeExcludedFromRequest(c);
   const exclSql = excludeCategorySql(includeExcluded, 'c');
   const tagId = tagIdFromRequest(c);
@@ -342,10 +342,10 @@ dashboardRoutes.get('/api/dashboard/summary', requireAuth, async (c) => {
     SELECT t.type, SUM(COALESCE(t.amount_local, t.amount)) as total, COUNT(*) as count
     FROM transactions t
     LEFT JOIN categories c ON t.category_id = c.id AND c.profile_id = t.profile_id
-    WHERE t.profile_id IN (${inClause}) AND t.date >= ? AND t.date < ?${exclSql}${tagFilter.sql}${netT.clause}
+    WHERE t.profile_id ${inClause.sql} AND t.date >= ? AND t.date < ?${exclSql}${tagFilter.sql}${netT.clause}
     GROUP BY t.type
     `,
-    ...pids,
+    inClause.param,
     startDate,
     endDate,
     ...tagFilter.params,
@@ -370,11 +370,11 @@ dashboardRoutes.get('/api/dashboard/summary', requireAuth, async (c) => {
     SELECT t.*, c.name as category_name, c.color as category_color, c.icon as category_icon
     FROM transactions t
     LEFT JOIN categories c ON t.category_id = c.id AND c.profile_id = t.profile_id
-    WHERE t.profile_id IN (${detailInClause}) AND t.date >= ? AND t.date < ?${detailTagFilter.sql}
+    WHERE t.profile_id ${detailInClause.sql} AND t.date >= ? AND t.date < ?${detailTagFilter.sql}
     ORDER BY t.date DESC, t.id DESC
     LIMIT 10
     `,
-          ...detailPids,
+          detailInClause.param,
           startDate,
           endDate,
           ...detailTagFilter.params
@@ -387,10 +387,10 @@ dashboardRoutes.get('/api/dashboard/summary', requireAuth, async (c) => {
     SELECT t.type, SUM(COALESCE(t.amount_local, t.amount)) as total
     FROM transactions t
     LEFT JOIN categories c ON t.category_id = c.id AND c.profile_id = t.profile_id
-    WHERE t.profile_id IN (${inClause}) AND t.date >= ?${exclSql}${tagFilter.sql}${netT.clause}
+    WHERE t.profile_id ${inClause.sql} AND t.date >= ?${exclSql}${tagFilter.sql}${netT.clause}
     GROUP BY t.type
     `,
-    ...pids,
+    inClause.param,
     yearStart,
     ...tagFilter.params,
     ...netT.params
@@ -425,9 +425,9 @@ dashboardRoutes.get('/api/dashboard/summary', requireAuth, async (c) => {
     `SELECT t.type, SUM(COALESCE(t.amount_local, t.amount)) as total
      FROM transactions t
      LEFT JOIN categories c ON t.category_id = c.id AND c.profile_id = t.profile_id
-     WHERE t.profile_id IN (${inClause}) AND t.date >= ? AND t.date < ?${exclSql}${tagFilter.sql}${netT.clause}
+     WHERE t.profile_id ${inClause.sql} AND t.date >= ? AND t.date < ?${exclSql}${tagFilter.sql}${netT.clause}
      GROUP BY t.type`,
-    ...pids,
+    inClause.param,
     prevStartDate,
     prevEndDate,
     ...tagFilter.params,
@@ -442,9 +442,9 @@ dashboardRoutes.get('/api/dashboard/summary', requireAuth, async (c) => {
   // Currency setting.
   const currencyRows = await db.all<{ value: string }>(
     c.env.DB,
-    `SELECT value FROM settings WHERE key = ? AND (profile_id IN (${inClause}) OR profile_id IS NULL) ORDER BY profile_id DESC LIMIT 1`,
+    `SELECT value FROM settings WHERE key = ? AND (profile_id ${inClause.sql} OR profile_id IS NULL) ORDER BY profile_id DESC LIMIT 1`,
     'local_currency',
-    ...pids
+    inClause.param
   );
   const currency = currencyRows.length ? currencyRows[0]!.value : 'EUR';
 
@@ -474,7 +474,7 @@ function chartWindowFromRequest(c: Context<AppEnv>): { from: string; to: string 
 // ── GET /api/dashboard/charts ─────────────────────────────────────────────────
 dashboardRoutes.get('/api/dashboard/charts', requireAuth, async (c) => {
   const pids = await getSummaryProfileIds(c);
-  const inClause = pids.map(() => '?').join(',');
+  const inClause = db.inList(pids);
   const includeExcluded = includeExcludedFromRequest(c);
   const exclSql = excludeCategorySql(includeExcluded, 'c');
   const tagId = tagIdFromRequest(c);
@@ -501,11 +501,11 @@ dashboardRoutes.get('/api/dashboard/charts', requireAuth, async (c) => {
     SELECT c.name, c.color, c.icon, SUM(COALESCE(t.amount_local, t.amount)) as total, COUNT(*) as count
     FROM transactions t
     JOIN categories c ON t.category_id = c.id AND c.profile_id = t.profile_id
-    WHERE t.profile_id IN (${inClause}) AND t.type = 'expense'${exclSql}${tagFilter.sql}${netT.clause}
+    WHERE t.profile_id ${inClause.sql} AND t.type = 'expense'${exclSql}${tagFilter.sql}${netT.clause}
     GROUP BY c.id
     ORDER BY total DESC
     `,
-    ...pids,
+    inClause.param,
     ...tagFilter.params,
     ...netT.params
   );
@@ -516,11 +516,11 @@ dashboardRoutes.get('/api/dashboard/charts', requireAuth, async (c) => {
     SELECT strftime('%Y-%m', t.date) as month, t.type, SUM(COALESCE(t.amount_local, t.amount)) as total
     FROM transactions t
     LEFT JOIN categories c ON t.category_id = c.id AND c.profile_id = t.profile_id
-    WHERE t.profile_id IN (${inClause}) AND t.date >= ? AND t.date <= ? AND t.type IN ('income', 'expense')${exclSql}${tagFilter.sql}${netT.clause}
+    WHERE t.profile_id ${inClause.sql} AND t.date >= ? AND t.date <= ? AND t.type IN ('income', 'expense')${exclSql}${tagFilter.sql}${netT.clause}
     GROUP BY month, t.type
     ORDER BY month
     `,
-    ...pids,
+    inClause.param,
     startStr,
     endStr,
     ...tagFilter.params,
@@ -547,9 +547,9 @@ dashboardRoutes.get('/api/dashboard/charts', requireAuth, async (c) => {
   // Currency setting.
   const currencyRows = await db.all<{ value: string }>(
     c.env.DB,
-    `SELECT value FROM settings WHERE key = ? AND (profile_id IN (${inClause}) OR profile_id IS NULL) ORDER BY profile_id DESC LIMIT 1`,
+    `SELECT value FROM settings WHERE key = ? AND (profile_id ${inClause.sql} OR profile_id IS NULL) ORDER BY profile_id DESC LIMIT 1`,
     'local_currency',
-    ...pids
+    inClause.param
   );
   const currency = currencyRows.length ? currencyRows[0]!.value : 'EUR';
 
@@ -573,14 +573,14 @@ dashboardRoutes.get('/api/dashboard/charts', requireAuth, async (c) => {
 dashboardRoutes.get('/api/dashboard/net-worth', requireAuth, async (c) => {
   const pids = await getSummaryProfileIds(c);
   const detailPids = await getDetailProfileIds(c);
-  const inClause = pids.map(() => '?').join(',');
+  const inClause = db.inList(pids);
   const detailSet = new Set(detailPids);
 
   // Account balances: sum across summaryPids for totalNetWorth, expose individual rows only for detailPids.
   const allAccounts = await db.all<AccountRow & { profile_id: number }>(
     c.env.DB,
-    `SELECT id, name, type, currency, balance, profile_id FROM accounts WHERE profile_id IN (${inClause})`,
-    ...pids
+    `SELECT id, name, type, currency, balance, profile_id FROM accounts WHERE profile_id ${inClause.sql}`,
+    inClause.param
   );
   const totalNetWorth = allAccounts.reduce((sum, a) => sum + (a.balance || 0), 0);
   const accounts: AccountRow[] = allAccounts
@@ -594,11 +594,11 @@ dashboardRoutes.get('/api/dashboard/net-worth', requireAuth, async (c) => {
     `
     SELECT strftime('%Y-%m', date) as month, type, SUM(COALESCE(amount_local, amount)) as total
     FROM transactions
-    WHERE profile_id IN (${inClause}) AND type IN ('income', 'expense')${net.clause}
+    WHERE profile_id ${inClause.sql} AND type IN ('income', 'expense')${net.clause}
     GROUP BY month, type
     ORDER BY month
     `,
-    ...pids,
+    inClause.param,
     ...net.params
   );
 

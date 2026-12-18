@@ -501,7 +501,7 @@ export async function writeOpeningAnchors(
   profileIds: readonly number[]
 ): Promise<number> {
   if (profileIds.length === 0) return 0;
-  const placeholders = profileIds.map(() => '?').join(',');
+  const placeholders = db.inList(profileIds);
   const [accounts, rows] = await Promise.all([
     db.all<{
       id: number;
@@ -513,14 +513,14 @@ export async function writeOpeningAnchors(
     }>(
       DB,
       `SELECT id, profile_id, balance, starting_balance, starting_date, currency
-         FROM accounts WHERE profile_id IN (${placeholders})`,
-      ...profileIds
+         FROM accounts WHERE profile_id ${placeholders.sql}`,
+      placeholders.param
     ),
     db.all<LedgerRow & { id: number }>(
       DB,
       `SELECT id, type, amount, amount_local, account_id, transfer_account_id, date, transfer_date
-         FROM transactions WHERE profile_id IN (${placeholders})`,
-      ...profileIds
+         FROM transactions WHERE profile_id ${placeholders.sql}`,
+      placeholders.param
     ),
   ]);
   const effectsOf = new Map<number, RowEffect[]>();

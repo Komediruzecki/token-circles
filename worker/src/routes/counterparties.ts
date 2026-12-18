@@ -11,24 +11,24 @@ export const counterpartiesRoutes = new Hono<AppEnv>();
 
 counterpartiesRoutes.get('/api/counterparties', requireAuth, async (c) => {
   const pids = await getProfileIds(c);
-  const inClause = pids.map(() => '?').join(',');
+  const inClause = db.inList(pids);
   const amountSql = normalizedTransactionAmountSql();
 
   const outgoing = await db.all<{ name: string; total: number; count: number }>(
     c.env.DB,
     `SELECT beneficiary AS name, SUM(${amountSql}) AS total, COUNT(*) AS count
      FROM transactions
-     WHERE beneficiary != '' AND type = 'expense' AND profile_id IN (${inClause})
+     WHERE beneficiary != '' AND type = 'expense' AND profile_id ${inClause.sql}
      GROUP BY beneficiary`,
-    ...pids
+    inClause.param
   );
   const incoming = await db.all<{ name: string; total: number; count: number }>(
     c.env.DB,
     `SELECT payor AS name, SUM(${amountSql}) AS total, COUNT(*) AS count
      FROM transactions
-     WHERE payor != '' AND type = 'income' AND profile_id IN (${inClause})
+     WHERE payor != '' AND type = 'income' AND profile_id ${inClause.sql}
      GROUP BY payor`,
-    ...pids
+    inClause.param
   );
 
   const map = new Map<

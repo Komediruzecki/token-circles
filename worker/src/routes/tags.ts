@@ -237,17 +237,15 @@ tagsRoutes.post('/api/tags/rules/preview', requireAuth, async (c) => {
   let alreadyTagged = 0;
   const tagId = Number(b.tag_id);
   if (Number.isInteger(tagId) && tagId > 0 && ids.length) {
-    // Chunk at 90, not 100: this COUNT binds `tag_id` PLUS the id chunk, so a 100-id chunk would be
-    // 101 binds — over D1's ~100 ceiling and a 500 exactly when a rule matches many rows.
+    // Chunks of 90, kept from when each id took its own bound parameter (D1 allows 100); a chunk
+    // is one parameter now (db.inList).
     for (let i = 0; i < ids.length; i += 90) {
-      const chunk = ids.slice(i, i + 90);
+      const chunk = db.inList(ids.slice(i, i + 90));
       const row = await db.first<{ c: number }>(
         c.env.DB,
-        `SELECT COUNT(*) AS c FROM transaction_tags WHERE tag_id = ? AND transaction_id IN (${chunk
-          .map(() => '?')
-          .join(',')})`,
+        `SELECT COUNT(*) AS c FROM transaction_tags WHERE tag_id = ? AND transaction_id ${chunk.sql}`,
         tagId,
-        ...chunk
+        chunk.param
       );
       alreadyTagged += row?.c ?? 0;
     }
@@ -258,10 +256,10 @@ tagsRoutes.post('/api/tags/rules/preview', requireAuth, async (c) => {
     ? await db.all(
         c.env.DB,
         `SELECT id, description, amount, date, type FROM transactions
-         WHERE profile_id = ? AND id IN (${sampleIds.map(() => '?').join(',')})
+         WHERE profile_id = ? AND id ${db.inList(sampleIds).sql}
          ORDER BY date DESC, id DESC`,
         pid,
-        ...sampleIds
+        db.inList(sampleIds).param
       )
     : [];
 
@@ -368,15 +366,15 @@ tagsRoutes.post('/api/tags/:id/transactions', requireAuth, async (c) => {
   // Only touch transactions that belong to THIS profile. linkTransactionsToTag does not scope by
   // profile (its rule-apply caller hands it an already-scoped id list), so a bulk endpoint taking
   // client-supplied ids must filter here — otherwise a caller could tag or untag another tenant's
-  // rows. Chunk at 90 to keep the ownership IN-list under D1's ~100 bound-variable ceiling.
+  // rows. Chunks of 90, kept from when each id took its own bound parameter (D1 allows 100).
   const owned: number[] = [];
   for (let i = 0; i < requested.length; i += 90) {
-    const chunk = requested.slice(i, i + 90);
+    const chunk = db.inList(requested.slice(i, i + 90));
     const rows = await db.all<{ id: number }>(
       c.env.DB,
-      `SELECT id FROM transactions WHERE profile_id = ? AND id IN (${chunk.map(() => '?').join(',')})`,
+      `SELECT id FROM transactions WHERE profile_id = ? AND id ${chunk.sql}`,
       pid,
-      ...chunk
+      chunk.param
     );
     for (const row of rows) owned.push(row.id);
   }
@@ -384,14 +382,12 @@ tagsRoutes.post('/api/tags/:id/transactions', requireAuth, async (c) => {
   if (mode === 'remove') {
     let removed = 0;
     for (let i = 0; i < owned.length; i += 90) {
-      const chunk = owned.slice(i, i + 90);
+      const chunk = db.inList(owned.slice(i, i + 90));
       const res = await db.run(
         c.env.DB,
-        `DELETE FROM transaction_tags WHERE tag_id = ? AND transaction_id IN (${chunk
-          .map(() => '?')
-          .join(',')})`,
+        `DELETE FROM transaction_tags WHERE tag_id = ? AND transaction_id ${chunk.sql}`,
         tagId,
-        ...chunk
+        chunk.param
       );
       removed += res.meta.changes ?? 0;
     }
@@ -541,12 +537,12 @@ async function replaceTransactionTags(c: Context<AppEnv>): Promise<Response> {
   const ids = tagIds.slice(0, 50);
   let owned: Array<{ id: number }> = [];
   if (ids.length) {
-    const ph = ids.map(() => '?').join(',');
+    const ph = db.inList(ids);
     owned = await db.all<{ id: number }>(
       c.env.DB,
-      `SELECT id FROM tags WHERE profile_id = ? AND id IN (${ph})`,
+      `SELECT id FROM tags WHERE profile_id = ? AND id ${ph.sql}`,
       pid,
-      ...ids
+      ph.param
     );
     // Another profile's tag is refused at the field, as local-first refuses it.
     if (owned.length !== ids.length) throw refuse({ tagIds: TAG_MESSAGES.tagIds });
@@ -617,10 +613,11 @@ tagsRoutes.get('/api/transactions/by-tag/:tagId', requireAuth, async (c) => {
       .split(',')
       .map(Number)
       .filter((n) => !isNaN(n))
-      .slice(0, 80); // cap to stay under D1's ~100 bound-variable limit on the IN-list
+      .slice(0, 80); // a cap kept from when each id took its own bound parameter (D1 allows 100)
     if (ids.length) {
-      sql += ` AND t.category_id IN (${ids.map(() => '?').join(',')})`;
-      params.push(...ids);
+      const idList = db.inList(ids);
+      sql += ` AND t.category_id ${idList.sql}`;
+      params.push(idList.param);
     }
   }
   if (type) {

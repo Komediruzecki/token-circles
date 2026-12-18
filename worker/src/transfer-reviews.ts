@@ -80,13 +80,13 @@ async function transactionsById(
   const wanted = [...new Set([...ids].filter((id): id is number => id !== null))];
   const out = new Map<number, StoredTransaction>();
   for (let i = 0; i < wanted.length; i += IDS_PER_STATEMENT) {
-    const group = wanted.slice(i, i + IDS_PER_STATEMENT);
+    const group = db.inList(wanted.slice(i, i + IDS_PER_STATEMENT));
     for (const row of await db.all<StoredTransaction>(
       DB,
       `SELECT ${TRANSACTION_COLUMNS} FROM transactions
-        WHERE profile_id = ? AND id IN (${group.map(() => '?').join(', ')})`,
+        WHERE profile_id = ? AND id ${group.sql}`,
       pid,
-      ...group
+      group.param
     )) {
       out.set(row.id, row);
     }
@@ -260,13 +260,13 @@ async function decide(
     if (!dryRun && ids.length > 0) {
       const statements: D1PreparedStatement[] = [];
       for (let i = 0; i < ids.length; i += IDS_PER_STATEMENT) {
-        const group = ids.slice(i, i + IDS_PER_STATEMENT);
+        const group = db.inList(ids.slice(i, i + IDS_PER_STATEMENT));
         statements.push(
           DB.prepare(
             `UPDATE transfer_reviews SET status = ?, decided_at = datetime('now')
               WHERE profile_id = ? AND status = 'open'
-                AND id IN (${group.map(() => '?').join(', ')})`
-          ).bind(action === 'keep_apart' ? 'kept_apart' : 'dismissed', pid, ...group)
+                AND id ${group.sql}`
+          ).bind(action === 'keep_apart' ? 'kept_apart' : 'dismissed', pid, group.param)
         );
       }
       // The held sub-account rows the pairs let go of wait again, in the same batch.
@@ -1250,12 +1250,12 @@ export async function undoLinksOfImport(
   const statements: D1PreparedStatement[] = [];
   for (let i = 0; i < ids.length; i += IDS_PER_STATEMENT / 2) {
     const group = ids.slice(i, i + IDS_PER_STATEMENT / 2);
-    const marks = group.map(() => '?').join(', ');
+    const marks = db.inList(group);
     statements.push(
       DB.prepare(
         `DELETE FROM transfer_reviews
-          WHERE profile_id = ? AND (first_source_id IN (${marks}) OR second_source_id IN (${marks}))`
-      ).bind(pid, ...group, ...group)
+          WHERE profile_id = ? AND (first_source_id ${marks.sql} OR second_source_id ${marks.sql})`
+      ).bind(pid, marks.param, marks.param)
     );
   }
   await DB.batch(statements);

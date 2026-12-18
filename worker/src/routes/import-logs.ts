@@ -30,11 +30,11 @@ interface ImportLogRow {
 // ── GET /api/import-logs — latest sessions across the selected profiles ───────
 importLogsRoutes.get('/api/import-logs', requireAuth, async (c) => {
   const pids = await getProfileIds(c);
-  const inClause = pids.map(() => '?').join(',');
+  const inClause = db.inList(pids);
   const rows = await db.all<ImportLogRow>(
     c.env.DB,
-    `SELECT * FROM import_logs WHERE profile_id IN (${inClause}) ORDER BY id DESC LIMIT 50`,
-    ...pids
+    `SELECT * FROM import_logs WHERE profile_id ${inClause.sql} ORDER BY id DESC LIMIT 50`,
+    inClause.param
   );
   return c.json(rows);
 });

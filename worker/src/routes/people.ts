@@ -128,23 +128,23 @@ async function loadHouseholdContext(
   if (ids.length === 0) {
     return { profileNames: new Map(), householdLegs: [] };
   }
-  const ph = ids.map(() => '?').join(',');
+  const ph = db.inList(ids);
   const [profiles, legs] = await Promise.all([
     db.all<{ id: number; name: string; user_id: number }>(
       d1,
-      `SELECT id, name, user_id FROM profiles WHERE id IN (${ph})`,
-      ...ids
+      `SELECT id, name, user_id FROM profiles WHERE id ${ph.sql}`,
+      ph.param
     ),
     db.all<DbCrossProfileLeg>(
       d1,
       `SELECT id, profile_id, account_id, category_id, type, amount, amount_local, currency, date,
               description, notes, transfer_group_id, transfer_role
          FROM transactions
-        WHERE profile_id IN (${ph})
+        WHERE profile_id ${ph.sql}
           AND transfer_group_id IS NOT NULL
           AND transfer_role IN ('borrowed', 'reimbursement')
           AND type IN ('expense', 'income')`,
-      ...ids
+      ph.param
     ),
   ]);
   const profileNames = new Map(

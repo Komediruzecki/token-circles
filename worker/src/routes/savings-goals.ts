@@ -37,11 +37,11 @@ savingsGoalsRoutes.get('/api/savings-goals', requireAuth, async (c) => {
   } catch (e) {
     console.error('recalcAllGoals failed', e);
   }
-  const ph = pids.map(() => '?').join(',');
+  const ph = db.inList(pids);
   const rows = await db.all<{ id: number; current_amount: number }>(
     c.env.DB,
-    `SELECT * FROM savings_goals WHERE profile_id IN (${ph}) ORDER BY id`,
-    ...pids
+    `SELECT * FROM savings_goals WHERE profile_id ${ph.sql} ORDER BY id`,
+    ph.param
   );
   return c.json(
     rows.map((row) => (fresh.has(row.id) ? { ...row, current_amount: fresh.get(row.id)! } : row))

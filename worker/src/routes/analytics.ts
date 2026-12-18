@@ -28,7 +28,7 @@ export const analyticsRoutes = new Hono<AppEnv>();
 // ── GET /api/stats/monthly ────────────────────────────────────────────────────
 analyticsRoutes.get('/api/stats/monthly', requireAuth, async (c) => {
   const pids = await getSummaryProfileIds(c);
-  const inClause = pids.map(() => '?').join(',');
+  const inClause = db.inList(pids);
   const includeExcluded = includeExcludedFromRequest(c);
   const exclSql = excludeCategorySql(includeExcluded, 'c');
   const tagId = tagIdFromRequest(c);
@@ -60,12 +60,12 @@ analyticsRoutes.get('/api/stats/monthly', requireAuth, async (c) => {
         SUM(COALESCE(t.amount_local, t.amount)) as total, COUNT(*) as count
       FROM transactions t
       LEFT JOIN categories c ON t.category_id = c.id AND c.profile_id = t.profile_id
-      WHERE t.profile_id IN (${inClause})
+      WHERE t.profile_id ${inClause.sql}
         AND t.date >= ? AND t.date <= ? AND t.type IN ('income', 'expense')${exclSql}${tagFilter.sql}${netT.clause}
       GROUP BY month, t.type
       ORDER BY month
     `,
-    ...pids,
+    inClause.param,
     startStr,
     endStr,
     ...tagFilter.params,
@@ -92,7 +92,7 @@ analyticsRoutes.get('/api/analytics/daily-heatmap', requireAuth, async (c) => {
   const type = c.req.query('type') === 'income' ? 'income' : 'expense';
 
   const pids = await getSummaryProfileIds(c);
-  const inClause = pids.map(() => '?').join(',');
+  const inClause = db.inList(pids);
   const includeExcluded = includeExcludedFromRequest(c);
   const exclSql = excludeCategorySql(includeExcluded, 'c');
   const tagId = tagIdFromRequest(c);
@@ -104,11 +104,11 @@ analyticsRoutes.get('/api/analytics/daily-heatmap', requireAuth, async (c) => {
     `SELECT t.date, SUM(COALESCE(t.amount_local, t.amount)) as total
        FROM transactions t
        LEFT JOIN categories c ON t.category_id = c.id AND c.profile_id = t.profile_id
-       WHERE t.profile_id IN (${inClause})
+       WHERE t.profile_id ${inClause.sql}
          AND substr(t.date, 1, 4) = ?
          AND t.type = ?${exclSql}${tagFilter.sql}${netT.clause}
        GROUP BY t.date`,
-    ...pids,
+    inClause.param,
     String(year),
     type,
     ...tagFilter.params,
@@ -133,13 +133,13 @@ analyticsRoutes.get('/api/analytics/daily-heatmap', requireAuth, async (c) => {
 // ── GET /api/analytics/distinct-years ─────────────────────────────────────────
 analyticsRoutes.get('/api/analytics/distinct-years', requireAuth, async (c) => {
   const pids = await getSummaryProfileIds(c);
-  const inClause = pids.map(() => '?').join(',');
+  const inClause = db.inList(pids);
   const tagId = tagIdFromRequest(c);
   const tagFilter = tagFilterClause(tagId, pids, 't');
   const rows = await db.all<{ year: string }>(
     c.env.DB,
-    `SELECT DISTINCT substr(t.date, 1, 4) as year FROM transactions t WHERE t.profile_id IN (${inClause})${tagFilter.sql} ORDER BY year DESC`,
-    ...pids,
+    `SELECT DISTINCT substr(t.date, 1, 4) as year FROM transactions t WHERE t.profile_id ${inClause.sql}${tagFilter.sql} ORDER BY year DESC`,
+    inClause.param,
     ...tagFilter.params
   );
   const years = rows.map((r) => parseInt(r.year));
@@ -169,7 +169,7 @@ analyticsRoutes.get('/api/analytics/weeks', requireAuth, async (c) => {
 // ── GET /api/analytics/category-trends ────────────────────────────────────────
 analyticsRoutes.get('/api/analytics/category-trends', requireAuth, async (c) => {
   const pids = await getSummaryProfileIds(c);
-  const inClause = pids.map(() => '?').join(',');
+  const inClause = db.inList(pids);
   const includeExcluded = includeExcludedFromRequest(c);
   const exclSql = excludeCategorySql(includeExcluded, 'c');
   const tagId = tagIdFromRequest(c);
@@ -227,8 +227,8 @@ analyticsRoutes.get('/api/analytics/category-trends', requireAuth, async (c) => 
     cat_color: string | null;
   }>(
     c.env.DB,
-    `SELECT t.date, COALESCE(t.amount_local, t.amount) as amount, c.id as cat_id, c.name as cat_name, c.color as cat_color FROM transactions t JOIN categories c ON t.category_id = c.id AND c.profile_id = t.profile_id WHERE t.profile_id IN (${inClause}) AND t.type = ? AND t.date >= ? AND t.date <= ?${exclSql}${tagFilter.sql}${netT.clause} ORDER BY t.date`,
-    ...pids,
+    `SELECT t.date, COALESCE(t.amount_local, t.amount) as amount, c.id as cat_id, c.name as cat_name, c.color as cat_color FROM transactions t JOIN categories c ON t.category_id = c.id AND c.profile_id = t.profile_id WHERE t.profile_id ${inClause.sql} AND t.type = ? AND t.date >= ? AND t.date <= ?${exclSql}${tagFilter.sql}${netT.clause} ORDER BY t.date`,
+    inClause.param,
     type,
     startStr,
     endStr,
@@ -238,8 +238,8 @@ analyticsRoutes.get('/api/analytics/category-trends', requireAuth, async (c) => 
 
   const categories = await db.all<{ id: number; name: string; color: string | null }>(
     c.env.DB,
-    `SELECT c.id, c.name, c.color FROM categories c WHERE c.profile_id IN (${inClause}) AND c.type = ?${exclSql} ORDER BY c.name`,
-    ...pids,
+    `SELECT c.id, c.name, c.color FROM categories c WHERE c.profile_id ${inClause.sql} AND c.type = ?${exclSql} ORDER BY c.name`,
+    inClause.param,
     type
   );
 
@@ -356,7 +356,7 @@ analyticsRoutes.get('/api/analytics/category-trends', requireAuth, async (c) => 
 // ── GET /api/analytics/sankey (Budget vs Actual) ──────────────────────────────
 analyticsRoutes.get('/api/analytics/sankey', requireAuth, async (c) => {
   const pids = await getSummaryProfileIds(c);
-  const inClause = pids.map(() => '?').join(',');
+  const inClause = db.inList(pids);
   const includeExcluded = includeExcludedFromRequest(c);
   const exclSql = excludeCategorySql(includeExcluded, 'c');
   const tagId = tagIdFromRequest(c);
@@ -389,11 +389,11 @@ analyticsRoutes.get('/api/analytics/sankey', requireAuth, async (c) => {
       SELECT b.category_id, b.amount as budget_amount, c.name as cat_name, c.color as cat_color
       FROM budgets b
       JOIN categories c ON b.category_id = c.id AND c.profile_id = b.profile_id
-      WHERE b.profile_id IN (${inClause}) AND (b.period = 'month' OR b.period = 'monthly')
+      WHERE b.profile_id ${inClause.sql} AND (b.period = 'month' OR b.period = 'monthly')
       AND strftime('%Y-%m', b.start_date) = ?${exclSql}
       GROUP BY b.category_id
     `,
-          ...pids,
+          inClause.param,
           `${year}-${month}`
         );
 
@@ -405,10 +405,10 @@ analyticsRoutes.get('/api/analytics/sankey', requireAuth, async (c) => {
       SELECT t.category_id, SUM(COALESCE(t.amount_local, t.amount)) as actual_amount
       FROM transactions t
       LEFT JOIN categories c ON t.category_id = c.id AND c.profile_id = t.profile_id
-      WHERE t.profile_id IN (${inClause}) AND t.type = 'expense' AND t.date >= ? AND t.date <= ?${exclSql}${tagFilter.sql}${netT.clause}
+      WHERE t.profile_id ${inClause.sql} AND t.type = 'expense' AND t.date >= ? AND t.date <= ?${exclSql}${tagFilter.sql}${netT.clause}
       GROUP BY t.category_id
     `,
-    ...pids,
+    inClause.param,
     startStr,
     endStr,
     ...tagFilter.params,
@@ -424,8 +424,8 @@ analyticsRoutes.get('/api/analytics/sankey', requireAuth, async (c) => {
   // budget row this month).
   const cats = await db.all<{ id: number; name: string; color: string | null }>(
     c.env.DB,
-    `SELECT c.id, c.name, c.color FROM categories c WHERE c.profile_id IN (${inClause})${exclSql}`,
-    ...pids
+    `SELECT c.id, c.name, c.color FROM categories c WHERE c.profile_id ${inClause.sql}${exclSql}`,
+    inClause.param
   );
   const catMap = new Map(cats.map((cat) => [cat.id, cat]));
   const budgetMap = new Map(budgets.map((b) => [b.category_id, b]));

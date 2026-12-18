@@ -17,16 +17,16 @@ export function checkChoicesStatement(
   reason: ImportCheckReason,
   key?: SheetKey
 ): D1PreparedStatement {
-  const ph = profileIds.map(() => '?').join(',');
+  const ph = db.inList(profileIds);
   const now = new Date().toISOString();
   return key
     ? DB.prepare(
         `UPDATE import_choices SET check_reason = ?, updated_at = ?
-          WHERE profile_id IN (${ph}) AND sheet_id = ? AND tab = ?`
-      ).bind(reason, now, ...profileIds, key.sheet_id, key.tab)
+          WHERE profile_id ${ph.sql} AND sheet_id = ? AND tab = ?`
+      ).bind(reason, now, ph.param, key.sheet_id, key.tab)
     : DB.prepare(
-        `UPDATE import_choices SET check_reason = ?, updated_at = ? WHERE profile_id IN (${ph})`
-      ).bind(reason, now, ...profileIds);
+        `UPDATE import_choices SET check_reason = ?, updated_at = ? WHERE profile_id ${ph.sql}`
+      ).bind(reason, now, ph.param);
 }
 
 /** Where a mark is found: a profile's sheet tab. */
@@ -41,6 +41,7 @@ export async function choiceChecks(
 ): Promise<Map<string, ImportCheckReason>> {
   const out = new Map<string, ImportCheckReason>();
   if (profileIds.length === 0) return out;
+  const ph = db.inList(profileIds);
   const rows = await db.all<{
     profile_id: number;
     sheet_id: string;
@@ -49,8 +50,8 @@ export async function choiceChecks(
   }>(
     DB,
     `SELECT profile_id, sheet_id, tab, check_reason FROM import_choices
-      WHERE profile_id IN (${profileIds.map(() => '?').join(',')}) AND check_reason IS NOT NULL`,
-    ...profileIds
+      WHERE profile_id ${ph.sql} AND check_reason IS NOT NULL`,
+    ph.param
   );
   for (const row of rows) {
     const reason = importCheckReasonOf(row.check_reason);
