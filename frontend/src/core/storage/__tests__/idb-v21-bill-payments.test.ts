@@ -180,7 +180,9 @@ describe('the v21 upgrade', () => {
 
     const rows = ((await upgraded.getAll('bill_payments')) as Row[]).map(
       ({ id: _id, created_at, ...row }) => {
-        expect(typeof created_at).toBe('string')
+        // Made on the day it was paid, as Mark paid made it: missed payments read a row made
+        // today as a miss answered late (shared/billMissed.ts).
+        expect(created_at).toBe(row.paid_date)
         return row
       }
     )

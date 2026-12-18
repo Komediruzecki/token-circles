@@ -1442,6 +1442,8 @@ export async function restoreBackup(
         made.map((row) =>
           prepareInsert(DB, 'bill_payments', {
             ...row,
+            // Made on the day it was paid, as Mark paid made it (migration 0058).
+            created_at: row.paid_date,
             profile_id: mapped(profileMap, row.profile_id, 'bills.profile_id', false),
             bill_id: mapped(billMap, row.bill_id, 'bills.id', false),
             transaction_id: mapped(transactionMap, row.transaction_id, 'transactions.id'),

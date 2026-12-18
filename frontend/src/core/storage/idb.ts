@@ -366,7 +366,9 @@ export function billTiming<T extends Record<string, unknown>>(bill: T): T {
  * The payment rows legacyPaymentRows makes for `bills`, from `transactions`, ready to add: each
  * bill read with its older last_paid when it has no last_paid_date, and a row that would clash with
  * one before it on its date or its transaction left out, as the Worker's INSERT OR IGNORE leaves
- * it (migration 0054), so a damaged pair of bills naming one expense cannot fail the write.
+ * it (migration 0054), so a damaged pair of bills naming one expense cannot fail the write. Each
+ * is made on the day it was paid (`createdAt` stands in for one with none), as the Worker's
+ * migration 0058 dates the rows 0054 made.
  */
 export function legacyPaymentRowsOf(
   bills: readonly Record<string, unknown>[],
@@ -391,7 +393,9 @@ export function legacyPaymentRowsOf(
     if (row.transaction_id !== null && taken.has(row.transaction_id)) continue
     dates.add(date)
     if (row.transaction_id !== null) taken.add(row.transaction_id)
-    rows.push({ ...row, created_at: createdAt })
+    // Made on the day it was paid, as Mark paid made it: missed payments (shared/billMissed.ts)
+    // would read a row made today as a miss answered late.
+    rows.push({ ...row, created_at: row.paid_date || createdAt })
   }
   return rows
 }
