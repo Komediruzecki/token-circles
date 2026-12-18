@@ -874,6 +874,53 @@ Reload and Clear cache & reload did nothing. Signed out and offline, the app did
   store loads on every first screen, is a chunk of its own listed in `SHELL_CHUNKS`; `linksOf`
   stays in `features/billLinks.ts`, shared with the scan.
 
+### Bills: autopay records the payment, and the bank's charge takes its place
+
+- **Migration 0056** (`worker/migrations/0056_bill_autopay_through.sql`): `bills.autopay_through`
+  (TEXT NULL), the last due date autopay recorded. Bills with `autopay = 1` when it runs start at
+  `date('now', '-1 day')`, so the first read records no date already past. `bill_payments.kind`
+  has no CHECK, so the new kind `autopay` needs no other change. IndexedDB needs no version: a
+  local bill with autopay on and no `autopay_through` key (kept from before, or restored from an
+  older file) is started the same way inside the next check (`autopayStart`); bills created now
+  store the key as null. The Worker restore starts a file's autopay bill that lacks the key the
+  same way (`worker/src/backup.ts` `autopayFromBefore`).
+- **The rule** (`shared/billAutopay.ts` `autopayToRecord`): for each active bill with autopay on,
+  the open date (`nextDueDate`) when it is on or before today, no older than `chargeWindowDays`,
+  later than `autopay_through`, and has no payment filed under it, counting the matcher's links
+  from the same read. Answers `{ bill_id, occurrence, amount, paid_date }`.
+- **Where it runs**: after the matcher on the same reads, in the same write. Worker:
+  `checkBillPayments` (`worker/src/billMatching.ts`) appends, per record, the expense, the account
+  debit and the `autopay` row (`recordedPaymentStatements` in the new `worker/src/billExpenses.ts`,
+  which Mark paid's `recorded` path now uses too) and the `autopay_through` update, all guarded on
+  the bill still being the profile's, active, on autopay, `autopay_through` before the date and no
+  row on the date, so repeats and races write one payment. When it recorded anything it matches
+  once more without autopay, so a charge on that date is asked about as a replacement. Local:
+  `IndexedDBAdapter.checkBillPayments(profileId, today, currency)` in one readwrite transaction,
+  with the handler passing the base currency. Runs for profiles the caller can write only, and in
+  the reminder cron before reminders, as the matcher does (per profile, failures logged).
+- **Takeover** (`shared/billMatcher.ts`): a charge that fits a date holding an `autopay` row takes
+  it on its own (`Takeover.payment_kind: 'autopay'`, `expense_id`): the row becomes `matched` with
+  the charge, the expense's note and category move to the charge when it has none
+  (`carryExpenseStatement`, `_carryBillExpenseInTx`), and the expense goes with what it moved
+  (`expenseRemovalStatements`, `_removeBillExpenseInTx`), each guarded on the row now linking the
+  charge. Outside the tolerance it is a `replaces` check with `payment_kind: 'autopay'`. Mark
+  paid's `replaces` now accepts an `autopay` payment and carries note and category the same way;
+  a hand-recorded payment keeps #857's behaviour.
+- **Readers of kind**: `BILL_PAYMENT_KINDS` adds `autopay`; `wroteExpense(kind)` (recorded or
+  autopay) drives undo, `legacyPaymentFields` and `recordedExpenseOf`.
+- **Refactor**: `ledgerRowOf` and `unchangedSince` move to `worker/src/transaction-rows.ts`
+  (re-exported from `routes/transactions.ts`), so `billExpenses.ts` can use them without an import
+  cycle through `auth.ts` and the reminder cron.
+- **UI**: the drawer line "Autopay recorded it · 15 Nov"; the editor's Autopay help "The app
+  records the payment on its due date. When your bank's charge comes in, it takes that one's
+  place."; Payments to check asks "Your bank's charge for <Bill> is 12.49, not 9.99. Replace the
+  payment the app recorded?" with Replace and Keep both.
+- **Tests**: `frontend/src/core/__tests__/billAutopay.test.ts`, autopay cases in
+  `billMatcher.test.ts`, `shared/contract/scenarios/billAutopay.ts` (10 scenarios on both
+  runtimes), `worker/test/bill-autopay.test.ts` (View only, races and writes between read and
+  batch, the cron, migration 0056), `billAutopayCopy.test.tsx`, `paymentsToCheck.test.tsx`, and
+  the E2E `frontend/tests/redesign/bills-autopay.spec.ts` at 360 px.
+
 ### Bills: charges pay bills on read, and Payments to check asks about the rest
 
 - **Migration 0055** (`worker/migrations/0055_bill_payee_pattern.sql`): `bills.payee_pattern`
