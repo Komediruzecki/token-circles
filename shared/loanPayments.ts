@@ -16,7 +16,8 @@
  *
  * Pure: no clock and no time zone. Dates are YYYY-MM-DD.
  */
-import { addCalendarMonths, daysInMonth } from './calendarMonths';
+import { chargeWindowDays } from './billSchedule';
+import { addCalendarMonths, addDays, daysInMonth } from './calendarMonths';
 
 /** How far apart the bank's amount and the schedule's may be, as a share of the schedule's. */
 export const AMOUNT_TOLERANCE = 0.01;
@@ -170,20 +171,20 @@ export function startDateOnDay(startDate: string, day: number): string {
 }
 
 /**
- * A new loan payment's first due date: `day` of the month nearest `earliest`, the earliest charge
- * seen (the month before, its own, or the month after), so the charge falls near it. '' when
- * `earliest` cannot be read.
+ * A new loan payment's first due date: `day` of the latest month that has that day and falls no
+ * later than a monthly bill's charge window after `earliest`, the earliest charge seen, so Mark
+ * paid can place that charge (billSchedule.ts occurrenceNear). A month that lacks the day is
+ * passed over: a first due date clamped to 28 February would make the 28th the bill's day, where
+ * the bank takes the 31st. '' when `earliest` cannot be read.
  */
 export function firstDueDate(earliest: string, day: number): string {
-  if (!DATE.test(earliest)) return '';
+  if (!DATE.test(earliest) || !Number.isInteger(day) || day < 1 || day > 31) return '';
   const date = earliest.slice(0, 10);
-  const distance = (a: string, b: string) =>
-    Math.abs(Date.parse(`${a}T00:00:00Z`) - Date.parse(`${b}T00:00:00Z`));
-  let best = '';
-  for (const months of [-1, 0, 1]) {
+  const latest = addDays(date, chargeWindowDays({ frequency: 'monthly' }));
+  for (const months of [1, 0, -1, -2]) {
     const candidate = addCalendarMonths(date, months, day);
-    if (candidate === '') continue;
-    if (best === '' || distance(candidate, date) < distance(best, date)) best = candidate;
+    if (candidate === '' || Number(candidate.slice(8, 10)) !== day) continue;
+    if (candidate <= latest) return candidate;
   }
-  return best;
+  return '';
 }
