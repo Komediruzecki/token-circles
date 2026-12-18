@@ -670,16 +670,34 @@
 }
 
 /* Flat hairline inline bulk action bar (zero glow) */
+/* The bulk bar floats at the foot of the screen while anything is selected, wherever the list is
+   scrolled. Across, it lines up with the list's column (the page measures it and sets left and
+   width); from 769 px that column ends before the add button's lane. On a phone it stands above
+   the add button and its ring, where toasts stand (--fab-clearance), the width of the column. The
+   page leaves room for it at the end of the list, and lifts toasts and Back to top over it. */
 .bulkBar {
+  position: fixed;
+  z-index: 40;
+  left: 12px;
+  right: 12px;
+  bottom: calc(var(--fab-offset, 22px) + env(safe-area-inset-bottom, 0px));
+  box-sizing: border-box;
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: 8px;
   padding: 10px 14px;
-  margin-bottom: 12px;
   border-radius: 12px;
-  background: var(--card-bg);
-  border: 1px solid color-mix(in oklab, var(--primary) 45%, var(--border));
+  /* Over the list's cards: painted from the floating pair, so its edge shows on them (UI-28). */
+  background: var(--surface-floating);
+  border: 1px solid var(--border-floating);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 16%);
+}
+
+@media (max-width: 768px) {
+  .bulkBar {
+    bottom: var(--fab-clearance);
+  }
 }
 
 .bulkCount {
@@ -767,8 +785,69 @@
 }
 
 .ledgerCard:focus,
+.mobileLedgerWrap {
+  position: relative;
+}
+
 .mobileLedgerWrap:focus {
   outline: none;
+}
+
+/* The phone list's one keyboard stop (its rows stay tap targets, with no stop of their own): out
+   of sight until it has focus, then a chip over the list's top left, painted from the floating
+   pair. Down goes on into the rows. It stops short of the add button's column, so it never sits
+   under the button wherever the list is scrolled. */
+.listKeys {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.listKeys:focus-visible {
+  z-index: 13;
+  width: auto;
+  height: auto;
+  max-width: calc(100% - var(--fab-size, 52px) - 2 * var(--fab-offset, 16px) - 12px);
+  margin: 0;
+  padding: 6px 12px;
+  overflow: visible;
+  clip: auto;
+  white-space: normal;
+  border: 1px solid var(--border-floating);
+  border-radius: 14px;
+  background: var(--surface-floating);
+  color: var(--text-primary, var(--text));
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  text-align: left;
+  box-shadow: 0 6px 18px rgb(0 0 0 / 14%);
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+/* A row the arrows reach: ringed, and kept clear of the sticky day header above it and of the add
+   button (and a floating bulk bar) below when it is scrolled into view. */
+.txRowMobile:focus {
+  outline: none;
+}
+
+.txRowMobile:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
+}
+
+.txRowMobile {
+  scroll-margin-top: calc(var(--top-strip-h, 44px) + 48px);
+  scroll-margin-bottom: calc(var(--fab-clearance, 96px) + var(--bulk-bar-room, 0px));
 }
 
 .ledgerCard:focus-visible,

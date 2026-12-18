@@ -7,6 +7,7 @@ import { useSheetViewport } from '../../core/visualViewport'
 import { dialogFocus } from '../../utils/dialogFocus'
 import shell from '../redesignShell/RedesignShell.module.css'
 import styles from './TransactionsRedesign.module.css'
+import type { JSX } from 'solid-js'
 import type { LoanRole } from '../../../../shared/peopleLedger'
 
 interface SimpleCategory {
@@ -27,6 +28,10 @@ interface SimplePerson {
 }
 
 export interface BulkBarProps {
+  /** Where the floating bar stands across the screen: the list's column, measured by the page. */
+  style?: JSX.CSSProperties
+  /** The bar's element while it shows, so the page can make room for it. */
+  ref?: (el: HTMLDivElement) => void
   selectedCount: number
   mobileSelectMode: boolean
   categories: SimpleCategory[]
@@ -158,7 +163,14 @@ export default function BulkBar(props: BulkBarProps) {
 
   return (
     <Show when={props.selectedCount > 0 || props.mobileSelectMode}>
-      <div class={styles.bulkBar} data-test-id="bulk-action-bar">
+      <div
+        ref={(el) => props.ref?.(el)}
+        class={styles.bulkBar}
+        style={props.style}
+        data-test-id="bulk-action-bar"
+        role="region"
+        aria-label="Selected transactions"
+      >
         <span class={styles.bulkCount}>
           <span class={styles.bulkDot} aria-hidden="true" />
           {props.selectedCount} selected

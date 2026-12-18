@@ -99,6 +99,7 @@ import { createPageSource } from './transactionPageSource'
 import styles from './TransactionsRedesign.module.css'
 import { indexAt } from './virtualList'
 import { createVirtualWindow } from './virtualWindow'
+import type { JSX } from 'solid-js'
 import type { LoanRole } from '../../../../shared/peopleLedger'
 import type { TransactionFilterParams } from '../../../../shared/transactionFilterUrl'
 import type { PageSort } from '../../../../shared/transactionPage'
@@ -1498,6 +1499,102 @@ export default function TransactionsRedesign() {
     })
   })
 
+  // The keyboard on the phone list: one stop at the list's top, then Up and Down through the rows
+  // and Enter to open one. The rows stay tap targets with no stop of their own: a control must
+  // never pass under the add button on a phone (DESIGN.md), and a row is the width of the screen.
+  let listKeysRef: HTMLButtonElement | undefined
+  const mobileRows = () =>
+    Array.from(listEl()?.querySelectorAll<HTMLElement>('[data-test-id="transactions-row"]') ?? [])
+  const focusMobileRow = (row: HTMLElement | undefined) => {
+    if (!row) return false
+    row.focus({ preventScroll: true })
+    row.scrollIntoView({ block: 'nearest' })
+    return true
+  }
+  /** From the stop at the top: the first row on screen, else the first one rendered. */
+  const enterMobileRows = () => {
+    const rows = mobileRows()
+    focusMobileRow(rows.find((row) => row.getBoundingClientRect().bottom > 0) ?? rows[0])
+  }
+  const stepMobileRow = (from: HTMLElement, by: 1 | -1) => {
+    const rows = mobileRows()
+    const at = rows.indexOf(from)
+    if (at >= 0 && focusMobileRow(rows[at + by])) return
+    if (by < 0 && untrack(virtual.range).start === 0) {
+      listKeysRef?.focus()
+      return
+    }
+    // Past the rows rendered: the list renders on half a screen further, then the step is taken.
+    window.scrollBy(0, by * Math.round((window.innerHeight || 800) / 2))
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        const again = mobileRows()
+        const i = again.indexOf(from)
+        if (i >= 0) focusMobileRow(again[i + by])
+      })
+    })
+  }
+  const mobileRowKey = (event: KeyboardEvent, open: () => void) => {
+    const row = event.currentTarget as HTMLElement
+    if (event.target !== row) return
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault()
+      stepMobileRow(row, event.key === 'ArrowDown' ? 1 : -1)
+    } else if (event.key === 'Enter') {
+      event.preventDefault()
+      open()
+    }
+  }
+
+  // The bulk bar floats at the foot of the screen (BulkBar's .bulkBar): it takes the list panel's
+  // column across, and its own height decides the room the end of the list, toasts (through
+  // --bulk-bar-room) and, from 769 px, Back to top leave for it.
+  const bulkShown = () => selectedTransactions().length > 0 || mobileSelectMode()
+  const [bulkColumn, setBulkColumn] = createSignal<{ left: number; width: number } | null>(null)
+  const [bulkHeight, setBulkHeight] = createSignal(0)
+  const measureBulkColumn = () => {
+    const box = panelRef?.getBoundingClientRect()
+    if (box && box.width > 0) setBulkColumn({ left: box.left, width: box.width })
+  }
+  createEffect(() => {
+    if (!bulkShown() || !pageShown()) return
+    measureBulkColumn()
+    const observer =
+      typeof ResizeObserver === 'function' ? new ResizeObserver(measureBulkColumn) : undefined
+    if (panelRef) observer?.observe(panelRef)
+    window.addEventListener('resize', measureBulkColumn)
+    onCleanup(() => {
+      observer?.disconnect()
+      window.removeEventListener('resize', measureBulkColumn)
+    })
+  })
+  let bulkObserver: ResizeObserver | undefined
+  const bulkBarRef = (el: HTMLDivElement) => {
+    bulkObserver?.disconnect()
+    const read = () => setBulkHeight(el.offsetHeight)
+    bulkObserver = typeof ResizeObserver === 'function' ? new ResizeObserver(read) : undefined
+    bulkObserver?.observe(el)
+    read()
+  }
+  const bulkStyle = (): JSX.CSSProperties | undefined => {
+    const column = bulkColumn()
+    return column
+      ? { left: `${column.left}px`, width: `${column.width}px`, right: 'auto' }
+      : undefined
+  }
+  /** What the floating bar takes from the foot of the screen, with a gap above it. */
+  const bulkRoom = () => (bulkShown() && pageShown() && bulkHeight() > 0 ? bulkHeight() + 12 : 0)
+  createEffect(() => {
+    const room = bulkRoom()
+    const root = document.documentElement
+    if (room > 0) root.style.setProperty('--bulk-bar-room', `${String(room)}px`)
+    else root.style.removeProperty('--bulk-bar-room')
+  })
+  onCleanup(() => {
+    bulkObserver?.disconnect()
+    document.documentElement.style.removeProperty('--bulk-bar-room')
+  })
+
   const backToTopShown = createMemo(
     () => listPhase() === 'ready' && virtual.view().top > virtual.view().height * 2
   )
@@ -2389,7 +2486,11 @@ export default function TransactionsRedesign() {
             [styles.mRowLast]: item.last,
           }}
           data-test-id="transactions-row"
+          tabIndex={-1}
           onClick={activateMobileRow}
+          onKeyDown={(event) => {
+            mobileRowKey(event, activateMobileRow)
+          }}
         >
           <span
             class={styles.txTile}
@@ -3101,6 +3202,8 @@ export default function TransactionsRedesign() {
 
       {/* Inline flat hairline Bulk Action Bar */}
       <BulkBar
+        ref={bulkBarRef}
+        style={bulkStyle()}
         selectedCount={selectedTransactions().length}
         mobileSelectMode={mobileSelectMode()}
         categories={activeCategories()}
@@ -3128,6 +3231,7 @@ export default function TransactionsRedesign() {
       <div
         id="transactions-ledger-panel"
         ref={panelRef}
+        style={{ 'padding-bottom': bulkRoom() > 0 ? `${String(bulkRoom())}px` : undefined }}
         role="tabpanel"
         aria-labelledby={`tx-tab-${activePillId()}`}
       >
@@ -3237,6 +3341,20 @@ export default function TransactionsRedesign() {
               class={styles.mobileLedgerWrap}
               tabIndex={-1}
             >
+              <button
+                ref={listKeysRef}
+                type="button"
+                class={styles.listKeys}
+                data-test-id="transactions-list-keys"
+                onClick={enterMobileRows}
+                onKeyDown={(event) => {
+                  if (event.key !== 'ArrowDown') return
+                  event.preventDefault()
+                  enterMobileRows()
+                }}
+              >
+                Up and Down move through the entries, Enter opens one
+              </button>
               <div
                 ref={setListEl}
                 class={styles.mobileLedger}
@@ -3436,6 +3554,13 @@ export default function TransactionsRedesign() {
         <button
           type="button"
           class={styles.backToTop}
+          style={{
+            // From 769 px the bulk bar stands at the foot of the list's column: Back to top over it.
+            bottom:
+              !isMobile() && bulkRoom() > 0
+                ? `calc(${String(20 + bulkRoom())}px + env(safe-area-inset-bottom, 0px))`
+                : undefined,
+          }}
           data-test-id="transactions-back-to-top"
           onClick={backToTop}
         >

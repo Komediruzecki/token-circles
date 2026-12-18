@@ -53,6 +53,16 @@ const FLOATING: ReadonlyArray<readonly [file: string, selector: string, what: st
     '.backToTop',
     'Back to top, over the Transactions list',
   ],
+  [
+    'features/transactionsRedesign/TransactionsRedesign.module.css',
+    '.bulkBar',
+    'the bulk bar, floating over the Transactions list while rows are selected',
+  ],
+  [
+    'features/transactionsRedesign/TransactionsRedesign.module.css',
+    '.listKeys:focus-visible',
+    "the phone list's keyboard stop, over the list's top while it has focus",
+  ],
 ]
 
 /**
@@ -209,7 +219,11 @@ const TEXT_ON_FLOATING: ReadonlyArray<readonly [file: string, inside: RegExp]> =
   ['components/PasskeyNudge.module.css', /^\./],
   ['components/charts/charts.module.css', /^\.tooltip/],
   ['components/CaptchaCheck.module.css', /^\.(?:bottomSheet|sheet)/],
-  ['features/transactionsRedesign/TransactionsRedesign.module.css', /^\.backToTop/],
+  // The bulk bar's dot is a mark beside its count, not a ground any text is painted on.
+  [
+    'features/transactionsRedesign/TransactionsRedesign.module.css',
+    /^\.(?:backToTop|bulk(?!Dot)|listKeys)/,
+  ],
 ]
 
 /** Text needs 4.5:1 on whatever it is painted on (WCAG 1.4.3). */
