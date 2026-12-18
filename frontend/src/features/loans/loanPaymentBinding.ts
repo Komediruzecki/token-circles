@@ -27,6 +27,7 @@
  * charge pays another bill, or it is too far from any date) or a 404 (not the bill's profile's)
  * leaves that charge out; anything else is the binding's failure.
  */
+import { BILL_PAYMENT_MESSAGES } from '../../../../shared/billPayments'
 import { occurrenceNear } from '../../../../shared/billSchedule'
 import {
   billConversion,
@@ -91,6 +92,11 @@ export interface BindResult {
   leftOut: number
   /** Charges on a date where the app wrote the expense: Payments to check asks about them. */
   toCheck: number
+  /**
+   * Of those left out, the charges for a date whose period has not begun (Mark paid's 409
+   * chargeTooEarly): one can be linked once that period starts.
+   */
+  early: number
 }
 
 /** A payment of the bill, as GET /api/bills/:id/payments answers it. */
@@ -253,7 +259,7 @@ async function linkCharges(
   bill: { id: number; profile_id: number } & Parameters<typeof linkOrder>[0],
   charges: readonly PaymentCharge[],
   existing: readonly PaymentOnBill[]
-): Promise<Pick<BindResult, 'linked' | 'leftOut' | 'toCheck'>> {
+): Promise<Pick<BindResult, 'linked' | 'leftOut' | 'toCheck' | 'early'>> {
   const timing = {
     frequency: bill.frequency ?? 'monthly',
     due_date: bill.due_date,
@@ -261,7 +267,7 @@ async function linkCharges(
   }
   const byDate = new Map(existing.map((p) => [p.occurrence, p]))
   const replaced = new Set<number>()
-  const counts = { linked: 0, leftOut: 0, toCheck: 0 }
+  const counts = { linked: 0, leftOut: 0, toCheck: 0, early: 0 }
   for (const charge of linkOrder(bill, charges)) {
     const occurrence = occurrenceNear(timing, charge.date)
     const there = occurrence === null ? undefined : byDate.get(occurrence)
@@ -286,6 +292,7 @@ async function linkCharges(
     } catch (err) {
       if (err instanceof ApiError && (err.status === 409 || err.status === 404)) {
         counts.leftOut += 1
+        if (err.message === BILL_PAYMENT_MESSAGES.chargeTooEarly) counts.early += 1
         continue
       }
       throw err
@@ -330,7 +337,7 @@ export async function convertBill(bill: BindableBill, loan: PickedLoan): Promise
   await apiPut(`/api/bills/${String(bill.id)}`, conversionOf(bill, loan), {
     profileId: bill.profile_id,
   })
-  return { billId: bill.id, linked: 0, leftOut: 0, toCheck: 0 }
+  return { billId: bill.id, linked: 0, leftOut: 0, toCheck: 0, early: 0 }
 }
 
 /** "Not a loan payment": the bill names no loan any more, in its own profile. Its payments stay. */

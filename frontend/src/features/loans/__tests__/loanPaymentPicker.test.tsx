@@ -53,7 +53,13 @@ afterEach(() => {
 })
 
 function source(
-  bind = vi.fn(async (): Promise<BindResult> => ({ billId: 90, linked: 2, leftOut: 0, toCheck: 0 }))
+  bind = vi.fn(async (): Promise<BindResult> => ({
+    billId: 90,
+    linked: 2,
+    leftOut: 0,
+    toCheck: 0,
+    early: 0,
+  }))
 ) {
   const picked: LoanPaymentSource = {
     payee: 'Northwind Bank',
@@ -108,7 +114,13 @@ describe('with loans in the payment profile', () => {
     await settle()
     const loan: PickedLoan = { id: 3, name: 'Car loan', profile_id: PROFILE }
     expect(bind).toHaveBeenCalledWith(loan)
-    expect(bound).toHaveBeenCalledWith(loan, { billId: 90, linked: 2, leftOut: 0, toCheck: 0 })
+    expect(bound).toHaveBeenCalledWith(loan, {
+      billId: 90,
+      linked: 2,
+      leftOut: 0,
+      toCheck: 0,
+      early: 0,
+    })
     expect(vi.mocked(showToast)).toHaveBeenCalledWith(
       'Linked to "Car loan". Its payments show on the Loans page.',
       'success'
@@ -118,7 +130,7 @@ describe('with loans in the payment profile', () => {
 
   it('says how many it linked, and what it left out or left to Payments to check', async () => {
     const { picked } = source(
-      vi.fn(async () => ({ billId: 90, linked: 2, leftOut: 1, toCheck: 1 }))
+      vi.fn(async () => ({ billId: 90, linked: 2, leftOut: 1, toCheck: 1, early: 0 }))
     )
     await open(picked)
     all('loan-payment-choice')[0]!.click()
@@ -129,9 +141,22 @@ describe('with loans in the payment profile', () => {
     )
   })
 
+  it('says why a charge for a period that has not begun was left out', async () => {
+    const { picked } = source(
+      vi.fn(async () => ({ billId: 90, linked: 2, leftOut: 1, toCheck: 0, early: 1 }))
+    )
+    await open(picked)
+    all('loan-payment-choice')[0]!.click()
+    await settle()
+    expect(vi.mocked(showToast)).toHaveBeenCalledWith(
+      'Linked 2 payments to "Car loan". 1 pays the next period\'s bill: link it once that period starts.',
+      'success'
+    )
+  })
+
   it("doesn't say Linked when nothing was", async () => {
     const { picked } = source(
-      vi.fn(async () => ({ billId: 90, linked: 0, leftOut: 0, toCheck: 2 }))
+      vi.fn(async () => ({ billId: 90, linked: 0, leftOut: 0, toCheck: 2, early: 0 }))
     )
     await open(picked)
     all('loan-payment-choice')[0]!.click()

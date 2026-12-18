@@ -56,13 +56,15 @@ export function useDayLabel(day: number): string {
 /** What a binding did, as its toast says it, and the toast's kind. */
 export function boundToast(
   loanName: string,
-  result: { linked: number; leftOut: number; toCheck: number } = {
+  result: { linked: number; leftOut: number; toCheck: number; early?: number } = {
     linked: 0,
     leftOut: 0,
     toCheck: 0,
   }
 ): { message: string; kind: 'success' | 'warning' } {
   const { linked, leftOut, toCheck } = result
+  const early = result.early ?? 0
+  const otherwise = leftOut - early
   if (leftOut === 0 && toCheck === 0) {
     return {
       message: `Linked to "${loanName}". Its payments show on the Loans page.`,
@@ -74,12 +76,16 @@ export function boundToast(
       ? `Linked ${String(linked)} payment${linked === 1 ? '' : 's'} to "${loanName}".`
       : `Nothing new was linked to "${loanName}".`,
   ]
-  if (leftOut === 1)
+  if (otherwise === 1)
     parts.push("1 wasn't linked: it's on another bill, or its date is paid already.")
-  if (leftOut > 1) {
+  if (otherwise > 1) {
     parts.push(
-      `${String(leftOut)} weren't linked: they're on another bill, or their dates are paid already.`
+      `${String(otherwise)} weren't linked: they're on another bill, or their dates are paid already.`
     )
+  }
+  if (early === 1) parts.push("1 pays the next period's bill: link it once that period starts.")
+  if (early > 1) {
+    parts.push(`${String(early)} pay a later period's bill: link them once that period starts.`)
   }
   if (toCheck > 0) parts.push(`Bills asks about ${String(toCheck)} under Payments to check.`)
   return { message: parts.join(' '), kind: linked > 0 ? 'success' : 'warning' }
