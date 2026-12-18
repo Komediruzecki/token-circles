@@ -57,7 +57,8 @@ beforeEach(() => {
   mockApiGet.mockResolvedValue({
     occurrence: '2027-01-10',
     window: { from: '2026-12-31', to: '2027-01-20' },
-    imports: true,
+    // A profile that doesn't import: Mark paid would offer to add the expense.
+    imports: false,
     charges: [],
     payments: [],
   })
