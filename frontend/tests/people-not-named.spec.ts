@@ -6,7 +6,9 @@
  * scrolls sideways, every button and checkbox is at least 44 px tall and no text is under 12 px.
  *
  * Local-first (the IndexedDB router): the case makes its own rows in its own browser, so the
- * Worker's shared fixture is left alone. Invented people and amounts.
+ * Worker's shared fixture is left alone. The example profiles come with people of their own, so the
+ * case starts on a new profile of its own, with one account and nobody in it. Invented people and
+ * amounts.
  */
 import { expect, test } from '@playwright/test'
 import { gotoServerless } from './test-helpers'
@@ -32,9 +34,35 @@ const loanRow = (panel: Locator, description: string): Locator =>
   panel.getByTestId('unnamed-row').filter({ hasText: description })
 
 /**
+ * A new profile with one account and nobody in it, made the active one and the only one shown, and
+ * People opened again on it. The example profiles stay as they are.
+ */
+async function startOnOwnProfile(page: Page): Promise<void> {
+  await page.evaluate(async () => {
+    const spec = '/src/core/api.ts'
+    const mod = (await import(/* @vite-ignore */ spec)) as {
+      apiPost: <T>(url: string, body: unknown) => Promise<T>
+    }
+    const profile = await mod.apiPost<{ id: number }>('/api/profiles', {
+      name: 'Flat on Elm Row',
+    })
+    // Writes land on the active profile and reads cover the selection, both read per request.
+    localStorage.setItem('currentProfileId', String(profile.id))
+    localStorage.setItem('selectedProfileIds', JSON.stringify([profile.id]))
+    await mod.apiPost('/api/accounts', {
+      name: 'Everyday',
+      type: 'checking',
+      starting_balance: 400,
+    })
+  })
+  await page.reload({ waitUntil: 'domcontentloaded' })
+  await expect(page.getByTestId('page-people')).toBeVisible({ timeout: 30_000 })
+}
+
+/**
  * Three rows of a bank file under Borrowed, typed as money lent or borrowed, with nobody in the
  * payer or payee column: what an import files under "Not named yet". Imported through the app's
- * own client into the demo's first account, so People reads its list again as after any import.
+ * own client into the profile's account, so People reads its list again as after any import.
  */
 async function importBorrowedRows(page: Page): Promise<void> {
   await page.evaluate(async () => {
@@ -125,6 +153,7 @@ test.describe('"Not named yet" on a phone', () => {
     test.setTimeout(120_000)
     await leaveOnboarding(page)
     await gotoServerless(page, 'people', 'page-people')
+    await startOnOwnProfile(page)
   })
 
   test('assigns loan rows without a name to someone on the list and to a new person, and goes with the last', async ({
@@ -158,10 +187,16 @@ test.describe('"Not named yet" on a phone', () => {
     await expect(panel.getByTestId('unnamed-row')).toHaveCount(3)
     await expect(panel.getByTestId('unnamed-assign-btn')).toHaveCount(3)
     await expect(panel.getByTestId('unnamed-new-person-btn')).toHaveCount(3)
-    // Measured once it has opened: it slides in.
-    await panel.evaluate((el) =>
-      Promise.all(el.getAnimations({ subtree: true }).map((a) => a.finished))
-    )
+    // Measured once it has opened: it slides in. An animation the list cancels (it reads its rows
+    // again after the import) rejects its `finished`, so this waits until none is still running.
+    await expect
+      .poll(() =>
+        panel.evaluate(
+          (el) =>
+            el.getAnimations({ subtree: true }).filter((a) => a.playState === 'running').length
+        )
+      )
+      .toBe(0)
 
     const fit = await phoneFit(page)
     expect(fit.sideways, 'sideways scroll').toBe(0)
