@@ -439,6 +439,8 @@ export interface Bill {
   /** The range an amount that varies stays in: both or neither. */
   amount_min?: number | null
   amount_max?: number | null
+  /** The last due date autopay recorded (shared/billAutopay.ts), or null. */
+  autopay_through?: string | null
 }
 
 // ============ SETTINGS ============

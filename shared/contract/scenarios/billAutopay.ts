@@ -1,0 +1,413 @@
+/**
+ * Autopay records the payment (shared/billAutopay.ts, decision D4): whenever bills are read, a
+ * bill with autopay on whose date has come gets the expense Mark paid would write, dated on the
+ * due date, with an `autopay` payment. The bank's charge takes its place when it comes: on its own
+ * within the bill's tolerance, after a question outside it. Every scenario runs on both runtimes
+ * with real dates. Invented names and amounts.
+ */
+import { addDays } from '../../calendarMonths';
+import {
+  addCategory,
+  addTransaction,
+  balanceOf,
+  expectMoney,
+  isoDay,
+  listTransactions,
+} from '../helpers';
+import { added, expectOk, scenario } from '../types';
+import type { ContractApi, Expect, Json } from '../types';
+import { account } from './accounts';
+import { billForm } from './bills';
+import { profileList } from './profiles';
+
+/** Today on both runtimes' calendars, near enough: a charge window is days wide. */
+const today = () => isoDay(new Date());
+
+/** A day `days` from today. */
+const fromToday = (days: number) => addDays(today(), days);
+
+/** A monthly bill with autopay on, due today unless `fields` say otherwise. */
+function autopayBill(api: ContractApi, expect: Expect, fields: Record<string, unknown> = {}) {
+  return added(
+    api,
+    expect,
+    '/api/bills',
+    billForm({
+      name: 'Example Streaming',
+      amount: 9.99,
+      dueDate: today(),
+      autopay: true,
+      type: 'subscription',
+      ...fields,
+    })
+  );
+}
+
+/** A charge from today, as the bank's statement brings it in. */
+function charge(api: ContractApi, expect: Expect, fields: Record<string, unknown> = {}) {
+  return addTransaction(api, expect, {
+    description: 'EXAMPLE STREAMING 4411',
+    amount: 9.99,
+    date: today(),
+    ...fields,
+  });
+}
+
+/** The bill as the Bills page reads it: GET /api/bills runs the matcher and autopay first. */
+async function listed(api: ContractApi, expect: Expect, id: number): Promise<Json> {
+  const reply = await api.get('/api/bills');
+  expectOk(expect, reply, 'GET /api/bills');
+  const row = (reply.body as Json[]).find((b) => b.id === id);
+  expect(row, `bill ${id} is listed`).toBeDefined();
+  return row;
+}
+
+async function stored(api: ContractApi, expect: Expect, id: number): Promise<Json> {
+  const reply = await api.get(`/api/bills/${id}`);
+  expectOk(expect, reply, `GET /api/bills/${id}`);
+  return reply.body;
+}
+
+async function toCheck(api: ContractApi, expect: Expect): Promise<Json[]> {
+  const reply = await api.get('/api/bills/payments-to-check');
+  expectOk(expect, reply, 'GET /api/bills/payments-to-check');
+  return reply.body.checks as Json[];
+}
+
+async function paymentsOf(api: ContractApi, expect: Expect, id: number): Promise<Json[]> {
+  const reply = await api.get(`/api/bills/${id}/payments`);
+  expectOk(expect, reply, `GET /api/bills/${id}/payments`);
+  return reply.body.payments as Json[];
+}
+
+/** The transaction `id` as GET /api/transactions/:id reads it. */
+async function transaction(api: ContractApi, expect: Expect, id: number): Promise<Json> {
+  const reply = await api.get(`/api/transactions/${id}`);
+  expectOk(expect, reply, `GET /api/transactions/${id}`);
+  return reply.body;
+}
+
+/**
+ * A bill on the Everyday account (500.00) that autopay recorded today, read once: answers the
+ * bill, the account, the expense and its payment.
+ */
+async function recordedToday(
+  api: ContractApi,
+  expect: Expect,
+  fields: Record<string, unknown> = {}
+) {
+  const everyday = await account(api, expect, 'Everyday', 500);
+  const streaming = await autopayBill(api, expect, { account_id: everyday, ...fields });
+  expect((await listed(api, expect, streaming)).paid).toBe(true);
+  const [payment] = await paymentsOf(api, expect, streaming);
+  expect(payment, 'autopay recorded a payment').toMatchObject({
+    kind: 'autopay',
+    occurrence: today(),
+  });
+  return {
+    streaming,
+    everyday,
+    expense: payment.transaction_id as number,
+    payment: payment.id as number,
+  };
+}
+
+export const billAutopay = [
+  scenario(
+    'autopay records the payment on its due date when bills are read, with an expense, once',
+    async (api, expect) => {
+      const music = await addCategory(api, expect, 'Streaming');
+      const { streaming, everyday, expense } = await recordedToday(api, expect, {
+        category_id: music,
+        notes: 'Family plan',
+      });
+
+      const [row] = await listTransactions(api, expect);
+      expect(row).toMatchObject({
+        id: expense,
+        type: 'expense',
+        description: 'Example Streaming',
+        account_id: everyday,
+        category_id: music,
+        notes: 'Family plan',
+      });
+      expect(String(row.date).slice(0, 10)).toBe(today());
+      expectMoney(expect, Math.abs(row.amount), 9.99, 'the expense');
+      expectMoney(expect, await balanceOf(api, expect, everyday), 490.01, 'Everyday');
+      const bill = await stored(api, expect, streaming);
+      expect(bill).toMatchObject({
+        autopay_through: today(),
+        latest_payment: expect.objectContaining({ kind: 'autopay', transaction_id: expense }),
+      });
+
+      // Reading again, by every read that runs it, records nothing more.
+      for (const path of [
+        '/api/bills',
+        '/api/bills/upcoming',
+        '/api/bills/calendar',
+        '/api/bills/payments-to-check',
+        '/api/bills',
+      ]) {
+        expectOk(expect, await api.get(path), `GET ${path}`);
+      }
+      expect(await listTransactions(api, expect)).toHaveLength(1);
+      expect(await paymentsOf(api, expect, streaming)).toHaveLength(1);
+      expect((await api.stored(api.profile))['bill payments']).toBe(1);
+      expectMoney(expect, await balanceOf(api, expect, everyday), 490.01, 'Everyday');
+      expect(await toCheck(api, expect)).toEqual([]);
+    }
+  ),
+
+  scenario('autopay records a date already past, dated on that day', async (api, expect) => {
+    // A weekly bill due yesterday: inside its three-day window.
+    const gym = await autopayBill(api, expect, {
+      name: 'Example Gym',
+      amount: 12.5,
+      frequency: 'weekly',
+      dueDate: fromToday(-1),
+    });
+    expect((await listed(api, expect, gym)).paid).toBe(true);
+    const [row] = await listTransactions(api, expect);
+    expect(String(row.date).slice(0, 10)).toBe(fromToday(-1));
+    expect(await paymentsOf(api, expect, gym)).toEqual([
+      expect.objectContaining({
+        kind: 'autopay',
+        occurrence: fromToday(-1),
+        transaction_id: row.id,
+      }),
+    ]);
+  }),
+
+  scenario(
+    'autopay records nothing before the due date, or with autopay off',
+    async (api, expect) => {
+      const later = await autopayBill(api, expect, { dueDate: fromToday(2) });
+      const manual = await autopayBill(api, expect, { name: 'Example Music', autopay: false });
+      expect((await listed(api, expect, later)).paid).toBe(false);
+      expect((await listed(api, expect, manual)).paid).toBe(false);
+      expect(await listTransactions(api, expect)).toEqual([]);
+      expect((await api.stored(api.profile))['bill payments']).toBe(0);
+    }
+  ),
+
+  scenario('autopay records no date older than the charge window', async (api, expect) => {
+    // A weekly bill's window is three days either side: five days ago is outside it.
+    const gym = await autopayBill(api, expect, {
+      name: 'Example Gym',
+      frequency: 'weekly',
+      dueDate: fromToday(-5),
+    });
+    expect((await listed(api, expect, gym)).paid).toBe(false);
+    expect(await listTransactions(api, expect)).toEqual([]);
+    expect((await api.stored(api.profile))['bill payments']).toBe(0);
+  }),
+
+  scenario(
+    'an autopay payment undone, or its expense deleted, is not recorded again',
+    async (api, expect) => {
+      const { streaming, everyday, payment } = await recordedToday(api, expect);
+      const undone = await api.post(`/api/bills/${streaming}/mark-unpaid`, { paymentId: payment });
+      expectOk(expect, undone, 'POST mark-unpaid');
+      // The undo takes the expense away with what it moved.
+      expect(await listTransactions(api, expect)).toEqual([]);
+      expectMoney(expect, await balanceOf(api, expect, everyday), 500, 'Everyday');
+      for (let read = 0; read < 2; read++) {
+        expect((await listed(api, expect, streaming)).paid).toBe(false);
+      }
+      expect(await paymentsOf(api, expect, streaming)).toEqual([]);
+      expect(await listTransactions(api, expect)).toEqual([]);
+
+      const music = await autopayBill(api, expect, { name: 'Example Music', amount: 5.49 });
+      expect((await listed(api, expect, music)).paid).toBe(true);
+      const [expense] = await listTransactions(api, expect);
+      expectOk(expect, await api.delete(`/api/transactions/${expense.id}`), 'DELETE the expense');
+      for (let read = 0; read < 2; read++) {
+        expect((await listed(api, expect, music)).paid).toBe(false);
+      }
+      expect(await listTransactions(api, expect)).toEqual([]);
+      expect((await api.stored(api.profile))['bill payments']).toBe(0);
+    }
+  ),
+
+  scenario(
+    "the bank's charge within the tolerance takes the autopay payment's place, with its note and category",
+    async (api, expect) => {
+      const music = await addCategory(api, expect, 'Streaming');
+      const { streaming, everyday, expense, payment } = await recordedToday(api, expect, {
+        category_id: music,
+      });
+      // The person adds a note to the expense autopay wrote.
+      expectOk(
+        expect,
+        await api.put(`/api/transactions/${expense}`, { notes: 'Shared with Robin' }),
+        'PUT the note'
+      );
+      const bank = await charge(api, expect, { amount: 10.2, account_id: everyday });
+      expectMoney(expect, await balanceOf(api, expect, everyday), 479.81, 'Everyday, twice paid');
+
+      expect((await listed(api, expect, streaming)).paid).toBe(true);
+      expect(await paymentsOf(api, expect, streaming)).toEqual([
+        expect.objectContaining({ id: payment, kind: 'matched', transaction_id: bank }),
+      ]);
+      expect((await listTransactions(api, expect)).map((t) => t.id)).toEqual([bank]);
+      expect(await transaction(api, expect, bank)).toMatchObject({
+        notes: 'Shared with Robin',
+        category_id: music,
+      });
+      expectMoney(expect, await balanceOf(api, expect, everyday), 489.8, 'Everyday');
+      expect(await toCheck(api, expect)).toEqual([]);
+      // Nothing is recorded again for the date.
+      expect((await listed(api, expect, streaming)).paid).toBe(true);
+      expect(await listTransactions(api, expect)).toHaveLength(1);
+
+      // A charge with a note and a category of its own keeps them.
+      const other = await addCategory(api, expect, 'Subscriptions');
+      const gym = await autopayBill(api, expect, {
+        name: 'Example Gym',
+        amount: 30,
+        category_id: music,
+        notes: 'From the bill',
+      });
+      expect((await listed(api, expect, gym)).paid).toBe(true);
+      const gymBank = await charge(api, expect, {
+        description: 'EXAMPLE GYM 77',
+        amount: 30,
+        notes: 'Bank says hi',
+        category_id: other,
+      });
+      expect((await listed(api, expect, gym)).paid).toBe(true);
+      expect(await transaction(api, expect, gymBank)).toMatchObject({
+        notes: 'Bank says hi',
+        category_id: other,
+      });
+      expect(await paymentsOf(api, expect, gym)).toEqual([
+        expect.objectContaining({ kind: 'matched', transaction_id: gymBank }),
+      ]);
+    }
+  ),
+
+  scenario(
+    "the bank's charge outside the tolerance asks, and Replace takes the autopay payment's place",
+    async (api, expect) => {
+      const { streaming, everyday, expense, payment } = await recordedToday(api, expect, {
+        notes: 'Family plan',
+      });
+      const bank = await charge(api, expect, { amount: 12.49, account_id: everyday });
+      const checks = await toCheck(api, expect);
+      expect(checks).toEqual([
+        expect.objectContaining({
+          bill_id: streaming,
+          transaction_id: bank,
+          reason: 'replaces',
+          payment_kind: 'autopay',
+          payment_id: payment,
+          paid_date: today(),
+        }),
+      ]);
+      expectMoney(expect, checks[0].amount, 12.49, 'the charge');
+      expectMoney(expect, checks[0].expected, 9.99, 'the bill');
+      // Until the person answers, the autopay payment pays the bill, and both expenses stand.
+      expect((await listed(api, expect, streaming)).paid).toBe(true);
+      expect(await listTransactions(api, expect)).toHaveLength(2);
+
+      const replaced = await api.post(`/api/bills/${streaming}/mark-paid`, {
+        transactionId: bank,
+        replaces: payment,
+      });
+      expectOk(expect, replaced, 'POST mark-paid replacing the autopay payment');
+      expect((await listTransactions(api, expect)).map((t) => t.id)).toEqual([bank]);
+      expect(await transaction(api, expect, bank)).toMatchObject({ notes: 'Family plan' });
+      expectMoney(expect, await balanceOf(api, expect, everyday), 487.51, 'Everyday');
+      expect(await paymentsOf(api, expect, streaming)).toEqual([
+        expect.objectContaining({ kind: 'confirmed', transaction_id: bank }),
+      ]);
+      expect(await toCheck(api, expect)).toEqual([]);
+      expect((await listed(api, expect, streaming)).paid).toBe(true);
+      expect(await listTransactions(api, expect)).toHaveLength(1);
+      expect(expense).not.toBe(bank);
+    }
+  ),
+
+  scenario(
+    "the bank's charge outside the tolerance asks, and Keep both keeps both",
+    async (api, expect) => {
+      const { streaming, everyday, expense, payment } = await recordedToday(api, expect);
+      const bank = await charge(api, expect, { amount: 12.49, account_id: everyday });
+      expect((await toCheck(api, expect)).map((c) => c.payment_kind)).toEqual(['autopay']);
+
+      expectOk(
+        expect,
+        await api.post(`/api/bills/${streaming}/not-this-one`, { transactionId: bank }),
+        'Keep both'
+      );
+      expect(await toCheck(api, expect)).toEqual([]);
+      expect((await listTransactions(api, expect)).map((t) => t.id).sort()).toEqual(
+        [expense, bank].sort()
+      );
+      expectMoney(expect, await balanceOf(api, expect, everyday), 477.52, 'Everyday');
+      expect(await paymentsOf(api, expect, streaming)).toEqual([
+        expect.objectContaining({ id: payment, kind: 'autopay', transaction_id: expense }),
+      ]);
+    }
+  ),
+
+  scenario(
+    "another profile's charge never takes an autopay payment's place",
+    async (api, expect) => {
+      const { streaming, expense, payment } = await recordedToday(api, expect);
+      // Alone first, a charge outside the amount: the bill's own would be asked about.
+      await charge(api.other, expect, { amount: 12.49 });
+      expect(await toCheck(api, expect)).toEqual([]);
+      expect(await toCheck(api.household, expect)).toEqual([]);
+      // Then one that fits: the bill's own would take the payment's place.
+      await charge(api.other, expect);
+
+      expect((await listed(api, expect, streaming)).paid).toBe(true);
+      expectOk(expect, await api.household.get('/api/bills'), 'GET /api/bills, both profiles');
+      expect(await toCheck(api, expect)).toEqual([]);
+      expect(await toCheck(api.household, expect)).toEqual([]);
+      expect(await paymentsOf(api, expect, streaming)).toEqual([
+        expect.objectContaining({ id: payment, kind: 'autopay', transaction_id: expense }),
+      ]);
+      expect((await api.stored(api.other.profile))['bill payments']).toBe(0);
+    }
+  ),
+
+  scenario(
+    'a backup keeps what autopay recorded, and one made before autopay records no date past',
+    async (api, expect) => {
+      await recordedToday(api, expect);
+      // A weekly bill due yesterday, inside its window, that a file from before autopay recorded
+      // payments carries with autopay on and no autopay_through.
+      await autopayBill(api, expect, {
+        name: 'Example Gym',
+        frequency: 'weekly',
+        dueDate: fromToday(-1),
+        autopay: false,
+      });
+
+      const taken = await api.unscoped.get('/api/export');
+      expectOk(expect, taken, 'GET /api/export');
+      const file = taken.body;
+      const streamingRow = file.bills.find((b: Json) => b.name === 'Example Streaming');
+      expect(streamingRow.autopay_through).toBe(today());
+      const gymRow = file.bills.find((b: Json) => b.name === 'Example Gym');
+      delete gymRow.autopay_through;
+      gymRow.autopay = 1;
+      expectOk(expect, await api.unscoped.post('/api/import', file), 'POST /api/import');
+
+      const me = (await profileList(api.unscoped, expect)).find((p) => p.name === 'Me')!;
+      const back = api.as(me.id as number);
+      const bills = (await back.get('/api/bills')).body as Json[];
+      const streaming = bills.find((b) => b.name === 'Example Streaming');
+      const gym = bills.find((b) => b.name === 'Example Gym');
+      expect(streaming).toMatchObject({ paid: true, autopay_through: today() });
+      expect(gym).toMatchObject({ paid: false, autopay: true });
+      expect(await paymentsOf(back, expect, streaming.id)).toEqual([
+        expect.objectContaining({ kind: 'autopay', occurrence: today() }),
+      ]);
+      expect(await paymentsOf(back, expect, gym.id)).toEqual([]);
+      expect(await listTransactions(back, expect)).toHaveLength(1);
+    }
+  ),
+];

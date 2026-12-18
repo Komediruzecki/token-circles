@@ -51,20 +51,24 @@ import type { PaymentToCheck } from '../../../../../shared/billMatcher'
 import type { BillCharge, BillPayment } from '../../../../../shared/billPayments'
 
 /**
- * Let the charges in each of `profileIds` pay their bills (idb.ts checkBillPayments) before a read
- * says whether a bill is paid, as the Worker does before GET /api/bills, /upcoming, /calendar and
- * /payments-to-check. Every profile this browser keeps is the person's own, so each takes the
- * writes. Answers the charges it asks about, newest first.
+ * Let the charges in each of `profileIds` pay their bills, and autopay record the payments that
+ * are due (idb.ts checkBillPayments), before a read says whether a bill is paid, as the Worker does
+ * before GET /api/bills, /upcoming, /calendar and /payments-to-check. Every profile this browser
+ * keeps is the person's own, so each takes the writes. Answers the charges it asks about, newest
+ * first.
  *
  * A match that fails is logged and leaves that profile's bills as they were, with nothing to
  * check, as on the Worker: the read that ran it still answers.
  */
 async function checkPayments(profileIds: readonly number[]): Promise<PaymentToCheck[]> {
   const today = localToday()
+  // The base currency an autopay expense is in, as Mark paid's: the browser's own stands in until
+  // Settings stores one.
+  const currency = await ensureBaseCurrency(undefined, false)
   const checks: PaymentToCheck[] = []
   for (const pid of new Set(profileIds)) {
     try {
-      checks.push(...(await adapter.checkBillPayments(pid, today)))
+      checks.push(...(await adapter.checkBillPayments(pid, today, currency)))
     } catch (e) {
       console.error(`[bills] bill payments match failed for profile ${pid}:`, (e as Error).message)
     }
@@ -313,7 +317,9 @@ export async function billsCreate(body: unknown, headers?: HeadersInit): Promise
     profile_id: pid,
     ...bill,
     autopay: bill.autopay ? 1 : 0,
-    // The Worker's column defaults; BillSchema requires each key.
+    // The Worker's column defaults; BillSchema requires each key. With autopay_through stored, a
+    // bill with autopay on records its date when it falls due (idb.ts checkBillPayments).
+    autopay_through: null,
     last_paid_date: null,
     next_due_date: null,
     recurring: 1,
@@ -467,6 +473,9 @@ export async function billsUpdate(
   }
   const row: Record<string, unknown> = { ...bill, ...edit }
   if (edit.autopay !== undefined) row.autopay = edit.autopay ? 1 : 0
+  // Autopay turned on now, on a bill kept from before autopay recorded payments: it starts as one
+  // added now, not as one that had it on before (idb.ts checkBillPayments).
+  if (edit.autopay === true && !('autopay_through' in row)) row.autopay_through = null
   if (edit.is_active !== undefined) row.is_active = edit.is_active ? 1 : 0
   await db.put('bills', row)
   return ok()

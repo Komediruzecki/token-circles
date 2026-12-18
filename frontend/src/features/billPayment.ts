@@ -66,6 +66,7 @@ export function paymentLine(payment: Pick<BillPayment, 'kind' | 'paid_date'>): s
   const day = formatDate(payment.paid_date, 'dayMonth')
   if (payment.kind === 'outside') return `Paid outside the app · ${day}`
   if (payment.kind === 'recorded') return `Expense added · ${day}`
+  if (payment.kind === 'autopay') return `Autopay recorded it · ${day}`
   return `Linked to a charge · ${day}`
 }
 
