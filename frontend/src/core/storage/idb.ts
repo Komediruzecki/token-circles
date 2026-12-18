@@ -2079,10 +2079,10 @@ export class IndexedDBAdapter implements StorageAdapter {
     ).filter((bill) => bill.is_active !== 0 && bill.is_active !== false)
     if (rows.length === 0) return []
     // A bill kept from before autopay recorded payments, or restored from a backup made before it,
-    // has no autopay_through: one with autopay on starts as the Worker's migration 0056 started
-    // such bills, from yesterday, so no date already past is recorded.
+    // has no autopay_through: one with autopay on starts from the day before today, as the Worker
+    // starts such bills on their first read, so no date already past is recorded.
     for (const [i, bill] of rows.entries()) {
-      if (!('autopay_through' in bill) && autopayOn(bill)) {
+      if ((bill.autopay_through ?? null) === null && autopayOn(bill)) {
         rows[i] = { ...bill, autopay_through: autopayStart(today) }
         await billStore.put(rows[i])
       }

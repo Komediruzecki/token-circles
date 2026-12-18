@@ -9,9 +9,16 @@
 --                    a date later than this one, so a payment it recorded that the person undid or
 --                    deleted is not recorded again on the next read.
 --
--- A bill with autopay on before this migration had it as a label: it starts from the day before the
--- migration runs, so the first read after it records no date already past. A bill that turns autopay
--- on later starts from NULL, and its date is recorded when it falls within the bill's charge window.
+-- A bill with autopay on before this migration had it as a label. It keeps NULL, which autopay reads
+-- as not started: the first read of the profile's bills sets it to the day before that read's date,
+-- on the person's calendar (shared/billAutopay.ts autopayStart), so no date already past is
+-- recorded. The migration runs on UTC and knows no one's calendar, so it sets no date itself. A bill
+-- added with autopay on, or that turns it on later, starts from the day before that day.
+--
+-- users
+--   time_zone  The IANA zone the app last sent (X-Time-Zone, worker/src/local-date.ts), or NULL.
+--              The bills reminder cron has no request to read a calendar from: it records autopay
+--              on the person's date with this one, and on UTC's without it.
 ALTER TABLE bills ADD COLUMN autopay_through TEXT;
 
-UPDATE bills SET autopay_through = date('now', '-1 day') WHERE autopay = 1;
+ALTER TABLE users ADD COLUMN time_zone TEXT;

@@ -14,6 +14,7 @@ import type { MailOrigins, RenderedEmail, UpcomingBillRow } from './emailTemplat
 import { DEFAULT_ABOUT_ORIGIN } from '../../shared/articles';
 import { comingUp, type ScheduledBill } from '../../shared/billSchedule';
 import { checkBillPayments } from './billMatching';
+import { calendarDateIn, isTimeZone } from '../../shared/calendarDate';
 
 // Reminder emails (budget alerts + spending reports + upcoming bills), ported from
 // backend/services/reminderService.js to async D1. The data queries stay faithful to the
@@ -87,6 +88,8 @@ export interface UserRow {
   plan: string | null;
   notifications_unsubscribed: number | null;
   unsubscribe_token: string | null;
+  /** The zone the app last sent (local-date.ts rememberTimeZone), or none. */
+  time_zone?: string | null;
 }
 
 // Lazily mint a per-user unsubscribe token (used in email footers) and persist it. One statement
@@ -424,8 +427,9 @@ export async function sendBillsRemindersForUser(env: Env, u: UserRow): Promise<b
   // The charges imported since the person last opened the app pay their bills first, so the mail
   // never reminds them of a bill their bank has already paid. Their own profiles: they may change
   // each one. Only for a person the mail goes to, as each run spends D1 queries from the cron's
-  // budget.
-  const today = new Date().toISOString().slice(0, 10);
+  // budget. On the person's date, in the zone the app last sent, so autopay records what is due on
+  // their calendar; UTC's without one.
+  const today = calendarDateIn(isTimeZone(u.time_zone) ? u.time_zone : 'UTC');
   for (const pid of pids) {
     try {
       await checkBillPayments(env.DB, pid, today);
@@ -555,7 +559,7 @@ export async function composeReminderPreview(
 async function usersWithEmail(env: Env): Promise<UserRow[]> {
   return db.all<UserRow>(
     env.DB,
-    `SELECT id, email, plan, notifications_unsubscribed, unsubscribe_token
+    `SELECT id, email, plan, notifications_unsubscribed, unsubscribe_token, time_zone
      FROM users
      WHERE email IS NOT NULL AND email != '' AND ${notWaitingForConfirmLinkSql('users')}`
   );

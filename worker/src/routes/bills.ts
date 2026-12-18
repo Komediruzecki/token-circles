@@ -1,4 +1,5 @@
 import { Hono } from 'hono';
+import type { Context } from 'hono';
 import { BILL_MESSAGES, checkBillCreate, checkBillEdit } from '../../../shared/billSchema';
 import {
   dueDatesBetween,
@@ -41,7 +42,7 @@ import { getProfileId, getProfileIds } from '../profile';
 import { checkWritableBillPayments } from '../billMatching';
 import { accept, HttpError, refuse } from '../http';
 import * as db from '../db';
-import { localNow, localToday } from '../local-date';
+import { localNow, localToday, rememberTimeZone } from '../local-date';
 import { formatDate } from '../../../shared/dateFormat';
 import {
   carryExpenseStatement,
@@ -96,13 +97,22 @@ function billResponse(bill: BillRow) {
 
 // Whether a bill is paid up, and when it falls due next, are shared/billSchedule.ts: one rule for
 // the list, the calendar, GET /api/bills/upcoming, the Dashboard and mark-paid, in both runtimes.
+/**
+ * checkWritableBillPayments for the caller's `pids` on `today`, first keeping the zone the app sent
+ * for the bills reminder cron (local-date.ts rememberTimeZone).
+ */
+async function checkForRequest(c: Context<AppEnv>, pids: readonly number[], today: string) {
+  await rememberTimeZone(c);
+  return checkWritableBillPayments(c.env.DB, c.get('userId'), pids, today);
+}
+
 // Each reads the person's today (localToday), so the period is theirs.
 
 // Each read that says whether a bill is paid first lets the charges that came in pay their bills
 // (billMatching.ts), in the profiles the caller may change.
 billsRoutes.get('/api/bills', requireAuth, async (c) => {
   const pid = await getProfileId(c);
-  await checkWritableBillPayments(c.env.DB, c.get('userId'), [pid], localToday(c));
+  await checkForRequest(c, [pid], localToday(c));
   const rows = await db.all<BillRow>(
     c.env.DB,
     `
@@ -152,7 +162,7 @@ billsRoutes.get('/api/bills', requireAuth, async (c) => {
 billsRoutes.get('/api/bills/upcoming', requireAuth, async (c) => {
   const pid = await getProfileId(c);
   const today = localToday(c);
-  await checkWritableBillPayments(c.env.DB, c.get('userId'), [pid], today);
+  await checkForRequest(c, [pid], today);
 
   const bills = await db.all<BillRow>(
     c.env.DB,
@@ -190,7 +200,7 @@ billsRoutes.get('/api/bills/calendar', requireAuth, async (c) => {
   const pid = await getProfileId(c);
   const now = localNow(c);
   const today = localToday(c);
-  await checkWritableBillPayments(c.env.DB, c.get('userId'), [pid], today);
+  await checkForRequest(c, [pid], today);
 
   const yearQ = c.req.query('year');
   const monthQ = c.req.query('month');
@@ -301,7 +311,7 @@ billsRoutes.get('/api/bills/calendar', requireAuth, async (c) => {
 // with its bill's name, its profile and the charge, the newest charge first.
 billsRoutes.get('/api/bills/payments-to-check', requireAuth, async (c) => {
   const pids = await getProfileIds(c);
-  const checks = await checkWritableBillPayments(c.env.DB, c.get('userId'), pids, localToday(c));
+  const checks = await checkForRequest(c, pids, localToday(c));
   return c.json({ checks });
 });
 
@@ -313,7 +323,7 @@ billsRoutes.get('/api/bills/payments-to-check', requireAuth, async (c) => {
 // whatever the bill is called. A date paid outside the app has no charge and is left out.
 billsRoutes.get('/api/bills/linked-transactions', requireAuth, async (c) => {
   const pid = await getProfileId(c);
-  await checkWritableBillPayments(c.env.DB, c.get('userId'), [pid], localToday(c));
+  await checkForRequest(c, [pid], localToday(c));
   const links = await db.all<{ bill_id: number; transaction_id: number }>(
     c.env.DB,
     `SELECT bill_id, transaction_id FROM bill_payments

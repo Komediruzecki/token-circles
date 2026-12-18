@@ -21,7 +21,7 @@
 import { addDays } from '../../shared/calendarMonths';
 import { matchFrom } from '../../shared/billSchedule';
 import { describeChecks, matchBillPayments, newestChargeFirst } from '../../shared/billMatcher';
-import { autopayToRecord } from '../../shared/billAutopay';
+import { autopayOn, autopayStart, autopayToRecord } from '../../shared/billAutopay';
 import type {
   CheckedCharge,
   MatchBill,
@@ -225,6 +225,21 @@ async function matchAndRecord(
       carryExpenseStatement(DB, expense.id, takeover.transaction_id, profileId, claim),
       ...expenseRemovalStatements(DB, expense, profileId, claim)
     );
+  }
+
+  // A bill with autopay on that autopay has not started on (it had autopay on before migration
+  // 0056, or a file made before it restored it) starts from the day before today, the person's
+  // date: the rule reads it so, and the first read writes it down.
+  if (autopay) {
+    for (const bill of bills) {
+      if (!autopayOn(bill) || bill.autopay_through !== null) continue;
+      statements.push(
+        DB.prepare(
+          `UPDATE bills SET autopay_through = ?
+            WHERE id = ? AND profile_id = ? AND autopay_through IS NULL`
+        ).bind(autopayStart(today), bill.id, profileId)
+      );
+    }
   }
 
   // Autopay, on what the matcher has just made too: a date it filled is paid.
