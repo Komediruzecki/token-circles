@@ -2,9 +2,11 @@
  * "This is a loan payment": the button, and the dialog it opens.
  *
  * With loans in the payment's profile: "Which loan does it pay?", the loans, then "Add a new
- * loan". With none: the Add loan form, prefilled with the payee as the name and the earliest
- * charge's date as the first payment's, and a note of what the bank takes. Principal, rate and
- * term stay the person's to fill in (decision D5). Saving it binds the payment to the new loan.
+ * loan". With none: the Add loan form, with the payee as the name, a note of what the bank takes,
+ * and the earliest charge's date as a hint under First payment due, which starts empty: that
+ * charge is often a payment in the middle of the loan. Principal, rate, term and the first
+ * payment's date are the person's to fill in (decision D5). Saving it binds the payment to the new
+ * loan.
  *
  * The loans listed, the loan added and the binding are all in the payment's own profile
  * (`source.profileId`), never the active one: a household view can show another profile's charge.
@@ -109,7 +111,7 @@ export function LoanPaymentPicker(props: LoanPaymentPickerProps) {
           loan={null}
           prefill={{
             name: props.source.payee,
-            start_date: props.source.firstDate,
+            earliest: props.source.firstDate,
             note: bankTakesLine(props.source.amount),
           }}
           profileId={props.source.profileId}

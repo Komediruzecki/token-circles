@@ -845,8 +845,9 @@ Reload and Clear cache & reload did nothing. Signed out and offline, the app did
   category and gets no `loan_role`.
 - **UI**: `LoanPaymentButton` and `LoanPaymentPicker` ("Which loan does it pay?", the loans of the
   payment's profile, each one with a payment bill marked "Linked to <bill> already", "Add a new
-  loan"; with none, `LoanForm` prefilled with name, start date and "Your bank takes 640.00 a
-  month."). Entry points: the scan's find rows (in the profile's currency only), the transaction
+  loan"; with none, `LoanForm` with the payee as its name, "Your bank takes 640.00 a month.", and
+  First payment due left empty with the hint "The earliest payment found is 10 Oct 2026.", since
+  that charge is often a payment in the middle of the loan). Entry points: the scan's find rows (in the profile's currency only), the transaction
   drawer (saved expenses), the bulk bar (expenses of one profile) and the bill editor (a saved
   bill with no loan; one with a loan shows "A loan payment" and "Not a loan payment", which
   sends `loan_id: null` in the bill's profile). Bills groups `loan_id` rows under "Loan
