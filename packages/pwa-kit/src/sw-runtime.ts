@@ -445,30 +445,48 @@ export function createServiceWorkerRuntime(options: SwRuntimeOptions): ServiceWo
 
   const handleShellNavigation = async (request: Request): Promise<Response> => {
     const cache = await bestEffort(() => env.caches.open(cacheName));
+    const cachedShell = async (): Promise<Response | undefined> =>
+      cache === undefined ? undefined : bestEffort(() => readShell(cache));
     if (wantsFresh(request)) {
       // The page this worker served did not come back, so the network's answer, whichever build it
-      // is. The cached shell stands in only when the network does not answer at all.
+      // is, as long as it is an app: not an error page (a brief 503), and not a redirect off this
+      // origin (a captive portal's sign-in). Against those, and no answer at all, the cached shell
+      // stands in.
+      let response: Response;
       try {
-        return await shellFromNetwork(request, cache);
+        response = await env.fetch(request);
       } catch (error) {
-        const shell = cache === undefined ? undefined : await bestEffort(() => readShell(cache));
+        const shell = await cachedShell();
         if (shell !== undefined) return shell;
         throw error;
       }
+      if (isHtmlDocument(response) && !redirectedElsewhere(response)) {
+        return adoptFromNetwork(response, cache);
+      }
+      return (await cachedShell()) ?? adoptFromNetwork(response, cache);
     }
-    const shell = cache === undefined ? undefined : await bestEffort(() => readShell(cache));
+    const shell = await cachedShell();
     if (shell !== undefined) return shell;
 
     // No shell yet: the worker is controlling before its install finished, or its install failed.
-    return shellFromNetwork(request, cache);
+    return adoptFromNetwork(await env.fetch(request), cache);
+  };
+
+  /** A response that a redirect took to another origin. */
+  const redirectedElsewhere = (response: Response): boolean => {
+    if (!response.redirected) return false;
+    try {
+      return new URL(response.url).origin !== origin;
+    } catch {
+      return true;
+    }
   };
 
   /** The network's document for a navigation, adopted as the shell only if it is this build's. */
-  const shellFromNetwork = async (
-    request: Request,
+  const adoptFromNetwork = async (
+    response: Response,
     cache: Cache | undefined
   ): Promise<Response> => {
-    const response = await env.fetch(request);
     // A redirect followed *inside* the worker keeps the requested URL in the address bar while
     // showing the target's content. Hand it back and let the browser perform it, which is what
     // happens without a worker in the way.

@@ -87,8 +87,11 @@ Every wait on the way is bounded, so it always resolves within seconds, and noth
 second call while a reload is on its way does nothing, and once the page has outlived that reload
 the next call climbs again. A reload that leaves the page where it was (WKWebView keeps the page
 when a reload fails before any answer) is followed by a navigation to a fresh address
-(`freshAddress()`, `?pwa-fresh=`), which the worker fetches from the network first; call
-`forgetFreshNavigation()` once the page is up to take the parameter off the address bar.
+(`freshAddress()`, `?pwa-fresh=`), which the worker fetches from the network first. It serves
+the network's page only when it is an app page from this origin: an error page (a brief 503), a
+redirect to another origin (a captive portal's sign-in) or no answer gets the cached shell
+instead. Call `forgetFreshNavigation()` once the page is up to take the parameter off the
+address bar.
 
 ## Consuming it
 
@@ -105,7 +108,7 @@ The tests live here (`test/`) and run under the frontend's vitest, which is alia
 `@pwa-kit`. That way CI covers the kit with no extra job. When this becomes its own repository it
 brings its own runner and the tests move with it unchanged.
 
-128 cases: 16 for install, 60 for the caching rules against a fake CacheStorage, 52 for the
+131 cases: 16 for install, 63 for the caching rules against a fake CacheStorage, 52 for the
 registration, update and reload flow against a fake `ServiceWorkerContainer`. Every one of them is a thing
 that happened or would have — a deploy landing between two fetches, a chunk answered with
 index.html and a 200, a cache surviving from a build whose chunks are gone. In a browser each
