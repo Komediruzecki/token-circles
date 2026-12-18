@@ -2114,7 +2114,10 @@ export class IndexedDBAdapter implements StorageAdapter {
             : null,
       })
     }
-    const forgotten = paymentsToForget({ name: String(bill.name ?? '') }, withCharges)
+    const forgotten = paymentsToForget(
+      { name: typeof bill.name === 'string' ? bill.name : '' },
+      withCharges
+    )
     const decisions = t.objectStore(DECISIONS_STORE)
     for (const row of forgotten) {
       if ((await decisions.index('by_pair').count([billId, row.transaction_id])) === 0) {
