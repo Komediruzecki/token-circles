@@ -264,6 +264,11 @@ export interface LoanPaymentButtonProps {
   look?: 'button' | 'link'
   /** The host's own button class, in place of the look's. */
   class?: string
+  /**
+   * With the host's class: a class for the words, which the host can hide where room is short
+   * (the bulk bar on a short landscape phone). The icon and the button's name stay.
+   */
+  labelClass?: string
   testId?: string
   onBound?: (loan: PickedLoan, result: BindResult) => void
 }
@@ -279,15 +284,19 @@ export function LoanPaymentButton(props: LoanPaymentButtonProps) {
             type="button"
             class={props.class ?? (props.look === 'link' ? styles.actionLink : styles.action)}
             data-test-id={props.testId ?? 'loan-payment-action'}
+            aria-label={props.labelClass ? LOAN_PAYMENT_ACTION : undefined}
+            title={props.labelClass ? LOAN_PAYMENT_ACTION : undefined}
             onClick={(e) => {
               e.stopPropagation()
               setOpen(source())
             }}
           >
-            <Show when={props.look !== 'link' && !props.class}>
-              <LoanIcon />
+            <Show when={props.labelClass ? true : props.look !== 'link' && !props.class}>
+              <LoanIcon size={props.labelClass ? 14 : undefined} />
             </Show>
-            {LOAN_PAYMENT_ACTION}
+            <Show when={props.labelClass} fallback={LOAN_PAYMENT_ACTION}>
+              <span class={props.labelClass}>{LOAN_PAYMENT_ACTION}</span>
+            </Show>
           </button>
           {/* On the body: a drawer or a row it opens from may be transformed, which a fixed
               overlay inside it would be drawn within. */}
