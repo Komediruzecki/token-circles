@@ -128,6 +128,8 @@ async function leaveWizard(page: Page): Promise<void> {
 const IMPORT_OWN = /\/src\/features\/(?:import\/|Import\.tsx)/
 /** A read made by the badge evaluator (core/achievementsStore.ts). */
 const BADGES = /achievements/i
+/** The app's update check (core/appVersion.ts), which reads no data. */
+const UPDATE_CHECK = /\/version\.json(\?|$)/
 
 /** Import with a statement on its preview step, and the requests the preview set off. */
 async function previewRequests(m: Mode): Promise<FetchEntry[]> {
@@ -212,10 +214,15 @@ for (const [pass, test] of both) {
             .map(describeFetch),
           `every other dry run counts the rows the import sends:\n    ${log}`
         ).toEqual([])
-        // The badge evaluator's reads are 4.2b's to check.
+        // The badge evaluator's reads are 4.2b's to check. The update check is no page's: the app
+        // asks for /version.json 15 s after it loads, every 5 minutes and when the tab comes back
+        // into view (core/appVersion.ts, checkForUpdate), and a preview spanning the 15 s mark
+        // took it in.
         expect(
           requests
-            .filter((r) => !IMPORT_OWN.test(r.stack) && !BADGES.test(r.stack))
+            .filter(
+              (r) => !IMPORT_OWN.test(r.stack) && !BADGES.test(r.stack) && !UPDATE_CHECK.test(r.url)
+            )
             .map(describeFetch),
           `nothing but Import's own requests from the preview on:\n    ${log}`
         ).toEqual([])

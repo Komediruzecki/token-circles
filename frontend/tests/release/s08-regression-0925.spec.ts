@@ -178,12 +178,13 @@ for (const [pass, test] of both) {
       })
       await reloadOn(page, 'goals', 'page-goals')
       // The card names the category in its "Linked:" pill (GoalsRedesign.tsx).
+      // The name comes with the categories, which can answer seconds after the goals.
       const linked = goalCard(page, goal).getByText(/^Linked: /)
-      await expect(linked).toHaveText(`Linked: ${before}`)
+      await expect(linked).toHaveText(`Linked: ${before}`, { timeout: 15_000 })
 
       await renameCategory(page, before, after)
       await goPage(page, 'goals', 'page-goals')
-      await expect(linked).toHaveText(`Linked: ${after}`)
+      await expect(linked).toHaveText(`Linked: ${after}`, { timeout: 15_000 })
     })
 
     test('4.1 a first budget unlocks the First budget badge @release', async ({ m }) => {
