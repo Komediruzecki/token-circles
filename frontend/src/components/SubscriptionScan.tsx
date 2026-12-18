@@ -404,7 +404,8 @@ export function SubscriptionScanPanel(props: SubscriptionScanPanelProps) {
 
   /**
    * The bill a row adds. A regular payment keeps the category its charges are filed under. It
-   * keeps the payee words of its charges, so the matcher finds them whatever the bill is called.
+   * keeps the payee words of its charges, so the matcher finds them whatever the bill is called,
+   * unless its name names them already (`namesItsCharges`), as the matcher's first link would.
    * When its latest charge pays the current period, the bill is due on that charge's day, and the
    * add links the charge (`linkAnchor`): the bill reads paid, and falls due next on the row's date.
    * Otherwise it is due on the row's date.
@@ -418,7 +419,7 @@ export function SubscriptionScanPanel(props: SubscriptionScanPanelProps) {
       category_id: categoryOf(d),
       frequency: row(d.key).frequency,
       type: d.billType,
-      ...(d.payeePattern ? { payee_pattern: d.payeePattern } : {}),
+      ...(d.payeePattern && !d.namesItsCharges ? { payee_pattern: d.payeePattern } : {}),
     }
   }
 

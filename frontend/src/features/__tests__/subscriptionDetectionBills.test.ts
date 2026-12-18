@@ -253,3 +253,18 @@ describe('the charge a new bill starts from', () => {
     expect(anchorChargeForRow(unnamed, '2026-08-01', 'monthly')).toBeUndefined()
   })
 })
+
+// Review finding 2: the scan's add gives a bill payee words only where its name does not find its
+// charges already, as the matcher's first link does (patternToLearn).
+describe('a find whose name names its charges', () => {
+  it('is a catalogue or brand find whose name is in the charge', () => {
+    const copilot = findOf(detect(COPILOT, []), 'GitHub Copilot')
+    expect(copilot.namesItsCharges).toBe(true)
+    // "Mobile plan" names "NORTHWAVE MOBILE" by its word "mobile".
+    expect(findOf(detect(CARRIER, []), 'Mobile plan').namesItsCharges).toBe(true)
+  })
+
+  it('is not a regular payment, which is named after its payee and keeps its words', () => {
+    expect(findOf(detect(LETTINGS, []), 'BRAMBLE LETTINGS LTD').namesItsCharges).toBeUndefined()
+  })
+})
