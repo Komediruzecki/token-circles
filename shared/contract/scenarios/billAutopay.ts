@@ -455,6 +455,44 @@ export const billAutopay = [
   ),
 
   scenario(
+    'autopay asks about each unpaid month no import covers, not only the latest',
+    async (api, expect) => {
+      // A monthly bill due on the 1st, on an account whose imports stop four months back. Of the
+      // last three months' dates, the two whose month is over are asked about.
+      const months = (n: number) => addCalendarMonths(`${today().slice(0, 7)}-01`, n, 1);
+      await account(api, expect, 'Everyday', 500);
+      await importRows(api, expect, [
+        [months(-4), 'Bakery 12', '-4.50', 'Food', 'Everyday', 'expense'],
+      ]);
+      const everydayId = (await api.get('/api/accounts')).body.find(
+        (a: Json) => a.name === 'Everyday'
+      ).id as number;
+      await autopayBill(api, expect, {
+        name: 'Example Gym',
+        dueDate: months(-6),
+        account_id: everydayId,
+      });
+      const taken = await api.unscoped.get('/api/export');
+      expectOk(expect, taken, 'GET /api/export');
+      const file = taken.body;
+      for (const bill of file.bills as Json[]) bill.autopay_through = '2000-01-01';
+      expectOk(expect, await api.unscoped.post('/api/import', file), 'POST /api/import');
+      const me = (await profileList(api.unscoped, expect)).find((p) => p.name === 'Me')!;
+      const back = api.as(me.id as number);
+
+      const asks = await autopayAsks(back, expect);
+      expect(asks.map((a) => a.occurrence)).toEqual([months(-2), months(-1)]);
+      // The older one can still be answered.
+      expectOk(
+        expect,
+        await back.post(`/api/bills/${asks[0].bill_id}/autopay`, { occurrence: months(-2) }),
+        'Add the older payment'
+      );
+      expect((await autopayAsks(back, expect)).map((a) => a.occurrence)).toEqual([months(-1)]);
+    }
+  ),
+
+  scenario(
     'a paused autopay bill, resumed, records no date that passed while it was paused',
     async (api, expect) => {
       // Due three days ago, inside the charge window, and paused before any read recorded it.

@@ -34,7 +34,7 @@
  * version, or a backup made before it restored it) starts from the day before its first read, on
  * the person's calendar (autopayStart), which writes that date.
  */
-import { addDays, daysInMonth } from './calendarMonths';
+import { addCalendarMonths, addDays, daysInMonth } from './calendarMonths';
 import { chargeWindowDays, lastDueOnOrBefore, paidDateFor, paidFrom } from './billSchedule';
 import type { BillTiming } from './billSchedule';
 
@@ -172,6 +172,9 @@ function endOfMonth(date: string): string {
   return `${date.slice(0, 7)}-${String(days).padStart(2, '0')}`;
 }
 
+/** How far back autopay asks about a date no import covers: three calendar months. */
+export const AUTOPAY_ASK_MONTHS = 3;
+
 /** autopayPlan's records alone. */
 export function autopayToRecord(input: AutopayInput): AutopayRecord[] {
   return autopayPlan(input).records;
@@ -189,11 +192,34 @@ export function autopayPlan(input: AutopayInput): AutopayPlan {
   }
   const records: AutopayRecord[] = [];
   const asks: AutopayAsk[] = [];
+  const filedAt = new Set(input.payments.map((p) => `${p.bill_id}|${p.occurrence}`));
+  const askFrom = addCalendarMonths(input.today, -AUTOPAY_ASK_MONTHS);
   for (const bill of input.bills) {
     if (!autopayOn(bill)) continue;
-    const occurrence = lastDueOnOrBefore(bill, input.today);
-    if (occurrence === null) continue;
+    const latest = lastDueOnOrBefore(bill, input.today);
+    if (latest === null) continue;
     const through = dayOf(bill.autopay_through) ?? autopayStart(input.today);
+    const amount = Math.abs(Number(bill.amount) || 0);
+    const covered = importedThrough(bill, input.imported);
+    if (covered !== null) {
+      // Imported: the bank's line is the payment, and the matcher links it. Each date after the
+      // last one autopay recorded, up to three months back, that no import covers and nothing
+      // paid, once its month is over and its charge window has passed: ask.
+      const window = chargeWindowDays(bill);
+      const bound = through > askFrom ? through : askFrom;
+      for (
+        let date: string | null = latest;
+        date !== null && date > bound;
+        date = lastDueOnOrBefore(bill, addDays(date, -1))
+      ) {
+        if (covered >= date || filedAt.has(`${bill.id}|${date}`)) continue;
+        if (input.today <= endOfMonth(date) || input.today <= addDays(date, window)) continue;
+        asks.push({ bill_id: bill.id, occurrence: date, amount });
+      }
+      continue;
+    }
+    // Kept by hand: autopay records the latest date, within its charge window.
+    const occurrence = latest;
     if (occurrence <= through) continue;
     // Paid in its period: the bill's paid date is in it or after.
     const paid = dayOf(bill.last_paid_date);
@@ -201,22 +227,13 @@ export function autopayPlan(input: AutopayInput): AutopayPlan {
     // A payment filed under the date or a later one pays it, even one counted as paid before its
     // period began, which leaves the bill's paid date behind it.
     if ((filed.get(bill.id) ?? '') >= occurrence) continue;
-    const amount = Math.abs(Number(bill.amount) || 0);
-    const covered = importedThrough(bill, input.imported);
-    if (covered === null) {
-      // Kept by hand: autopay records the payment, within the charge window.
-      if (occurrence < addDays(input.today, -chargeWindowDays(bill))) continue;
-      records.push({
-        bill_id: bill.id,
-        occurrence,
-        amount,
-        paid_date: paidDateFor(bill, occurrence, occurrence, input.today),
-      });
-    } else if (covered < occurrence && input.today >= endOfMonth(occurrence)) {
-      // Imported, but no import covers the date by the end of its month: ask.
-      asks.push({ bill_id: bill.id, occurrence, amount });
-    }
-    // Imported up to the date or after: the bank's line is the payment, and the matcher links it.
+    if (occurrence < addDays(input.today, -chargeWindowDays(bill))) continue;
+    records.push({
+      bill_id: bill.id,
+      occurrence,
+      amount,
+      paid_date: paidDateFor(bill, occurrence, occurrence, input.today),
+    });
   }
   return { records, asks };
 }

@@ -144,23 +144,49 @@ describe('autopay where the person imports', () => {
     })
   })
 
-  it("asks at the end of the date's month when no import covers it by then", () => {
+  it("asks once the date's month has ended and its charge window has passed", () => {
     const ask = { bill_id: 1, occurrence: '2026-11-15', amount: 9.99 }
-    expect(plan('2026-11-29', onEveryday, imports([[7, '2026-11-10']])).asks).toEqual([])
-    expect(plan('2026-11-30', onEveryday, imports([[7, '2026-11-10']]))).toEqual({
+    // The month's last day: not over yet.
+    expect(plan('2026-11-30', onEveryday, imports([[7, '2026-11-10']])).asks).toEqual([])
+    expect(plan('2026-12-01', onEveryday, imports([[7, '2026-11-10']]))).toEqual({
       records: [],
       asks: [ask],
     })
-    // Past the charge window it still asks; once an import covers the date, it stops.
-    expect(plan('2026-12-03', onEveryday, imports([[7, '2026-11-10']])).asks).toEqual([ask])
+    // Due on the 28th: the month is over on 1 December, its window (10 days) on 9 December.
+    const late = bill({ account_id: 7, due_date: '2026-01-28' })
+    expect(plan('2026-12-08', late, imports([[7, '2026-11-10']])).asks).toEqual([])
+    expect(plan('2026-12-09', late, imports([[7, '2026-11-10']])).asks).toEqual([
+      expect.objectContaining({ occurrence: '2026-11-28' }),
+    ])
+    // Once an import covers the date, it stops.
     expect(plan('2026-12-03', onEveryday, imports([[7, '2026-11-20']])).asks).toEqual([])
     // A payment on the date answers it.
     expect(
       autopayPlan({
         bills: [onEveryday],
         payments: [{ bill_id: 1, occurrence: '2026-11-15' }],
-        today: '2026-11-30',
+        today: '2026-12-01',
         imported: imports([[7, '2026-11-10']]),
+      }).asks
+    ).toEqual([])
+  })
+
+  it('asks about every unpaid date after the last one autopay recorded, up to three months back', () => {
+    // Imports stopped in July. On 20 December: 15 October and November are asked about; 15
+    // December's month is not over, and 15 September is more than three months back.
+    const asks = plan('2026-12-20', onEveryday, imports([[7, '2026-07-31']])).asks
+    expect(asks.map((a) => a.occurrence)).toEqual(['2026-11-15', '2026-10-15'])
+    // Still asked after the bill's next date has come.
+    expect(
+      plan('2027-01-16', onEveryday, imports([[7, '2026-07-31']])).asks.map((a) => a.occurrence)
+    ).toEqual(['2026-12-15', '2026-11-15'])
+    // Not before the last date autopay recorded, and not a date with a payment.
+    expect(
+      autopayPlan({
+        bills: [bill({ account_id: 7, autopay_through: '2026-10-15' })],
+        payments: [{ bill_id: 1, occurrence: '2026-11-15' }],
+        today: '2026-12-20',
+        imported: imports([[7, '2026-07-31']]),
       }).asks
     ).toEqual([])
   })
