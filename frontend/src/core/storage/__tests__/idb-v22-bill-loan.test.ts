@@ -14,10 +14,14 @@ const DB_NAME = 'finance-manager'
 
 type Row = Record<string, unknown>
 
-/** A v21 database as the app shipped it, holding the bills given. */
-async function v21With(bills: Row[]) {
+/**
+ * A database at `version` with the stores of v21 as the app shipped them, holding the bills given:
+ * no unique index on bills.loan_id. A version above 22 stands for a build that took a later number
+ * first (the offline entry queue's v23) and never ran this stack's v22.
+ */
+async function v21With(bills: Row[], version = 21) {
   await deleteDB(DB_NAME)
-  const v21 = await openDB(DB_NAME, 21, {
+  const v21 = await openDB(DB_NAME, version, {
     upgrade(upgrading) {
       createV12Schema(upgrading)
       upgrading
@@ -141,5 +145,30 @@ describe('bills.loan_id in IndexedDB', () => {
     await expect(
       upgraded.add('bills', bill(6, 'Home loan again', { loan_id: 6 }))
     ).rejects.toThrow()
+  })
+
+  it('makes the index and repairs the duplicates on a database a later build moved past 22 without them', async () => {
+    await v21With(
+      [
+        bill(1, 'Car loan', { loan_id: 5 }),
+        bill(2, 'Car loan, again', { loan_id: 5 }),
+        bill(3, 'Water'),
+      ],
+      23
+    )
+    vi.resetModules()
+    const { upgradeSchema } = await import('../idb.js')
+    db = (await openDB(DB_NAME, 24, {
+      upgrade: (upgrading, oldVersion, newVersion, tx) =>
+        upgradeSchema(upgrading as never, oldVersion, newVersion, tx),
+    })) as unknown as IDBPDatabase
+    expect(db.version).toBe(24)
+    expect(Array.from(db.transaction('bills').objectStore('bills').indexNames)).toContain('by_loan')
+    expect(((await db.getAll('bills')) as Row[]).map((b) => [b.id, b.loan_id])).toEqual([
+      [1, 5],
+      [2, null],
+      [3, null],
+    ])
+    await expect(db.add('bills', bill(4, 'Car loan, a third', { loan_id: 5 }))).rejects.toThrow()
   })
 })
