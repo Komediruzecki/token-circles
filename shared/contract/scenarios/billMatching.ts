@@ -12,6 +12,7 @@ import { addTransaction, balanceOf, expectMoney, isoDay, listTransactions } from
 import { added, expectOk, scenario } from '../types';
 import type { ContractApi, Expect, Json } from '../types';
 import { account } from './accounts';
+import { restoredAsIs } from './backup';
 import { billForm } from './bills';
 
 /** Today on both runtimes' calendars, near enough: a charge window is days wide. */
@@ -63,6 +64,48 @@ async function paymentsOf(api: ContractApi, expect: Expect, id: number): Promise
   const reply = await api.get(`/api/bills/${id}/payments`);
   expectOk(expect, reply, `GET /api/bills/${id}/payments`);
   return reply.body.payments as Json[];
+}
+
+/**
+ * Gym paid outside the app for 30.00 today, then the bank's charge of 31.00 from two days ago,
+ * which takes that payment's row over when bills are read.
+ */
+async function gymPaidOutsideThenCharged(api: ContractApi, expect: Expect) {
+  const id = await bill(api, expect, { name: 'Gym', amount: 30 });
+  const outside = await api.post(`/api/bills/${id}/mark-paid`, { kind: 'outside' });
+  expectOk(expect, outside, 'POST mark-paid outside the app');
+  const charged = await charge(api, expect, {
+    description: 'GYM 7781',
+    amount: 31,
+    date: addDays(today(), -2),
+  });
+  expect((await listed(api, expect, id)).paid).toBe(true);
+  return { id, paymentId: outside.body.paymentId as number, charge: charged };
+}
+
+/** Gym reads "Paid outside the app" again, for 30.00 today, still paid, and its charge stays out. */
+async function expectPaidOutsideAgain(
+  api: ContractApi,
+  expect: Expect,
+  id: number,
+  paymentId: number
+) {
+  for (let read = 0; read < 2; read++) {
+    expect((await listed(api, expect, id)).paid).toBe(true);
+    expect(await toCheck(api, expect)).toEqual([]);
+  }
+  const back = await stored(api, expect, id);
+  expect(back.latest_payment).toMatchObject({
+    id: paymentId,
+    kind: 'outside',
+    transaction_id: null,
+    paid_date: today(),
+  });
+  expectMoney(expect, back.latest_payment.amount, 30, 'the payment made outside the app');
+  expect(back.last_paid_date).toBe(today());
+  expect(await paymentsOf(api, expect, id)).toHaveLength(1);
+  expect((await api.stored(api.profile))['bill match decisions']).toBe(1);
+  expect(await listTransactions(api, expect)).toHaveLength(1);
 }
 
 export const billMatching = [
@@ -180,6 +223,43 @@ export const billMatching = [
       ]);
       expect((await api.stored(api.profile))['bill payments']).toBe(1);
       expect(await toCheck(api, expect)).toEqual([]);
+    }
+  ),
+
+  // Undo after the bank's charge took the row over: the charge is not the bill's, so the payment
+  // made outside the app is what pays it again, as it was before the charge came.
+  scenario(
+    "Undo of the bank's charge on a date paid outside the app puts the outside payment back",
+    async (api, expect) => {
+      const gym = await gymPaidOutsideThenCharged(api, expect);
+      expect((await listed(api, expect, gym.id)).paid).toBe(true);
+      expect(await paymentsOf(api, expect, gym.id)).toEqual([
+        expect.objectContaining({ id: gym.paymentId, kind: 'matched', transaction_id: gym.charge }),
+      ]);
+
+      const undone = await api.post(`/api/bills/${gym.id}/mark-unpaid`, {
+        paymentId: gym.paymentId,
+      });
+      expectOk(expect, undone, 'POST mark-unpaid');
+      expect(undone.body).toEqual({ ok: true, last_paid_date: today() });
+      await expectPaidOutsideAgain(api, expect, gym.id, gym.paymentId);
+    }
+  ),
+
+  scenario(
+    "a backup keeps the outside payment a bank's charge took over, and Undo still puts it back",
+    async (api, expect) => {
+      await gymPaidOutsideThenCharged(api, expect);
+      expect((await listTransactions(api, expect)).length).toBe(1);
+      const back = await restoredAsIs(api, expect);
+      const restored = ((await back.get('/api/bills')).body as Json[]).find(
+        (b) => b.name === 'Gym'
+      )!;
+      const [payment] = await paymentsOf(back, expect, restored.id);
+      expect(payment).toMatchObject({ kind: 'matched' });
+
+      expectOk(expect, await back.post(`/api/bills/${restored.id}/mark-unpaid`, {}), 'Undo');
+      await expectPaidOutsideAgain(back, expect, restored.id, payment.id);
     }
   ),
 

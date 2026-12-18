@@ -21,7 +21,12 @@ import {
   newestChargeFirst,
   patternToLearn,
 } from '../../../../shared/billMatcher'
-import { baseAmountOf, legacyPaymentRows, paymentToUndo } from '../../../../shared/billPayments'
+import {
+  baseAmountOf,
+  legacyPaymentRows,
+  outsidePaymentBehind,
+  paymentToUndo,
+} from '../../../../shared/billPayments'
 import {
   matchFrom,
   occurrenceNear,
@@ -112,6 +117,7 @@ import type {
   LegacyTransaction,
   MarkPaidChoice,
   NewBillPayment,
+  ReplacedPayment,
   UndoTarget,
 } from '../../../../shared/billPayments'
 import type { Kind } from '../../../../shared/guidance/kinds'
@@ -1971,7 +1977,16 @@ export class IndexedDBAdapter implements StorageAdapter {
       const row = (await paymentStore.get(id)) as Record<string, unknown> | undefined
       if (!row || row.kind !== 'outside' || (row.transaction_id ?? null) !== null) continue
       if ((await paymentStore.index('by_transaction').count(takeover.transaction_id)) > 0) continue
-      await paymentStore.put({ ...row, ...takeover, kind: 'matched' })
+      // It remembers the payment made outside the app, so an undo puts that back (as the Worker's
+      // row does, migration 0055).
+      await paymentStore.put({
+        ...row,
+        ...takeover,
+        kind: 'matched',
+        replaced_kind: row.kind,
+        replaced_amount: row.amount,
+        replaced_paid_date: row.paid_date,
+      })
       paid.add(takeover.bill_id)
     }
     if (paid.size > 0) {
@@ -2020,7 +2035,8 @@ export class IndexedDBAdapter implements StorageAdapter {
    * paymentToUndo): the one `target` names, or the latest. The row goes, so its date is open
    * again and the paid date goes back to the payment before. A `recorded` payment's expense goes
    * too, with what it moves on its account now, as deleteTransaction takes a row back; a linked
-   * charge stays, as it is the bank's. One IndexedDB transaction, so a second undo runs after the
+   * charge stays, as it is the bank's. A charge that took the place of a payment made outside the
+   * app gives that payment back instead. One IndexedDB transaction, so a second undo runs after the
    * first and finds nothing to undo: 'already-undone' when it named a payment, 'nothing' when not.
    */
   async unpayBill(
@@ -2040,9 +2056,9 @@ export class IndexedDBAdapter implements StorageAdapter {
     }
     const owner = bill.profile_id as number
     const stores = paymentStoresOf(t)
-    const rows = ((await stores.payments.index('by_bill').getAll(billId)) as BillPayment[]).filter(
-      (row) => row.profile_id === owner
-    )
+    const rows = (
+      (await stores.payments.index('by_bill').getAll(billId)) as (BillPayment & ReplacedPayment)[]
+    ).filter((row) => row.profile_id === owner)
     const row = paymentToUndo(rows, target)
     if (!row) {
       await t.done
@@ -2068,7 +2084,22 @@ export class IndexedDBAdapter implements StorageAdapter {
       row.kind === 'recorded' && row.transaction_id !== null
         ? await txStore.get(row.transaction_id)
         : undefined
-    if (expense && expense.profile_id === owner) {
+    // A date paid outside the app that the bank's charge took over goes back to the payment made
+    // outside the app, as the row remembers it, rather than to unpaid.
+    const outside = outsidePaymentBehind(row)
+    if (outside) {
+      await t.objectStore(PAYMENTS_STORE).put({
+        ...row,
+        kind: 'outside',
+        transaction_id: null,
+        amount: outside.amount,
+        paid_date: outside.paid_date,
+        replaced_kind: null,
+        replaced_amount: null,
+        replaced_paid_date: null,
+      })
+      await syncBillPaidDates(stores, [billId])
+    } else if (expense && expense.profile_id === owner) {
       // As deleteTransaction takes a row back; the row and the bill's paid date follow it.
       const deltas = datedBalanceDeltas(expense).map((adj) => ({ ...adj, delta: -adj.delta }))
       await txStore.delete(expense.id)

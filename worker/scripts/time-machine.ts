@@ -155,8 +155,10 @@ export const CHOSEN: Readonly<Record<string, readonly string[]>> = {
     // The paid date a payment replaced, which undoing it restores (migration 0053).
     'payment_previous_paid_date',
   ],
-  // The due date a payment covers, and the day it counts as paid on (migration 0054).
-  bill_payments: ['occurrence', 'paid_date'],
+  // The due date a payment covers, and the day it counts as paid on (migration 0054); the day a
+  // payment made outside the app was paid on, kept while the bank's charge stands in its place
+  // (migration 0055).
+  bill_payments: ['occurrence', 'paid_date', 'replaced_paid_date'],
   budgets: ['start_date', 'end_date'],
   budgets_zero_based: ['month'],
   housings: ['due_date'],

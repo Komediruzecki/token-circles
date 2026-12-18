@@ -105,12 +105,14 @@ export async function checkBillPayments(
         link.paid_date
       )
     ),
-    // The bank's charge for a date paid outside the app: that row takes it, keeping its id. Only a
-    // row still outside with no charge, and only a charge no row has.
+    // The bank's charge for a date paid outside the app: that row takes it, keeping its id, and
+    // remembers what it was, so an undo puts the outside payment back (migration 0055). Only a row
+    // still outside with no charge, and only a charge no row has. The SET reads the row as it was.
     ...takeovers.map((takeover) =>
       DB.prepare(
         `UPDATE OR IGNORE bill_payments
-            SET transaction_id = ?1, kind = 'matched', amount = ?5, paid_date = ?6
+            SET transaction_id = ?1, kind = 'matched', amount = ?5, paid_date = ?6,
+                replaced_kind = kind, replaced_amount = amount, replaced_paid_date = paid_date
           WHERE id = ?4 AND bill_id = ?3 AND kind = 'outside' AND transaction_id IS NULL
             AND NOT EXISTS (SELECT 1 FROM bill_payments x WHERE x.transaction_id = ?1)
             AND ${charged}`
