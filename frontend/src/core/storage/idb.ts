@@ -183,6 +183,7 @@ type PaymentStore = {
   index(name: 'by_bill' | 'by_transaction' | 'by_profile'): {
     getAll(query: IDBValidKey): Promise<any[]>
   }
+  put(value: any): Promise<unknown>
   delete(key: IDBValidKey): Promise<unknown>
 }
 
@@ -226,10 +227,38 @@ export async function syncBillPaidDates(
 }
 
 /**
+ * A payment whose transaction is being deleted: it goes, or, when the bank's charge took it over
+ * from a payment made outside the app, it goes back to that payment (shared/billPayments.ts
+ * outsidePaymentBehind), as the Worker's trigger on transactions does (migration 0055).
+ */
+async function releasePaymentOfDeleted(
+  payments: PaymentStore,
+  row: BillPayment & ReplacedPayment
+): Promise<void> {
+  const outside = outsidePaymentBehind(row)
+  if (outside === null) {
+    await payments.delete(row.id)
+    return
+  }
+  await payments.put({
+    ...row,
+    kind: 'outside',
+    transaction_id: null,
+    amount: outside.amount,
+    paid_date: outside.paid_date,
+    replaced_kind: null,
+    replaced_amount: null,
+    replaced_paid_date: null,
+  })
+}
+
+/**
  * Within a readwrite transaction on PAYMENT_STORES: the payments and "Not this one" decisions
  * naming transactions being deleted go, so the dates they paid are open again, and those bills'
- * paid dates follow, as the Worker's AFTER DELETE trigger on transactions does (migration 0054).
- * Every local delete of transactions runs this beside settleReviewsOfDeleted or the purge.
+ * paid dates follow, as the Worker's AFTER DELETE trigger on transactions does (migrations 0054
+ * and 0055). A row the bank's charge took over from a payment made outside the app goes back to
+ * that payment instead. Every local delete of transactions runs this beside settleReviewsOfDeleted
+ * or the purge.
  */
 export async function dropPaymentsOfDeleted(
   stores: PaymentStores,
@@ -238,7 +267,7 @@ export async function dropPaymentsOfDeleted(
   const bills = new Set<number>()
   for (const transactionId of new Set(transactionIds)) {
     for (const row of await stores.payments.index('by_transaction').getAll(transactionId)) {
-      await stores.payments.delete(row.id)
+      await releasePaymentOfDeleted(stores.payments, row)
       bills.add(row.bill_id)
     }
     for (const decision of await stores.decisions.index('by_transaction').getAll(transactionId)) {
@@ -268,8 +297,9 @@ export async function dropPaymentsOfBills(
 
 /**
  * Within a readwrite transaction on PAYMENT_STORES, once every transaction of the profiles is
- * deleted: their payments that named one go, and every decision of theirs (each names one), with
- * the bills' paid dates following, as dropPaymentsOfDeleted does row by row.
+ * deleted: their payments that named one go (or go back to the payment made outside the app they
+ * took over), and every decision of theirs (each names one), with the bills' paid dates following,
+ * as dropPaymentsOfDeleted does row by row.
  */
 export async function dropPaymentsOfProfilesRows(
   stores: PaymentStores,
@@ -279,7 +309,7 @@ export async function dropPaymentsOfProfilesRows(
   for (const profileId of new Set(profileIds)) {
     for (const row of await stores.payments.index('by_profile').getAll(profileId)) {
       if (row.transaction_id === null || row.transaction_id === undefined) continue
-      await stores.payments.delete(row.id)
+      await releasePaymentOfDeleted(stores.payments, row)
       bills.add(row.bill_id)
     }
     for (const decision of await stores.decisions.index('by_profile').getAll(profileId)) {
