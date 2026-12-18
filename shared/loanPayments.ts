@@ -81,14 +81,21 @@ export function paymentBillOf<T extends LoanPaymentBill>(
 }
 
 /**
- * The bill's due day: its day of the month, else the day of its first due date, else null. The day
- * of the month comes first: a first due date in a short month is clamped (the 31st falls on 28
- * February), the day it was set up for is not.
+ * The day the bank takes the bill on: its due date's day, as the bill's schedule reads it
+ * (billSchedule.ts billDay), so an edit of the due date moves it. The day of the month counts only
+ * where a short month clamped the due date: on 28 February or 30 November, a bill set up for the
+ * 31st keeps the 31st. Else the day of the month, else null.
  */
 export function bankDayOf(bill: Pick<LoanPaymentBill, 'due_date' | 'day_of_month'>): number | null {
-  const day = Number(bill.day_of_month);
-  if (bill.day_of_month != null && Number.isInteger(day) && day >= 1 && day <= 31) return day;
-  return dayOfDate(bill.due_date);
+  const kept = Number(bill.day_of_month);
+  const keptDay = bill.day_of_month != null && Number.isInteger(kept) && kept >= 1 && kept <= 31;
+  const match = DATE.exec(bill.due_date ?? '');
+  const due = dayOfDate(bill.due_date);
+  if (match && due !== null) {
+    const monthEnd = daysInMonth(Number(match[1]), Number(match[2]));
+    return due === monthEnd && keptDay && kept > due ? kept : due;
+  }
+  return keptDay ? kept : null;
 }
 
 /** What the bank takes: its latest linked charge's amount, else the bill's amount. */
