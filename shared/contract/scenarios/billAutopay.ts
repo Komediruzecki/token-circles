@@ -519,6 +519,75 @@ export const billAutopay = [
   ),
 
   scenario(
+    "the bank's charge takes the place of an autopay payment older than the matcher's reach",
+    async (api, expect) => {
+      // Autopay recorded a date two months back on an account kept by hand, and nothing since:
+      // a backup puts it there. Then the bank's line for that date comes in.
+      const { streaming } = await recordedToday(api, expect);
+      const old = addCalendarMonths(today(), -2);
+      const taken = await api.unscoped.get('/api/export');
+      expectOk(expect, taken, 'GET /api/export');
+      const file = taken.body;
+      const [row] = file.billPayments as Json[];
+      expect(row).toMatchObject({ bill_id: streaming, kind: 'autopay' });
+      row.occurrence = old;
+      row.paid_date = old;
+      const expense = (file.transactions as Json[]).find((t) => t.id === row.transaction_id)!;
+      expense.date = old;
+      // The bill was first due long before.
+      const kept = (file.bills as Json[]).find((b) => b.id === streaming)!;
+      kept.due_date = addCalendarMonths(today(), -6);
+      expectOk(expect, await api.unscoped.post('/api/import', file), 'POST /api/import');
+      const me = (await profileList(api.unscoped, expect)).find((p) => p.name === 'Me')!;
+      const back = api.as(me.id as number);
+      const bill = ((await back.get('/api/bills')).body as Json[]).find(
+        (b) => b.name === 'Example Streaming'
+      )!;
+      const everyday = ((await back.get('/api/accounts')).body as Json[]).find(
+        (a) => a.name === 'Everyday'
+      )!.id as number;
+      const [held] = await paymentsOf(back, expect, bill.id as number);
+      expect(held).toMatchObject({ kind: 'autopay', occurrence: old });
+
+      const bank = await charge(back, expect, { amount: 10.2, account_id: everyday, date: old });
+      await listed(back, expect, bill.id as number);
+      expect(await paymentsOf(back, expect, bill.id as number)).toEqual([
+        expect.objectContaining({ id: held.id, kind: 'matched', transaction_id: bank }),
+      ]);
+      expect((await listTransactions(back, expect)).map((t) => t.id)).toEqual([bank]);
+    }
+  ),
+
+  scenario(
+    'an autopay payment put back with no expense gets it again whatever its age, on both runtimes',
+    async (api, expect) => {
+      const { streaming } = await recordedToday(api, expect);
+      const old = addCalendarMonths(today(), -4);
+      const taken = await api.unscoped.get('/api/export');
+      expectOk(expect, taken, 'GET /api/export');
+      const file = taken.body;
+      // Its charge was deleted after taking its place: the row is autopay's again, with no expense.
+      const [row] = file.billPayments as Json[];
+      expect(row).toMatchObject({ bill_id: streaming, kind: 'autopay' });
+      file.transactions = (file.transactions as Json[]).filter((t) => t.id !== row.transaction_id);
+      row.transaction_id = null;
+      row.occurrence = old;
+      row.paid_date = old;
+      expectOk(expect, await api.unscoped.post('/api/import', file), 'POST /api/import');
+      const me = (await profileList(api.unscoped, expect)).find((p) => p.name === 'Me')!;
+      const back = api.as(me.id as number);
+      const bill = ((await back.get('/api/bills')).body as Json[]).find(
+        (b) => b.name === 'Example Streaming'
+      )!;
+      const [refilled] = await paymentsOf(back, expect, bill.id as number);
+      expect(refilled).toMatchObject({ kind: 'autopay', occurrence: old });
+      expect(refilled.transaction_id).not.toBeNull();
+      const [expense] = await listTransactions(back, expect);
+      expect(String(expense.date).slice(0, 10)).toBe(old);
+    }
+  ),
+
+  scenario(
     'a paused autopay bill, resumed, records no date that passed while it was paused',
     async (api, expect) => {
       // Due three days ago, inside the charge window, and paused before any read recorded it.

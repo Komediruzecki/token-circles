@@ -17,6 +17,7 @@ import {
 } from '../../../../shared/bankImport/rulesSpec'
 import { autopayAsks, autopayOn, autopayPlan, autopayStart } from '../../../../shared/billAutopay'
 import {
+  chargesFrom,
   describeChecks,
   matchBillPayments,
   newestChargeFirst,
@@ -31,7 +32,6 @@ import {
   wroteExpense,
 } from '../../../../shared/billPayments'
 import {
-  matchFrom,
   occurrenceNear,
   openOccurrence,
   paidDateFor,
@@ -2295,10 +2295,12 @@ export class IndexedDBAdapter implements StorageAdapter {
           amount: Number(bill.amount) || 0,
         }) as MatchBill & AutopayBill
     )
-    const from = bills.map((bill) => matchFrom(bill, today)).sort()[0]!
     const stores = paymentStoresOf(t)
     const paymentStore = t.objectStore(PAYMENTS_STORE)
     const payments = (await paymentStore.index('by_profile').getAll(profileId)) as MatchPayment[]
+    // From each bill's matchFrom, and back to the charge window of autopay's payments still holding
+    // their expense, three months back, as the Worker reads them (shared/billMatcher.ts).
+    const from = chargesFrom(bills, payments, today)
     const decisions = (await t
       .objectStore(DECISIONS_STORE)
       .index('by_profile')

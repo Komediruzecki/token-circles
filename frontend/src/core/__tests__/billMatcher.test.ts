@@ -4,7 +4,7 @@
  * and what it leaves alone. Invented payees and amounts throughout.
  */
 import { describe, expect, it } from 'vitest'
-import { amountFits, matchBillPayments } from '../../../../shared/billMatcher'
+import { amountFits, chargesFrom, matchBillPayments } from '../../../../shared/billMatcher'
 import { matchFrom, occurrenceNear } from '../../../../shared/billSchedule'
 import type {
   MatchBill,
@@ -290,6 +290,56 @@ describe('a charge that comes before the period of the date it pays', () => {
         paid_date: '2027-01-01',
       }),
     ])
+  })
+})
+
+describe("autopay's payments older than the matcher's reach", () => {
+  // On 20 November a monthly bill due on the 15th is matched from 5 October.
+  const oldAutopay: MatchPayment = {
+    id: 7,
+    bill_id: 1,
+    occurrence: '2026-09-15',
+    transaction_id: 70,
+    kind: 'autopay',
+    paid_date: '2026-09-15',
+  }
+
+  it('are taken over by the bank charge for their date, three months back', () => {
+    const answer = run(
+      [bill()],
+      [charge(71, '2026-09-16', 'EXAMPLE STREAMING', -10.2)],
+      [oldAutopay]
+    )
+    expect(answer.takeovers).toEqual([
+      expect.objectContaining({ payment_id: 7, payment_kind: 'autopay', transaction_id: 71 }),
+    ])
+    // Outside the tolerance, it asks.
+    expect(
+      run([bill()], [charge(72, '2026-09-16', 'EXAMPLE STREAMING', -12.49)], [oldAutopay]).checks
+    ).toEqual([expect.objectContaining({ reason: 'replaces', payment_kind: 'autopay' })])
+  })
+
+  it('reach no further: an old charge pays no open date, and the reads start there', () => {
+    expect(run([bill()], [charge(73, '2026-09-16', 'EXAMPLE STREAMING')])).toEqual({
+      links: [],
+      takeovers: [],
+      checks: [],
+    })
+    expect(chargesFrom([bill()], [], TODAY)).toBe('2026-10-05')
+    expect(chargesFrom([bill()], [oldAutopay], TODAY)).toBe('2026-09-05')
+    // More than three months back: no further.
+    expect(chargesFrom([bill()], [{ ...oldAutopay, occurrence: '2026-08-15' }], TODAY)).toBe(
+      '2026-10-05'
+    )
+  })
+
+  it("a charge older than matchFrom pays only the date of autopay's payment", () => {
+    // Weekly on Mondays from 7 September; on 20 November it is matched from 6 November. Autopay
+    // holds 5 October, so charges are read back to 2 October, but 12 October stays open.
+    const weekly = bill({ frequency: 'weekly', due_date: '2026-09-07' })
+    const held = { ...oldAutopay, occurrence: '2026-10-05', paid_date: '2026-10-05' }
+    const answer = run([weekly], [charge(74, '2026-10-12', 'EXAMPLE STREAMING')], [held])
+    expect(answer).toEqual({ links: [], takeovers: [], checks: [] })
   })
 })
 
