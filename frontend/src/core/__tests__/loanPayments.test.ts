@@ -151,6 +151,28 @@ describe("a new loan payment's first due date", () => {
   })
 })
 
+describe("a new loan payment's first due date, for a day some months lack", () => {
+  it('is in a month that has the day, so the 31st stays the 31st', () => {
+    // Nearest the 2 March charge is 28 February, which would make the 28th the bill's day.
+    expect(firstDueDate('2026-03-02', 31)).toBe('2026-01-31')
+    expect(firstDueDate('2026-10-03', 31)).toBe('2026-08-31')
+    expect(firstDueDate('2027-03-01', 29)).toBe('2027-01-29')
+    expect(firstDueDate('2026-12-30', 31)).toBe('2026-12-31')
+  })
+
+  it("keeps the bank's day and places the charges a short month moved", () => {
+    const bill = {
+      frequency: 'monthly',
+      due_date: firstDueDate('2026-03-02', 31),
+      day_of_month: 31,
+    }
+    expect(bankDayOf(bill)).toBe(31)
+    expect(billDay(bill)).toBe(31)
+    expect(occurrenceNear(bill, '2026-03-02')).toBe('2026-02-28')
+    expect(occurrenceNear(bill, '2026-03-31')).toBe('2026-03-31')
+  })
+})
+
 describe('the bill that pays a loan', () => {
   it('is an active one naming the loan, the lowest id first', () => {
     const bills = [
