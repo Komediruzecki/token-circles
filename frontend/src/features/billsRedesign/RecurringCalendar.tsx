@@ -17,6 +17,7 @@ import {
   onMount,
   Show,
 } from 'solid-js'
+import { coveredDate } from '../../../../shared/billSchedule'
 import { formatDate } from '../../../../shared/dateFormat'
 import { Writable } from '../../components/WriteGate'
 import { apiHouseholdGet, formatCurrency, getLocalCurrency } from '../../core/api'
@@ -47,6 +48,21 @@ interface CalendarBill {
   paid: boolean
   type: 'bill' | 'subscription'
   is_overdue: boolean
+}
+
+/**
+ * Whether a calendar date reads paid. Each date says so by its own payment (/api/bills/calendar);
+ * the list's paid flag stands in for the bill's current date only, so Mark paid and its undo show
+ * at once, before the calendar reads again. It stood in for every date, so paying this week's date
+ * of a weekly bill marked last week's paid too.
+ */
+export function datePaid(
+  entry: Pick<CalendarBill, 'date' | 'paid'>,
+  live: RecurringRecord | undefined,
+  today: string
+): boolean {
+  if (!live || typeof entry.date !== 'string') return entry.paid
+  return entry.date === coveredDate(live, today) ? live.paid : entry.paid
 }
 
 /** The month /api/bills/calendar answers with. */
@@ -183,7 +199,7 @@ export default function RecurringCalendar(props: RecurringCalendarProps) {
     return day === t.day && focusYm().month === t.month && focusYm().year === t.year
   }
 
-  // Merge live paid flag from parent's optimistic bills list so Mark Paid updates immediately.
+  // The list's bills, for the paid flag of each one's current date (datePaid) and its profile.
   const billsById = createMemo(() => {
     const map = new Map<number, RecurringRecord>()
     for (const b of props.bills) map.set(b.id, b)
@@ -195,10 +211,8 @@ export default function RecurringCalendar(props: RecurringCalendarProps) {
   const dayItems = (day: number): CalendarBill[] => {
     const raw = cal()?.days[String(day)] ?? []
     const lookup = billsById()
-    return raw.map((entry) => {
-      const live = lookup.get(entry.id)
-      return live ? { ...entry, paid: live.paid } : entry
-    })
+    const today = localToday()
+    return raw.map((entry) => ({ ...entry, paid: datePaid(entry, lookup.get(entry.id), today) }))
   }
 
   const selectedDayBills = createMemo(() => {
@@ -240,10 +254,10 @@ export default function RecurringCalendar(props: RecurringCalendarProps) {
     if (!data) return 0
     let count = 0
     const lookup = billsById()
+    const today = localToday()
     for (const list of Object.values(data.days)) {
       for (const entry of list) {
-        const live = lookup.get(entry.id)
-        if (live ? live.paid : entry.paid) count += 1
+        if (datePaid(entry, lookup.get(entry.id), today)) count += 1
       }
     }
     return count

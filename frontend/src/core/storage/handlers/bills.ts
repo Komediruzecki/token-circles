@@ -209,13 +209,23 @@ export async function billsCalendar(query?: URLSearchParams): Promise<Response> 
 
   const monthFrom = `${year}-${String(month).padStart(2, '0')}-01`
   const monthTo = `${year}-${String(month).padStart(2, '0')}-${String(lastDay).padStart(2, '0')}`
+  // The dates of the month a payment is filed under: each date reads paid by its own payment, as
+  // on the Worker.
+  const filed = new Set<string>()
+  for (const pid of pids) {
+    for (const row of await db.getAllFromIndex(PAYMENTS_STORE, 'by_profile', pid)) {
+      const occurrence = row.occurrence as string
+      if (occurrence >= monthFrom && occurrence <= monthTo)
+        filed.add(`${row.bill_id}|${occurrence}`)
+    }
+  }
   for (const b of bills) {
     // Each date the bill falls due in the month (shared/billSchedule.ts dueDatesBetween), as the
     // Worker draws them: a yearly bill in its month only, a weekly or biweekly one on each of its
     // days, none before its first due date.
-    const isPaid = isPaidUp(timing(b), today)
     const amount = Number(b.amount) || 0
     for (const billDateStr of dueDatesBetween(timing(b), monthFrom, monthTo, today)) {
+      const isPaid = filed.has(`${b.id}|${billDateStr}`)
       days[String(Number(billDateStr.slice(8, 10)))]!.push({
         id: b.id,
         name: b.name,
