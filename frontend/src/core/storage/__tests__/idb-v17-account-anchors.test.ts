@@ -9,6 +9,7 @@ import { deleteDB, openDB } from 'idb'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { anchorsByAccount } from '../../../../../shared/balanceAnchors'
 import { localComputedBalance } from '../anchorStore'
+import { DB_VERSION } from '../dbVersion'
 import { createV12Schema } from './v12Schema'
 import type { IDBPDatabase } from 'idb'
 
@@ -141,7 +142,7 @@ describe('the v17 upgrade', () => {
     await v16With({ accounts, transactions })
 
     const { db: upgraded, adapter } = await openWithTodaysCode()
-    expect(upgraded.version).toBe(21)
+    expect(upgraded.version).toBe(DB_VERSION)
     const anchors = (await upgraded.getAll('account_anchors')) as Array<Record<string, any>>
     expect(anchors.map((a) => [a.account_id, a.as_of_date, a.balance, a.source])).toEqual([
       [1, '2026-10-01', 1003, 'migrated'],

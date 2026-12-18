@@ -10,4 +10,6 @@
  * deploy-frontend.yml reads this number from the new build's version.json, compares it with the
  * live build's, and refuses to deploy a lower one.
  */
-export const DB_VERSION = 21
+// 23: the quick entry's key (idb.ts `by_client_key`). 22 is held by the bill payments stack, whose
+// own upgrade block runs on its own whichever lands first.
+export const DB_VERSION = 23

@@ -9,6 +9,7 @@
 import { deleteDB, openDB } from 'idb'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { validateBackupForLocalRestore } from '../backup'
+import { DB_VERSION } from '../dbVersion'
 import { createV12Schema } from './v12Schema'
 import type { IDBPDatabase } from 'idb'
 
@@ -152,7 +153,7 @@ describe('the v19 upgrade', () => {
   it('creates people store with unique (profile_id, name_key) and migrates only cross-profile loan legs', async () => {
     await v18WithHouseholdReimbursement()
     const upgraded = await openWithTodaysCode()
-    expect(upgraded.version).toBe(21)
+    expect(upgraded.version).toBe(DB_VERSION)
 
     const store = upgraded.transaction('people').objectStore('people')
     expect(store.keyPath).toBe('id')

@@ -7,6 +7,7 @@
 import { deleteDB, openDB } from 'idb'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { legacyPaymentRows } from '../../../../../shared/billPayments'
+import { DB_VERSION } from '../dbVersion'
 import { createV12Schema } from './v12Schema'
 import type { IDBPDatabase } from 'idb'
 import type { LegacyPaidBill, LegacyTransaction } from '../../../../../shared/billPayments'
@@ -134,7 +135,7 @@ describe('the v21 upgrade', () => {
   it('adds the stores of payments and decisions with their unique keys', async () => {
     await v20With({ bills: [], transactions: [] })
     const upgraded = await openWithTodaysCode()
-    expect(upgraded.version).toBe(21)
+    expect(upgraded.version).toBe(DB_VERSION)
     const indexes = (name: string) => {
       const store = upgraded.transaction(name).objectStore(name)
       expect(store.keyPath).toBe('id')
@@ -254,7 +255,7 @@ describe('the v21 upgrade', () => {
 
     // Opened again, nothing changes.
     const reopened = await openWithTodaysCode()
-    expect(reopened.version).toBe(21)
+    expect(reopened.version).toBe(DB_VERSION)
     expect(await reopened.getAll('bill_payments')).toHaveLength(4)
   })
 })

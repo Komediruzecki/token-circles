@@ -7,6 +7,7 @@
  */
 import { deleteDB, openDB } from 'idb'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { DB_VERSION } from '../dbVersion'
 import { createV12Schema } from './v12Schema'
 import type { IDBPDatabase } from 'idb'
 
@@ -154,7 +155,7 @@ describe('the v20 upgrade', () => {
     vi.resetModules()
     const fresh = await import('../idb.js')
     db = (await fresh.getDB()) as unknown as IDBPDatabase
-    expect(db.version).toBe(21)
+    expect(db.version).toBe(DB_VERSION)
     const after = new Map(
       ((await db.getAll('account_anchors')) as Row[]).map((a) => [
         a.id,

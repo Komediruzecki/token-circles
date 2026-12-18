@@ -660,6 +660,16 @@ async function upgradeSchema(
     decisions.createIndex('by_pair', ['bill_id', 'transaction_id'], { unique: true })
   }
 
+  // v23: the key a quick entry is sent with (mirrors worker migration 0059, shared/clientKey.ts):
+  // one transaction per key in a profile, so an entry sent again lands once. A row stored with no
+  // key, every other one, is left out of the index, as the Worker's partial index leaves it out.
+  if (oldVersion < 23 && tx) {
+    const transactions = tx.objectStore('transactions')
+    if (!transactions.indexNames.contains('by_client_key')) {
+      transactions.createIndex('by_client_key', ['profile_id', 'client_key'], { unique: true })
+    }
+  }
+
   // v10: unify the account starting-date field name (audit D7). The same concept was
   // written under three names — canonical `starting_date` (read by the UI + worker), plus
   // legacy `starting_balance_date` (demo seed) and `balance_date` (CSV/bank import). Only
@@ -1640,6 +1650,13 @@ export class IndexedDBAdapter implements StorageAdapter {
     return txns.sort((a, b) => b.date.localeCompare(a.date) || (b.id ?? 0) - (a.id ?? 0))
   }
 
+  /** The transaction `profileId` stored under a quick entry's key (`by_client_key`), if any. */
+  async transactionWithClientKey(profileId: number, key: string): Promise<Transaction | undefined> {
+    const db = await getDB()
+    return (await db.getFromIndex('transactions', 'by_client_key', [profileId, key])) as
+      Transaction | undefined
+  }
+
   async createTransaction(tx: Transaction): Promise<number> {
     const db = await getDB()
     const data = { ...tx }
@@ -1654,7 +1671,15 @@ export class IndexedDBAdapter implements StorageAdapter {
       'readwrite'
     )
     await this._assertTransactionLinks(t, data)
-    const id = (await t.objectStore('transactions').add(data)) as number
+    let id: number
+    try {
+      id = (await t.objectStore('transactions').add(data)) as number
+    } catch (error) {
+      // A refused add (a quick entry's key the profile holds, `by_client_key`) aborts the
+      // transaction, whose `done` then rejects with nobody waiting on it.
+      t.done.catch(() => undefined)
+      throw error
+    }
     await this._applyDeltasInTx(t, datedBalanceDeltas(data), data.profile_id)
     await t.done
     return id

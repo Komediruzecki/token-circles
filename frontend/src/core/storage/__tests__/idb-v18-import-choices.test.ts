@@ -5,6 +5,7 @@
  */
 import { deleteDB, openDB } from 'idb'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { DB_VERSION } from '../dbVersion'
 import { createV12Schema } from './v12Schema'
 import type { IDBPDatabase } from 'idb'
 
@@ -87,7 +88,7 @@ describe('the v18 upgrade', () => {
   it('adds the store of import choices, one per profile per sheet tab, and leaves the saved sheet as it was', async () => {
     await v17WithASource()
     const upgraded = await openWithTodaysCode()
-    expect(upgraded.version).toBe(21)
+    expect(upgraded.version).toBe(DB_VERSION)
     const store = upgraded.transaction('import_choices').objectStore('import_choices')
     expect(store.keyPath).toBe('id')
     expect(store.autoIncrement).toBe(true)
@@ -119,7 +120,7 @@ describe('the v18 upgrade', () => {
 
     // Opened again, nothing changes.
     const reopened = await openWithTodaysCode()
-    expect(reopened.version).toBe(21)
+    expect(reopened.version).toBe(DB_VERSION)
     expect(await reopened.getAll('import_choices')).toHaveLength(3)
   })
 })
