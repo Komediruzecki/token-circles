@@ -83,6 +83,23 @@ Reload and Clear cache & reload did nothing. Signed out and offline, the app did
   not `broken`, and a chunk failure offline is `offline`. `PageFailure` tries again by itself when
   the connection comes back for an offline or unreachable failure. The rail's Reload waits for the
   connection (`core/reloadWhenOnline.ts`, `RailFailed.tsx`).
+- **Only a 401 or a 403 signs out at start-up** (`api.sessionCheck`): anything else is
+  `unanswered`, `network` when no answer came and `server` when the Worker failed its own question
+  (a 500, a 503 while it starts, a gateway timeout). A browser last on the app stays in the app, and
+  the connection notice says "Token Circles isn't answering right now. Your account loads once it
+  does." for a server failure (`connectivity.ts` `noteServerTrouble`). Start-up asks `/auth/me`
+  again until it answers (2 s doubling to 30 s) and reloads when the answer changes the screen:
+  always for the app opened on trust, and for the sign-in screen only when the session holds after
+  all; not twice within two minutes (`tc-start-again`), so a Worker that flaps cannot loop it.
+- **One read per endpoint on a reconnect and on a return** (release cases s02b 2.15 and s08 5.2):
+  `core/profileList.ts` shares `GET /api/profiles` between App's household list (follows
+  `households`) and Accounts' owner names (follows `profiles`) through `sharedRead`, keyed on both
+  counters; App reads it afresh at the start of a session (`forgetSharedRead`) and sign-out bumps
+  `profiles`. Another tab's writes heard while this tab is away (a blur or a hidden page, until it
+  is back) are held (`dataVersions.ts` `invalidateHeard`, `holdHeardWrites`, `releaseHeardWrites`)
+  and bumped with the return in one update; a reconnect meanwhile covers them. Budgets was checked
+  and not changed: a category write bumps `budgets` through `ALSO_INVALIDATES`, tabSync relays the
+  full list, and a reconnect bumps every counter (pinned in `categoryConsumersFreshness.test.tsx`).
 - **Writes offline**: there is no offline queue. A change saved offline on a signed-in account
   fails with `ApiError(0, OFFLINE)`; the quick entry toasts "You're offline. Reconnect and try
   again." and keeps the entry, and the form kit says it under the form.
@@ -95,7 +112,7 @@ Reload and Clear cache & reload did nothing. Signed out and offline, the app did
   once-a-minute guard, Reload waiting, the stuck notice, bounded clearing, Dismiss),
   `ConnectionNotice.test.tsx`, `PageFailure.test.tsx`; `bootRecovery.test.ts`,
   `updateReload.test.ts`, `appVersion.test.ts`, `loadFailure.test.ts`;
-  `src/__tests__/bootWatchdog.test.ts` (index.html's script, run with stand-ins); Playwright
+  `src/__tests__/bootWatchdog.test.ts` (index.html's script, run with stand-ins); `src/__tests__/sessionCheckAtStart.test.tsx` (a 500, a 503 and no answer keep the app open, a 401 or 403 signs out), `src/__tests__/reconnectReadsOnce.test.tsx` (the App on the real Accounts page reads the profile list once on a reconnect), `core/__tests__/awayCoalescing.test.ts`; Playwright
   `tests/redesign/offline-recovery-build.spec.ts` (an old build whose chunks are gone, offline then
   back; signed out offline with the keyboard up and Continue with no account; signed in offline at
   start; a dropout between the update notice and Reload), `tests/offline-mid-use.spec.ts` (the
