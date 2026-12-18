@@ -1403,3 +1403,67 @@ describe('bills the person already has under another name', () => {
     }
   })
 })
+
+describe('a find that pays a loan', () => {
+  const PROFILE = 4
+
+  beforeEach(() => {
+    localStorage.setItem('currentProfileId', String(PROFILE))
+    apiMocks.apiGet.mockImplementation(async (url: string) => {
+      if (url === '/api/transactions') {
+        return [95, 65, 35, 5].map((days, index) => ({
+          ...charge('NORTHWIND BANK LOAN 0091', 640, days),
+          id: 70 + index,
+          account_id: 12,
+        }))
+      }
+      if (url === '/api/loans') return [{ id: 3, name: 'Car loan', profile_id: PROFILE }]
+      if (url === '/api/bills/linked-transactions') return { links: [] }
+      return []
+    })
+    apiMocks.apiPost.mockImplementation(async (url: string) =>
+      url === '/api/bills' ? { id: 90 } : { ok: true }
+    )
+  })
+
+  afterEach(() => {
+    localStorage.removeItem('currentProfileId')
+  })
+
+  it('offers "This is a loan payment", and links every charge the scan found to the loan picked', async () => {
+    host = document.createElement('div')
+    document.body.appendChild(host)
+    dispose = render(() => <SubscriptionScanPanel active={() => true} />, host)
+    const button = await vi.waitFor(() => {
+      const found = host.querySelector<HTMLElement>('[data-test-id="sub-scan-loan-payment"]')
+      expect(found).not.toBeNull()
+      return found!
+    })
+    expect(button.textContent).toBe('This is a loan payment')
+    button.click()
+    const choice = await vi.waitFor(() => {
+      const found = document.querySelector<HTMLElement>('[data-test-id="loan-payment-choice"]')
+      expect(found).not.toBeNull()
+      return found!
+    })
+    expect(apiMocks.apiGet).toHaveBeenCalledWith('/api/loans', 'active', { profileId: PROFILE })
+    choice.click()
+    await vi.waitFor(() => {
+      expect(
+        apiMocks.apiPost.mock.calls.filter(([url]) => String(url).endsWith('/mark-paid'))
+      ).toHaveLength(4)
+    })
+
+    const [, bill, options] = apiMocks.apiPost.mock.calls.find(([url]) => url === '/api/bills')!
+    expect(bill).toMatchObject({ name: 'Car loan', amount: 640, loan_id: 3, account_id: 12 })
+    expect(options).toEqual({ profileId: PROFILE })
+    const linked = apiMocks.apiPost.mock.calls
+      .filter(([url]) => String(url).endsWith('/mark-paid'))
+      .map(([, body, o]) => [(body as { transactionId: number }).transactionId, o])
+    // Oldest first, each in the scan's profile.
+    expect(linked).toEqual([70, 71, 72, 73].map((id) => [id, { profileId: PROFILE }]))
+    await vi.waitFor(() => {
+      expect(host.textContent).toContain('Car loan')
+    })
+  })
+})
