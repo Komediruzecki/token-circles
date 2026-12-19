@@ -224,7 +224,11 @@ describe('a reset link for an account whose address was never confirmed', () => 
     // The new password signs in, with no second-factor step: the TOTP went with the rest.
     const signedIn = await signIn(SEEDED_ADDRESS, 'a-new-password');
     expect(signedIn.status).toBe(200);
-    expect(await signedIn.json()).toEqual({ id: SEEDED, email: SEEDED_ADDRESS });
+    expect(await signedIn.json()).toEqual({
+      id: SEEDED,
+      email: SEEDED_ADDRESS,
+      session_id: expect.stringMatching(/^[0-9a-f-]{36}$/),
+    });
 
     // The data stays.
     expect(await dataRows(SEEDED)).toEqual(seededData(SEEDED));

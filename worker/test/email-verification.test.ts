@@ -308,7 +308,12 @@ describe('the welcome mail of a new sign-up', () => {
     });
 
     expect(signedIn.status).toBe(200);
-    expect(await signedIn.json()).toEqual({ id, email: ADDRESS, emailConfirmed: true });
+    expect(await signedIn.json()).toEqual({
+      id,
+      email: ADDRESS,
+      emailConfirmed: true,
+      session_id: expect.stringMatching(/^[0-9a-f-]{36}$/),
+    });
     expect(await isVerified(id)).toBe(1);
   });
 

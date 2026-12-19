@@ -22,6 +22,7 @@ import {
   newGoogleBrowserNonce,
   startedInThisBrowser,
   resolveGoogleUser,
+  issueSession,
   issueSessionCookie,
   clearedSessionCookie,
   hashPassword,
@@ -64,6 +65,12 @@ import {
 import { claimWelcomeOnConfirm, welcomeAfterAnswer, welcomeClaimed } from '../welcome';
 import { defaultCategoryInserts } from '../profileData';
 import { clearRateLimit, enforce, clientIp, rateLimit } from '../ratelimit';
+
+/** A session's id, as issueSession makes it: crypto.randomUUID(). */
+const SESSION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+/** End-session sends per address an hour: one device's resends (5 s doubling to a minute) and room. */
+const END_SESSION_LIMIT = 120;
 import { getTotpForLogin, issueTwofaChallengeCookie } from '../twofa';
 import { logAuthEvent } from '../authlog';
 import { captchaRejection, verifyTurnstileDetailed } from '../turnstile';
@@ -534,13 +541,13 @@ authRoutes.post('/api/auth/login', async (c) => {
     await useUpLoginChecks(c, check);
     return c.json({ twofaRequired: true, ...finished });
   }
-  const session = await issueSessionCookie(c.env, signIn, sessionOrigin(c));
+  const session = await issueSession(c.env, signIn, sessionOrigin(c));
   if (!session) return c.json({ error: TRY_AGAIN }, 409);
   logAuthEvent(c, { event: 'login', outcome: 'ok', userId: user.id, email });
-  c.header('Set-Cookie', session);
+  c.header('Set-Cookie', session.cookie);
   clearMarker();
   await useUpLoginChecks(c, check);
-  return c.json({ id: user.id, email, ...finished });
+  return c.json({ id: user.id, email, session_id: session.sessionId, ...finished });
 });
 
 /**
@@ -1034,7 +1041,10 @@ authRoutes.get('/api/auth/me', requireAuthEvenUnconfirmed, async (c) => {
   )
     .bind(userId)
     .first();
-  return c.json(user);
+  // The session's id, when its token has one (every token since the sessions table): the app keeps
+  // it, so a sign-out the Worker did not hear can end this session by it (POST /api/auth/end-session).
+  const sessionId = c.get('sessionId');
+  return c.json(sessionId === undefined ? user : { ...user, session_id: sessionId });
 });
 
 /**
@@ -1052,6 +1062,26 @@ authRoutes.get('/api/auth/me', requireAuthEvenUnconfirmed, async (c) => {
  *
  * An account waiting for its confirm link reaches it: the Confirm your email screen signs out.
  */
+/**
+ * End one session by its id, with no cookie. A sign-out the Worker did not hear (sent while it was
+ * not answering) is written down on the device with this session's id and sent here until it lands
+ * (frontend core/pendingSignOut.ts). The id is the capability: a random UUID that only this session's
+ * own answers named, and it ends this session and nothing else. It never sends Set-Cookie, as the
+ * browser may hold a newer session by now, and it answers ok whether or not the row was still there.
+ */
+authRoutes.post('/api/auth/end-session', async (c) => {
+  const rl = await enforce(c, `end-session:${clientIp(c)}`, END_SESSION_LIMIT, 3600);
+  if (rl) return rl;
+  const body = (await c.req.json().catch(() => null)) as { session_id?: unknown } | null;
+  const id = body?.session_id;
+  if (typeof id !== 'string' || !SESSION_ID.test(id)) {
+    return c.json({ error: 'Send the session_id of the session to end.' }, 400);
+  }
+  await c.env.DB.prepare('DELETE FROM auth_sessions WHERE id = ?').bind(id).run();
+  logAuthEvent(c, { event: 'logout', outcome: 'ok', reason: 'end_session' });
+  return c.json({ ok: true });
+});
+
 authRoutes.post('/api/auth/logout', requireAuthEvenUnconfirmed, async (c) => {
   const sessionId = c.get('sessionId');
   // Deleting the row is what actually ends it — clearing the cookie only ends it for a browser
