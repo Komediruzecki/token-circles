@@ -26,7 +26,7 @@ import {
   cookie,
   hmacKey,
   boundTo,
-  issueSessionCookie,
+  issueSession,
   readCookies,
   requireAuth,
   SAME_TOKEN_VERSION,
@@ -374,7 +374,7 @@ passkeyRoutes.post('/api/auth/passkeys/login/verify', async (c) => {
     .first<{ id: number; email: string | null }>();
   if (!user) return c.json({ error: 'That passkey is not registered here' }, 401);
   // No TOTP challenge on purpose — a user-verified passkey is already two factors (see module doc).
-  const session = await issueSessionCookie(
+  const session = await issueSession(
     c.env,
     { userId: user.id, provider: 'passkey', tokenVersion: row.token_version },
     { userAgent: c.req.header('user-agent') ?? null, ip: clientIp(c) }
@@ -388,6 +388,6 @@ passkeyRoutes.post('/api/auth/passkeys/login/verify', async (c) => {
     userId: user.id,
     email: user.email,
   });
-  c.header('Set-Cookie', session, { append: true });
-  return c.json({ id: user.id, email: user.email });
+  c.header('Set-Cookie', session.cookie, { append: true });
+  return c.json({ id: user.id, email: user.email, session_id: session.sessionId });
 });

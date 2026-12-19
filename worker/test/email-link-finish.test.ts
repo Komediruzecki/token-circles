@@ -600,7 +600,12 @@ describe('a password sign-in in the browser that opened the confirm link', () =>
     const res = await signIn(marker);
 
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ id: UID, email: ADDRESS, emailConfirmed: true });
+    expect(await res.json()).toEqual({
+      id: UID,
+      email: ADDRESS,
+      emailConfirmed: true,
+      session_id: expect.stringMatching(/^[0-9a-f-]{36}$/),
+    });
     expect(sessionFrom(res)).not.toBeNull();
     cleared(res);
     expect((await accountRow(UID))?.email_verified).toBe(1);

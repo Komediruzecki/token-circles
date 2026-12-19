@@ -250,6 +250,8 @@ export const WORKER_ONLY: Readonly<Record<string, string>> = {
     "State that follows a cloud account (the setup wizard's record, tours, the Getting started card). Local-first keeps it in this browser's localStorage and never calls the route.",
   'PUT /api/account/state/:key':
     "State that follows a cloud account (the setup wizard's record, tours, the Getting started card). Local-first keeps it in this browser's localStorage and never calls the route.",
+  'POST /api/auth/end-session':
+    'Ends a cloud session by its id, for a sign-out the Worker had not heard. Local-first has no session to end.',
   'POST /api/auth/forgot-password': 'Signing in. Local-first has no account to sign in to.',
   'POST /api/auth/login':
     'Signing in. Local-first has no account to sign in to; Sign in there switches to cloud mode and reloads before it shows a form (App.tsx handleLogin).',

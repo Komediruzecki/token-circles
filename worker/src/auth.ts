@@ -229,6 +229,19 @@ export async function issueSessionCookie(
   signIn: SignIn,
   origin: SessionOrigin = {}
 ): Promise<string | null> {
+  return (await issueSession(env, signIn, origin))?.cookie ?? null;
+}
+
+/**
+ * issueSessionCookie, with the session's id: a sign-in that answers JSON names it (`session_id`),
+ * so the app can end exactly this session later with POST /api/auth/end-session, without the
+ * cookie, which by then may be a newer session's.
+ */
+export async function issueSession(
+  env: Env,
+  signIn: SignIn,
+  origin: SessionOrigin = {}
+): Promise<{ cookie: string; sessionId: string } | null> {
   if (!env.JWT_SECRET) throw new Error('JWT_SECRET not configured');
   const sid = crypto.randomUUID();
   const written = await env.DB.prepare(
@@ -258,7 +271,7 @@ export async function issueSessionCookie(
     },
     env.JWT_SECRET
   );
-  return cookie(SESSION_COOKIE, token, TOKEN_TTL_SECONDS, env);
+  return { cookie: cookie(SESSION_COOKIE, token, TOKEN_TTL_SECONDS, env), sessionId: sid };
 }
 
 export interface AuthUser {

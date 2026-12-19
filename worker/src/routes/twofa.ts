@@ -8,7 +8,7 @@
 import { Hono } from 'hono';
 import type { Context } from 'hono';
 import type { AppEnv } from '../index';
-import { boundTo, issueSessionCookie, readCookies, requireAuth, TRY_AGAIN } from '../auth';
+import { boundTo, issueSession, readCookies, requireAuth, TRY_AGAIN } from '../auth';
 import type { SignIn } from '../auth';
 import { logAuthEvent } from '../authlog';
 import { clearRateLimit, clientIp, enforce } from '../ratelimit';
@@ -176,7 +176,7 @@ twofaRoutes.post('/api/auth/2fa/verify', async (c) => {
     .bind(userId)
     .first<{ email: string }>();
   // Bound to the token_version the first factor read: the challenge carries it.
-  const session = await issueSessionCookie(c.env, challenge, {
+  const session = await issueSession(c.env, challenge, {
     userAgent: c.req.header('user-agent') ?? null,
     ip: clientIp(c),
   });
@@ -184,6 +184,6 @@ twofaRoutes.post('/api/auth/2fa/verify', async (c) => {
   c.header('Set-Cookie', clearedTwofaCookie(c.env), { append: true });
   if (!session) return c.json({ error: TRY_AGAIN }, 409);
   logAuthEvent(c, { event: 'twofa', outcome: 'ok', reason: 'verified', userId });
-  c.header('Set-Cookie', session, { append: true });
-  return c.json({ id: userId, email: user?.email ?? null });
+  c.header('Set-Cookie', session.cookie, { append: true });
+  return c.json({ id: userId, email: user?.email ?? null, session_id: session.sessionId });
 });

@@ -209,14 +209,23 @@ describe('verifying a code', () => {
   it('names the password on an unconfirmed account that had nothing else', async () => {
     const { code, cookie } = await mintWithCookie();
     const res = await post('/api/auth/email-code/verify', { email: EMAIL, code }, cookie);
-    expect(await res.json()).toEqual({ id: userId, email: EMAIL, cleared: ['password'] });
+    expect(await res.json()).toEqual({
+      id: userId,
+      email: EMAIL,
+      cleared: ['password'],
+      session_id: expect.stringMatching(/^[0-9a-f-]{36}$/),
+    });
   });
 
   it('says nothing was cleared on a confirmed account', async () => {
     await env.DB.prepare('UPDATE users SET email_verified = 1 WHERE id = ?').bind(userId).run();
     const { code, cookie } = await mintWithCookie();
     const res = await post('/api/auth/email-code/verify', { email: EMAIL, code }, cookie);
-    expect(await res.json()).toEqual({ id: userId, email: EMAIL });
+    expect(await res.json()).toEqual({
+      id: userId,
+      email: EMAIL,
+      session_id: expect.stringMatching(/^[0-9a-f-]{36}$/),
+    });
   });
 
   it('proving inbox control marks the address verified', async () => {
@@ -449,6 +458,7 @@ describe('a code for an account whose address was never confirmed', () => {
       id: SEEDED,
       email: SEEDED_ADDRESS,
       cleared: ['password', 'passkeys', 'two-factor', 'api-tokens'],
+      session_id: expect.stringMatching(/^[0-9a-f-]{36}$/),
     });
     const signedIn = cookieValue(res, 'fm_session');
     expect(signedIn, 'a session cookie').toBeTruthy();
@@ -555,6 +565,11 @@ describe('what a code that confirms the address names', () => {
 
     const res = await post('/api/auth/email-code/verify', { email: SEEDED_ADDRESS, code }, cookie);
 
-    expect(await res.json()).toEqual({ id: SEEDED, email: SEEDED_ADDRESS, cleared: named });
+    expect(await res.json()).toEqual({
+      id: SEEDED,
+      email: SEEDED_ADDRESS,
+      cleared: named,
+      session_id: expect.stringMatching(/^[0-9a-f-]{36}$/),
+    });
   });
 });
