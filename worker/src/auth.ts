@@ -232,21 +232,29 @@ export async function issueSessionCookie(
   return (await issueSession(env, signIn, origin))?.cookie ?? null;
 }
 
+/** A session's end key (migration 0062): 32 random bytes, as 64 hex digits. */
+export function newSessionEndKey(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(32));
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
 /**
- * issueSessionCookie, with the session's id: a sign-in that answers JSON names it (`session_id`),
- * so the app can end exactly this session later with POST /api/auth/end-session, without the
- * cookie, which by then may be a newer session's.
+ * issueSessionCookie, with the session's id and its end key. A sign-in that answers JSON names
+ * both (`session_id`, `end_key`): the app compares sessions by the id, and can end exactly this one
+ * later with POST /api/auth/end-session and the key, without the cookie, which by then may be a
+ * newer session's. The key is answered only to its own session and never listed (migration 0062).
  */
 export async function issueSession(
   env: Env,
   signIn: SignIn,
   origin: SessionOrigin = {}
-): Promise<{ cookie: string; sessionId: string } | null> {
+): Promise<{ cookie: string; sessionId: string; endKey: string } | null> {
   if (!env.JWT_SECRET) throw new Error('JWT_SECRET not configured');
   const sid = crypto.randomUUID();
+  const endKey = newSessionEndKey();
   const written = await env.DB.prepare(
-    `INSERT INTO auth_sessions (id, user_id, provider, user_agent, ip)
-     SELECT ?, ?, ?, ?, ? WHERE ${SAME_TOKEN_VERSION}`
+    `INSERT INTO auth_sessions (id, user_id, provider, user_agent, ip, end_key)
+     SELECT ?, ?, ?, ?, ?, ? WHERE ${SAME_TOKEN_VERSION}`
   )
     .bind(
       sid,
@@ -254,6 +262,7 @@ export async function issueSession(
       signIn.provider,
       origin.userAgent ?? null,
       origin.ip ?? null,
+      endKey,
       signIn.userId,
       signIn.tokenVersion
     )
@@ -271,7 +280,11 @@ export async function issueSession(
     },
     env.JWT_SECRET
   );
-  return { cookie: cookie(SESSION_COOKIE, token, TOKEN_TTL_SECONDS, env), sessionId: sid };
+  return {
+    cookie: cookie(SESSION_COOKIE, token, TOKEN_TTL_SECONDS, env),
+    sessionId: sid,
+    endKey,
+  };
 }
 
 export interface AuthUser {

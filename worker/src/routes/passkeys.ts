@@ -389,5 +389,10 @@ passkeyRoutes.post('/api/auth/passkeys/login/verify', async (c) => {
     email: user.email,
   });
   c.header('Set-Cookie', session.cookie, { append: true });
-  return c.json({ id: user.id, email: user.email, session_id: session.sessionId });
+  return c.json({
+    id: user.id,
+    email: user.email,
+    session_id: session.sessionId,
+    end_key: session.endKey,
+  });
 });

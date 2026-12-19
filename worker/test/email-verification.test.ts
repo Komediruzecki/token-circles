@@ -313,6 +313,7 @@ describe('the welcome mail of a new sign-up', () => {
       email: ADDRESS,
       emailConfirmed: true,
       session_id: expect.stringMatching(/^[0-9a-f-]{36}$/),
+      end_key: expect.stringMatching(/^[0-9a-f]{64}$/),
     });
     expect(await isVerified(id)).toBe(1);
   });

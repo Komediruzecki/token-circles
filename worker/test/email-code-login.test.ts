@@ -214,6 +214,7 @@ describe('verifying a code', () => {
       email: EMAIL,
       cleared: ['password'],
       session_id: expect.stringMatching(/^[0-9a-f-]{36}$/),
+      end_key: expect.stringMatching(/^[0-9a-f]{64}$/),
     });
   });
 
@@ -225,6 +226,7 @@ describe('verifying a code', () => {
       id: userId,
       email: EMAIL,
       session_id: expect.stringMatching(/^[0-9a-f-]{36}$/),
+      end_key: expect.stringMatching(/^[0-9a-f]{64}$/),
     });
   });
 
@@ -459,6 +461,7 @@ describe('a code for an account whose address was never confirmed', () => {
       email: SEEDED_ADDRESS,
       cleared: ['password', 'passkeys', 'two-factor', 'api-tokens'],
       session_id: expect.stringMatching(/^[0-9a-f-]{36}$/),
+      end_key: expect.stringMatching(/^[0-9a-f]{64}$/),
     });
     const signedIn = cookieValue(res, 'fm_session');
     expect(signedIn, 'a session cookie').toBeTruthy();
@@ -570,6 +573,7 @@ describe('what a code that confirms the address names', () => {
       email: SEEDED_ADDRESS,
       cleared: named,
       session_id: expect.stringMatching(/^[0-9a-f-]{36}$/),
+      end_key: expect.stringMatching(/^[0-9a-f]{64}$/),
     });
   });
 });

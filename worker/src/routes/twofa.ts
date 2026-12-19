@@ -185,5 +185,10 @@ twofaRoutes.post('/api/auth/2fa/verify', async (c) => {
   if (!session) return c.json({ error: TRY_AGAIN }, 409);
   logAuthEvent(c, { event: 'twofa', outcome: 'ok', reason: 'verified', userId });
   c.header('Set-Cookie', session.cookie, { append: true });
-  return c.json({ id: userId, email: user?.email ?? null, session_id: session.sessionId });
+  return c.json({
+    id: userId,
+    email: user?.email ?? null,
+    session_id: session.sessionId,
+    end_key: session.endKey,
+  });
 });

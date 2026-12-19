@@ -23,6 +23,7 @@ import {
   startedInThisBrowser,
   resolveGoogleUser,
   issueSession,
+  newSessionEndKey,
   issueSessionCookie,
   clearedSessionCookie,
   hashPassword,
@@ -66,8 +67,8 @@ import { claimWelcomeOnConfirm, welcomeAfterAnswer, welcomeClaimed } from '../we
 import { defaultCategoryInserts } from '../profileData';
 import { clearRateLimit, enforce, clientIp, rateLimit } from '../ratelimit';
 
-/** A session's id, as issueSession makes it: crypto.randomUUID(). */
-const SESSION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+/** A session's end key, as newSessionEndKey makes it: 64 hex digits. */
+const END_KEY = /^[0-9a-f]{64}$/;
 
 /** End-session sends per address an hour: one device's resends (5 s doubling to a minute) and room. */
 const END_SESSION_LIMIT = 120;
@@ -547,7 +548,13 @@ authRoutes.post('/api/auth/login', async (c) => {
   c.header('Set-Cookie', session.cookie);
   clearMarker();
   await useUpLoginChecks(c, check);
-  return c.json({ id: user.id, email, session_id: session.sessionId, ...finished });
+  return c.json({
+    id: user.id,
+    email,
+    session_id: session.sessionId,
+    end_key: session.endKey,
+    ...finished,
+  });
 });
 
 /**
@@ -1041,11 +1048,31 @@ authRoutes.get('/api/auth/me', requireAuthEvenUnconfirmed, async (c) => {
   )
     .bind(userId)
     .first();
-  // The session's id, when its token has one (every token since the sessions table): the app keeps
-  // it, so a sign-out the Worker did not hear can end this session by it (POST /api/auth/end-session).
+  // The session's id and end key, when its token has a session (every token since the sessions
+  // table): the app keeps both, so a sign-out the Worker did not hear can end this session with the
+  // key (POST /api/auth/end-session) and never show it, by the id. A session from before migration
+  // 0062 gets its key here.
   const sessionId = c.get('sessionId');
-  return c.json(sessionId === undefined ? user : { ...user, session_id: sessionId });
+  if (sessionId === undefined) return c.json(user);
+  return c.json({ ...user, session_id: sessionId, end_key: await endKeyOf(c.env, sessionId) });
 });
+
+/** This session's end key, given one now if it has none (a session from before migration 0062). */
+async function endKeyOf(env: Env, sessionId: string): Promise<string | null> {
+  const held = await env.DB.prepare('SELECT end_key FROM auth_sessions WHERE id = ?')
+    .bind(sessionId)
+    .first<{ end_key: string | null }>();
+  if (held === null) return null;
+  if (held.end_key !== null) return held.end_key;
+  await env.DB.prepare('UPDATE auth_sessions SET end_key = ? WHERE id = ? AND end_key IS NULL')
+    .bind(newSessionEndKey(), sessionId)
+    .run();
+  // Read back: of two answers giving it a key at once, the one written stands.
+  const given = await env.DB.prepare('SELECT end_key FROM auth_sessions WHERE id = ?')
+    .bind(sessionId)
+    .first<{ end_key: string | null }>();
+  return given?.end_key ?? null;
+}
 
 /**
  * Sign out THIS device: clear the cookie, leave every other session alone.
@@ -1063,21 +1090,23 @@ authRoutes.get('/api/auth/me', requireAuthEvenUnconfirmed, async (c) => {
  * An account waiting for its confirm link reaches it: the Confirm your email screen signs out.
  */
 /**
- * End one session by its id, with no cookie. A sign-out the Worker did not hear (sent while it was
- * not answering) is written down on the device with this session's id and sent here until it lands
- * (frontend core/pendingSignOut.ts). The id is the capability: a random UUID that only this session's
- * own answers named, and it ends this session and nothing else. It never sends Set-Cookie, as the
- * browser may hold a newer session by now, and it answers ok whether or not the row was still there.
+ * End one session by its end key, with no cookie. A sign-out the Worker did not hear (sent while it
+ * was not answering) is written down on the device with this session's id and end key, and sent
+ * here until it lands (frontend core/pendingSignOut.ts). The key is the capability: random, answered
+ * only to its own session (its sign-in's answer and /api/auth/me) and never listed, unlike the id,
+ * which GET /api/auth/sessions lists to every session of the account (migration 0062). It ends this
+ * session and nothing else. It never sends Set-Cookie, as the browser may hold a newer session by
+ * now, and it answers ok whether or not the row was still there.
  */
 authRoutes.post('/api/auth/end-session', async (c) => {
   const rl = await enforce(c, `end-session:${clientIp(c)}`, END_SESSION_LIMIT, 3600);
   if (rl) return rl;
-  const body = (await c.req.json().catch(() => null)) as { session_id?: unknown } | null;
-  const id = body?.session_id;
-  if (typeof id !== 'string' || !SESSION_ID.test(id)) {
-    return c.json({ error: 'Send the session_id of the session to end.' }, 400);
+  const body = (await c.req.json().catch(() => null)) as { end_key?: unknown } | null;
+  const key = body?.end_key;
+  if (typeof key !== 'string' || !END_KEY.test(key)) {
+    return c.json({ error: 'Send the end_key of the session to end.' }, 400);
   }
-  await c.env.DB.prepare('DELETE FROM auth_sessions WHERE id = ?').bind(id).run();
+  await c.env.DB.prepare('DELETE FROM auth_sessions WHERE end_key = ?').bind(key).run();
   logAuthEvent(c, { event: 'logout', outcome: 'ok', reason: 'end_session' });
   return c.json({ ok: true });
 });

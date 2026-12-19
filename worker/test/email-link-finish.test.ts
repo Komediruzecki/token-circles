@@ -605,6 +605,7 @@ describe('a password sign-in in the browser that opened the confirm link', () =>
       email: ADDRESS,
       emailConfirmed: true,
       session_id: expect.stringMatching(/^[0-9a-f-]{36}$/),
+      end_key: expect.stringMatching(/^[0-9a-f]{64}$/),
     });
     expect(sessionFrom(res)).not.toBeNull();
     cleared(res);
