@@ -1174,7 +1174,13 @@ export function getDB() {
       upgrade(db, oldVersion, newVersion, tx) {
         upgrading = true
         window.dispatchEvent(new Event(STORAGE_UPGRADING_EVENT))
-        return upgradeSchema(db, oldVersion, newVersion, tx)
+        // idb does not wait for what this returns. An upgrade cut short (the tab closing, another
+        // tab deleting the database) aborts its transaction, which rejects the open for its
+        // callers; the upgrade's own promise rejects too, and is handled here rather than left to
+        // reach the app as an unhandled rejection.
+        void upgradeSchema(db, oldVersion, newVersion, tx).catch((error: unknown) => {
+          console.warn('The local data upgrade stopped before it finished', error)
+        })
       },
       blocked() {
         upgradeBlocked = true
