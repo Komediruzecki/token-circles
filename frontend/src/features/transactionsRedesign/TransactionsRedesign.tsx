@@ -29,6 +29,7 @@ import {
   Switch,
   untrack,
 } from 'solid-js'
+import { CLIENT_KEY_REUSED } from '../../../../shared/clientKey'
 import { formatDate, formatMoment } from '../../../../shared/dateFormat'
 import { personNameKey } from '../../../../shared/peopleLedger'
 import { parseTransactionFilterHash } from '../../../../shared/transactionFilterUrl'
@@ -48,8 +49,9 @@ import PeriodOrbit from '../../components/PeriodOrbit'
 import ReconciliationModal from '../../components/ReconciliationModal'
 import { showReadOnlyNotice, Writable } from '../../components/WriteGate'
 import { knownAccountType } from '../../core/accountTypes'
+import { createdRow, savedButNotShown } from '../../core/afterLostAnswer'
 import { api, apiPut, errorStatus, formatCurrency, getLocalCurrency, toast } from '../../core/api'
-import { ApiError, plainMessage } from '../../core/apiError'
+import { ApiError, isAnswerLost, plainMessage } from '../../core/apiError'
 import { activeProfileId, householdProfileIds, profileReadScope } from '../../core/apiProfileScope'
 import { bumpTagsVersion, useAppState } from '../../core/appStore'
 import { CHECK_KEPT, withCheckChange } from '../../core/checkChange'
@@ -238,6 +240,10 @@ function TransferIcon(props: { size: number }) {
  * The toast for a transaction that saved while something with it did not: what, and what to do.
  * A failed receipt upload never reads as saved. Tags alone keep the words the release suite reads.
  */
+/** What a Save says when the key's first Save had already landed, and took this Save's values. */
+export const FIRST_SAVE_LANDED =
+  'Saved. Your first Save had already gone through, so it now has these details.'
+
 export function partlySavedMessage(unsaved: readonly string[], tagsSaved: boolean): string {
   if (unsaved.length === 1 && !tagsSaved)
     return 'Transaction saved, but its tags could not be saved'
@@ -471,6 +477,8 @@ export default function TransactionsRedesign() {
     let tagsSaved: boolean
     /** What saved with the row but did not save itself: said in the toast, never "saved". */
     const unsaved: string[] = []
+    /** The key's first Save had landed with other values, and now has these (shared/clientKey.ts). */
+    let firstSaveLanded = false
     try {
       tagsSaved = await asOneWrite(async () => {
         if (
@@ -483,7 +491,14 @@ export default function TransactionsRedesign() {
           if (match) {
             body.person_id = match.id
           } else {
-            const createdPerson = await api.createPerson({ name: typedName })
+            // Saved with its answer lost, the person is found again by name (afterLostAnswer.ts):
+            // an id that is not there never goes into the transaction.
+            const createdPerson = await createdRow(
+              await api.createPerson({ name: typedName }),
+              async () => (await api.getPeople()).people,
+              (p) => personNameKey(p.name) === personNameKey(typedName)
+            )
+            if (createdPerson === null) throw new ApiError(0, savedButNotShown(`"${typedName}"`))
             body.person_id = createdPerson.id
             setPeople((prev) =>
               prev.some((p) => p.id === createdPerson.id)
@@ -495,23 +510,48 @@ export default function TransactionsRedesign() {
           }
         }
 
-        let savedId: number
-        if (txId !== null) {
-          savedId = txId
+        /** The values on screen, put on the stored row `id` (a check-period change asks first). */
+        const updateRow = async (id: number) => {
           const data = body as Parameters<typeof api.updateTransaction>[1]
           const done = await withCheckChange((confirmCheckChange) =>
             confirmCheckChange
-              ? api.updateTransaction(savedId, data, { confirmCheckChange })
-              : api.updateTransaction(savedId, data)
+              ? api.updateTransaction(id, data, { confirmCheckChange })
+              : api.updateTransaction(id, data)
           )
           if (done.kept) throw new ApiError(409, CHECK_KEPT)
+        }
+
+        let savedId: number
+        if (txId !== null) {
+          savedId = txId
+          await updateRow(savedId)
         } else {
           const fixing = fixingKey
           createKey ??= newEntryKey()
-          const created = await api.createTransaction({
+          const sent = {
             ...(body as Parameters<typeof api.createTransaction>[0]),
             client_key: fixing ?? createKey,
+          }
+          let created = await api.createTransaction(sent).catch(async (error: unknown) => {
+            // The key's first send was stored with other values: this Save came after an answer
+            // that never arrived, or fixes a waiting entry whose first send landed. That row takes
+            // the values on screen, the person's latest Save (shared/clientKey.ts).
+            if (
+              !(error instanceof ApiError) ||
+              error.code !== CLIENT_KEY_REUSED ||
+              error.rowId === undefined
+            ) {
+              throw error
+            }
+            await updateRow(error.rowId)
+            firstSaveLanded = true
+            return { id: error.rowId } as Awaited<ReturnType<typeof api.createTransaction>>
           })
+          // Saved, but its answer broke on the way (core/apiError.ts): the same send again is
+          // answered with the row it stored, by its key, and so gives the id the rest needs.
+          if (isAnswerLost(created)) {
+            created = await api.createTransaction(sent).catch(() => created)
+          }
           createKey = null
           // Saved: the waiting entry it fixes leaves the list (core/entryQueue.ts).
           if (fixing !== null) {
@@ -524,8 +564,11 @@ export default function TransactionsRedesign() {
             0
         }
 
-        if (savedId && wantReconciled !== hadReconciled) {
+        // With no id (the answer to the create never arrived whole), nothing below can reach the
+        // row: each part is said as not saved, never skipped without a word.
+        if (wantReconciled !== hadReconciled) {
           try {
+            if (!savedId) throw new Error('The saved transaction did not say its id')
             await api.setReconciled(savedId, wantReconciled)
           } catch (recErr) {
             console.error('Failed to update reconciled state:', recErr)
@@ -536,8 +579,9 @@ export default function TransactionsRedesign() {
         let tagsOk = true
         const tagsChanged =
           tagIds.length !== tagIdsAtOpen.length || tagIds.some((id) => !tagIdsAtOpen.includes(id))
-        if (tagsChanged && savedId) {
+        if (tagsChanged) {
           try {
+            if (!savedId) throw new Error('The saved transaction did not say its id')
             let setIds = tagIds
             if (txId === null) {
               const stored = await api.getTransactionTags(savedId)
@@ -568,8 +612,9 @@ export default function TransactionsRedesign() {
       throw error
     }
 
-    if (unsaved.length === 0) toast(savedMessage(values.description, txId !== null), 'success')
-    else toast(partlySavedMessage(unsaved, tagsSaved), 'warning')
+    if (unsaved.length > 0) toast(partlySavedMessage(unsaved, tagsSaved), 'warning')
+    else if (firstSaveLanded) toast(FIRST_SAVE_LANDED, 'success')
+    else toast(savedMessage(values.description, txId !== null), 'success')
     if (values.account_id !== null) {
       localStorage.setItem(lastAccountKey(), String(values.account_id))
     }
@@ -2122,7 +2167,17 @@ export default function TransactionsRedesign() {
   ): Promise<{ id: number; name: string; color: string } | null> => {
     const owner = activeId()
     try {
-      const created = await api.createTag(name, '#6e9bff')
+      // Saved with its answer lost, the tag is found again by name (afterLostAnswer.ts).
+      const created = await createdRow(
+        await api.createTag(name, '#6e9bff'),
+        () => api.getTags(),
+        (t) => t.name.trim().toLowerCase() === name.trim().toLowerCase()
+      )
+      if (created === null) {
+        toast(savedButNotShown(`The tag "${name}"`), 'warning')
+        bumpTagsVersion()
+        return null
+      }
       const tag = {
         id: created.id,
         name: created.name ?? name,
@@ -2155,12 +2210,22 @@ export default function TransactionsRedesign() {
 
   const createCashAccount = async () => {
     try {
-      const acc = await api.createAccount({
-        name: 'Cash',
-        type: 'cash',
-        currency: getLocalCurrency(),
-        balance: 0,
-      } as unknown as Parameters<typeof api.createAccount>[0])
+      // Saved with its answer lost, the account is found again (afterLostAnswer.ts): an id that
+      // is not there is never picked.
+      const acc = await createdRow(
+        await api.createAccount({
+          name: 'Cash',
+          type: 'cash',
+          currency: getLocalCurrency(),
+          balance: 0,
+        } as unknown as Parameters<typeof api.createAccount>[0]),
+        () => api.getAccounts(),
+        (a) => a.name === 'Cash' && a.type === 'cash'
+      )
+      if (acc === null) {
+        txForm.mark('account_id', savedButNotShown('The Cash account'))
+        return
+      }
       accountToPreselect = false
       txForm.set('account_id', acc.id)
     } catch (error) {
