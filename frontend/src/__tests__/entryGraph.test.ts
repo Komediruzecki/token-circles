@@ -35,6 +35,8 @@ const ON_DEMAND = [
   '../shared/loanSchedule.ts',
   // The passkey ceremonies: the nudge after a sign-in loads them once it shows (PasskeyNudge.tsx).
   'src/core/webauthn.ts',
+  // The badges' names and words: the store's records need only their ids (achievements/ids.ts).
+  'src/core/achievements/definitions.ts',
   // Dialogs and screens App draws inside <OnDemand>.
   'src/components/ConfirmEmailScreen.tsx',
   'src/components/KeyboardShortcutsModal.tsx',

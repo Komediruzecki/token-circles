@@ -4,7 +4,7 @@
  * every backup already. The evaluator decides what is earned; this record only adds, so a badge
  * survives the deletion of the data that earned it.
  */
-import { ACHIEVEMENTS } from './definitions'
+import { ACHIEVEMENT_IDS } from './ids'
 import type { AchievementId } from './definitions'
 import type { Earned } from './evaluate'
 
@@ -15,7 +15,7 @@ export interface UnlockRecord extends Earned {
   unlockedAt: string
 }
 
-const KNOWN = new Set<string>(ACHIEVEMENTS.map((a) => a.id))
+const KNOWN = new Set<string>(ACHIEVEMENT_IDS)
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/
 
 function isRecord(v: unknown): v is UnlockRecord {
@@ -92,7 +92,7 @@ export function diffUnlocks(
     have.set(e.id, rec)
     newly.push(rec)
   }
-  const merged = ACHIEVEMENTS.map((a) => have.get(a.id)).filter(
+  const merged = ACHIEVEMENT_IDS.map((id) => have.get(id)).filter(
     (r): r is UnlockRecord => r !== undefined
   )
   return { newly, merged }
