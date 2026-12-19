@@ -683,7 +683,7 @@ function CrashModal(props: { error: Error; logs: string[]; onDismiss: () => void
                 />
                 <strong>Log:</strong>
                 {'\n'}
-                {props.logs.join('\n')}
+                {withoutQueries(props.logs.join('\n'))}
               </>
             )}
           </pre>
