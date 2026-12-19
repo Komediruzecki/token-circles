@@ -9,6 +9,99 @@ All notable changes to Token Circles are documented here. The format is based on
 
 ## [Unreleased]
 
+### No load waits forever or fails without saying why
+
+On maff's phone the Dashboard sat on "Loading..." with no notice, sometimes for good. In the browser
+(Playwright, routes held open): a `/api/auth/me` or `/api/profiles` that never answers kept the boot
+gate on "Preparing your orbit…" past 25 s, a `/api/tags` that never answers kept the Dashboard page's
+Suspense on "Loading..." past 25 s, and a `/api/analytics/daily-heatmap` that never answers held it
+for 20.6 s (until `withinTime`). fetch had no deadline, and the Dashboard read its tag list and every
+card resource through `.latest`, which before the first answer is `read()` and suspends the page.
+
+- **A deadline on every app-API request** (`core/apiFetch.ts`, `deadlineFor`). A read 20 s
+  (`READ_DEADLINE_MS`: a D1 read answers in well under a second, and it matches the cards'
+  `WIDGET_TIMEOUT_MS`), a write 30 s (`WRITE_DEADLINE_MS`: one that gives up early may still land,
+  and gets sent twice), a long request 2 min (`LONG_DEADLINE_MS`): `/api/import` and its steps,
+  `/api/export*`, `/api/reports/*pdf`, a receipt's upload and file, `/api/clear-all`,
+  `/api/profile/data`, `/api/profiles/reseed-demo`, `/api/transactions/bulk*` and `/reconcile*`,
+  `/api/transfer-reviews/scan`, `/api/v1/import`, and any body that is not a string (a file).
+  `fetchInTime` aborts the request at the deadline and rejects at once even when a fetch ignores its
+  signal, and reads the body inside the same deadline (into a new `Response`; 204/205/304 keep a
+  null body), so an answer that stalls halfway fails the same way. Past it: `RequestTimeoutError`
+  (`core/apiError.ts`, an `ApiError` with status 0, so the quick entry's queue and start-up's check
+  treat it as no answer), or `networkError` when the device went offline meanwhile. A caller's own
+  abort stays the caller's `AbortError`; the quick entry's 15 s (`withAnswerTimeout`) still ends its
+  adds first, now as `RequestTimeoutError`. Local-first: the local router's chunk gets the read
+  deadline (`withinTime`), and the router waits for the database at most `OPEN_DEADLINE_MS` (below).
+- **Each reason has a kind** (`describeFailure`, `core/loadFailure.ts`): `timeout` also for
+  `RequestTimeoutError`, `rate-limited` for a 429 with `retryAfterMs` from `Retry-After` (seconds or a
+  date, `retryAfterSeconds`; 30 s when none), and `storage` for `StorageBlockedError`. A Cloudflare
+  52x HTML page already classified as `server` (apiErrorFrom reads JSON only under a JSON content
+  type); `loadFailureReasons.test.ts` pins it. `cardFailure` now also says the rate-limited and
+  storage words, not only the connection's.
+- **The boot screen says what it waits for, and why it failed** (`components/OrbitSpinner.tsx`).
+  `OrbitBootScreen` shows "Still loading. <what>" after `STILL_LOADING_MS` (8 s): App passes "Checking
+  your sign-in with Token Circles.", "Loading your profiles from Token Circles." or "Opening the data
+  saved on this device." by step; the shell Suspense says "Loading part of Token Circles.". App's
+  start-up is split into the profile step (`startProfiles`) and the rest (`finishStart`, run once).
+  A profile read that fails with `unreachable`, `timeout`, `rate-limited` or `server` (local-first:
+  `timeout` or `storage`) holds the gate on `BootFailure`, with words per reason, Try again (runs
+  the step again and then the rest of start-up, no reload) and Reload (`reloadToLatest`). A 429
+  counts its wait down and tries again by itself; `storage` tries again on `STORAGE_OPENED_EVENT`.
+  Offline keeps #878's offline start (the app opens with the connection notice); a 401 dispatches
+  `auth:required`. The session check keeps #878's rules, with two changes: a `RequestTimeoutError`
+  is `why: 'server'` (the notice says Token Circles isn't answering), and a start opened on trust no
+  longer waits out the profile read's deadline before drawing the app.
+- **Code that never arrives.** Each page's chunk gets `PAGE_CODE_DEADLINE_MS` (30 s, `router.tsx`),
+  past which it fails with `LoadTimeoutError` into the page's `PageFailure`, whose Try again asks
+  for the chunk again (Solid's `lazy` forgets a rejected import). The screens that take the app's
+  place (sign-in, Confirm your email, password reset, the setup wizard) get the same 30 s. The page
+  host's "Loading..." becomes "Still loading this page." after 8 s (`PageLoading`).
+- **The local database, held by another tab** (`core/storage/idb.ts`, `storageTrouble.ts`).
+  `routeApiRequest` awaits `databaseOpen()`, which gives the open `OPEN_DEADLINE_MS` (10 s) and then
+  rejects with `StorageBlockedError`: `blocked` (this tab's upgrade waits for another connection; the
+  words say to close Token Circles everywhere else, the installed app too), `released` (this tab gave
+  its connection to a newer build, or the open failed with a `VersionError`: reload) or `stalled`
+  (no answer, or another open error: reload). The open itself carries on; once it succeeds after a
+  request gave up, `STORAGE_OPENED_EVENT` (`tc:storage-opened`) goes out on window. The connection handlers'
+  toasts are unchanged. `ExampleDataBanner` reads its resource through `.latest`
+  with an initial value, so a slow open no longer puts the shell Suspense over the app.
+- **The Dashboard never suspends on a read** (`core/answered.ts`: `state` is `ready` or
+  `refreshing`, else undefined). The tag list, the heatmap and the Spending, Subscriptions and Wealth
+  resources read through it, so the page draws at once and each card shows its own loading state,
+  its 12 s "Still loading" note and its failure. A refresh of the figures on screen (same period,
+  profile, tag and Include excluded) that fails keeps them, under "Couldn't refresh. You're seeing
+  what loaded earlier." with Try again (`dashboard-refresh-notice`); a read for another view that
+  fails says so in its cards, as before. The heatmap keeps its last answer per scope in a memo,
+  since Solid's `.latest` throws once a refetch fails.
+- **A cancelled request is not a failure** (`core/pageLeaving.ts`, installed in `index.tsx`).
+  Chromium fires `pagehide`, then rejects every request on its way with "Failed to fetch"; on main a
+  reload mid-Dashboard logged a dozen "API Request Failed" entries into `app_logs`. While the page is
+  leaving (`beforeunload` or `pagehide`, until `pageshow` or the next pointerdown or keydown),
+  apiFetch throws the failure as an `ApiError` with `cancelled` and `__handled` set and does not
+  call `noteNoAnswer`; `logger.log` and `errorWithStack` drop it.
+- **Copy details on the crash screen** (`ErrorBoundary.tsx`, `crashReport`): the error, the stack
+  (`stackOf`), `displayVersion()`, the route as `pathname` plus the hash route without its query,
+  and `innerWidth x innerHeight`, through the Clipboard API. Where the browser refuses, the details
+  open with "Couldn't copy. Select the details below."
+- **Worker: `Retry-After` is exposed to the app** (`worker/src/index.ts`, CORS `exposeHeaders`). The
+  app and the API are on sibling origins, and `Retry-After` is not a CORS-safelisted response
+  header, so the app could not read the wait on the Worker's own 429s (ratelimit.ts). A 429 or 52x
+  that Cloudflare's edge sends without CORS headers still reaches the app as a network failure.
+- **Entry chunk**: 99.79 kB to 98.43 kB gzip. The additions cost about 2.5 kB; the badge rules
+  (`core/achievements/badgeRules.ts`: the evaluator, the badge definitions and `shared/loanSchedule`)
+  now load beside the badge store's reads instead of with the entry, and are in `SHELL_CHUNKS`, so
+  badges still evaluate offline. `entryGraph.test.ts` keeps the evaluator and the loan schedule off
+  the entry.
+- **Tests.** Unit: `requestDeadline`, `loadFailureReasons`, `pageLeaving`, `bootScreen`,
+  `bootLoadFailure` (App), `idbOpenDeadline`, `crashCopyDetails`, `dashboardLoadsNeverHold`; worker
+  `retry-after-exposed`. E2E (`boot-load-failures.spec.ts`, `dashboard-load-failures.spec.ts`): the
+  profile read and the Dashboard's `/api/dashboard` held open, 429 with Retry-After, 503, a
+  Cloudflare 522 page and a network failure, at 360 x 800 and 1280 x 800, each ending in its notice
+  within the deadline and recovering with Try again; a held `/api/tags`; a reload mid-request leaving
+  no error in `app_logs`; local-first start-up held by a tab at v12, ending in the storage notice
+  and carrying on once that tab closes.
+
 ### The bill matcher skips a read whose inputs have not changed (Worker)
 
 The matcher (`worker/src/billMatching.ts`, #857, #867, #868, #869, #879) ran before every
