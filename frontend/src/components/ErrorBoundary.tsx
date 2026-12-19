@@ -147,6 +147,33 @@ export function stackOf(error: unknown): string {
   return out.join('\n')
 }
 
+/**
+ * What Copy details puts on the clipboard: the error, the app version, where in the app it happened
+ * and the viewport, then the stack. The route is the path and the hash route only: a query can
+ * hold an amount, a search or a token, and none of it helps find a crash.
+ */
+export function crashReport(error: Error): string {
+  const { pathname, hash } = window.location
+  return [
+    `Error: ${error.toString()}`,
+    `Version: ${displayVersion()}`,
+    `Route: ${pathname}${hash.split('?')[0]}`,
+    `Viewport: ${window.innerWidth} x ${window.innerHeight}`,
+    'Stack:',
+    stackOf(error),
+  ].join('\n')
+}
+
+/** Puts `text` on the clipboard. False where the browser refuses: the details then show to copy. */
+async function copyText(text: string): Promise<boolean> {
+  try {
+    await window.navigator.clipboard.writeText(text)
+    return true
+  } catch {
+    return false
+  }
+}
+
 /** What the crash screen says first: what went wrong, in plain words, never the error itself. */
 function crashSentence(error: Error): string {
   const failure = describeFailure(error)
@@ -343,6 +370,13 @@ async function clearIndexedDb(): Promise<void> {
 
 function CrashModal(props: { error: Error; logs: string[]; onDismiss: () => void }) {
   const [detailsOpen, setDetailsOpen] = createSignal(false)
+  // Copy details: what the button says once tapped, and the details opened when it could not copy.
+  const [copied, setCopied] = createSignal<'idle' | 'copied' | 'failed'>('idle')
+  const copyDetails = async () => {
+    const done = await copyText(crashReport(props.error))
+    setCopied(done ? 'copied' : 'failed')
+    if (!done) setDetailsOpen(true)
+  }
   const [cause, setCause] = createSignal<CrashCause | null>(immediateCause(props.error))
   const [busy, setBusy] = createSignal<Busy>('idle')
   const words = () => crashWords(cause(), props.error)
@@ -570,6 +604,31 @@ function CrashModal(props: { error: Error; logs: string[]; onDismiss: () => void
         >
           {detailsOpen() ? 'Hide details' : 'Details'}
         </button>
+        {/* A phone has no console: one tap puts what a crash report needs on the clipboard. */}
+        <button
+          type="button"
+          onClick={() => void copyDetails()}
+          data-test-id="crash-copy-details"
+          style={{
+            'min-height': '36px',
+            padding: '0.25rem 0',
+            'margin-left': '1.25rem',
+            background: 'none',
+            border: 'none',
+            color: 'var(--primary-text, #6e9bff)',
+            font: 'inherit',
+            'font-size': '0.875rem',
+            'text-decoration': 'underline',
+            cursor: 'pointer',
+          }}
+        >
+          {copied() === 'copied' ? 'Copied' : 'Copy details'}
+        </button>
+        <Show when={copied() === 'failed'}>
+          <p role="status" style={{ margin: '0 0 0.75rem', 'font-size': '0.85rem' }}>
+            Couldn't copy. Select the details below.
+          </p>
+        </Show>
         <Show when={detailsOpen()}>
           <pre
             data-test-id="crash-details"
