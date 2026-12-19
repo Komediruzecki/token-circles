@@ -12,6 +12,7 @@ import { installConnectivity } from './core/connectivity'
 import { applyDemoModeFromUrl } from './core/demoMode'
 import { consumeEmailVerifyRedirect } from './core/emailVerification'
 import { consumeForgotPasswordLink } from './core/forgotPasswordLink'
+import { watchPageLeaving } from './core/pageLeaving'
 import { applyPlanIntentFromUrl } from './core/planIntent'
 import { Root } from './Root'
 
@@ -22,6 +23,10 @@ installBootRecovery()
 // Whether Token Circles can be reached, for the notice, the crash screen and every reload that
 // waits for the connection (core/connectivity.ts). Before render, so the first screen knows.
 installConnectivity()
+
+// A reload or a link away cancels the requests on their way; they are not failures, so nothing
+// logs them (core/pageLeaving.ts). Before render, so the first screen's requests are covered.
+watchPageLeaving()
 
 // A reload that went nowhere ends in a navigation to a fresh address (?pwa-fresh=…, pwa-kit's
 // reloadToLatest). The page is up now: the parameter has done its job and leaves the address bar.

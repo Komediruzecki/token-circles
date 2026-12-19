@@ -214,7 +214,9 @@ export class ApiClient {
    * all (`network`), or one the Worker failed to answer (`server`: a 500, a 503 while it starts,
    * a gateway timeout), says nothing about the session. App's start-up needs the difference:
    * reading those as signed out put a signed-in person on the sign-in screen for one dropped
-   * connection or one server hiccup.
+   * connection or one server hiccup. A request past its deadline (RequestTimeoutError) is the
+   * server not answering, with the connection up: `server`, so the notice says Token Circles isn't
+   * answering rather than nothing.
    */
   async sessionCheck(): Promise<
     | { kind: 'signed-in'; account: SignedInAccount }
@@ -229,7 +231,10 @@ export class ApiClient {
       }
       return {
         kind: 'unanswered',
-        why: error instanceof ApiError && error.status === 0 ? 'network' : 'server',
+        why:
+          error instanceof ApiError && error.status === 0 && error.name !== 'RequestTimeoutError'
+            ? 'network'
+            : 'server',
       }
     }
   }

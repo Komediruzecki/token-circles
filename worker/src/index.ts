@@ -115,8 +115,17 @@ const app = new Hono<AppEnv>();
 // maxAge: the app sends X-Time-Zone on every request (local-date.ts), and a custom header makes the
 // browser ask with a preflight first, including for the GETs that used to be simple requests. Two
 // hours is the longest Chromium caches the answer for (Firefox allows a day, Safari less).
+//
+// exposeHeaders: the browser shows a cross-origin page only a few response headers unless told
+// otherwise, and Retry-After is not one of them. The app reads it on a 429 (ratelimit.ts sets it) to
+// say how long to wait and to try again by itself when the wait ends.
 app.use('*', (c, next) =>
-  cors({ origin: c.env.CORS_ORIGIN ?? '', credentials: true, maxAge: 7200 })(c, next)
+  cors({
+    origin: c.env.CORS_ORIGIN ?? '',
+    credentials: true,
+    maxAge: 7200,
+    exposeHeaders: ['Retry-After'],
+  })(c, next)
 );
 
 // Security headers on every response (audit S2). The API returns JSON plus a few inline-styled
