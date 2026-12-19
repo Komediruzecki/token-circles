@@ -72,7 +72,12 @@ import {
   needsMinimizing,
 } from '../../../../shared/transactionSources'
 import { transferPairKey, waitingPairKey } from '../../../../shared/transferLinks'
-import { STORAGE_OPENED_EVENT, STORAGE_RELEASED_EVENT, STORAGE_UPGRADING_EVENT } from '../apiError'
+import {
+  STORAGE_OPENED_EVENT,
+  STORAGE_RELEASED_EVENT,
+  STORAGE_UPGRADE_FAILED_EVENT,
+  STORAGE_UPGRADING_EVENT,
+} from '../apiError'
 import { householdProfileIds, storedProfileSelection } from '../apiProfileScope'
 import {
   ANCHORS_STORE,
@@ -1103,6 +1108,8 @@ let gaveUpWaiting = false
  * it and starts it again from the beginning. While it runs, a request waits with no deadline.
  */
 let upgrading = false
+/** This tab's latest open ran its upgrade: a failure of that open is the upgrade stopping partway. */
+let upgradeRan = false
 
 /**
  * How long a request waits for the database to open before it says why it cannot (databaseOpen).
@@ -1144,7 +1151,8 @@ export function databaseOpen(): Promise<IDBPDatabase> {
       (error: unknown) => {
         clearTimeout(timer)
         const newer = (error as { name?: unknown } | null)?.name === 'VersionError'
-        reject(new StorageBlockedError(newer ? 'released' : 'stalled', error))
+        const reason = newer ? 'released' : upgradeRan ? 'unfinished' : 'stalled'
+        reject(new StorageBlockedError(reason, error))
       }
     )
   })
@@ -1170,16 +1178,26 @@ export function getDB() {
   if (upgradeBlocked) announceUpgradeBlocked()
   if (!dbPromise) {
     let current: ReturnType<typeof openDB> | null = null
+    upgradeRan = false
     const opening = openDB(DB_NAME, DB_VERSION, {
       upgrade(db, oldVersion, newVersion, tx) {
         upgrading = true
+        upgradeRan = true
         window.dispatchEvent(new Event(STORAGE_UPGRADING_EVENT))
-        // idb does not wait for what this returns. An upgrade cut short (the tab closing, another
-        // tab deleting the database) aborts its transaction, which rejects the open for its
-        // callers; the upgrade's own promise rejects too, and is handled here rather than left to
-        // reach the app as an unhandled rejection.
+        // An aborted upgrade rejects idb's tx.done too: handled, so it never reaches the app.
+        tx.done.catch(() => undefined)
+        // idb does not wait for what this returns, and a plain error in a step aborts nothing by
+        // itself: the transaction would commit what the steps before it wrote, at DB_VERSION, and
+        // the next open would run no upgrade. So a failed step aborts the transaction: the data and
+        // its version stay as they were, the open fails ('unfinished'), and Try again runs every
+        // step again.
         void upgradeSchema(db, oldVersion, newVersion, tx).catch((error: unknown) => {
           console.warn('The local data upgrade stopped before it finished', error)
+          try {
+            tx.abort()
+          } catch {
+            // Already ended: a browser abort (a quota error, the tab closing) got there first.
+          }
         })
       },
       blocked() {
@@ -1220,6 +1238,15 @@ export function getDB() {
       },
       () => {
         upgrading = false
+        if (!upgradeRan) return
+        // An upgrade that stopped partway: the next open starts it over (Try again), and a boot
+        // screen waiting on it with no request pending hears why.
+        if (dbPromise === ready) dbPromise = null
+        window.dispatchEvent(
+          new CustomEvent(STORAGE_UPGRADE_FAILED_EVENT, {
+            detail: new StorageBlockedError('unfinished'),
+          })
+        )
       }
     )
     void ready.then(

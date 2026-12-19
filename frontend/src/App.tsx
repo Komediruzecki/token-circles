@@ -39,7 +39,11 @@ import TotalsOnlyPage from './components/TotalsOnlyPage'
 import { VerifyEmailBanner } from './components/VerifyEmailBanner'
 import { ReadOnlyPage, showReadOnlyNotice, ViewOnlyBanner } from './components/WriteGate'
 import { api, toast, waitsForConfirmLink } from './core/api.js'
-import { STORAGE_OPENED_EVENT, STORAGE_UPGRADING_EVENT } from './core/apiError'
+import {
+  STORAGE_OPENED_EVENT,
+  STORAGE_UPGRADE_FAILED_EVENT,
+  STORAGE_UPGRADING_EVENT,
+} from './core/apiError'
 import { EMAIL_UNCONFIRMED_EVENT } from './core/apiFetch'
 import {
   bumpProfileVersion,
@@ -303,6 +307,12 @@ export function App() {
   // waits for it with no deadline. A reload would start the upgrade over.
   /** Start-up's step again once the database opens, after an upgrade that was held up. */
   let retryOnceOpen: (() => void) | undefined
+  /** The failure that upgrade cleared, with its Try again, for if the upgrade stops partway. */
+  let clearedForUpgrade: ReturnType<typeof bootFailure> = null
+  const stopWaitingForOpen = () => {
+    if (retryOnceOpen) window.removeEventListener(STORAGE_OPENED_EVENT, retryOnceOpen)
+    retryOnceOpen = undefined
+  }
   const onUpgrading = () => {
     setBootStep('upgrading')
     const failed = untrack(bootFailure)
@@ -311,18 +321,31 @@ export function App() {
     // and so does its Reload, which would start the upgrade over. Start-up carries on once the
     // database is open, as that screen would have (STORAGE_OPENED_EVENT).
     setBootFailure(null)
-    if (retryOnceOpen) window.removeEventListener(STORAGE_OPENED_EVENT, retryOnceOpen)
+    clearedForUpgrade = failed
+    stopWaitingForOpen()
     retryOnceOpen = () => {
-      if (retryOnceOpen) window.removeEventListener(STORAGE_OPENED_EVENT, retryOnceOpen)
-      retryOnceOpen = undefined
+      stopWaitingForOpen()
+      clearedForUpgrade = null
       failed.retry()
     }
     window.addEventListener(STORAGE_OPENED_EVENT, retryOnceOpen)
   }
+  // That upgrade stopped partway (idb.ts): no open comes, and no request waits to say why, so the
+  // failure screen comes back with why and its Try again. A request waiting says so itself.
+  const onUpgradeFailed = (event: Event) => {
+    const held = clearedForUpgrade
+    if (held === null) return
+    clearedForUpgrade = null
+    stopWaitingForOpen()
+    setBootStep(serverMode ? 'profiles' : 'device')
+    setBootFailure({ ...held, error: (event as CustomEvent<unknown>).detail })
+  }
   window.addEventListener(STORAGE_UPGRADING_EVENT, onUpgrading)
+  window.addEventListener(STORAGE_UPGRADE_FAILED_EVENT, onUpgradeFailed)
   onCleanup(() => {
     window.removeEventListener(STORAGE_UPGRADING_EVENT, onUpgrading)
-    if (retryOnceOpen) window.removeEventListener(STORAGE_OPENED_EVENT, retryOnceOpen)
+    window.removeEventListener(STORAGE_UPGRADE_FAILED_EVENT, onUpgradeFailed)
+    stopWaitingForOpen()
   })
   const [bootFailure, setBootFailure] = createSignal<{
     error: unknown
