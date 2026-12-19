@@ -170,6 +170,12 @@ export interface SubscriptionsViewProps {
   reload?: number
 }
 
+/** Which of the view's two reads failed while the other answered, and why. */
+interface MissingHalf {
+  half: 'bills' | 'recurring'
+  error: unknown
+}
+
 export default function SubscriptionsView(props: SubscriptionsViewProps) {
   const state = useAppState()
   const todayIso = () => props.today ?? localToday()
@@ -214,8 +220,8 @@ export default function SubscriptionsView(props: SubscriptionsViewProps) {
       to: activeIsTotalsOnly(),
       reload: props.reload ?? 0,
     })),
-    async () => {
-      if (activeIsTotalsOnly()) return [] as UnifiedRecurringItem[]
+    async (): Promise<{ items: UnifiedRecurringItem[]; missing: MissingHalf | null }> => {
+      if (activeIsTotalsOnly()) return { items: [], missing: null }
       const [billsRes, recRes] = await Promise.allSettled([
         // One read with the Activity feeds the Dashboard refreshes (dashboardBills.ts).
         withinTime(dashboardBills(props.reload ?? 0)),
@@ -279,12 +285,24 @@ export default function SubscriptionsView(props: SubscriptionsViewProps) {
         })
       }
 
-      return out.sort((a, b) => a.nextDate.localeCompare(b.nextDate))
+      // One of the two reads failed: what the other brought shows, and the view says which half is
+      // missing instead of reading it as none.
+      const missing: MissingHalf | null =
+        billsRes.status === 'rejected'
+          ? { half: 'bills', error: billsRes.reason }
+          : recRes.status === 'rejected'
+            ? { half: 'recurring', error: recRes.reason }
+            : null
+      return { items: out.sort((a, b) => a.nextDate.localeCompare(b.nextDate)), missing }
     }
   )
 
   const subsLatest = () => answered(subsResource)
-  const items = () => subsLatest() ?? []
+  const items = () => subsLatest()?.items ?? []
+  /** The half of the read that failed, if one did. */
+  const missing = () => subsLatest()?.missing ?? null
+  /** Both reads answered: only then may a card say there is nothing. */
+  const complete = () => subsLatest() !== undefined && missing() === null
   // With several profiles selected the bills can be several profiles': a bill's row says whose it
   // is, so two of one name can be told apart (its save goes to that profile, billEditorLauncher).
   const billsSpanProfiles = createMemo(() =>
@@ -529,18 +547,35 @@ export default function SubscriptionsView(props: SubscriptionsViewProps) {
 
   return (
     <div class={styles.grid} data-test-id="dashboard-subscriptions-view">
+      <Show when={missing()}>
+        {(half) => (
+          <div class={styles.partialNote} role="status" data-test-id="subs-partial">
+            <span>
+              {half().half === 'bills'
+                ? "Your bills didn't load, so this shows your recurring charges only."
+                : "Your recurring charges didn't load, so this shows your bills only."}{' '}
+              {cardFailure(half().error, '')}
+            </span>
+            <button type="button" class={styles.partialRetry} onClick={() => void refetch()}>
+              Try again
+            </button>
+          </div>
+        )}
+      </Show>
       <DashboardCard
         title="Next 30 days"
         sentence={
           next30Items().length > 0
             ? `${money(next30Total())} due across ${next30Items().length} ${next30Items().length === 1 ? 'charge' : 'charges'} between ${formatDate(todayIso())} and ${formatDate(endIso())}.`
-            : 'No recurring charges due in the next 30 days.'
+            : complete()
+              ? 'No recurring charges due in the next 30 days.'
+              : undefined
         }
         loading={loading()}
         minBodyHeight={240}
         error={subsError()}
         onRetry={() => void refetch()}
-        empty={!loading() && !activeIsTotalsOnly() && items().length === 0}
+        empty={!loading() && complete() && !activeIsTotalsOnly() && items().length === 0}
         emptyTitle="No recurring items yet."
         emptyMessage="Add bills or recurring expenses to see upcoming charges here."
         testId="subs-next-30-days"
@@ -839,7 +874,7 @@ export default function SubscriptionsView(props: SubscriptionsViewProps) {
         minBodyHeight={240}
         error={subsError()}
         onRetry={() => void refetch()}
-        empty={!loading() && !activeIsTotalsOnly() && items().length === 0}
+        empty={!loading() && complete() && !activeIsTotalsOnly() && items().length === 0}
         emptyMessage="No recurring bills or subscriptions yet."
         testId="subs-every-month"
         class={styles.monthlyCol}
@@ -870,7 +905,7 @@ export default function SubscriptionsView(props: SubscriptionsViewProps) {
         loading={loading()}
         error={subsError()}
         onRetry={() => void refetch()}
-        empty={!loading() && !activeIsTotalsOnly() && items().length === 0}
+        empty={!loading() && complete() && !activeIsTotalsOnly() && items().length === 0}
         emptyTitle="No recurring bills or subscriptions yet."
         emptyMessage="Track regular bills on the Bills page to plan the month ahead."
         testId="subs-list"
