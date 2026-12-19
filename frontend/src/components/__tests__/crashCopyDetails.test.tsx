@@ -104,3 +104,61 @@ describe('Copy details', () => {
     )
   })
 })
+
+describe('Copy details, with addresses and answers in the error', () => {
+  it('cuts the query from every address in the error line and the stack, keeping line and column', async () => {
+    vi.resetModules()
+    const { withoutQueries } = await import('../ErrorBoundary')
+    expect(
+      withoutQueries(
+        'Error: API Response Validation failed for /dashboard?month=12&year=2026&tagId=4'
+      )
+    ).toBe('Error: API Response Validation failed for /dashboard')
+    expect(
+      withoutQueries(
+        'at load (https://app.example.invalid/assets/index-Sample1.js?v=2026-12:12:345)'
+      )
+    ).toBe('at load (https://app.example.invalid/assets/index-Sample1.js:12:345)')
+    expect(withoutQueries('Why did this fail?')).toBe('Why did this fail?')
+  })
+
+  it('leaves out the answer a JSON parse error quotes', async () => {
+    function BadAnswer(): never {
+      throw new SyntaxError('Unexpected token \'S\', "Sample rent 1200 EUR"... is not valid JSON')
+    }
+    vi.resetModules()
+    const { ErrorBoundary } = await import('../ErrorBoundary')
+    host = document.createElement('div')
+    document.body.appendChild(host)
+    dispose = render(
+      () => (
+        <ErrorBoundary>
+          <BadAnswer />
+        </ErrorBoundary>
+      ),
+      host
+    )
+    button('Copy details')!.click()
+    await vi.waitFor(() => {
+      expect(writeText).toHaveBeenCalledTimes(1)
+    })
+    const copied = writeText.mock.calls[0][0]
+    expect(copied).toContain('SyntaxError')
+    expect(copied).not.toContain('1200')
+    expect(copied).not.toContain('Sample rent')
+  })
+
+  it('shows the same fields to copy by hand where the clipboard is refused', async () => {
+    writeText.mockRejectedValueOnce(new DOMException('Not allowed', 'NotAllowedError'))
+    await crash()
+    button('Copy details')!.click()
+    await vi.waitFor(() => {
+      expect(document.querySelector('[data-test-id="crash-details"]')).not.toBeNull()
+    })
+    const shown = document.querySelector('[data-test-id="crash-details"]')?.textContent ?? ''
+    expect(shown).toMatch(/Version: \S+/)
+    expect(shown).toContain('Route: /#transactions')
+    expect(shown).toContain('Viewport: 390 x 844')
+    expect(shown).not.toContain('account=12')
+  })
+})
