@@ -112,6 +112,12 @@ export class WriteUnconfirmedError extends ApiError {
 export const STORAGE_OPENED_EVENT = 'tc:storage-opened'
 
 /**
+ * This tab's upgrade of the local database stopped before it finished (core/storage/idb.ts): its
+ * detail is the StorageBlockedError ('unfinished') for the boot screen to show, with Try again.
+ */
+export const STORAGE_UPGRADE_FAILED_EVENT = 'tc:storage-upgrade-failed'
+
+/**
  * Dispatched on window while this tab upgrades the local database to a new version: the boot
  * screen says the data is being updated and not to close the app, and waits with no deadline.
  */
