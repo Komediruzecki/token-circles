@@ -38,6 +38,7 @@ import TotalsOnlyPage from './components/TotalsOnlyPage'
 import { VerifyEmailBanner } from './components/VerifyEmailBanner'
 import { ReadOnlyPage, showReadOnlyNotice, ViewOnlyBanner } from './components/WriteGate'
 import { api, toast, waitsForConfirmLink } from './core/api.js'
+import { STORAGE_UPGRADING_EVENT } from './core/apiError'
 import { EMAIL_UNCONFIRMED_EVENT } from './core/apiFetch'
 import {
   bumpProfileVersion,
@@ -144,6 +145,8 @@ const BOOT_WAITING = {
   session: 'Checking your sign-in with Token Circles.',
   profiles: 'Loading your profiles from Token Circles.',
   device: 'Opening the data saved on this device.',
+  upgrading:
+    'Updating the data on this device for the new version. Keep Token Circles open: it finishes by itself.',
 } as const
 
 /**
@@ -294,9 +297,22 @@ export function App() {
   const [bootStep, setBootStep] = createSignal<keyof typeof BOOT_WAITING>(
     serverMode ? 'session' : 'device'
   )
+  // This tab upgrading its local data (core/storage/idb.ts): the boot screen says so at once, and
+  // waits for it with no deadline. A reload would start the upgrade over.
+  const onUpgrading = () => {
+    setBootStep('upgrading')
+  }
+  window.addEventListener(STORAGE_UPGRADING_EVENT, onUpgrading)
+  onCleanup(() => {
+    window.removeEventListener(STORAGE_UPGRADING_EVENT, onUpgrading)
+  })
   const [bootFailure, setBootFailure] = createSignal<{
     error: unknown
     retry: () => void
+    /** Signed in: sign out, for a way past a profile read that keeps failing. */
+    signOut?: () => void
+    /** After a Try again that failed too: open on the profile this device remembers. */
+    openAnyway?: () => void
   } | null>(null)
   // A signed-in password account that waits for its confirm link, which sees Confirm your email
   // (ConfirmEmailScreen) instead of the app, and is not signed in to it. Null for every other
@@ -627,12 +643,16 @@ export function App() {
     void maybeOfferOnboarding()
   }
 
-  const handleLogout = async () => {
-    try {
-      await api.logout()
-    } catch (_error) {
+  /**
+   * Sign out: the Worker forgets the session, and this tab forgets the account. `waitForServer`
+   * false signs out here at once and lets the Worker's part finish on its own, for start-up's
+   * failure screen, where the Worker is the thing not answering.
+   */
+  const handleLogout = async (waitForServer = true) => {
+    const leaving = api.logout().catch(() => {
       logger.error('Logout API call failed', {}, 'App')
-    }
+    })
+    if (waitForServer) await leaving
     // Signed out on purpose: entries still waiting stay for this account's next sign-in here, and
     // no account stands in for an offline start any more (core/entryQueue.ts).
     forgetEntryQueueOwner()
@@ -927,7 +947,7 @@ export function App() {
     // this step again and the rest of start-up after it, with no reload. Offline, the app opens
     // with its offline notice, as an offline start does (#878), and the list loads once the
     // connection is back (the households bump). A 401 goes to sign-in.
-    async function startProfiles(): Promise<boolean> {
+    async function startProfiles(attempt = 1): Promise<boolean> {
       setBootFailure(null)
       setBootStep(serverMode ? 'profiles' : 'device')
       const failed = await loadProfiles(true)
@@ -942,12 +962,48 @@ export function App() {
       setBootFailure({
         error: failed,
         retry: () => {
-          void startProfiles().then((ok) => {
+          void startProfiles(attempt + 1).then((ok) => {
             if (ok && !disposed) afterProfiles()
           })
         },
+        // Start-up must never be a dead end: a way out, and once trying again has failed too, a
+        // way in on the profile this device remembers, as start-up opened before it held here.
+        signOut: serverMode
+          ? () => {
+              setBootFailure(null)
+              void handleLogout(false).then(() => {
+                if (!disposed) finishStart()
+              })
+            }
+          : undefined,
+        openAnyway:
+          serverMode && attempt > 1
+            ? () => {
+                setBootFailure(null)
+                noteServerTrouble(true)
+                void loadProfilesOnceAnswered()
+                afterProfiles()
+              }
+            : undefined,
       })
       return false
+    }
+
+    /**
+     * After Open anyway: the profile list again, a while apart (5 s doubling to a minute), until one
+     * read answers. The connection notice says Token Circles isn't answering until then.
+     */
+    async function loadProfilesOnceAnswered(): Promise<void> {
+      let wait = 5_000
+      while (!disposed) {
+        await new Promise((done) => setTimeout(done, wait))
+        if (disposed) return
+        if ((await loadProfiles(true)) === undefined) {
+          noteServerTrouble(false)
+          return
+        }
+        wait = Math.min(wait * 2, 60_000)
+      }
     }
 
     function afterProfiles() {
@@ -1270,9 +1326,21 @@ export function App() {
           <Show
             when={bootFailure()}
             keyed
-            fallback={<OrbitBootScreen waiting={BOOT_WAITING[bootStep()]} />}
+            fallback={
+              <OrbitBootScreen
+                waiting={BOOT_WAITING[bootStep()]}
+                now={bootStep() === 'upgrading'}
+              />
+            }
           >
-            {(failed) => <BootFailure error={failed.error} onRetry={failed.retry} />}
+            {(failed) => (
+              <BootFailure
+                error={failed.error}
+                onRetry={failed.retry}
+                onSignOut={failed.signOut}
+                onOpenAnyway={failed.openAnyway}
+              />
+            )}
           </Show>
         }
       >

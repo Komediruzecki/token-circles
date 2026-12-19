@@ -240,3 +240,46 @@ describe('the sign-in check at start-up', () => {
     )
   })
 })
+
+describe('a profile read that keeps failing', () => {
+  it('is never a dead end: Sign out goes to sign-in at once', async () => {
+    profiles = () => Promise.resolve(json({ error: 'Service unavailable' }, 503))
+    await start()
+    await expectFailure('server', 'Token Circles hit a problem')
+    expect(byTestId('boot-failure-open-anyway')).toBeNull()
+
+    byTestId('boot-failure-sign-out')!.click()
+    await vi.waitFor(
+      () => {
+        expect(byTestId('sign-in-screen')).not.toBeNull()
+      },
+      { timeout: 4000 }
+    )
+  })
+
+  it('offers Open anyway once Try again failed too, which opens on the remembered profile', async () => {
+    localStorage.setItem('currentProfileId', '3')
+    profiles = () => Promise.resolve(json({ error: 'Service unavailable' }, 503))
+    await start()
+    await expectFailure('server', 'Token Circles hit a problem')
+
+    byTestId('boot-failure-retry')!.click()
+    await vi.waitFor(
+      () => {
+        expect(byTestId('boot-failure-open-anyway')).not.toBeNull()
+      },
+      { timeout: 4000 }
+    )
+    byTestId('boot-failure-open-anyway')!.click()
+    await expectApp()
+    await vi.waitFor(
+      () => {
+        expect(byTestId('connection-notice')?.textContent).toBe(
+          "Token Circles isn't answering right now. Your account loads once it does."
+        )
+      },
+      { timeout: 4000 }
+    )
+    expect(localStorage.getItem('currentProfileId')).toBe('3')
+  })
+})

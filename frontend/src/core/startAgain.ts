@@ -4,8 +4,9 @@
  * another host, and a reload on the origin's word alone would repeat while the API stays out of
  * reach. Then a reload runs start-up again with the answer, when it changes what is on screen:
  * always for the app opened on trust (`inApp`), and for the sign-in screen only when the session
- * holds after all. Not over something half typed, and not twice within two minutes, so a Worker
- * that flaps cannot reload the page in a loop: a toast offers the reload instead.
+ * holds after all. Not over something half typed or a form not saved yet, not while a change is
+ * still on its way, and not twice within two minutes, so a Worker that flaps cannot reload the
+ * page in a loop: a toast offers the reload instead.
  *
  * A chunk of its own, which App imports after such a start: none of it runs before the first
  * screen, so it stays out of the entry chunk (scripts/check-entry-size.mjs). An offline start is
@@ -14,6 +15,8 @@
 import { api, toast } from './api.js'
 import { userIsMidEntry } from './appVersion'
 import { noteServerTrouble, whenReachable } from './connectivity'
+import { formsHoldInput } from './unsavedInput'
+import { writesInFlight } from './writesInFlight'
 
 /** When this tab last reloaded for an answer, so a flapping Worker cannot loop it. */
 const RELOADED_KEY = 'tc-start-again'
@@ -40,7 +43,9 @@ export async function startAgainOnceAnswered(inApp: boolean, closed: () => boole
   } catch {
     /* storage blocked: no guard, still one reload per answer */
   }
-  if (!lately && !userIsMidEntry()) {
+  // Never while a change is on its way (a reload would cut it: core/apiFetch.ts) or a form holds
+  // what someone typed and has not saved: the toast offers the reload instead.
+  if (!lately && !userIsMidEntry() && writesInFlight() === 0 && !formsHoldInput()) {
     try {
       sessionStorage.setItem(RELOADED_KEY, String(Date.now()))
     } catch {

@@ -172,3 +172,50 @@ describe('the data on this device held by another tab', () => {
     expect(onRetry).toHaveBeenCalledTimes(1)
   })
 })
+
+describe('this tab upgrading its local data', () => {
+  it('says so at once, with nothing to press: a reload would start the upgrade over', () => {
+    dispose = render(
+      () => (
+        <spinner.OrbitBootScreen
+          waiting="Updating the data on this device for the new version. Keep Token Circles open: it finishes by itself."
+          now
+        />
+      ),
+      host
+    )
+    expect(byTestId('boot-still-loading')?.textContent).toBe(
+      'Updating the data on this device for the new version. Keep Token Circles open: it finishes by itself.'
+    )
+    expect(host.querySelector('button')).toBeNull()
+  })
+})
+
+describe('a tab whose local data another tab took over', () => {
+  const ReleasedNotice = (spinner as Record<string, unknown>).ReleasedNotice as
+    (() => JSX.Element) | undefined
+
+  it('covers the app with the reason and a Reload, instead of pages showing empty lists', () => {
+    expect(ReleasedNotice, 'OrbitSpinner exports ReleasedNotice').toBeTypeOf('function')
+    const Notice = ReleasedNotice!
+    dispose = render(() => <Notice />, host)
+    expect(byTestId('storage-released')).toBeNull()
+
+    window.dispatchEvent(new CustomEvent('tc:storage-released', { detail: 'upgrade' }))
+    expect(byTestId('storage-released')?.querySelector('h1')?.textContent).toBe(
+      'A newer Token Circles is open in another tab'
+    )
+    expect(text()).toContain('Reload this tab to keep working with your data.')
+    byTestId('storage-released-reload')!.click()
+    expect(reloadToLatest).toHaveBeenCalledTimes(1)
+  })
+
+  it('names a reset as a reset', () => {
+    const Notice = ReleasedNotice!
+    dispose = render(() => <Notice />, host)
+    window.dispatchEvent(new CustomEvent('tc:storage-released', { detail: 'reset' }))
+    expect(byTestId('storage-released')?.querySelector('h1')?.textContent).toBe(
+      'Your data was reset in another tab'
+    )
+  })
+})

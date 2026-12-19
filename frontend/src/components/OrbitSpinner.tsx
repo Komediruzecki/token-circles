@@ -10,7 +10,7 @@
  */
 import { reloadToLatest } from '@pwa-kit'
 import { createSignal, onCleanup, Show } from 'solid-js'
-import { STORAGE_OPENED_EVENT } from '../core/apiError'
+import { STORAGE_OPENED_EVENT, STORAGE_RELEASED_EVENT } from '../core/apiError'
 import { describeFailure } from '../core/loadFailure'
 import { LogoMark } from './Logo'
 import styles from './OrbitSpinner.module.css'
@@ -105,17 +105,62 @@ function BootFrame(props: { test: string; children: JSX.Element }) {
  * Used for the app boot gate and the shell Suspense fallback. `waiting` says what it waits for,
  * once it has waited STILL_LOADING_MS.
  */
-export function OrbitBootScreen(props: { label?: string; waiting?: string }) {
+export function OrbitBootScreen(props: { label?: string; waiting?: string; now?: boolean }) {
   const slow = stillLoading()
   return (
     <BootFrame test="boot-loader">
       <OrbitSpinner size={172} label={props.label ?? 'Preparing your orbit…'} />
-      <Show when={slow()}>
+      {/* `now`: what it waits for is known to take a while (an upgrade): said at once. */}
+      <Show when={props.now || slow()}>
         <p class={styles.bootNote} role="status" data-test-id="boot-still-loading">
-          Still loading. {props.waiting ?? 'This is taking longer than usual.'}
+          {props.now
+            ? props.waiting
+            : `Still loading. ${props.waiting ?? 'This is taking longer than usual.'}`}
         </p>
       </Show>
     </BootFrame>
+  )
+}
+
+/**
+ * Covers the app once this tab gave its local database up to another tab (STORAGE_RELEASED_EVENT):
+ * a newer build upgraded it, or a reset deleted it. This build can read nothing more, so pages would
+ * show their failed reads as empty lists; this says why and asks for a reload instead.
+ */
+export function ReleasedNotice() {
+  const [released, setReleased] = createSignal<string | null>(null)
+  const onReleased = (event: Event) => {
+    setReleased((event as CustomEvent<unknown>).detail === 'reset' ? 'reset' : 'upgrade')
+  }
+  window.addEventListener(STORAGE_RELEASED_EVENT, onReleased)
+  onCleanup(() => {
+    window.removeEventListener(STORAGE_RELEASED_EVENT, onReleased)
+  })
+  return (
+    <Show when={released()}>
+      {(why) => (
+        <BootFrame test="storage-released">
+          <div class={styles.bootFailure} role="alert">
+            <h1 class={styles.bootTitle}>
+              {why() === 'reset'
+                ? 'Your data was reset in another tab'
+                : 'A newer Token Circles is open in another tab'}
+            </h1>
+            <p class={styles.bootNote}>Reload this tab to keep working with your data.</p>
+            <div class={styles.bootActions}>
+              <button
+                type="button"
+                class={styles.bootPrimary}
+                data-test-id="storage-released-reload"
+                onClick={() => void reloadToLatest()}
+              >
+                Reload
+              </button>
+            </div>
+          </div>
+        </BootFrame>
+      )}
+    </Show>
   )
 }
 
@@ -143,7 +188,14 @@ const BOOT_WORDS: Partial<Record<FailureKind, [string, string]>> = {
  * and tries again by itself when it ends; the data on this device that did not open tries again by
  * itself once it opens (STORAGE_OPENED_EVENT).
  */
-export function BootFailure(props: { error: unknown; onRetry: () => void }) {
+export function BootFailure(props: {
+  error: unknown
+  onRetry: () => void
+  /** Signed in: a way out, when the failure keeps the account from loading. */
+  onSignOut?: () => void
+  /** After a Try again that failed too: open on the profile this device remembers. */
+  onOpenAnyway?: () => void
+}) {
   const failure = describeFailure(props.error)
   const [title, sentence] = BOOT_WORDS[failure.kind] ?? ["Token Circles didn't load", '']
   const waitSeconds = Math.ceil((failure.retryAfterMs ?? 0) / 1000)
@@ -215,6 +267,34 @@ export function BootFailure(props: { error: unknown; onRetry: () => void }) {
           >
             Reload
           </button>
+          <Show when={props.onOpenAnyway}>
+            {(open) => (
+              <button
+                type="button"
+                class={styles.bootSecondary}
+                data-test-id="boot-failure-open-anyway"
+                onClick={() => {
+                  open()()
+                }}
+              >
+                Open anyway
+              </button>
+            )}
+          </Show>
+          <Show when={props.onSignOut}>
+            {(signOut) => (
+              <button
+                type="button"
+                class={styles.bootSecondary}
+                data-test-id="boot-failure-sign-out"
+                onClick={() => {
+                  signOut()()
+                }}
+              >
+                Sign out
+              </button>
+            )}
+          </Show>
         </div>
       </div>
     </BootFrame>
