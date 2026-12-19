@@ -3,7 +3,13 @@ import { checkChoicesStatement } from '../importChoiceChecks';
 import type { Context } from 'hono';
 import { transactionInvariantError } from '../../../shared/transactionInvariant';
 import { fieldErrorsOf } from '../../../shared/refusal';
-import { CLIENT_KEY_MESSAGE, readClientKey } from '../../../shared/clientKey';
+import { bodyFingerprint } from '../../../shared/bodyFingerprint';
+import {
+  CLIENT_KEY_MESSAGE,
+  CLIENT_KEY_REUSED,
+  CLIENT_KEY_REUSED_MESSAGE,
+  readClientKey,
+} from '../../../shared/clientKey';
 import {
   editedLocalAmount,
   checkTransactionCreate,
@@ -87,6 +93,8 @@ interface TxRow {
   currency?: string | null;
   date?: string | null;
   transfer_date?: string | null;
+  /** The body its key was first sent with (shared/bodyFingerprint.ts); null before migration 0061. */
+  client_key_fingerprint?: string | null;
   [key: string]: unknown;
 }
 
@@ -1190,6 +1198,19 @@ function savedWithKey(DB: D1Database, profileId: number, key: string): Promise<T
   );
 }
 
+/**
+ * The answer to a key the profile holds already (shared/bodyFingerprint.ts). The same body sent
+ * again is that entry, answered with its row as a resend is, and so is any body for a row stored
+ * before the fingerprint (migration 0061). Another body is not that entry: a 422 with the stored
+ * row's id and CLIENT_KEY_REUSED, so the app puts the new values on that row instead of having them
+ * dropped.
+ */
+function answerForKey(c: Context<AppEnv>, saved: TxRow, fingerprint: string): Response {
+  const stored = saved.client_key_fingerprint;
+  if (stored === null || stored === undefined || stored === fingerprint) return c.json(saved);
+  return c.json({ error: CLIENT_KEY_REUSED_MESSAGE, code: CLIENT_KEY_REUSED, id: saved.id }, 422);
+}
+
 /** Whether a D1 error is the key's unique index refusing a second row (migration 0059). */
 function clientKeyTaken(err: unknown): boolean {
   const message = err instanceof Error ? `${err.message} ${String(err.cause ?? '')}` : String(err);
@@ -1206,10 +1227,12 @@ transactionsRoutes.post('/api/transactions', requireAuth, async (c) => {
   const keyRead = readClientKey(body);
   if (!keyRead.ok) throw refuse({ client_key: CLIENT_KEY_MESSAGE });
   const clientKey = keyRead.key;
-  if (clientKey !== null) {
+  // The body the key is bound to: the same body again is a resend, another one is refused.
+  const fingerprint = clientKey === null ? null : bodyFingerprint(body);
+  if (clientKey !== null && fingerprint !== null) {
     const readable = await readableHeaderProfile(c);
     const saved = readable === null ? null : await savedWithKey(c.env.DB, readable, clientKey);
-    if (saved) return c.json(saved);
+    if (saved) return answerForKey(c, saved, fingerprint);
   }
   const pid = await getProfileId(c);
   // `pids` (the full selected set) still scopes the multi-profile goal recalc below, matching
@@ -1299,8 +1322,8 @@ transactionsRoutes.post('/api/transactions', requireAuth, async (c) => {
   // its generated id can be read back from the batch result.
   const stmts: D1PreparedStatement[] = [
     c.env.DB.prepare(
-      `INSERT INTO transactions (description, amount, date, beneficiary, payor, category_id, currency, amount_local, means_of_payment, exchange_rate, type, notes, profile_id, account_id, transfer_account_id, person_id, loan_role, client_key)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      `INSERT INTO transactions (description, amount, date, beneficiary, payor, category_id, currency, amount_local, means_of_payment, exchange_rate, type, notes, profile_id, account_id, transfer_account_id, person_id, loan_role, client_key, client_key_fingerprint)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     ).bind(
       description,
       amount,
@@ -1319,7 +1342,8 @@ transactionsRoutes.post('/api/transactions', requireAuth, async (c) => {
       resolvedTransferAccountId,
       person_id,
       loan_role,
-      clientKey
+      clientKey,
+      fingerprint
     ),
   ];
 
@@ -1349,9 +1373,9 @@ transactionsRoutes.post('/api/transactions', requireAuth, async (c) => {
   } catch (error) {
     // Two sends of one key at once (two tabs): the other stored it, and the batch, balance moves
     // and all, was rolled back. That row is the answer.
-    if (clientKey !== null && clientKeyTaken(error)) {
+    if (clientKey !== null && fingerprint !== null && clientKeyTaken(error)) {
       const saved = await savedWithKey(c.env.DB, pid, clientKey);
-      if (saved) return c.json(saved);
+      if (saved) return answerForKey(c, saved, fingerprint);
     }
     throw error;
   }
