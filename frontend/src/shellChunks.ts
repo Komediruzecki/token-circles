@@ -32,7 +32,8 @@ import type { Plugin } from 'vite'
  *   WaitingEntriesDialog lists them: all after an add that got no answer.
  * - features/billLinksLoad.ts, which the badge store (core/achievementsStore.ts) loads on demand on
  *   every first screen: the charges that pay a bill, for Getting started's count. Kept out of the
- *   entry chunk for its size, it is still a chunk the first screen fetches.
+ *   entry chunk for its size, it is still a chunk the first screen fetches. So are the badge
+ *   rules, core/achievements/badgeRules.ts, which the store loads beside its reads.
  * - Parts a page loads on demand inside it. The bill editor's loan payment row (BillEditorLoanRow)
  *   and "This is a loan payment" (LoanPaymentPicker, which LoanPaymentAction loads) open from the
  *   Dashboard, a transaction's drawer and the bulk bar; without them, offline after an update,
@@ -59,6 +60,7 @@ export const SHELL_CHUNKS: readonly string[] = [
   'src/core/entrySender.ts',
   'src/core/entryQueueWrites.ts',
   'src/features/billLinksLoad.ts',
+  'src/core/achievements/badgeRules.ts',
   'src/features/loans/BillEditorLoanRow.tsx',
   'src/features/loans/LoanPaymentPicker.tsx',
 ]
