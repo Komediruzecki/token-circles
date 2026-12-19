@@ -22,7 +22,7 @@
  * that does not come through the button (Enter in a field) does nothing either.
  */
 import { createEffect, createSignal, onCleanup, splitProps } from 'solid-js'
-import { stillSavingMs, writesWaitingForEarlier } from '../../core/writesInFlight'
+import { stillSavingMs, writesWaitingSince } from '../../core/writesInFlight'
 import styles from './Form.module.css'
 import type { JSX } from 'solid-js'
 
@@ -70,11 +70,15 @@ export default function SubmitButton(props: SubmitButtonProps): JSX.Element {
   // This button's own save, on its own clock (review of #894, round 3): past STILL_SAVING_MS it is
   // still saving, whatever another form's write is doing. A label that saves nothing never says so.
   const [slowHere, setSlowHere] = createSignal(false)
+  /** When this button's save began: a write queued since then is its own (writesWaitingSince). */
+  const [busySince, setBusySince] = createSignal(Number.POSITIVE_INFINITY)
   createEffect(() => {
     if (!local.busy) {
       setSlowHere(false)
+      setBusySince(Number.POSITIVE_INFINITY)
       return
     }
+    setBusySince(Date.now())
     const timer = setTimeout(() => setSlowHere(true), stillSavingMs())
     onCleanup(() => {
       clearTimeout(timer)
@@ -82,7 +86,7 @@ export default function SubmitButton(props: SubmitButtonProps): JSX.Element {
   })
   const saves = () => local.busyLabel === undefined || SAVE_VERB.test(local.busyLabel)
   const busyText = () => {
-    if (saves() && writesWaitingForEarlier()) return WAITING_FOR_EARLIER
+    if (saves() && writesWaitingSince(busySince())) return WAITING_FOR_EARLIER
     if (saves() && slowHere()) return STILL_SAVING
     return local.busyLabel ?? SAVING
   }
