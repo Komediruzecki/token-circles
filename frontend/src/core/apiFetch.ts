@@ -2,16 +2,26 @@
  * API Fetch Interceptor
  * Routes API calls to either the real backend (self-hosted) or IndexedDB (serverless)
  */
+import { CLIENT_KEY_REUSED } from '../../../shared/clientKey'
 import { networkError, RequestTimeoutError, WriteUnconfirmedError } from './apiError'
 import { noteAnswer, noteNoAnswer } from './connectivity'
 import { announceDataChanged } from './dataChangedEvent'
 import { invalidateForRequest } from './dataVersions'
 import { withinTime } from './loadFailure'
 import { pageIsLeaving } from './pageLeaving'
+import { isReadSentAsPost } from './readsSentAsPost'
 import { ranOutOfTime } from './requestTimeout'
 import { getStorageMode } from './storage/storageFactory'
 import { addToast } from './toastStore'
-import { trackWrite } from './writesInFlight'
+import {
+  __setStillSavingMsForTest,
+  stillSavingMs,
+  trackWaiting,
+  trackWrite,
+} from './writesInFlight'
+
+// One source for it: the button reads it from writesInFlight too.
+export { STILL_SAVING_MS } from './writesInFlight'
 import type { ApiError } from './apiError'
 import type { StorageMode } from './storage/storageFactory'
 
@@ -68,7 +78,6 @@ function toApiPath(url: string): string | null {
 export const READ_DEADLINE_MS = 20_000
 export const LONG_READ_DEADLINE_MS = 120_000
 export const IDLE_DEADLINE_MS = 30_000
-export const STILL_SAVING_MS = 30_000
 export const WRITE_CAP_MS = 120_000
 export const LONG_WRITE_CAP_MS = 600_000
 
@@ -76,6 +85,10 @@ export type RequestKind = 'read' | 'long-read' | 'write' | 'long-write' | 'uploa
 
 /** Reads the Worker builds in full before it answers: the backup and CSV exports, PDFs, a receipt. */
 const LONG_READ = /^\/api\/(?:export|reports\/[^?]*pdf|receipts\/\d+\/file)/
+
+/** Lookups sent as POST that read every row, or another server, before they answer. */
+const LONG_POST_READ =
+  /^\/api\/(?:import\/(?:execute|googlesheet)|transfer-reviews\/scan)(?:[/?]|$)/
 
 /**
  * Writes that move a file or many rows: `/api/import` and its steps (not `/api/import-rules` and
@@ -98,6 +111,10 @@ export function requestKind(apiPath: string, init?: RequestInit): RequestKind {
   if (READS.has(method)) return LONG_READ.test(apiPath) ? 'long-read' : 'read'
   const body = init?.body
   if (body !== undefined && body !== null && typeof body !== 'string') return 'upload'
+  // A lookup sent as POST because it takes a body changes nothing (core/readsSentAsPost.ts): a read,
+  // which may be ended. The import's dry run, the sheet fetch and the transfer scan's dry run go
+  // through every row, or ask Google, before they answer: the long read's time.
+  if (isReadSentAsPost(apiPath)) return LONG_POST_READ.test(apiPath) ? 'long-read' : 'read'
   if (
     LONG_WRITE.some((pattern) => pattern.test(apiPath)) ||
     (method === 'DELETE' && LONG_DELETE.test(apiPath))
@@ -112,6 +129,7 @@ let deadlineForTest: number | null = null
 /** Tests only: one wait for every deadline, cap and idle gap, so a test runs in milliseconds. */
 export function __setRequestDeadlinesForTest(ms: number | null): void {
   deadlineForTest = ms
+  __setStillSavingMsForTest(ms)
 }
 
 /**
@@ -131,7 +149,6 @@ export function deadlineFor(apiPath: string, init?: RequestInit): number | null 
 }
 
 const idleMs = () => deadlineForTest ?? IDLE_DEADLINE_MS
-const stillSavingMs = () => deadlineForTest ?? STILL_SAVING_MS
 
 /** Statuses whose answer has no body: a Response cannot be built with one. */
 const NO_BODY = [204, 205, 304]
@@ -250,44 +267,103 @@ async function readInTime(
 /** What became of a write: its answer, a failure, or no answer within its cap (it carries on). */
 type WriteOutcome = { answer: Response } | { failure: unknown } | { unconfirmed: true }
 
+/** What a write past its cap does when it ends after all. */
+interface LateEnd {
+  answered: (answer: Response) => void
+  failed: () => void
+}
+
+/**
+ * Edits to one row, one at a time (review of #894, round 3): a newer PUT, PATCH or DELETE of a path
+ * waits until the older one settles, so an edit unconfirmed at its cap can never land after the edit
+ * made after it and undo it. Nothing is aborted to make room: Cloudflare may cancel a Worker handler
+ * whose client hangs up, and cutting a write could stop it halfway. A request the browser holds for
+ * good (a connection that stays up and never answers: Chromium's fetch has no timeout of its own)
+ * holds its row's next edit until the tab closes; that edit's caller hears it is unconfirmed at its
+ * own cap. A create never waits: its client_key and the body it is bound to make sends of one entry
+ * land once, with the newest values, in any order (shared/bodyFingerprint.ts), and a resend held
+ * behind a send the browser never ends would never land.
+ */
+const lanes = new Map<string, Promise<void>>()
+
+/** An edit's lane, its row's path; none for a create (POST). */
+function laneOf(apiPath: string, init: RequestInit): string | null {
+  return (init.method ?? 'GET').toUpperCase() === 'POST' ? null : apiPath.split('?')[0]
+}
+
 /**
  * A write, never cut off. Past STILL_SAVING_MS it counts as still saving; past `cap` (none for an
- * upload) the caller stops waiting while the request carries on, and `landedLate` hears of its
- * answer if one comes. Only the caller's own signal can stop it.
+ * upload) the caller stops waiting while the request carries on, and `late` hears how it ends. A
+ * sign-in, sign-out, 2FA or passkey request is no change to data: it is not counted. Only the
+ * caller's own signal can stop it.
  */
 function writeInTime(
   url: string,
   init: RequestInit,
+  apiPath: string,
   cap: number | null,
-  landedLate: (answer: Response) => void
+  late: LateEnd
 ): Promise<WriteOutcome> {
-  const tracked = trackWrite()
-  const slow = setTimeout(tracked.slowNow, stillSavingMs())
+  const tracked = apiPath.startsWith('/api/auth/') ? null : trackWrite()
+  const lane = laneOf(apiPath, init)
+  const before = lane === null ? undefined : lanes.get(lane)
+  let release: () => void = () => undefined
+  if (lane !== null) {
+    const settled = new Promise<void>((done) => {
+      release = done
+    })
+    const mine = (before ?? Promise.resolve()).then(() => settled)
+    lanes.set(lane, mine)
+    void mine.then(() => {
+      if (lanes.get(lane) === mine) lanes.delete(lane)
+    })
+  }
   let waiting = true
   return new Promise<WriteOutcome>((resolve) => {
+    const slow = tracked === null ? undefined : setTimeout(tracked.slowNow, stillSavingMs())
     const capTimer =
       cap === null
         ? undefined
         : setTimeout(() => {
             waiting = false
+            tracked?.pastCap()
             resolve({ unconfirmed: true })
           }, cap)
     const settle = () => {
       clearTimeout(slow)
       clearTimeout(capTimer)
-      tracked.done()
+      tracked?.done()
+      release()
     }
-    fetch(url, init).then(
-      (answer) => {
+    const send = () => {
+      if (init.signal?.aborted) {
         settle()
-        if (waiting) resolve({ answer: guarded(answer) })
-        else landedLate(answer)
-      },
-      (failure: unknown) => {
-        settle()
-        if (waiting) resolve({ failure })
+        if (waiting) resolve({ failure: aborted(init.signal.reason) })
+        return
       }
-    )
+      fetch(url, init).then(
+        (answer) => {
+          settle()
+          if (waiting) resolve({ answer: guarded(answer) })
+          else late.answered(answer)
+        },
+        (failure: unknown) => {
+          settle()
+          if (waiting) resolve({ failure })
+          else late.failed()
+        }
+      )
+    }
+    if (before === undefined) {
+      send()
+      return
+    }
+    // An older write to this row is on its way: this one goes once it has settled.
+    const queued = trackWaiting()
+    void before.then(() => {
+      queued()
+      send()
+    })
   })
 }
 
@@ -378,6 +454,24 @@ async function readAnswer(
   throw error
 }
 
+/** A write its caller stopped waiting for, which went through after all. */
+export const LATE_SAVED =
+  "A change Token Circles hadn't confirmed went through. If you made it again, check for a copy."
+
+/** A write its caller stopped waiting for, which Token Circles then refused or failed. */
+export const LATE_REFUSED =
+  "A change Token Circles hadn't confirmed didn't save. Make it again if you still want it."
+
+/**
+ * A late refusal said, unless it is an older send of an entry a newer send already saved with the
+ * person's latest values (CLIENT_KEY_REUSED): that one changed nothing they still want.
+ */
+async function lateRefusal(answer: Response): Promise<void> {
+  const body = (await answer.json().catch(() => null)) as { code?: unknown } | null
+  if (body?.code === CLIENT_KEY_REUSED) return
+  addToast(LATE_REFUSED, 'warning', { durationMs: 12_000 })
+}
+
 /**
  * A write's answer, or the ApiError for none. A write sent while the device was offline never
  * left it: offline, as before, and safe to send again. One sent online that got no answer, by
@@ -391,16 +485,22 @@ async function writeAnswer(
   init: RequestInit | undefined
 ): Promise<Response> {
   const sentOnline = window.navigator.onLine
-  const outcome = await writeInTime(target, request, deadlineFor(apiPath, init), (answer) => {
-    noteAnswer()
-    announceWrite(apiPath, init, answer.ok)
-    if (answer.ok) {
-      addToast(
-        "A change Token Circles hadn't confirmed went through. If you made it again, check for a copy.",
-        'info',
-        { durationMs: 12_000 }
-      )
-    }
+  const dataChange = !apiPath.startsWith('/api/auth/')
+  const outcome = await writeInTime(target, request, apiPath, deadlineFor(apiPath, init), {
+    answered: (answer) => {
+      noteAnswer()
+      if (!dataChange) return
+      // Its caller was told it may still go through: how it ended is said, and what it touches is
+      // read again either way.
+      announceWrite(apiPath, init, true)
+      if (answer.ok) addToast(LATE_SAVED, 'info', { durationMs: 12_000 })
+      else if (answer.status === 401) window.dispatchEvent(new Event('auth:required'))
+      else void lateRefusal(answer)
+    },
+    failed: () => {
+      // No answer after all: what it touches is read again, with no new words.
+      if (dataChange) announceWrite(apiPath, init, true)
+    },
   })
   if ('answer' in outcome) return outcome.answer
   const error = 'failure' in outcome ? outcome.failure : undefined

@@ -4,11 +4,18 @@
 
 import { readClearedKinds } from '../../../shared/accessCleared'
 import { transactionPageParams } from '../../../shared/transactionPageRequest'
-import { ApiError, apiErrorFrom } from './apiError'
+import { ApiError, apiErrorFrom, isAnswerLost, lostAnswer } from './apiError'
 import { apiFetch } from './apiFetch'
 import { profileRequestHeaders, rowProfileHeaders, rowProfileId } from './apiProfileScope'
 import { normalizeCurrencyCode } from './currencies'
 import { logger } from './logger.js'
+import {
+  clearPendingSignOut,
+  endPendingSignOut,
+  SIGN_IN_WAITS_FOR_SIGN_OUT_MS,
+  signOutPending,
+} from './pendingSignOut'
+import { isReadSentAsPost } from './readsSentAsPost'
 import type { ClearedKind } from '../../../shared/accessCleared'
 import type {
   CurrencyOpenBalance,
@@ -28,6 +35,9 @@ import type { ApiSchemaName, ApiSchemaOutput } from './apiSchemas'
 // vite proxy forwards to the local worker. Set VITE_API_URL (e.g. https://api.dev.<domain>) for
 // deployed server-mode builds where the API lives on a sibling subdomain.
 const API_BASE = `${import.meta.env.VITE_API_URL ?? ''}/api`
+
+/** The typed client's requests that start a session (core/pendingSignOut.ts settles one first). */
+const SIGNS_IN = /^\/auth\/(?:login|register|email-code\/verify)(?:[/?]|$)/
 
 /** Build the `?startDate=&endDate=` suffix shared by the tag summary endpoints. */
 function rangeQuery(range?: { startDate?: string; endDate?: string }): string {
@@ -146,8 +156,14 @@ export class ApiClient {
       delete headers['Content-Type']
     }
 
+    // A sign-in settles a sign-out this device has pending first, and its success ends it, so no
+    // resend can end the new session (core/pendingSignOut.ts).
+    const signsIn = method === 'POST' && SIGNS_IN.test(endpoint)
+    if (signsIn) await endPendingSignOut(SIGN_IN_WAITS_FOR_SIGN_OUT_MS)
+
     try {
       const response = await apiFetch(url, requestOptions)
+      if (signsIn && response.ok) clearPendingSignOut()
 
       if (!response.ok) {
         askToSignInAgain(response.status, method, endpoint)
@@ -183,18 +199,19 @@ export class ApiClient {
       // surfaces pass through. See core/dataChangedEvent.ts.
 
       const contentType = response.headers.get('content-type')
-      if (contentType === null || !contentType.includes('application/json')) {
-        return {} as T
-      }
-
+      const isJson = contentType !== null && contentType.includes('application/json')
       // A write the Worker answered 2xx is saved, whatever becomes of its body (one that stalls or
-      // breaks on a weak connection): it is not handed back as a failure, which would invite a
-      // second send. What it changed is read again (apiFetch announced it with the status line).
-      if (method !== 'GET') {
-        const saved: unknown = await response.json().catch(() => undefined)
-        if (saved === undefined) return {} as T
+      // breaks on a weak connection, or one that is not JSON): it is not handed back as a failure,
+      // which would invite a second send. What it changed is read again (apiFetch announced it with
+      // the status line), and a caller that needs the answer is told it is lost (isAnswerLost).
+      // A lookup sent as POST is a read (core/readsSentAsPost.ts): its broken answer fails.
+      if (method !== 'GET' && !isReadSentAsPost(`/api${endpoint}`)) {
+        if (!isJson) return response.status === 204 ? ({} as T) : (lostAnswer() as T)
+        const saved: unknown = await response.json().catch(() => lostAnswer())
+        if (isAnswerLost(saved)) return saved as T
         return (schema && schemas ? checked(await schemas, schema, saved, endpoint) : saved) as T
       }
+      if (!isJson) return {} as T
       const rawData = await response.json()
 
       if (schema && schemas) return checked(await schemas, schema, rawData, endpoint) as T
@@ -239,6 +256,9 @@ export class ApiClient {
     | { kind: 'signed-out' }
     | { kind: 'unanswered'; why: 'network' | 'server' }
   > {
+    // A sign-out this device asked for goes first: until it lands, no session is trusted, so the
+    // account that signed out never opens again here (core/pendingSignOut.ts).
+    if (signOutPending() && !(await endPendingSignOut())) return { kind: 'signed-out' }
     try {
       return { kind: 'signed-in', account: await this.readSignedInAccount() }
     } catch (error) {
@@ -283,7 +303,10 @@ export class ApiClient {
    * works no matter which host/origin the browser is on (fixes mobile). Server mode only.
    */
   loginWithGoogle(): void {
-    window.location.href = `${API_BASE}/auth/google/start`
+    // A pending sign-out goes first, as before any sign-in (core/pendingSignOut.ts).
+    void endPendingSignOut(SIGN_IN_WAITS_FOR_SIGN_OUT_MS).then(() => {
+      window.location.href = `${API_BASE}/auth/google/start`
+    })
   }
 
   /**
@@ -1165,7 +1188,8 @@ export class ApiClient {
       throw new Error(errorMsg !== undefined ? errorMsg : 'Failed to upload receipt')
     }
 
-    return await response.json()
+    // Uploaded: an answer that broke on the way is no failure, which would invite a second copy.
+    return (await response.json().catch(() => lostAnswer())) as Models.Receipt
   }
 
   /**
@@ -1679,11 +1703,14 @@ async function parseJsonResponse<T>(response: Response, method: string, url: str
     throw await apiErrorFrom(response)
   }
   const contentType = response.headers.get('content-type')
-  if (contentType !== null && contentType.includes('application/json')) {
-    // A write answered 2xx is saved even when its body does not arrive (as in `request()`).
-    if (method !== 'GET') return (await response.json().catch(() => ({}))) as T
-    return (await response.json()) as T
+  const isJson = contentType !== null && contentType.includes('application/json')
+  // A write answered 2xx is saved even when its body does not arrive or is not JSON (as in
+  // `request()`): never a failure, and a caller that needs the answer is told it is lost.
+  if (method !== 'GET' && !isReadSentAsPost(url.slice(url.indexOf('/api/')))) {
+    if (!isJson) return response.status === 204 ? ({} as T) : (lostAnswer() as T)
+    return (await response.json().catch(() => lostAnswer())) as T
   }
+  if (isJson) return (await response.json()) as T
   throw new Error('Invalid response format')
 }
 

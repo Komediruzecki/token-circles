@@ -29,6 +29,11 @@ export class ApiError extends Error {
    */
   code?: string
   /**
+   * The row the answer is about, when it named one: a transaction key sent again with other
+   * details names the row its first send stored (CLIENT_KEY_REUSED, shared/clientKey.ts).
+   */
+  rowId?: number
+  /**
    * How many seconds the answer asked the client to wait before asking again (its Retry-After), on
    * a 429 or a 503 that named one. The boot screen counts it down (components/OrbitSpinner.tsx).
    */
@@ -173,10 +178,31 @@ export async function apiErrorFrom(response: Response): Promise<ApiError> {
     error.checkValidFor = seconds
   }
   if (typeof data.code === 'string' && data.code !== '') error.code = data.code
+  if (typeof data.id === 'number' && Number.isInteger(data.id) && data.id > 0) error.rowId = data.id
   // Read whatever the body was: a Cloudflare page in front of the Worker is HTML, and still says
   // how long to wait. (Cross-origin, the browser shows it only because the Worker exposes it.)
   error.retryAfter = retryAfterSeconds(response.headers.get('retry-after'))
   return error
+}
+
+const lostAnswers = new WeakSet<object>()
+
+/**
+ * What a write resolves to when Token Circles answered it 2xx but its answer could not be read: a
+ * body that stalled or broke on a weak connection, or one that was not JSON. The write is saved,
+ * so this is no failure (that would invite a second send, core/apiFetch.ts), but nothing in it
+ * can be used. A caller that reads the answer (a new row's id) asks `isAnswerLost` and reads again,
+ * or says what it could not do: it never stores or acts on the id that is not there.
+ */
+export function lostAnswer(): object {
+  const answer = {}
+  lostAnswers.add(answer)
+  return answer
+}
+
+/** Whether `answer` is a saved write's answer that could not be read (`lostAnswer`). */
+export function isAnswerLost(answer: unknown): boolean {
+  return typeof answer === 'object' && answer !== null && lostAnswers.has(answer)
 }
 
 /** The ApiError for a request that got no answer: the network, not the server. */
