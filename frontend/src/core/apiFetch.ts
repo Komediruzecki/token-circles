@@ -2,7 +2,7 @@
  * API Fetch Interceptor
  * Routes API calls to either the real backend (self-hosted) or IndexedDB (serverless)
  */
-import { networkError, RequestTimeoutError } from './apiError'
+import { networkError, RequestTimeoutError, WriteUnconfirmedError } from './apiError'
 import { noteAnswer, noteNoAnswer } from './connectivity'
 import { announceDataChanged } from './dataChangedEvent'
 import { invalidateForRequest } from './dataVersions'
@@ -10,6 +10,9 @@ import { withinTime } from './loadFailure'
 import { pageIsLeaving } from './pageLeaving'
 import { ranOutOfTime } from './requestTimeout'
 import { getStorageMode } from './storage/storageFactory'
+import { addToast } from './toastStore'
+import { trackWrite } from './writesInFlight'
+import type { ApiError } from './apiError'
 import type { StorageMode } from './storage/storageFactory'
 
 // We lazy-import to avoid circular deps and to only load IndexedDB when needed
@@ -32,67 +35,184 @@ async function getLocalRouter(): Promise<(url: string, init?: RequestInit) => Pr
 export const API_ORIGIN = (import.meta.env.VITE_API_URL ?? '').replace(/\/+$/, '')
 
 /**
- * How long a request to the Worker may take, its answer's body included, before it fails with
- * RequestTimeoutError. fetch has no timeout of its own: on a stalled phone connection a request
- * neither answers nor fails, and whatever waits on it (the boot screen, a page, a card) waited too.
- *
- * - A read, 20 s. The Worker answers a read from D1 in well under a second; 20 s is a slow phone
- *   connection and a cold start several times over, and the wait a Dashboard card already had
- *   (WIDGET_TIMEOUT_MS in core/loadFailure.ts), so a card and its request give up together.
- * - A write, 30 s. A few rows, but a write that gives up early may still land, and the person then
- *   sends it again, so it waits longer than a read before saying so.
- * - A long request, 2 minutes (LONG_REQUEST below, and any body that is not JSON text: a file):
- *   imports, restores, uploads, exports, PDF reports and changes to many rows at once. They move a
- *   whole file or an account's rows; a few MB on a slow phone upload take tens of seconds.
+ * Return the app-API path (`/api/...`, incl. query) when `url` targets our API — either a
+ * relative `/api/*` path or an absolute `${VITE_API_URL}/api/*` URL. Null for anything else
+ * (CDN, external services), which must always pass through to the network.
  */
-export const READ_DEADLINE_MS = 20_000
-export const WRITE_DEADLINE_MS = 30_000
-export const LONG_DEADLINE_MS = 120_000
+function toApiPath(url: string): string | null {
+  if (url.startsWith('/api')) return url
+  if (API_ORIGIN && url.startsWith(`${API_ORIGIN}/api`)) return url.slice(API_ORIGIN.length)
+  return null
+}
 
 /**
- * The paths whose requests are long: `/api/import` and its steps (not `/api/import-rules` and the
- * other lists named import-something), exports, PDF reports, a receipt's upload and its file, the
- * erase-everything routes, and the changes to many transactions at once.
+ * How long Token Circles waits for an answer, by kind of request (`requestKind`). Nothing that
+ * changes data is ever cut off: a client that hangs up may cancel the Worker's work, and a handler
+ * that does its work in steps (files in R2 first, then one D1 batch) would stop halfway.
+ *
+ * - A read gets READ_DEADLINE_MS (20 s) to its first byte, the status line: the Worker answers a
+ *   read from D1 in well under a second, and 20 s is a slow phone connection and a cold start
+ *   several times over, the wait a Dashboard card already had (WIDGET_TIMEOUT_MS). Exports, PDF
+ *   reports and receipt files, which the Worker builds before it answers, get 2 minutes. After the
+ *   first byte, the body may take as long as it keeps coming: it fails only when nothing arrives
+ *   for IDLE_DEADLINE_MS (30 s). A big backup arriving steadily is never cut. Cutting a read is safe.
+ * - A write is never cut. Past STILL_SAVING_MS (30 s) the app says it is still saving
+ *   (core/writesInFlight.ts). Past its cap, 2 minutes (10 for imports, restores, the erase routes,
+ *   bulk changes and deletes of a profile, an account or every transaction), the caller stops
+ *   waiting with WriteUnconfirmedError, which says it may still go through, and the data it
+ *   touches is read again; the request carries on, and if it lands later that data is read again.
+ *   An upload (a body that is not text: a file) has no cap, as fetch cannot say how much of it has
+ *   gone, and a 5 MB photo on a weak uplink takes minutes. A write's status line ends its wait: a
+ *   2xx is a save, announced at once, however slow its body is.
  */
-const LONG_REQUEST: readonly RegExp[] = [
+export const READ_DEADLINE_MS = 20_000
+export const LONG_READ_DEADLINE_MS = 120_000
+export const IDLE_DEADLINE_MS = 30_000
+export const STILL_SAVING_MS = 30_000
+export const WRITE_CAP_MS = 120_000
+export const LONG_WRITE_CAP_MS = 600_000
+
+export type RequestKind = 'read' | 'long-read' | 'write' | 'long-write' | 'upload'
+
+/** Reads the Worker builds in full before it answers: the backup and CSV exports, PDFs, a receipt. */
+const LONG_READ = /^\/api\/(?:export|reports\/[^?]*pdf|receipts\/\d+\/file)/
+
+/**
+ * Writes that move a file or many rows: `/api/import` and its steps (not `/api/import-rules` and
+ * the other lists named import-something), the erase routes, and changes to many transactions.
+ */
+const LONG_WRITE: readonly RegExp[] = [
   /^\/api\/import(?:[/?]|$)/,
-  /^\/api\/(?:export|clear-all|profile\/data|profiles\/reseed-demo|transfer-reviews\/scan|v1\/import)/,
-  /^\/api\/reports\/[^?]*pdf/,
-  /^\/api\/receipts\/(?:upload|\d+\/file)/,
+  /^\/api\/(?:clear-all|profile\/data|profiles\/reseed-demo|transfer-reviews\/scan|v1\/import)/,
   /^\/api\/transactions\/(?:bulk|reconcile)/,
 ]
 
+/** Deletes that do work outside one D1 batch first (R2 files, the Stripe customer). */
+const LONG_DELETE = /^\/api\/(?:profiles\/\d+|account|transactions)(?:\?|$)/
+
+const READS = new Set(['GET', 'HEAD', 'OPTIONS'])
+
+/** What kind of request `init` makes of `apiPath`, for its deadline. */
+export function requestKind(apiPath: string, init?: RequestInit): RequestKind {
+  const method = (init?.method ?? 'GET').toUpperCase()
+  if (READS.has(method)) return LONG_READ.test(apiPath) ? 'long-read' : 'read'
+  const body = init?.body
+  if (body !== undefined && body !== null && typeof body !== 'string') return 'upload'
+  if (
+    LONG_WRITE.some((pattern) => pattern.test(apiPath)) ||
+    (method === 'DELETE' && LONG_DELETE.test(apiPath))
+  ) {
+    return 'long-write'
+  }
+  return 'write'
+}
+
 let deadlineForTest: number | null = null
 
-/** Tests only: one deadline for every request, so a request that never answers fails in `ms`. */
+/** Tests only: one wait for every deadline, cap and idle gap, so a test runs in milliseconds. */
 export function __setRequestDeadlinesForTest(ms: number | null): void {
   deadlineForTest = ms
 }
 
-/** The deadline for a request to `apiPath` (`/api/...`) sent with `init`. */
-export function deadlineFor(apiPath: string, init?: RequestInit): number {
+/**
+ * How long a request may wait: a read for its first byte, a write before its caller stops waiting.
+ * Null for an upload, which waits as long as the browser does.
+ */
+export function deadlineFor(apiPath: string, init?: RequestInit): number | null {
+  const kind = requestKind(apiPath, init)
+  if (kind === 'upload') return null
   if (deadlineForTest !== null) return deadlineForTest
-  const body = init?.body
-  if (
-    LONG_REQUEST.some((pattern) => pattern.test(apiPath)) ||
-    (body !== undefined && body !== null && typeof body !== 'string')
-  ) {
-    return LONG_DEADLINE_MS
-  }
-  const method = (init?.method ?? 'GET').toUpperCase()
-  return method === 'GET' || method === 'HEAD' ? READ_DEADLINE_MS : WRITE_DEADLINE_MS
+  return {
+    read: READ_DEADLINE_MS,
+    'long-read': LONG_READ_DEADLINE_MS,
+    write: WRITE_CAP_MS,
+    'long-write': LONG_WRITE_CAP_MS,
+  }[kind]
 }
+
+const idleMs = () => deadlineForTest ?? IDLE_DEADLINE_MS
+const stillSavingMs = () => deadlineForTest ?? STILL_SAVING_MS
 
 /** Statuses whose answer has no body: a Response cannot be built with one. */
 const NO_BODY = [204, 205, 304]
 
+/** An abort, for a browser that gave none (Safari before 15.4 drops an abort's reason). */
+const aborted = (reason: unknown): unknown =>
+  reason ?? new DOMException('The operation was aborted.', 'AbortError')
+
+/** A request the browser cancelled because the page is going: not a failure (pageLeaving.ts). */
+function cancelledBy(error: unknown): ApiError {
+  const cancelled = networkError(error)
+  cancelled.cancelled = true
+  cancelled.__handled = true
+  return cancelled
+}
+
 /**
- * `fetch`, ended at `ms`: the answer with its body read in full, so the deadline covers a body that
- * stalls halfway as well as an answer that never comes. Ending it aborts the request, and rejects
- * at once even where the fetch ignores its signal. The caller's own signal stops it too, with the
- * caller's reason. `late()` says whether the deadline is what ended it.
+ * `body` as it arrives, failing with RequestTimeoutError when no chunk comes for the idle gap
+ * while it is being read. Chunks pass through, so a large answer is held once, by its reader.
  */
-async function fetchInTime(
+function guardBody(body: ReadableStream<Uint8Array>): ReadableStream<Uint8Array> {
+  const reader = body.getReader()
+  let timer: ReturnType<typeof setTimeout> | undefined
+  let over = false
+  return new ReadableStream<Uint8Array>({
+    pull: async (controller) => {
+      const fail = (error: unknown) => {
+        if (over) return
+        over = true
+        controller.error(error)
+      }
+      timer = setTimeout(() => {
+        const stalled = new RequestTimeoutError()
+        fail(stalled)
+        reader.cancel(stalled).catch(() => undefined)
+      }, idleMs())
+      try {
+        const { done, value } = await reader.read()
+        clearTimeout(timer)
+        if (over) return
+        if (done) {
+          over = true
+          controller.close()
+        } else {
+          controller.enqueue(value)
+        }
+      } catch (error) {
+        clearTimeout(timer)
+        fail(
+          pageIsLeaving()
+            ? cancelledBy(error)
+            : error instanceof TypeError
+              ? networkError(error)
+              : error
+        )
+      }
+    },
+    cancel: async (reason) => {
+      clearTimeout(timer)
+      over = true
+      await reader.cancel(reason)
+    },
+  })
+}
+
+/** `answer` with its body guarded (guardBody), the status and headers as they came. */
+function guarded(answer: Response): Response {
+  const body = NO_BODY.includes(answer.status) || answer.body === null ? null : answer.body
+  return new Response(body === null ? null : guardBody(body), {
+    status: answer.status,
+    statusText: answer.statusText,
+    headers: answer.headers,
+  })
+}
+
+/**
+ * A read, ended at `ms` if its status line has not come: the request is aborted, and the wait
+ * rejects at once even where the fetch ignores its signal. The caller's own signal stops it too,
+ * with the caller's reason. `late` says whether the deadline ended it.
+ */
+async function readInTime(
   url: string,
   init: RequestInit,
   ms: number
@@ -112,24 +232,13 @@ async function fetchInTime(
   try {
     const answer = await new Promise<Response>((resolve, reject) => {
       const stop = () => {
-        reject(controller.signal.reason as Error)
+        reject(aborted(controller.signal.reason) as Error)
       }
       if (controller.signal.aborted) stop()
       controller.signal.addEventListener('abort', stop)
-      fetch(url, { ...init, signal: controller.signal })
-        .then(async (sent) => {
-          const body = NO_BODY.includes(sent.status) ? null : await sent.arrayBuffer()
-          resolve(
-            new Response(body, {
-              status: sent.status,
-              statusText: sent.statusText,
-              headers: sent.headers,
-            })
-          )
-        })
-        .catch(reject)
+      fetch(url, { ...init, signal: controller.signal }).then(resolve, reject)
     })
-    return { answer }
+    return { answer: guarded(answer) }
   } catch (failure) {
     return { failure, late }
   } finally {
@@ -138,15 +247,48 @@ async function fetchInTime(
   }
 }
 
+/** What became of a write: its answer, a failure, or no answer within its cap (it carries on). */
+type WriteOutcome = { answer: Response } | { failure: unknown } | { unconfirmed: true }
+
 /**
- * Return the app-API path (`/api/...`, incl. query) when `url` targets our API — either a
- * relative `/api/*` path or an absolute `${VITE_API_URL}/api/*` URL. Null for anything else
- * (CDN, external services), which must always pass through to the network.
+ * A write, never cut off. Past STILL_SAVING_MS it counts as still saving; past `cap` (none for an
+ * upload) the caller stops waiting while the request carries on, and `landedLate` hears of its
+ * answer if one comes. Only the caller's own signal can stop it.
  */
-function toApiPath(url: string): string | null {
-  if (url.startsWith('/api')) return url
-  if (API_ORIGIN && url.startsWith(`${API_ORIGIN}/api`)) return url.slice(API_ORIGIN.length)
-  return null
+function writeInTime(
+  url: string,
+  init: RequestInit,
+  cap: number | null,
+  landedLate: (answer: Response) => void
+): Promise<WriteOutcome> {
+  const tracked = trackWrite()
+  const slow = setTimeout(tracked.slowNow, stillSavingMs())
+  let waiting = true
+  return new Promise<WriteOutcome>((resolve) => {
+    const capTimer =
+      cap === null
+        ? undefined
+        : setTimeout(() => {
+            waiting = false
+            resolve({ unconfirmed: true })
+          }, cap)
+    const settle = () => {
+      clearTimeout(slow)
+      clearTimeout(capTimer)
+      tracked.done()
+    }
+    fetch(url, init).then(
+      (answer) => {
+        settle()
+        if (waiting) resolve({ answer: guarded(answer) })
+        else landedLate(answer)
+      },
+      (failure: unknown) => {
+        settle()
+        if (waiting) resolve({ failure })
+      }
+    )
+  })
 }
 
 /**
@@ -210,6 +352,68 @@ function announceWrite(apiPath: string, init: RequestInit | undefined, ok: boole
 }
 
 /**
+ * A read's answer, or the ApiError for none: no answer at all (a TypeError, "Failed to fetch",
+ * which tells a person nothing), or none by its deadline, or past the caller's own time
+ * (core/requestTimeout.ts): RequestTimeoutError, or offline if the device went offline meanwhile.
+ * Any other abort is the caller's own doing and stays as it is.
+ */
+async function readAnswer(
+  target: string,
+  request: RequestInit,
+  apiPath: string,
+  init: RequestInit | undefined
+): Promise<Response> {
+  const sent = await readInTime(target, request, deadlineFor(apiPath, init) ?? READ_DEADLINE_MS)
+  if ('answer' in sent) return sent.answer
+  const error = sent.failure
+  // The page is going: the browser cancelled what was on its way. Not a failure, so nothing logs
+  // it and the connection notice does not hear of it (core/pageLeaving.ts).
+  if (pageIsLeaving()) throw cancelledBy(error)
+  const timedOut = sent.late || ranOutOfTime(error)
+  if (timedOut || error instanceof TypeError) {
+    // The connection notice decides whether that was one dropped request or no connection.
+    noteNoAnswer()
+    throw timedOut && window.navigator.onLine ? new RequestTimeoutError(error) : networkError(error)
+  }
+  throw error
+}
+
+/**
+ * A write's answer, or the ApiError for none. A write sent while the device was offline never
+ * left it: offline, as before, and safe to send again. One sent online that got no answer, by
+ * its cap or because the connection dropped, may have landed: WriteUnconfirmedError, and the data
+ * it touches is read again now, and again when its answer comes if it does.
+ */
+async function writeAnswer(
+  target: string,
+  request: RequestInit,
+  apiPath: string,
+  init: RequestInit | undefined
+): Promise<Response> {
+  const sentOnline = window.navigator.onLine
+  const outcome = await writeInTime(target, request, deadlineFor(apiPath, init), (answer) => {
+    noteAnswer()
+    announceWrite(apiPath, init, answer.ok)
+    if (answer.ok) {
+      addToast(
+        "A change Token Circles hadn't confirmed went through. If you made it again, check for a copy.",
+        'info',
+        { durationMs: 12_000 }
+      )
+    }
+  })
+  if ('answer' in outcome) return outcome.answer
+  const error = 'failure' in outcome ? outcome.failure : undefined
+  if (pageIsLeaving()) throw cancelledBy(error)
+  if ('failure' in outcome && !(error instanceof TypeError)) throw error
+  noteNoAnswer()
+  if (!sentOnline) throw networkError(error)
+  // Whatever it changed may have changed: what shows it is read again.
+  announceWrite(apiPath, init, true)
+  throw new WriteUnconfirmedError(error)
+}
+
+/**
  * Replacement for window.fetch that intercepts app-API calls in serverless mode.
  * In self-hosted mode, passes through to the real fetch.
  *
@@ -227,43 +431,19 @@ export async function apiFetch(url: string, init?: RequestInit): Promise<Respons
   // origin. Default credentials to 'include' so the session cookie rides along cross-origin.
   if (mode === 'self-hosted') {
     if (apiPath) {
-      const sent = await fetchInTime(
-        `${API_ORIGIN}${apiPath}`,
-        {
-          ...init,
-          headers: withTimeZone(init?.headers),
-          // Pin credentials last so a caller's own `init.credentials` can't override it
-          // and silently drop the cross-origin session cookie.
-          credentials: 'include',
-        },
-        deadlineFor(apiPath, init)
-      )
-      if ('failure' in sent) {
-        const error = sent.failure
-        // The page is going: the browser cancelled what was on its way. Not a failure, so nothing
-        // logs it and the connection notice does not hear of it (core/pageLeaving.ts).
-        if (pageIsLeaving()) {
-          const cancelled = networkError(error)
-          cancelled.cancelled = true
-          cancelled.__handled = true
-          throw cancelled
-        }
-        // No answer at all: fetch rejects with a TypeError ("Failed to fetch"), which tells a
-        // person nothing. Both client surfaces pass through here, so both get the same ApiError
-        // for it (core/apiError.ts). A request past its deadline, or past the caller's own time
-        // (core/requestTimeout.ts), is a RequestTimeoutError, or offline if the device went
-        // offline meanwhile. Any other abort is the caller's own doing and stays as it is.
-        const timedOut = sent.late || ranOutOfTime(error, init?.signal)
-        if (timedOut || error instanceof TypeError) {
-          // The connection notice decides whether that was one dropped request or no connection.
-          noteNoAnswer()
-          throw timedOut && window.navigator.onLine
-            ? new RequestTimeoutError(error)
-            : networkError(error)
-        }
-        throw error
+      const target = `${API_ORIGIN}${apiPath}`
+      const request: RequestInit = {
+        ...init,
+        headers: withTimeZone(init?.headers),
+        // Pin credentials last so a caller's own `init.credentials` can't override it
+        // and silently drop the cross-origin session cookie.
+        credentials: 'include',
       }
-      const response = sent.answer
+      const kind = requestKind(apiPath, init)
+      const response =
+        kind === 'read' || kind === 'long-read'
+          ? await readAnswer(target, request, apiPath, init)
+          : await writeAnswer(target, request, apiPath, init)
       noteAnswer()
       announceWrite(apiPath, init, response.ok)
       // Only the Worker answers this; local-first has no account to confirm.
@@ -276,7 +456,7 @@ export async function apiFetch(url: string, init?: RequestInit): Promise<Respons
   // Serverless: route app-API calls to the IndexedDB-backed local router. Its chunk gets the read
   // deadline to arrive; the router bounds its own wait for the database (databaseOpen in idb.ts).
   if (apiPath) {
-    const router = await withinTime(getLocalRouter(), deadlineFor('/api', undefined))
+    const router = await withinTime(getLocalRouter(), deadlineFor('/api') ?? READ_DEADLINE_MS)
     const response = await router(apiPath, init)
     announceWrite(apiPath, init, response.ok)
     return response

@@ -354,14 +354,12 @@ describe('a request that runs out of time', () => {
     vi.useRealTimers()
   })
 
-  it('gives ApiError 0 at 15 s, and counts as no answer', async () => {
+  it('gives ApiError 0 at 15 s, counts as no answer, and leaves the add on its way', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-    const { apiFetch, timeout, ApiError, connectivity } = await loadHanging()
+    const { apiFetch, timeout, ApiError, connectivity, fetchSpy } = await loadHanging()
     const noAnswer = vi.spyOn(connectivity, 'noteNoAnswer')
 
-    const sent = timeout.withAnswerTimeout((signal) =>
-      apiFetch('/api/transactions', { method: 'POST', signal })
-    )
+    const sent = timeout.withAnswerTimeout(() => apiFetch('/api/transactions', { method: 'POST' }))
     const failed = sent.catch((error: unknown) => error)
     await vi.advanceTimersByTimeAsync(14_999)
     expect(noAnswer).not.toHaveBeenCalled()
@@ -371,6 +369,9 @@ describe('a request that runs out of time', () => {
     expect(error).toBeInstanceOf(ApiError)
     expect((error as InstanceType<typeof ApiError>).status).toBe(0)
     expect(noAnswer).toHaveBeenCalled()
+    // A write is never cut: the Worker may be halfway through it (core/apiFetch.ts).
+    const signal = (fetchSpy.mock.calls[0]?.[1] as RequestInit | undefined)?.signal
+    expect(signal?.aborted ?? false).toBe(false)
   })
 
   it('is still an AbortError when the caller aborted it', async () => {

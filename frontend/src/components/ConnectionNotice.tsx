@@ -16,6 +16,7 @@
 import { createEffect, createSignal, on, onCleanup, Show } from 'solid-js'
 import { connection, serverIsFailing } from '../core/connectivity'
 import { openWaitingEntries, refusedCount, waitingCount } from '../core/entryQueue'
+import { writesStillSaving } from '../core/writesInFlight'
 import styles from './ConnectionNotice.module.css'
 import type { Connection } from '../core/connectivity'
 
@@ -26,6 +27,13 @@ export type NoticeContext = 'account' | 'sign-in' | 'device'
 export const BACK_ONLINE_MS = 3_000
 
 export const BACK_ONLINE = "You're back online."
+
+/**
+ * What the line says while a change has been on its way past STILL_SAVING_MS: it is never cut off
+ * (core/apiFetch.ts), and closing the app could leave it unsaved.
+ */
+export const STILL_SAVING_WORDS =
+  "Still saving your change. Keep Token Circles open until it's done."
 
 /** What the line says while the Worker answers the sign-in check with an error of its own. */
 export function serverTroubleWords(where: NoticeContext): string | null {
@@ -152,12 +160,14 @@ export default function ConnectionNotice(props: { where: NoticeContext }) {
   })
   const words = () =>
     connectionWords(connection(), props.where) ??
-    (serverIsFailing() ? serverTroubleWords(props.where) : null)
+    (serverIsFailing() ? serverTroubleWords(props.where) : null) ??
+    (writesStillSaving() ? STILL_SAVING_WORDS : null)
   const waiting = () =>
     props.where === 'account' ? waitingWords(waitingCount(), refusedCount()) : null
   const state = () => {
     if (words() === null) return 'entries-waiting'
-    return connection() === 'online' ? 'server-failing' : connection()
+    if (connection() !== 'online') return connection()
+    return serverIsFailing() ? 'server-failing' : 'still-saving'
   }
   return (
     // The live region is always there, so a screen reader hears the line when it appears.

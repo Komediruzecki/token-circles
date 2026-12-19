@@ -1,13 +1,14 @@
 /**
- * Every request to the Worker ends: with its answer, with a failure, or, past its deadline, with a
- * timeout that says so.
+ * Every request to the Worker ends with its answer, a failure, or a notice that says why, and no
+ * deadline ever cuts a write or a transfer still moving.
  *
  * fetch has no timeout of its own. On a phone a request can neither answer nor fail: the connection
- * stalls, a captive portal holds it, iOS gives up only after minutes. Whatever waited on it (the
- * boot screen, a page, a card) waited as long. apiFetch now gives each request a deadline by kind:
- * a read 20 s, a write 30 s, and imports, exports, uploads, PDF reports and bulk changes 2 min. Its
- * answer's body is read inside the same deadline, so an answer that stalls halfway fails the same
- * way. An abort the caller asked for stays a plain abort.
+ * stalls, a captive portal holds it, iOS gives up only after minutes. A read now gets 20 s to its
+ * first byte, then fails only when its body stops coming for 30 s. A write is never cut off (a
+ * client that hangs up can stop the Worker's work halfway): past 30 s it is still saving, past its
+ * cap (2 minutes, 10 for imports, restores, bulk changes and the big deletes) its caller hears it
+ * may still go through, and an upload waits as long as the browser does. An abort the caller asked
+ * for stays a plain abort.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -116,58 +117,154 @@ describe('a read that never answers', () => {
   })
 })
 
-describe('the deadline by kind of request', () => {
-  it('gives a write 30 s', async () => {
-    const { apiFetch } = await load(hangingFetch())
+describe('a write that gets no answer', () => {
+  /** A fetch that never answers and never stops, and the signals it was handed. */
+  function silentWorker() {
+    const signals: Array<AbortSignal | null | undefined> = []
+    const fetchImpl = (_url: string, init?: RequestInit) => {
+      signals.push(init?.signal)
+      return new Promise<Response>(() => {})
+    }
+    return { fetchImpl, signals }
+  }
+
+  it('is never cut off: still saving at 30 s, unconfirmed at 2 minutes, and still on its way', async () => {
+    const worker = silentWorker()
+    const { apiFetch, describeFailure } = await load(worker.fetchImpl)
+    const { writesStillSaving, writesInFlight } = await import('../writesInFlight')
     const standing = follow(
-      apiFetch('/api/categories', { method: 'POST', body: JSON.stringify({ name: 'Sample' }) })
+      apiFetch('/api/bills', { method: 'POST', body: JSON.stringify({ name: 'Sample Water' }) })
     )
 
     await vi.advanceTimersByTimeAsync(29_999)
-    expect(standing().state).toBe('waiting')
+    expect(writesStillSaving()).toBe(false)
     await vi.advanceTimersByTimeAsync(1)
-    expect(standing().state).toBe('failed')
+    expect(writesStillSaving()).toBe(true)
+    expect(standing().state).toBe('waiting')
+
+    await vi.advanceTimersByTimeAsync(90_000)
+    const now = standing()
+    expect(now.state).toBe('failed')
+    const error = (now as { error: unknown }).error
+    expect(describeFailure(error).kind).toBe('unconfirmed')
+    expect(describeFailure(error).retry).toBe(false)
+    expect((error as Error).message).toBe(
+      "Token Circles hasn't confirmed this change. It may still go through, so check before you try it again."
+    )
+    // Nothing aborted it: it may be halfway through the Worker's work.
+    expect(worker.signals.every((signal) => !signal?.aborted)).toBe(true)
+    expect(writesInFlight()).toBe(1)
   })
 
   it.each([
     ['an import', '/api/import/execute', { method: 'POST', body: '{"rows":[]}' }],
     ['a restore', '/api/import', { method: 'POST', body: '{"version":3}' }],
-    ['an export', '/api/export', { method: 'GET' }],
-    ['a PDF report', '/api/reports/monthly-pdf?month=9&year=2026', { method: 'GET' }],
     ['a bulk change', '/api/transactions/bulk', { method: 'POST', body: '{"ids":[1,2]}' }],
-    ['an upload', '/api/receipts/upload', { method: 'POST', body: new FormData() }],
-  ] as const)('gives %s two minutes', async (_name, path, init) => {
-    const { apiFetch } = await load(hangingFetch())
+    ['deleting a profile', '/api/profiles/4', { method: 'DELETE' }],
+    ['deleting the account', '/api/account', { method: 'DELETE' }],
+    ['deleting every transaction', '/api/transactions', { method: 'DELETE' }],
+  ] as const)('waits 10 minutes before %s is unconfirmed', async (_name, path, init) => {
+    const { apiFetch } = await load(silentWorker().fetchImpl)
     const standing = follow(apiFetch(path, init as RequestInit))
 
-    await vi.advanceTimersByTimeAsync(119_999)
+    await vi.advanceTimersByTimeAsync(599_999)
     expect(standing().state).toBe('waiting')
     await vi.advanceTimersByTimeAsync(1)
     expect(standing().state).toBe('failed')
   })
+
+  it('waits for an upload as long as the browser does: it may still be sending', async () => {
+    const { apiFetch } = await load(silentWorker().fetchImpl)
+    const standing = follow(
+      apiFetch('/api/receipts/upload', { method: 'POST', body: new FormData() })
+    )
+
+    await vi.advanceTimersByTimeAsync(30 * 60_000)
+    expect(standing().state).toBe('waiting')
+  })
+
+  it('that lands after its caller stopped waiting is announced, and the person told', async () => {
+    let answer: (response: Response) => void = () => {}
+    const { apiFetch } = await load(
+      () =>
+        new Promise<Response>((resolve) => {
+          answer = resolve
+        })
+    )
+    const { toasts } = await import('../toastStore')
+    const failed = apiFetch('/api/budgets', { method: 'POST', body: '{"amount":400}' }).catch(
+      (error: unknown) => error
+    )
+    await vi.advanceTimersByTimeAsync(120_000)
+    expect(((await failed) as Error).name).toBe('WriteUnconfirmedError')
+
+    answer(
+      new Response('{"id":3}', { status: 201, headers: { 'content-type': 'application/json' } })
+    )
+    await vi.advanceTimersByTimeAsync(0)
+    expect(toasts().map((toast) => toast.message)).toContain(
+      "A change Token Circles hadn't confirmed went through. If you made it again, check for a copy."
+    )
+  })
 })
 
-describe('an answer whose body stalls', () => {
-  it('fails at the deadline like an answer that never came', async () => {
-    const { apiFetch, describeFailure } = await load((_url, init) => {
-      const body = new ReadableStream<Uint8Array>({
-        start(controller) {
-          controller.enqueue(new TextEncoder().encode('{"rows": ['))
-          init?.signal?.addEventListener('abort', () => {
-            controller.error(init.signal?.reason)
-          })
-        },
-      })
-      return Promise.resolve(
-        new Response(body, { status: 200, headers: { 'content-type': 'application/json' } })
-      )
-    })
-    const standing = follow(apiFetch('/api/transactions?limit=50'))
+describe('a write that fails on the network', () => {
+  it('sent online may have landed: unconfirmed, not a Try again', async () => {
+    const { apiFetch, describeFailure } = await load(() =>
+      Promise.reject(new TypeError('Failed to fetch'))
+    )
+    const error = await apiFetch('/api/savings-goals/2/contribute', {
+      method: 'POST',
+      body: '{"amount":50}',
+    }).catch((caught: unknown) => caught)
+    expect(describeFailure(error).kind).toBe('unconfirmed')
+  })
 
-    await vi.advanceTimersByTimeAsync(20_000)
-    const now = standing()
-    expect(now.state).toBe('failed')
-    expect(describeFailure((now as { error: unknown }).error).kind).toBe('timeout')
+  it('sent offline never left the device: offline, and safe to send again', async () => {
+    vi.spyOn(window.navigator, 'onLine', 'get').mockReturnValue(false)
+    const { apiFetch, describeFailure } = await load(() =>
+      Promise.reject(new TypeError('Failed to fetch'))
+    )
+    const error = await apiFetch('/api/budgets', { method: 'POST', body: '{}' }).catch(
+      (caught: unknown) => caught
+    )
+    expect(describeFailure(error).kind).toBe('offline')
+  })
+})
+
+describe('a read whose body stops coming', () => {
+  /** An answer that sends one chunk and then nothing, until the request is stopped. */
+  const stalling = (_url: string, init?: RequestInit) => {
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode('{"rows": ['))
+        init?.signal?.addEventListener('abort', () => {
+          controller.error(init.signal?.reason)
+        })
+      },
+    })
+    return Promise.resolve(
+      new Response(body, { status: 200, headers: { 'content-type': 'application/json' } })
+    )
+  }
+
+  it('fails as a timeout once nothing has come for 30 s', async () => {
+    const { apiFetch, describeFailure } = await load(stalling)
+    const response = await apiFetch('/api/transactions?limit=50')
+    let read: { state: string; error?: unknown } = { state: 'reading' }
+    response.text().then(
+      () => {
+        read = { state: 'done' }
+      },
+      (error: unknown) => {
+        read = { state: 'failed', error }
+      }
+    )
+    await vi.advanceTimersByTimeAsync(29_999)
+    expect(read.state).toBe('reading')
+    await vi.advanceTimersByTimeAsync(1)
+    expect(read.state).toBe('failed')
+    expect(describeFailure(read.error).kind).toBe('timeout')
   })
 })
 

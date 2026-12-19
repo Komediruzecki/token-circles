@@ -6,6 +6,7 @@ import { createEffect, createMemo, createSignal, For, on, onCleanup, onMount, Sh
 import { formatMoment } from '../../../shared/dateFormat'
 import { isProfileVisibility, PROFILE_VISIBILITIES } from '../../../shared/householdSchema'
 import { formatCurrency, formatDate, getLocalCurrency, toast } from '../core/api'
+import { plainMessage } from '../core/apiError'
 import { apiFetch } from '../core/apiFetch'
 import { bumpProfileVersion, getProfileVersion, useAppState } from '../core/appStore'
 import { showConfirm } from '../core/confirmStore'
@@ -577,6 +578,11 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
       toast('Cross-profile transfer recorded', 'success')
       await loadBalances()
       bumpProfileVersion()
+    } catch (error) {
+      // No answer: it may have gone through (core/apiFetch.ts), so the form says to check, and the
+      // balances are read again before anything is sent twice.
+      setTransferError(plainMessage(error, 'Could not record cross-profile transfer.'))
+      void loadBalances()
     } finally {
       setBusy(false)
     }
@@ -608,6 +614,9 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
       toast('Cross-profile transfer reversed', 'success')
       await loadBalances()
       bumpProfileVersion()
+    } catch (error) {
+      toast(plainMessage(error, 'Could not reverse cross-profile transfer'), 'error')
+      void loadBalances()
     } finally {
       setBusy(false)
     }
