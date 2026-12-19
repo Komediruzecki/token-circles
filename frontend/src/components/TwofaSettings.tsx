@@ -22,6 +22,10 @@ import type { FieldErrors } from '../../../shared/refusal'
  */
 type Status = { enabled: boolean; recoveryCodesLeft: number }
 
+/** 2FA turned on, with its answer, and so its recovery codes, lost on the way. */
+const RECOVERY_CODES_LOST =
+  "Two-factor sign-in is on, but Token Circles didn't send your recovery codes back. Turn it off and on again to get a new set."
+
 async function postJson(url: string, body?: unknown): Promise<{ ok: boolean; data: unknown }> {
   const res = await apiFetch(url, {
     method: 'POST',
@@ -68,16 +72,26 @@ export default function TwofaSettings() {
     void loadStatus()
   })
 
-  const enrollForm = createForm<{ code: string }, string[]>({
+  const enrollForm = createForm<{ code: string }, string[] | null>({
     initial: { code: '' },
     check: (values) => required(values.code, SIGN_IN_MESSAGES.appCode),
-    send: async (values) =>
-      (await sendCode<{ recoveryCodes?: string[] }>('/api/auth/2fa/enable', values.code.trim()))
-        .recoveryCodes ?? [],
+    send: async (values) => {
+      const answer = await sendCode<{ recoveryCodes?: unknown }>(
+        '/api/auth/2fa/enable',
+        values.code.trim()
+      )
+      // On, but its answer broke on the way: the recovery codes are in it. Null says so.
+      return Array.isArray(answer.recoveryCodes) ? (answer.recoveryCodes as string[]) : null
+    },
     saved: (codes) => {
+      void loadStatus()
+      if (codes === null) {
+        toast(RECOVERY_CODES_LOST, 'warning')
+        setView('idle')
+        return
+      }
       setRecoveryCodes(codes)
       setView('codes')
-      void loadStatus()
     },
     failure: SIGN_IN_FAILED,
   })
@@ -117,7 +131,12 @@ export default function TwofaSettings() {
         toast(errorOf(data, 'Could not start 2FA setup'), 'error')
         return
       }
-      const d = data as { secret: string; otpauthUri: string }
+      const d = data as { secret?: unknown; otpauthUri?: unknown }
+      // An answer that broke on the way has no secret to scan: set up again (nothing is on yet).
+      if (typeof d.secret !== 'string' || typeof d.otpauthUri !== 'string') {
+        toast("Couldn't start 2FA setup. Try again.", 'error')
+        return
+      }
       setSecret(d.secret)
       setOtpauth(d.otpauthUri)
       enrollForm.reset()

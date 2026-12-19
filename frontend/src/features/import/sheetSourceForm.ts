@@ -14,6 +14,7 @@ import { rememberedImport } from '../../../../shared/importChoices'
 import { checkImportSourceCreate } from '../../../../shared/importSourceSchema'
 import { fieldErrorsOf } from '../../../../shared/refusal'
 import { createForm } from '../../components/form'
+import { savedButNotShown } from '../../core/afterLostAnswer'
 import { ApiError } from '../../core/apiError'
 import { autoDetectMapping, mappingToHeaderNames } from '../../core/importMapping'
 import { createImportSource } from '../../core/importSources'
@@ -54,7 +55,7 @@ export function createSheetSourceForm(options: {
   onSaved: (source: ImportSource) => void
 }): Form<SheetSourceValues> {
   const { flow } = options
-  return createForm<SheetSourceValues, ImportSource>({
+  return createForm<SheetSourceValues, ImportSource | null>({
     initial: { url: '', label: '' },
     check: (values) => asFormFields(fieldErrorsOf(checkImportSourceCreate(sourceBody(values)))),
     send: async (values) => {
@@ -92,6 +93,11 @@ export function createSheetSourceForm(options: {
             }
           )
         )
+        // Saved with its answer lost and not found again (core/importSources.ts): said, not shown.
+        if (created === null) {
+          addToast(savedButNotShown('The sheet'), 'warning')
+          return null
+        }
         addToast(`Saved "${created.label}". Sync it from here whenever you like.`, 'success')
         return created
       } catch (error) {
@@ -102,7 +108,7 @@ export function createSheetSourceForm(options: {
       }
     },
     saved: (created) => {
-      options.onSaved(created)
+      if (created !== null) options.onSaved(created)
     },
     failure: "Couldn't save the sheet. Try again.",
   })

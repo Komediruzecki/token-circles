@@ -29,9 +29,15 @@ export interface NotificationValues {
 /** What a save answers: the address now waiting for its link, when the save asked for one. */
 export interface NotificationAnswer {
   pendingEmail?: string | null
+  /** Saved with its answer broken on the way: what it says is read again (Settings.tsx). */
+  lost?: boolean
 }
 
 export const NOTIFICATIONS_SAVED = 'Notification settings saved.'
+
+/** Saved, with an answer that broke on the way. */
+export const NOTIFICATIONS_SAVED_ANSWER_LOST =
+  'Notification settings saved. If you changed your email address, open the link we sent to the new one to finish the change.'
 
 /** The values a loaded answer holds, for the form to start from. */
 export function notificationValues(loaded: Partial<NotificationValues> | null): NotificationValues {
@@ -68,7 +74,13 @@ export function createNotificationsForm(options: {
         body: JSON.stringify(values),
       })
       if (!res.ok) throw atTheAddress(await apiErrorFrom(res))
-      const answer = (await res.json().catch(() => ({}))) as NotificationAnswer
+      const answer = (await res.json().catch(() => null)) as NotificationAnswer | null
+      // Saved, with its answer broken on the way: a changed address waits for its link, which that
+      // answer named. Said, and the settings are read again to show it.
+      if (answer === null) {
+        toast(NOTIFICATIONS_SAVED_ANSWER_LOST, 'success')
+        return { lost: true }
+      }
       toast(
         answer.pendingEmail
           ? `Saved. Open the link we sent to ${answer.pendingEmail} to finish the change.`

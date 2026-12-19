@@ -15,7 +15,9 @@ import { createSignal } from 'solid-js'
 import { checkProfileCreate, checkProfileRename } from '../../../shared/profileSchema'
 import { fieldErrorsOf } from '../../../shared/refusal'
 import { createForm } from '../components/form'
-import { apiPost, apiPut, showToast } from '../core/api'
+import { createdRow, savedButNotShown } from '../core/afterLostAnswer'
+import { apiGet, apiPost, apiPut, showToast } from '../core/api'
+import { isAnswerLost } from '../core/apiError'
 import type { Form } from '../components/form'
 import type { Profile } from '../types/models'
 
@@ -27,16 +29,26 @@ export interface ProfileFormValues {
 export function createProfileCreateForm(options: {
   onCreated: (profile: Profile) => void
 }): Form<ProfileFormValues> {
-  return createForm<ProfileFormValues, Profile>({
+  return createForm<ProfileFormValues, Profile | null>({
     initial: { name: '' },
     check: (values) => fieldErrorsOf(checkProfileCreate(values)),
     send: async (values) => {
-      const created = await apiPost<Profile>('/api/profiles', { name: values.name })
+      // Saved with its answer lost, the profile is found again by name (afterLostAnswer.ts):
+      // switching needs its id.
+      const created = await createdRow(
+        await apiPost<Profile>('/api/profiles', { name: values.name }),
+        () => apiGet<Profile[]>('/api/profiles'),
+        (p) => p.name === values.name.trim()
+      )
+      if (created === null) {
+        showToast(savedButNotShown(`The profile "${values.name.trim()}"`), 'warning')
+        return null
+      }
       showToast(`Added "${created.name}" to your profiles and switched to it.`, 'success')
       return created
     },
     saved: (created) => {
-      options.onCreated(created)
+      if (created !== null) options.onCreated(created)
     },
     failure: "Couldn't create the profile. Try again.",
   })
@@ -68,9 +80,11 @@ export function createProfileRenameForm(options: {
     check: (values) => fieldErrorsOf(checkProfileRename(values, { name: renaming()?.name })),
     send: async (values) => {
       const before = renaming()!
-      const renamed = await apiPut<StoredProfile>(`/api/profiles/${before.id}`, {
+      const answer = await apiPut<StoredProfile>(`/api/profiles/${before.id}`, {
         name: values.name,
       })
+      // Saved with its answer lost: the profile is the one renamed, under the name sent.
+      const renamed = isAnswerLost(answer) ? { ...before, name: values.name.trim() } : answer
       showToast(`Renamed "${before.name}" to "${renamed.name}".`, 'success')
       return renamed
     },

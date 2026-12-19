@@ -36,7 +36,7 @@ import NumberField from '../../components/NumberField'
 import PageTitle from '../../components/PageTitle'
 import { Writable, WriteForm } from '../../components/WriteGate'
 import { apiDelete, apiGet, apiPut, getLocalCurrency, showToast } from '../../core/api'
-import { plainMessage } from '../../core/apiError'
+import { isAnswerLost, plainMessage } from '../../core/apiError'
 import { useAppState } from '../../core/appStore'
 import { entityVersion } from '../../core/dataVersions'
 import { describeFailure, failureFollowUp } from '../../core/loadFailure'
@@ -147,7 +147,8 @@ export default function RetirementRedesign() {
     send: async (values) => {
       const res = await apiPut<SavedSettings>('/api/retirement/settings', values)
       showToast('Saved your retirement assumptions.', 'success')
-      return res
+      // Saved with its answer lost: what it stored is what was sent.
+      return isAnswerLost(res) ? ({ ...res, settings: values } as SavedSettings) : res
     },
     saved: (res) => {
       form.reset(normalizeSettings(res.settings))

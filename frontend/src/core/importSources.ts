@@ -49,7 +49,7 @@ function profileHeaders(): Record<string, string> {
 export async function listImportSources(): Promise<ImportSource[]> {
   const res = await apiFetch('/api/import-sources', { headers: profileHeaders() })
   if (!res.ok) return []
-  const rows = await res.json()
+  const rows: unknown = await res.json().catch(() => [])
   return Array.isArray(rows) ? (rows as ImportSource[]) : []
 }
 
@@ -57,14 +57,25 @@ export async function listImportSources(): Promise<ImportSource[]> {
  * Saves a new source. Throws an ApiError when it is not saved: a refusal names the fields
  * (shared/importSourceSchema.ts), for the form to mark them.
  */
-export async function createImportSource(input: ImportSourceInput): Promise<ImportSource> {
+export async function createImportSource(input: ImportSourceInput): Promise<ImportSource | null> {
   const res = await apiFetch('/api/import-sources', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...profileHeaders() },
     body: JSON.stringify(input),
   })
   if (!res.ok) throw await apiErrorFrom(res)
-  return (await res.json()) as ImportSource
+  // Saved: an answer that broke on the way is no failure, which would make a second sheet that
+  // syncs twice. The new source is found again by its label and address (the newest of them);
+  // null when the list can't say either, for the form to say it was saved but can't be shown.
+  const created = (await res.json().catch(() => null)) as ImportSource | null
+  if (created !== null && Number.isInteger(created.id)) return created
+  const rows = await listImportSources().catch(() => [])
+  let newest: ImportSource | null = null
+  for (const row of rows) {
+    if (row.label !== input.label || row.config.url !== input.config?.url) continue
+    if (newest === null || row.id > newest.id) newest = row
+  }
+  return newest
 }
 
 export async function updateImportSource(
@@ -77,7 +88,9 @@ export async function updateImportSource(
     body: JSON.stringify(patch),
   })
   if (!res.ok) return null
-  return (await res.json()) as ImportSource
+  // Saved: an answer that broke on the way is the values sent (callers read only that it saved).
+  const updated = (await res.json().catch(() => null)) as ImportSource | null
+  return updated ?? ({ ...patch, id } as unknown as ImportSource)
 }
 
 export async function deleteImportSource(id: number): Promise<boolean> {

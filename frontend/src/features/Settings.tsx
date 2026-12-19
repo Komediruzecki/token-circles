@@ -689,13 +689,26 @@ export default function Settings() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ plan, interval }),
       })
-      const data = (await res.json()) as {
+      const data = (await res.json().catch(() => null)) as {
         url?: string | null
         changed?: boolean
         resumed?: boolean
         error?: string
+      } | null
+      if (!res.ok) throw new ApiError(res.status, data?.error || CHECKOUT_FAILED)
+      // Taken, with its answer broken on the way: no failure. A plan change shows once Stripe
+      // confirms it; a first plan's payment page was in that answer, so the slow words say to
+      // choose it again (that answers "already on" for a change that went through).
+      if (data === null) {
+        await awaitBillingActivation({
+          expected: plan,
+          expectedInterval: interval,
+          pending: 'Updating your plan…',
+          done: (name) => `Switched to the ${name} plan.`,
+          slow: "Token Circles didn't send the next step back. If your plan doesn't show here in a minute, reload and choose it again.",
+        })
+        return
       }
-      if (!res.ok) throw new ApiError(res.status, data.error || CHECKOUT_FAILED)
       if (data.url) {
         // Leave the button reading "Redirecting…" — the page is on its way out, and flipping it
         // back to "Upgrade" mid-navigation looks like the click did nothing.
@@ -781,7 +794,7 @@ export default function Settings() {
     onSaved: (answer) => {
       // The account keeps its address until the new one opens the link, so the field goes back to
       // it and the new address shows as waiting.
-      if (answer.pendingEmail) void loadNotifications()
+      if (answer.pendingEmail || answer.lost) void loadNotifications()
     },
   })
   const resendEmailChange = async () => {
@@ -1195,12 +1208,15 @@ export default function Settings() {
         return
       }
 
+      // Deleted. What follows only picks the profile to open next: a read that fails here is no
+      // failure of the delete, and the reload's start picks one itself.
       const currentProfileId = localStorage.getItem('currentProfileId') || '1'
-      const profilesRes = await apiFetch('/api/profiles', { credentials: 'include' })
-      const profiles = await profilesRes.json()
+      const profiles = (await apiFetch('/api/profiles', { credentials: 'include' })
+        .then((answer) => (answer.ok ? answer.json() : []))
+        .catch(() => [])) as Array<{ id: number }>
 
       if (currentProfileId === pid) {
-        if (profiles.length > 0) {
+        if (Array.isArray(profiles) && profiles.length > 0) {
           localStorage.setItem('currentProfileId', profiles[0].id.toString())
           localStorage.setItem('selectedProfileIds', JSON.stringify([profiles[0].id]))
         } else {

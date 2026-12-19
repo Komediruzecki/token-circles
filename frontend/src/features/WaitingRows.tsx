@@ -12,7 +12,7 @@ import { createSignal, For, Show } from 'solid-js'
 import { checkDayLabel } from '../../../shared/balanceAnchors'
 import { Writable } from '../components/WriteGate'
 import { formatCurrency, toast } from '../core/api'
-import { plainMessage } from '../core/apiError'
+import { isAnswerLost, plainMessage } from '../core/apiError'
 import {
   IMPORT_KEPT,
   importedLine,
@@ -62,11 +62,18 @@ export function WaitingRows(props: {
     props.onActed(result.items.map((item) => item.id))
   }
 
+  /** Saved with its answer lost (core/apiError.ts): no counts to say, and the list is read again. */
+  const doneWithoutAnswer = (line: string) => {
+    toast(line, 'success')
+    props.onActed([])
+  }
+
   const importRows = async (choice: WaitingChoice, mark: Busy) => {
     setBusy(mark)
     try {
       const answer = await importWaiting(choice)
       if (answer.kept) toast(IMPORT_KEPT, 'info')
+      else if (isAnswerLost(answer.value)) doneWithoutAnswer('Imported the rows.')
       else done(answer.value, importedLine(answer.value))
     } catch (err) {
       toast(plainMessage(err, "Couldn't import the rows. Nothing changed."), 'error')
@@ -79,7 +86,8 @@ export function WaitingRows(props: {
     setBusy(mark)
     try {
       const result = await skipWaiting(choice)
-      done(result, skippedLine(result))
+      if (isAnswerLost(result)) doneWithoutAnswer('Skipped the rows.')
+      else done(result, skippedLine(result))
     } catch (err) {
       toast(plainMessage(err, "Couldn't skip the rows. Nothing changed."), 'error')
     } finally {

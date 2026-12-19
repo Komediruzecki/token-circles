@@ -72,6 +72,10 @@ import type {
 import type { CategoryRuleDraft } from '../../core/bankImport/rulesCheck'
 import type { PreviewFilter, PreviewRowSets } from './previewFilter'
 
+/** An import stored whose answer broke on the way: its summary and History row are not known. */
+const IMPORT_SUMMARY_LOST =
+  "Imported, but Token Circles didn't send the summary back, so this import isn't in History to undo. Your transactions list shows what came in."
+
 /** Said when the sheet could not be read for a reason the answer did not name. */
 export const SHEET_UNREAD =
   "Couldn't read that sheet. Check it is shared so anyone with the link can view it, and try again."
@@ -575,20 +579,24 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
   }
 
   // Undo an import: delete its transactions (server recomputes balances) and the log row.
-  // Returns the number of transactions deleted, or null on failure.
+  // Returns the number of transactions deleted, -1 when it ran but its answer broke on the way (the
+  // count is not known), or null on failure.
   const deleteImportLog = async (id: number): Promise<number | null> => {
+    let res: Response
     try {
-      const res = await apiFetch(`/api/import-logs/${id}`, {
+      res = await apiFetch(`/api/import-logs/${id}`, {
         method: 'DELETE',
         headers: profileHeaders(),
       })
-      if (!res.ok) return null
-      const data = (await res.json()) as { deleted?: number }
-      // No reload here: the delete bumps the history's counter, which the page showing it follows.
-      return typeof data.deleted === 'number' ? data.deleted : 0
     } catch {
       return null
     }
+    if (!res.ok) return null
+    // Deleted: an answer that broke on the way is no failure (a second try finds nothing).
+    const data = (await res.json().catch(() => null)) as { deleted?: number } | null
+    if (data === null) return -1
+    // No reload here: the delete bumps the history's counter, which the page showing it follows.
+    return typeof data.deleted === 'number' ? data.deleted : 0
   }
 
   // File upload state
@@ -2225,6 +2233,16 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
       })
       const data = (await res.json().catch(() => null)) as
         (BankRulesImportPreview & { rules: ApiBankImportRulesResponse }) | { error?: string } | null
+      // Imported, with its answer broken on the way: no failure. The rules are read again, and the
+      // words say they went in (a preview is a read, and a broken one fails as before).
+      if (res.ok && data === null && !dryRun) {
+        await syncBankRulesFromApi()
+        return {
+          ok: false,
+          error:
+            "The rules were imported, but Token Circles didn't send them back. They're read again below.",
+        }
+      }
       if (!res.ok || !data || !('rules' in data)) {
         return {
           ok: false,
@@ -2735,12 +2753,21 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
         body: JSON.stringify({ ...importBody(sent), importId: iid }),
       })
 
-      const data = await response.json()
+      const data = await response.json().catch(() => null)
 
-      if (!response.ok) throw new Error(data.error || 'Import failed')
+      if (!response.ok) throw new Error(data?.error || 'Import failed')
 
       // What this import of a sheet chose, for the next import of it (shared/importChoices.ts).
       if (activeImportTab() === 'google-sheets') await rememberChoices()
+
+      // Imported, with its answer broken on the way: no failure, as run again it would report every
+      // row as imported before. The summary, and what History needs to undo it, were in that answer:
+      // said to be missing (core/apiError.ts, isAnswerLost).
+      if (data === null) {
+        toast(IMPORT_SUMMARY_LOST, 'warning')
+        if (opts.autoResetAfterImport !== false) resetForm()
+        return
+      }
 
       // What the first Sync of this sheet brings in, once this import is in: only a sheet's card
       // says it, and only rows this import did not send can be in it.

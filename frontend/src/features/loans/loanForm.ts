@@ -20,7 +20,9 @@ import { createSignal } from 'solid-js'
 import { checkLoanCreate, checkLoanEdit } from '../../../../shared/loanSchema'
 import { fieldErrorsOf } from '../../../../shared/refusal'
 import { createForm } from '../../components/form'
-import { apiPost, apiPut, showToast } from '../../core/api'
+import { createdRow, savedButNotShown } from '../../core/afterLostAnswer'
+import { apiGet, apiPost, apiPut, listRows, showToast } from '../../core/api'
+import { ApiError } from '../../core/apiError'
 import { parseDecimalInput } from '../../core/decimalInput'
 import type { Form } from '../../components/form'
 import type { StoredRatePeriod } from './loanData'
@@ -168,12 +170,27 @@ export function createLoanForm(options: LoanFormOptions): LoanForm {
         return
       }
       const profileId = options.profileId?.()
-      const created = await apiPost<{ id: number }>(
+      const answer = await apiPost<{ id: number }>(
         '/api/loans',
         body,
         profileId === undefined ? undefined : { profileId }
       )
       if (options.onCreated) {
+        // What is bound to the new loan needs its id: saved with its answer lost, the loan is found
+        // again by name (afterLostAnswer.ts), never handed on without one.
+        const created = await createdRow(
+          answer,
+          async () =>
+            listRows<{ id: number; name: string }>(
+              await apiGet(
+                '/api/loans',
+                'active',
+                profileId === undefined ? undefined : { profileId }
+              )
+            ),
+          (loan) => loan.name === name
+        )
+        if (created === null) throw new ApiError(0, savedButNotShown(`The loan "${name}"`))
         await options.onCreated({ id: created.id, name })
         return
       }

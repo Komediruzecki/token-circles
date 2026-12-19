@@ -43,8 +43,9 @@ import {
 import { GlobalHeaderActions } from '../../components/GlobalUtility/GlobalHeaderActions'
 import PageTitle from '../../components/PageTitle'
 import { Writable } from '../../components/WriteGate'
+import { createdRow, savedButNotShown } from '../../core/afterLostAnswer'
 import { api, apiPost, formatCurrency, getLocalCurrency, showToast } from '../../core/api'
-import { plainMessage } from '../../core/apiError'
+import { ApiError, isAnswerLost, plainMessage } from '../../core/apiError'
 import { activeProfileId } from '../../core/apiProfileScope'
 import { useAppState } from '../../core/appStore'
 import { changedFields } from '../../core/changedFields'
@@ -615,7 +616,7 @@ export default function PeoplePage() {
           note: personNote().trim(),
           linked_profile_id: linked,
         })
-        showToast(`Added ${created.name}.`, 'success')
+        showToast(`Added ${isAnswerLost(created) ? trimmed : created.name}.`, 'success')
       }
       setPersonModalOpen(false)
     } catch (err) {
@@ -798,14 +799,21 @@ export default function PeoplePage() {
     if (existing) return existing.id
     const name = pickLoanCategoryName(categories().map((c) => c.name))
     const visual = loanCategoryDefaults(type)
-    const created = await apiPost<{ id: number }>('/api/categories', {
-      name,
-      type,
-      color: visual.color,
-      icon: visual.icon,
-      holds_loans: true,
-      exclude_from_totals: true,
-    })
+    // Saved with its answer lost, the category is found again (afterLostAnswer.ts): the row is
+    // never filed under an id that is not there.
+    const created = await createdRow(
+      await apiPost<{ id: number }>('/api/categories', {
+        name,
+        type,
+        color: visual.color,
+        icon: visual.icon,
+        holds_loans: true,
+        exclude_from_totals: true,
+      }),
+      () => api.getCategories(),
+      (c) => c.name === name && c.type === type && Boolean(c.holds_loans)
+    )
+    if (created === null) throw new ApiError(0, savedButNotShown(`The category "${name}"`))
     return created.id
   }
 
