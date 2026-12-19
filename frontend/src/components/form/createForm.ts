@@ -170,8 +170,17 @@ function fieldOf(row: unknown, field: string): unknown {
 
 export function createForm<T extends FormValues, R = unknown>(options: FormOptions<T, R>): Form<T> {
   const [values, setValues] = createStore<T>(own({ ...options.initial }))
-  /** This form, as core/unsavedInput.ts keeps it while it holds input not yet saved. */
+  /**
+   * This form, as core/unsavedInput.ts keeps it while it holds input not yet saved: changed since
+   * it was last saved or reset (`dirty`), with a field of it on the page. A dialog closed without a
+   * reset (Cancel on a page that keeps its form) shows nothing that could be lost, and holds nothing.
+   */
   const token = {}
+  let dirty = false
+  const holdIfShown = () => {
+    if (dirty && controls.size > 0) holdInput(token)
+    else releaseInput(token)
+  }
   if (getOwner()) {
     onCleanup(() => {
       releaseInput(token)
@@ -269,7 +278,8 @@ export function createForm<T extends FormValues, R = unknown>(options: FormOptio
   }
 
   const set: Form<T>['set'] = (name, value) => {
-    holdInput(token)
+    dirty = true
+    holdIfShown()
     batch(() => {
       const before: unknown = unwrap(values)[name]
       setValues(
@@ -297,6 +307,7 @@ export function createForm<T extends FormValues, R = unknown>(options: FormOptio
   }
 
   const reset: Form<T>['reset'] = (next) => {
+    dirty = false
     releaseInput(token)
     generation++
     watched = new Set()
@@ -365,6 +376,7 @@ export function createForm<T extends FormValues, R = unknown>(options: FormOptio
     // A reset while it sent means this answer is about a form no longer on screen.
     if (mine !== generation) return
     setSubmitting(false)
+    dirty = false
     releaseInput(token)
     options.saved?.(result)
   }
@@ -372,10 +384,12 @@ export function createForm<T extends FormValues, R = unknown>(options: FormOptio
   const register: Form<T>['register'] = (name, controlId) => {
     controls.set(name, controlId)
     setShown(new Set(controls.keys()))
+    holdIfShown()
     return () => {
       if (controls.get(name) !== controlId) return
       controls.delete(name)
       setShown(new Set(controls.keys()))
+      holdIfShown()
     }
   }
 
