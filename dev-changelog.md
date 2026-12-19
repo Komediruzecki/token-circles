@@ -101,14 +101,19 @@ up, so aborting a write can stop a multi-step handler halfway.
 - **Worker**: CORS `exposeHeaders: ['Retry-After', 'X-Backup-Skipped-Receipts']`, so the app reads the
   wait on a 429 and Settings says when a backup left receipt files out; and the explicit reconcile
   above.
-- **Entry chunk**: 99.79 kB on main to 98.79 kB gzip. The badge rules
+- **Entry chunk**: 99.79 kB on main to 98.84 kB gzip. The badge rules
   (`core/achievements/badgeRules.ts`, in `SHELL_CHUNKS`) and the WebAuthn ceremonies
   (`core/webauthn.ts`, loaded once the passkey nudge shows; the checks it makes first live in
-  `core/passkeyNudge.ts`) left the entry; `entryGraph.test.ts` keeps them out.
+  `core/passkeyNudge.ts`) left the entry; `entryGraph.test.ts` keeps them out. Where their code
+  can't load (offline on a first visit, with no service worker to hand it over), nothing is left
+  unhandled: the badge evaluation fails as one evaluation even when its reads fail first, and the
+  nudge says what to do. An unhandled rejection of an import covers the app with the screen for a
+  page that could not load, which CI's `offline-entry-queue.spec.ts` showed.
 - **Tests.** Unit: `requestDeadline`, `writeConfirmed`, `longTransfers`, `loadFailureReasons`,
   `pageLeaving`, `startAgainHolds`, `bootScreen`, `bootLoadFailure` (App), `idbOpenDeadline`,
   `idbSlowUpgrade`, `reconcileExplicit`, `crashCopyDetails`, `dashboardLoadsNeverHold`,
-  `dashboardFocusLoading`, `transactionFormSavesOnce`, form kit `unsavedInput`; worker
+  `dashboardFocusLoading`, `transactionFormSavesOnce`, `badgeRulesOffline`, `passkeyNudgeOffline`,
+  form kit `unsavedInput`; worker
   `retry-after-exposed` and `reconcile-explicit`. E2E: `boot-load-failures.spec.ts` and
   `dashboard-load-failures.spec.ts`.
 
