@@ -9,10 +9,17 @@
  * transaction was saved: now the toast says the receipt did not upload and what to do. The
  * reconciled mark is sent as a state, not a flip, and its failure is said too.
  *
+ * Round 3 (R3-1, R3-2): the key is bound to the body it was first sent with, as the Worker binds it
+ * (shared/bodyFingerprint.ts). A Save with an edited amount after a lost answer is refused there
+ * with the stored row's id, and the form puts the values on screen on that row and says so. And a
+ * create whose answer breaks after it was saved is sent again once with its key, so the reconciled
+ * mark lands on the stored row; with no id at all, the toast says what did not save.
+ *
  * The real typed client and apiFetch run against an invented Worker. Every value is invented.
  */
 import { render } from 'solid-js/web'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { bodyFingerprint } from '../../../../shared/bodyFingerprint'
 import { setCurrentProfile, setPage, setProfiles } from '../../core/appStore'
 import { __resetDataVersionsForTest } from '../../core/dataVersions'
 import { setOrbitAddFailed } from '../../core/orbitAdd'
@@ -32,6 +39,10 @@ let loseNextAnswer = false
 let receiptFails = false
 let reconcileFails = false
 let reconcileBodies: unknown[] = []
+/** How many create answers arrive saved with a body that breaks. */
+let breakBodies = 0
+/** The edits the form sent, by row id. */
+let updates: Array<{ id: number; body: Record<string, unknown> }> = []
 
 function rowFor(body: Record<string, unknown>, id: number): Record<string, unknown> {
   return {
@@ -57,13 +68,39 @@ async function worker(input: RequestInfo | URL, init?: RequestInit): Promise<Res
     creates.push(body)
     const key = body.client_key
     const held = key ? stored.find((row) => row.client_key === key) : undefined
-    const row = held ?? rowFor(body, 100 + stored.length + 1)
+    // A key is bound to the body it was first sent with (migration 0061).
+    if (held && held.fingerprint !== bodyFingerprint(body)) {
+      return json(
+        { error: 'This entry is in your account already.', code: 'client_key_reused', id: held.id },
+        422
+      )
+    }
+    const row = held ?? {
+      ...rowFor(body, 100 + stored.length + 1),
+      fingerprint: bodyFingerprint(body),
+    }
     if (!held) stored.push(row)
     if (loseNextAnswer) {
       loseNextAnswer = false
       return new Promise<Response>(() => {})
     }
+    if (breakBodies > 0) {
+      breakBodies -= 1
+      return new Response('{"id": ', {
+        status: held ? 200 : 201,
+        headers: { 'content-type': 'application/json' },
+      })
+    }
     return json(row, held ? 200 : 201)
+  }
+  const edit = /^\/api\/transactions\/(\d+)$/.exec(url.pathname)
+  if (edit && method === 'PUT') {
+    const id = Number(edit[1])
+    const body = JSON.parse(init?.body as string) as Record<string, unknown>
+    updates.push({ id, body })
+    const row = stored.find((r) => r.id === id)
+    if (row) Object.assign(row, body)
+    return json({ ...row })
   }
   if (url.pathname === '/api/receipts/upload') {
     return receiptFails ? json({ error: 'Storage unavailable' }, 503) : json({ id: 9 }, 201)
@@ -114,6 +151,8 @@ beforeEach(async () => {
   receiptFails = false
   reconcileFails = false
   reconcileBodies = []
+  breakBodies = 0
+  updates = []
   __resetDataVersionsForTest()
   localStorage.clear()
   localStorage.setItem('finance_storage_mode', 'self-hosted')
@@ -267,5 +306,116 @@ describe('the reconciled mark', () => {
         "Transaction saved, but its reconciled mark didn't save. Open the transaction and try again."
       )
     })
+  })
+})
+
+describe('a Save with an edited amount after an answer that never came', () => {
+  it('puts the new amount on the row the first Save stored, once, and says so', async () => {
+    await mountPage()
+    await openAndFill('Sample corner shop')
+
+    loseNextAnswer = true
+    await save()
+    expect(host.textContent).toContain("Token Circles hasn't confirmed this change.")
+
+    typeInto('tx-amount', '15.75')
+    await settle()
+    await save()
+    await vi.waitFor(() => {
+      expect(formIsOpen()).toBe(false)
+    })
+    expect(creates).toHaveLength(2)
+    expect(creates[1]?.client_key).toBe(creates[0]?.client_key)
+    expect(stored).toHaveLength(1)
+    expect(stored[0]?.amount).toBe(15.75)
+    expect(updates.map((u) => u.id)).toEqual([stored[0]?.id])
+    expect(messages()).toContain(
+      'Saved. Your first Save had already gone through, so it now has these details.'
+    )
+  })
+})
+
+describe('a create whose answer breaks after it was saved', () => {
+  it('is sent again once with its key, and the reconciled mark lands on the stored row', async () => {
+    breakBodies = 1
+    await mountPage()
+    await openAndFill('Sample garage')
+    byTestId('tx-reconciled-switch')!.click()
+    await settle()
+    await save()
+
+    await vi.waitFor(() => {
+      expect(reconcileBodies).toEqual([{ reconciled: true }])
+    })
+    expect(creates).toHaveLength(2)
+    expect(creates[1]).toEqual(creates[0])
+    expect(stored).toHaveLength(1)
+    expect(messages().some((m) => m.startsWith('Transaction saved, but'))).toBe(false)
+  })
+
+  it('says the reconciled mark did not save when the second answer breaks too', async () => {
+    breakBodies = 2
+    await mountPage()
+    await openAndFill('Sample garage')
+    byTestId('tx-reconciled-switch')!.click()
+    await settle()
+    await save()
+
+    await vi.waitFor(() => {
+      expect(messages()).toContain(
+        "Transaction saved, but its reconciled mark didn't save. Open the transaction and try again."
+      )
+    })
+    expect(reconcileBodies).toEqual([])
+    expect(stored).toHaveLength(1)
+  })
+})
+
+describe('a waiting entry fixed here after its first send had landed', () => {
+  it('puts the fixed values on the row that send stored, and says so', async () => {
+    const key = '5e7c2a91-3b8d-4f60-9a14-c2d8e0b6f375'
+    stored.push({
+      ...rowFor(
+        {
+          description: 'Sample corner shop',
+          amount: 12.5,
+          category_id: 11,
+          account_id: 31,
+          type: 'expense',
+          date: '2026-12-18',
+          client_key: key,
+        },
+        101
+      ),
+      // The first send's body, which the fix differs from.
+      fingerprint: 'the body of the first send',
+    })
+    const { leaveTransactionDraft } = await import('../../core/transactionDraft')
+    leaveTransactionDraft({
+      type: 'expense',
+      amount: '15.75',
+      categoryId: 11,
+      accountId: 31,
+      date: '2026-12-18',
+      note: 'Sample corner shop',
+      profileId: 1,
+      clientKey: key,
+    })
+    await mountPage()
+    await vi.waitFor(() => {
+      expect(formIsOpen()).toBe(true)
+    })
+    await save()
+
+    await vi.waitFor(() => {
+      expect(formIsOpen()).toBe(false)
+    })
+    expect(creates.map((c) => c.client_key)).toEqual([key])
+    expect(stored).toHaveLength(1)
+    expect(stored[0]?.amount).toBe(15.75)
+    expect(updates.map((u) => u.id)).toEqual([101])
+    expect(messages()).toContain(
+      'Saved. Your first Save had already gone through, so it now has these details.'
+    )
   })
 })
