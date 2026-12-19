@@ -1,6 +1,6 @@
 import { GENERIC_ERROR } from '../../../../shared/genericError'
 import { validateBody } from '../validation'
-import { AccountInUseError, ProfileOwnershipError } from './idb'
+import { AccountInUseError, databaseOpen, ProfileOwnershipError } from './idb'
 import * as h from './localHandlers'
 
 // ── Route types ──────────────────────────────────────────────────────────────
@@ -1147,6 +1147,11 @@ function failed(method: string, path: string, status: number, what: unknown): Re
 }
 
 export async function routeApiRequest(url: string, init?: RequestInit): Promise<Response> {
+  // Every local request waits for the database a bounded time, and then fails saying why: another
+  // tab holding an upgrade up, a newer one that moved the data on, or a browser that never opened
+  // it (StorageBlockedError, storageTrouble.ts). Without it, a blocked upgrade held every read, and
+  // the boot screen with it, for as long as the other tab stayed open.
+  await databaseOpen()
   const urlObj = new URL(url, window.location.origin)
   const method = init?.method ?? 'GET'
   const path = urlObj.pathname.replace(/^\/api/, '') || '/'

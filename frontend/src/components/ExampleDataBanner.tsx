@@ -70,9 +70,15 @@ export const ExampleDataBanner: Component<ExampleDataBannerProps> = (props) => {
     !props.serverMode &&
     Boolean(state.currentProfile && isExampleProfileName(state.currentProfile.name))
   const inStrip = () => props.variant === 'strip'
-  const [stale] = createResource(visible, async (shown) =>
-    shown ? (await localDb()).exampleDataStale() : false
+  // Read through `.latest` with a first value, which suspends nothing: the banner sits in App's
+  // shell, and a database that is slow to open (another tab holding it, storageTrouble.ts) put the
+  // shell's "Loading…" over the whole app until it answered.
+  const [staleRead] = createResource(
+    visible,
+    async (shown) => (shown ? (await localDb()).exampleDataStale() : false),
+    { initialValue: false }
   )
+  const stale = () => staleRead.latest
   const [busy, setBusy] = createSignal(false)
   const [open, setOpen] = createSignal(false)
   let root: HTMLDivElement | undefined
