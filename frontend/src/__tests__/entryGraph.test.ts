@@ -33,6 +33,8 @@ const ON_DEMAND = [
   // its reads, a moment after the first screen (core/achievementsStore.ts, badgeRules).
   'src/core/achievements/evaluate.ts',
   '../shared/loanSchedule.ts',
+  // The passkey ceremonies: the nudge after a sign-in loads them once it shows (PasskeyNudge.tsx).
+  'src/core/webauthn.ts',
   // Dialogs and screens App draws inside <OnDemand>.
   'src/components/ConfirmEmailScreen.tsx',
   'src/components/KeyboardShortcutsModal.tsx',

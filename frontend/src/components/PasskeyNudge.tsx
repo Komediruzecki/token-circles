@@ -2,7 +2,7 @@ import { createSignal, onMount, Show } from 'solid-js'
 import { toast } from '../core/api'
 import { apiFetch } from '../core/apiFetch'
 import { orbitAddOpen } from '../core/orbitAdd'
-import { consumePasskeyNudge, passkeysSupported, registerPasskey } from '../core/webauthn'
+import { consumePasskeyNudge, passkeysSupported } from '../core/passkeyNudge'
 import layoutStyles from './Layout.module.css'
 import styles from './PasskeyNudge.module.css'
 
@@ -12,6 +12,9 @@ import styles from './PasskeyNudge.module.css'
  * (markPasskeyNudgeAfterLogin) and consumed here exactly once, so the banner never nags —
  * dismissing it means not seeing it again until another sign-in.
  */
+/** The WebAuthn ceremonies, loaded once the nudge shows: the first screen does not need them. */
+const webauthn = () => import('../core/webauthn')
+
 export default function PasskeyNudge() {
   const [visible, setVisible] = createSignal(false)
   const [busy, setBusy] = createSignal(false)
@@ -23,7 +26,11 @@ export default function PasskeyNudge() {
         const res = await apiFetch('/api/auth/passkeys')
         if (!res.ok) return // local mode or signed out — nothing to offer
         const { passkeys } = (await res.json()) as { passkeys: unknown[] }
-        if (passkeys.length === 0) setVisible(true)
+        if (passkeys.length === 0) {
+          setVisible(true)
+          // The ceremony's code, ahead of the tap: the browser asks for a passkey only soon after it.
+          void webauthn().catch(() => undefined)
+        }
       } catch {
         // Offline is no time to offer new sign-in methods.
       }
@@ -33,7 +40,7 @@ export default function PasskeyNudge() {
   const add = async () => {
     setBusy(true)
     try {
-      const result = await registerPasskey('This device')
+      const result = await (await webauthn()).registerPasskey('This device')
       if (result.ok) {
         toast('Passkey added — next sign-in is one tap', 'success')
         setVisible(false)
