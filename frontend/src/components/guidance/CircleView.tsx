@@ -230,7 +230,11 @@ export default function CircleView(props: CircleViewProps): JSX.Element {
   const comparing = () => props.view?.gate === true && CARD_CIRCLES.has(props.circle)
   createEffect(() => {
     if (!comparing() || cardsModule() !== null) return
-    void import('../../../../shared/guidance/cards').then((module) => setCardsModule(() => module))
+    // Offline before the chunk came, the cards wait for a connection (as SavingsGauge's band).
+    void import('../../../../shared/guidance/cards').then(
+      (module) => setCardsModule(() => module),
+      () => undefined
+    )
   })
   const cards = createMemo(() => {
     const module = cardsModule()

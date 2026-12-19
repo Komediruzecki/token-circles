@@ -52,7 +52,13 @@ export default function SavingsGauge(props: {
   const [cards, setCards] = createSignal<typeof Cards | null>(null)
   createEffect(() => {
     if (!props.view?.gate || cards() !== null) return
-    void import('../../../../shared/guidance/cards').then((module) => setCards(() => module))
+    // Offline before the chunk came (it is not in the offline shell: the production build keeps its
+    // gate closed), the band waits for a connection: never an unhandled rejection, which the app
+    // takes for a page that could not load.
+    void import('../../../../shared/guidance/cards').then(
+      (module) => setCards(() => module),
+      () => undefined
+    )
   })
   const band = createMemo(() => {
     const view = props.view
