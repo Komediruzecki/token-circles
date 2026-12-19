@@ -185,6 +185,6 @@ emailCodeRoutes.post('/api/auth/email-code/verify', async (c) => {
   c.header('Set-Cookie', session.cookie, { append: true });
   // `cleared` names what went, so the app can say what. Clearing removes the TOTP too, so it
   // never needs the challenge branch above.
-  const signedIn = { id: userId, email, session_id: session.sessionId };
+  const signedIn = { id: userId, email, session_id: session.sessionId, end_key: session.endKey };
   return c.json(cleared.length > 0 ? { ...signedIn, cleared } : signedIn);
 });

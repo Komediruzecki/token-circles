@@ -1,10 +1,11 @@
 /**
- * A pending sign-out ended by its session's id (core/pendingSignOut.ts), against a mock Worker that
- * names its sessions as the Worker does since the follow-up to #894: `session_id` in /api/auth/me
- * and in a sign-in's answer, and POST /api/auth/end-session, which ends the session it names and
- * sends no Set-Cookie. The browser's one session cookie is `jar`: a request carries what the jar
- * holds when it is sent, a response's Set-Cookie changes it when the response arrives, and a request
- * aborted before its answer gets none (the review's probes C and E did not model either).
+ * A pending sign-out ended by its session's end key (core/pendingSignOut.ts), against a mock Worker
+ * that names its sessions as the Worker does since the follow-up to #894: `session_id` and
+ * `end_key` in /api/auth/me and in a sign-in's answer, and POST /api/auth/end-session, which ends
+ * the session the key belongs to and sends no Set-Cookie (an id alone ends nothing). The browser's
+ * one session cookie is `jar`: a request carries what the jar holds when it is sent, a response's
+ * Set-Cookie changes it when the response arrives, and a request aborted before its answer gets
+ * none (the review's probes C and E did not model either).
  *
  * Every value here is invented.
  */
@@ -25,6 +26,8 @@ interface WorkerState {
   nextSession: number
   /** /api/auth/me names no session: a token from before the sessions table. */
   meNamesNoSession: boolean
+  /** The Worker names a session's id and no end key. */
+  meNamesNoKey: boolean
   /** POST /api/auth/end-session fails, as when the Worker is not answering. */
   endSessionFails: boolean
   /** /api/auth/me reads the session at once, and answers once end-session has landed. */
@@ -36,6 +39,12 @@ interface WorkerState {
 }
 
 let w: WorkerState
+
+/** A session as the Worker names it to itself: its id, and the key that ends it. */
+const named = (id: string) => ({
+  session_id: id,
+  ...(w.meNamesNoKey ? {} : { end_key: `key-of-${id}` }),
+})
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
@@ -84,9 +93,12 @@ function worker() {
     }
     if (path === '/api/auth/end-session') {
       if (w.endSessionFails) return Promise.resolve(json({ error: 'Busy' }, 503))
-      const id =
-        (JSON.parse(typeof init?.body === 'string' ? init.body : '{}') as { session_id?: string })
-          .session_id ?? ''
+      const key =
+        (JSON.parse(typeof init?.body === 'string' ? init.body : '{}') as { end_key?: string })
+          .end_key ?? ''
+      // The session the key belongs to: an id alone, or no key, ends nothing.
+      const id = key.startsWith('key-of-') ? key.slice('key-of-'.length) : ''
+      if (id === '') return Promise.resolve(json({ error: 'Send the end_key.' }, 400))
       const end = () => {
         w.endSessions.push(id)
         w.sessions.delete(id)
@@ -105,14 +117,14 @@ function worker() {
     }
     if (path === '/api/auth/login') {
       return Promise.resolve(
-        json({ id: 2, email: 'sample.other@example.invalid', session_id: newSession() })
+        json({ id: 2, email: 'sample.other@example.invalid', ...named(newSession()) })
       )
     }
     if (path === '/api/auth/passkeys/login/options') {
       return Promise.resolve(json({ challenge: 'AAAA', allowCredentials: [] }))
     }
     if (path === '/api/auth/passkeys/login/verify') {
-      return Promise.resolve(json({ ok: true, session_id: newSession() }))
+      return Promise.resolve(json({ ok: true, ...named(newSession()) }))
     }
     if (path === '/api/auth/me') {
       if (!valid) return Promise.resolve(json({ error: 'Unauthorized' }, 401))
@@ -125,7 +137,7 @@ function worker() {
               : 'sample.other@example.invalid',
           email_verified: 1,
           auth_provider: 'password',
-          ...(w.meNamesNoSession ? {} : { session_id: carried }),
+          ...(w.meNamesNoSession ? {} : named(carried)),
         })
       if (!w.meAnswersAfterEndSession) return Promise.resolve(answer())
       w.markMeRequested()
@@ -157,6 +169,7 @@ beforeEach(() => {
     endSessions: [],
     nextSession: 0,
     meNamesNoSession: false,
+    meNamesNoKey: false,
     loginAsksForCode: false,
     endSessionFails: false,
     logouts: 0,
@@ -271,16 +284,32 @@ describe('a sign-out the Worker did not hear', () => {
     // Another tab signs in: the browser's cookie is its session now, and that tab names it.
     w.jar = 'session-7'
     w.sessions.add('session-7')
-    localStorage.setItem('tc:session-id', 'session-7')
-    window.dispatchEvent(
-      new StorageEvent('storage', { key: 'tc:session-id', newValue: 'session-7' })
-    )
+    const otherTab = JSON.stringify(named('session-7'))
+    localStorage.setItem('tc:session', otherTab)
+    window.dispatchEvent(new StorageEvent('storage', { key: 'tc:session', newValue: otherTab }))
     w.deliverLogout()
     await Promise.resolve()
     expect(w.jar, 'the other tab keeps its cookie').toBe('session-7')
 
     expect((await api.sessionCheck()).kind).toBe('signed-in')
     expect(w.sessions.has('session-7')).toBe(true)
+  })
+})
+
+describe('a sign-out that names its session but no key', () => {
+  it('never shows that session, and ends it by its cookie at the check that sees it', async () => {
+    w.meNamesNoKey = true
+    const { api, signOut, signOutPending } = await load()
+    await signedInStart(api)
+    expect(await signOut()).toBe(false)
+    w.logout = 'answer'
+
+    expect((await api.sessionCheck()).kind).toBe('signed-out')
+    await vi.waitFor(() => {
+      expect(signOutPending()).toBe(false)
+    })
+    expect(w.endSessions, 'nothing to end it by key').toEqual([])
+    expect(w.sessions.has('session-A')).toBe(false)
   })
 })
 

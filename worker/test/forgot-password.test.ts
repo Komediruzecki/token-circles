@@ -228,6 +228,7 @@ describe('a reset link for an account whose address was never confirmed', () => 
       id: SEEDED,
       email: SEEDED_ADDRESS,
       session_id: expect.stringMatching(/^[0-9a-f-]{36}$/),
+      end_key: expect.stringMatching(/^[0-9a-f]{64}$/),
     });
 
     // The data stays.

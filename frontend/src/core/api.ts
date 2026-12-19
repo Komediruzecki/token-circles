@@ -13,8 +13,9 @@ import {
   beforeSignIn,
   clearPendingSignOut,
   endSignedOutSession,
-  forgetSessionId,
-  rememberSessionId,
+  forgetSession,
+  rememberSession,
+  sessionNamedBy,
   signedOutSession,
   trustedSinceSignOut,
 } from './pendingSignOut'
@@ -234,8 +235,8 @@ export class ApiClient {
         if (!isJson) return response.status === 204 ? ({} as T) : (lostAnswer() as T)
         const saved: unknown = await response.json().catch(() => lostAnswer())
         if (isAnswerLost(saved)) return saved as T
-        // A sign-in names its session: kept, so a sign-out can end it by id later.
-        if (signsIn) rememberSessionId((saved as { session_id?: unknown } | null)?.session_id)
+        // A sign-in names its session: kept, so a sign-out can end it by its key later.
+        if (signsIn) rememberSession(sessionNamedBy(saved))
         return (schema && schemas ? checked(await schemas, schema, saved, endpoint) : saved) as T
       }
       if (!isJson) return {} as T
@@ -288,14 +289,16 @@ export class ApiClient {
     // (core/pendingSignOut.ts). What shows is decided by the sign-out as it stood before asking.
     const pending = endSignedOutSession()
     try {
-      const { account, sessionId } = await this.readSession()
-      if (pending !== null && signedOutSession(pending, sessionId)) return { kind: 'signed-out' }
-      if (sessionId === null) forgetSessionId()
-      else rememberSessionId(sessionId)
+      const { account, session } = await this.readSession()
+      if (pending !== null && signedOutSession(pending, session?.sessionId ?? null)) {
+        return { kind: 'signed-out' }
+      }
+      if (session === null) forgetSession()
+      else rememberSession(session)
       return { kind: 'signed-in', account }
     } catch (error) {
       if (error instanceof ApiError && (error.status === 401 || error.status === 403)) {
-        forgetSessionId()
+        forgetSession()
         if (error.status === 401) clearPendingSignOut()
         return { kind: 'signed-out' }
       }
@@ -311,8 +314,11 @@ export class ApiClient {
     }
   }
 
-  /** Who /api/auth/me says is signed in, with the session's id when its token has one. */
-  private async readSession(): Promise<{ account: SignedInAccount; sessionId: string | null }> {
+  /** Who /api/auth/me says is signed in, with the session's id and end key when it has them. */
+  private async readSession(): Promise<{
+    account: SignedInAccount
+    session: ReturnType<typeof sessionNamedBy>
+  }> {
     const me = await this.request<{
       id?: unknown
       email?: unknown
@@ -320,11 +326,9 @@ export class ApiClient {
       auth_provider?: unknown
       billing_account?: unknown
       session_id?: unknown
+      end_key?: unknown
     }>('/auth/me', undefined)
-    return {
-      account: accountOf(me),
-      sessionId: typeof me?.session_id === 'string' && me.session_id !== '' ? me.session_id : null,
-    }
+    return { account: accountOf(me), session: sessionNamedBy(me) }
   }
 
   /**
