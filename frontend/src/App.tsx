@@ -667,10 +667,11 @@ export function App() {
    * failure screen, where the Worker is the thing not answering.
    */
   const handleLogout = async (waitForServer = true) => {
-    // Written down before it is sent, and sent until it lands: the session cookie is cleared only
-    // by the Worker's answer, so until then no start trusts the session (core/pendingSignOut.ts).
+    // Written down before it is sent: the session cookie is cleared only by the Worker's answer, so
+    // until one lands the next session check ends the session by its id and never shows it
+    // (core/pendingSignOut.ts).
     const leaving = signOut().then((landed) => {
-      if (!landed) logger.error('Sign-out not confirmed yet: sending it again', {}, 'App')
+      if (!landed) logger.error('Sign-out not heard yet: the next session check ends it', {}, 'App')
     })
     if (waitForServer) await leaving
     // Signed out on purpose: entries still waiting stay for this account's next sign-in here, and

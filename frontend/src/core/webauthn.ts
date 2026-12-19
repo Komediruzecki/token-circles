@@ -7,11 +7,7 @@
  */
 import { apiFetch } from './apiFetch'
 import { passkeysSupported } from './passkeyNudge'
-import {
-  clearPendingSignOut,
-  endPendingSignOut,
-  SIGN_IN_WAITS_FOR_SIGN_OUT_MS,
-} from './pendingSignOut'
+import { beforeSignIn, rememberSessionId } from './pendingSignOut'
 
 // The checks the first screen makes, in a module of their own (passkeyNudge.ts) so the ceremonies
 // below stay out of the entry chunk. Re-exported for the screens that import them from here.
@@ -170,7 +166,6 @@ export async function registerPasskey(
   })
   if (!verify.ok)
     return { ok: false, error: errorOf(verify.data, 'That passkey could not be verified') }
-  clearPendingSignOut()
   return { ok: true }
 }
 
@@ -179,8 +174,8 @@ export async function signInWithPasskey(opts?: {
   conditional?: boolean
   signal?: AbortSignal
 }): Promise<WebauthnResult> {
-  // A pending sign-out goes first, as before any sign-in (core/pendingSignOut.ts).
-  await endPendingSignOut(SIGN_IN_WAITS_FOR_SIGN_OUT_MS)
+  // As any sign-in: a cookie logout on its way stops (core/pendingSignOut.ts).
+  beforeSignIn()
   const { ok, data } = await postJson('/api/auth/passkeys/login/options')
   if (!ok) return { ok: false, error: errorOf(data, 'Could not start passkey sign-in') }
   const options = data as ServerOptions
@@ -235,5 +230,7 @@ export async function signInWithPasskey(opts?: {
   })
   if (!verify.ok)
     return { ok: false, error: errorOf(verify.data, 'That passkey could not be verified') }
+  // The new session's id: a sign-out can end it by id later (core/pendingSignOut.ts).
+  rememberSessionId((verify.data as { session_id?: unknown } | null)?.session_id)
   return { ok: true }
 }
