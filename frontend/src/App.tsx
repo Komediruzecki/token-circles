@@ -30,7 +30,7 @@ import { LazyOrbitRail } from './components/OrbitRail/lazyOrbitRail'
 import { drawerState, RailDrawer, RailHeld, RailStrip } from './components/OrbitRail/RailDrawer'
 import { RailFailed } from './components/OrbitRail/RailFailed'
 import { railMode } from './components/OrbitRail/railState'
-import { OrbitBootScreen } from './components/OrbitSpinner'
+import { BootFailure, OrbitBootScreen, stillLoading } from './components/OrbitSpinner'
 import PageFailure from './components/PageFailure'
 import PasskeyNudge from './components/PasskeyNudge'
 import profileStyles from './components/Profile.module.css'
@@ -78,6 +78,7 @@ import {
 import { globalUtilityPanel } from './core/globalUtilityStore'
 import { resolvePageFromHash } from './core/hashRoute.js'
 import { navigateWithTransition, preloadPageTransition } from './core/lazyPageTransition'
+import { describeFailure, withinTime } from './core/loadFailure'
 import { logger } from './core/logger.js'
 import {
   maybeOfferOnboarding,
@@ -125,24 +126,70 @@ import { pages as allPages } from './router.tsx'
 import { dialogOpen } from './utils/dialogFocus'
 import { handFocusOn } from './utils/returnFocus'
 import type { SignedInAccount } from './core/api.js'
+import type { FailureKind } from './core/loadFailure'
 import type { QuickAccount, QuickCategory } from './core/quickEntryLists'
 import type { Screen } from './core/screenTheme'
 import type { PageName } from './router.tsx'
 import type { Profile } from './types/models'
 
+/**
+ * How long the code of a screen that takes the app's place (sign-in, the setup wizard) may take to
+ * arrive before it fails with LoadTimeoutError, which the crash screen says, instead of the boot
+ * screen waiting for it for good. As long as a page's code gets (PAGE_CODE_DEADLINE_MS).
+ */
+const SCREEN_CODE_DEADLINE_MS = 30_000
+
+/** What start-up waits for, as the boot screen says once it has waited a while (OrbitBootScreen). */
+const BOOT_WAITING = {
+  session: 'Checking your sign-in with Token Circles.',
+  profiles: 'Loading your profiles from Token Circles.',
+  device: 'Opening the data saved on this device.',
+} as const
+
+/**
+ * The failures of the profile read that hold start-up on the boot screen, saying why (BootFailure).
+ * The rest open the app as before: offline does what an offline start does (#878), and a fault
+ * that trying again cannot help shows where the profiles would be.
+ */
+const HOLDS_ACCOUNT_START: readonly FailureKind[] = [
+  'unreachable',
+  'timeout',
+  'rate-limited',
+  'server',
+]
+const HOLDS_LOCAL_START: readonly FailureKind[] = ['timeout', 'storage']
+
+/** A page's own loading line, which says it is still at it once it has waited a while. */
+function PageLoading() {
+  const slow = stillLoading()
+  return (
+    <div class={layoutStyles.pageLoader} data-page-loader="true" role="status">
+      {slow() ? 'Still loading this page.' : 'Loading...'}
+    </div>
+  )
+}
+
 // Loaded on demand: only a new account whose setup is not finished, a pristine local-first
 // workspace, or a relaunch from the tour menu ever opens the wizard, so it stays out of the
 // main chunk (core/onboardingStore.ts says when).
-const OnboardingWizard = lazy(() => import('./components/onboarding/OnboardingWizard'))
+const OnboardingWizard = lazy(() =>
+  withinTime(import('./components/onboarding/OnboardingWizard'), SCREEN_CODE_DEADLINE_MS)
+)
 // Dialogs drawn only once they open, and screens that take the app's place: none is on the first
 // screen of a signed-in or local session, so each is a chunk of its own, drawn inside <OnDemand>.
 // The dialogs a click opens are fetched once the first screen is painted (prefetchOnIdle.ts).
-const ConfirmEmailScreen = lazy(() => import('./components/ConfirmEmailScreen'))
+const ConfirmEmailScreen = lazy(() =>
+  withinTime(import('./components/ConfirmEmailScreen'), SCREEN_CODE_DEADLINE_MS)
+)
 const KeyboardShortcutsModal = lazy(() => import('./components/KeyboardShortcutsModal'))
 const LoginModal = lazy(() => import('./components/LoginModal'))
-const LoginScreen = lazy(() => import('./components/LoginScreen'))
+const LoginScreen = lazy(() =>
+  withinTime(import('./components/LoginScreen'), SCREEN_CODE_DEADLINE_MS)
+)
 const ProfileModal = lazy(() => import('./components/ProfileModal'))
-const ResetPassword = lazy(() => import('./components/ResetPassword'))
+const ResetPassword = lazy(() =>
+  withinTime(import('./components/ResetPassword'), SCREEN_CODE_DEADLINE_MS)
+)
 const Spotlight = lazy(() => import('./components/Spotlight'))
 const TourSelectionModal = lazy(() => import('./components/TourSelectionModal'))
 // The app's one offline indicator, which shows nothing while the connection holds: a chunk of its
@@ -242,6 +289,15 @@ export function App() {
   const setIsAuthenticated = (v: boolean) => {
     setIsAuthenticatedStore(v)
   }
+  // What the boot screen waits for, and the start-up step that failed with its Try again
+  // (startProfiles in onMount).
+  const [bootStep, setBootStep] = createSignal<keyof typeof BOOT_WAITING>(
+    serverMode ? 'session' : 'device'
+  )
+  const [bootFailure, setBootFailure] = createSignal<{
+    error: unknown
+    retry: () => void
+  } | null>(null)
   // A signed-in password account that waits for its confirm link, which sees Confirm your email
   // (ConfirmEmailScreen) instead of the app, and is not signed in to it. Null for every other
   // account.
@@ -353,17 +409,17 @@ export function App() {
    * nothing about which profiles exist. It used to empty the list, which blanked the sidebar and
    * the header ("Not Logged In") until the next good read, and the repair below then dropped every
    * selected profile as gone. An App that closed while it waited leaves the list and the selection
-   * to the App that is open.
+   * to the App that is open. Resolves with the failure, for start-up to say why (startProfiles).
    */
-  const loadProfiles = async (autoSelect = false) => {
+  const loadProfiles = async (autoSelect = false): Promise<unknown> => {
     let data: Profile[]
     try {
       // Shared with every other reader of the list between the same two changes, Accounts for
       // one, so a reconnect reads it once (core/profileList.ts). Read afresh at the start of a
       // session (`autoSelect`: start-up, a local-first sign-out), and shared from there.
       data = await (autoSelect ? freshProfileList() : sharedProfileList())
-    } catch {
-      return
+    } catch (error) {
+      return error ?? new Error('The profile list did not load')
     }
     if (disposed) return
     // Deduplicate profiles by ID (can happen after clear + reseed with stale state)
@@ -733,142 +789,185 @@ export function App() {
         window.location.hash = 'settings'
       }
     }
-    if (loggedIn) {
-      await loadProfiles(true)
-      if (disposed) return
-      void loadBillingPlan(() => disposed)
-    } else if (!serverMode) {
-      // Client-only (serverless) mode: no login required; load local/demo profiles and preserve
-      // the saved currentProfileId across reloads.
-      await loadProfiles(true)
-      if (disposed) return
-    }
-    // Server mode + no session: the gate renders <LoginScreen/>, so skip the profile and
-    // category loads below that would otherwise 401 against the worker.
+    // The rest of start-up, once the profile list is in or nothing waits on it: run once, from the
+    // first start or from the boot screen's Try again.
+    let started = false
 
-    // Shared demo link (?demo=high|mid|low): in client-only mode, open that sample
-    // income profile. Runs after the branch above regardless of the (demo) "logged
-    // in" state, which would otherwise pick a profile from a stale currentProfileId.
-    if (!serverMode) {
-      const demoTier = getDemoTier()
-      const demoProfile = demoTier
-        ? profiles().find((p) => p.name === DEMO_PROFILE_NAME[demoTier])
-        : undefined
-      if (demoProfile) {
-        localStorage.setItem('currentProfileId', String(demoProfile.id))
-        localStorage.setItem('selectedProfileIds', JSON.stringify([demoProfile.id]))
-        setSelectedProfileIds([demoProfile.id])
-        setCurrentProfile({ ...demoProfile })
+    function finishStart() {
+      if (started || disposed) return
+      started = true
+      // Shared demo link (?demo=high|mid|low): in client-only mode, open that sample
+      // income profile. Runs after the branch above regardless of the (demo) "logged
+      // in" state, which would otherwise pick a profile from a stale currentProfileId.
+      if (!serverMode) {
+        const demoTier = getDemoTier()
+        const demoProfile = demoTier
+          ? profiles().find((p) => p.name === DEMO_PROFILE_NAME[demoTier])
+          : undefined
+        if (demoProfile) {
+          localStorage.setItem('currentProfileId', String(demoProfile.id))
+          localStorage.setItem('selectedProfileIds', JSON.stringify([demoProfile.id]))
+          setSelectedProfileIds([demoProfile.id])
+          setCurrentProfile({ ...demoProfile })
+        }
       }
-    }
 
-    // Parse initial hash from URL (supports #pagename?param=value).
-    // Set the initial page directly without running a page wipe on boot: a View Transition
-    // during initial hydration hijacks hit-testing on <html> for 320 ms.
-    const initialPage = resolvePageFromHash(window.location.hash, (name) => name in allPages)
-    if (initialPage) {
-      setPage(initialPage)
-      preloadPageTransition(initialPage)
-    }
+      // Parse initial hash from URL (supports #pagename?param=value).
+      // Set the initial page directly without running a page wipe on boot: a View Transition
+      // during initial hydration hijacks hit-testing on <html> for 320 ms.
+      const initialPage = resolvePageFromHash(window.location.hash, (name) => name in allPages)
+      if (initialPage) {
+        setPage(initialPage)
+        preloadPageTransition(initialPage)
+      }
 
-    // (The quick entries' categories and accounts load when one opens; see quickCategories above.)
+      // (The quick entries' categories and accounts load when one opens; see quickCategories above.)
 
-    // Skip app-wide keyboard shortcuts whenever the app shell is hidden behind boot, reset, or sign-in.
-    const appShellHidden = () => isResetRoute || _isLoading() || (serverMode && !isAuthenticated())
+      // Skip app-wide keyboard shortcuts whenever the app shell is hidden behind boot, reset, or sign-in.
+      const appShellHidden = () =>
+        isResetRoute || _isLoading() || (serverMode && !isAuthenticated())
 
-    // Command Bar shortcut: Ctrl/Cmd+K (quick entry) or the legacy Ctrl/Cmd+Shift+T.
-    const handleQuickAddKey = (e: KeyboardEvent) => {
-      if (appShellHidden()) return
-      const mod = e.ctrlKey || e.metaKey
-      const openK = mod && !e.shiftKey && (e.key === 'k' || e.key === 'K')
-      const openT = mod && e.shiftKey && (e.key === 't' || e.key === 'T')
-      if (openK || openT) {
+      // Command Bar shortcut: Ctrl/Cmd+K (quick entry) or the legacy Ctrl/Cmd+Shift+T.
+      const handleQuickAddKey = (e: KeyboardEvent) => {
+        if (appShellHidden()) return
+        const mod = e.ctrlKey || e.metaKey
+        const openK = mod && !e.shiftKey && (e.key === 'k' || e.key === 'K')
+        const openT = mod && e.shiftKey && (e.key === 't' || e.key === 'T')
+        if (openK || openT) {
+          e.preventDefault()
+          openQuickAdd()
+        }
+      }
+      document.addEventListener('keydown', handleQuickAddKey)
+      lateTeardowns.push(() => {
+        document.removeEventListener('keydown', handleQuickAddKey)
+      })
+
+      // Single-key shortcuts (core/singleKeys.ts): "?" opens the keyboard-shortcuts guide, N presses
+      // the add button and T opens the quick entry; Settings can turn all three off. None fires while
+      // typing in a field or over App's own modals and menus. N and T also stand aside for any
+      // dialog, a running tour and the period's orbit. The open add fan hears N and T first.
+      const handleSingleKeys = (e: KeyboardEvent) => {
+        if (appShellHidden()) return
+        const shortcut = singleKey(e, singleKeyShortcuts())
+        if (shortcut === null) return
+        if (isEditableTarget(document.activeElement)) return
+        // Don't stack on top of an already-open modal/menu.
+        if (isQuickAddOpen() || isLoginModalOpen() || isProfileModalOpen() || showDropdown()) return
+        if (
+          shortcut !== 'help' &&
+          (dialogOpen() || spotlightActive() || orbitOpen() || drawerState() === 'open')
+        ) {
+          return
+        }
         e.preventDefault()
-        openQuickAdd()
+        if (shortcut === 'help') setShowShortcuts(true)
+        else if (shortcut === 'add') pressOrbitAdd()
+        else openGuided()
       }
-    }
-    document.addEventListener('keydown', handleQuickAddKey)
-    lateTeardowns.push(() => {
-      document.removeEventListener('keydown', handleQuickAddKey)
-    })
+      document.addEventListener('keydown', handleSingleKeys)
+      lateTeardowns.push(() => {
+        document.removeEventListener('keydown', handleSingleKeys)
+      })
 
-    // Single-key shortcuts (core/singleKeys.ts): "?" opens the keyboard-shortcuts guide, N presses
-    // the add button and T opens the quick entry; Settings can turn all three off. None fires while
-    // typing in a field or over App's own modals and menus. N and T also stand aside for any
-    // dialog, a running tour and the period's orbit. The open add fan hears N and T first.
-    const handleSingleKeys = (e: KeyboardEvent) => {
-      if (appShellHidden()) return
-      const shortcut = singleKey(e, singleKeyShortcuts())
-      if (shortcut === null) return
-      if (isEditableTarget(document.activeElement)) return
-      // Don't stack on top of an already-open modal/menu.
-      if (isQuickAddOpen() || isLoginModalOpen() || isProfileModalOpen() || showDropdown()) return
-      if (
-        shortcut !== 'help' &&
-        (dialogOpen() || spotlightActive() || orbitOpen() || drawerState() === 'open')
-      ) {
-        return
+      // Global period stepping: ←/→ moves the focus period on every page. Guarded so
+      // it never fires while typing, while a modal/dropdown is open, or while the
+      // PeriodOrbit popup (which owns its own arrow keys) is up.
+      const handlePeriodKeys = (e: KeyboardEvent) => {
+        if (appShellHidden()) return
+        if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return
+        if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return
+        if (orbitOpen()) return
+        // The open add fan owns the arrows: they walk its chips.
+        if (orbitAddOpen()) return
+        // A running tour owns ←/→ (Spotlight registers its own handler on window). Both used to
+        // fire on one keypress, so the focus period drifted a month for every step walked and
+        // the user came out of the tour on a different period than they went in.
+        if (spotlightActive()) return
+        if (isQuickAddOpen() || isLoginModalOpen() || isProfileModalOpen() || showDropdown()) return
+        // `includeResting` because arrows belong to a focused slider or radio group, which
+        // would otherwise move AND step the period on one keypress.
+        if (isEditableTarget(document.activeElement, { includeResting: true })) return
+        // On the Orbit rail the arrows open, walk and close a group.
+        if (isInMainNav(document.activeElement)) return
+        e.preventDefault()
+        stepPeriod(e.key === 'ArrowRight' ? 1 : -1)
       }
-      e.preventDefault()
-      if (shortcut === 'help') setShowShortcuts(true)
-      else if (shortcut === 'add') pressOrbitAdd()
-      else openGuided()
+      document.addEventListener('keydown', handlePeriodKeys)
+      lateTeardowns.push(() => {
+        document.removeEventListener('keydown', handlePeriodKeys)
+      })
+
+      // Mirror the focus period into the URL hash + keep it across page navigation.
+      const disposePeriodSync = initPeriodSync()
+      lateTeardowns.push(disposePeriodSync)
+
+      // Watch for new deployments and reload at a safe moment (next navigation) so a mid-session
+      // deploy never strands the user on a deleted chunk.
+      const disposeVersionWatch = initVersionWatch()
+      lateTeardowns.push(disposeVersionWatch)
+
+      // Refresh the data when the app comes back from the background. Pages stay mounted for the
+      // whole session, so without this a tab left open overnight keeps showing yesterday's numbers
+      // and an edit made on another device never arrives.
+      const disposeRevalidation = initDataRevalidation()
+      lateTeardowns.push(disposeRevalidation)
+
+      _setIsLoading(false)
+
+      // First-run setup: offer the wizard where it applies (core/onboardingStore.ts): signed in,
+      // an account whose record is not finished, from one GET of /api/account/state; local-first,
+      // a workspace with no accounts, transactions or bills and no decision. Runs after the loading
+      // gate clears so it never delays app start.
+      if ((isAuthenticated() && !noAnswer) || !serverMode) void maybeOfferOnboarding(() => disposed)
     }
-    document.addEventListener('keydown', handleSingleKeys)
-    lateTeardowns.push(() => {
-      document.removeEventListener('keydown', handleSingleKeys)
-    })
 
-    // Global period stepping: ←/→ moves the focus period on every page. Guarded so
-    // it never fires while typing, while a modal/dropdown is open, or while the
-    // PeriodOrbit popup (which owns its own arrow keys) is up.
-    const handlePeriodKeys = (e: KeyboardEvent) => {
-      if (appShellHidden()) return
-      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return
-      if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return
-      if (orbitOpen()) return
-      // The open add fan owns the arrows: they walk its chips.
-      if (orbitAddOpen()) return
-      // A running tour owns ←/→ (Spotlight registers its own handler on window). Both used to
-      // fire on one keypress, so the focus period drifted a month for every step walked and
-      // the user came out of the tour on a different period than they went in.
-      if (spotlightActive()) return
-      if (isQuickAddOpen() || isLoginModalOpen() || isProfileModalOpen() || showDropdown()) return
-      // `includeResting` because arrows belong to a focused slider or radio group, which
-      // would otherwise move AND step the period on one keypress.
-      if (isEditableTarget(document.activeElement, { includeResting: true })) return
-      // On the Orbit rail the arrows open, walk and close a group.
-      if (isInMainNav(document.activeElement)) return
-      e.preventDefault()
-      stepPeriod(e.key === 'ArrowRight' ? 1 : -1)
+    // The profile list, read before the app is drawn. A failure that is not the connection going
+    // holds the boot screen with the reason, Try again and Reload (BootFailure), and Try again runs
+    // this step again and the rest of start-up after it, with no reload. Offline, the app opens
+    // with its offline notice, as an offline start does (#878), and the list loads once the
+    // connection is back (the households bump). A 401 goes to sign-in.
+    async function startProfiles(): Promise<boolean> {
+      setBootFailure(null)
+      setBootStep(serverMode ? 'profiles' : 'device')
+      const failed = await loadProfiles(true)
+      if (disposed) return false
+      if (failed === undefined) return true
+      const kind = describeFailure(failed).kind
+      if (serverMode && kind === 'signed-out') {
+        window.dispatchEvent(new Event('auth:required'))
+        return true
+      }
+      if (!(serverMode ? HOLDS_ACCOUNT_START : HOLDS_LOCAL_START).includes(kind)) return true
+      setBootFailure({
+        error: failed,
+        retry: () => {
+          void startProfiles().then((ok) => {
+            if (ok && !disposed) afterProfiles()
+          })
+        },
+      })
+      return false
     }
-    document.addEventListener('keydown', handlePeriodKeys)
-    lateTeardowns.push(() => {
-      document.removeEventListener('keydown', handlePeriodKeys)
-    })
 
-    // Mirror the focus period into the URL hash + keep it across page navigation.
-    const disposePeriodSync = initPeriodSync()
-    lateTeardowns.push(disposePeriodSync)
-
-    // Watch for new deployments and reload at a safe moment (next navigation) so a mid-session
-    // deploy never strands the user on a deleted chunk.
-    const disposeVersionWatch = initVersionWatch()
-    lateTeardowns.push(disposeVersionWatch)
-
-    // Refresh the data when the app comes back from the background. Pages stay mounted for the
-    // whole session, so without this a tab left open overnight keeps showing yesterday's numbers
-    // and an edit made on another device never arrives.
-    const disposeRevalidation = initDataRevalidation()
-    lateTeardowns.push(disposeRevalidation)
-
-    _setIsLoading(false)
-
-    // First-run setup: offer the wizard where it applies (core/onboardingStore.ts): signed in,
-    // an account whose record is not finished, from one GET of /api/account/state; local-first,
-    // a workspace with no accounts, transactions or bills and no decision. Runs after the loading
-    // gate clears so it never delays app start.
-    if ((loggedIn && !noAnswer) || !serverMode) void maybeOfferOnboarding(() => disposed)
+    function afterProfiles() {
+      if (loggedIn && isAuthenticated()) void loadBillingPlan(() => disposed)
+      finishStart()
+    }
+    if (loggedIn && noAnswer) {
+      // Opened on trust with nothing answering: the profile list is out of reach too, and start-up
+      // does not wait out its deadline for it. It loads once the connection is back.
+      void loadProfiles(true)
+      finishStart()
+    } else if (loggedIn || !serverMode) {
+      // Client-only (serverless) mode needs no login either: it loads the local/demo profiles and
+      // keeps the saved currentProfileId across reloads.
+      if (await startProfiles()) afterProfiles()
+    } else {
+      // Server mode + no session: the gate renders <LoginScreen/>, so skip the profile and
+      // category loads that would otherwise 401 against the worker.
+      finishStart()
+    }
   })
 
   // Swipe left/right (mobile/tablet) steps the focus period — like 1Money, but the
@@ -1165,7 +1264,18 @@ export function App() {
         </OnDemand>
       }
     >
-      <Show when={!_isLoading()} fallback={<OrbitBootScreen />}>
+      <Show
+        when={!_isLoading()}
+        fallback={
+          <Show
+            when={bootFailure()}
+            keyed
+            fallback={<OrbitBootScreen waiting={BOOT_WAITING[bootStep()]} />}
+          >
+            {(failed) => <BootFailure error={failed.error} onRetry={failed.retry} />}
+          </Show>
+        }
+      >
         <Show
           when={!serverMode || isAuthenticated()}
           fallback={
@@ -1182,7 +1292,9 @@ export function App() {
             </OnDemand>
           }
         >
-          <Suspense fallback={<OrbitBootScreen label="Loading…" />}>
+          <Suspense
+            fallback={<OrbitBootScreen label="Loading…" waiting="Loading part of Token Circles." />}
+          >
             {/* The shell. While the setup wizard covers the screen it is inert and unpainted
                 (see .shell in Layout.module.css); the wizard and the confirm dialog it asks
                 through sit outside it. */}
@@ -1240,13 +1352,7 @@ export function App() {
                       data-page-active={activePage() === name ? 'true' : 'false'}
                       style={{ display: activePage() === name ? 'block' : 'none' }}
                     >
-                      <Suspense
-                        fallback={
-                          <div class={layoutStyles.pageLoader} data-page-loader="true">
-                            Loading...
-                          </div>
-                        }
-                      >
+                      <Suspense fallback={<PageLoading />}>
                         {/* The page's last resort, for whatever escaped its widgets' own
                             boundaries: plain words and a way on (PageFailure), never the raw
                             error. Stale-chunk rejections from Solid's lazy() routes escalate to
