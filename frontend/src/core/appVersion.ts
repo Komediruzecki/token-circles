@@ -27,7 +27,9 @@ import { createSignal } from 'solid-js'
 import { toast } from './api'
 import { isEditableTarget } from './domFocus'
 import { hasToastOnChannel, removeToastsByChannel, UPDATE_TOAST_CHANNEL } from './toastStore'
+import { formsHoldInput } from './unsavedInput'
 import { startUpdateReload } from './updateReload'
+import { writesInFlight } from './writesInFlight'
 
 export interface VersionInfo {
   version?: string
@@ -315,10 +317,19 @@ export async function checkForUpdate(): Promise<void> {
  */
 export function initVersionWatch(): () => void {
   const onHashChange = () => {
+    if (!pendingReload || !latestServerSha) return
     // A hashchange normally means the old page is gone, but focus can survive it (a global
     // search box, a filter bar) and modals with in-page navigation exist; when it does, wait
     // for a later navigation rather than yanking a form out from under the user.
-    if (pendingReload && latestServerSha && !userIsMidEntry()) reloadForUpdate(latestServerSha)
+    if (userIsMidEntry()) return
+    // Never while a change is on its way or waits for an earlier one (a reload would cut it:
+    // core/apiFetch.ts), or a form holds what someone typed: the notice offers the reload instead,
+    // as start-up's does (core/startAgain.ts), and a later navigation tries again.
+    if (writesInFlight() > 0 || formsHoldInput()) {
+      if (!hasToastOnChannel(UPDATE_TOAST_CHANNEL)) announceUpdate()
+      return
+    }
+    reloadForUpdate(latestServerSha)
   }
   const onVisible = () => {
     if (document.visibilityState === 'visible') void checkForUpdate()
