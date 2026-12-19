@@ -6,7 +6,7 @@
  *   before the record existed), is stale. A browser with no example profiles is never stale.
  * - exampleEdits names what a refresh would lose: rows added or changed on the examples.
  * - refreshExampleProfiles leaves the person's own profile and its rows alone, makes the examples
- *   again, and keeps the profile in use on the same example by name.
+ *   again on the same profiles, and keeps the profile in use on the same example.
  */
 import { beforeEach, describe, expect, it } from 'vitest'
 import { EXAMPLE_SEED_VERSION } from '../exampleSeed'
@@ -92,7 +92,7 @@ describe('refresh', () => {
     expect(await exampleEdits()).toEqual(['2 transactions', '1 bill'])
   })
 
-  it('replaces only the examples, and keeps the one in use by name', async () => {
+  it('replaces only the examples, and keeps the one in use', async () => {
     const db = await getDB()
     const own = (await db.add('profiles', {
       name: 'Our flat',
@@ -108,6 +108,11 @@ describe('refresh', () => {
     expect(created.status).toBeLessThan(300)
 
     const before = await profiles()
+    const oldRowIds = new Set(
+      ((await db.getAll('transactions')) as Row[])
+        .filter((r) => r.profile_id !== own)
+        .map((r) => r.id as number)
+    )
     localStorage.setItem('currentProfileId', String(before.get('Example High Income')))
     localStorage.setItem(
       'selectedProfileIds',
@@ -125,7 +130,8 @@ describe('refresh', () => {
       'Our flat',
     ])
     expect(after.get('Our flat')).toBe(own)
-    expect(after.get('Example High Income')).not.toBe(before.get('Example High Income'))
+    // The fresh copy is made on the same profile, so everything that names it still does.
+    expect(after.get('Example High Income')).toBe(before.get('Example High Income'))
     expect(localStorage.getItem('currentProfileId')).toBe(String(after.get('Example High Income')))
     expect(JSON.parse(localStorage.getItem('selectedProfileIds')!)).toEqual([
       after.get('Example Low Income'),
@@ -135,11 +141,8 @@ describe('refresh', () => {
     const ownRows = (await db.getAllFromIndex('transactions', 'by_profile', own)) as Row[]
     expect(ownRows.map((r) => r.description)).toEqual(['Our groceries'])
     // Nothing of the old examples is left, and the new ones are whole.
-    const oldIds = new Set(
-      [...before.entries()].filter(([n]) => n.startsWith('Example')).map(([, id]) => id)
-    )
     const leftovers = ((await db.getAll('transactions')) as Row[]).filter((r) =>
-      oldIds.has(r.profile_id)
+      oldRowIds.has(r.id)
     )
     expect(leftovers).toEqual([])
     const fresh = await db.getAllFromIndex(

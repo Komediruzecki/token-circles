@@ -155,18 +155,25 @@ describe('POST /api/auth/login', () => {
 })
 
 describe('POST /api/profiles/reseed-demo', () => {
-  it("replaces every profile with the demo's three example profiles", async () => {
+  it("adds the demo's three example profiles and keeps the person's profiles", async () => {
     await account(1, 'Everyday')
     await account(2, 'Theirs')
 
     const reply = await send(1, 'POST', '/api/profiles/reseed-demo')
-    expect(reply).toEqual({ status: 200, body: { ok: true, message: 'Demo data reseeded' } })
+    expect(reply.status).toBe(200)
+    expect(reply.body).toMatchObject({ ok: true, message: 'Example profiles reset', reset: [] })
     const db = await getDB()
     const names = ((await db.getAll('profiles')) as Row[]).map((p) => p.name)
-    expect(names).toEqual(['Example Low Income', 'Example Mid Income', 'Example High Income'])
-    // The example profiles come with their own accounts; the two made here are gone.
+    expect(names).toEqual([
+      'Me',
+      'Partner',
+      'Example Low Income',
+      'Example Mid Income',
+      'Example High Income',
+    ])
+    // The person's accounts are still there, next to the example profiles' own.
     const accounts = ((await db.getAll('accounts')) as Row[]).map((a) => a.name)
-    expect(accounts).not.toContain('Everyday')
-    expect(accounts).not.toContain('Theirs')
-  })
+    expect(accounts).toContain('Everyday')
+    expect(accounts).toContain('Theirs')
+  }, 120_000)
 })

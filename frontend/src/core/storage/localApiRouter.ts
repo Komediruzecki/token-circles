@@ -106,7 +106,7 @@ const routes: RouteDef[] = [
   {
     pattern: /^\/profiles\/reseed-demo$/,
     methods: ['POST'],
-    handler: dispatch({ POST: () => h.reseedDemoData() }),
+    handler: dispatch({ POST: (ctx) => h.reseedDemoData(ctx.body) }),
   },
 
   // ── Settings ──

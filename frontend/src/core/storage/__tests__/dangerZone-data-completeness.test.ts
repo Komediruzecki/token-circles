@@ -154,7 +154,7 @@ describe('Danger Zone profile-data completeness', () => {
     expect(await (await getDB()).getAll('settings')).toHaveLength(0)
   })
 
-  it('client-only demo reseed replaces existing profiles and data', async () => {
+  it("client-only demo reseed adds the example profiles and keeps the person's profiles and data", async () => {
     await seedProfile(1)
     await seedProfile(2)
 
@@ -166,9 +166,14 @@ describe('Danger Zone profile-data completeness', () => {
       'Example High Income',
       'Example Low Income',
       'Example Mid Income',
+      'Profile 1',
+      'Profile 2',
     ])
-    expect(profiles.some((profile) => profile.name === 'Profile 1')).toBe(false)
-  })
+    for (const store of PROFILE_STORES) {
+      expect(await countProfileRows(store, 1), `${store} profile 1 rows`).toBeGreaterThan(0)
+      expect(await countProfileRows(store, 2), `${store} profile 2 rows`).toBeGreaterThan(0)
+    }
+  }, 120_000)
 })
 
 describe('Danger Zone category reset referential integrity', () => {

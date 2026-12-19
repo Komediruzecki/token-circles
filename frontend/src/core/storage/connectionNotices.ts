@@ -22,19 +22,25 @@ const NOTICE_DURATION_MS = 60 * 1000
 /**
  * This tab gave its connection up: `upgrade` when another tab runs a newer build, `reset` when
  * the database is being deleted (the crash screen's "clear local data" does that, from any tab,
- * this one included). This build cannot open the database again either way, so the notice asks
- * for a reload. `reloadToLatest`, as the deploy notice uses, so the reload lands on the new build
+ * this one included), `examples` when another tab resets the example profiles (idb.ts). This
+ * build cannot open the database again after the first two, and this tab's lists are out of date
+ * after the third, so the notice asks for a reload. `reloadToLatest`, as the deploy notice uses, so the reload lands on the new build
  * rather than on this one again from the service worker's cache.
  *
  * `replace` puts it up even over a notice already on the channel, for the moment it happens. A
  * later call re-raises it only once the last one has expired.
  */
-export function announceConnectionReleased(reason: 'upgrade' | 'reset', replace = false): void {
+export function announceConnectionReleased(
+  reason: 'upgrade' | 'reset' | 'examples',
+  replace = false
+): void {
   if (!replace && hasToastOnChannel(UPDATE_TOAST_CHANNEL)) return
   addToast(
     reason === 'upgrade'
       ? 'A newer Token Circles is open in another tab. Reload this tab to keep working.'
-      : 'Token Circles data was reset. Reload this tab to keep working.',
+      : reason === 'examples'
+        ? 'The example profiles were reset in another tab. Reload this tab to keep working.'
+        : 'Token Circles data was reset. Reload this tab to keep working.',
     'info',
     {
       title: reason === 'upgrade' ? 'Update' : undefined,

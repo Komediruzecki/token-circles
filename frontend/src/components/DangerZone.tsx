@@ -1,4 +1,4 @@
-import { createEffect, createSignal, For, on, Show } from 'solid-js'
+import { createEffect, createMemo, createSignal, For, on, Show } from 'solid-js'
 import { toast } from '../core/api'
 import { apiFetch } from '../core/apiFetch'
 import {
@@ -10,6 +10,16 @@ import {
 import { isOwn } from '../core/profileAccess'
 import { getStorageMode } from '../core/storage/storageFactory'
 import styles from './DangerZone.module.css'
+import type { ExampleResetPreview } from '../core/storage/idb'
+
+/** The local database, loaded when the reseed is asked for: it is not on the first screen. */
+const localDb = () => import('../core/storage/idb')
+
+/** "a", "a and b", "a, b and c". */
+function listed(items: readonly string[]): string {
+  if (items.length <= 1) return items.join('')
+  return `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`
+}
 
 export interface DangerZoneProps {
   /**
@@ -27,6 +37,26 @@ type ConfirmAction =
 export default function DangerZone(props: DangerZoneProps) {
   const [confirming, setConfirming] = createSignal<ConfirmAction>(null)
   const [loading, setLoading] = createSignal(false)
+  // Reseed Demo Data: the selected example profile only, or all of them.
+  const [reseedScope, setReseedScope] = createSignal<'profile' | 'all'>('profile')
+  // What the reseed would do, read when its confirmation opens. A signal, not a resource: a
+  // resource read here would suspend the Settings page around it while the database loads.
+  const [reseedPreview, setReseedPreview] = createSignal<ExampleResetPreview | null>(null)
+  createEffect(
+    on(confirming, (action) => {
+      setReseedPreview(null)
+      if (action !== 'reseed-demo') return
+      void localDb()
+        .then((db) => db.exampleResetPreview())
+        .then((preview) => {
+          if (confirming() === 'reseed-demo') setReseedPreview(preview)
+        })
+        .catch(() => {
+          toast("Couldn't read the profiles in this browser. Try again.", 'error')
+          setConfirming(null)
+        })
+    })
+  )
   const [chosenProfileId, setChosenProfileId] = createSignal<number>(
     parseInt(localStorage.getItem('currentProfileId') || '1', 10)
   )
@@ -52,18 +82,89 @@ export default function DangerZone(props: DangerZoneProps) {
 
   // Clear any open confirmation if the owned profile list changes (for example, shrinks) so a
   // stale confirmation can never target a silently fallen-back profile.
+  // A memo, so a refetch of the same list (the app reads the profiles again now and then) is no
+  // change and leaves the confirmation open.
+  const ownedProfileKey = createMemo(() =>
+    ownedProfiles()
+      .map((p) => p.id)
+      .join(',')
+  )
   createEffect(
     on(
-      () =>
-        ownedProfiles()
-          .map((p) => p.id)
-          .join(','),
+      ownedProfileKey,
       () => {
         setConfirming(null)
       },
       { defer: true }
     )
   )
+
+  /** The Target Profile, when it is an example profile the reseed can start over on its own. */
+  const reseedTarget = () => reseedPreview()?.examples.find((p) => p.id === selectedProfileId())
+  const reseedsAll = () => !reseedTarget() || reseedScope() === 'all'
+  /** What the reseed deletes and fills again, what it brings back, and what it keeps. */
+  const reseedLines = (): string[] => {
+    const preview = reseedPreview()
+    if (!preview) return []
+    const target = reseedTarget()
+    const examples = reseedsAll() || !target ? preview.examples : [target]
+    const keptExamples = preview.examples.filter((p) => !examples.includes(p))
+    const lines: string[] = []
+    if (examples.length > 0) {
+      lines.push(
+        `Deletes everything in ${listed(examples.map((p) => p.name))} and fills ${
+          examples.length === 1 ? 'it' : 'them'
+        } with fresh sample data.`
+      )
+    }
+    if (reseedsAll() && preview.restores.length > 0) {
+      lines.push(`Brings back ${listed(preview.restores)}.`)
+    }
+    if (reseedsAll() && preview.blocked.length > 0) {
+      lines.push(
+        `${listed(preview.blocked)} ${preview.blocked.length === 1 ? 'stays' : 'stay'} out: one of your profiles has that name.`
+      )
+    }
+    if (keptExamples.length > 0) {
+      lines.push(
+        `Leaves ${listed(keptExamples.map((p) => p.name))} as ${keptExamples.length === 1 ? 'it is' : 'they are'}.`
+      )
+    }
+    lines.push(
+      preview.own.length > 0
+        ? `Keeps your own profiles as they are: ${listed(preview.own.map((p) => p.name))}.`
+        : 'You have no profiles of your own yet, so nothing of yours is touched.'
+    )
+    lines.push("This can't be undone.")
+    return lines
+  }
+
+  const executeReseed = async () => {
+    const preview = reseedPreview()
+    if (!preview) return
+    const target = reseedTarget()
+    const one = !reseedsAll() && target ? target : null
+    setLoading(true)
+    try {
+      const res = await apiFetch('/api/profiles/reseed-demo', {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(one ? { scope: 'profile', profile_id: one.id } : { scope: 'all' }),
+      })
+      if (!res.ok) throw new Error('Reseed failed')
+      toast(
+        one ? `${one.name} has fresh sample data` : 'The example profiles have fresh sample data',
+        'success'
+      )
+      window.location.reload()
+    } catch {
+      toast("Couldn't reseed the demo data. Try again.", 'error')
+    } finally {
+      setLoading(false)
+      setConfirming(null)
+    }
+  }
 
   const executeDelete = async (endpoint: string, successMsg: string) => {
     if (hasNoOwnedProfiles()) return
@@ -350,13 +451,56 @@ export default function DangerZone(props: DangerZoneProps) {
             <Show
               when={confirming() !== 'reseed-demo'}
               fallback={
-                <div class={styles['danger-confirm-box']}>
+                <div class={styles['danger-confirm-box']} data-test-id="danger-reseed-confirm">
                   <div class={styles['danger-confirm-info']}>
                     <div class={styles['danger-confirm-title']}>Reseed demo data?</div>
-                    <div class={styles['danger-confirm-desc']}>
-                      This will delete all current data and restore the three example profiles. This
-                      cannot be undone.
-                    </div>
+                    <Show
+                      when={reseedTarget()}
+                      fallback={
+                        <Show when={reseedPreview()}>
+                          <div class={styles['danger-confirm-desc']}>
+                            "{selectedProfileName()}" is your own profile, so this reseeds the
+                            example profiles and keeps yours.
+                          </div>
+                        </Show>
+                      }
+                    >
+                      {(target) => (
+                        <fieldset
+                          class={styles['danger-reseed-scope']}
+                          data-test-id="danger-reseed-scope"
+                        >
+                          <legend class={styles['danger-reseed-legend']}>
+                            Which example profiles to reseed
+                          </legend>
+                          <label class={styles['danger-reseed-choice']}>
+                            <input
+                              type="radio"
+                              name="danger-reseed-scope"
+                              value="profile"
+                              data-test-id="danger-reseed-scope-profile"
+                              checked={reseedScope() === 'profile'}
+                              onChange={() => setReseedScope('profile')}
+                            />
+                            Only {target().name}
+                          </label>
+                          <label class={styles['danger-reseed-choice']}>
+                            <input
+                              type="radio"
+                              name="danger-reseed-scope"
+                              value="all"
+                              data-test-id="danger-reseed-scope-all"
+                              checked={reseedScope() === 'all'}
+                              onChange={() => setReseedScope('all')}
+                            />
+                            All example profiles
+                          </label>
+                        </fieldset>
+                      )}
+                    </Show>
+                    <ul class={styles['danger-reseed-lines']} data-test-id="danger-reseed-lines">
+                      <For each={reseedLines()}>{(line) => <li>{line}</li>}</For>
+                    </ul>
                   </div>
                   <div class={styles['danger-confirm-actions']}>
                     <button
@@ -367,27 +511,9 @@ export default function DangerZone(props: DangerZoneProps) {
                     </button>
                     <button
                       class={styles['danger-zone-confirm-button']}
-                      onClick={async () => {
-                        setLoading(true)
-                        try {
-                          const res = await apiFetch('/api/profiles/reseed-demo', {
-                            method: 'POST',
-                            credentials: 'include',
-                            headers: {
-                              'X-Profile-Id': selectedProfileId().toString(),
-                            },
-                          })
-                          if (!res.ok) throw new Error('Reseed failed')
-                          toast('Demo data has been restored', 'success')
-                          window.location.reload()
-                        } catch {
-                          toast('Failed to reseed demo data', 'error')
-                        } finally {
-                          setLoading(false)
-                          setConfirming(null)
-                        }
-                      }}
-                      disabled={loading()}
+                      data-test-id="danger-reseed-confirm-button"
+                      onClick={() => void executeReseed()}
+                      disabled={loading() || !reseedPreview()}
                     >
                       {loading() ? 'Reseeding...' : 'Yes, Reseed Demo Data'}
                     </button>
@@ -398,13 +524,17 @@ export default function DangerZone(props: DangerZoneProps) {
               <div class={styles['danger-zone-item-content']}>
                 <div class={styles['danger-zone-item-title']}>Reseed Demo Data</div>
                 <div class={styles['danger-zone-item-desc']}>
-                  Delete all data and restore the three example profiles (Low/Mid/High Income) with
-                  sample transactions. All your current data will be lost.
+                  Start the example profiles (Example Low, Mid and High Income) over with fresh
+                  sample data, one of them or all three. Profiles you made stay as they are.
                 </div>
               </div>
               <button
                 class={styles['danger-zone-button']}
-                onClick={() => setConfirming('reseed-demo')}
+                data-test-id="danger-reseed-button"
+                onClick={() => {
+                  setReseedScope('profile')
+                  setConfirming('reseed-demo')
+                }}
                 disabled={loading()}
               >
                 Reseed Demo Data
