@@ -9,6 +9,58 @@ All notable changes to Token Circles are documented here. The format is based on
 
 ## [Unreleased]
 
+### The bill matcher skips a read whose inputs have not changed (Worker)
+
+The matcher (`worker/src/billMatching.ts`, #857, #867, #868, #869, #879) ran before every
+`GET /api/dashboard`, `/api/bills`, `/upcoming`, `/calendar`, `/payments-to-check` and
+`/linked-transactions`. Measured with `worker/test/bill-matcher-load.test.ts` (40 bills, 5,000
+transactions over two years, 8 accounts, all imported), a run with nothing new cost 7 statements and
+10,104 rows read: `importedDays`' stamped read scans every imported row of the profile (5,000), and
+the charge read scans every row of the profile (4,997), as `substr(t.date, 1, 10) BETWEEN` cannot
+use the date index. The Bills page loads three of those reads at once.
+
+- **Migration 0060** adds `bill_matcher_runs` (one row per profile: `inputs`, `watching`,
+  `ran_inputs`, `ran_on`, `ran_build`, `ran_start`, `answer`) and 15 triggers: insert, update and
+  delete on `transactions`, `transaction_sources`, `bills`, `bill_payments` and
+  `bill_match_decisions` move the profile's `inputs` on (both profiles for an update that moves a
+  row). A trigger fires its write only while `watching = 1`, so an import of 5,000 rows writes the
+  row once. A deleted profile takes its row (a trigger, not a foreign key, so a run on a profile id
+  with no `profiles` row never fails). Clearing a profile does not delete it: `inputs` must not
+  start again from 0 while a run that read the cleared rows can still store its answer, and the
+  clear's own deletes move it on. `destructive-data-integrity.test.ts` lists it with that reason.
+- **`checkBillPayments`** reads the row first. When `ran_inputs = inputs`, `ran_on` is today in the
+  person's zone, `ran_build` is this build's `gitSha` (an unstamped build uses a random id per
+  isolate) and `ran_start` matches, it returns the stored answer (checks, autopay's asks and
+  `importedDays`). Otherwise it sets `watching = 1` and reads `inputs` (one upsert with
+  `RETURNING`), runs as before, and stores the answer `WHERE inputs = <that value>`. The first
+  write to an input after the claim, the run's own included, moves `inputs` past the claimed value,
+  so an answer worked out before a write never stands, and a run that began before a write cannot
+  overwrite the answer of one that began after it. A run that writes is never kept; the read after
+  it runs once more and is kept.
+- **Inputs fingerprint or dirty flags.** Dirty flags, set by the database. A fingerprint has to read
+  the inputs to hash them, which is most of what a run costs here. Flags set by routes are defeated by
+  any write path that forgets one (imports, restores, MCP, `v1`, households, a hand-run statement);
+  triggers fire for all of them.
+- **Reads at once** both run when neither finds a standing answer: the matcher's writes were
+  already idempotent (`INSERT OR IGNORE` on the unique keys, guarded takeovers and autopay
+  claims), and the new tests show two and three reads at once write one payment and one autopay
+  expense.
+- **`GET /api/bills` reads `importedDays` once**, not twice: `checkWritableBillPayments` returns
+  each profile's `imported`, `missedPayments` takes it, and a View only read passes its single
+  read to `plannedPayments` too. A skipped run reads it from the stored answer, so not at all.
+- **Measured** (local D1, steady reads, nothing changed): Dashboard 28 statements, 26,282 rows,
+  39-44 ms before; 23 statements, 16,180 rows, 14 ms after. Bills 17 statements, 15,256 rows,
+  29-30 ms before; 10 statements, 153 rows, 7-9 ms after. The Bills page's three reads at once 43
+  statements, 35,579 rows, 82 ms before; 26 statements, 272 rows, 21 ms after. The matcher alone 7
+  statements, 10,104 rows before; 2 statements, 2 rows after. A run that does run costs 3 statements
+  more than before (the read, the claim, the store).
+- **Local-first is unchanged.** IndexedDB has no triggers, so a skip there needs flags set by every
+  writer or a fingerprint that reads the inputs; neither meets the rule above, and its reads cost no
+  server. Measured under fake-indexeddb: about 60 ms a run, of which `_importedDaysInTx` (one `get`
+  per source record) is about 42 ms.
+- Tests: `worker/test/bill-matcher-skip.test.ts` (40), each change made through the route the app
+  uses, and `worker/test/bill-matcher-load.test.ts`.
+
 ### Quick entries from an offline start, and a 15 s limit on an add that hangs
 
 Two gaps in the waiting entries above.

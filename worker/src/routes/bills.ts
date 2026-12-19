@@ -135,7 +135,8 @@ async function checkForRequest(c: Context<AppEnv>, pids: readonly number[], toda
 // (billMatching.ts), in the profiles the caller may change.
 billsRoutes.get('/api/bills', requireAuth, async (c) => {
   const pid = await getProfileId(c);
-  await checkForRequest(c, [pid], localToday(c));
+  const today = localToday(c);
+  const answered = await checkForRequest(c, [pid], today);
   const rows = await db.all<BillRow>(
     c.env.DB,
     `
@@ -148,17 +149,21 @@ billsRoutes.get('/api/bills', requireAuth, async (c) => {
     pid
   );
 
-  const today = localToday(c);
-
   // next_due_date is worked out, not read: the column is never written, and the due date a bill
   // was saved with is only its first. missed_payment is a date gone by with no payment, or one the
   // import has not reached yet (shared/billMissed.ts).
   // A read that may not change the profile writes no payment (billMatching.ts): the ones the
   // matcher would write count all the same, so a charge that came in is no missed payment.
-  const planned = (await canAccessProfile(c.env.DB, c.get('userId'), pid, 'write'))
-    ? []
-    : await plannedPayments(c.env.DB, pid, today);
-  const missed = await missedPayments(c.env.DB, rows, today, planned);
+  // Where the imports reach is read once: by the matcher's run, or kept from the run it skipped
+  // to, or here for a read that runs none.
+  const imported = answered.imported;
+  let planned: Awaited<ReturnType<typeof plannedPayments>> = [];
+  if (!(await canAccessProfile(c.env.DB, c.get('userId'), pid, 'write'))) {
+    const reach = await importedDays(c.env.DB, pid);
+    imported.set(pid, reach);
+    planned = await plannedPayments(c.env.DB, pid, today, reach);
+  }
+  const missed = await missedPayments(c.env.DB, rows, today, planned, imported);
   const billsWithStatus = rows.map((b) => ({
     ...billResponse(b),
     next_due_date: nextDueDate(b, today),
