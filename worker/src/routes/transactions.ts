@@ -1726,19 +1726,41 @@ transactionsRoutes.delete('/api/transactions', requireAuth, async (c) => {
   return c.json({ ok: true, message: 'All transactions deleted' });
 });
 
-// ── PATCH /api/transactions/:id/reconcile — toggle reconciled + reconciled_at ─
+// ── PATCH /api/transactions/:id/reconcile — set reconciled + reconciled_at ─
+// The app sends the state it wants, `{ reconciled: true | false }`, so a second send after an
+// answer that never came changes nothing: a flip sent twice undid itself. With no body it flips,
+// as older apps and scripts send it.
 transactionsRoutes.patch('/api/transactions/:id/reconcile', requireAuth, async (c) => {
   const pid = await getProfileId(c);
   const id = c.req.param('id');
-  const existing = await db.first<{ id: number; reconciled: number | null }>(
+  const asked: unknown = ((await c.req.json().catch(() => null)) as { reconciled?: unknown } | null)
+    ?.reconciled;
+  if (asked !== undefined && asked !== null && ![true, false, 0, 1].includes(asked as never)) {
+    throw refuse({ reconciled: 'Send reconciled as true or false.' });
+  }
+  const existing = await db.first<{
+    id: number;
+    reconciled: number | null;
+    reconciled_at: string | null;
+  }>(
     c.env.DB,
-    'SELECT id, reconciled FROM transactions WHERE id = ? AND profile_id = ?',
+    'SELECT id, reconciled, reconciled_at FROM transactions WHERE id = ? AND profile_id = ?',
     id,
     pid
   );
   if (!existing) throw new HttpError(404, 'Transaction not found');
 
-  const newStatus = existing.reconciled ? 0 : 1;
+  const was = existing.reconciled ? 1 : 0;
+  const newStatus =
+    asked === undefined || asked === null ? 1 - was : asked === true || asked === 1 ? 1 : 0;
+  // Already so: nothing to write, and the time it was reconciled stays the first one.
+  if (newStatus === was) {
+    return c.json({
+      id: parseInt(id, 10),
+      reconciled: newStatus,
+      reconciled_at: newStatus ? existing.reconciled_at : null,
+    });
+  }
   await db.run(
     c.env.DB,
     "UPDATE transactions SET reconciled = ?, reconciled_at = CASE WHEN ? = 1 THEN datetime('now') ELSE NULL END WHERE id = ? AND profile_id = ?",

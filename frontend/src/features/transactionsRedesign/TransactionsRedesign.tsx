@@ -58,6 +58,7 @@ import { isEstimatedBaseValue, originalAmountLabel, txBaseValue } from '../../co
 import { asOneWrite, entityVersion } from '../../core/dataVersions'
 import { isImported, transactionDeleteLine } from '../../core/deleteDisclosure'
 import { handFocusTo } from '../../core/domFocus'
+import { newEntryKey } from '../../core/entryQueue'
 import { forgetWaitingEntry } from '../../core/entryQueueWrites'
 import { takeHashFlag } from '../../core/hashRoute'
 import { headerAddsShown, openQuickEntry } from '../../core/orbitAdd'
@@ -233,6 +234,23 @@ function TransferIcon(props: { size: number }) {
   )
 }
 
+/**
+ * The toast for a transaction that saved while something with it did not: what, and what to do.
+ * A failed receipt upload never reads as saved. Tags alone keep the words the release suite reads.
+ */
+export function partlySavedMessage(unsaved: readonly string[], tagsSaved: boolean): string {
+  if (unsaved.length === 1 && !tagsSaved)
+    return 'Transaction saved, but its tags could not be saved'
+  if (unsaved.length === 1 && unsaved[0] === 'its receipt') {
+    return "Transaction saved, but its receipt didn't upload. Open the transaction and add the receipt again."
+  }
+  const what =
+    unsaved.length === 1
+      ? unsaved[0]
+      : `${unsaved.slice(0, -1).join(', ')} and ${unsaved[unsaved.length - 1]}`
+  return `Transaction saved, but ${what} didn't save. Open the transaction and try again.`
+}
+
 export default function TransactionsRedesign() {
   const state = useAppState()
   const { period, step, helpers } = usePeriod()
@@ -388,10 +406,17 @@ export default function TransactionsRedesign() {
 
   /** The key of the waiting entry the add form is fixing (WaitingEntriesDialog), if it is. */
   let fixingKey: string | null = null
+  /**
+   * The key the add form sends its create with (shared/clientKey.ts): made when the form opens and
+   * kept across its retries, so a second Save after an answer that never came is answered with the
+   * row the first one stored instead of saving it twice. A form opened again gets a new one.
+   */
+  let createKey: string | null = null
 
   const closeDrawer = () => {
     // A fix left unsaved leaves its entry waiting, and no later save may take its key.
     fixingKey = null
+    createKey = null
     setDrawerMode(null)
     setDrawerTx(null)
     setSelectedFile(null)
@@ -444,6 +469,8 @@ export default function TransactionsRedesign() {
     }
 
     let tagsSaved: boolean
+    /** What saved with the row but did not save itself: said in the toast, never "saved". */
+    const unsaved: string[] = []
     try {
       tagsSaved = await asOneWrite(async () => {
         if (
@@ -479,14 +506,16 @@ export default function TransactionsRedesign() {
           )
           if (done.kept) throw new ApiError(409, CHECK_KEPT)
         } else {
-          const key = fixingKey
+          const fixing = fixingKey
+          createKey ??= newEntryKey()
           const created = await api.createTransaction({
             ...(body as Parameters<typeof api.createTransaction>[0]),
-            ...(key === null ? {} : { client_key: key }),
+            client_key: fixing ?? createKey,
           })
+          createKey = null
           // Saved: the waiting entry it fixes leaves the list (core/entryQueue.ts).
-          if (key !== null) {
-            forgetWaitingEntry(key)
+          if (fixing !== null) {
+            forgetWaitingEntry(fixing)
             fixingKey = null
           }
           savedId =
@@ -497,9 +526,10 @@ export default function TransactionsRedesign() {
 
         if (savedId && wantReconciled !== hadReconciled) {
           try {
-            await api.toggleReconcile(savedId)
+            await api.setReconciled(savedId, wantReconciled)
           } catch (recErr) {
             console.error('Failed to update reconciled state:', recErr)
+            unsaved.push(wantReconciled ? 'its reconciled mark' : 'clearing its reconciled mark')
           }
         }
 
@@ -520,13 +550,17 @@ export default function TransactionsRedesign() {
           }
         }
 
-        if (file && savedId) {
+        if (file) {
           try {
+            // No id: the create's answer never arrived, though it was saved (core/api.ts).
+            if (!savedId) throw new Error('The saved transaction did not say its id')
             await api.uploadReceipt(savedId, file)
           } catch (receiptErr) {
             console.error('Failed to upload receipt:', receiptErr)
+            unsaved.push('its receipt')
           }
         }
+        if (!tagsOk) unsaved.push('its tags')
         return tagsOk
       })
     } catch (error) {
@@ -534,8 +568,8 @@ export default function TransactionsRedesign() {
       throw error
     }
 
-    if (tagsSaved) toast(savedMessage(values.description, txId !== null), 'success')
-    else toast('Transaction saved, but its tags could not be saved', 'warning')
+    if (unsaved.length === 0) toast(savedMessage(values.description, txId !== null), 'success')
+    else toast(partlySavedMessage(unsaved, tagsSaved), 'warning')
     if (values.account_id !== null) {
       localStorage.setItem(lastAccountKey(), String(values.account_id))
     }
@@ -614,6 +648,7 @@ export default function TransactionsRedesign() {
 
   const openAddDrawer = () => {
     fixingKey = null
+    createKey = null
     if (activeIsReadOnly()) {
       showReadOnlyNotice()
       return
@@ -704,6 +739,7 @@ export default function TransactionsRedesign() {
     revokePreviewUrl()
     formAtOpen = untrack(formFields)
     fixingKey = null
+    createKey = null
     setDrawerMode('copy')
   }
 

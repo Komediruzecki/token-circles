@@ -218,7 +218,7 @@ const routes: RouteDef[] = [
   {
     pattern: /^\/transactions\/(\d+)\/reconcile$/,
     methods: ['PATCH'],
-    handler: dispatch({ PATCH: (ctx) => h.reconcileToggle(ctx.params, ctx.headers) }),
+    handler: dispatch({ PATCH: (ctx) => h.reconcileToggle(ctx.params, ctx.headers, ctx.body) }),
   },
   {
     pattern: /^\/transactions\/reconcile\/bulk$/,

@@ -21,6 +21,7 @@ import type { TransactionPageAnswer, TransactionPageQuery } from '../../../share
 import type * as ApiTypes from '../types/api.js'
 import type * as Models from '../types/models.js'
 import type { ApiProfileScope } from './apiProfileScope'
+import type * as ApiSchemasModule from './apiSchemas'
 import type { ApiSchemaName, ApiSchemaOutput } from './apiSchemas'
 
 // API base URL. Empty/unset (local dev + client-only builds) => same-origin '/api', which the
@@ -76,6 +77,25 @@ export interface CheckChangeOptions {
 type SchemaFor<T> = {
   [K in ApiSchemaName]: ApiSchemaOutput<K> extends T ? K : never
 }[ApiSchemaName]
+
+/** `raw` checked against its schema, or the validation failure, logged once (marked handled). */
+function checked(
+  { apiSchemas }: typeof ApiSchemasModule,
+  schema: ApiSchemaName,
+  raw: unknown,
+  endpoint: string
+): unknown {
+  try {
+    return apiSchemas[schema].parse(raw)
+  } catch (error) {
+    console.error(`[ApiClient] Validation failed for ${endpoint}`, error, raw)
+    const err = new Error(`API Response Validation failed for ${endpoint}`) as Error & {
+      __handled?: boolean
+    }
+    err.__handled = true
+    throw err
+  }
+}
 
 export class ApiClient {
   /**
@@ -167,21 +187,17 @@ export class ApiClient {
         return {} as T
       }
 
+      // A write the Worker answered 2xx is saved, whatever becomes of its body (one that stalls or
+      // breaks on a weak connection): it is not handed back as a failure, which would invite a
+      // second send. What it changed is read again (apiFetch announced it with the status line).
+      if (method !== 'GET') {
+        const saved: unknown = await response.json().catch(() => undefined)
+        if (saved === undefined) return {} as T
+        return (schema && schemas ? checked(await schemas, schema, saved, endpoint) : saved) as T
+      }
       const rawData = await response.json()
 
-      if (schema && schemas) {
-        const { apiSchemas } = await schemas
-        try {
-          return apiSchemas[schema].parse(rawData) as T
-        } catch (error) {
-          console.error(`[ApiClient] Validation failed for ${endpoint}`, error, rawData)
-          const err = new Error(`API Response Validation failed for ${endpoint}`) as Error & {
-            __handled?: boolean
-          }
-          err.__handled = true
-          throw err
-        }
-      }
+      if (schema && schemas) return checked(await schemas, schema, rawData, endpoint) as T
 
       return rawData
     } catch (error) {
@@ -1193,10 +1209,17 @@ export class ApiClient {
   // ============ RECONCILIATION ============
 
   /**
-   * Toggle reconciled status for a transaction
+   * Mark a transaction reconciled or not. The state is sent, not flipped: a toggle sent twice (a
+   * second try after an answer that never came) would undo itself.
    */
-  async toggleReconcile(id: number): Promise<{ reconciled: number; reconciled_at: string | null }> {
-    return this.request(`/transactions/${id}/reconcile`, undefined, { method: 'PATCH' })
+  async setReconciled(
+    id: number,
+    reconciled: boolean
+  ): Promise<{ reconciled: number; reconciled_at: string | null }> {
+    return this.request(`/transactions/${id}/reconcile`, undefined, {
+      method: 'PATCH',
+      body: { reconciled },
+    })
   }
 
   /**
@@ -1657,6 +1680,8 @@ async function parseJsonResponse<T>(response: Response, method: string, url: str
   }
   const contentType = response.headers.get('content-type')
   if (contentType !== null && contentType.includes('application/json')) {
+    // A write answered 2xx is saved even when its body does not arrive (as in `request()`).
+    if (method !== 'GET') return (await response.json().catch(() => ({}))) as T
     return (await response.json()) as T
   }
   throw new Error('Invalid response format')
