@@ -17,26 +17,37 @@ in place, so the next start opened that account; the passkey sign-in and the con
 cleared it, so the next check sent the old logout with the new cookie and ended the new session;
 start-up waited on it under the 2 min write cap; and a logout still on its way when a newer sign-in
 succeeded cleared the new cookie with its Set-Cookie. One predates #894 (f1f2d716 made it silent): a
-plain error in an upgrade step committed a half-done upgrade.
+plain error in an upgrade step committed a half-done upgrade. The review of this PR then found that
+end-session took the session's id alone as its authority, though the devices list names every
+id; that a Save queued behind an earlier edit ended at its PUT, so its other steps never went; and
+that a failed open that was not an upgrade stayed failed for the whole tab.
 
-- **The Worker names its sessions** (`worker/src/auth.ts`, `routes/auth.ts`, `email-code.ts`,
-  `twofa.ts`, `passkeys.ts`): `issueSession` returns the cookie and the session's id (the
-  `auth_sessions` row's `crypto.randomUUID()`, the token's `sid`). The password, email-code, 2FA and
-  passkey sign-ins answer it as `session_id`, and so does `GET /api/auth/me` when the token has a
-  `sid`. New `POST /api/auth/end-session {session_id}`: no cookie needed (the id is the capability,
-  and it ends that one row), rate-limited per IP like the other auth routes (120 an hour,
-  `end-session:<ip>`), never sends Set-Cookie, answers `{ok: true}` whether or not the row existed,
-  and 400 for anything that is not a UUID.
-- **The client ends a pending sign-out by that id** (`core/pendingSignOut.ts`, `core/api.ts`,
+- **The Worker names its sessions, and gives each an end key** (`worker/src/auth.ts`,
+  `routes/auth.ts`, `email-code.ts`, `twofa.ts`, `passkeys.ts`, migration 0062): `issueSession`
+  returns the cookie, the session's id (the `auth_sessions` row's `crypto.randomUUID()`, the
+  token's `sid`) and its end key (`auth_sessions.end_key`, 32 random bytes as hex, set at sign-in).
+  The password, email-code, 2FA and passkey sign-ins answer both as `session_id` and `end_key`, and
+  so does `GET /api/auth/me` when the token has a `sid`; a session from before migration 0062 gets
+  its key there. The key is answered only to its own session and never listed: the devices list
+  (`GET /api/auth/sessions`) names ids, which any session of the account can read. New
+  `POST /api/auth/end-session {end_key}`: no cookie needed (the key is the capability, and it ends
+  that one row), rate-limited per IP like the other auth routes (120 an hour, `end-session:<ip>`),
+  never sends Set-Cookie, answers `{ok: true}` whether or not the row existed, and 400 for anything
+  that is not a key (a session id included).
+- **The client ends a pending sign-out by that key** (`core/pendingSignOut.ts`, `core/api.ts`,
   `core/webauthn.ts`, `App.tsx`):
-  - The session's id is kept in localStorage (`tc:session-id`) from sign-in answers and from an
-    `/api/auth/me` it trusts, and forgotten at a sign-out and on a 401. Sign out writes
-    `tc:sign-out-pending` as `{session_id, at}` before it sends anything.
+  - The session's id and key are kept in localStorage (`tc:session`) from sign-in answers and from
+    an `/api/auth/me` it trusts, and forgotten at a sign-out and on a 401. Sign out writes
+    `tc:sign-out-pending` as `{session_id, end_key, at}` before it sends anything. Sessions are
+    compared by the id and ended by the key; a marker with an id and no key (from a Worker that
+    named none) never shows its session either, and the cookie logout ends it from the check that
+    sees the cookie still holds it.
   - The cookie logout goes once. It is aborted at the read deadline (20 s), at a sign-in in this
     tab (`beforeSignIn`, from password, code, 2FA, register, passkey and Google) and when another
     tab names a new session (`storage` event), so a late Set-Cookie can't clear a newer cookie. It
     is never resent on a timer: a resend carries whatever cookie the browser holds by then.
-  - While the marker exists, every `sessionCheck()` sends `end-session` in the background, never
+  - While the marker exists, every `sessionCheck()` sends `end-session` with the key in the
+    background, never
     waited on: each attempt a fresh request that aborts a stuck one, 5 s doubling to 60 s, until
     one lands. `/api/auth/me` keeps its normal deadline. A session whose id is the marker's is
     signed out and never shown, decided against the marker as it stood before the check (ending it
@@ -49,9 +60,12 @@ plain error in an upgrade step committed a half-done upgrade.
     Google and the confirm link name their session only through `/api/auth/me`, so in that case the
     first check after them ends their session too, and the person signs in once more. With no
     answer and a marker, the start is signed out unless a session was trusted since the sign-out.
-  - A second sign-out, after a newer session was trusted, replaces the marker: an earlier session
-    whose end-session had not landed stays in `auth_sessions` until it expires, though its token is
-    no longer in this browser.
+  - Known limit: a second sign-out, after a newer session was trusted, replaces the marker. An
+    earlier session whose end-session had not landed stays in `auth_sessions` until it expires,
+    though its token is no longer in this browser.
+  - Known limit: another tab's cookie logout, at most 20 s old, can land in the moment between a
+    sign-in's answer and this tab naming the new session in localStorage. It then clears the new
+    cookie, which errs toward signed out.
   - Round 3 cleared the marker after adding a passkey in Settings (`registerPasskey`), not after the
     passkey sign-in. Adding one no longer touches the sign-out; the passkey sign-in keeps its id.
 - **An upgrade step that fails changes nothing** (`core/storage/idb.ts`, `storageTrouble.ts`): the
@@ -59,19 +73,29 @@ plain error in an upgrade step committed a half-done upgrade.
   as they were and the open fails. `databaseOpen` rejects with `StorageBlockedError('unfinished')`
   ("Updating the data on this device stopped partway, so your data is unchanged. Try again."),
   `dbPromise` is reset so Try again opens afresh and runs every step, and idb's `tx.done` rejection
-  is handled, so the AbortError never reaches ErrorBoundary.
+  is handled, so the AbortError never reaches ErrorBoundary. Every failed open resets `dbPromise`,
+  not only an upgrade's: a failure the browser had once (Safari losing its database server) is
+  asked of the browser again by the next request, Try again included.
 - **An upgrade cut short after another tab held it up** (`App.tsx`, `apiError.ts`): idb.ts sends
   `STORAGE_UPGRADE_FAILED_EVENT`, and the failure the upgrade cleared comes back with the new
   reason and its Try again, instead of "it finishes by itself" for good.
 - **"Waiting for your earlier change…" only on its own form** (`writesInFlight.ts`,
   `SubmitButton.tsx`): each write waiting in its row's lane is stamped with when it began waiting
   (`writesWaitingSince`), and a button shows the label only for a write that began waiting since
-  its own save did. An edit held for good no longer labels every later save.
-- **An edit still waiting at its cap** (`apiFetch.ts`, `apiError.ts`, `loadFailure.ts`): one never
-  sent ends with `WriteQueuedError` ("Your earlier change to this hasn't finished, so this one is
-  waiting. It goes as soon as that one does."), never with "it may still go through".
+  its own save did. An edit held for good no longer labels every later save. Known limit: it
+  decides by time, so an edit something else queues while a form saves can label that form.
+- **An edit's cap starts when it is sent** (`apiFetch.ts` `writeInTime`): a wait in its row's lane
+  is no time on the way, so an edit queued behind one the connection holds is never told it may
+  have gone through, and its caller hears its own answer. A Save stays on "Waiting for your earlier
+  change…" while its PUT waits, then goes on to its reconciled mark, tags and receipt, in order.
+  Its caller's signal stops it while it waits; the row's next edit still waits for the older one.
+  `WriteQueuedError` is gone: round 4 ended a Save at its PUT with it, and the rest never went.
+- **The update reload waits for writes** (`appVersion.ts` `initVersionWatch`): the reload at the
+  next navigation after a deploy now waits while a write is on its way or queued, or a form holds
+  input, as start-up's does (`startAgain.ts`), and the update notice offers it meanwhile.
 - **Tests.** Unit: `signOutBySession`, `queuedEditWords`, `idbUpgradeStepFails`,
-  `bootUpgradeCutShort`; `rowEditsInOrder` reads `writesWaitingSince`. Worker: `end-session`.
+  `bootUpgradeCutShort`, `queuedSaveGoesWhole`, `updateReloadWaitsForWrites`,
+  `idbFailedOpenAgain`; `rowEditsInOrder` reads `writesWaitingSince`. Worker: `end-session`.
   E2E: `sign-out-by-session.spec.ts`; `boot-load-failures.spec.ts` polls for the 401, as
   end-session now runs in the background.
 
