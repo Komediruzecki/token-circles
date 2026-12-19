@@ -63,6 +63,7 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **Bills and Dashboard load faster when you are signed in.** Opening either page no longer checks every charge against your bills again when nothing has changed since the last check. A new or edited transaction, an import, a change to a bill or its payments, and the start of a new day still check again before the page shows. This release adds database migration 0060.
 - **The crash screen's details say where the error happened.** Show details now lists the error's stack under the error, so a crash on a phone, where there is no console, can be copied into a report.
 
 - **"Not named yet" is a row of Who owes whom.** Loan rows that name nobody, like an import's "borrowed" with no name beside it, sit at the top of the list as one row, and only while there are any. It opens in place to those rows. Assign a person gives a row to someone on your list; New person adds them and assigns the row in one step. Tick several and Assign selected does them together. Once the last row has a person the row goes, and you land on the person it went to. The page those rows had is gone: the import summary's link, and any old link to it, opens Who owes whom with the row open.

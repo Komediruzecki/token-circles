@@ -572,12 +572,15 @@ describe('account deletion and the rows its routes save', () => {
       if (columns.some((column) => column.name === 'profile_id')) withProfileId.push(name);
     }
     // Settings, the import rule set and each sheet's import choices go when account deletion asks
-    // for them; API tokens go with the user's row.
+    // for them; API tokens go with the user's row. The bill matcher's last run goes with the
+    // profile's row (migration 0060's trigger) and is never cleared before: its `inputs` must not
+    // start again from 0 while a run that read the cleared rows can still store its answer.
     const cleared = new Set<string>([
       ...CLEARED_TABLES,
       ...PROFILE_SETUP_TABLES,
       'settings',
       'api_tokens',
+      'bill_matcher_runs',
     ]);
     expect(withProfileId.length).toBeGreaterThan(CLEARED_TABLES.length);
     expect(withProfileId.filter((name) => !cleared.has(name))).toEqual([]);

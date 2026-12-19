@@ -11,6 +11,7 @@
 import { addDays } from '../../shared/calendarMonths';
 import { importedThroughFor, LOOKBACK_DAYS, missedPayment } from '../../shared/billMissed';
 import type { MissedBill, MissedPayment, MissedPaymentRow } from '../../shared/billMissed';
+import type { ImportedDays } from '../../shared/billAutopay';
 import { importedDays } from './billMatching';
 import * as db from './db';
 
@@ -27,13 +28,15 @@ const READ_MARGIN_DAYS = 40;
 /**
  * Each bill's missed or waiting date on `today`, by bill id: null when it has neither. `planned`
  * are payments worked out and not written (billMatching.ts plannedPayments), for a read by someone
- * who may not change the profile.
+ * who may not change the profile. `imported` holds where a profile's imports reach when the read
+ * has it already, from the matcher's run before it; a profile it leaves out is read here.
  */
 export async function missedPayments(
   DB: D1Database,
   bills: readonly MissedReadBill[],
   today: string,
-  planned: readonly (MissedPaymentRow & { bill_id: number })[] = []
+  planned: readonly (MissedPaymentRow & { bill_id: number })[] = [],
+  imported: ReadonlyMap<number, ImportedDays> = new Map()
 ): Promise<Map<number, MissedPayment | null>> {
   const answers = new Map<number, MissedPayment | null>();
   const byProfile = new Map<number, MissedReadBill[]>();
@@ -43,7 +46,8 @@ export async function missedPayments(
     byProfile.set(bill.profile_id, list);
   }
   for (const [profileId, list] of byProfile) {
-    const [payments, imported] = await Promise.all([
+    const known = imported.get(profileId);
+    const [payments, reach] = await Promise.all([
       db.all<MissedPaymentRow & { bill_id: number }>(
         DB,
         `SELECT bill_id, occurrence, kind, paid_date, created_at
@@ -52,7 +56,7 @@ export async function missedPayments(
         addDays(today, -(LOOKBACK_DAYS + READ_MARGIN_DAYS))
       ),
       // Where the imports reach: the same reading autopay asks by (billMatching.ts importedDays).
-      importedDays(DB, profileId),
+      known ?? importedDays(DB, profileId),
     ]);
     const paymentsOf = new Map<number, MissedPaymentRow[]>();
     // The payments a read the caller may not change would have written (plannedPayments) count as
@@ -69,8 +73,8 @@ export async function missedPayments(
           bill,
           payments: paymentsOf.get(bill.id) ?? [],
           today,
-          importedThrough: importedThroughFor(bill, imported),
-          imports: imported.profile !== null,
+          importedThrough: importedThroughFor(bill, reach),
+          imports: reach.profile !== null,
         })
       );
     }

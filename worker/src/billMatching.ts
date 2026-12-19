@@ -11,6 +11,12 @@
  * the second insert out, and a takeover changes only a row still paid outside the app or still
  * autopay's.
  *
+ * A read whose inputs have not changed since the last run on the profile skips it and answers what
+ * that run answered (migration 0060): no write to the profile's transactions, source records,
+ * bills, payments or decisions since that run began, the same date in the person's zone, the same
+ * Worker build, and autopay as free to start bills. The database watches the inputs with triggers,
+ * so no write path can forget to say it changed one.
+ *
  * After the matcher, on the same reads and in the same batch, autopay records the payment of each
  * bill with autopay on whose date has come (shared/billAutopay.ts): the expense Mark paid would
  * write, dated on the due date, its `autopay` row, and the bill's autopay_through moved to the date.
@@ -42,6 +48,7 @@ import type {
   ImportedDays,
 } from '../../shared/billAutopay';
 import { configuredBaseCurrency } from './base-currency';
+import { WORKER_BUILD } from './build-stamp';
 import {
   carryExpenseStatement,
   expenseById,
@@ -71,6 +78,73 @@ export interface AutopayToAsk extends AutopayAsk {
 export interface BillQuestions {
   checks: PaymentToCheck[];
   asks: AutopayToAsk[];
+}
+
+/** A profile's run: its questions, and where its imports reach, as the run read them. */
+export interface BillAnswer extends BillQuestions {
+  imported: ImportedDays;
+}
+
+/** checkWritableBillPayments' answer: each profile's questions, and where its imports reach. */
+export interface WritableBillAnswer extends BillQuestions {
+  /** By profile, for each profile the matcher ran or skipped on. */
+  imported: Map<number, ImportedDays>;
+}
+
+let unstampedBuild: string | null = null;
+
+/**
+ * The build a stored run is kept for: a deploy runs the matcher again, whatever it changed. A build
+ * that was not stamped (wrangler dev) stands for itself only, until its isolate goes: a random id
+ * made on the first run, as a Worker may not make one at global scope.
+ */
+export function matcherBuild(): string {
+  if (WORKER_BUILD.gitSha !== null) return WORKER_BUILD.gitSha;
+  unstampedBuild ??= `unstamped-${crypto.randomUUID()}`;
+  return unstampedBuild;
+}
+
+/** bill_matcher_runs as a read finds it (migration 0060). */
+interface StoredRun {
+  inputs: number;
+  ran_inputs: number | null;
+  ran_on: string | null;
+  ran_build: string | null;
+  ran_start: number | null;
+  answer: string | null;
+}
+
+/** The answer of `run`, when it was worked out on what the profile holds now; else null. */
+function standingAnswer(
+  run: StoredRun | null,
+  today: string,
+  build: string,
+  start: boolean
+): BillAnswer | null {
+  if (
+    run === null ||
+    run.ran_inputs !== run.inputs ||
+    run.ran_on !== today ||
+    run.ran_build !== build ||
+    run.ran_start !== (start ? 1 : 0) ||
+    run.answer === null
+  ) {
+    return null;
+  }
+  try {
+    const stored = JSON.parse(run.answer) as {
+      checks: PaymentToCheck[];
+      asks: AutopayToAsk[];
+      imported: { byAccount: [number, string][]; profile: string | null };
+    };
+    return {
+      checks: stored.checks,
+      asks: stored.asks,
+      imported: { byAccount: new Map(stored.imported.byAccount), profile: stored.imported.profile },
+    };
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -137,16 +211,82 @@ export async function checkBillPayments(
      */
     start?: boolean;
   } = {}
-): Promise<BillQuestions> {
+): Promise<BillAnswer> {
   const start = options.start ?? true;
-  // Who imports is read once for both passes.
+  const build = matcherBuild();
+  // Nothing it reads written since the last run began, on the same date, build and start: that
+  // run's answer stands.
+  const standing = standingAnswer(
+    await db.first<StoredRun>(
+      DB,
+      `SELECT inputs, ran_inputs, ran_on, ran_build, ran_start, answer
+         FROM bill_matcher_runs WHERE profile_id = ?`,
+      profileId
+    ),
+    today,
+    build,
+    start
+  );
+  if (standing !== null) return standing;
+
+  // Watching from here: the first write to an input after this, this run's own included, moves
+  // `inputs` on (migration 0060's triggers), before the run reads anything.
+  const began = await DB.prepare(
+    `INSERT INTO bill_matcher_runs (profile_id, watching) VALUES (?, 1)
+     ON CONFLICT (profile_id) DO UPDATE SET watching = 1
+     RETURNING inputs`
+  )
+    .bind(profileId)
+    .first<{ inputs: number }>();
+
+  const answer = await runBillPayments(DB, profileId, today, start);
+
+  // Kept as the run's: `inputs` still holding what it held when the run began says no input was
+  // written since, as the first write after a run begins moves it on. A read takes the answer only
+  // while that is so, so an answer worked out before a write (another request's, or this run's
+  // own) never stands. Stored only while it is so, too, so a run that began before a write does
+  // not put its answer over that of a run that began after it.
+  if (began !== null) {
+    await DB.prepare(
+      `UPDATE bill_matcher_runs
+          SET ran_inputs = ?2, ran_on = ?3, ran_build = ?4, ran_start = ?5, answer = ?6
+        WHERE profile_id = ?1 AND inputs = ?2`
+    )
+      .bind(
+        profileId,
+        began.inputs,
+        today,
+        build,
+        start ? 1 : 0,
+        JSON.stringify({
+          checks: answer.checks,
+          asks: answer.asks,
+          imported: {
+            byAccount: [...answer.imported.byAccount],
+            profile: answer.imported.profile,
+          },
+        })
+      )
+      .run();
+  }
+  return answer;
+}
+
+/** One run of the matcher and autopay on the profile, as checkBillPayments describes it. */
+async function runBillPayments(
+  DB: D1Database,
+  profileId: number,
+  today: string,
+  start: boolean
+): Promise<BillAnswer> {
+  // Who imports is read once for both passes, and for the missed payments of the read after it.
   const imported = await importedDays(DB, profileId);
   const recorded = await matchAndRecord(DB, profileId, today, true, start, imported);
   // A payment autopay just recorded is one the bank's charge can replace: read again, so the
   // question about that charge asks whether to replace it, not whether it pays an open date.
-  if (recorded !== true) return recorded;
+  if (recorded !== true) return { ...recorded, imported };
   const again = await matchAndRecord(DB, profileId, today, false, start, imported);
-  return again === true ? { checks: [], asks: [] } : again;
+  return again === true ? { checks: [], asks: [], imported } : { ...again, imported };
 }
 
 /**
@@ -217,11 +357,13 @@ async function matchInputOf(
 export async function plannedPayments(
   DB: D1Database,
   profileId: number,
-  today: string
+  today: string,
+  /** Where the profile's imports reach, when the caller has read it already. */
+  known?: ImportedDays
 ): Promise<{ bill_id: number; occurrence: string; kind: string; paid_date: string }[]> {
   const [input, imported] = await Promise.all([
     matchInputOf(DB, profileId, today),
-    importedDays(DB, profileId),
+    known ?? importedDays(DB, profileId),
   ]);
   if (input === null) return [];
   const { bills, payments, decisions, charges } = input;
@@ -509,15 +651,17 @@ export async function checkWritableBillPayments(
   userId: number,
   profileIds: readonly number[],
   today: string
-): Promise<BillQuestions> {
+): Promise<WritableBillAnswer> {
   const checks: PaymentToCheck[] = [];
   const asks: AutopayToAsk[] = [];
+  const imported = new Map<number, ImportedDays>();
   for (const profileId of new Set(profileIds)) {
     try {
       if (!(await canAccessProfile(DB, userId, profileId, 'write'))) continue;
       const answered = await checkBillPayments(DB, profileId, today);
       checks.push(...answered.checks);
       asks.push(...answered.asks);
+      imported.set(profileId, answered.imported);
     } catch (e) {
       console.error(
         `[bills] bill payments match failed for profile ${profileId}:`,
@@ -529,5 +673,6 @@ export async function checkWritableBillPayments(
     checks: checks.sort(newestChargeFirst),
     // The oldest date first, as the person would have paid them.
     asks: asks.sort((a, b) => a.occurrence.localeCompare(b.occurrence) || a.bill_id - b.bill_id),
+    imported,
   };
 }
