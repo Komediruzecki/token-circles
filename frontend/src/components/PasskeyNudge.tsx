@@ -6,15 +6,15 @@ import { consumePasskeyNudge, passkeysSupported } from '../core/passkeyNudge'
 import layoutStyles from './Layout.module.css'
 import styles from './PasskeyNudge.module.css'
 
+/** The WebAuthn ceremonies, loaded once the nudge shows: the first screen does not need them. */
+const webauthn = () => import('../core/webauthn')
+
 /**
  * One-time offer after a fresh sign-in on a WebAuthn-capable device with no passkey yet:
  * "add one and skip the password next time". The flag is set just before the login reload
  * (markPasskeyNudgeAfterLogin) and consumed here exactly once, so the banner never nags —
  * dismissing it means not seeing it again until another sign-in.
  */
-/** The WebAuthn ceremonies, loaded once the nudge shows: the first screen does not need them. */
-const webauthn = () => import('../core/webauthn')
-
 export default function PasskeyNudge() {
   const [visible, setVisible] = createSignal(false)
   const [busy, setBusy] = createSignal(false)
@@ -40,7 +40,18 @@ export default function PasskeyNudge() {
   const add = async () => {
     setBusy(true)
     try {
-      const result = await (await webauthn()).registerPasskey('This device')
+      // Their code may not load at the tap (offline on a first visit): the nudge says so and stays.
+      const ceremonies = await webauthn().catch(() => null)
+      if (ceremonies === null) {
+        toast(
+          window.navigator.onLine
+            ? "Couldn't load passkeys. Reload Token Circles, then try again."
+            : "Adding a passkey needs a connection. Try again once you're back online.",
+          'error'
+        )
+        return
+      }
+      const result = await ceremonies.registerPasskey('This device')
       if (result.ok) {
         toast('Passkey added — next sign-in is one tap', 'success')
         setVisible(false)
