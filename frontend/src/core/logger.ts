@@ -257,7 +257,16 @@ export function initLogging(): void {
 /**
  * Add a log entry
  */
+/**
+ * Whether `value` is a request the browser cancelled because the page was going (ApiError's
+ * `cancelled`, core/pageLeaving.ts): not a failure, so never an entry.
+ */
+function cancelledRequest(value: unknown): boolean {
+  return (value as { cancelled?: unknown } | null)?.cancelled === true
+}
+
 export function log(level: LogLevel, message: string, details?: unknown, component?: string): void {
+  if (cancelledRequest(details)) return
   const entry = createLogEntry(level, message, details, component)
   addLogEntry(entry)
   writeLogToConsole(entry)
@@ -295,6 +304,7 @@ export function error(message: string, details?: unknown, component?: string): v
  * Error with full stack trace
  */
 export function errorWithStack(message: string, error: unknown, component?: string): void {
+  if (cancelledRequest(error)) return
   let details: Record<string, unknown> = { message }
 
   if (error instanceof Error) {

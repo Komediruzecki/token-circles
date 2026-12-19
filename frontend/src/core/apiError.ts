@@ -28,6 +28,16 @@ export class ApiError extends Error {
    * period (shared/balanceAnchors.ts), which the screen asks about before sending it again.
    */
   code?: string
+  /**
+   * How many seconds the answer asked the client to wait before asking again (its Retry-After), on
+   * a 429 or a 503 that named one. The boot screen counts it down (components/OrbitSpinner.tsx).
+   */
+  retryAfter?: number
+  /**
+   * The browser cancelled the request because the page is going (a reload, a link away): not a
+   * failure, so nothing logs it (core/pageLeaving.ts).
+   */
+  cancelled?: boolean
   /** Logged or deliberately not logged already, so `request()` does not log it again. */
   __handled?: boolean
 
@@ -58,6 +68,36 @@ export function statusMessage(status: number): string {
 
 export const OFFLINE = "You're offline. Reconnect and try again."
 export const UNREACHABLE = "Couldn't reach Token Circles. Check your connection and try again."
+
+/**
+ * A request that got no answer within its deadline (core/apiFetch.ts). Status 0, as no answer at
+ * all is, so everything that waits out a missing answer (the quick entry's queue, start-up's check)
+ * treats it the same; describeFailure tells it apart by its name.
+ */
+export class RequestTimeoutError extends ApiError {
+  constructor(cause?: unknown) {
+    super(0, 'Token Circles took too long to answer. Try again.', {}, cause)
+    this.name = 'RequestTimeoutError'
+  }
+}
+
+/**
+ * Dispatched on window when the local database opens after a request gave up waiting for it
+ * (StorageBlockedError, core/storage/storageTrouble.ts): the boot screen carries on by itself.
+ */
+export const STORAGE_OPENED_EVENT = 'tc:storage-opened'
+
+/**
+ * Seconds a Retry-After header asks for: a number of seconds, or a date. Undefined without one, or
+ * for one that is neither.
+ */
+export function retryAfterSeconds(header: string | null): number | undefined {
+  if (!header) return undefined
+  const seconds = Number(header)
+  const at = Date.parse(header)
+  if (Number.isFinite(seconds)) return Math.max(0, Math.ceil(seconds))
+  return Number.isNaN(at) ? undefined : Math.max(0, Math.ceil((at - Date.now()) / 1000))
+}
 
 /** Only the entries that are sentences: an answer is data from the network, not a promise. */
 function readFields(raw: unknown): FieldErrors {
@@ -100,6 +140,9 @@ export async function apiErrorFrom(response: Response): Promise<ApiError> {
     error.checkValidFor = seconds
   }
   if (typeof data.code === 'string' && data.code !== '') error.code = data.code
+  // Read whatever the body was: a Cloudflare page in front of the Worker is HTML, and still says
+  // how long to wait. (Cross-origin, the browser shows it only because the Worker exposes it.)
+  error.retryAfter = retryAfterSeconds(response.headers.get('retry-after'))
   return error
 }
 

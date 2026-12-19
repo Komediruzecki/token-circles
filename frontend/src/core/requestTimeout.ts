@@ -7,7 +7,9 @@
  * the entry waits on the device with its key (core/entryQueue.ts). Should the request have landed
  * after all, the resend carries the same key and the Worker answers with the row it saved.
  *
- * Only those two requests have it. Any other request keeps waiting as long as the browser does.
+ * Every request also has apiFetch's deadline by kind (READ_DEADLINE_MS and the rest, in
+ * core/apiFetch.ts), 30 s for a write; these two stop at 15 s, so the entry waits on the device
+ * before the person gives up on it. Past either, apiFetch throws RequestTimeoutError, ApiError 0.
  *
  * A controller of our own rather than AbortSignal.timeout: Safari has that only from iOS 16, a
  * timer of our own can be stopped once the answer is read, and it covers reading the body too.
@@ -31,8 +33,8 @@ export function ranOutOfTime(error: unknown, signal?: AbortSignal | null): boole
 
 /**
  * Run `work` with a signal that stops it after `ms`. Running out of time throws ApiError 0, as no
- * answer does, and tells the connection notice so; apiFetch does the same for the fetch itself
- * (core/apiFetch.ts), and this covers the answer's body still on its way.
+ * answer does, and tells the connection notice so; apiFetch does the same for the fetch itself and
+ * its body (core/apiFetch.ts), and this covers anything `work` does after it.
  */
 export async function withAnswerTimeout<T>(
   work: (signal: AbortSignal) => Promise<T>,

@@ -18,7 +18,9 @@ export type FailureKind =
   | 'offline'
   | 'unreachable'
   | 'timeout'
+  | 'rate-limited'
   | 'server'
+  | 'storage'
   | 'refused'
   | 'bad-answer'
   | 'broken'
@@ -31,6 +33,16 @@ export interface Failure {
   retry: boolean
   /** The technical detail: for a Details toggle, never the main text. */
   detail: string
+  /** Too many requests: how long the answer asked to wait before asking again. */
+  retryAfterMs?: number
+}
+
+/** How long to wait after a 429 that named no wait. */
+export const DEFAULT_RETRY_AFTER_S = 30
+
+/** "42 seconds", "about 2 minutes": a wait, in words. */
+function waitWords(seconds: number): string {
+  return seconds <= 90 ? `${seconds} seconds` : `about ${Math.round(seconds / 60)} minutes`
 }
 
 /** Why a profile shared as totals only shows no single records. */
@@ -117,11 +129,28 @@ export function describeFailure(error: unknown): Failure {
     retry,
     detail,
   })
-  if (error instanceof LoadTimeoutError) {
+  if (
+    error instanceof LoadTimeoutError ||
+    (error instanceof ApiError && error.name === 'RequestTimeoutError')
+  ) {
     return failure('timeout', 'This took too long to load. Try again.', true)
   }
   if (error instanceof ApiError) {
+    // The data on this device would not open: its own words say why and what to do
+    // (core/storage/storageTrouble.ts).
+    if (error.name === 'StorageBlockedError') return failure('storage', error.message, true)
     if (isTotalsOnlyRefusal(error)) return failure('totals-only', TOTALS_ONLY_REASON, false)
+    if (error.status === 429) {
+      const seconds = error.retryAfter ?? DEFAULT_RETRY_AFTER_S
+      return {
+        ...failure(
+          'rate-limited',
+          `Too many requests just now. Try again in ${waitWords(seconds)}.`,
+          true
+        ),
+        retryAfterMs: seconds * 1000,
+      }
+    }
     if (error.status === 0) {
       return error.message === OFFLINE
         ? failure('offline', OFFLINE, true)
@@ -181,10 +210,14 @@ export const CARD_FAILURE = "Couldn't load this. Try again."
 
 /**
  * A card's words for a load that failed: the connection's when that is why ("You're offline.
- * Reconnect and try again."), so no card says something broke when nothing did; otherwise the
- * card's own `fallback`. It loads again by itself once the connection is back (dataRevalidation).
+ * Reconnect and try again."), so no card says something broke when nothing did, and the reason
+ * when the person can act on it (too many requests: how long to wait; the data on this device:
+ * what to close); otherwise the card's own `fallback`. It loads again by itself once the
+ * connection is back (dataRevalidation).
  */
 export function cardFailure(error: unknown, fallback: string = CARD_FAILURE): string {
   const failure = describeFailure(error)
-  return failure.kind === 'offline' || failure.kind === 'unreachable' ? failure.message : fallback
+  return ['offline', 'unreachable', 'rate-limited', 'storage'].includes(failure.kind)
+    ? failure.message
+    : fallback
 }
