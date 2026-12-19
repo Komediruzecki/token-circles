@@ -3,7 +3,12 @@
  * Routes API calls to either the real backend (self-hosted) or IndexedDB (serverless)
  */
 import { CLIENT_KEY_REUSED } from '../../../shared/clientKey'
-import { networkError, RequestTimeoutError, WriteUnconfirmedError } from './apiError'
+import {
+  networkError,
+  RequestTimeoutError,
+  WriteQueuedError,
+  WriteUnconfirmedError,
+} from './apiError'
 import { noteAnswer, noteNoAnswer } from './connectivity'
 import { announceDataChanged } from './dataChangedEvent'
 import { invalidateForRequest } from './dataVersions'
@@ -265,7 +270,8 @@ async function readInTime(
 }
 
 /** What became of a write: its answer, a failure, or no answer within its cap (it carries on). */
-type WriteOutcome = { answer: Response } | { failure: unknown } | { unconfirmed: true }
+type WriteOutcome =
+  { answer: Response } | { failure: unknown } | { unconfirmed: true } | { queued: true }
 
 /** What a write past its cap does when it ends after all. */
 interface LateEnd {
@@ -319,6 +325,8 @@ function writeInTime(
     })
   }
   let waiting = true
+  /** Sent to the Worker: until then it waits in its lane, and has not gone through. */
+  let sent = false
   return new Promise<WriteOutcome>((resolve) => {
     const slow = tracked === null ? undefined : setTimeout(tracked.slowNow, stillSavingMs())
     const capTimer =
@@ -327,7 +335,9 @@ function writeInTime(
         : setTimeout(() => {
             waiting = false
             tracked?.pastCap()
-            resolve({ unconfirmed: true })
+            // Still in its lane at the cap: it waits for the earlier change and goes after it,
+            // which is what its caller hears; never that it may have gone through.
+            resolve(sent ? { unconfirmed: true } : { queued: true })
           }, cap)
     const settle = () => {
       clearTimeout(slow)
@@ -341,6 +351,7 @@ function writeInTime(
         if (waiting) resolve({ failure: aborted(init.signal.reason) })
         return
       }
+      sent = true
       fetch(url, init).then(
         (answer) => {
           settle()
@@ -503,6 +514,7 @@ async function writeAnswer(
     },
   })
   if ('answer' in outcome) return outcome.answer
+  if ('queued' in outcome) throw new WriteQueuedError()
   const error = 'failure' in outcome ? outcome.failure : undefined
   if (pageIsLeaving()) throw cancelledBy(error)
   if ('failure' in outcome && !(error instanceof TypeError)) throw error

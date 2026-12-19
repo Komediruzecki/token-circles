@@ -69,20 +69,29 @@ export function trackWrite(): { slowNow: () => void; pastCap: () => void; done: 
   }
 }
 
-const [queued, setQueued] = createSignal(0)
+/** When each write now waiting in its row's lane was sent to wait (apiFetch's lanes). */
+const [queued, setQueued] = createSignal<readonly number[]>([])
 
-/** Whether a save waits for an earlier change to its row to settle (apiFetch's lanes). */
-export function writesWaitingForEarlier(): boolean {
-  return queued() > 0
+/**
+ * Whether a write sent at or after `since` (a form's send began then) waits for an earlier change
+ * to its row to settle. A write queued before the form's send is another form's: an edit held for
+ * good by a connection that never answers labels no later, unrelated save.
+ */
+export function writesWaitingSince(since: number): boolean {
+  return queued().some((at) => at >= since)
 }
 
-/** One write waiting in its row's lane; call the answer once it goes. */
+/** One write waiting in its row's lane, from now; call the answer once it goes. */
 export function trackWaiting(): () => void {
+  const at = Date.now()
   let left = false
-  setQueued((n) => n + 1)
+  setQueued((list) => [...list, at])
   return () => {
     if (left) return
     left = true
-    setQueued((n) => n - 1)
+    setQueued((list) => {
+      const i = list.indexOf(at)
+      return i === -1 ? list : [...list.slice(0, i), ...list.slice(i + 1)]
+    })
   }
 }

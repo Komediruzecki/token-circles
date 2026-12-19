@@ -32,7 +32,8 @@ async function load(fetchImpl: (url: string, init?: RequestInit) => Promise<Resp
   vi.doMock('../connectivity', () => ({ noteAnswer: vi.fn(), noteNoAnswer: vi.fn() }))
   vi.stubGlobal('fetch', vi.fn(fetchImpl))
   const { apiFetch } = await import('../apiFetch')
-  const { writesWaitingForEarlier } = await import('../writesInFlight')
+  const { writesWaitingSince } = await import('../writesInFlight')
+  const writesWaitingForEarlier = () => writesWaitingSince(0)
   const { toasts } = await import('../toastStore')
   return { apiFetch, writesWaitingForEarlier, toasts }
 }
