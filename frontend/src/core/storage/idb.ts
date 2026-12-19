@@ -1181,11 +1181,11 @@ export function getDB() {
     upgradeRan = false
     const opening = openDB(DB_NAME, DB_VERSION, {
       upgrade(db, oldVersion, newVersion, tx) {
+        // An aborted upgrade rejects idb's tx.done too: handled first, so it never reaches the app.
+        tx.done.catch(() => undefined)
         upgrading = true
         upgradeRan = true
         window.dispatchEvent(new Event(STORAGE_UPGRADING_EVENT))
-        // An aborted upgrade rejects idb's tx.done too: handled, so it never reaches the app.
-        tx.done.catch(() => undefined)
         // idb does not wait for what this returns, and a plain error in a step aborts nothing by
         // itself: the transaction would commit what the steps before it wrote, at DB_VERSION, and
         // the next open would run no upgrade. So a failed step aborts the transaction: the data and
@@ -1238,10 +1238,13 @@ export function getDB() {
       },
       () => {
         upgrading = false
-        if (!upgradeRan) return
-        // An upgrade that stopped partway: the next open starts it over (Try again), and a boot
-        // screen waiting on it with no request pending hears why.
+        // A failed open is asked of the browser again by the next request (Try again): a failure
+        // the browser had once (Safari losing its database server) is not this tab's for good.
         if (dbPromise === ready) dbPromise = null
+        // A page already gone (a test's torn-down window) has no screen to tell.
+        if (!upgradeRan || typeof window === 'undefined') return
+        // An upgrade that stopped partway starts over with that open, and a boot screen waiting
+        // on it with no request pending hears why.
         window.dispatchEvent(
           new CustomEvent(STORAGE_UPGRADE_FAILED_EVENT, {
             detail: new StorageBlockedError('unfinished'),
