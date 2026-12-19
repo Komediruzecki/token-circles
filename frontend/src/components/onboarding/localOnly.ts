@@ -257,6 +257,19 @@ export function examplesChoiceNote(choice: 'remove' | 'keep', names: readonly st
     : `${names.length === 1 ? 'It stays' : 'They stay'} in the profile switcher, beside your new space.`
 }
 
+/**
+ * Said for profiles named after an example that the local database keeps as the person's
+ * (exampleProfiles.ts): setup removes none of them.
+ */
+export function examplesKeptNote(names: readonly string[]): string {
+  const one = names.length === 1
+  return `${joined(names)} ${one ? 'stays' : 'stay'}. Setup can't tell ${one ? 'it' : 'them'} from a profile you made, so ${one ? 'it is' : 'they are'} kept as yours.`
+}
+
+/** Said when setup could not read which profiles are examples, so it removes none. */
+export const EXAMPLES_NOT_READ =
+  "Setup couldn't check which profiles are examples, so it removes none. Reload to try again, or remove them later in Settings, under Exports, in the Danger Zone."
+
 /** Said when the space is saved and an example profile could not be removed. */
 export const EXAMPLES_NOT_REMOVED =
   'Your space is saved, but the example profiles are still here. Remove them in Settings, under Exports, in the Danger Zone.'

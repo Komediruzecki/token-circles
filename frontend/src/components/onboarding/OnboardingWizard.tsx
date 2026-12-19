@@ -75,8 +75,10 @@ import { counted, createFirstImport, FirstImportPanel } from './FirstImport'
 import {
   accountHoldsData,
   EXAMPLES_CHOICE_LEGEND,
+  EXAMPLES_NOT_READ,
   EXAMPLES_NOT_REMOVED,
   examplesChoiceNote,
+  examplesKeptNote,
   leaveSelectionForLocalWorkspace,
   localOnlyQuestion,
   readLocalWorkspace,
@@ -277,12 +279,35 @@ export function OnboardingWizard(props: OnboardingWizardProps) {
   /** The local database's own say on which profiles are examples, loaded when it is needed. */
   const localExampleIds = async () =>
     new Set(await (await import('../../core/storage/idb')).exampleProfileIds())
-  const exampleProfiles = () =>
+  /** The profiles named after an example: what the choice is about. */
+  const namedExamples = () =>
     getStorageMode() === 'serverless'
       ? state.profiles.filter((p) => isExampleProfileName(p.name))
       : []
   const overExample = () =>
     getStorageMode() === 'serverless' && isExampleProfileName(state.currentProfile?.name)
+  // Which of them the local database counts as examples, read when setup is over one: the choice
+  // names only those, and says which others stay. Until it is read, it names them all.
+  const [ruleExampleIds, setRuleExampleIds] = createSignal<ReadonlySet<number> | 'failed' | null>(
+    null
+  )
+  createEffect(
+    on(overExample, (over) => {
+      if (!over) return
+      localExampleIds().then(setRuleExampleIds, () => setRuleExampleIds('failed'))
+    })
+  )
+  /** The examples removing them deletes. */
+  const exampleProfiles = () => {
+    const ids = ruleExampleIds()
+    if (ids === 'failed') return []
+    return ids === null ? namedExamples() : namedExamples().filter((p) => ids.has(p.id))
+  }
+  /** Profiles named after an example that stay, as the person's. */
+  const keptExamples = () => {
+    const ids = ruleExampleIds()
+    return ids instanceof Set ? namedExamples().filter((p) => !ids.has(p.id)) : []
+  }
   const [examplesChoice, setExamplesChoice] = createSignal<'remove' | 'keep'>('remove')
 
   /**
@@ -293,9 +318,15 @@ export function OnboardingWizard(props: OnboardingWizardProps) {
   const removeExamples = async (named: readonly { id: number; name: string }[]) => {
     // The name only offers them: what goes is what the local database counts as an example
     // (exampleProfiles.ts), so a profile the person named after one is never deleted.
-    const examples = await localExampleIds()
-      .then((ids) => named.filter((p) => ids.has(p.id)))
-      .catch(() => [])
+    let examples: Array<{ id: number; name: string }>
+    try {
+      const ids = await localExampleIds()
+      examples = named.filter((p) => ids.has(p.id))
+    } catch {
+      // The database's chunk did not load: none is removed, and the person is told.
+      showToast(EXAMPLES_NOT_READ, 'warning')
+      return
+    }
     const removed = new Set<number>()
     for (const example of examples) {
       try {
@@ -869,35 +900,47 @@ export function OnboardingWizard(props: OnboardingWizardProps) {
             </select>
           )}
         </Field>
-        <Show when={overExample() && exampleProfiles().length > 0}>
+        <Show when={overExample() && namedExamples().length > 0}>
           <fieldset class={choiceStyles.question} data-test-id="onboarding-examples-choice">
             <legend class={choiceStyles.legend}>{EXAMPLES_CHOICE_LEGEND}</legend>
-            <div class={choiceStyles.chips}>
-              <For each={['remove', 'keep'] as const}>
-                {(choice) => (
-                  <label class={choiceStyles.chip} data-test-id={`onboarding-examples-${choice}`}>
-                    <input
-                      type="radio"
-                      class={choiceStyles.radio}
-                      name="onboarding-examples"
-                      value={choice}
-                      checked={examplesChoice() === choice}
-                      disabled={spaceForm.submitting()}
-                      onChange={() => setExamplesChoice(choice)}
-                    />
-                    <span>
-                      {`${choice === 'remove' ? 'Remove' : 'Keep'} ${exampleProfiles().length === 1 ? 'it' : 'them'}`}
-                    </span>
-                  </label>
+            <Show when={ruleExampleIds() === 'failed'}>
+              <p class={choiceStyles.note} data-test-id="onboarding-examples-failed">
+                {EXAMPLES_NOT_READ}
+              </p>
+            </Show>
+            <Show when={exampleProfiles().length > 0}>
+              <div class={choiceStyles.chips}>
+                <For each={['remove', 'keep'] as const}>
+                  {(choice) => (
+                    <label class={choiceStyles.chip} data-test-id={`onboarding-examples-${choice}`}>
+                      <input
+                        type="radio"
+                        class={choiceStyles.radio}
+                        name="onboarding-examples"
+                        value={choice}
+                        checked={examplesChoice() === choice}
+                        disabled={spaceForm.submitting()}
+                        onChange={() => setExamplesChoice(choice)}
+                      />
+                      <span>
+                        {`${choice === 'remove' ? 'Remove' : 'Keep'} ${exampleProfiles().length === 1 ? 'it' : 'them'}`}
+                      </span>
+                    </label>
+                  )}
+                </For>
+              </div>
+              <p class={choiceStyles.note} data-test-id="onboarding-examples-note">
+                {examplesChoiceNote(
+                  examplesChoice(),
+                  exampleProfiles().map((p) => p.name)
                 )}
-              </For>
-            </div>
-            <p class={choiceStyles.note} data-test-id="onboarding-examples-note">
-              {examplesChoiceNote(
-                examplesChoice(),
-                exampleProfiles().map((p) => p.name)
-              )}
-            </p>
+              </p>
+            </Show>
+            <Show when={keptExamples().length > 0}>
+              <p class={choiceStyles.note} data-test-id="onboarding-examples-kept">
+                {examplesKeptNote(keptExamples().map((p) => p.name))}
+              </p>
+            </Show>
           </fieldset>
         </Show>
         <Show when={offerLocalOnly()}>
