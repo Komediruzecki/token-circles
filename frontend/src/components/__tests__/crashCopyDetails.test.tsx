@@ -1,0 +1,106 @@
+/**
+ * Copy details on the crash screen: one tap puts everything a crash report needs on the clipboard.
+ *
+ * A phone has no console, and the crash it shows (maff's "RangeError: Maximum call stack size
+ * exceeded" on a phone only) needs its stack to be found. Details shows the stack, but copying it
+ * out of a scrolling box on a phone is fiddly. The button copies the error, the stack, the app
+ * version, where in the app it happened (the path and the hash route, never a query value, which
+ * can hold an amount or a search) and the viewport size.
+ */
+import { render } from 'solid-js/web'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+let host: HTMLDivElement
+let dispose: (() => void) | undefined
+const writeText = vi.fn(async (_text: string) => {})
+
+function Overflow(): never {
+  const error = new RangeError('Maximum call stack size exceeded')
+  error.stack = [
+    'RangeError: Maximum call stack size exceeded',
+    '    at walk (https://app.example.invalid/assets/index-Sample1.js:12:345)',
+    '    at walk (https://app.example.invalid/assets/index-Sample1.js:12:345)',
+    '    at render (https://app.example.invalid/assets/DashboardRedesign-Sample2.js:3:21)',
+  ].join('\n')
+  throw error
+}
+
+async function crash() {
+  vi.resetModules()
+  const { ErrorBoundary } = await import('../ErrorBoundary')
+  host = document.createElement('div')
+  document.body.appendChild(host)
+  dispose = render(
+    () => (
+      <ErrorBoundary>
+        <Overflow />
+      </ErrorBoundary>
+    ),
+    host
+  )
+}
+
+const button = (label: string) =>
+  [...document.querySelectorAll('button')].find((b) => b.textContent === label)
+
+beforeEach(() => {
+  writeText.mockClear()
+  Object.defineProperty(window.navigator, 'clipboard', {
+    configurable: true,
+    value: { writeText },
+  })
+  history.replaceState(null, '', '/#transactions?account=12&q=Sample%20rent')
+  Object.defineProperty(window, 'innerWidth', { configurable: true, value: 390 })
+  Object.defineProperty(window, 'innerHeight', { configurable: true, value: 844 })
+})
+
+afterEach(() => {
+  dispose?.()
+  dispose = undefined
+  host?.remove()
+  history.replaceState(null, '', '/')
+})
+
+describe('Copy details', () => {
+  it('copies the error, the stack, the version, the route without its query and the viewport', async () => {
+    await crash()
+    const copy = button('Copy details')
+    expect(copy, 'the crash screen offers Copy details').toBeDefined()
+    copy!.click()
+
+    await vi.waitFor(() => {
+      expect(writeText).toHaveBeenCalledTimes(1)
+    })
+    const copied = writeText.mock.calls[0][0]
+    expect(copied).toContain('RangeError: Maximum call stack size exceeded')
+    expect(copied).toContain('at walk (https://app.example.invalid/assets/index-Sample1.js:12:345)')
+    expect(copied).toContain('at render (')
+    expect(copied).toMatch(/Version: \S+/)
+    expect(copied).toContain('Route: /#transactions')
+    expect(copied).not.toContain('account=12')
+    expect(copied).not.toContain('rent')
+    expect(copied).not.toContain('?')
+    expect(copied).toContain('Viewport: 390 x 844')
+  })
+
+  it('says it copied, so a person knows the tap worked', async () => {
+    await crash()
+    button('Copy details')!.click()
+    await vi.waitFor(() => {
+      expect(button('Copied')).toBeDefined()
+    })
+  })
+
+  it('shows the details to copy by hand where the browser refuses the clipboard', async () => {
+    writeText.mockRejectedValueOnce(new DOMException('Not allowed', 'NotAllowedError'))
+    await crash()
+    button('Copy details')!.click()
+
+    await vi.waitFor(() => {
+      expect(document.body.textContent).toContain("Couldn't copy. Select the details below.")
+    })
+    expect(document.querySelector('[data-test-id="crash-details"]')?.textContent).toContain(
+      'Maximum call stack size exceeded'
+    )
+  })
+})
