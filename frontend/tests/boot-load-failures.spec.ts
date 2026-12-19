@@ -154,6 +154,89 @@ for (const viewport of VIEWPORTS) {
   })
 }
 
+/** No sideways scroll, and every button on the failure screen a 44 px target inside the page. */
+async function failureFits(page: Page): Promise<void> {
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth
+  )
+  expect(overflow, 'no sideways scroll').toBeLessThanOrEqual(0)
+  const width = page.viewportSize()!.width
+  for (const button of await page.getByTestId('boot-failure').locator('button').all()) {
+    const box = (await button.boundingBox())!
+    expect(Math.round(box.height), 'a 44 px target').toBeGreaterThanOrEqual(44)
+    expect(box.x, 'inside the page').toBeGreaterThanOrEqual(0)
+    expect(box.x + box.width, 'inside the page').toBeLessThanOrEqual(width)
+  }
+}
+
+const SERVER_FAILS = (route: Route) =>
+  route.fulfill({
+    status: 503,
+    contentType: 'application/json',
+    body: JSON.stringify({ error: 'Service unavailable' }),
+  })
+
+for (const viewport of VIEWPORTS) {
+  test.describe(`a start that keeps failing, at ${viewport.width} x ${viewport.height}`, () => {
+    test.use({ viewport })
+
+    test('offers Open anyway once Try again failed too, which opens on the remembered profile and says why', async ({
+      page,
+    }) => {
+      test.setTimeout(120_000)
+      const answer = await routeProfiles(page, SERVER_FAILS)
+      await page.goto(`${E2E_BASE}/#dashboard`, { waitUntil: 'domcontentloaded' })
+      await markPage(page)
+
+      const failure = page.getByTestId('boot-failure')
+      await expect(failure).toHaveAttribute('data-kind', 'server', { timeout: 30_000 })
+      // Signed in, Sign out is there from the first failure; Open anyway once trying again failed.
+      await expect(page.getByTestId('boot-failure-sign-out')).toBeVisible()
+      await expect(page.getByTestId('boot-failure-open-anyway')).toHaveCount(0)
+      await page.getByTestId('boot-failure-retry').click()
+      await expect(page.getByTestId('boot-failure-open-anyway')).toBeVisible({ timeout: 30_000 })
+      await failureFits(page)
+
+      await page.getByTestId('boot-failure-open-anyway').click()
+      await expect(failure).toHaveCount(0)
+      await expect(page.getByTestId('dashboard-header')).toBeVisible({ timeout: 30_000 })
+      await expect(page.getByTestId('connection-notice')).toContainText(
+        "Token Circles isn't answering right now."
+      )
+      // The profile list is read again 5 s after Open anyway; once it answers, the notice goes.
+      answer()
+      await expect(page.getByTestId('connection-notice')).toHaveCount(0, { timeout: 30_000 })
+      await expectNoReload(page)
+    })
+  })
+}
+
+test.describe('a start that fails, signed in, at 360 x 800', () => {
+  test.use({ viewport: { width: 360, height: 800 } })
+
+  test('Sign out goes to sign-in at once, without waiting for Token Circles', async ({ page }) => {
+    test.setTimeout(90_000)
+    await routeProfiles(page, SERVER_FAILS)
+    // The sign-out request is answered here and never reaches the Worker: this run's other cases
+    // share the session it would end. It is held, as an unanswering Worker would hold it.
+    let signOutAsked = false
+    await page.route(
+      (url) => url.pathname === '/api/auth/logout',
+      () => {
+        signOutAsked = true
+      }
+    )
+    await page.goto(`${E2E_BASE}/#dashboard`, { waitUntil: 'domcontentloaded' })
+    await expect(page.getByTestId('boot-failure')).toHaveAttribute('data-kind', 'server', {
+      timeout: 30_000,
+    })
+    await failureFits(page)
+    await page.getByTestId('boot-failure-sign-out').click()
+    await expect(page.getByTestId('sign-in-screen')).toBeVisible({ timeout: 10_000 })
+    expect(signOutAsked).toBe(true)
+  })
+})
+
 test.describe('a sign-in check that never answers', () => {
   test.use({ viewport: { width: 360, height: 800 } })
 
