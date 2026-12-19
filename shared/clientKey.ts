@@ -26,3 +26,15 @@ export function readClientKey(body: unknown): ClientKeyRead {
   if (key === undefined || key === null) return { ok: true, key: null };
   return typeof key === 'string' && CLIENT_KEY.test(key) ? { ok: true, key } : { ok: false };
 }
+
+/**
+ * The code of the 422 a key gets when it comes again with another body (shared/bodyFingerprint.ts):
+ * its first send was stored with other details. The answer carries that row's `id`. The
+ * Transactions form puts the values on screen on that row; a waiting entry stays in the list for
+ * the person to look at (core/entrySender.ts refuses it like any other refusal).
+ */
+export const CLIENT_KEY_REUSED = 'client_key_reused';
+
+/** What that refusal says, where no screen handles it: the waiting entries list. */
+export const CLIENT_KEY_REUSED_MESSAGE =
+  'This entry is in your account already, with other details. Check it there, then drop this one.';

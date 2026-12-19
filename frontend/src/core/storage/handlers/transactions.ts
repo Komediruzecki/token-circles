@@ -6,7 +6,13 @@ import {
   confirmsCheckChange,
   confirmsCheckChangeQuery,
 } from '../../../../../shared/balanceAnchors'
-import { CLIENT_KEY_MESSAGE, readClientKey } from '../../../../../shared/clientKey'
+import { bodyFingerprint } from '../../../../../shared/bodyFingerprint'
+import {
+  CLIENT_KEY_MESSAGE,
+  CLIENT_KEY_REUSED,
+  CLIENT_KEY_REUSED_MESSAGE,
+  readClientKey,
+} from '../../../../../shared/clientKey'
 import { internalTransferGroupIds } from '../../../../../shared/crossProfileTransfer'
 import { FORGIVE_MESSAGES, forgiveRowEditProblems } from '../../../../../shared/peopleForgive'
 import {
@@ -488,6 +494,22 @@ async function localCategoryHoldsLoans(
   return Boolean(cat?.holds_loans)
 }
 
+/**
+ * The answer to a key the profile holds already, as the Worker gives it (routes/transactions.ts):
+ * the stored row for the same body, or for a row stored before the fingerprint; for another body a
+ * 422 with that row's id and CLIENT_KEY_REUSED, so the app puts the new values on it.
+ */
+function answerForKey(
+  saved: NonNullable<Awaited<ReturnType<typeof adapter.transactionWithClientKey>>>,
+  fingerprint: string
+): Response {
+  const stored = (saved as { client_key_fingerprint?: unknown }).client_key_fingerprint
+  if (stored === null || stored === undefined || stored === fingerprint) {
+    return json(normalizeTransaction(saved), 200)
+  }
+  return json({ error: CLIENT_KEY_REUSED_MESSAGE, code: CLIENT_KEY_REUSED, id: saved.id }, 422)
+}
+
 export async function transactionsCreate(body: unknown, headers?: HeadersInit): Promise<Response> {
   // A quick entry's key (shared/clientKey.ts), which the field check below leaves out of the row.
   const keyRead = readClientKey(body)
@@ -501,9 +523,11 @@ export async function transactionsCreate(body: unknown, headers?: HeadersInit): 
   // An entry this profile stored already under its key is answered with that row, as the Worker
   // answers a resend. (Local-first answers every write, so its own entries are never sent again:
   // the router's field check runs first here, where the Worker looks the key up first.)
-  if (clientKey !== null) {
+  // The body the key is bound to (shared/bodyFingerprint.ts), as the Worker binds it.
+  const fingerprint = clientKey === null ? null : bodyFingerprint(body)
+  if (clientKey !== null && fingerprint !== null) {
     const saved = await adapter.transactionWithClientKey(profileId, clientKey)
-    if (saved) return json(normalizeTransaction(saved), 200)
+    if (saved) return answerForKey(saved, fingerprint)
   }
   const foreign = await foreignLinks(checked.value, profileId)
   if (Object.keys(foreign).length > 0) return refuse(foreign)
@@ -523,7 +547,7 @@ export async function transactionsCreate(body: unknown, headers?: HeadersInit): 
     profile_id: profileId,
     created_at: now,
     updated_at: now,
-    ...(clientKey === null ? {} : { client_key: clientKey }),
+    ...(clientKey === null ? {} : { client_key: clientKey, client_key_fingerprint: fingerprint }),
   }
   let id: number
   try {
@@ -534,7 +558,7 @@ export async function transactionsCreate(body: unknown, headers?: HeadersInit): 
     // Two sends of one key at once (two tabs): the other one stored it, and that row is the answer.
     const saved =
       clientKey === null ? undefined : await adapter.transactionWithClientKey(profileId, clientKey)
-    if (saved) return json(normalizeTransaction(saved), 200)
+    if (saved && fingerprint !== null) return answerForKey(saved, fingerprint)
     throw error
   }
   // Apply auto-apply tag rules to the new row (mirrors the Worker's create path). Fail-soft
