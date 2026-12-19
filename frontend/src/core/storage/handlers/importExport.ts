@@ -264,8 +264,14 @@ export async function reseedDemoData(body?: unknown): Promise<Response> {
     return refuse({ scope: RESEED_MESSAGES.scope })
   }
   try {
-    const { reset, restored } = await resetExampleProfiles(target)
-    return ok({ message: 'Example profiles reset', reset, restored })
+    const { reset, restored, removed } = await resetExampleProfiles(target)
+    const nothing = reset.length === 0 && restored.length === 0 && removed.length === 0
+    return ok({
+      message: nothing ? 'Nothing to reset' : 'Example profiles reset',
+      reset,
+      restored,
+      removed: removed.map((r) => r.id),
+    })
   } catch (error) {
     if (error instanceof NotAnExampleProfileError) {
       return refuse({ profile_id: RESEED_MESSAGES.notExample })

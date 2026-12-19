@@ -1,4 +1,5 @@
 import { createEffect, createMemo, createSignal, For, on, Show } from 'solid-js'
+import { formatDate } from '../../../shared/dateFormat'
 import { toast } from '../core/api'
 import { apiFetch } from '../core/apiFetch'
 import {
@@ -10,10 +11,22 @@ import {
 import { isOwn } from '../core/profileAccess'
 import { getStorageMode } from '../core/storage/storageFactory'
 import styles from './DangerZone.module.css'
-import type { ExampleResetPreview } from '../core/storage/idb'
+import type { ExampleResetPreview, ExampleResetProfile } from '../core/storage/idb'
 
 /** The local database, loaded when the reseed is asked for: it is not on the first screen. */
 const localDb = () => import('../core/storage/idb')
+
+/** "Example Mid Income, made 1 Jun 2026, 2,431 transactions": enough to tell one of them apart. */
+function profileDetails(p: ExampleResetProfile): string {
+  // The day it was made where this browser is, as every date in the app is written.
+  const made = p.created_at ? new Date(p.created_at) : null
+  const day =
+    made && Number.isFinite(made.getTime()) ? `made ${formatDate(made)}` : 'date not recorded'
+  const count = `${p.transaction_count.toLocaleString('en-GB')} ${
+    p.transaction_count === 1 ? 'transaction' : 'transactions'
+  }`
+  return `${p.name}, ${day}, ${count}`
+}
 
 /** "a", "a and b", "a, b and c". */
 function listed(items: readonly string[]): string {
@@ -102,21 +115,34 @@ export default function DangerZone(props: DangerZoneProps) {
   /** The Target Profile, when it is an example profile the reseed can start over on its own. */
   const reseedTarget = () => reseedPreview()?.examples.find((p) => p.id === selectedProfileId())
   const reseedsAll = () => !reseedTarget() || reseedScope() === 'all'
-  /** What the reseed deletes and fills again, what it brings back, and what it keeps. */
-  const reseedLines = (): string[] => {
+  /** The examples the reseed fills again: the target only, or one of each tier. */
+  const reseedResets = (): ExampleResetProfile[] => {
     const preview = reseedPreview()
     if (!preview) return []
     const target = reseedTarget()
-    const examples = reseedsAll() || !target ? preview.examples : [target]
-    const keptExamples = preview.examples.filter((p) => !examples.includes(p))
-    const lines: string[] = []
-    if (examples.length > 0) {
-      lines.push(
-        `Deletes everything in ${listed(examples.map((p) => p.name))} and fills ${
-          examples.length === 1 ? 'it' : 'them'
-        } with fresh sample data.`
-      )
+    if (!reseedsAll() && target) return [target]
+    const duplicates = new Set(preview.duplicates.map((p) => p.id))
+    return preview.examples.filter((p) => !duplicates.has(p.id))
+  }
+  /** The second examples of a tier the reseed of all of them deletes. */
+  const reseedRemoves = (): ExampleResetProfile[] =>
+    reseedsAll() ? (reseedPreview()?.duplicates ?? []) : []
+  const reseedHasWork = () =>
+    reseedResets().length > 0 ||
+    reseedRemoves().length > 0 ||
+    (reseedsAll() && (reseedPreview()?.restores.length ?? 0) > 0)
+  /** What else the reseed brings back and keeps. */
+  const reseedLines = (): string[] => {
+    const preview = reseedPreview()
+    if (!preview) return []
+    if (!reseedHasWork()) {
+      return [
+        'There are no example profiles to reseed, and none can come back: your own profiles have their names. Nothing changes.',
+      ]
     }
+    const touched = new Set([...reseedResets(), ...reseedRemoves()].map((p) => p.id))
+    const keptExamples = preview.examples.filter((p) => !touched.has(p.id))
+    const lines: string[] = []
     if (reseedsAll() && preview.restores.length > 0) {
       lines.push(`Brings back ${listed(preview.restores)}.`)
     }
@@ -141,7 +167,7 @@ export default function DangerZone(props: DangerZoneProps) {
 
   const executeReseed = async () => {
     const preview = reseedPreview()
-    if (!preview) return
+    if (!preview || !reseedHasWork()) return
     const target = reseedTarget()
     const one = !reseedsAll() && target ? target : null
     setLoading(true)
@@ -153,13 +179,25 @@ export default function DangerZone(props: DangerZoneProps) {
         body: JSON.stringify(one ? { scope: 'profile', profile_id: one.id } : { scope: 'all' }),
       })
       if (!res.ok) throw new Error('Reseed failed')
+      const done = (await res.json().catch(() => null)) as {
+        reset?: unknown[]
+        restored?: unknown[]
+        removed?: unknown[]
+      } | null
+      const changed = [done?.reset, done?.restored, done?.removed].some(
+        (list) => Array.isArray(list) && list.length > 0
+      )
+      if (!changed) {
+        toast('There were no example profiles to reseed. Nothing changed.', 'info')
+        return
+      }
       toast(
         one ? `${one.name} has fresh sample data` : 'The example profiles have fresh sample data',
         'success'
       )
       window.location.reload()
     } catch {
-      toast("Couldn't reseed the demo data. Try again.", 'error')
+      toast("Couldn't reseed the demo data. Nothing changed. Try again.", 'error')
     } finally {
       setLoading(false)
       setConfirming(null)
@@ -498,6 +536,30 @@ export default function DangerZone(props: DangerZoneProps) {
                         </fieldset>
                       )}
                     </Show>
+                    <Show when={reseedResets().length > 0}>
+                      <div class={styles['danger-confirm-desc']}>
+                        Deletes everything in {reseedResets().length === 1 ? 'it' : 'them'} and
+                        fills {reseedResets().length === 1 ? 'it' : 'them'} with fresh sample data:
+                      </div>
+                      <ul class={styles['danger-reseed-lines']} data-test-id="danger-reseed-resets">
+                        <For each={reseedResets()}>{(p) => <li>{profileDetails(p)}</li>}</For>
+                      </ul>
+                    </Show>
+                    <Show when={reseedRemoves().length > 0}>
+                      <div class={styles['danger-confirm-desc']}>
+                        Deletes{' '}
+                        {reseedRemoves().length === 1 ? 'this second copy' : 'these second copies'}{' '}
+                        of an example, with everything in{' '}
+                        {reseedRemoves().length === 1 ? 'it' : 'them'}. Only "All example profiles"
+                        does this:
+                      </div>
+                      <ul
+                        class={styles['danger-reseed-lines']}
+                        data-test-id="danger-reseed-removes"
+                      >
+                        <For each={reseedRemoves()}>{(p) => <li>{profileDetails(p)}</li>}</For>
+                      </ul>
+                    </Show>
                     <ul class={styles['danger-reseed-lines']} data-test-id="danger-reseed-lines">
                       <For each={reseedLines()}>{(line) => <li>{line}</li>}</For>
                     </ul>
@@ -513,7 +575,7 @@ export default function DangerZone(props: DangerZoneProps) {
                       class={styles['danger-zone-confirm-button']}
                       data-test-id="danger-reseed-confirm-button"
                       onClick={() => void executeReseed()}
-                      disabled={loading() || !reseedPreview()}
+                      disabled={loading() || !reseedPreview() || !reseedHasWork()}
                     >
                       {loading() ? 'Reseeding...' : 'Yes, Reseed Demo Data'}
                     </button>

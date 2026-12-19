@@ -155,8 +155,15 @@ for (const vp of [
       await expect(confirm).toContainText('"Our flat" is your own profile')
       await expect(page.getByTestId('danger-reseed-scope')).toHaveCount(0)
       const lines = page.getByTestId('danger-reseed-lines')
-      await expect(lines).toContainText(
-        'Deletes everything in Example Low Income, Example Mid Income and Example High Income'
+      const resets = page.getByTestId('danger-reseed-resets').locator('li')
+      // Each profile it resets, with when it was made and its rows, so one of the person's own
+      // would stand out by more than its name.
+      await expect(resets).toHaveCount(3)
+      await expect(resets.nth(0)).toHaveText(
+        /^Example Low Income, made \d{1,2} [A-Z][a-z]{2} \d{4}, [\d,]+ transactions$/
+      )
+      await expect(confirm).toContainText(
+        'Deletes everything in them and fills them with fresh sample data:'
       )
       await expect(lines).toContainText('Keeps your own profiles as they are: Our flat.')
       await expect(lines).toContainText("This can't be undone.")
@@ -169,7 +176,11 @@ for (const vp of [
       await page.getByTestId('danger-reseed-button').click()
       await expect(page.getByTestId('danger-reseed-scope-profile')).toBeChecked()
       await expect(page.getByTestId('danger-reseed-scope')).toContainText('Only Example Mid Income')
-      await expect(lines).toContainText('Deletes everything in Example Mid Income and fills it')
+      await expect(resets).toHaveCount(1)
+      await expect(resets.nth(0)).toContainText('Example Mid Income, made ')
+      await expect(confirm).toContainText(
+        'Deletes everything in it and fills it with fresh sample data:'
+      )
       await expect(lines).toContainText(
         'Leaves Example Low Income and Example High Income as they are.'
       )
@@ -177,7 +188,7 @@ for (const vp of [
       await fits(page, vp.phone)
       await shoot(page, `reseed-example-only-${vp.label}`)
       await page.getByTestId('danger-reseed-scope-all').check()
-      await expect(lines).toContainText('Deletes everything in Example Low Income, Example Mid')
+      await expect(resets).toHaveCount(3)
       await expect(lines).not.toContainText('Leaves Example')
       await shoot(page, `reseed-example-all-${vp.label}`)
       await page.getByTestId('danger-reseed-scope-profile').check()

@@ -69,56 +69,61 @@ the browser, the person's own with them. maff's decision: it deletes the selecte
 or all of them, never a profile the person made.
 
 - **Which profiles are examples** (`core/storage/exampleProfiles.ts`, `exampleProfilesAmong`).
-  `claimExampleProfiles` now writes `example_tier: 'low' | 'mid' | 'high'` on each profile row. A
-  profile is an example when it carries the mark and still has its tier's name: a profile the
-  person named after an example has no mark, and an example the person renamed counts as theirs
-  (the Example data strip, the profile menu and onboarding already go by the name). Browsers seeded
-  before the mark have no marked profile at all; there a profile counts when it has a tier's name
-  and another example-named profile sits at the id one seed run would have given it (the seed adds
-  Low, Mid, High in that order, so their ids are consecutive). A lone example from such a seed is
-  kept as the person's. The first reset writes the mark on the examples it found; from then on only
-  the mark counts. No IndexedDB upgrade: `DB_VERSION` stays 24.
-- **`resetExampleProfiles('all' | profileId)`** (idb.ts). Every row of a profile it resets goes,
-  in every store, through `clearProfileData(ids, { resetProfiles: true })`: the new option deletes
-  what `deleteProfiles` deletes (import choices, `retirement_settings`, `achievements`, `guidance`,
-  `__bank_import_rules__`, `emergency_fund_config_` keys) but keeps the profile row and the links
-  other profiles' people have to it. Also dropped: the profile's rows in
-  `__backup_v3_extensions__`, and its localStorage keys (`PROFILE_LOCAL_KEY_PREFIXES`: recent
-  searches, activity read and dismissed, `lastAccountId`, bank import memory and rules). The profile
-  keeps its id with a new `created_at`, so `currentProfileId`, `selectedProfileIds` and people
-  links reach the fresh copy unchanged. `'all'` also re-adds a missing tier, unless one of the
-  person's profiles has its name (`clashingProfileName`). A second example of one tier is deleted.
-- **Shared rows.** The person's half of a transfer with a reset example becomes an ordinary row, as
-  on a profile delete (`unlinkTransferHalvesOutside`); a half whose other half is gone shows on no
-  screen. A transfer between two examples (Low and Mid's household loan) is made again on both
-  sides: the other example's halves are deleted with `bulkDeleteTransactions` and rewritten by
-  `writeExampleTransfers`, which finds that profile's categories and accounts by name and moves the
-  balances with `_applyDeltasInTx`. A household row whose other example is absent is written as an
-  ordinary row so the planned balance still adds up. `writeExampleTiers` replaces
-  `writeExampleProfiles`' body, and the `example_seed` record is written only when every example
-  there is fresh.
-- **Other tabs.** Before it deletes anything, the reset posts `{ kind: 'tc-examples-reset', tab }`
-  on the `tc-local-examples-reset` BroadcastChannel. A tab that hears it does what getDB's
-  `blocking` does: closes its connection, every later `getDB()` waits, and
-  `announceConnectionReleased('examples')` asks for a reload. A stale tab cannot write the old
-  examples back or file rows under categories that are gone.
-- **The route** takes `{ scope: 'all' }` or `{ scope: 'profile', profile_id }`; no body means
-  `all`. A profile that is not an example answers 400 `{ fields: { profile_id } }` and nothing
-  changes. `refreshExampleProfiles` (the Example data strip) is `resetExampleProfiles('all')`, so it
-  no longer deletes by name either, and keeps the profiles' ids.
-- **Danger Zone.** The confirmation reads `exampleResetPreview()` from the idb chunk when it opens:
-  with an example as the Target Profile it offers Only that profile or All example profiles; with
-  the person's own it offers no choice and says theirs is kept. It lists what is deleted, what comes
-  back, what stays and that it can't be undone. The owned-profile key that closes an open
-  confirmation is now a memo: a refetch of the same profile list (which happens while the
-  confirmation loads) no longer closes it.
+  `claimExampleProfiles` writes `example_tier: 'low' | 'mid' | 'high'` on each profile row, and
+  `importData` keeps it (and keeps `created_at`, inventing none). A profile is an example when it
+  carries the mark and still has its tier's name: a profile the person named after an example has
+  no mark, and an example the person renamed counts as theirs. A browser with no marked profile
+  (seeded before the mark) counts an example-named profile only when another one was made in the
+  same seed run: in tier order and at most `SEED_RUN_GAP_MS` (60 s) per tier step, by `created_at`.
+  Every past seed path added Low, Mid, High in one run in that order: since 47bb5885 (30 Oct) in
+  one transaction, milliseconds apart; before that one profile at a time with its rows written in
+  between, seconds apart. A restore renumbers ids and keeps `created_at`, so the time decides, not
+  the id. No `created_at`, a lone example, or out of order: the person's. The first reset marks
+  what it found. No IndexedDB upgrade: `DB_VERSION` stays 24.
+- **`resetExampleProfiles('all' | profileId)`** (idb.ts) builds the plans first, then does every
+  delete and write in one readwrite transaction over every store but `logs`: a failure
+  (QuotaExceededError) or a closed tab leaves the old examples whole. `clearProfileData` and
+  `bulkDeleteTransactions` take the caller's transaction; `writeExamplePlan`,
+  `writeExampleTransfers` and `writeExampleTiers` write inside it. Every row of a reset profile
+  goes through `clearProfileData(ids, { resetProfiles: true })`: what `deleteProfiles` deletes
+  (import choices, `retirement_settings`, `achievements`, `guidance`, `__bank_import_rules__`,
+  `emergency_fund_config_`) but the profile row and other profiles' people links stay. Also
+  dropped: its rows in `__backup_v3_extensions__` and its localStorage keys
+  (`PROFILE_LOCAL_KEY_PREFIXES`). The profile keeps its id, with a new `created_at`. A
+  single-profile reset fills that profile in place, a second example of its tier included. Only
+  `'all'` deletes a second example of a tier, and points `currentProfileId` and
+  `selectedProfileIds` at the first of its tier. `'all'` re-adds a missing tier unless one of the
+  person's profiles has its name. With nothing to do it writes nothing, tells no tab and answers
+  `Nothing to reset`.
+- **Shared rows.** The person's half of a transfer with a reset example becomes an ordinary row,
+  as on a profile delete (`unlinkTransferHalvesOutside`). A transfer between two examples is made
+  again on both sides: the other example's halves go and are rewritten with the fresh ones,
+  stamped with that example's own `created_at` so `exampleEdits` does not count them as the
+  person's changes, with balances moved by `_applyDeltasInTx`.
+- **Other tabs.** Resets run one at a time under the Web Lock `tc-example-reset` (where
+  `navigator.locks` exists) and a queue in the tab; the single transaction serialises them in
+  IndexedDB either way. Once a reset has committed it posts `{ kind: 'tc-examples-reset', tab }`
+  on the `tc-local-examples-reset` BroadcastChannel; a tab that hears it shows
+  `announceConnectionReleased('examples')` and keeps its connection, so none of its own writes
+  (an import into the person's profile) is cut in half. A stale tab can only reach example
+  profiles, whose rows it names by ids that are gone.
+- **Setup** (`OnboardingWizard.removeExamples`) deletes only what `exampleProfileIds()` counts as
+  an example, so a profile the person named after one stays.
+- **Danger Zone.** The confirmation reads `exampleResetPreview()` from the idb chunk: with an
+  example as the Target Profile it offers Only that profile or All example profiles; with the
+  person's own it offers no choice and says theirs is kept. It lists each profile it resets, and
+  each second copy "All" deletes, with the day it was made and its transaction count, then what
+  comes back, what stays and that it can't be undone. The owned-profile key that closes an open
+  confirmation is a memo, so a refetch of the same list no longer closes it.
 - **Tests.** `dangerZone-example-reset.test.ts` compares every store's rows of the person's profile
-  before and after both scopes, checks no row of a reset example survives, and covers the name
-  collision, a renamed example, a deleted example coming back, the profile in use, shared rows and
-  a browser seeded before the mark. `dangerZone-example-reset-tabs.test.ts` covers the channel. The
-  two tests that pinned the old wipe (`dangerZone-data-completeness`, `localOnlyWrites`) and the
-  refresh test's new-id assertion now pin the new rule. `tests/danger-zone-reseed.spec.ts` runs the
-  flow at 360x800 and 1280x800.
+  before and after both scopes and covers the name collision, a renamed example, a deleted example
+  coming back, the profile in use, shared rows, a browser seeded before the mark, a second example
+  of a tier and a reset with nothing to do. `dangerZone-example-reset-review.test.ts` and
+  `dangerZone-example-reset-two-tabs.test.ts` hold the review's cases: a backup restore, a second
+  example reset alone, a reset failing part-way, two tabs resetting at once and edits reported
+  after a reset months on. `dangerZone-example-reset-tabs.test.ts` covers the channel, and
+  `onboardingOverExamples.test.tsx` the setup removal. `tests/danger-zone-reseed.spec.ts` runs
+  the flow at 360x800 and 1280x800.
 
 ### Quick entries from an offline start, and a 15 s limit on an add that hangs
 
