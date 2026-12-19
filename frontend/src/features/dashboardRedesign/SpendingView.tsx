@@ -53,6 +53,8 @@ export interface SpendingViewProps {
   /** Set when the daily heatmap failed: the pace chart and month calendar say so instead of
    *  drawing a month of zeros. */
   heatmapError?: string | null
+  /** True while the daily heatmap has not answered yet: the pace and the calendar wait for it. */
+  heatmapLoading?: boolean
   onRetryHeatmap?: () => void
   onCategoryTrace: (item: RankedBarItem) => void
   onDayTrace: (day: HeatDay) => void
@@ -143,6 +145,12 @@ export default function SpendingView(props: SpendingViewProps) {
 
   const budgetsLatest = () => answered(budgetsResource)
   const prevYearHeatLatest = () => answered(prevYearHeat)
+  // Until the budgets answer, nothing here may say there are none ("Set a budget"): a card says it
+  // is loading instead, and an empty state only follows an answer that was empty.
+  const budgetsAnswered = () => budgetsLatest() !== undefined
+  const budgetsError = () => (budgetsResource.error ? cardFailure(budgetsResource.error) : null)
+  const budgetsLoading = () => !budgetsAnswered() && budgetsError() === null
+  const paceLoading = () => props.loadingMetrics || props.heatmapLoading === true
 
   const budgetRows = () => budgetsLatest() ?? []
 
@@ -349,10 +357,10 @@ export default function SpendingView(props: SpendingViewProps) {
     <div class={styles.grid} data-test-id="dashboard-spending-view">
       <DashboardCard
         title="Budget orbit"
-        sentence={orbitSentence()}
-        loading={budgetsResource.loading && !budgetsLatest()}
+        sentence={budgetsAnswered() ? orbitSentence() : undefined}
+        loading={budgetsLoading()}
         minBodyHeight={280}
-        error={budgetsResource.error ? cardFailure(budgetsResource.error) : null}
+        error={budgetsError()}
         onRetry={() => void refetchBudgets()}
         testId="spending-budget-orbit"
         class={styles.orbitCol}
@@ -377,7 +385,7 @@ export default function SpendingView(props: SpendingViewProps) {
             opensBill={orbitOpens}
             onOpenBill={openOrbitBill}
           />
-          <Show when={totalBudget() <= 0}>
+          <Show when={budgetsAnswered() && totalBudget() <= 0}>
             <a href="#budgets" class={styles.ctaLink} data-test-id="spending-set-budget-link">
               Open Budgets
             </a>
@@ -387,8 +395,8 @@ export default function SpendingView(props: SpendingViewProps) {
 
       <DashboardCard
         title="Spending pace"
-        sentence={paceSentence()}
-        loading={props.loadingMetrics}
+        sentence={paceLoading() ? undefined : paceSentence()}
+        loading={paceLoading()}
         loadingVariant="plot"
         minBodyHeight={280}
         error={props.heatmapError}
@@ -441,10 +449,23 @@ export default function SpendingView(props: SpendingViewProps) {
       <DashboardCard
         title="By category"
         sentence={categorySentence()}
-        loading={props.loadingMetrics && categoryItems().length === 0}
-        empty={!props.loadingMetrics && categoryItems().length === 0}
-        error={props.metricsError}
-        onRetry={props.onRetryMetrics}
+        loading={
+          (props.loadingMetrics || (showsLimits() && budgetsLoading())) &&
+          categoryItems().length === 0
+        }
+        empty={
+          !props.loadingMetrics &&
+          (!showsLimits() || budgetsAnswered()) &&
+          categoryItems().length === 0
+        }
+        error={
+          props.metricsError ??
+          (showsLimits() && categoryItems().length === 0 ? budgetsError() : null)
+        }
+        onRetry={() => {
+          props.onRetryMetrics?.()
+          if (budgetsError() !== null) void refetchBudgets()
+        }}
         emptyMessage={
           showsLimits()
             ? `No budgets or category spending in ${monthNameLabel()} yet.`
@@ -475,7 +496,7 @@ export default function SpendingView(props: SpendingViewProps) {
       <DashboardCard
         title={monthNameLabel()}
         sentence={`Daily spending calendar for ${monthNameLabel()}.`}
-        loading={props.loadingMetrics}
+        loading={props.loadingMetrics || props.heatmapLoading === true}
         minBodyHeight={220}
         error={props.heatmapError}
         onRetry={props.onRetryHeatmap}

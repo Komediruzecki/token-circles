@@ -294,7 +294,9 @@ export default function DashboardRedesign() {
 
   const [tagsResource] = createResource(
     gatedSource('dashboard', () => [state.profileVersion, entityVersion('tags')].join('|')),
-    async () => api.getTags().catch(() => [] as Models.Tag[])
+    // A failed read is null, not an empty list: it says nothing about which tags exist, so the tag
+    // the address asked for stays (below).
+    async () => api.getTags().catch(() => null)
   )
   // Read without suspending (core/answered.ts): the tag list holds nothing up, and a tag read that
   // never answered used to keep the whole page on "Loading...".
@@ -362,7 +364,11 @@ export default function DashboardRedesign() {
     markStale('heatmap', heatmapStale())
   })
 
+  /** Each refresh's number: an answer to one that a later refresh replaced is dropped. */
+  let refreshes = 0
   const refreshDashboard = async () => {
+    const asked = ++refreshes
+    const current = () => asked === refreshes
     const p = period()
     const { year, month } = focusYm()
     const isAll = p.preset === 'all'
@@ -386,6 +392,8 @@ export default function DashboardRedesign() {
       api.getDashboard(month, year, dateFrom, dateTo, isAll, includeExcluded(), selectedTagId())
     )
       .then((value) => {
+        // An older answer landing after a newer one must not put the older view back.
+        if (!current()) return
         batch(() => {
           setMetrics(value)
           setMetricsFor(scope)
@@ -400,6 +408,7 @@ export default function DashboardRedesign() {
         signalPageReady('dashboard')
       })
       .catch((error: unknown) => {
+        if (!current()) return
         batch(() => {
           // The same figures, refreshed: they stay, and the notice says the refresh failed.
           const sameFigures = hadMetrics && metricsFor() === scope
@@ -418,6 +427,7 @@ export default function DashboardRedesign() {
       withinTime(api.getDashboardCharts(12, includeExcluded(), selectedTagId(), window)),
       withinTime(api.getNetWorth()),
     ]).then(([chartsRead, nwRead]) => {
+      if (!current()) return
       const chartsData = chartsRead.status === 'fulfilled' ? chartsRead.value : null
       const nwData = nwRead.status === 'fulfilled' ? nwRead.value : null
       const chartsFailure = chartsRead.status === 'rejected' ? cardFailure(chartsRead.reason) : null
@@ -1117,6 +1127,7 @@ export default function DashboardRedesign() {
       metricsError={metricsError()}
       onRetryMetrics={() => void refreshDashboard()}
       heatmapError={heatmapError()}
+      heatmapLoading={heatmapError() === null && heatmapData() === undefined}
       onRetryHeatmap={() => void refetchHeatmap()}
       onCategoryTrace={openCategoryTrace}
       onDayTrace={openDayTrace}

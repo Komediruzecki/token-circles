@@ -93,7 +93,9 @@ function CardFrame(props: DashboardCardProps) {
       <header class={styles.header}>
         <div class={styles.heading}>
           <h2 class={styles.title}>{props.title}</h2>
-          <Show when={props.sentence}>
+          {/* Not above a failure: a sentence worked out from data that did not load says what is
+              not so ("No recurring charges due"). */}
+          <Show when={props.sentence && !props.error}>
             <p class={styles.sentence}>{props.sentence}</p>
           </Show>
         </div>
