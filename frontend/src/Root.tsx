@@ -9,6 +9,7 @@
  */
 import { App } from './App'
 import { ErrorBoundary } from './components/ErrorBoundary'
+import { ReleasedNotice } from './components/OrbitSpinner'
 import ToastContainer from './components/ToastContainer'
 import UpdatingOverlay from './components/UpdatingOverlay'
 
@@ -20,6 +21,7 @@ export function Root() {
       </ErrorBoundary>
       <ToastContainer />
       <UpdatingOverlay />
+      <ReleasedNotice />
     </>
   )
 }

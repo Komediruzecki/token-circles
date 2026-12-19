@@ -72,7 +72,7 @@ import {
   needsMinimizing,
 } from '../../../../shared/transactionSources'
 import { transferPairKey, waitingPairKey } from '../../../../shared/transferLinks'
-import { STORAGE_OPENED_EVENT } from '../apiError'
+import { STORAGE_OPENED_EVENT, STORAGE_RELEASED_EVENT, STORAGE_UPGRADING_EVENT } from '../apiError'
 import { householdProfileIds, storedProfileSelection } from '../apiProfileScope'
 import {
   ANCHORS_STORE,
@@ -1097,6 +1097,12 @@ let releasedFor: 'upgrade' | 'reset' | null = null
 let upgradeBlocked = false
 /** A request gave up waiting for the open (databaseOpen): say so on window once it opens. */
 let gaveUpWaiting = false
+/**
+ * This tab's own upgrade is running. Some steps rewrite every transaction (the v14, v21 and v23
+ * backfills), which takes a while on a phone with years of rows, and a reload in the middle aborts
+ * it and starts it again from the beginning. While it runs, a request waits with no deadline.
+ */
+let upgrading = false
 
 /**
  * How long a request waits for the database to open before it says why it cannot (databaseOpen).
@@ -1117,11 +1123,14 @@ export function __setOpenDeadlineForTest(ms: number | null): void {
  * another tab, given up to a newer one, or not answered at all (storageTrouble.ts). The open itself
  * carries on, so a later request (Try again, or the boot screen on STORAGE_OPENED_EVENT) gets the
  * database as soon as it opens. An open that fails says why too: a VersionError means a newer
- * build moved the data on.
+ * build moved the data on. While this tab's own upgrade runs there is no deadline (`upgrading`).
  */
 export function databaseOpen(): Promise<IDBPDatabase> {
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => {
+      // Still upgrading here: not stalled, and a reload would start it over. It finishes by
+      // itself, and the boot screen says so meanwhile (STORAGE_UPGRADING_EVENT).
+      if (upgrading) return
       gaveUpWaiting = true
       reject(
         new StorageBlockedError(releasedFor ? 'released' : upgradeBlocked ? 'blocked' : 'stalled')
@@ -1147,9 +1156,9 @@ export function databaseOpen(): Promise<IDBPDatabase> {
  * Another tab can need this tab out of the way: a newer build upgrading the database, or a reset
  * deleting it. Neither can start while this connection is open, so it closes when asked
  * (`blocking`), and the tab asks for a reload: this build cannot open the database again once it
- * is upgraded or gone. Reads and writes after that wait rather than fail. A failure would reach the
- * pages as empty lists, which read as lost data, and as error toasts that crowd out the one that
- * says what to do.
+ * is upgraded or gone. A notice covers the app at once (STORAGE_RELEASED_EVENT), so no page shows
+ * what it can no longer read as an empty list, and a request after that fails once its deadline
+ * passes with the reason to reload (databaseOpen, StorageBlockedError 'released').
  *
  * The other way round, this tab's upgrade waits for older tabs (`blocked`): it says so until they
  * are closed, as builds before this one never close on their own. A connection the browser closes
@@ -1162,7 +1171,11 @@ export function getDB() {
   if (!dbPromise) {
     let current: ReturnType<typeof openDB> | null = null
     const opening = openDB(DB_NAME, DB_VERSION, {
-      upgrade: upgradeSchema,
+      upgrade(db, oldVersion, newVersion, tx) {
+        upgrading = true
+        window.dispatchEvent(new Event(STORAGE_UPGRADING_EVENT))
+        return upgradeSchema(db, oldVersion, newVersion, tx)
+      },
       blocked() {
         upgradeBlocked = true
         announceUpgradeBlocked()
@@ -1175,6 +1188,7 @@ export function getDB() {
         dbPromise = new Promise<never>(() => {})
         markReleased?.()
         announceConnectionReleased(releasedFor, true)
+        window.dispatchEvent(new CustomEvent(STORAGE_RELEASED_EVENT, { detail: releasedFor }))
       },
       terminated() {
         if (dbPromise === current) dbPromise = null
@@ -1194,6 +1208,14 @@ export function getDB() {
     })
     current = ready
     dbPromise = ready
+    void opening.then(
+      () => {
+        upgrading = false
+      },
+      () => {
+        upgrading = false
+      }
+    )
     void ready.then(
       () => {
         if (gaveUpWaiting) {

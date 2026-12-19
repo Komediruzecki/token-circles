@@ -41,9 +41,10 @@
  * `Field` registers each control here, which is how the kit knows which fields this form shows and
  * where to move focus. See docs/plans/2026-10-07-form-errors.md.
  */
-import { batch, createSignal } from 'solid-js'
+import { batch, createSignal, getOwner, onCleanup } from 'solid-js'
 import { createStore, produce, reconcile, unwrap } from 'solid-js/store'
 import { ApiError } from '../../core/apiError'
+import { holdInput, releaseInput } from '../../core/unsavedInput'
 import type { FieldErrors } from '../../../../shared/refusal'
 
 /** Any object of named values: an interface works as well as a type literal. */
@@ -169,6 +170,13 @@ function fieldOf(row: unknown, field: string): unknown {
 
 export function createForm<T extends FormValues, R = unknown>(options: FormOptions<T, R>): Form<T> {
   const [values, setValues] = createStore<T>(own({ ...options.initial }))
+  /** This form, as core/unsavedInput.ts keeps it while it holds input not yet saved. */
+  const token = {}
+  if (getOwner()) {
+    onCleanup(() => {
+      releaseInput(token)
+    })
+  }
   /** Every marked field's words, whether or not its field is on the page right now. */
   const [errors, setErrors] = createStore<Record<string, string | undefined>>({})
   /** What belongs to no field: a refusal without fields, offline, a failure with no words. */
@@ -261,6 +269,7 @@ export function createForm<T extends FormValues, R = unknown>(options: FormOptio
   }
 
   const set: Form<T>['set'] = (name, value) => {
+    holdInput(token)
     batch(() => {
       const before: unknown = unwrap(values)[name]
       setValues(
@@ -288,6 +297,7 @@ export function createForm<T extends FormValues, R = unknown>(options: FormOptio
   }
 
   const reset: Form<T>['reset'] = (next) => {
+    releaseInput(token)
     generation++
     watched = new Set()
     fromServer = new Set()
@@ -355,6 +365,7 @@ export function createForm<T extends FormValues, R = unknown>(options: FormOptio
     // A reset while it sent means this answer is about a form no longer on screen.
     if (mine !== generation) return
     setSubmitting(false)
+    releaseInput(token)
     options.saved?.(result)
   }
 
