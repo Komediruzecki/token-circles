@@ -82,10 +82,43 @@ export class RequestTimeoutError extends ApiError {
 }
 
 /**
+ * A write whose answer did not come: past its wait (core/apiFetch.ts, WRITE_CAP_MS), or lost on a
+ * connection that dropped after it was sent. It was never cut off, so it may still land, or have
+ * landed already: nothing here can say. Its words say so and ask to check before trying again, as
+ * a second send of a write with no key saves it twice. The affected data is read again at once,
+ * and again when the write lands. Status 0, so the quick entry's queue resends its keyed entries.
+ */
+export class WriteUnconfirmedError extends ApiError {
+  constructor(cause?: unknown) {
+    super(
+      0,
+      "Token Circles hasn't confirmed this change. It may still go through, so check before you try it again.",
+      {},
+      cause
+    )
+    this.name = 'WriteUnconfirmedError'
+  }
+}
+
+/**
  * Dispatched on window when the local database opens after a request gave up waiting for it
  * (StorageBlockedError, core/storage/storageTrouble.ts): the boot screen carries on by itself.
  */
 export const STORAGE_OPENED_EVENT = 'tc:storage-opened'
+
+/**
+ * Dispatched on window while this tab upgrades the local database to a new version: the boot
+ * screen says the data is being updated and not to close the app, and waits with no deadline.
+ */
+export const STORAGE_UPGRADING_EVENT = 'tc:storage-upgrading'
+
+/**
+ * Dispatched on window when this tab gives its local database connection up to another tab: a
+ * newer build upgrading it (`detail: 'upgrade'`) or a reset deleting it (`'reset'`). This build can
+ * read nothing more, so a notice covers the app and asks for a reload (components/OrbitSpinner.tsx,
+ * ReleasedNotice) instead of pages showing failed reads as empty lists.
+ */
+export const STORAGE_RELEASED_EVENT = 'tc:storage-released'
 
 /**
  * Seconds a Retry-After header asks for: a number of seconds, or a date. Undefined without one, or

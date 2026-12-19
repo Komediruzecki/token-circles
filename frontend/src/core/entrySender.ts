@@ -73,11 +73,11 @@ async function sendOne(
 ): Promise<'saved' | 'refused' | PassOutcome> {
   try {
     // As long as the first send waited, and no longer (core/requestTimeout.ts).
-    await withAnswerTimeout((signal) =>
+    await withAnswerTimeout(() =>
       apiPost(
         '/api/transactions',
         { ...entry.body, client_key: entry.key },
-        { profileId: entry.profileId, signal }
+        { profileId: entry.profileId }
       )
     )
   } catch (error) {

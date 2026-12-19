@@ -128,14 +128,11 @@ describe('a quick entry', () => {
   it('whose add never settles waits on the device at 15 s, with its key', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     try {
-      let signal: AbortSignal | undefined
+      let given: unknown = 'not asked'
       net.createTransaction.mockImplementationOnce(
-        (_body: unknown, given?: AbortSignal) =>
-          new Promise((_resolve, reject) => {
-            signal = given
-            given?.addEventListener('abort', () => {
-              reject(given.reason as Error)
-            })
+        (_body: unknown, signal?: AbortSignal) =>
+          new Promise(() => {
+            given = signal
           })
       )
       let result: string | undefined
@@ -144,7 +141,8 @@ describe('a quick entry', () => {
       })
 
       await vi.advanceTimersByTimeAsync(14_999)
-      expect(signal).toBeInstanceOf(AbortSignal)
+      // Sent with no signal to cut it: the add carries on past the wait (core/requestTimeout.ts).
+      expect(given).toBeUndefined()
       expect(result).toBeUndefined()
 
       await vi.advanceTimersByTimeAsync(1)
@@ -300,16 +298,8 @@ describe('the entries waiting', () => {
     })
 
     expect(net.apiPost.mock.calls).toEqual([
-      [
-        '/api/transactions',
-        { ...body('Market run'), client_key: first },
-        { profileId: 1, signal: expect.any(AbortSignal) },
-      ],
-      [
-        '/api/transactions',
-        { ...body('Bakery'), client_key: second },
-        { profileId: 2, signal: expect.any(AbortSignal) },
-      ],
+      ['/api/transactions', { ...body('Market run'), client_key: first }, { profileId: 1 }],
+      ['/api/transactions', { ...body('Bakery'), client_key: second }, { profileId: 2 }],
     ])
     expect(net.toast).toHaveBeenLastCalledWith(sender.sentWords(2), 'success')
   })
@@ -335,14 +325,8 @@ describe('the entries waiting', () => {
     const key = await addOffline('Market run')
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     try {
-      net.apiPost.mockImplementationOnce(
-        (_url: string, _body: unknown, options?: { signal?: AbortSignal }) =>
-          new Promise((_resolve, reject) => {
-            options?.signal?.addEventListener('abort', () => {
-              reject(options.signal?.reason as Error)
-            })
-          })
-      )
+      // Never answers, and nothing cuts it: the pass stops waiting at 15 s.
+      net.apiPost.mockImplementationOnce(() => new Promise(() => {}))
       let outcome: string | undefined
       void sender.sendWaitingEntries().then((done) => {
         outcome = done

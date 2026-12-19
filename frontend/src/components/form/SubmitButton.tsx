@@ -10,12 +10,17 @@
  * the button says what its children say ("Saved"), is `aria-disabled`, and a click on it sends
  * nothing. The person who just saved keeps their place on the button.
  *
+ * A save still on its way after STILL_SAVING_MS reads "Still saving…" (core/writesInFlight.ts):
+ * Token Circles never cuts a write off, so on a slow connection the person is told it is still
+ * going rather than left looking at the same word.
+ *
  * `blocked` is the same while something beside the button has to be done first, like ticking the
  * captcha's box: the button keeps its words, and the line that says what to do describes it
  * (pass its id as `aria-describedby`). Give the form the same as its `blocked` option, so a submit
  * that does not come through the button (Enter in a field) does nothing either.
  */
 import { splitProps } from 'solid-js'
+import { writesStillSaving } from '../../core/writesInFlight'
 import styles from './Form.module.css'
 import type { JSX } from 'solid-js'
 
@@ -35,6 +40,7 @@ export interface SubmitButtonProps extends Omit<
 }
 
 export const SAVING = 'Saving…'
+export const STILL_SAVING = 'Still saving…'
 
 export default function SubmitButton(props: SubmitButtonProps): JSX.Element {
   const [local, button] = splitProps(props, [
@@ -65,7 +71,11 @@ export default function SubmitButton(props: SubmitButtonProps): JSX.Element {
         if (inactive()) event.preventDefault()
       }}
     >
-      {local.busy ? (local.busyLabel ?? SAVING) : local.children}
+      {local.busy
+        ? writesStillSaving()
+          ? STILL_SAVING
+          : (local.busyLabel ?? SAVING)
+        : local.children}
     </button>
   )
 }

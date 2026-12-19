@@ -217,8 +217,12 @@ export function forgetEntryQueueOwner(): void {
   refreshWaitingEntries()
 }
 
-/** A key nobody else's entry has: a random UUID, or 128 random bits before iOS 15.4. */
-function newEntryKey(): string {
+/**
+ * A key nobody else's entry has: a random UUID, or 128 random bits before iOS 15.4. The full
+ * Transactions form sends one with every create too, so a second Save after an answer that never
+ * came lands once (shared/clientKey.ts).
+ */
+export function newEntryKey(): string {
   const cryptoApi = globalThis.crypto
   if (typeof cryptoApi.randomUUID === 'function') return cryptoApi.randomUUID()
   return [...cryptoApi.getRandomValues(new Uint32Array(4))].map((n) => n.toString(36)).join('-')
@@ -251,8 +255,8 @@ export async function saveQuickEntry(body: QuickEntryBody): Promise<QuickEntryRe
   const profileId = activeProfileId()
   try {
     // Lie-fi answers nothing and fails nothing: after a while that counts as no answer too.
-    const transaction = await withAnswerTimeout((signal) =>
-      api.createTransaction({ ...body, client_key: key }, signal)
+    const transaction = await withAnswerTimeout(() =>
+      api.createTransaction({ ...body, client_key: key })
     )
     return { kind: 'saved', transaction }
   } catch (error) {
