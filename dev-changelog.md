@@ -108,7 +108,23 @@ or all of them, never a profile the person made.
   (an import into the person's profile) is cut in half. A stale tab can only reach example
   profiles, whose rows it names by ids that are gone.
 - **Setup** (`OnboardingWizard.removeExamples`) deletes only what `exampleProfileIds()` counts as
-  an example, so a profile the person named after one stays.
+  an example, so a profile the person named after one stays. The choice reads the same ids when it
+  opens: it names only those, says which example-named profiles stay as the person's
+  (`examplesKeptNote`), and says so when the database chunk does not load (`EXAMPLES_NOT_READ`).
+- **Two example sets** (two tabs seeding at once before 30 Oct). A refill of one copy pairs it by
+  place, the second Low with the second Mid (the first when there is no second), deletes every
+  half that partner holds of a transfer with any copy of the refilled tier, and keeps the rows that
+  lose their other half that way as ordinary ones. Each example ends with one set, and balances
+  move with the rows.
+- **No unbounded waits.** The in-tab queue and the Web Lock wait together end after
+  `EXAMPLE_RESET_WAIT_MS` (60 s; a reset is a few seconds on a laptop) with
+  `ExampleResetBusyError` ("Another tab is still resetting the example profiles..."), the lock
+  through `navigator.locks.request` with an AbortSignal. A tab that `blocking` released rejects a
+  queued or new reset at once with `ExampleResetReleasedError` (reload this tab), and races its
+  `getDB()` against that. The route answers both with 409 and the Danger Zone shows the words.
+- **The first-run seed** is one transaction with the claim (`claimExampleProfiles(t)`), aborted
+  on any error, so a seed that fails part-way stores nothing; `finance_had_profiles` is set after
+  it commits.
 - **Danger Zone.** The confirmation reads `exampleResetPreview()` from the idb chunk: with an
   example as the Target Profile it offers Only that profile or All example profiles; with the
   person's own it offers no choice and says theirs is kept. It lists each profile it resets, and
@@ -121,7 +137,10 @@ or all of them, never a profile the person made.
   of a tier and a reset with nothing to do. `dangerZone-example-reset-review.test.ts` and
   `dangerZone-example-reset-two-tabs.test.ts` hold the review's cases: a backup restore, a second
   example reset alone, a reset failing part-way, two tabs resetting at once and edits reported
-  after a reset months on. `dangerZone-example-reset-tabs.test.ts` covers the channel, and
+  after a reset months on. `dangerZone-example-reset-variations.test.ts` holds the second review's
+  (a pre-mark restore, the 60 s boundary, two sets reset one at a time, failures at every step),
+  `dangerZone-example-reset-waits.test.ts` the deadlines with a stand-in `navigator.locks`, and
+  `exampleSeedAtomic.test.ts` the seed. `dangerZone-example-reset-tabs.test.ts` covers the channel, and
   `onboardingOverExamples.test.tsx` the setup removal. `tests/danger-zone-reseed.spec.ts` runs
   the flow at 360x800 and 1280x800.
 

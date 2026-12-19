@@ -31,6 +31,7 @@ import {
   startOnboarding,
   whereToOfferOnboarding,
 } from '../../../core/onboardingStore'
+import * as localDb from '../../../core/storage/idb'
 import { getDB } from '../../../core/storage/idb'
 import { setStorageMode } from '../../../core/storage/storageFactory'
 import { removeToast, toasts } from '../../../core/toastStore'
@@ -272,6 +273,50 @@ it('never removes a profile the person named after an example', async () => {
   expect(stored.map((p) => p.name)).toEqual(['Example Mid Income', 'Our flat'])
   expect(await db.countFromIndex('transactions', 'by_profile', 2)).toBe(1)
   expect(toasts()).toEqual([])
+})
+
+it("names only the examples it removes, and says a lone one stays as the person's", async () => {
+  // Seeded before the mark, with Low and High deleted: Mid is alone, so the local database keeps
+  // it as the person's, and setup must not promise to delete it.
+  const db = await getDB()
+  await db.delete('profiles', 1)
+  await db.delete('profiles', 3)
+  setProfiles(getProfiles().filter((p) => p.id === 2))
+  setCurrentProfile({ ...getProfiles()[0]! })
+  localStorage.setItem('currentProfileId', '2')
+  const name = await openSpaceStep()
+  await vi.waitFor(() => {
+    expect(host.querySelector('[data-test-id="onboarding-examples-kept"]')?.textContent).toBe(
+      "Example Mid Income stays. Setup can't tell it from a profile you made, so it is kept as yours."
+    )
+  })
+  expect(host.querySelector('[data-test-id="onboarding-examples-note"]')).toBeNull()
+  expect(radio('remove')).toBeNull()
+
+  nameAndContinue(name, 'Our flat')
+  await vi.waitFor(() => {
+    expect(onboardingStep()).toBe('account')
+  })
+  const stored = (await db.getAll('profiles')) as Array<{ id: number; name: string }>
+  expect(stored.map((p) => p.name)).toEqual(['Example Mid Income', 'Our flat'])
+  expect(toasts()).toEqual([])
+})
+
+it('says so when it cannot read which profiles are examples, and removes none', async () => {
+  vi.spyOn(localDb, 'exampleProfileIds').mockRejectedValue(new Error('chunk did not load'))
+  const name = await openSpaceStep()
+  await vi.waitFor(() => {
+    expect(host.querySelector('[data-test-id="onboarding-examples-failed"]')?.textContent).toBe(
+      "Setup couldn't check which profiles are examples, so it removes none. Reload to try again, or remove them later in Settings, under Exports, in the Danger Zone."
+    )
+  })
+  nameAndContinue(name, 'Our flat')
+  await vi.waitFor(() => {
+    expect(onboardingStep()).toBe('account')
+  })
+  const db = await getDB()
+  const stored = (await db.getAll('profiles')) as Array<{ id: number; name: string }>
+  expect(stored.map((p) => p.name)).toEqual([...EXAMPLE_PROFILE_NAMES, 'Our flat'])
 })
 
 it('keeps the new space and says where the examples can go when one will not go', async () => {

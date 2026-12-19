@@ -178,7 +178,17 @@ export default function DangerZone(props: DangerZoneProps) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(one ? { scope: 'profile', profile_id: one.id } : { scope: 'all' }),
       })
-      if (!res.ok) throw new Error('Reseed failed')
+      if (!res.ok) {
+        // A reset still running in another tab, or a tab that has to be reloaded, says so.
+        const refused = (await res.json().catch(() => null)) as { error?: unknown } | null
+        toast(
+          typeof refused?.error === 'string'
+            ? refused.error
+            : "Couldn't reseed the demo data. Nothing changed. Try again.",
+          'error'
+        )
+        return
+      }
       const done = (await res.json().catch(() => null)) as {
         reset?: unknown[]
         restored?: unknown[]

@@ -1126,6 +1126,7 @@ export function getDB() {
           db.close()
         })
         dbPromise = new Promise<never>(() => {})
+        markReleased?.()
         announceConnectionReleased(releasedFor, true)
       },
       terminated() {
@@ -4326,65 +4327,68 @@ export function emergencyFundConfigKey(profileId: number): string {
 export { DEMO_SUBSCRIPTIONS, demoYearShape } from './exampleSeed'
 
 /**
- * Add the example profiles, if the store is empty, in one transaction, and answer their ids in
- * EXAMPLE_TIER_NAMES order, or null when the store already has a profile. Two tabs seeding at once used
- * to add a set each, one profile per transaction; now the second finds the first's and stops.
+ * Add the example profiles inside the seed's transaction, if the store is empty, and answer their
+ * ids in EXAMPLE_TIER_NAMES order, or null when the store already has a profile. Two tabs seeding at
+ * once used to add a set each, one profile per transaction; now the second finds the first's and
+ * stops.
  */
-async function claimExampleProfiles(
-  db: Awaited<ReturnType<typeof getDB>>,
-  alongside = false
-): Promise<number[] | null> {
-  const tx = db.transaction('profiles', 'readwrite')
-  if (!alongside && (await tx.store.count()) > 0) {
-    await tx.done
-    return null
-  }
+async function claimExampleProfiles(t: WriteTx): Promise<number[] | null> {
+  const store = t.objectStore('profiles')
+  if ((await store.count()) > 0) return null
   const ids: number[] = []
   for (const [index, name] of EXAMPLE_TIER_NAMES.entries()) {
     // The mark that makes it an example (exampleProfiles.ts): a profile the person names after
     // one never has it.
     ids.push(
-      (await tx.store.add({
+      (await store.add({
         name,
         created_at: new Date().toISOString(),
         example_tier: EXAMPLE_TIERS[index],
       })) as number
     )
   }
-  await tx.done
   return ids
 }
 
 /**
  * Seed the example profiles into an empty workspace. A workspace that has a profile, or gets one
  * from another seed first, is left as it is.
+ *
+ * The profiles and every row of theirs are one transaction, aborted on any error, so a seed that
+ * fails part-way (storage full, or a throw in this code) leaves the workspace empty, and the next
+ * read seeds it again, never a half-seeded example. The browser is marked as having had profiles
+ * (`finance_had_profiles`) only once they are stored.
  */
 export async function seedDemoProfiles(): Promise<void> {
   const db = await getDB()
-  const claimed = await claimExampleProfiles(db)
-  if (!claimed) return
-  // Marked once the profiles are stored: a request that reads the mark finds them.
-  localStorage.setItem('finance_had_profiles', '1')
-  await writeExampleProfiles(db, claimed)
-
-  // Set current profile to the mid-income (second) profile
-  const profiles = await db.getAll('profiles')
-  const midProfile = profiles.find((p) => p.name === 'Example Mid Income')
-  if (midProfile) {
-    localStorage.setItem('currentProfileId', String(midProfile.id))
-  }
-}
-
-/** Writes today's plan onto the example profiles `ids`, in tier order, and records the seed. */
-async function writeExampleProfiles(
-  db: Awaited<ReturnType<typeof getDB>>,
-  ids: number[]
-): Promise<void> {
-  const idsByTier = new Map(EXAMPLE_TIERS.map((tier, index) => [tier, ids[index]!]))
   const plans = planExampleProfiles(new Date())
   const t = db.transaction(exampleStores(db), 'readwrite')
-  await writeExampleTiers(t, plans, idsByTier, new Set(EXAMPLE_TIERS), new Map())
-  await t.done
+  let claimed: number[] | null
+  try {
+    claimed = await claimExampleProfiles(t)
+    if (claimed) {
+      const idsByTier = new Map(EXAMPLE_TIERS.map((tier, index) => [tier, claimed![index]!]))
+      await writeExampleTiers(t, plans, idsByTier, new Set(EXAMPLE_TIERS), new Map())
+    }
+    await t.done
+  } catch (error) {
+    await abortWriteTx(t)
+    throw error
+  }
+  if (!claimed) return
+  localStorage.setItem('finance_had_profiles', '1')
+  // The profile in use is the mid-income (second) one.
+  localStorage.setItem('currentProfileId', String(claimed[1]))
+}
+
+/** Aborts a readwrite transaction that failed, and waits for it to end. */
+async function abortWriteTx(t: WriteTx): Promise<void> {
+  try {
+    t.abort()
+  } catch {
+    // The failing request may already have aborted it.
+  }
+  await t.done.catch(() => undefined)
 }
 
 /** Every store a seed or a reset of the example data writes to: all of them but the log. */
@@ -4665,19 +4669,109 @@ export interface ExampleResetOutcome {
   removed: Array<{ id: number; keptId: number }>
 }
 
+/**
+ * How long a reset waits for one already running, in this tab or another, before it gives up. A
+ * reset is one transaction of about 7,000 rows: a few seconds on a laptop (the Danger Zone E2E run
+ * takes under ten), longer on a slow phone, so a minute leaves room for the slowest one there is
+ * and still answers the person while they are looking at "Reseeding...".
+ */
+export const EXAMPLE_RESET_WAIT_MS = 60_000
+
+/** Another reset, in this tab or another, did not finish within EXAMPLE_RESET_WAIT_MS. */
+export class ExampleResetBusyError extends Error {
+  constructor() {
+    super(
+      'Another tab is still resetting the example profiles. Wait for it to finish, or close that tab, then try again.'
+    )
+    this.name = 'ExampleResetBusyError'
+  }
+}
+
+/** This tab let its database go for another tab (getDB's `blocking`) and cannot reset. */
+export class ExampleResetReleasedError extends Error {
+  constructor() {
+    super(
+      "Token Circles changed in another tab, so this tab can't reach its data. Reload this tab, then try again."
+    )
+    this.name = 'ExampleResetReleasedError'
+  }
+}
+
+/** Rejects once this tab has let its database go; the reset races its waits against it. */
+let released: Promise<never> | null = null
+let markReleased: (() => void) | null = null
+
+function whenReleased(): Promise<never> {
+  if (!released) {
+    released = new Promise<never>((_resolve, reject) => {
+      markReleased = () => {
+        reject(new ExampleResetReleasedError())
+      }
+    })
+    released.catch(() => undefined)
+    if (releasedFor) markReleased?.()
+  }
+  return released
+}
+
 /** One reset at a time, across the tabs where the browser has Web Locks, and in this tab. */
 const EXAMPLE_RESET_LOCK = 'tc-example-reset'
 let resetInThisTab: Promise<unknown> = Promise.resolve()
 
+/**
+ * Runs `run` once no other reset is running: after the ones queued in this tab, then holding the
+ * Web Lock `tc-example-reset`. Both waits together end EXAMPLE_RESET_WAIT_MS after the call with
+ * ExampleResetBusyError, and at once with ExampleResetReleasedError when this tab lets its database
+ * go, so neither the reset nor the lock is held on a database this tab can no longer open.
+ */
 function underExampleResetLock<T>(run: () => Promise<T>): Promise<T> {
-  const locks = (globalThis.navigator as { locks?: LockManager } | undefined)?.locks
-  const queued = resetInThisTab.then((): Promise<T> =>
-    typeof locks?.request === 'function'
-      ? (locks.request(EXAMPLE_RESET_LOCK, run) as Promise<T>)
-      : run()
-  )
-  resetInThisTab = queued.catch(() => undefined)
-  return queued
+  const ahead = resetInThisTab
+  const mine = (async (): Promise<T> => {
+    const deadline = Date.now() + EXAMPLE_RESET_WAIT_MS
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const timedOut = (ms: number) =>
+      new Promise<never>((_resolve, reject) => {
+        timer = setTimeout(() => {
+          reject(new ExampleResetBusyError())
+        }, ms)
+      })
+    try {
+      await Promise.race([ahead, timedOut(EXAMPLE_RESET_WAIT_MS), whenReleased()])
+    } finally {
+      clearTimeout(timer)
+    }
+    const guarded = (): Promise<T> =>
+      releasedFor ? Promise.reject(new ExampleResetReleasedError()) : run()
+    const locks = (globalThis.navigator as { locks?: LockManager } | undefined)?.locks
+    if (typeof locks?.request !== 'function') return guarded()
+    const controller = new AbortController()
+    let lostTheTab = false
+    const giveUp = setTimeout(
+      () => {
+        controller.abort()
+      },
+      Math.max(0, deadline - Date.now())
+    )
+    whenReleased().catch(() => {
+      lostTheTab = true
+      controller.abort()
+    })
+    try {
+      return (await locks.request(EXAMPLE_RESET_LOCK, { signal: controller.signal }, () => {
+        clearTimeout(giveUp)
+        return guarded()
+      })) as T
+    } catch (error) {
+      if (controller.signal.aborted && (error as { name?: string } | null)?.name === 'AbortError') {
+        throw lostTheTab ? new ExampleResetReleasedError() : new ExampleResetBusyError()
+      }
+      throw error
+    } finally {
+      clearTimeout(giveUp)
+    }
+  })()
+  resetInThisTab = mine.catch(() => undefined)
+  return mine
 }
 
 /**
@@ -4704,7 +4798,8 @@ function underExampleResetLock<T>(run: () => Promise<T>): Promise<T> {
  */
 export function resetExampleProfiles(target: 'all' | number): Promise<ExampleResetOutcome> {
   return underExampleResetLock(async () => {
-    const db = await getDB()
+    // A database this tab let go never opens again: say so rather than wait on it.
+    const db = await Promise.race([getDB(), whenReleased()])
     const plans = planExampleProfiles(new Date())
     const t = db.transaction(exampleStores(db), 'readwrite')
     let outcome: ExampleResetOutcome
@@ -4712,12 +4807,7 @@ export function resetExampleProfiles(target: 'all' | number): Promise<ExampleRes
       outcome = await resetInTransaction(t, db as unknown as IDBPDatabase, target, plans)
       await t.done
     } catch (error) {
-      try {
-        t.abort()
-      } catch {
-        // The failing request may already have aborted it.
-      }
-      await t.done.catch(() => undefined)
+      await abortWriteTx(t)
       throw error
     }
     const touched = [...outcome.reset, ...outcome.removed.map((r) => r.id)]
@@ -4770,38 +4860,66 @@ async function resetInTransaction(
   const others = examples.filter((p) => !goneIds.has(p.id))
   const tierOf = new Map(examples.map((p) => [p.id, p.tier]))
 
-  // The other examples' halves of their transfers with the ones starting over: they go, and are
-  // written again with the fresh ones, on the profile that had them.
   const rows = (await t.objectStore('transactions').getAll()) as Array<Record<string, unknown>>
-  const groups = new Set(
-    rows
-      .filter((row) => keptIds.has(row.profile_id as number))
-      .map(transferGroupOf)
-      .filter((group): group is string => group !== null)
-  )
-  const otherIds = new Set(others.map((p) => p.id))
-  const halves = rows.filter((row) => {
+  const membersOf = new Map<string, Array<Record<string, unknown>>>()
+  for (const row of rows) {
     const group = transferGroupOf(row)
-    return otherIds.has(row.profile_id as number) && group !== null && groups.has(group)
-  })
+    if (group !== null) membersOf.set(group, [...(membersOf.get(group) ?? []), row])
+  }
 
   // Which profile of each tier the fresh rows go to and pair with.
   const idsByTier = new Map<ExampleTier, number>()
+  // The other examples' halves that go, to be written again with the fresh ones; and the rows that
+  // lose their other half that way and stay as ordinary rows.
+  let halves: Array<Record<string, unknown>> = []
+  let unlinked: Array<Record<string, unknown>> = []
   if (target === 'all') {
     for (const [tier, id] of first) idsByTier.set(tier, id)
   } else {
-    for (const profile of others) {
-      if (!idsByTier.has(profile.tier)) idsByTier.set(profile.tier, profile.id)
+    // A browser with two sets (two tabs seeding at once) pairs them by place: the second Example
+    // Low Income with the second Example Mid Income, and with the first when there is no second.
+    const reset = kept[0]!
+    const copiesOf = (tier: ExampleTier) =>
+      others.filter((p) => p.tier === tier).sort((a, b) => a.id - b.id)
+    const place = [...examples]
+      .filter((p) => p.tier === reset.tier)
+      .sort((a, b) => a.id - b.id)
+      .findIndex((p) => p.id === reset.id)
+    for (const tier of EXAMPLE_TIERS) {
+      if (tier === reset.tier) continue
+      const copies = copiesOf(tier)
+      if (copies.length > 0) idsByTier.set(tier, (copies[place] ?? copies[0]!).id)
     }
-    // The examples the reset one had transfers with are the ones it pairs with again.
-    for (const half of halves) {
-      const id = half.profile_id as number
-      idsByTier.set(tierOf.get(id)!, id)
-    }
-    idsByTier.set(kept[0]!.tier, kept[0]!.id)
+    idsByTier.set(reset.tier, reset.id)
+    // Every half a partner holds of a transfer with any copy of the reset one's tier, or with none
+    // left, goes: the partner ends with exactly the one set written with the fresh copy.
+    const partners = new Set([...idsByTier.values()].filter((id) => id !== reset.id))
+    const pairsWithResetTier = (row: Record<string, unknown>) =>
+      (membersOf.get(transferGroupOf(row)!) ?? [])
+        .filter((member) => member !== row)
+        .every((member) => tierOf.get(member.profile_id as number) === reset.tier)
+    halves = rows.filter(
+      (row) =>
+        partners.has(row.profile_id as number) &&
+        transferGroupOf(row) !== null &&
+        pairsWithResetTier(row)
+    )
+    const goneRows = new Set(halves)
+    const goneGroups = new Set(halves.map((row) => transferGroupOf(row)!))
+    unlinked = rows.filter(
+      (row) =>
+        !goneRows.has(row) &&
+        goneGroups.has(transferGroupOf(row) ?? '') &&
+        !keptIds.has(row.profile_id as number)
+    )
   }
 
   const adapter = new IndexedDBAdapter()
+  for (const row of unlinked) {
+    await t
+      .objectStore('transactions')
+      .put({ ...row, transfer_group_id: null, transfer_role: null })
+  }
   if (halves.length > 0) {
     await adapter.bulkDeleteTransactions(
       halves.map((row) => row.id as number),
@@ -5076,6 +5194,12 @@ async function writeExamplePlan(
   const catOf = (name: string | null): number | null =>
     name === null ? null : (categoryId.get(name) ?? null)
   const writes: Promise<unknown>[] = []
+  // Each write is awaited below, all together. Watched from the start: when the transaction aborts
+  // part-way, the ones still queued reject, and none of them may go unhandled.
+  const write = (request: Promise<unknown>) => {
+    request.catch(() => undefined)
+    writes.push(request)
+  }
   const txStore = t.objectStore('transactions')
   const context: ExampleRowContext = {
     profileId,
@@ -5088,10 +5212,10 @@ async function writeExamplePlan(
     paired,
   }
   for (const row of plan.transactions) {
-    writes.push(txStore.add(exampleTransactionRecord(row, context)))
+    write(txStore.add(exampleTransactionRecord(row, context)))
   }
   for (const { account, ...anchor } of plan.anchors) {
-    writes.push(
+    write(
       t.objectStore(ANCHORS_STORE).add({
         ...anchor,
         profile_id: profileId,
@@ -5104,7 +5228,7 @@ async function writeExamplePlan(
     )
   }
   for (const bill of plan.bills) {
-    writes.push(
+    write(
       t.objectStore('bills').add({
         name: bill.name,
         amount: bill.amount,
@@ -5125,7 +5249,7 @@ async function writeExamplePlan(
   for (const budget of plan.budgets) {
     const category = catOf(budget.category)
     if (category === null) continue
-    writes.push(
+    write(
       t.objectStore('budgets').add({
         category_id: category,
         amount: budget.amount,
@@ -5140,26 +5264,22 @@ async function writeExamplePlan(
     )
   }
   for (const goal of plan.goals) {
-    writes.push(
-      t.objectStore('goals').add({ ...goal, profile_id: profileId, created_at: seededAt })
-    )
+    write(t.objectStore('goals').add({ ...goal, profile_id: profileId, created_at: seededAt }))
   }
   for (const loan of plan.loans) {
-    writes.push(
-      t.objectStore('loans').add({ ...loan, profile_id: profileId, created_at: seededAt })
-    )
+    write(t.objectStore('loans').add({ ...loan, profile_id: profileId, created_at: seededAt }))
   }
   for (const holding of plan.holdings) {
-    writes.push(t.objectStore('portfolioHoldings').add({ ...holding, profile_id: profileId }))
+    write(t.objectStore('portfolioHoldings').add({ ...holding, profile_id: profileId }))
   }
-  writes.push(
+  write(
     t.objectStore('settings').put({
       key: emergencyFundConfigKey(profileId),
       value: JSON.stringify({ monthly_expenses: plan.monthlyExpenses, profile_id: profileId }),
     })
   )
   // The Retirement page's plan, stored as the page saves it (handlers/calculators.ts).
-  writes.push(
+  write(
     t.objectStore('settings').put({
       key: `retirement_settings:${profileId}`,
       value: { ...plan.retirement },

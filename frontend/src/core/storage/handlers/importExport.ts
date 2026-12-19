@@ -7,7 +7,13 @@ import { EXPORT_MESSAGES, exportFile, isExportKind } from '../../../../../shared
 import { toCents } from '../../../../../shared/money'
 import { localToday } from '../../../utils/period'
 import { ANCHORS_STORE, anchorsOfAccount, localEffects } from '../anchorStore'
-import { getDB, NotAnExampleProfileError, resetExampleProfiles } from '../idb'
+import {
+  ExampleResetBusyError,
+  ExampleResetReleasedError,
+  getDB,
+  NotAnExampleProfileError,
+  resetExampleProfiles,
+} from '../idb'
 import { dashboardBillsFirst, dashboardUpcomingBills } from './bills'
 import {
   computeLocalDataScope,
@@ -275,6 +281,11 @@ export async function reseedDemoData(body?: unknown): Promise<Response> {
   } catch (error) {
     if (error instanceof NotAnExampleProfileError) {
       return refuse({ profile_id: RESEED_MESSAGES.notExample })
+    }
+    // Another reset is still running, or this tab let its database go: nothing changed, and the
+    // words say what to do.
+    if (error instanceof ExampleResetBusyError || error instanceof ExampleResetReleasedError) {
+      return json({ error: error.message }, 409)
     }
     throw error
   }
