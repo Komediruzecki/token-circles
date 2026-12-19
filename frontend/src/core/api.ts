@@ -10,10 +10,13 @@ import { profileRequestHeaders, rowProfileHeaders, rowProfileId } from './apiPro
 import { normalizeCurrencyCode } from './currencies'
 import { logger } from './logger.js'
 import {
+  beforeSignIn,
   clearPendingSignOut,
-  endPendingSignOut,
-  SIGN_IN_WAITS_FOR_SIGN_OUT_MS,
-  signOutPending,
+  endSignedOutSession,
+  forgetSessionId,
+  rememberSessionId,
+  signedOutSession,
+  trustedSinceSignOut,
 } from './pendingSignOut'
 import { isReadSentAsPost } from './readsSentAsPost'
 import type { ClearedKind } from '../../../shared/accessCleared'
@@ -36,8 +39,31 @@ import type { ApiSchemaName, ApiSchemaOutput } from './apiSchemas'
 // deployed server-mode builds where the API lives on a sibling subdomain.
 const API_BASE = `${import.meta.env.VITE_API_URL ?? ''}/api`
 
-/** The typed client's requests that start a session (core/pendingSignOut.ts settles one first). */
-const SIGNS_IN = /^\/auth\/(?:login|register|email-code\/verify)(?:[/?]|$)/
+/** The account /api/auth/me answered. */
+function accountOf(
+  me: {
+    id?: unknown
+    email?: unknown
+    email_verified?: unknown
+    auth_provider?: unknown
+    billing_account?: unknown
+  } | null
+): SignedInAccount {
+  return {
+    id: typeof me?.id === 'number' ? me.id : null,
+    email: typeof me?.email === 'string' ? me.email : '',
+    // Absent is a server with no opinion, which is no reason to stop anyone.
+    emailVerified:
+      me?.email_verified === undefined || me?.email_verified === null
+        ? true
+        : Boolean(me.email_verified),
+    provider: typeof me?.auth_provider === 'string' ? me.auth_provider : null,
+    billingAccount: Boolean(me?.billing_account),
+  }
+}
+
+/** The typed client's sign-ins: each stops a cookie logout on its way (core/pendingSignOut.ts). */
+const SIGNS_IN = /^\/auth\/(?:login|register|email-code\/verify|2fa\/verify)(?:[/?]|$)/
 
 /** Build the `?startDate=&endDate=` suffix shared by the tag summary endpoints. */
 function rangeQuery(range?: { startDate?: string; endDate?: string }): string {
@@ -156,14 +182,13 @@ export class ApiClient {
       delete headers['Content-Type']
     }
 
-    // A sign-in settles a sign-out this device has pending first, and its success ends it, so no
-    // resend can end the new session (core/pendingSignOut.ts).
+    // A sign-in stops a cookie logout still on its way, whose Set-Cookie could clear the session it
+    // makes; the pending sign-out itself is ended by its session's id (core/pendingSignOut.ts).
     const signsIn = method === 'POST' && SIGNS_IN.test(endpoint)
-    if (signsIn) await endPendingSignOut(SIGN_IN_WAITS_FOR_SIGN_OUT_MS)
+    if (signsIn) beforeSignIn()
 
     try {
       const response = await apiFetch(url, requestOptions)
-      if (signsIn && response.ok) clearPendingSignOut()
 
       if (!response.ok) {
         askToSignInAgain(response.status, method, endpoint)
@@ -209,6 +234,8 @@ export class ApiClient {
         if (!isJson) return response.status === 204 ? ({} as T) : (lostAnswer() as T)
         const saved: unknown = await response.json().catch(() => lostAnswer())
         if (isAnswerLost(saved)) return saved as T
+        // A sign-in names its session: kept, so a sign-out can end it by id later.
+        if (signsIn) rememberSessionId((saved as { session_id?: unknown } | null)?.session_id)
         return (schema && schemas ? checked(await schemas, schema, saved, endpoint) : saved) as T
       }
       if (!isJson) return {} as T
@@ -256,15 +283,24 @@ export class ApiClient {
     | { kind: 'signed-out' }
     | { kind: 'unanswered'; why: 'network' | 'server' }
   > {
-    // A sign-out this device asked for goes first: until it lands, no session is trusted, so the
-    // account that signed out never opens again here (core/pendingSignOut.ts).
-    if (signOutPending() && !(await endPendingSignOut())) return { kind: 'signed-out' }
+    // A sign-out this device asked for and Token Circles has not heard: its session is ended by
+    // id in the background, never waited on, and is never shown; any other session is trusted
+    // (core/pendingSignOut.ts). What shows is decided by the sign-out as it stood before asking.
+    const pending = endSignedOutSession()
     try {
-      return { kind: 'signed-in', account: await this.readSignedInAccount() }
+      const { account, sessionId } = await this.readSession()
+      if (pending !== null && signedOutSession(pending, sessionId)) return { kind: 'signed-out' }
+      if (sessionId === null) forgetSessionId()
+      else rememberSessionId(sessionId)
+      return { kind: 'signed-in', account }
     } catch (error) {
       if (error instanceof ApiError && (error.status === 401 || error.status === 403)) {
+        forgetSessionId()
+        if (error.status === 401) clearPendingSignOut()
         return { kind: 'signed-out' }
       }
+      // No answer is no reason to open the account that signed out: only one trusted since may.
+      if (pending !== null && !trustedSinceSignOut()) return { kind: 'signed-out' }
       return {
         kind: 'unanswered',
         why:
@@ -275,24 +311,19 @@ export class ApiClient {
     }
   }
 
-  private async readSignedInAccount(): Promise<SignedInAccount> {
+  /** Who /api/auth/me says is signed in, with the session's id when its token has one. */
+  private async readSession(): Promise<{ account: SignedInAccount; sessionId: string | null }> {
     const me = await this.request<{
       id?: unknown
       email?: unknown
       email_verified?: unknown
       auth_provider?: unknown
       billing_account?: unknown
+      session_id?: unknown
     }>('/auth/me', undefined)
     return {
-      id: typeof me?.id === 'number' ? me.id : null,
-      email: typeof me?.email === 'string' ? me.email : '',
-      // Absent is a server with no opinion, which is no reason to stop anyone.
-      emailVerified:
-        me?.email_verified === undefined || me?.email_verified === null
-          ? true
-          : Boolean(me.email_verified),
-      provider: typeof me?.auth_provider === 'string' ? me.auth_provider : null,
-      billingAccount: Boolean(me?.billing_account),
+      account: accountOf(me),
+      sessionId: typeof me?.session_id === 'string' && me.session_id !== '' ? me.session_id : null,
     }
   }
 
@@ -303,10 +334,9 @@ export class ApiClient {
    * works no matter which host/origin the browser is on (fixes mobile). Server mode only.
    */
   loginWithGoogle(): void {
-    // A pending sign-out goes first, as before any sign-in (core/pendingSignOut.ts).
-    void endPendingSignOut(SIGN_IN_WAITS_FOR_SIGN_OUT_MS).then(() => {
-      window.location.href = `${API_BASE}/auth/google/start`
-    })
+    // As any sign-in: a cookie logout on its way stops (core/pendingSignOut.ts).
+    beforeSignIn()
+    window.location.href = `${API_BASE}/auth/google/start`
   }
 
   /**

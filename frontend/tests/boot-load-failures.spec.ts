@@ -243,14 +243,18 @@ test.describe('a start that fails, signed in, at 360 x 800', () => {
       // Nothing reached the Worker: its session still holds.
       expect((await context.request.get(`${E2E_BASE}/api/auth/me`)).status()).toBe(200)
 
-      // The tab goes, and Token Circles is opened again once it answers: the start sends the
-      // sign-out it found pending before it trusts the session.
+      // The tab goes, and Token Circles is opened again once it answers: the start never shows
+      // the session signed out, and ends it by its id (core/pendingSignOut.ts).
       await page.close()
       const next = await context.newPage()
       await next.goto(`${E2E_BASE}/#dashboard`, { waitUntil: 'domcontentloaded' })
       await expect(next.getByTestId('sign-in-screen')).toBeVisible({ timeout: 30_000 })
       await expect(next.getByTestId('app-shell')).toHaveCount(0)
-      expect((await context.request.get(`${E2E_BASE}/api/auth/me`)).status()).toBe(401)
+      await expect
+        .poll(async () => (await context.request.get(`${E2E_BASE}/api/auth/me`)).status(), {
+          timeout: 15_000,
+        })
+        .toBe(401)
     } finally {
       await signIn(context, email).catch(() => undefined)
       await deleteAccount(context, email)
