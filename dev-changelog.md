@@ -109,12 +109,63 @@ up, so aborting a write can stop a multi-step handler halfway.
   unhandled: the badge evaluation fails as one evaluation even when its reads fail first, and the
   nudge says what to do. An unhandled rejection of an import covers the app with the screen for a
   page that could not load, which CI's `offline-entry-queue.spec.ts` showed.
+- **Round 3 of the review.**
+  - A transaction key is bound to the body it was first sent with (`shared/bodyFingerprint.ts`:
+    SHA-256 in plain JavaScript over canonical JSON without `client_key`; migration 0061
+    `client_key_fingerprint`; both runtimes). A key hit with the same body, or a row stored before
+    0061, answers the stored row; another body answers 422 `{ error, code: 'client_key_reused', id }`
+    in the pre-check and on the unique-index race path (`ApiError.rowId`). The Transactions form
+    puts the values on screen on that row and says "Saved. Your first Save had already gone
+    through, so it now has these details."; the queue's refused entry stays in the list.
+  - A 2xx write whose body breaks, stalls or is not JSON (204 aside) resolves to `lostAnswer()`,
+    from `request()` and the raw helpers alike (`isAnswerLost`), never `{}` or an "Invalid response
+    format" failure. The form sends a lost create again once with its key (the replay answers the
+    row) and otherwise names each part that didn't save. `core/afterLostAnswer.ts` `createdRow`
+    finds a create's row again for the screens that need its id. Swept: the form's person, tag and
+    Cash account creates, the tag and profile forms, setup's space, People's person and loan
+    category, the account picker, the loan form and its bill binding, the subscription scan's
+    charge link, Mark paid's Undo, Copy last month and From spending, the retirement settings,
+    transfer reviews, waiting rows, user state, reconcile counts, and the raw `apiFetch` writes:
+    the API token's secret, 2FA setup and its recovery codes, import sources, the receipt upload,
+    the import and its rules, the plan choice, profile delete, the demo reseed, notifications,
+    passkey options and an import's delete.
+  - A lookup sent as POST (`readsSentAsPost.ts`) is a read: the read deadline (the import's dry
+    run, the sheet fetch and the transfer scan's dry run: the long read's), no write accounting, and
+    a broken body fails.
+  - A pending sign-out (`core/pendingSignOut.ts`): written to localStorage before the logout is
+    sent, resent at 5 s doubling to a minute until it lands (2xx or 401), and sent first by every
+    `api.sessionCheck()`, which trusts no session until it lands, so no start or `startAgain` opens
+    the account that signed out. A sign-in (password, code, register, passkey, Google) settles it
+    first for up to 10 s, and a session-creating answer clears it. App's Sign out and the boot
+    failure's go through it.
+  - Edits to one row go one at a time (`apiFetch.ts` lanes, keyed on the path of a PUT, PATCH or
+    DELETE): a newer one waits for the older one to settle, unaborted. Creates never wait: their key
+    and fingerprint make any order land once with the newest values, and a resend held behind a
+    send the browser never ends (Chromium's fetch has no timeout of its own) would never land.
+  - A write past its cap that ends after all: a 2xx says it went through; a 401 asks to sign in; a
+    4xx or 5xx says "A change Token Circles hadn't confirmed didn't save. Make it again if you still
+    want it." (not for an older send of an entry a newer one saved, `client_key_reused`); a network
+    failure only reads the data again.
+  - "Still saving…" is the button's own (`SubmitButton`, its own `stillSavingMs()` clock, only for a
+    label that saves), "Waiting for your earlier change…" while its row's lane holds it; sign-in,
+    sign-out, 2FA and passkey requests are never counted, and the notice covers only data writes
+    between 30 s and their cap (`writesInFlight` `pastCap`).
+  - An upgrade another tab held up that starts clears the failure screen, keeps its retry for the
+    open, and Try again keeps 'upgrading'. After Open anyway, a 401 on the reread goes to sign-in and
+    the loop stops once signed out.
+  - A kit form holds start-up's reload only while dirty with a field mounted (`createForm`
+    `register`), so a dialog closed without a reset holds nothing. The crash screen's Log gets
+    `withoutQueries`. SavingsGauge and CircleView handle their guidance import's rejection (the
+    chunk stays out of the offline shell: the production build keeps its gate closed).
 - **Tests.** Unit: `requestDeadline`, `writeConfirmed`, `longTransfers`, `loadFailureReasons`,
   `pageLeaving`, `startAgainHolds`, `bootScreen`, `bootLoadFailure` (App), `idbOpenDeadline`,
   `idbSlowUpgrade`, `reconcileExplicit`, `crashCopyDetails`, `dashboardLoadsNeverHold`,
   `dashboardFocusLoading`, `transactionFormSavesOnce`, `badgeRulesOffline`, `passkeyNudgeOffline`,
+  `bodyFingerprint`, `clientKeyFingerprint`, `writeAnswerLost`, `createAnswerLost`, `rowEditsInOrder`,
+  `bootSignOutPending`, `bootBlockedThenUpgrading`, `bootOpenAnyway401`, `writeLateAnswers`,
+  `readsSentAsPostDeadline`, `cancelledFormHoldsNothing`, `crashDetailsLog`, `guidanceCardsOffline`,
   form kit `unsavedInput`; worker
-  `retry-after-exposed` and `reconcile-explicit`. E2E: `boot-load-failures.spec.ts` and
+  `retry-after-exposed`, `reconcile-explicit` and `client-key-fingerprint`. E2E: `boot-load-failures.spec.ts` and
   `dashboard-load-failures.spec.ts`.
 
 ### The bill matcher skips a read whose inputs have not changed (Worker)
