@@ -296,6 +296,10 @@ async function run(profileId: number): Promise<UnlockRecord[]> {
   }
   const key = recordKey(profileId)
   const rules = badgeRules()
+  // Offline on a first visit, with no service worker to hand the chunk over, the reads fail first
+  // and this run stops before it awaits the rules. Their failure is handled all the same: the app
+  // takes an unhandled rejection of an import for a page that could not load, and covers itself.
+  rules.catch(() => undefined)
   const [settings, ...lists] = await Promise.all([
     api.getSettings(),
     // What the badges and the rest read of each entry, not every field of it (7.7 MB at 10,000).
