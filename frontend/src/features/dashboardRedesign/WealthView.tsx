@@ -2,6 +2,7 @@ import { createMemo, createResource, For, Show } from 'solid-js'
 import { LineChart, RankedBars } from '../../components/charts'
 import SavingsGauge from '../../components/Dashboard/SavingsGauge'
 import { TotalsOnlyNote, WidgetBoundary } from '../../components/WidgetBoundary'
+import { answered } from '../../core/answered'
 import { api, formatCurrency, getLocalCurrency } from '../../core/api'
 import { useAppState } from '../../core/appStore'
 import { entityVersion } from '../../core/dataVersions'
@@ -123,14 +124,8 @@ export default function WealthView(props: WealthViewProps) {
     return `Net worth is ${money(last)}, ${dir} ${money(Math.abs(diff))} over the last ${pts.length} months.`
   })
 
-  const accountsLatest = () =>
-    accountsResource.state === 'errored' || accountsResource.error
-      ? undefined
-      : accountsResource.latest
-  const holdingsLatest = () =>
-    holdingsResource.state === 'errored' || holdingsResource.error
-      ? undefined
-      : holdingsResource.latest
+  const accountsLatest = () => answered(accountsResource)
+  const holdingsLatest = () => answered(holdingsResource)
 
   const rankedAccounts = createMemo(() =>
     [...(accountsLatest() ?? [])].sort((a, b) => b.balance - a.balance)

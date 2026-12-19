@@ -12,6 +12,7 @@ import { getCategorySvg } from '../../components/CategoryIcon'
 import { RankedBars } from '../../components/charts'
 import ProfileOwnerBadge, { spansProfiles } from '../../components/ProfileOwnerBadge'
 import { TotalsOnlyNote } from '../../components/WidgetBoundary'
+import { answered } from '../../core/answered'
 import { api, formatCurrency, formatDate, getLocalCurrency } from '../../core/api'
 import { useAppState } from '../../core/appStore'
 import { entityVersion } from '../../core/dataVersions'
@@ -282,8 +283,7 @@ export default function SubscriptionsView(props: SubscriptionsViewProps) {
     }
   )
 
-  const subsLatest = () =>
-    subsResource.state === 'errored' || subsResource.error ? undefined : subsResource.latest
+  const subsLatest = () => answered(subsResource)
   const items = () => subsLatest() ?? []
   // With several profiles selected the bills can be several profiles': a bill's row says whose it
   // is, so two of one name can be told apart (its save goes to that profile, billEditorLauncher).
