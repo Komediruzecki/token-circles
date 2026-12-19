@@ -113,7 +113,9 @@ async function fits(page: Page, phone: boolean): Promise<void> {
   if (!phone) return
   for (const choice of await page.locator('[data-test-id="danger-reseed-scope"] label').all()) {
     const box = await choice.boundingBox()
-    expect(box!.height, 'choice is a 44 px target').toBeGreaterThanOrEqual(44)
+    // Rounded, as the other touch-target checks round it: layout lands on sub-pixels (43.99997 at
+    // 360 px), and a 44 px target that the browser lays out a hair short is still one.
+    expect(Math.round(box!.height), 'choice is a 44 px target').toBeGreaterThanOrEqual(44)
   }
 }
 
