@@ -7,6 +7,11 @@
  */
 import { apiFetch } from './apiFetch'
 import { passkeysSupported } from './passkeyNudge'
+import {
+  clearPendingSignOut,
+  endPendingSignOut,
+  SIGN_IN_WAITS_FOR_SIGN_OUT_MS,
+} from './pendingSignOut'
 
 // The checks the first screen makes, in a module of their own (passkeyNudge.ts) so the ceremonies
 // below stay out of the entry chunk. Re-exported for the screens that import them from here.
@@ -81,6 +86,9 @@ function isNotAllowed(err: unknown): boolean {
 const NO_PASSKEY_MESSAGE =
   'No passkey was used. If yours is saved for a different site or device, it cannot be used here — try another way to sign in.'
 
+/** The options of a ceremony whose answer broke on the way. */
+const NO_OPTIONS_MESSAGE = "Token Circles didn't finish answering. Try again."
+
 export type WebauthnResult =
   { ok: true } | { ok: false; error: string; aborted?: boolean; reauth?: boolean }
 
@@ -114,6 +122,8 @@ export async function registerPasskey(
     }
   }
   const options = data as ServerOptions
+  // Options whose answer broke on the way hold no challenge: nothing was made yet, so try again.
+  if (typeof options.challenge !== 'string') return { ok: false, error: NO_OPTIONS_MESSAGE }
   const publicKey = {
     ...options,
     challenge: b64urlToBuf(options.challenge),
@@ -160,6 +170,7 @@ export async function registerPasskey(
   })
   if (!verify.ok)
     return { ok: false, error: errorOf(verify.data, 'That passkey could not be verified') }
+  clearPendingSignOut()
   return { ok: true }
 }
 
@@ -168,9 +179,13 @@ export async function signInWithPasskey(opts?: {
   conditional?: boolean
   signal?: AbortSignal
 }): Promise<WebauthnResult> {
+  // A pending sign-out goes first, as before any sign-in (core/pendingSignOut.ts).
+  await endPendingSignOut(SIGN_IN_WAITS_FOR_SIGN_OUT_MS)
   const { ok, data } = await postJson('/api/auth/passkeys/login/options')
   if (!ok) return { ok: false, error: errorOf(data, 'Could not start passkey sign-in') }
   const options = data as ServerOptions
+  // Options whose answer broke on the way hold no challenge: nothing was made yet, so try again.
+  if (typeof options.challenge !== 'string') return { ok: false, error: NO_OPTIONS_MESSAGE }
   const publicKey = {
     ...options,
     challenge: b64urlToBuf(options.challenge),
