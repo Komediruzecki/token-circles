@@ -10,8 +10,6 @@
  */
 import { createEffect, createRoot, createSignal, on } from 'solid-js'
 import { localToday } from '../utils/period'
-import { achievementById } from './achievements/definitions'
-import { evaluateAchievements } from './achievements/evaluate'
 import {
   diffUnlocks,
   parseDismissed,
@@ -29,6 +27,8 @@ import { openPrints } from './progressRoute'
 import { getStorageMode } from './storage/storageFactory'
 import { addToast, hasToastOnChannel, removeToastsByChannel } from './toastStore'
 import type { Account, Bill, TransactionEssential } from '../types/models'
+import type * as BadgeRules from './achievements/badgeRules'
+import type { AchievementId } from './achievements/definitions'
 import type { EvaluateInput, Evaluation } from './achievements/evaluate'
 import type { UnlockRecord } from './achievements/records'
 
@@ -273,12 +273,29 @@ function loadBillLinks(): Promise<Map<number, number>> {
     .catch(() => new Map<number, number>())
 }
 
+/** The badges' names, once the first evaluation has loaded them (badgeRules). */
+let badgeName: ((id: AchievementId) => string) | null = null
+
+/**
+ * The badge rules, the evaluator and the badges' names, in a chunk of their own, asked for beside
+ * the evaluation's reads. They run a moment after the first screen (AchievementsHost's debounce),
+ * never for it, and with the loan schedule maths the evaluator brings they were the biggest part of
+ * the entry chunk the first screen does not use. The chunk is in the offline shell (shellChunks.ts),
+ * so badges still evaluate offline.
+ */
+async function badgeRules(): Promise<typeof BadgeRules> {
+  const rules = await import('./achievements/badgeRules')
+  badgeName = (id) => rules.achievementById(id).name
+  return rules
+}
+
 async function run(profileId: number): Promise<UnlockRecord[]> {
   if (activeIsTotalsOnly()) {
     clearState()
     return []
   }
   const key = recordKey(profileId)
+  const rules = badgeRules()
   const [settings, ...lists] = await Promise.all([
     api.getSettings(),
     // What the badges and the rest read of each entry, not every field of it (7.7 MB at 10,000).
@@ -321,6 +338,8 @@ async function run(profileId: number): Promise<UnlockRecord[]> {
   const dismissed = parseDismissed(raw)
   const now = new Date()
   const today = localToday(now)
+  const { evaluateAchievements } = await rules
+  if (activeProfileId() !== profileId) return []
   const evaluation = evaluateAchievements({
     transactions,
     budgets,
@@ -462,7 +481,7 @@ function announceNow(newly: UnlockRecord[], firstRun: boolean): void {
     ...newly.filter((rec) => PRINT_BADGES.has(rec.id)),
   ]
   for (const rec of printsLast) {
-    const name = achievementById(rec.id).name
+    const name = badgeName?.(rec.id) ?? 'a new badge'
     if (rec.id === 'a-year') {
       toast(`Badge unlocked: ${name}. Your first print is on Progress.`, 'See my print', openPrints)
     } else if (PRINT_BADGES.has(rec.id)) {

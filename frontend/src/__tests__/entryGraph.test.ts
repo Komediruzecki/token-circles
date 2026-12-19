@@ -29,6 +29,10 @@ const ON_DEMAND = [
   // API router (its own chunk) for every local read.
   'src/core/storage/idb.ts',
   '../shared/importPlan.ts',
+  // The badge evaluator and the loan schedule maths it brings: the badge store loads them beside
+  // its reads, a moment after the first screen (core/achievementsStore.ts, badgeRules).
+  'src/core/achievements/evaluate.ts',
+  '../shared/loanSchedule.ts',
   // Dialogs and screens App draws inside <OnDemand>.
   'src/components/ConfirmEmailScreen.tsx',
   'src/components/KeyboardShortcutsModal.tsx',
