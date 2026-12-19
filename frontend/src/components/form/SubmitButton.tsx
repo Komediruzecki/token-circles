@@ -10,7 +10,9 @@
  * the button says what its children say ("Saved"), is `aria-disabled`, and a click on it sends
  * nothing. The person who just saved keeps their place on the button.
  *
- * A save still on its way after STILL_SAVING_MS reads "Still saving…" (core/writesInFlight.ts):
+ * A save still on its way after STILL_SAVING_MS on this button's own clock reads "Still saving…",
+ * and one that waits for an earlier change to its row reads "Waiting for your earlier change…"
+ * (core/apiFetch.ts): only for a label that saves a change, never for signing in or sending a code.
  * Token Circles never cuts a write off, so on a slow connection the person is told it is still
  * going rather than left looking at the same word.
  *
@@ -19,8 +21,8 @@
  * (pass its id as `aria-describedby`). Give the form the same as its `blocked` option, so a submit
  * that does not come through the button (Enter in a field) does nothing either.
  */
-import { splitProps } from 'solid-js'
-import { writesStillSaving } from '../../core/writesInFlight'
+import { createEffect, createSignal, onCleanup, splitProps } from 'solid-js'
+import { stillSavingMs, writesWaitingForEarlier } from '../../core/writesInFlight'
 import styles from './Form.module.css'
 import type { JSX } from 'solid-js'
 
@@ -41,6 +43,10 @@ export interface SubmitButtonProps extends Omit<
 
 export const SAVING = 'Saving…'
 export const STILL_SAVING = 'Still saving…'
+export const WAITING_FOR_EARLIER = 'Waiting for your earlier change…'
+
+/** The busy labels that save a change: the others (signing in, sending a code) never say saving. */
+const SAVE_VERB = /^(?:Saving|Adding|Creating|Updating)\b/
 
 export default function SubmitButton(props: SubmitButtonProps): JSX.Element {
   const [local, button] = splitProps(props, [
@@ -61,6 +67,25 @@ export default function SubmitButton(props: SubmitButtonProps): JSX.Element {
     ]
       .filter(Boolean)
       .join(' ')
+  // This button's own save, on its own clock (review of #894, round 3): past STILL_SAVING_MS it is
+  // still saving, whatever another form's write is doing. A label that saves nothing never says so.
+  const [slowHere, setSlowHere] = createSignal(false)
+  createEffect(() => {
+    if (!local.busy) {
+      setSlowHere(false)
+      return
+    }
+    const timer = setTimeout(() => setSlowHere(true), stillSavingMs())
+    onCleanup(() => {
+      clearTimeout(timer)
+    })
+  })
+  const saves = () => local.busyLabel === undefined || SAVE_VERB.test(local.busyLabel)
+  const busyText = () => {
+    if (saves() && writesWaitingForEarlier()) return WAITING_FOR_EARLIER
+    if (saves() && slowHere()) return STILL_SAVING
+    return local.busyLabel ?? SAVING
+  }
   return (
     <button
       {...button}
@@ -71,11 +96,7 @@ export default function SubmitButton(props: SubmitButtonProps): JSX.Element {
         if (inactive()) event.preventDefault()
       }}
     >
-      {local.busy
-        ? writesStillSaving()
-          ? STILL_SAVING
-          : (local.busyLabel ?? SAVING)
-        : local.children}
+      {local.busy ? busyText() : local.children}
     </button>
   )
 }
