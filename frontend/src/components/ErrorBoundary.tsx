@@ -148,19 +148,40 @@ export function stackOf(error: unknown): string {
 }
 
 /**
- * What Copy details puts on the clipboard: the error, the app version, where in the app it happened
- * and the viewport, then the stack. The route is the path and the hash route only: a query can
- * hold an amount, a search or a token, and none of it helps find a crash.
+ * `text` with the query cut from every address or path in it ("/dashboard?month=12" becomes
+ * "/dashboard"), keeping a stack frame's line and column: a query can hold an amount, a search or
+ * a token, and none of it helps find a crash.
+ */
+export function withoutQueries(text: string): string {
+  // eslint-disable-next-line security/detect-unsafe-regex -- runs over one crash's own message and stack
+  return text.replace(/(\/[^\s?'")]*)\?[^\s'")]*?(:\d+:\d+)?(?=[\s'")]|$)/gm, '$1$2')
+}
+
+/**
+ * The error's line. A JSON parse error quotes the start of the answer it could not read ("<!DOCTYPE"
+ * or a row of data): the quote is left out.
+ */
+function errorLine(error: Error): string {
+  const line = error.toString()
+  return error instanceof SyntaxError
+    ? line.replace(/"[^"]*"(?:\.\.\.)?/g, '(answer left out)')
+    : line
+}
+
+/**
+ * What Copy details puts on the clipboard, and what Details shows: the error, the app version,
+ * where in the app it happened and the viewport, then the stack. The route is the path and the
+ * hash route only, and no address in the error or the stack keeps its query (withoutQueries).
  */
 export function crashReport(error: Error): string {
   const { pathname, hash } = window.location
   return [
-    `Error: ${error.toString()}`,
+    `Error: ${withoutQueries(errorLine(error))}`,
     `Version: ${displayVersion()}`,
     `Route: ${pathname}${hash.split('?')[0]}`,
     `Viewport: ${window.innerWidth} x ${window.innerHeight}`,
     'Stack:',
-    stackOf(error),
+    withoutQueries(stackOf(error)),
   ].join('\n')
 }
 
@@ -649,17 +670,8 @@ function CrashModal(props: { error: Error; logs: string[]; onDismiss: () => void
               'word-break': 'break-word',
             }}
           >
-            <strong>Error:</strong> {props.error.toString()}
-            <Show when={stackOf(props.error)}>
-              {(stack) => (
-                <>
-                  {'\n'}
-                  <strong>Stack:</strong>
-                  {'\n'}
-                  {stack()}
-                </>
-              )}
-            </Show>
+            {/* The same fields Copy details copies, so a refused clipboard leaves them to copy here. */}
+            {crashReport(props.error)}
             {props.logs.length > 0 && (
               <>
                 <span
