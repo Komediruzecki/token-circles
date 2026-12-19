@@ -106,20 +106,6 @@ export class WriteUnconfirmedError extends ApiError {
 }
 
 /**
- * An edit still waiting at its cap for an earlier change to its row (apiFetch's lanes): never sent
- * yet, so it has not gone through, and it goes once the earlier one settles.
- */
-export class WriteQueuedError extends ApiError {
-  constructor() {
-    super(
-      0,
-      "Your earlier change to this hasn't finished, so this one is waiting. It goes as soon as that one does."
-    )
-    this.name = 'WriteQueuedError'
-  }
-}
-
-/**
  * Dispatched on window when the local database opens after a request gave up waiting for it
  * (StorageBlockedError, core/storage/storageTrouble.ts): the boot screen carries on by itself.
  */

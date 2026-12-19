@@ -3,12 +3,7 @@
  * Routes API calls to either the real backend (self-hosted) or IndexedDB (serverless)
  */
 import { CLIENT_KEY_REUSED } from '../../../shared/clientKey'
-import {
-  networkError,
-  RequestTimeoutError,
-  WriteQueuedError,
-  WriteUnconfirmedError,
-} from './apiError'
+import { networkError, RequestTimeoutError, WriteUnconfirmedError } from './apiError'
 import { noteAnswer, noteNoAnswer } from './connectivity'
 import { announceDataChanged } from './dataChangedEvent'
 import { invalidateForRequest } from './dataVersions'
@@ -270,8 +265,7 @@ async function readInTime(
 }
 
 /** What became of a write: its answer, a failure, or no answer within its cap (it carries on). */
-type WriteOutcome =
-  { answer: Response } | { failure: unknown } | { unconfirmed: true } | { queued: true }
+type WriteOutcome = { answer: Response } | { failure: unknown } | { unconfirmed: true }
 
 /** What a write past its cap does when it ends after all. */
 interface LateEnd {
@@ -285,10 +279,13 @@ interface LateEnd {
  * made after it and undo it. Nothing is aborted to make room: Cloudflare may cancel a Worker handler
  * whose client hangs up, and cutting a write could stop it halfway. A request the browser holds for
  * good (a connection that stays up and never answers: Chromium's fetch has no timeout of its own)
- * holds its row's next edit until the tab closes; that edit's caller hears it is unconfirmed at its
- * own cap. A create never waits: its client_key and the body it is bound to make sends of one entry
- * land once, with the newest values, in any order (shared/bodyFingerprint.ts), and a resend held
- * behind a send the browser never ends would never land.
+ * holds its row's next edit until the tab closes. An edit's cap starts when it is sent, not while it
+ * waits (review of #895): a form's Save goes on to its other steps once its edit is answered, and
+ * its button says "Waiting for your earlier change…" meanwhile (writesWaitingSince). Its caller's
+ * signal still stops it while it waits. A create never waits: its client_key and the body it is
+ * bound to make sends of one entry land once, with the newest values, in any order
+ * (shared/bodyFingerprint.ts), and a resend held behind a send the browser never ends would never
+ * land.
  */
 const lanes = new Map<string, Promise<void>>()
 
@@ -325,20 +322,9 @@ function writeInTime(
     })
   }
   let waiting = true
-  /** Sent to the Worker: until then it waits in its lane, and has not gone through. */
-  let sent = false
   return new Promise<WriteOutcome>((resolve) => {
-    const slow = tracked === null ? undefined : setTimeout(tracked.slowNow, stillSavingMs())
-    const capTimer =
-      cap === null
-        ? undefined
-        : setTimeout(() => {
-            waiting = false
-            tracked?.pastCap()
-            // Still in its lane at the cap: it waits for the earlier change and goes after it,
-            // which is what its caller hears; never that it may have gone through.
-            resolve(sent ? { unconfirmed: true } : { queued: true })
-          }, cap)
+    let slow: ReturnType<typeof setTimeout> | undefined
+    let capTimer: ReturnType<typeof setTimeout> | undefined
     const settle = () => {
       clearTimeout(slow)
       clearTimeout(capTimer)
@@ -351,7 +337,15 @@ function writeInTime(
         if (waiting) resolve({ failure: aborted(init.signal.reason) })
         return
       }
-      sent = true
+      // Its clocks start now that it goes: a wait in its row's lane is no time on the way.
+      if (tracked !== null) slow = setTimeout(tracked.slowNow, stillSavingMs())
+      if (cap !== null) {
+        capTimer = setTimeout(() => {
+          waiting = false
+          tracked?.pastCap()
+          resolve({ unconfirmed: true })
+        }, cap)
+      }
       fetch(url, init).then(
         (answer) => {
           settle()
@@ -369,10 +363,29 @@ function writeInTime(
       send()
       return
     }
-    // An older write to this row is on its way: this one goes once it has settled.
+    // An older write to this row is on its way: this one goes once it has settled. Its caller can
+    // stop it meanwhile; it then never goes, and the row's next edit still waits for the older one.
     const queued = trackWaiting()
-    void before.then(() => {
+    let left = false
+    const leave = () => {
+      left = true
       queued()
+      init.signal?.removeEventListener('abort', stop)
+    }
+    const stop = () => {
+      if (left) return
+      leave()
+      settle()
+      resolve({ failure: aborted(init.signal?.reason) })
+    }
+    if (init.signal?.aborted) {
+      stop()
+      return
+    }
+    init.signal?.addEventListener('abort', stop)
+    void before.then(() => {
+      if (left) return
+      leave()
       send()
     })
   })
@@ -514,7 +527,6 @@ async function writeAnswer(
     },
   })
   if ('answer' in outcome) return outcome.answer
-  if ('queued' in outcome) throw new WriteQueuedError()
   const error = 'failure' in outcome ? outcome.failure : undefined
   if (pageIsLeaving()) throw cancelledBy(error)
   if ('failure' in outcome && !(error instanceof TypeError)) throw error
