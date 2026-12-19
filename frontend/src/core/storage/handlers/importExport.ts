@@ -7,7 +7,7 @@ import { EXPORT_MESSAGES, exportFile, isExportKind } from '../../../../../shared
 import { toCents } from '../../../../../shared/money'
 import { localToday } from '../../../utils/period'
 import { ANCHORS_STORE, anchorsOfAccount, localEffects } from '../anchorStore'
-import { getDB, seedDemoProfiles } from '../idb'
+import { getDB, NotAnExampleProfileError, resetExampleProfiles } from '../idb'
 import { dashboardBillsFirst, dashboardUpcomingBills } from './bills'
 import {
   computeLocalDataScope,
@@ -24,6 +24,7 @@ import {
   nextMonth,
   ok,
   prevMonth,
+  refuse,
   targetProfileIdsFromHeaders,
 } from './helpers'
 import { computeLocalPeopleLoansNetWorth } from './people'
@@ -239,10 +240,38 @@ export async function deleteAllCategories(headers?: HeadersInit): Promise<Respon
   return ok({ message: 'Categories reset to defaults' })
 }
 
-export async function reseedDemoData(): Promise<Response> {
-  await adapter.clearAllData({ includeProfiles: true })
-  await seedDemoProfiles()
-  return ok({ message: 'Demo data reseeded' })
+/** The words a refused reset answers with, under the field it is about. */
+export const RESEED_MESSAGES = {
+  scope: 'Choose the example profile, or all of them.',
+  notExample: 'That profile is yours, not an example profile, so it stays as it is.',
+} as const
+
+/**
+ * Starts example profiles over with today's data (resetExampleProfiles): `{ scope: 'all' }` every
+ * example profile, the ones deleted coming back, and `{ scope: 'profile', profile_id }` that one
+ * example profile. The person's own profiles stay as they are either way. A request with no body
+ * is `all`: no request reaches the person's profiles.
+ */
+export async function reseedDemoData(body?: unknown): Promise<Response> {
+  const fields = body && typeof body === 'object' ? (body as Record<string, unknown>) : {}
+  const scope = fields.scope ?? 'all'
+  let target: 'all' | number
+  if (scope === 'all') {
+    target = 'all'
+  } else if (scope === 'profile' && Number.isSafeInteger(fields.profile_id)) {
+    target = fields.profile_id as number
+  } else {
+    return refuse({ scope: RESEED_MESSAGES.scope })
+  }
+  try {
+    const { reset, restored } = await resetExampleProfiles(target)
+    return ok({ message: 'Example profiles reset', reset, restored })
+  } catch (error) {
+    if (error instanceof NotAnExampleProfileError) {
+      return refuse({ profile_id: RESEED_MESSAGES.notExample })
+    }
+    throw error
+  }
 }
 
 export async function dashboardMain(query: URLSearchParams): Promise<Response> {
