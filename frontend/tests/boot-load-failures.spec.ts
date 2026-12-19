@@ -13,7 +13,9 @@
  * by another tab's connection to the local database says to close it, then carries on by itself.
  */
 import { expect, test } from '@playwright/test'
+import { bootApp } from './boot'
 import { onboardingDecided } from './onboarding-decided'
+import { deleteAccount, signIn, signUpAndIn } from './own-account'
 import { E2E_BASE } from './test-helpers'
 import type { Page, Route } from '@playwright/test'
 
@@ -212,28 +214,48 @@ for (const viewport of VIEWPORTS) {
 }
 
 test.describe('a start that fails, signed in, at 360 x 800', () => {
-  test.use({ viewport: { width: 360, height: 800 } })
-
-  test('Sign out goes to sign-in at once, without waiting for Token Circles', async ({ page }) => {
-    test.setTimeout(90_000)
-    await routeProfiles(page, SERVER_FAILS)
-    // The sign-out request is answered here and never reaches the Worker: this run's other cases
-    // share the session it would end. It is held, as an unanswering Worker would hold it.
-    let signOutAsked = false
-    await page.route(
-      (url) => url.pathname === '/api/auth/logout',
-      () => {
-        signOutAsked = true
-      }
-    )
-    await page.goto(`${E2E_BASE}/#dashboard`, { waitUntil: 'domcontentloaded' })
-    await expect(page.getByTestId('boot-failure')).toHaveAttribute('data-kind', 'server', {
-      timeout: 30_000,
+  test('Sign out ends the session for good, though the Worker did not hear the logout then', async ({
+    browser,
+  }) => {
+    test.setTimeout(150_000)
+    // An account of its own: this sign-out is real, and the run's other cases share their session.
+    const context = await browser.newContext({
+      storageState: { cookies: [], origins: [] },
+      viewport: { width: 360, height: 800 },
     })
-    await failureFits(page)
-    await page.getByTestId('boot-failure-sign-out').click()
-    await expect(page.getByTestId('sign-in-screen')).toBeVisible({ timeout: 10_000 })
-    expect(signOutAsked).toBe(true)
+    const page = await context.newPage()
+    const { email } = await signUpAndIn(context)
+    try {
+      await bootApp(context, 'server', email)
+      await routeProfiles(page, SERVER_FAILS)
+      // Token Circles does not answer the logout either, as when start-up fails.
+      await page.route(
+        (url) => url.pathname === '/api/auth/logout',
+        (route) => route.abort('failed')
+      )
+      await page.goto(`${E2E_BASE}/#dashboard`, { waitUntil: 'domcontentloaded' })
+      await expect(page.getByTestId('boot-failure')).toHaveAttribute('data-kind', 'server', {
+        timeout: 30_000,
+      })
+      await failureFits(page)
+      await page.getByTestId('boot-failure-sign-out').click()
+      await expect(page.getByTestId('sign-in-screen')).toBeVisible({ timeout: 10_000 })
+      // Nothing reached the Worker: its session still holds.
+      expect((await context.request.get(`${E2E_BASE}/api/auth/me`)).status()).toBe(200)
+
+      // The tab goes, and Token Circles is opened again once it answers: the start sends the
+      // sign-out it found pending before it trusts the session.
+      await page.close()
+      const next = await context.newPage()
+      await next.goto(`${E2E_BASE}/#dashboard`, { waitUntil: 'domcontentloaded' })
+      await expect(next.getByTestId('sign-in-screen')).toBeVisible({ timeout: 30_000 })
+      await expect(next.getByTestId('app-shell')).toHaveCount(0)
+      expect((await context.request.get(`${E2E_BASE}/api/auth/me`)).status()).toBe(401)
+    } finally {
+      await signIn(context, email).catch(() => undefined)
+      await deleteAccount(context, email)
+      await context.close()
+    }
   })
 })
 

@@ -13,6 +13,7 @@ import {
   onMount,
   Show,
   Suspense,
+  untrack,
 } from 'solid-js'
 import { Dynamic } from 'solid-js/web'
 import AchievementsHost from './components/AchievementsHost'
@@ -38,7 +39,7 @@ import TotalsOnlyPage from './components/TotalsOnlyPage'
 import { VerifyEmailBanner } from './components/VerifyEmailBanner'
 import { ReadOnlyPage, showReadOnlyNotice, ViewOnlyBanner } from './components/WriteGate'
 import { api, toast, waitsForConfirmLink } from './core/api.js'
-import { STORAGE_UPGRADING_EVENT } from './core/apiError'
+import { STORAGE_OPENED_EVENT, STORAGE_UPGRADING_EVENT } from './core/apiError'
 import { EMAIL_UNCONFIRMED_EVENT } from './core/apiFetch'
 import {
   bumpProfileVersion,
@@ -96,6 +97,7 @@ import {
   setOrbitAddFailed,
 } from './core/orbitAdd'
 import { PAGE_ADDS } from './core/pageAdds'
+import { signOut } from './core/pendingSignOut'
 import { initPeriodSync, orbitOpen, stepPeriod } from './core/periodStore'
 import { clearPlanIntent, setHighlightedPlan, storedPlanIntent } from './core/planIntent'
 import { afterFirstPaintWhenIdle, prefetchParts } from './core/prefetchOnIdle'
@@ -299,12 +301,28 @@ export function App() {
   )
   // This tab upgrading its local data (core/storage/idb.ts): the boot screen says so at once, and
   // waits for it with no deadline. A reload would start the upgrade over.
+  /** Start-up's step again once the database opens, after an upgrade that was held up. */
+  let retryOnceOpen: (() => void) | undefined
   const onUpgrading = () => {
     setBootStep('upgrading')
+    const failed = untrack(bootFailure)
+    if (failed === null) return
+    // An upgrade another tab held up (a storage failure on screen) has started now: its words go,
+    // and so does its Reload, which would start the upgrade over. Start-up carries on once the
+    // database is open, as that screen would have (STORAGE_OPENED_EVENT).
+    setBootFailure(null)
+    if (retryOnceOpen) window.removeEventListener(STORAGE_OPENED_EVENT, retryOnceOpen)
+    retryOnceOpen = () => {
+      if (retryOnceOpen) window.removeEventListener(STORAGE_OPENED_EVENT, retryOnceOpen)
+      retryOnceOpen = undefined
+      failed.retry()
+    }
+    window.addEventListener(STORAGE_OPENED_EVENT, retryOnceOpen)
   }
   window.addEventListener(STORAGE_UPGRADING_EVENT, onUpgrading)
   onCleanup(() => {
     window.removeEventListener(STORAGE_UPGRADING_EVENT, onUpgrading)
+    if (retryOnceOpen) window.removeEventListener(STORAGE_OPENED_EVENT, retryOnceOpen)
   })
   const [bootFailure, setBootFailure] = createSignal<{
     error: unknown
@@ -649,8 +667,10 @@ export function App() {
    * failure screen, where the Worker is the thing not answering.
    */
   const handleLogout = async (waitForServer = true) => {
-    const leaving = api.logout().catch(() => {
-      logger.error('Logout API call failed', {}, 'App')
+    // Written down before it is sent, and sent until it lands: the session cookie is cleared only
+    // by the Worker's answer, so until then no start trusts the session (core/pendingSignOut.ts).
+    const leaving = signOut().then((landed) => {
+      if (!landed) logger.error('Sign-out not confirmed yet: sending it again', {}, 'App')
     })
     if (waitForServer) await leaving
     // Signed out on purpose: entries still waiting stay for this account's next sign-in here, and
@@ -949,7 +969,8 @@ export function App() {
     // connection is back (the households bump). A 401 goes to sign-in.
     async function startProfiles(attempt = 1): Promise<boolean> {
       setBootFailure(null)
-      setBootStep(serverMode ? 'profiles' : 'device')
+      // An upgrade on its way keeps saying so: Try again only waits for it.
+      if (bootStep() !== 'upgrading') setBootStep(serverMode ? 'profiles' : 'device')
       const failed = await loadProfiles(true)
       if (disposed) return false
       if (failed === undefined) return true
@@ -997,9 +1018,19 @@ export function App() {
       let wait = 5_000
       while (!disposed) {
         await new Promise((done) => setTimeout(done, wait))
+        // Signed out meanwhile: nothing is left to read for.
+        if (disposed || !isAuthenticated()) return
+        const failed = await loadProfiles(true)
         if (disposed) return
-        if ((await loadProfiles(true)) === undefined) {
+        if (failed === undefined) {
           noteServerTrouble(false)
+          return
+        }
+        // The session ended meanwhile (it expired, or Sign out everywhere ran elsewhere): to
+        // sign-in, as start-up's own read goes, rather than reading again for good.
+        if (describeFailure(failed).kind === 'signed-out') {
+          noteServerTrouble(false)
+          window.dispatchEvent(new Event('auth:required'))
           return
         }
         wait = Math.min(wait * 2, 60_000)
