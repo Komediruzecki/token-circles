@@ -72,6 +72,7 @@ import {
   needsMinimizing,
 } from '../../../../shared/transactionSources'
 import { transferPairKey, waitingPairKey } from '../../../../shared/transferLinks'
+import { STORAGE_OPENED_EVENT } from '../apiError'
 import { householdProfileIds, storedProfileSelection } from '../apiProfileScope'
 import {
   ANCHORS_STORE,
@@ -108,6 +109,7 @@ import {
   planExampleProfiles,
 } from './exampleSeed'
 import { addKeepingIds, asRetirementGoalRow, isLegacyRetirementGoal } from './retirementGoalRows'
+import { StorageBlockedError } from './storageTrouble'
 import { DEFAULT_PROFILE_NAME, fileUnfiledRows } from './unfiledProfileRows'
 import type { IDBPDatabase, IDBPTransaction } from 'idb'
 import type {
@@ -1093,6 +1095,51 @@ let dbPromise: ReturnType<typeof openDB> | null = null
 let releasedFor: 'upgrade' | 'reset' | null = null
 /** This tab's upgrade is waiting for another tab to close its connection. */
 let upgradeBlocked = false
+/** A request gave up waiting for the open (databaseOpen): say so on window once it opens. */
+let gaveUpWaiting = false
+
+/**
+ * How long a request waits for the database to open before it says why it cannot (databaseOpen).
+ * An open with nothing to upgrade takes milliseconds; one that upgrades a phone's worth of rows
+ * takes a few seconds. Ten is past both, and short enough that the boot screen says why soon
+ * after it said it is still loading (STILL_LOADING_MS in components/OrbitSpinner.tsx).
+ */
+export const OPEN_DEADLINE_MS = 10_000
+let openDeadlineMs = OPEN_DEADLINE_MS
+
+/** Tests only: a shorter wait for the open. */
+export function __setOpenDeadlineForTest(ms: number | null): void {
+  openDeadlineMs = ms ?? OPEN_DEADLINE_MS
+}
+
+/**
+ * The database, or a StorageBlockedError once it has not opened within the deadline: blocked by
+ * another tab, given up to a newer one, or not answered at all (storageTrouble.ts). The open itself
+ * carries on, so a later request (Try again, or the boot screen on STORAGE_OPENED_EVENT) gets the
+ * database as soon as it opens. An open that fails says why too: a VersionError means a newer
+ * build moved the data on.
+ */
+export function databaseOpen(): Promise<IDBPDatabase> {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      gaveUpWaiting = true
+      reject(
+        new StorageBlockedError(releasedFor ? 'released' : upgradeBlocked ? 'blocked' : 'stalled')
+      )
+    }, openDeadlineMs)
+    getDB().then(
+      (db) => {
+        clearTimeout(timer)
+        resolve(db as unknown as IDBPDatabase)
+      },
+      (error: unknown) => {
+        clearTimeout(timer)
+        const newer = (error as { name?: unknown } | null)?.name === 'VersionError'
+        reject(new StorageBlockedError(newer ? 'released' : 'stalled', error))
+      }
+    )
+  })
+}
 
 /**
  * The one connection to the local database.
@@ -1147,8 +1194,12 @@ export function getDB() {
     })
     current = ready
     dbPromise = ready
-    void opening.then(
+    void ready.then(
       () => {
+        if (gaveUpWaiting) {
+          gaveUpWaiting = false
+          window.dispatchEvent(new Event(STORAGE_OPENED_EVENT))
+        }
         if (!upgradeBlocked) return
         upgradeBlocked = false
         clearUpgradeBlocked()
