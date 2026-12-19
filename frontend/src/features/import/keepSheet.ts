@@ -10,7 +10,9 @@
 import { checkImportSourceCreate } from '../../../../shared/importSourceSchema'
 import { fieldErrorsOf } from '../../../../shared/refusal'
 import { createForm } from '../../components/form'
+import { savedButNotShown } from '../../core/afterLostAnswer'
 import { createImportSource, parseSheetUrl } from '../../core/importSources'
+import { addToast } from '../../core/toastStore'
 import type { ImportValueType } from '../../../../shared/importCategoryTypes'
 import type { Form } from '../../components/form'
 import type { ImportSource } from '../../core/importSources'
@@ -70,7 +72,7 @@ export function createKeepSheetForm(options: {
   sheet: SheetToKeep
   onSaved: (source: ImportSource) => void
 }): Form<KeepSheetValues> {
-  return createForm<KeepSheetValues, ImportSource>({
+  return createForm<KeepSheetValues, ImportSource | null>({
     initial: { label: '' },
     check: (values) =>
       fieldErrorsOf(
@@ -81,7 +83,9 @@ export function createKeepSheetForm(options: {
     send: (values) =>
       createImportSource(keepSheetBody(options.sheet, values.label, new Date().toISOString())),
     saved: (source) => {
-      options.onSaved(source)
+      // Saved with its answer lost and not found again (core/importSources.ts): said, not shown.
+      if (source === null) addToast(savedButNotShown('The sheet'), 'warning')
+      else options.onSaved(source)
     },
     failure: "Couldn't save the sheet. Try again.",
   })

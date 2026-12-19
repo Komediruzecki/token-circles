@@ -15,6 +15,7 @@ import { createSignal } from 'solid-js'
 import { fieldErrorsOf } from '../../../shared/refusal'
 import { checkTagCreate, checkTagEdit } from '../../../shared/tagSchema'
 import { createForm } from '../components/form'
+import { createdRow, savedButNotShown } from '../core/afterLostAnswer'
 import { api, showToast } from '../core/api'
 import type { Form } from '../components/form'
 
@@ -57,7 +58,7 @@ export function createTagForm(options: TagFormOptions): TagForm {
   const [editing, setEditing] = createSignal<EditableTag | null>(null)
   const [isOpen, setOpen] = createSignal(false)
 
-  const form = createForm<TagFormValues, SavedTag>({
+  const form = createForm<TagFormValues, SavedTag | null>({
     initial: { name: '', color: '' },
     check: (values) => {
       const stored = editing()
@@ -73,13 +74,22 @@ export function createTagForm(options: TagFormOptions): TagForm {
         showToast(`Saved your changes to "${name}".`, 'success')
         return { id: stored.id, name, color: values.color, created: false }
       }
-      const created = await api.createTag(name, values.color)
+      // Saved with its answer lost, the tag is found again by name (afterLostAnswer.ts).
+      const created = await createdRow(
+        await api.createTag(name, values.color),
+        () => api.getTags(),
+        (t) => t.name.trim().toLowerCase() === name.toLowerCase()
+      )
+      if (created === null) {
+        showToast(savedButNotShown(`The tag "${name}"`), 'warning')
+        return null
+      }
       showToast(`Added "${created.name}" to your tags.`, 'success')
       return { ...created, created: true }
     },
     saved: (tag) => {
       close()
-      options.onSaved(tag)
+      if (tag !== null) options.onSaved(tag)
     },
     failure: "Couldn't save the tag. Try again.",
   })

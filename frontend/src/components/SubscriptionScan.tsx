@@ -34,6 +34,7 @@ import {
 import { BILL_PAYMENT_MESSAGES } from '../../../shared/billPayments'
 import { BILL_MESSAGES, BILL_NAME_MAX, checkBillCreate } from '../../../shared/billSchema'
 import { BANK_IMPORT_HASH } from '../../../shared/importRoute'
+import { createdRow } from '../core/afterLostAnswer'
 import { apiGet, apiPost, apiPut, getLocalCurrency, listRows, showToast } from '../core/api'
 import { ApiError, plainMessage } from '../core/apiError'
 import { activeProfileId } from '../core/apiProfileScope'
@@ -73,6 +74,10 @@ import type {
   ExistingBillLike,
 } from '../features/subscriptionDetection'
 import type { RefusedSubscription } from './refusedSubscriptions'
+
+/** Under a bill whose answer was lost and could not be found again: its charge waits for a link. */
+const CHARGE_NOT_LINKED =
+  "Added, but its charge isn't linked yet: Token Circles didn't send the bill back. Reload, then link the charge from the bill."
 
 /** A bill as GET /api/bills answers it: its name, and what says whether a find is its payee's. */
 type BillRow = ExistingBillLike
@@ -601,13 +606,23 @@ export function SubscriptionScanPanel(props: SubscriptionScanPanelProps) {
           )
           lastAdded += 1
           setAdded((prev) => new Set(prev).add(d.key))
-          if (anchor?.id !== undefined && Number.isInteger(created?.id)) {
-            const note = await linkAnchor(
-              Number(created!.id),
-              anchor.id,
-              profileId,
-              rowDateOf(d, values[d.key])
-            )
+          if (anchor?.id !== undefined) {
+            // Saved with its answer lost, the bill is found again by name (afterLostAnswer.ts):
+            // the charge is never linked to an id that is not there, nor left unlinked unsaid.
+            const bill = Number.isInteger(created?.id)
+              ? { id: Number(created!.id) }
+              : await createdRow(
+                  (created ?? {}) as { id: number },
+                  async () =>
+                    listRows<{ id: number; name: string }>(
+                      await apiGet('/api/bills', 'active', { profileId })
+                    ),
+                  (b) => b.name === d.name
+                )
+            const note =
+              bill === null
+                ? CHARGE_NOT_LINKED
+                : await linkAnchor(bill.id, anchor.id, profileId, rowDateOf(d, values[d.key]))
             if (note) setAddNotes((prev) => ({ ...prev, [d.key]: note }))
           }
         } catch (err) {

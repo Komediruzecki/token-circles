@@ -625,6 +625,11 @@ export default function Import() {
                             setTouched([])
                           }
                           if (deleted === null) addToast('Could not delete import', 'error')
+                          else if (deleted === -1)
+                            addToast(
+                              'Deleted this import and the transactions it brought in.',
+                              'success'
+                            )
                           else if (deleted === 0)
                             addToast(
                               'No linked transactions to remove (older import); log entry cleared',

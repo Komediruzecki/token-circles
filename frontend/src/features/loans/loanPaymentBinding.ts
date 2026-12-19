@@ -36,6 +36,7 @@ import {
   paymentShapeOf as sharedPaymentShapeOf,
 } from '../../../../shared/loanPayments'
 import { matchesPayeePattern, payeePatternOf, payeeText } from '../../../../shared/payeeText'
+import { createdRow, savedButNotShown } from '../../core/afterLostAnswer'
 import { apiGet, apiPost, apiPut, listRows } from '../../core/api'
 import { ApiError } from '../../core/apiError'
 import { BILLS_INCOMPLETE, onManyBillsLine, onOtherLoanLine } from './loanPaymentCopy'
@@ -377,23 +378,30 @@ export async function bindLoanPayment(request: BindRequest): Promise<BindResult>
   } else {
     const shape = paymentShapeOf(charges)
     const dueDate = firstDueDate(charges[0]!.date, shape.day)
-    const created = await apiPost<{ id: number }>(
-      '/api/bills',
-      {
-        name: loan.name,
-        amount: shape.amount,
-        dueDate,
-        day_of_month: shape.day,
-        frequency: 'monthly',
-        type: 'bill',
-        autopay: false,
-        category_id: charge.category_id ?? null,
-        account_id: charge.account_id ?? null,
-        ...(payee ? { payee_pattern: payee } : {}),
-        loan_id: loan.id,
-      },
-      { profileId }
+    // Saved with its answer lost, the bill is found again by its loan (afterLostAnswer.ts): the
+    // charges are never linked to an id that is not there.
+    const created = await createdRow(
+      await apiPost<{ id: number }>(
+        '/api/bills',
+        {
+          name: loan.name,
+          amount: shape.amount,
+          dueDate,
+          day_of_month: shape.day,
+          frequency: 'monthly',
+          type: 'bill',
+          autopay: false,
+          category_id: charge.category_id ?? null,
+          account_id: charge.account_id ?? null,
+          ...(payee ? { payee_pattern: payee } : {}),
+          loan_id: loan.id,
+        },
+        { profileId }
+      ),
+      async () => listRows<BindableBill>(await apiGet('/api/bills', 'active', { profileId })),
+      (row) => (row as { loan_id?: unknown }).loan_id === loan.id
     )
+    if (created === null) throw new ApiError(0, savedButNotShown(`The bill for "${loan.name}"`))
     bill = {
       id: created.id,
       profile_id: profileId,

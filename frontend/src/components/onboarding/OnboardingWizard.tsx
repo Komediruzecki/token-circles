@@ -29,7 +29,9 @@
  */
 import { createEffect, createMemo, createSignal, For, on, onCleanup, Show, untrack } from 'solid-js'
 import { refreshAchievements, snapshot } from '../../core/achievementsStore'
+import { createdRow, savedButNotShown } from '../../core/afterLostAnswer'
 import { api, apiGet, getLocalCurrency, showToast } from '../../core/api'
+import { ApiError } from '../../core/apiError'
 import {
   bumpProfileVersion,
   getProfiles,
@@ -367,8 +369,15 @@ export function OnboardingWizard(props: OnboardingWizardProps) {
           current && examplesChoice() === 'remove'
             ? exampleProfiles().map((p) => ({ id: p.id, name: p.name }))
             : []
-        const created = await api.createProfile(name)
-        setProfiles([...getProfiles(), created])
+        // Saved with its answer lost, the space is found again by name (afterLostAnswer.ts): an id
+        // that is not there is never selected.
+        const created = await createdRow(
+          await api.createProfile(name),
+          () => api.getProfiles(),
+          (p) => p.name === name
+        )
+        if (created === null) throw new ApiError(0, savedButNotShown(`The space "${name}"`))
+        setProfiles([...getProfiles().filter((p) => p.id !== created.id), created])
         props.selectProfiles([created.id])
         if (leaving.length > 0) await removeExamples(leaving)
       }

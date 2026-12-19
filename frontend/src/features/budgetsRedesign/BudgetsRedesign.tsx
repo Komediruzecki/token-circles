@@ -45,7 +45,7 @@ import {
   getLocalCurrency,
   showToast,
 } from '../../core/api'
-import { plainMessage } from '../../core/apiError'
+import { isAnswerLost, plainMessage } from '../../core/apiError'
 import { useAppState } from '../../core/appStore'
 import { entityVersion } from '../../core/dataVersions'
 import { parseDecimalInput } from '../../core/decimalInput'
@@ -538,7 +538,10 @@ export default function BudgetsRedesign() {
         year,
         month: mon,
       })
-      const toast = copyLastMonthToast(res, month())
+      // Saved with its answer lost, there is no count to say.
+      const toast = isAnswerLost(res)
+        ? { message: "Copied last month's budgets.", type: 'success' as const }
+        : copyLastMonthToast(res, month())
       showToast(toast.message, toast.type)
     } catch (err) {
       showToast(plainMessage(err, "Couldn't copy last month's budgets."), 'error')
@@ -556,7 +559,9 @@ export default function BudgetsRedesign() {
         year,
         month: mon,
       })
-      const toast = fromSpendingToast(res, prevLong, budgetLabel())
+      const toast = isAnswerLost(res)
+        ? { text: `Built budgets from ${prevLong} spending.`, kind: 'success' as const }
+        : fromSpendingToast(res, prevLong, budgetLabel())
       showToast(toast.text, toast.kind)
     } catch (err) {
       showToast(plainMessage(err, "Couldn't build budgets from spending."), 'error')

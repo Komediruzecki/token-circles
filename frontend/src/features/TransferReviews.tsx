@@ -10,7 +10,7 @@ import { GlobalHeaderActions } from '../components/GlobalUtility/GlobalHeaderAct
 import PageTitle from '../components/PageTitle'
 import { Writable } from '../components/WriteGate'
 import { formatCurrency, getLocalCurrency, toast } from '../core/api'
-import { plainMessage } from '../core/apiError'
+import { isAnswerLost, plainMessage } from '../core/apiError'
 import { useAppState } from '../core/appStore'
 import { listWaiting } from '../core/checkedPeriod'
 import { showConfirm } from '../core/confirmStore'
@@ -37,6 +37,14 @@ import type {
   TransferScanPreviewItem,
 } from '../../../shared/transferReviews'
 import type { TransferReviewListResponse } from '../core/transferReviews'
+
+/**
+ * The line for a change that was saved: its summary, or, saved with its answer lost
+ * (core/apiError.ts), that it is done and the list below shows what changed.
+ */
+function savedLine<T>(answer: T, summary: (answer: T) => string): string {
+  return isAnswerLost(answer) ? 'Saved. The list shows what changed.' : summary(answer)
+}
 
 const EMPTY_REVIEWS: TransferReviewListResponse = {
   items: [],
@@ -404,7 +412,7 @@ export default function TransferReviews() {
     const askedBefore = loadAsked
     try {
       const res = await decideTransferReview(item.id, { action })
-      toast(decisionOutcomeLine(res), 'success')
+      toast(savedLine(res, decisionOutcomeLine), 'success')
       await reloadAfterMutation(askedBefore)
     } catch (err) {
       toast(plainMessage(err, "Couldn't update that transfer. Try again."), 'error')
@@ -455,7 +463,7 @@ export default function TransferReviews() {
         to: toId,
         sameRoute,
       })
-      toast(decisionOutcomeLine(res), 'success')
+      toast(savedLine(res, decisionOutcomeLine), 'success')
       await reloadAfterMutation(askedBefore)
     } catch (err) {
       toast(plainMessage(err, "Couldn't link that top-up. Try again."), 'error')
@@ -497,7 +505,7 @@ export default function TransferReviews() {
       }
       askedBefore = loadAsked
       const res = await decideTransferReview(item.id, { action, sameRoute })
-      toast(decisionOutcomeLine(res), 'success')
+      toast(savedLine(res, decisionOutcomeLine), 'success')
       await reloadAfterMutation(askedBefore)
     } catch (err) {
       toast(plainMessage(err, "Couldn't update that item. Try again."), 'error')
@@ -538,8 +546,8 @@ export default function TransferReviews() {
 
       askedBefore = loadAsked
       const applied = await decideTransferSection({ kind, action: 'link', dryRun: false })
-      toast(decisionOutcomeLine(applied), 'success')
-      if (applied.skipped.length > 0) {
+      toast(savedLine(applied, decisionOutcomeLine), 'success')
+      if (!isAnswerLost(applied) && applied.skipped.length > 0) {
         toast(
           `${plural(applied.skipped.length, 'item was', 'items were')} skipped: ${applied.skipped[0]!.error}`,
           'warning'
@@ -593,7 +601,7 @@ export default function TransferReviews() {
 
       askedBefore = loadAsked
       const applied = await scanTransferReviews({ dryRun: false })
-      toast(scanOutcomeLine(applied), 'success')
+      toast(savedLine(applied, scanOutcomeLine), 'success')
       await reloadAfterMutation(askedBefore)
     } catch (err) {
       toast(plainMessage(err, "Couldn't scan existing transactions. Try again."), 'error')

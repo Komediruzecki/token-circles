@@ -47,6 +47,10 @@ interface Profile {
   name: string
 }
 
+/** A token made whose answer, and so its one-time secret, never arrived whole. */
+const TOKEN_SECRET_LOST =
+  "The token was made, but Token Circles didn't send its secret back, so it can't be shown. Delete it in the list below and make another."
+
 interface MintedToken {
   id: string
   secret: string
@@ -166,8 +170,15 @@ export default function ApiAccess() {
         toast(body.error ?? 'Could not create the token', 'error')
         return
       }
-      setMinted((await res.json()) as MintedToken)
-      setCopied(false)
+      // Made: a body that broke on the way is no failure, which would invite a second token. But
+      // its one-time secret is in that body, so without it there is nothing to show.
+      const minted = (await res.json().catch(() => null)) as MintedToken | null
+      if (minted === null || typeof minted.secret !== 'string') {
+        toast(TOKEN_SECRET_LOST, 'warning')
+      } else {
+        setMinted(minted)
+        setCopied(false)
+      }
       setName('')
       setScopes(['read'])
     } catch {

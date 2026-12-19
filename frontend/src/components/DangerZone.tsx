@@ -194,9 +194,13 @@ export default function DangerZone(props: DangerZoneProps) {
         restored?: unknown[]
         removed?: unknown[]
       } | null
-      const changed = [done?.reset, done?.restored, done?.removed].some(
-        (list) => Array.isArray(list) && list.length > 0
-      )
+      // A reset whose answer broke on the way did run: the page reloads onto what it left, rather
+      // than saying nothing changed.
+      const changed =
+        done === null ||
+        [done.reset, done.restored, done.removed].some(
+          (list) => Array.isArray(list) && list.length > 0
+        )
       if (!changed) {
         toast('There were no example profiles to reseed. Nothing changed.', 'info')
         return

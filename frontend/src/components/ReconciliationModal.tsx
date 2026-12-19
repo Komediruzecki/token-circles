@@ -4,6 +4,7 @@
  */
 import { createSignal, onMount, Show } from 'solid-js'
 import { api, toast } from '../core/api'
+import { isAnswerLost } from '../core/apiError'
 import { useSheetViewport } from '../core/visualViewport'
 import { dialogFocusWhile } from '../utils/dialogFocus'
 
@@ -43,7 +44,13 @@ export default function ReconciliationModal(props: ReconciliationModalProps) {
     setIsReconciling(true)
     try {
       const result = await api.reconcileByIds(props.selectedTransactionIds)
-      toast(result.message || `Marked ${result.updated} transactions as reconciled`, 'success')
+      // Saved with its answer lost, there is no count to say.
+      toast(
+        isAnswerLost(result)
+          ? 'Marked the selected transactions as reconciled'
+          : result.message || `Marked ${result.updated} transactions as reconciled`,
+        'success'
+      )
       await loadSummary()
       props.onClose()
     } catch {
@@ -63,7 +70,12 @@ export default function ReconciliationModal(props: ReconciliationModalProps) {
     try {
       // Get all unreconciled transactions and reconcile them
       const result = await api.reconcileByDateRange('2000-01-01', '2099-12-31')
-      toast(result.message || `Marked ${result.count} transactions as reconciled`, 'success')
+      toast(
+        isAnswerLost(result)
+          ? 'Marked every unreconciled transaction as reconciled'
+          : result.message || `Marked ${result.count} transactions as reconciled`,
+        'success'
+      )
       await loadSummary()
       props.onClose()
     } catch {

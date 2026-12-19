@@ -11,7 +11,7 @@
  */
 import { formatDate } from '../../../shared/dateFormat'
 import { apiPost, errorStatus, showToast } from '../core/api'
-import { plainMessage } from '../core/apiError'
+import { isAnswerLost, plainMessage } from '../core/apiError'
 import type { BillPayment } from '../../../shared/billPayments'
 
 /** A bill as these calls need it. */
@@ -124,6 +124,14 @@ export async function markBillPaid(
     paymentId !== undefined ? { paymentId } : transactionId !== undefined ? { transactionId } : {}
   if ('replaces' in body && body.replaces !== undefined) {
     showToast(`Removed your payment. The bank's charge pays "${bill.name}".`, 'success', {
+      channel: CHANNEL,
+    })
+    return { paymentId, transactionId }
+  }
+  // Saved with its answer lost, the payment it made is not known: no Undo, which with nothing to
+  // name could reach another payment of the bill.
+  if (isAnswerLost(reply)) {
+    showToast(`Marked "${bill.name}" paid. To undo it, open the bill.`, 'success', {
       channel: CHANNEL,
     })
     return { paymentId, transactionId }

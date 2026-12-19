@@ -7,7 +7,8 @@
  * survives balance recomputes).
  */
 import { createSignal, For, Show } from 'solid-js'
-import { apiPost, getLocalCurrency, toast } from '../core/api'
+import { createdRow, savedButNotShown } from '../core/afterLostAnswer'
+import { apiGet, apiPost, getLocalCurrency, toast } from '../core/api'
 import styles from './AccountSelect.module.css'
 import type { AccountType } from '../types/models'
 
@@ -76,15 +77,24 @@ export function AccountSelect(props: AccountSelectProps) {
     setFormError(null)
     try {
       const opening = parseFloat(balance()) || 0
-      const created = await apiPost<{ id: number }>('/api/accounts', {
-        name: trimmed,
-        type: type(),
-        currency: currency(),
-        balance: opening,
-        starting_balance: opening,
-      })
-      toast(`Account "${trimmed}" created`, 'success')
-      await props.onCreated?.({ id: created.id, name: trimmed })
+      // Saved with its answer lost, the account is found again by name (afterLostAnswer.ts): an
+      // id that is not there is never handed on.
+      const created = await createdRow(
+        await apiPost<{ id: number }>('/api/accounts', {
+          name: trimmed,
+          type: type(),
+          currency: currency(),
+          balance: opening,
+          starting_balance: opening,
+        }),
+        () => apiGet<Array<{ id: number; name: string }>>('/api/accounts'),
+        (a) => a.name === trimmed
+      )
+      if (created === null) toast(savedButNotShown(`The account "${trimmed}"`), 'warning')
+      else {
+        toast(`Account "${trimmed}" created`, 'success')
+        await props.onCreated?.({ id: created.id, name: trimmed })
+      }
       props.onChange(trimmed)
       setCreating(false)
     } catch (err) {

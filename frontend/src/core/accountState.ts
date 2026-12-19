@@ -18,6 +18,7 @@ import { createRoot, createSignal } from 'solid-js'
 import { readUserState, UNREADABLE } from '../../../shared/accountState'
 import { USER_STATE_PATH } from '../../../shared/accountStateKeys'
 import { apiGet, apiPut } from './api'
+import { isAnswerLost } from './apiError'
 import { LOCAL_ONBOARDING_OWNER } from './onboardingFlag'
 import type { UserState, UserStateValues } from '../../../shared/accountState'
 import type { UserStateKey } from '../../../shared/accountStateKeys'
@@ -105,6 +106,13 @@ export async function writeAccountState<K extends UserStateKey>(
   const of = owner
   if (!isServerAccount(of)) return null
   const answer = await apiPut(`${USER_STATE_PATH}/${key}`, body)
+  // Saved with its answer lost (core/apiError.ts): what it stored is read again, as no write
+  // announcement reaches this copy, and it is never left on the value from before.
+  if (isAnswerLost(answer)) {
+    const reread = await rereadAccountState()
+    const kept = reread?.[key] ?? null
+    return (kept === UNREADABLE ? null : kept) as UserStateValues[K] | null
+  }
   const answered = readUserState(answer)?.[key] ?? null
   // The Worker answers the value it stored; one this build cannot read is kept as unknown.
   const value = (answered === UNREADABLE ? null : answered) as UserStateValues[K] | null
