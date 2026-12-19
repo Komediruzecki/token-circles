@@ -117,14 +117,15 @@ const app = new Hono<AppEnv>();
 // hours is the longest Chromium caches the answer for (Firefox allows a day, Safari less).
 //
 // exposeHeaders: the browser shows a cross-origin page only a few response headers unless told
-// otherwise, and Retry-After is not one of them. The app reads it on a 429 (ratelimit.ts sets it) to
-// say how long to wait and to try again by itself when the wait ends.
+// otherwise. The app reads Retry-After on a 429 (ratelimit.ts sets it) to say how long to wait and
+// to try again by itself when the wait ends, and X-Backup-Skipped-Receipts on the full backup
+// (routes/exports.ts) to say which receipt files it had to leave out.
 app.use('*', (c, next) =>
   cors({
     origin: c.env.CORS_ORIGIN ?? '',
     credentials: true,
     maxAge: 7200,
-    exposeHeaders: ['Retry-After'],
+    exposeHeaders: ['Retry-After', 'X-Backup-Skipped-Receipts'],
   })(c, next)
 );
 
