@@ -734,17 +734,36 @@ export async function transactionsSummary(): Promise<Response> {
 
 // ── Reconciliation ───────────────────────────────────────────────────────────
 
+/**
+ * PATCH /transactions/:id/reconcile, as the Worker answers it: the state the body sends
+ * (`{ reconciled: true | false }`), so a second send changes nothing; a flip with no body.
+ */
 export async function reconcileToggle(
   params: Record<string, string>,
-  headers?: HeadersInit
+  headers?: HeadersInit,
+  body?: unknown
 ): Promise<Response> {
+  const asked = (body as { reconciled?: unknown } | null | undefined)?.reconciled
+  if (asked !== undefined && asked !== null && ![true, false, 0, 1].includes(asked as never)) {
+    return json(
+      {
+        error: 'Send reconciled as true or false.',
+        fields: { reconciled: 'Send reconciled as true or false.' },
+      },
+      400
+    )
+  }
   const db = await getDB()
   const profileId = await writeProfileIdFromHeaders(headers)
   const txn = await currentProfileRecord('transactions', idParam(params), profileId)
   if (!txn) return notFound('Transaction')
-  const now = new Date().toISOString()
-  txn.reconciled = txn.reconciled ? 0 : 1
-  txn.reconciled_at = txn.reconciled ? now : null
+  const was = txn.reconciled ? 1 : 0
+  const next =
+    asked === undefined || asked === null ? 1 - was : asked === true || asked === 1 ? 1 : 0
+  if (next === was)
+    return json({ reconciled: next, reconciled_at: next ? txn.reconciled_at : null })
+  txn.reconciled = next
+  txn.reconciled_at = next ? new Date().toISOString() : null
   await db.put('transactions', txn)
   return json({ reconciled: txn.reconciled, reconciled_at: txn.reconciled_at })
 }
