@@ -1,6 +1,6 @@
 /**
- * A reset of the example profiles tells the other open tabs first, and a tab that hears it stops
- * reading and writing until it is reloaded, so it cannot write the old examples' rows back.
+ * A reset of the example profiles tells the other open tabs once it has committed, and a tab that
+ * hears it asks for a reload and keeps its connection, so none of its own writes is cut in half.
  */
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 
@@ -35,7 +35,7 @@ beforeAll(async () => {
 }, 120_000)
 
 describe('other tabs during a reset of the example profiles', () => {
-  it('tells them before it starts', async () => {
+  it('tells them once it is done', async () => {
     const otherTab = new BroadcastChannel(EXAMPLES_RESET_CHANNEL)
     const heard: unknown[] = []
     otherTab.onmessage = (event) => {
@@ -53,7 +53,7 @@ describe('other tabs during a reset of the example profiles', () => {
     expect(await within(getDB(), 500)).not.toBe('waiting')
   }, 120_000)
 
-  it('a tab that hears it lets the database go and asks for a reload', async () => {
+  it('a tab that hears it asks for a reload and keeps working', async () => {
     await getDB()
     const resetting = new BroadcastChannel(EXAMPLES_RESET_CHANNEL)
     resetting.postMessage({ kind: 'tc-examples-reset', tab: 'another-tab' })
@@ -61,7 +61,8 @@ describe('other tabs during a reset of the example profiles', () => {
     resetting.close()
 
     expect(notices.released).toEqual(['examples'])
-    // Every read and write from here waits for the reload.
-    expect(await within(getDB(), 300)).toBe('waiting')
+    const db = await within(getDB(), 300)
+    expect(db).not.toBe('waiting')
+    expect(await (db as Awaited<ReturnType<typeof getDB>>).count('profiles')).toBe(3)
   })
 })

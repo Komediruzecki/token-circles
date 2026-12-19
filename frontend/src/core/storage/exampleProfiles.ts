@@ -12,13 +12,16 @@
  *   examples brings a fresh Example Mid Income next to it.
  *
  * Browsers seeded before the mark existed have no marked profile at all. There a profile counts as
- * an example when it has a tier's name and another profile confirms they were made by one seed run:
- * every seed adds Low, Mid and High in that order, one after the other, so their ids are
- * consecutive. "Example Mid Income" with id n counts when "Example Low Income" is n - 1 or
- * "Example High Income" is n + 1. A profile the person named after an example gets the next free
- * id, which is never in such a run, so it stays the person's. A lone example left from such a seed
- * cannot be told from one the person made, and is kept as theirs. The first reset marks the
- * examples it finds, and from then on only the mark counts.
+ * an example when it has a tier's name and another example-named profile was made in the same seed
+ * run: in tier order (Low, then Mid, then High) and at most SEED_RUN_GAP_MS apart per tier step.
+ * Every seed path there has been adds the three in one run, in that order: since 30 Oct 2026 in one
+ * transaction (claimExampleProfiles, milliseconds apart), before that one after another with each
+ * one's sample rows written in between (seconds apart). A backup restore keeps `created_at` while it
+ * numbers the profiles again, which is why the time decides and not the id. A profile the person
+ * named after an example is made later, by hand, so it is not in the run; one with no `created_at`
+ * cannot be placed, and a lone example left from a seed cannot be told from one the person made:
+ * both are kept as the person's. The first reset marks the examples it finds, and from then on only
+ * the mark counts. A restore keeps the mark too (idb.ts importData).
  */
 import { DEMO_PROFILE_NAME } from '../demoMode'
 
@@ -31,8 +34,18 @@ export const EXAMPLE_TIERS: readonly ExampleTier[] = ['low', 'mid', 'high']
 export interface StoredProfile {
   id: number
   name: string
+  created_at?: unknown
   example_tier?: unknown
 }
+
+/**
+ * The longest gap between two tiers of one seed run. The slowest seed (before 30 Oct 2026) wrote one
+ * profile's sample rows, a few hundred in a handful of transactions, between two profiles: seconds,
+ * even on a slow phone. A person cannot delete an example and make a profile of their own with its
+ * name in the same minute the app first opened, and a minute is the margin exampleEdits already
+ * gives the seed.
+ */
+export const SEED_RUN_GAP_MS = 60_000
 
 /** An example profile and its tier. */
 export interface ExampleProfile {
@@ -45,6 +58,13 @@ function isTier(value: unknown): value is ExampleTier {
   return value === 'low' || value === 'mid' || value === 'high'
 }
 
+/** A stored time in milliseconds, or null when there is none to read. */
+function timeOf(value: unknown): number | null {
+  if (typeof value !== 'string' || value === '') return null
+  const time = Date.parse(value)
+  return Number.isFinite(time) ? time : null
+}
+
 /** The tier whose name `name` is, or null. */
 export function tierOfName(name: unknown): ExampleTier | null {
   return EXAMPLE_TIERS.find((tier) => DEMO_PROFILE_NAME[tier] === name) ?? null
@@ -53,7 +73,6 @@ export function tierOfName(name: unknown): ExampleTier | null {
 /** The example profiles among `profiles`, by the rule above, in id order. */
 export function exampleProfilesAmong(profiles: readonly StoredProfile[]): ExampleProfile[] {
   const marked = profiles.some((p) => isTier(p.example_tier))
-  const byId = new Map(profiles.map((p) => [p.id, p]))
   const examples: ExampleProfile[] = []
   for (const profile of profiles) {
     const tier = tierOfName(profile.name)
@@ -63,11 +82,19 @@ export function exampleProfilesAmong(profiles: readonly StoredProfile[]): Exampl
       continue
     }
     const index = EXAMPLE_TIERS.indexOf(tier)
-    const confirmed = EXAMPLE_TIERS.some((other, otherIndex) => {
-      if (other === tier) return false
-      const sibling = byId.get(profile.id - index + otherIndex)
-      return sibling !== undefined && sibling.name === DEMO_PROFILE_NAME[other]
-    })
+    const madeAt = timeOf(profile.created_at)
+    const confirmed =
+      madeAt !== null &&
+      profiles.some((other) => {
+        const otherTier = tierOfName(other.name)
+        const otherAt = timeOf(other.created_at)
+        if (other.id === profile.id || otherTier === null || otherTier === tier) return false
+        if (otherAt === null) return false
+        const steps = EXAMPLE_TIERS.indexOf(otherTier) - index
+        // Later tiers are made after, earlier ones before, each step within the gap.
+        const gap = (otherAt - madeAt) * Math.sign(steps)
+        return gap >= 0 && gap <= SEED_RUN_GAP_MS * Math.abs(steps)
+      })
     if (confirmed) examples.push({ id: profile.id, name: profile.name, tier })
   }
   return examples.sort((a, b) => a.id - b.id)

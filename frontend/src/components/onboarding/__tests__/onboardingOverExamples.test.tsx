@@ -249,6 +249,31 @@ it('keeps the examples when asked, beside the new space, and renames none of the
   expect(await db.getAllFromIndex('transactions', 'by_profile', 1)).toHaveLength(1)
 })
 
+it('never removes a profile the person named after an example', async () => {
+  // Low and High carry the seed's mark; "Example Mid Income" is the person's own, made later.
+  const db = await getDB()
+  for (const [id, tier] of [
+    [1, 'low'],
+    [3, 'high'],
+  ] as const) {
+    await db.put('profiles', { ...(await db.get('profiles', id)), example_tier: tier })
+  }
+  await db.put('profiles', {
+    ...(await db.get('profiles', 2)),
+    created_at: '2026-03-01T10:00:00.000Z',
+  })
+  const name = await openSpaceStep()
+  nameAndContinue(name, 'Our flat')
+  await vi.waitFor(() => {
+    expect(onboardingStep()).toBe('account')
+  })
+
+  const stored = (await db.getAll('profiles')) as Array<{ id: number; name: string }>
+  expect(stored.map((p) => p.name)).toEqual(['Example Mid Income', 'Our flat'])
+  expect(await db.countFromIndex('transactions', 'by_profile', 2)).toBe(1)
+  expect(toasts()).toEqual([])
+})
+
 it('keeps the new space and says where the examples can go when one will not go', async () => {
   const realDelete = api.deleteProfile.bind(api)
   vi.spyOn(api, 'deleteProfile').mockImplementation((id: number) =>

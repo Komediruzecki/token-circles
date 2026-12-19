@@ -72,7 +72,7 @@ import {
   needsMinimizing,
 } from '../../../../shared/transactionSources'
 import { transferPairKey, waitingPairKey } from '../../../../shared/transferLinks'
-import { householdProfileIds } from '../apiProfileScope'
+import { householdProfileIds, storedProfileSelection } from '../apiProfileScope'
 import {
   ANCHORS_STORE,
   anchorsOfAccount,
@@ -109,7 +109,7 @@ import {
 } from './exampleSeed'
 import { addKeepingIds, asRetirementGoalRow, isLegacyRetirementGoal } from './retirementGoalRows'
 import { DEFAULT_PROFILE_NAME, fileUnfiledRows } from './unfiledProfileRows'
-import type { IDBPDatabase } from 'idb'
+import type { IDBPDatabase, IDBPTransaction } from 'idb'
 import type {
   AutopayAnswer,
   AutopayAsk,
@@ -154,6 +154,9 @@ import type { ExampleTier } from './exampleProfiles'
 import type { AccountKey, ExamplePlan, PlannedTransaction } from './exampleSeed'
 
 const DB_NAME = 'finance-manager'
+
+/** A readwrite transaction a caller opened and commits, over the stores the callee names. */
+type WriteTx = IDBPTransaction<unknown, string[], 'readwrite'>
 // DB_VERSION lives in ./dbVersion, which the build stamps into version.json for the deploy's
 // never-go-down check (deploy-frontend.yml). Raise it there.
 
@@ -1087,7 +1090,7 @@ export async function upgradeSchema(
 
 let dbPromise: ReturnType<typeof openDB> | null = null
 /** Why this tab gave its connection up for another tab, once it has. */
-let releasedFor: 'upgrade' | 'reset' | 'examples' | null = null
+let releasedFor: 'upgrade' | 'reset' | null = null
 /** This tab's upgrade is waiting for another tab to close its connection. */
 let upgradeBlocked = false
 
@@ -1155,7 +1158,7 @@ export function getDB() {
   return dbPromise
 }
 
-/** The channel a tab tells the others on that it is resetting the example profiles. */
+/** The channel a tab tells the others on that it has reset the example profiles. */
 export const EXAMPLES_RESET_CHANNEL = 'tc-local-examples-reset'
 /** This tab, so it does not act on its own message. */
 const THIS_TAB = `${Date.now()}-${Math.random().toString(36).slice(2)}`
@@ -1178,7 +1181,7 @@ function examplesResetChannel(): BroadcastChannel | null {
   ;(examplesChannel as unknown as { unref?: () => void }).unref?.()
   examplesChannel.onmessage = (event: MessageEvent) => {
     const data = event.data as Partial<ExamplesResetMessage> | null
-    if (data?.kind === 'tc-examples-reset' && data.tab !== THIS_TAB) releaseForExampleReset()
+    if (data?.kind === 'tc-examples-reset' && data.tab !== THIS_TAB) heardExampleReset()
   }
   return examplesChannel
 }
@@ -1188,26 +1191,16 @@ function listenForExampleResets(): void {
 }
 
 /**
- * Another tab is resetting the example profiles. This tab shows rows, ids and lists of the old
- * ones, and anything it wrote now would put them back, or file new rows under categories and
- * accounts that are gone. So it lets the database go as it does for an upgrade (getDB's
- * `blocking`): every read and write from here waits, and the notice asks for a reload.
+ * Another tab has reset the example profiles. This tab's lists of them are out of date, so the
+ * notice asks for a reload. Its connection stays: closing it would cut a write of this tab's in
+ * half (an import into the person's own profile, say). Anything it writes from the old lists can
+ * only reach example profiles, by ids of rows that are gone, and is refused or lands in an example.
  */
-function releaseForExampleReset(): void {
-  if (releasedFor) return
-  releasedFor = 'examples'
-  const held = dbPromise
-  dbPromise = new Promise<never>(() => {})
-  void held?.then(
-    (db) => {
-      db.close()
-    },
-    () => {}
-  )
+function heardExampleReset(): void {
   announceConnectionReleased('examples', true)
 }
 
-/** Tells the other open tabs that this one is resetting the example profiles. */
+/** Tells the other open tabs that this one has reset the example profiles. */
 function announceExamplesReset(): void {
   const message: ExamplesResetMessage = { kind: 'tc-examples-reset', tab: THIS_TAB }
   try {
@@ -1533,9 +1526,14 @@ export class IndexedDBAdapter implements StorageAdapter {
        * to them: a reset of the example data writes fresh rows onto the same profiles.
        */
       resetProfiles?: boolean
-    } = {}
+    } = {},
+    /**
+     * A transaction the caller opened over every store and commits itself, with its database: a
+     * reset of the example data deletes and writes in one, so a failure leaves it as it was.
+     */
+    outer?: { tx: WriteTx; db: IDBPDatabase }
   ): Promise<void> {
-    const db = await getDB()
+    const db = outer?.db ?? (await getDB())
     const pidSet = new Set(profileIds)
     if (pidSet.size === 0) return
     // Everything of the profiles goes: on a delete, and on a reset that keeps only the rows.
@@ -1583,7 +1581,7 @@ export class IndexedDBAdapter implements StorageAdapter {
       ...(options.deleteProfiles && db.objectStoreNames.contains('profiles') ? ['profiles'] : []),
       ...(db.objectStoreNames.contains('settings') ? ['settings'] : []),
     ]
-    const tx = db.transaction(transactionStores, 'readwrite')
+    const tx = outer?.tx ?? db.transaction(transactionStores, 'readwrite')
 
     const accountIds = new Set<number>()
     if (profileStores.includes('accounts')) {
@@ -1656,7 +1654,7 @@ export class IndexedDBAdapter implements StorageAdapter {
       }
     }
 
-    await tx.done
+    if (!outer) await tx.done
   }
 
   async resetProfileCategories(profileId: number): Promise<void> {
@@ -2877,12 +2875,20 @@ export class IndexedDBAdapter implements StorageAdapter {
   }
 
   /** Deletes the rows `ids` names that are still there, and answers how many it deleted. */
-  async bulkDeleteTransactions(ids: number[]): Promise<number> {
-    const db = await getDB()
-    const t = db.transaction(
-      ['transactions', 'accounts', SOURCES_STORE, REVIEWS_STORE, ANCHORS_STORE, ...PAYMENT_STORES],
-      'readwrite'
-    )
+  async bulkDeleteTransactions(ids: number[], outer?: WriteTx): Promise<number> {
+    const t =
+      outer ??
+      (await getDB()).transaction(
+        [
+          'transactions',
+          'accounts',
+          SOURCES_STORE,
+          REVIEWS_STORE,
+          ANCHORS_STORE,
+          ...PAYMENT_STORES,
+        ],
+        'readwrite'
+      )
     const txStore = t.objectStore('transactions')
     const deltasByProfile = new Map<number, { accountId: number; delta: number; date: string }[]>()
     const deleted: number[] = []
@@ -2902,7 +2908,7 @@ export class IndexedDBAdapter implements StorageAdapter {
     for (const [profileId, deltas] of deltasByProfile) {
       await this._applyDeltasInTx(t, deltas, profileId)
     }
-    await t.done
+    if (!outer) await t.done
     return deleted.length
   }
 
@@ -3741,9 +3747,17 @@ export class IndexedDBAdapter implements StorageAdapter {
         const names = distinctProfileNames(data.profiles.map((p) => p.name))
         for (const [index, p] of data.profiles.entries()) {
           const oldId = p.id
+          const mark = (p as { example_tier?: unknown }).example_tier
           const newId = (await tx.objectStore('profiles').add({
             name: names[index],
-            created_at: p.created_at || new Date().toISOString(),
+            // A restore keeps when a profile was made and whether it is an example, both of
+            // which say which profiles a reset of the example data may delete
+            // (exampleProfiles.ts). A backup that does not say when keeps it unsaid: the list
+            // fills in a time to show, and the rule keeps an undated profile as the person's.
+            ...(typeof p.created_at === 'string' && p.created_at !== ''
+              ? { created_at: p.created_at }
+              : {}),
+            ...(mark === 'low' || mark === 'mid' || mark === 'high' ? { example_tier: mark } : {}),
           })) as number
           profileIdMap.set(oldId, newId)
         }
@@ -4367,24 +4381,34 @@ async function writeExampleProfiles(
   ids: number[]
 ): Promise<void> {
   const idsByTier = new Map(EXAMPLE_TIERS.map((tier, index) => [tier, ids[index]!]))
-  await writeExampleTiers(db, idsByTier, new Set(EXAMPLE_TIERS))
+  const plans = planExampleProfiles(new Date())
+  const t = db.transaction(exampleStores(db), 'readwrite')
+  await writeExampleTiers(t, plans, idsByTier, new Set(EXAMPLE_TIERS), new Map())
+  await t.done
+}
+
+/** Every store a seed or a reset of the example data writes to: all of them but the log. */
+function exampleStores(db: { objectStoreNames: DOMStringList }): string[] {
+  return Array.from(db.objectStoreNames).filter((store) => store !== 'logs')
 }
 
 /**
- * Writes today's plan onto the example profiles of the tiers `fresh`, which have no rows. The
- * examples of the other tiers in `idsByTier` keep theirs, apart from the transfers they have with a
- * fresh one: a transfer between two examples belongs to both, and their halves of it are written
- * again with the fresh one's (the caller deleted the old ones). A transfer whose other example is
- * not there at all is written as an ordinary row, as a delete leaves one (unlinkTransferHalvesOutside),
- * so the account's balance still adds up. The seed record says the data is today's only when every
- * example there is.
+ * Writes the plans onto the example profiles of the tiers `fresh`, which have no rows, inside the
+ * caller's transaction. The examples of the other tiers in `idsByTier` keep theirs, apart from the
+ * transfers they have with a fresh one: a transfer between two examples belongs to both, and their
+ * halves of it are written again with the fresh one's (the caller deleted the old ones), stamped
+ * with `stampOf` that profile's own seed time, so they do not read as the person's edits
+ * (exampleEdits). A transfer whose other example is not there at all is written as an ordinary row,
+ * as a delete leaves one (unlinkTransferHalvesOutside), so the account's balance still adds up. The
+ * seed record says the data is today's only when every example there is.
  */
 async function writeExampleTiers(
-  db: Awaited<ReturnType<typeof getDB>>,
+  t: WriteTx,
+  plans: readonly ExamplePlan[],
   idsByTier: ReadonlyMap<ExampleTier, number>,
-  fresh: ReadonlySet<ExampleTier>
+  fresh: ReadonlySet<ExampleTier>,
+  stampOf: ReadonlyMap<number, string>
 ): Promise<void> {
-  const plans = planExampleProfiles(new Date())
   const profileOfTier = new Map<string, number>(idsByTier)
   // A household transfer's two halves share one group id, written on two profiles.
   const groups = new Map<string, string>()
@@ -4411,12 +4435,14 @@ async function writeExampleTiers(
     const paired = (row: PlannedTransaction) =>
       partnersOf(plan.tier, row).every((other) => idsByTier.has(other))
     if (fresh.has(plan.tier)) {
-      await writeExamplePlan(db, profileId, plan, profileOfTier, groupId, paired)
+      await writeExamplePlan(t, profileId, plan, profileOfTier, groupId, paired)
     } else {
       const shared = plan.transactions.filter((row) =>
         partnersOf(plan.tier, row).some((other) => fresh.has(other))
       )
-      if (shared.length > 0) await writeExampleTransfers(db, profileId, plan, shared, groupId)
+      if (shared.length > 0) {
+        await writeExampleTransfers(t, profileId, plan, shared, groupId, stampOf.get(profileId))
+      }
     }
   }
   if ([...idsByTier.keys()].every((tier) => fresh.has(tier))) {
@@ -4424,7 +4450,7 @@ async function writeExampleTiers(
       version: EXAMPLE_SEED_VERSION,
       seeded_at: new Date().toISOString(),
     }
-    await db.put('settings', { key: EXAMPLE_SEED_KEY, value: record })
+    await t.objectStore('settings').put({ key: EXAMPLE_SEED_KEY, value: record })
   }
 }
 
@@ -4523,10 +4549,25 @@ export class NotAnExampleProfileError extends Error {
   }
 }
 
+/** One example profile, as the Danger Zone lists it before a reset. */
+export interface ExampleResetProfile {
+  id: number
+  name: string
+  tier: ExampleTier
+  /** When it was made, or null when the row does not say. */
+  created_at: string | null
+  transaction_count: number
+}
+
 /** What a reset of the example data would do, for the Danger Zone to say before it starts. */
 export interface ExampleResetPreview {
-  /** The example profiles there are, by exampleProfiles.ts, in id order. */
-  examples: Array<{ id: number; name: string; tier: ExampleTier }>
+  /** Every example profile there is (exampleProfiles.ts), in id order. */
+  examples: ExampleResetProfile[]
+  /**
+   * The examples a reset of all of them deletes instead of filling again: a second example of a
+   * tier, as two tabs seeding at once could make before 30 Oct 2026. The first of each tier stays.
+   */
+  duplicates: ExampleResetProfile[]
   /** Every other profile: the person's own, which no reset changes. */
   own: Array<{ id: number; name: string }>
   /** The examples a reset of all of them brings back: deleted ones, or renamed ones. */
@@ -4535,26 +4576,77 @@ export interface ExampleResetPreview {
   blocked: string[]
 }
 
-export async function exampleResetPreview(): Promise<ExampleResetPreview> {
-  const db = await getDB()
-  const profiles = (await db.getAll('profiles')) as ProfileRecord[]
-  const examples = await exampleProfilesIn(db)
-  const exampleIds = new Set(examples.map((p) => p.id))
-  const own = profiles.filter((p) => !exampleIds.has(p.id))
-  const present = new Set(examples.map((p) => p.tier))
-  const restores: string[] = []
-  const blocked: string[] = []
+/** The examples among `profiles`, each with its stored row. */
+function exampleRowsOf(
+  profiles: readonly ProfileRecord[]
+): Array<ProfileRecord & { tier: ExampleTier }> {
+  const tiers = new Map(exampleProfilesAmong(profiles).map((p) => [p.id, p.tier]))
+  return profiles.filter((p) => tiers.has(p.id)).map((p) => ({ ...p, tier: tiers.get(p.id)! }))
+}
+
+/** The first example of each tier, by id: the one a reset of all of them keeps. */
+function firstOfEachTier(
+  examples: ReadonlyArray<{ id: number; tier: ExampleTier }>
+): Map<ExampleTier, number> {
+  const first = new Map<ExampleTier, number>()
+  for (const profile of [...examples].sort((a, b) => a.id - b.id)) {
+    if (!first.has(profile.tier)) first.set(profile.tier, profile.id)
+  }
+  return first
+}
+
+/** The missing tiers a reset of all of them brings back, and the ones a profile's name blocks. */
+function missingTiers(
+  profiles: readonly ProfileRecord[],
+  present: ReadonlyMap<ExampleTier, number>
+): { restores: ExampleTier[]; blocked: ExampleTier[] } {
+  const restores: ExampleTier[] = []
+  const blocked: ExampleTier[] = []
   for (const [index, tier] of EXAMPLE_TIERS.entries()) {
     if (present.has(tier)) continue
-    const name = EXAMPLE_TIER_NAMES[index]!
-    if (clashingProfileName(own, name) === null) restores.push(name)
-    else blocked.push(name)
+    if (clashingProfileName(profiles, EXAMPLE_TIER_NAMES[index]!) === null) restores.push(tier)
+    else blocked.push(tier)
   }
+  return { restores, blocked }
+}
+
+const nameOfTier = (tier: ExampleTier): string => EXAMPLE_TIER_NAMES[EXAMPLE_TIERS.indexOf(tier)]!
+
+/**
+ * The ids of this browser's example profiles, by exampleProfiles.ts's rule: the only profiles any
+ * removal of the example data may delete.
+ */
+export async function exampleProfileIds(): Promise<number[]> {
+  const db = await getDB()
+  return exampleProfilesAmong((await db.getAll('profiles')) as ProfileRecord[]).map((p) => p.id)
+}
+
+export async function exampleResetPreview(): Promise<ExampleResetPreview> {
+  const db = await getDB()
+  const t = db.transaction(['profiles', 'transactions'], 'readonly')
+  const profiles = (await t.objectStore('profiles').getAll()) as ProfileRecord[]
+  const examples = exampleRowsOf(profiles)
+  const listed: ExampleResetProfile[] = []
+  for (const profile of examples) {
+    listed.push({
+      id: profile.id,
+      name: profile.name,
+      tier: profile.tier,
+      created_at: typeof profile.created_at === 'string' ? profile.created_at : null,
+      transaction_count: await t.objectStore('transactions').index('by_profile').count(profile.id),
+    })
+  }
+  await t.done
+  const exampleIds = new Set(examples.map((p) => p.id))
+  const first = firstOfEachTier(examples)
+  const kept = new Set(first.values())
+  const { restores, blocked } = missingTiers(profiles, first)
   return {
-    examples: examples.map(({ id, name, tier }) => ({ id, name, tier })),
-    own: own.map(({ id, name }) => ({ id, name })),
-    restores,
-    blocked,
+    examples: listed,
+    duplicates: listed.filter((p) => !kept.has(p.id)),
+    own: profiles.filter((p) => !exampleIds.has(p.id)).map(({ id, name }) => ({ id, name })),
+    restores: restores.map(nameOfTier),
+    blocked: blocked.map(nameOfTier),
   }
 }
 
@@ -4565,6 +4657,29 @@ function transferGroupOf(row: Record<string, unknown>): string | null {
     : null
 }
 
+/** What a reset did: the profiles it filled again, brought back and deleted. */
+export interface ExampleResetOutcome {
+  reset: number[]
+  restored: number[]
+  /** Second examples of a tier, deleted by a reset of all of them, with the one kept instead. */
+  removed: Array<{ id: number; keptId: number }>
+}
+
+/** One reset at a time, across the tabs where the browser has Web Locks, and in this tab. */
+const EXAMPLE_RESET_LOCK = 'tc-example-reset'
+let resetInThisTab: Promise<unknown> = Promise.resolve()
+
+function underExampleResetLock<T>(run: () => Promise<T>): Promise<T> {
+  const locks = (globalThis.navigator as { locks?: LockManager } | undefined)?.locks
+  const queued = resetInThisTab.then((): Promise<T> =>
+    typeof locks?.request === 'function'
+      ? (locks.request(EXAMPLE_RESET_LOCK, run) as Promise<T>)
+      : run()
+  )
+  resetInThisTab = queued.catch(() => undefined)
+  return queued
+}
+
 /**
  * Starts example profiles over with today's seed: `'all'` every example profile, and the examples
  * the person deleted come back; a profile id that one example profile only, which must be one
@@ -4573,124 +4688,193 @@ function transferGroupOf(row: Record<string, unknown>): string | null {
  * Every row of a profile it starts over goes, in every store, with its import choices, its settings
  * (exampleProfiles.ts lists the localStorage keys) and the rows a restored backup kept for it. The
  * profile row stays, with its id: the profile in use, the profiles in view and the people linked to
- * it on other profiles still name it, and reach the fresh copy.
+ * it on other profiles still name it, and reach the fresh copy. A reset of all of them deletes a
+ * second example of a tier (ExampleResetPreview.duplicates), and what named it names the first.
  *
  * Every other profile keeps its rows as they are, with one change, the one a profile delete makes:
  * the person's half of a transfer with an example becomes an ordinary transaction, because a half
  * whose other half is gone shows on no screen. The halves another example has of a transfer with
  * one that starts over are made again with it (writeExampleTiers).
  *
- * The other open tabs are told first, and stop reading and writing until they are reloaded
- * (announceExamplesReset), so none writes what it shows of the old examples back.
+ * All of it is one readwrite transaction over every store, with the fresh plans made first: a
+ * failure or a closed tab leaves the old examples, never half of the new ones. Resets run one at a
+ * time (Web Locks), and once one has committed the other open tabs are told (announceExamplesReset).
+ * A tab that still shows the old examples can only write to example profiles, which keep their
+ * ids, by row ids that are gone: the person's own profiles are out of its reach either way.
  */
-export async function resetExampleProfiles(
-  target: 'all' | number
-): Promise<{ reset: number[]; restored: number[] }> {
-  const db = await getDB()
-  const examples = await exampleProfilesIn(db)
-  const chosen = target === 'all' ? examples : examples.filter((p) => p.id === target)
-  if (target !== 'all' && chosen.length === 0) throw new NotAnExampleProfileError(target)
-  announceExamplesReset()
+export function resetExampleProfiles(target: 'all' | number): Promise<ExampleResetOutcome> {
+  return underExampleResetLock(async () => {
+    const db = await getDB()
+    const plans = planExampleProfiles(new Date())
+    const t = db.transaction(exampleStores(db), 'readwrite')
+    let outcome: ExampleResetOutcome
+    try {
+      outcome = await resetInTransaction(t, db as unknown as IDBPDatabase, target, plans)
+      await t.done
+    } catch (error) {
+      try {
+        t.abort()
+      } catch {
+        // The failing request may already have aborted it.
+      }
+      await t.done.catch(() => undefined)
+      throw error
+    }
+    const touched = [...outcome.reset, ...outcome.removed.map((r) => r.id)]
+    if (touched.length === 0 && outcome.restored.length === 0) return outcome
+    forgetProfileLocalKeys(touched)
+    followRemovedProfiles(outcome.removed)
+    if (outcome.restored.length > 0) localStorage.setItem('finance_had_profiles', '1')
+    announceExamplesReset()
+    return outcome
+  })
+}
+
+async function resetInTransaction(
+  t: WriteTx,
+  db: IDBPDatabase,
+  target: 'all' | number,
+  plans: readonly ExamplePlan[]
+): Promise<ExampleResetOutcome> {
+  const profileStore = t.objectStore('profiles')
+  const profiles = (await profileStore.getAll()) as ProfileRecord[]
+  const examples = exampleRowsOf(profiles)
+  const first = firstOfEachTier(examples)
+
+  let kept: Array<ProfileRecord & { tier: ExampleTier }>
+  let extra: Array<ProfileRecord & { tier: ExampleTier }> = []
+  if (target === 'all') {
+    kept = examples.filter((p) => first.get(p.tier) === p.id)
+    extra = examples.filter((p) => first.get(p.tier) !== p.id)
+  } else {
+    const chosen = examples.find((p) => p.id === target)
+    if (!chosen) throw new NotAnExampleProfileError(target)
+    kept = [chosen]
+  }
+  const restores = target === 'all' ? missingTiers(profiles, first).restores : []
+  if (kept.length === 0 && extra.length === 0 && restores.length === 0) {
+    return { reset: [], restored: [], removed: [] }
+  }
 
   // The first reset marks the examples it found by the rule for browsers seeded before the mark,
   // so from now on the mark decides (exampleProfiles.ts).
-  const unmarked = examples.filter((p) => p.example_tier !== p.tier)
-  if (unmarked.length > 0) {
-    const tx = db.transaction('profiles', 'readwrite')
-    for (const profile of unmarked) {
-      const row = (await tx.store.get(profile.id)) as ProfileRecord | undefined
-      if (row) await tx.store.put({ ...row, example_tier: profile.tier })
-    }
-    await tx.done
-  }
-
-  // One profile per tier starts over; a second example of the same tier goes.
-  const idsByTier = new Map<ExampleTier, number>()
   for (const profile of examples) {
-    if (!idsByTier.has(profile.tier)) idsByTier.set(profile.tier, profile.id)
+    if (profile.example_tier !== profile.tier) {
+      const { tier: _tier, ...row } = profile
+      await profileStore.put({ ...row, example_tier: profile.tier })
+    }
   }
-  const kept = chosen.filter((p) => idsByTier.get(p.tier) === p.id)
-  const extra = chosen.filter((p) => idsByTier.get(p.tier) !== p.id)
-  const chosenIds = new Set(chosen.map((p) => p.id))
+
+  const keptIds = new Set(kept.map((p) => p.id))
+  const goneIds = new Set([...keptIds, ...extra.map((p) => p.id)])
+  const others = examples.filter((p) => !goneIds.has(p.id))
+  const tierOf = new Map(examples.map((p) => [p.id, p.tier]))
+
+  // The other examples' halves of their transfers with the ones starting over: they go, and are
+  // written again with the fresh ones, on the profile that had them.
+  const rows = (await t.objectStore('transactions').getAll()) as Array<Record<string, unknown>>
+  const groups = new Set(
+    rows
+      .filter((row) => keptIds.has(row.profile_id as number))
+      .map(transferGroupOf)
+      .filter((group): group is string => group !== null)
+  )
+  const otherIds = new Set(others.map((p) => p.id))
+  const halves = rows.filter((row) => {
+    const group = transferGroupOf(row)
+    return otherIds.has(row.profile_id as number) && group !== null && groups.has(group)
+  })
+
+  // Which profile of each tier the fresh rows go to and pair with.
+  const idsByTier = new Map<ExampleTier, number>()
+  if (target === 'all') {
+    for (const [tier, id] of first) idsByTier.set(tier, id)
+  } else {
+    for (const profile of others) {
+      if (!idsByTier.has(profile.tier)) idsByTier.set(profile.tier, profile.id)
+    }
+    // The examples the reset one had transfers with are the ones it pairs with again.
+    for (const half of halves) {
+      const id = half.profile_id as number
+      idsByTier.set(tierOf.get(id)!, id)
+    }
+    idsByTier.set(kept[0]!.tier, kept[0]!.id)
+  }
+
   const adapter = new IndexedDBAdapter()
-
-  // The other examples' halves of their transfers with the ones starting over.
-  const others = new Set(examples.filter((p) => !chosenIds.has(p.id)).map((p) => p.id))
-  if (others.size > 0 && chosenIds.size > 0) {
-    const rows = (await db.getAll('transactions')) as Array<Record<string, unknown>>
-    const groups = new Set(
-      rows
-        .filter((row) => chosenIds.has(row.profile_id as number))
-        .map(transferGroupOf)
-        .filter((group): group is string => group !== null)
+  if (halves.length > 0) {
+    await adapter.bulkDeleteTransactions(
+      halves.map((row) => row.id as number),
+      t
     )
-    const halves = rows
-      .filter((row) => others.has(row.profile_id as number))
-      .filter((row) => {
-        const group = transferGroupOf(row)
-        return group !== null && groups.has(group)
-      })
-      .map((row) => row.id as number)
-    if (halves.length > 0) await adapter.bulkDeleteTransactions(halves)
   }
-
   if (extra.length > 0) {
     await adapter.clearProfileData(
       extra.map((p) => p.id),
-      { deleteProfiles: true }
+      { deleteProfiles: true },
+      { tx: t, db }
     )
   }
-  if (kept.length > 0) {
-    await adapter.clearProfileData(
-      kept.map((p) => p.id),
-      { resetProfiles: true }
-    )
-  }
-  await dropBackupExtensionRows(db, chosenIds)
-  forgetProfileLocalKeys(chosenIds)
+  await adapter.clearProfileData([...keptIds], { resetProfiles: true }, { tx: t, db })
+  await dropBackupExtensionRows(t, goneIds)
 
   // The fresh copies count their rows from now (exampleEdits), and the missing examples come back.
   const now = new Date().toISOString()
-  const restored: number[] = []
   const fresh = new Set<ExampleTier>(kept.map((p) => p.tier))
-  const tx = db.transaction('profiles', 'readwrite')
   for (const profile of kept) {
-    const row = (await tx.store.get(profile.id)) as ProfileRecord | undefined
-    if (row) await tx.store.put({ ...row, created_at: now, example_tier: profile.tier })
+    const { tier: _tier, ...row } = profile
+    await profileStore.put({ ...row, created_at: now, example_tier: profile.tier })
   }
-  if (target === 'all') {
-    const profiles = (await tx.store.getAll()) as ProfileRecord[]
-    for (const [index, tier] of EXAMPLE_TIERS.entries()) {
-      if (idsByTier.has(tier)) continue
-      const name = EXAMPLE_TIER_NAMES[index]!
-      // A profile of the person's has the name: it stays theirs, and no example takes the name.
-      if (clashingProfileName(profiles, name) !== null) continue
-      const id = (await tx.store.add({ name, created_at: now, example_tier: tier })) as number
-      idsByTier.set(tier, id)
-      fresh.add(tier)
-      restored.push(id)
-    }
+  const restored: number[] = []
+  for (const tier of restores) {
+    const id = (await profileStore.add({
+      name: nameOfTier(tier),
+      created_at: now,
+      example_tier: tier,
+    })) as number
+    idsByTier.set(tier, id)
+    fresh.add(tier)
+    restored.push(id)
   }
-  await tx.done
-  if (restored.length > 0) localStorage.setItem('finance_had_profiles', '1')
 
-  await writeExampleTiers(db, idsByTier, fresh)
-  return { reset: kept.map((p) => p.id), restored }
+  const stampOf = new Map<number, string>()
+  for (const profile of others) {
+    if (typeof profile.created_at === 'string') stampOf.set(profile.id, profile.created_at)
+  }
+  await writeExampleTiers(t, plans, idsByTier, fresh, stampOf)
+  return {
+    reset: [...keptIds],
+    restored,
+    removed: extra.map((p) => ({ id: p.id, keptId: first.get(p.tier)! })),
+  }
+}
+
+/**
+ * Points what named a deleted second example at the first one of its tier, as profilesDelete moves
+ * the profile in use and the profiles in view off a profile it deletes.
+ */
+function followRemovedProfiles(removed: ReadonlyArray<{ id: number; keptId: number }>): void {
+  if (removed.length === 0) return
+  const keptFor = new Map(removed.map((r) => [r.id, r.keptId]))
+  const current = Number(localStorage.getItem('currentProfileId'))
+  if (keptFor.has(current)) localStorage.setItem('currentProfileId', String(keptFor.get(current)))
+  const selected = storedProfileSelection()
+  if (selected.length === 0) return
+  const next = [...new Set(selected.map((id) => keptFor.get(id) ?? id))]
+  localStorage.setItem('selectedProfileIds', JSON.stringify(next))
 }
 
 /** Drops the rows a restored backup kept for the profiles `ids` (backup.ts, its extensions). */
-async function dropBackupExtensionRows(
-  db: Awaited<ReturnType<typeof getDB>>,
-  ids: ReadonlySet<number>
-): Promise<void> {
+async function dropBackupExtensionRows(t: WriteTx, ids: ReadonlySet<number>): Promise<void> {
   if (ids.size === 0) return
-  const stored = (await db.get('settings', BACKUP_EXTENSION_SETTINGS_KEY)) as
+  const settings = t.objectStore('settings')
+  const stored = (await settings.get(BACKUP_EXTENSION_SETTINGS_KEY)) as
     { value?: unknown } | undefined
   if (!stored) return
   const extensions = readBackupExtensions(stored.value)
-  const keep = (rows: Record<string, unknown>[]) =>
-    rows.filter((row) => !ids.has(Number(row.profile_id)))
-  await db.put('settings', {
+  const keep = (list: Record<string, unknown>[]) =>
+    list.filter((row) => !ids.has(Number(row.profile_id)))
+  await settings.put({
     key: BACKUP_EXTENSION_SETTINGS_KEY,
     value: {
       ...(stored.value && typeof stored.value === 'object' ? stored.value : {}),
@@ -4771,21 +4955,24 @@ function exampleTransactionRecord(
 
 /**
  * Writes the planned transfer halves `rows` onto the example profile `profileId`, which keeps its
- * other rows: its categories and accounts are found by the plan's names, and the account balances
- * move as a written transaction moves them.
+ * other rows, inside the caller's transaction: its categories and accounts are found by the plan's
+ * names, the account balances move as a written transaction moves them, and the rows are stamped
+ * `stamp` (the profile's own seed time) when there is one.
  */
 async function writeExampleTransfers(
-  db: Awaited<ReturnType<typeof getDB>>,
+  t: WriteTx,
   profileId: number,
   plan: ExamplePlan,
   rows: readonly PlannedTransaction[],
-  groupId: (key: string) => string
+  groupId: (key: string) => string,
+  stamp: string | undefined
 ): Promise<void> {
-  const categories = (await db.getAllFromIndex('categories', 'by_profile', profileId)) as Array<
-    Record<string, unknown>
-  >
+  const categories = (await t
+    .objectStore('categories')
+    .index('by_profile')
+    .getAll(profileId)) as Array<Record<string, unknown>>
   const categoryId = new Map(categories.map((c) => [String(c.name), c.id as number]))
-  const accounts = (await db.getAllFromIndex('accounts', 'by_profile', profileId)) as Array<
+  const accounts = (await t.objectStore('accounts').index('by_profile').getAll(profileId)) as Array<
     Record<string, unknown>
   >
   const accountOfName = new Map(accounts.map((a) => [String(a.name), a.id as number]))
@@ -4804,25 +4991,26 @@ async function writeExampleTransfers(
     groupId,
     paired: () => true,
   }
-  const t = db.transaction(['transactions', 'accounts', ANCHORS_STORE], 'readwrite')
   const deltas: Array<{ accountId: number; delta: number; date: string }> = []
   for (const row of rows) {
-    const record = exampleTransactionRecord(row, context)
+    const record = {
+      ...exampleTransactionRecord(row, context),
+      ...(stamp ? { created_at: stamp, updated_at: stamp } : {}),
+    }
     const id = (await t.objectStore('transactions').add(record)) as number
     deltas.push(...datedBalanceDeltas({ ...(record as unknown as Transaction), id }))
   }
   await new IndexedDBAdapter()['_applyDeltasInTx'](t, deltas, profileId)
-  await t.done
 }
 
 /**
- * Write one example profile's plan (exampleSeed.ts) onto the profile `profileId`: its categories
- * and accounts first, for their ids, then every other row in one IndexedDB transaction. Every key
- * the API contract requires is written out: IndexedDB has no column defaults, so a key left off
- * is absent on the row and fails ApiClient's validation on every read.
+ * Write one example profile's plan (exampleSeed.ts) onto the profile `profileId`, inside the
+ * caller's transaction: its categories and accounts first, for their ids, then every other row.
+ * Every key the API contract requires is written out: IndexedDB has no column defaults, so a key
+ * left off is absent on the row and fails ApiClient's validation on every read.
  */
 async function writeExamplePlan(
-  db: Awaited<ReturnType<typeof getDB>>,
+  t: WriteTx,
   profileId: number,
   plan: ExamplePlan,
   profileOfTier: ReadonlyMap<string, number>,
@@ -4832,7 +5020,7 @@ async function writeExamplePlan(
   const seededAt = new Date().toISOString()
   const thisMonth = localDay(new Date()).slice(0, 7)
 
-  const head = db.transaction(['categories', 'accounts', PEOPLE_STORE], 'readwrite')
+  const head = t
   const catStore = head.objectStore('categories')
   if ((await catStore.index('by_profile').getAll(profileId)).length === 0) {
     await addDefaultCategories(catStore, profileId)
@@ -4884,21 +5072,9 @@ async function writeExamplePlan(
       })) as number
     )
   }
-  await head.done
 
   const catOf = (name: string | null): number | null =>
     name === null ? null : (categoryId.get(name) ?? null)
-  const stores = [
-    'transactions',
-    ANCHORS_STORE,
-    'bills',
-    'budgets',
-    'goals',
-    'loans',
-    'portfolioHoldings',
-    'settings',
-  ]
-  const t = db.transaction(stores, 'readwrite')
   const writes: Promise<unknown>[] = []
   const txStore = t.objectStore('transactions')
   const context: ExampleRowContext = {
@@ -4989,5 +5165,5 @@ async function writeExamplePlan(
       value: { ...plan.retirement },
     })
   )
-  await Promise.all([...writes, t.done])
+  await Promise.all(writes)
 }

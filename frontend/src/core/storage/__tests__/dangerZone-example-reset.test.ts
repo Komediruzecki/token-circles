@@ -13,7 +13,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { exampleProfilesAmong } from '../exampleProfiles'
 import { EXAMPLE_SEED_VERSION } from '../exampleSeed'
-import { EXAMPLE_SEED_KEY, getDB, seedDemoProfiles } from '../idb'
+import { EXAMPLE_SEED_KEY, exampleResetPreview, getDB, seedDemoProfiles } from '../idb'
 import { routeApiRequest } from '../localApiRouter'
 
 type Row = Record<string, any>
@@ -158,15 +158,28 @@ describe('which profiles are examples', () => {
     ])
   })
 
-  it('takes unmarked ones only in seed order, confirmed by another of the same run', () => {
+  it('takes unmarked ones only when made in one seed run, in tier order', () => {
+    const at = (seconds: number) => new Date(Date.UTC(2026, 5, 1, 9, 0, seconds)).toISOString()
+    const u = (id: number, name: string, created_at?: string) => ({ id, name, created_at })
+    // One run: ids renumbered by a restore, made a second or two apart.
     expect(
-      exampleProfilesAmong([p(4, LOW), p(5, MID), p(7, 'Our flat'), p(8, HIGH)]).map((e) => e.id)
-    ).toEqual([4, 5])
-    // One left alone, or one the person named after an example later, is theirs.
-    expect(exampleProfilesAmong([p(2, MID), p(5, 'Our flat')])).toEqual([])
-    expect(exampleProfilesAmong([p(1, LOW), p(2, MID), p(4, HIGH)]).map((e) => e.id)).toEqual([
-      1, 2,
+      exampleProfilesAmong([u(9, LOW, at(0)), u(4, MID, at(2)), u(7, HIGH, at(3))]).map((e) => e.id)
+    ).toEqual([4, 7, 9])
+    // Mid deleted: Low and High still make one run, two steps apart.
+    expect(exampleProfilesAmong([u(1, LOW, at(0)), u(3, HIGH, at(50))]).map((e) => e.id)).toEqual([
+      1, 3,
     ])
+    // The person made "Example High Income" a day later, next to the seeded Mid: it is theirs.
+    const nextDay = new Date(Date.UTC(2026, 5, 2, 9)).toISOString()
+    expect(
+      exampleProfilesAmong([u(1, LOW, at(0)), u(2, MID, at(1)), u(4, HIGH, nextDay)]).map(
+        (e) => e.id
+      )
+    ).toEqual([1, 2])
+    // Out of tier order, a lone one, or one with no time: the person's.
+    expect(exampleProfilesAmong([u(1, LOW, at(30)), u(2, MID, at(0))])).toEqual([])
+    expect(exampleProfilesAmong([u(2, MID, at(0)), u(5, 'Our flat', at(1))])).toEqual([])
+    expect(exampleProfilesAmong([u(1, LOW), u(2, MID), u(3, HIGH)])).toEqual([])
   })
 
   it('marks the profiles the seed makes', async () => {
@@ -405,6 +418,11 @@ describe('a browser seeded before the mark', () => {
     }
     expect((await call('DELETE', `/profiles/${ids.get(HIGH)}`)).status).toBe(200)
     const theirs = await ownProfile(HIGH)
+    // Made by hand, a day after the seed.
+    await db.put('profiles', {
+      ...((await db.get('profiles', theirs)) as Row),
+      created_at: new Date(Date.now() + 86_400_000).toISOString(),
+    })
     const before = await everything()
 
     await call('POST', '/profiles/reseed-demo', { scope: 'all' })
@@ -419,5 +437,77 @@ describe('a browser seeded before the mark', () => {
     expect(
       rowsOf(after, new Set([ids.get(LOW)!])).transactions!.filter((r) => lowOld.has(r.id))
     ).toEqual([])
+  }, 120_000)
+})
+
+describe('a second example of a tier', () => {
+  /** A second set, as two tabs seeding at once could make before the claim. */
+  async function secondSet(): Promise<number[]> {
+    const db = await getDB()
+    const ids: number[] = []
+    for (const [name, tier] of [
+      [LOW, 'low'],
+      [MID, 'mid'],
+      [HIGH, 'high'],
+    ] as const) {
+      ids.push(
+        (await db.add('profiles', {
+          name,
+          created_at: '2026-06-01T00:00:00.000Z',
+          example_tier: tier,
+        })) as number
+      )
+    }
+    return ids
+  }
+
+  it('is listed with when it was made and its rows, and "All" deletes it', async () => {
+    const first = await profileIds()
+    const second = await secondSet()
+    const preview = await exampleResetPreview()
+    expect(preview.duplicates.map((p) => p.id)).toEqual(second)
+    const mid = preview.examples.find((p) => p.id === first.get(MID))!
+    expect(mid.created_at).toEqual(expect.any(String))
+    expect(mid.transaction_count).toBeGreaterThan(1000)
+
+    localStorage.setItem('currentProfileId', String(second[1]))
+    localStorage.setItem('selectedProfileIds', JSON.stringify([second[1], first.get(LOW)]))
+    const reply = await call('POST', '/profiles/reseed-demo', { scope: 'all' })
+    expect(((await reply.json()) as Row).removed).toEqual(second)
+
+    const db = await getDB()
+    for (const id of second) expect(await db.get('profiles', id)).toBeUndefined()
+    // What named a deleted copy names the first of its tier, as a profile delete moves them.
+    expect(localStorage.getItem('currentProfileId')).toBe(String(first.get(MID)))
+    expect(JSON.parse(localStorage.getItem('selectedProfileIds')!)).toEqual([
+      first.get(MID),
+      first.get(LOW),
+    ])
+  }, 120_000)
+})
+
+describe('a reset with nothing to do', () => {
+  it('changes nothing, tells no tab, and says so', async () => {
+    const db = await getDB()
+    // Every example deleted, and the person has profiles with all three names.
+    for (const id of (await profileIds()).values()) await db.delete('profiles', id)
+    // Made by hand, days apart, so no seed run.
+    for (const [day, name] of [LOW, MID, HIGH].entries()) {
+      await db.add('profiles', { name, created_at: `2026-03-0${day + 1}T10:00:00.000Z` })
+    }
+    const heard: unknown[] = []
+    const otherTab = new BroadcastChannel('tc-local-examples-reset')
+    otherTab.onmessage = (event) => {
+      heard.push(event.data)
+    }
+    const before = await everything()
+
+    const reply = await call('POST', '/profiles/reseed-demo', { scope: 'all' })
+    await new Promise((r) => setTimeout(r, 50))
+    otherTab.close()
+
+    expect(await reply.json()).toMatchObject({ message: 'Nothing to reset', reset: [] })
+    expect(await everything()).toEqual(before)
+    expect(heard).toEqual([])
   }, 120_000)
 })

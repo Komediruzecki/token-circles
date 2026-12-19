@@ -274,6 +274,9 @@ export function OnboardingWizard(props: OnboardingWizardProps) {
   // person's space as a new profile, never by renaming the example, and asks whether they stay:
   // removed by default, so the dashboard setup ends on is the person's own and nothing else.
   // Accounts never hold example profiles.
+  /** The local database's own say on which profiles are examples, loaded when it is needed. */
+  const localExampleIds = async () =>
+    new Set(await (await import('../../core/storage/idb')).exampleProfileIds())
   const exampleProfiles = () =>
     getStorageMode() === 'serverless'
       ? state.profiles.filter((p) => isExampleProfileName(p.name))
@@ -287,7 +290,12 @@ export function OnboardingWizard(props: OnboardingWizardProps) {
    * uses. The space is made and selected by now: one that will not go stays, and the toast says
    * where to remove it, while setup goes on.
    */
-  const removeExamples = async (examples: readonly { id: number; name: string }[]) => {
+  const removeExamples = async (named: readonly { id: number; name: string }[]) => {
+    // The name only offers them: what goes is what the local database counts as an example
+    // (exampleProfiles.ts), so a profile the person named after one is never deleted.
+    const examples = await localExampleIds()
+      .then((ids) => named.filter((p) => ids.has(p.id)))
+      .catch(() => [])
     const removed = new Set<number>()
     for (const example of examples) {
       try {
