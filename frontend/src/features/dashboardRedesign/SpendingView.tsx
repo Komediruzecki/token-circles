@@ -2,6 +2,7 @@ import { createMemo, createResource, For, Show } from 'solid-js'
 import { getCategorySvg } from '../../components/CategoryIcon'
 import { HeatGrid, LineChart, RankedBars } from '../../components/charts'
 import { TotalsOnlyNote } from '../../components/WidgetBoundary'
+import { answered } from '../../core/answered'
 import { apiHouseholdGet, formatCurrency, formatDate, getLocalCurrency } from '../../core/api'
 import { useAppState } from '../../core/appStore'
 import { entityVersion } from '../../core/dataVersions'
@@ -140,12 +141,8 @@ export default function SpendingView(props: SpendingViewProps) {
     return 1
   })
 
-  const budgetsLatest = () =>
-    budgetsResource.state === 'errored' || budgetsResource.error
-      ? undefined
-      : budgetsResource.latest
-  const prevYearHeatLatest = () =>
-    prevYearHeat.state === 'errored' || prevYearHeat.error ? undefined : prevYearHeat.latest
+  const budgetsLatest = () => answered(budgetsResource)
+  const prevYearHeatLatest = () => answered(prevYearHeat)
 
   const budgetRows = () => budgetsLatest() ?? []
 

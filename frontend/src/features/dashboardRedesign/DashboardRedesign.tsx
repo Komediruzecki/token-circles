@@ -25,6 +25,7 @@ import DashboardNextStep from '../../components/guidance/DashboardNextStep'
 import ProfileOwnerBadge, { spansProfiles } from '../../components/ProfileOwnerBadge'
 import TraceDrawer from '../../components/TraceDrawer'
 import { TotalsOnlyNote, WidgetBoundary } from '../../components/WidgetBoundary'
+import { answered } from '../../core/answered'
 import { api, apiHouseholdGet, formatCurrency, formatDate, getLocalCurrency } from '../../core/api'
 import { householdProfileIds } from '../../core/apiProfileScope'
 import { getProfileVersion, useAppState } from '../../core/appStore'
@@ -160,6 +161,23 @@ export default function DashboardRedesign() {
   // (/api/dashboard/net-worth) fail apart: each card says so when its own read failed.
   const [chartsError, setChartsError] = createSignal<string | null>(null)
   const [netWorthError, setNetWorthError] = createSignal<string | null>(null)
+  // What the figures on screen are for: the period, profile, tag and Include excluded they were
+  // read with. A refresh of those same figures that fails keeps them, under a slim notice with Try
+  // again (`staleReads`): emptying the cards on every failed reconnect read as lost data. A read for
+  // another period or profile that fails says so in its cards, as before: its figures would be
+  // another view's.
+  const [metricsFor, setMetricsFor] = createSignal<string | null>(null)
+  const [chartsFor, setChartsFor] = createSignal<string | null>(null)
+  const [staleReads, setStaleReads] = createSignal<ReadonlySet<string>>(new Set())
+  const markStale = (read: string, stale: boolean) => {
+    setStaleReads((now) => {
+      if (now.has(read) === stale) return now
+      const next = new Set(now)
+      if (stale) next.add(read)
+      else next.delete(read)
+      return next
+    })
+  }
   const [trace, setTrace] = createSignal<CalcTrace | null>(null)
 
   // The one month the Spending view shows: a carried year or range is its month that has today, or
@@ -278,12 +296,15 @@ export default function DashboardRedesign() {
     gatedSource('dashboard', () => [state.profileVersion, entityVersion('tags')].join('|')),
     async () => api.getTags().catch(() => [] as Models.Tag[])
   )
-  const tags = () => tagsResource.latest ?? []
+  // Read without suspending (core/answered.ts): the tag list holds nothing up, and a tag read that
+  // never answered used to keep the whole page on "Loading...".
+  const tags = () => answered(tagsResource) ?? []
   const activeTag = createMemo(() => tags().find((t) => t.id === selectedTagId()) ?? null)
 
   createEffect(() => {
     const id = selectedTagId()
-    if (id !== null && tagsResource.latest && !tagsResource.latest.some((t) => t.id === id)) {
+    const known = tagsResource.state === 'ready' ? tagsResource.latest : undefined
+    if (id !== null && known && !known.some((t) => t.id === id)) {
       selectTag(null)
     }
   })
@@ -314,10 +335,32 @@ export default function DashboardRedesign() {
     }
   )
 
-  const heatmapData = () =>
-    heatmapResource.state === 'errored' || heatmapResource.error
-      ? undefined
-      : heatmapResource.latest
+  // What the heatmap's figures are for, as the figures above (`metricsFor`): a failed refresh of
+  // the same year, profile, tag and Include excluded keeps the days on screen.
+  const heatmapScope = () =>
+    JSON.stringify([shownMonth().year, state.profileVersion, includeExcluded(), selectedTagId()])
+  type HeatmapAnswer = NonNullable<ReturnType<typeof heatmapResource>>
+  const heatmapKept = createMemo<{ scope: string; data: HeatmapAnswer } | null>(
+    (kept) =>
+      heatmapResource.state === 'ready'
+        ? { scope: untrack(heatmapScope), data: heatmapResource.latest }
+        : kept,
+    null
+  )
+  // Read without suspending (core/answered.ts), so the page draws while the heatmap loads and its
+  // own card says so.
+  const heatmapData = () => {
+    const now = answered(heatmapResource)
+    if (now !== undefined) return now
+    const kept = heatmapKept()
+    return kept !== null && kept.scope === heatmapScope() ? kept.data : undefined
+  }
+  const heatmapStale = () => heatmapResource.state === 'errored' && heatmapData() !== undefined
+  const heatmapError = () =>
+    heatmapResource.error && !heatmapStale() ? cardFailure(heatmapResource.error) : null
+  createEffect(() => {
+    markStale('heatmap', heatmapStale())
+  })
 
   const refreshDashboard = async () => {
     const p = period()
@@ -335,6 +378,9 @@ export default function DashboardRedesign() {
     setLoadingMetrics(!hadMetrics)
     setPeriodRefetching(hadMetrics)
     setLoadingCharts(monthlyData() === null)
+    // The view this refresh reads, to tell a refresh of the figures on screen from a read for
+    // another view (metricsFor above).
+    const scope = JSON.stringify([p, state.profileVersion, includeExcluded(), selectedTagId()])
 
     const metricsPromise = withinTime(
       api.getDashboard(month, year, dateFrom, dateTo, isAll, includeExcluded(), selectedTagId())
@@ -342,7 +388,9 @@ export default function DashboardRedesign() {
       .then((value) => {
         batch(() => {
           setMetrics(value)
+          setMetricsFor(scope)
           setMetricsError(null)
+          markStale('metrics', false)
           setLoadingMetrics(false)
           setPeriodRefetching(false)
         })
@@ -353,7 +401,10 @@ export default function DashboardRedesign() {
       })
       .catch((error: unknown) => {
         batch(() => {
-          setMetricsError(cardFailure(error))
+          // The same figures, refreshed: they stay, and the notice says the refresh failed.
+          const sameFigures = hadMetrics && metricsFor() === scope
+          markStale('metrics', sameFigures)
+          if (!sameFigures) setMetricsError(cardFailure(error))
           setLoadingMetrics(false)
           setPeriodRefetching(false)
         })
@@ -371,10 +422,15 @@ export default function DashboardRedesign() {
       const nwData = nwRead.status === 'fulfilled' ? nwRead.value : null
       const chartsFailure = chartsRead.status === 'rejected' ? cardFailure(chartsRead.reason) : null
       const nwFailure = nwRead.status === 'rejected' ? cardFailure(nwRead.reason) : null
+      // The same months refreshed, with neither read answering: the bars stay, under the notice.
+      const refreshOfShown = monthlyData() !== null && chartsFor() === scope
       if (!chartsData && !nwData) {
         batch(() => {
-          setChartsError(chartsFailure)
-          setNetWorthError(nwFailure)
+          markStale('charts', refreshOfShown)
+          if (!refreshOfShown) {
+            setChartsError(chartsFailure)
+            setNetWorthError(nwFailure)
+          }
           setLoadingCharts(false)
         })
         return
@@ -392,6 +448,8 @@ export default function DashboardRedesign() {
           netWorthMonths: timeline.map((t) => t.month),
         })
         setChartsWindow(window)
+        setChartsFor(scope)
+        markStale('charts', false)
         setChartsError(chartsData ? null : chartsFailure)
         setNetWorthError(nwData ? null : nwFailure)
         setLoadingCharts(false)
@@ -1004,7 +1062,7 @@ export default function DashboardRedesign() {
             loading={heatmapResource.loading && !heatmapData()}
             loadingVariant="plot"
             minBodyHeight={144}
-            error={heatmapResource.error ? cardFailure(heatmapResource.error) : null}
+            error={heatmapError()}
             onRetry={() => void refetchHeatmap()}
             headerAction={
               <DataScopeInfo
@@ -1058,7 +1116,7 @@ export default function DashboardRedesign() {
       loadingMetrics={loadingMetrics()}
       metricsError={metricsError()}
       onRetryMetrics={() => void refreshDashboard()}
-      heatmapError={heatmapResource.error ? cardFailure(heatmapResource.error) : null}
+      heatmapError={heatmapError()}
       onRetryHeatmap={() => void refetchHeatmap()}
       onCategoryTrace={openCategoryTrace}
       onDayTrace={openDayTrace}
@@ -1144,6 +1202,23 @@ export default function DashboardRedesign() {
             </button>
           </div>
         )}
+      </Show>
+
+      {/* A refresh of the figures on screen failed: they stay, and this says so, with Try again. */}
+      <Show when={staleReads().size > 0}>
+        <div class={styles.banner} role="status" data-test-id="dashboard-refresh-notice">
+          <span>Couldn't refresh. You're seeing what loaded earlier.</span>
+          <button
+            type="button"
+            class={styles.bannerBtn}
+            onClick={() => {
+              void refreshDashboard()
+              if (staleReads().has('heatmap')) void refetchHeatmap()
+            }}
+          >
+            Try again
+          </button>
+        </div>
       </Show>
 
       <Show when={emptyNote()}>
