@@ -6,6 +6,11 @@
  * because that static only reached Safari recently, and this must not break sign-in there.
  */
 import { apiFetch } from './apiFetch'
+import { passkeysSupported } from './passkeyNudge'
+
+// The checks the first screen makes, in a module of their own (passkeyNudge.ts) so the ceremonies
+// below stay out of the entry chunk. Re-exported for the screens that import them from here.
+export { consumePasskeyNudge, markPasskeyNudgeAfterLogin, passkeysSupported } from './passkeyNudge'
 
 export function bufToB64url(buf: ArrayBuffer | Uint8Array): string {
   const bytes = buf instanceof Uint8Array ? buf : new Uint8Array(buf)
@@ -23,14 +28,6 @@ export function b64urlToBuf(s: string): ArrayBuffer {
   const bytes = new Uint8Array(bin.length)
   for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i)
   return bytes.buffer
-}
-
-export function passkeysSupported(): boolean {
-  return (
-    typeof window !== 'undefined' &&
-    'PublicKeyCredential' in window &&
-    !!window.navigator.credentials
-  )
 }
 
 interface ServerOptions {
@@ -95,30 +92,6 @@ export async function conditionalMediationAvailable(): Promise<boolean> {
   }
   try {
     return (await pkc.isConditionalMediationAvailable?.()) ?? false
-  } catch {
-    return false
-  }
-}
-
-/**
- * One-shot flag bridging a login's reload to the "add a passkey?" nudge on the other side.
- * sessionStorage so it never outlives the tab, and try/catch because storage can be blocked.
- */
-const NUDGE_KEY = 'fm:offer-passkey'
-
-export function markPasskeyNudgeAfterLogin(): void {
-  try {
-    sessionStorage.setItem(NUDGE_KEY, '1')
-  } catch {
-    // No storage, no nudge — sign-in itself must never notice.
-  }
-}
-
-export function consumePasskeyNudge(): boolean {
-  try {
-    const set = sessionStorage.getItem(NUDGE_KEY) === '1'
-    if (set) sessionStorage.removeItem(NUDGE_KEY)
-    return set
   } catch {
     return false
   }
