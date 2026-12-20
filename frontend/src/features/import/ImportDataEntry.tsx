@@ -16,6 +16,7 @@ import {
 } from 'solid-js'
 import { AccountSelect } from '../../components/AccountSelect'
 import { Field, FormNotice, SubmitButton } from '../../components/form'
+import InfoTip from '../../components/InfoTip'
 import { OrbitSpinner } from '../../components/OrbitSpinner'
 import { Pill } from '../../components/Pill'
 import { listAdapters } from '../../core/bankImport'
@@ -342,18 +343,19 @@ export function ImportDataEntry(props: {
               >
                 Fetch
               </SubmitButton>
+              {/*
+                Both runtimes read one tab, the one the link opens on (its #gid), and answer only its
+                name: a list of tabs to choose from here only ever held that one, and choosing it
+                read the same tab again. So the tip says how to pick a tab instead. It no longer
+                offers "or publish it": neither runtime can fetch a published link. It sits in the
+                link's row, after Fetch, rather than as a line under the field.
+              */}
+              <InfoTip
+                label="About the sheet link"
+                testId="import-sheet-help"
+                text="Share the sheet so anyone with the link can view it. It reads the tab your link opens on: for another tab, open that tab and copy its link."
+              />
             </div>
-            {/*
-              Both runtimes read one tab, the one the link opens on (its #gid), and answer only its
-              name: a list of tabs to choose from here only ever held that one, and choosing it read
-              the same tab again. So the line says how to pick a tab instead. In the form, under
-              the field it explains: after it, the page's 24 px gap put it 40 px below the field.
-              It no longer offers "or publish it": neither runtime can fetch a published link.
-            */}
-            <p class={`${styles.sheetsInfo} ${styles.sheetsHelp}`} data-test-id="import-sheet-help">
-              Share the sheet so anyone with the link can view it. It reads the tab your link opens
-              on: for another tab, open that tab and copy its link.
-            </p>
           </form>
           <StepMessage flow={flow} />
 
@@ -460,14 +462,10 @@ export function ImportDataEntry(props: {
               </div>
               {/* The template's button sat on File Upload only, so "the downloadable template
                   below" pointed at nothing from this tab. */}
-              <p class={styles.sheetsInfo} style={{ 'margin-top': '12px', 'margin-bottom': 0 }}>
-                Column names are detected for you. The sample template has every column above, named
-                the way the importer expects.
-              </p>
               <button
                 type="button"
                 class={`${styles.btn} ${styles.btnOutline} ${styles.btnSm}`}
-                style={{ 'margin-top': '10px' }}
+                style={{ 'margin-top': '12px' }}
                 data-test-id="import-sheet-template"
                 onClick={downloadSampleTemplate}
               >
@@ -557,7 +555,6 @@ export function ImportDataEntry(props: {
           )}
 
           <div class={styles.templateSection}>
-            <p class={styles.dropzoneHint}>Need a template?</p>
             <button class={`${styles.btn} ${styles.btnOutline}`} onClick={downloadSampleTemplate}>
               Download sample template
             </button>
@@ -568,10 +565,6 @@ export function ImportDataEntry(props: {
       {/* Paste CSV Tab */}
       {flow.activeImportTab() === 'paste-csv' && (
         <>
-          <p style="color: var(--text-secondary); font-size: 13px; margin-bottom: 12px;">
-            Paste a table straight from Excel, Google Sheets or any spreadsheet app. It's read right
-            here in your browser.
-          </p>
           <form {...pasteForm.attrs} data-test-id="import-paste-form">
             <FormNotice form={pasteForm} />
             <div
@@ -651,10 +644,6 @@ export function ImportDataEntry(props: {
       {/* Bank Imports Tab */}
       {flow.activeImportTab() === 'bank-imports' && (
         <>
-          <p style="color: var(--text-secondary); font-size: 13px; margin-bottom: 12px;">
-            Upload bank statements and we'll detect the bank, match each one to your accounts, and
-            prepare the transactions for review.
-          </p>
           <div
             class={`${styles.dropzone} ${bankDrag.active() ? styles.dragOver : ''} ${flow.loading() ? styles.disabled : ''}`}
             {...bankDrag.handlers}
@@ -693,7 +682,6 @@ export function ImportDataEntry(props: {
                     ? 'Drop to add your statements'
                     : 'Click or drag bank statements here'}
                 </p>
-                <p class={styles.dropzoneHint}>Upload one or more files</p>
                 <div class={styles.formatPills}>
                   <For each={listAdapters()}>
                     {(a) => (

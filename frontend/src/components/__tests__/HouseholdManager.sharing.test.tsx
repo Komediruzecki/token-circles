@@ -140,9 +140,16 @@ describe('the sharing picker', () => {
       ['household_shared', 'View and edit'],
     ])
     expect(picker.value).toBe('private')
-    const lines = Array.from(byTestId('household-visibility-help')!.querySelectorAll('div')).map(
-      (row) => [row.querySelector('dt')!.textContent, row.querySelector('dd')!.textContent]
-    )
+    // What each level shows is the section's info tip, drawn at the end of the page when opened.
+    expect(byTestId('household-visibility-help')).toBeNull()
+    byTestId('household-visibility-info')!.click()
+    const help = document.querySelector<HTMLElement>(
+      '[data-test-id="household-visibility-info-panel"] [data-test-id="household-visibility-help"]'
+    )!
+    const lines = Array.from(help.querySelectorAll('div')).map((row) => [
+      row.querySelector('dt')!.textContent,
+      row.querySelector('dd')!.textContent,
+    ])
     expect(lines).toEqual([
       ['Private', 'Only you see it.'],
       [

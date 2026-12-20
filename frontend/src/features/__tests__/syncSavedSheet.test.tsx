@@ -358,10 +358,14 @@ describe("the card's Save sheet offer", () => {
       expect(found).not.toBeNull()
       return found!
     })
-    expect(row.textContent).toContain(
-      "Keep it in Connected sources. Sync brings in every row of the sheet that isn't in Token Circles yet."
-    )
+    expect(row.textContent).toContain('Keep it in Connected sources.')
     expect(row.textContent).not.toContain('left out')
+    // What Sync does is the row's info.
+    expect(row.textContent).not.toContain('Sync brings in every row')
+    byTestId('import-after-sheet-info')!.click()
+    expect(
+      document.querySelector('[data-test-id="import-after-sheet-info-panel"]')?.textContent
+    ).toBe("Sync brings in every row of the sheet that isn't in Token Circles yet.")
   }, 40_000)
 
   it('counts the rows this import left out, which the first Sync brings in', async () => {
@@ -373,7 +377,9 @@ describe("the card's Save sheet offer", () => {
       expect(found).not.toBeNull()
       return found!
     })
-    expect(row.textContent).toContain('That includes the one row this import left out.')
+    expect(row.textContent).toContain(
+      'Keep it in Connected sources. Its first Sync brings in the one row this import left out.'
+    )
   }, 40_000)
 
   it('counts a repeat left unticked, as the first Sync brings it in', async () => {
@@ -427,7 +433,9 @@ describe("the card's Save sheet offer", () => {
       expect(found).not.toBeNull()
       return found!
     })
-    expect(row.textContent).toContain('That includes the one row this import left out.')
+    expect(row.textContent).toContain(
+      'Keep it in Connected sources. Its first Sync brings in the one row this import left out.'
+    )
 
     // Saved, its first Sync brings in that one row and nothing else.
     await saveTheSheet('Example ledger')

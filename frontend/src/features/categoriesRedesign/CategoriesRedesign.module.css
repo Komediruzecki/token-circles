@@ -498,12 +498,6 @@
   color: var(--text-primary, var(--text));
 }
 
-.dangerHint {
-  font-size: 12px;
-  color: var(--text-secondary);
-  overflow-wrap: anywhere;
-}
-
 .btnDangerGhost {
   display: inline-flex;
   align-items: center;

@@ -262,9 +262,6 @@ export default function HoldingDetailDrawer(props: HoldingDetailDrawerProps) {
           <div class={styles.drawerDangerFooter}>
             <div class={styles.drawerDangerCopy}>
               <span class={styles.drawerDangerTitle}>Delete holding</span>
-              <span class={styles.drawerDangerHint}>
-                Removes {props.holding.ticker} from your portfolio.
-              </span>
             </div>
             <ConfirmButton
               class={styles.dangerBtn}

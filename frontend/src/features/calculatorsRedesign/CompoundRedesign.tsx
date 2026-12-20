@@ -19,6 +19,7 @@ import {
   textWidth,
 } from '../../components/charts'
 import { GlobalHeaderActions } from '../../components/GlobalUtility/GlobalHeaderActions'
+import InfoTip from '../../components/InfoTip'
 import PageTitle from '../../components/PageTitle'
 import { currencySymbol } from '../../core/currencies'
 import { signalPageReady } from '../../core/pageTransition'
@@ -510,9 +511,6 @@ export default function CompoundRedesign() {
           <div class={shell.cardHead}>
             <h2 class={shell.cardTitle}>Assumptions</h2>
           </div>
-          <p class={shell.cardDesc}>
-            Adjust your deposit, monthly saving, return rate, and horizon.
-          </p>
           <div class={shell.cardBody}>
             <div class={styles.sliderStack}>
               <SliderNumberField
@@ -690,11 +688,6 @@ export default function CompoundRedesign() {
           <div class={shell.cardHead}>
             <h2 class={shell.cardTitle}>Growth projection</h2>
           </div>
-          <p class={shell.cardDesc} data-test-id="compound-chart-lead">
-            Contributions reach {wholeMoney(projection().totalContributions, currency())};
-            compounding {projection().totalInterest < 0 ? 'loses' : 'adds'}{' '}
-            {wholeMoney(Math.abs(projection().totalInterest), currency())} over {years()} years.
-          </p>
 
           <div class={shell.cardBody}>
             <div class={styles.chartToggles} role="group" aria-label="Projection display options">
@@ -999,10 +992,14 @@ export default function CompoundRedesign() {
         {/* Full-width c-12: Compact Return Rate Comparison Table */}
         <section class={`${shell.card} ${shell.c12}`} data-test-id="compound-scenarios-card">
           <div class={shell.cardHead}>
-            <h2 class={shell.cardTitle}>Return rate comparison</h2>
-            <span class={shell.headerMeta}>
-              Same deposit and monthly saving across return tiers
-            </span>
+            <div class={styles.titleRow}>
+              <h2 class={shell.cardTitle}>Return rate comparison</h2>
+              <InfoTip
+                text="Every row uses the same deposit and monthly saving. Only the return rate changes."
+                label="About Return rate comparison"
+                testId="compound-scenarios-info"
+              />
+            </div>
           </div>
           <div class={`${shell.cardBody} ${styles.tableBodyWrap}`}>
             <table class={styles.dataTable} data-test-id="compound-scenarios-table">

@@ -13,6 +13,7 @@
 import { createMemo, createResource, createSignal, createUniqueId, For, Show } from 'solid-js'
 import { waitingAtCheckLine } from '../../../../shared/checkedPeriod'
 import { Field, FormNotice, SubmitButton } from '../../components/form'
+import InfoTip from '../../components/InfoTip'
 import { toast } from '../../core/api'
 import { plainMessage } from '../../core/apiError'
 import { listImportSources } from '../../core/importSources'
@@ -166,8 +167,7 @@ export function ImportAfter(props: {
           <div class={styles.text}>
             <h3 class={styles.rowLabel}>Balances today</h3>
             <p class={styles.sub}>
-              {count() === 1 ? '1 account changed.' : `${count()} accounts changed.`} Check them
-              against your bank.
+              {count() === 1 ? '1 account changed.' : `${count()} accounts changed.`}
             </p>
           </div>
           <button
@@ -192,9 +192,6 @@ export function ImportAfter(props: {
         <div class={styles.afterRow} data-test-id="import-scan-offer">
           <div class={styles.text}>
             <h3 class={styles.rowLabel}>Subscriptions</h3>
-            <p class={styles.sub}>
-              Find the subscriptions and other regular payments in what you've imported.
-            </p>
           </div>
           <button
             type="button"
@@ -216,7 +213,7 @@ export function ImportAfter(props: {
   )
 }
 
-/** What the waiting row says once, under its lines: why the rows are out, and where they wait. */
+/** What the waiting row's info says: why the rows are out, and where they wait. */
 export const WAITING_AFTER_IMPORT =
   "Importing them would change the check, so they stay out until you choose. Skip keeps a row out of later imports as well. They also wait in the account's Balance check on Accounts."
 
@@ -237,16 +234,18 @@ function WaitingRow(props: { waiting: CheckedPeriodList }) {
   return (
     <div class={styles.afterRow} data-test-id="import-after-waiting">
       <div class={styles.text}>
-        <h3 class={styles.rowLabel}>Waiting at a balance check</h3>
-        <Show
-          when={items().length > 0}
-          fallback={
-            <p class={styles.sub} data-test-id="import-after-waiting-done">
-              Nothing from this import waits at a check now.
-            </p>
-          }
-        >
-          <p class={styles.sub}>{WAITING_AFTER_IMPORT}</p>
+        <div class={styles.labelRow}>
+          <h3 class={styles.rowLabel}>Waiting at a balance check</h3>
+          <InfoTip
+            label="About rows waiting at a check"
+            testId="import-after-waiting-info"
+            text={WAITING_AFTER_IMPORT}
+          />
+        </div>
+        <Show when={items().length === 0}>
+          <p class={styles.sub} data-test-id="import-after-waiting-done">
+            Nothing from this import waits at a check now.
+          </p>
         </Show>
       </div>
       <Show when={items().length > 0}>
@@ -318,16 +317,19 @@ function ExcludedRow(props: { issue: ImportIssue }) {
   )
 }
 
-/** What Sync does: it sends every row, and the import skips the ones in already. */
+/** What Sync does: it sends every row, and the import skips the ones in already. In the row's info. */
 const SYNC_BRINGS = "Sync brings in every row of the sheet that isn't in Token Circles yet."
 
-/** The rows this import left out, which the first Sync brings in (review of 19 Nov). */
+/**
+ * The rows this import left out, which the first Sync brings in (review of 19 Nov). A count the
+ * card shows nowhere else, so it stays in the line while what Sync does moved to the info.
+ */
 const leftOutLine = (count: number): string =>
   count === 0
     ? ''
     : count === 1
-      ? ' That includes the one row this import left out.'
-      : ` That includes the ${count.toLocaleString('en-GB')} rows this import left out.`
+      ? ' Its first Sync brings in the one row this import left out.'
+      : ` Its first Sync brings in the ${count.toLocaleString('en-GB')} rows this import left out.`
 
 /**
  * The sheet's row: in Connected sources already, or Save sheet. Nothing until the saved sources
@@ -355,19 +357,22 @@ function SheetRow(props: { sheet: SheetToKeep; leftOut: number }) {
     <Show when={!stored.loading}>
       <div class={styles.afterRow} data-test-id="import-after-sheet">
         <div class={styles.text}>
-          <h3 class={styles.rowLabel}>Google Sheet</h3>
+          <div class={styles.labelRow}>
+            <h3 class={styles.rowLabel}>Google Sheet</h3>
+            <InfoTip label="About Sync" testId="import-after-sheet-info" text={SYNC_BRINGS} />
+          </div>
           <Show
             when={savedAs()}
             fallback={
               <p class={styles.sub}>
-                Keep it in Connected sources. {SYNC_BRINGS}
+                Keep it in Connected sources.
                 {leftOutLine(props.leftOut)}
               </p>
             }
           >
             {(label) => (
               <p class={styles.sub} data-test-id="import-after-saved">
-                "{label()}" is in Connected sources below. {SYNC_BRINGS}
+                "{label()}" is in Connected sources below.
                 {leftOutLine(props.leftOut)}
               </p>
             )}

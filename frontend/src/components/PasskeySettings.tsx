@@ -4,6 +4,7 @@ import { apiFetch } from '../core/apiFetch'
 import { showConfirm } from '../core/confirmStore'
 import { passkeysSupported, registerPasskey } from '../core/webauthn'
 import { createForm, Field } from './form'
+import InfoTip from './InfoTip'
 import layoutStyles from './Layout.module.css'
 
 /**
@@ -86,11 +87,22 @@ export default function PasskeySettings() {
 
   return (
     <div style={{ 'margin-top': '16px' }}>
-      <div style={{ 'font-weight': 600, 'font-size': '14px' }}>Passkeys</div>
-      <p style={{ margin: '6px 0 10px', 'font-size': '13px', color: 'var(--text-secondary)' }}>
-        Sign in with your device's screen lock — no password, phishing-proof, and it counts as
-        two-factor on its own.
-      </p>
+      {/* The tip's 44 px line also spaces the title from the list or the button under it. */}
+      <div
+        style={{
+          display: 'flex',
+          'align-items': 'center',
+          'font-weight': 600,
+          'font-size': '14px',
+        }}
+      >
+        Passkeys
+        <InfoTip
+          text="Sign in with your device's screen lock: no password, nothing to phish, and it counts as two-factor on its own."
+          label="About Passkeys"
+          testId="passkey-info"
+        />
+      </div>
       <Show when={(passkeys() ?? []).length > 0}>
         <div
           style={{ display: 'flex', 'flex-direction': 'column', gap: '6px', margin: '0 0 10px' }}

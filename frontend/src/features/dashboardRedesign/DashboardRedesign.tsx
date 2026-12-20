@@ -687,7 +687,6 @@ export default function DashboardRedesign() {
         { label: 'Net worth', value: money(value) },
       ],
       filter: monthBounds(Number(monthIso.slice(0, 4)), Number(monthIso.slice(5, 7))),
-      note: `The entries below are what changed it in ${label}.`,
     })
   }
 
@@ -883,7 +882,7 @@ export default function DashboardRedesign() {
             sentence={
               expenseCategories().length > 0
                 ? `${expenseCategories().length} ${expenseCategories().length === 1 ? 'category' : 'categories'} made up ${money(expenseCategories().reduce((s, c) => s + c.amount, 0))} in ${periodText()}.`
-                : `Spending by category in ${periodText()}.`
+                : undefined
             }
             loading={loadingMetrics()}
             error={metricsError()}
@@ -903,7 +902,6 @@ export default function DashboardRedesign() {
           <Show when={isVisible('upcoming-bills')}>
             <DashboardCard
               title="Upcoming"
-              sentence="Scheduled bills coming up next."
               loading={loadingMetrics()}
               error={metricsError()}
               onRetry={() => void refreshDashboard()}
@@ -1017,7 +1015,6 @@ export default function DashboardRedesign() {
 
           <DashboardCard
             title="Recent entries"
-            sentence={`Latest transactions recorded for ${periodText()}.`}
             loading={loadingMetrics()}
             error={metricsError()}
             onRetry={() => void refreshDashboard()}
@@ -1068,7 +1065,6 @@ export default function DashboardRedesign() {
         <Show when={isVisible('deck-heatmap')}>
           <DashboardCard
             title={`Spending by day, ${shownMonth().year}`}
-            sentence={`Daily spending intensity across ${shownMonth().year}.`}
             loading={heatmapResource.loading && !heatmapData()}
             loadingVariant="plot"
             minBodyHeight={144}

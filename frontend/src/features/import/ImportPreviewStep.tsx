@@ -131,12 +131,16 @@ export function ImportPreviewStep(props: { flow: ImportFlow; embedded?: boolean 
             'border-radius': '8px',
           }}
         >
-          <p class={styles.mappingLabel} style={{ 'margin-bottom': '4px' }}>
-            Date range <span style={{ 'font-weight': '400', opacity: '0.65' }}>(optional)</span>
-          </p>
-          <p class={styles.dropzoneHint} style={{ 'margin-bottom': '8px' }}>
-            Rows outside this period are skipped. Leave a side blank for no bound.
-          </p>
+          <div style={{ display: 'flex', 'align-items': 'center' }}>
+            <p class={styles.mappingLabel} style={{ margin: '0' }}>
+              Date range <span style={{ 'font-weight': '400', opacity: '0.65' }}>(optional)</span>
+            </p>
+            <InfoTip
+              label="About the date range"
+              testId="import-date-range-info"
+              text="Rows outside this period are skipped. Leave a side blank for no bound."
+            />
+          </div>
           <div
             style={{
               display: 'flex',

@@ -35,6 +35,7 @@ import DangerZone from '../components/DangerZone'
 import { Field, FormNotice, SubmitButton } from '../components/form'
 import { AboutThisSpace } from '../components/guidance/AboutThisSpace'
 import HouseholdManager from '../components/HouseholdManager'
+import InfoTip from '../components/InfoTip'
 import { canOfferInstall, InstallAppButton } from '../components/InstallAppButton'
 import LegalLinks from '../components/LegalLinks'
 import { LogViewer } from '../components/LogViewer'
@@ -413,16 +414,35 @@ const IconX = () => (
   </Svg>
 )
 
-// Shared card header: halo icon + title + optional description / move tag.
-function CardHead(props: { icon: JSX.Element; title: string; desc?: string; tag?: string }) {
+/**
+ * Shared card header: halo icon + title, an optional info tip after the title and an optional move
+ * tag. There is no description line: a card's title and its controls say what it is for, and an
+ * explanation that still matters goes in `info`. The tip overhangs because the title line is
+ * centred against the 36 px halo, with the card's padding above and the head's margin below.
+ */
+function CardHead(props: {
+  icon: JSX.Element
+  title: string
+  info?: { text: string; testId: string }
+  tag?: string
+}) {
   return (
     <div class={styles.cardHead}>
       <span class={styles.halo}>{props.icon}</span>
       <div class={styles.cardHeadText}>
-        <h2 class={styles.cardHeadTitle}>{props.title}</h2>
-        <Show when={props.desc}>
-          <p class={styles.cardHeadDesc}>{props.desc}</p>
-        </Show>
+        <div class={styles.cardHeadTitleRow}>
+          <h2 class={styles.cardHeadTitle}>{props.title}</h2>
+          <Show when={props.info}>
+            {(info) => (
+              <InfoTip
+                text={info().text}
+                label={`About ${props.title}`}
+                testId={info().testId}
+                overhang
+              />
+            )}
+          </Show>
+        </div>
       </div>
       <Show when={props.tag}>
         <span class={styles.moveTag}>{props.tag}</span>
@@ -1383,20 +1403,12 @@ export default function Settings() {
                   renders nothing rather than offering a button that could not work. */}
               <Show when={canOfferInstall()}>
                 <div class={styles.card}>
-                  <CardHead
-                    icon={<IconInstall />}
-                    title="Install as an app"
-                    desc="Keep Token Circles on your home screen or dock."
-                  />
+                  <CardHead icon={<IconInstall />} title="Install as an app" />
                   <InstallAppButton />
                 </div>
               </Show>
               <div class={styles.card} data-tour="settings-theme">
-                <CardHead
-                  icon={<IconSun />}
-                  title="Appearance"
-                  desc="Theme and layout for the whole app."
-                />
+                <CardHead icon={<IconSun />} title="Appearance" />
                 <div class={styles.row}>
                   <span class={styles.rowLabel}>Theme</span>
                   <span class={styles.segmented}>
@@ -1415,12 +1427,14 @@ export default function Settings() {
                   </span>
                 </div>
                 <div class={styles.row}>
-                  <span class={styles.rowLabel}>
-                    Keep the period bar in view
-                    <small class={styles.rowHint}>
-                      Pins the month control to the top while a page scrolls, so you can change
-                      period without scrolling back up.
-                    </small>
+                  <span class={styles.rowLabelInfo}>
+                    <span class={styles.rowLabel}>Keep the period bar in view</span>
+                    <InfoTip
+                      text="Pins the month control to the top while a page scrolls, so you can change period without scrolling back up."
+                      label="About Keep the period bar in view"
+                      testId="settings-sticky-period-info"
+                      overhang
+                    />
                   </span>
                   <OrbitalToggle
                     id="setting-sticky-period"
@@ -1430,12 +1444,14 @@ export default function Settings() {
                   />
                 </div>
                 <div class={styles.row}>
-                  <span class={styles.rowLabel}>
-                    Single-key shortcuts
-                    <small class={styles.rowHint}>
-                      N presses the add button, T adds a transaction and ? lists the shortcuts. Turn
-                      them off if you use speech input or keys get pressed by accident.
-                    </small>
+                  <span class={styles.rowLabelInfo}>
+                    <span class={styles.rowLabel}>Single-key shortcuts</span>
+                    <InfoTip
+                      text="N presses the add button, T adds a transaction and ? lists the shortcuts. Turn them off if you use speech input or keys get pressed by accident."
+                      label="About Single-key shortcuts"
+                      testId="settings-single-keys-info"
+                      overhang
+                    />
                   </span>
                   <OrbitalToggle
                     id="setting-single-keys"
@@ -1447,11 +1463,7 @@ export default function Settings() {
               </div>
 
               <div class={styles.card} data-tour="settings-currency">
-                <CardHead
-                  icon={<IconCoin />}
-                  title="Base Currency"
-                  desc="The unit used by balances, budgets, and reports."
-                />
+                <CardHead icon={<IconCoin />} title="Base Currency" />
                 <form class={styles.currencyForm} {...currencyForm.attrs}>
                   <FormNotice form={currencyForm} />
                   <Field
@@ -1492,7 +1504,10 @@ export default function Settings() {
                 <CardHead
                   icon={<IconPin />}
                   title="About this space"
-                  desc="Each space keeps its own answers."
+                  info={{
+                    text: 'Each space keeps its own answers.',
+                    testId: 'settings-about-space-info',
+                  }}
                 />
                 {/* The answers are the owner's, and their reads are refused on a profile shared
                     as totals only: the reason and the way back instead of a failed load. */}
@@ -1540,7 +1555,6 @@ export default function Settings() {
                 <CardHead
                   icon={<IconDatabase />}
                   title="Storage"
-                  desc="Where your data lives."
                   tag="PDF reports moved to Exports"
                 />
                 <select
@@ -1634,17 +1648,12 @@ export default function Settings() {
 
               <Show when={storageMode() === 'self-hosted' && notif()}>
                 <div class={styles.card}>
-                  <CardHead
-                    icon={<IconMail />}
-                    title="Email reminders"
-                    desc="Budget alerts and spending reports, sent to your email."
-                  />
+                  <CardHead icon={<IconMail />} title="Email reminders" />
                   <Show
                     when={emailAlertsLocked()}
                     fallback={
                       <p style="margin: 0 0 12px; color: var(--text-secondary); font-size: 13px;">
-                        Budget alerts and a periodic spending report, sent to your email. Requires a
-                        paid plan.
+                        Requires a paid plan.
                       </p>
                     }
                   >
@@ -1904,7 +1913,10 @@ export default function Settings() {
                 <CardHead
                   icon={<IconApi />}
                   title="Personal access tokens"
-                  desc="Connect Claude or another MCP client to this account."
+                  info={{
+                    text: 'Connect Claude or another MCP client to this account. A token carries only the scopes you grant, and you can revoke it at any time.',
+                    testId: 'settings-api-tokens-info',
+                  }}
                 />
                 <ApiAccess />
               </div>
@@ -1912,11 +1924,7 @@ export default function Settings() {
 
             <Show when={activeTab() === 'exports'}>
               <div class={styles.card}>
-                <CardHead
-                  icon={<IconFileText />}
-                  title="PDF reports"
-                  desc="Generate monthly, annual, tax and P&L PDFs."
-                />
+                <CardHead icon={<IconFileText />} title="PDF reports" />
                 <Reports />
               </div>
 
@@ -1924,7 +1932,10 @@ export default function Settings() {
                 <CardHead
                   icon={<IconImage />}
                   title="Chart export"
-                  desc="How charts are exported across the app."
+                  info={{
+                    text: 'The background of charts exported as PNG. Transparent works best on light backgrounds; White or Dark look the same wherever the image goes.',
+                    testId: 'settings-chart-export-info',
+                  }}
                 />
                 <div class={styles.formGroup}>
                   <label class={styles.formLabel}>Background</label>
@@ -1946,10 +1957,6 @@ export default function Settings() {
                     <option value="dark">Dark</option>
                     <option value="theme">Match Theme</option>
                   </select>
-                  <p style="margin-top: 6px; color: var(--text-secondary); font-size: 12px;">
-                    Sets the background color when exporting charts as PNG. Transparent works best
-                    for light backgrounds; choose White or Dark for consistent appearance.
-                  </p>
                 </div>
               </div>
 
@@ -1957,7 +1964,10 @@ export default function Settings() {
                 <CardHead
                   icon={<IconUsers />}
                   title="Household view"
-                  desc="Combine data across multiple profiles."
+                  info={{
+                    text: 'Combines the data of the profiles you tick here into one view.',
+                    testId: 'settings-household-view-info',
+                  }}
                 />
                 <Show
                   when={allProfiles().length > 0}
@@ -2195,15 +2205,19 @@ export default function Settings() {
                   </div>
                 </Show>
                 <div style="margin-top: 24px; padding-top: 20px; border-top: 1px dashed var(--border);">
-                  <div style="font-size: 14px; color: var(--text); font-weight: 600; margin-bottom: 4px; display: flex; align-items: center; gap: 6px;">
+                  {/* The tip overhangs: 20 px of padding above the line and 12 px of margin below. Restore's
+                      own confirmation says again that it replaces every profile. */}
+                  <div style="font-size: 14px; color: var(--text); font-weight: 600; margin-bottom: 12px; display: flex; align-items: center; gap: 6px;">
                     <div style="width: 16px; height: 16px; display: flex; align-items: center; justify-content: center; flex-shrink: 0;">
                       <IconDownload />
                     </div>
                     <span>Export Household Data</span>
-                  </div>
-                  <div style="font-size: 12px; color: var(--text-secondary); margin-bottom: 16px;">
-                    A full backup includes every profile. Resource exports use the selected
-                    household. Restore replaces every profile in the current storage location.
+                    <InfoTip
+                      text="A full backup includes every profile. Resource exports use the selected household. Restore replaces every profile in the current storage location."
+                      label="About Export Household Data"
+                      testId="settings-household-export-info"
+                      overhang
+                    />
                   </div>
                   <div style="margin-bottom: 12px; display: flex; align-items: center; gap: 8px;">
                     <label style="font-size: 13px; color: var(--text-secondary);">
@@ -2386,11 +2400,7 @@ export default function Settings() {
             {/* ─────────────── ABOUT (always available) ─────────────── */}
             <Show when={activeTab() === 'about'}>
               <div class={styles.card}>
-                <CardHead
-                  icon={<IconAbout />}
-                  title="About"
-                  desc="Version, changelog and support."
-                />
+                <CardHead icon={<IconAbout />} title="About" />
                 <p style="margin: 0 0 0; font-size: 13px; color: var(--text-secondary);">
                   {accountInfo()?.email || accountInfo()?.username ? (
                     <>
@@ -2476,11 +2486,7 @@ export default function Settings() {
                       Show page tours again
                     </button>
                   </div>
-                  <p style="margin-top: 8px; color: var(--text-secondary); font-size: 12px;">
-                    See what&apos;s new in each version, the keyboard shortcuts, or re-run the
-                    guided first-run setup (accounts, imports, subscriptions) at any time.
-                  </p>
-                  <p style="margin-top: 4px; color: var(--text-secondary); font-size: 11px; font-family: monospace;">
+                  <p style="margin-top: 8px; color: var(--text-secondary); font-size: 11px; font-family: monospace;">
                     v{displayVersion()} {__GIT_SHA__ !== 'unknown' ? `(${__GIT_SHA__})` : ''}
                     <Show when={updateAvailable() && serverVersion()}>
                       {' '}
@@ -2497,11 +2503,7 @@ export default function Settings() {
               </div>
 
               <div class={styles.card}>
-                <CardHead
-                  icon={<IconTerminal />}
-                  title="Diagnostics"
-                  desc="Application logs for debugging on mobile or without a console."
-                />
+                <CardHead icon={<IconTerminal />} title="Diagnostics" />
                 <button
                   class={styles.btnSecondary}
                   onclick={() => {

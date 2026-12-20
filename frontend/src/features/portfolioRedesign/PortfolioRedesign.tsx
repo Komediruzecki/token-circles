@@ -15,6 +15,7 @@ import { createEffect, createMemo, createSignal, For, Show } from 'solid-js'
 import { RankedBars } from '../../components/charts'
 import { Field, FormNotice, SubmitButton } from '../../components/form'
 import { GlobalHeaderActions } from '../../components/GlobalUtility/GlobalHeaderActions'
+import InfoTip from '../../components/InfoTip'
 import { Writable } from '../../components/WriteGate'
 import {
   apiDelete,
@@ -512,13 +513,15 @@ export default function PortfolioRedesign() {
               data-tour="portfolio-holdings"
             >
               <div class={shell.cardHead}>
-                <h2 class={shell.cardTitle}>Holdings</h2>
-                <span class={styles.kpiHeaderNote}>Select a position to inspect or edit</span>
+                <div class={styles.titleRow}>
+                  <h2 class={shell.cardTitle}>Holdings</h2>
+                  <InfoTip
+                    text={`Values are live quotes converted to ${getLocalCurrency()}. Return is measured against your average cost.`}
+                    label="About Holdings"
+                    testId="portfolio-holdings-info"
+                  />
+                </div>
               </div>
-              <p class={`${shell.cardDesc} ${styles.mobileHideDesc}`}>
-                Values convert live quotes to {getLocalCurrency()} and compare against your average
-                cost basis.
-              </p>
 
               {/* Desktop 6-column table */}
               <div class={styles.holdingsTableWrap}>

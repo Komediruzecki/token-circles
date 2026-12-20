@@ -129,6 +129,13 @@
   border-top: 1px solid var(--border);
 }
 
+/* A row's label and its info, on one line. */
+.labelRow {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
 .rowLabel {
   margin: 0;
   font-size: 13.5px;

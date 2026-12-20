@@ -19,6 +19,7 @@ import { refreshActivityFeeds } from '../features/dashboardRedesign/activityStor
 import { dialogFocus } from '../utils/dialogFocus'
 import { localToday } from '../utils/period'
 import styles from './HouseholdManager.module.css'
+import InfoTip from './InfoTip'
 import type {
   CrossProfileTransferGroupSummary,
   CrossProfileTransferRole,
@@ -626,13 +627,18 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
     <div class={styles.stack} data-test-id="household-manager">
       {/* ── Cross-profile transfers & "Who owes whom" ── */}
       <div class={styles.sectionCard} data-test-id="who-owes-whom-card">
-        <div class={styles.headerRow}>
-          <div>
+        {/* Centred, so the one-line title sits level with the buttons beside it. */}
+        <div class={styles.headerRow} style={{ 'align-items': 'center' }}>
+          {/* The title and its tip on one line. It overhangs: the card's padding is above it, and
+              below it the row's margin, or the 12 px gap where the buttons wrap under it. */}
+          <div style={{ display: 'flex', 'align-items': 'center' }}>
             <h3 class={styles.title}>Who owes whom</h3>
-            <p class={styles.desc}>
-              Track Borrowed and Reimbursements transfers between profiles. Combined household views
-              automatically net internal pairs to zero.
-            </p>
+            <InfoTip
+              text="Track Borrowed and Reimbursements transfers between profiles. Combined household views net internal pairs to zero."
+              label="About Who owes whom"
+              testId="household-who-owes-whom-info"
+              overhang
+            />
           </div>
           <div class={styles.inlineForm}>
             <a href="#people" class={styles.btnSecondary} data-test-id="household-open-people-link">
@@ -722,7 +728,7 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
           <div class={styles.headerRow}>
             <div>
               <h3 class={styles.title}>Share a profile with your household</h3>
-              <p class={styles.desc}>Sharing needs an account. Pick how much each profile shows:</p>
+              <p class={styles.desc}>Sharing needs an account.</p>
             </div>
           </div>
           <dl class={styles.levels}>
@@ -756,9 +762,6 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
           <div class={styles.headerRow}>
             <div>
               <h3 class={styles.title}>Multi-user households &amp; sharing</h3>
-              <p class={styles.desc}>
-                Share a Joint profile with another account while keeping personal profiles private.
-              </p>
             </div>
           </div>
 
@@ -908,7 +911,22 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
 
                     <Show when={h.role === 'owner' || h.role === 'admin'}>
                       <div class={styles.householdSubSection}>
-                        <div class={styles.subHeading}>Invite member</div>
+                        {/* The sub-heading's bottom margin moves to its row, so the tip centres on
+                            the words. It overhangs into the section's 14 px top padding and that
+                            10 px margin. */}
+                        <div
+                          style={{ display: 'flex', 'align-items': 'center', margin: '0 0 10px' }}
+                        >
+                          <div class={styles.subHeading} style={{ margin: 0 }}>
+                            Invite member
+                          </div>
+                          <InfoTip
+                            text="We email them a notification with no secret link. They sign in with this email address to accept inside Token Circles."
+                            label="About Invite member"
+                            testId={`household-invite-info-${h.id}`}
+                            overhang
+                          />
+                        </div>
                         <form
                           class={styles.inlineForm}
                           onSubmit={(e) => void handleSendInvite(h.id, e)}
@@ -945,10 +963,6 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
                             Send invite
                           </button>
                         </form>
-                        <p class={styles.inviteHint}>
-                          We email them a notification with no secret link. They sign in with this
-                          email address to accept inside Token Circles.
-                        </p>
                       </div>
 
                       <Show when={h.pending_invites.length > 0}>
@@ -997,17 +1011,34 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
 
             <Show when={ownedProfiles().length > 0}>
               <div class={styles.visibilitySection}>
-                <div class={styles.subHeading}>Profile visibility</div>
-                <dl class={styles.levels} data-test-id="household-visibility-help">
-                  <For each={PROFILE_VISIBILITIES}>
-                    {(level) => (
-                      <div class={styles.level}>
-                        <dt>{VISIBILITY_LEVELS[level].label}</dt>
-                        <dd>{VISIBILITY_LEVELS[level].help}</dd>
-                      </div>
-                    )}
-                  </For>
-                </dl>
+                {/* Each picker names its level; what a level shows the household is the tip. It
+                    overhangs into the section's 16 px top padding and the row's 10 px margin. */}
+                <div style={{ display: 'flex', 'align-items': 'center', margin: '0 0 10px' }}>
+                  <div class={styles.subHeading} style={{ margin: 0 }}>
+                    Profile visibility
+                  </div>
+                  <InfoTip
+                    text="What each level lets the household see:"
+                    label="About Profile visibility"
+                    testId="household-visibility-info"
+                    overhang
+                  >
+                    <dl
+                      class={styles.levels}
+                      style={{ margin: '8px 0 0' }}
+                      data-test-id="household-visibility-help"
+                    >
+                      <For each={PROFILE_VISIBILITIES}>
+                        {(level) => (
+                          <div class={styles.level}>
+                            <dt>{VISIBILITY_LEVELS[level].label}</dt>
+                            <dd>{VISIBILITY_LEVELS[level].help}</dd>
+                          </div>
+                        )}
+                      </For>
+                    </dl>
+                  </InfoTip>
+                </div>
                 <div class={styles.list}>
                   <For each={ownedProfiles()}>
                     {(prof) => {

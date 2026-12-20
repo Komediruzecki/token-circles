@@ -119,6 +119,10 @@ describe('redesigned Dashboard streak nudges on read-only profiles', () => {
     )
     expect(host.textContent).not.toContain('Start a streak')
     expect(host.textContent).not.toContain('Three entries in a month starts your streak.')
+    // The streak's rule sits in the info popover beside the title, not under the figure.
+    const info = host.querySelector('[data-test-id="progress-streak-info"]')
+    expect(info?.getAttribute('aria-label')).toBe('About Streak')
+    expect(host.textContent).not.toContain('three or more recorded entries')
   })
 
   it('hides next step and badge strip on Overview and replaces ProgressView with TotalsOnlyNote on Totals only', async () => {

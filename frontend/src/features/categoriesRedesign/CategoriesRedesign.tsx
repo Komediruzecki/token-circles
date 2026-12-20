@@ -575,7 +575,6 @@ export default function CategoriesRedesign() {
               <section class={`${shell.card} ${shell.c12}`}>
                 <div class={shell.cardHead}>
                   <h2 class={shell.cardTitle}>{sectionHeading()}</h2>
-                  <span class={shell.kpiSub}>Monthly limits link straight to Budgets</span>
                 </div>
 
                 <Show
@@ -1091,9 +1090,6 @@ export default function CategoriesRedesign() {
                   <div class={styles.dangerSection}>
                     <div class={styles.dangerCopy}>
                       <span class={styles.dangerTitle}>Delete category</span>
-                      <span class={styles.dangerHint}>
-                        Remove {editing().name} from your categories.
-                      </span>
                     </div>
                     <ConfirmButton
                       class={styles.btnDangerGhost}

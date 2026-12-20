@@ -10,6 +10,7 @@
 import { createSignal, For, Show } from 'solid-js'
 import { formatDate } from '../../../../shared/dateFormat'
 import { DELETED_ROWS_LIST } from '../../../../shared/transactionSources'
+import InfoTip from '../../components/InfoTip'
 import { formatCurrency } from '../../core/api'
 import { apiFetch } from '../../core/apiFetch'
 import { useAppState } from '../../core/appStore'
@@ -24,7 +25,7 @@ import type { DeletedSourceItem } from '../../../../shared/transactionSources'
 /** How many rows one page of the list holds. */
 export const DELETED_ROWS_PAGE = 50
 
-/** What "Import again" does, said once above the list. */
+/** What "Import again" does, said once in the heading's info. */
 export const DELETED_ROWS_INTRO =
   'You deleted these imported transactions, so every import leaves them out. Import again lets a row back in: the next import of its file or sheet brings it back as a new transaction. Nothing is imported until then.'
 
@@ -127,9 +128,16 @@ export function DeletedRows() {
         aria-labelledby="deleted-rows-title"
       >
         <div class={styles.head}>
-          <h2 id="deleted-rows-title" class={pageStyles.settingsCardTitle}>
-            {DELETED_ROWS_LIST} ({total()})
-          </h2>
+          <div class={styles.titleRow}>
+            <h2 id="deleted-rows-title" class={pageStyles.settingsCardTitle}>
+              {DELETED_ROWS_LIST} ({total()})
+            </h2>
+            <InfoTip
+              label="About deleted rows"
+              testId="deleted-rows-info"
+              text={DELETED_ROWS_INTRO}
+            />
+          </div>
           <button
             type="button"
             class={`${pageStyles.btn} ${pageStyles.btnSecondary} ${styles.action}`}
@@ -140,7 +148,6 @@ export function DeletedRows() {
             Import all again
           </button>
         </div>
-        <p class={styles.intro}>{DELETED_ROWS_INTRO}</p>
         <ul class={styles.list}>
           <For each={rows()}>
             {(row) => (

@@ -1,12 +1,6 @@
 /* API access panel — lives inside a Settings card, so it inherits that card's padding and
    background and only styles what is its own. Tokens follow the app's theme variables. */
 
-.intro {
-  color: var(--text-secondary);
-  font-size: 13px;
-  margin-bottom: 18px;
-}
-
 .createForm {
   display: flex;
   flex-direction: column;

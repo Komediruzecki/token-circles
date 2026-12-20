@@ -13,6 +13,7 @@
  */
 import { createSignal, For, Show } from 'solid-js'
 import { Field, FormNotice, SubmitButton } from '../../components/form'
+import InfoTip from '../../components/InfoTip'
 import { useAppState } from '../../core/appStore'
 import { showConfirm } from '../../core/confirmStore'
 import { entityVersion } from '../../core/dataVersions'
@@ -259,10 +260,19 @@ export function ConnectedSources(props: {
   return (
     <div class={styles.section}>
       <div class={styles.head}>
-        <h2 class={styles.title}>
-          <span class={styles.kickerDot} aria-hidden="true" />
-          Connected sources
-        </h2>
+        {/* Not "or Publish": neither runtime can fetch a published link (importSourceSchema). */}
+        <div class={styles.titleRow}>
+          <h2 class={styles.title}>
+            <span class={styles.kickerDot} aria-hidden="true" />
+            Connected sources
+          </h2>
+          <InfoTip
+            overhang
+            label="About connected sources"
+            testId="sources-info"
+            text="Share the sheet so anyone with the link can view it. We fetch it once to remember its columns."
+          />
+        </div>
         <Show when={!showAdd()}>
           <button class={styles.addBtn} type="button" onClick={() => setShowAdd(true)}>
             <svg
@@ -325,11 +335,6 @@ export function ConnectedSources(props: {
               )}
             </Field>
           </div>
-          {/* Not "or Publish": neither runtime can fetch a published link (importSourceSchema). */}
-          <p class={styles.hint}>
-            Share the sheet so anyone with the link can view it. We fetch it once to remember its
-            columns.
-          </p>
           <div class={styles.addActions}>
             <button
               class={`${importStyles.btn} ${importStyles.btnGhost} ${importStyles.btnSm}`}

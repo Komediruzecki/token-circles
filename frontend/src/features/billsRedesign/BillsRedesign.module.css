@@ -30,6 +30,13 @@
   margin-left: 4px;
 }
 
+/* A card title with its InfoTip beside it. The tip's 44 px box sets the row's height. */
+.titleRow {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
 .kpiHeaderNote {
   font-size: 12px;
   color: var(--text-secondary);
@@ -1132,11 +1139,6 @@
   color: var(--text-primary, var(--text));
 }
 
-.drawerDangerHint {
-  font-size: 12px;
-  color: var(--text-secondary);
-}
-
 .dangerBtn {
   display: inline-flex;
   align-items: center;
@@ -1313,10 +1315,6 @@
     font-size: 17px;
   }
 
-  .mobileHideDesc {
-    display: none;
-  }
-
   .expandedTray {
     display: flex;
   }
@@ -1355,13 +1353,13 @@
   }
 
   .mobileUpcomingStrip {
-    /* Sideways only, and a vertical swipe on it still scrolls the page (Loans.module.css .tabs says why). */
     display: flex;
+    gap: 8px;
+    /* Sideways only, and a vertical swipe on it still scrolls the page (Loans.module.css .tabs says why). */
+    overflow-x: auto;
     overflow-y: hidden;
     overscroll-behavior-x: contain;
     touch-action: pan-x pan-y;
-    gap: 8px;
-    overflow-x: auto;
     scrollbar-width: none;
     padding-bottom: 2px;
     margin-bottom: 10px;

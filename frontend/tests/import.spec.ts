@@ -233,9 +233,7 @@ test.describe('import page', () => {
 
     // The columns, one tap away, and on to the preview from there.
     await page.getByTestId('import-summary-columns').click()
-    await expect(page.getByTestId('import-map-intro')).toHaveText(
-      'Match your columns. Starred fields are required.'
-    )
+    await expect(page.getByTestId('import-map-intro')).toHaveText('Starred fields are required.')
     await page.getByTestId('import-continue-preview').click()
     await expect(page.getByTestId('import-preview-total')).toHaveText('7', { timeout: 15000 })
     await expect(summary).toHaveCount(0)

@@ -228,9 +228,6 @@ export default function RecurringDetailDrawer(props: RecurringDetailDrawerProps)
               <span class={styles.drawerDangerTitle}>
                 Delete {kind() === 'bill' ? 'bill' : 'subscription'}
               </span>
-              <span class={styles.drawerDangerHint}>
-                Removes this recurring entry from your list.
-              </span>
             </div>
             <ConfirmButton
               class={styles.dangerBtn}

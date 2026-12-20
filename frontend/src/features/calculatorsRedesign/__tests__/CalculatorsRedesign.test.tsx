@@ -118,9 +118,6 @@ describe('Wave-3c Calculators Redesign', () => {
 
       const interest = host.querySelector('[data-test-id="compound-kpi-interest"]')?.textContent
       expect(interest).toMatch(/^-\$[\d,]+$/)
-      expect(host.querySelector('[data-test-id="compound-chart-lead"]')?.textContent).toContain(
-        'compounding loses'
-      )
     })
   })
 
@@ -292,8 +289,11 @@ describe('Wave-3c Calculators Redesign', () => {
       )
       expect(host.textContent).not.toContain('€')
 
-      // Fixes legacy (3, 6, 9 months) copy -> 3, 6, and 12 months.
-      expect(host.textContent).toContain('3, 6, and 12 months of monthly expenses')
+      // The tiers are 3, 6, and 12 months, not the legacy 3, 6, 9.
+      for (const months of [3, 6, 12]) {
+        expect(host.querySelector(`[data-test-id="emergency-tier-${months}"]`)).not.toBeNull()
+      }
+      expect(host.querySelector('[data-test-id="emergency-tier-9"]')).toBeNull()
       expect(host.textContent).not.toContain('3, 6, 9 months')
 
       // Simulate changing cash to $15,000 -> clears 6-month target ($14,400).

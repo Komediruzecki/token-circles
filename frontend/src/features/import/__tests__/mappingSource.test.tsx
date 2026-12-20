@@ -157,7 +157,7 @@ describe('Map columns', () => {
     await settled()
     sourceLine()
     const intro = host!.querySelector('[data-test-id="import-map-intro"]')
-    expect(intro?.textContent).toBe('Match your columns. Starred fields are required.')
+    expect(intro?.textContent).toBe('Starred fields are required.')
     const { FIELD_NAMES } = await import('../../../core/importMapping')
     const starred = Array.from(host!.querySelectorAll('label'))
       .filter((label) => label.querySelector('span')?.textContent === '*')

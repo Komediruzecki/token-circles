@@ -1150,10 +1150,6 @@ export default function SearchPanel(props: SearchPanelProps) {
                 </button>
               </div>
             </div>
-            <p class={styles.hintText}>
-              Search by merchant, category, bill, loan, account, or badge. Handles typos and
-              accents.
-            </p>
           </div>
         }
       >

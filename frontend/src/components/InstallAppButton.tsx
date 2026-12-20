@@ -106,10 +106,6 @@ export const InstallAppButton: Component = () => {
           <Match when={canInstall()}>
             <div class={styles.copy}>
               <div class={styles.title}>Install Token Circles</div>
-              <div class={styles.desc}>
-                Adds it to your home screen and opens it in its own window, without the browser
-                around it.
-              </div>
             </div>
             <button
               type="button"

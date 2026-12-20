@@ -365,7 +365,6 @@ export default function TransactionFilterSheet(props: TransactionFilterSheetProp
           <div class={styles.toggleRow}>
             <div class={styles.toggleCopy}>
               <span class={styles.toggleTitle}>Show reconciled</span>
-              <span class={styles.toggleHint}>Include bank-matched entries in the list</span>
             </div>
             <button
               type="button"

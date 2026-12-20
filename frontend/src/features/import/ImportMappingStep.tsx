@@ -89,8 +89,7 @@ export function ImportMappingStep(props: {
         {/* A sheet an import brought in before starts from that import's choices (F4). */}
         <Show when={flow.activeImportTab() === 'google-sheets' && flow.rememberedChoices()}>
           <p class={styles.mappingSource} data-test-id="import-map-remembered">
-            Filled in from your last import of this sheet. What you change here is remembered for
-            next time.
+            Filled in from your last import of this sheet.
           </p>
         </Show>
         <Show when={sheets()}>
@@ -121,16 +120,13 @@ export function ImportMappingStep(props: {
                   )}
                 </For>
               </div>
-              <p class={styles.sheetPickerHint}>
-                This workbook has {names().length} sheets. Choose another to match its columns
-                instead.
-              </p>
+              <p class={styles.sheetPickerHint}>This workbook has {names().length} sheets.</p>
             </div>
           )}
         </Show>
         <StepMessage flow={flow} />
         <p class={styles.mappingSubtitle} data-test-id="import-map-intro">
-          Match your columns. Starred fields are required.
+          Starred fields are required.
         </p>
 
         <div class={styles.mappingGrid}>

@@ -448,7 +448,6 @@ export default function SpendingView(props: SpendingViewProps) {
 
       <DashboardCard
         title="By category"
-        sentence={categorySentence()}
         loading={
           (props.loadingMetrics || (showsLimits() && budgetsLoading())) &&
           categoryItems().length === 0
@@ -495,7 +494,6 @@ export default function SpendingView(props: SpendingViewProps) {
 
       <DashboardCard
         title={monthNameLabel()}
-        sentence={`Daily spending calendar for ${monthNameLabel()}.`}
         loading={props.loadingMetrics || props.heatmapLoading === true}
         minBodyHeight={220}
         error={props.heatmapError}
@@ -517,7 +515,6 @@ export default function SpendingView(props: SpendingViewProps) {
 
       <DashboardCard
         title="Expense entries"
-        sentence={`Recent expenses in ${props.periodLabel}.`}
         loading={props.loadingMetrics}
         empty={!props.loadingMetrics && !activeIsTotalsOnly() && expenseEntries().length === 0}
         error={props.metricsError}

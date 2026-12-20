@@ -50,9 +50,7 @@ describe('Household sharing card on the example profiles', () => {
   it('lists the four levels and says sharing needs an account', () => {
     mount('Example Mid Income')
     expect(card()?.querySelector('h3')?.textContent).toBe('Share a profile with your household')
-    expect(card()?.textContent).toContain(
-      'Sharing needs an account. Pick how much each profile shows:'
-    )
+    expect(card()?.textContent).toContain('Sharing needs an account.')
     const levels = [...(card()?.querySelectorAll('dt') ?? [])].map((dt) => dt.textContent)
     expect(levels).toEqual(['Private', 'Totals only', 'View only', 'View and edit'])
   })

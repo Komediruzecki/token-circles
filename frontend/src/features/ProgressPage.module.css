@@ -9,11 +9,6 @@
   font-size: 26px;
   font-weight: 600;
 }
-.subtitle {
-  margin: 6px 0 0;
-  font-size: 14px;
-  color: var(--text-secondary);
-}
 .card {
   padding: 22px 24px;
   margin-bottom: 22px;
@@ -46,6 +41,12 @@
   justify-content: space-between;
   gap: 16px;
   flex-wrap: wrap;
+}
+/* The streak and its info, on one line. */
+.streak-row {
+  display: flex;
+  align-items: center;
+  min-width: 0;
 }
 .streak {
   margin: 0;

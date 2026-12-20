@@ -232,8 +232,7 @@ describe('negative and zero values', () => {
 
   it('uses the illustrative sentence when the monthly total is zero or below', () => {
     const sofa = goal({ target_amount: 3000, current_amount: 600, monthly_contribution: -100 })
-    const sentence =
-      'No monthly pace set yet. Showing an illustrative 24-month path; edit a goal to set your monthly contribution.'
+    const sentence = 'No monthly pace set yet. Showing an illustrative 24-month path.'
     expect(projectionLead([sofa], 0, money, monthLabel)).toBe(sentence)
     expect(projectionLead([sofa], -100, money, monthLabel)).toBe(sentence)
   })

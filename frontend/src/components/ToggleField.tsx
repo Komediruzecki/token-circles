@@ -1,10 +1,11 @@
-import { createUniqueId } from 'solid-js'
+import { createUniqueId, Show } from 'solid-js'
 import Toggle from './Toggle'
 import styles from './ToggleField.module.css'
 
 export interface ToggleFieldProps {
   title: string
-  description: string
+  /** A line under the title that says what the switch changes; left out when the title says it. */
+  description?: string
   checked: (() => boolean) | boolean
   onChange: (value: boolean) => void
   disabled?: boolean
@@ -35,9 +36,11 @@ export default function ToggleField(props: ToggleFieldProps) {
         <span class={styles.title} id={titleId}>
           {props.title}
         </span>
-        <span class={styles.description} id={descriptionId}>
-          {props.description}
-        </span>
+        <Show when={props.description}>
+          <span class={styles.description} id={descriptionId}>
+            {props.description}
+          </span>
+        </Show>
       </span>
       <Toggle
         id={toggleId}
@@ -45,7 +48,7 @@ export default function ToggleField(props: ToggleFieldProps) {
         onChange={props.onChange}
         disabled={props.disabled}
         aria-labelledby={titleId}
-        aria-describedby={descriptionId}
+        aria-describedby={props.description ? descriptionId : undefined}
         data-test-id={props['data-test-id']}
       />
     </label>

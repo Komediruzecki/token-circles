@@ -515,7 +515,7 @@ export default function PersonPanel(props: Props) {
                 <div class={styles.blockHead}>
                   <h4 class={styles.blockTitle}>History</h4>
                   <span class={styles.blockSub}>
-                    {d().rows.length} {d().rows.length === 1 ? 'row' : 'rows'} in date order
+                    {d().rows.length} {d().rows.length === 1 ? 'row' : 'rows'}
                   </span>
                 </div>
                 <Show

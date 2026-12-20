@@ -651,10 +651,6 @@ export default function Tags() {
       <div class={styles.pageHeader}>
         <div>
           <PageTitle data-tour="tags-header">Tags</PageTitle>
-          <p>
-            Cross-cutting labels with saved filters — tag a company, a project or a trip across any
-            number of categories, then chart it.
-          </p>
         </div>
         {/* The OrbitAdd button's "Add tag" takes its place; this stays as the fallback. */}
         <Show when={headerAddsShown() && !activeIsReadOnly()}>
@@ -816,6 +812,9 @@ export default function Tags() {
               id="tags-sec-rules"
               label="Rules"
               meta={`${selectedRules().length} rule${selectedRules().length === 1 ? '' : 's'}`}
+              // Rules are OR'd (transactionMatchesAnyTagRule). Nothing said so, which made "match
+              // this AND either of those" look impossible rather than like two rules.
+              info="A rule is a saved filter. Apply it to tag every matching transaction you already have, and leave auto-apply on to tag matching ones you add later. A transaction gets the tag if it matches any of its rules, so a condition that must always hold goes in every rule."
             />
 
             <div class={styles.rulesCard}>
@@ -823,18 +822,6 @@ export default function Tags() {
                 <span class={styles.tagTitleDot} style={{ '--tag-color': tag().color }} />
                 Rules for {tag().name}
               </h3>
-              <p class={styles.muted}>
-                A rule is a saved filter. Apply it to tag every matching transaction you already
-                have, and leave auto-apply on to tag matching ones you add later.
-              </p>
-              <Show when={selectedRules().length > 1}>
-                {/* Rules are OR'd (transactionMatchesAnyTagRule). Nothing said so, which made
-                    "match this AND either of those" look impossible rather than like two rules. */}
-                <p class={styles.muted}>
-                  A transaction gets this tag if it matches <strong>any</strong> rule below — so a
-                  condition that must always hold goes in every rule.
-                </p>
-              </Show>
 
               <Show
                 when={selectedRules().length > 0}

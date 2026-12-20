@@ -198,7 +198,7 @@ export function projectionLead(
 ): string {
   if (activeGoals.length === 0) return 'Every goal in this profile has reached its target amount.'
   if (totalMonthly <= 0) {
-    return 'No monthly pace set yet. Showing an illustrative 24-month path; edit a goal to set your monthly contribution.'
+    return 'No monthly pace set yet. Showing an illustrative 24-month path.'
   }
   const parts = activeGoals
     .slice(0, 2)

@@ -325,10 +325,6 @@ export default function RecurringCalendar(props: RecurringCalendarProps) {
         </div>
       </div>
 
-      <p class={`${shell.cardDesc} ${styles.mobileHideDesc}`}>
-        Select any day to inspect scheduled charges and mark them paid.
-      </p>
-
       {/* Mobile horizontal upcoming strip (clickable <div> chips stay clear of bottom-right FAB) */}
       <Show when={upcomingStripItems().length > 0}>
         <div

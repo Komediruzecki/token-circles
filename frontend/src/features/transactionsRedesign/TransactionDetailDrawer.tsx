@@ -307,16 +307,13 @@ export default function TransactionDetailDrawer(props: TransactionDetailDrawerPr
                   <span class={styles.linkedTitle}>
                     Built from {linkedTx().source_count} imported rows
                   </span>
-                  <span class={styles.linkedHint}>
-                    Both source records stay linked to this transfer.
-                    <Show
-                      when={
-                        linkedTx().transfer_date && linkedTx().transfer_date !== linkedTx().date
-                      }
-                    >
-                      {` Arrived on ${formatDate(linkedTx().transfer_date!)}.`}
-                    </Show>
-                  </span>
+                  <Show
+                    when={linkedTx().transfer_date && linkedTx().transfer_date !== linkedTx().date}
+                  >
+                    <span class={styles.linkedHint}>
+                      Arrived on {formatDate(linkedTx().transfer_date!)}.
+                    </span>
+                  </Show>
                 </div>
                 <Show when={!isReadOnly() && props.onUnlink}>
                   <Writable>

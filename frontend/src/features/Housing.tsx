@@ -235,9 +235,6 @@ export default function HousingForm() {
             </button>
           </Show>
         </div>
-        <p data-test-id="housing-subtitle" class={styles.pageSubtitle}>
-          Track all your housing-related expenses
-        </p>
       </div>
 
       {/* Summary Cards */}
@@ -554,7 +551,6 @@ export default function HousingForm() {
               <div class={styles.formGroup}>
                 <ToggleField
                   title="Autopay"
-                  description="Indicate that this housing expense is handled automatically."
                   data-test-id="housing-autopay-toggle"
                   checked={() => housingForm.values.autopay}
                   onChange={(v) => housingForm.set('autopay', v)}

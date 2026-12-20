@@ -41,6 +41,7 @@ import {
   pickLoanCategoryName,
 } from '../../../../shared/peopleLedger'
 import { GlobalHeaderActions } from '../../components/GlobalUtility/GlobalHeaderActions'
+import InfoTip from '../../components/InfoTip'
 import PageTitle from '../../components/PageTitle'
 import { Writable } from '../../components/WriteGate'
 import { createdRow, savedButNotShown } from '../../core/afterLostAnswer'
@@ -1146,10 +1147,7 @@ export default function PeoplePage() {
             data-test-id="unnamed-panel"
           >
             <div class={styles.panelBar}>
-              <p class={styles.unnamedLead}>
-                Loan rows with no person named. Assign each to someone on your list, or add them as
-                a new person.
-              </p>
+              <p class={styles.unnamedLead}>Loan rows with no person named.</p>
               <div class={styles.panelTools}>
                 <button
                   type="button"
@@ -1501,15 +1499,18 @@ export default function PeoplePage() {
                 data-test-id="people-household-list"
               >
                 <div class={shell.cardHead}>
-                  <h2 class={shell.cardTitle}>Household transfers</h2>
-                  <a href="#settings" class={shell.inlineLink}>
+                  <div class={styles.titleRow}>
+                    <h2 class={shell.cardTitle}>Household transfers</h2>
+                    <InfoTip
+                      label="About household transfers"
+                      testId="people-household-info"
+                      text="Cross-profile transfers with other profiles in your household. Link one to a person to combine them with one-sided loan rows."
+                    />
+                  </div>
+                  <a href="#settings" class={`${shell.inlineLink} ${styles.headLink}`}>
                     Manage in Settings
                   </a>
                 </div>
-                <p class={shell.cardDesc}>
-                  Cross-profile transfers with other profiles in your household. Link one to a
-                  person to combine them with one-sided loan rows.
-                </p>
                 <div class={styles.peopleList}>
                   <For each={unlinkedHousehold()}>
                     {(member) => renderUnlinkedHouseholdRow(member)}

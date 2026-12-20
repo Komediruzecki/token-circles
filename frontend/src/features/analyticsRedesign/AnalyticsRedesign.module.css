@@ -1,6 +1,13 @@
 /* Analytics redesign specific chart and drill-down styles.
    Uses 100% theme custom properties; shared chrome lives in RedesignShell.module.css. */
 
+/* A card title and its info popover on one line, inside the shell's card head. */
+.titleRow {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
 .chartSvg {
   width: 100%;
   height: auto;

@@ -7,6 +7,7 @@ import { createMemo, createSignal, For, Match, Show, Switch } from 'solid-js'
 import { waitingAtCheckLine } from '../../../shared/checkedPeriod'
 import { formatDate } from '../../../shared/dateFormat'
 import { GlobalHeaderActions } from '../components/GlobalUtility/GlobalHeaderActions'
+import InfoTip from '../components/InfoTip'
 import PageTitle from '../components/PageTitle'
 import { Writable } from '../components/WriteGate'
 import { formatCurrency, getLocalCurrency, toast } from '../core/api'
@@ -678,13 +679,7 @@ export default function TransferReviews() {
         <Match when={totalOpen() === 0}>
           <div class={`${shell.card} ${shell.emptyCard}`} data-test-id="transfer-reviews-empty">
             <h2 class={shell.emptyTitle}>Nothing waiting to check</h2>
-            <p class={shell.emptyCopy}>
-              Every transfer between your accounts is settled.
-              <Writable>
-                {' '}
-                You can run a scan to check older imported transactions for unlinked pairs.
-              </Writable>
-            </p>
+            <p class={shell.emptyCopy}>Every transfer between your accounts is settled.</p>
             <div class={styles.emptyActions}>
               <Writable>
                 <button
@@ -721,6 +716,12 @@ export default function TransferReviews() {
                     <span class={styles.countBadge} data-test-id="count-pair">
                       {pairItems().length}
                     </span>
+                    <InfoTip
+                      overhang
+                      label="About possible pairs"
+                      testId="transfer-reviews-pair-info"
+                      text="Two imported rows that may record the same move between your accounts. Linking merges them into one transfer and keeps both source records."
+                    />
                   </div>
                   <Show when={suggestedPairs().length > 0}>
                     <Writable>
@@ -738,10 +739,6 @@ export default function TransferReviews() {
                     </Writable>
                   </Show>
                 </div>
-                <p class={styles.sectionDesc}>
-                  Two imported rows that may record the same move between your accounts. Linking
-                  merges them into one transfer and keeps both source records.
-                </p>
                 <div class={styles.cardsStack}>
                   <For each={pairItems()}>
                     {(item) => (
@@ -767,6 +764,12 @@ export default function TransferReviews() {
                     <span class={styles.countBadge} data-test-id="count-card-wallet">
                       {cardWalletItems().length}
                     </span>
+                    <InfoTip
+                      overhang
+                      label="About card or wallet"
+                      testId="transfer-reviews-card-wallet-info"
+                      text="A card top-up booked to one account while another wallet recorded the arrival. Pick which account got the money, or keep both moves separate."
+                    />
                   </div>
                   <Show when={suggestedCardWallets().length > 0}>
                     <Writable>
@@ -784,10 +787,6 @@ export default function TransferReviews() {
                     </Writable>
                   </Show>
                 </div>
-                <p class={styles.sectionDesc}>
-                  A card top-up booked to one account while another wallet recorded the arrival.
-                  Pick which account got the money, or keep both moves separate.
-                </p>
                 <div class={styles.cardsStack}>
                   <For each={cardWalletItems()}>
                     {(item) => (
@@ -818,11 +817,14 @@ export default function TransferReviews() {
                     <span class={styles.countBadge} data-test-id="count-waiting">
                       {waitingLegItems().length}
                     </span>
+                    <InfoTip
+                      overhang
+                      label="About waiting for the other side"
+                      testId="transfer-reviews-waiting-info"
+                      text="Sub-account moves held out of your totals until the matching statement arrives."
+                    />
                   </div>
                 </div>
-                <p class={styles.sectionDesc}>
-                  Sub-account moves held out of your totals until the matching statement arrives.
-                </p>
                 <div class={styles.cardsStack}>
                   <For each={waitingLegItems()}>
                     {(item) => (
@@ -852,12 +854,14 @@ export default function TransferReviews() {
                     <span class={styles.countBadge} data-test-id="count-checked-period">
                       {waiting().items.length}
                     </span>
+                    <InfoTip
+                      overhang
+                      label="About waiting at a balance check"
+                      testId="transfer-reviews-checked-period-info"
+                      text="Imported rows dated inside a balance check that counts. Choose whether to import them anyway or skip them."
+                    />
                   </div>
                 </div>
-                <p class={styles.sectionDesc}>
-                  Imported rows dated inside a balance check that counts. Choose whether to import
-                  them anyway or skip them.
-                </p>
                 <div class={styles.cardsStack}>
                   <For each={waiting().checks}>
                     {(group) => {

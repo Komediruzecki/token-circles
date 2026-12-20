@@ -161,14 +161,14 @@ export default function ProgressView(props: ProgressViewProps) {
         <DashboardCard
           title="Streak"
           sentence={
-            currentStreak() > 0
-              ? nextStreakMark()
-                ? `Next mark at ${nextStreakMark()} months in a row.`
-                : 'Every streak mark reached.'
-              : activeIsReadOnly()
-                ? 'No streak yet.'
-                : 'Three entries in a month starts your streak.'
+            currentStreak() > 0 && !nextStreakMark() ? 'Every streak mark reached.' : undefined
           }
+          info={
+            activeIsReadOnly()
+              ? 'A streak counts consecutive months with three or more recorded entries.'
+              : 'A streak counts consecutive months with three or more recorded entries. Nothing expires if you miss a month.'
+          }
+          infoTestId="progress-streak-info"
           headerAction={
             <a href="#progress" class={styles.ctaLink}>
               Open Progress
@@ -192,13 +192,6 @@ export default function ProgressView(props: ProgressViewProps) {
                 <span class={styles.streakHeading} data-test-id="progress-streak-value">
                   {streakLabel(currentStreak(), activeIsReadOnly())}
                 </span>
-                <p class={styles.streakSub}>
-                  {currentStreak() > 0
-                    ? 'Consecutive months with three or more recorded entries.'
-                    : activeIsReadOnly()
-                      ? 'A month counts once it holds three or more recorded entries.'
-                      : 'Three entries in a month starts your streak.'}
-                </p>
               </div>
             </div>
             <div class={styles.monthDots} aria-hidden="true">
@@ -211,20 +204,15 @@ export default function ProgressView(props: ProgressViewProps) {
                 )}
               </For>
             </div>
-            <Show when={!activeIsReadOnly() || currentStreak() > 0}>
-              <div class={styles.streakFooter}>
-                <Show when={nextStreakMark()}>
-                  {(mark) => (
-                    <p class={styles.streakNote}>
-                      <strong>Next mark:</strong> {mark()} months ({mark() - currentStreak()}{' '}
-                      {mark() - currentStreak() === 1 ? 'month' : 'months'} to go).
-                    </p>
-                  )}
-                </Show>
-                <Show when={!activeIsReadOnly()}>
-                  <p class={styles.streakNote}>Nothing expires if you miss a month.</p>
-                </Show>
-              </div>
+            <Show when={(!activeIsReadOnly() || currentStreak() > 0) && nextStreakMark()}>
+              {(mark) => (
+                <div class={styles.streakFooter}>
+                  <p class={styles.streakNote}>
+                    <strong>Next mark:</strong> {mark()} months ({mark() - currentStreak()}{' '}
+                    {mark() - currentStreak() === 1 ? 'month' : 'months'} to go).
+                  </p>
+                </div>
+              )}
             </Show>
           </div>
         </DashboardCard>
@@ -290,7 +278,7 @@ export default function ProgressView(props: ProgressViewProps) {
 
         <DashboardCard
           title="Badges"
-          sentence={`Earned ${earnedCount()} of ${ACHIEVEMENTS.length}. Each badge names its rule and the date earned.`}
+          sentence={`Earned ${earnedCount()} of ${ACHIEVEMENTS.length}.`}
           headerAction={
             <div class={styles.badgeFilters} role="group" aria-label="Filter badges">
               <button
