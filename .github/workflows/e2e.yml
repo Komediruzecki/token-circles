@@ -23,8 +23,10 @@ jobs:
       fail-fast: false
       matrix:
         # A pull request runs the whole suite, as a push to main does: 1124 tests in December 2026,
-        # split six ways. A push to main splits it four ways; its slowest shard took 21 of the 25
-        # minutes on b84536f5.
+        # split six ways. A push to main split it four ways until its slowest shard took 21 of the
+        # 25 minutes on b84536f5, and on 900b2906 shard 1 of 4 ran 25 min 18 s and was cut at the
+        # bound (reported as cancelled) while the pull request run of the same tree passed in six.
+        # Both now split six ways.
         #
         # Pull requests ran only the @smoke subset until then (266 tests in two shards; one job
         # before #733), and two specs outside it broke on main with nobody seeing: neither #747
@@ -35,7 +37,7 @@ jobs:
         # headless Chromiums against one wrangler got workerd killed twenty seconds in. Sharding
         # buys back the wall-clock without putting a second browser on any one workerd: every
         # shard is its own runner with its own wrangler and its own local D1.
-        shard: ${{ fromJSON(github.event_name == 'pull_request' && '[1, 2, 3, 4, 5, 6]' || '[1, 2, 3, 4]') }}
+        shard: [1, 2, 3, 4, 5, 6]
 
     steps:
       - name: Checkout
