@@ -68,6 +68,8 @@ describe('mint and verify', () => {
       scopes: ['read', 'import'],
       defaultProfileId: null,
       unconfirmed: false,
+      // The account's stored zone, for a token request that sends none: this one never sent one.
+      timeZone: null,
     });
   });
 

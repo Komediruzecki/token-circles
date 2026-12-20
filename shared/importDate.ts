@@ -15,11 +15,18 @@
  *     day; when both are 12 or less the day comes first (the app is built around EU banks).
  *   - Google Visualization `Date(y, m, d)` with or without time parts; the month counts from 0.
  *   - An Excel serial number (a number cell), read as a calendar day in UTC.
+ *   - An ISO date and time with its offset (`2026-12-19T23:30:00Z`, `+01:00`) is an instant: the
+ *     day it falls on in the importing person's zone. The app reads it in the device's zone, which
+ *     is the person's, as it always has, so a file imported again finds the rows it brought in.
+ *     The Worker's own clock is UTC, so it passes the person's zone (`timeZone`); without one it
+ *     reads UTC's day.
  *   - Anything else the JS date parser reads, from its local parts (a date-only string parses as
  *     local midnight; the Worker runs in UTC, where local and UTC parts are the same), and only
- *     for a plausible ledger year: `new Date('REF-88213')` is the first of January 88213.
+ *     for a plausible ledger year: `new Date('REF-88213')` is the first of January 88213. A date
+ *     and time with no offset is the wall clock as written, the same day in both runtimes.
  */
 
+import { calendarDateIn, isTimeZone } from './calendarDate';
 import { daysInMonth } from './calendarMonths';
 
 /** Plausible ledger years. Older or later is a parse artefact, not a date. */
@@ -36,8 +43,17 @@ function format(y: number, m: number, d: number): string {
   return isDay(y, m, d) ? `${y}-${pad2(m)}-${pad2(d)}` : '';
 }
 
-/** The day `value` names as `yyyy-mm-dd`, or '' when it names none. */
-export function readImportDate(value: unknown): string {
+/** An ISO date and time with an offset: an instant, not a wall-clock date. */
+// eslint-disable-next-line security/detect-unsafe-regex -- anchored, fixed-width parts and one optional fraction: linear
+const ISO_INSTANT =
+  /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})$/i;
+
+/**
+ * The day `value` names as `yyyy-mm-dd`, or '' when it names none. `timeZone` is the importing
+ * person's IANA zone, for a cell that is an instant; left out, the runtime's own zone, which in
+ * the app is the person's.
+ */
+export function readImportDate(value: unknown, timeZone?: string): string {
   if (value === null || value === undefined) return '';
   if (value === 0 || value === '0') return '';
   if (typeof value === 'number') {
@@ -70,6 +86,11 @@ export function readImportDate(value: unknown): string {
 
   const parsed = new Date(s);
   if (Number.isNaN(parsed.getTime())) return '';
+  if (timeZone !== undefined && isTimeZone(timeZone) && ISO_INSTANT.test(s)) {
+    const day = calendarDateIn(timeZone, parsed);
+    const year = Number(day.slice(0, 4));
+    return year < IMPORT_MIN_YEAR || year > IMPORT_MAX_YEAR ? '' : day;
+  }
   const y = parsed.getFullYear();
   if (y < IMPORT_MIN_YEAR || y > IMPORT_MAX_YEAR) return '';
   return format(y, parsed.getMonth() + 1, parsed.getDate());

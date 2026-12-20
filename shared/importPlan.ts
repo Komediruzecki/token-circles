@@ -270,6 +270,13 @@ export interface ImportPlanOptions {
   approvedCategories?: unknown;
   /** Today on the importing person's calendar: a row's date when its cell gave none. */
   today: string;
+  /**
+   * The importing person's IANA zone, for a date cell that is an instant with an offset
+   * (2026-12-19T23:30:00Z): the row is dated the day it falls on there (shared/importDate.ts). The
+   * Worker passes it, its own clock being UTC; local-first leaves it out, and the device's zone is
+   * the person's.
+   */
+  timeZone?: string;
   defaultCurrency: string;
   /** A dry run: messages say what will happen rather than what did. */
   preview: boolean;
@@ -1226,7 +1233,7 @@ export function planImport(
   for (let index = 0; index < rows.length; index++) {
     const row = rows[index] ?? {};
     const description = text(row.description);
-    const date = readImportDate(row.date);
+    const date = readImportDate(row.date, options.timeZone);
     const label = importRowLabel(labelDate(row.date, date), description);
     const checked = checkImportRowNumbers({
       amount: row.amount,

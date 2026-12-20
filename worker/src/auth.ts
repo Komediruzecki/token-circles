@@ -21,6 +21,7 @@ import { claimWelcome, claimWelcomeOnConfirm, welcomeClaimed } from './welcome';
 import { defaultCategoryInserts } from './profileData';
 import { sha256Hex } from './email-verification';
 import { appOrigins } from './request-origin';
+import { fallBackToStoredZone } from './local-date';
 
 const encoder = new TextEncoder();
 
@@ -296,6 +297,8 @@ export interface AuthUser {
   tokenVersion: number;
   /** The account waits for its confirm link (emailUnconfirmed), as this request's check read it. */
   unconfirmed: boolean;
+  /** users.time_zone as this request's check read it: the calendar of a request that sent none. */
+  timeZone?: string | null;
 }
 
 /**
@@ -381,10 +384,15 @@ export async function authenticateRequest(request: Request, env: Env): Promise<A
     // stored token_version was revoked (logout / "sign out everywhere"). Whether the account
     // waits for its confirm link is read in the same statement (requireAuth).
     const user = await env.DB.prepare(
-      'SELECT token_version, email_verified, auth_provider FROM users WHERE id = ?'
+      'SELECT token_version, email_verified, auth_provider, time_zone FROM users WHERE id = ?'
     )
       .bind(Number(payload.sub))
-      .first<{ token_version: number; email_verified: number; auth_provider: string }>();
+      .first<{
+        token_version: number;
+        email_verified: number;
+        auth_provider: string;
+        time_zone: string | null;
+      }>();
     if (!user) {
       if (reason === 'bad_token') reason = 'unknown_user';
       continue;
@@ -421,6 +429,7 @@ export async function authenticateRequest(request: Request, env: Env): Promise<A
         ...(payload.sid !== undefined ? { sessionId: payload.sid } : {}),
         tokenVersion: user.token_version,
         unconfirmed: emailUnconfirmed(user),
+        timeZone: user.time_zone,
       },
       cookieCount: tokens.length,
     };
@@ -473,6 +482,7 @@ function sessionCheck(unconfirmedToo: boolean): MiddlewareHandler<AppEnv> {
     c.set('userId', auth.user.userId);
     c.set('tokenVersion', auth.user.tokenVersion);
     if (auth.user.sessionId !== undefined) c.set('sessionId', auth.user.sessionId);
+    fallBackToStoredZone(c, auth.user.timeZone);
     await next();
   };
 }

@@ -67,8 +67,9 @@ The app sends its IANA zone on every request as `X-Time-Zone: Europe/Zagreb`
 (`frontend/src/core/apiFetch.ts`, cloud mode only). `src/local-date.ts` holds the rest:
 
 - `readTimeZone`, mounted on every route in `index.ts`, keeps the header when this runtime knows
-  the zone and falls back to `UTC` otherwise. An offset such as `+02:00` is refused: it has no
-  daylight-saving rules, so it would be the wrong date half the year.
+  the zone and leaves it out otherwise (see below for what a request without one reads). An
+  offset such as `+02:00` is refused: it has no daylight-saving rules, so it would be the wrong
+  date half the year.
 - `localToday(c)` and `localMonth(c)` give `YYYY-MM-DD` and `YYYY-MM` on the caller's calendar.
 - `localNow(c)` is the caller's wall clock as a `Date` whose fields hold it, a drop-in for the
   `new Date()` a route used to read its month from. It is not the current instant: never store
@@ -77,10 +78,15 @@ The app sends its IANA zone on every request as `X-Time-Zone: Europe/Zagreb`
 The zone arithmetic is `shared/calendarDate.ts`, which keeps one formatter per zone (case-blind,
 at most 256 of them, because the header arrives before sign-in).
 
-Requests without the header get the UTC calendar, as every request did before it: API tokens,
-`/api/v1/import` uploads, MCP clients, and the scheduled jobs (reminders, the sheet sync, the
-recurring cron), which have no caller. That is deliberate. Timestamps (`created_at`, expiries,
-rate-limit windows) are instants and stay `new Date()`.
+The zone is kept on the account too: `rememberTimeZone` writes `users.time_zone` on every start
+of the app (`GET /api/auth/me`) and on bills reads. A signed-in request that sends no usable
+header (an API token, an `/api/v1/import` upload, an MCP client, an app older than the header)
+reads that stored zone, through the check that let it in (`fallBackToStoredZone`). The scheduled
+jobs have no caller, so they read it per person: the reminder mails, the week-one mails, and the
+sheet sync and email-in for the profile's owner (`ownersZone`). UTC's calendar is left only for
+someone whose app has never sent a zone. Timestamps (`created_at`, expiries, rate-limit windows)
+are instants and stay `new Date()`. The rules, for every change that touches a date, are in
+`.claude/skills/calendar-dates/SKILL.md`.
 
 Since `X-Time-Zone` is a custom header, every cross-origin request from the app is preflighted;
 `cors()` sets `maxAge: 7200` so the browser asks once per two hours, not before each call.

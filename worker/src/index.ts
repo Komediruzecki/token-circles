@@ -101,7 +101,10 @@ export type AppEnv = {
     /** users.token_version as requireAuth read it; writes that add a way in are bound to it. */
     tokenVersion?: number;
     token?: TokenIdentity;
-    /** The IANA zone of the person's calendar, from X-Time-Zone; UTC without one (local-date.ts). */
+    /**
+     * The IANA zone of the person's calendar: X-Time-Zone, else the zone their app last sent
+     * (local-date.ts fallBackToStoredZone). Unset reads as UTC (requestTimeZone).
+     */
     timeZone?: string;
   };
 };

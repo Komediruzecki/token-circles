@@ -12,7 +12,7 @@ import { verifyCapability } from '../signed-url';
 import type { Capability } from '../signed-url';
 import { assessImport } from '../import-gate';
 import { parseAttachment } from '../import-email';
-import { localToday } from '../local-date';
+import { fallBackToStoredZone, localToday, requestTimeZone } from '../local-date';
 import { executeImport, IMPORT_MAX_BYTES } from './imports';
 import { loadProfileBankImportRules } from '../bank-import-rules';
 import { enforce } from '../ratelimit';
@@ -32,16 +32,22 @@ export const v1Routes = new Hono<AppEnv>();
  *   and `expired` is said, as for a link past its time (401);
  * - the account is not waiting for its confirm link, which requireToken answers for the token
  *   itself (403 EMAIL_UNCONFIRMED).
- * Null when it holds; otherwise the answer.
+ * Null when it holds, and then a request that sent no X-Time-Zone reads the account's stored zone;
+ * otherwise the answer.
  */
 async function capabilityRefused(
   c: Context<AppEnv>,
   cap: Capability,
   expired: string
 ): Promise<Response | null> {
-  const account = await db.first<{ auth_provider: string; email_verified: number; live: number }>(
+  const account = await db.first<{
+    auth_provider: string;
+    email_verified: number;
+    live: number;
+    time_zone: string | null;
+  }>(
     c.env.DB,
-    `SELECT u.auth_provider, u.email_verified,
+    `SELECT u.auth_provider, u.email_verified, u.time_zone,
             EXISTS (SELECT 1 FROM api_tokens t
                      WHERE t.id = ? AND t.user_id = u.id AND t.revoked_at IS NULL) AS live
        FROM profiles p JOIN users u ON u.id = p.user_id
@@ -53,6 +59,9 @@ async function capabilityRefused(
   if (!account) throw new HttpError(403, 'That profile does not belong to this user.');
   if (!account.live) return c.json({ error: expired }, 401);
   if (emailUnconfirmed(account)) return c.json(EMAIL_UNCONFIRMED, 403);
+  // An upload that sends no X-Time-Zone (a curl usually does not) is on the calendar of the zone
+  // the person's app last sent.
+  fallBackToStoredZone(c, account.time_zone);
   return null;
 }
 
@@ -187,8 +196,9 @@ v1Routes.post('/api/v1/import', async (c) => {
     // An empty approved list is not "no opinion" -- it is the gate that imports rows
     // uncategorized instead of minting a taxonomy out of a bank's memo column.
     ...(autoCreateCategories ? {} : { approvedCategories: [] }),
-    // UTC unless the uploader sent X-Time-Zone; a curl upload usually does not.
+    // The uploader's calendar: X-Time-Zone, else the zone their app last sent, else UTC's.
     today: localToday(c),
+    timeZone: requestTimeZone(c),
   });
   if (outcome.status >= 400) return c.json(outcome.body, outcome.status as 400);
 

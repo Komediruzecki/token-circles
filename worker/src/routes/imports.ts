@@ -1,6 +1,6 @@
 import { Hono } from 'hono';
 import * as XLSX from 'xlsx';
-import { calendarDateIn } from '../../../shared/calendarDate';
+import { calendarDateIn, isTimeZone } from '../../../shared/calendarDate';
 import { parseImportCsv } from '../../../shared/importCsv';
 import { kindForName } from '../../../shared/guidance/kinds';
 import { planImport, readImportHandling } from '../../../shared/importPlan';
@@ -58,7 +58,7 @@ import { checksForAccounts } from '../anchors';
 import { GUARD_READ_COLUMNS, landed, rowsStillAsRead } from '../row-guard';
 import type { Guard } from '../recompute-balances';
 import { ROWS_CHANGED, rowAsRead } from '../../../shared/rowGuard';
-import { localToday } from '../local-date';
+import { localToday, requestTimeZone } from '../local-date';
 
 // Parse CSV text into headers + data rows. The implementation moved to shared/ so this and the
 // frontend's copy stop drifting; re-exported under the old name so existing call sites and tests
@@ -364,11 +364,17 @@ export interface ExecuteImportInput {
   approvedCategories?: any;
   defaultCurrency?: any;
   /**
+   * The importing person's IANA zone: a date cell that is an instant with an offset
+   * (2026-12-19T23:30:00Z) is the day it falls on there, as the app reads it in the device's zone
+   * (shared/importDate.ts). A request passes its own (requestTimeZone); the imports nobody is
+   * watching (the sheet-sync cron, email-in) pass the profile owner's (local-date.ts ownersZone).
+   * UTC when absent.
+   */
+  timeZone?: string;
+  /**
    * Today on the importing person's calendar, YYYY-MM-DD: the date a row without one is given, and
    * the starting-balance date of an account no row books with (one a row books with starts the day
-   * before its first row, shared/importPlan.ts startDates). The imports nobody is watching (the
-   * sheet-sync cron, email-in) pass the profile owner's (local-date.ts ownersToday); the UTC date
-   * when absent.
+   * before its first row, shared/importPlan.ts startDates). Today in `timeZone` when absent.
    */
   today?: string;
   /**
@@ -443,7 +449,8 @@ export async function executeImport(
   const source = input.source ?? DEFAULT_SOURCE_CONNECTION;
   // Preview mode: report what the import would do WITHOUT mutating (B5/A2).
   const dryRun = Boolean(input.dryRun);
-  const todayStr = input.today ?? calendarDateIn('UTC');
+  const timeZone = isTimeZone(input.timeZone) ? input.timeZone : 'UTC';
+  const todayStr = input.today ?? calendarDateIn(timeZone);
 
   // Currency for accounts this import creates — the client's base currency (Settings; EUR by
   // default), falling back to EUR when the request does not contain a valid code.
@@ -565,6 +572,7 @@ export async function executeImport(
       accountBalanceDates: input.accountBalanceDates,
       approvedCategories: input.approvedCategories,
       today: todayStr,
+      timeZone,
       defaultCurrency,
       preview: dryRun,
       noMeansOfPayment: 'credit-destination',
@@ -1389,6 +1397,7 @@ importRoutes.post('/api/import/execute', requireAuth, async (c) => {
     approvedCategories: b.approvedCategories ?? b.createCategories,
     defaultCurrency: b.defaultCurrency,
     today: localToday(c),
+    timeZone: requestTimeZone(c),
     handling: readImportHandling(b.handling),
   });
   return c.json(body, status as 200);
