@@ -164,14 +164,13 @@ function clearLogs(): void {
 }
 
 /**
- * Get filtered logs
+ * Get filtered logs. There is no filter by day: the one there was read its days as midnight UTC
+ * (new Date('YYYY-MM-DD')), and nothing called it.
  */
 function getLogs(
   filter?: {
     level?: LogLevel[]
     component?: string
-    startDate?: string
-    endDate?: string
   },
   limit?: number
 ): LogEntry[] {
@@ -183,14 +182,6 @@ function getLogs(
 
   if (filter?.component) {
     logs = logs.filter((log) => log.component === filter.component)
-  }
-
-  if (filter?.startDate) {
-    logs = logs.filter((log) => new Date(log.timestamp) >= new Date(filter.startDate!))
-  }
-
-  if (filter?.endDate) {
-    logs = logs.filter((log) => new Date(log.timestamp) <= new Date(filter.endDate!))
   }
 
   if (limit) {

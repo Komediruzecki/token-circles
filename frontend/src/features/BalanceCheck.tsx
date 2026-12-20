@@ -25,6 +25,7 @@
 import { createResource, createSignal, createUniqueId, For, Show } from 'solid-js'
 import { checkDayLabel, dayBefore, overTolerance } from '../../../shared/balanceAnchors'
 import { addDays } from '../../../shared/calendarMonths'
+import { dayOfMoment } from '../../../shared/dateFormat'
 import { Writable } from '../components/WriteGate'
 import { apiGet, apiPost, formatCurrency, toast } from '../core/api'
 import { plainMessage } from '../core/apiError'
@@ -32,7 +33,6 @@ import { listWaiting } from '../core/checkedPeriod'
 import { entityVersion } from '../core/dataVersions'
 import { useSheetViewport } from '../core/visualViewport'
 import { dialogFocus } from '../utils/dialogFocus'
-import { localDayOf } from '../utils/localDay'
 import styles from './BalanceCheck.module.css'
 import { WaitingRows } from './WaitingRows'
 import type { AnchorReport, AnchorView } from '../../../shared/balanceAnchors'
@@ -96,7 +96,7 @@ function CheckLine(props: {
     if (a.drift === null) return "First check, so there's nothing to compare it with yet."
     if (a.accepted) {
       // The day it was accepted on the person's calendar: accepted_at is a UTC instant.
-      const on = a.accepted_at ? `, accepted ${checkDayLabel(localDayOf(a.accepted_at))}` : ''
+      const on = a.accepted_at ? `, accepted ${checkDayLabel(dayOfMoment(a.accepted_at))}` : ''
       return `Off by ${formatCurrency(Math.abs(a.drift))}${on}.`
     }
     if (a.drift === 0) return "Matches the app's count."

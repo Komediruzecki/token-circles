@@ -5,7 +5,7 @@
  */
 import { daysInMonth } from '../../../../shared/calendarMonths'
 import { countedInTotals } from '../../../../shared/dataScope'
-import { formatDate } from '../../../../shared/dateFormat'
+import { dayOfMoment, formatDate } from '../../../../shared/dateFormat'
 import { isTrackedMonth, TRACKED_MONTH_MIN_TRANSACTIONS } from '../../../../shared/trackedMonths'
 import { budgetsForMonth } from './budgets'
 import { bucketByMonth, sumTypes } from './evaluate'
@@ -137,7 +137,10 @@ function goalPace(input: AdviceInput): Advice[] {
     if (months <= 0) continue
     const needed = remaining / months
     const contributed = g.current_amount
-    const sinceStart = Math.max(1, monthsBetween(monthOf(g.created_at), monthOf(input.today)))
+    // The month the goal began on the person's calendar: created_at is an instant, and its first
+    // seven characters are UTC's month, which at 00:30 on 1 August in Zagreb is still July.
+    const began = dayOfMoment(g.created_at) || g.created_at
+    const sinceStart = Math.max(1, monthsBetween(monthOf(began), monthOf(input.today)))
     const pace = contributed / sinceStart
     if (pace >= needed) continue
     const name = g.name || 'a savings goal'
