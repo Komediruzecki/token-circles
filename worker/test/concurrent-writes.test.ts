@@ -20,6 +20,7 @@ import { sessionCookie } from './helpers/session';
 import { markPaidStatements, type BillRow } from '../src/routes/bills';
 import { populateStatements, type RecurringRow } from '../src/routes/recurring';
 import { unchangedSince } from '../src/routes/transactions';
+import { calendarDateIn } from '../../shared/calendarDate';
 
 const UID = 700;
 const PID = 7000;
@@ -102,8 +103,8 @@ describe('paying a bill from two devices at once', () => {
 
   it('takes the money once when both taps read the bill unpaid', async () => {
     const bill = (await env.DB.prepare('SELECT * FROM bills WHERE id = 7200').first<BillRow>())!;
-    const now = new Date();
-    const tap = () => markPaidStatements(env.DB, bill, PID, now, 'EUR');
+    const today = calendarDateIn('UTC');
+    const tap = () => markPaidStatements(env.DB, bill, PID, today, 'EUR');
     const [first, second] = [tap(), tap()];
 
     await env.DB.batch(first);

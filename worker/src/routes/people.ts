@@ -11,7 +11,7 @@ import { canAccessProfile, getAccessibleProfileIds, getProfileId } from '../prof
 import { accept, HttpError, refuse } from '../http';
 import * as db from '../db';
 import { configuredBaseCurrency } from '../base-currency';
-import { localToday } from '../local-date';
+import { localToday, requestTimeZone } from '../local-date';
 import { recalcGoalsByCategory } from '../recalc-goals';
 import { checkForgive, planForgive } from '../../../shared/peopleForgive';
 import { summarizeFields } from '../../../shared/refusal';
@@ -789,7 +789,7 @@ peopleRoutes.post('/api/people/:id/forgive', requireAuth, async (c) => {
     res.meta.last_row_id,
     pid
   );
-  await recalcGoalsByCategory(c.env.DB, row.category_id, [pid]);
+  await recalcGoalsByCategory(c.env.DB, row.category_id, [pid], requestTimeZone(c));
 
   const after = await loadPersonLedger(c.env.DB, c.get('userId'), pid, personId);
   return c.json(

@@ -4,7 +4,8 @@ import { requireAuth } from '../auth';
 import { getSummaryProfileIds } from '../profile';
 import { HttpError } from '../http';
 import * as db from '../db';
-import { localNow } from '../local-date';
+import { localMonthsBack, localNow, localToday } from '../local-date';
+import { daysBetween } from '../../../shared/calendarMonths';
 import {
   excludeCategorySql,
   includeExcludedFromRequest,
@@ -37,20 +38,14 @@ analyticsRoutes.get('/api/stats/monthly', requireAuth, async (c) => {
   // Ends today on the person's calendar. The app dates what they enter with their own date, so a
   // range ending on the UTC date left out everything entered between local midnight and the UTC
   // one (00:00-02:00 in CEST) from Monthly Income, Monthly Expense and the savings rate.
-  const endDate = localNow(c);
   // From the 1st of the first month, so that month counts whole. setMonth() on today's date began
   // it on today's day of the month instead, and on the 29th to the 31st overflowed past a shorter
   // month: on 31 October, twelve months began on 1 December and left November out.
-  const startDate = new Date(
-    endDate.getFullYear(),
-    endDate.getMonth() - parseInt(String(months)) + 1,
-    1
-  );
   // Or the days asked for (?from&to), the period Analytics shows: a range's edge months then
   // count only the range's days.
   const window = dateWindow(c.req.query('from'), c.req.query('to'));
-  const startStr = window?.from ?? startDate.toISOString().split('T')[0];
-  const endStr = window?.to ?? endDate.toISOString().split('T')[0];
+  const startStr = window?.from ?? localMonthsBack(c, months);
+  const endStr = window?.to ?? localToday(c);
 
   const netT = internalTransferNettingSql('t', pids);
   const rows = await db.all<{ month: string; type: string | null; total: number | null }>(
@@ -210,12 +205,8 @@ analyticsRoutes.get('/api/analytics/category-trends', requireAuth, async (c) => 
     endStr = `${year}-12-31`;
   }
 
-  // Number of days in the selected period.
-  const [startY, startM, startD] = startStr.split('-').map(Number);
-  const [endY, endM, endD] = endStr.split('-').map(Number);
-  const startDate = new Date(startY!, startM! - 1, startD!);
-  const endDate = new Date(endY!, endM! - 1, endD!);
-  const numDays = Math.round((endDate.getTime() - startDate.getTime()) / (1000 * 60 * 60 * 24)) + 1;
+  // Number of days in the selected period, both ends counted.
+  const numDays = daysBetween(startStr, endStr) + 1;
 
   // Transactions and categories filtered by type (income or expense).
   const netT = internalTransferNettingSql('t', pids);

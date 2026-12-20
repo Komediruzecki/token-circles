@@ -4,7 +4,7 @@ import type { AppEnv } from '../index';
 import { requireAuth } from '../auth';
 import { getDetailProfileIds, getSummaryProfileIds } from '../profile';
 import * as db from '../db';
-import { localNow, localToday } from '../local-date';
+import { localMonthsBack, localNow, localToday } from '../local-date';
 import {
   excludeCategorySql,
   includeExcludedFromRequest,
@@ -491,19 +491,12 @@ dashboardRoutes.get('/api/dashboard/charts', requireAuth, async (c) => {
   const tagId = tagIdFromRequest(c);
   const tagFilter = tagFilterClause(tagId, pids, 't');
   const months = c.req.query('months') ?? '12';
-  // Ends today on the person's calendar (see /api/stats/monthly).
-  const endDate = localNow(c);
-  // From the 1st of the first month, as /api/stats/monthly and local-first count it.
-  const startDate = new Date(
-    endDate.getFullYear(),
-    endDate.getMonth() - parseInt(String(months)) + 1,
-    1
-  );
-  // The period a chart shows (the Dashboard's chartWindow) replaces the months up to today: with
-  // 2025 picked, the bars are 2025's.
+  // Ends today on the person's calendar (see /api/stats/monthly), from the 1st of the first month,
+  // as /api/stats/monthly and local-first count it. The period a chart shows (the Dashboard's
+  // chartWindow) replaces the months up to today: with 2025 picked, the bars are 2025's.
   const window = chartWindowFromRequest(c);
-  const startStr = window?.from ?? startDate.toISOString().split('T')[0];
-  const endStr = window?.to ?? endDate.toISOString().split('T')[0];
+  const startStr = window?.from ?? localMonthsBack(c, months);
+  const endStr = window?.to ?? localToday(c);
 
   const netT = internalTransferNettingSql('t', pids);
   const byCategory = await db.all(

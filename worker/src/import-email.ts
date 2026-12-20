@@ -3,6 +3,7 @@ import * as XLSX from 'xlsx';
 import { autoDetectMapping } from '../../shared/importMapping';
 import type { Env } from './index';
 import * as db from './db';
+import { ownersToday } from './local-date';
 import { readUploadedSheet } from '../../shared/importUpload';
 import { readSourceRef } from '../../shared/transactionSources';
 import { executeImport } from './routes/imports';
@@ -103,6 +104,8 @@ export async function handleIngestEmail(message: ForwardableEmailMessage, env: E
         rows: table.rows,
         mapping,
         importId,
+        // A row with no date is dated today on the profile owner's calendar.
+        today: await ownersToday(env.DB, profileId),
         // Each row's source record names the attachment it came in.
         source: { kind: 'email', ref: readSourceRef(att.filename) },
       });

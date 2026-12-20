@@ -7,7 +7,8 @@ import { buildReportPdf } from '../pdf';
 import { enforce } from '../ratelimit';
 import { normalizedTransactionAmountSql } from '../transaction-amount';
 import * as db from '../db';
-import { localMonth, localNow, localToday } from '../local-date';
+import { localMonth, localToday } from '../local-date';
+import { daysInMonth } from '../../../shared/calendarMonths';
 import {
   excludeCategorySql,
   includeExcludedFromRequest,
@@ -116,10 +117,11 @@ reportsRoutes.get('/api/reports/monthly-pdf', requireAuth, async (c) => {
   const start = `${month}-01`;
   const [y, m] = month.split('-').map(Number);
   // A month that is not YYYY-MM (month=3) made an Invalid Date, and toISOString() threw: a 500.
-  if (!Number.isInteger(y) || !Number.isInteger(m)) {
+  if (!Number.isInteger(y) || !Number.isInteger(m) || m < 1 || m > 12) {
     return c.json({ error: 'month must be YYYY-MM' }, 400);
   }
-  const end = new Date(y, m, 0).toISOString().slice(0, 10);
+  // The month's last day, from its year and month alone.
+  const end = `${month}-${String(daysInMonth(y, m)).padStart(2, '0')}`;
 
   const income =
     (
@@ -473,7 +475,7 @@ reportsRoutes.get('/api/reports/annual-pdf', requireAuth, async (c) => {
   const includeExcluded = includeExcludedFromRequest(c);
   const exclSql = excludeCategorySql(includeExcluded, 'c');
   const netT = internalTransferNettingSql('t', pids);
-  const year = c.req.query('year') || String(localNow(c).getFullYear());
+  const year = c.req.query('year') || localToday(c).slice(0, 4);
   const start = `${year}-01-01`;
   const end = `${year}-12-31`;
   const sum = async (type: string) =>

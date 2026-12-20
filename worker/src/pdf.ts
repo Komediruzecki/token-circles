@@ -15,8 +15,8 @@ export interface PdfReport {
   title: string;
   subtitle?: string;
   sections: PdfSection[];
-  /** The footer's "Generated" date, YYYY-MM-DD: today on the reader's calendar. UTC when absent. */
-  generatedOn?: string;
+  /** The footer's "Generated" date, YYYY-MM-DD: today on the reader's calendar (localToday). */
+  generatedOn: string;
 }
 
 const A4: [number, number] = [595.28, 841.89];
@@ -83,6 +83,6 @@ export async function buildReportPdf(report: PdfReport): Promise<Uint8Array> {
 
   newPageIfNeeded(20);
   // The browser's PDFs end with the same line.
-  left(reportFooter(report.generatedOn ?? new Date().toISOString().slice(0, 10)), 8, font, muted);
+  left(reportFooter(report.generatedOn), 8, font, muted);
   return doc.save();
 }

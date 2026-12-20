@@ -8,7 +8,7 @@ import {
   checkRollover,
 } from '../../../shared/budgetSchema';
 import { budgetRollover } from '../../../shared/budgetRollover';
-import { addCalendarMonths } from '../../../shared/calendarMonths';
+import { addCalendarMonths, shiftMonth } from '../../../shared/calendarMonths';
 import { toCents } from '../../../shared/money';
 import type { AppEnv } from '../index';
 import { requireAuth } from '../auth';
@@ -405,10 +405,8 @@ budgetsRoutes.get('/api/budgets/zero-based/summary', requireAuth, async (c) => {
   const pid = await getProfileId(c);
   const month = c.req.query('month') || localMonth(c);
   const startOfMonth = `${month}-01`;
-  const nextMonth = new Date(
-    new Date(month + '-01').setMonth(new Date(month + '-01').getMonth() + 1)
-  );
-  const endOfMonth = nextMonth.toISOString().slice(0, 10);
+  // The 1st of the next month, from the YYYY-MM alone: new Date(month + '-01') is midnight UTC.
+  const endOfMonth = addCalendarMonths(startOfMonth, 1);
 
   const budgets = await db.all<BudgetRow>(
     c.env.DB,
@@ -524,10 +522,8 @@ budgetsRoutes.get('/api/budgets/zero-based', requireAuth, async (c) => {
   const inClause = db.inList(pids);
   const month = c.req.query('month') || localMonth(c);
   const startOfMonth = `${month}-01`;
-  const nextMonth = new Date(
-    new Date(month + '-01').setMonth(new Date(month + '-01').getMonth() + 1)
-  );
-  const endOfMonth = nextMonth.toISOString().slice(0, 10);
+  // The 1st of the next month, from the YYYY-MM alone: new Date(month + '-01') is midnight UTC.
+  const endOfMonth = addCalendarMonths(startOfMonth, 1);
 
   const categories = await db.all<{
     id: number;
@@ -708,13 +704,10 @@ budgetsRoutes.get('/api/budgets/forecast', requireAuth, async (c) => {
 
   // Forecast for the next 6 months, counted from the person's month.
   const forecastMonths: Array<{ month: string; label: string }> = [];
-  const now = localNow(c);
+  const thisMonth = localMonth(c);
   for (let i = 1; i <= 6; i++) {
-    const date = new Date(now.getFullYear(), now.getMonth() + i, 1);
-    forecastMonths.push({
-      month: date.toISOString().slice(0, 7),
-      label: formatDate(date, 'month'),
-    });
+    const month = shiftMonth(thisMonth, i);
+    forecastMonths.push({ month, label: formatDate(month, 'month') });
   }
 
   const forecastData = forecastMonths.map((fm) => {
@@ -730,9 +723,9 @@ budgetsRoutes.get('/api/budgets/forecast', requireAuth, async (c) => {
     // Months from now to the forecast month, accounting for the year so a forecast that
     // crosses into next year (e.g. Dec → Feb) isn't computed as a negative diff (which would
     // zero out the inflation factor).
-    const fd = new Date(fm.month + '-01');
-    const nd = now;
-    const monthsDiff = (fd.getFullYear() - nd.getFullYear()) * 12 + (fd.getMonth() - nd.getMonth());
+    const monthsDiff =
+      (Number(fm.month.slice(0, 4)) - Number(thisMonth.slice(0, 4))) * 12 +
+      (Number(fm.month.slice(5, 7)) - Number(thisMonth.slice(5, 7)));
     const inflationFactor = Math.pow(1.03, Math.max(0, monthsDiff));
 
     const predictedSpent = avgSpending * inflationFactor;
@@ -780,7 +773,7 @@ budgetsRoutes.get('/api/budgets/forecast', requireAuth, async (c) => {
       ORDER BY month DESC
       LIMIT ?`,
     inClause.param,
-    now.toISOString().slice(0, 7),
+    thisMonth,
     6
   );
 
