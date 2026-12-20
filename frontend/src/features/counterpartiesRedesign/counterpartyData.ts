@@ -11,6 +11,7 @@
 import { categoryLookup, effectiveKind } from '../../../../shared/guidance/kinds'
 import { formatCurrency, formatWholeCurrency, getLocalCurrency } from '../../core/api'
 import { txBaseValue } from '../../core/currency'
+import { isoDate } from '../../utils/period'
 import type { Kind } from '../../../../shared/guidance/kinds'
 import type { Category, Transaction } from '../../types/models'
 
@@ -91,13 +92,8 @@ export interface CounterpartyDateRange {
   endDate: string
 }
 
-/** Local calendar date formatted as YYYY-MM-DD without UTC drift. */
-export function toIsoDay(d: Date): string {
-  const y = d.getFullYear()
-  const m = String(d.getMonth() + 1).padStart(2, '0')
-  const day = String(d.getDate()).padStart(2, '0')
-  return `${y}-${m}-${day}`
-}
+/** Local calendar date formatted as YYYY-MM-DD without UTC drift (utils/period.ts isoDate). */
+export const toIsoDay = isoDate
 
 /** Date range for a period pill, or null for All time. */
 export function periodDateRange(

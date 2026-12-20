@@ -62,9 +62,7 @@ function dashboard(months: string[]) {
     categories: [{ id: 1, name: 'Groceries' }],
     loans: [],
   }
-  const importYear = nextSteps(orientationFacts(source, Date.parse(`${TODAY}T12:00:00Z`))).find(
-    (step) => step.id === 'import-year'
-  )
+  const importYear = nextSteps(orientationFacts(source)).find((step) => step.id === 'import-year')
   return {
     rail: streakLabel(evaluation.streak),
     aYear: evaluation.earned.some((e) => e.id === 'a-year'),

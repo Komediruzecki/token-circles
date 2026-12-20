@@ -8,6 +8,7 @@ import {
   onCleanup,
   Show,
 } from 'solid-js'
+import { addDays, daysBetween } from '../../../../shared/calendarMonths'
 import { getCategorySvg } from '../../components/CategoryIcon'
 import { RankedBars } from '../../components/charts'
 import ProfileOwnerBadge, { spansProfiles } from '../../components/ProfileOwnerBadge'
@@ -73,19 +74,9 @@ function toMonthlyEquivalent(amount: number, frequency: string): number {
   return amount
 }
 
-function addDaysIso(baseIso: string, delta: number): string {
-  const [y, m, d] = baseIso.split('-').map(Number)
-  const dt = new Date(y, m - 1, d + delta)
-  return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`
-}
+const addDaysIso = addDays
 
-function daysBetweenIso(fromIso: string, toIso: string): number {
-  const [y1, m1, d1] = fromIso.split('-').map(Number)
-  const [y2, m2, d2] = toIso.split('-').map(Number)
-  const a = new Date(y1, m1 - 1, d1).getTime()
-  const b = new Date(y2, m2 - 1, d2).getTime()
-  return Math.round((b - a) / 86_400_000)
-}
+const daysBetweenIso = daysBetween
 
 function billToIso(bill: Models.Bill): string {
   return nextDue(bill).slice(0, 10)

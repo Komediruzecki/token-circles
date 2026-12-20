@@ -13,7 +13,6 @@ import {
   deriveSettings,
   effectiveReturnPct,
   MIN_MONTHS_FOR_AVERAGES,
-  monthOf,
   normalizeSettings,
   round,
   settingsToInput,
@@ -654,13 +653,6 @@ describe('buildFacts', () => {
     expect(settings.netWorth).toBeCloseTo(66931.42, 6)
     expect(settings.birthMonth).toBe('1994-04')
     expect(missing).toEqual([])
-  })
-})
-
-describe('monthOf', () => {
-  it('formats a date as the month the projection indexes by', () => {
-    expect(monthOf(new Date(Date.UTC(2026, 0, 15)))).toBe('2026-01')
-    expect(monthOf(new Date(Date.UTC(2026, 11, 31)))).toBe('2026-12')
   })
 })
 

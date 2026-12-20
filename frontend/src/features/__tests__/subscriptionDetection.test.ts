@@ -333,7 +333,7 @@ describe('detectSubscriptions without a today', () => {
 describe('what a scan reads, and what it ticks', () => {
   it('reads the transactions dated inside the 750 days up to now', () => {
     expect(SCAN_WINDOW_DAYS).toBe(750)
-    const now = Date.parse('2026-07-16T12:00:00Z')
+    const today = '2026-07-16'
     const list = [
       txn('NETFLIX.COM', 13.99, '2024-06-26'),
       txn('NETFLIX.COM', 13.99, '2024-06-27'),
@@ -341,7 +341,7 @@ describe('what a scan reads, and what it ticks', () => {
       txn('NETFLIX.COM', 13.99, ''),
       txn('NETFLIX.COM', 13.99, 'yesterday'),
     ]
-    expect(recentForScan(list, now).map((t) => t.date)).toEqual([
+    expect(recentForScan(list, today).map((t) => t.date)).toEqual([
       '2024-06-27',
       '2026-07-16T08:00:00',
     ])

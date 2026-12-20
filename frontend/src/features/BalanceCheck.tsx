@@ -32,6 +32,7 @@ import { listWaiting } from '../core/checkedPeriod'
 import { entityVersion } from '../core/dataVersions'
 import { useSheetViewport } from '../core/visualViewport'
 import { dialogFocus } from '../utils/dialogFocus'
+import { localDayOf } from '../utils/localDay'
 import styles from './BalanceCheck.module.css'
 import { WaitingRows } from './WaitingRows'
 import type { AnchorReport, AnchorView } from '../../../shared/balanceAnchors'
@@ -94,7 +95,8 @@ function CheckLine(props: {
     if (a.source === 'migrated') return 'Where the app starts counting.'
     if (a.drift === null) return "First check, so there's nothing to compare it with yet."
     if (a.accepted) {
-      const on = a.accepted_at ? `, accepted ${checkDayLabel(a.accepted_at.slice(0, 10))}` : ''
+      // The day it was accepted on the person's calendar: accepted_at is a UTC instant.
+      const on = a.accepted_at ? `, accepted ${checkDayLabel(localDayOf(a.accepted_at))}` : ''
       return `Off by ${formatCurrency(Math.abs(a.drift))}${on}.`
     }
     if (a.drift === 0) return "Matches the app's count."

@@ -469,8 +469,3 @@ export function buildFacts(input: {
     currentAge: input.currentAge,
   };
 }
-
-/** `YYYY-MM` for a date, for callers that have a Date rather than a string. */
-export function monthOf(date: Date): Month {
-  return `${String(date.getUTCFullYear()).padStart(4, '0')}-${String(date.getUTCMonth() + 1).padStart(2, '0')}`;
-}

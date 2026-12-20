@@ -57,8 +57,8 @@ export interface OrientationSource {
   accounts?: readonly FactsAccount[] | null
 }
 
-/** The facts for `source`, with the scan's window ending at `nowMs`. */
-export function orientationFacts(source: OrientationSource, nowMs: number): OrientationFacts {
+/** The facts for `source`, with the scan's window ending on its `today`. */
+export function orientationFacts(source: OrientationSource): OrientationFacts {
   const { today, transactions } = source
   const filedUnder = new Set(source.categories.map((c) => c.id))
   const last = lastFullMonth(today)
@@ -75,7 +75,7 @@ export function orientationFacts(source: OrientationSource, nowMs: number): Orie
     id === undefined ? undefined : source.categories.find((c) => c.id === id)?.name
   const name = nameOf(top?.categoryId)
   const notCounting = nameOf(top?.notCounting)
-  const spotted = detectSubscriptions(recentForScan(transactions, nowMs), source.bills, {
+  const spotted = detectSubscriptions(recentForScan(transactions, today), source.bills, {
     today,
     categories: source.categories,
     linkedTransactionIds: source.billLinks,

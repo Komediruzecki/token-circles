@@ -13,6 +13,7 @@
  */
 
 import { forgiveDescription } from '../../../../shared/peopleForgive'
+import { isoDate } from '../../utils/period'
 
 export type ExampleTier = 'low' | 'mid' | 'high'
 
@@ -868,10 +869,8 @@ const SAVINGS_SHARE = 0.9
 
 const pad = (n: number) => String(n).padStart(2, '0')
 
-/** A local calendar date as YYYY-MM-DD. */
-export function localDay(date: Date): string {
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
-}
+/** A local calendar date as YYYY-MM-DD (utils/period.ts isoDate). */
+export const localDay = isoDate
 
 function daysIn(year: number, month0: number): number {
   return new Date(year, month0 + 1, 0).getDate()

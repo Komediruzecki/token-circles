@@ -40,7 +40,7 @@ import {
   cadenceFromGapDays,
   chargeEvidence,
   commonCurrency,
-  DAY_MS,
+  dayGap,
   gapDays,
   idsOf,
   isSteady,
@@ -264,7 +264,7 @@ export function findRecurringPayments(
     if (cadence === null) continue
     if (!isSteady(gaps, cadence)) continue
     const latest = run[run.length - 1]
-    if (opts.todayMs - latest.dateMs > RUNNING_PERIODS * PERIOD_DAYS[cadence] * DAY_MS) continue
+    if (dayGap(latest.dateMs, opts.todayMs) > RUNNING_PERIODS * PERIOD_DAYS[cadence]) continue
 
     const categoryId = commonCategory(run)
     const name = payeeName(latest.payee)

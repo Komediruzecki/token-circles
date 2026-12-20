@@ -8,6 +8,7 @@
  * category orbits, tuned for recurring bills.
  */
 import { createMemo, createSignal, For, Show } from 'solid-js'
+import { calendarDay } from '../../../shared/dateFormat'
 import { formatCurrency, getLocalCurrency } from '../core/api'
 import { paletteColor } from '../core/brandPalette'
 import styles from './RenewalCycle.module.css'
@@ -30,13 +31,11 @@ const money = (amount: number) => formatCurrency(amount, getLocalCurrency())
 const C = 120
 const R = 86
 
-/** Day-of-month (1-based) from a date string, or null if unparseable. */
-const dayOf = (iso?: string | null): number | null => {
-  if (!iso) return null
-  const d = new Date(iso)
-  if (Number.isNaN(d.getTime())) return null
-  return d.getDate()
-}
+/**
+ * Day-of-month (1-based) from a date string, or null if unparseable. Read from the date itself:
+ * new Date('2026-12-20') is midnight UTC, the 19th anywhere west of UTC.
+ */
+const dayOf = (iso?: string | null): number | null => calendarDay(iso)?.day ?? null
 
 export default function RenewalCycle(props: RenewalCycleProps) {
   const [hover, setHover] = createSignal<number | null>(null)

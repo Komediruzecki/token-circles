@@ -16,7 +16,6 @@ import type { AchievementsSnapshot } from '../achievementsStore'
 import type { OrientationSource } from '../orientation'
 
 const TODAY = '2026-10-11'
-const NOW = Date.parse('2026-10-11T09:00:00Z')
 
 type Row = OrientationSource['transactions'][number]
 
@@ -116,8 +115,7 @@ describe('the facts', () => {
         { name: 'Spotify', category_id: null },
       ],
       loans: [{}],
-    }),
-    NOW
+    })
   )
 
   it('count the tracked months the badges count, in the year window', () => {
@@ -152,7 +150,7 @@ describe('the facts', () => {
     // Before #384 (July 2026), deleting a category left its entries pointing at it: the
     // Transactions filter the step links to lists them, and circle 1 counts them too.
     const gone = [...transactions, row('2025-02-03', { category_id: 42 })]
-    const withGone = orientationFacts(source(gone), NOW)
+    const withGone = orientationFacts(source(gone))
     expect(withGone.uncategorised).toBe(facts.uncategorised + 1)
     expect(withGone.entries).toBe(facts.entries + 1)
   })
@@ -179,7 +177,7 @@ describe('a regular payment the scan proposed', () => {
   )
 
   it('is counted until it is added as a bill under the name it was proposed under', () => {
-    const before = orientationFacts(source(gym), NOW)
+    const before = orientationFacts(source(gym))
     expect(before.subscriptionsSpotted).toBe(1)
     // With no category to say it is a subscription, it is a bill, and the step says so.
     expect(before.billsSpotted).toBe(1)
@@ -188,7 +186,7 @@ describe('a regular payment the scan proposed', () => {
     )
 
     const [proposed] = detectSubscriptions(gym, [], { today: TODAY })
-    const after = orientationFacts(source(gym, { bills: [{ name: proposed.name }] }), NOW)
+    const after = orientationFacts(source(gym, { bills: [{ name: proposed.name }] }))
     expect(after.subscriptionsSpotted).toBe(0)
     expect(nextSteps(after).map((s) => s.id)).not.toContain('review-subscriptions')
   })
@@ -212,11 +210,11 @@ describe('agreeing with the advice', () => {
   it('a month the advice calls in the red is the heavy month, and only then', () => {
     const red = advice(transactions).find((card) => card.kind === 'in-the-red')
     expect(red?.id).toBe('in-the-red:2026-09')
-    expect(orientationFacts(source(transactions), NOW).heavyMonth).toBe('2026-09')
+    expect(orientationFacts(source(transactions)).heavyMonth).toBe('2026-09')
 
     const balanced = transactions.filter((t) => t.category_id !== 8)
     expect(advice(balanced).map((card) => card.kind)).not.toContain('in-the-red')
-    expect(orientationFacts(source(balanced), NOW).heavyMonth).toBeNull()
+    expect(orientationFacts(source(balanced)).heavyMonth).toBeNull()
   })
 
   it('a category budgeted only in an earlier month has no budget, and one set this month has', () => {
@@ -236,7 +234,7 @@ describe('agreeing with the advice', () => {
     ]
     const unbudgeted = (budgets: EvaluateInput['budgets']) => ({
       advice: advice(list, budgets).find((card) => card.kind === 'unbudgeted-category')?.id ?? null,
-      gettingStarted: orientationFacts(source(list, { budgets }), NOW).topUnbudgeted,
+      gettingStarted: orientationFacts(source(list, { budgets })).topUnbudgeted,
     })
 
     expect(unbudgeted([budget('2026-06-01')])).toEqual({
@@ -258,7 +256,7 @@ describe('agreeing with the advice', () => {
       row('2026-10-02', { amount: -40, category_id: 7 }),
       row('2026-10-03', { amount: -90, category_id: 11 }),
     ]
-    const facts = orientationFacts(source(list, { categories: withOther }), NOW)
+    const facts = orientationFacts(source(list, { categories: withOther }))
     expect(facts.topUnbudgeted).toEqual({ categoryId: 7, name: 'Groceries', notCounting: 'Other' })
     expect(nextSteps(facts).find((s) => s.id === 'budget-top-category')?.title).toBe(
       'Set a budget for Groceries'
@@ -284,10 +282,7 @@ describe('agreeing with the advice', () => {
   })
 
   it('a category the profile has no name for is not offered', () => {
-    const facts = orientationFacts(
-      source([row('2026-09-02', { amount: -300, category_id: 99 })]),
-      NOW
-    )
+    const facts = orientationFacts(source([row('2026-09-02', { amount: -300, category_id: 99 })]))
     expect(facts.topUnbudgeted).toBeNull()
   })
 })
@@ -305,7 +300,7 @@ describe('the cushion', () => {
     { id: 2, type: 'savings', balance: savings },
   ]
   const cushion = (over: Partial<OrientationSource>) =>
-    orientationFacts(source(spent, over), NOW).cushionMonths
+    orientationFacts(source(spent, over)).cushionMonths
 
   it('is the money the person can reach, in months of what they need every month', () => {
     // 300 in the current account all month, and 300 put by, against 600 a month.
@@ -315,7 +310,7 @@ describe('the cushion', () => {
 
   it('brings the step under a month, and takes it away at one', () => {
     const steps = (savings: number) =>
-      orientationSteps(orientationFacts(source(spent, { accounts: accounts(savings) }), NOW))
+      orientationSteps(orientationFacts(source(spent, { accounts: accounts(savings) })))
     expect(steps(290).find((step) => step.id === 'cushion')).toEqual({
       id: 'cushion',
       title: 'Build a one-month cushion',
@@ -332,17 +327,14 @@ describe('the cushion', () => {
       { id: 7, name: 'Namirnice' },
       { id: 10, name: 'Putovanja' },
     ]
-    const facts = orientationFacts(
-      source(spent, { categories: croatian, accounts: accounts(290) }),
-      NOW
-    )
+    const facts = orientationFacts(source(spent, { categories: croatian, accounts: accounts(290) }))
     expect(facts.cushionAgainst).toBe('spending')
     // 590 against 800 a month: 22 whole days.
     expect(orientationSteps(facts).find((step) => step.id === 'cushion')?.reason).toBe(
       'The money you can reach covers 22 days of what you spend.'
     )
     // With Groceries needed by its kind, it is what is needed.
-    expect(orientationFacts(source(spent, { accounts: accounts(290) }), NOW).cushionAgainst).toBe(
+    expect(orientationFacts(source(spent, { accounts: accounts(290) })).cushionAgainst).toBe(
       'needs'
     )
   })
@@ -371,9 +363,9 @@ describe('a subscription whose charges pay a bill of another name', () => {
   )
 
   it('is not counted, as the scan reads it tracked', () => {
-    expect(orientationFacts(source(lettings), NOW).billsSpotted).toBe(1)
+    expect(orientationFacts(source(lettings)).billsSpotted).toBe(1)
     const linked = source(lettings, { billLinks: new Map([[74, 3]]) })
-    expect(orientationFacts(linked, NOW).billsSpotted).toBe(0)
+    expect(orientationFacts(linked).billsSpotted).toBe(0)
   })
 
   it('is not counted while it looks like a bill the person has, which the scan leaves unticked', () => {
@@ -386,6 +378,6 @@ describe('a subscription whose charges pay a bill of another name', () => {
       payee_pattern: null,
       is_active: 1,
     }
-    expect(orientationFacts(source(lettings, { bills: [rent] }), NOW).billsSpotted).toBe(0)
+    expect(orientationFacts(source(lettings, { bills: [rent] })).billsSpotted).toBe(0)
   })
 })

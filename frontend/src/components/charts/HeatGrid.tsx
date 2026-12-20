@@ -1,4 +1,5 @@
 import { createMemo, createSignal, For, Show } from 'solid-js'
+import { daysInMonth } from '../../../../shared/calendarMonths'
 import { formatDate } from '../../core/api'
 import { isoDate, localToday, MONTH_NAMES_SHORT } from '../../utils/period'
 import ChartFrame from './ChartFrame'
@@ -103,8 +104,7 @@ export default function HeatGrid(props: HeatGridProps) {
     }
     const jan1 = new Date(props.year, 0, 1)
     const leadingBlanks = (jan1.getDay() + 6) % 7
-    const dec31 = new Date(props.year, 11, 31)
-    const totalDays = Math.round((dec31.getTime() - jan1.getTime()) / 86_400_000) + 1
+    const totalDays = daysInMonth(props.year, 2) === 29 ? 366 : 365
     const totalSlots = 53 * 7
     const cells: Array<{ iso: string; amount: number; future: boolean } | null> = []
     const monthAtCol = new Map<number, string>()

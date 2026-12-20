@@ -3,10 +3,15 @@
 /** 'YYYY-MM' of an ISO date or datetime string. */
 export const monthOf = (date: string): string => date.slice(0, 7)
 
+/**
+ * The month `n` months after `month`, on the month's own numbers (shared/calendarMonths.ts
+ * shiftMonth reads the same). Kept free of imports: it is on the first screen.
+ */
 export function addMonths(month: string, n: number): string {
   const [y, m] = month.split('-').map(Number)
-  const d = new Date(Date.UTC(y, m - 1 + n, 1))
-  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`
+  const index = y * 12 + m - 1 + n
+  const year = Math.floor(index / 12)
+  return `${year}-${String(index - year * 12 + 1).padStart(2, '0')}`
 }
 
 /** Consecutive runs of months, in order. Input may be unsorted and repeat months. */

@@ -1,6 +1,7 @@
 /**
  * Analytics handlers — IndexedDB-backed implementations
  */
+import { daysBetween } from '../../../../../shared/calendarMonths'
 import {
   daysOfWeek,
   weekLabel,
@@ -123,12 +124,8 @@ export async function analyticsCategoryTrends(query: URLSearchParams): Promise<R
       endStr = `${year}-12-31`
     }
 
-    // Calculate numDays
-    const [sy, sm, sd] = startStr.split('-').map(Number)
-    const [ey, em, ed] = endStr.split('-').map(Number)
-    const sdDate = new Date(sy, sm - 1, sd)
-    const edDate = new Date(ey, em - 1, ed)
-    const numDays = Math.round((edDate.getTime() - sdDate.getTime()) / 86400000) + 1
+    // The days in the period, both ends counted.
+    const numDays = daysBetween(startStr, endStr) + 1
 
     const tagId = tagIdFromQuery(query)
     const allTxns = await filterTransactionsByTag(

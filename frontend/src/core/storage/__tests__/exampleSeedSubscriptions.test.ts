@@ -14,6 +14,7 @@
  */
 import { beforeAll, describe, expect, it } from 'vitest'
 import { detectSubscriptions, recentForScan } from '../../../features/subscriptionDetection'
+import { localToday } from '../../../utils/period'
 import { getDB, seedDemoProfiles } from '../idb'
 import { routeApiRequest } from '../localApiRouter'
 import type { DetectedSubscription } from '../../../features/subscriptionDetection'
@@ -45,7 +46,9 @@ async function scan(name: string) {
     get('/bills'),
     get('/categories'),
   ])
-  const found = detectSubscriptions(recentForScan(transactions, Date.now()), bills, { categories })
+  const found = detectSubscriptions(recentForScan(transactions, localToday()), bills, {
+    categories,
+  })
   return { found, bills: bills as Row[], transactions: transactions as Row[] }
 }
 

@@ -170,6 +170,19 @@ describe('east of UTC after local midnight (Tokyo, 08:30 on the 8th, UTC still o
   })
 })
 
+describe('a year back from 29 February (Zagreb, 2028)', () => {
+  beforeEach(() => {
+    at('Europe/Zagreb', -60, '2028-02-29T12:00:00Z')
+  })
+
+  it('the retirement facts read from 28 February the year before', async () => {
+    await expense('2027-02-28', 100)
+    await expense('2028-01-15', 300)
+    const { facts } = await (await retirementSettingsGet()).json()
+    expect(facts.monthsObserved).toBe(2)
+  })
+})
+
 describe('a new month starts at local midnight (Tokyo, 1 November, UTC still on 31 October)', () => {
   beforeEach(() => {
     at('Asia/Tokyo', -540, LAST_OF_OCTOBER)

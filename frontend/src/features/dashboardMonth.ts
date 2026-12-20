@@ -7,6 +7,7 @@
  * says so: "November has no entries yet. Showing October." A change against the month before names
  * its currency and that month: "↓€2,350.00 vs October".
  */
+import { shiftMonth } from '../../../shared/calendarMonths'
 import { monthName } from '../../../shared/orientation'
 import { formatCurrency } from '../core/api'
 import type { Currency } from '../types/models'
@@ -59,10 +60,7 @@ export function emptyMonthNote(current: string, shown: string): string {
 
 /** The month before `month` (YYYY-MM). */
 function monthBefore(month: string): string {
-  const year = Number(month.slice(0, 4))
-  const index = Number(month.slice(5, 7)) - 1
-  const d = new Date(Date.UTC(year, index - 1, 1))
-  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`
+  return shiftMonth(month.slice(0, 7), -1)
 }
 
 export interface MonthChange {
