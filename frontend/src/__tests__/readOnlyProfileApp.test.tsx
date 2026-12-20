@@ -298,8 +298,10 @@ describe('the person own profile', () => {
     })
     expect(button.getAttribute('aria-disabled')).toBeNull()
     button.click()
-    await settle()
-    expect(guidedOpen()).toBe(true)
+    // The sheet is a chunk of its own (App.tsx): opened before its code is in, it mounts once it is.
+    await vi.waitFor(() => {
+      expect(guidedOpen()).toBe(true)
+    })
 
     press({ key: 'k', ctrlKey: true })
     await settle()
