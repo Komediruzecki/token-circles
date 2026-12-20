@@ -9,6 +9,36 @@ All notable changes to Token Circles are documented here. The format is based on
 
 ## [Unreleased]
 
+### The quick-entry sheets and two notices leave the entry chunk: 99.96 kB to 87.23 kB gzip
+
+Main (900b2906) had the entry at 99.96 kB gzip against the 100 kB budget
+(`scripts/lib/entryBudget.mjs`), so the next change to reach it would have failed CI.
+
+- **Moved out** (`App.tsx`): `GuidedOrbit` (with `orbFit.ts` and `transactionDraft.ts`) and
+  `CommandBar` (with `core/entry/parseEntry.ts` and `shared/guidance/kinds.ts`, which only it
+  reached from the entry) are `lazy` parts inside `<OnDemand>`. Each is mounted once its chunk is
+  in: the idle prefetch (`prefetchOnIdle.ts`) fetches them first, ahead of the dialogs, through
+  `whenLoaded`, which says when a part's chunk has arrived. A first open before then mounts the sheet
+  there and then. Mounted, a sheet stays, shut and inert, so its first open slides in as every
+  later one does.
+- **The notices**: `ExampleDataBanner` is drawn only on a built-in example profile on a
+  local-first device (`onExampleData`, the same test the banner makes).
+  `VerifyEmailBanner` is drawn in both modes, as before: a confirm link opened on a local-first
+  device leaves it local-first (`consumeEmailVerifyRedirect`), and the banner says what the link
+  did. Both sit in `<OnDemand optional>`: a chunk that does not load is handed to
+  `recoverFromChunkError` and draws nothing in its place, instead of the crash screen over the
+  app.
+- **Offline**: all four are in `SHELL_CHUNKS`, so the service worker's install brings them in for an
+  offline start and an offline add. The boot screen, the sign-in screen, the crash screen and the
+  boot failure screen are unchanged and still in the entry.
+- **Entry chunk**: 300.42 kB raw / 99.96 kB gzip on main to 263.38 kB raw / 87.23 kB gzip.
+- **Tests.** Unit: `entryGraph.test.ts` keeps `GuidedOrbit`, `CommandBar`, `parseEntry`,
+  `ExampleDataBanner` and `VerifyEmailBanner` out of the entry; `prefetchOnIdle` (`whenLoaded`);
+  `OnDemand` (an optional part's missing chunk draws nothing, any other error still reaches the
+  root). E2E: `dialog-prefetch-build.spec.ts` checks that the two sheets' chunks are fetched before
+  any click, and that the add button's sheet is drawn shut first and opens with nothing more to
+  fetch.
+
 ### Copy details keeps both ends of a long stack, and the first error
 
 Reported on iPhone on 19 Dec 2026 (Firefox, so WebKit), on dev, build 5.17.6-1011-g786bb277, on

@@ -63,6 +63,7 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **The app starts on a smaller download.** The script that loads before anything draws is about 13 kB smaller (gzip). The quick entry and the command bar now load just after the first screen, and the example data bar and the email notices come a moment after it. All of them still work offline.
 - **Bills and Dashboard load faster when you are signed in.** Opening either page no longer checks every charge against your bills again when nothing has changed since the last check. A new or edited transaction, an import, a change to a bill or its payments, and the start of a new day still check again before the page shows. This release adds database migration 0060.
 - **The crash screen's details say where the error happened.** Show details now lists the error's stack under the error, so a crash on a phone, where there is no console, can be copied into a report.
 - **A crash report from a phone says what filled the stack.** Copy details folds a stack's repeated lines into one line with a count, and keeps a long stack's first 15 and last 15 lines. When one error led to another, it adds the first one with its own stack. The page now keeps up to 300 lines of every error's stack, where a browser keeps 10 or 100.
