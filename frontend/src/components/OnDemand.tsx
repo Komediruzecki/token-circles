@@ -10,16 +10,24 @@
  * - A chunk that does not load is handed to core/bootRecovery.ts for its one-time reload to the
  *   current build, then goes on to the root ErrorBoundary, as a lazy page's does (App.tsx). Any
  *   other error goes on to the root boundary unchanged, as it did when the part was in the entry.
+ * - `optional` is for a notice the screen does without (the example data strip, the address
+ *   notices): its chunk not loading, offline on a visit with no service worker yet, draws nothing
+ *   in its place after the same reload, instead of putting the crash screen over the app.
  */
 import { ErrorBoundary, Suspense } from 'solid-js'
-import { recoverFromChunkError } from '../core/bootRecovery'
+import { isChunkLoadError, recoverFromChunkError } from '../core/bootRecovery'
 import type { JSX } from 'solid-js'
 
-export function OnDemand(props: { fallback?: JSX.Element; children: JSX.Element }) {
+export function OnDemand(props: {
+  fallback?: JSX.Element
+  optional?: boolean
+  children: JSX.Element
+}) {
   return (
     <ErrorBoundary
       fallback={(err: unknown) => {
         recoverFromChunkError(err)
+        if (props.optional && isChunkLoadError(err)) return null
         throw err
       }}
     >

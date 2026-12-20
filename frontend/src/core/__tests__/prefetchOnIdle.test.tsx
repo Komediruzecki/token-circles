@@ -10,7 +10,7 @@ vi.mock('../bootRecovery', () => {
   return { holdChunkReload: hold, holdPrefetchReload: hold }
 })
 
-const { afterFirstPaintWhenIdle, IDLE_WAIT_MS, NO_IDLE_DELAY_MS, prefetchParts } =
+const { afterFirstPaintWhenIdle, IDLE_WAIT_MS, NO_IDLE_DELAY_MS, prefetchParts, whenLoaded } =
   await import('../prefetchOnIdle')
 
 /** The document's load state, which jsdom keeps at 'complete'. */
@@ -186,5 +186,36 @@ describe('prefetchParts', () => {
     })
     expect(load).toHaveBeenCalledTimes(2)
     disposeAgain()
+  })
+})
+
+describe('whenLoaded', () => {
+  afterEach(() => {
+    held.length = 0
+  })
+
+  // The quick-entry sheets mount from here (App.tsx): before the code is in, mounting one would
+  // fetch it outside prefetchParts' rules.
+  it('says so once the chunk is in, and not before', async () => {
+    const sheet = part()
+    const loaded = vi.fn()
+    const done = prefetchParts([whenLoaded(sheet, loaded)])
+    await Promise.resolve()
+    expect(sheet.preload).toHaveBeenCalledTimes(1)
+    expect(loaded).not.toHaveBeenCalled()
+    sheet.resolve()
+    await done
+    expect(loaded).toHaveBeenCalledTimes(1)
+  })
+
+  it('says nothing when the chunk fails, and the failure still stops the parts after it', async () => {
+    const [sheet, next] = [part(), part()]
+    const loaded = vi.fn()
+    const done = prefetchParts([whenLoaded(sheet, loaded), next])
+    sheet.reject(new TypeError('Failed to fetch dynamically imported module'))
+    await done
+    expect(loaded).not.toHaveBeenCalled()
+    expect(next.preload).not.toHaveBeenCalled()
+    await expect(held[0]).rejects.toThrow('Failed to fetch')
   })
 })

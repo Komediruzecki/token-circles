@@ -25,7 +25,9 @@ import type { Plugin } from 'vite'
  * - Parts drawn inside <OnDemand> in App.tsx. They used to ride in the entry chunk, and so came
  *   with every install; listing them keeps them working offline without putting them back on the
  *   first screen's critical path. ConnectionNotice is one: it shows nothing until the connection
- *   goes, and an offline start is when it has to.
+ *   goes, and an offline start is when it has to. So are the quick-entry sheets (GuidedOrbit,
+ *   CommandBar), which an offline add opens, and the notices only some sessions see: the example
+ *   data strip and the address notices (ExampleDataBanner, VerifyEmailBanner).
  * - Code App.tsx imports only when it needs it. core/startAgain.ts runs after a start that got
  *   no answer from the Worker, which is an offline start. core/entryQueueWrites.ts keeps the
  *   quick entries that wait on the device, core/entrySender.ts sends them, and
@@ -55,6 +57,10 @@ export const SHELL_CHUNKS: readonly string[] = [
   'src/components/Spotlight.tsx',
   'src/components/TourSelectionModal.tsx',
   'src/components/ConnectionNotice.tsx',
+  'src/components/GuidedOrbit.tsx',
+  'src/components/CommandBar.tsx',
+  'src/components/ExampleDataBanner.tsx',
+  'src/components/VerifyEmailBanner.tsx',
   'src/core/startAgain.ts',
   'src/components/WaitingEntriesDialog.tsx',
   'src/core/entrySender.ts',
