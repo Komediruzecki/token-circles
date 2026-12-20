@@ -868,6 +868,7 @@ export default function RentBuyRedesign(props: Props) {
                 text={seriesMeta().lead}
                 label="About Cumulative net cost"
                 testId="rent-buy-chart-info"
+                overhang
               />
             </div>
             <span class={shell.headerMeta}>

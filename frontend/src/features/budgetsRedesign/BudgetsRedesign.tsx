@@ -1766,6 +1766,7 @@ export default function BudgetsRedesign() {
                           text="The share of each month's budget you spent over the last six months. The 100% line is your limit."
                           label="About Monthly adherence"
                           testId="budgets-adherence-info"
+                          overhang
                         />
                       </div>
                     </div>
@@ -1891,6 +1892,7 @@ export default function BudgetsRedesign() {
                           text="Each category's spend by month end if your daily pace so far holds, measured against its limit when it has one."
                           label="About Month-end forecast"
                           testId="budgets-forecast-info"
+                          overhang
                         />
                       </div>
                     </div>

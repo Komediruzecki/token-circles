@@ -755,6 +755,7 @@ export default function AccountsRedesign() {
                       text="Net worth sits at the center. Each account is a circle sized by its balance."
                       label="About Account circles"
                       testId="accounts-circles-info"
+                      overhang
                     />
                   </div>
                 </div>

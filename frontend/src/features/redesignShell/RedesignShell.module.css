@@ -372,13 +372,19 @@
   border-radius: 12px;
 }
 
+/* 12 px to the card's content, 4 px to a description under the title. The 12 px is also what an
+   "i" beside the title reaches into (InfoTip `overhang`), so the title keeps its line. */
 .cardHead {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
   gap: 12px;
-  margin-bottom: 4px;
+  margin-bottom: 12px;
   flex-wrap: wrap;
+}
+
+.cardHead + .cardDesc {
+  margin-top: -8px;
 }
 
 .cardTitle {

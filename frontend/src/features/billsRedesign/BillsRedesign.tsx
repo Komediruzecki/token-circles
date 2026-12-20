@@ -1050,6 +1050,7 @@ export default function BillsRedesign() {
                             text="Your monthly recurring total sits at the center, with items grouped by spending cluster. Tap a cluster to spread out its items."
                             label="About Recurring orbit"
                             testId="bills-orbit-info"
+                            overhang
                           />
                         </div>
                         <Show when={lockedClusterObj()}>

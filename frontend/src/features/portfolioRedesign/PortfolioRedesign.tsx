@@ -519,6 +519,7 @@ export default function PortfolioRedesign() {
                     text={`Values are live quotes converted to ${getLocalCurrency()}. Return is measured against your average cost.`}
                     label="About Holdings"
                     testId="portfolio-holdings-info"
+                    overhang
                   />
                 </div>
               </div>

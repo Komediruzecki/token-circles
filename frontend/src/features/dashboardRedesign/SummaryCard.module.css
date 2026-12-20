@@ -180,6 +180,12 @@
     column-gap: 12px;
   }
 
+  /* The scope "i" takes 28 px of the row, as the old ring did: its 44 px box reaches 8 px into the
+     12 px gap on either side, never to the figure or to Trace. */
+  .row > [data-info-tip] {
+    margin-inline: -8px;
+  }
+
   .traceBtn {
     width: 44px;
     height: 44px;

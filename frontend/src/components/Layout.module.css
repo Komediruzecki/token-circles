@@ -362,9 +362,11 @@
 
   .main {
     margin-left: 0;
+    /* The side gutter, named so a strip can run to the screen's edge (Loans .tabs). */
+    --main-gutter: 16px;
     /* Clear the fixed hamburger toggle (top: ~12px + 36px tall) so page titles
        are never rendered underneath it. */
-    padding: calc(56px + env(safe-area-inset-top, 0px)) 16px var(--fab-clearance);
+    padding: calc(56px + env(safe-area-inset-top, 0px)) var(--main-gutter) var(--fab-clearance);
     /* clip, matching the base rule — `hidden` here would make .main a scroll container on a phone
        and unpin every sticky child, which is the whole reason the base rule says clip. */
     overflow-x: clip;
@@ -390,7 +392,8 @@
 
 @media (max-width: 480px) {
   .main {
-    padding: calc(56px + env(safe-area-inset-top, 0px)) 10px var(--fab-clearance);
+    --main-gutter: 10px;
+    padding: calc(56px + env(safe-area-inset-top, 0px)) var(--main-gutter) var(--fab-clearance);
     overflow-x: clip;
   }
 
@@ -466,7 +469,8 @@
 
 @media (max-width: 380px) {
   .main {
-    padding: calc(56px + env(safe-area-inset-top, 0px)) 8px var(--fab-clearance);
+    --main-gutter: 8px;
+    padding: calc(56px + env(safe-area-inset-top, 0px)) var(--main-gutter) var(--fab-clearance);
   }
 
   .page-header h2 {
