@@ -39,6 +39,9 @@ page }` (each a whole number of steps, or it throws); `positionOf` (nearest step
   44 px tall input with the track drawn by the track pseudo-element (5 px on the calculators, 6 px on
   Retirement) and a 26 px thumb. Before: the calculators' inputs were 5 px tall with 22 px thumbs,
   Retirement's thumbs 16 px, every slider `touch-action: auto`.
+  The field beside a slider (`.inlineNumWrap` on Retirement and the calculators) draws its border
+  as an inset box-shadow, so the input is the box's full 44 px on a phone (it was 84x42 with a
+  border, which phone-360.spec.ts refused).
 - **Tests**: `sliderScale.test.ts` (32); `slider-scales.spec.ts` (20, at 360x800 and 390x655 with
   CDP touch events and 1280x800 with a mouse: keyboard steps, PageUp/PageDown, a held drag, typed
   values past the scale, 44 px targets, thumbs from the matching CSS rules, touch-action, a vertical
