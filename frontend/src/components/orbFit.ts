@@ -36,6 +36,12 @@ export function stackRadius(lines: readonly Line[], gap: number): number {
 export interface OrbFitInput {
   /** The amount line's width and height per px of font size, as measured. */
   amountPerPx: Line
+  /**
+   * The amount line as measured at each of `amountSizes`, when it was: used instead of
+   * `amountPerPx`. Text does not scale linearly with its size (glyph advances snap to whole px), so
+   * a line measured at 20 px and scaled to 12 px can come out narrower than it is drawn at 12 px.
+   */
+  amountAt?: (px: number) => Line
   /** Font sizes the amount may take, largest first. The last is the floor. */
   amountSizes: readonly number[]
   /** The lines over the amount and under it, as measured: they keep their size. */
@@ -58,12 +64,10 @@ export interface OrbFit {
 
 /** The largest amount size that fits the usual ring, or the floor size in a ring grown to fit. */
 export function fitOrb(input: OrbFitInput): OrbFit {
-  const { amountPerPx, amountSizes, above, below, gap, clear, baseInner } = input
-  const need = (px: number) =>
-    stackRadius(
-      [...above, { width: amountPerPx.width * px, height: amountPerPx.height * px }, ...below],
-      gap
-    ) + clear
+  const { amountPerPx, amountAt, amountSizes, above, below, gap, clear, baseInner } = input
+  const amountLine = (px: number): Line =>
+    amountAt?.(px) ?? { width: amountPerPx.width * px, height: amountPerPx.height * px }
+  const need = (px: number) => stackRadius([...above, amountLine(px), ...below], gap) + clear
   for (const px of amountSizes) {
     if (need(px) <= baseInner) return { amountPx: px, inner: baseInner }
   }
