@@ -259,7 +259,10 @@ describe('local-first', () => {
     expect(host.textContent).not.toContain('Manage Account')
     expect(byTestId('household-sign-in')?.textContent?.trim()).toBe('Sign In')
     expect(byTestId('household-auth-status')?.textContent?.trim()).toBe('Example data')
-    expect(byTestId('example-data-banner')).not.toBeNull()
+    // The banner is a part of its own (App.tsx, #899): drawn once its chunk is in.
+    await vi.waitFor(() => {
+      expect(byTestId('example-data-banner')).not.toBeNull()
+    }, waitLong)
   })
 })
 
