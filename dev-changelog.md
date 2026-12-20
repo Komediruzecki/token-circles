@@ -9,6 +9,52 @@ All notable changes to Token Circles are documented here. The format is based on
 
 ## [Unreleased]
 
+### What a loan costs, its effective rate and what each extra payment saves; rates by date; migration 0067 (#905)
+
+Step 2 of maff's loan work of 20 December 2026, after #904. Every test uses invented numbers.
+
+- **Engine** (`shared/loanCosts.ts`): `insurancePremiums` on each anniversary of a renewal day from
+  the loan's start (payout, or the first installment period) to the last payment, or to the planned
+  end (no extra payments) for a policy without `until_loan_end`; `loanCosts` (installments, extras,
+  interim, premiums, fees, total, beyond the principal); `effectiveRateOf`, rule 11 by bisection on
+  sum(amount (1+X)^-t) = 0, t from `yearsBetween` (whole months counted back from the date, 1/12
+  each, and the days left over 365); `signedRate` without the extras and their fees;
+  `extraPaymentSavings` against the same loan without each one (fees dated in its installment
+  period count as its own, the first by day when a period has several). `LoanPrepayment.id`
+  carries the row's id through.
+- **Three windows for the rate** (the review of #905): `effectiveRate` from the payout;
+  `todayRate` from the person's date, `owedToday` (principal less every installment due and every
+  extra payment made by then) as the starting amount and every later flow, the window a bank prints
+  on each new plan (the payout's before the payout, null once nothing is left); and
+  `withoutExtrasRate`, which was `signedRate`: from the payout without the extra payments or their
+  fees, rate changes kept. The savings "i" says each payment is compared on its own.
+- **Contact support** (`SupportContact.tsx`): the trigger is a `<button type="button">`, not an
+  `<a>` with no href that Tab skipped; `.footer > button` gets the sign-in footer's 44 px.
+- **Storage**: migration 0067 (`loan_insurances`, `loan_fees`, keyed by `loan_id`, indexed);
+  local-first `insurances` and `fees` on the record, given ids by `giveIds`. Checks in
+  `shared/loanCostSchema.ts`. Routes in both runtimes: POST `/api/loans/:id/insurances|fees`,
+  PUT and DELETE `/:rowId`; GET `/api/loans/:id` answers both lists. Swept with the loan
+  (`DELETE /api/loans/:id`), the profile (`profileData.ts`) and a restore's old rows; backups carry
+  `loanInsurances` and `loanFees` (or nested on the loan from a local-first file) and restore them
+  under the mapped `loan_id`. The time machine names `renewal_date` and the fee's `date` as chosen.
+- **UI**: a Costs tab (`LoanCosts.tsx`, `costForms.ts`, `loanCostCopy.ts`); the "i" is
+  `LoanEventTip.tsx`, shared with Month by month, beside a figure's label so the figures keep one
+  right edge; the tab strip scrolls the open tab into view; Extra payments links to Costs.
+- **Rates by date** (#904's review): a bank's "from 01.03" charges the new rate on interest from
+  that day, so the first installment at it is payment 11 in the real plan, not 10 (14 cents a
+  month off). `periodDayHint` puts "Due 1 Apr 2028, on interest from 1 Mar 2028." under From
+  payment and the due day under To payment, the form says the rule in one line, and the Rates
+  list reads "From payment 4, interest from 31 Mar 2026" (`loanDates.test.tsx` changes with it).
+  "Where your plan can still differ" says equal principal and the conformal rate follow the
+  textbook rule and haven't been checked against a bank's plan.
+- **Tests**: `loanCosts.test.ts` (12; the EKS against an independent bisection IRR: 3.0418 % with
+  no charges, at the conformal rate; 3.8587 % with 4,200 of insurance and 550 of fees; from
+  20 June 2043, 73,071.44 owed and 3.8883459 %, and from a due date with no charges the conformal
+  3.0415929 %; savings 2,237.56 + 240 - 50 = 2,427.56), contract scenarios in both runtimes (4; all
+  failed on step 1's runtimes) and the two kinds counted for every profile, `ratePeriodDays.test.ts`
+  (4), `loanCostCopy.test.ts` (6), `supportContactTrigger.test.ts` (3; two failed on the `<a>`),
+  `loan-costs.spec.ts` (7). Entry chunk 87.28 kB gzip.
+
 ### Loans follow the bank's repayment plan to the cent: rules 1 to 10, migration 0066 (#904)
 
 maff's request of 20 December 2026: exact calculations for the common Croatian loan types, from
@@ -99,7 +145,6 @@ itself. The first report came the morning after #851 (fa85a152), which added the
   `RangeError: Maximum call stack size exceeded.` and the crash screen; after, 13 or 26 reads a
   key (one refit, or two when the ResizeObserver adds one) and no page error.
 - **Entry chunk**: 87.25 kB gzip; the sheet is a lazy chunk.
-
 
 ### Date and month inputs keep their box on iOS
 
