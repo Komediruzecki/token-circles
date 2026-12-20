@@ -41,7 +41,7 @@ function LifebuoyIcon() {
 const MESSAGE_NOT_SENT = "Your message didn't send. Try again in a moment."
 
 /**
- * "Contact support" link + modal. Posts to the worker's /api/support/contact, which relays the
+ * "Contact support" button + modal. Posts to the worker's /api/support/contact, which relays the
  * message to the private support inbox (the address is never exposed to the client). Drop it
  * anywhere — the sign-in screen, the reset screen, Settings.
  *
@@ -56,12 +56,12 @@ export default function SupportContact(props: {
   /** What the dialog says above its fields: help with signing in, unless a page says otherwise. */
   intro?: string
   /**
-   * Opened from inside another form (the Loans dialog's "Match my bank to the cent"): the trigger is
-   * a button, which a keyboard reaches, and the dialog goes at the end of the page, so its form is
-   * not inside the other one, whose submit it would otherwise also set off.
+   * Opened from inside another form (the Loans dialog's "Match my bank to the cent"): the dialog
+   * goes at the end of the page, so its form is not inside the other one, whose submit it would
+   * otherwise also set off.
    */
   inForm?: boolean
-  /** The trigger's class, with `inForm`. */
+  /** A class for the trigger in place of its quiet-link look. */
   class?: string
 }) {
   const [open, setOpen] = createSignal(false)
@@ -117,30 +117,32 @@ export default function SupportContact(props: {
 
   return (
     <>
-      <Show
-        when={props.inForm}
-        fallback={
-          <a
-            onClick={start}
-            style={{
-              cursor: 'pointer',
-              color: 'var(--text-secondary)',
-              'font-size': '13px',
-              display: 'inline-flex',
-              'align-items': 'center',
-              gap: '6px',
-            }}
-          >
-            <LifebuoyIcon />
-            {props.label ?? 'Contact support'}
-          </a>
+      {/* A button: it opens a dialog, and a keyboard reaches it. It was an <a> with no href, which
+          Tab skips. A page's own class replaces the look of a quiet link. */}
+      <button
+        type="button"
+        class={props.class}
+        style={
+          props.class
+            ? undefined
+            : {
+                cursor: 'pointer',
+                color: 'var(--text-secondary)',
+                'font-family': 'inherit',
+                'font-size': '13px',
+                display: 'inline-flex',
+                'align-items': 'center',
+                gap: '6px',
+                padding: '0',
+                border: '0',
+                background: 'none',
+              }
         }
+        onClick={start}
       >
-        <button type="button" class={props.class} onClick={start}>
-          <LifebuoyIcon />
-          {props.label ?? 'Contact support'}
-        </button>
-      </Show>
+        <LifebuoyIcon />
+        {props.label ?? 'Contact support'}
+      </button>
 
       <Show when={open()}>
         {dialog(() => (

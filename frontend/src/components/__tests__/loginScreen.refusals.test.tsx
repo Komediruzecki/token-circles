@@ -517,7 +517,10 @@ describe('every sign-in step on a phone', () => {
     const screen = phoneRules(screenCss)
     expect(screen).toMatch(/\.submit,\s*\.altBtn\s*\{\s*min-height:\s*44px/)
     expect(screen).toMatch(/\.accountLink\s*\{[^}]*min-height:\s*44px/)
-    expect(screen).toMatch(/\.footer > a,\s*\.footer nav a\s*\{[^}]*min-height:\s*44px/)
+    // Contact support is a button, and gets the footer links' fingertip too.
+    expect(screen).toMatch(
+      /\.footer > a,\s*\.footer > button,\s*\.footer nav a\s*\{[^}]*min-height:\s*44px/
+    )
     expect(screen).toMatch(/\.footer nav a\s*\{[^}]*min-width:\s*44px/)
     expect(stepCss).not.toMatch(/\.inbox\b/)
     expect(screenCss).not.toMatch(/footerRoomy/)

@@ -513,7 +513,8 @@ test.describe('the phone sign-in @smoke', () => {
     const button = (name: string) => page.getByRole('button', { name, exact: true })
 
     const footerTargets = async (stage: string) => {
-      const links = await footer.locator('a').all()
+      // Contact support is a button: it opens a dialog. Privacy and Terms are links.
+      const links = await footer.locator('a, button').all()
       expect(links.length, `${stage}: Contact support, Privacy, Terms`).toBe(3)
       for (const link of links)
         await expectFingertip(link, `${stage}: footer "${await link.innerText()}"`)

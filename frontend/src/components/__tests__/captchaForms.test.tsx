@@ -290,7 +290,9 @@ async function supportForm() {
 
 async function openSupport() {
   const drawn = widgets.length
-  ;[...host.querySelectorAll('a')].find((a) => a.textContent?.includes('Contact support'))!.click()
+  ;[...host.querySelectorAll('button')]
+    .find((button) => button.textContent?.includes('Contact support'))!
+    .click()
   await settle()
   await until(() => widgets.length > drawn, 'the widget to be drawn')
 }

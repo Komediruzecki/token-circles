@@ -279,7 +279,7 @@ for (const boot of BOOTS) {
       await page.getByTestId('emailcode-back').click()
 
       // ── A message to support, empty ───────────────────────────────────────────────────────────
-      await page.locator('a', { hasText: 'Contact support' }).click()
+      await page.getByRole('button', { name: 'Contact support', exact: true }).click()
       await page.getByRole('button', { name: 'Send message' }).click()
       await expect(
         page.getByLabel('Your email address', { exact: true })
