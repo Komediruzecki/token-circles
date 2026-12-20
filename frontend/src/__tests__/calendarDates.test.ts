@@ -127,6 +127,12 @@ const INSTANTS: Exemption[] = [
     line: 'const weekAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000)',
     why: 'the log stats count the last 7 times 24 hours of log stamps, instants',
   },
+  {
+    file: 'worker/migrations/0064_transaction_key_tombstones.sql',
+    rule: 'sql-today',
+    line: "VALUES (OLD.profile_id, OLD.client_key, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'));",
+    why: 'when a keyed row was deleted, a full UTC instant to the millisecond; nothing reads a day from it',
+  },
 ]
 
 const UTC_CARRIERS: Exemption[] = [
