@@ -205,7 +205,7 @@ export default function SupportContact(props: {
                         margin: '8px 0 16px',
                       }}
                     >
-                      Thanks — your message is on its way. We'll reply to your email.
+                      Thanks. Your message is on its way, and we'll reply to your email.
                     </p>
                     <Show when={ticketId()}>
                       <p style={{ 'font-size': '13px', margin: '0 0 16px', color: 'var(--text)' }}>
