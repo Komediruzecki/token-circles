@@ -249,3 +249,161 @@
   font-size: 14px;
   line-height: 1.4;
 }
+
+/* ── Match my bank to the cent ───────────────────────────────────────────── */
+
+/* Shut until it is opened: a row the width of the form, the height of a fingertip. */
+.bank {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
+.bank-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.bank-toggle:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+.bank-chevron {
+  flex: none;
+  transition: transform 0.15s ease;
+}
+
+.bank-toggle[aria-expanded='true'] .bank-chevron {
+  transform: rotate(90deg);
+}
+
+.bank-body {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+
+.bank-body > .periods-hint {
+  margin: 0;
+}
+
+/* The rounding: the box first, then its label, the hint under the label. */
+.check {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: 8px;
+  align-items: center;
+  min-width: 0;
+}
+
+.check > input {
+  grid-column: 1;
+  grid-row: 1;
+  justify-self: start;
+}
+
+.check > :not(input) {
+  grid-column: 2;
+}
+
+.check > label {
+  grid-row: 1;
+}
+
+.check-label {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  font-size: 14px;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.check-box {
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  accent-color: var(--primary);
+}
+
+.bank-how {
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: color-mix(in oklab, var(--primary) 6%, var(--card-bg));
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--text);
+}
+
+.bank-how p {
+  margin: 0;
+}
+
+/* The section's weights: 400 for text, 500 for labels, 600 for the toggle and these leads. */
+.bank-how strong {
+  font-weight: 600;
+}
+
+.bank-ask {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 6px;
+  margin: 0;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+/* The way to Contact support: a link to look at, a fingertip to press. */
+.bank-ask-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--primary-text, var(--primary));
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+.bank-ask-button:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+/* A date-like field draws as iOS's own menu button unless told not to, and that theme's padding
+   and content-box sizing take it past the right edge of a phone's sheet (see the birth month in
+   Retirement). A tap still opens the picker. */
+.form-control:is([type='date']) {
+  appearance: none;
+  -webkit-appearance: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bank-chevron {
+    transition: none;
+  }
+}

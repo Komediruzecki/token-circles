@@ -6,17 +6,30 @@
  * The form is `createLoanForm` (loanForm.ts) on the form kit: a refused save is said under the
  * field it is about, a rate period's under the field of its row, and what belongs to no field in
  * the notice at the top.
+ *
+ * "Match my bank to the cent" is shut until it is opened, or open for a loan that has the bank's
+ * terms. It asks for the loan's type first, then only what that type needs, each with where the
+ * bank's repayment plan shows it.
  */
-import { createEffect, Index, on, Show } from 'solid-js'
+import { createEffect, createSignal, Index, on, Show } from 'solid-js'
 import { Field, FormNotice, SubmitButton } from '../../components/form'
+import SupportContact from '../../components/SupportContact'
 import { apiGet, formatDate } from '../../core/api'
 import { useSheetViewport } from '../../core/visualViewport'
 import { dialogFocus } from '../../utils/dialogFocus'
-import { createLoanForm } from './loanForm'
+import { createLoanForm, hasBankTerms, takesResidual } from './loanForm'
 import pageStyles from './LoanForm.module.css'
 import styles from './Loans.module.css'
 import type { LoanRow, StoredLoan } from './loanData'
-import type { LoanPrefill } from './loanForm'
+import type { LoanFormValues, LoanPrefill } from './loanForm'
+
+/** The loan types, as the section offers them. */
+const TYPES: { value: LoanFormValues['repayment_type']; label: string }[] = [
+  { value: '', label: "Not set: the app's own estimate" },
+  { value: 'annuity', label: 'Annuity: equal installments' },
+  { value: 'annuity_residual', label: 'Annuity with a residual value' },
+  { value: 'equal_principal', label: 'Equal principal' },
+]
 
 interface Props {
   /** The loan being edited, or null to add one. */
@@ -46,6 +59,9 @@ export default function LoanForm(props: Props) {
   useSheetViewport(() => true)
   let ratesRef: HTMLDivElement | undefined
   let nameRef: HTMLInputElement | undefined
+  // "Match my bank to the cent": open for a loan that has the bank's terms.
+  const [bankOpen, setBankOpen] = createSignal(false)
+  const type = () => form.values.repayment_type
 
   // Fill the form from the loan being edited, at once: it is typed into straight away. Its rate
   // periods come with a local-first row; in cloud mode they come from the loan's own read, which
@@ -59,6 +75,14 @@ export default function LoanForm(props: Props) {
           return
         }
         const known = loan.listed.rate_periods
+        const bank = {
+          repayment_type: loan.listed.repayment_type,
+          residual_amount: loan.listed.residual_amount,
+          interest_method: loan.listed.interest_method,
+          bank_rounding: loan.listed.bank_rounding,
+          payout_date: loan.listed.payout_date,
+          interest_only_months: loan.listed.interest_only_months,
+        }
         form.open({
           id: loan.id,
           name: loan.name,
@@ -67,7 +91,9 @@ export default function LoanForm(props: Props) {
           term_months: loan.term_months,
           start_date: loan.start_date,
           rate_periods: known,
+          bank,
         })
+        setBankOpen(hasBankTerms(bank))
         if (props.focusRates) queueMicrotask(() => ratesRef?.scrollIntoView({ block: 'center' }))
         if (known) return
         try {
@@ -366,6 +392,212 @@ export default function LoanForm(props: Props) {
             >
               Add a rate period
             </button>
+          </div>
+
+          <div class={pageStyles.bank} data-test-id="loans-form-bank">
+            <button
+              type="button"
+              class={pageStyles.bankToggle}
+              aria-expanded={bankOpen()}
+              aria-controls="loan-form-bank"
+              data-test-id="loans-form-bank-toggle"
+              onClick={() => setBankOpen(!bankOpen())}
+            >
+              <svg
+                width="16"
+                height="16"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                viewBox="0 0 24 24"
+                aria-hidden="true"
+                class={pageStyles.bankChevron}
+              >
+                <path d="M9 6l6 6-6 6" />
+              </svg>
+              Match my bank to the cent
+            </button>
+            <Show when={bankOpen()}>
+              <div id="loan-form-bank" class={pageStyles.bankBody}>
+                <p class={pageStyles.periodsHint}>
+                  Have the repayment plan from your bank (otplatni plan)? Copy a few numbers from it
+                  and every row here follows the bank's own rounding, cent for cent.
+                </p>
+                <Field
+                  form={form}
+                  name="repayment_type"
+                  label="Loan type"
+                  class={pageStyles.formGroup}
+                  labelClass={pageStyles.formLabel}
+                  hint="Named at the top of the plan: anuitet, s ostatkom vrijednosti, or jednaki obroci (rate). Equal principal repays the same principal each month, so its installments fall."
+                >
+                  {(control) => (
+                    <select
+                      {...control}
+                      class={pageStyles.formControl}
+                      data-test-id="loans-form-type"
+                      value={type()}
+                      onChange={(e) =>
+                        form.set(
+                          'repayment_type',
+                          e.currentTarget.value as LoanFormValues['repayment_type']
+                        )
+                      }
+                    >
+                      {TYPES.map((option) => (
+                        <option value={option.value} selected={option.value === type()}>
+                          {option.label}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                </Field>
+                <Show when={type()}>
+                  <Show when={takesResidual(type())}>
+                    <Field
+                      form={form}
+                      name="residual_amount"
+                      label="Residual value"
+                      class={pageStyles.formGroup}
+                      labelClass={pageStyles.formLabel}
+                      hint="What the last installment repays on top. The plan lists it as ostatak vrijednosti."
+                    >
+                      {(control) => (
+                        <input
+                          {...control}
+                          type="text"
+                          inputmode="decimal"
+                          class={pageStyles.formControl}
+                          data-test-id="loans-form-residual"
+                          placeholder="30000.00"
+                          value={form.values.residual_amount}
+                          onInput={(e) => form.set('residual_amount', e.currentTarget.value)}
+                        />
+                      )}
+                    </Field>
+                  </Show>
+                  <Field
+                    form={form}
+                    name="payout_date"
+                    label="Payout date (optional)"
+                    class={pageStyles.formGroup}
+                    labelClass={pageStyles.formLabel}
+                    hint="The day the bank paid the loan out (datum isplate). Interest up to the first installment period is charged once, as interim interest."
+                  >
+                    {(control) => (
+                      <input
+                        {...control}
+                        type="date"
+                        class={pageStyles.formControl}
+                        data-test-id="loans-form-payout"
+                        value={form.values.payout_date}
+                        onInput={(e) => form.set('payout_date', e.currentTarget.value)}
+                      />
+                    )}
+                  </Field>
+                  <Field
+                    form={form}
+                    name="interest_only_months"
+                    label="Interest-only months (optional)"
+                    class={pageStyles.formGroup}
+                    labelClass={pageStyles.formLabel}
+                    hint="Months at the start when you pay only interest (poček). The plan shows them with no principal."
+                  >
+                    {(control) => (
+                      <input
+                        {...control}
+                        type="text"
+                        inputmode="numeric"
+                        class={pageStyles.formControl}
+                        data-test-id="loans-form-interest-only"
+                        placeholder="0"
+                        value={form.values.interest_only_months}
+                        onInput={(e) => form.set('interest_only_months', e.currentTarget.value)}
+                      />
+                    )}
+                  </Field>
+                  <Field
+                    form={form}
+                    name="interest_method"
+                    label="Monthly rate"
+                    class={pageStyles.formGroup}
+                    labelClass={pageStyles.formLabel}
+                    hint="The plan says proporcionalna or konformna kamatna stopa. Most are proportional."
+                  >
+                    {(control) => (
+                      <select
+                        {...control}
+                        class={pageStyles.formControl}
+                        data-test-id="loans-form-method"
+                        value={form.values.interest_method}
+                        onChange={(e) =>
+                          form.set(
+                            'interest_method',
+                            e.currentTarget.value === 'conformal' ? 'conformal' : 'proportional'
+                          )
+                        }
+                      >
+                        <option
+                          value="proportional"
+                          selected={form.values.interest_method === 'proportional'}
+                        >
+                          Proportional: yearly rate / 12
+                        </option>
+                        <option
+                          value="conformal"
+                          selected={form.values.interest_method === 'conformal'}
+                        >
+                          Conformal: compounded monthly
+                        </option>
+                      </select>
+                    )}
+                  </Field>
+                  <Field
+                    form={form}
+                    name="bank_rounding"
+                    label="Round to the cent each month, as the bank does"
+                    class={pageStyles.check}
+                    labelClass={pageStyles.checkLabel}
+                    hint="Interest and each installment are rounded before the next month is worked out. Leave it on to match a bank's plan."
+                  >
+                    {(control) => (
+                      <input
+                        {...control}
+                        type="checkbox"
+                        class={pageStyles.checkBox}
+                        data-test-id="loans-form-rounding"
+                        checked={form.values.bank_rounding}
+                        onChange={(e) => form.set('bank_rounding', e.currentTarget.checked)}
+                      />
+                    )}
+                  </Field>
+                  <div class={pageStyles.bankHow} data-test-id="loans-form-bank-how">
+                    <p>
+                      <strong>How the app works it out.</strong> The monthly rate is the yearly rate
+                      divided by 12, cut to 8 decimals. Interest is rounded to the cent on all you
+                      owe, the residual included. After an extra payment, the loan takes the
+                      shortest term whose installment is no higher than before.
+                    </p>
+                    <p>
+                      <strong>Where your plan can still differ.</strong> Fees the bank adds to an
+                      installment, a variable rate that resets on dates the app doesn't know, or a
+                      payment made late.
+                    </p>
+                  </div>
+                </Show>
+                <p class={pageStyles.bankAsk}>
+                  Is your loan another type?{' '}
+                  <SupportContact
+                    inForm
+                    class={pageStyles.bankAskButton}
+                    label="Tell us and we'll add it"
+                    intro="Tell us what your bank calls the loan, and what its plan shows that this form can't take. We'll write back to your email."
+                  />
+                </p>
+              </div>
+            </Show>
           </div>
 
           <div class={pageStyles.modalFooter}>

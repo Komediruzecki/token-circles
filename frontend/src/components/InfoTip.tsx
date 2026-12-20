@@ -51,6 +51,8 @@ interface InfoTipProps {
   interactive?: boolean
   /** Optional rich content rendered below `text` inside the panel. */
   children?: JSX.Element
+  /** A class for the icon's button, beside its own: a larger target in a table, say. */
+  class?: string
 }
 
 /** Keeps the panel inside the viewport with a margin, whichever edge it runs at. */
@@ -215,7 +217,7 @@ export default function InfoTip(props: InfoTipProps) {
       <button
         ref={trigger}
         type="button"
-        class={styles.trigger}
+        class={props.class ? `${styles.trigger} ${props.class}` : styles.trigger}
         data-test-id={props.testId}
         data-active={props.active ? 'true' : undefined}
         aria-label={props.label ?? props.text}

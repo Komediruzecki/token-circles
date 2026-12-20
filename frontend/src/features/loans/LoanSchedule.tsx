@@ -1,13 +1,21 @@
 /**
  * Month by month: the loan's schedule as planned, one row per payment, with a CSV download. The
  * rows come from the shared engine on the page, the same schedule the calculate route returns.
+ *
+ * Beside every rate change and extra payment an "i" says what it did: what was owed before and
+ * after, any day interest, the rule that chose the new installment or end date, and the
+ * installment and last payment before and after (loanEventCopy.ts). Interim interest, when the
+ * loan has some, is a row of its own before the first payment.
  */
 import { createMemo, For, Show } from 'solid-js'
 import { calendarDay, formatDate } from '../../../../shared/dateFormat'
+import InfoTip from '../../components/InfoTip'
 import { getLocalCurrency } from '../../core/api'
+import { eventCopy, interimCopy } from './loanEventCopy'
 import styles from './Loans.module.css'
-import type { ScheduleRow } from '../../../../shared/loanSchedule'
+import type { InterimInterest, LoanEvent, ScheduleRow } from '../../../../shared/loanSchedule'
 import type { Formats } from './loanCopy'
+import type { EventCopy } from './loanEventCopy'
 
 interface Props {
   rows: ScheduleRow[]
@@ -15,12 +23,49 @@ interface Props {
   /** The month from which the loan is never repaid: the rows stop before it. */
   neverPaysOffFrom: number | null
   formats: Formats
+  /** What each rate change and extra payment did, for the "i" beside it. */
+  events?: readonly LoanEvent[]
+  /** Rule 5's interim interest, a row before the first payment. */
+  interim?: InterimInterest | null
+  /** The first payment's due date, which the explanations count payments from. */
+  startDate?: string
+  /** The loan follows its bank's plan: the page says how that is worked out. */
+  followsBank?: boolean
+}
+
+/** One "i": the explanation of each event in a cell, one after another. */
+function EventTip(props: { copies: EventCopy[]; label: string; testId: string }) {
+  return (
+    <InfoTip
+      text={props.copies[0].title}
+      label={props.label}
+      class={styles.eventTip}
+      testId={props.testId}
+    >
+      <For each={props.copies}>
+        {(copy, i) => (
+          <>
+            <Show when={i() > 0}>
+              <p class={styles.eventTitle}>{copy.title}</p>
+            </Show>
+            <ul class={styles.eventLines}>
+              <For each={copy.lines}>{(line) => <li>{line}</li>}</For>
+            </ul>
+          </>
+        )}
+      </For>
+    </InfoTip>
+  )
 }
 
 const amount = new Intl.NumberFormat('en-US', {
   minimumFractionDigits: 2,
   maximumFractionDigits: 2,
 })
+
+/** A row's extra payment, or a dash for none. */
+const extraText = (row: ScheduleRow): string =>
+  row.prepayment > 0 ? amount.format(row.prepayment) : '–'
 
 /**
  * A YYYY-MM-DD due date as written, e.g. "28 Feb 2026", read without a clock:
@@ -31,8 +76,14 @@ export function dayLabel(date: string): string {
   return formatDate(date)
 }
 
-/** The schedule as CSV, in the columns the export has always had. */
-export function scheduleCsv(rows: readonly ScheduleRow[]): string {
+/**
+ * The schedule as CSV, in the columns the export has always had. Interim interest, when there is
+ * some, is a row 0 before the first payment.
+ */
+export function scheduleCsv(
+  rows: readonly ScheduleRow[],
+  interim: InterimInterest | null = null
+): string {
   const headers = [
     'Month',
     'Date',
@@ -48,6 +99,23 @@ export function scheduleCsv(rows: readonly ScheduleRow[]): string {
     const s = String(v)
     return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
   }
+  const first = interim
+    ? [
+        [
+          0,
+          interim.to,
+          interim.amount.toFixed(2),
+          '0.00',
+          interim.amount.toFixed(2),
+          interim.principal.toFixed(2),
+          interim.rate.toFixed(3),
+          '0',
+          'Interim interest',
+        ]
+          .map(escape)
+          .join(','),
+      ]
+    : []
   const lines = rows.map((r) =>
     [
       r.month,
@@ -63,11 +131,15 @@ export function scheduleCsv(rows: readonly ScheduleRow[]): string {
       .map(escape)
       .join(',')
   )
-  return [headers.map(escape).join(','), ...lines].join('\n')
+  return [headers.map(escape).join(','), ...first, ...lines].join('\n')
 }
 
-function download(rows: readonly ScheduleRow[], loanName: string) {
-  const blob = new Blob([scheduleCsv(rows)], { type: 'text/csv;charset=utf-8;' })
+function download(
+  rows: readonly ScheduleRow[],
+  loanName: string,
+  interim: InterimInterest | null = null
+) {
+  const blob = new Blob([scheduleCsv(rows, interim)], { type: 'text/csv;charset=utf-8;' })
   const url = URL.createObjectURL(blob)
   const link = document.createElement('a')
   link.href = url
@@ -77,9 +149,21 @@ function download(rows: readonly ScheduleRow[], loanName: string) {
 }
 
 export default function LoanSchedule(props: Props) {
-  const totalInterest = createMemo(() => props.rows.reduce((sum, r) => sum + r.interest, 0))
-  const hasNotes = createMemo(() => props.rows.some((r) => r.note))
+  const totalInterest = createMemo(
+    () => props.rows.reduce((sum, r) => sum + r.interest, 0) + (props.interim?.amount ?? 0)
+  )
+  const hasNotes = createMemo(() => props.rows.some((r) => r.note) || Boolean(props.interim))
   const last = () => props.rows[props.rows.length - 1]
+  /** Each row's explanations, by kind: rate changes in the rate's cell, extras in the extra's. */
+  const tips = createMemo(() => {
+    const byRow = new Map<number, { rate: EventCopy[]; extra: EventCopy[] }>()
+    for (const event of props.events ?? []) {
+      const entry = byRow.get(event.month) ?? { rate: [], extra: [] }
+      entry[event.kind].push(eventCopy(event, props.startDate ?? '', props.formats))
+      byRow.set(event.month, entry)
+    }
+    return byRow
+  })
 
   return (
     <div class={styles.section}>
@@ -90,7 +174,11 @@ export default function LoanSchedule(props: Props) {
               <>
                 {props.rows.length === 1 ? '1 payment' : `${props.rows.length} payments`}
                 {row().date ? `, the last on ${dayLabel(row().date)}` : ''}. Interest in all:{' '}
-                {props.formats.money(totalInterest())}. Amounts in {getLocalCurrency()}.
+                {props.formats.money(totalInterest())}
+                {props.interim
+                  ? `, with ${props.formats.money(props.interim.amount)} of interim interest`
+                  : ''}
+                . Amounts in {getLocalCurrency()}.
               </>
             )}
           </Show>
@@ -101,7 +189,7 @@ export default function LoanSchedule(props: Props) {
           data-test-id="loans-schedule-export"
           disabled={props.rows.length === 0}
           onClick={() => {
-            download(props.rows, props.loanName)
+            download(props.rows, props.loanName, props.interim ?? null)
           }}
         >
           <svg
@@ -118,6 +206,13 @@ export default function LoanSchedule(props: Props) {
           Download CSV
         </button>
       </div>
+
+      <Show when={props.followsBank}>
+        <p class={styles.hint} data-test-id="loans-schedule-bank">
+          Worked out as the bank's plan is: the rate cut to 8 decimals, every amount to the cent.
+          The "i" beside a rate change or an extra payment shows how the rest was worked out again.
+        </p>
+      </Show>
 
       <Show when={props.neverPaysOffFrom !== null}>
         <p class={styles.notice}>
@@ -154,9 +249,37 @@ export default function LoanSchedule(props: Props) {
               </tr>
             </thead>
             <tbody>
+              <Show when={props.interim}>
+                {(interim) => {
+                  const copy = () => interimCopy(interim(), props.formats)
+                  return (
+                    <tr data-test-id="loans-schedule-interim">
+                      <td>–</td>
+                      <td class={styles.text}>{dayLabel(interim().to)}</td>
+                      <td>{amount.format(interim().amount)}</td>
+                      <td>
+                        <span class={styles.withTip}>
+                          {amount.format(interim().amount)}
+                          <EventTip
+                            copies={[copy()]}
+                            label="What the interim interest is"
+                            testId="loans-schedule-interim-tip"
+                          />
+                        </span>
+                      </td>
+                      <td>–</td>
+                      <td>–</td>
+                      <td>{amount.format(interim().principal)}</td>
+                      <td>{interim().rate}%</td>
+                      <td class={styles.text}>Interim interest</td>
+                    </tr>
+                  )
+                }}
+              </Show>
               <For each={props.rows}>
                 {(row, i) => {
                   const rateChanged = i() > 0 && props.rows[i() - 1].rate !== row.rate
+                  const tip = () => tips().get(row.month)
                   return (
                     <tr
                       class={row.month % 12 === 0 ? styles.yearEnd : undefined}
@@ -168,10 +291,30 @@ export default function LoanSchedule(props: Props) {
                       <td>{amount.format(row.interest)}</td>
                       <td>{amount.format(row.principal)}</td>
                       <td class={row.prepayment > 0 ? styles.extraCell : undefined}>
-                        {row.prepayment > 0 ? amount.format(row.prepayment) : '–'}
+                        <Show when={tip()?.extra.length} fallback={extraText(row)}>
+                          <span class={styles.withTip}>
+                            {extraText(row)}
+                            <EventTip
+                              copies={tip()!.extra}
+                              label={`What the extra payment with payment ${row.month} did`}
+                              testId="loans-schedule-extra-tip"
+                            />
+                          </span>
+                        </Show>
                       </td>
                       <td>{amount.format(row.balance)}</td>
-                      <td class={rateChanged ? styles.rateChange : undefined}>{row.rate}%</td>
+                      <td class={rateChanged ? styles.rateChange : undefined}>
+                        <Show when={tip()?.rate.length} fallback={`${row.rate}%`}>
+                          <span class={styles.withTip}>
+                            {row.rate}%
+                            <EventTip
+                              copies={tip()!.rate}
+                              label={`What the rate change with payment ${row.month} did`}
+                              testId="loans-schedule-rate-tip"
+                            />
+                          </span>
+                        </Show>
+                      </td>
                       <Show when={hasNotes()}>
                         <td class={styles.text}>{row.note}</td>
                       </Show>
