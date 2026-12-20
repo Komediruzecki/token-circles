@@ -10,7 +10,14 @@ import { env, SELF } from 'cloudflare:test';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { checkBillPayments } from '../src/billMatching';
 import { runScheduledReminders } from '../src/reminders';
+import { BILLS_CRON } from '../src/mailHour';
 import { sessionCookie } from './helpers/session';
+
+/**
+ * The bills run in the 09:00 hour of UTC's clock on 14 November 2026, which a person whose app
+ * never sent a zone is on (src/mailHour.ts).
+ */
+const BILLS_RUN = new Date('2026-11-14T09:10:00Z');
 
 const OWNER = 6081;
 const MEMBER = 6082;
@@ -429,27 +436,27 @@ describe('the bills reminder cron', () => {
     await env.DB.prepare("UPDATE bills SET autopay_through = '2026-11-01' WHERE id = ?")
       .bind(water)
       .run();
-    await runScheduledReminders('0 8 * * *', env);
+    await runScheduledReminders(BILLS_CRON, env, BILLS_RUN);
     expect(await payments()).toEqual([expect.objectContaining({ kind: 'autopay' })]);
     expect(await expenses()).toEqual([expect.objectContaining({ date: TODAY })]);
     expect(mailed.filter((body) => body.includes('autopay-owner@example.com'))).toEqual([]);
   });
 
   it("records on the person's date, in the zone the app last sent", async () => {
-    // 07:00 UTC on 14 November is 21:00 on 13 November in Honolulu: Water, due on the 14th, is
-    // not due there yet.
+    // Honolulu's 09:00 hour on 13 November is 19:00 UTC: Water, due on the 14th, is not due there
+    // yet, though UTC's date is the 14th from 00:00.
     await env.DB.prepare("UPDATE users SET time_zone = 'Pacific/Honolulu' WHERE id = ?")
       .bind(OWNER)
       .run();
-    await runScheduledReminders('0 8 * * *', env);
+    await runScheduledReminders(BILLS_CRON, env, new Date('2026-11-13T19:10:00Z'));
     expect(await payments()).toEqual([]);
     expect(await expenses()).toEqual([]);
   });
 
   it('leaves a bill autopay has not started on alone for a person whose zone it does not know', async () => {
-    // No zone stored: 07:00 UTC may still be the day before for them, so the cron neither starts
-    // autopay nor records; their own first read does.
-    await runScheduledReminders('0 8 * * *', env);
+    // No zone stored: the run's date may still be the day before for them, so the cron neither
+    // starts autopay nor records; their own first read does.
+    await runScheduledReminders(BILLS_CRON, env, BILLS_RUN);
     expect(await payments()).toEqual([]);
     expect(await expenses()).toEqual([]);
     expect(await through()).toBeNull();
@@ -458,13 +465,14 @@ describe('the bills reminder cron', () => {
       .bind(OWNER)
       .run();
     await env.DB.prepare('DELETE FROM reminder_dedup WHERE user_id = ?').bind(OWNER).run();
-    await runScheduledReminders('0 8 * * *', env);
+    // Zagreb's 09:00 hour on the 14th: 08:00 UTC.
+    await runScheduledReminders(BILLS_CRON, env, new Date('2026-11-14T08:10:00Z'));
     expect(await payments()).toEqual([expect.objectContaining({ kind: 'autopay' })]);
   });
 
   it('still reminds of a bill without autopay', async () => {
     await env.DB.prepare('UPDATE bills SET autopay = 0 WHERE id = ?').bind(water).run();
-    await runScheduledReminders('0 8 * * *', env);
+    await runScheduledReminders(BILLS_CRON, env, BILLS_RUN);
     expect(await payments()).toEqual([]);
     expect(mailed.filter((body) => body.includes('autopay-owner@example.com'))).toHaveLength(1);
   });

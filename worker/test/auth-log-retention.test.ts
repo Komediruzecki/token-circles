@@ -11,11 +11,11 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import worker, { type Env } from '../src/index';
 import { AUTH_LOG_RETENTION_DAYS, sweepAuthLogs } from '../src/authlog';
 
-/** The Worker's own scheduled handler, run for the daily cron. */
-async function runDailyCron(): Promise<void> {
+/** The Worker's own scheduled handler, run for `cron`: the daily one unless told. */
+async function runDailyCron(cron = '0 8 * * *'): Promise<void> {
   const ctx = createExecutionContext();
   await worker.scheduled(
-    createScheduledController({ cron: '0 8 * * *', scheduledTime: Date.now() }),
+    createScheduledController({ cron, scheduledTime: Date.now() }),
     env as unknown as Env,
     ctx
   );
@@ -52,6 +52,16 @@ describe('sign-in history retention', () => {
     await runDailyCron();
 
     expect(await emails()).toEqual(['kept@example.com']);
+  });
+
+  it('is swept by the daily run only, never by the hourly mail triggers', async () => {
+    await insertRow('gone@example.com', 91);
+    for (const cron of ['10 * * * *', '20 * * * *', '30 * * * *', '40 * * * *']) {
+      await runDailyCron(cron);
+    }
+    expect(await emails()).toEqual(['gone@example.com']);
+    await runDailyCron();
+    expect(await emails()).toEqual([]);
   });
 
   it('deletes in bounded batches and stops at the cap, leaving the rest for the next run', async () => {

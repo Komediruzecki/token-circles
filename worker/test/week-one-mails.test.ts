@@ -5,7 +5,8 @@
  *
  * Day 0 is the account's Welcome claim (reminder_dedup 'welcome'), seeded here with the sent_at
  * each case needs. The clock is a fixed instant years ahead, so no other test file's account,
- * whose claim carries the real time, ever falls in a window.
+ * whose claim carries the real time, ever falls in a window. It is 09:30 UTC, the 09:00 hour on the
+ * clock of an account with no zone, which the run sends to (src/mailHour.ts).
  */
 import { env } from 'cloudflare:test';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -13,7 +14,7 @@ import { renderWeekOneDay2, renderWeekOneDay7, renderWelcome } from '../src/emai
 import { runWeekOneMails, WEEK_ONE, WEEK_ONE_CRON } from '../src/weekOne';
 import { offOrigins } from './helpers/mail-links';
 
-const NOW = new Date('2030-06-15T08:00:00Z');
+const NOW = new Date('2030-06-15T09:30:00Z');
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
 const FIRST_ID = 97100;
@@ -372,18 +373,21 @@ describe('day 7', () => {
   });
 
   it("counts the year's months up to the account holder's today, not UTC's", async () => {
-    // 08:30 UTC on 1 July is still 30 June, 21:30, in Pago Pago: the window there is June and the
-    // twelve months before it, from June 2029. On UTC's date it ran from July 2029 and left June
-    // 2029 out.
-    const late = new Date('2030-07-01T08:30:00Z');
+    // Kiritimati's 09:30 on 1 July is 19:30 UTC on 30 June: the window there is July and the
+    // twelve months before it, from July 2029. On UTC's date it would run from June 2029 and take
+    // June 2029 in.
+    const late = new Date('2030-06-30T19:30:00Z');
     const a = await account({ confirmedAgo: NOW.getTime() - (late.getTime() - 7 * DAY) });
-    await env.DB.prepare("UPDATE users SET time_zone = 'Pacific/Pago_Pago' WHERE id = ?")
+    await env.DB.prepare("UPDATE users SET time_zone = 'Pacific/Kiritimati' WHERE id = ?")
       .bind(a.id)
       .run();
     await transactions(a.id, [
       { date: '2029-06-04' },
       { date: '2029-06-12' },
       { date: '2029-06-20' },
+      { date: '2029-07-03' },
+      { date: '2029-07-11' },
+      { date: '2029-07-19' },
       { date: '2030-06-03' },
       { date: '2030-06-11' },
       { date: '2030-06-19' },
@@ -512,7 +516,7 @@ describe('who gets none', () => {
 
 describe('when Resend does not take a mail', () => {
   it('gives the claim back on a refusal, and stops the run on a 429', async () => {
-    const first = await account({ confirmedAgo: 4 * DAY });
+    const first = await account({ confirmedAgo: 3.5 * DAY });
     const second = await account({ confirmedAgo: 3 * DAY });
     resend = 429;
     expect(await run()).toEqual({ day2: 0, day7: 0 });
@@ -521,8 +525,9 @@ describe('when Resend does not take a mail', () => {
     expect(await claimed(first.id, WEEK_ONE.day2.key)).toBe(false);
     expect(await claimed(second.id, WEEK_ONE.day2.key)).toBe(false);
 
+    // The rest go in the next day's 09:00 hour.
     resend = 200;
-    await run(new Date(NOW.getTime() + 12 * HOUR));
+    await run(new Date(NOW.getTime() + DAY));
     expect(mailsTo(first.email)).toHaveLength(1);
     expect(mailsTo(second.email)).toHaveLength(1);
   });

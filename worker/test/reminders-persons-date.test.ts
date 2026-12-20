@@ -3,6 +3,10 @@
  * and the Worker's clock is UTC, so "today" and "this month" come from the zone the app last sent
  * for that person (users.time_zone, local-date.ts rememberTimeZone), worked out per person.
  *
+ * Here each mail is sent at a chosen instant, as Settings' trigger sends one at once, so the
+ * person's date can be pinned at any hour of their night. The hourly runs send only in each
+ * person's 09:00 hour: test/reminders-local-hour.test.ts.
+ *
  * Kiritimati is UTC+14 and Pago Pago UTC-11: for hours of every day each is on another date than
  * UTC, one ahead and one behind. Zagreb at 00:30 is already on the new day while UTC is not, and on
  * 28 March 2027 its clocks go forward an hour. A person whose app never sent a zone stays on UTC's
@@ -10,15 +14,22 @@
  */
 import { env } from 'cloudflare:test';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { runScheduledReminders } from '../src/reminders';
+import {
+  sendBillsRemindersForUser,
+  sendBudgetAlertsForUser,
+  sendSpendingReportForUser,
+} from '../src/reminders';
+import type { UserRow } from '../src/reminders';
+import type { Env } from '../src/index';
 
 const KIRITIMATI = 'Pacific/Kiritimati';
 const PAGO_PAGO = 'Pacific/Pago_Pago';
 const ZAGREB = 'Europe/Zagreb';
 
-const BILLS_CRON = '0 8 * * *';
-const BUDGET_CRON = '0 9 * * 1';
-const REPORT_CRON = '0 10 1,15 * *';
+type Sender = (env: Env, u: UserRow) => Promise<boolean>;
+const BILLS: Sender = sendBillsRemindersForUser;
+const BUDGET: Sender = sendBudgetAlertsForUser;
+const REPORT: Sender = sendSpendingReportForUser;
 
 /** Each person's user id; their one profile has the id times ten. */
 const EAST = 8461;
@@ -102,6 +113,15 @@ afterEach(async () => {
   await removeRows();
 });
 
+/** `send` to every person here, at the fake clock's now. */
+async function sendToEveryone(send: Sender): Promise<void> {
+  const users = await env.DB.prepare(
+    `SELECT id, email, plan, notifications_unsubscribed, unsubscribe_token, time_zone
+       FROM users WHERE id IN (${USERS}) ORDER BY id`
+  ).all<UserRow>();
+  for (const u of users.results) await send(env as unknown as Env, u);
+}
+
 const mailTo = (person: number) => mailed.find((m) => m.to.includes(emailOf(person)));
 
 /** One monthly bill for each person, first due on `due`. */
@@ -133,7 +153,7 @@ describe('the bills email, on the person’s date', () => {
     await billDueOn('2026-12-20');
     // 10:30 UTC on 19 December: 00:30 on the 20th on Kiritimati, 23:30 on the 18th in Pago Pago.
     vi.setSystemTime(new Date('2026-12-19T10:30:00Z'));
-    await runScheduledReminders(BILLS_CRON, env);
+    await sendToEveryone(BILLS);
 
     expect(mailTo(EAST)!.text).toContain('Example Rent: €640.00. Due today (2026-12-20).');
     expect(mailTo(WEST)!.text).toContain('Example Rent: €640.00. In 2 days (2026-12-20).');
@@ -144,7 +164,7 @@ describe('the bills email, on the person’s date', () => {
   it('is on the new day at 00:30 in Zagreb, while UTC is still on the old one', async () => {
     await billDueOn('2026-12-20');
     vi.setSystemTime(new Date('2026-12-19T23:30:00Z'));
-    await runScheduledReminders(BILLS_CRON, env);
+    await sendToEveryone(BILLS);
 
     expect(mailTo(HOME)!.text).toContain('Due today (2026-12-20).');
     expect(mailTo(NOWHERE)!.text).toContain('Tomorrow (2026-12-20).');
@@ -154,27 +174,27 @@ describe('the bills email, on the person’s date', () => {
     await billDueOn('2027-03-29');
     // 00:30 on 28 March in Zagreb, the day of the change.
     vi.setSystemTime(new Date('2027-03-27T23:30:00Z'));
-    await runScheduledReminders(BILLS_CRON, env);
+    await sendToEveryone(BILLS);
     expect(mailTo(HOME)!.text).toContain('Tomorrow (2027-03-29).');
 
     // 00:30 on the 29th, an hour of the night later on the clock: due today, not still tomorrow.
     await env.DB.prepare(`DELETE FROM reminder_dedup WHERE user_id IN (${USERS})`).run();
     mailed = [];
     vi.setSystemTime(new Date('2027-03-28T22:30:00Z'));
-    await runScheduledReminders(BILLS_CRON, env);
+    await sendToEveryone(BILLS);
     expect(mailTo(HOME)!.text).toContain('Due today (2027-03-29).');
   });
 
   it('sends one bills mail a day on the person’s calendar when the clocks go back', async () => {
-    // Anchorage: the 08:00 UTC run is 00:00 on 7 November 2027 in summer time, and the next day's
-    // run is 23:00 on the 7th in winter time. Both are the person's 7th: one mail, not two.
+    // Anchorage: 08:00 UTC is 00:00 on 7 November 2027 in summer time, and the next day it is
+    // 23:00 on the 7th in winter time. Both are the person's 7th: one mail, not two.
     await env.DB.prepare("UPDATE users SET time_zone = 'America/Anchorage' WHERE id = ?")
       .bind(WEST)
       .run();
     await billDueOn('2027-11-10');
     for (const run of ['2027-11-07T08:00:00Z', '2027-11-08T08:00:00Z', '2027-11-09T08:00:00Z']) {
       vi.setSystemTime(new Date(run));
-      await runScheduledReminders(BILLS_CRON, env);
+      await sendToEveryone(BILLS);
     }
     const days = mailed
       .filter((m) => m.to.includes(emailOf(WEST)))
@@ -186,7 +206,7 @@ describe('the bills email, on the person’s date', () => {
     await billDueOn('2027-01-02');
     // 08:00 UTC on New Year's Day is 21:00 on New Year's Eve in Pago Pago.
     vi.setSystemTime(new Date('2027-01-01T08:00:00Z'));
-    await runScheduledReminders(BILLS_CRON, env);
+    await sendToEveryone(BILLS);
 
     const months = await env.DB.prepare(
       'SELECT user_id, year_month FROM reminder_sends WHERE user_id IN (?, ?) ORDER BY user_id'
@@ -203,7 +223,7 @@ describe('the bills email, on the person’s date', () => {
     await billDueOn('2027-01-01');
     // 10:30 UTC on New Year's Eve is already New Year's Day on Kiritimati.
     vi.setSystemTime(new Date('2026-12-31T10:30:00Z'));
-    await runScheduledReminders(BILLS_CRON, env);
+    await sendToEveryone(BILLS);
 
     expect(mailTo(EAST)!.text).toContain('© 2027 Token Circles');
     expect(mailTo(WEST)!.text).toContain('© 2026 Token Circles');
@@ -215,7 +235,7 @@ describe('the budget alert, on the person’s month', () => {
     await foodBudget(WEST, '2027-01-01', 100, '2027-01-20');
     // Monday 1 February, 09:00 UTC: Sunday 31 January, 22:00, in Pago Pago.
     vi.setSystemTime(new Date('2027-02-01T09:00:00Z'));
-    await runScheduledReminders(BUDGET_CRON, env);
+    await sendToEveryone(BUDGET);
 
     expect(mailTo(WEST)?.text).toContain('Example Food');
   });
@@ -224,7 +244,7 @@ describe('the budget alert, on the person’s month', () => {
     await foodBudget(EAST, '2026-12-01', 100, '2026-12-01');
     // Monday 30 November, 10:30 UTC: Tuesday 1 December, 00:30, on Kiritimati.
     vi.setSystemTime(new Date('2026-11-30T10:30:00Z'));
-    await runScheduledReminders(BUDGET_CRON, env);
+    await sendToEveryone(BUDGET);
 
     expect(mailTo(EAST)?.text).toContain('Example Food');
   });
@@ -235,7 +255,7 @@ describe('the spending report, on the person’s date', () => {
     for (const person of PEOPLE) await foodBudget(person, '2026-11-01', 100, '2026-11-15');
     // 10:00 UTC on 1 December: 00:00 on the 2nd on Kiritimati, 23:00 on the 30th in Pago Pago.
     vi.setSystemTime(new Date('2026-12-01T10:00:00Z'));
-    await runScheduledReminders(REPORT_CRON, env);
+    await sendToEveryone(REPORT);
 
     expect(mailTo(EAST)!.subject).toBe('Your spending report, 2026-11-02 to 2026-12-02');
     expect(mailTo(WEST)!.subject).toBe('Your spending report, 2026-10-30 to 2026-11-30');

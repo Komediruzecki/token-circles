@@ -10,10 +10,16 @@ import { env, SELF } from 'cloudflare:test';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { runScheduledReminders } from '../src/reminders';
 import { runWeekOneMails, WEEK_ONE_CRON } from '../src/weekOne';
+import { BILLS_CRON } from '../src/mailHour';
+import { zoneAtNine } from '../scripts/time-machine';
 import { sessionCookie } from './helpers/session';
 
 /** The 08:00 cron, which sends the bills reminder (wrangler.jsonc). */
-const BILLS_CRON = '0 8 * * *';
+/**
+ * The instant every run here is scheduled for: the real now, with both accounts in the zone where
+ * it is the 09:00 hour (src/mailHour.ts), so the bills and week-one runs send to them.
+ */
+let AT = new Date();
 
 const ID = 97400;
 const OTHER = 97401;
@@ -63,18 +69,19 @@ async function remove(): Promise<void> {
 
 beforeEach(async () => {
   await remove();
+  AT = new Date();
   const due = new Date(Date.now() + 2 * 86_400_000).toISOString().slice(0, 10);
   await env.DB.batch([
     // A confirmed account on a plan with reminders, two days into its first week, with nothing
     // imported and a bill due: due a week-one mail and a bills reminder.
     env.DB.prepare(
-      `INSERT INTO users (id, email, auth_provider, email_verified, token_version, plan, unsubscribe_token)
-       VALUES (?, 'week-one-stop@example.com', 'password', 1, 1, 'advanced', ?)`
-    ).bind(ID, TOKEN),
+      `INSERT INTO users (id, email, auth_provider, email_verified, token_version, plan, unsubscribe_token, time_zone)
+       VALUES (?, 'week-one-stop@example.com', 'password', 1, 1, 'advanced', ?, ?)`
+    ).bind(ID, TOKEN, zoneAtNine(AT.getTime())),
     env.DB.prepare(
-      `INSERT INTO users (id, email, auth_provider, email_verified, token_version, plan, unsubscribe_token)
-       VALUES (?, 'week-one-stays@example.com', 'password', 1, 1, 'free', 'tok-week-one-97401')`
-    ).bind(OTHER),
+      `INSERT INTO users (id, email, auth_provider, email_verified, token_version, plan, unsubscribe_token, time_zone)
+       VALUES (?, 'week-one-stays@example.com', 'password', 1, 1, 'free', 'tok-week-one-97401', ?)`
+    ).bind(OTHER, zoneAtNine(AT.getTime())),
     env.DB.prepare("INSERT INTO profiles (id, user_id, name) VALUES (?, ?, 'Week one stop')").bind(
       ID,
       ID
@@ -196,14 +203,14 @@ describe('POST with list=week-one', () => {
 
   it('stops the week-one mail and leaves the reminders coming', async () => {
     await SELF.fetch(WEEK_ONE_URL, ONE_CLICK);
-    await runScheduledReminders(BILLS_CRON, env);
-    await runWeekOneMails(WEEK_ONE_CRON, env);
+    await runScheduledReminders(BILLS_CRON, env, AT);
+    await runWeekOneMails(WEEK_ONE_CRON, env, AT);
     expect(weekOneMails()).toHaveLength(0);
     expect(billsReminders()).toHaveLength(1);
   });
 
   it("is what the week-one mail's own List-Unsubscribe header does", async () => {
-    await runWeekOneMails(WEEK_ONE_CRON, env);
+    await runWeekOneMails(WEEK_ONE_CRON, env, AT);
     const [mail] = weekOneMails();
     const url = /^<(.+)>$/.exec(mail!.headers!['List-Unsubscribe']!)![1]!;
     expect(url).toContain(`token=${TOKEN}&list=week-one`);
@@ -216,8 +223,8 @@ describe('the link without a list', () => {
   it('stops every reminder mail as before, the week-one mails included', async () => {
     expect((await SELF.fetch(GENERAL_URL, ONE_CLICK)).status).toBe(200);
     expect(await flags()).toEqual({ weekOne: 1, unsubscribed: 1 });
-    await runScheduledReminders(BILLS_CRON, env);
-    await runWeekOneMails(WEEK_ONE_CRON, env);
+    await runScheduledReminders(BILLS_CRON, env, AT);
+    await runWeekOneMails(WEEK_ONE_CRON, env, AT);
     expect(mailed).toHaveLength(0);
   });
 
@@ -247,7 +254,7 @@ describe('Send me reminders again', () => {
     });
     expect(res.status).toBe(200);
     expect(await flags()).toEqual({ weekOne: 0, unsubscribed: 0 });
-    await runWeekOneMails(WEEK_ONE_CRON, env);
+    await runWeekOneMails(WEEK_ONE_CRON, env, AT);
     expect(weekOneMails()).toHaveLength(0);
   });
 });

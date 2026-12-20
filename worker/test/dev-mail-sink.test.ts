@@ -13,7 +13,8 @@ import { env } from 'cloudflare:test';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { devMailSink, sendMail } from '../src/email';
 import type { Env } from '../src/index';
-import { runWeekOneMails } from '../src/weekOne';
+import { runWeekOneMails, WEEK_ONE_CRON } from '../src/weekOne';
+import { zoneAtNine } from '../scripts/time-machine';
 
 const SINK = 'http://127.0.0.1:8797/emails';
 const RESEND = 'https://api.resend.com/emails';
@@ -226,14 +227,19 @@ describe('a caller behind the sink', () => {
     ]);
   }
 
+  /** The instant the runs here are scheduled for: the real now. */
+  let AT = new Date();
+
   beforeEach(async () => {
     await remove();
+    AT = new Date();
     // Confirmed two days and an hour ago, nothing imported: the day-2 mail is due.
     await env.DB.batch([
+      // In the zone where the clock reads 09 now, the hour the run sends in (src/mailHour.ts).
       env.DB.prepare(
-        `INSERT INTO users (id, email, auth_provider, email_verified, token_version, plan)
-         VALUES (?, ?, 'password', 1, 1, 'free')`
-      ).bind(ID, EMAIL),
+        `INSERT INTO users (id, email, auth_provider, email_verified, token_version, plan, time_zone)
+         VALUES (?, ?, 'password', 1, 1, 'free', ?)`
+      ).bind(ID, EMAIL, zoneAtNine(AT.getTime())),
       env.DB.prepare("INSERT INTO profiles (id, user_id, name) VALUES (?, ?, 'Sink')").bind(ID, ID),
       env.DB.prepare(
         "INSERT INTO reminder_dedup (user_id, dedup_key, sent_at) VALUES (?, 'welcome', datetime('now', '-2 days', '-1 hour'))"
@@ -248,8 +254,8 @@ describe('a caller behind the sink', () => {
 
   it('keeps a week-one claim the mailbox took, as one Resend took: the next run sends nothing', async () => {
     const e = envWith({});
-    await runWeekOneMails('30 8 * * *', e);
-    await runWeekOneMails('30 8 * * *', e);
+    await runWeekOneMails(WEEK_ONE_CRON, e, AT);
+    await runWeekOneMails(WEEK_ONE_CRON, e, AT);
     expect(mailsTo()).toEqual([SINK]);
     const claimed = await env.DB.prepare(
       "SELECT 1 FROM reminder_dedup WHERE user_id = ? AND dedup_key = 'week-one:day2'"

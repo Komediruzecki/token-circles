@@ -30,6 +30,13 @@
  *   today and the day-7 mail's today are the real today. A week that crosses a month end is not
  *   simulated in the cloud; local-first can, with Playwright's page.clock.
  *
+ * The hour
+ * --------
+ * The job sends in each account's 09:00 hour, on its own clock (worker/src/mailHour.ts), and the
+ * real now is that hour only somewhere. So the harness, firing the job for an account, gives it for
+ * that one run the zone whose clock is at 09 now (zoneAtNine), and puts its own zone back after.
+ * The day-7 mail's today is then the real today in that zone, which can be a day off UTC's.
+ *
  * test/time-machine.test.ts fails when a migration adds a time column that none of the three lists
  * names, so a new one cannot be left on the other clock by default.
  */
@@ -39,8 +46,36 @@ export const DAY_SECONDS = 86_400;
 /** The reminder_dedup key whose sent_at is an account's day 0 (worker/src/welcome.ts). */
 export const DAY_ZERO_KEY = 'welcome';
 
-/** The daily job's cron, which runs the week-one mails (worker/src/weekOne.ts WEEK_ONE_CRON). */
-export const DAILY_CRON = '30 8 * * *';
+/**
+ * The job's cron, which runs the week-one mails (worker/src/weekOne.ts WEEK_ONE_CRON): half past
+ * every UTC hour, each run to the accounts whose clock is in its 09:00 hour then. An account meets
+ * it once a day, so the time machine still calls it the daily job.
+ */
+export const DAILY_CRON = '30 * * * *';
+
+/** The hour of the account's clock the job sends in (worker/src/mailHour.ts MAIL_HOUR). */
+export const MAIL_HOUR = 9;
+
+/**
+ * The zone whose clock is in the 09:00 hour at `nowMs`: Etc/GMT-N is N hours east of UTC (the sign
+ * is POSIX's). The harness gives it to the account it fires the job for, just for that run, so the
+ * job at the real now is that account's 09:00 run. Whole hours only, from UTC-12 to UTC+11.
+ */
+export function zoneAtNine(nowMs: number): string {
+  let east = MAIL_HOUR - new Date(nowMs).getUTCHours();
+  if (east < -12) east += 24;
+  if (east === 0) return 'Etc/GMT';
+  return `Etc/GMT${east > 0 ? '-' : '+'}${String(Math.abs(east))}`;
+}
+
+/** The statement that sets account `userId`'s stored zone to `zone`, or to none for null. */
+export function zoneStatement(userId: number, zone: string | null): string {
+  if (!Number.isInteger(userId) || userId <= 0) throw new Error(`not an account id: ${userId}`);
+  if (zone !== null && !/^[A-Za-z][A-Za-z0-9_+-]*(?:\/[A-Za-z0-9_+-]+)*$/.test(zone)) {
+    throw new Error(`not a zone name: ${zone}`);
+  }
+  return `UPDATE users SET time_zone = ${zone === null ? 'NULL' : `'${zone}'`} WHERE id = ${userId}`;
+}
 
 /**
  * The week-one mails as worker/src/weekOne.ts WEEK_ONE has them: each one's claim key and its
@@ -289,6 +324,8 @@ export interface WeekRow {
   week_one_mails: number;
   notifications_unsubscribed: number;
   created_at: string;
+  /** The zone the app last sent (users.time_zone), or null. */
+  time_zone: string | null;
   day_zero: string | null;
   day2_sent: string | null;
   day7_sent: string | null;
@@ -301,7 +338,7 @@ export function weekRowSql(email: string): string {
     `(SELECT sent_at FROM reminder_dedup WHERE user_id = u.id AND dedup_key = '${key}')`;
   return (
     'SELECT u.id, u.email, u.auth_provider, u.email_verified, u.week_one_mails, ' +
-    'u.notifications_unsubscribed, u.created_at, ' +
+    'u.notifications_unsubscribed, u.created_at, u.time_zone, ' +
     `${sent(DAY_ZERO_KEY)} AS day_zero, ${sent(MAILS.day2.key)} AS day2_sent, ` +
     `${sent(MAILS.day7.key)} AS day7_sent, ` +
     'EXISTS (SELECT 1 FROM profiles p JOIN transactions t ON t.profile_id = p.id ' +

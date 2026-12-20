@@ -62,7 +62,7 @@ describe('the time machine harness', () => {
     expect(worker.seen).toHaveLength(1)
     const [url] = worker.seen
     expect(url.pathname).toBe('/cdn-cgi/handler/scheduled')
-    expect(url.searchParams.get('cron')).toBe('30 8 * * *')
+    expect(url.searchParams.get('cron')).toBe('30 * * * *')
     expect(url.searchParams.get('time')).toBe(String(clock))
     expect([...url.searchParams.keys()].sort()).toEqual(['cron', 'time'])
   })

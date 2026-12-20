@@ -98,12 +98,6 @@ interface Exemption {
 
 const INSTANTS: Exemption[] = [
   {
-    file: 'worker/src/reminders.ts',
-    rule: 'iso-cut',
-    line: 'const runDay = (at: Date): string => at.toISOString().slice(0, 10);',
-    why: "the UTC day a cron run fires on, keying the budget and report runs so a re-fire sends nothing twice; no one's date",
-  },
-  {
     file: 'worker/src/weekOne.ts',
     rule: 'day-ms',
     line: 'const DAY_MS = 24 * 60 * 60 * 1000;',

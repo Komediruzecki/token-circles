@@ -35,7 +35,8 @@ const machine = timeMachine({ apiBase: API, mailBase: MAILBOX, workerDir: WORKER
 const USAGE = `Usage, from frontend/:
   pnpm run time-machine up                          start the mailbox, the Worker and the app
   pnpm run time-machine day <email> <N> [--at HH:MM]  move the account to day N of its first week
-  pnpm run time-machine fire                        run the daily job once, at the real now
+  pnpm run time-machine fire [<email>]              run the daily job once, at the real now,
+                                                    as the 09:00 run of the account at <email>
   pnpm run time-machine state <email> [--json]      where the account is in its week
   pnpm run time-machine mails [<email>]             the mails, oldest first
   pnpm run time-machine mail <id> [--html]          one mail: its links and text, or its HTML
@@ -234,8 +235,9 @@ async function main(argv: string[]): Promise<void> {
       return
     }
     case 'fire': {
+      const [email] = args
       const before = await machine.mails()
-      await machine.fire()
+      await machine.fire(email)
       const seen = new Set(before.map((m) => m.id))
       const sent = (await machine.mails()).filter((m) => !seen.has(m.id))
       console.info(

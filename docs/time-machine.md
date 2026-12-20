@@ -44,18 +44,18 @@ pnpm run time-machine up
 # 3. Live the week.
 pnpm run time-machine state you@example.test       # where the account is, what the next run does
 pnpm run time-machine day you@example.test 2       # move to day 2
-pnpm run time-machine fire                         # run the daily job now; prints what it sent
+pnpm run time-machine fire you@example.test        # run the daily job now, as the account's 09:00 run
 pnpm run time-machine mails you@example.test       # the account's mails, oldest first
 pnpm run time-machine mail <id>                    # one mail: its links and its text
-pnpm run time-machine day you@example.test 7 --at 08:30
+pnpm run time-machine day you@example.test 7 --at 09:30
 ```
 
 `state --json` prints the same as JSON. `mail <id> --html` prints the HTML. Reload the app after a
 move: a page keeps what it read.
 
-`--at HH:MM` (UTC) lands on that time of day N, which is where the 08:30 run finds the account. An
-address confirmed at 09:00 UTC is on day 6.97 at 08:30 seven days later, so its day-7 mail goes the
-morning after, as it would in production.
+`--at HH:MM` (UTC) lands on that time of day N, which is where the 09:30 UTC run finds an account
+with no zone. An address confirmed at 10:00 UTC is on day 6.98 at 09:30 seven days later, so its
+day-7 mail goes the morning after, as it would in production.
 
 Moves go forward only. `day 1` after `day 2` is refused; sign up a new account to live the week
 again. Asking for the same day twice moves nothing the second time.
@@ -120,6 +120,13 @@ Worker. It runs the scheduled handler as the event scheduled for `time` and answ
 done, so the mails are in the mailbox when `fire` returns. `time` must be milliseconds; an ISO
 string is read as garbage. `/__scheduled` (with `--test-scheduled`) runs the handler too but ignores
 the time. `fire` always sends the real now: see the next section.
+
+The job sends in each account's 09:00 hour, on its own clock (`worker/src/mailHour.ts`): its cron
+fires at half past every UTC hour, and each run takes only the accounts whose zone is in its 09:00
+hour then. The real now is that hour only somewhere, so `fire <email>` gives that account, for the
+one run, the zone where it is (`Etc/GMT-N`, `zoneAtNine` in `worker/scripts/time-machine.ts`), and
+puts its own zone back after. The day-7 mail's today is then the real today in that zone, which can
+be a day off UTC's. `fire` without an address runs the job for whoever is in their 09:00 hour now.
 
 ## The clock
 
@@ -198,8 +205,8 @@ moves in the last one, so a batch sent twice, or one worked out from a stale rea
 - **Passkeys under `up`.** `up` serves the app on 127.0.0.1 so the confirm link's cookies land; a
   passkey needs a name such as localhost. The E2E suite's own origins are `localhost` for that
   reason, and its spec opens the confirm link's fragment on 127.0.0.1 itself.
-- **Several runs a day.** Only the 08:30 week-one cron is fired. The 08:00 reminders and sheet syncs
-  run on their own cron and are not part of `fire`.
+- **Several runs a day.** Only the week-one cron is fired, once, for the one account. The reminder
+  mails, each on its own hourly cron, and the 08:00 daily job's sheet syncs are not part of `fire`.
 
 ## The tests that hold it
 

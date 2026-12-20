@@ -140,13 +140,17 @@ person.
   holder, whoever asked for it, and a household invite or the joined notice goes to someone other
   than the person asking. A mail to an address with no account yet (the sign-up confirm) uses the
   request's zone. From 10:00 UTC on 31 December a mail to Kiritimati carries the new year.
-- **The bills reminder is keyed on the person's date** (`bills:${today}` in `reminders.ts`), one
-  mail a day on their calendar. Keyed on the UTC day of the run, the 08:00 UTC run lands twice on
-  one Anchorage day when the clocks go back and the mail went out twice. Left open: on the day the
-  clocks go forward no 08:00 UTC run lands on that Anchorage date at all, so that day has no bills
-  mail; closing it needs sends at a local hour per person.
-- **The weekly budget and half-monthly report keys** are the UTC day the run fires on (`runDay`).
-  That names a run of the cron, an instant, so a re-fire of the same run sends nothing twice.
+- **Every person-facing mail goes in the person's 09:00 hour** (`worker/src/mailHour.ts`): the
+  bills mail, the budget alert on their Monday, the spending report on their 1st and 15th, and the
+  week-one mails. Each has an hourly trigger at its own minute past every UTC hour; a run reads the
+  distinct `users.time_zone` values (indexed), keeps the zones whose clock reads 09 at the event's
+  `scheduledTime`, and selects only the people in those. Every local day has exactly one such run,
+  on :30 and :45 offsets and on the days the clocks change (`worker/test/mail-hour.test.ts`). A new
+  mail that a cron sends to people joins this: never a fixed UTC hour, which is someone's night.
+- **Every mail's dedup key is the person's date:** `bills:${today}`, `budget:${today}` (their
+  Monday) and `report:YYYY-MM-H1|H2` from their today, in `reminders.ts`. Keyed on the UTC day of
+  the run, the old 08:00 UTC bills run landed twice on one Anchorage day when the clocks went back
+  and sent the mail twice, and none landed on the day they went forward.
 
 ## SQL
 

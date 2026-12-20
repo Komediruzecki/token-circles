@@ -15,9 +15,12 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { Env } from '../src/index';
 import { WELCOME_KEY } from '../src/welcome';
 import { WEEK_ONE, WEEK_ONE_CRON, runWeekOneMails, weekOneAhead } from '../src/weekOne';
+import { MAIL_HOUR as WORKER_MAIL_HOUR, inMailHour } from '../src/mailHour';
+import { isTimeZone } from '../../shared/calendarDate';
 import {
   CHOSEN,
   DAILY_CRON,
+  MAIL_HOUR,
   DAY_SECONDS,
   DAY_ZERO_KEY,
   KEPT,
@@ -29,6 +32,8 @@ import {
   moveStatements,
   targetSeconds,
   weekRowSql,
+  zoneAtNine,
+  zoneStatement,
   type WeekRow,
 } from '../scripts/time-machine';
 
@@ -274,6 +279,7 @@ describe('what the time machine knows about the app', () => {
   it('has day 0, the daily job and the mails as the Worker has them', () => {
     expect(DAY_ZERO_KEY).toBe(WELCOME_KEY);
     expect(DAILY_CRON).toBe(WEEK_ONE_CRON);
+    expect(MAIL_HOUR).toBe(WORKER_MAIL_HOUR);
     expect(MAILS).toEqual(WEEK_ONE);
   });
 
@@ -423,7 +429,31 @@ describe('the arithmetic', () => {
     expect(() => moveBy(3 * DAY_SECONDS, 2 * DAY_SECONDS)).toThrow(/only moves forward/);
   });
 
+  it('names, for every hour of the day, a zone whose clock is in the 09:00 hour then', () => {
+    const midnight = Date.parse('2027-03-28T00:00:00Z');
+    for (let hour = 0; hour < 24; hour++) {
+      for (const minute of [0, 30, 59]) {
+        const at = midnight + hour * 3_600_000 + minute * 60_000;
+        const zone = zoneAtNine(at);
+        expect(isTimeZone(zone), zone).toBe(true);
+        expect(inMailHour(zone, new Date(at)), `${zone} at ${new Date(at).toISOString()}`).toBe(
+          true
+        );
+      }
+    }
+    expect(zoneAtNine(Date.parse('2027-03-28T09:30:00Z'))).toBe('Etc/GMT');
+    expect(zoneAtNine(Date.parse('2027-03-28T08:30:00Z'))).toBe('Etc/GMT-1');
+    expect(zoneAtNine(Date.parse('2027-03-28T21:30:00Z'))).toBe('Etc/GMT+12');
+    expect(zoneAtNine(Date.parse('2027-03-28T22:30:00Z'))).toBe('Etc/GMT-11');
+  });
+
   it('builds SQL only from values it checked', () => {
+    expect(zoneStatement(A, 'Etc/GMT-5')).toBe(
+      `UPDATE users SET time_zone = 'Etc/GMT-5' WHERE id = ${A}`
+    );
+    expect(zoneStatement(A, null)).toBe(`UPDATE users SET time_zone = NULL WHERE id = ${A}`);
+    expect(() => zoneStatement(A, "UTC' WHERE 1=1 --")).toThrow(/not a zone/);
+    expect(() => zoneStatement(0, 'UTC')).toThrow(/account id/);
     expect(() => moveStatements(0, 60, DAY_ZERO)).toThrow(/account id/);
     expect(() => moveStatements(Number('1 OR 1=1'), 60, DAY_ZERO)).toThrow(/account id/);
     expect(() => moveStatements(A, 0, DAY_ZERO)).toThrow(/not a move/);
@@ -479,8 +509,19 @@ describe('the daily job on a moved account', () => {
     const row = await env.DB.prepare(weekRowSql(EMAIL)).first<WeekRow>();
     return describeWeek(row!, Date.now());
   };
-  /** The daily job, at the real now: the account moved, the clock did not. */
-  const daily = () => runWeekOneMails(WEEK_ONE_CRON, E, new Date());
+  /**
+   * The daily job, at the real now, as the account's 09:00 run, as the harness fires it: the
+   * account moved, the clock did not, and for the run the account is where it is 09:something.
+   */
+  const daily = async () => {
+    const now = new Date();
+    await run([zoneStatement(C, zoneAtNine(now.getTime()))]);
+    try {
+      return await runWeekOneMails(WEEK_ONE_CRON, E, now);
+    } finally {
+      await run([zoneStatement(C, null)]);
+    }
+  };
 
   it('reads each day as that day: nothing on day 1, day 2 once, day 7 after an import', async () => {
     await moveTo(C, 1);

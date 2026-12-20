@@ -11,7 +11,14 @@ import { env, SELF } from 'cloudflare:test';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { checkBillPayments } from '../src/billMatching';
 import { runScheduledReminders } from '../src/reminders';
+import { BILLS_CRON } from '../src/mailHour';
 import { sessionCookie } from './helpers/session';
+
+/**
+ * The bills run in the 09:00 hour of UTC's clock on 14 November 2026, which a person whose app
+ * never sent a zone is on (src/mailHour.ts).
+ */
+const BILLS_RUN = new Date('2026-11-14T09:10:00Z');
 
 const OWNER = 6071;
 const MEMBER = 6072;
@@ -276,14 +283,14 @@ describe('the bills reminder cron', () => {
   });
 
   it('lets the imported charge pay the bill before it decides the bill is due', async () => {
-    await runScheduledReminders('0 8 * * *', env);
+    await runScheduledReminders(BILLS_CRON, env, BILLS_RUN);
     expect(await payments()).toEqual([expect.objectContaining({ kind: 'matched' })]);
     expect(mailed.filter((body) => body.includes('matching-owner@example.com'))).toEqual([]);
   });
 
   it('still reminds of a bill no charge has paid', async () => {
     await env.DB.prepare("DELETE FROM transactions WHERE description = 'CITY WATER 12'").run();
-    await runScheduledReminders('0 8 * * *', env);
+    await runScheduledReminders(BILLS_CRON, env, BILLS_RUN);
     expect(await payments()).toEqual([]);
     expect(mailed.filter((body) => body.includes('matching-owner@example.com'))).toHaveLength(1);
   });
