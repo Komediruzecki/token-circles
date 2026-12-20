@@ -35,21 +35,28 @@ or explainer sentences. Every test and screenshot uses invented numbers.
   390x655: a 200 px upward swipe on a strip scrolled the page 0 px with bare pan-x and 231 px with
   pan-x pan-y, so pan-x is not used.
 - **Loans UI**: Costs as two `dl` cards (`loans-costs-summary` with `loans-costs-credit`, then
-  `loans-costs-rates`), content-box rows of 24 px and 10 px padding with `overhang` tips, savings
-  rows `12px 16px`; Month by month `.with-tip` a block flex with margin-block -7.5px (the collapsed
-  rules are drawn half inside the cell), the "i" `leading`, `loans-schedule-summary` as a `dl`,
-  `loans-schedule-bank` a status with `loans-schedule-bank-tip`; Extra payments `loans-extras-tip`,
-  `loans-rates-tip`, the `loans-rate-own` row and a "Now" tag from `nowMonth` by the engine's
-  covering-period rule; tabs edge to edge on a phone with `scroll-padding-inline`, the open tab
-  kept inside the strip's padding; 44 px buttons, chips and card menus under `pointer: coarse`;
-  lists and forms at most 720 px; a list row with buttons stacks under 720 px. Removed:
+  `loans-costs-rates`), side by side from 360 px each (`.cost-cards`), content-box rows of 24 px
+  and 10 px padding with `overhang` tips whose empty end reaches into the 12 px before the figure,
+  savings rows `12px 16px` with five figures in columns of at least 120 px; Month by month
+  `.with-tip` a block flex with margin-block -7.5px (the collapsed rules are drawn half inside the
+  cell), the "i" `leading`, `loans-schedule-summary` as a `dl`, `loans-schedule-bank` a 24 px
+  status with `loans-schedule-bank-tip`; Extra payments `loans-extras-tip`, `loans-rates-tip`, the
+  `loans-rate-own` row and a "Now" tag after the row's label from `nowMonth` by the engine's
+  covering-period rule; tabs and What if to the screen's edge on a phone, through the page's
+  padding and the app's gutter (`--main-gutter`, Layout.module.css), with `scroll-padding-inline`
+  and the open tab kept inside the strip's padding; 44 px buttons, chips and card menus under
+  `pointer: coarse`; a list row with buttons stacks under 720 px. Removed:
   `loans-subtitle`, `loans-extras-bank-hint`, `loans-extras-costs`, `loans-costs-beyond`; the What
   if tour anchor is on the empty state now.
 - **Copy sweep**: subtitles and instruction lines cut and explanations moved into an InfoTip on
   Dashboard, Analytics, the calculators, Accounts, Bills, Budgets, Goals, Categories, Portfolio,
   Transactions, Settings (with its account and household components), Import, Progress and
   prints, Housing, People, Tags and Transfers to check. `DashboardCard` and Settings' `CardHead`
-  take an `info`; `ToggleField`'s `description` is optional. CSS left without a user is removed.
+  take an `info`; `ToggleField`'s `description` is optional. The shell's card head leaves 12 px
+  before the card's content (4 px before a description), which a title's `overhang` "i" reaches
+  into, so a title with an "i" keeps its line beside its neighbours'. On a phone the Dashboard
+  Summary's scope "i" takes 28 px of its row, its box reaching 8 px into the gaps. A divider's "i"
+  sits 4 px after its title. CSS left without a user is removed.
 - **Tests**: `loan-phone.spec.ts` (10, at 390x655, 360x800 and 1280x800: the glyph, the 44 px box
   hit at its corners, no overlap with any bordered ancestor or other text, control or border, card
   text against `--card-padding`, strips with no vertical range, real touch swipes on the loan tabs,
