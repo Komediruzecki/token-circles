@@ -1,7 +1,6 @@
 import type { Context, MiddlewareHandler } from 'hono';
 import { calendarDateIn, isTimeZone, wallClockIn } from '../../shared/calendarDate';
 import { addCalendarMonths } from '../../shared/calendarMonths';
-import { parseMoment } from '../../shared/dateFormat';
 import { HttpError } from './http';
 import type { AppEnv } from './index';
 
@@ -52,6 +51,32 @@ export function requestTimeZone(c: Context<AppEnv>): string {
   return c.get('timeZone') ?? FALLBACK_ZONE;
 }
 
+/** The zone a mail to an account is written in: the one its app last sent, else `fallback`. */
+export function mailZone(stored: string | null | undefined, fallback: string): string {
+  return isTimeZone(stored) ? stored : fallback;
+}
+
+/**
+ * The zone a mail to an account is written in, for the year in its footer and any date it names:
+ * the one that account's app last sent (users.time_zone), else the request's (requestTimeZone). An
+ * address with no account, as an invite to someone new, reads the request's.
+ */
+export async function mailZoneFor(
+  c: Context<AppEnv>,
+  account: { id?: number | null; email?: string | null }
+): Promise<string> {
+  const row = account.id
+    ? await c.env.DB.prepare('SELECT time_zone FROM users WHERE id = ?')
+        .bind(account.id)
+        .first<{ time_zone: string | null }>()
+    : account.email
+      ? await c.env.DB.prepare('SELECT time_zone FROM users WHERE lower(email) = lower(?)')
+          .bind(account.email)
+          .first<{ time_zone: string | null }>()
+      : null;
+  return mailZone(row?.time_zone, requestTimeZone(c));
+}
+
 /**
  * Keeps the zone the app sent on the caller's user row (users.time_zone, migration 0056), for the
  * crons, which have no request to read a calendar from: the reminder mails and the week-one mails
@@ -100,18 +125,6 @@ export function localMonthsBack(c: Context<AppEnv>, months: string | number): st
   const count = parseInt(String(months), 10);
   if (!Number.isInteger(count)) throw new HttpError(400, 'months must be a number of months');
   return addCalendarMonths(`${localMonth(c)}-01`, 1 - count);
-}
-
-/**
- * The date in `timeZone` of an instant a row holds (a created_at, an accepted_at): D1 writes
- * 'YYYY-MM-DD HH:MM:SS' in UTC, and its first ten characters are UTC's date, which is a day early
- * or late for anyone far from UTC. A bare YYYY-MM-DD is a date already and comes back as it is;
- * '' for anything that is not a moment.
- */
-export function dayOfInstant(stamp: unknown, timeZone: string): string {
-  if (typeof stamp === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(stamp)) return stamp;
-  const at = parseMoment(stamp);
-  return Number.isNaN(at.getTime()) ? '' : calendarDateIn(timeZone, at);
 }
 
 /**

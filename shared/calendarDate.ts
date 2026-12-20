@@ -88,3 +88,27 @@ export function wallClockIn(timeZone: string, now: Date = new Date()): Date {
 export function calendarDateIn(timeZone: string, now: Date = new Date()): string {
   return wallClockIn(timeZone, now).toISOString().slice(0, 10);
 }
+
+// D1's own stamp, 'YYYY-MM-DD HH:MM:SS', which is UTC though it says no zone.
+const D1_STAMP = /^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?$/;
+
+/**
+ * The calendar date an instant falls on in `timeZone`, YYYY-MM-DD: the Worker, whose clock is UTC,
+ * passes the person's. An instant is a created_at as D1 writes it ('YYYY-MM-DD HH:MM:SS', UTC), an
+ * ISO stamp with its offset, epoch milliseconds or a Date. Its first ten characters are UTC's date,
+ * a day early or late for anyone far from UTC. A bare YYYY-MM-DD is a date already and comes back
+ * as it is; '' for anything else. In this runtime's own zone, the person's in the app, it is
+ * shared/dateFormat.ts dayOfMoment.
+ */
+export function dayOfInstant(value: unknown, timeZone: string): string {
+  let at: Date;
+  if (value instanceof Date) at = value;
+  else if (typeof value === 'number') at = new Date(value);
+  else if (typeof value === 'string') {
+    const text = value.trim();
+    if (/^\d{4}-\d{2}-\d{2}$/.test(text)) return text;
+    at = new Date(D1_STAMP.test(text) ? `${text.replace(' ', 'T')}Z` : text);
+  } else return '';
+  if (Number.isNaN(at.getTime())) return '';
+  return calendarDateIn(isTimeZone(timeZone) ? timeZone : 'UTC', at);
+}

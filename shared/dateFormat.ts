@@ -134,6 +134,23 @@ export function parseMoment(value: unknown): Date {
 }
 
 /**
+ * The day a moment falls on in this runtime's zone, YYYY-MM-DD: a created_at as D1 writes it
+ * ('YYYY-MM-DD HH:MM:SS', UTC), an ISO stamp with its offset, epoch milliseconds or a Date. In the
+ * app that zone is the device's, the person's; its first ten characters are UTC's date, a day early
+ * or late for anyone far from UTC. A bare YYYY-MM-DD is a date already and comes back as it is; ''
+ * for what is not a moment. The Worker's zone is UTC: there, read an instant with
+ * dayOfInstant(value, timeZone) from shared/calendarDate.ts, in the person's zone.
+ */
+export function dayOfMoment(value: unknown): string {
+  const text = typeof value === 'string' ? value.trim() : value;
+  if (typeof text === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(text)) return text;
+  const at = parseMoment(text);
+  if (Number.isNaN(at.getTime())) return '';
+  const pad = (n: number, width = 2) => String(n).padStart(width, '0');
+  return `${pad(at.getFullYear(), 4)}-${pad(at.getMonth() + 1)}-${pad(at.getDate())}`;
+}
+
+/**
  * A moment on this runtime's calendar and clock: "4 Nov 2026, 15:30", or the day alone with
  * `{ time: false }`. The browser's zone is the person's. What is not a moment comes back as it was.
  */

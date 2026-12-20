@@ -3,7 +3,7 @@ import type { Context } from 'hono';
 import type { AppEnv, Env } from '../index';
 import * as db from '../db';
 import { deviceLabel } from '../deviceLabel';
-import { rememberTimeZone } from '../local-date';
+import { mailZone, rememberTimeZone, requestTimeZone } from '../local-date';
 import {
   authenticateRequest,
   clearedAccess,
@@ -328,7 +328,9 @@ async function signUpAfterAnswer(
   password: string,
   passwordHash: string,
   base: string,
-  apiOrigin: string
+  apiOrigin: string,
+  /** The sign-up request's zone, for the year in the mails' footers. */
+  requestZone: string
 ): Promise<void> {
   const account = await accountAt(env, email, passwordHash).catch(() =>
     accountAt(env, email, passwordHash)
@@ -338,13 +340,23 @@ async function signUpAfterAnswer(
     console.error('Sign-up could not check the password:', e);
   });
   if (waiting) {
-    await mailFreshConfirmLink(env, waiting.id, email, base, apiOrigin).catch((e: unknown) => {
-      console.error('Confirm link could not be sent again:', e);
-    });
+    await mailFreshConfirmLink(env, waiting.id, email, base, apiOrigin, requestZone).catch(
+      (e: unknown) => {
+        console.error('Confirm link could not be sent again:', e);
+      }
+    );
     return;
   }
   if ('found' in account) {
-    const notice = renderAccountExists({ appUrl: base, aboutUrl: aboutOrigin(env) });
+    // To the account that has the address: its calendar, else the request's.
+    const owner = await env.DB.prepare('SELECT time_zone FROM users WHERE email = ?')
+      .bind(email)
+      .first<{ time_zone: string | null }>();
+    const notice = renderAccountExists({
+      appUrl: base,
+      aboutUrl: aboutOrigin(env),
+      timeZone: mailZone(owner?.time_zone, requestZone),
+    });
     await sendMail(env, email, notice.subject, notice.html, { text: notice.text }).catch(
       (e: unknown) => {
         console.error('account-exists notice email failed to send:', e);
@@ -358,6 +370,8 @@ async function signUpAfterAnswer(
     appUrl: base,
     aboutUrl: aboutOrigin(env),
     assetOrigin: base,
+    // A new account has no zone yet: the sign-up request's.
+    timeZone: requestZone,
   });
   await sendMail(env, email, confirm.subject, confirm.html, { text: confirm.text }).catch(
     (e: unknown) => {
@@ -400,11 +414,17 @@ authRoutes.post('/api/auth/register', async (c) => {
   const marker = await signupMarker(c.env, email, passwordHash);
   if (marker) c.header('Set-Cookie', marker, { append: true });
   c.executionCtx.waitUntil(
-    signUpAfterAnswer(c.env, email, password, passwordHash, base, new URL(c.req.url).origin).catch(
-      (e: unknown) => {
-        console.error('Sign-up could not make the account:', e);
-      }
-    )
+    signUpAfterAnswer(
+      c.env,
+      email,
+      password,
+      passwordHash,
+      base,
+      new URL(c.req.url).origin,
+      requestTimeZone(c)
+    ).catch((e: unknown) => {
+      console.error('Sign-up could not make the account:', e);
+    })
   );
   return c.json({ ok: true });
 });
@@ -563,10 +583,15 @@ authRoutes.post('/api/auth/login', async (c) => {
  * has not used, mint a new one and mail it. A failure here changes no answer; the person asks
  * again.
  */
-async function mailResetLinkIfAccount(env: Env, email: string, base: string): Promise<void> {
-  const user = await env.DB.prepare('SELECT id FROM users WHERE email = ?')
+async function mailResetLinkIfAccount(
+  env: Env,
+  email: string,
+  base: string,
+  requestZone: string
+): Promise<void> {
+  const user = await env.DB.prepare('SELECT id, time_zone FROM users WHERE email = ?')
     .bind(email)
-    .first<{ id: number }>();
+    .first<{ id: number; time_zone: string | null }>();
   if (!user) return;
   // Invalidate any previous unused links for this user, then mint a fresh one.
   await env.DB.prepare('DELETE FROM password_resets WHERE user_id = ? AND used_at IS NULL')
@@ -587,6 +612,7 @@ async function mailResetLinkIfAccount(env: Env, email: string, base: string): Pr
     appUrl: base,
     aboutUrl: aboutOrigin(env),
     assetOrigin: base,
+    timeZone: mailZone(user.time_zone, requestZone),
   });
   await sendMail(env, email, reset.subject, reset.html, { text: reset.text });
 }
@@ -613,7 +639,7 @@ authRoutes.post('/api/auth/forgot-password', async (c) => {
   // the answer (mailResetLinkIfAccount), and a failure there is logged, not answered.
   const base = c.env.CORS_ORIGIN || c.env.APP_ORIGINS?.split(',')[0] || new URL(c.req.url).origin;
   c.executionCtx.waitUntil(
-    mailResetLinkIfAccount(c.env, email, base).catch((e: unknown) => {
+    mailResetLinkIfAccount(c.env, email, base, requestTimeZone(c)).catch((e: unknown) => {
       console.error('Password reset link could not be sent:', e);
     })
   );
@@ -910,11 +936,12 @@ async function mailConfirmLinkIfWaiting(
   env: Env,
   email: string,
   base: string,
-  apiOrigin: string
+  apiOrigin: string,
+  requestZone: string
 ): Promise<void> {
   const user = await lookUpAddress(env, email);
   if (!user || !emailUnconfirmed(user)) return;
-  await mailFreshConfirmLink(env, user.id, email, base, apiOrigin);
+  await mailFreshConfirmLink(env, user.id, email, base, apiOrigin, requestZone);
 }
 
 /**
@@ -928,17 +955,23 @@ async function mailFreshConfirmLink(
   userId: number,
   email: string,
   base: string,
-  apiOrigin: string
+  apiOrigin: string,
+  /** The asking request's zone: the account's own is used when its app has sent one. */
+  requestZone: string
 ): Promise<void> {
   const budget = await rateLimit(env, confirmLinksMailed(email), CONFIRM_LINKS_PER_HOUR, 3600);
   if (!budget.ok) return;
   const token = await createEmailVerification(env.DB, userId, email);
+  const account = await env.DB.prepare('SELECT time_zone FROM users WHERE id = ?')
+    .bind(userId)
+    .first<{ time_zone: string | null }>();
   const mail = renderEmailVerification({
     link: verifyLink(apiOrigin, token, base),
     ttlHours: VERIFY_TOKEN_TTL_HOURS,
     appUrl: base,
     aboutUrl: aboutOrigin(env),
     assetOrigin: base,
+    timeZone: mailZone(account?.time_zone, requestZone),
   });
   await sendMail(env, email, mail.subject, mail.html, { text: mail.text });
 }
@@ -971,7 +1004,13 @@ authRoutes.post('/api/auth/verify-email/resend', async (c) => {
 
   const base = c.env.CORS_ORIGIN || c.env.APP_ORIGINS?.split(',')[0] || new URL(c.req.url).origin;
   c.executionCtx.waitUntil(
-    mailConfirmLinkIfWaiting(c.env, email, base, new URL(c.req.url).origin).catch((e: unknown) => {
+    mailConfirmLinkIfWaiting(
+      c.env,
+      email,
+      base,
+      new URL(c.req.url).origin,
+      requestTimeZone(c)
+    ).catch((e: unknown) => {
       console.error('Confirm link could not be sent again:', e);
     })
   );
@@ -1011,6 +1050,8 @@ authRoutes.post('/api/auth/resend-verification', requireAuthEvenUnconfirmed, asy
     appUrl: base,
     aboutUrl: aboutOrigin(c.env),
     assetOrigin: base,
+    // The account's own request: its zone, or the one its app last sent.
+    timeZone: requestTimeZone(c),
   });
   await sendMail(c.env, user.email, mail.subject, mail.html, { text: mail.text });
   return c.json({ ok: true });

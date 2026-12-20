@@ -13,6 +13,7 @@ import { sha256Hex } from '../email-verification';
 import { sendMail } from '../email';
 import { renderHouseholdInvite, renderHouseholdJoined } from '../emailTemplates';
 import { mailOriginsOf } from '../reminders';
+import { mailZoneFor } from '../local-date';
 import { clientIp, enforce } from '../ratelimit';
 import {
   householdNameKey,
@@ -345,6 +346,8 @@ async function tellInviterAboutJoin(
       joinerEmail,
       role: invite.role === 'admin' ? 'admin' : 'member',
       ...mailOriginsOf(c.env),
+      // The inviter's calendar.
+      timeZone: await mailZoneFor(c, { id: invite.invited_by }),
     });
     await sendMail(c.env, inviter.email, mail.subject, mail.html, { text: mail.text });
   } catch (err) {
@@ -740,6 +743,8 @@ householdsRoutes.post('/api/households/:id/invites', requireAuth, async (c) => {
     role: check.role,
     ttlHours: INVITE_TTL_HOURS,
     ...mailOriginsOf(c.env),
+    // The invitee's calendar when the address has an account, else the request's.
+    timeZone: await mailZoneFor(c, { email: check.email }),
   });
 
   let emailSent = false;

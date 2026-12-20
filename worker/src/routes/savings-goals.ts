@@ -11,7 +11,7 @@ import { getAccessibleProfileIds, getProfileId, getProfileIds } from '../profile
 import { accept, HttpError, refuse } from '../http';
 import { freshGoalAmounts, recalcAllGoals, recalcGoalsByCategory } from '../recalc-goals';
 import * as db from '../db';
-import { localToday, requestTimeZone } from '../local-date';
+import { localToday } from '../local-date';
 
 // Reference port of backend/routes/savingsGoals.js. This is the canonical pattern
 // for a profile-scoped CRUD resource: requireAuth -> getProfileId -> async D1.
@@ -28,13 +28,11 @@ savingsGoalsRoutes.get('/api/savings-goals', requireAuth, async (c) => {
     const writable = new Set(await getAccessibleProfileIds(c.env.DB, c.get('userId'), 'write'));
     await recalcAllGoals(
       c.env.DB,
-      pids.filter((pid) => writable.has(pid)),
-      requestTimeZone(c)
+      pids.filter((pid) => writable.has(pid))
     );
     fresh = await freshGoalAmounts(
       c.env.DB,
-      pids.filter((pid) => !writable.has(pid)),
-      requestTimeZone(c)
+      pids.filter((pid) => !writable.has(pid))
     );
   } catch (e) {
     console.error('recalcAllGoals failed', e);
@@ -65,8 +63,7 @@ savingsGoalsRoutes.post('/api/savings-goals', requireAuth, async (c) => {
   }
   const res = await db.insert(c.env.DB, 'savings_goals', { ...goal, profile_id: pid });
   // Compute progress now so a category-linked goal shows the right starting value.
-  if (goal.category_id)
-    await recalcGoalsByCategory(c.env.DB, goal.category_id, [pid], requestTimeZone(c));
+  if (goal.category_id) await recalcGoalsByCategory(c.env.DB, goal.category_id, [pid]);
   return c.json({ id: res.meta.last_row_id }, 201);
 });
 
@@ -97,7 +94,7 @@ savingsGoalsRoutes.put('/api/savings-goals/:id', requireAuth, async (c) => {
     fields.category_id !== undefined
       ? fields.category_id
       : ((existing.category_id as number | null) ?? null);
-  if (catId) await recalcGoalsByCategory(c.env.DB, catId, [pid], requestTimeZone(c));
+  if (catId) await recalcGoalsByCategory(c.env.DB, catId, [pid]);
   return c.json({ ok: true });
 });
 

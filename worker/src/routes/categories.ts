@@ -6,7 +6,6 @@ import { accept, HttpError, refuse } from '../http';
 import * as db from '../db';
 import { deleteProfileCategory, resetProfileCategories } from '../profileData';
 import { recalcGoalsByCategory } from '../recalc-goals';
-import { requestTimeZone } from '../local-date';
 import {
   CATEGORY_MESSAGES,
   categoryNameTaken,
@@ -319,8 +318,7 @@ categoriesRoutes.post('/api/categories/apply-mappings', requireAuth, async (c) =
     }
   }
   // A goal linked to a category follows its transactions, as on every other path that moves them.
-  for (const categoryId of moved)
-    await recalcGoalsByCategory(c.env.DB, categoryId, [pid], requestTimeZone(c));
+  for (const categoryId of moved) await recalcGoalsByCategory(c.env.DB, categoryId, [pid]);
 
   return c.json({ ok: true, updated });
 });

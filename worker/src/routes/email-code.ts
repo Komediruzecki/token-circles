@@ -38,6 +38,7 @@ import { getTotpForLogin, issueTwofaChallengeCookie } from '../twofa';
 import { claimWelcomeOnConfirm, welcomeAfterAnswer, welcomeClaimed } from '../welcome';
 import { captchaRejection, verifyTurnstileDetailed } from '../turnstile';
 import { aboutOrigin } from '../reminders';
+import { mailZone, requestTimeZone } from '../local-date';
 import { CAPTCHA_ACTIONS } from '../../../shared/captchaActions';
 import { refusalOf } from '../../../shared/refusal';
 import {
@@ -70,11 +71,12 @@ async function mailCodeIfAccount(
   env: Env,
   email: string,
   handle: string,
-  base: string
+  base: string,
+  requestZone: string
 ): Promise<void> {
-  const user = await env.DB.prepare('SELECT id FROM users WHERE email = ?')
+  const user = await env.DB.prepare('SELECT id, time_zone FROM users WHERE email = ?')
     .bind(email)
-    .first<{ id: number }>();
+    .first<{ id: number; time_zone: string | null }>();
   if (!user) return;
   const { code } = await createLoginCode(env, user.id, email, handle);
   const mail = renderLoginCode({
@@ -83,6 +85,7 @@ async function mailCodeIfAccount(
     appUrl: base,
     aboutUrl: aboutOrigin(env),
     assetOrigin: base,
+    timeZone: mailZone(user.time_zone, requestZone),
   });
   await sendMail(env, email, mail.subject, mail.html, { text: mail.text });
 }
@@ -115,7 +118,7 @@ emailCodeRoutes.post('/api/auth/email-code/request', async (c) => {
   const handle = newCodeHandle();
   const base = c.env.CORS_ORIGIN || c.env.APP_ORIGINS?.split(',')[0] || new URL(c.req.url).origin;
   c.executionCtx.waitUntil(
-    mailCodeIfAccount(c.env, email, handle, base).catch((e: unknown) => {
+    mailCodeIfAccount(c.env, email, handle, base, requestTimeZone(c)).catch((e: unknown) => {
       console.error('Sign-in code could not be sent:', e);
     })
   );

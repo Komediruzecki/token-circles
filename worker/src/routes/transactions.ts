@@ -33,7 +33,7 @@ import { tagFilterClause, tagIdFromRequest } from '../tag-filter';
 import { internalTransferNettingSql } from '../cross-profile-netting';
 import { transactionPage } from '../transaction-page';
 import * as db from '../db';
-import { localToday, requestTimeZone } from '../local-date';
+import { localToday } from '../local-date';
 import { configuredBaseCurrency } from '../base-currency';
 import {
   checkChangeRefusal,
@@ -695,8 +695,7 @@ transactionsRoutes.put('/api/transactions/bulk', requireAuth, async (c) => {
       deleted += results[deleteAt].results?.length ?? 0;
     }
     // Keep linked savings-goal progress in sync (the single-DELETE path does this too).
-    for (const cat of affectedCategories)
-      await recalcGoalsByCategory(c.env.DB, cat, pids, requestTimeZone(c));
+    for (const cat of affectedCategories) await recalcGoalsByCategory(c.env.DB, cat, pids);
     return c.json({ ok: true, deleted });
   }
 
@@ -902,8 +901,7 @@ transactionsRoutes.put('/api/transactions/bulk', requireAuth, async (c) => {
           : parseInt(data.category_id, 10);
       if (newCat) affectedCategories.add(newCat);
     }
-    for (const cat of affectedCategories)
-      await recalcGoalsByCategory(c.env.DB, cat, pids, requestTimeZone(c));
+    for (const cat of affectedCategories) await recalcGoalsByCategory(c.env.DB, cat, pids);
 
     return c.json({ ok: true, updated });
   }
@@ -1157,7 +1155,7 @@ transactionsRoutes.post('/api/transactions/mark-loan', requireAuth, async (c) =>
     await c.env.DB.batch(chunk);
   }
   for (const catId of affectedCategories) {
-    await recalcGoalsByCategory(c.env.DB, catId, pids, requestTimeZone(c));
+    await recalcGoalsByCategory(c.env.DB, catId, pids);
   }
 
   return c.json({
@@ -1397,7 +1395,7 @@ transactionsRoutes.post('/api/transactions', requireAuth, async (c) => {
   // end the request after the commit, and its resend finds the row by its key and runs neither.
   const afterInsert = (async () => {
     if (created) await autoApplyTagRules(c.env.DB, pid, created.id as number, created);
-    if (category_id) await recalcGoalsByCategory(c.env.DB, category_id, pids, requestTimeZone(c));
+    if (category_id) await recalcGoalsByCategory(c.env.DB, category_id, pids);
   })();
   keepAlive(c, afterInsert);
   await afterInsert;
@@ -1626,9 +1624,9 @@ transactionsRoutes.put('/api/transactions/:id', requireAuth, async (c) => {
   // one that moves it to another category takes it off the first goal.
   const categoryBefore = oldTx.category_id ?? null;
   const categoryAfter = patch.category_id !== undefined ? patch.category_id : categoryBefore;
-  await recalcGoalsByCategory(c.env.DB, categoryBefore, pids, requestTimeZone(c));
+  await recalcGoalsByCategory(c.env.DB, categoryBefore, pids);
   if (categoryAfter !== categoryBefore) {
-    await recalcGoalsByCategory(c.env.DB, categoryAfter, pids, requestTimeZone(c));
+    await recalcGoalsByCategory(c.env.DB, categoryAfter, pids);
   }
 
   return c.json({ ok: true });
@@ -1698,8 +1696,7 @@ transactionsRoutes.delete('/api/transactions/:id', requireAuth, async (c) => {
     throw new HttpError(409, CONCURRENT_EDIT);
   }
 
-  if (tx.category_id)
-    await recalcGoalsByCategory(c.env.DB, tx.category_id, pids, requestTimeZone(c));
+  if (tx.category_id) await recalcGoalsByCategory(c.env.DB, tx.category_id, pids);
 
   return c.json({ ok: true });
 });

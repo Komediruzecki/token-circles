@@ -953,4 +953,35 @@ describe('a signed-in request that sends no zone reads the one the app last sent
     expect(res.status).toBe(200);
     expect(await storedDates()).toEqual(['2026-10-08']);
   });
+
+  it('a signed upload dates a row with no date on the owner’s today (/api/v1/import)', async () => {
+    await at(LATE_ON_THE_7TH);
+    await apiTokenRow('tok-dateless', USER);
+    await storeZone(TOKYO);
+    const sig = await signCapability(
+      { tokenId: 'tok-dateless', userId: USER, profileId: PROFILE, purpose: 'import' },
+      'test-jwt-secret-not-for-prod'
+    );
+    // A date column with one cell left blank: that row takes today, and in Tokyo, where the owner's
+    // app is, it is already the 8th. UTC's calendar is still on the 7th.
+    const dated = Array.from(
+      { length: 20 },
+      (_, i) => `2026-09-${String(i + 1).padStart(2, '0')},Example market ${i + 1},-1.00`
+    );
+    const csv = ['Date,Description,Amount', ...dated, ',Example dateless coffee,-3.50'].join('\n');
+    const form = new FormData();
+    form.append('file', new File([csv], 'ledger.csv', { type: 'text/csv' }));
+    const qs = new URLSearchParams({ sig, mode: 'commit' });
+    const res = await SELF.fetch(`https://api.example.com/api/v1/import?${qs}`, {
+      method: 'POST',
+      body: form,
+    });
+    expect(res.status).toBe(200);
+    const row = await env.DB.prepare(
+      "SELECT date FROM transactions WHERE profile_id = ? AND description = 'Example dateless coffee'"
+    )
+      .bind(PROFILE)
+      .first<{ date: string }>();
+    expect(row?.date).toBe('2026-10-08');
+  });
 });

@@ -273,7 +273,7 @@ defineTool({
       // Savings goals track category totals; the transactions routes recalc after any category
       // change, and skipping it here would leave goals stale in a way nothing surfaces.
       // Argument order is (db, categoryId, profileIds) -- easy to get backwards.
-      await recalcGoalsByCategory(c.env.DB, args.categoryId, [profileId], requestTimeZone(c));
+      await recalcGoalsByCategory(c.env.DB, args.categoryId, [profileId]);
     }
 
     let tagged = 0;

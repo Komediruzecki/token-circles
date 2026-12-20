@@ -165,6 +165,23 @@ describe('the bills email, on the person’s date', () => {
     expect(mailTo(HOME)!.text).toContain('Due today (2027-03-29).');
   });
 
+  it('sends one bills mail a day on the person’s calendar when the clocks go back', async () => {
+    // Anchorage: the 08:00 UTC run is 00:00 on 7 November 2027 in summer time, and the next day's
+    // run is 23:00 on the 7th in winter time. Both are the person's 7th: one mail, not two.
+    await env.DB.prepare("UPDATE users SET time_zone = 'America/Anchorage' WHERE id = ?")
+      .bind(WEST)
+      .run();
+    await billDueOn('2027-11-10');
+    for (const run of ['2027-11-07T08:00:00Z', '2027-11-08T08:00:00Z', '2027-11-09T08:00:00Z']) {
+      vi.setSystemTime(new Date(run));
+      await runScheduledReminders(BILLS_CRON, env);
+    }
+    const days = mailed
+      .filter((m) => m.to.includes(emailOf(WEST)))
+      .map((m) => /Example Rent: €640\.00\. ([^(]*) \(/.exec(m.text)?.[1]);
+    expect(days).toEqual(['In 3 days', 'In 2 days']);
+  });
+
   it('counts the month’s send in the month it went out on the person’s calendar', async () => {
     await billDueOn('2027-01-02');
     // 08:00 UTC on New Year's Day is 21:00 on New Year's Eve in Pago Pago.

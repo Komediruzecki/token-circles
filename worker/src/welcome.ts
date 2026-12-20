@@ -24,6 +24,7 @@ import type { AppEnv, Env } from './index';
 import { sendMail } from './email';
 import { renderWelcome } from './emailTemplates';
 import { aboutOrigin } from './reminders';
+import { mailZone, requestTimeZone } from './local-date';
 
 /** The reminder_dedup key that records an account's welcome. */
 export const WELCOME_KEY = 'welcome';
@@ -73,14 +74,27 @@ export function claimWelcome(db: D1Database, userId: number): D1PreparedStatemen
 export const welcomeClaimed = (result: D1Result | undefined): boolean =>
   (result?.meta.changes ?? 0) > 0;
 
-/** Mail the Welcome to account `userId`, with links into `appUrl`. Never throws. */
-export async function mailWelcome(env: Env, userId: number, appUrl: string): Promise<void> {
+/**
+ * Mail the Welcome to account `userId`, with links into `appUrl`. Never throws. The year in its
+ * footer is on the account's calendar: the zone its app last sent, else `requestZone`, the zone of
+ * the request that confirmed it.
+ */
+export async function mailWelcome(
+  env: Env,
+  userId: number,
+  appUrl: string,
+  requestZone = 'UTC'
+): Promise<void> {
   try {
-    const user = await env.DB.prepare('SELECT email FROM users WHERE id = ?')
+    const user = await env.DB.prepare('SELECT email, time_zone FROM users WHERE id = ?')
       .bind(userId)
-      .first<{ email: string | null }>();
+      .first<{ email: string | null; time_zone: string | null }>();
     if (!user?.email) return;
-    const mail = renderWelcome({ appUrl, aboutUrl: aboutOrigin(env) });
+    const mail = renderWelcome({
+      appUrl,
+      aboutUrl: aboutOrigin(env),
+      timeZone: mailZone(user.time_zone, requestZone),
+    });
     await sendMail(env, user.email, mail.subject, mail.html, { text: mail.text });
   } catch (e) {
     console.error('Welcome email failed:', e);
@@ -93,5 +107,6 @@ export type Welcomer = (userId: number) => void;
 /** The welcomer for a request: the mail goes after the answer, with links into the app. */
 export function welcomeAfterAnswer(c: Context<AppEnv>): Welcomer {
   const appUrl = c.env.CORS_ORIGIN || c.env.APP_ORIGINS?.split(',')[0] || new URL(c.req.url).origin;
-  return (userId) => c.executionCtx.waitUntil(mailWelcome(c.env, userId, appUrl));
+  return (userId) =>
+    c.executionCtx.waitUntil(mailWelcome(c.env, userId, appUrl, requestTimeZone(c)));
 }

@@ -55,7 +55,7 @@ import { missedPayments } from '../billMissed';
 import { isDueDateGoneBy } from '../../../shared/billMissed';
 import { accept, HttpError, refuse } from '../http';
 import * as db from '../db';
-import { localToday, rememberTimeZone } from '../local-date';
+import { localToday, rememberTimeZone, requestTimeZone } from '../local-date';
 import { formatDate } from '../../../shared/dateFormat';
 import {
   carryExpenseStatement,
@@ -163,7 +163,7 @@ billsRoutes.get('/api/bills', requireAuth, async (c) => {
     imported.set(pid, reach);
     planned = await plannedPayments(c.env.DB, pid, today, reach);
   }
-  const missed = await missedPayments(c.env.DB, rows, today, planned, imported);
+  const missed = await missedPayments(c.env.DB, rows, today, planned, imported, requestTimeZone(c));
   const billsWithStatus = rows.map((b) => ({
     ...billResponse(b),
     next_due_date: nextDueDate(b, today),

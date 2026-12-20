@@ -32,9 +32,9 @@ function zoneOf(u: Pick<UserRow, 'time_zone'>): string {
 }
 
 /**
- * The UTC day a cron run fires on, for the keys that keep a re-fired run from sending twice. A key
- * names the run, not a date on anyone's calendar. On the person's date instead, a re-fire that
- * crossed their midnight would send again, and the next day's run would find its key taken.
+ * The UTC day a cron run fires on, for the weekly budget alert's and the half-monthly report's
+ * keys, which keep a re-fired run from sending twice: their words name a month, not a day, so the
+ * key names the run. The bills mail is keyed on the person's date instead (sendBillsRemindersForUser).
  */
 const runDay = (at: Date): string => at.toISOString().slice(0, 10);
 
@@ -440,7 +440,8 @@ async function getUpcomingBills(
   env: Env,
   profileId: number,
   subscriptions: boolean,
-  today: string
+  today: string,
+  timeZone: string
 ): Promise<BillsMail> {
   const bills = await db.all<
     ScheduledBill & {
@@ -462,7 +463,7 @@ async function getUpcomingBills(
     profileId
   );
   // Missed payments on the date the matcher just ran on, which is the one the days count from.
-  const missedOf = await missedPayments(env.DB, bills, today);
+  const missedOf = await missedPayments(env.DB, bills, today, [], new Map(), timeZone);
   const missed: MissedBillRow[] = [];
   for (const bill of bills) {
     const answer = missedOf.get(bill.id);
@@ -497,11 +498,12 @@ async function billsMailOf(
   env: Env,
   pids: readonly number[],
   subscriptions: boolean,
-  today: string
+  today: string,
+  timeZone: string
 ): Promise<BillsMail> {
   const all: BillsMail = { upcoming: [], missed: [] };
   for (const pid of pids) {
-    const mail = await getUpcomingBills(env, pid, subscriptions, today);
+    const mail = await getUpcomingBills(env, pid, subscriptions, today, timeZone);
     all.upcoming.push(...mail.upcoming);
     all.missed.push(...mail.missed);
   }
@@ -536,7 +538,7 @@ export async function sendBillsRemindersForUser(env: Env, u: UserRow): Promise<b
     }
   }
   const subscriptions = await notifEnabled(env, pids[0], 'email_bills_subscriptions');
-  const { upcoming, missed } = await billsMailOf(env, pids, subscriptions, today);
+  const { upcoming, missed } = await billsMailOf(env, pids, subscriptions, today, timeZone);
   const mail = renderBillsReminder({
     bills: upcoming,
     missed,
@@ -547,8 +549,10 @@ export async function sendBillsRemindersForUser(env: Env, u: UserRow): Promise<b
   });
   if (!mail) return false;
   if (!(await withinQuota(env, u, today.slice(0, 7)))) return false;
-  // Idempotent per run: the daily cron re-firing can't double-send.
-  const dedupKey = `bills:${runDay(new Date())}`;
+  // One mail a day on the person's calendar, the day its words count from ("Tomorrow", "In 3
+  // days"). Keyed on the UTC day of the run, the 08:00 UTC run lands twice on one Anchorage day
+  // when its clocks go back (00:00 summer time, then 23:00 winter time) and sent the mail twice.
+  const dedupKey = `bills:${today}`;
   if (!(await claimReminderSlot(env, u.id, dedupKey))) return false;
   if (!(await sendClaimed(env, u.id, dedupKey, u.email, mail))) return false;
   await recordSend(env, u.id, today.slice(0, 7));
@@ -618,7 +622,7 @@ export async function composeReminderPreview(
 
   if (type === 'bills') {
     const subscriptions = await notifEnabled(env, pids[0], 'email_bills_subscriptions');
-    const { upcoming, missed } = await billsMailOf(env, pids, subscriptions, today);
+    const { upcoming, missed } = await billsMailOf(env, pids, subscriptions, today, timeZone);
     return renderBillsReminder({
       bills: upcoming,
       missed,
