@@ -188,9 +188,7 @@ for (const mode of MODES) {
         for (const label of [RESIDUAL, PAYOUT, INTEREST_ONLY, METHOD, ROUNDING]) {
           await expect(field(page, label), label).toHaveCount(0)
         }
-        await expect(
-          dialog(page).getByRole('button', { name: "Tell us and we'll add it" })
-        ).toBeVisible()
+        await expect(dialog(page).getByRole('button', { name: 'Tell us about it' })).toBeVisible()
 
         // Each type asks for what it needs, each detail saying where the plan shows it.
         await field(page, 'Loan type').selectOption('annuity_residual')
@@ -200,7 +198,7 @@ for (const mode of MODES) {
         await expect(field(page, METHOD)).toHaveAccessibleDescription(/proporcionalna/)
         await expect(field(page, ROUNDING)).toBeChecked()
         await expect(dialog(page).getByTestId('loans-form-bank-how')).toContainText(
-          'Where your plan can still differ.'
+          "Equal principal and the conformal rate follow the textbook rule and haven't been checked against a bank's plan yet"
         )
         await field(page, 'Loan type').selectOption('annuity')
         await expect(field(page, RESIDUAL)).toHaveCount(0)
@@ -229,6 +227,13 @@ for (const mode of MODES) {
         const period = dialog(page).getByTestId('loans-form-rate-period').first()
         await period.getByLabel('Rate (%)', { exact: true }).fill('4.2')
         await period.getByLabel('From payment', { exact: true }).fill('25')
+        // The day on the plan is the day on the screen: payment 25's interest runs from 15 Jan.
+        await expect(
+          period.getByLabel('From payment', { exact: true })
+        ).toHaveAccessibleDescription('Due 15 Feb 2042, on interest from 15 Jan 2042.')
+        await expect(dialog(page).getByTestId('loans-form-periods-rule')).toHaveText(
+          'A rate from 1 Mar is charged on the interest from that day, so the first installment at the new rate is the one due 1 Apr.'
+        )
         await submit(page)
         await expect(dialog(page)).toHaveCount(0)
         await expect(toasts(page).getByText(`Added "${name}" to your loans.`)).toBeVisible()

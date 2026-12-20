@@ -138,12 +138,14 @@ export default function LoanExtras(props: Props) {
   const periods = createMemo(() =>
     [...props.ratePeriods].sort((x, y) => x.start_month - y.start_month)
   )
+  // The day a period's interest starts, as a bank's plan states the rate: a rate from 1 March is
+  // first paid with the installment due 1 April. Payment k's interest runs from payment k - 1's day.
   const periodLabel = (p: StoredRatePeriod) => {
     const start = p.start_month
     const end = p.end_month || null
-    const from = dateOf(start)
+    const from = dateOf(start - 1)
     const span = end ? `Payments ${start} to ${end}` : `From payment ${start}`
-    return from ? `${span} (from ${dayLabel(from)})` : span
+    return from ? `${span}, interest from ${dayLabel(from)}` : span
   }
 
   // From a card's Add an extra payment: the payment it goes with is already the next one, so the
