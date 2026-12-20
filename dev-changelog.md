@@ -9,6 +9,42 @@ All notable changes to Token Circles are documented here. The format is based on
 
 ## [Unreleased]
 
+### Sliders on a fixed scale, with a field for anything larger (#907)
+
+maff's iPhone test of 20 December 2026: the retirement contribution slider raced from 10,000 to
+100,000 a month past about 70% of its travel. Every test uses invented numbers.
+
+- **Cause**: `contributionSliderMax(v)` was `max(5000, ceil(1.5 v / 500) * 500)`, the maximum
+  worked out from the slider's own value. Past two thirds of the travel each move of a drag raised
+  the maximum under the finger and the next move read a larger value from the same pixel: a drag
+  held at 80% ended on 36,250. `EmergencyFundRedesign`'s spend, cash and top-up maxima (1.5 times)
+  and `RentBuyRedesign`'s home price (1.3 times) had the same loop (cash 553,250 to 611,250, top-up
+  41,600 to 43,650 in the same drag); the down payment's maximum followed the price. All removed.
+- **`utils/sliderScale.ts`**: `bandedScale(start, bands)` builds a scale from bands of `{ to, step,
+page }` (each a whole number of steps, or it throws); `positionOf` (nearest step, either end for
+  a value past it, NaN at 0), `valueAt`, `pageStep` (the next multiple of the band's page; a value
+  typed past the end it moves towards is left alone). Scales: `MONTHLY_SAVING_SCALE` (10 to 500, 25
+  to 2,000, 50 to 5,000; 170 positions), `MONTHLY_SPENDING_SCALE` (to 10,000), `EMERGENCY_SAVINGS_SCALE`
+  (to 60,000), `INITIAL_INVESTMENT_SCALE` (to 100,000), `HOME_PRICE_SCALE` (50,000 to 2,000,000),
+  `DOWN_PAYMENT_SCALE` (to 1,000,000).
+- **`components/ScaleRange.tsx`**: a range input over a scale's positions (`min 0`, `max last`,
+  `step 1`), `aria-valuetext` from the value, PageUp/PageDown through `pageStep`. `SliderNumberField`
+  takes an optional `scale` (`min`/`max`/`step` optional) and gives every slider `aria-valuetext`.
+- **Retirement**: simple mode's contribution has a `NumberField` in the slider's head
+  (`retirement-input-contribution`, the field's label target) and the slider is
+  `retirement-slider-contribution`; return, horizon and withdrawal rate gain `aria-valuetext`.
+  Compound's contribution and initial investment, and the emergency fund's and rent vs buy's money
+  sliders, take the scales above. Linear sliders are unchanged.
+- **Touch**: `touch-action: pan-y` on every slider; under `(max-width: 768px), (pointer: coarse)` a
+  44 px tall input with the track drawn by the track pseudo-element (5 px on the calculators, 6 px on
+  Retirement) and a 26 px thumb. Before: the calculators' inputs were 5 px tall with 22 px thumbs,
+  Retirement's thumbs 16 px, every slider `touch-action: auto`.
+- **Tests**: `sliderScale.test.ts` (32); `slider-scales.spec.ts` (20, at 360x800 and 390x655 with
+  CDP touch events and 1280x800 with a mouse: keyboard steps, PageUp/PageDown, a held drag, typed
+  values past the scale, 44 px targets, thumbs from the matching CSS rules, touch-action, a vertical
+  swipe that scrolls the page, the field's fit in its card), 20 of 20 failing on main.
+  `contributionSliderMax`'s test is gone with it.
+
 ### The Loans page on a phone; the (i), sideways strips and explainer copy across the app (#906)
 
 maff's iPhone test of 20 December 2026 at 390x655, and the rule that the UI carries no instruction
