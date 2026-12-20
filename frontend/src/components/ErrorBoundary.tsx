@@ -1,11 +1,5 @@
 import { freshAddress, reloadToLatest } from '@pwa-kit'
-import {
-  createSignal,
-  ErrorBoundary as SolidErrorBoundary,
-  onCleanup,
-  onMount,
-  Show,
-} from 'solid-js'
+import { catchError, createMemo, createSignal, onCleanup, onMount, Show, untrack } from 'solid-js'
 import { ApiError } from '../core/apiError'
 import { displayVersion } from '../core/appVersion'
 import { isChunkLoadError, isChunkRecoveryInFlight } from '../core/bootRecovery'
@@ -42,6 +36,45 @@ function isThirdPartyError(event: ErrorEvent): boolean {
       return true
   }
   return false
+}
+
+/**
+ * The first error a boundary took since the page loaded, kept as it came, before anything else is
+ * done with it: one assignment, so it is kept even with almost no stack left. A stack overflow can
+ * overflow again while Solid hands it on, and the screen then shows that second error, whose stack
+ * is only the error handling. The first one's stack says which code ran when the stack ran out.
+ */
+let firstError: unknown
+
+/**
+ * Solid's ErrorBoundary, keeping the first error it takes (firstError) before it does anything else
+ * with it. Solid's own gives the error straight to a signal's setter, and with the stack all but
+ * spent that setter overflows next: the first error was lost there. The fallback gets the error and
+ * a reset, as Solid's does.
+ */
+export function CaughtBoundary(props: {
+  fallback: (error: Error, reset: () => void) => JSX.Element
+  children: JSX.Element
+}): JSX.Element {
+  // Solid hands a boundary an Error always (castError), never a function a setter would call.
+  const [caught, setCaught] = createSignal<Error>()
+  const shown = createMemo(() => {
+    const error = caught()
+    if (error)
+      return untrack(() =>
+        props.fallback(error, () => {
+          setCaught()
+        })
+      )
+    return catchError(
+      () => props.children,
+      (taken: Error) => {
+        firstError ??= taken
+        setCaught(taken)
+      }
+    )
+  })
+  return shown as unknown as JSX.Element
 }
 
 export const ErrorBoundary: Component<Props> = (props) => {
@@ -97,7 +130,7 @@ export const ErrorBoundary: Component<Props> = (props) => {
   const handleDismiss = () => setFatalError(null)
 
   return (
-    <SolidErrorBoundary
+    <CaughtBoundary
       fallback={(err, reset) => {
         addToLog(`[${new Date().toISOString()}] Render error: ${err.toString()}`)
         // The commonest render error is a lazy route whose chunk died after a deploy — the
@@ -126,25 +159,63 @@ export const ErrorBoundary: Component<Props> = (props) => {
       ) : (
         props.children
       )}
-    </SolidErrorBoundary>
+    </CaughtBoundary>
   )
+}
+
+const sameLines = (lines: readonly string[], a: number, b: number, length: number): boolean => {
+  for (let k = 0; k < length; k++) if (lines[a + k] !== lines[b + k]) return false
+  return true
+}
+
+/**
+ * Each run of a repeating block of frames kept once, followed by how many more times it came: a
+ * stack overflow repeats one frame, or a cycle of a few, thousands of times.
+ */
+export function foldRepeats(lines: readonly string[]): string[] {
+  const out: string[] = []
+  let at = 0
+  while (at < lines.length) {
+    let folded = false
+    // A block of up to 12 lines: Solid's nested updates repeat a block of two.
+    for (let size = 1; size <= 12 && at + 2 * size <= lines.length; size++) {
+      let more = 0
+      while (
+        at + (more + 2) * size <= lines.length &&
+        sameLines(lines, at, at + (more + 1) * size, size)
+      ) {
+        more++
+      }
+      if (more === 0) continue
+      out.push(...lines.slice(at, at + size))
+      out.push(`… the ${size === 1 ? 'line' : `${size} lines`} above, ${more} more times`)
+      at += (more + 1) * size
+      folded = true
+      break
+    }
+    if (!folded) out.push(lines[at++]!)
+  }
+  return out
 }
 
 /**
  * Where the error happened, for a bug report: the stack without the message line it starts with,
- * each run of one repeated frame kept once (a stack overflow repeats a frame thousands of times),
- * and at most 25 lines. A phone has no console, so this is the only place a person can copy it from.
+ * repeats folded (foldRepeats), and a long one cut in the middle: its first 15 lines and its last
+ * 15. The bottom says what started it, which in a stack overflow is the part worth having. A phone
+ * has no console, so this is the only place a person can copy it from.
  */
 export function stackOf(error: unknown): string {
   const stack = error instanceof Error && typeof error.stack === 'string' ? error.stack : ''
-  const out: string[] = []
-  for (const raw of stack.split('\n')) {
-    const line = raw.trim()
-    if (!line || line === String(error) || line === out[out.length - 1]) continue
-    out.push(line)
-    if (out.length === 25) break
+  const lines = stack
+    .split('\n')
+    .map((raw) => raw.trim())
+    .filter((line) => line !== '' && line !== String(error))
+  const folded = foldRepeats(lines)
+  // Where it ended, the first 15 lines, and what started it, the last 15.
+  if (folded.length > 30) {
+    folded.splice(15, folded.length - 30, `… ${folded.length - 30} lines skipped`)
   }
-  return out.join('\n')
+  return folded.join('\n')
 }
 
 /**
@@ -170,11 +241,13 @@ function errorLine(error: Error): string {
 
 /**
  * What Copy details puts on the clipboard, and what Details shows: the error, the app version,
- * where in the app it happened and the viewport, then the stack. The route is the path and the
- * hash route only, and no address in the error or the stack keeps its query (withoutQueries).
+ * where in the app it happened and the viewport, then the stack. When a boundary took another
+ * error first (firstError), that one follows with its stack. The route is the path and the hash
+ * route only, and no address in an error or a stack keeps its query (withoutQueries).
  */
 export function crashReport(error: Error): string {
   const { pathname, hash } = window.location
+  const first = firstError instanceof Error && firstError !== error ? firstError : null
   return [
     `Error: ${withoutQueries(errorLine(error))}`,
     `Version: ${displayVersion()}`,
@@ -182,6 +255,13 @@ export function crashReport(error: Error): string {
     `Viewport: ${window.innerWidth} x ${window.innerHeight}`,
     'Stack:',
     withoutQueries(stackOf(error)),
+    ...(first
+      ? [
+          `First error: ${withoutQueries(errorLine(first))}`,
+          'First error stack:',
+          withoutQueries(stackOf(first)),
+        ]
+      : []),
   ].join('\n')
 }
 

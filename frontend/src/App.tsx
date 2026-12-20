@@ -20,6 +20,7 @@ import AchievementsHost from './components/AchievementsHost'
 import { ChunkBoundary } from './components/ChunkBoundary'
 import CommandBar from './components/CommandBar'
 import ConfirmDialog from './components/ConfirmDialog'
+import { CaughtBoundary } from './components/ErrorBoundary'
 import { ExampleDataBanner } from './components/ExampleDataBanner'
 import { GlobalHeaderActions } from './components/GlobalUtility/GlobalHeaderActions'
 import { LazyGlobalUtilityHost } from './components/GlobalUtility/lazyGlobalUtility'
@@ -1481,8 +1482,9 @@ export function App() {
                             error. Stale-chunk rejections from Solid's lazy() routes escalate to
                             the root ErrorBoundary instead: Try again calls reset() against the
                             already-rejected lazy() promise and cannot recover, whereas root
-                            handles the one-time reloadToLatest() or shows the update screen. */}
-                        <ErrorBoundary
+                            handles the one-time reloadToLatest() or shows the update screen.
+                            CaughtBoundary keeps the first error it takes, for the crash report. */}
+                        <CaughtBoundary
                           fallback={(err: unknown, reset) => {
                             if (isChunkLoadError(err)) {
                               recoverFromChunkError(err)
@@ -1514,7 +1516,7 @@ export function App() {
                               <Dynamic component={page} data-testid={`page-${name}`} />
                             </Show>
                           </Show>
-                        </ErrorBoundary>
+                        </CaughtBoundary>
                       </Suspense>
                     </div>
                   </Show>
