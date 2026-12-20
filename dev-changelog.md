@@ -47,7 +47,14 @@ stored it again.
   every Save after such a delete got the same 410. Now its notice says `SAVED_THEN_DELETED`, it
   drops the key (and forgets the waiting entry it was fixing under that key), and the next Save
   creates one new row under a new key. `transactionFormSavesOnce.test.tsx`: 2 new cases, both
-  failed before (the notice said the Worker's words and the key stayed).
+  failed before (the notice said the Worker's words and the key stayed). A waiting entry fixed
+  there leaves the list with the queue's own notice (`deletedWords`).
+- **Erase** (review of #900): erasing everything drops the tombstones and keeps the profile ids,
+  so a landed entry still waiting could be resent into the erased profile. `core/eraseEverything.ts`
+  drops this device's waiting entries once `DELETE /api/clear-all` answers ok (Settings, Danger
+  Zone), and `AccountDeletion.tsx` drops them after the account is deleted. Local-first keeps no
+  waiting entries. An entry waiting on another device can still come back there: that case stays,
+  by decision. `eraseEverything.test.ts` (2; the drop case failed without it).
 - **Tests.** Worker `transaction-key-tombstones.test.ts` (14): refused after a delete with nothing
   stored and the balance unchanged, another key and another profile still save, the trigger refuses
   a direct insert, and a tombstone after single, bulk and delete-all and a clear, none after profile
@@ -55,8 +62,8 @@ stored it again.
   and stored a second row (7 of 14 failed). Local-first `clientKeyTombstones.test.ts` (9, 6 failed
   before: the resend answered 201). `entryQueue.test.ts`: the entry leaves with the notice and the
   next one goes (failed before: it stayed, refused).
-- **Entry chunk**: 87.23 kB gzip on main to 87.26 kB (the new shared chunk's name in the preload
-  map).
+- **Entry chunk**: 87.20 kB gzip on main (9b2f0260) to 87.24 kB (the new shared chunk's name in
+  the preload map).
 
 `confirmEmailGate.test.tsx` now waits for the example data banner, a lazy part since #899: CI's
 first run of this branch failed there once, on a check made before its chunk could load.
@@ -70,7 +77,9 @@ read. The rejected first load errored the resource, every read of `detail.latest
 error boundary the throw left Solid's load callback as an unhandled rejection; in the app the
 boundary above takes the page. The test's tag deletion races that read, so it failed only when the
 delete landed first. The fetcher now never rejects, as the overview's: a 404 clears the selection
-and reads the list again, anything else leaves the panel empty. The new test deletes the tag just
+and reads the list again. Any other failure is recorded (review of #900: it used to read as
+"Nothing tagged in this period yet"), and the panel says "Couldn't load the details for Trip." with
+Try again (2 cases in `deletedElsewhere.test.tsx`, both failed before). The new test deletes the tag just
 before every details read: it failed 3 runs of 3 before the fix and passes 3 of 3 after.
 
 ### Every calendar date on the person's calendar, and a guard against UTC dates (#896)
