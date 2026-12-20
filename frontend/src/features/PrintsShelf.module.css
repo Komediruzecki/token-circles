@@ -264,7 +264,11 @@
      negative margin so the prints still line up with the words above them. */
   .strip {
     display: flex;
+    /* Sideways only, and a vertical swipe on it still scrolls the page (Loans.module.css .tabs says why). */
     overflow-x: auto;
+    overflow-y: hidden;
+    overscroll-behavior-x: contain;
+    touch-action: pan-x pan-y;
     margin: 7px -7px 0;
     padding: 7px 7px 8px;
     scroll-padding-inline: 7px;
