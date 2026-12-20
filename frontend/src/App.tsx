@@ -18,13 +18,10 @@ import {
 import { Dynamic } from 'solid-js/web'
 import AchievementsHost from './components/AchievementsHost'
 import { ChunkBoundary } from './components/ChunkBoundary'
-import CommandBar from './components/CommandBar'
 import ConfirmDialog from './components/ConfirmDialog'
 import { CaughtBoundary } from './components/ErrorBoundary'
-import { ExampleDataBanner } from './components/ExampleDataBanner'
 import { GlobalHeaderActions } from './components/GlobalUtility/GlobalHeaderActions'
 import { LazyGlobalUtilityHost } from './components/GlobalUtility/lazyGlobalUtility'
-import GuidedOrbit from './components/GuidedOrbit'
 import layoutStyles from './components/Layout.module.css'
 import { OnDemand } from './components/OnDemand'
 import { LazyOrbitAdd } from './components/OrbitAdd/lazyOrbitAdd'
@@ -37,7 +34,6 @@ import PageFailure from './components/PageFailure'
 import PasskeyNudge from './components/PasskeyNudge'
 import profileStyles from './components/Profile.module.css'
 import TotalsOnlyPage from './components/TotalsOnlyPage'
-import { VerifyEmailBanner } from './components/VerifyEmailBanner'
 import { ReadOnlyPage, showReadOnlyNotice, ViewOnlyBanner } from './components/WriteGate'
 import { api, toast, waitsForConfirmLink } from './core/api.js'
 import {
@@ -70,7 +66,12 @@ import {
 import { noteServerTrouble } from './core/connectivity'
 import { initDataRevalidation } from './core/dataRevalidation'
 import { entityVersion, invalidateEntity } from './core/dataVersions'
-import { DEMO_PROFILE_NAME, getDemoTier, leaveExamplesForAccount } from './core/demoMode'
+import {
+  DEMO_PROFILE_NAME,
+  getDemoTier,
+  isExampleProfileName,
+  leaveExamplesForAccount,
+} from './core/demoMode'
 import { isEditableTarget, isInMainNav } from './core/domFocus'
 import {
   entryQueueOwner,
@@ -105,7 +106,7 @@ import { PAGE_ADDS } from './core/pageAdds'
 import { signOut } from './core/pendingSignOut'
 import { initPeriodSync, orbitOpen, stepPeriod } from './core/periodStore'
 import { clearPlanIntent, setHighlightedPlan, storedPlanIntent } from './core/planIntent'
-import { afterFirstPaintWhenIdle, prefetchParts } from './core/prefetchOnIdle'
+import { afterFirstPaintWhenIdle, prefetchParts, whenLoaded } from './core/prefetchOnIdle'
 import {
   activeIsReadOnly,
   activeIsTotalsOnly,
@@ -208,6 +209,21 @@ const TourSelectionModal = lazy(() => import('./components/TourSelectionModal'))
 const ConnectionNotice = lazy(() => import('./components/ConnectionNotice'))
 // The quick-entry adds waiting on this device, opened from the notice's Review (core/entryQueue.ts).
 const WaitingEntriesDialog = lazy(() => import('./components/WaitingEntriesDialog'))
+// The two quick-entry sheets: the Guided Orbit the add button opens, and the command bar ⌘K opens.
+// Each is a chunk of its own, fetched once the first screen is painted and mounted as soon as it
+// is in, so it is there, shut, before the first open and still slides in (mountedOnceIn below).
+const GuidedOrbit = lazy(() => import('./components/GuidedOrbit'))
+const CommandBar = lazy(() => import('./components/CommandBar'))
+// Notices most starts never show, each a chunk of its own drawn inside <OnDemand>: the example
+// data strip, only on a built-in example profile, and the address notices (a confirm link's answer, what a
+// sign-in removed, a link that waits for its account). Those are drawn in either mode: a confirm
+// link opened on a local-first device leaves it local-first, and the banner says what it did.
+const ExampleDataBanner = lazy(() =>
+  import('./components/ExampleDataBanner').then((m) => ({ default: m.ExampleDataBanner }))
+)
+const VerifyEmailBanner = lazy(() =>
+  import('./components/VerifyEmailBanner').then((m) => ({ default: m.VerifyEmailBanner }))
+)
 
 /**
  * The pages made of single records. On a profile its owner shares with this person as totals only,
@@ -246,6 +262,10 @@ export function App() {
   // Server (self-hosted) mode requires a real session; client-only (serverless/demo) mode
   // never gates. Mode is fixed per load (a Settings change reloads the page).
   const serverMode = getStorageMode() === 'self-hosted'
+  // A built-in example profile on a local-first device: the one place the example data strip
+  // shows (ExampleDataBanner.tsx), so its chunk is fetched for nobody else.
+  const onExampleData = () =>
+    !serverMode && Boolean(state.currentProfile && isExampleProfileName(state.currentProfile.name))
   // Password-reset magic link (#reset-password?token=…). Rendered before the auth gate so it
   // works regardless of storage mode or session.
   const isResetRoute = window.location.hash.slice(1).split('?')[0] === 'reset-password'
@@ -257,11 +277,18 @@ export function App() {
     if (onboardingOpen()) onCleanup(lockDocumentScroll())
   })
   preloadPageTransition(activePage())
-  // The dialogs a click opens, fetched before the click (core/prefetchOnIdle.ts). Sign-in opens
-  // only in account mode: in local-first mode its button leaves for the sign-in screen instead.
+  // The quick-entry sheets mount once their chunk is in, or on their first open, whichever comes
+  // first, and stay: mounted shut, a sheet fades in on its first open as on every other.
+  const [orbitMounted, mountOrbit] = createSignal(false)
+  const [commandBarMounted, mountCommandBar] = createSignal(false)
+  // The dialogs a click opens, fetched before the click (core/prefetchOnIdle.ts), the add button's
+  // sheet first. Sign-in opens only in account mode: in local-first mode its button leaves for the
+  // sign-in screen instead.
   onCleanup(
     afterFirstPaintWhenIdle(() => {
       void prefetchParts([
+        whenLoaded(GuidedOrbit, () => mountOrbit(true)),
+        whenLoaded(CommandBar, () => mountCommandBar(true)),
         ProfileModal,
         TourSelectionModal,
         Spotlight,
@@ -403,6 +430,12 @@ export function App() {
   // refused, and a list kept from before a switch offered the previous profile's. See
   // core/quickEntryLists.ts. Cloud mode needs a session before it can read (avoids a 401).
   const quickEntryOpen = () => isQuickAddOpen() || isGuidedOpen()
+  createEffect(() => {
+    if (isGuidedOpen()) mountOrbit(true)
+  })
+  createEffect(() => {
+    if (isQuickAddOpen()) mountCommandBar(true)
+  })
   // An entry that gets no answer waits on this device; what keeps it is brought in as one opens.
   createEffect(() => {
     if (quickEntryOpen()) prepareEntryQueue()
@@ -1297,12 +1330,16 @@ export function App() {
       trailingActive={() => railMode() === 'drawer'}
       trailing={(titleShown) => (
         <Show when={railMode() === 'drawer'}>
-          <ExampleDataBanner
-            variant="strip"
-            compact={titleShown()}
-            serverMode={serverMode}
-            onCreateAccount={handleLogin}
-          />
+          <Show when={onExampleData()}>
+            <OnDemand optional>
+              <ExampleDataBanner
+                variant="strip"
+                compact={titleShown()}
+                serverMode={serverMode}
+                onCreateAccount={handleLogin}
+              />
+            </OnDemand>
+          </Show>
           <GlobalHeaderActions variant="strip" />
         </Show>
       )}
@@ -1463,9 +1500,13 @@ export function App() {
                 {/* Above the page host, not inside it: the address is an account matter, and the
                   pages here stay mounted and hidden, so a per-page home would render it once
                   per page. */}
-                <VerifyEmailBanner />
-                <Show when={railMode() !== 'drawer'}>
-                  <ExampleDataBanner serverMode={serverMode} onCreateAccount={handleLogin} />
+                <OnDemand optional>
+                  <VerifyEmailBanner />
+                </OnDemand>
+                <Show when={railMode() !== 'drawer' && onExampleData()}>
+                  <OnDemand optional>
+                    <ExampleDataBanner serverMode={serverMode} onCreateAccount={handleLogin} />
+                  </OnDemand>
                 </Show>
                 <GlobalHeaderActions variant="fallback" />
                 <AchievementsHost />
@@ -1588,18 +1629,22 @@ export function App() {
                 </Suspense>
               </ErrorBoundary>
 
-              <CommandBar
-                isOpen={isQuickAddOpen}
-                onClose={() => {
-                  setIsQuickAddOpen(false)
-                }}
-                categories={quickCategories}
-                accounts={quickAccounts}
-                onSave={() => {
-                  toast('Entry added', 'success')
-                  bumpProfileVersion()
-                }}
-              />
+              <Show when={commandBarMounted()}>
+                <OnDemand>
+                  <CommandBar
+                    isOpen={isQuickAddOpen}
+                    onClose={() => {
+                      setIsQuickAddOpen(false)
+                    }}
+                    categories={quickCategories}
+                    accounts={quickAccounts}
+                    onSave={() => {
+                      toast('Entry added', 'success')
+                      bumpProfileVersion()
+                    }}
+                  />
+                </OnDemand>
+              </Show>
 
               {/* Floating quick-add — the universal way in (works on touch, where
                 the ⌘K command bar has no shortcut). Opens the Guided Orbit. The add button and its
@@ -1607,16 +1652,20 @@ export function App() {
                 (addButton above). */}
               {addButton()}
 
-              <GuidedOrbit
-                isOpen={isGuidedOpen}
-                onClose={() => setIsGuidedOpen(false)}
-                categories={quickCategories}
-                accounts={quickAccounts}
-                onSave={() => {
-                  toast('Entry added', 'success')
-                  bumpProfileVersion()
-                }}
-              />
+              <Show when={orbitMounted()}>
+                <OnDemand>
+                  <GuidedOrbit
+                    isOpen={isGuidedOpen}
+                    onClose={() => setIsGuidedOpen(false)}
+                    categories={quickCategories}
+                    accounts={quickAccounts}
+                    onSave={() => {
+                      toast('Entry added', 'success')
+                      bumpProfileVersion()
+                    }}
+                  />
+                </OnDemand>
+              </Show>
 
               <Show when={spotlightActive()}>
                 <OnDemand>

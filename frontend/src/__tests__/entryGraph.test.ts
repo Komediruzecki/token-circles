@@ -46,6 +46,14 @@ const ON_DEMAND = [
   'src/components/ResetPassword.tsx',
   'src/components/Spotlight.tsx',
   'src/components/TourSelectionModal.tsx',
+  // The quick-entry sheets, mounted once their chunk is in, and the entry parser only the command
+  // bar reads.
+  'src/components/GuidedOrbit.tsx',
+  'src/components/CommandBar.tsx',
+  'src/core/entry/parseEntry.ts',
+  // Notices App draws inside <OnDemand> once it knows they apply.
+  'src/components/ExampleDataBanner.tsx',
+  'src/components/VerifyEmailBanner.tsx',
 ]
 
 // `import x from`, `import { a, b } from`, `import 'side-effect'`, `export { a } from`; not

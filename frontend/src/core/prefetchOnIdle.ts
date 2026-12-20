@@ -16,6 +16,20 @@ export interface Preloadable {
 }
 
 /**
+ * `part`, which calls `loaded` once its chunk is in: for a part App mounts ahead of its first use
+ * once the code is there (the quick-entry sheets), and not before, so mounting it fetches nothing.
+ */
+export function whenLoaded(part: Preloadable, loaded: () => void): Preloadable {
+  return {
+    preload: () =>
+      part.preload().then((value) => {
+        loaded()
+        return value
+      }),
+  }
+}
+
+/**
  * Loads the parts one at a time, while the page is online, and none after one fails.
  *
  * - A load that fails is held back from the automatic reload until a part asks for it
