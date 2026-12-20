@@ -76,7 +76,7 @@ for (const size of [
       const targets = [
         page.getByTestId('check-inbox-resend'),
         page.getByTestId('check-inbox-back'),
-        ...(await footer.locator('a').all()),
+        ...(await footer.locator('a, button').all()),
       ]
       expect(targets).toHaveLength(5)
       for (const target of targets) {

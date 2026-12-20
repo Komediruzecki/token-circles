@@ -62,7 +62,9 @@ async function open(captcha?: Captcha) {
   host = document.createElement('div')
   document.body.appendChild(host)
   dispose = render(() => <SupportContact />, host)
-  ;[...host.querySelectorAll('a')].find((a) => a.textContent?.includes('Contact support'))!.click()
+  ;[...host.querySelectorAll('button')]
+    .find((button) => button.textContent?.includes('Contact support'))!
+    .click()
   await settle()
 }
 

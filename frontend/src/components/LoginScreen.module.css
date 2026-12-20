@@ -385,6 +385,7 @@
   }
 
   .footer > a,
+  .footer > button,
   .footer nav a {
     display: inline-flex;
     align-items: center;
