@@ -96,6 +96,8 @@ function fixture(user: number): string[] {
      VALUES (${b}, ${b}, ${b}, 'csv', '2026-10-29', 'import-${user}', '2026-10-30 09:18:00', '2026-10-31T08:00:00.123Z')`,
     `INSERT INTO transfer_reviews (id, profile_id, kind, status, pair_key, proposed_date, created_at, decided_at)
      VALUES (${b}, ${b}, 'pair', 'kept_apart', '${b}:${b + 1}', '2026-10-29', '2026-10-30 09:18:00', '2026-10-31T08:00:00.123Z')`,
+    `INSERT INTO transaction_key_tombstones (profile_id, client_key, deleted_at)
+     VALUES (${b}, 'time-machine-key-${user}', '2026-10-31T08:10:00.250Z')`,
     `INSERT INTO budgets (id, profile_id, category_id, amount, start_date, end_date, created_at)
      VALUES (${b}, ${b}, ${b}, 300, '2026-10-01', '2026-10-31', '2026-10-30 09:19:00')`,
     `INSERT INTO budgets_zero_based (id, profile_id, category_id, amount, month, created_at)
@@ -154,6 +156,7 @@ function removal(user: number): string[] {
       'bill_payments',
       'bill_match_decisions',
       'transfer_reviews',
+      'transaction_key_tombstones',
       'account_anchors',
       'transaction_sources',
       'transactions',

@@ -6,6 +6,10 @@
  *   with that row (its key), so it lands once.
  * - **Refused** (a 4xx about the entry): it stays, with the Worker's reason, for a fix or a drop,
  *   and the next one goes.
+ * - **Deleted since** (410, CLIENT_KEY_DELETED): its first send landed, its answer was lost, and
+ *   the transaction was deleted, often on another device, before this send. The Worker stored
+ *   nothing (migration 0064), and the entry leaves the list with a notice: sending it again would
+ *   bring back what the person deleted.
  * - **No answer, the Worker failing (5xx), too many requests**: the pass stops, and the next
  *   try waits for the connection and for a little longer each time (2 s, doubling to a minute).
  * - **Signed out (401)**, or the session now another account's (another sign-in in this browser):
@@ -21,6 +25,7 @@
  * A chunk of its own: it runs only once an add got no answer, never before the first screen
  * (scripts/check-entry-size.mjs), and the worker's install brings it in (src/shellChunks.ts).
  */
+import { CLIENT_KEY_DELETED, CLIENT_KEY_DELETED_STATUS } from '../../../shared/clientKeyDeleted'
 import { api, apiPost, toast } from './api.js'
 import { ApiError, plainMessage } from './apiError'
 import { whenReachable } from './connectivity'
@@ -46,6 +51,13 @@ export function refusedWords(count: number): string {
     : `${count} entries that were waiting weren't saved. Review them to fix them or drop them.`
 }
 
+/** What the notice says once waiting entries turn out deleted since they were saved. */
+export function deletedWords(count: number): string {
+  return count === 1
+    ? "An entry that was waiting had already been saved, then deleted, maybe on another device. It won't be added again."
+    : `${count} entries that were waiting had already been saved, then deleted, maybe on another device. They won't be added again.`
+}
+
 /** How a pass ended: everything that could go went, or it waits for the connection or a sign-in. */
 export type PassOutcome = 'done' | 'wait' | 'signed-out'
 
@@ -62,6 +74,15 @@ export function refusesEntry(error: unknown): boolean {
   return error.code !== 'EMAIL_UNCONFIRMED'
 }
 
+/** The Worker's answer to a key whose row was deleted since it was saved (shared/clientKey.ts). */
+export function deletedSince(error: unknown): boolean {
+  return (
+    error instanceof ApiError &&
+    error.status === CLIENT_KEY_DELETED_STATUS &&
+    error.code === CLIENT_KEY_DELETED
+  )
+}
+
 /** A refusal about the profile the entry goes to rather than the entry: a 403 that names no code. */
 export function blocksProfile(error: unknown): boolean {
   return error instanceof ApiError && error.status === 403 && error.code === undefined
@@ -70,7 +91,7 @@ export function blocksProfile(error: unknown): boolean {
 async function sendOne(
   account: string,
   entry: WaitingEntry
-): Promise<'saved' | 'refused' | PassOutcome> {
+): Promise<'saved' | 'refused' | 'deleted' | PassOutcome> {
   try {
     // As long as the first send waited, and no longer (core/requestTimeout.ts).
     await withAnswerTimeout(() =>
@@ -82,6 +103,8 @@ async function sendOne(
     )
   } catch (error) {
     if (error instanceof ApiError && error.status === 401) return 'signed-out'
+    // Deleted since it was saved: it leaves, as a save does. Kept, it would wait for nothing.
+    if (deletedSince(error)) return changeEntry(account, entry.key, () => null) ? 'deleted' : 'wait'
     if (!refusesEntry(error)) return 'wait'
     const reason = plainMessage(error, REFUSED_FALLBACK)
     const blocked = blocksProfile(error)
@@ -115,6 +138,7 @@ async function pass(): Promise<PassOutcome> {
   if (session !== true) return session
   let saved = 0
   let refused = 0
+  let deleted = 0
   let outcome: PassOutcome = 'done'
   // Each entry once a pass, read afresh before each: another tab may have sent some, or the
   // person dropped one.
@@ -129,12 +153,14 @@ async function pass(): Promise<PassOutcome> {
     const sent = await sendOne(account, next)
     if (sent === 'saved') saved += 1
     else if (sent === 'refused') refused += 1
+    else if (sent === 'deleted') deleted += 1
     else {
       outcome = sent
       break
     }
   }
   if (saved > 0) toast(sentWords(saved), 'success')
+  if (deleted > 0) toast(deletedWords(deleted), 'info', { durationMs: 12_000 })
   if (refused > 0) {
     toast(refusedWords(refused), 'warning', {
       durationMs: 15_000,

@@ -7,6 +7,7 @@
  */
 import { deleteDB, openDB } from 'idb'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { DB_VERSION } from '../dbVersion'
 import { createV12Schema } from './v12Schema'
 import type { IDBPDatabase } from 'idb'
 
@@ -140,7 +141,7 @@ describe('bills.loan_id in IndexedDB', () => {
       bill(5, 'Water'),
     ])
     const upgraded = await openWithTodaysCode()
-    expect(upgraded.version).toBe(24)
+    expect(upgraded.version).toBe(DB_VERSION)
     // Both blocks ran: main's v23 index and this stack's.
     expect(
       Array.from(upgraded.transaction('transactions').objectStore('transactions').indexNames)
@@ -167,7 +168,7 @@ describe('bills.loan_id in IndexedDB', () => {
       23
     )
     const upgraded = await openWithTodaysCode()
-    expect(upgraded.version).toBe(24)
+    expect(upgraded.version).toBe(DB_VERSION)
     expect(Array.from(upgraded.transaction('bills').objectStore('bills').indexNames)).toContain(
       'by_loan'
     )
@@ -182,7 +183,6 @@ describe('bills.loan_id in IndexedDB', () => {
   })
 
   it('makes the index and repairs the duplicates on a database a later build moved past this one without them', async () => {
-    const { DB_VERSION } = await import('../dbVersion.js')
     await v21With(
       [
         bill(1, 'Car loan', { loan_id: 5 }),

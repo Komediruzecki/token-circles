@@ -38,7 +38,9 @@ import { ensureBaseCurrency } from '../baseCurrency'
 import {
   dropPaymentsOfDeleted,
   getDB,
+  keepKeysOfDeleted,
   keepSourcesOfDeleted,
+  KEY_TOMBSTONES_STORE,
   PAYMENT_STORES,
   paymentStoresOf,
   PEOPLE_STORE,
@@ -259,7 +261,7 @@ async function decide(
     // and tags move onto it, the item is stored as linked, the other open items naming either
     // row close, and the other row is deleted.
     const tx = db.transaction(
-      ['transactions', SOURCES_STORE, REVIEWS_STORE, ...PAYMENT_STORES],
+      ['transactions', SOURCES_STORE, REVIEWS_STORE, KEY_TOMBSTONES_STORE, ...PAYMENT_STORES],
       'readwrite'
     )
     const txStore = tx.objectStore('transactions')
@@ -313,6 +315,8 @@ async function decide(
         }
       }
       await txStore.delete(plan.otherId)
+      // Linked into the kept row, the other row is gone, and its key with it (migration 0064).
+      await keepKeysOfDeleted(tx, [other])
       await keepSourcesOfDeleted(sourceStore, [plan.otherId])
       await settleReviewsOfDeleted(reviewStore, [plan.otherId])
       await dropPaymentsOfDeleted(paymentStoresOf(tx), [plan.otherId])
@@ -454,7 +458,7 @@ export async function transferReviewsScan(body: unknown, headers?: HeadersInit):
 
   if (plan.links.length > 0 || plan.reviews.length > 0) {
     const tx = db.transaction(
-      ['transactions', SOURCES_STORE, REVIEWS_STORE, ...PAYMENT_STORES],
+      ['transactions', SOURCES_STORE, REVIEWS_STORE, KEY_TOMBSTONES_STORE, ...PAYMENT_STORES],
       'readwrite'
     )
     const txStore = tx.objectStore('transactions')
@@ -514,6 +518,7 @@ export async function transferReviewsScan(body: unknown, headers?: HeadersInit):
         }
       }
       await txStore.delete(link.otherId)
+      await keepKeysOfDeleted(tx, [other])
       await keepSourcesOfDeleted(sourceStore, [link.otherId])
       await settleReviewsOfDeleted(reviewStore, [link.otherId])
       await dropPaymentsOfDeleted(paymentStoresOf(tx), [link.otherId])

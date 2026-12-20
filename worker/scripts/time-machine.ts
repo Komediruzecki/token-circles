@@ -105,6 +105,8 @@ export const MOVED: ReadonlyArray<{ table: string; owner: Owner; columns: readon
     columns: ['created_at', 'updated_at', 'reconciled_at', 'transfer_reconciled_at'],
   },
   { table: 'transfer_reviews', owner: 'profile', columns: ['created_at', 'decided_at'] },
+  // When a keyed row was deleted (migration 0064), written as the delete is.
+  { table: 'transaction_key_tombstones', owner: 'profile', columns: ['deleted_at'] },
   { table: 'reminder_dedup', owner: 'user', columns: ['sent_at'] },
 ];
 
