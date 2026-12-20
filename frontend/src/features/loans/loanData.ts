@@ -9,6 +9,7 @@
  */
 import { bankTermsOf, loanStatus } from '../../../../shared/loanSchedule'
 import type { InterestMethod, LoanInput, RepaymentType } from '../../../../shared/loanSchedule'
+import type { SavedFee, SavedPolicy } from './costForms'
 
 export interface StoredRatePeriod {
   /** The Worker's rows have one; local-first periods are kept in a list, in the order added. */
@@ -38,6 +39,9 @@ export interface StoredLoan {
   profile_id?: number
   rate_periods?: StoredRatePeriod[]
   prepayments?: StoredPrepayment[]
+  /** Its insurance policies and one-off fees (migration 0067): on the loan's own read. */
+  insurances?: SavedPolicy[]
+  fees?: SavedFee[]
   /** The bank's terms (migration 0066): empty, or absent from an older row, for none. */
   repayment_type?: RepaymentType | null
   residual_amount?: number | null
@@ -133,6 +137,7 @@ export function engineInput(loan: StoredLoan): LoanInput {
       end_month: p.end_month || null,
     })),
     prepayments: ordered(loan.prepayments ?? [], (p) => p.month).map((p) => ({
+      ...(p.id !== undefined ? { id: p.id } : {}),
       month: p.month,
       amount: p.amount,
       note: p.note ?? '',

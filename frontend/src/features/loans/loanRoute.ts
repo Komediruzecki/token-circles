@@ -13,9 +13,9 @@
 import { TEMPLATE_IDS, templateTakesMode } from '../../../../shared/loanScenarios'
 import type { TemplateId, WhatIfChoice } from '../../../../shared/loanScenarios'
 
-export type LoanTab = 'compare' | 'schedule' | 'extras'
+export type LoanTab = 'compare' | 'schedule' | 'extras' | 'costs'
 
-export const LOAN_TABS: readonly LoanTab[] = ['compare', 'schedule', 'extras']
+export const LOAN_TABS: readonly LoanTab[] = ['compare', 'schedule', 'extras', 'costs']
 
 /** What a pick's extra payments do: finish sooner, pay less each month, or both side by side. */
 export type ScenarioMode = 'shorten' | 'lower' | 'both'

@@ -9,9 +9,9 @@
  */
 import { createMemo, For, Show } from 'solid-js'
 import { calendarDay, formatDate } from '../../../../shared/dateFormat'
-import InfoTip from '../../components/InfoTip'
 import { getLocalCurrency } from '../../core/api'
 import { eventCopy, interimCopy } from './loanEventCopy'
+import EventTip from './LoanEventTip'
 import styles from './Loans.module.css'
 import type { InterimInterest, LoanEvent, ScheduleRow } from '../../../../shared/loanSchedule'
 import type { Formats } from './loanCopy'
@@ -31,31 +31,6 @@ interface Props {
   startDate?: string
   /** The loan follows its bank's plan: the page says how that is worked out. */
   followsBank?: boolean
-}
-
-/** One "i": the explanation of each event in a cell, one after another. */
-function EventTip(props: { copies: EventCopy[]; label: string; testId: string }) {
-  return (
-    <InfoTip
-      text={props.copies[0].title}
-      label={props.label}
-      class={styles.eventTip}
-      testId={props.testId}
-    >
-      <For each={props.copies}>
-        {(copy, i) => (
-          <>
-            <Show when={i() > 0}>
-              <p class={styles.eventTitle}>{copy.title}</p>
-            </Show>
-            <ul class={styles.eventLines}>
-              <For each={copy.lines}>{(line) => <li>{line}</li>}</For>
-            </ul>
-          </>
-        )}
-      </For>
-    </InfoTip>
-  )
 }
 
 const amount = new Intl.NumberFormat('en-US', {

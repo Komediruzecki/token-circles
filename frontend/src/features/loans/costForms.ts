@@ -1,0 +1,180 @@
+/**
+ * The Costs tab's two forms: an insurance policy and a one-off fee, each added or changed in place.
+ * Their values, the body each sends, the check each runs before sending (the one both runtimes run,
+ * shared/loanCostSchema.ts) and the toast that says it worked. A change checks only what it
+ * changes, as the runtimes do.
+ */
+import {
+  checkFeeCreate,
+  checkFeeEdit,
+  checkInsuranceCreate,
+  checkInsuranceEdit,
+} from '../../../../shared/loanCostSchema'
+import { fieldErrorsOf } from '../../../../shared/refusal'
+import { createForm } from '../../components/form'
+import { apiPost, apiPut, showToast } from '../../core/api'
+import { numberOf } from './loanForm'
+import type { Checked } from '../../../../shared/refusal'
+import type { Form } from '../../components/form'
+
+/** A policy as the page holds a saved one. */
+export interface SavedPolicy {
+  id: number
+  name: string
+  yearly_amount: number
+  renewal_date: string
+  until_loan_end: number
+}
+
+/** A fee as the page holds a saved one. */
+export interface SavedFee {
+  id: number
+  date: string
+  amount: number
+  note: string
+}
+
+export interface PolicyValues {
+  name: string
+  yearly_amount: string
+  /** YYYY-MM-DD. */
+  renewal_date: string
+  until_loan_end: boolean
+}
+
+export interface FeeValues {
+  date: string
+  amount: string
+  note: string
+}
+
+export const BLANK_POLICY: PolicyValues = {
+  name: '',
+  yearly_amount: '',
+  renewal_date: '',
+  until_loan_end: true,
+}
+
+export const BLANK_FEE: FeeValues = { date: '', amount: '', note: '' }
+
+export function policyBody(values: PolicyValues): Record<string, unknown> {
+  return {
+    name: values.name,
+    yearly_amount: numberOf(values.yearly_amount),
+    renewal_date: values.renewal_date,
+    until_loan_end: values.until_loan_end ? 1 : 0,
+  }
+}
+
+export function feeBody(values: FeeValues): Record<string, unknown> {
+  return { date: values.date, amount: numberOf(values.amount), note: values.note }
+}
+
+export type CostForm<V extends object, S> = Form<V> & {
+  /** Start a new one. */
+  start: () => void
+  /** Change `saved`, which the form opens holding. */
+  open: (saved: S) => void
+  /** The saved one being changed, or null while adding. */
+  editing: () => S | null
+}
+
+interface Options {
+  loanId: () => number
+  loanName: () => string
+  money: (amount: number) => string
+  /** After a save: the form starts over for the next one. */
+  onSaved: () => void
+}
+
+/** Shared by both forms: add, or change the one opened, then start over. */
+function costForm<V extends object, S extends { id: number }>(
+  options: Options & {
+    path: string
+    blank: V
+    valuesOf: (saved: S) => V
+    body: (values: V) => Record<string, unknown>
+    checkCreate: (body: unknown) => Checked<object>
+    checkEdit: (body: unknown, stored: object) => Checked<object>
+    added: (values: V) => string
+    changed: (values: V) => string
+    failure: string
+  }
+): CostForm<V, S> {
+  let editing: S | null = null
+  const form = createForm<V>({
+    initial: options.blank,
+    check: (values) => {
+      const body = options.body(values)
+      return fieldErrorsOf(editing ? options.checkEdit(body, editing) : options.checkCreate(body))
+    },
+    send: async (values) => {
+      const base = `/api/loans/${options.loanId()}/${options.path}`
+      const body = options.body(values)
+      if (editing) {
+        await apiPut(`${base}/${editing.id}`, body)
+        showToast(options.changed(values), 'success')
+        return
+      }
+      await apiPost(base, body)
+      showToast(options.added(values), 'success')
+    },
+    saved: () => {
+      editing = null
+      form.reset(options.blank)
+      options.onSaved()
+    },
+    failure: options.failure,
+  })
+  return Object.assign(form, {
+    start: () => {
+      editing = null
+      form.reset(options.blank)
+    },
+    open: (saved: S) => {
+      editing = saved
+      form.reset(options.valuesOf(saved))
+    },
+    editing: () => editing,
+  })
+}
+
+export function createPolicyForm(options: Options): CostForm<PolicyValues, SavedPolicy> {
+  return costForm<PolicyValues, SavedPolicy>({
+    ...options,
+    path: 'insurances',
+    blank: BLANK_POLICY,
+    valuesOf: (saved) => ({
+      name: saved.name,
+      yearly_amount: String(saved.yearly_amount),
+      renewal_date: saved.renewal_date,
+      until_loan_end: saved.until_loan_end === 1,
+    }),
+    body: policyBody,
+    checkCreate: checkInsuranceCreate,
+    checkEdit: checkInsuranceEdit,
+    added: (values) => `Added "${values.name.trim()}" to "${options.loanName()}".`,
+    changed: (values) => `Saved your changes to "${values.name.trim()}".`,
+    failure: "Couldn't save the insurance policy. Try again.",
+  })
+}
+
+export function createFeeForm(options: Options): CostForm<FeeValues, SavedFee> {
+  return costForm<FeeValues, SavedFee>({
+    ...options,
+    path: 'fees',
+    blank: BLANK_FEE,
+    valuesOf: (saved) => ({
+      date: saved.date,
+      amount: String(saved.amount),
+      note: saved.note ?? '',
+    }),
+    body: feeBody,
+    checkCreate: checkFeeCreate,
+    checkEdit: checkFeeEdit,
+    added: (values) =>
+      `Added a fee of ${options.money(Number(numberOf(values.amount)))} to "${options.loanName()}".`,
+    changed: () => 'Saved your changes to the fee.',
+    failure: "Couldn't save the fee. Try again.",
+  })
+}
