@@ -287,6 +287,10 @@ const orbButton = (name: string) =>
 /** Tap the floating +, key in an amount and go on to the category step. */
 async function openOrbAtCategories(amount = '50') {
   document.getElementById(ORBIT_ADD_BUTTON_ID)!.click()
+  // The orb is a chunk of its own (App.tsx): opened before its code is in, it mounts once it is.
+  await vi.waitFor(() => {
+    expect(orbButton('Next')).toBeDefined()
+  }, WAIT)
   await settle()
   for (const digit of amount) orbButton(digit)!.click()
   orbButton('Next')!.click()
@@ -344,6 +348,10 @@ async function switchProfile(id: number) {
 /** Ctrl+K and an entry typed in. */
 async function openCommandBar(text: string) {
   document.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true }))
+  // A chunk of its own, as the orb is: it mounts once its code is in.
+  await vi.waitFor(() => {
+    expect(document.querySelector('[aria-label="Quick entry command bar"]')).not.toBeNull()
+  }, WAIT)
   await settle()
   const bar = document.querySelector<HTMLElement>('[aria-label="Quick entry command bar"]')!
   const input = bar.querySelector<HTMLInputElement>('input[aria-label="Quick entry"]')!
