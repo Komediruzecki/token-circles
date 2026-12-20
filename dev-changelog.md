@@ -9,6 +9,61 @@ All notable changes to Token Circles are documented here. The format is based on
 
 ## [Unreleased]
 
+### A transaction deleted on another device stays deleted: tombstones of deleted keys
+
+A quick entry is sent with a `client_key` (`shared/clientKey.ts`), and one that got no answer waits
+in `core/entryQueue.ts` and is resent with that key. Device A's first send landed and its answer was
+lost; the person deleted the row on device B; A's resend found no row for the key and the Worker
+stored it again.
+
+- **Migration 0064** (`transaction_key_tombstones`, `PRIMARY KEY (profile_id, client_key)`,
+  `deleted_at` an ISO UTC instant). An `AFTER DELETE ON transactions` trigger writes a tombstone for
+  every deleted row with a key, so every path leaves one (single delete, `PUT /bulk` delete,
+  `DELETE /api/transactions`, a transfer pair linked into one row, a profile's data cleared). A
+  `BEFORE INSERT` trigger refuses a row under a tombstoned key with `RAISE(ABORT,
+'client_key_deleted')`, so a resend racing the route's check stores nothing either. An
+  `AFTER DELETE ON profiles` trigger drops the profile's tombstones (a restore's cutover, any raw
+  delete).
+- **The route** (`POST /api/transactions`): after `savedWithKey` finds no row, a tombstone in the
+  readable profile answers `410 { error, code: 'client_key_deleted' }` before any body check, as a
+  resend is answered; the trigger's refusal maps to the same answer. Constants in
+  `shared/clientKeyDeleted.ts`, a module of its own so the entry chunk does not carry them.
+- **Retention: as long as the profile.** A waiting entry has no expiry (offline for as long as the
+  device is, refused until the person acts), so any expiry would reopen the bug for an entry older
+  than it. A tombstone holds a random key and an instant, nothing about the transaction, and only
+  keyed rows (quick entries and the Transactions form) leave one. Clearing a profile's data keeps
+  them, as delete-all does. Deleting the profile, `DELETE /api/clear-all` and `DELETE /api/account`
+  delete them (`profileRowDeletes` with `includeSettings`, `KEY_TOMBSTONES_TABLE`).
+  `scripts/time-machine.ts` moves `deleted_at` with the account's other instants.
+- **Local-first parity** (IndexedDB 25): store `clientKeyTombstones`, keyPath
+  `['profile_id', 'client_key']`, index `by_profile`, created wherever it is missing. Written by
+  `deleteTransaction`, `bulkDeleteTransactions`, `deleteAllTransactions`, a plain
+  `clearProfileData` and the transfer-review link paths (`keepKeysOfDeleted`); removed by a profile
+  delete, an example reset, `clearAllData` and a restore. `createTransaction` checks the store in
+  its own transaction (`ClientKeyDeletedError`), and the handler answers the same 410.
+- **The queue** (`core/entrySender.ts`): a 410 with `client_key_deleted` drops the entry, as a save
+  does, and one `info` toast counts them (`deletedWords`). Any other refusal still keeps the entry.
+- **Tests.** Worker `transaction-key-tombstones.test.ts` (14): refused after a delete with nothing
+  stored and the balance unchanged, another key and another profile still save, the trigger refuses
+  a direct insert, and a tombstone after single, bulk and delete-all and a clear, none after profile
+  delete, erase, account delete and a raw profile delete. Before the change the resend answered 200
+  and stored a second row (7 of 14 failed). Local-first `clientKeyTombstones.test.ts` (9, 6 failed
+  before: the resend answered 201). `entryQueue.test.ts`: the entry leaves with the notice and the
+  next one goes (failed before: it stayed, refused).
+- **Entry chunk**: 87.23 kB gzip on main to 87.27 kB (the new shared chunk's name in the preload
+  map).
+
+### Tags: a selected tag deleted elsewhere drops out with no unhandled rejection
+
+CI on 4de8b166 failed once with an unhandled `ApiError` 404 "Tag not found" while
+`deletedElsewhere.test.tsx` ran "Tags, deleting a tag already deleted". The Tags page selects a
+lone tag, and its detail resource (`api.getTagSummary`, `Tags.tsx`) read a tag deleted before the
+read. The rejected first load errored the resource, every read of `detail.latest` threw, and with no
+error boundary the throw left Solid's load callback as an unhandled rejection; in the app the
+boundary above takes the page. The test's tag deletion races that read, so it failed only when the
+delete landed first. The fetcher now never rejects, as the overview's: a 404 clears the selection
+and reads the list again, anything else leaves the panel empty. The new test deletes the tag just
+before every details read: it failed 3 runs of 3 before the fix and passes 3 of 3 after.
 ### Every calendar date on the person's calendar, and a guard against UTC dates (#896)
 
 A calendar date (today, a due date, a month, a day boundary, a reminder, a missed payment) is the
