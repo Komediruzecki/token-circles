@@ -85,9 +85,11 @@ describe('loan dates', () => {
     expect(item.textContent).toContain('Payment 2, 28 Feb 2026')
     expect(item.textContent).toContain('bonus')
     expect(item.textContent).toContain('€500.00')
-    // A rate period from month 4 starts on 30 April.
+    // A rate period from month 4 charges payment 4's interest, which runs from payment 3's day,
+    // 31 March: the day a bank's plan names for it. Payment 4 itself is due on 30 April.
+    // The row's text runs its label into its rate: "...31 Mar 2026" then "6%".
     expect(root.querySelector('[data-test-id="loans-rate-period"]')!.textContent).toBe(
-      'From payment 4 (from 30 Apr 2026)6%'
+      'From payment 4, interest from 31 Mar 20266%'
     )
   })
 

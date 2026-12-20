@@ -17,7 +17,7 @@ import SupportContact from '../../components/SupportContact'
 import { apiGet, formatDate } from '../../core/api'
 import { useSheetViewport } from '../../core/visualViewport'
 import { dialogFocus } from '../../utils/dialogFocus'
-import { createLoanForm, hasBankTerms, takesResidual } from './loanForm'
+import { createLoanForm, hasBankTerms, periodDayHint, takesResidual } from './loanForm'
 import pageStyles from './LoanForm.module.css'
 import styles from './Loans.module.css'
 import type { LoanRow, StoredLoan } from './loanData'
@@ -284,6 +284,10 @@ export default function LoanForm(props: Props) {
               A different rate for some of the payments, such as a fixed rate that ends. Leave the
               last payment empty to keep the rate to the end.
             </p>
+            <p class={pageStyles.periodsHint} data-test-id="loans-form-periods-rule">
+              A rate from 1 Mar is charged on the interest from that day, so the first installment
+              at the new rate is the one due 1 Apr.
+            </p>
             <Show when={form.periods() !== 'ready'}>
               <p class={pageStyles.periodsHint} data-test-id="loans-form-periods-pending">
                 {form.periods() === 'loading'
@@ -322,6 +326,13 @@ export default function LoanForm(props: Props) {
                       label="From payment"
                       class={pageStyles.periodField}
                       labelClass={pageStyles.periodLabel}
+                      hintClass={pageStyles.periodHint}
+                      hint={periodDayHint(
+                        form.values.start_date,
+                        period().start_month,
+                        'from',
+                        form.values.term_months
+                      )}
                     >
                       {(control) => (
                         <input
@@ -343,6 +354,13 @@ export default function LoanForm(props: Props) {
                       label="To payment"
                       class={pageStyles.periodField}
                       labelClass={pageStyles.periodLabel}
+                      hintClass={pageStyles.periodHint}
+                      hint={periodDayHint(
+                        form.values.start_date,
+                        period().end_month,
+                        'to',
+                        form.values.term_months
+                      )}
                     >
                       {(control) => (
                         <input
@@ -583,17 +601,19 @@ export default function LoanForm(props: Props) {
                     <p>
                       <strong>Where your plan can still differ.</strong> Fees the bank adds to an
                       installment, a variable rate that resets on dates the app doesn't know, or a
-                      payment made late.
+                      payment made late. Equal principal and the conformal rate follow the textbook
+                      rule and haven't been checked against a bank's plan yet, so if yours differs,
+                      tell us.
                     </p>
                   </div>
                 </Show>
                 <p class={pageStyles.bankAsk}>
-                  Is your loan another type?{' '}
+                  Is your loan another type, or does your plan differ?{' '}
                   <SupportContact
                     inForm
                     class={pageStyles.bankAskButton}
-                    label="Tell us and we'll add it"
-                    intro="Tell us what your bank calls the loan, and what its plan shows that this form can't take. We'll write back to your email."
+                    label="Tell us about it"
+                    intro="Tell us what your bank calls the loan, and what its plan shows that this form can't take or where its figures differ from these. We'll write back to your email."
                   />
                 </p>
               </div>

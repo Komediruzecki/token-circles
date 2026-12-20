@@ -171,6 +171,13 @@
   color: var(--text-secondary);
 }
 
+/* A payment's due day, and the day its interest starts, under its field. */
+.period-hint {
+  font-size: 12px;
+  line-height: 1.35;
+  color: var(--text-secondary);
+}
+
 /* Level with the inputs, below the labels. */
 .period-remove {
   margin-top: 20px;

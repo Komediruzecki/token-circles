@@ -20,6 +20,8 @@
  * is being set back to none: a loan without them sends exactly the body it always sent.
  */
 import { createSignal } from 'solid-js'
+import { formatDate } from '../../../../shared/dateFormat'
+import { addCalendarMonths, MAX_TERM_MONTHS } from '../../../../shared/loanSchedule'
 import { checkLoanCreate, checkLoanEdit } from '../../../../shared/loanSchema'
 import { fieldErrorsOf } from '../../../../shared/refusal'
 import { createForm } from '../../components/form'
@@ -225,6 +227,32 @@ export function loanBody(
           }
         : {}),
   }
+}
+
+/**
+ * What a rate period's From or To payment means in days. A bank charges a new rate "from" a day on
+ * the interest from that day, so the first installment at it is the one due a month later: a rate
+ * from 1 March is first paid with the installment due 1 April. The hint names the payment's due
+ * day and, for From, the day its interest starts, which is the day to match against the plan.
+ * Null for a payment the loan does not have, or a start date that cannot be read.
+ */
+export function periodDayHint(
+  startDate: string,
+  payment: string,
+  which: 'from' | 'to',
+  termMonths = ''
+): string | null {
+  const n = Number(payment.trim())
+  const term = Number(termMonths.trim())
+  const last =
+    Number.isInteger(term) && term >= 1 ? Math.min(term, MAX_TERM_MONTHS) : MAX_TERM_MONTHS
+  if (payment.trim() === '' || !Number.isInteger(n) || n < 1 || n > last) return null
+  const due = addCalendarMonths(startDate, n - 1)
+  const interestFrom = addCalendarMonths(startDate, n - 2)
+  if (!due || !interestFrom) return null
+  return which === 'from'
+    ? `Due ${formatDate(due)}, on interest from ${formatDate(interestFrom)}.`
+    : `Due ${formatDate(due)}, the last at this rate.`
 }
 
 /** A stored rate period as the form shows it. An end of 0, as older versions stored it, is none. */
