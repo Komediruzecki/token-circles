@@ -66,6 +66,7 @@ import { emailAlertsLocked, setCurrentPlan } from '../core/billingStore'
 import { showConfirm } from '../core/confirmStore'
 import { CURRENCY_OPTIONS } from '../core/currencies'
 import { entityVersion } from '../core/dataVersions'
+import { eraseEverything } from '../core/eraseEverything'
 import { takeHashParam } from '../core/hashRoute'
 import { isTotalsOnlyRefusal, TOTALS_ONLY_REASON } from '../core/loadFailure'
 import { startOnboarding } from '../core/onboardingStore'
@@ -1158,10 +1159,8 @@ export default function Settings() {
   })
 
   const handleReset = async () => {
-    await apiFetch('/api/clear-all', {
-      method: 'DELETE',
-      credentials: 'include',
-    })
+    // This device's waiting entries go with it (core/eraseEverything.ts).
+    await eraseEverything()
     window.location.reload()
   }
 

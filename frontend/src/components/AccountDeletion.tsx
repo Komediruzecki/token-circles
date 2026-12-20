@@ -1,6 +1,7 @@
 import { createSignal, Show } from 'solid-js'
 import { toast } from '../core/api'
 import { apiFetch } from '../core/apiFetch'
+import { dropWaitingEntriesHere } from '../core/eraseEverything'
 import { dialogFocus } from '../utils/dialogFocus'
 import styles from './DangerZone.module.css'
 
@@ -39,6 +40,8 @@ export default function AccountDeletion() {
         toast(data.error || 'Could not delete your account', 'error')
         return
       }
+      // Its entries waiting on this device can never go now (core/eraseEverything.ts).
+      await dropWaitingEntriesHere()
       // Account + session are gone server-side; clear local selection and reload into sign-in.
       try {
         localStorage.removeItem('currentProfileId')
