@@ -1,5 +1,8 @@
 import { BANK_PARITY_LOAN } from '../../fixtures/loanParity';
-import { calculateLoan } from '../../loanSchedule';
+import { LOAN_COST_MESSAGES as C } from '../../loanCostSchema';
+import { extraPaymentSavings, loanCosts } from '../../loanCosts';
+import { bankTermsOf, calculateLoan } from '../../loanSchedule';
+import type { LoanInput } from '../../loanSchedule';
 import {
   LOAN_MESSAGES as M,
   paidOnRangeMessage,
@@ -575,6 +578,152 @@ export const loanScenarios = [
       expectMoney(expect, (await loanDetail(api, expect, id)).principal, 100000);
     }
   ),
+];
+
+/** A loan's detail as the engine and the cost view read it, as the Loans page builds it. */
+function inputOf(detail: Json): LoanInput {
+  return {
+    principal: detail.principal,
+    interest_rate: detail.interest_rate,
+    start_date: detail.start_date,
+    term_months: detail.term_months,
+    rate_periods: detail.rate_periods,
+    prepayments: (detail.prepayments as Json[]).map((p) => ({
+      id: p.id,
+      month: p.month,
+      amount: p.amount,
+      note: p.note ?? '',
+      paid_on: p.paid_on ?? null,
+    })),
+    ...bankTermsOf(detail),
+  };
+}
+
+/**
+ * A loan's costs as the Costs tab adds them (shared/loanCosts.ts): 240 a year of property
+ * insurance that stops with the loan, 180 a year of life insurance to its planned end, 500 of
+ * paperwork at the payout and 50 for the extra payment's.
+ */
+const POLICIES = [
+  { name: 'Property', yearly_amount: 240, renewal_date: '2040-01-08', until_loan_end: 1 },
+  { name: 'Life', yearly_amount: 180, renewal_date: '2040-03-01', until_loan_end: 0 },
+];
+const FEES = [
+  { date: '2040-01-08', amount: 500, note: 'Paperwork' },
+  { date: '2040-03-27', amount: 50, note: 'Extra payment paperwork' },
+];
+
+export const loanCostScenarios = [
+  scenario(
+    "a loan's insurance policies and fees are added, changed and removed",
+    async (api, expect) => {
+      const id = await loan(api, expect, BANK_LOAN);
+      // A policy stops with the loan unless it says otherwise.
+      const policy = await added(api, expect, `/api/loans/${id}/insurances`, {
+        name: ' Property ',
+        yearly_amount: '240',
+        renewal_date: '2040-01-08',
+      });
+      const fee = await added(api, expect, `/api/loans/${id}/fees`, {
+        date: '2040-01-08',
+        amount: 500,
+        note: 'Paperwork',
+      });
+      let detail = await loanDetail(api, expect, id);
+      expect(detail.insurances).toEqual([
+        expect.objectContaining({
+          id: policy,
+          name: 'Property',
+          yearly_amount: 240,
+          renewal_date: '2040-01-08',
+          until_loan_end: 1,
+        }),
+      ]);
+      expect(detail.fees).toEqual([
+        expect.objectContaining({ id: fee, date: '2040-01-08', amount: 500, note: 'Paperwork' }),
+      ]);
+
+      expectOk(
+        expect,
+        await api.put(`/api/loans/${id}/insurances/${policy}`, {
+          name: 'Property',
+          yearly_amount: 260,
+          renewal_date: '2040-01-08',
+          until_loan_end: false,
+        }),
+        'PUT the policy'
+      );
+      expectOk(
+        expect,
+        await api.put(`/api/loans/${id}/fees/${fee}`, { note: 'Loan paperwork' }),
+        'PUT the fee'
+      );
+      detail = await loanDetail(api, expect, id);
+      expect(detail.insurances[0]).toMatchObject({ yearly_amount: 260, until_loan_end: 0 });
+      expect(detail.fees[0]).toMatchObject({ amount: 500, note: 'Loan paperwork' });
+
+      // Refused in the same words in both runtimes, at each field, and nothing is stored.
+      const badPolicy = await api.post(`/api/loans/${id}/insurances`, {
+        name: ' ',
+        yearly_amount: 0,
+        renewal_date: '2040-02-30',
+      });
+      expect(badPolicy.status).toBe(400);
+      expect(badPolicy.body.fields).toEqual({
+        name: C.policyName,
+        yearly_amount: C.amountPositive,
+        renewal_date: C.dateReal,
+      });
+      const badFee = await api.post(`/api/loans/${id}/fees`, { amount: 1.234 });
+      expect(badFee.status).toBe(400);
+      expect(badFee.body.fields).toEqual({ date: C.feeDate, amount: C.feeCents });
+      // Another profile cannot reach them.
+      expect((await api.other.post(`/api/loans/${id}/fees`, FEES[0])).status).toBe(404);
+      expect((await api.other.delete(`/api/loans/${id}/fees/${fee}`)).status).toBe(404);
+
+      expectOk(expect, await api.delete(`/api/loans/${id}/insurances/${policy}`), 'DELETE policy');
+      expectOk(expect, await api.delete(`/api/loans/${id}/fees/${fee}`), 'DELETE fee');
+      detail = await loanDetail(api, expect, id);
+      expect(detail.insurances).toEqual([]);
+      expect(detail.fees).toEqual([]);
+      expect((await api.delete(`/api/loans/${id}/fees/${fee}`)).status).toBe(404);
+    }
+  ),
+
+  scenario('what a loan costs comes out the same from either runtime', async (api, expect) => {
+    const id = await loan(api, expect, BANK_LOAN);
+    expectOk(
+      expect,
+      await api.post(`/api/loans/${id}/prepayments`, { amount: 5000, paid_on: '2040-03-27' }),
+      'POST the extra payment'
+    );
+    for (const policy of POLICIES) await added(api, expect, `/api/loans/${id}/insurances`, policy);
+    for (const fee of FEES) await added(api, expect, `/api/loans/${id}/fees`, fee);
+
+    // The figures of frontend/src/core/__tests__/loanCosts.test.ts, from an independent reference.
+    const detail = await loanDetail(api, expect, id);
+    const costs = loanCosts(inputOf(detail), detail.insurances, detail.fees);
+    expect(costs).toMatchObject({ insurance: 4200, fees: 550, totalPaid: 122681.65 });
+    expect(costs.effectiveRate).toBeCloseTo(0.03858728, 7);
+    const [saving] = extraPaymentSavings(inputOf(detail), detail.insurances, detail.fees);
+    expect(saving).toMatchObject({
+      monthsEarlier: 9,
+      interestSaved: 2237.56,
+      insuranceSaved: 240,
+      feesPaid: 50,
+      net: 2427.56,
+    });
+  }),
+
+  scenario('deleting a loan takes its insurance policies and fees with it', async (api, expect) => {
+    const id = await loan(api, expect, BANK_LOAN);
+    await added(api, expect, `/api/loans/${id}/insurances`, POLICIES[0]);
+    await added(api, expect, `/api/loans/${id}/fees`, FEES[0]);
+    expectOk(expect, await api.delete(`/api/loans/${id}`), 'DELETE the loan');
+    const left = await api.stored(api.profile, { loans: [id] });
+    expect(left['loan insurances']).toBe(0);
+    expect(left['loan fees']).toBe(0);
+  }),
 ];
 
 /** An invented loan with the bank's terms, as the Loans dialog sends one. */

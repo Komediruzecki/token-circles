@@ -484,6 +484,32 @@ const routes: RouteDef[] = [
       DELETE: (ctx) => h.loanPrepaymentsDelete(ctx.params),
     }),
   },
+  {
+    pattern: /^\/loans\/(\d+)\/insurances$/,
+    methods: ['POST'],
+    handler: dispatch({ POST: (ctx) => h.loanInsuranceAdd(ctx.params, ctx.body) }),
+  },
+  {
+    pattern: /^\/loans\/(\d+)\/insurances\/(\d+)$/,
+    methods: ['PUT', 'DELETE'],
+    handler: dispatch({
+      PUT: (ctx) => h.loanInsuranceUpdate(ctx.params, ctx.body),
+      DELETE: (ctx) => h.loanInsuranceDelete(ctx.params),
+    }),
+  },
+  {
+    pattern: /^\/loans\/(\d+)\/fees$/,
+    methods: ['POST'],
+    handler: dispatch({ POST: (ctx) => h.loanFeeAdd(ctx.params, ctx.body) }),
+  },
+  {
+    pattern: /^\/loans\/(\d+)\/fees\/(\d+)$/,
+    methods: ['PUT', 'DELETE'],
+    handler: dispatch({
+      PUT: (ctx) => h.loanFeeUpdate(ctx.params, ctx.body),
+      DELETE: (ctx) => h.loanFeeDelete(ctx.params),
+    }),
+  },
 
   // ── Export / Import / Clear ──
   {

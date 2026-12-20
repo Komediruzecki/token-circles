@@ -206,6 +206,9 @@ export const CHOSEN: Readonly<Record<string, readonly string[]>> = {
   // The payment an extra payment goes with, and the day it was paid when that is its own (0066).
   loan_prepayments: ['month', 'paid_on'],
   loan_rate_periods: ['start_month', 'end_month'],
+  // The day an insurance policy renews on, and the day a one-off fee was paid (migration 0067).
+  loan_insurances: ['renewal_date'],
+  loan_fees: ['date'],
   portfolio_holdings: ['purchase_date'],
   recurring_transactions: ['day_of_month', 'next_date'],
   retirement_goals: ['deadline'],

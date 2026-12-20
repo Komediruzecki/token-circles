@@ -85,6 +85,8 @@ export const STORED_KINDS = [
   'import rules',
   'import sources',
   'loan extra payments',
+  'loan fees',
+  'loan insurances',
   'loan rate periods',
   'loans',
   'receipts',

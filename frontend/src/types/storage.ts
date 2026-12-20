@@ -165,6 +165,9 @@ export interface Loan {
   term_months: number
   rate_periods: LoanRatePeriod[]
   prepayments: LoanPrepayment[]
+  /** Its insurance policies and one-off fees (migration 0067): none on an older record. */
+  insurances?: Record<string, unknown>[]
+  fees?: Record<string, unknown>[]
 }
 
 export interface LoanRatePeriod {
@@ -240,6 +243,8 @@ export interface ExportData {
   bankImportRules?: Record<string, unknown>[]
   loanRatePeriods?: Record<string, unknown>[]
   loanPrepayments?: Record<string, unknown>[]
+  loanInsurances?: Record<string, unknown>[]
+  loanFees?: Record<string, unknown>[]
   transactionTags?: Record<string, unknown>[]
   /**
    * Where each imported row came from (shared/transactionSources.ts), deleted rows' sources

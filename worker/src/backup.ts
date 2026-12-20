@@ -98,6 +98,9 @@ export interface BackupData {
   loans: Row[];
   loanRatePeriods: Row[];
   loanPrepayments: Row[];
+  /** A loan's insurance policies and one-off fees (migration 0067). */
+  loanInsurances: Row[];
+  loanFees: Row[];
   portfolioHoldings: Row[];
   bills: Row[];
   recurring: Row[];
@@ -347,6 +350,19 @@ function normalizeBackup(input: unknown): NormalizedBackup {
       }))
     );
   }
+  // A local-first file carries a loan's policies and fees on the loan, as it carries the rest.
+  let loanInsurances = rows(data.loanInsurances, 'loanInsurances');
+  let loanFees = rows(data.loanFees, 'loanFees');
+  if (loanInsurances.length === 0) {
+    loanInsurances = loans.flatMap((loan) =>
+      rows(loan.insurances, 'loans[].insurances').map((policy) => ({ ...policy, loan_id: loan.id }))
+    );
+  }
+  if (loanFees.length === 0) {
+    loanFees = loans.flatMap((loan) =>
+      rows(loan.fees, 'loans[].fees').map((fee) => ({ ...fee, loan_id: loan.id }))
+    );
+  }
 
   const transactions = rows(data.transactions, 'transactions');
   let transactionTags = rows(data.transactionTags, 'transactionTags');
@@ -413,6 +429,8 @@ function normalizeBackup(input: unknown): NormalizedBackup {
     loans,
     loanRatePeriods,
     loanPrepayments,
+    loanInsurances,
+    loanFees,
     portfolioHoldings: rows(data.portfolioHoldings, 'portfolioHoldings'),
     bills: rows(data.bills, 'bills'),
     recurring: rows(data.recurring, 'recurring'),
@@ -553,6 +571,12 @@ function validateBackup(data: NormalizedBackup): Map<number, Uint8Array> {
   );
   data.loanPrepayments.forEach((row, index) =>
     requireReference(row, 'loan_id', loanIds, `loanPrepayments[${index}]`, false)
+  );
+  data.loanInsurances.forEach((row, index) =>
+    requireReference(row, 'loan_id', loanIds, `loanInsurances[${index}]`, false)
+  );
+  data.loanFees.forEach((row, index) =>
+    requireReference(row, 'loan_id', loanIds, `loanFees[${index}]`, false)
   );
   for (const [key, source] of [
     ['bills', data.bills],
@@ -776,6 +800,8 @@ export async function exportBackup(env: Env, userId: number, pids: number[]): Pr
     loans,
     loanRatePeriods,
     loanPrepayments,
+    loanInsurances,
+    loanFees,
     portfolioHoldings,
     bills,
     recurring,
@@ -818,6 +844,8 @@ export async function exportBackup(env: Env, userId: number, pids: number[]): Pr
     scoped('loans'),
     child('loan_rate_periods', 'loans', 'loan_id'),
     child('loan_prepayments', 'loans', 'loan_id'),
+    child('loan_insurances', 'loans', 'loan_id'),
+    child('loan_fees', 'loans', 'loan_id'),
     scoped('portfolio_holdings'),
     scoped('bills'),
     scoped('recurring_transactions'),
@@ -954,6 +982,8 @@ export async function exportBackup(env: Env, userId: number, pids: number[]): Pr
     loans,
     loanRatePeriods,
     loanPrepayments,
+    loanInsurances,
+    loanFees,
     portfolioHoldings,
     bills,
     recurring,
@@ -1078,6 +1108,14 @@ async function cleanupProfiles(DB: D1Database, profileIds: number[]): Promise<vo
     ).bind(placeholders.param),
     DB.prepare(
       `DELETE FROM loan_prepayments WHERE loan_id IN
+       (SELECT id FROM loans WHERE profile_id ${placeholders.sql})`
+    ).bind(placeholders.param),
+    DB.prepare(
+      `DELETE FROM loan_insurances WHERE loan_id IN
+       (SELECT id FROM loans WHERE profile_id ${placeholders.sql})`
+    ).bind(placeholders.param),
+    DB.prepare(
+      `DELETE FROM loan_fees WHERE loan_id IN
        (SELECT id FROM loans WHERE profile_id ${placeholders.sql})`
     ).bind(placeholders.param),
   ];
@@ -1390,6 +1428,14 @@ export async function restoreBackup(
     await insertRows('loan_prepayments', data.loanPrepayments, (row, index) => ({
       ...row,
       loan_id: mapped(loanMap, row.loan_id, `loanPrepayments[${index}].loan_id`, false),
+    }));
+    await insertRows('loan_insurances', data.loanInsurances, (row, index) => ({
+      ...row,
+      loan_id: mapped(loanMap, row.loan_id, `loanInsurances[${index}].loan_id`, false),
+    }));
+    await insertRows('loan_fees', data.loanFees, (row, index) => ({
+      ...row,
+      loan_id: mapped(loanMap, row.loan_id, `loanFees[${index}].loan_id`, false),
     }));
     await insertRows('portfolio_holdings', data.portfolioHoldings, (row, index) =>
       withProfile(row, `portfolioHoldings[${index}]`)
@@ -1786,6 +1832,14 @@ export async function restoreBackup(
         ).bind(placeholders.param),
         DB.prepare(
           `DELETE FROM loan_prepayments WHERE loan_id IN
+           (SELECT id FROM loans WHERE profile_id ${placeholders.sql})`
+        ).bind(placeholders.param),
+        DB.prepare(
+          `DELETE FROM loan_insurances WHERE loan_id IN
+           (SELECT id FROM loans WHERE profile_id ${placeholders.sql})`
+        ).bind(placeholders.param),
+        DB.prepare(
+          `DELETE FROM loan_fees WHERE loan_id IN
            (SELECT id FROM loans WHERE profile_id ${placeholders.sql})`
         ).bind(placeholders.param),
         // A transfer half in someone else's profile loses its partner here. The restored rows

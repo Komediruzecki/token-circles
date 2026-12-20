@@ -9,6 +9,12 @@ import {
   checkRatePeriodEdit,
   extraPaymentTotals,
 } from '../../../shared/loanSchema';
+import {
+  checkFeeCreate,
+  checkFeeEdit,
+  checkInsuranceCreate,
+  checkInsuranceEdit,
+} from '../../../shared/loanCostSchema';
 import { requireAuth } from '../auth';
 import { getProfileId } from '../profile';
 import { accept, HttpError } from '../http';
@@ -145,6 +151,17 @@ loansRoutes.get('/api/loans/:id', requireAuth, async (c) => {
     'SELECT * FROM loan_prepayments WHERE loan_id = ? ORDER BY month',
     id
   );
+  // Its insurance policies and fees (migration 0067): policies as added, fees by their day.
+  loan.insurances = await db.all(
+    c.env.DB,
+    'SELECT * FROM loan_insurances WHERE loan_id = ? ORDER BY id',
+    id
+  );
+  loan.fees = await db.all(
+    c.env.DB,
+    'SELECT * FROM loan_fees WHERE loan_id = ? ORDER BY date, id',
+    id
+  );
   return c.json(loan);
 });
 
@@ -193,9 +210,11 @@ loansRoutes.delete('/api/loans/:id', requireAuth, async (c) => {
   const results = await c.env.DB.batch([
     c.env.DB.prepare(`DELETE FROM loan_rate_periods WHERE ${owned}`).bind(id, pid),
     c.env.DB.prepare(`DELETE FROM loan_prepayments WHERE ${owned}`).bind(id, pid),
+    c.env.DB.prepare(`DELETE FROM loan_insurances WHERE ${owned}`).bind(id, pid),
+    c.env.DB.prepare(`DELETE FROM loan_fees WHERE ${owned}`).bind(id, pid),
     c.env.DB.prepare('DELETE FROM loans WHERE id = ? AND profile_id = ?').bind(id, pid),
   ]);
-  if (!results[2]?.meta.changes) throw new HttpError(404, 'Loan not found');
+  if (!results[4]?.meta.changes) throw new HttpError(404, 'Loan not found');
   return c.json({ ok: true });
 });
 
@@ -338,6 +357,83 @@ loansRoutes.delete('/api/loans/:id/prepayments/:prepayId', requireAuth, async (c
   if (!res.meta.changes) throw new HttpError(404, 'Extra payment not found');
   return c.json({ ok: true });
 });
+
+// ── Insurance and fees (migration 0067) ───────────────────────────────────────
+// A loan's insurance policies and one-off fees, checked by shared/loanCostSchema.ts as the
+// local-first handlers check them, and reached only through a loan of the active profile.
+async function ownLoan(c: { env: AppEnv['Bindings'] }, id: string, pid: number) {
+  const loan = await db.first(
+    c.env.DB,
+    'SELECT id FROM loans WHERE id = ? AND profile_id = ?',
+    id,
+    pid
+  );
+  if (!loan) throw new HttpError(404, 'Loan not found');
+}
+
+type Check<T> = { ok: true; value: T } | { ok: false; fields: Record<string, string> };
+type Row = Record<string, unknown>;
+
+/** The routes that add, change and remove one kind of a loan's rows, kept in `table`. */
+function childRoutes(
+  path: string,
+  table: 'loan_insurances' | 'loan_fees',
+  what: string,
+  checkCreate: (body: unknown) => Check<Row>,
+  checkEdit: (body: unknown, stored: object) => Check<Row>
+) {
+  loansRoutes.post(`/api/loans/:id/${path}`, requireAuth, async (c) => {
+    const pid = await getProfileId(c);
+    const id = c.req.param('id');
+    await ownLoan(c, id, pid);
+    const row = accept(checkCreate(await c.req.json()));
+    const res = await db.insert(c.env.DB, table, { loan_id: id, ...row });
+    return c.json({ id: res.meta.last_row_id });
+  });
+
+  loansRoutes.put(`/api/loans/:id/${path}/:rowId`, requireAuth, async (c) => {
+    const pid = await getProfileId(c);
+    const id = c.req.param('id');
+    await ownLoan(c, id, pid);
+    const rowId = c.req.param('rowId');
+    const stored = await db.first(
+      c.env.DB,
+      `SELECT * FROM ${table} WHERE id = ? AND loan_id = ?`,
+      rowId,
+      id
+    );
+    if (!stored) throw new HttpError(404, `${what} not found`);
+    const edit = accept(checkEdit(await c.req.json(), stored));
+    if (Object.keys(edit).length > 0) {
+      await db.update(c.env.DB, table, edit, 'id = ? AND loan_id = ?', rowId, id);
+    }
+    return c.json({ ok: true });
+  });
+
+  loansRoutes.delete(`/api/loans/:id/${path}/:rowId`, requireAuth, async (c) => {
+    const pid = await getProfileId(c);
+    const id = c.req.param('id');
+    await ownLoan(c, id, pid);
+    const res = await db.del(c.env.DB, table, 'id = ? AND loan_id = ?', c.req.param('rowId'), id);
+    if (!res.meta.changes) throw new HttpError(404, `${what} not found`);
+    return c.json({ ok: true });
+  });
+}
+
+childRoutes(
+  'insurances',
+  'loan_insurances',
+  'Insurance policy',
+  (body) => checkInsuranceCreate(body) as Check<Row>,
+  (body, stored) => checkInsuranceEdit(body, stored) as Check<Row>
+);
+childRoutes(
+  'fees',
+  'loan_fees',
+  'Fee',
+  (body) => checkFeeCreate(body) as Check<Row>,
+  (body, stored) => checkFeeEdit(body, stored) as Check<Row>
+);
 
 // ── Amortization ──────────────────────────────────────────────────────────────
 // The schedule itself is shared/loanSchedule.ts, which the local-first handler calls too, so both

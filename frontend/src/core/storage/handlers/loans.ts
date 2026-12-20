@@ -5,6 +5,12 @@
  * Worker's routes check them: a refused body answers 400 with what is wrong at each field, and an
  * edit checks and writes only what it changes.
  */
+import {
+  checkFeeCreate,
+  checkFeeEdit,
+  checkInsuranceCreate,
+  checkInsuranceEdit,
+} from '../../../../../shared/loanCostSchema'
 import { bankTermsOf, calculateLoan, loanStatus } from '../../../../../shared/loanSchedule'
 import {
   checkExtraPaymentCreate,
@@ -31,6 +37,7 @@ import {
 } from './helpers'
 import { normalizeLoan } from './normalize'
 import type { LoanInput } from '../../../../../shared/loanSchedule'
+import type { Checked } from '../../../../../shared/refusal'
 
 /**
  * Every loan of the selected profiles, with its prepayment rollups and where it stands today:
@@ -85,7 +92,7 @@ export async function loansCreate(body: unknown, headers?: HeadersInit): Promise
 function giveIds(loan: object): boolean {
   const usable = (id: unknown): id is number => Number.isInteger(id) && (id as number) > 0
   let changed = false
-  for (const key of ['prepayments', 'rate_periods'] as const) {
+  for (const key of ['prepayments', 'rate_periods', 'insurances', 'fees'] as const) {
     const list = (loan as Record<string, unknown>)[key]
     const rows = Array.isArray(list) ? (list as Record<string, unknown>[]) : []
     let next = rows.reduce((max, r) => (usable(r.id) ? Math.max(max, r.id) : max), 0)
@@ -106,7 +113,11 @@ export async function loansGet(params: Record<string, string>): Promise<Response
   if (!loan) return notFound('Loan')
   // A loan stored before its rows had ids gets them the first time it is read.
   if (giveIds(loan)) await (await getDB()).put('loans', loan)
-  return json(normalizeLoan(loan))
+  // Its insurance policies as added, its fees by their day, as the Worker answers them.
+  const fees = [...((loan.fees ?? []) as Record<string, any>[])].sort(
+    (a, b) => String(a.date).localeCompare(String(b.date)) || Number(a.id) - Number(b.id)
+  )
+  return json({ ...normalizeLoan(loan), insurances: loan.insurances ?? [], fees })
 }
 
 /**
@@ -261,6 +272,86 @@ export async function loanPrepaymentsDelete(params: Record<string, string>): Pro
   await db.put('loans', loan)
   return ok()
 }
+
+/** The lists of a loan record that are its insurance policies and its one-off fees. */
+type CostList = 'insurances' | 'fees'
+
+/** Adds a policy or a fee to the loan named in `params`, checked as the Worker checks one. */
+async function costAdd(
+  params: Record<string, string>,
+  body: unknown,
+  list: CostList,
+  check: (body: unknown) => Checked<object>
+): Promise<Response> {
+  const db = await getDB()
+  const loan = await currentProfileRecord('loans', idParam(params))
+  if (!loan) return notFound('Loan')
+  const checked = check(body)
+  if (!checked.ok) return refuse(checked.fields)
+  giveIds(loan)
+  const rows = (loan[list] ?? []) as Record<string, unknown>[]
+  const id = rows.reduce((max, row) => Math.max(max, Number(row.id) || 0), 0) + 1
+  rows.push({ ...checked.value, id })
+  loan[list] = rows
+  await db.put('loans', loan)
+  return json({ id }, 201)
+}
+
+/** Changes the policy or fee whose id is `p2`: only what the body changes. */
+async function costUpdate(
+  params: Record<string, string>,
+  body: unknown,
+  list: CostList,
+  what: string,
+  check: (body: unknown, stored: object) => Checked<object>
+): Promise<Response> {
+  const db = await getDB()
+  const loan = await currentProfileRecord('loans', idParam(params))
+  if (!loan) return notFound('Loan')
+  giveIds(loan)
+  const rowId = idParam(params, 'p2')
+  const rows = (loan[list] ?? []) as Record<string, unknown>[]
+  const index = rows.findIndex((row) => Number(row.id) === rowId)
+  if (index < 0) return notFound(what)
+  const checked = check(body, rows[index])
+  if (!checked.ok) return refuse(checked.fields)
+  rows[index] = { ...rows[index], ...checked.value, id: rowId }
+  loan[list] = rows
+  await db.put('loans', loan)
+  return ok()
+}
+
+/** Removes the policy or fee whose id is `p2`. */
+async function costDelete(
+  params: Record<string, string>,
+  list: CostList,
+  what: string
+): Promise<Response> {
+  const db = await getDB()
+  const loan = await currentProfileRecord('loans', idParam(params))
+  if (!loan) return notFound('Loan')
+  giveIds(loan)
+  const rowId = idParam(params, 'p2')
+  const rows = (loan[list] ?? []) as Record<string, unknown>[]
+  const index = rows.findIndex((row) => Number(row.id) === rowId)
+  if (index < 0) return notFound(what)
+  rows.splice(index, 1)
+  loan[list] = rows
+  await db.put('loans', loan)
+  return ok()
+}
+
+export const loanInsuranceAdd = (params: Record<string, string>, body: unknown) =>
+  costAdd(params, body, 'insurances', checkInsuranceCreate)
+export const loanInsuranceUpdate = (params: Record<string, string>, body: unknown) =>
+  costUpdate(params, body, 'insurances', 'Insurance policy', checkInsuranceEdit)
+export const loanInsuranceDelete = (params: Record<string, string>) =>
+  costDelete(params, 'insurances', 'Insurance policy')
+export const loanFeeAdd = (params: Record<string, string>, body: unknown) =>
+  costAdd(params, body, 'fees', checkFeeCreate)
+export const loanFeeUpdate = (params: Record<string, string>, body: unknown) =>
+  costUpdate(params, body, 'fees', 'Fee', checkFeeEdit)
+export const loanFeeDelete = (params: Record<string, string>) => costDelete(params, 'fees', 'Fee')
 
 /**
  * A stored loan as the shared engine reads it. The record carries its own rate periods and extra
