@@ -22,13 +22,23 @@ out. The rules are in `.claude/skills/calendar-dates/SKILL.md`.
   `(asOf ?? new Date()).toISOString().slice(0, 10)` for upcoming and overdue while missed payments
   used the person's day; one date now drives both. The budget alert's month, the spending report's
   range (`addCalendarMonths(today, -1)` to today) and the quota month (`reminder_sends.year_month`)
-  are the person's. The dedup keys stay on the UTC day the cron fires (`runDay`): they name the run,
-  and keyed on the person's date a re-fire across their midnight would send twice.
+  are the person's. The weekly budget and half-monthly report keys stay on the UTC day the cron
+  fires (`runDay`), which names the run. The bills key is the person's date (`bills:${today}`):
+  the 08:00 UTC run lands twice on one Anchorage day when the clocks go back (7 November 2027),
+  and keyed on the UTC day the same mail went out twice. Left open: on the day they go forward
+  (14 March 2027) no 08:00 UTC run lands on that Anchorage date, so it has no bills mail; closing
+  that needs sends at a local hour per person.
   `composeReminderPreview(env, userId, type, today, timeZone)` takes the requester's date instead of
   a wall-clock Date. The week-one day-7 mail's year window ends in the person's month.
 - **Mails carry the recipient's zone** (`emailTemplates.ts`): `MailOrigins.timeZone`, forwarded by
   `mailOrigins()`, sets the footer's year (it was `getUTCFullYear()`) and the payment-failed mail's
-  retry date (formatted in UTC before; `billingMail.ts` reads `time_zone` with the account).
+  retry date (formatted in UTC before; `billingMail.ts` reads `time_zone` with the account). The
+  mails a request sends pass one too: welcome, the sign-up confirm, both verification mails, the
+  reset link, the login code, the account-exists notice, both email-change mails, the household
+  invite and joined notice, and the support reply. A mail to an account takes its stored zone and
+  the request's when it has none: `mailZone(stored, requestTimeZone(c))`, and `mailZoneFor` with
+  an id or an address for someone other than the requester. An address with no account takes the
+  request's.
 - **The zone is kept on every start, and read by every signed-in request** (`local-date.ts`,
   `auth.ts`, `apitoken.ts`, `routes/v1.ts`): `GET /api/auth/me` calls `rememberTimeZone`, which only
   bills reads did, so the crons had no zone for anyone who never opened Bills. `readTimeZone` now
@@ -53,42 +63,69 @@ out. The rules are in `.claude/skills/calendar-dates/SKILL.md`.
   `localMonthsBack(c, months)` builds the chart windows (a `months` with no number is a 400, it was
   a 500), budget months and forecasts use `addCalendarMonths` and `shiftMonth`, `markPaidStatements`
   takes the person's date, `generatedOn` is required in the PDF, and the bills calendar and the
-  report month end come from `daysInMonth` and `weekdayOf`. A goal with no `tracking_start_date`
-  counts from `dayOfInstant(created_at, requestTimeZone(c))`, not `substr(created_at, 1, 10)`; the
-  15 callers of `recalcGoalsByCategory`, `recalcAllGoals` and `freshGoalAmounts` pass the zone. The
+  report month end come from `daysInMonth` and `weekdayOf`. A goal's start day is stamped when it
+  is made, in its maker's zone (`checkGoalCreate` with `localToday(c)`, as before), and the recalc
+  reads the stamp. One without it (made before the column, or blanked in an edit) counts from the
+  day it was made on its owner's calendar (`users.time_zone` through `profiles`, UTC without one),
+  not `substr(created_at, 1, 10)`, and `recalcGoalsByCategory` stamps that day, so every reader
+  gets the same amount whatever their zone. There is no migration: SQLite has no zone rules, so the
+  backfill is this stamp at a goal's next recalc. The
   retirement facts window is `addCalendarMonths(localToday(c), -12)`, where `setUTCMonth`
   overflowed 29 February to 1 March. `retirementSettings.monthOf(Date)`, which read UTC fields, is
   gone.
-- **The app reads instants on the person's day** (`utils/localDay.ts` `localDayOf`): the activity
-  feed (invites, joins, imports, badges), the balance check's accepted day and the local goal start
-  sliced instants to UTC's day. `RenewalCycle` read `new Date(due_date).getDate()`,
-  `RetirementRedesign` started on `monthOf(new Date())`, and the local retirement facts used
-  `setMonth`. The subscription scan's window (`recentForScan(transactions, today)`) is the 750
-  days that end on the person's today, where it was an instant minus milliseconds;
-  `orientationFacts(source)` drops `nowMs`. `chargePatterns.addPeriod` clamps months and years with
-  `addCalendarMonths`, and `nextDueDate` counts each period from the last charge.
+- **Shared code reads an instant with the reader it is given**: `shared/billMissed.ts` read a
+  bill's `created_at` and a recorded payment's by their first ten characters, so a payment recorded
+  at 00:30 in Zagreb the day after its grace counted as on time, and a bill added at 00:30 counted
+  the day before as missed. `MissedInput.dayOfInstant` is the reader: `missedPayments` passes
+  `dayOfInstant(value, zone)` (`shared/calendarDate.ts`) with `requestTimeZone(c)` from the bills
+  routes and the person's zone from the reminder cron; the app passes none and reads the device's
+  zone with `dayOfMoment` (`shared/dateFormat.ts`, D1's `'YYYY-MM-DD HH:MM:SS'` read as UTC). A
+  reader and not a zone keeps `calendarDate.ts` out of the app's bills and activity chunks: as an
+  import it made a new shared chunk the entry has to name.
+- **The app reads instants on the person's day** (`shared/dateFormat.ts` `dayOfMoment`): the
+  activity feed (invites, joins, imports, badges), the balance check's accepted day, the local goal
+  start (now stamped, as on the Worker) and the goal-pace advice's first month
+  (`achievements/advice.ts` read `monthOf(created_at)`) sliced instants to UTC's day. The logger's
+  filter by day read its days with `new Date('YYYY-MM-DD')` and had no caller: it is gone.
+  `readAutoLinkFrom` refuses years 0000 to 0099 again, as the `Date.UTC` round trip it replaced did.
+  `RenewalCycle` read `new Date(due_date).getDate()`, `RetirementRedesign` started on
+  `monthOf(new Date())`, and the local retirement facts used `setMonth`. The subscription scan's
+  window (`recentForScan(transactions, today)`) is the 750 days that end on the person's today,
+  where it was an instant minus milliseconds; `orientationFacts(source)` drops `nowMs`.
+  `chargePatterns.addPeriod` clamps months and years with `addCalendarMonths`, and `nextDueDate`
+  counts each period from the last charge.
 - **Day arithmetic is integers** (`shared/calendarMonths.ts`): `dayNumber`/`dateOfDayNumber` (the
   proleptic Gregorian day count, checked against `Date.UTC` for every day from 1900 to 2200),
   `addDays`, `daysBetween`, `weekdayOf` and `shiftMonth`. The shared and app code that divided by
   86,400,000 ms or read a weekday or month length through UTC midnight uses them (`billSchedule`,
   `billMissedCopy`, `calendarWeeks`, `dateFormat`, `importDate`, `importPlan`, `transferLinks`,
   `transactionSchema`, `period.ts`, the local handlers, `HeatGrid`, `SubscriptionsView`,
-  `activityStore`, `advice`, `dashboardMonth`). `period.ts`, `parseEntry.ts` and
-  `achievements/months.ts` stay free of these imports, as they are in the entry chunk (99.56 kB
-  gzip).
-- **The guard** (`frontend/src/__tests__/calendarDates.test.ts`, replacing `noUtcToday.test.ts`):
-  ten rules over `frontend/src`, `worker/src`, `shared` (not `shared/contract`) and migrations after
-  0062 (`toISOString()` cut to a date, local midnight stored as an instant, `getUTC*`, `Date.UTC`, a
-  date-only string parsed by `Date`, SQL `'now'` beside a date column, an instant cut to its UTC day,
-  days in milliseconds, months moved with a setter, `new Date().getX()` on the Worker), with two
-  short lists of exceptions (five instant lines, three modules that carry a date in UTC) and shape
-  tests that fail when a rule is loosened.
+  `activityStore`, `advice`, `dashboardMonth`). `period.ts` and `achievements/months.ts` stay free
+  of these imports, as they are in the entry chunk (87.21 kB gzip, main 87.24 kB). `parseEntry.ts`,
+  in the entry until #899, moves a day with a local `setDate`.
+- **The guard** (`frontend/src/__tests__/calendarDates.test.ts`, replacing `noUtcToday.test.ts`)
+  reads the TypeScript syntax tree (`ts.createSourceFile`) of `frontend/src`, `worker/src` and
+  `shared` (not `shared/contract`), the SQL in their strings, and migrations after 0062. Ten rules:
+  `toISOString()` cut to a date, local midnight stored as an instant, `getUTC*`, `Date.UTC`, a
+  date-only string parsed by `Date`, SQL `'now'` beside a date column, an instant cut to its UTC
+  day, days in milliseconds, months moved with a setter, and `new Date().getX()` on the Worker. It
+  follows a chain over lines, `?.`, a name holding ISO text, a template, `JSON.stringify`,
+  `String()`, `substr`, a negative end and a `replace`, and a helper that cuts its argument
+  (`dayOf`, `monthOf`) handed an instant. Every exemption names one line and why (five instants,
+  and twelve lines in the three modules that carry a date in UTC); no file is exempt. Shape tests
+  cover each rule, the twenty restyled shapes the first version missed in review, lines planted in
+  the carrier modules, and the instants it must leave alone. ESLint is configured for `frontend/`
+  only, so the tree is read in the test.
 - **Tests** cover Pacific/Kiritimati, Pacific/Pago_Pago, Europe/Zagreb at 00:30 and the 28 March
   2027 DST change: `reminders-persons-date`, `persons-zone-and-day`, `import-instant-cells` and
   cases in `local-today`, `week-one-mails`, `billing-dunning`, `import-sync` and `import-email` on
   the Worker; `activityPersonsDay`, `goalStartsOnPersonsDay`, `renewalCycleDay`,
   `retirementStartMonth`, `chargePatternsCalendar`, `importDateInstant`, `importInstantCells` and
-  cases in `balanceCheck` and `localHandlers.localToday` in the app.
+  cases in `balanceCheck` and `localHandlers.localToday` in the app. Later in review:
+  `mail-year-persons-zone`, the Anchorage fall-back case in `reminders-persons-date`, a bill's
+  misses and a goal read from two zones in `persons-zone-and-day`, and a dateless row in an
+  `/api/v1/import` upload in `local-today` on the Worker; `billMissedInstants` (in both runtimes)
+  and `goalPaceMonth` in the app.
 
 ### The quick-entry sheets and two notices leave the entry chunk: 99.96 kB to 87.23 kB gzip
 
