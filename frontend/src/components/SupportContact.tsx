@@ -1,4 +1,5 @@
 import { createSignal, Show } from 'solid-js'
+import { Portal } from 'solid-js/web'
 import { CAPTCHA_ACTIONS } from '../../../shared/captchaActions'
 import { supportProblems } from '../../../shared/signInSchema'
 import { apiErrorFrom, networkError } from '../core/apiError'
@@ -8,6 +9,7 @@ import CaptchaCheck from './CaptchaCheck'
 import { createCaptchaGate } from './captchaGate'
 import { createForm, Field, FormNotice, SubmitButton } from './form'
 import styles from './SignInSteps.module.css'
+import type { JSX } from 'solid-js'
 
 // Hits the worker directly (not apiFetch) so it works in any storage mode and while signed out.
 const API = (import.meta.env.VITE_API_URL ?? '') as string
@@ -48,7 +50,20 @@ const MESSAGE_NOT_SENT = "Your message didn't send. Try again in a moment."
  * the Worker names is marked the same way. A limit reached and a request the captcha stopped are
  * said in the form's notice, and mark no field.
  */
-export default function SupportContact(props: { label?: string; prefillEmail?: string }) {
+export default function SupportContact(props: {
+  label?: string
+  prefillEmail?: string
+  /** What the dialog says above its fields: help with signing in, unless a page says otherwise. */
+  intro?: string
+  /**
+   * Opened from inside another form (the Loans dialog's "Match my bank to the cent"): the trigger is
+   * a button, which a keyboard reaches, and the dialog goes at the end of the page, so its form is
+   * not inside the other one, whose submit it would otherwise also set off.
+   */
+  inForm?: boolean
+  /** The trigger's class, with `inForm`. */
+  class?: string
+}) {
   const [open, setOpen] = createSignal(false)
   useSheetViewport(open)
   const [status, setStatus] = createSignal<'idle' | 'sent'>('idle')
@@ -93,100 +108,208 @@ export default function SupportContact(props: { label?: string; prefillEmail?: s
     failure: MESSAGE_NOT_SENT,
   })
 
+  const start = () => {
+    setOpen(true)
+    setStatus('idle')
+    form.reset({ ...form.values })
+  }
+  const dialog = (body: () => JSX.Element) => (props.inForm ? <Portal>{body()}</Portal> : body())
+
   return (
     <>
-      <a
-        onClick={() => {
-          setOpen(true)
-          setStatus('idle')
-          form.reset({ ...form.values })
-        }}
-        style={{
-          cursor: 'pointer',
-          color: 'var(--text-secondary)',
-          'font-size': '13px',
-          display: 'inline-flex',
-          'align-items': 'center',
-          gap: '6px',
-        }}
-      >
-        <LifebuoyIcon />
-        {props.label ?? 'Contact support'}
-      </a>
-
-      <Show when={open()}>
-        <div
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setOpen(false)
-          }}
-          style={{
-            position: 'fixed',
-            inset: 0,
-            background: 'rgba(0,0,0,0.5)',
-            display: 'flex',
-            'align-items': 'center',
-            'justify-content': 'center',
-            padding: '16px',
-            'box-sizing': 'border-box',
-            'overflow-x': 'hidden',
-            'overscroll-behavior': 'contain',
-            'z-index': 2000,
-          }}
-        >
-          <div
-            ref={(el) => {
-              dialogFocus(el, {
-                onEscape: () => {
-                  setOpen(false)
-                },
-              })
-            }}
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="support-contact-heading"
+      <Show
+        when={props.inForm}
+        fallback={
+          <a
+            onClick={start}
             style={{
-              'box-sizing': 'border-box',
-              width: '100%',
-              'max-width': 'min(420px, 100%)',
-              'max-height': 'calc(var(--vvh, 100dvh) - 32px)',
-              'overflow-x': 'hidden',
-              'overflow-y': 'auto',
-              'overscroll-behavior': 'contain',
-              padding: '24px',
-              'border-radius': '16px',
-              background: 'var(--surface, #151a23)',
-              border: '1px solid var(--border-dialog)',
-              'text-align': 'left',
+              cursor: 'pointer',
+              color: 'var(--text-secondary)',
+              'font-size': '13px',
+              display: 'inline-flex',
+              'align-items': 'center',
+              gap: '6px',
             }}
           >
-            <h3
-              id="support-contact-heading"
-              style={{ margin: '0 0 4px', 'font-size': '18px', color: 'var(--text)' }}
+            <LifebuoyIcon />
+            {props.label ?? 'Contact support'}
+          </a>
+        }
+      >
+        <button type="button" class={props.class} onClick={start}>
+          <LifebuoyIcon />
+          {props.label ?? 'Contact support'}
+        </button>
+      </Show>
+
+      <Show when={open()}>
+        {dialog(() => (
+          <div
+            onClick={(e) => {
+              if (e.target === e.currentTarget) setOpen(false)
+            }}
+            style={{
+              position: 'fixed',
+              inset: 0,
+              background: 'rgba(0,0,0,0.5)',
+              display: 'flex',
+              'align-items': 'center',
+              'justify-content': 'center',
+              padding: '16px',
+              'box-sizing': 'border-box',
+              'overflow-x': 'hidden',
+              'overscroll-behavior': 'contain',
+              'z-index': 2000,
+            }}
+          >
+            <div
+              ref={(el) => {
+                dialogFocus(el, {
+                  onEscape: () => {
+                    setOpen(false)
+                  },
+                })
+              }}
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="support-contact-heading"
+              style={{
+                'box-sizing': 'border-box',
+                width: '100%',
+                'max-width': 'min(420px, 100%)',
+                'max-height': 'calc(var(--vvh, 100dvh) - 32px)',
+                'overflow-x': 'hidden',
+                'overflow-y': 'auto',
+                'overscroll-behavior': 'contain',
+                padding: '24px',
+                'border-radius': '16px',
+                background: 'var(--surface, #151a23)',
+                border: '1px solid var(--border-dialog)',
+                'text-align': 'left',
+              }}
             >
-              Contact support
-            </h3>
-            <Show
-              when={status() !== 'sent'}
-              fallback={
-                <>
-                  <p
-                    style={{
-                      color: 'var(--text-secondary)',
-                      'font-size': '14px',
-                      margin: '8px 0 16px',
-                    }}
-                  >
-                    Thanks — your message is on its way. We'll reply to your email.
-                  </p>
-                  <Show when={ticketId()}>
-                    <p style={{ 'font-size': '13px', margin: '0 0 16px', color: 'var(--text)' }}>
-                      Your reference number: <strong>{ticketId()}</strong>
+              <h3
+                id="support-contact-heading"
+                style={{ margin: '0 0 4px', 'font-size': '18px', color: 'var(--text)' }}
+              >
+                Contact support
+              </h3>
+              <Show
+                when={status() !== 'sent'}
+                fallback={
+                  <>
+                    <p
+                      style={{
+                        color: 'var(--text-secondary)',
+                        'font-size': '14px',
+                        margin: '8px 0 16px',
+                      }}
+                    >
+                      Thanks — your message is on its way. We'll reply to your email.
                     </p>
-                  </Show>
-                  <div style={{ display: 'flex', 'justify-content': 'flex-end' }}>
+                    <Show when={ticketId()}>
+                      <p style={{ 'font-size': '13px', margin: '0 0 16px', color: 'var(--text)' }}>
+                        Your reference number: <strong>{ticketId()}</strong>
+                      </p>
+                    </Show>
+                    <div style={{ display: 'flex', 'justify-content': 'flex-end' }}>
+                      <button
+                        type="button"
+                        onClick={() => setOpen(false)}
+                        style={{
+                          padding: '9px 16px',
+                          'border-radius': '8px',
+                          border: 'none',
+                          background: 'var(--primary)',
+                          color: 'var(--on-primary)',
+                          cursor: 'pointer',
+                          'font-size': '14px',
+                        }}
+                      >
+                        Done
+                      </button>
+                    </div>
+                  </>
+                }
+              >
+                <p
+                  style={{
+                    color: 'var(--text-secondary)',
+                    'font-size': '13px',
+                    margin: '0 0 14px',
+                  }}
+                >
+                  {props.intro ??
+                    "Trouble signing in or didn't receive an email? Send us a message and we'll get back to you."}
+                </p>
+                <FormNotice form={form} testId="support-error" />
+                <form {...form.attrs}>
+                  <Field
+                    form={form}
+                    name="email"
+                    label="Your email address"
+                    class={styles.field}
+                    labelClass={styles.label}
+                  >
+                    {(control) => (
+                      <input
+                        {...control}
+                        type="email"
+                        value={form.values.email}
+                        onInput={(e) => form.set('email', e.currentTarget.value)}
+                        autocomplete="email"
+                        class={styles.input}
+                      />
+                    )}
+                  </Field>
+                  <Field
+                    form={form}
+                    name="message"
+                    label="Message"
+                    class={styles.field}
+                    labelClass={styles.label}
+                  >
+                    {(control) => (
+                      <textarea
+                        {...control}
+                        placeholder="How can we help?"
+                        value={form.values.message}
+                        onInput={(e) => form.set('message', e.currentTarget.value)}
+                        rows={5}
+                        class={styles.input}
+                        style={{ resize: 'vertical' }}
+                      />
+                    )}
+                  </Field>
+                  {/* Invisible unless Cloudflare wants a click. It has to be rendered for a token to
+                    exist at all — the send holds for one rather than the button being disabled by
+                    it, and only a box waiting for a tick holds the button. */}
+                  <CaptchaCheck
+                    gate={captcha}
+                    action={CAPTCHA_ACTIONS.support}
+                    hintClass={styles.hint}
+                  />
+                  <div style={{ display: 'flex', gap: '8px', 'justify-content': 'flex-end' }}>
                     <button
                       type="button"
                       onClick={() => setOpen(false)}
+                      style={{
+                        padding: '9px 16px',
+                        'border-radius': '8px',
+                        border: '1px solid var(--border, rgba(255,255,255,0.12))',
+                        background: 'transparent',
+                        color: 'var(--text)',
+                        cursor: 'pointer',
+                        'font-size': '14px',
+                      }}
+                    >
+                      Cancel
+                    </button>
+                    <SubmitButton
+                      busy={form.submitting()}
+                      blocked={captcha.asking()}
+                      aria-describedby={captcha.asking() ? captcha.hintId : undefined}
+                      busyLabel={captcha.busyLabel('Sending…')}
                       style={{
                         padding: '9px 16px',
                         'border-radius': '8px',
@@ -197,107 +320,14 @@ export default function SupportContact(props: { label?: string; prefillEmail?: s
                         'font-size': '14px',
                       }}
                     >
-                      Done
-                    </button>
+                      Send message
+                    </SubmitButton>
                   </div>
-                </>
-              }
-            >
-              <p
-                style={{
-                  color: 'var(--text-secondary)',
-                  'font-size': '13px',
-                  margin: '0 0 14px',
-                }}
-              >
-                Trouble signing in or didn't receive an email? Send us a message and we'll get back
-                to you.
-              </p>
-              <FormNotice form={form} testId="support-error" />
-              <form {...form.attrs}>
-                <Field
-                  form={form}
-                  name="email"
-                  label="Your email address"
-                  class={styles.field}
-                  labelClass={styles.label}
-                >
-                  {(control) => (
-                    <input
-                      {...control}
-                      type="email"
-                      value={form.values.email}
-                      onInput={(e) => form.set('email', e.currentTarget.value)}
-                      autocomplete="email"
-                      class={styles.input}
-                    />
-                  )}
-                </Field>
-                <Field
-                  form={form}
-                  name="message"
-                  label="Message"
-                  class={styles.field}
-                  labelClass={styles.label}
-                >
-                  {(control) => (
-                    <textarea
-                      {...control}
-                      placeholder="How can we help?"
-                      value={form.values.message}
-                      onInput={(e) => form.set('message', e.currentTarget.value)}
-                      rows={5}
-                      class={styles.input}
-                      style={{ resize: 'vertical' }}
-                    />
-                  )}
-                </Field>
-                {/* Invisible unless Cloudflare wants a click. It has to be rendered for a token to
-                    exist at all — the send holds for one rather than the button being disabled by
-                    it, and only a box waiting for a tick holds the button. */}
-                <CaptchaCheck
-                  gate={captcha}
-                  action={CAPTCHA_ACTIONS.support}
-                  hintClass={styles.hint}
-                />
-                <div style={{ display: 'flex', gap: '8px', 'justify-content': 'flex-end' }}>
-                  <button
-                    type="button"
-                    onClick={() => setOpen(false)}
-                    style={{
-                      padding: '9px 16px',
-                      'border-radius': '8px',
-                      border: '1px solid var(--border, rgba(255,255,255,0.12))',
-                      background: 'transparent',
-                      color: 'var(--text)',
-                      cursor: 'pointer',
-                      'font-size': '14px',
-                    }}
-                  >
-                    Cancel
-                  </button>
-                  <SubmitButton
-                    busy={form.submitting()}
-                    blocked={captcha.asking()}
-                    aria-describedby={captcha.asking() ? captcha.hintId : undefined}
-                    busyLabel={captcha.busyLabel('Sending…')}
-                    style={{
-                      padding: '9px 16px',
-                      'border-radius': '8px',
-                      border: 'none',
-                      background: 'var(--primary)',
-                      color: 'var(--on-primary)',
-                      cursor: 'pointer',
-                      'font-size': '14px',
-                    }}
-                  >
-                    Send message
-                  </SubmitButton>
-                </div>
-              </form>
-            </Show>
+                </form>
+              </Show>
+            </div>
           </div>
-        </div>
+        ))}
       </Show>
     </>
   )

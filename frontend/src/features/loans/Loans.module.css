@@ -976,6 +976,36 @@
   font-weight: 600;
 }
 
+/* An amount with the "i" that explains it: the icon after the figure, the figure still on the
+   cell's right edge. */
+.with-tip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 2px;
+}
+
+/* A fingertip's target in the table, the icon itself as small as the rest. The row grows to it:
+   only the rows with an event carry one. Two classes: InfoTip's own .trigger sets a smaller
+   minimum, and which of the two stylesheets loads last differs between the storage modes. */
+.table .event-tip {
+  min-width: 44px;
+  min-height: 44px;
+  margin: -6px -10px -6px 0;
+}
+
+.event-title {
+  margin: 10px 0 0;
+  font-weight: 600;
+}
+
+.event-lines {
+  display: grid;
+  gap: 4px;
+  margin: 6px 0 0;
+  padding-left: 16px;
+}
+
 .rate-change {
   font-weight: 600;
 }
@@ -1544,4 +1574,12 @@
   to {
     opacity: 1;
   }
+}
+
+/* An extra payment's day: iOS draws a date input as its own menu button, whose padding and
+   content-box sizing take it past the edge of a phone's column unless told not to. */
+.date-input {
+  appearance: none;
+  -webkit-appearance: none;
+  min-width: 0;
 }

@@ -15,6 +15,9 @@
  *
  * An edit checks only what it changes, as the runtimes do: a loan saved under older rules (a name
  * over 100 characters, an amount with three decimals) can still be renamed.
+ *
+ * The bank's terms ("Match my bank to the cent") go only when the loan has a type, or had one and
+ * is being set back to none: a loan without them sends exactly the body it always sent.
  */
 import { createSignal } from 'solid-js'
 import { checkLoanCreate, checkLoanEdit } from '../../../../shared/loanSchema'
@@ -24,8 +27,9 @@ import { createdRow, savedButNotShown } from '../../core/afterLostAnswer'
 import { apiGet, apiPost, apiPut, listRows, showToast } from '../../core/api'
 import { ApiError } from '../../core/apiError'
 import { parseDecimalInput } from '../../core/decimalInput'
+import type { InterestMethod, RepaymentType } from '../../../../shared/loanSchedule'
 import type { Form } from '../../components/form'
-import type { StoredRatePeriod } from './loanData'
+import type { StoredLoan, StoredRatePeriod } from './loanData'
 
 export interface RatePeriodValues {
   rate: string
@@ -42,7 +46,38 @@ export interface LoanFormValues {
   /** The first payment's due date, YYYY-MM-DD. */
   start_date: string
   rate_periods: RatePeriodValues[]
+  /** '' for none: the app's own estimate, and none of the fields below are sent. */
+  repayment_type: RepaymentType | ''
+  residual_amount: string
+  interest_method: InterestMethod
+  bank_rounding: boolean
+  /** YYYY-MM-DD, or '' for none. */
+  payout_date: string
+  interest_only_months: string
 }
+
+type BankValueKey =
+  | 'repayment_type'
+  | 'residual_amount'
+  | 'interest_method'
+  | 'bank_rounding'
+  | 'payout_date'
+  | 'interest_only_months'
+
+/** What `loanBody` reads: the form's values, the bank's terms left out for none. */
+export type LoanBodyValues = Omit<LoanFormValues, BankValueKey> &
+  Partial<Pick<LoanFormValues, BankValueKey>>
+
+/** The bank's terms of a loan as the page has them. */
+export type LoanBankTerms = Pick<
+  StoredLoan,
+  | 'repayment_type'
+  | 'residual_amount'
+  | 'interest_method'
+  | 'bank_rounding'
+  | 'payout_date'
+  | 'interest_only_months'
+>
 
 /** A loan as the page holds one, to open it for editing. */
 export interface EditableLoan {
@@ -54,6 +89,8 @@ export interface EditableLoan {
   start_date: string
   /** Its rate periods when the page has them; in cloud mode the loan's own read brings them. */
   rate_periods?: StoredRatePeriod[]
+  /** Its bank's terms, from the list's row. */
+  bank?: LoanBankTerms
 }
 
 /** Whether the form holds the loan's own rate periods, so a save can send them. */
@@ -81,6 +118,54 @@ export const BLANK_LOAN: LoanFormValues = {
   term_months: '',
   start_date: '',
   rate_periods: [],
+  repayment_type: '',
+  residual_amount: '',
+  interest_method: 'proportional',
+  bank_rounding: true,
+  payout_date: '',
+  interest_only_months: '',
+}
+
+/** The types whose loans may have a residual value; 'annuity_residual' must. */
+export const takesResidual = (type: LoanFormValues['repayment_type']): boolean =>
+  type === 'annuity_residual'
+
+/** Whether a stored loan has any of the bank's terms. */
+export function hasBankTerms(bank: LoanBankTerms | undefined): boolean {
+  return Boolean(
+    bank &&
+    (bank.repayment_type ||
+      bank.residual_amount ||
+      bank.interest_method ||
+      bank.bank_rounding ||
+      bank.payout_date ||
+      bank.interest_only_months)
+  )
+}
+
+/** The bank's terms as the form shows them; a loan without them shows the defaults. */
+export function bankValues(bank: LoanBankTerms | undefined): Pick<LoanFormValues, BankValueKey> {
+  if (!hasBankTerms(bank)) {
+    const { repayment_type, residual_amount, interest_method, bank_rounding, payout_date } =
+      BLANK_LOAN
+    return {
+      repayment_type,
+      residual_amount,
+      interest_method,
+      bank_rounding,
+      payout_date,
+      interest_only_months: '',
+    }
+  }
+  return {
+    repayment_type: bank!.repayment_type ?? '',
+    residual_amount: bank!.residual_amount ? String(bank!.residual_amount) : '',
+    interest_method: bank!.interest_method === 'conformal' ? 'conformal' : 'proportional',
+    bank_rounding: bank!.bank_rounding === true || Number(bank!.bank_rounding) === 1,
+    // A date input shows a day.
+    payout_date: (bank!.payout_date ?? '').slice(0, 10),
+    interest_only_months: bank!.interest_only_months ? String(bank!.interest_only_months) : '',
+  }
 }
 
 /**
@@ -95,9 +180,16 @@ export function numberOf(text: string): number | string | null {
 
 /**
  * What the dialog sends. The rate periods go only when the form holds the loan's own: an edit
- * without them keeps the stored ones, where an empty list would delete them.
+ * without them keeps the stored ones, where an empty list would delete them. The bank's terms go
+ * when the form has a type, and as none when `hadBankTerms` and the type was set back to none;
+ * a loan that never had them sends what it always sent.
  */
-export function loanBody(values: LoanFormValues, withPeriods = true): Record<string, unknown> {
+export function loanBody(
+  values: LoanBodyValues,
+  withPeriods = true,
+  hadBankTerms = false
+): Record<string, unknown> {
+  const type = values.repayment_type ?? ''
   return {
     name: values.name,
     principal: numberOf(values.principal),
@@ -113,6 +205,25 @@ export function loanBody(values: LoanFormValues, withPeriods = true): Record<str
           })),
         }
       : {}),
+    ...(type
+      ? {
+          repayment_type: type,
+          residual_amount: takesResidual(type) ? numberOf(values.residual_amount ?? '') : null,
+          interest_method: values.interest_method ?? 'proportional',
+          bank_rounding: values.bank_rounding === false ? 0 : 1,
+          payout_date: values.payout_date || null,
+          interest_only_months: numberOf(values.interest_only_months ?? ''),
+        }
+      : hadBankTerms
+        ? {
+            repayment_type: null,
+            residual_amount: null,
+            interest_method: null,
+            bank_rounding: null,
+            payout_date: null,
+            interest_only_months: null,
+          }
+        : {}),
   }
 }
 
@@ -155,14 +266,20 @@ export function createLoanForm(options: LoanFormOptions): LoanForm {
   let editing: EditableLoan | null = null
   const [periods, setPeriods] = createSignal<PeriodsState>('ready')
 
+  /** The opened loan had bank terms: setting the type back to none clears them. */
+  const hadBank = () => hasBankTerms(editing?.bank)
+  /** The opened loan as the edit's check compares against it, its bank terms with it. */
+  const opened = () => (editing ? { ...editing, ...(editing.bank ?? {}) } : null)
+
   const form = createForm<LoanFormValues>({
     initial: BLANK_LOAN,
     check: (values) => {
-      const body = loanBody(values, periods() === 'ready')
-      return fieldErrorsOf(editing ? checkLoanEdit(body, editing) : checkLoanCreate(body))
+      const body = loanBody(values, periods() === 'ready', hadBank())
+      const before = opened()
+      return fieldErrorsOf(before ? checkLoanEdit(body, before) : checkLoanCreate(body))
     },
     send: async (values) => {
-      const body = loanBody(values, periods() === 'ready')
+      const body = loanBody(values, periods() === 'ready', hadBank())
       const name = values.name.trim()
       if (editing) {
         await apiPut(`/api/loans/${editing.id}`, body)
@@ -218,6 +335,7 @@ export function createLoanForm(options: LoanFormOptions): LoanForm {
             // A date input shows a day, and older rows can carry a time after it.
             start_date: (loan.start_date ?? '').slice(0, 10),
             rate_periods: (loan.rate_periods ?? []).map(periodValues),
+            ...bankValues(loan.bank),
           }
         : fresh
     )

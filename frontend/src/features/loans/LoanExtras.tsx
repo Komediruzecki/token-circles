@@ -9,7 +9,8 @@
  * reloads the loan on its own.
  */
 import { createEffect, createMemo, createSignal, For, onMount, Show } from 'solid-js'
-import { addCalendarMonths } from '../../../../shared/loanSchedule'
+import { daysBetween } from '../../../../shared/calendarMonths'
+import { addCalendarMonths, paymentsDueBy } from '../../../../shared/loanSchedule'
 import ConfirmButton from '../../components/ConfirmButton'
 import { Field, FormNotice, SubmitButton } from '../../components/form'
 import { isTouchPrimary } from '../../utils/dialogFocus'
@@ -36,6 +37,11 @@ interface Props {
   canWrite: boolean
   ownerName: string
   compareHref: string
+  /**
+   * The loan follows its bank's plan: an extra payment can carry the day it was paid, and finish
+   * sooner works as the bank's rule 8 has it.
+   */
+  followsBank?: boolean
   /** Opened from a card's Add an extra payment: the amount to add takes focus. */
   focusAdd?: boolean
   onFocusAdd?: () => void
@@ -49,10 +55,16 @@ interface FieldIds {
   month: string
   amount: string
   note: string
+  paidOn: string
 }
 
 export default function LoanExtras(props: Props) {
-  const loan = () => ({ id: props.loanId, name: props.loanName, term_months: props.termMonths })
+  const loan = () => ({
+    id: props.loanId,
+    name: props.loanName,
+    term_months: props.termMonths,
+    start_date: props.startDate,
+  })
   const money = (amount: number) => props.formats.money(amount)
 
   // After an add, the form starts over with the same payment picked, for the next one.
@@ -102,6 +114,23 @@ export default function LoanExtras(props: Props) {
     const date = dateOf(m)
     return date ? `Payment ${m}, ${dayLabel(date)}` : `Payment ${m}`
   }
+  /** A saved extra payment's when: its day, after the payment it goes with, or that payment. */
+  const savedWhen = (extra: SavedExtra) =>
+    extra.paidOn
+      ? `Paid ${dayLabel(extra.paidOn)}, after payment ${extra.month}`
+      : whenLabel(extra.month)
+  /** What a day typed in says: the payment it goes with, and its days of interest. */
+  const dayHint = (paidOn: string) => {
+    const month = paymentsDueBy(props.startDate, paidOn)
+    if (!month) {
+      return 'The day the bank booked it, when that is not a due date. Interest for its days since the payment before goes with the next installment.'
+    }
+    const due = dateOf(month)
+    const days = daysBetween(due, paidOn)
+    return days > 0
+      ? `After payment ${month} (${dayLabel(due)}): ${days === 1 ? '1 day' : `${days} days`} of interest on it go with the next installment.`
+      : `Payment ${month}'s due date: no day interest.`
+  }
   const monthsUpTo = (last: number) => Array.from({ length: Math.max(1, last) }, (_, i) => i + 1)
   const months = createMemo(() => monthsUpTo(props.lastMonth))
   const periods = createMemo(() =>
@@ -144,28 +173,59 @@ export default function LoanExtras(props: Props) {
     focusIn(`[data-test-id="loans-extra-edit"][data-ref="${ref}"]`)
   }
 
-  /** The fields both forms have: the payment it goes with, the amount and a note. */
-  const fields = (form: ExtraPaymentForm, offered: () => number[], ids: FieldIds) => (
+  /**
+   * The fields both forms have: the payment it goes with, the day it was paid for a loan that
+   * follows its bank, the amount and a note. A day decides the payment, so the list of payments
+   * gives way to what the day says.
+   */
+  const fields = (
+    form: ExtraPaymentForm,
+    offered: () => number[],
+    ids: FieldIds,
+    withDay: () => boolean
+  ) => (
     <>
-      <Field form={form} name="month" label="When" class={styles.field}>
-        {(control) => (
-          <select
-            {...control}
-            class={styles.select}
-            data-test-id={ids.month}
-            value={form.values.month}
-            onChange={(e) => form.set('month', e.currentTarget.value)}
-          >
-            <For each={offered()}>
-              {(m) => (
-                <option value={String(m)} selected={String(m) === form.values.month}>
-                  {whenLabel(m)}
-                </option>
-              )}
-            </For>
-          </select>
-        )}
-      </Field>
+      <Show when={!form.values.paid_on}>
+        <Field form={form} name="month" label="When" class={styles.field}>
+          {(control) => (
+            <select
+              {...control}
+              class={styles.select}
+              data-test-id={ids.month}
+              value={form.values.month}
+              onChange={(e) => form.set('month', e.currentTarget.value)}
+            >
+              <For each={offered()}>
+                {(m) => (
+                  <option value={String(m)} selected={String(m) === form.values.month}>
+                    {whenLabel(m)}
+                  </option>
+                )}
+              </For>
+            </select>
+          )}
+        </Field>
+      </Show>
+      <Show when={withDay()}>
+        <Field
+          form={form}
+          name="paid_on"
+          label="Paid on (optional)"
+          class={styles.field}
+          hint={<span data-test-id={`${ids.paidOn}-hint`}>{dayHint(form.values.paid_on)}</span>}
+        >
+          {(control) => (
+            <input
+              {...control}
+              type="date"
+              class={`${styles.input} ${styles.dateInput}`}
+              data-test-id={ids.paidOn}
+              value={form.values.paid_on}
+              onInput={(e) => form.set('paid_on', e.currentTarget.value)}
+            />
+          )}
+        </Field>
+      </Show>
       <Field form={form} name="amount" label="Amount" class={styles.field}>
         {(control) => (
           <input
@@ -200,8 +260,16 @@ export default function LoanExtras(props: Props) {
     <span data-test-id="loans-extra-delete">
       <ConfirmButton
         class={styles.buttonQuiet}
-        aria-label={`Remove the extra payment with payment ${extra.month}`}
-        message={`Remove the extra payment of ${props.formats.money(extra.amount)} with payment ${extra.month}?`}
+        aria-label={
+          extra.paidOn
+            ? `Remove the extra payment paid on ${dayLabel(extra.paidOn)}`
+            : `Remove the extra payment with payment ${extra.month}`
+        }
+        message={
+          extra.paidOn
+            ? `Remove the extra payment of ${props.formats.money(extra.amount)} paid on ${dayLabel(extra.paidOn)}?`
+            : `Remove the extra payment of ${props.formats.money(extra.amount)} with payment ${extra.month}?`
+        }
         confirmText="Remove"
         onConfirm={() => props.onDelete(extra)}
         label={
@@ -225,7 +293,7 @@ export default function LoanExtras(props: Props) {
   const row = (extra: SavedExtra) => (
     <li class={styles.listItem} data-test-id="loans-extra-item">
       <span class={styles.listWhen}>
-        {whenLabel(extra.month)}
+        {savedWhen(extra)}
         <Show when={extra.note}>
           <small>{extra.note}</small>
         </Show>
@@ -271,14 +339,30 @@ export default function LoanExtras(props: Props) {
         <h2 class={styles.sectionTitle} id="loan-extras-title">
           Extra payments
         </h2>
-        <p class={styles.hint}>
-          A saved extra payment finishes the loan sooner: the installment stays the same and the
-          last payment comes earlier. To see what paying less each month would do instead, open{' '}
-          <a class={styles.link} href={props.compareHref}>
-            Compare
-          </a>
-          .
-        </p>
+        <Show
+          when={props.followsBank}
+          fallback={
+            <p class={styles.hint}>
+              A saved extra payment finishes the loan sooner: the installment stays the same and the
+              last payment comes earlier. To see what paying less each month would do instead, open{' '}
+              <a class={styles.link} href={props.compareHref}>
+                Compare
+              </a>
+              .
+            </p>
+          }
+        >
+          <p class={styles.hint} data-test-id="loans-extras-bank-hint">
+            A saved extra payment finishes the loan sooner, as banks do it: the loan takes the
+            shortest term whose installment is no higher than before, so the installment drops a
+            little too. Paid on a day of its own, it owes interest for the days since the payment
+            before. To see what paying less each month would do instead, open{' '}
+            <a class={styles.link} href={props.compareHref}>
+              Compare
+            </a>
+            .
+          </p>
+        </Show>
 
         <Show
           when={props.extras.length > 0}
@@ -316,7 +400,9 @@ export default function LoanExtras(props: Props) {
                           month: 'loans-extra-edit-month',
                           amount: 'loans-extra-edit-amount',
                           note: 'loans-extra-edit-note',
-                        }
+                          paidOn: 'loans-extra-edit-paid-on',
+                        },
+                        () => Boolean(props.followsBank || extra().paidOn)
                       )}
                       <div class={styles.formActions}>
                         <SubmitButton
@@ -363,11 +449,17 @@ export default function LoanExtras(props: Props) {
           >
             <FormNotice form={addForm} testId="loans-extra-notice" />
             <div class={styles.formFields}>
-              {fields(addForm, months, {
-                month: 'loans-extra-month',
-                amount: 'loans-extra-amount',
-                note: 'loans-extra-note',
-              })}
+              {fields(
+                addForm,
+                months,
+                {
+                  month: 'loans-extra-month',
+                  amount: 'loans-extra-amount',
+                  note: 'loans-extra-note',
+                  paidOn: 'loans-extra-paid-on',
+                },
+                () => Boolean(props.followsBank)
+              )}
               <div class={styles.formActions}>
                 <SubmitButton
                   class={styles.buttonPrimary}

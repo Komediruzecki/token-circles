@@ -478,6 +478,20 @@ const OWN: Arithmetic = {
 /** Whether a stored flag is on: true, 1 or '1', as the runtimes keep it. */
 const isOn = (flag: unknown): boolean => flag === true || flag === 1 || flag === '1';
 
+/**
+ * Whether `loan` follows its bank's rules (the module comment): it has a repayment type, or the
+ * bank's rounding is on.
+ */
+export function followsBank(loan: LoanInput): boolean {
+  const type = loan.repayment_type;
+  return (
+    isOn(loan.bank_rounding) ||
+    type === 'annuity' ||
+    type === 'annuity_residual' ||
+    type === 'equal_principal'
+  );
+}
+
 /** The arithmetic of `loan`, whose principal is `principal`. */
 function arithmeticOf(loan: LoanInput, principal: number): Arithmetic {
   const type = loan.repayment_type;
@@ -486,8 +500,7 @@ function arithmeticOf(loan: LoanInput, principal: number): Arithmetic {
   const months = Number(loan.interest_only_months);
   const interestOnly = Number.isInteger(months) && months > 0 ? months : 0;
   const equalPrincipal = type === 'equal_principal';
-  const bank =
-    rounding || type === 'annuity' || type === 'annuity_residual' || type === 'equal_principal';
+  const bank = followsBank(loan);
   if (!bank && method === 'proportional') return interestOnly ? { ...OWN, interestOnly } : OWN;
   const stated = Number(loan.residual_amount);
   const residual =

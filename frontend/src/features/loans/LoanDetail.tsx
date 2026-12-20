@@ -8,6 +8,7 @@
  */
 import { createEffect, createMemo, For, Match, Show, Switch } from 'solid-js'
 import { nextPaymentMonth, runScenario, templateOptions } from '../../../../shared/loanScenarios'
+import { amortizeLoan, followsBank } from '../../../../shared/loanSchedule'
 import ConfirmButton from '../../components/ConfirmButton'
 import { apiDelete, errorStatus, formatCurrency, showToast } from '../../core/api'
 import { plainMessage } from '../../core/apiError'
@@ -71,6 +72,11 @@ export default function LoanDetail(props: Props) {
   const plan = createMemo(() => {
     const loan = input()
     return loan ? runScenario(loan, from() ?? 1) : null
+  })
+  // What each rate change and extra payment did, and the interim interest: Month by month's "i".
+  const explained = createMemo(() => {
+    const loan = input()
+    return loan ? amortizeLoan(loan) : null
   })
   const options = createMemo(() => {
     const loan = input()
@@ -307,6 +313,10 @@ export default function LoanDetail(props: Props) {
                         loanName={row().name}
                         neverPaysOffFrom={plan()!.neverPaysOffFrom}
                         formats={props.formats}
+                        events={explained()?.events}
+                        interim={explained()?.interim}
+                        startDate={input()!.start_date}
+                        followsBank={followsBank(input()!)}
                       />
                     </div>
                   </Match>
@@ -323,6 +333,7 @@ export default function LoanDetail(props: Props) {
                       nextMonth={Math.min(from() ?? 1, plan()!.payoffMonth ?? row().term_months)}
                       canWrite={props.canWrite}
                       ownerName={props.ownerName}
+                      followsBank={followsBank(input()!)}
                       compareHref={hrefFor('compare')}
                       focusAdd={props.pendingExtra}
                       onFocusAdd={props.onPendingExtraDone}
