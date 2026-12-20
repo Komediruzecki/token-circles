@@ -4,7 +4,7 @@
  * subscriptions ask whether they were cancelled, as a missing charge usually means a cancelled plan
  * or an expired card. Dates read as "10 Jan".
  */
-import { addDays } from './calendarMonths';
+import { addDays, weekdayOf } from './calendarMonths';
 import { billFrequency, daysFrom } from './billSchedule';
 import { formatDate } from './dateFormat';
 import type { BillTiming } from './billSchedule';
@@ -93,7 +93,7 @@ export function standingOrderAdvice(
   // A profile that doesn't import has no next import to show it.
   const tail = (every: string) =>
     `, two days before the payment is due. The bank pays it ${every}${imports ? ', and your next import shows it here' : ''}.`;
-  const weekday = WEEKDAYS[new Date(`${before}T00:00:00Z`).getUTCDay()]!;
+  const weekday = WEEKDAYS[weekdayOf(before)]!;
   switch (billFrequency(bill)) {
     case 'daily':
       return null;

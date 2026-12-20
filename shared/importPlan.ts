@@ -68,6 +68,7 @@
 import { ACCOUNT_MESSAGES, DEFAULT_ACCOUNT_TYPE, readAccountType } from './accountSchema';
 import { categoryForImportRow } from './importCategories';
 import { readImportDate, unreadableDateWarning } from './importDate';
+import { addDays, dayNumber } from './calendarMonths';
 import { parseImportNumber } from './importNumber';
 import {
   checkImportRowNumbers,
@@ -923,16 +924,9 @@ function typeOfRow(
 
 const dedupKey = (...parts: string[]): string => parts.join('\x00');
 
-/** Days since 1970 for an ISO date, to compare how far apart two rows are dated. */
-function dayNumber(iso: string): number {
-  const [y, m, d] = iso.split('-').map(Number);
-  return Date.UTC(y ?? NaN, (m ?? NaN) - 1, d ?? NaN) / 86_400_000;
-}
-
 /** The ISO date of the day before `iso`, or '' when there is no date to go by. */
 function dayBefore(iso: string | undefined): string {
-  const day = iso ? dayNumber(iso) : NaN;
-  return Number.isFinite(day) ? new Date((day - 1) * 86_400_000).toISOString().slice(0, 10) : '';
+  return iso ? addDays(iso, -1) : '';
 }
 
 function listOf(names: readonly string[]): string {

@@ -1,9 +1,12 @@
 /**
- * Whole calendar months on YYYY-MM-DD dates. There is no Date in here, so no clock and no time
- * zone: the browser, the Worker and a test all get the same answer.
+ * Days and whole calendar months on YYYY-MM-DD dates. There is no Date in here, so no clock and no
+ * time zone: the browser, the Worker and a test all get the same answer. A date is a day on the
+ * person's calendar, and the arithmetic is on its year, month and day.
  *
  * Date.setMonth() overflows instead: 31 January plus one month is 3 March, because February has no
  * 31st. A monthly rule on the 31st skipped February that way, and stayed on the 3rd from then on.
+ * Adding 86,400,000 ms to a local midnight is no better: across the night the clocks change it
+ * lands an hour off, on the day before or at 01:00, and a count of days divides into a fraction.
  */
 
 const DATE = /^(\d{4})-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
@@ -47,12 +50,69 @@ export function nextMonthlyDate(date: string, dayOfMonth?: number | null): strin
   return addCalendarMonths(date, 1, clamped);
 }
 
+const pad = (n: number, width = 2): string => String(n).padStart(width, '0');
+
+/**
+ * The day `date` is, counted from 1 January 1970 (day 0): the day before it is one less, a week
+ * later seven more, whatever the clocks do. NaN when `date` cannot be read. The count is the
+ * civil-from-days arithmetic of the proleptic Gregorian calendar (Howard Hinnant's), in integers.
+ */
+export function dayNumber(date: string): number {
+  const match = DATE.exec(date);
+  if (!match) return NaN;
+  const month = Number(match[2]);
+  const year = Number(match[1]) - (month <= 2 ? 1 : 0);
+  const era = Math.floor(year / 400);
+  const yearOfEra = year - era * 400;
+  const dayOfYear = Math.floor((153 * ((month + 9) % 12) + 2) / 5) + Number(match[3]) - 1;
+  const dayOfEra =
+    yearOfEra * 365 + Math.floor(yearOfEra / 4) - Math.floor(yearOfEra / 100) + dayOfYear;
+  return era * 146097 + dayOfEra - 719468;
+}
+
+/** The YYYY-MM-DD of day `day` as dayNumber counts it. '' when `day` is not a whole number. */
+export function dateOfDayNumber(day: number): string {
+  if (!Number.isInteger(day)) return '';
+  const z = day + 719468;
+  const era = Math.floor(z / 146097);
+  const dayOfEra = z - era * 146097;
+  const yearOfEra = Math.floor(
+    (dayOfEra -
+      Math.floor(dayOfEra / 1460) +
+      Math.floor(dayOfEra / 36524) -
+      Math.floor(dayOfEra / 146096)) /
+      365
+  );
+  const dayOfYear =
+    dayOfEra - (365 * yearOfEra + Math.floor(yearOfEra / 4) - Math.floor(yearOfEra / 100));
+  const shifted = Math.floor((5 * dayOfYear + 2) / 153);
+  const month = shifted < 10 ? shifted + 3 : shifted - 9;
+  const year = yearOfEra + era * 400 + (month <= 2 ? 1 : 0);
+  const dayOfMonth = dayOfYear - Math.floor((153 * shifted + 2) / 5) + 1;
+  return `${pad(year, 4)}-${pad(month)}-${pad(dayOfMonth)}`;
+}
+
 /** `date` moved by `days` days. '' when `date` cannot be read. */
 export function addDays(date: string, days: number): string {
-  const match = DATE.exec(date);
-  if (!match || !Number.isInteger(days)) return '';
-  const moved = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]) + days));
-  return moved.toISOString().slice(0, 10);
+  const day = dayNumber(date);
+  if (Number.isNaN(day) || !Number.isInteger(days)) return '';
+  return dateOfDayNumber(day + days);
+}
+
+/** The days from `from` to `to`: 1 for the next day, negative before it. NaN for an unreadable one. */
+export function daysBetween(from: string, to: string): number {
+  return dayNumber(to) - dayNumber(from);
+}
+
+/** 0 for a Sunday to 6 for a Saturday; NaN when `date` cannot be read. 1 January 1970 was a Thursday. */
+export function weekdayOf(date: string): number {
+  const day = dayNumber(date);
+  return Number.isNaN(day) ? NaN : (((day + 4) % 7) + 7) % 7;
+}
+
+/** The month (YYYY-MM) `months` calendar months after `month`, before it when negative. '' when unreadable. */
+export function shiftMonth(month: string, months: number): string {
+  return addCalendarMonths(`${month}-01`, months).slice(0, 7);
 }
 
 const DAY_STEPS: ReadonlyMap<string, number> = new Map([

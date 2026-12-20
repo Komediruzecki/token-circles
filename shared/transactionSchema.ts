@@ -24,6 +24,7 @@
  */
 import { PERSON_MESSAGES, readLoanRole, type LoanRole } from './peopleLedger';
 import { TRANSACTION_TYPES } from './transactionInvariant';
+import { daysInMonth } from './calendarMonths';
 import type { Checked, FieldErrors } from './refusal';
 
 export type TransactionType = (typeof TRANSACTION_TYPES)[number];
@@ -133,11 +134,7 @@ export function isCalendarDate(text: string): boolean {
   if (!match) return false;
   const [year, month, day] = [Number(match[1]), Number(match[2]), Number(match[3])];
   if (month < 1 || month > 12 || day < 1) return false;
-  // Day 0 of the next month is the last day of this one. setUTCFullYear, not Date.UTC: Date.UTC
-  // reads a two-digit year as 19xx.
-  const last = new Date(0);
-  last.setUTCFullYear(year, month, 0);
-  return day <= last.getUTCDate();
+  return day <= daysInMonth(year, month);
 }
 
 const idReader =

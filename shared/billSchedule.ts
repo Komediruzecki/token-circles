@@ -38,7 +38,7 @@
  * GET /api/bills/upcoming answers every active bill this way, the most overdue first; the
  * Dashboard lists the ones due from today through the next 30 days.
  */
-import { addCalendarMonths, addDays, daysInMonth } from './calendarMonths';
+import { addCalendarMonths, addDays, daysBetween, daysInMonth } from './calendarMonths';
 
 /**
  * The frequencies that fall due every so many days. Monthly and yearly go by the calendar, and
@@ -510,9 +510,9 @@ export function datesOnOrBefore(bill: BillTiming, day: string, count: number): s
   return dates;
 }
 
-/** Whole days from `today` to `date`: negative when it is past. */
+/** Whole days from `today` to `date`: negative when it is past. A time after the date is ignored. */
 export function daysFrom(today: string, date: string): number {
-  return Math.round((Date.parse(date) - Date.parse(today)) / 86_400_000);
+  return daysBetween(today.slice(0, 10), date.slice(0, 10));
 }
 
 /** When a bill falls due next, as GET /api/bills/upcoming and the Dashboard answer it. */

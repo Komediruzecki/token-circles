@@ -20,6 +20,8 @@
  *     for a plausible ledger year: `new Date('REF-88213')` is the first of January 88213.
  */
 
+import { daysInMonth } from './calendarMonths';
+
 /** Plausible ledger years. Older or later is a parse artefact, not a date. */
 export const IMPORT_MIN_YEAR = 1900;
 export const IMPORT_MAX_YEAR = 2200;
@@ -27,9 +29,7 @@ export const IMPORT_MAX_YEAR = 2200;
 const pad2 = (n: number): string => String(n).padStart(2, '0');
 
 function isDay(y: number, m: number, d: number): boolean {
-  if (m < 1 || m > 12 || d < 1) return false;
-  const days = new Date(Date.UTC(y, m, 0)).getUTCDate();
-  return d <= days;
+  return m >= 1 && m <= 12 && d >= 1 && d <= daysInMonth(y, m);
 }
 
 function format(y: number, m: number, d: number): string {
