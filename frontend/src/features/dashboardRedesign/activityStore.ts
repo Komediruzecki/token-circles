@@ -13,7 +13,7 @@
 import { createSignal } from 'solid-js'
 import { missedQuestion, standingOrderAdvice } from '../../../../shared/billMissedCopy'
 import { daysBetween } from '../../../../shared/calendarMonths'
-import { formatMoment } from '../../../../shared/dateFormat'
+import { dayOfMoment, formatMoment } from '../../../../shared/dateFormat'
 import { achievementById } from '../../core/achievements/definitions'
 import { unlocks } from '../../core/achievementsStore'
 import { api, apiHouseholdGet, formatCurrency, formatDate, getLocalCurrency } from '../../core/api'
@@ -22,7 +22,6 @@ import { activeProfileId } from '../../core/apiProfileScope'
 import { bumpProfileVersion } from '../../core/appStore'
 import { activeIsTotalsOnly } from '../../core/profileAccess'
 import { getStorageMode } from '../../core/storage/storageFactory'
-import { localDayOf } from '../../utils/localDay'
 import { localToday } from '../../utils/period'
 import { daysToDue, dueInWords, nextDue } from '../billDue'
 import type { AchievementId, Band } from '../../core/achievements/definitions'
@@ -470,7 +469,7 @@ export function getActivityItems(todayOverride?: string): ActivityItem[] {
   // 0. Incoming cloud household invites — account-level, always shown even on totals-only profiles.
   for (const inv of feeds.householdInvites) {
     const id = `household-invite:${inv.id}`
-    const dateIso = localDayOf(inv.created_at)
+    const dateIso = dayOfMoment(inv.created_at)
     const roleLabel = inv.role === 'admin' ? 'Admin' : 'Member'
     items.push({
       id,
@@ -501,7 +500,7 @@ export function getActivityItems(todayOverride?: string): ActivityItem[] {
       kept: false,
       title: `${join.email} joined ${join.household_name}`,
       detail: `${roleLabel} · You sent the invite`,
-      dateIso: localDayOf(join.joined_at),
+      dateIso: dayOfMoment(join.joined_at),
       dateLabel: formatMoment(join.joined_at),
       actionLabel: 'Review members',
       targetHref: `#settings?tab=exports&household=${join.household_id}`,
@@ -519,7 +518,7 @@ export function getActivityItems(todayOverride?: string): ActivityItem[] {
     const id = `badge:${rec.id}`
     if (dismissed.has(id)) continue
     const def = achievementById(rec.id)
-    const earnedDate = localDayOf(rec.earnedOn)
+    const earnedDate = dayOfMoment(rec.earnedOn)
     const ageDays = daysBetweenIso(earnedDate, today)
     // Only recently earned badges (last 30 days) count as unread so historical imports do not
     // flood the bell dot; all earned badges still stay permanently in Kept until removed.
@@ -662,7 +661,7 @@ export function getActivityItems(todayOverride?: string): ActivityItem[] {
     for (const log of feeds.imports.slice(0, 5)) {
       const id = `import:${log.id}`
       if (dismissed.has(id)) continue
-      const dateIso = localDayOf(log.created_at)
+      const dateIso = dayOfMoment(log.created_at)
       const count = typeof log.imported === 'number' ? log.imported : 0
       const src = typeof log.source === 'string' && log.source.trim() ? ` from ${log.source}` : ''
       const ageDays = daysBetweenIso(dateIso, today)
