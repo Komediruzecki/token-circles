@@ -37,6 +37,7 @@ import { renderWeekOneDay2, renderWeekOneDay7 } from './emailTemplates';
 import type { RenderedEmail, WeekOneCounts, WeekOneStep } from './emailTemplates';
 import { aboutOrigin, appOrigin, ensureUnsubToken, unsubscribeUrl } from './reminders';
 import { WELCOME_KEY } from './welcome';
+import { calendarDateIn, isTimeZone } from '../../shared/calendarDate';
 import { nextSteps } from '../../shared/orientation';
 import { isTrackedMonth, printsOf, trackedMonthsInYearWindow } from '../../shared/trackedMonths';
 
@@ -101,6 +102,8 @@ interface Candidate {
   id: number;
   email: string;
   unsubscribe_token: string | null;
+  /** The zone the account's app last sent, for the day 7 mail's today (local-date.ts). */
+  time_zone: string | null;
 }
 
 /** The accounts `mail` is due to, at `now`: oldest day 0 first, at most `limit`. */
@@ -113,7 +116,7 @@ async function candidates(
   const { key, fromDays, toDays } = WEEK_ONE[mail];
   return db.all<Candidate>(
     env.DB,
-    `SELECT u.id, u.email, u.unsubscribe_token
+    `SELECT u.id, u.email, u.unsubscribe_token, u.time_zone
        FROM reminder_dedup w JOIN users u ON u.id = w.user_id
       WHERE w.dedup_key = '${WELCOME_KEY}'
         AND w.sent_at <= datetime(?, ?) AND w.sent_at > datetime(?, ?)
@@ -168,9 +171,11 @@ async function release(env: Env, mail: WeekOneMail, userId: number): Promise<voi
 export async function weekOneDay7Content(
   env: Env,
   userId: number,
-  now: Date
+  now: Date,
+  timeZone: string
 ): Promise<{ counts: WeekOneCounts; step: WeekOneStep | null } | null> {
-  const today = now.toISOString().slice(0, 10);
+  // The account holder's today: the year window and the months begun are on their calendar.
+  const today = calendarDateIn(timeZone, now);
   const profile = await db.first<{ id: number }>(
     env.DB,
     `SELECT t.profile_id AS id FROM transactions t JOIN profiles p ON p.id = t.profile_id
@@ -325,12 +330,13 @@ async function sendDue(
     try {
       let rendered: RenderedEmail;
       const stopUrl = weekOneStopUrl(await ensureUnsubToken(env, account), env);
+      const timeZone = isTimeZone(account.time_zone) ? account.time_zone : 'UTC';
       if (mail === 'day2') {
-        rendered = renderWeekOneDay2({ appUrl, aboutUrl, unsubUrl: stopUrl });
+        rendered = renderWeekOneDay2({ appUrl, aboutUrl, unsubUrl: stopUrl, timeZone });
       } else {
-        const content = await weekOneDay7Content(env, account.id, now);
+        const content = await weekOneDay7Content(env, account.id, now, timeZone);
         if (!content) continue;
-        rendered = renderWeekOneDay7({ ...content, appUrl, aboutUrl, unsubUrl: stopUrl });
+        rendered = renderWeekOneDay7({ ...content, appUrl, aboutUrl, unsubUrl: stopUrl, timeZone });
       }
       if (!(await claim(env, mail, account.id))) continue;
       const outcome = await sendClaimedOnce(env, mail, account.id, account.email, rendered);

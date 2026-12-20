@@ -21,6 +21,8 @@ import { planOf } from './plans';
 export interface BillingAccount {
   email: string | null;
   plan: string | null;
+  /** The zone the account's app last sent (users.time_zone): the retry date is on its calendar. */
+  time_zone?: string | null;
 }
 
 const num = (v: unknown): number | null => (typeof v === 'number' ? v : null);
@@ -64,6 +66,7 @@ export function mailForBillingEvent(
           payUrl: str(obj.hosted_invoice_url),
           appUrl,
           aboutUrl,
+          timeZone: account?.time_zone,
         }),
       };
     }
@@ -78,10 +81,14 @@ export function mailForBillingEvent(
           payUrl: str(obj.hosted_invoice_url),
           appUrl,
           aboutUrl,
+          timeZone: account?.time_zone,
         }),
       };
     case 'customer.subscription.deleted':
-      return { to, mail: renderSubscriptionEnded({ planName, appUrl, aboutUrl }) };
+      return {
+        to,
+        mail: renderSubscriptionEnded({ planName, appUrl, aboutUrl, timeZone: account?.time_zone }),
+      };
     default:
       return null;
   }

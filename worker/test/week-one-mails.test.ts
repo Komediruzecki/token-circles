@@ -371,6 +371,28 @@ describe('day 7', () => {
     }
   });
 
+  it("counts the year's months up to the account holder's today, not UTC's", async () => {
+    // 08:30 UTC on 1 July is still 30 June, 21:30, in Pago Pago: the window there is June and the
+    // twelve months before it, from June 2029. On UTC's date it ran from July 2029 and left June
+    // 2029 out.
+    const late = new Date('2030-07-01T08:30:00Z');
+    const a = await account({ confirmedAgo: NOW.getTime() - (late.getTime() - 7 * DAY) });
+    await env.DB.prepare("UPDATE users SET time_zone = 'Pacific/Pago_Pago' WHERE id = ?")
+      .bind(a.id)
+      .run();
+    await transactions(a.id, [
+      { date: '2029-06-04' },
+      { date: '2029-06-12' },
+      { date: '2029-06-20' },
+      { date: '2030-06-03' },
+      { date: '2030-06-11' },
+      { date: '2030-06-19' },
+    ]);
+    await run(late);
+
+    expect(mailsTo(a.email)[0]!.text).toContain('Months tracked: 2 of 12');
+  });
+
   it('reads the profile that holds the most imports', async () => {
     const a = await account({ confirmedAgo: 7 * DAY });
     const other = a.id + 50;

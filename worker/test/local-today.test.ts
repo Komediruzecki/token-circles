@@ -24,7 +24,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { sessionCookie } from './helpers/session';
 import { mintApiToken } from '../src/apitoken';
 import { composeReminderPreview } from '../src/reminders';
-import { wallClockIn } from '../../shared/calendarDate';
+import { calendarDateIn } from '../../shared/calendarDate';
 import { signCapability } from '../src/signed-url';
 import { apiTokenRow } from './helpers/capability';
 
@@ -604,7 +604,13 @@ describe('the reminder preview reads the person’s calendar', () => {
   it('a spending report previewed after local midnight includes today', async () => {
     await at(LATE_ON_THE_7TH);
     await expense('2026-10-08', 75, 'entered at 08:30 on the 8th');
-    const preview = await composeReminderPreview(env, USER, 'spending', wallClockIn(TOKYO));
+    const preview = await composeReminderPreview(
+      env,
+      USER,
+      'spending',
+      calendarDateIn(TOKYO),
+      TOKYO
+    );
     expect(preview, 'the report ended yesterday and found nothing to send').not.toBeNull();
     expect(preview!.html).toContain('75.00');
   });

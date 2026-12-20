@@ -26,6 +26,7 @@ import { articleUrl, DEFAULT_ABOUT_ORIGIN } from '../../shared/articles.ts';
 import { SUBSCRIPTION_SCAN_HASH } from '../../shared/billsRoute.ts';
 import { BANK_IMPORT_HASH } from '../../shared/importRoute.ts';
 import { monthsTrackedOfAYear, YEAR_ON_FILE_MONTHS } from '../../shared/trackedMonths.ts';
+import { calendarDateIn, isTimeZone } from '../../shared/calendarDate.ts';
 import {
   CONFIRM_LINK_SIGN_IN,
   notYourSignUp,
@@ -55,7 +56,17 @@ export interface MailOrigins {
   aboutUrl?: string;
   /** The origin that serves the wordmark and the art; the app when left out. */
   assetOrigin?: string;
+  /**
+   * The recipient's IANA zone (users.time_zone, or the zone the request sent): the year in the
+   * footer and any date the mail names are on their calendar. UTC's when left out, for a mail to
+   * someone whose zone is not known.
+   */
+  timeZone?: string | null;
 }
+
+/** The zone a mail's dates are on: the recipient's, or UTC's when it is not known. */
+const mailZone = (origins: MailOrigins): string =>
+  isTimeZone(origins.timeZone) ? origins.timeZone : 'UTC';
 
 /** The app a mail's links open, as renderMail reads it. */
 const appOf = (origins: MailOrigins): string => origins.appUrl || APP_URL;
@@ -65,6 +76,7 @@ const mailOrigins = (origins: MailOrigins): MailOrigins => ({
   appUrl: origins.appUrl,
   aboutUrl: origins.aboutUrl,
   assetOrigin: origins.assetOrigin,
+  timeZone: origins.timeZone,
 });
 
 export interface RenderedEmail {
@@ -445,7 +457,8 @@ function mailFooter(
   reason: string,
   unsubUrl: string | null | undefined,
   unsubLabel = 'Unsubscribe',
-  about = ABOUT_URL
+  about = ABOUT_URL,
+  year: string
 ): string {
   // Each sentence of the tagline holds together, so a phone breaks it between them and never
   // after "local-", which left "first." alone on a line at 375 px.
@@ -468,7 +481,7 @@ ${p(
     .join(dot),
   'white-space:nowrap'
 )}
-${p('0 0 4px', 12, `&copy; ${new Date().getUTCFullYear()} ${BRAND} &middot; AGPL-3.0`, 'white-space:nowrap')}
+${p('0 0 4px', 12, `&copy; ${year} ${BRAND} &middot; AGPL-3.0`, 'white-space:nowrap')}
 ${p('0', 12, footerLink({ label: CONTACT_EMAIL, href: `mailto:${CONTACT_EMAIL}` }, INK.muted, 'tc-muted'))}
 ${p('18px 0 0', 12, `${escapeHtml(reason)}${unsubUrl ? ` ${footerLink({ label: unsubLabel, href: unsubUrl })}` : ''}`)}
 </td></tr>`;
@@ -481,13 +494,14 @@ const mailTextFooter = (
   unconfirmed = false,
   unsubLabel = 'Unsubscribe',
   app = APP_URL,
-  about = ABOUT_URL
+  about = ABOUT_URL,
+  year: string
 ) =>
   [
     TAGLINE,
     ...(unconfirmed ? [] : [`Open the app: ${app}`]),
     ...footerLinks(about).map(({ label, href }) => `${label}: ${href}`),
-    `© ${new Date().getUTCFullYear()} ${BRAND} · AGPL-3.0`,
+    `© ${year} ${BRAND} · AGPL-3.0`,
     CONTACT_EMAIL,
     '',
     reason,
@@ -502,6 +516,9 @@ export function renderMail(spec: MailSpec): RenderedEmail {
   const app = appOf(spec);
   const about = spec.aboutUrl || ABOUT_URL;
   const assets = spec.assetOrigin || app;
+  // The year it is where the recipient reads the mail: on New Year's Eve UTC, Kiritimati has
+  // already begun the next one.
+  const year = calendarDateIn(mailZone(spec)).slice(0, 4);
   const art = ART[spec.art];
   const wordmark = `<img src="${assets}/icon-192.png" width="26" height="26" alt="" class="tc-text" style="vertical-align:middle;border:0;border-radius:7px;color:${INK.text}"><span class="tc-text" style="font:600 16px/1 ${FONT};color:${INK.text};vertical-align:middle;letter-spacing:-0.1px">&nbsp;&nbsp;${BRAND}</span>`;
   const img = `<img src="${assets}${art.path}" width="${art.width}" height="${art.height}" alt="" class="tc-soft" style="display:block;width:100%;height:auto;border:0;border-radius:18px 18px 0 0;color:${INK.soft}">`;
@@ -551,7 +568,7 @@ ${mailStyle(!!spec.tables, !!spec.steps)}
 <table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:600px">
 <tr><td style="padding:2px 6px 14px">${spec.unconfirmed ? wordmark : `<a class="tc-text" href="${escapeHtml(app)}" style="text-decoration:none;color:${INK.text}">${wordmark}</a>`}</td></tr>
 <tr><td class="tc-card" bgcolor="${INK.card}" style="background:${INK.card};border-radius:18px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">${rows}</table></td></tr>
-${mailFooter(spec.reason, spec.unsubUrl, spec.unsubLabel, about)}
+${mailFooter(spec.reason, spec.unsubUrl, spec.unsubLabel, about, year)}
 </table>
 <!--[if mso]></td></tr></table><![endif]-->
 </td></tr></table>
@@ -579,7 +596,7 @@ ${mailFooter(spec.reason, spec.unsubUrl, spec.unsubLabel, about)}
       : []),
     ...(spec.signOff ? [spec.signOff] : []),
     ...(spec.aside ? [spec.aside] : []),
-    mailTextFooter(spec.reason, spec.unsubUrl, spec.unconfirmed, spec.unsubLabel, app, about),
+    mailTextFooter(spec.reason, spec.unsubUrl, spec.unconfirmed, spec.unsubLabel, app, about, year),
   ].join('\n\n');
   // The footer's unsubscribe link is also the List-Unsubscribe header sendMail sends, so the two
   // can never name different links.
@@ -910,12 +927,13 @@ export function renderPaymentFailed(
     typeof opts.amountDue === 'number' && opts.amountDue > 0
       ? formatMoney(opts.amountDue, opts.currency)
       : null;
+  // An instant, written as the day it falls on where the account holder is.
   const retry = opts.nextAttempt
     ? opts.nextAttempt.toLocaleDateString('en-GB', {
         day: 'numeric',
         month: 'long',
         year: 'numeric',
-        timeZone: 'UTC',
+        timeZone: mailZone(opts),
       })
     : null;
   return renderMail({

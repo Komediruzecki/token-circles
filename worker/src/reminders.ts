@@ -15,8 +15,28 @@ import { DEFAULT_ABOUT_ORIGIN } from '../../shared/articles';
 import { comingUp, type ScheduledBill } from '../../shared/billSchedule';
 import { checkBillPayments } from './billMatching';
 import { calendarDateIn, isTimeZone } from '../../shared/calendarDate';
+import { addCalendarMonths } from '../../shared/calendarMonths';
+import { formatDate } from '../../shared/dateFormat';
 import { missedPayments } from './billMissed';
 import { missedQuestion } from '../../shared/billMissedCopy';
+
+// Each mail is on its person's calendar. The crons fire on UTC and the Worker's clock is UTC, so
+// "today" and "this month" are read for each person from the zone their app last sent
+// (users.time_zone, local-date.ts rememberTimeZone): the bills due tomorrow, this month's budget,
+// the report's last day and the month a send counts against. A person whose app never sent a zone
+// gets UTC's calendar.
+
+/** The zone `u`'s calendar is in: the one their app last sent, or UTC's without one. */
+function zoneOf(u: Pick<UserRow, 'time_zone'>): string {
+  return isTimeZone(u.time_zone) ? u.time_zone : 'UTC';
+}
+
+/**
+ * The UTC day a cron run fires on, for the keys that keep a re-fired run from sending twice. A key
+ * names the run, not a date on anyone's calendar. On the person's date instead, a re-fire that
+ * crossed their midnight would send again, and the next day's run would find its key taken.
+ */
+const runDay = (at: Date): string => at.toISOString().slice(0, 10);
 
 // Reminder emails (budget alerts + spending reports + upcoming bills), ported from
 // backend/services/reminderService.js to async D1. The data queries stay faithful to the
@@ -125,15 +145,15 @@ interface BudgetAlert {
   status: 'over' | 'warning';
 }
 
+/** The budgets of `month` (YYYY-MM, on the person's calendar) at `threshold` percent or more. */
 async function getBudgetAlerts(
   env: Env,
   profileId: number,
-  threshold = 80,
-  asOf?: Date
+  threshold: number,
+  month: string
 ): Promise<BudgetAlert[]> {
-  const now = asOf ?? new Date();
-  const monthStart = new Date(now.getFullYear(), now.getMonth(), 1).toISOString().split('T')[0];
-  const monthEnd = new Date(now.getFullYear(), now.getMonth() + 1, 1).toISOString().split('T')[0];
+  const monthStart = `${month}-01`;
+  const monthEnd = addCalendarMonths(monthStart, 1);
   // The month's budgets are the ones that start in it, as the Budgets page reads them
   // (routes/budgets.ts, D13). Every month has its own row, so `end_date IS NULL OR end_date >= ?`
   // read every budget the category ever had, each against this month's spending.
@@ -181,14 +201,13 @@ async function getBudgetAlerts(
 }
 
 // ── Spending report ──────────────────────────────────────────────────────────
-async function getSpendingReport(env: Env, profileId: number, asOf?: Date) {
-  const now = asOf ?? new Date();
-  const endDate = now.toISOString().split('T')[0];
-  const lastDayOfPrevMonth = new Date(now.getFullYear(), now.getMonth(), 0).getDate();
-  const day = Math.min(now.getDate(), lastDayOfPrevMonth);
-  const startDate = new Date(now.getFullYear(), now.getMonth() - 1, day)
-    .toISOString()
-    .split('T')[0];
+/**
+ * The month up to `today` (YYYY-MM-DD, on the person's calendar): from the same day a month
+ * before, or that month's last day when it is shorter (31 March runs from 28 February).
+ */
+async function getSpendingReport(env: Env, profileId: number, today: string) {
+  const endDate = today;
+  const startDate = addCalendarMonths(today, -1);
   const amountSql = normalizedTransactionAmountSql();
   const aliasedAmountSql = normalizedTransactionAmountSql('t');
 
@@ -253,12 +272,12 @@ function eligible(u: UserRow): boolean {
 }
 
 // Monthly outbound-email quota (plans.ts remindersPerMonth; null = unlimited), tracked per
-// user/month in reminder_sends. Check before sending, record on success.
-async function withinQuota(env: Env, u: UserRow): Promise<boolean> {
+// user/month in reminder_sends. Check before sending, record on success. `ym` is the month on the
+// person's calendar (YYYY-MM), so the month a send counts against is the one it went out in there.
+async function withinQuota(env: Env, u: UserRow, ym: string): Promise<boolean> {
   const limit = planLimit(u.plan, 'remindersPerMonth');
   if (limit === null) return true; // unlimited
   if (limit <= 0) return false;
-  const ym = new Date().toISOString().slice(0, 7);
   const row = await db.first<{ count: number }>(
     env.DB,
     'SELECT count FROM reminder_sends WHERE user_id = ? AND year_month = ?',
@@ -267,8 +286,7 @@ async function withinQuota(env: Env, u: UserRow): Promise<boolean> {
   );
   return (row?.count ?? 0) < limit;
 }
-async function recordSend(env: Env, userId: number): Promise<void> {
-  const ym = new Date().toISOString().slice(0, 7);
+async function recordSend(env: Env, userId: number, ym: string): Promise<void> {
   await db.run(
     env.DB,
     'INSERT INTO reminder_sends (user_id, year_month, count) VALUES (?, ?, 1) ON CONFLICT(user_id, year_month) DO UPDATE SET count = count + 1',
@@ -290,10 +308,11 @@ async function claimReminderSlot(env: Env, userId: number, key: string): Promise
   return (res.meta.changes ?? 0) > 0;
 }
 
-// Half-month period key for the spending report (fires on the 1st and 15th → H1 / H2).
+// Half-month period key for the spending report (fires on the 1st and 15th → H1 / H2). A key for
+// the run, so on the UTC day it fires (runDay).
 function reportPeriodKey(): string {
-  const now = new Date();
-  return `report:${now.toISOString().slice(0, 7)}-H${now.getUTCDate() < 15 ? 1 : 2}`;
+  const day = runDay(new Date());
+  return `report:${day.slice(0, 7)}-H${Number(day.slice(8, 10)) < 15 ? 1 : 2}`;
 }
 
 // Roll back a previously-claimed dedup slot (used when the send fails, so a transient error doesn't
@@ -339,8 +358,12 @@ export async function sendBudgetAlertsForUser(env: Env, u: UserRow): Promise<boo
   if (!(await notifEnabled(env, pids[0], 'email_notifications'))) return false;
   if (!(await notifEnabled(env, pids[0], 'email_budget_alerts'))) return false;
 
+  // This month on the person's calendar: on the 1st at 09:00 UTC, Pago Pago is still in the month
+  // before.
+  const timeZone = zoneOf(u);
+  const month = calendarDateIn(timeZone).slice(0, 7);
   const all: BudgetAlert[] = [];
-  for (const pid of pids) all.push(...(await getBudgetAlerts(env, pid)));
+  for (const pid of pids) all.push(...(await getBudgetAlerts(env, pid, 80, month)));
   const seen = new Set<string>();
   const deduped = all
     .sort((a, b) => b.percentage - a.percentage)
@@ -350,15 +373,16 @@ export async function sendBudgetAlertsForUser(env: Env, u: UserRow): Promise<boo
     currency: await profileCurrency(env, pids[0]),
     unsubUrl: unsubscribeUrl(await ensureUnsubToken(env, u), env),
     ...mailOriginsOf(env),
+    timeZone,
   });
   if (!mail) return false;
-  if (!(await withinQuota(env, u))) return false;
-  // Idempotent per calendar day so a same-day cron re-fire can't double-send. sendClaimed rolls the
-  // claim back if the send fails, so a transient error doesn't suppress today's alert.
-  const dedupKey = `budget:${new Date().toISOString().slice(0, 10)}`;
+  if (!(await withinQuota(env, u, month))) return false;
+  // Idempotent per run so a same-day cron re-fire can't double-send. sendClaimed rolls the claim
+  // back if the send fails, so a transient error doesn't suppress today's alert.
+  const dedupKey = `budget:${runDay(new Date())}`;
   if (!(await claimReminderSlot(env, u.id, dedupKey))) return false;
   if (!(await sendClaimed(env, u.id, dedupKey, u.email, mail))) return false;
-  await recordSend(env, u.id);
+  await recordSend(env, u.id, month);
   return true;
 }
 
@@ -371,20 +395,24 @@ export async function sendSpendingReportForUser(env: Env, u: UserRow): Promise<b
 
   const unsubUrl = unsubscribeUrl(await ensureUnsubToken(env, u), env);
   const periodKey = reportPeriodKey();
+  // The report ends on the person's today.
+  const timeZone = zoneOf(u);
+  const today = calendarDateIn(timeZone);
   for (const pid of pids) {
-    const report = await getSpendingReport(env, pid);
+    const report = await getSpendingReport(env, pid, today);
     const mail = renderSpendingReport({
       report,
       currency: await profileCurrency(env, pid),
       unsubUrl,
       ...mailOriginsOf(env),
+      timeZone,
     });
     if (mail) {
-      if (!(await withinQuota(env, u))) return false;
+      if (!(await withinQuota(env, u, today.slice(0, 7)))) return false;
       // Idempotent per half-month period so a re-fired cron can't email the same report twice.
       if (!(await claimReminderSlot(env, u.id, periodKey))) return false;
       if (!(await sendClaimed(env, u.id, periodKey, u.email, mail))) return false;
-      await recordSend(env, u.id);
+      await recordSend(env, u.id, today.slice(0, 7));
       return true;
     }
   }
@@ -392,10 +420,12 @@ export async function sendSpendingReportForUser(env: Env, u: UserRow): Promise<b
 }
 
 // ── Upcoming bills (ported from the legacy bills reminder that never made it to the worker) ──
-// The bills the Bills page calls overdue or due within a week (shared/billSchedule.ts), on the date
-// of `asOf`: the person's for a preview, the UTC one for the scheduled send. A bill's stored due
-// date is its first, and paying never moves it, so reading that listed every bill set up before
-// today as overdue, paid or not, on the date it was set up with.
+// The bills the Bills page calls overdue or due within a week (shared/billSchedule.ts), on
+// `today`: the person's date, for the scheduled send as for a preview. The send counted the days
+// from UTC's date while it asked about missed payments on the person's, so on Kiritimati after
+// midnight a bill due that day said Tomorrow. A bill's stored due date is its first, and paying
+// never moves it, so reading that listed every bill set up before today as overdue, paid or not,
+// on the date it was set up with.
 //
 // Missed payments join them (shared/billMissed.ts): a date gone by with no payment once its grace
 // has run out and the import has reached it, with the question the Bills page asks. A missed bill
@@ -410,8 +440,7 @@ async function getUpcomingBills(
   env: Env,
   profileId: number,
   subscriptions: boolean,
-  asOf?: Date,
-  personsDay?: string
+  today: string
 ): Promise<BillsMail> {
   const bills = await db.all<
     ScheduledBill & {
@@ -432,10 +461,8 @@ async function getUpcomingBills(
         AND (type = 'bill' ${subscriptions ? "OR type = 'subscription'" : ''})`,
     profileId
   );
-  const today = (asOf ?? new Date()).toISOString().slice(0, 10);
-  // Missed payments on the date the matcher just ran on: the person's, when the send knows it.
-  const missedDay = personsDay ?? today;
-  const missedOf = await missedPayments(env.DB, bills, missedDay);
+  // Missed payments on the date the matcher just ran on, which is the one the days count from.
+  const missedOf = await missedPayments(env.DB, bills, today);
   const missed: MissedBillRow[] = [];
   for (const bill of bills) {
     const answer = missedOf.get(bill.id);
@@ -444,7 +471,7 @@ async function getUpcomingBills(
       name: bill.name,
       amount: bill.amount,
       occurrence: answer.occurrence,
-      question: missedQuestion(bill, answer, missedDay),
+      question: missedQuestion(bill, answer, today),
     });
   }
   const upcoming = comingUp(bills, today)
@@ -470,12 +497,11 @@ async function billsMailOf(
   env: Env,
   pids: readonly number[],
   subscriptions: boolean,
-  asOf?: Date,
-  personsDay?: string
+  today: string
 ): Promise<BillsMail> {
   const all: BillsMail = { upcoming: [], missed: [] };
   for (const pid of pids) {
-    const mail = await getUpcomingBills(env, pid, subscriptions, asOf, personsDay);
+    const mail = await getUpcomingBills(env, pid, subscriptions, today);
     all.upcoming.push(...mail.upcoming);
     all.missed.push(...mail.missed);
   }
@@ -495,8 +521,9 @@ export async function sendBillsRemindersForUser(env: Env, u: UserRow): Promise<b
   // never reminds them of a bill their bank has already paid. Their own profiles: they may change
   // each one. Only for a person the mail goes to, as each run spends D1 queries from the cron's
   // budget. On the person's date, in the zone the app last sent, so autopay records what is due on
-  // their calendar; UTC's without one.
-  const today = calendarDateIn(isTimeZone(u.time_zone) ? u.time_zone : 'UTC');
+  // their calendar and the mail counts the days from it; UTC's without one.
+  const timeZone = zoneOf(u);
+  const today = calendarDateIn(timeZone);
   for (const pid of pids) {
     try {
       await checkBillPayments(env.DB, pid, today, { start: isTimeZone(u.time_zone) });
@@ -509,21 +536,22 @@ export async function sendBillsRemindersForUser(env: Env, u: UserRow): Promise<b
     }
   }
   const subscriptions = await notifEnabled(env, pids[0], 'email_bills_subscriptions');
-  const { upcoming, missed } = await billsMailOf(env, pids, subscriptions, undefined, today);
+  const { upcoming, missed } = await billsMailOf(env, pids, subscriptions, today);
   const mail = renderBillsReminder({
     bills: upcoming,
     missed,
     currency: await profileCurrency(env, pids[0]),
     unsubUrl: unsubscribeUrl(await ensureUnsubToken(env, u), env),
     ...mailOriginsOf(env),
+    timeZone,
   });
   if (!mail) return false;
-  if (!(await withinQuota(env, u))) return false;
-  // Idempotent per calendar day: the daily cron re-firing can't double-send.
-  const dedupKey = `bills:${new Date().toISOString().slice(0, 10)}`;
+  if (!(await withinQuota(env, u, today.slice(0, 7)))) return false;
+  // Idempotent per run: the daily cron re-firing can't double-send.
+  const dedupKey = `bills:${runDay(new Date())}`;
   if (!(await claimReminderSlot(env, u.id, dedupKey))) return false;
   if (!(await sendClaimed(env, u.id, dedupKey, u.email, mail))) return false;
-  await recordSend(env, u.id);
+  await recordSend(env, u.id, today.slice(0, 7));
   return true;
 }
 
@@ -534,15 +562,15 @@ export async function sendBillsRemindersForUser(env: Env, u: UserRow): Promise<b
  * threshold of 0 here so the preview has content even when nothing is over 80%.
  * Returns null when the user's data produces no content at all.
  *
- * `now` is the requester's wall clock (local-date.ts localNow), so "today" and "this month"
- * are theirs. The scheduled sends have no requester and stay on UTC: they fire between 08:00
- * and 10:00 UTC, when only zones from UTC-9 westward are still on the previous day.
+ * `today` is the requester's date (local-date.ts localToday), so "today" and "this month" are
+ * theirs, and `timeZone` their zone, for the year in the footer. Both are UTC's when left out.
  */
 export async function composeReminderPreview(
   env: Env,
   userId: number,
   type: 'budget' | 'spending' | 'bills',
-  now: Date = new Date()
+  today: string = calendarDateIn('UTC'),
+  timeZone = 'UTC'
 ): Promise<RenderedEmail | null> {
   const u = await db.first<UserRow>(
     env.DB,
@@ -559,23 +587,17 @@ export async function composeReminderPreview(
   // scheduled sends always use "now", but previews are usually fired against imported
   // history — computing the current calendar month would yield an empty report / an
   // all-0% alert when the data ends months earlier. (Bills are forward-looking, so the
-  // bills preview always uses the real "now".)
+  // bills preview always uses the real "now".) Dates stay YYYY-MM-DD strings: a Date made
+  // from one is midnight UTC.
   const inClause = db.inList(pids);
   const latest = await db.first<{ d: string | null }>(
     env.DB,
     `SELECT MAX(date) AS d FROM transactions WHERE profile_id ${inClause.sql}`,
     inClause.param
   );
-  let asOf = now;
-  if (latest?.d) {
-    const latestDate = new Date(latest.d);
-    if (!isNaN(latestDate.getTime()) && latestDate < now) asOf = latestDate;
-  }
-  const periodLabel = asOf.toLocaleDateString('en-US', {
-    month: 'long',
-    year: 'numeric',
-    timeZone: 'UTC',
-  });
+  const latestDay = typeof latest?.d === 'string' ? latest.d.slice(0, 10) : '';
+  const asOf = /^\d{4}-\d{2}-\d{2}$/.test(latestDay) && latestDay < today ? latestDay : today;
+  const periodLabel = formatDate(asOf, 'monthLong');
 
   if (type === 'spending') {
     for (const pid of pids) {
@@ -587,6 +609,7 @@ export async function composeReminderPreview(
         periodLabel,
         test: true,
         ...mailOriginsOf(env),
+        timeZone,
       });
       if (mail) return mail;
     }
@@ -595,7 +618,7 @@ export async function composeReminderPreview(
 
   if (type === 'bills') {
     const subscriptions = await notifEnabled(env, pids[0], 'email_bills_subscriptions');
-    const { upcoming, missed } = await billsMailOf(env, pids, subscriptions, now);
+    const { upcoming, missed } = await billsMailOf(env, pids, subscriptions, today);
     return renderBillsReminder({
       bills: upcoming,
       missed,
@@ -603,11 +626,12 @@ export async function composeReminderPreview(
       unsubUrl,
       test: true,
       ...mailOriginsOf(env),
+      timeZone,
     });
   }
 
   const all: BudgetAlert[] = [];
-  for (const pid of pids) all.push(...(await getBudgetAlerts(env, pid, 0, asOf)));
+  for (const pid of pids) all.push(...(await getBudgetAlerts(env, pid, 0, asOf.slice(0, 7))));
   const seen = new Set<string>();
   const deduped = all
     .sort((a, b) => b.percentage - a.percentage)
@@ -619,6 +643,7 @@ export async function composeReminderPreview(
     periodLabel,
     test: true,
     ...mailOriginsOf(env),
+    timeZone,
   });
 }
 

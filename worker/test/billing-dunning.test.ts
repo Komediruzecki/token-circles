@@ -56,6 +56,18 @@ describe('a declined card', () => {
     expect(out?.mail.html).toContain('21 September 2026');
   });
 
+  it('says that day where the account holder is, not where UTC is', () => {
+    // 1790000000 is 14:13 UTC on 21 September 2026: already 04:13 on the 22nd on Kiritimati.
+    const out = mailForBillingEvent(
+      'invoice.payment_failed',
+      FAILED,
+      { ...ACCOUNT, time_zone: 'Pacific/Kiritimati' },
+      APP
+    );
+    expect(out?.mail.html).toContain('22 September 2026');
+    expect(out?.mail.text).toContain('22 September 2026');
+  });
+
   it('reports the amount in major units, as a person would write it', () => {
     const out = mailFor('invoice.payment_failed', FAILED);
 

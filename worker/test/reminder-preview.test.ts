@@ -8,8 +8,8 @@ import { composeReminderPreview } from '../src/reminders';
 
 const today = new Date().toISOString().split('T')[0];
 
-/** The person's wall clock on 8 October 2026, as local-date.ts localNow gives it. */
-const OCTOBER_8 = new Date('2026-10-08T09:00:00Z');
+/** The person's date on 8 October 2026, as local-date.ts localToday gives it. */
+const OCTOBER_8 = '2026-10-08';
 
 /** The lines of a reminder's plain text that list a budget or a bill. */
 const listed = (text: string) => text.split('\n').filter((line) => line.startsWith('- '));
