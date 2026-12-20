@@ -398,7 +398,7 @@ for (const { name, viewport, touch } of VIEWPORTS) {
           const label = input.closest('[class*="sliderField"]')!.querySelector('label')!
           return {
             past: wrap.right - card.right,
-            height: wrap.height,
+            height: input.getBoundingClientRect().height,
             labelLines: Math.round(label.getBoundingClientRect().height / 16),
             sideways: document.documentElement.scrollWidth - document.documentElement.clientWidth,
           }
