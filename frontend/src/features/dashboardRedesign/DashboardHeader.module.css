@@ -131,7 +131,11 @@
   border: 1px solid var(--border);
   border-radius: 999px;
   max-width: 100%;
+  /* Sideways only, and a vertical swipe on it still scrolls the page (Loans.module.css .tabs says why). */
   overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  touch-action: pan-x pan-y;
   scrollbar-width: none;
 }
 

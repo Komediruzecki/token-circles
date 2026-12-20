@@ -1355,7 +1355,11 @@
   }
 
   .mobileUpcomingStrip {
+    /* Sideways only, and a vertical swipe on it still scrolls the page (Loans.module.css .tabs says why). */
     display: flex;
+    overflow-y: hidden;
+    overscroll-behavior-x: contain;
+    touch-action: pan-x pan-y;
     gap: 8px;
     overflow-x: auto;
     scrollbar-width: none;

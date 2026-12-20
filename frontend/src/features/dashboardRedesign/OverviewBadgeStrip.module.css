@@ -83,7 +83,11 @@
   gap: 14px;
   flex: 1 1 auto;
   min-width: 0;
+  /* Sideways only, and a vertical swipe on it still scrolls the page (Loans.module.css .tabs says why). */
   overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  touch-action: pan-x pan-y;
   padding: 6px 20px 6px 4px;
   scrollbar-width: none;
   mask-image: linear-gradient(to right, currentColor calc(100% - 24px), transparent 100%);

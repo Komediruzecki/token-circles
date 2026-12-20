@@ -73,6 +73,7 @@ export default function OverviewBadgeStrip(props: OverviewBadgeStripProps) {
       >
         <div
           class={styles.shelf}
+          data-test-id="badge-rail-shelf"
           ref={(el) => {
             onCleanup(scrollHorizontallyOnWheel(el))
           }}
