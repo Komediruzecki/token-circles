@@ -1,4 +1,11 @@
-import { LOAN_MESSAGES as M, periodEndMessage, periodStartMessage } from '../../loanSchema';
+import { BANK_PARITY_LOAN } from '../../fixtures/loanParity';
+import { calculateLoan } from '../../loanSchedule';
+import {
+  LOAN_MESSAGES as M,
+  paidOnRangeMessage,
+  periodEndMessage,
+  periodStartMessage,
+} from '../../loanSchema';
 import { expectMoney } from '../helpers';
 import { added, expectOk, scenario } from '../types';
 import type { ContractApi, Expect, Json } from '../types';
@@ -394,4 +401,194 @@ export const loanScenarios = [
     const third = await loan(api, expect, { name: 'Third' });
     expect((await loans(api, expect)).map((l) => l.id)).toEqual([third, second, first]);
   }),
+
+  scenario(
+    'a loan keeps the bank terms it is saved with, and its schedule follows them',
+    async (api, expect) => {
+      // Invented: 100,000 at 3 % over 120 months with 30,000 left for the last installment. Its
+      // first payment is years away, so the list's next payment is the first one.
+      const id = await loan(api, expect, BANK_LOAN);
+      const one = await loanDetail(api, expect, id);
+      expect(one).toMatchObject({
+        repayment_type: 'annuity_residual',
+        interest_method: 'proportional',
+        bank_rounding: 1,
+        payout_date: '2040-01-08',
+        interest_only_months: null,
+      });
+      expectMoney(expect, one.residual_amount, 30000);
+
+      // round(annuity(70,000, 120)) + round(30,000 x 0.0025): 675.93 + 75.00.
+      const listed = (await loans(api, expect)).find((l) => l.id === id);
+      expect(listed).toMatchObject({ repayment_type: 'annuity_residual', bank_rounding: 1 });
+      expectMoney(expect, listed.monthly_payment, 750.93);
+
+      const plan = await schedule(api, expect, id);
+      expect(plan).toEqual(calculateLoan({ ...BANK_LOAN, prepayments: [], rate_periods: [] }));
+      expectMoney(expect, plan.schedule[119].payment, 30750.21);
+      // 100,000 at 3 % for the 7 days from the payout to the first period.
+      expect(plan.interim).toMatchObject({ from: '2040-01-08', to: '2040-01-15', days: 7 });
+      expectMoney(expect, plan.interim.amount, 58.33);
+
+      // Another type takes no residual: it goes with the change.
+      expectOk(
+        expect,
+        await api.put(`/api/loans/${id}`, { ...BANK_LOAN, repayment_type: 'annuity' }),
+        'PUT a plain annuity'
+      );
+      expect(await loanDetail(api, expect, id)).toMatchObject({
+        repayment_type: 'annuity',
+        residual_amount: null,
+      });
+    }
+  ),
+
+  scenario(
+    'a loan saved without bank terms has none, and calculates as before',
+    async (api, expect) => {
+      const id = await loan(api, expect);
+      expect(await loanDetail(api, expect, id)).toMatchObject({
+        repayment_type: null,
+        residual_amount: null,
+        interest_method: null,
+        bank_rounding: null,
+        payout_date: null,
+        interest_only_months: null,
+      });
+      const plan = await schedule(api, expect, id);
+      expect(plan.interim).toBeUndefined();
+      expect(plan.summary.interimInterest).toBeUndefined();
+    }
+  ),
+
+  scenario(
+    'an extra payment keeps the day it was paid, and owes interest for its days',
+    async (api, expect) => {
+      const id = await loan(api, expect, {
+        ...BANK_LOAN,
+        repayment_type: 'annuity',
+        payout_date: null,
+      });
+      // Paid 12 days after payment 2: it goes with payment 2, whatever month is sent.
+      const added = await api.post(`/api/loans/${id}/prepayments`, {
+        month: 9,
+        amount: 5000,
+        note: 'bonus',
+        paid_on: '2040-03-27',
+      });
+      expectOk(expect, added, 'POST a dated extra payment');
+      const [saved] = (await loanDetail(api, expect, id)).prepayments;
+      expect(saved).toMatchObject({ month: 2, note: 'bonus', paid_on: '2040-03-27' });
+      expectMoney(expect, saved.amount, 5000);
+
+      // 5,000 at 3 % for 12 days is 5.00, paid with payment 3. Rule 8 then picks 112 payments.
+      const plan = await schedule(api, expect, id);
+      expectMoney(expect, plan.schedule[2].day_interest, 5);
+      expectMoney(expect, plan.schedule[2].payment, 963.87);
+      expectMoney(expect, plan.schedule[3].payment, 958.87);
+      expect(plan.schedule).toHaveLength(114);
+
+      // A new day moves it to the payment that day comes after.
+      expectOk(
+        expect,
+        await api.put(`/api/loans/${id}/prepayments/${saved.id}`, {
+          month: 2,
+          amount: 5000,
+          note: 'bonus',
+          paid_on: '2040-05-02',
+        }),
+        'PUT a new day'
+      );
+      expect((await loanDetail(api, expect, id)).prepayments[0]).toMatchObject({
+        month: 3,
+        paid_on: '2040-05-02',
+      });
+
+      // A day outside the loan is refused at the day, in the same words in both runtimes.
+      const outside = await api.post(`/api/loans/${id}/prepayments`, {
+        amount: 100,
+        paid_on: '2050-01-16',
+      });
+      expect(outside.status).toBe(400);
+      expect(outside.body.fields).toEqual({
+        paid_on: paidOnRangeMessage('2040-02-15', '2050-01-15'),
+      });
+
+      // One without a day is stored without one, as before.
+      expectOk(
+        expect,
+        await api.post(`/api/loans/${id}/prepayments`, { month: 5, amount: 100, note: '' }),
+        'POST an extra payment without a day'
+      );
+      const undated = (await loanDetail(api, expect, id)).prepayments.find(
+        (p: Json) => p.month === 5
+      );
+      expect(undated.paid_on ?? null).toBeNull();
+    }
+  ),
+
+  scenario(
+    'a loan with every bank rule calculates to the cent the engine does',
+    async (api, expect) => {
+      const { rate_periods: periods, prepayments, ...terms } = BANK_PARITY_LOAN;
+      const id = await loan(api, expect, { ...terms, rate_periods: periods });
+      for (const extra of prepayments) {
+        expectOk(
+          expect,
+          await api.post(`/api/loans/${id}/prepayments`, extra),
+          `POST the extra payment with payment ${extra.month}`
+        );
+      }
+      const plan = await schedule(api, expect, id);
+      expect(plan).toEqual(calculateLoan(BANK_PARITY_LOAN));
+      expect(plan.schedule).toHaveLength(202);
+      expectMoney(expect, plan.schedule[201].payment, 54908.24);
+    }
+  ),
+
+  scenario(
+    'the bank terms are refused in the same words, at the same fields',
+    async (api, expect) => {
+      const refused = await api.post(
+        '/api/loans',
+        loanForm({
+          repayment_type: 'annuity_residual',
+          interest_method: 'daily',
+          payout_date: '2026-02-01',
+          interest_only_months: 60,
+        })
+      );
+      expect(refused.status).toBe(400);
+      expect(refused.body.fields).toEqual({
+        interest_method: M.interestMethod,
+        residual_amount: M.residual,
+        payout_date: M.payoutAfterStart,
+        interest_only_months: M.interestOnlyTerm,
+      });
+      expect(await loans(api, expect)).toEqual([]);
+
+      // A smaller loan than its residual is refused at the residual, which the edit leaves alone.
+      const id = await loan(api, expect, BANK_LOAN);
+      const smaller = await api.put(`/api/loans/${id}`, { principal: 20000 });
+      expect(smaller.status).toBe(400);
+      expect(smaller.body.fields).toEqual({ residual_amount: M.residualBelow });
+      expectMoney(expect, (await loanDetail(api, expect, id)).principal, 100000);
+    }
+  ),
 ];
+
+/** An invented loan with the bank's terms, as the Loans dialog sends one. */
+export const BANK_LOAN = {
+  name: 'Flat',
+  principal: 100000,
+  interest_rate: 3,
+  term_months: 120,
+  start_date: '2040-02-15',
+  rate_periods: [],
+  repayment_type: 'annuity_residual',
+  residual_amount: 30000,
+  interest_method: 'proportional',
+  bank_rounding: 1,
+  payout_date: '2040-01-08',
+  interest_only_months: null,
+} as const;

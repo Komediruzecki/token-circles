@@ -12,6 +12,7 @@
    8-decimal rate) the bank's plan prints, and an amount off by any fraction of one is the bug these
    tests are for: a range would pass it. */
 import { describe, expect, it } from 'vitest'
+import { BANK_PARITY_LOAN } from '../../../../shared/fixtures/loanParity'
 import {
   amortizeLoan,
   calculateLoan,
@@ -383,28 +384,10 @@ describe('rule 10: money beyond the installments on a residual loan goes on a du
   })
 })
 
+// The loan of shared/fixtures/loanParity.ts: 180,000 with a 54,000 residual, a rate change at
+// payment 61, interim interest, three interest-only months, a dated extra payment and an undated one.
 describe('every rule together', () => {
-  /**
-   * Invented: 180,000 with 54,000 left for the last installment, 3.10 % to 3.85 % from payment 61,
-   * paid out on 8 February 2027, first payment 15 March 2027, three months of interest only, a
-   * 15,000 extra payment on 23 July 2029 that finishes sooner, and 2,500 more with payment 90.
-   */
-  const everything: LoanInput = {
-    principal: 180000,
-    interest_rate: 3.1,
-    start_date: '2027-03-15',
-    term_months: 240,
-    repayment_type: 'annuity_residual',
-    residual_amount: 54000,
-    bank_rounding: 1,
-    payout_date: '2027-02-08',
-    interest_only_months: 3,
-    rate_periods: [{ rate: 3.85, start_month: 61 }],
-    prepayments: [
-      { month: 29, amount: 15000, paid_on: '2029-07-23', note: 'bonus' },
-      { month: 90, amount: 2500 },
-    ],
-  }
+  const everything: LoanInput = BANK_PARITY_LOAN
 
   it('matches the independent reference where each rule lands', () => {
     const { rows, interim, events } = amortizeLoan(everything)

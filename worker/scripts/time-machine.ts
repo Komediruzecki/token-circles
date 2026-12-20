@@ -201,8 +201,10 @@ export const CHOSEN: Readonly<Record<string, readonly string[]>> = {
   housings: ['due_date'],
   // The tracking start date a sheet's last import was given, as a person types it.
   import_choices: ['start_date'],
-  loans: ['start_date'],
-  loan_prepayments: ['month'],
+  // The first payment's due day, and the day the bank paid the loan out (migration 0066).
+  loans: ['start_date', 'payout_date'],
+  // The payment an extra payment goes with, and the day it was paid when that is its own (0066).
+  loan_prepayments: ['month', 'paid_on'],
   loan_rate_periods: ['start_month', 'end_month'],
   portfolio_holdings: ['purchase_date'],
   recurring_transactions: ['day_of_month', 'next_date'],

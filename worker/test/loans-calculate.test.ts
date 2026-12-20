@@ -313,6 +313,13 @@ describe('GET /api/loans', () => {
       'term_months',
       'created_at',
       'profile_id',
+      // The bank's terms, columns of loans since migration 0066: empty on this loan.
+      'repayment_type',
+      'residual_amount',
+      'interest_method',
+      'bank_rounding',
+      'payout_date',
+      'interest_only_months',
       'total_prepaid',
       'prepayment_count',
       'remaining_balance',

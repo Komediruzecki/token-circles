@@ -7,8 +7,8 @@
  * the same input as `POST /api/loans/:id/calculate`: rate periods by start month, extra payments by
  * month, ties in the order they were added.
  */
-import { loanStatus } from '../../../../shared/loanSchedule'
-import type { LoanInput } from '../../../../shared/loanSchedule'
+import { bankTermsOf, loanStatus } from '../../../../shared/loanSchedule'
+import type { InterestMethod, LoanInput, RepaymentType } from '../../../../shared/loanSchedule'
 
 export interface StoredRatePeriod {
   /** The Worker's rows have one; local-first periods are kept in a list, in the order added. */
@@ -23,6 +23,8 @@ export interface StoredPrepayment {
   month: number
   amount: number
   note?: string | null
+  /** YYYY-MM-DD it was paid, when that is a day of its own (migration 0066). */
+  paid_on?: string | null
 }
 
 /** A loan as `GET /api/loans/:id` returns it, or as a local-first list row carries it. */
@@ -36,6 +38,13 @@ export interface StoredLoan {
   profile_id?: number
   rate_periods?: StoredRatePeriod[]
   prepayments?: StoredPrepayment[]
+  /** The bank's terms (migration 0066): empty, or absent from an older row, for none. */
+  repayment_type?: RepaymentType | null
+  residual_amount?: number | null
+  interest_method?: InterestMethod | null
+  bank_rounding?: number | boolean | null
+  payout_date?: string | null
+  interest_only_months?: number | null
 }
 
 /** A row of `GET /api/loans`, as either storage mode returns it. */
@@ -127,7 +136,9 @@ export function engineInput(loan: StoredLoan): LoanInput {
       month: p.month,
       amount: p.amount,
       note: p.note ?? '',
+      paid_on: p.paid_on ?? null,
     })),
+    ...bankTermsOf(loan as unknown as Record<string, unknown>),
   }
 }
 
@@ -142,6 +153,8 @@ export interface SavedExtra {
   month: number
   amount: number
   note: string
+  /** YYYY-MM-DD it was paid on, or null for one paid with its payment. */
+  paidOn: string | null
 }
 
 export function savedExtras(loan: StoredLoan): SavedExtra[] {
@@ -150,8 +163,13 @@ export function savedExtras(loan: StoredLoan): SavedExtra[] {
     month: p.month,
     amount: p.amount,
     note: p.note || '',
+    paidOn: p.paid_on || null,
   }))
-  return extras.sort((x, y) => x.month - y.month || x.ref - y.ref)
+  // By the payment each goes with, a dated one after an undated one of the same payment, as the
+  // schedule applies them, and by day among the dated.
+  return extras.sort(
+    (x, y) => x.month - y.month || (x.paidOn ?? '').localeCompare(y.paidOn ?? '') || x.ref - y.ref
+  )
 }
 
 /** Whether the loan has the details its own page needs: local-first rows carry them. */
