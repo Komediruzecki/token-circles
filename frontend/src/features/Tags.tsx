@@ -173,12 +173,27 @@ export default function Tags() {
   const selectedRules = createMemo(() => rules().filter((rule) => rule.tag_id === selectedTagId()))
 
   // Detail: monthly series + category breakdown for the selected tag.
+  //
+  // The fetcher never rejects, as the overview's. A rejected first load errors the resource, every
+  // read of `detail.latest` then throws, and with no boundary around them that surfaced as an
+  // unhandled rejection (CI on 4de8b166) or took the page down. A tag deleted in another tab or on
+  // another device answers 404: it drops out of the list without a word, as gone is all it says.
+  // Any other failure leaves the panel empty, and the next refresh asks again.
   const [detail, { refetch: refetchDetail }] = createResource(
     () => {
       const id = selectedTagId()
       return id === null ? null : { id, from: range().from, to: range().to }
     },
-    (key) => api.getTagSummary(key.id, { startDate: key.from, endDate: key.to })
+    (key) =>
+      api
+        .getTagSummary(key.id, { startDate: key.from, endDate: key.to })
+        .catch((err: unknown): Models.TagDetailSummary | null => {
+          if (errorStatus(err) === 404) {
+            if (selectedTagId() === key.id) setSelectedTagId(null)
+            refreshOverview()
+          }
+          return null
+        })
   )
 
   /** As refreshOverview, for the selected tag's detail panel. Declared after its resource so it

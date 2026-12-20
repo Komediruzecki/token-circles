@@ -254,4 +254,36 @@ describe('Tags, deleting a tag already deleted', () => {
       expect(card()).toBeNull()
     })
   })
+
+  // The page selects a lone tag and reads its details. A tag deleted before that read answers 404:
+  // the CI run of 4de8b166 failed on it once, as an unhandled ApiError, when the delete above landed
+  // before the details were read. Here the tag goes just before every details read, every time.
+  it('drops a selected tag deleted before its details are read, and says nothing', async () => {
+    await (await getDB()).add('tags', { id: TRIP, profile_id: 1, name: 'Trip', color: '#22aa66' })
+    const card = () => host.querySelector(`[data-test-id="tag-card-${String(TRIP)}"]`)
+    const { api } = await import('../../core/api')
+    const read = api.getTagSummary.bind(api)
+    const details = vi.spyOn(api, 'getTagSummary').mockImplementation(async (...args) => {
+      await (await getDB()).delete('tags', TRIP)
+      return read(...args)
+    })
+    const unhandled: unknown[] = []
+    const keep = (reason: unknown) => {
+      unhandled.push(reason)
+    }
+    process.on('unhandledRejection', keep)
+    try {
+      await mount('tags', () => details.mock.calls.length > 0)
+      // Long enough for the read to answer, and for a rejection nobody handled to be reported.
+      await details.mock.results[0]!.value.catch(() => undefined)
+      await new Promise((done) => setTimeout(done, 50))
+      expect(unhandled).toEqual([])
+      await vi.waitFor(() => {
+        expect(card()).toBeNull()
+      })
+      expect(toasts()).toEqual([])
+    } finally {
+      process.off('unhandledRejection', keep)
+    }
+  })
 })
