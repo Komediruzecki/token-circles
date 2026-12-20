@@ -83,8 +83,10 @@ of the app (`GET /api/auth/me`) and on bills reads. A signed-in request that sen
 header (an API token, an `/api/v1/import` upload, an MCP client, an app older than the header)
 reads that stored zone, through the check that let it in (`fallBackToStoredZone`). The scheduled
 jobs have no caller, so they read it per person: the reminder mails, the week-one mails, and the
-sheet sync and email-in for the profile's owner (`ownersZone`). UTC's calendar is left only for
-someone whose app has never sent a zone. Timestamps (`created_at`, expiries, rate-limit windows)
+sheet sync and email-in for the profile's owner (`ownersZone`). A mail a request sends goes on
+its recipient's calendar: the zone stored with the account it goes to, and the request's when
+there is none (`mailZone`, `mailZoneFor`). UTC's calendar is left only for someone whose app has
+never sent a zone. Timestamps (`created_at`, expiries, rate-limit windows)
 are instants and stay `new Date()`. The rules, for every change that touches a date, are in
 `.claude/skills/calendar-dates/SKILL.md`.
 

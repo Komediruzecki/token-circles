@@ -16,6 +16,7 @@ import { renderEmailChange, renderEmailChangeNotice } from './emailTemplates';
 import { HttpError } from './http';
 import { clientIp, enforce } from './ratelimit';
 import { aboutOrigin } from './reminders';
+import { requestTimeZone } from './local-date';
 import { claimWelcomeOnMove, welcomeClaimed } from './welcome';
 import { STORED_EMAIL_PATTERN } from '../../shared/signInSchema';
 
@@ -122,6 +123,8 @@ export async function sendEmailChangeLink(
     appUrl: base,
     aboutUrl: aboutOrigin(c.env),
     assetOrigin: base,
+    // The account's own request: its zone, or the one its app last sent.
+    timeZone: requestTimeZone(c),
   });
   const result = await sendMail(c.env, email, mail.subject, mail.html, { text: mail.text }).catch(
     (e: unknown) => {
@@ -158,6 +161,7 @@ async function mailEmailChangeNotice(
     newEmail: named,
     appUrl: appBase(c),
     aboutUrl: aboutOrigin(c.env),
+    timeZone: requestTimeZone(c),
   });
   await sendMail(c.env, current, notice.subject, notice.html, { text: notice.text }).catch(
     (e: unknown) => {

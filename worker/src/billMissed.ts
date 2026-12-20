@@ -8,6 +8,7 @@
  * on its account, or on its profile for a bill with no account, read as autopay reads it
  * (billMatching.ts importedDays), with shared/billMissed.ts importedThroughFor.
  */
+import { dayOfInstant } from '../../shared/calendarDate';
 import { addDays } from '../../shared/calendarMonths';
 import { importedThroughFor, LOOKBACK_DAYS, missedPayment } from '../../shared/billMissed';
 import type { MissedBill, MissedPayment, MissedPaymentRow } from '../../shared/billMissed';
@@ -30,13 +31,16 @@ const READ_MARGIN_DAYS = 40;
  * are payments worked out and not written (billMatching.ts plannedPayments), for a read by someone
  * who may not change the profile. `imported` holds where a profile's imports reach when the read
  * has it already, from the matcher's run before it; a profile it leaves out is read here.
+ * `timeZone` is the person's, for the instants a miss reads (when a bill was added, when a payment
+ * was recorded): this runtime's clock is UTC.
  */
 export async function missedPayments(
   DB: D1Database,
   bills: readonly MissedReadBill[],
   today: string,
   planned: readonly (MissedPaymentRow & { bill_id: number })[] = [],
-  imported: ReadonlyMap<number, ImportedDays> = new Map()
+  imported: ReadonlyMap<number, ImportedDays> = new Map(),
+  timeZone = 'UTC'
 ): Promise<Map<number, MissedPayment | null>> {
   const answers = new Map<number, MissedPayment | null>();
   const byProfile = new Map<number, MissedReadBill[]>();
@@ -75,6 +79,7 @@ export async function missedPayments(
           today,
           importedThrough: importedThroughFor(bill, reach),
           imports: reach.profile !== null,
+          dayOfInstant: (value) => dayOfInstant(value, timeZone),
         })
       );
     }

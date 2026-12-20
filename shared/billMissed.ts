@@ -41,6 +41,7 @@ import type { ImportedDays } from './billAutopay';
 import { addDays } from './calendarMonths';
 import { billFrequency, coveredDate, datesOnOrBefore, paymentCovers } from './billSchedule';
 import type { BillTiming } from './billSchedule';
+import { dayOfMoment } from './dateFormat';
 
 /** What the rule reads of a bill. */
 export interface MissedBill extends BillTiming {
@@ -79,6 +80,14 @@ export interface MissedInput {
    * import to mention. Read from importedThrough when not given.
    */
   imports?: boolean;
+  /**
+   * Reads an instant a miss looks at (when the bill was added, when a payment was recorded) as the
+   * day it fell on for the person, YYYY-MM-DD, '' for what is not one. The Worker passes one in the
+   * person's zone (shared/calendarDate.ts dayOfInstant), its own clock being UTC; the app leaves it
+   * out, and this runtime's zone, the device's, is the person's (dateFormat.ts dayOfMoment). A
+   * reader, not a zone, so the app's bundle does not take in the zone formatter.
+   */
+  dayOfInstant?: (value: unknown) => string;
 }
 
 /** A bill's missed or waiting date, as GET /api/bills answers it in `missed_payment`. */
@@ -172,17 +181,31 @@ function autopayDone(bill: MissedBill): string | null {
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
-/** The YYYY-MM-DD at the start of a stored value, or null. */
+/** The YYYY-MM-DD at the start of a stored date (a paid date, a due date), or null. */
 const dayOf = (value: unknown): string | null =>
   typeof value === 'string' && DATE.test(value.slice(0, 10)) ? value.slice(0, 10) : null;
+
+/** The reader of a miss's instants: the caller's, else this runtime's zone (see MissedInput). */
+type InstantReader = (value: unknown) => string;
+
+/**
+ * The day an instant (a created_at) fell on for the person, or null. Its first ten characters are
+ * UTC's day: at 00:30 in Zagreb, still yesterday.
+ */
+const instantDay = (value: unknown, read: InstantReader): string | null => read(value) || null;
 
 /** Whether a stored flag is off: 0 or false. Anything else counts as active, as is_active reads. */
 const paused = (value: unknown) => value === 0 || value === false || value === '0';
 
 /** Whether a payment answers a miss: recorded by hand once the grace had run out. */
-function answeredLate(row: MissedPaymentRow, date: string, grace: number): boolean {
+function answeredLate(
+  row: MissedPaymentRow,
+  date: string,
+  grace: number,
+  read: InstantReader
+): boolean {
   if (row.kind !== 'outside' && row.kind !== 'recorded') return false;
-  const made = dayOf(row.created_at);
+  const made = instantDay(row.created_at, read);
   return made !== null && made > addDays(date, grace);
 }
 
@@ -264,7 +287,8 @@ function paidByDate(input: MissedInput, date: string): boolean {
 
 /** This miss and the earlier ones the app can tell (see the header). */
 function missesUpTo(input: MissedInput, due: string, grace: number): number {
-  const added = dayOf(input.bill.created_at);
+  const read = input.dayOfInstant ?? dayOfMoment;
+  const added = instantDay(input.bill.created_at, read);
   const resumed = dayOf(input.bill.resumed_on);
   const from = addDays(input.today, -LOOKBACK_DAYS);
   // Each date's payment: the one filed under it, else one whose paid day covers it.
@@ -285,7 +309,7 @@ function missesUpTo(input: MissedInput, due: string, grace: number): number {
       break;
     }
     const row = filed.get(date);
-    if (row ? answeredLate(row, date, grace) : i === 0 && !paidByDate(input, date)) misses++;
+    if (row ? answeredLate(row, date, grace, read) : i === 0 && !paidByDate(input, date)) misses++;
   }
   return misses;
 }

@@ -81,7 +81,9 @@ export function readAutoLinkFrom(value: unknown): string | null | undefined {
   const match = ISO_DAY.exec(day);
   if (!match) return undefined;
   const [y, m, d] = [Number(match[1]), Number(match[2]), Number(match[3])];
-  return m >= 1 && m <= 12 && d >= 1 && d <= daysInMonth(y, m) ? day : undefined;
+  // Years 0000 to 0099 stay refused, as the Date.UTC round trip this replaced refused them (it
+  // reads them as 19xx).
+  return y >= 100 && m >= 1 && m <= 12 && d >= 1 && d <= daysInMonth(y, m) ? day : undefined;
 }
 
 /** The settings with the review window never narrower than the link window. */

@@ -4,7 +4,6 @@ import { profileArg } from './args';
 import { HttpError, refuse } from '../http';
 import * as db from '../db';
 import { configuredBaseCurrency } from '../base-currency';
-import { requestTimeZone } from '../local-date';
 import { recalcGoalsByCategory } from '../recalc-goals';
 import { reversibleTransferGroups, unlinkTransferGroups } from '../transfer-halves';
 import { ensureLoanCategory } from '../routes/transfers';
@@ -284,7 +283,7 @@ defineTool({
       await c.env.DB.batch(stmts.slice(i, i + 100));
     }
     for (const catId of affectedCats) {
-      await recalcGoalsByCategory(c.env.DB, catId, [profileId], requestTimeZone(c));
+      await recalcGoalsByCategory(c.env.DB, catId, [profileId]);
     }
 
     return guardSize({
