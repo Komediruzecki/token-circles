@@ -590,7 +590,7 @@ billingRoutes.post('/api/billing/webhook', async (c) => {
   const accountFor = (customerId: unknown) =>
     db.first<BillingAccount>(
       c.env.DB,
-      'SELECT email, plan FROM users WHERE stripe_customer_id = ?',
+      'SELECT email, plan, time_zone FROM users WHERE stripe_customer_id = ?',
       String(customerId)
     );
 

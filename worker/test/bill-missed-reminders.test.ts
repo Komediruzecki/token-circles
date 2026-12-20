@@ -137,7 +137,7 @@ describe('the bills email', () => {
     expect(theirs!.text).not.toContain('Example Home Loan');
     expect(theirs!.text).not.toContain('Water');
     // The preview Settings sends reads the same way.
-    const preview = await composeReminderPreview(env, OWNER, 'bills', new Date());
+    const preview = await composeReminderPreview(env, OWNER, 'bills');
     expect(preview?.text).toContain(LOAN_QUESTION);
     expect(preview?.text).not.toContain('Example Boat Loan');
   });

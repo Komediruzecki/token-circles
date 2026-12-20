@@ -17,7 +17,7 @@ import {
 import type { UserRow } from '../reminders';
 import { enforce } from '../ratelimit';
 import { requireFeature } from '../plan';
-import { localNow } from '../local-date';
+import { localToday, requestTimeZone } from '../local-date';
 import { WEEK_ONE_LIST, weekOneAhead } from '../weekOne';
 
 // Email/reminder preferences + test/trigger/unsubscribe. Per-type prefs live in `settings`
@@ -182,9 +182,15 @@ notificationsRoutes.post('/api/notifications/test-email', requireAuth, async (c)
   if (!user?.email) throw new HttpError(400, 'No email on your account');
 
   const type = ((await c.req.json().catch(() => ({}))) as { type?: string }).type ?? 'basic';
-  let mail = renderTestBasic(mailOriginsOf(c.env));
+  let mail = renderTestBasic({ ...mailOriginsOf(c.env), timeZone: requestTimeZone(c) });
   if (type === 'spending' || type === 'budget' || type === 'bills') {
-    const preview = await composeReminderPreview(c.env, c.get('userId'), type, localNow(c));
+    const preview = await composeReminderPreview(
+      c.env,
+      c.get('userId'),
+      type,
+      localToday(c),
+      requestTimeZone(c)
+    );
     if (!preview) {
       throw new HttpError(
         400,

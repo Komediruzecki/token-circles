@@ -51,7 +51,6 @@ const ALLOWED: Record<string, RegExp[]> = {
   'frontend/src/components/LogViewer.tsx': [/new Date\(log\.timestamp\)\.toLocaleTimeString\(\)/],
   'frontend/src/core/logger.ts': [/new Date\(timestamp\)\.toLocaleTimeString\(\)/],
   // The mails keep their own formats.
-  'worker/src/reminders.ts': [/asOf\.toLocaleDateString\('en-US'/],
   'worker/src/emailTemplates.ts': [/opts\.nextAttempt\.toLocaleDateString\('en-GB'/],
 }
 
