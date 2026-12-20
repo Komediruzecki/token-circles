@@ -12,6 +12,7 @@ import { added, expectOk, scenario } from '../types';
 import type { ContractApi, Expect, Json, Owned } from '../types';
 import { account, accountBody } from './accounts';
 import { sourceForm } from './importSources';
+import { BANK_LOAN } from './loans';
 import { fillProfile, NONE, profileList } from './profiles';
 import { ANSWERS, answersKeyOf } from './settings';
 
@@ -235,6 +236,43 @@ export const backup = [
       credit_rate: 15.9,
     });
   }),
+
+  scenario(
+    "a backup keeps a loan's bank terms and the day of its extra payment",
+    async (api, expect) => {
+      const id = await added(api, expect, '/api/loans', {
+        ...BANK_LOAN,
+        interest_only_months: 6,
+      });
+      expectOk(
+        expect,
+        await api.post(`/api/loans/${id}/prepayments`, {
+          amount: 5000,
+          note: 'bonus',
+          paid_on: '2040-03-27',
+        }),
+        'POST a dated extra payment'
+      );
+      const before = (await api.post(`/api/loans/${id}/calculate`, {})).body;
+
+      const back = await restoredAsIs(api, expect);
+      const loan = ((await back.get('/api/loans')).body as Json[]).find((l) => l.name === 'Flat');
+      expect(loan).toMatchObject({
+        repayment_type: 'annuity_residual',
+        residual_amount: 30000,
+        interest_method: 'proportional',
+        bank_rounding: 1,
+        payout_date: '2040-01-08',
+        interest_only_months: 6,
+      });
+      const detail = (await back.get(`/api/loans/${loan.id}`)).body;
+      expect(detail.prepayments).toEqual([
+        expect.objectContaining({ month: 2, amount: 5000, note: 'bonus', paid_on: '2040-03-27' }),
+      ]);
+      // The restored loan calculates to the cent as the one backed up did.
+      expect((await back.post(`/api/loans/${loan.id}/calculate`, {})).body).toEqual(before);
+    }
+  ),
 
   scenario('a backup keeps the bank formats an import read', async (api, expect) => {
     expectOk(

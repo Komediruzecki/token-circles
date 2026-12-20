@@ -5,7 +5,7 @@
  * Worker's routes check them: a refused body answers 400 with what is wrong at each field, and an
  * edit checks and writes only what it changes.
  */
-import { calculateLoan, loanStatus } from '../../../../../shared/loanSchedule'
+import { bankTermsOf, calculateLoan, loanStatus } from '../../../../../shared/loanSchedule'
 import {
   checkExtraPaymentCreate,
   checkExtraPaymentEdit,
@@ -212,7 +212,7 @@ export async function loanPrepaymentAdd(
   const db = await getDB()
   const loan = await currentProfileRecord('loans', idParam(params))
   if (!loan) return notFound('Loan')
-  const extra = checkExtraPaymentCreate(body, loan.term_months)
+  const extra = checkExtraPaymentCreate(body, loan.term_months, loan.start_date)
   if (!extra.ok) return refuse(extra.fields)
   giveIds(loan)
   const prepayments = loan.prepayments || []
@@ -239,7 +239,7 @@ export async function loanPrepaymentUpdate(
   const prepayments = loan.prepayments || []
   const index = prepayments.findIndex((p: { id: number }) => p.id === prepayId)
   if (index < 0) return notFound('Extra payment')
-  const extra = checkExtraPaymentEdit(body, prepayments[index], loan.term_months)
+  const extra = checkExtraPaymentEdit(body, prepayments[index], loan.term_months, loan.start_date)
   if (!extra.ok) return refuse(extra.fields)
   prepayments[index] = { ...prepayments[index], ...extra.value }
   loan.prepayments = prepayments
@@ -265,6 +265,7 @@ export async function loanPrepaymentsDelete(params: Record<string, string>): Pro
 /**
  * A stored loan as the shared engine reads it. The record carries its own rate periods and extra
  * payments, and its interest_rate is the base rate the engine charges where no period applies.
+ * The bank's terms go with it, empty for a loan that has none, as the Worker's row has them.
  */
 function loanInput(loan: Record<string, any>): LoanInput {
   return {
@@ -274,6 +275,7 @@ function loanInput(loan: Record<string, any>): LoanInput {
     term_months: loan.term_months,
     rate_periods: loan.rate_periods ?? [],
     prepayments: loan.prepayments ?? [],
+    ...bankTermsOf(loan),
   }
 }
 

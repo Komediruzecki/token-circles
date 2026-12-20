@@ -84,8 +84,22 @@ export function normalizeSavingsGoal<T>(goal: T): T {
   return { current_amount: 0, deadline: g.target_date || null, created_at: '', ...g } as T
 }
 
+/**
+ * A loan as the Worker answers it: every column there. The bank's terms (migration 0066) are empty
+ * on a loan saved before them. An extra payment saved without a day has no `paid_on` here, where
+ * the Worker's row has it empty: both read as none.
+ */
 export function normalizeLoan<T>(loan: T): T {
-  return { created_at: '', ...(loan as Row) } as T
+  return {
+    created_at: '',
+    repayment_type: null,
+    residual_amount: null,
+    interest_method: null,
+    bank_rounding: null,
+    payout_date: null,
+    interest_only_months: null,
+    ...(loan as Row),
+  } as T
 }
 
 export function normalizeBill<T>(bill: T): T {

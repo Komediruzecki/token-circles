@@ -23,3 +23,31 @@ export const PARITY_LOAN = {
     { month: 20, amount: 3000, note: '' },
   ],
 } satisfies LoanInput;
+
+/**
+ * Test data, not app code: a loan that follows its bank (shared/loanSchedule.ts, "A loan that
+ * follows its bank") with every rule at once. Invented: 180,000 with 54,000 left for the last
+ * installment, 3.10 % to 3.85 % from payment 61, paid out on 8 February 2027 with the first
+ * payment on 15 March 2027, three months of interest only, a 15,000 extra payment on 23 July 2029
+ * that finishes sooner, and 2,500 more with payment 90. frontend/src/core/__tests__/
+ * loanScheduleBank.test.ts checks its schedule against an independent reference; both runtimes
+ * store it through their API and must calculate it to exactly `calculateLoan(BANK_PARITY_LOAN)`
+ * (shared/contract/scenarios/loans.ts).
+ */
+export const BANK_PARITY_LOAN = {
+  principal: 180000,
+  interest_rate: 3.1,
+  start_date: '2027-03-15',
+  term_months: 240,
+  repayment_type: 'annuity_residual',
+  residual_amount: 54000,
+  interest_method: 'proportional',
+  bank_rounding: 1,
+  payout_date: '2027-02-08',
+  interest_only_months: 3,
+  rate_periods: [{ rate: 3.85, start_month: 61, end_month: null }],
+  prepayments: [
+    { month: 29, amount: 15000, note: 'bonus', paid_on: '2029-07-23' },
+    { month: 90, amount: 2500, note: '', paid_on: null },
+  ],
+} satisfies LoanInput;

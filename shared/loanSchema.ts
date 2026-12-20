@@ -32,12 +32,42 @@
  *   A rate period an edit sends back unchanged is kept as it is stored; one it adds or changes is
  *   checked. Unknown keys are dropped.
  *
+ * The bank's terms (shared/loanSchedule.ts, "A loan that follows its bank") are all optional, and
+ * empty is what a loan without them stores, which calculates as the app always has:
+ *
+ * - The repayment type is 'annuity', 'annuity_residual' or 'equal_principal'.
+ * - The residual value is an amount more than zero, at most two decimal places, below the amount
+ *   borrowed. 'annuity_residual' requires one; 'equal_principal' may have one; any other type
+ *   keeps none, so changing the type away from them clears it.
+ * - The interest method is 'proportional' or 'conformal'.
+ * - The bank rounding is yes or no, stored as 1 or 0, the way both runtimes keep a flag.
+ * - The payout date is a real date on or before the first payment's.
+ * - The interest-only months are a whole number below the term; 0 is none.
+ * - An extra payment may carry the day it was paid, `paid_on`, from the loan's first payment to its
+ *   last. With one, the payment it goes with is the last one due on or before that day, whatever
+ *   month was sent: the day decides.
+ *
+ * Fields that depend on each other are checked together whenever an edit changes either one: the
+ * residual against the amount borrowed and the type, the payout against the first payment, the
+ * interest-only months against the term.
+ *
  * A refusal of a rate period in a loan's list is said at `rate_periods.<index>.<field>`, the
  * period's place in the list sent, so a form can mark the field in that row.
  */
-import { asNumber, asRecord, holds, isBlank, readDate, readMoney, readText } from './fieldReaders';
+import { formatDate } from './dateFormat';
+import {
+  asNumber,
+  asRecord,
+  holds,
+  isBlank,
+  readDate,
+  readFlag,
+  readMoney,
+  readText,
+} from './fieldReaders';
 import type { MoneyWords, Read } from './fieldReaders';
-import { MAX_TERM_MONTHS } from './loanSchedule';
+import { addCalendarMonths, MAX_TERM_MONTHS, paymentsDueBy } from './loanSchedule';
+import type { InterestMethod, RepaymentType } from './loanSchedule';
 import { toCents } from './money';
 import type { Checked, FieldErrors } from './refusal';
 
@@ -68,6 +98,19 @@ export const LOAN_MESSAGES = {
   extraAmountNumber: 'Enter the amount as a number, like 1000.',
   extraAmountCents: 'Use at most two decimal places, like 1000.50.',
   note: 'Write the note as text.',
+  repaymentType: 'Choose the loan type from the list.',
+  residual: 'Enter the residual value: what the last installment repays on top.',
+  residualNumber: 'Enter the residual value as a number, like 30000.',
+  residualCents: 'Use at most two decimal places, like 30000.50.',
+  residualBelow: 'Keep the residual value below the amount borrowed.',
+  interestMethod: 'Choose how the bank turns the yearly rate into a monthly one.',
+  bankRounding: 'Say yes or no to rounding like the bank.',
+  payoutDateReal: 'Enter a real date, written like 2026-03-15.',
+  payoutAfterStart: 'Choose a payout day on or before the first payment is due.',
+  interestOnly: 'Enter a whole number of months, like 6, or leave it empty for none.',
+  interestOnlyTerm: 'Keep the interest-only months below the term.',
+  paidOnReal: 'Enter a real date, written like 2026-03-15, or leave it empty.',
+  paidOnUnknown: "This loan's first payment date cannot be read, so there is no day to count from.",
 } as const;
 
 const M = LOAN_MESSAGES;
@@ -82,6 +125,11 @@ export function periodEndMessage(first: number, last: number): string {
   return `Enter a payment from ${first} to ${last}, or leave it empty for the end of the loan.`;
 }
 
+/** The days an extra payment may be paid on: from the loan's first payment to its last. */
+export function paidOnRangeMessage(first: string, last: string): string {
+  return `Choose a day from ${formatDate(first)} to ${formatDate(last)}, the loan's first and last payment.`;
+}
+
 /** A stretch of payments charged at its own rate, as both runtimes store one. */
 export interface RatePeriodFields {
   rate: number;
@@ -90,8 +138,29 @@ export interface RatePeriodFields {
   end_month: number | null;
 }
 
+/** The bank's terms a loan may carry, each empty (null) when it has none. */
+export interface BankTermFields {
+  repayment_type: RepaymentType | null;
+  residual_amount: number | null;
+  interest_method: InterestMethod | null;
+  /** 1 or 0. */
+  bank_rounding: number | null;
+  payout_date: string | null;
+  interest_only_months: number | null;
+}
+
+/** The bank's terms, as they are named. */
+export const BANK_TERM_FIELDS = [
+  'repayment_type',
+  'residual_amount',
+  'interest_method',
+  'bank_rounding',
+  'payout_date',
+  'interest_only_months',
+] as const satisfies readonly (keyof BankTermFields)[];
+
 /** The fields a loan body may carry. */
-export interface LoanFields {
+export interface LoanFields extends BankTermFields {
   name: string;
   principal: number;
   interest_rate: number;
@@ -105,10 +174,12 @@ export type LoanEdit = Partial<LoanFields>;
 
 /** An extra payment, as both runtimes store one. */
 export interface ExtraPaymentFields {
-  /** The payment it goes with, counting the first as 1. */
+  /** The payment it goes with, counting the first as 1: with a `paid_on`, the last due by then. */
   month: number;
   amount: number;
   note: string;
+  /** YYYY-MM-DD the bank booked it, when that is a day of its own; null or absent otherwise. */
+  paid_on?: string | null;
 }
 
 type Scalar = Exclude<keyof LoanFields, 'rate_periods'>;
@@ -120,6 +191,36 @@ const PRINCIPAL: MoneyWords = {
   cents: M.principalCents,
   max: M.amountMax,
 };
+
+const RESIDUAL: MoneyWords = {
+  missing: M.residual,
+  number: M.residualNumber,
+  range: M.amountPositive,
+  cents: M.residualCents,
+  max: M.amountMax,
+};
+
+const REPAYMENT_TYPES: readonly RepaymentType[] = [
+  'annuity',
+  'annuity_residual',
+  'equal_principal',
+];
+const INTEREST_METHODS: readonly InterestMethod[] = ['proportional', 'conformal'];
+
+/** One of `choices`, or null when blank. */
+function readChoice<T extends string>(
+  raw: unknown,
+  choices: readonly T[],
+  message: string
+): Read<T | null> {
+  if (isBlank(raw)) return { value: null };
+  const text = typeof raw === 'string' ? raw.trim() : '';
+  return (choices as readonly string[]).includes(text) ? { value: text as T } : { error: message };
+}
+
+/** The types that may carry a residual value; 'annuity_residual' must. */
+const takesResidual = (type: unknown): boolean =>
+  type === 'annuity_residual' || type === 'equal_principal';
 
 const EXTRA_AMOUNT: MoneyWords = {
   missing: M.extraAmount,
@@ -164,6 +265,20 @@ const READERS: { [K in Scalar]: (raw: unknown) => Read<LoanFields[K]> } = {
     const read = readDate(raw, M.startDateReal);
     if ('error' in read) return read;
     return read.value === null ? { error: M.startDate } : { value: read.value };
+  },
+  repayment_type: (raw) => readChoice(raw, REPAYMENT_TYPES, M.repaymentType),
+  residual_amount: (raw) => (isBlank(raw) ? { value: null } : readMoney(raw, RESIDUAL)),
+  interest_method: (raw) => readChoice(raw, INTEREST_METHODS, M.interestMethod),
+  bank_rounding: (raw) => {
+    if (isBlank(raw)) return { value: null };
+    const read = readFlag(raw, M.bankRounding, false);
+    return 'error' in read ? read : { value: read.value ? 1 : 0 };
+  },
+  payout_date: (raw) => readDate(raw, M.payoutDateReal),
+  interest_only_months: (raw) => {
+    if (isBlank(raw) || raw === 0 || raw === '0') return { value: null };
+    const months = wholeWithin(raw, 1, MAX_TERM_MONTHS);
+    return months === null ? { error: M.interestOnly } : { value: months };
   },
 };
 
@@ -263,16 +378,70 @@ function samePeriods(a: readonly RatePeriodFields[], b: readonly unknown[]): boo
   return a.length === b.length && a.every((period, i) => samePeriod(period, storedPeriod(b[i])));
 }
 
-/** A new loan: every field, its rate periods checked against its term, or why not. */
+/**
+ * The bank's terms that depend on each other, read as the loan will hold them: `value` after the
+ * edit over `stored` before it. Each combination is checked when the body changes one of its
+ * fields (`changed`) and neither is refused on its own already; what cannot be is said at the field
+ * it is about. A residual the type no longer takes is cleared.
+ */
+function checkTogether(
+  value: Partial<LoanFields>,
+  stored: Readonly<Record<string, unknown>>,
+  changed: ReadonlySet<string>,
+  fields: FieldErrors
+): void {
+  const now = (field: keyof LoanFields): unknown => (field in value ? value[field] : stored[field]);
+  const touched = (...names: (keyof LoanFields)[]) =>
+    names.some((name) => changed.has(name)) && names.every((name) => !fields[name]);
+
+  if (touched('repayment_type', 'residual_amount', 'principal')) {
+    const type = now('repayment_type');
+    const residual = asNumber(now('residual_amount'));
+    const principal = asNumber(now('principal'));
+    if (!takesResidual(type)) {
+      if (residual !== null) value.residual_amount = null;
+    } else if (residual === null) {
+      if (type === 'annuity_residual') fields.residual_amount = M.residual;
+    } else if (principal !== null && residual >= principal) {
+      fields.residual_amount = M.residualBelow;
+    }
+  }
+  if (touched('payout_date', 'start_date')) {
+    const payout = now('payout_date');
+    const start = now('start_date');
+    // A start stored with a time after its day still compares by the day.
+    if (typeof payout === 'string' && typeof start === 'string' && payout > start) {
+      fields.payout_date = M.payoutAfterStart;
+    }
+  }
+  if (touched('interest_only_months', 'term_months')) {
+    const months = asNumber(now('interest_only_months'));
+    const term = asNumber(now('term_months'));
+    if (months !== null && term !== null && months >= term) {
+      fields.interest_only_months = M.interestOnlyTerm;
+    }
+  }
+}
+
+/** Whether `field` is one of the bank's terms, which a body may leave out altogether. */
+const isBankTerm = (field: string): boolean =>
+  (BANK_TERM_FIELDS as readonly string[]).includes(field);
+
+/**
+ * A new loan: every field, its rate periods checked against its term, or why not. The bank's terms
+ * are in the value only when the body sends them: left out, each is stored empty.
+ */
 export function checkLoanCreate(body: unknown): Checked<LoanFields> {
   const record = asRecord(body);
   const value: Partial<LoanFields> = {};
   const fields: FieldErrors = {};
   for (const field of SCALARS) {
+    if (isBankTerm(field) && record[field] === undefined) continue;
     const read = READERS[field](record[field]);
     if ('error' in read) fields[field] = read.error;
     else (value as Record<string, unknown>)[field] = read.value;
   }
+  checkTogether(value, {}, new Set(SCALARS), fields);
   const periods = readPeriods(record.rate_periods, lastPaymentOf(value.term_months));
   Object.assign(fields, periods.fields);
   if (Object.keys(fields).length > 0) return { ok: false, fields };
@@ -297,13 +466,16 @@ export function checkLoanEdit(body: unknown, stored: object): Checked<LoanEdit> 
   const row = stored as Readonly<Record<string, unknown>>;
   const value: LoanEdit = {};
   const fields: FieldErrors = {};
+  const changed = new Set<string>();
   for (const field of SCALARS) {
     const raw = record[field];
     if (raw === undefined || holds(READERS[field], raw, row[field])) continue;
+    changed.add(field);
     const read = READERS[field](raw);
     if ('error' in read) fields[field] = read.error;
     else (value as Record<string, unknown>)[field] = read.value;
   }
+  checkTogether(value, row, changed, fields);
   if (record.rate_periods !== undefined) {
     const storedPeriods = Array.isArray(row.rate_periods) ? row.rate_periods : [];
     const last = lastPaymentOf(value.term_months ?? row.term_months);
@@ -370,7 +542,7 @@ export function checkRatePeriodEdit(
 }
 
 const EXTRA_READERS: {
-  [K in keyof ExtraPaymentFields]: (raw: unknown, last: number) => Read<ExtraPaymentFields[K]>;
+  [K in keyof ExtraPaymentFields]-?: (raw: unknown, last: number) => Read<ExtraPaymentFields[K]>;
 } = {
   month: (raw, last) => {
     const month = wholeWithin(raw, 1, last);
@@ -378,23 +550,53 @@ const EXTRA_READERS: {
   },
   amount: (raw) => readMoney(raw, EXTRA_AMOUNT),
   note: (raw) => readText(raw, M.note),
+  paid_on: (raw) => readDate(raw, M.paidOnReal),
 };
 
 const EXTRA_FIELDS = Object.keys(EXTRA_READERS) as (keyof ExtraPaymentFields)[];
 
-/** A new extra payment: the payment it goes with, within the loan's term, the amount and a note. */
+/**
+ * The payment an extra payment paid on `paidOn` goes with: the last one due on or before that day,
+ * from the first payment, due on `startDate`, to the loan's last, payment `last`. Refused outside
+ * them, and for a loan whose first payment date cannot be read.
+ */
+function monthOfDay(paidOn: string, startDate: unknown, last: number): Read<number> {
+  const first = addCalendarMonths(typeof startDate === 'string' ? startDate : '', 0);
+  if (!first) return { error: M.paidOnUnknown };
+  const lastDue = addCalendarMonths(first, last - 1);
+  if (paidOn < first || paidOn > lastDue) return { error: paidOnRangeMessage(first, lastDue) };
+  return { value: paymentsDueBy(first, paidOn) ?? 1 };
+}
+
+/**
+ * A new extra payment: the payment it goes with, within the loan's term, the amount, a note, and
+ * the day it was paid when it has one. With a day the day decides the payment, from the loan's
+ * first payment date, `startDate`, and the month sent is not read.
+ */
 export function checkExtraPaymentCreate(
   body: unknown,
-  termMonths: unknown
+  termMonths: unknown,
+  startDate?: unknown
 ): Checked<ExtraPaymentFields> {
   const record = asRecord(body);
   const last = lastPaymentOf(termMonths);
   const value: Partial<ExtraPaymentFields> = {};
   const fields: FieldErrors = {};
+  const paidOn = EXTRA_READERS.paid_on(record.paid_on, last);
+  const onADay = 'value' in paidOn && paidOn.value !== null;
   for (const field of EXTRA_FIELDS) {
+    // A day sent, readable or not, is what the payment goes by: the month is not asked for.
+    if (field === 'month' && !isBlank(record.paid_on)) continue;
+    // Left out, no day: stored without one, as every extra payment before days were.
+    if (field === 'paid_on' && record.paid_on === undefined) continue;
     const read = EXTRA_READERS[field](record[field], last);
     if ('error' in read) fields[field] = read.error;
     else (value as Record<string, unknown>)[field] = read.value;
+  }
+  if (onADay) {
+    const month = monthOfDay(paidOn.value!, startDate, last);
+    if ('error' in month) fields.paid_on = month.error;
+    else value.month = month.value;
   }
   return Object.keys(fields).length > 0
     ? { ok: false, fields }
@@ -403,27 +605,42 @@ export function checkExtraPaymentCreate(
 
 /**
  * A change to a stored extra payment: only what it changes. One that goes with a payment past a
- * term since shortened keeps its month while its amount or note changes.
+ * term since shortened keeps its month while its amount or note changes. One with a day, sent or
+ * kept, goes with the payment its day falls after, from the loan's first payment date,
+ * `startDate`: the month is worked out again from the day, and written when it differs.
  */
 export function checkExtraPaymentEdit(
   body: unknown,
   stored: object,
-  termMonths: unknown
+  termMonths: unknown,
+  startDate?: unknown
 ): Checked<Partial<ExtraPaymentFields>> {
   const record = asRecord(body);
   const row = stored as Readonly<Record<string, unknown>>;
   const last = lastPaymentOf(termMonths);
   const value: Partial<ExtraPaymentFields> = {};
   const fields: FieldErrors = {};
+  const kept = (field: keyof ExtraPaymentFields) =>
+    row[field] ?? (field === 'note' ? '' : field === 'paid_on' ? null : undefined);
   for (const field of EXTRA_FIELDS) {
     const raw = record[field];
     const read = (r: unknown) => EXTRA_READERS[field](r, last);
-    if (raw === undefined || holds(read, raw, row[field] ?? (field === 'note' ? '' : undefined))) {
-      continue;
-    }
+    if (raw === undefined || holds(read, raw, kept(field))) continue;
     const checked = read(raw);
     if ('error' in checked) fields[field] = checked.error;
     else (value as Record<string, unknown>)[field] = checked.value;
+  }
+  const day = 'paid_on' in value ? value.paid_on : kept('paid_on');
+  if (typeof day === 'string' && !fields.paid_on) {
+    // The day decides: a month sent with it is not read.
+    delete value.month;
+    delete fields.month;
+    const month = monthOfDay(day, startDate, last);
+    if ('error' in month) {
+      if ('paid_on' in value) fields.paid_on = month.error;
+    } else if (month.value !== asNumber(row.month)) {
+      value.month = month.value;
+    }
   }
   return Object.keys(fields).length > 0 ? { ok: false, fields } : { ok: true, value };
 }

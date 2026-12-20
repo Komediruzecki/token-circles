@@ -195,6 +195,33 @@ export interface LoanInput {
 /** The repayment types a bank's plan names. */
 export type RepaymentType = 'annuity' | 'annuity_residual' | 'equal_principal';
 
+/** The bank's terms of a loan, as the engine reads them. */
+export type BankTerms = Pick<
+  LoanInput,
+  | 'repayment_type'
+  | 'residual_amount'
+  | 'interest_method'
+  | 'bank_rounding'
+  | 'payout_date'
+  | 'interest_only_months'
+>;
+
+/**
+ * The bank's terms of a stored loan, a D1 row or a local-first record, each empty (null) when the
+ * loan has none: what every runtime hands the engine, so none of them forgets one.
+ */
+export function bankTermsOf(loan: Readonly<Record<string, unknown>>): BankTerms {
+  const pick = (field: keyof BankTerms) => (loan[field] ?? null) as never;
+  return {
+    repayment_type: pick('repayment_type'),
+    residual_amount: pick('residual_amount'),
+    interest_method: pick('interest_method'),
+    bank_rounding: pick('bank_rounding'),
+    payout_date: pick('payout_date'),
+    interest_only_months: pick('interest_only_months'),
+  };
+}
+
 /** How the annual rate becomes a monthly one (rule 1). */
 export type InterestMethod = 'proportional' | 'conformal';
 
