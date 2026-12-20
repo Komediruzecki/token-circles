@@ -140,11 +140,11 @@
   min-width: 0;
 }
 
-.kpiHeaderNote {
-  font-size: 12px;
-  color: var(--text-secondary);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
+/* A card title with its InfoTip beside it. The tip's 44 px box sets the row's height. */
+.titleRow {
+  display: flex;
+  align-items: center;
+  min-width: 0;
 }
 
 /* Flat whole-unit AccountCircles card */
@@ -735,12 +735,6 @@
   color: var(--text-primary, var(--text));
 }
 
-.drawerDangerHint {
-  font-size: 12px;
-  color: var(--text-secondary);
-  overflow-wrap: anywhere;
-}
-
 .dangerBtn {
   display: inline-flex;
   align-items: center;
@@ -965,10 +959,6 @@
 
   .accountsKpiValue {
     font-size: 17px;
-  }
-
-  .mobileHideDesc {
-    display: none;
   }
 
   .constellationSvg {

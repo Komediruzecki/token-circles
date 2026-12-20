@@ -231,7 +231,6 @@ export default function SummaryCard(props: SummaryCardProps) {
   return (
     <DashboardCard
       title="Summary"
-      sentence={`Four figures for ${props.periodLabel}. Pick a row to chart it.`}
       loading={props.loading}
       minBodyHeight={260}
       error={props.error}

@@ -133,7 +133,12 @@ describe('rows an import left waiting at a balance check', () => {
     const card = show(await importFile())
     expect(card.textContent).toContain('Waiting at a balance check')
     expect(card.textContent).toContain('2 rows wait at your 30 Nov 2026 check on Everyday.')
-    expect(card.textContent).toContain(WAITING_AFTER_IMPORT)
+    // Why they wait is the heading's info, not a line in the card.
+    expect(card.textContent).not.toContain(WAITING_AFTER_IMPORT)
+    click(card, '[data-test-id="import-after-waiting-info"]')
+    expect(
+      document.querySelector('[data-test-id="import-after-waiting-info-panel"]')?.textContent
+    ).toBe(WAITING_AFTER_IMPORT)
     expect(rowsOf(card)).toEqual(['Market', 'Bakery'])
     expect(card.querySelector('[data-test-id="waiting-import-all"]')).not.toBeNull()
 

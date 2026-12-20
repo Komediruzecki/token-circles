@@ -18,6 +18,7 @@ import { takesCreditLine } from '../../../../shared/accountSchema'
 import { formatDate } from '../../../../shared/dateFormat'
 import { Field, FormNotice, SubmitButton } from '../../components/form'
 import { GlobalHeaderActions } from '../../components/GlobalUtility/GlobalHeaderActions'
+import InfoTip from '../../components/InfoTip'
 import PageTitle from '../../components/PageTitle'
 import { Writable } from '../../components/WriteGate'
 import {
@@ -748,12 +749,15 @@ export default function AccountsRedesign() {
               {/* Flat Whole-Unit Account Circles (c5) */}
               <section class={`${shell.card} ${shell.c5}`} data-test-id="accounts-circles-card">
                 <div class={shell.cardHead}>
-                  <h2 class={shell.cardTitle}>Account circles</h2>
-                  <span class={styles.kpiHeaderNote}>Select a node for activity</span>
+                  <div class={styles.titleRow}>
+                    <h2 class={shell.cardTitle}>Account circles</h2>
+                    <InfoTip
+                      text="Net worth sits at the center. Each account is a circle sized by its balance."
+                      label="About Account circles"
+                      testId="accounts-circles-info"
+                    />
+                  </div>
                 </div>
-                <p class={`${shell.cardDesc} ${styles.mobileHideDesc}`}>
-                  Net worth at the center, with each account sized by balance.
-                </p>
                 <AccountCircles
                   accounts={accounts()}
                   hoveredId={hoveredAccountId()}
@@ -770,13 +774,7 @@ export default function AccountsRedesign() {
               >
                 <div class={shell.cardHead}>
                   <h2 class={shell.cardTitle}>Your accounts</h2>
-                  <span class={styles.kpiHeaderNote}>Select an account for history</span>
                 </div>
-                <p class={`${shell.cardDesc} ${styles.mobileHideDesc}`}>
-                  {multiProfile()
-                    ? 'Grouped by profile, with the latest entry on each row.'
-                    : 'Grouped by role, with the latest entry on each row.'}
-                </p>
 
                 <Show
                   when={directoryGroups().length > 0}

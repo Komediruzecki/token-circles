@@ -257,11 +257,6 @@
   justify-content: center;
 }
 
-/* The help under the link's field, in its form. */
-.sheetsInfo.sheetsHelp {
-  margin: 0;
-}
-
 /* Expected columns: its cells wrap, so the three columns fit a phone without a sideways scroll. */
 .previewTable.expectedColumns td,
 .previewTable.expectedColumns th {
@@ -1101,6 +1096,14 @@
   border-bottom: none;
 }
 
+/* A group's or a finding's title with its info, on one line. */
+.findingsGroupHead,
+.findingHead {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
 .findingsGroupTitle {
   margin: 0;
   font-size: 13px;
@@ -1358,12 +1361,12 @@
 @media (max-width: 480px) {
   .tabBar {
     overflow-x: auto;
+    overflow-y: hidden;
+    overscroll-behavior-x: contain;
+    touch-action: pan-x pan-y;
     scrollbar-width: none;
   }
 
-  overflow-y: hidden;
-  overscroll-behavior-x: contain;
-  touch-action: pan-x pan-y;
   .tab {
     flex: 1 0 auto;
     min-height: 44px;

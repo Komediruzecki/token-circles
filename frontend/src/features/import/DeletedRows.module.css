@@ -10,20 +10,20 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px 12px;
-  margin-bottom: 4px;
+  margin-bottom: 12px;
+}
+
+/* The heading and its info, on one line. */
+.titleRow {
+  display: flex;
+  align-items: center;
+  min-width: 0;
 }
 
 .head h2 {
   margin: 0;
   min-width: 0;
   overflow-wrap: anywhere;
-}
-
-.intro {
-  margin: 0 0 12px;
-  font-size: 13px;
-  line-height: 1.5;
-  color: var(--text-secondary);
 }
 
 .list {

@@ -17,7 +17,6 @@ import {
   FIRST_EYEBROW,
   gapLine,
   holdsMonth,
-  LEGEND,
   MONTHS_HEADING,
   NEXT_HEADING,
   nextStart,
@@ -29,7 +28,6 @@ import {
   printWords,
   READOUT_IDLE,
   runningLine,
-  SHAPE_LINE,
   SHARE_FAILED,
   SHARE_LABEL,
   thumbLabel,
@@ -399,12 +397,6 @@ export default function PrintsShelf(): JSX.Element {
             </div>
 
             <div class={styles.rest}>
-              <Show when={f().kind !== 'empty'}>
-                <p class={styles.legend}>{LEGEND}</p>
-              </Show>
-              <Show when={f().kind === 'print'}>
-                <p class={styles.legend}>{SHAPE_LINE}</p>
-              </Show>
               <Show when={f().kind !== 'empty'}>
                 <p class={styles.readout} aria-live="polite" data-test-id="prints-readout">
                   {readout()}

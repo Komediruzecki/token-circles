@@ -26,6 +26,7 @@ import {
 } from 'solid-js'
 import { WAITING_FOR_IMPORT } from '../../../../shared/billMissedCopy'
 import { GlobalHeaderActions } from '../../components/GlobalUtility/GlobalHeaderActions'
+import InfoTip from '../../components/InfoTip'
 import ProfileOwnerBadge, { spansProfiles } from '../../components/ProfileOwnerBadge'
 import SubscriptionCatalogModal from '../../components/SubscriptionCatalogModal'
 import { SubscriptionScanModal } from '../../components/SubscriptionScan'
@@ -1043,17 +1044,20 @@ export default function BillsRedesign() {
                     {/* Overview tab: Left 2-Tier Recurring Orbit (c7) + Right Calendar (c5) */}
                     <section class={`${shell.card} ${shell.c7}`} data-test-id="bills-orbit-card">
                       <div class={shell.cardHead}>
-                        <h2 class={shell.cardTitle}>Recurring orbit</h2>
-                        <span class={styles.kpiHeaderNote}>
-                          {lockedClusterObj()
-                            ? `Locked: ${lockedClusterObj()!.shortName}`
-                            : 'Hover or tap a cluster to expand'}
-                        </span>
+                        <div class={styles.titleRow}>
+                          <h2 class={shell.cardTitle}>Recurring orbit</h2>
+                          <InfoTip
+                            text="Your monthly recurring total sits at the center, with items grouped by spending cluster. Tap a cluster to spread out its items."
+                            label="About Recurring orbit"
+                            testId="bills-orbit-info"
+                          />
+                        </div>
+                        <Show when={lockedClusterObj()}>
+                          {(cluster) => (
+                            <span class={styles.kpiHeaderNote}>Locked: {cluster().shortName}</span>
+                          )}
+                        </Show>
                       </div>
-                      <p class={`${shell.cardDesc} ${styles.mobileHideDesc}`}>
-                        Monthly pace at the core, grouped by spending cluster with live spoke
-                        expansion.
-                      </p>
                       <Show
                         when={orbitModel().clusters.length > 0}
                         fallback={
@@ -1095,9 +1099,7 @@ export default function BillsRedesign() {
                     >
                       <div class={shell.cardHead}>
                         <h2 class={shell.cardTitle}>Subscriptions and bills</h2>
-                        <span class={styles.kpiHeaderNote}>
-                          {visibleListItems().length} shown · Select a row for details
-                        </span>
+                        <span class={styles.kpiHeaderNote}>{visibleListItems().length} shown</span>
                       </div>
                       <div class={styles.listToolbar}>
                         {renderFilterChips()}

@@ -12,10 +12,10 @@ test.describe('Housing CRUD Operations', () => {
     await expect(header).toBeVisible()
   })
 
-  test('should have page subtitle', async ({ page }) => {
-    const subtitle = getByTestId(page, 'housing-subtitle')
-    const text = await subtitle.textContent()
-    expect(text).toMatch(/Track housing|expenses/i)
+  // The page names itself: no subtitle saying what it is for.
+  test('has no page subtitle', async ({ page }) => {
+    await expect(getByTestId(page, 'housing-header')).toBeVisible()
+    await expect(getByTestId(page, 'housing-subtitle')).toHaveCount(0)
   })
 
   test('should have OrbitAdd action for adding a housing cost', async ({ page }) => {

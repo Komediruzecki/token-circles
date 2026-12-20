@@ -292,13 +292,6 @@
   margin: 0;
 }
 
-.inviteHint {
-  font-size: 12px;
-  color: var(--text-secondary);
-  margin: 8px 0 0;
-  line-height: 1.45;
-}
-
 .balanceCard {
   display: flex;
   align-items: center;

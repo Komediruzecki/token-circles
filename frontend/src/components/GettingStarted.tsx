@@ -153,7 +153,6 @@ export function GettingStartedCard(): JSX.Element {
             <h3 id="getting-started-title" class={styles.heading}>
               Getting started
             </h3>
-            <p class={styles.lead}>From your own entries, so they change as you go.</p>
           </div>
           <button
             type="button"

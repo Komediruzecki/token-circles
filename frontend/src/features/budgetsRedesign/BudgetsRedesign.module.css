@@ -376,8 +376,11 @@
   flex-wrap: wrap;
 }
 
-.desktopOnlyMeta {
-  display: inline;
+/* A card title with its InfoTip beside it. The tip's 44 px box sets the row's height. */
+.titleRow {
+  display: flex;
+  align-items: center;
+  min-width: 0;
 }
 
 /* Desktop table strict column alignment across 900px, 1024px, 1280px, 1440px */
@@ -1157,10 +1160,6 @@
   .budgetKpiStrip .kpiCellCompact.kpiRemaining::before,
   .budgetKpiStrip .kpiCellCompact.kpiUnallocated::before {
     display: block;
-  }
-
-  .desktopOnlyMeta {
-    display: none;
   }
 
   .filterToolbar {

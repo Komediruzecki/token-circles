@@ -20,6 +20,7 @@ import {
   textWidth,
 } from '../../components/charts'
 import { GlobalHeaderActions } from '../../components/GlobalUtility/GlobalHeaderActions'
+import InfoTip from '../../components/InfoTip'
 import PageTitle from '../../components/PageTitle'
 import { currencySymbol } from '../../core/currencies'
 import { signalPageReady } from '../../core/pageTransition'
@@ -575,9 +576,6 @@ export default function RentBuyRedesign(props: Props) {
           <div class={shell.cardHead}>
             <h2 class={shell.cardTitle}>Assumptions</h2>
           </div>
-          <p class={shell.cardDesc}>
-            Core rent and mortgage inputs stay upfront; holding costs sit in Advanced.
-          </p>
 
           <div class={shell.cardBody}>
             <div class={styles.sliderStack}>
@@ -864,12 +862,18 @@ export default function RentBuyRedesign(props: Props) {
           data-test-id="rent-buy-chart-card"
         >
           <div class={shell.cardHead}>
-            <h2 class={shell.cardTitle}>Cumulative net cost</h2>
+            <div class={styles.titleRow}>
+              <h2 class={shell.cardTitle}>Cumulative net cost</h2>
+              <InfoTip
+                text={seriesMeta().lead}
+                label="About Cumulative net cost"
+                testId="rent-buy-chart-info"
+              />
+            </div>
             <span class={shell.headerMeta}>
               {chartView() === 'wealth' ? 'Higher is better' : 'Lower is better'}
             </span>
           </div>
-          <p class={shell.cardDesc}>{seriesMeta().lead}</p>
 
           <div class={shell.cardBody}>
             <div class={styles.chartToggles} role="group" aria-label="Rent vs Buy chart metric">
@@ -1144,13 +1148,17 @@ export default function RentBuyRedesign(props: Props) {
                   when={calc().breakEvenYear !== null}
                   fallback={
                     <>
-                      <strong>
-                        Renting leaves you ahead at the end of this {parsedInput().horizon}-year
-                        horizon.
-                      </strong>
-                      <span class={styles.verdictNoteSub}>
-                        Investing the down payment and the yearly cost difference grows to more than
-                        the home equity. A higher home value growth or a lower return changes that.
+                      <span class={styles.titleRow}>
+                        <strong>
+                          Renting leaves you ahead at the end of this {parsedInput().horizon}-year
+                          horizon.
+                        </strong>
+                        <InfoTip
+                          text="Investing the down payment and the yearly cost difference grows to more than the home equity. A higher home value growth or a lower return changes that."
+                          label="Why renting comes out ahead"
+                          testId="rent-buy-verdict-info"
+                          overhang
+                        />
                       </span>
                     </>
                   }

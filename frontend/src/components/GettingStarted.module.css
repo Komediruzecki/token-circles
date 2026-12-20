@@ -23,12 +23,6 @@
   color: var(--text);
 }
 
-.lead {
-  margin: 2px 0 0;
-  font-size: 12.5px;
-  color: var(--text-secondary);
-}
-
 /* Styled as the app's secondary card actions (Progress's advice links), and at least 44 px tall:
    Hide is for good, so it is a full touch target rather than a small chip beside the heading. */
 .hide {

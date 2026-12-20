@@ -856,11 +856,6 @@ export default function SubscriptionsView(props: SubscriptionsViewProps) {
 
       <DashboardCard
         title="Every month"
-        sentence={
-          items().length > 0
-            ? `${money(monthlyTotal())} a month, ${wholeMoney(yearlyTotal())} a year across ${items().length} recurring ${items().length === 1 ? 'item' : 'items'}.`
-            : 'Monthly standing cost across your recurring items.'
-        }
         loading={loading()}
         minBodyHeight={240}
         error={subsError()}
@@ -892,7 +887,8 @@ export default function SubscriptionsView(props: SubscriptionsViewProps) {
 
       <DashboardCard
         title="Recurring items"
-        sentence="Every active subscription and regular bill in date order. Yearly plans show their monthly share."
+        info="Yearly plans show their monthly share."
+        infoTestId="subs-list-info"
         loading={loading()}
         error={subsError()}
         onRetry={() => void refetch()}

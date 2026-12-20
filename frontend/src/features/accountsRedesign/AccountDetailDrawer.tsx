@@ -458,7 +458,6 @@ export default function AccountDetailDrawer(props: AccountDetailDrawerProps) {
           <div class={styles.drawerDangerFooter}>
             <div class={styles.drawerDangerCopy}>
               <span class={styles.drawerDangerTitle}>Delete account</span>
-              <span class={styles.drawerDangerHint}>Removes this account from your list.</span>
             </div>
             <ConfirmButton
               class={styles.dangerBtn}

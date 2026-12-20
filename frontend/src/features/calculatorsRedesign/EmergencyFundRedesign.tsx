@@ -20,6 +20,7 @@ import {
   textWidth,
 } from '../../components/charts'
 import { GlobalHeaderActions } from '../../components/GlobalUtility/GlobalHeaderActions'
+import InfoTip from '../../components/InfoTip'
 import PageTitle from '../../components/PageTitle'
 import { apiGet } from '../../core/api'
 import { useAppState } from '../../core/appStore'
@@ -548,11 +549,15 @@ export default function EmergencyFundRedesign() {
             data-read-only-ok=""
           >
             <div class={shell.cardHead}>
-              <h2 class={shell.cardTitle}>Simulate runway</h2>
+              <div class={styles.titleRow}>
+                <h2 class={shell.cardTitle}>Simulate runway</h2>
+                <InfoTip
+                  text="Pre-filled from your savings accounts and expense history."
+                  label="About Simulate runway"
+                  testId="emergency-simulator-info"
+                />
+              </div>
             </div>
-            <p class={shell.cardDesc}>
-              Pre-filled from your savings accounts and expense history. Drag to test changes.
-            </p>
             <div class={shell.cardBody}>
               <div class={styles.sliderStack}>
                 <SliderNumberField
@@ -1004,7 +1009,6 @@ export default function EmergencyFundRedesign() {
           <section class={`${shell.card} ${shell.c12}`} data-test-id="emergency-tiers-card">
             <div class={shell.cardHead}>
               <h2 class={shell.cardTitle}>Coverage tiers</h2>
-              <span class={shell.headerMeta}>3, 6, and 12 months of monthly expenses</span>
             </div>
             <div class={`${shell.cardBody} ${styles.tierListWrap}`}>
               <div class={styles.tierList} data-test-id="emergency-tiers-list">

@@ -21,13 +21,6 @@
   white-space: nowrap;
 }
 
-.kpiHeaderNote {
-  font-size: 12px;
-  color: var(--text-secondary);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-
 .loadingBlock {
   height: 180px;
   border-radius: 8px;
@@ -520,11 +513,6 @@
   color: var(--text-primary, var(--text));
 }
 
-.drawerDangerHint {
-  font-size: 12px;
-  color: var(--text-secondary);
-}
-
 .dangerBtn {
   display: inline-flex;
   align-items: center;
@@ -680,4 +668,11 @@
   .sheet {
     forced-color-adjust: auto;
   }
+}
+
+/* A card's title and the "i" after it, on one line. */
+.titleRow {
+  display: flex;
+  align-items: center;
+  min-width: 0;
 }

@@ -169,7 +169,11 @@ describe("the Google Sheets tab's tabs", () => {
       [...host.querySelectorAll('button')].map((b) => b.textContent?.trim()).filter(Boolean)
     ).not.toContain('Sheet1')
     expect(host.textContent).not.toContain('Available sheets')
-    expect(byTestId('import-sheet-help')?.textContent).toContain(
+    // How to pick a tab is the link's info.
+    byTestId('import-sheet-help')!.click()
+    expect(
+      document.querySelector('[data-test-id="import-sheet-help-panel"]')?.textContent
+    ).toContain(
       'It reads the tab your link opens on: for another tab, open that tab and copy its link.'
     )
   }, 20_000)
@@ -230,9 +234,8 @@ describe("a workbook's sheets", () => {
     expect(document.getElementById(group.getAttribute('aria-labelledby') ?? '')?.textContent).toBe(
       'Sheet'
     )
-    expect(group.textContent).toContain(
-      'This workbook has 2 sheets. Choose another to match its columns instead.'
-    )
+    expect(group.textContent).toContain('This workbook has 2 sheets.')
+    expect(group.textContent).not.toContain('Choose another')
     expect(byTestId('import-map-source')?.textContent).toBe('From example-ledger.xlsx, sheet March')
     const pressed = () =>
       [...group.querySelectorAll('button')].map((b) => [
@@ -304,9 +307,7 @@ describe('the card an import leaves', () => {
 
     // The scan, offered in a line with no dash in it.
     const scan = byTestId('import-scan-offer')!
-    expect(scan.textContent).toContain(
-      "Find the subscriptions and other regular payments in what you've imported."
-    )
+    expect(scan.textContent).toContain('Scan for subscriptions')
     expect(scan.textContent).not.toMatch(/[–—]/)
     expect(card.contains(scan)).toBe(true)
 
@@ -534,15 +535,13 @@ describe('the sheet an import read', () => {
       expect(found).not.toBeNull()
       return found!
     })
-    expect(byTestId('import-after-sheet')?.textContent).toContain(
-      "Keep it in Connected sources. Sync brings in every row of the sheet that isn't in Token Circles yet."
-    )
+    expect(byTestId('import-after-sheet')?.textContent).toContain('Keep it in Connected sources.')
     type(byTestId('import-after-sheet-name') as HTMLInputElement, 'Example ledger')
     save.click()
 
     await vi.waitFor(() => {
       expect(byTestId('import-after-saved')?.textContent).toBe(
-        `"Example ledger" is in Connected sources below. Sync brings in every row of the sheet that isn't in Token Circles yet.`
+        '"Example ledger" is in Connected sources below.'
       )
     })
     expect(byTestId('import-after-save-sheet')).toBeNull()
@@ -592,7 +591,7 @@ describe('the sheet an import read', () => {
 
     await vi.waitFor(() => {
       expect(byTestId('import-after-saved')?.textContent).toBe(
-        `"Example saved sheet" is in Connected sources below. Sync brings in every row of the sheet that isn't in Token Circles yet.`
+        '"Example saved sheet" is in Connected sources below.'
       )
     })
     expect(byTestId('import-after-save-sheet')).toBeNull()
@@ -615,7 +614,7 @@ describe('the sheet an import read', () => {
 
     await vi.waitFor(() => {
       expect(byTestId('import-after-saved')?.textContent).toBe(
-        `"Google Sheet" is in Connected sources below. Sync brings in every row of the sheet that isn't in Token Circles yet.`
+        '"Google Sheet" is in Connected sources below.'
       )
     })
     expect(byTestId('import-after-save-sheet')).toBeNull()

@@ -32,6 +32,7 @@ import { getCategorySvg } from '../../components/CategoryIcon'
 import { ChartFrame, ChartTooltip, scaleX, scaleY } from '../../components/charts'
 import { Field, FormNotice, SubmitButton } from '../../components/form'
 import { GlobalHeaderActions } from '../../components/GlobalUtility/GlobalHeaderActions'
+import InfoTip from '../../components/InfoTip'
 import PageTitle from '../../components/PageTitle'
 import PeriodOrbit from '../../components/PeriodOrbit'
 import ProfileOwnerBadge, { profileNameOf, spansProfiles } from '../../components/ProfileOwnerBadge'
@@ -1274,9 +1275,6 @@ export default function BudgetsRedesign() {
                     <div class={shell.cardHead}>
                       <h2 class={shell.cardTitle}>Category allocations</h2>
                       <div class={styles.tableActions}>
-                        <span class={`${shell.headerMeta} ${styles.desktopOnlyMeta}`}>
-                          Edit any limit to recalculate pace live
-                        </span>
                         <Writable>
                           <button
                             type="button"
@@ -1762,12 +1760,15 @@ export default function BudgetsRedesign() {
                     data-test-id="budgets-adherence-card"
                   >
                     <div class={shell.cardHead}>
-                      <h2 class={shell.cardTitle}>Monthly adherence, 6 months</h2>
+                      <div class={styles.titleRow}>
+                        <h2 class={shell.cardTitle}>Monthly adherence, 6 months</h2>
+                        <InfoTip
+                          text="The share of each month's budget you spent over the last six months. The 100% line is your limit."
+                          label="About Monthly adherence"
+                          testId="budgets-adherence-info"
+                        />
+                      </div>
                     </div>
-                    <p class={shell.cardDesc}>
-                      Share of monthly budget spent across the last six months against your 100%
-                      limit.
-                    </p>
                     <div class={`${shell.cardBody} ${shell.chartWrap}`}>
                       <ChartFrame
                         sentence="Monthly budget adherence over the last six months"
@@ -1884,13 +1885,15 @@ export default function BudgetsRedesign() {
 
                   <section class={`${shell.card} ${shell.c5}`} data-test-id="budgets-forecast">
                     <div class={shell.cardHead}>
-                      <h2 class={shell.cardTitle}>Month-end forecast</h2>
+                      <div class={styles.titleRow}>
+                        <h2 class={shell.cardTitle}>Month-end forecast</h2>
+                        <InfoTip
+                          text="Each category's spend by month end if your daily pace so far holds, measured against its limit when it has one."
+                          label="About Month-end forecast"
+                          testId="budgets-forecast-info"
+                        />
+                      </div>
                     </div>
-                    <p class={shell.cardDesc}>
-                      {hasAnyBudget()
-                        ? 'Projected spend by month end at your current daily pace.'
-                        : 'Projected month-end spend at your current daily pace. Set limits on Allocations to compare against targets.'}
-                    </p>
                     <div class={shell.cardBody}>
                       <Show
                         when={forecastRows().length > 0}
@@ -2178,11 +2181,9 @@ export default function BudgetsRedesign() {
                 <div class={styles.sheetRolloverRow}>
                   <div class={styles.sheetRolloverCopy}>
                     <span class={styles.sheetLabel}>Rollover unused budget</span>
-                    <span class={styles.statusText}>
-                      {row().budget_id
-                        ? 'Carry leftover balance into next month'
-                        : 'Save a limit first to turn on rollover'}
-                    </span>
+                    <Show when={!row().budget_id}>
+                      <span class={styles.statusText}>Save a limit first to turn on rollover</span>
+                    </Show>
                   </div>
                   <button
                     type="button"

@@ -19,6 +19,7 @@ import {
   YEARLY_BILLS_QUESTION,
 } from '../../../../shared/guidance/questions'
 import { circleHash } from '../../core/progressRoute'
+import InfoTip from '../InfoTip'
 import { AnswerChips, EnoughAmount, SavedElsewhereQuestion } from './CircleQuestions'
 import { Question } from './questionParts'
 import styles from './Questions.module.css'
@@ -149,18 +150,26 @@ export function CircleAnswers(props: CircleAnswersProps): JSX.Element {
       aria-labelledby="circle-answers-title"
       data-test-id="settings-circle-answers"
     >
-      <h3 id="circle-answers-title" class={styles.answersTitle}>
-        What your circles asked
-      </h3>
-      <Show
-        when={any()}
-        fallback={
-          <p class={styles.hint} data-test-id="settings-circle-answers-empty">
-            Nothing yet. A circle asks when an answer would change one of its checks.
-          </p>
-        }
-      >
-        <p class={styles.hint}>Remove an answer and its circle asks again.</p>
+      {/* The title and its tip on one line, the tip outside the heading so it is not read as part
+          of the title. It overhangs: the section's 16 px top padding is above it and the grid's
+          14 px gap below. */}
+      <div style={{ display: 'flex', 'align-items': 'center' }}>
+        <h3 id="circle-answers-title" class={styles.answersTitle}>
+          What your circles asked
+        </h3>
+        <Show when={any()}>
+          <InfoTip
+            text="Remove an answer and its circle asks again."
+            label="About What your circles asked"
+            testId="settings-circle-answers-info"
+            overhang
+          />
+        </Show>
+      </div>
+      <Show when={!any()}>
+        <p class={styles.hint} data-test-id="settings-circle-answers-empty">
+          Nothing yet. A circle asks when an answer would change one of its checks.
+        </p>
       </Show>
 
       <Show when={a().setsAsideYearly !== undefined}>

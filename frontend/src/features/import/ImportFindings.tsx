@@ -9,6 +9,7 @@
  */
 import { createSignal, For, Show } from 'solid-js'
 import { formatDate } from '../../../../shared/dateFormat'
+import InfoTip from '../../components/InfoTip'
 import styles from '../Import.module.css'
 import { sourceRowNumber } from './importFlow'
 import type { ImportIssue, ImportMirrorPair } from '../../../../shared/importPlan'
@@ -151,9 +152,15 @@ export function ImportFindings(props: { flow: ImportFlow }) {
 
         <Show when={waiting().length > 0}>
           <div class={styles.findingsGroup} data-test-id="import-validation-errors">
-            <h4 class={styles.findingsGroupTitle}>
-              Waiting for you<small>these rows stay out until they are fixed in the sheet</small>
-            </h4>
+            <div class={styles.findingsGroupHead}>
+              <h4 class={styles.findingsGroupTitle}>Waiting for you</h4>
+              <InfoTip
+                overhang
+                label="About rows waiting for you"
+                testId="import-waiting-info"
+                text="These rows stay out until they are fixed in the sheet."
+              />
+            </div>
             <div class={`${styles.finding} ${styles.findingHold}`}>
               <For each={waiting().slice(0, LINES_SHOWN)}>
                 {(issue) => (
@@ -178,10 +185,7 @@ export function ImportFindings(props: { flow: ImportFlow }) {
 
         <Show when={readDifferently().length > 0}>
           <div class={styles.findingsGroup} data-test-id="import-read-differently">
-            <h4 class={styles.findingsGroupTitle}>
-              Read differently from the Type column
-              <small>the preview and the import both do this</small>
-            </h4>
+            <h4 class={styles.findingsGroupTitle}>Read differently from the Type column</h4>
             <For each={readDifferently()}>
               {(issue) => (
                 <div class={styles.finding}>
@@ -236,14 +240,17 @@ export function ImportFindings(props: { flow: ImportFlow }) {
 
         <Show when={toCreate() > 0}>
           <div class={styles.findingsGroup} data-test-id="import-will-create">
-            <h4 class={styles.findingsGroupTitle}>
-              Will be created<small>untick a category you do not want</small>
-            </h4>
+            <h4 class={styles.findingsGroupTitle}>Will be created</h4>
             <Show when={flow.newCategories().length > 0}>
               <div class={styles.finding} data-test-id="import-new-categories">
-                <p class={styles.findingText}>
-                  New categories. A row whose category you untick imports without one.
-                </p>
+                <div class={styles.findingHead}>
+                  <p class={styles.findingText}>New categories</p>
+                  <InfoTip
+                    label="About new categories"
+                    testId="import-new-categories-info"
+                    text="A row whose category you untick imports without one."
+                  />
+                </div>
                 <div class={styles.createList}>
                   <For each={flow.newCategories()}>
                     {(name) => (
@@ -264,9 +271,7 @@ export function ImportFindings(props: { flow: ImportFlow }) {
             </Show>
             <Show when={flow.newAccounts().length > 0}>
               <div class={styles.finding} data-test-id="import-new-accounts">
-                <p class={styles.findingText}>
-                  New accounts: the values set to Account that no account of yours has yet.
-                </p>
+                <p class={styles.findingText}>New accounts</p>
                 <ul class={styles.rowChips}>
                   <For each={flow.newAccounts()}>
                     {(name) => <li class={styles.rowChip}>{name}</li>}
@@ -299,8 +304,8 @@ export function ImportFindings(props: { flow: ImportFlow }) {
                   {repeats()} {repeats() === 1 ? 'row repeats' : 'rows repeat'} an earlier row of
                   this import exactly.{' '}
                   {flow.repeatsAreCopies()
-                    ? 'They are unticked, since overlapping statements repeat rows. Tick a row to include it.'
-                    : 'They all import, because a sheet lists real repeats this way, like two card fees on one day. Untick a row that is a copy.'}
+                    ? 'They are unticked, since overlapping statements repeat rows.'
+                    : 'They all import, because a sheet lists real repeats this way, like two card fees on one day.'}
                 </p>
               </div>
             </Show>

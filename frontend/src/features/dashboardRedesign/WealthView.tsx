@@ -214,7 +214,6 @@ export default function WealthView(props: WealthViewProps) {
 
       <DashboardCard
         title="Accounts"
-        sentence="Current balances across all accounts."
         loading={accountsResource.loading && !accountsLatest()}
         minBodyHeight={260}
         error={accountsResource.error ? cardFailure(accountsResource.error) : null}
@@ -286,7 +285,7 @@ export default function WealthView(props: WealthViewProps) {
         sentence={
           holdingItems().length > 0
             ? `${money(holdingsTotal())} across ${holdingsLatest()?.length ?? 0} holdings at cost basis.`
-            : 'Portfolio holdings ranked by value.'
+            : undefined
         }
         loading={holdingsResource.loading && !holdingsLatest()}
         minBodyHeight={220}

@@ -258,8 +258,12 @@ describe('Connected Sources: Add a sheet', () => {
     await openAdd()
     expect(urlInput().placeholder).not.toMatch(/publish/i)
     const form = byTestId('source-add-form')?.textContent ?? ''
-    expect(form).toContain('Share the sheet so anyone with the link can view it.')
     expect(form).not.toMatch(/publish/i)
+    // How to share it is the section's info.
+    byTestId('sources-info')!.click()
+    const info = document.querySelector('[data-test-id="sources-info-panel"]')?.textContent ?? ''
+    expect(info).toContain('Share the sheet so anyone with the link can view it.')
+    expect(info).not.toMatch(/publish/i)
   })
 
   it('marks a name too long to keep, and sends nothing', async () => {
@@ -505,7 +509,9 @@ describe("the Import page's Google Sheets link", () => {
 
   it('asks for a sheet shared by its link, not a published one', async () => {
     await openSheets()
-    const help = byTestId('import-sheet-help')?.textContent ?? ''
+    byTestId('import-sheet-help')!.click()
+    const help =
+      document.querySelector('[data-test-id="import-sheet-help-panel"]')?.textContent ?? ''
     expect(help).toContain('Share the sheet so anyone with the link can view it.')
     expect(help).not.toMatch(/publish/i)
   })

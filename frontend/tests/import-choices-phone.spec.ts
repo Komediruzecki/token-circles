@@ -122,9 +122,7 @@ test.describe('the choices an import of a sheet made, at 360 px', () => {
       'Rows from this sheet were deleted. Check these choices before you import it again.'
     )
     const remembered = page.getByTestId('import-map-remembered')
-    await expect(remembered).toHaveText(
-      'Filled in from your last import of this sheet. What you change here is remembered for next time.'
-    )
+    await expect(remembered).toHaveText('Filled in from your last import of this sheet.')
     await expect(typeButton(page, 'Cafes', 'Excluded from totals')).toHaveClass(/excludedActive/)
     await expect(typeButton(page, 'Cafes', 'Expense')).not.toHaveClass(/expenseActive/)
 

@@ -1,4 +1,5 @@
 import { createEffect, createSignal, For, onCleanup, Show } from 'solid-js'
+import InfoTip from '../../components/InfoTip'
 import { WidgetBoundary } from '../../components/WidgetBoundary'
 import styles from './DashboardCard.module.css'
 import type { JSX } from 'solid-js'
@@ -8,8 +9,16 @@ export const CARD_LOADING_STALL_MS = 12_000
 
 export interface DashboardCardProps {
   title: string
-  /** One sentence above the body explaining what this card shows (DESIGN.md section 9). */
+  /**
+   * One line under the title that carries a value or a status, such as "€420 left in your May
+   * budget". Not an explanation or an instruction: an explanation goes in `info`.
+   */
   sentence?: string
+  /** How the card's figure is worked out, in an info popover beside the title. */
+  info?: string
+  /** The popover trigger's name, such as "About Streak". Defaults to "About" plus the title. */
+  infoLabel?: string
+  infoTestId?: string
   headerAction?: JSX.Element
   loading?: boolean
   /** Reserved body height in px while loading, so boxes do not shift when data lands. */
@@ -92,7 +101,21 @@ function CardFrame(props: DashboardCardProps) {
     >
       <header class={styles.header}>
         <div class={styles.heading}>
-          <h2 class={styles.title}>{props.title}</h2>
+          <div class={styles.titleRow}>
+            <h2 class={styles.title}>{props.title}</h2>
+            <Show when={props.info}>
+              {(text) => (
+                <InfoTip
+                  text={text()}
+                  label={props.infoLabel ?? `About ${props.title}`}
+                  testId={props.infoTestId}
+                  // The card's padding is free above the title, and the header's 12 px gap below
+                  // it unless a sentence sits 4 px under it.
+                  overhang={!(props.sentence && !props.error)}
+                />
+              )}
+            </Show>
+          </div>
           {/* Not above a failure: a sentence worked out from data that did not load says what is
               not so ("No recurring charges due"). */}
           <Show when={props.sentence && !props.error}>

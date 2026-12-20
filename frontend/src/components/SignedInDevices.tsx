@@ -15,6 +15,7 @@ import { formatDate } from '../../../shared/dateFormat'
 import { toast } from '../core/api'
 import { apiFetch } from '../core/apiFetch'
 import { showConfirm } from '../core/confirmStore'
+import InfoTip from './InfoTip'
 import styles from './SignedInDevices.module.css'
 import type { Component, JSX } from 'solid-js'
 
@@ -227,19 +228,24 @@ export const SignedInDevices: Component = () => {
       {/* Signing out used to do this to everyone whether they asked or not. Now it is the
           deliberate choice it should always have been, for the case it is actually for: a device
           you no longer have, or a session you think someone else has. */}
-      <button
-        type="button"
-        class={styles.allButton}
-        data-test-id="settings-logout-all"
-        disabled={signingOutAll()}
-        onClick={() => void endAll()}
-      >
-        {signingOutAll() ? 'Signing out...' : 'Sign out on all devices'}
-      </button>
-      <p class={styles.muted}>
-        Ends every signed-in session, including this one. Use it if you have lost a device or think
-        someone else has your password.
-      </p>
+      {/* The tip after the button, never inside it, on one line with it. */}
+      <div style={{ display: 'flex', 'align-items': 'center' }}>
+        <button
+          type="button"
+          class={styles.allButton}
+          data-test-id="settings-logout-all"
+          disabled={signingOutAll()}
+          onClick={() => void endAll()}
+        >
+          {signingOutAll() ? 'Signing out...' : 'Sign out on all devices'}
+        </button>
+        <InfoTip
+          text="Use it if you have lost a device or think someone else has your password."
+          label="About Sign out on all devices"
+          testId="settings-logout-all-info"
+        />
+      </div>
+      <p class={styles.muted}>Ends every signed-in session, including this one.</p>
     </div>
   )
 }

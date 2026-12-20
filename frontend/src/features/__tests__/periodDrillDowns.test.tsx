@@ -217,7 +217,9 @@ describe('the Spending view, with a past year picked', () => {
       expect(el('ranked-bar-7')).not.toBeNull()
     })
     expect(el('ranked-bar-3')).toBeNull()
-    expect(el('spending-by-category')!.textContent).toContain(`Category spending in ${YEAR}.`)
+    expect(el('spending-category-bars')!.getAttribute('aria-label')).toBe(
+      `Category spending in ${YEAR}.`
+    )
 
     el('ranked-bar-7')!.click()
     expect(await drawerDates()).toEqual({ from: `${YEAR}-01-01`, to: `${YEAR}-12-31` })

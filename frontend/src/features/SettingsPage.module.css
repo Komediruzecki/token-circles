@@ -146,10 +146,12 @@
   margin: 0;
 }
 
-.card-head-desc {
-  font-size: 12.5px;
-  color: var(--text-secondary);
-  margin: 2px 0 0;
+/* The title and, where the card has one, its info tip on one line. The heading itself holds only
+   its words: a button inside an h2 would be read as part of the title. */
+.card-head-title-row {
+  display: flex;
+  align-items: center;
+  min-width: 0;
 }
 
 .move-tag {
@@ -186,6 +188,13 @@
 
 .row-label {
   font-size: 14px;
+}
+
+/* A row's label with its info tip after it, the toggle staying on the row's far side. */
+.row-label-info {
+  display: flex;
+  align-items: center;
+  min-width: 0;
 }
 
 /* A second line under a row's label, for a setting whose name does not explain what it does.
@@ -477,7 +486,11 @@ select.form-control:disabled {
     position: static;
     top: auto;
     width: 100%;
+    /* Sideways only, and a vertical swipe on it still scrolls the page (Loans.module.css .tabs says why). */
     overflow-x: auto;
+    overflow-y: hidden;
+    overscroll-behavior-x: contain;
+    touch-action: pan-x pan-y;
     border-radius: 16px;
   }
 
@@ -486,11 +499,7 @@ select.form-control:disabled {
   }
 }
 
-/* Sideways only, and a vertical swipe on it still scrolls the page (Loans.module.css .tabs says why). */
 @media (min-width: 721px) and (max-width: 768px) {
-  overflow-y: hidden;
-  overscroll-behavior-x: contain;
-  touch-action: pan-x pan-y;
   :global([data-rail='drawer']) .rail {
     top: calc(env(safe-area-inset-top, 0px) + 44px + 12px);
   }

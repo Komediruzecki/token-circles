@@ -290,9 +290,6 @@ export default function DangerZone(props: DangerZoneProps) {
             </For>
           </select>
         </div>
-        <p class={styles['danger-zone-selector-hint']}>
-          Profile-specific actions below will only target the profile selected here.
-        </p>
       </div>
 
       <div class={styles['danger-zone-items']}>

@@ -12,6 +12,7 @@
 import { createEffect, createSignal, For, onMount, Show, untrack } from 'solid-js'
 import { Portal } from 'solid-js/web'
 import { formatMoment } from '../../../shared/dateFormat'
+import InfoTip from '../components/InfoTip'
 import { toast } from '../core/api'
 import { API_ORIGIN, apiFetch } from '../core/apiFetch'
 import { activeProfileId } from '../core/apiProfileScope'
@@ -238,13 +239,7 @@ export default function ApiAccess() {
 
   return (
     <div>
-      <div class={styles.intro}>
-        <p>
-          A personal access token lets Claude, or any other MCP client, work with this account.
-          Tokens carry only the scopes you grant and can be revoked at any time.
-        </p>
-      </div>
-
+      {/* What a token is for and what it can reach is the card's info tip (Settings.tsx). */}
       <div class={styles.createForm} data-test-id="api-token-create">
         <div class={styles.field}>
           <label class={styles.label} for="api-token-name">
@@ -262,7 +257,6 @@ export default function ApiAccess() {
               setName(e.currentTarget.value)
             }}
           />
-          <p class={styles.hint}>So you can tell it apart later — only you ever see this.</p>
         </div>
 
         <div class={styles.field}>
@@ -287,9 +281,17 @@ export default function ApiAccess() {
         </div>
 
         <div class={styles.field}>
-          <label class={styles.label} for="api-token-profile">
-            Default profile
-          </label>
+          {/* The label and its tip on one line: a button inside the label would join its name. */}
+          <div style={{ display: 'flex', 'align-items': 'center' }}>
+            <label class={styles.label} for="api-token-profile">
+              Default profile
+            </label>
+            <InfoTip
+              text="Which profile a request acts on when it does not name one. Worth setting if you have more than one, so a client cannot write into the wrong ledger."
+              label="About Default profile"
+              testId="api-token-profile-info"
+            />
+          </div>
           <select
             id="api-token-profile"
             class={styles.input}
@@ -307,10 +309,6 @@ export default function ApiAccess() {
               )}
             </For>
           </select>
-          <p class={styles.hint}>
-            Which profile a request acts on when it does not name one. Worth setting if you have
-            more than one, so a client cannot write into the wrong ledger.
-          </p>
         </div>
 
         <button

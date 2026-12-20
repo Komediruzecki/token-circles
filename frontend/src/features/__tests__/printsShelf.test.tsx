@@ -186,7 +186,8 @@ describe('Prints on Progress', () => {
     expect(seal.getAttribute('data-kind')).toBe('print')
     expect(q(c, 'prints-eyebrow')?.textContent).toBe('Your first print')
     expect(q(c, 'prints-title')?.textContent).toBe('October 2025 to September 2026')
-    expect(c.textContent).toContain('Only the shape of your year is on it.')
+    // What a print leaves out is the Prints divider's info (Progress.tsx), not a line here.
+    expect(c.textContent).not.toContain('Only the shape of your year')
     expect(q(c, 'prints-next-status')?.textContent).toBe('Starts with October 2026.')
     // One print is not a shelf of them yet.
     expect(q(c, 'prints-every')).toBeNull()

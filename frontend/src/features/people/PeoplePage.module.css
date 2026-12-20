@@ -689,6 +689,18 @@
 }
 
 /* What "Not named yet" holds, beside its Close. */
+/* A card's title and its info, on one line. */
+.titleRow {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+/* The head's link on the middle of that line, not at its top. */
+.headLink {
+  align-self: center;
+}
+
 .unnamedLead {
   flex: 1 1 auto;
   min-width: 0;

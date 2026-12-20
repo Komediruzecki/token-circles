@@ -1386,9 +1386,15 @@ test.describe('About this space in Settings', () => {
     test(`"Remove answer" follows each status line at ${size.width} wide`, async ({ page }) => {
       await page.setViewportSize(size)
       await gotoServerless(page, 'settings', 'settings-about-space')
-      // The card says what its answers belong to; the region's own line says what they are for.
+      // The card's info tip says what its answers belong to; the region's own line says what they
+      // are for. Escape closes the tip again before the clicks below.
       const card = page.getByTestId('settings-about-space')
-      await expect(card).toContainText('Each space keeps its own answers.')
+      await card.getByTestId('settings-about-space-info').click()
+      await expect(page.getByTestId('settings-about-space-info-panel')).toHaveText(
+        'Each space keeps its own answers.'
+      )
+      await page.keyboard.press('Escape')
+      await expect(page.getByTestId('settings-about-space-info-panel')).toHaveCount(0)
       await expect(card).not.toContainText('official figures')
       await page.getByTestId('settings-space-region-HR').click()
       await page.getByTestId('settings-space-adults-1').click()

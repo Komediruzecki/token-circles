@@ -6,6 +6,7 @@ import { apiErrorFrom } from '../core/apiError'
 import { apiFetch } from '../core/apiFetch'
 import { codeInputProps, PasteCodeButton } from './codeEntry'
 import { createForm, Field, FormNotice, SubmitButton } from './form'
+import InfoTip from './InfoTip'
 import layoutStyles from './Layout.module.css'
 import { SIGN_IN_FAILED } from './signInForm'
 import styles from './TwofaSettings.module.css'
@@ -188,6 +189,11 @@ export default function TwofaSettings() {
         }}
       >
         Two-factor authentication
+        <InfoTip
+          text="Sign-in asks for a 6-digit code from an authenticator app (Aegis, Google Authenticator, 1Password) on top of your password."
+          label="About Two-factor authentication"
+          testId="twofa-info"
+        />
         <Show when={status()?.enabled}>
           <span
             data-test-id="twofa-enabled-badge"
@@ -208,10 +214,6 @@ export default function TwofaSettings() {
 
       {/* ── Disabled, idle: the pitch and the button ── */}
       <Show when={view() === 'idle' && status() && !status()!.enabled}>
-        <p style={{ margin: '6px 0 10px', 'font-size': '13px', color: 'var(--text-secondary)' }}>
-          Protect sign-in with a 6-digit code from an authenticator app (Aegis, Google
-          Authenticator, 1Password…) on top of your password.
-        </p>
         <button
           data-test-id="twofa-enable-btn"
           class={`${layoutStyles.btn} ${layoutStyles.btnSecondary}`}
@@ -226,8 +228,7 @@ export default function TwofaSettings() {
       <Show when={view() === 'idle' && status()?.enabled}>
         <p style={{ margin: '6px 0 10px', 'font-size': '13px', color: 'var(--text-secondary)' }}>
           Signing in asks for an authenticator code. {status()!.recoveryCodesLeft} recovery
-          {status()!.recoveryCodesLeft === 1 ? ' code remains' : ' codes remain'}. To get a fresh
-          set, disable and re-enable.
+          {status()!.recoveryCodesLeft === 1 ? ' code remains' : ' codes remain'}.
         </p>
         <Show when={status()!.recoveryCodesLeft <= 3}>
           {/* The codes are the only way in after a lost authenticator; at zero the account is

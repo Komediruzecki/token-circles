@@ -15,6 +15,7 @@ import CircleLedger from '../components/guidance/CircleLedger'
 import CircleView from '../components/guidance/CircleView'
 import { ExploreLevelsBanner } from '../components/guidance/ExploreLevelsBanner'
 import NextStepCard, { NextStepPending } from '../components/guidance/NextStepCard'
+import InfoTip from '../components/InfoTip'
 import OrbitalDivider, { OrbitalAction } from '../components/OrbitalDivider'
 import { buildAdvice } from '../core/achievements/advice'
 import { ACHIEVEMENTS, BANDS } from '../core/achievements/definitions'
@@ -39,7 +40,7 @@ import {
   buildExploreView,
   exploreAllLevels,
 } from '../core/guidanceExplore'
-import { DIVIDER_META as PRINTS_META } from '../core/prints/copy'
+import { PRINTS_INFO } from '../core/prints/copy'
 import { activeIsReadOnly } from '../core/profileAccess'
 import {
   circleFromHash,
@@ -243,9 +244,6 @@ export default function Progress(): JSX.Element {
         <h1 data-test-id="progress-header" data-tour="progress-header">
           Progress
         </h1>
-        <p class={styles.subtitle}>
-          Your circles, your record and your badges, worked out from your own numbers.
-        </p>
       </div>
 
       {import.meta.env.MODE !== 'production' ? (
@@ -311,14 +309,16 @@ export default function Progress(): JSX.Element {
 
         <section class={styles.card} aria-labelledby="record-title">
           <div class={styles.recordHead}>
-            <div>
+            <div class={styles.streakRow}>
               <h2 id="record-title" class={styles.streak} data-test-id="progress-streak">
                 {streakLabel(streak(), activeIsReadOnly())}
               </h2>
-              <p class={styles.hint}>
-                A month counts once it holds three entries. The current one may still be in
-                progress.
-              </p>
+              <InfoTip
+                overhang
+                label="About the streak"
+                testId="progress-streak-help"
+                text="A month counts once it holds three entries. The current one may still be in progress."
+              />
             </div>
           </div>
           <ol class={styles.strip} aria-label="The last twelve months">
@@ -388,7 +388,7 @@ export default function Progress(): JSX.Element {
             id="progress-sec-prints"
             testId="progress-divider-prints"
             label="Prints"
-            meta={PRINTS_META}
+            info={PRINTS_INFO}
           />
           <PrintsShelf />
         </section>
@@ -408,7 +408,6 @@ export default function Progress(): JSX.Element {
             id="progress-sec-badges"
             testId="progress-divider-badges"
             label="Every badge"
-            meta="Earned first, then what is left"
           />
           <For each={Object.keys(BANDS) as Band[]}>
             {(band) => (

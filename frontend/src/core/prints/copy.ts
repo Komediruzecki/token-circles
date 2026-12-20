@@ -34,13 +34,15 @@ const COUNT = [
   'Eleven',
 ]
 
-export const DIVIDER_META = 'One for every twelve months in a row'
+/**
+ * The Prints divider's info: what a print is, how to read one and what it leaves out. It was the
+ * divider's meta and two lines beside the seal (the legend and the shape line).
+ */
+export const PRINTS_INFO =
+  'One print for every twelve months in a row. Read it like a clock, from the top: one petal for each month, longer the more that month spent. The woven band swells where a month kept money and turns copper where it spent more than came in. Only the shape of your year is on a print.'
 export const FIRST_EYEBROW = 'Your first print'
 export const EMPTY_LINE =
   'It fills in here, one petal for each month you track. A month counts once it holds three entries.'
-export const LEGEND =
-  'Read it like a clock, from the top: one petal for each month, longer the more that month spent. The woven band swells where a month kept money and turns copper where it spent more than came in.'
-export const SHAPE_LINE = 'Only the shape of your year is on it.'
 export const NEXT_HEADING = 'Next print'
 export const EVERY_HEADING = 'Every print'
 export const READOUT_IDLE = 'Choose a petal to see its month.'

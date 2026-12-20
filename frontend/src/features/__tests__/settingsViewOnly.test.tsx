@@ -102,10 +102,14 @@ describe('Settings on a profile shared as View only', () => {
       'The owner shares this profile as View only, so its answers are theirs to change.'
     )
     expect(byTestId('about-space-view-only-switch')!.textContent).toBe('Switch to Sam Sample')
+    // The card's info tip opens an explanation and changes nothing, so it stays pressable.
     const open = Array.from(
       card.querySelectorAll<HTMLElement>('input, select, textarea, button')
     ).filter(
-      (el) => !el.matches(':disabled') && !el.closest('[data-test-id="about-space-view-only"]')
+      (el) =>
+        !el.matches(':disabled') &&
+        !el.matches('[data-info-tip]') &&
+        !el.closest('[data-test-id="about-space-view-only"]')
     )
     expect(open.map((el) => el.outerHTML.slice(0, 80))).toEqual([])
   })

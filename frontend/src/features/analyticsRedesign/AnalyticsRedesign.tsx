@@ -53,6 +53,7 @@ import {
 } from '../../components/charts'
 import DataScopeInfo from '../../components/DataScopeInfo'
 import { GlobalHeaderActions } from '../../components/GlobalUtility/GlobalHeaderActions'
+import InfoTip from '../../components/InfoTip'
 import PageTitle from '../../components/PageTitle'
 import TraceDrawer from '../../components/TraceDrawer'
 import { TotalsOnlyNote, WidgetBoundary } from '../../components/WidgetBoundary'
@@ -101,6 +102,7 @@ import {
   perMonth,
   planDayDrillDown,
   quarterBarWidthPct,
+  SAVINGS_TARGET_PCT,
   stripZeroCents,
   topExpenseCategories,
   yearTotals,
@@ -1450,12 +1452,11 @@ export default function AnalyticsRedesign() {
                       <div class={shell.cardHead}>
                         <div>
                           <h2 class={shell.cardTitle}>Daily spending, {selectedYear()}</h2>
-                          <p class={shell.cardDesc}>
-                            {isYear()
-                              ? `Daily spending intensity across ${selectedYear()}.`
-                              : `Heatmaps show whole years, so this one shows ${selectedYear()}.`}{' '}
-                            Select any day to inspect its entries.
-                          </p>
+                          <Show when={!isYear()}>
+                            <p class={shell.cardDesc}>
+                              Heatmaps show whole years, so this one shows {selectedYear()}.
+                            </p>
+                          </Show>
                         </div>
                       </div>
                       <div class={shell.cardBody}>
@@ -1495,11 +1496,15 @@ export default function AnalyticsRedesign() {
                       data-test-id="analytics-net-kept-card"
                     >
                       <div class={shell.cardHead}>
-                        <h2 class={shell.cardTitle}>Monthly net kept, {chartText()}</h2>
+                        <div class={styles.titleRow}>
+                          <h2 class={shell.cardTitle}>Monthly net kept, {chartText()}</h2>
+                          <InfoTip
+                            text="Months you kept money rise above zero. Months you spent more than you earned drop below it."
+                            label="About Monthly net kept"
+                            testId="analytics-net-kept-info"
+                          />
+                        </div>
                       </div>
-                      <p class={shell.cardDesc}>
-                        Positive months sit above zero in neutral ink; deficit months drop below.
-                      </p>
                       <div class={`${shell.cardBody} ${shell.chartWrap}`}>
                         <BarChart
                           sentence={`Monthly net kept across ${chartText()}`}
@@ -1529,11 +1534,15 @@ export default function AnalyticsRedesign() {
                       data-test-id="analytics-qrate-card"
                     >
                       <div class={shell.cardHead}>
-                        <h2 class={shell.cardTitle}>Quarterly savings rate</h2>
+                        <div class={styles.titleRow}>
+                          <h2 class={shell.cardTitle}>Quarterly savings rate</h2>
+                          <InfoTip
+                            text={`The dashed line on each bar marks the ${SAVINGS_TARGET_PCT}% savings target.`}
+                            label="About Quarterly savings rate"
+                            testId="analytics-qrate-info"
+                          />
+                        </div>
                       </div>
-                      <p class={shell.cardDesc}>
-                        Dashed guide marks your 20% savings target across each quarter.
-                      </p>
                       <div class={shell.cardBody}>
                         <div class={styles.quarterList}>
                           <For each={quarters()}>
@@ -1859,12 +1868,11 @@ export default function AnalyticsRedesign() {
                       <div class={shell.cardHead}>
                         <div>
                           <h2 class={shell.cardTitle}>Daily spending, {selectedYear()}</h2>
-                          <p class={shell.cardDesc}>
-                            {isYear()
-                              ? `Daily spending intensity across ${selectedYear()}.`
-                              : `Heatmaps show whole years, so this one shows ${selectedYear()}.`}{' '}
-                            Select any day to inspect its entries.
-                          </p>
+                          <Show when={!isYear()}>
+                            <p class={shell.cardDesc}>
+                              Heatmaps show whole years, so this one shows {selectedYear()}.
+                            </p>
+                          </Show>
                         </div>
                       </div>
                       <div class={shell.cardBody}>
