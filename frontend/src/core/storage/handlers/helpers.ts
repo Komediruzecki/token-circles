@@ -1,6 +1,7 @@
 /**
  * Shared helpers for local API handlers.
  */
+import { daysInMonth } from '../../../../../shared/calendarMonths'
 import { formatDate } from '../../../../../shared/dateFormat'
 import { PROFILE_GONE_REFUSAL } from '../../../../../shared/householdAccess'
 import { refusalOf } from '../../../../../shared/refusal'
@@ -209,10 +210,7 @@ export function prevMonth(y: number, m: number): { year: number; month: number }
 export function endOfNextMonth(startDate: string): string {
   const [y, m, d] = startDate.slice(0, 10).split('-').map(Number) as [number, number, number]
   const next = nextMonth(y, m)
-  // Day 0 of the month after `next` is the last day of `next`, counted in UTC so no offset applies.
-  const last = new Date(0)
-  last.setUTCFullYear(next.year, next.month, 0)
-  const day = Math.min(d, last.getUTCDate())
+  const day = Math.min(d, daysInMonth(next.year, next.month))
   return `${next.year}-${String(next.month).padStart(2, '0')}-${String(day).padStart(2, '0')}`
 }
 

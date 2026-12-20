@@ -168,11 +168,15 @@ function addDays(d: Date, days: number): Date {
   return n
 }
 
-/** Whole-day inclusive span between two ISO dates. */
+/**
+ * Whole-day inclusive span between two ISO dates, counted a calendar day at a time. Dividing the
+ * milliseconds between two local midnights by a day's is a fraction across a DST change. This
+ * module stays free of imports: it is on the first screen (the entry chunk).
+ */
 function daySpan(from: string, to: string): number {
-  const a = new Date(`${from}T00:00:00`)
-  const b = new Date(`${to}T00:00:00`)
-  return Math.round((b.getTime() - a.getTime()) / 86_400_000) + 1
+  let span = 1
+  for (let day = parseLocalDate(from); isoDate(day) < to; day = addDays(day, 1)) span++
+  return span
 }
 
 // ── Construction ─────────────────────────────────────────────────────────────

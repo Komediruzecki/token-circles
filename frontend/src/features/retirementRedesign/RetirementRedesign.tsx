@@ -16,12 +16,7 @@ import { createMemo, createSignal, For, Index, Show } from 'solid-js'
 import { formatDate } from '../../../../shared/dateFormat'
 import { fieldErrorsOf } from '../../../../shared/refusal'
 import { checkRetirementPlan } from '../../../../shared/retirementPlanSchema'
-import {
-  DEFAULT_SETTINGS,
-  monthOf,
-  normalizeSettings,
-  round,
-} from '../../../../shared/retirementSettings'
+import { DEFAULT_SETTINGS, normalizeSettings, round } from '../../../../shared/retirementSettings'
 import {
   chartBoxClass,
   chartBoxFrameClass,
@@ -48,6 +43,7 @@ import { activeIsReadOnly } from '../../core/profileAccess'
 import { stickyPeriodBar } from '../../core/uiPrefs'
 import { useSheetViewport } from '../../core/visualViewport'
 import { dialogFocus } from '../../utils/dialogFocus'
+import { localMonth } from '../../utils/period'
 import shell from '../redesignShell/RedesignShell.module.css'
 import { useStickyHeader } from '../redesignShell/useStickyHeader'
 import { createRetirementGoalForm } from '../retirementGoalForm'
@@ -121,7 +117,8 @@ export default function RetirementRedesign() {
   const stuck = useStickyHeader(() => headerRef, stickyPeriodBar)
   const tabRefs: Partial<Record<RetirementSettings['mode'], HTMLButtonElement>> = {}
 
-  const [startMonth, setStartMonth] = createSignal(monthOf(new Date()))
+  // This month on the person's calendar: monthOf(new Date()) read the UTC one.
+  const [startMonth, setStartMonth] = createSignal(localMonth())
   const [loading, setLoading] = createSignal(true)
   const [settingsError, setSettingsError] = createSignal<string | null>(null)
   const [goalsError, setGoalsError] = createSignal<string | null>(null)

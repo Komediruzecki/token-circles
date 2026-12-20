@@ -516,7 +516,7 @@ export async function billsGet(
 }
 
 /** Whole days between two YYYY-MM-DD dates, either way round. */
-const daysApart = (a: string, b: string) => Math.abs(Date.parse(a) - Date.parse(b)) / 86_400_000
+const daysApart = (a: string, b: string) => Math.abs(daysFrom(a, b))
 
 /**
  * GET /api/bills/:id/payments, as the Worker answers it: what Mark paid's sheet reads. The date

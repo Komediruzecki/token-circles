@@ -12,6 +12,7 @@
  */
 import { createSignal } from 'solid-js'
 import { missedQuestion, standingOrderAdvice } from '../../../../shared/billMissedCopy'
+import { daysBetween } from '../../../../shared/calendarMonths'
 import { formatMoment } from '../../../../shared/dateFormat'
 import { achievementById } from '../../core/achievements/definitions'
 import { unlocks } from '../../core/achievementsStore'
@@ -21,6 +22,7 @@ import { activeProfileId } from '../../core/apiProfileScope'
 import { bumpProfileVersion } from '../../core/appStore'
 import { activeIsTotalsOnly } from '../../core/profileAccess'
 import { getStorageMode } from '../../core/storage/storageFactory'
+import { localDayOf } from '../../utils/localDay'
 import { localToday } from '../../utils/period'
 import { daysToDue, dueInWords, nextDue } from '../billDue'
 import type { AchievementId, Band } from '../../core/achievements/definitions'
@@ -180,13 +182,10 @@ function isAccountScopedId(id: string): boolean {
   return id.startsWith('household-invite:') || id.startsWith('household-join:')
 }
 
+/** Whole days from one date to another; 999, long ago, when either cannot be read. */
 function daysBetweenIso(fromIso: string, toIso: string): number {
-  const [y1, m1, d1] = fromIso.slice(0, 10).split('-').map(Number)
-  const [y2, m2, d2] = toIso.slice(0, 10).split('-').map(Number)
-  if (!y1 || !m1 || !d1 || !y2 || !m2 || !d2) return 999
-  const a = new Date(y1, m1 - 1, d1).getTime()
-  const b = new Date(y2, m2 - 1, d2).getTime()
-  return Math.round((b - a) / 86_400_000)
+  const days = daysBetween(fromIso.slice(0, 10), toIso.slice(0, 10))
+  return Number.isNaN(days) ? 999 : days
 }
 
 const money = (amount: number) => formatCurrency(amount, getLocalCurrency())
@@ -471,7 +470,7 @@ export function getActivityItems(todayOverride?: string): ActivityItem[] {
   // 0. Incoming cloud household invites — account-level, always shown even on totals-only profiles.
   for (const inv of feeds.householdInvites) {
     const id = `household-invite:${inv.id}`
-    const dateIso = inv.created_at.slice(0, 10)
+    const dateIso = localDayOf(inv.created_at)
     const roleLabel = inv.role === 'admin' ? 'Admin' : 'Member'
     items.push({
       id,
@@ -502,7 +501,7 @@ export function getActivityItems(todayOverride?: string): ActivityItem[] {
       kept: false,
       title: `${join.email} joined ${join.household_name}`,
       detail: `${roleLabel} · You sent the invite`,
-      dateIso: join.joined_at.slice(0, 10),
+      dateIso: localDayOf(join.joined_at),
       dateLabel: formatMoment(join.joined_at),
       actionLabel: 'Review members',
       targetHref: `#settings?tab=exports&household=${join.household_id}`,
@@ -520,7 +519,7 @@ export function getActivityItems(todayOverride?: string): ActivityItem[] {
     const id = `badge:${rec.id}`
     if (dismissed.has(id)) continue
     const def = achievementById(rec.id)
-    const earnedDate = rec.earnedOn.slice(0, 10)
+    const earnedDate = localDayOf(rec.earnedOn)
     const ageDays = daysBetweenIso(earnedDate, today)
     // Only recently earned badges (last 30 days) count as unread so historical imports do not
     // flood the bell dot; all earned badges still stay permanently in Kept until removed.
@@ -663,7 +662,7 @@ export function getActivityItems(todayOverride?: string): ActivityItem[] {
     for (const log of feeds.imports.slice(0, 5)) {
       const id = `import:${log.id}`
       if (dismissed.has(id)) continue
-      const dateIso = log.created_at.slice(0, 10)
+      const dateIso = localDayOf(log.created_at)
       const count = typeof log.imported === 'number' ? log.imported : 0
       const src = typeof log.source === 'string' && log.source.trim() ? ` from ${log.source}` : ''
       const ageDays = daysBetweenIso(dateIso, today)

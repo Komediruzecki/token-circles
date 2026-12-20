@@ -3,6 +3,7 @@
  * the page renders it and the tests pin it. Every card names the figure it was built from and
  * points at the page that shows it; none of it is computed anywhere but on this device.
  */
+import { daysInMonth } from '../../../../shared/calendarMonths'
 import { countedInTotals } from '../../../../shared/dataScope'
 import { formatDate } from '../../../../shared/dateFormat'
 import { isTrackedMonth, TRACKED_MONTH_MIN_TRANSACTIONS } from '../../../../shared/trackedMonths'
@@ -79,7 +80,7 @@ const plural = (n: number, one: string, many: string): string => `${n} ${n === 1
 function monthElapsed(today: string): number {
   const day = Number(today.slice(8, 10))
   const [y, m] = today.split('-').map(Number)
-  const days = new Date(Date.UTC(y, m, 0)).getUTCDate()
+  const days = daysInMonth(y, m)
   return Math.max(day / days, 1 / days)
 }
 
@@ -246,7 +247,7 @@ function streakAtRisk(input: AdviceInput, byMonth: Map<string, Tx[]>, streak: nu
   const have = (byMonth.get(month) ?? []).length
   if (isTrackedMonth(have)) return []
   const [y, m] = input.today.split('-').map(Number)
-  const daysLeft = new Date(Date.UTC(y, m, 0)).getUTCDate() - Number(input.today.slice(8, 10))
+  const daysLeft = daysInMonth(y, m) - Number(input.today.slice(8, 10))
   if (daysLeft > LATE_IN_MONTH_DAYS) return []
   const need = TRACKED_MONTH_MIN_TRANSACTIONS - have
   return [

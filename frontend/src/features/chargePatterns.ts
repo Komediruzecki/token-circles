@@ -5,8 +5,13 @@
  * (recurringPayments.ts) finds what has no name there. Pure, no signals and no fetching.
  */
 
+import { addCalendarMonths } from '../../../shared/calendarMonths'
+
 export type DetectedFrequency = 'weekly' | 'biweekly' | 'monthly' | 'yearly'
 
+// A charge's day is carried as the milliseconds of its UTC midnight (parseDay): a count of days in
+// disguise, with no zone and no DST, so a week later is seven DAY_MS on, and toIsoDate reads the
+// same YYYY-MM-DD back. Never mix one with Date.now() or a local Date.
 export const DAY_MS = 24 * 60 * 60 * 1000
 
 // The bill payments matcher reads payees the same way, in both runtimes (shared/payeeText.ts).
@@ -35,13 +40,22 @@ export function toIsoDate(ms: number): string {
   return new Date(ms).toISOString().slice(0, 10)
 }
 
-export function addPeriod(dateMs: number, frequency: DetectedFrequency): number {
-  if (frequency === 'weekly') return dateMs + 7 * DAY_MS
-  if (frequency === 'biweekly') return dateMs + 14 * DAY_MS
-  const d = new Date(dateMs)
-  if (frequency === 'monthly') d.setUTCMonth(d.getUTCMonth() + 1)
-  else d.setUTCFullYear(d.getUTCFullYear() + 1)
-  return d.getTime()
+/** Whole days from one charge's day to another's, as parseDay carries them. */
+export function dayGap(fromMs: number, toMs: number): number {
+  return (toMs - fromMs) / DAY_MS
+}
+
+/**
+ * The day `periods` periods of `frequency` after `dateMs`. A month or a year lands on the last day
+ * of a shorter month: 31 January plus a month is 28 February, where setUTCMonth() overflowed to
+ * 3 March, and 29 February plus a year is 28 February.
+ */
+export function addPeriod(dateMs: number, frequency: DetectedFrequency, periods = 1): number {
+  if (frequency === 'weekly') return dateMs + 7 * periods * DAY_MS
+  if (frequency === 'biweekly') return dateMs + 14 * periods * DAY_MS
+  if (!Number.isFinite(dateMs)) return NaN
+  const months = (frequency === 'monthly' ? 1 : 12) * periods
+  return parseDay(addCalendarMonths(toIsoDate(dateMs), months))
 }
 
 export interface GroupTxn {
@@ -252,8 +266,11 @@ export function chargeEvidence(
 
 /** The next charge after `lastMs` at `frequency`, rolled forward so it is never before today. */
 export function nextDueDate(lastMs: number, frequency: DetectedFrequency, todayMs: number): string {
+  // Each period counted from the last charge, so a charge on the 31st that a short month moved to
+  // the 28th is back on the 31st the month after.
+  let periods = 1
   let dueMs = addPeriod(lastMs, frequency)
-  while (dueMs < todayMs) dueMs = addPeriod(dueMs, frequency)
+  while (dueMs < todayMs) dueMs = addPeriod(lastMs, frequency, ++periods)
   return toIsoDate(dueMs)
 }
 

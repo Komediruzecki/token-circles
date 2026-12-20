@@ -14,6 +14,7 @@
  */
 
 import { baseAmountOf } from '../../../shared/billPayments'
+import { addDays } from '../../../shared/calendarMonths'
 import { categoryLookup } from '../../../shared/guidance/kinds'
 import { namesBillByWords, payeePatternOf } from '../../../shared/payeeText'
 import { localToday } from '../utils/period'
@@ -22,7 +23,6 @@ import {
   cadenceFromGapDays,
   chargeEvidence,
   commonCurrency,
-  DAY_MS,
   gapDays,
   idsOf,
   isSteady,
@@ -220,12 +220,17 @@ const CATALOG_ALIASES: Record<string, string[]> = {
  */
 export const SCAN_WINDOW_DAYS = 750
 
-/** The transactions a scan reads: those dated inside the SCAN_WINDOW_DAYS up to `nowMs`. */
-export function recentForScan<T extends { date: string }>(transactions: T[], nowMs: number): T[] {
-  const cutoff = nowMs - SCAN_WINDOW_DAYS * DAY_MS
+/**
+ * The transactions a scan reads: those dated on one of the SCAN_WINDOW_DAYS days that end on
+ * `today`, the person's date (localToday). Counted on the calendar: the window used to end at the
+ * instant of the scan, so its first day was UTC's and not the person's.
+ */
+export function recentForScan<T extends { date: string }>(transactions: T[], today: string): T[] {
+  const first = addDays(today, 1 - SCAN_WINDOW_DAYS)
+  if (first === '') return []
   return transactions.filter((t) => {
-    const ms = new Date(`${(t.date || '').slice(0, 10)}T00:00:00Z`).getTime()
-    return Number.isFinite(ms) && ms >= cutoff
+    const day = (t.date || '').slice(0, 10)
+    return /^\d{4}-\d{2}-\d{2}$/.test(day) && day >= first
   })
 }
 

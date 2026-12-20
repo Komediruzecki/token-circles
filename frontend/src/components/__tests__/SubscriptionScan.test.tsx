@@ -353,23 +353,20 @@ describe('what the scan ticks', () => {
     expect(ticked('Netflix')).toBe(true)
     expect(ticked('Spotify')).toBe(false)
 
-    const facts = orientationFacts(
-      {
-        today: localToday(),
-        evaluation: { trackedMonths: [] },
-        transactions: rows.map((r) => ({
-          ...r,
-          type: 'expense' as const,
-          category_id: null,
-          reconciled: false,
-        })),
-        budgets: [],
-        bills: [],
-        categories: [],
-        loans: [],
-      },
-      Date.now()
-    )
+    const facts = orientationFacts({
+      today: localToday(),
+      evaluation: { trackedMonths: [] },
+      transactions: rows.map((r) => ({
+        ...r,
+        type: 'expense' as const,
+        category_id: null,
+        reconciled: false,
+      })),
+      budgets: [],
+      bills: [],
+      categories: [],
+      loans: [],
+    })
     expect(facts.subscriptionsSpotted).toBe(1)
     expect(exposed?.chosenCount()).toBe(facts.subscriptionsSpotted)
   })
@@ -437,18 +434,15 @@ describe('regular payments it has no name for', () => {
       url === '/api/transactions' ? rows : url === '/api/categories' ? categories : []
     )
     const scan = await mountScan()
-    const facts = orientationFacts(
-      {
-        today: localToday(),
-        evaluation: { trackedMonths: [] },
-        transactions: rows.map((r) => ({ ...r, type: 'expense' as const, reconciled: false })),
-        budgets: [],
-        bills: [],
-        categories,
-        loans: [],
-      },
-      Date.now()
-    )
+    const facts = orientationFacts({
+      today: localToday(),
+      evaluation: { trackedMonths: [] },
+      transactions: rows.map((r) => ({ ...r, type: 'expense' as const, reconciled: false })),
+      budgets: [],
+      bills: [],
+      categories,
+      loans: [],
+    })
     expect(facts.subscriptionsSpotted).toBe(2)
     expect(scan.chosenCount()).toBe(facts.subscriptionsSpotted)
   })

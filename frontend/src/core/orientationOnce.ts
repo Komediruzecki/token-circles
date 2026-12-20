@@ -21,7 +21,7 @@ const worked = new WeakMap<AchievementsSnapshot, OrientationFacts>()
 export function orientationFactsOnce(snap: AchievementsSnapshot): OrientationFacts {
   const known = worked.get(snap)
   if (known !== undefined) return known
-  const facts = orientationFacts(snap, Date.now())
+  const facts = orientationFacts(snap)
   worked.set(snap, facts)
   return facts
 }

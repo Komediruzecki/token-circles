@@ -8,6 +8,7 @@ import {
   checkGoalEdit,
   GOAL_MESSAGES,
 } from '../../../../../shared/goalSchema'
+import { localDayOf } from '../../../utils/localDay'
 import { localToday } from '../../../utils/period'
 import { getDB } from '../idb'
 import {
@@ -47,9 +48,7 @@ export async function recalcGoalsByCategory(
       (t) => t.category_id === categoryId
     )
     for (const g of goals) {
-      const start =
-        (g.tracking_start_date as string) ||
-        (g.created_at ? String(g.created_at).slice(0, 10) : '0000-01-01')
+      const start = (g.tracking_start_date as string) || localDayOf(g.created_at) || '0000-01-01'
       g.current_amount = txns
         .filter((t) => String(t.date) >= start)
         .reduce((s, t) => s + Math.abs(getAmount(t as Record<string, unknown>)), 0)

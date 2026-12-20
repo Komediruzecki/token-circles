@@ -114,6 +114,31 @@ describe('Balance check', () => {
     expect(stored.find((a) => a.source === 'statement')?.accepted_at).not.toBeNull()
   })
 
+  it('says the day a check was accepted on the person’s calendar, not UTC’s', async () => {
+    const zone = process.env.TZ
+    process.env.TZ = 'Europe/Zagreb'
+    vi.useFakeTimers({ toFake: ['Date'] })
+    // 22:30 UTC on 14 October: already 00:30 on the 15th in Zagreb.
+    vi.setSystemTime(new Date('2026-10-14T22:30:00Z'))
+    try {
+      show()
+      await vi.waitFor(() => {
+        expect(host.querySelector('[data-test-id="balance-check-accept"]')).not.toBeNull()
+      })
+      ;(host.querySelector('[data-test-id="balance-check-accept"]') as HTMLButtonElement).click()
+      await vi.waitFor(() => {
+        expect(host.querySelector('[data-test-id="balance-check-reset"]')).toBeNull()
+      })
+      expect(host.querySelector('[data-test-id="balance-check-line"]')!.textContent).toContain(
+        'accepted 15 Oct'
+      )
+    } finally {
+      vi.useRealTimers()
+      if (zone === undefined) delete process.env.TZ
+      else process.env.TZ = zone
+    }
+  })
+
   it("saves today's balance as a check", async () => {
     show()
     await vi.waitFor(() => {

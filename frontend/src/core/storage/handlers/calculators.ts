@@ -110,10 +110,10 @@ async function loadRetirementFacts() {
   const db = await getDB()
   const pid = await adapter.getCurrentProfileId()
 
-  // Twelve months back from today on the person's calendar, which in the browser is the local one.
-  const since = new Date()
-  since.setMonth(since.getMonth() - FACT_WINDOW_MONTHS)
-  const sinceStr = localToday(since)
+  // Twelve months back from today on the person's calendar, which in the browser is the local one,
+  // on the last day of a shorter month: 29 February 2028 reads from 28 February 2027, where
+  // setMonth() overflowed to 1 March and left the 28th out.
+  const sinceStr = addCalendarMonths(localToday(), -FACT_WINDOW_MONTHS)
 
   const accounts = await db.getAllFromIndex('accounts', 'by_profile', pid)
   const txns = await db.getAllFromIndex('transactions', 'by_profile', pid)

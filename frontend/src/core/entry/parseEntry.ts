@@ -8,7 +8,7 @@
  * proposes, the user confirms.
  */
 import { categoryLookup, effectiveKind } from '../../../../shared/guidance/kinds'
-import { localToday } from '../../utils/period'
+import { isoDate, localToday, parseLocalDate } from '../../utils/period'
 import type { Kind } from '../../../../shared/guidance/kinds'
 
 export interface ParseCategory {
@@ -139,10 +139,15 @@ function isoToday(ctx: ParseContext): string {
   return localToday()
 }
 
+/**
+ * `iso` moved by `days` calendar days, on the local calendar's own fields: setDate() keeps to the
+ * calendar across a DST change. Not shared/calendarMonths.ts addDays, which would bring that
+ * module into the entry chunk with this one.
+ */
 function shiftDate(iso: string, days: number): string {
-  const [y, m, d] = iso.split('-').map(Number)
-  const dt = new Date(Date.UTC(y, m - 1, d + days))
-  return dt.toISOString().slice(0, 10)
+  const day = parseLocalDate(iso)
+  day.setDate(day.getDate() + days)
+  return isoDate(day)
 }
 
 /**

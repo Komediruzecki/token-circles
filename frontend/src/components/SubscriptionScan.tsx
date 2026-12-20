@@ -43,6 +43,7 @@ import { monthlyEquivalent } from '../core/subscriptionMath'
 import { useSheetViewport } from '../core/visualViewport'
 import { linksOf } from '../features/billLinks'
 import BrandGlyph from '../features/BrandGlyph'
+import { parseDay } from '../features/chargePatterns'
 import { LoanPaymentAction } from '../features/loans/LoanPaymentAction'
 import { matchBrand } from '../features/subscriptionBrands'
 import {
@@ -270,7 +271,7 @@ export function SubscriptionScanPanel(props: SubscriptionScanPanelProps) {
       setCategories(cats)
       setAccounts(new Map(listRows<AccountRow>(accountsRes).map((a) => [a.id, a.name])))
       setNothingToScan(txns.length === 0)
-      const found = detectSubscriptions(recentForScan(txns, Date.now()), bills, {
+      const found = detectSubscriptions(recentForScan(txns, localToday()), bills, {
         categories: cats,
         linkedTransactionIds: linksOf(linkedRes),
       })
@@ -398,7 +399,7 @@ export function SubscriptionScanPanel(props: SubscriptionScanPanelProps) {
           d,
           typeof amount === 'number' ? amount : null,
           frequency,
-          Date.parse(`${localToday()}T00:00:00Z`)
+          parseDay(localToday())
         )
   }
 
