@@ -15,7 +15,6 @@ import {
   buildChartPoints,
   buildProjectionBundle,
   compactMoney,
-  contributionSliderMax,
   currencySymbol,
   curveValAt,
   formatMoney,
@@ -391,13 +390,6 @@ describe('goals and sliders', () => {
     expect(goalProgressPct(5, 0)).toBe(100)
     expect(goalProgressPct(-10, 100)).toBe(0)
     expect(goalProgressPct(2000, 1000)).toBe(100)
-  })
-
-  it('sizes the contribution slider', () => {
-    expect(contributionSliderMax(500)).toBe(5000)
-    expect(contributionSliderMax(3333)).toBe(5000)
-    expect(contributionSliderMax(4000)).toBe(6000)
-    expect(contributionSliderMax(-200)).toBe(5000)
   })
 })
 

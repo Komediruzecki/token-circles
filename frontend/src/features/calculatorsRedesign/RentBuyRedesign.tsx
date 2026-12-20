@@ -25,6 +25,7 @@ import PageTitle from '../../components/PageTitle'
 import { currencySymbol } from '../../core/currencies'
 import { signalPageReady } from '../../core/pageTransition'
 import { stickyPeriodBar } from '../../core/uiPrefs'
+import { DOWN_PAYMENT_SCALE, HOME_PRICE_SCALE } from '../../utils/sliderScale'
 import shell from '../redesignShell/RedesignShell.module.css'
 import { useStickyHeader } from '../redesignShell/useStickyHeader'
 import {
@@ -430,13 +431,6 @@ export default function RentBuyRedesign(props: Props) {
     return `${winLabel} leaves you ${wholeMoney(res.savings, curr)} ahead after ${parsedInput().horizon} years. ${bePart}`
   })
 
-  const priceSliderMax = createMemo(() =>
-    Math.max(1000000, Math.ceil((parsedInput().homePrice * 1.3) / 50000) * 50000)
-  )
-  const downSliderMax = createMemo(() =>
-    Math.max(300000, Math.min(parsedInput().homePrice || 300000, 1000000))
-  )
-
   return (
     <div class={`${shell.page} ${styles.calcPage}`} data-test-id="rent-buy-page">
       <header
@@ -673,9 +667,7 @@ export default function RentBuyRedesign(props: Props) {
                 label="Home price"
                 rawValue={form().homePrice}
                 numericValue={parsedInput().homePrice}
-                min={100000}
-                max={priceSliderMax()}
-                step={10000}
+                scale={HOME_PRICE_SCALE}
                 inputMin={0}
                 inputMax={10000000}
                 prefix={currPrefix()}
@@ -695,9 +687,7 @@ export default function RentBuyRedesign(props: Props) {
                 label="Down payment"
                 rawValue={form().downPayment}
                 numericValue={parsedInput().downPayment}
-                min={0}
-                max={downSliderMax()}
-                step={5000}
+                scale={DOWN_PAYMENT_SCALE}
                 inputMin={0}
                 inputMax={10000000}
                 prefix={currPrefix()}

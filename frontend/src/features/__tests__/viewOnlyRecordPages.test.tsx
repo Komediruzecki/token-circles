@@ -262,6 +262,7 @@ describe('Categories', () => {
 describe('Retirement', () => {
   const planFields = [
     'retirement-input-contribution',
+    'retirement-slider-contribution',
     'retirement-input-return',
     'retirement-input-life',
     'retirement-slider-swr',
