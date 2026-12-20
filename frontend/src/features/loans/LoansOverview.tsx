@@ -242,15 +242,10 @@ export default function LoansOverview(props: Props) {
 
   return (
     <>
-      <header class={styles.header}>
-        <div>
-          <h1 class={styles.title} data-test-id="loans-header" data-tour="loans-header">
-            Loans
-          </h1>
-          <p class={styles.subtitle} data-test-id="loans-subtitle">
-            Track loans: what is left on each, when it ends, and what paying extra would change.
-          </p>
-        </div>
+      <header class={`${styles.header} ${styles.pageHead}`}>
+        <h1 class={styles.title} data-test-id="loans-header" data-tour="loans-header">
+          Loans
+        </h1>
         <Show when={headerAddsShown() && !activeIsReadOnly()}>
           <button
             type="button"
@@ -350,7 +345,14 @@ export default function LoansOverview(props: Props) {
             </div>
           </Match>
           <Match when={props.loans.length === 0}>
-            <div class={styles.empty} data-test-id="loans-empty">
+            {/* The What if step's anchor, for the tour to skip it here: with no loan there is no
+                What if to point at. */}
+            <div
+              class={styles.empty}
+              data-test-id="loans-empty"
+              data-tour="loans-what-if"
+              data-tour-empty="true"
+            >
               <h2>No loans yet</h2>
               <p>Add one to see what is left to pay, when it ends and what it costs in interest.</p>
               <button
@@ -362,10 +364,6 @@ export default function LoansOverview(props: Props) {
               >
                 Add a loan
               </button>
-              <p class={styles.hint} data-tour="loans-what-if" data-tour-empty="true">
-                Then open What if on it: pay a bit more each month or a one-off amount, and see how
-                much sooner it is done.
-              </p>
             </div>
           </Match>
           <Match when={true}>
@@ -460,7 +458,7 @@ export default function LoansOverview(props: Props) {
                           </div>
                           <div>
                             <dt>Rate</dt>
-                            <dd data-test-id="loans-item-rate">{loan().interest_rate}%</dd>
+                            <dd data-test-id="loans-item-rate">{loan().current_rate}%</dd>
                           </div>
                         </dl>
 
@@ -512,8 +510,7 @@ export default function LoansOverview(props: Props) {
             </div>
             <Show when={open().length === 0}>
               <p class={styles.hint} data-tour="loans-what-if" data-tour-empty="true">
-                Every loan here is paid off. Add one to try What if: see how much sooner a bit extra
-                each month would finish it.
+                Every loan here is paid off.
               </p>
             </Show>
           </Match>

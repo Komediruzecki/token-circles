@@ -11,11 +11,9 @@ test.describe('Loans CRUD Operations', () => {
     await expect(page.getByTestId('loans-header')).toBeVisible()
   })
 
-  test('should have page subtitle', async ({ page }) => {
-    // The subtitle wording is the point here, so assert on the copy — scoped to its test-id node.
-    const subtitle = page.getByTestId('loans-subtitle')
-    const text = await subtitle.textContent()
-    expect(text).toMatch(/Track loans|manage payments/i)
+  test('has no line of instructions under its title', async ({ page }) => {
+    await expect(page.getByTestId('loans-header')).toBeVisible()
+    await expect(page.getByTestId('loans-subtitle')).toHaveCount(0)
   })
 
   test('should have OrbitAdd action for adding a loan', async ({ page }) => {

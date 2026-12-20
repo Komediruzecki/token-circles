@@ -18,9 +18,10 @@ test.describe('Loan Amortization Table', () => {
 
     const amortization = page.getByTestId('loans-amortization')
     await expect(amortization).toBeVisible({ timeout: 10000 })
-    // The summary line is the point of the copy assertion, so matching its words is correct.
+    // What the schedule comes to, as labelled figures.
     const summary = amortization.getByTestId('loans-schedule-summary')
-    await expect(summary).toContainText(/\d+ payments, the last on/)
+    await expect(summary).toContainText(/Payments\s*60/)
+    await expect(summary).toContainText('Last payment')
     await expect(summary).toContainText('Interest in all')
     await expect(amortization.getByTestId('loans-schedule-export')).toBeVisible()
 

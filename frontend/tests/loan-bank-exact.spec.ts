@@ -248,9 +248,12 @@ for (const mode of MODES) {
 
         // The day an extra payment was paid: the list of payments gives way to what the day says.
         await openTab(page, saved.id, 'extras')
-        await expect(page.getByTestId('loans-extras-bank-hint')).toContainText(
+        // How a saved extra payment finishes the loan sooner is in the "i" beside the title.
+        await page.getByTestId('loans-extras-tip').click()
+        await expect(page.getByTestId('loans-extras-tip-panel')).toContainText(
           'shortest term whose installment is no higher than before'
         )
+        await page.keyboard.press('Escape')
         const add = page.getByTestId('loans-extra-form')
         await add.getByTestId('loans-extra-amount').fill('5000')
         await add.getByTestId('loans-extra-paid-on').fill('2040-03-27')
@@ -270,8 +273,13 @@ for (const mode of MODES) {
         // Month by month: the interim interest is a row before the first payment.
         await openTab(page, saved.id, 'schedule')
         await expect(page.getByTestId('loans-schedule-bank')).toContainText(
+          'Rounded as the bank does'
+        )
+        await page.getByTestId('loans-schedule-bank-tip').click()
+        await expect(page.getByTestId('loans-schedule-bank-tip-panel')).toContainText(
           'the rate cut to 8 decimals, every amount to the cent'
         )
+        await page.keyboard.press('Escape')
         const interim = page.getByTestId('loans-schedule-interim')
         await expect(interim).toContainText('58.33')
         await interim.getByTestId('loans-schedule-interim-tip').click()

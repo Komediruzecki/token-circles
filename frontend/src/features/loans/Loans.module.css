@@ -132,18 +132,17 @@
   flex-wrap: wrap;
 }
 
+/* The overview's header: the title and Add loan on one line, centred on each other. */
+.page-head {
+  align-items: center;
+}
+
 .title {
   margin: 0;
   font-size: 24px;
   font-weight: 600;
   line-height: 1.25;
   overflow-wrap: anywhere;
-}
-
-.subtitle {
-  margin: 4px 0 0;
-  color: var(--text-secondary);
-  font-size: 14px;
 }
 
 /* ── Overview strip ──────────────────────────────────────────────────────── */
@@ -498,14 +497,32 @@
 .tabs {
   display: flex;
   gap: 4px;
-  border-bottom: 1px solid var(--border);
+  /* Sideways only. overflow-x alone makes overflow-y auto as well (CSS Overflow 3), and the open
+     tab's underline used to hang 1 px below the strip onto its border: a 1 px vertical scroll,
+     which a phone drags up and down with the rubber band. overflow-y: hidden is what stops that,
+     and the hairline is drawn inside the box now, the underline over it, so nothing overhangs.
+     A vertical swipe that starts here still scrolls the page, as a native nested scroller does:
+     bare pan-x would make the strip a band where an upward swipe does nothing (measured: the
+     page moved 0 px, against 231 px with pan-x pan-y). Every strip and rail in the app follows
+     these four lines. */
   overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  touch-action: pan-x pan-y;
   scrollbar-width: none;
+  box-shadow: inset 0 -1px 0 var(--border);
+}
+
+.tabs::-webkit-scrollbar {
+  display: none;
 }
 
 .tab {
-  padding: 12px 16px;
-  margin-bottom: -1px;
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  min-height: var(--touch-target);
+  padding: 0 16px;
   border-bottom: 2px solid transparent;
   color: var(--text-secondary);
   font-size: 14px;
@@ -976,23 +993,63 @@
   font-weight: 600;
 }
 
-/* An amount with the "i" that explains it: the icon after the figure, the figure still on the
-   cell's right edge. */
+/* A figure with the "i" that explains it. In a table cell the "i" comes first, so the figure keeps
+   the column's right edge, and its 44 px box spans the row from rule to rule. */
 .with-tip {
   display: inline-flex;
   align-items: center;
   justify-content: flex-end;
-  gap: 2px;
 }
 
-/* A fingertip's target in the table, the icon itself as small as the rest. The row grows to it:
-   only the rows with an event carry one. Two classes: InfoTip's own .trigger sets a smaller
-   minimum, and which of the two stylesheets loads last differs between the storage modes. */
-/* The page's own panel around it gives the second class, in a table cell or beside a sum. */
-.panel .event-tip {
-  min-width: 44px;
-  min-height: 44px;
-  margin: -6px -10px -6px 0;
+/* The cell's padding is given back as a negative margin, less half a pixel: the table's collapsed
+   rules are drawn half inside the cell, so 8 px would have put the box's last half pixel on the
+   rule below. A row with an "i" is 46 px. */
+.table .with-tip {
+  display: flex;
+  margin-block: -7.5px;
+}
+
+.section-head {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+/* Month by month's figures: what the schedule comes to, a label over each figure. */
+.schedule-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 24px;
+  margin: 0;
+}
+
+.schedule-facts dt {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.schedule-facts dd {
+  margin: 2px 0 0;
+  font-size: 16px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.schedule-facts dd small {
+  display: block;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--text-secondary);
+}
+
+/* A state of the loan said in a few words, its "i" after them: a line of its own, as tall as the
+   "i" box, so the box meets nothing. */
+.status {
+  display: flex;
+  align-items: center;
+  margin: 0;
+  font-size: 14px;
+  color: var(--text-secondary);
 }
 
 .event-title {
@@ -1035,12 +1092,23 @@
   border-radius: 12px;
 }
 
+/* A label and its figure stay within reading distance on a wide window: the lists and forms of
+   Extra payments and Costs keep to one column of 720 px, where a row's figure sat a thousand
+   pixels from its label at 1280 px. */
+.list,
+.cost-list,
+.section > .form {
+  max-width: 720px;
+}
+
 .list-item {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto auto;
   align-items: center;
   gap: 12px;
-  padding: 8px 8px 8px 16px;
+  /* The card's 16 px at the text's side, 10 px above and below it; 8 px at the buttons' side,
+     whose own 44 px boxes give their glyphs the rest. */
+  padding: 10px 8px 10px var(--card-padding);
   font-size: 14px;
 }
 
@@ -1062,6 +1130,18 @@
 .list-amount {
   font-weight: 600;
   font-variant-numeric: tabular-nums;
+}
+
+/* The rate charged now, beside it in the Rates list. */
+.now {
+  justify-self: end;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: color-mix(in oklab, var(--primary) 14%, transparent);
+  color: var(--primary-text);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.4;
 }
 
 .list-actions {
@@ -1132,16 +1212,49 @@
     border-top: 1px solid var(--border);
   }
 
+  /* What if's templates in one row that scrolls sideways and only sideways, edge to edge, as
+     .tabs does. The 4 px above and below are room for a chip's focus ring, which the scroller
+     would clip. */
   .chips {
     flex-wrap: nowrap;
     overflow-x: auto;
+    overflow-y: hidden;
+    overscroll-behavior-x: contain;
+    touch-action: pan-x pan-y;
     scrollbar-width: none;
     margin: 0 -16px;
-    padding: 0 16px 4px;
+    padding: 4px 16px;
+    scroll-padding-inline: 16px;
+  }
+
+  .chips::-webkit-scrollbar {
+    display: none;
   }
 
   .sides {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* A row with buttons puts its amount under its name, so the name keeps the row's width instead
+     of the 100 px the amount and two buttons left it, where it ran to five lines. */
+  .list-item:has(> .list-actions) {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      'when actions'
+      'amount actions';
+    row-gap: 2px;
+  }
+
+  .list-item:has(> .list-actions) > .list-when {
+    grid-area: when;
+  }
+
+  .list-item:has(> .list-actions) > .list-amount {
+    grid-area: amount;
+  }
+
+  .list-item:has(> .list-actions) > .list-actions {
+    grid-area: actions;
   }
 
   /* The three modes as three equal columns: their names wrap inside them, not onto a row of
@@ -1158,11 +1271,18 @@
     text-align: center;
   }
 
-  /* Three tabs share a phone's width rather than scroll the last one out of sight. */
+  /* Edge to edge, as the templates are: the tab cut off at the screen's edge says the row goes
+     on. The open one is scrolled clear of the edge (LoanDetail.tsx). */
+  .tabs {
+    margin-inline: -16px;
+    padding-inline: 16px;
+    scroll-padding-inline: 16px;
+  }
+
   .tab {
     flex: 1 0 auto;
-    padding: 12px 8px;
-    text-align: center;
+    justify-content: center;
+    padding: 0 12px;
   }
 
   .diff-bar {
@@ -1189,6 +1309,36 @@
   .amount-input {
     font-size: max(16px, 1rem);
     min-height: 44px;
+  }
+}
+
+/* Fingertip targets on a touch screen: every button, chip and the menu on a card. "All loans"
+   keeps its line and takes the rest of its 44 px from the space around it. */
+@media (pointer: coarse) {
+  .button,
+  .button-primary,
+  .button-outline,
+  .button-quiet,
+  .chip {
+    min-height: var(--touch-target);
+  }
+
+  .button-quiet {
+    min-width: var(--touch-target);
+  }
+
+  .card .card-menu {
+    width: var(--touch-target);
+    height: var(--touch-target);
+  }
+
+  .back {
+    padding-block: 12px;
+    margin-block: -12px;
+  }
+
+  .amount-presets {
+    width: var(--touch-target);
   }
 }
 
@@ -1587,34 +1737,45 @@
 
 /* ── Costs ───────────────────────────────────────────────────────────────── */
 
-/* What the loan costs: a label and its figure a row, the figures on one right edge. */
+/* What the loan costs: a grouped card of rows, a label and its figure each, the figures on one
+   right edge. A row is 44 px: a 24 px line and 10 px above and below it, which an "i" beside the
+   label reaches into (`overhang`) and no further, so two in neighbouring rows never share a
+   target or reach over the rule between them. A label that wraps on a narrow phone grows its row
+   and keeps its 10 px from the rules. */
 .cost-list {
   display: grid;
   margin: 0;
+  padding: 0 var(--card-padding);
   font-size: 14px;
+  background: var(--card-bg);
+  border: 1px solid var(--border);
+  border-radius: 12px;
 }
 
 .cost-list > div {
+  box-sizing: content-box;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  min-height: 44px;
-  border-bottom: 1px solid var(--border);
+  min-height: 24px;
+  padding-block: 10px;
 }
 
-/* Rows a fingertip tall, so two "i" in neighbouring rows never share their targets. An "i" sits
-   beside its label, as the form kit puts one, and every figure keeps the list's right edge. */
-.cost-list .event-tip {
-  margin: 0;
+.cost-list > div + div {
+  border-top: 1px solid var(--border);
 }
 
 .cost-list dt {
+  display: flex;
+  align-items: center;
+  min-width: 0;
   color: var(--text-secondary);
 }
 
 .cost-list dd {
   margin: 0;
+  text-align: right;
   font-variant-numeric: tabular-nums;
 }
 
@@ -1624,11 +1785,14 @@
   font-weight: 600;
 }
 
-/* One extra payment's saving: its amount and day, then five figures in two columns. */
+/* One extra payment's saving, a row of the card: its amount and day, then five figures in two
+   columns, inset from the card's edge as every card's text is. The title's "i" box reaches 10 px
+   above and below its line (`overhang`): into the row's 12 px of padding above, and into the
+   10 px gap before the figures below. */
 .saving {
   display: grid;
-  gap: 4px;
-  padding: 8px 0;
+  gap: 10px;
+  padding: 12px var(--card-padding);
   font-size: 14px;
 }
 
@@ -1637,8 +1801,9 @@
 }
 
 .saving-title {
-  display: inline-flex;
+  display: flex;
   align-items: center;
+  min-height: 24px;
   font-weight: 600;
 }
 
