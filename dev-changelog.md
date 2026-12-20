@@ -9,6 +9,55 @@ All notable changes to Token Circles are documented here. The format is based on
 
 ## [Unreleased]
 
+### The quick entry's orb fits once, and a crash keeps 5000 frames of its stack (#903)
+
+Reported on an iPhone (Firefox, so WebKit) at 390x655: `RangeError: Maximum call stack size
+exceeded` after a few reloads of the Dashboard, and earlier on `/#transactions`; clearing the cache
+made one load work. Decoded against the deployed bundle, the stack was Solid's scheduler,
+`runUpdates` and `completeUpdates` taking turns 146+ times until the 300-frame limit, with
+`runQueue`, `runTop`, `updateComputation` and `cleanNode` at the top: an effect that kept queuing
+itself. The first report came the morning after #851 (fa85a152), which added the orb's fit.
+
+- **The loop** (`GuidedOrbit.tsx`): the sheet is mounted shut on every page once its chunk loads
+  after first paint (`whenLoaded(GuidedOrbit, ...)` in `App.tsx`), and only fades, so the orb is
+  fitted on every load. `refit` read the amount's width at the size the last fit chose and divided
+  it by that size, and its effect read `orb()` and wrote `setOrb`. Text does not scale linearly
+  with its size: with glyph advances snapped to whole px, "€12,345.67" is 100 px at 16 px and 80 px
+  at 14 px, so the fit flipped between 16 and 14 px on every run. In jsdom under that model one
+  keystroke ran the effect about 2,775 times before Node's stack overflowed, with the same
+  `runUpdates`/`completeUpdates` pair. With `untrack` alone it no longer overflows, but every
+  ResizeObserver or `fonts.ready` refit flips the fit again; the observer watched the amount as
+  drawn, so in a browser each flip set off the next.
+- **The fix**: `refit` reads the fit with `untrack(orb)`. A hidden gauge (`.ringGauge`,
+  `aria-hidden`, `visibility: hidden`, absolute in the sheet and outside the ring) holds the amount
+  at each ramp size (20, 16, 14, 12 px) in turn and rests at 20 px. `fitOrb` takes those measures
+  through a new optional `amountAt`; `amountPerPx` stays as the fallback. The gauge holds the text
+  only while it is measured, so the sheet carries one copy of the amount (CI's
+  `menu-button-clearance.spec.ts` found two by text otherwise). The ResizeObserver watches the
+  question, the amount as drawn (for a late display font) and the count; a second refit with
+  nothing changed finds the same fit, so the one a fit change sets off ends there.
+  Measuring at 20 px alone and scaling down settled too, but at the floor in Chromium de-DE
+  "999.999.999,99 €" and en-IN "₹99,99,99,999.99" cleared the ring by 4.7 and 4.8 px, under
+  `orb-label-fit.spec.ts`'s 5.
+- **`index.html`**: `Error.stackTraceLimit` 300 to 5000, so if the orb is not the whole story, the
+  next Copy details reaches the bottom of the stack.
+- **Sweep**: every effect in the shell (App, the two quick entries, OrbitAdd, OrbitRail, RailDrawer,
+  GlobalUtilityHost, visualViewport, dialogFocus and the banners) was read for one that reads a
+  signal and writes it in the same run. The orb was the only one that does not settle; the others
+  write only when the value differs, clear a request and return early, or read inside `on(...)`.
+- **Tests**: `orbFitSettles.test.tsx` (5) mounts the sheet with whole-px glyph advances; 3 fail on
+  main (359 line reads in one keystroke before the guard, a resize refit that runs away, a long
+  amount stuck at 14 px), and after it one refit per keystroke and the same fit across `fonts.ready`
+  and six resize refits. `orbFit.test.ts`: 1 new case for `amountAt`, failing on main's `fitOrb`.
+  `crashStackEnds.test.tsx` and `crash-report-stack.spec.ts` check 5000. E2E in Chromium:
+  `orb-label-fit.spec.ts`, `crash-report-stack.spec.ts`, `mobile-modals-no-overflow.spec.ts`, 22
+  of 22, and `menu-button-clearance.spec.ts`, `quick-entry-phone.spec.ts`, `a11y-phone.spec.ts`.
+  Locally only, in Playwright's WPE WebKit with the same glyph model injected into the page: on
+  main the fifth key ran about 94,900 line reads, then
+  `RangeError: Maximum call stack size exceeded.` and the crash screen; after, 13 or 26 reads a
+  key (one refit, or two when the ResizeObserver adds one) and no page error.
+- **Entry chunk**: 87.25 kB gzip; the sheet is a lazy chunk.
+
 ### Date and month inputs keep their box on iOS
 
 On an iPhone the Retirement page's birth month (`type="month"`, `.numInput`) ran 18 px past its row
