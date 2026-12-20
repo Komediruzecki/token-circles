@@ -30,6 +30,7 @@ import {
   untrack,
 } from 'solid-js'
 import { CLIENT_KEY_REUSED } from '../../../../shared/clientKey'
+import { CLIENT_KEY_DELETED, CLIENT_KEY_DELETED_STATUS } from '../../../../shared/clientKeyDeleted'
 import { formatDate, formatMoment } from '../../../../shared/dateFormat'
 import { personNameKey } from '../../../../shared/peopleLedger'
 import { parseTransactionFilterHash } from '../../../../shared/transactionFilterUrl'
@@ -240,6 +241,14 @@ function TransferIcon(props: { size: number }) {
  * The toast for a transaction that saved while something with it did not: what, and what to do.
  * A failed receipt upload never reads as saved. Tags alone keep the words the release suite reads.
  */
+/**
+ * What a Save says when the key's first Save landed and its row was deleted since, often on another
+ * device (CLIENT_KEY_DELETED, worker migration 0064): nothing was stored, and the next Save adds the
+ * entry again, under a new key.
+ */
+export const SAVED_THEN_DELETED =
+  'This entry was saved, then deleted, maybe on another device. Press Save to add it again as a new entry.'
+
 /** What a Save says when the key's first Save had already landed, and took this Save's values. */
 export const FIRST_SAVE_LANDED =
   'Saved. Your first Save had already gone through, so it now has these details.'
@@ -533,6 +542,20 @@ export default function TransactionsRedesign() {
             client_key: fixing ?? createKey,
           }
           let created = await api.createTransaction(sent).catch(async (error: unknown) => {
+            // The key's first send landed and its row was deleted since: nothing was stored. The
+            // key is dropped, with the waiting entry it fixes, so the next Save adds a new entry.
+            if (
+              error instanceof ApiError &&
+              error.status === CLIENT_KEY_DELETED_STATUS &&
+              error.code === CLIENT_KEY_DELETED
+            ) {
+              createKey = null
+              if (fixing !== null) {
+                forgetWaitingEntry(fixing)
+                fixingKey = null
+              }
+              throw new ApiError(CLIENT_KEY_DELETED_STATUS, SAVED_THEN_DELETED)
+            }
             // The key's first send was stored with other values: this Save came after an answer
             // that never arrived, or fixes a waiting entry whose first send landed. That row takes
             // the values on screen, the person's latest Save (shared/clientKey.ts).

@@ -43,6 +43,14 @@ let reconcileBodies: unknown[] = []
 let breakBodies = 0
 /** The edits the form sent, by row id. */
 let updates: Array<{ id: number; body: Record<string, unknown> }> = []
+/** Keys whose row was deleted since, on another device: the Worker's tombstones (migration 0064). */
+let deletedKeys = new Set<string>()
+
+/** Delete the stored row of `key`, as another device does, leaving its tombstone. */
+function deleteElsewhere(key: string): void {
+  stored = stored.filter((row) => row.client_key !== key)
+  deletedKeys.add(key)
+}
 
 function rowFor(body: Record<string, unknown>, id: number): Record<string, unknown> {
   return {
@@ -67,6 +75,15 @@ async function worker(input: RequestInfo | URL, init?: RequestInit): Promise<Res
     const body = JSON.parse(init?.body as string) as Record<string, unknown>
     creates.push(body)
     const key = body.client_key
+    if (typeof key === 'string' && deletedKeys.has(key)) {
+      return json(
+        {
+          error: "This entry was saved once and deleted since, so it won't be added again.",
+          code: 'client_key_deleted',
+        },
+        410
+      )
+    }
     const held = key ? stored.find((row) => row.client_key === key) : undefined
     // A key is bound to the body it was first sent with (migration 0061).
     if (held && held.fingerprint !== bodyFingerprint(body)) {
@@ -153,6 +170,7 @@ beforeEach(async () => {
   reconcileBodies = []
   breakBodies = 0
   updates = []
+  deletedKeys = new Set()
   __resetDataVersionsForTest()
   localStorage.clear()
   localStorage.setItem('finance_storage_mode', 'self-hosted')
@@ -417,5 +435,88 @@ describe('a waiting entry fixed here after its first send had landed', () => {
     expect(messages()).toContain(
       'Saved. Your first Save had already gone through, so it now has these details.'
     )
+  })
+})
+
+// Round 2 of #900: the key's first Save landed, its answer was lost, and the row was deleted on
+// another device before this Save. The Worker refuses the key with 410 (migration 0064). The form
+// says so, drops the key, and the next Save adds the entry as a new one, under a new key.
+/** What the form says then (TransactionsRedesign.tsx SAVED_THEN_DELETED). */
+const SAVED_THEN_DELETED =
+  'This entry was saved, then deleted, maybe on another device. Press Save to add it again as a new entry.'
+
+describe('a Save whose first send landed and was deleted on another device since', () => {
+  it('says so, and the next Save adds it as a new entry with a new key', async () => {
+    await mountPage()
+    await openAndFill('Sample corner shop')
+    loseNextAnswer = true
+    await save()
+    expect(stored).toHaveLength(1)
+    const firstKey = creates[0]?.client_key as string
+    deleteElsewhere(firstKey)
+
+    await save()
+    expect(formIsOpen()).toBe(true)
+    expect(host.textContent).toContain(SAVED_THEN_DELETED)
+    expect(stored).toEqual([])
+
+    await save()
+    await vi.waitFor(() => {
+      expect(formIsOpen()).toBe(false)
+    })
+    expect(creates).toHaveLength(3)
+    expect(creates[1]?.client_key).toBe(firstKey)
+    expect(creates[2]?.client_key).toEqual(expect.any(String))
+    expect(creates[2]?.client_key).not.toBe(firstKey)
+    expect(stored).toHaveLength(1)
+    expect(stored[0]?.client_key).toBe(creates[2]?.client_key)
+  })
+
+  it('drops the waiting entry it was fixing, and the next Save adds it under a new key', async () => {
+    const key = '7a1d3e52-8c4b-4f09-b6e2-1d9c5a0f8e34'
+    deleteElsewhere(key)
+    const queue = await import('../../core/entryQueue')
+    queue.setEntryQueueOwner('account-1')
+    localStorage.setItem(
+      `tc-entry-queue:account-1:${key}`,
+      JSON.stringify({
+        key,
+        body: { description: 'Sample corner shop', amount: 12.5, type: 'expense' },
+        profileId: 1,
+        madeAt: 1,
+        refused: 'Choose one of your categories from the list.',
+      })
+    )
+    queue.refreshWaitingEntries()
+    const { leaveTransactionDraft } = await import('../../core/transactionDraft')
+    leaveTransactionDraft({
+      type: 'expense',
+      amount: '12.50',
+      categoryId: 11,
+      accountId: 31,
+      date: '2026-12-18',
+      note: 'Sample corner shop',
+      profileId: 1,
+      clientKey: key,
+    })
+    await mountPage()
+    await vi.waitFor(() => {
+      expect(formIsOpen()).toBe(true)
+    })
+
+    await save()
+    expect(formIsOpen()).toBe(true)
+    expect(host.textContent).toContain(SAVED_THEN_DELETED)
+    await vi.waitFor(() => {
+      expect(localStorage.getItem(`tc-entry-queue:account-1:${key}`)).toBeNull()
+    })
+
+    await save()
+    await vi.waitFor(() => {
+      expect(formIsOpen()).toBe(false)
+    })
+    expect(creates.map((c) => c.client_key === key)).toEqual([true, false])
+    expect(stored).toHaveLength(1)
+    queue.__resetEntryQueueForTest()
   })
 })
