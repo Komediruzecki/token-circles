@@ -233,7 +233,7 @@ describe('localHandlers - where each listed loan stands today', () => {
     term_months: 120,
   }
 
-  it('adds remaining_balance, monthly_payment, next_payment_date and payoff_date from the shared engine', async () => {
+  it('adds remaining_balance, monthly_payment, next_payment_date, payoff_date and current_rate from the shared engine', async () => {
     const plain = (await (await loansCreate({ ...example })).json()).id
     const busy = await storeLoan(PARITY_LOAN)
 
@@ -257,6 +257,7 @@ describe('localHandlers - where each listed loan stands today', () => {
       monthly_payment: other.monthly_payment,
       next_payment_date: other.next_payment_date,
       payoff_date: other.payoff_date,
+      current_rate: other.current_rate,
     }).toEqual(loanStatus(PARITY_LOAN, '2025-12-15'))
     expect(other.total_prepaid).toBe(5000)
     expect(other.prepayment_count).toBe(3)
@@ -280,6 +281,7 @@ describe('localHandlers - where each listed loan stands today', () => {
       monthly_payment: partner.monthly_payment,
       next_payment_date: partner.next_payment_date,
       payoff_date: partner.payoff_date,
+      current_rate: partner.current_rate,
     }).toEqual(loanStatus({ ...example, principal: 50000, start_date: '2024-06-30' }, '2025-12-15'))
   })
 

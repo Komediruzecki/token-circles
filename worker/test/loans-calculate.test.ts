@@ -254,6 +254,7 @@ describe('GET /api/loans', () => {
     monthly_payment: number;
     next_payment_date: string | null;
     payoff_date: string | null;
+    current_rate: number;
   };
 
   async function list(profile = ME): Promise<Listed[]> {
@@ -288,6 +289,7 @@ describe('GET /api/loans', () => {
     expect(row.monthly_payment).toBeCloseTo(A, 6);
     expect(row.next_payment_date).toBe(addCalendarMonths(start, 60));
     expect(row.payoff_date).toBe(addCalendarMonths(start, 119));
+    expect(row.current_rate).toBe(5);
 
     // The loan with a rate period and extra payments gets its own, not another loan's.
     const other = rows.find((l) => l.id === busy)!;
@@ -299,9 +301,13 @@ describe('GET /api/loans', () => {
     expect(other.monthly_payment).toBe(expected.monthly_payment);
     expect(other.next_payment_date).toBe(expected.next_payment_date);
     expect(other.payoff_date).toBe(expected.payoff_date);
+    // Its rate period (payments 13 to 30, at 6.25 %) has started: that is the rate it pays now,
+    // and the one the Loans cards show, where they showed its first rate, 4.5 %.
+    expect(other.current_rate).toBe(expected.current_rate);
+    expect(other.current_rate).toBe(6.25);
   });
 
-  it('keeps every field the list already had, and adds four', async () => {
+  it('keeps every field the list already had, and adds five', async () => {
     await storeLoan(PARITY_LOAN);
     const [row] = await list();
     expect(Object.keys(row)).toEqual([
@@ -326,6 +332,7 @@ describe('GET /api/loans', () => {
       'monthly_payment',
       'next_payment_date',
       'payoff_date',
+      'current_rate',
     ]);
     expect(row.total_prepaid).toBe(5000);
     expect(row.prepayment_count).toBe(3);
