@@ -105,12 +105,15 @@ function runGroup(
   pid: number,
   group: readonly ReplayItem[],
   dryRun: boolean,
-  confirm: boolean
+  confirm: boolean,
+  timeZone: string
 ) {
   const rows = replayRows(group);
   const [first] = group;
   const { reading } = first!.detail;
   return executeImport(DB, pid, {
+    // The rows are read again on the requester's calendar, as they were when they came in.
+    timeZone,
     rows: rows.map((row) => row.cells),
     mapping: REPLAY_MAPPING,
     categoryTypes: reading.categoryTypes ?? {},
@@ -145,7 +148,9 @@ const indicesOf = (value: unknown): Set<number> =>
 export async function importCheckedPeriod(
   DB: D1Database,
   pid: number,
-  request: CheckedPeriodRequest
+  request: CheckedPeriodRequest,
+  /** The requester's IANA zone (local-date.ts requestTimeZone). */
+  timeZone = 'UTC'
 ): Promise<Outcome<CheckedPeriodResult | Record<string, unknown>>> {
   const items = await chosen(DB, pid, request);
   if ('error' in items) return { status: items.status, body: { error: items.error } };
@@ -167,7 +172,7 @@ export async function importCheckedPeriod(
     const changes: AnchorChange[] = [];
     let message: string | null = null;
     for (const group of groups) {
-      const preview = await runGroup(DB, pid, group, true, false);
+      const preview = await runGroup(DB, pid, group, true, false, timeZone);
       if (preview.status !== 200) continue;
       changes.push(...((preview.body.check_changes as AnchorChange[] | undefined) ?? []));
       if (message === null && typeof preview.body.check_message === 'string') {
@@ -180,7 +185,7 @@ export async function importCheckedPeriod(
   }
   const changes: AnchorChange[] = [];
   for (const group of groups) {
-    const ran = await runGroup(DB, pid, group, request.dryRun, request.confirm);
+    const ran = await runGroup(DB, pid, group, request.dryRun, request.confirm, timeZone);
     if (ran.status === 409 && ran.body.code === ANCHOR_CHECK_CHANGES) {
       // The data changed since the check above: nothing of this group was written.
       for (const item of group)

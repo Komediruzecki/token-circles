@@ -10,6 +10,7 @@ import {
   unlinkTransfer,
 } from '../transfer-reviews';
 import { importCheckedPeriod, listCheckedPeriod, skipCheckedPeriod } from '../checked-period';
+import { requestTimeZone } from '../local-date';
 import { MAX_CHECKED_PERIOD_IDS, readCheckedPeriodRequest } from '../../../shared/checkedPeriod';
 
 // Transfers to check and linked transfers (shared/transferReviews.ts), as the review routes serve
@@ -206,7 +207,12 @@ defineTool({
     })
     .strict(),
   handler: async (c, args, profileId) => {
-    const { status, body } = await importCheckedPeriod(c.env.DB, profileId, waitingRequest(args));
+    const { status, body } = await importCheckedPeriod(
+      c.env.DB,
+      profileId,
+      waitingRequest(args),
+      requestTimeZone(c)
+    );
     if (status !== 200) throw new HttpError(status, String((body as { error: string }).error));
     return body;
   },

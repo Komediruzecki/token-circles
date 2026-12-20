@@ -19,6 +19,8 @@ export interface TokenIdentity {
   defaultProfileId: number | null;
   /** The account waits for its confirm link (emailUnconfirmed): requireToken answers 403. */
   unconfirmed: boolean;
+  /** users.time_zone: the calendar of a token request that sends no X-Time-Zone. */
+  timeZone?: string | null;
 }
 
 function b64url(bytes: Uint8Array): string {
@@ -139,10 +141,11 @@ export async function verifyApiToken(DB: D1Database, raw: string): Promise<Token
     plan: string | null;
     email_verified: number | null;
     auth_provider: string | null;
+    time_zone: string | null;
   }>(
     DB,
     `SELECT t.id, t.user_id, t.scopes, t.default_profile_id, t.expires_at, t.revoked_at, u.plan,
-            u.email_verified, u.auth_provider
+            u.email_verified, u.auth_provider, u.time_zone
        FROM api_tokens t JOIN users u ON u.id = t.user_id
       WHERE t.token_hash = ?`,
     await hashToken(raw)
@@ -173,6 +176,7 @@ export async function verifyApiToken(DB: D1Database, raw: string): Promise<Token
     scopes,
     defaultProfileId: row.default_profile_id,
     unconfirmed: emailUnconfirmed(row),
+    timeZone: row.time_zone,
   };
 }
 
@@ -180,6 +184,7 @@ export async function verifyApiToken(DB: D1Database, raw: string): Promise<Token
 import type { Context, MiddlewareHandler } from 'hono';
 import type { AppEnv } from './index';
 import { HttpError } from './http';
+import { fallBackToStoredZone } from './local-date';
 
 /**
  * Bearer auth for /mcp and /api/v1/* ONLY.
@@ -198,6 +203,9 @@ export const requireToken: MiddlewareHandler<AppEnv> = async (c, next) => {
   if (identity.unconfirmed) return c.json(EMAIL_UNCONFIRMED, 403);
   c.set('userId', identity.userId);
   c.set('token', identity);
+  // A client that sends no X-Time-Zone (most MCP clients, a curl) is answered on the calendar of
+  // the zone the person's app last sent.
+  fallBackToStoredZone(c, identity.timeZone);
   await next();
 };
 

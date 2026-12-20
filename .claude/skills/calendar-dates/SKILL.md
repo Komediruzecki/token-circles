@@ -46,6 +46,11 @@ arithmetic on its year, month and day.
   or `parseLocalDate(value)` from `utils/period.ts` when a local Date is really needed.
 - To show one: `formatDate(value, style)` from `shared/dateFormat.ts`. To show an instant:
   `formatMoment(value)`.
+- **An imported cell that is an instant** with an offset (`2026-12-19T23:30:00Z`) is dated the day
+  it falls on in the importing person's zone: `readImportDate(cell, timeZone)` in
+  `shared/importDate.ts`. The app passes no zone and reads the device's, which is the person's; the
+  Worker passes the request's or the profile owner's (`ImportPlanOptions.timeZone`). A date and
+  time with no offset is the wall clock as written.
 
 ## Day and month arithmetic
 
@@ -83,12 +88,17 @@ person.
   the request, and `rememberTimeZone` stores it in `users.time_zone` (migration 0056) on every
   start of the app (`GET /api/auth/me`) and on bills reads. A zone the runtime does not know, or
   an offset such as `+02:00`, is ignored.
+- **A request that sends no zone** (an API token, the MCP endpoint, a signed upload, an app older
+  than the header) reads the stored one: the session check, `requireToken` and the upload check
+  call `fallBackToStoredZone` with the account they read. UTC's calendar only for a person whose
+  app never sent a zone. A test that wants UTC's calendar clears `users.time_zone` first.
 - **In a route:** `localToday(c)`, `localMonth(c)`, `localMonthsBack(c, n)`, `requestTimeZone(c)`
   from `worker/src/local-date.ts`. An instant to its day: `dayOfInstant(stamp, zone)`.
 - **In a cron or a mail:** there is no request. Read `users.time_zone` with the user row and use
   `calendarDateIn(zone, now)` from `shared/calendarDate.ts`; UTC's calendar only for a person
   whose app never sent a zone. `reminders.ts` (`zoneOf`) and `weekOne.ts` do this per person, and
-  an import nobody watches (the sheet-sync cron, email-in) passes `ownersToday(DB, profileId)`.
+  an import nobody watches (the sheet-sync cron, email-in) passes `ownersZone(DB, profileId)` to
+  `executeImport` as its `timeZone`.
 - **Mails:** pass the recipient's zone as `timeZone` with the mail origins. The footer's year and
   any instant the mail names (a payment retry) are on their calendar.
 - **A key that names a cron run** (the reminder dedup keys) is the UTC day the run fires on

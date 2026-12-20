@@ -11,7 +11,7 @@ import type { Env } from './index';
 import { notWaitingForConfirmLinkSql } from './auth';
 import { loadProfileBankImportRules } from './bank-import-rules';
 import * as db from './db';
-import { ownersToday } from './local-date';
+import { ownersZone } from './local-date';
 import { loadImportChoices } from './routes/import-choices';
 import { executeImport, fetchGoogleSheetRows, type ExecuteImportInput } from './routes/imports';
 
@@ -184,8 +184,9 @@ export async function runScheduledSheetSyncs(cron: string, env: Env): Promise<vo
         ...options,
         importId,
         source: { kind: 'sheet', ref: String(src.id) },
-        // A row with no date is dated today on the sheet owner's calendar, as in the app.
-        today: await ownersToday(env.DB, src.profile_id),
+        // On the sheet owner's calendar, as in the app: a row with no date is dated their today,
+        // and a date cell that is an instant is the day it falls on in their zone.
+        timeZone: await ownersZone(env.DB, src.profile_id),
       });
 
       const body = outcome.body as Record<string, unknown>;

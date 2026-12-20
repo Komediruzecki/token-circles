@@ -17,6 +17,7 @@ import {
 import { readCheckedPeriodRequest } from '../../../shared/checkedPeriod';
 import { refusalOf } from '../../../shared/refusal';
 import { importCheckedPeriod, listCheckedPeriod, skipCheckedPeriod } from '../checked-period';
+import { requestTimeZone } from '../local-date';
 
 // Transfers to check (migration 0046, shared/transferReviews.ts): pairs of rows an import was not
 // sure were one move, decided one at a time or a section at once "as suggested", and unlinking a
@@ -53,7 +54,12 @@ transferReviewsRoutes.post(
     const pid = await getProfileId(c);
     const request = readCheckedPeriodRequest(await c.req.json().catch(() => null));
     if (!request.ok) return c.json(refusalOf(request.fields), 400);
-    const { status, body } = await importCheckedPeriod(c.env.DB, pid, request.value);
+    const { status, body } = await importCheckedPeriod(
+      c.env.DB,
+      pid,
+      request.value,
+      requestTimeZone(c)
+    );
     return c.json(body, status);
   }
 );

@@ -18,6 +18,11 @@
  *
  * Only Date is faked, and the session is issued after the clock is set, so the cookie is valid at
  * the pinned instant.
+ *
+ * A request that sends no zone (an API token, the MCP endpoint, a signed upload, an app older than
+ * the header) reads the zone the app last sent, users.time_zone, which a bills read and every start
+ * of the app keep; with none on file, UTC's calendar. A case that compares with UTC's calendar
+ * clears the stored zone first (forgetStoredZone).
  */
 import { env, SELF } from 'cloudflare:test';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -144,6 +149,19 @@ async function startingDateOf(account: string): Promise<string | undefined> {
     .bind(PROFILE, account)
     .first<{ starting_date: string }>();
   return row?.starting_date;
+}
+
+/**
+ * The account as one whose app never sent a zone: a request without X-Time-Zone then reads UTC's
+ * calendar, where with one on file it would read that one.
+ */
+async function forgetStoredZone(): Promise<void> {
+  await env.DB.prepare('UPDATE users SET time_zone = NULL WHERE id = ?').bind(USER).run();
+}
+
+/** The zone the person's app last sent, as rememberTimeZone keeps it. */
+async function storeZone(zone: string): Promise<void> {
+  await env.DB.prepare('UPDATE users SET time_zone = ? WHERE id = ?').bind(zone, USER).run();
 }
 
 async function storedDates(): Promise<string[]> {
@@ -474,6 +492,7 @@ describe('due, overdue and upcoming are measured from the person’s today', () 
     type Calendar = { days: Record<string, { is_overdue: boolean }[]> };
     const local = await json<Calendar>('GET', '/api/bills/calendar?year=2026&month=10', TOKYO);
     expect(local.days['7']?.[0]?.is_overdue).toBe(true);
+    await forgetStoredZone();
     const utc = await json<Calendar>('GET', '/api/bills/calendar?year=2026&month=10');
     expect(utc.days['7']?.[0]?.is_overdue).toBe(false);
   });
@@ -546,7 +565,7 @@ describe('due, overdue and upcoming are measured from the person’s today', () 
   });
 });
 
-describe('the MCP tools answer on the caller’s calendar, and on UTC without one', () => {
+describe('the MCP tools answer on the caller’s calendar: the zone sent, else the one on file, else UTC’s', () => {
   async function overview(zone?: string) {
     const { secret } = await mintApiToken(env.DB, USER, {
       name: 'today',
@@ -597,6 +616,21 @@ describe('the MCP tools answer on the caller’s calendar, and on UTC without on
       ['Water', '2026-10-31'],
       ['Phone', '2026-11-01'],
     ]);
+  });
+
+  it('get_overview with no zone sent reads the one the app last sent', async () => {
+    await at(LAST_OF_OCTOBER);
+    await bill('Phone', '2026-11-01');
+    // Most MCP clients send no X-Time-Zone. The person's app last sent Tokyo's, where it is
+    // already 1 November.
+    await storeZone(TOKYO);
+    const stored = await overview();
+    expect(stored.monthKey).toBe('2026-11');
+    expect(stored.upcomingBills.map((b) => [b.name, b.next_due_date])).toEqual([
+      ['Phone', '2026-11-01'],
+    ]);
+    // A zone the client sends still wins over the one on file.
+    expect((await overview('UTC')).monthKey).toBe('2026-10');
   });
 });
 
@@ -659,6 +693,7 @@ describe('more routes that answer on the person’s calendar', () => {
     const paid = async (zone?: string) =>
       (await json<{ paid: boolean }[]>('GET', '/api/bills', zone))[0]!.paid;
     expect(await paid(TOKYO)).toBe(false);
+    await forgetStoredZone();
     expect(await paid()).toBe(true);
   });
 
@@ -671,6 +706,7 @@ describe('more routes that answer on the person’s calendar', () => {
       (await json<{ next_due_date: string }[]>('GET', '/api/bills/upcoming', zone))[0]!
         .next_due_date;
     expect(await next(TOKYO)).toBe('2026-10-08');
+    await forgetStoredZone();
     expect(await next()).toBe('2026-10-01');
   });
 
@@ -846,7 +882,7 @@ describe('more routes that answer on the person’s calendar', () => {
   });
 });
 
-describe('the MCP budget tool answers on the caller’s calendar, and on UTC without one', () => {
+describe('the MCP budget tool answers on the caller’s calendar: the zone sent, else the one on file, else UTC’s', () => {
   it('get_budgets_and_goals: this month', async () => {
     await at(LAST_OF_OCTOBER);
     const { secret } = await mintApiToken(env.DB, USER, {
@@ -875,5 +911,46 @@ describe('the MCP budget tool answers on the caller’s calendar, and on UTC wit
     };
     expect(await month(TOKYO)).toBe('2026-11');
     expect(await month()).toBe('2026-10');
+    await storeZone(KIRITIMATI);
+    expect(await month()).toBe('2026-11');
+  });
+});
+
+describe('a signed-in request that sends no zone reads the one the app last sent', () => {
+  it('a session from an app older than the header (/api/bills/upcoming)', async () => {
+    await at(LATE_ON_THE_7TH);
+    await bill('Cleaner', '2026-10-01', { frequency: 'weekly' });
+    await storeZone(TOKYO);
+    const res = await json<{ next_due_date: string }[]>('GET', '/api/bills/upcoming');
+    expect(res[0]!.next_due_date).toBe('2026-10-08');
+  });
+
+  it('a zone this runtime does not know leaves the one on file in charge', async () => {
+    await at(LATE_ON_THE_7TH);
+    await bill('Cleaner', '2026-10-01', { frequency: 'weekly' });
+    await storeZone(TOKYO);
+    const res = await json<{ next_due_date: string }[]>('GET', '/api/bills/upcoming', '+09:00');
+    expect(res[0]!.next_due_date).toBe('2026-10-08');
+  });
+
+  it('a signed upload with an instant for a date (/api/v1/import)', async () => {
+    await at(LATE_ON_THE_7TH);
+    await apiTokenRow('tok-instant', USER);
+    await storeZone(TOKYO);
+    const sig = await signCapability(
+      { tokenId: 'tok-instant', userId: USER, profileId: PROFILE, purpose: 'import' },
+      'test-jwt-secret-not-for-prod'
+    );
+    const form = new FormData();
+    // 23:30 UTC on the 7th, 08:30 on the 8th in Tokyo.
+    const csv = 'Date,Description,Amount\n2026-10-07T23:30:00Z,Example coffee,-3.50\n';
+    form.append('file', new File([csv], 'export.csv', { type: 'text/csv' }));
+    const qs = new URLSearchParams({ sig, mode: 'commit' });
+    const res = await SELF.fetch(`https://api.example.com/api/v1/import?${qs}`, {
+      method: 'POST',
+      body: form,
+    });
+    expect(res.status).toBe(200);
+    expect(await storedDates()).toEqual(['2026-10-08']);
   });
 });
