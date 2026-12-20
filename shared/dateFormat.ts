@@ -13,6 +13,8 @@
  * so a page that formatted it in the local zone showed every date a day early there.
  */
 
+import { daysInMonth } from './calendarMonths';
+
 export const MONTHS_SHORT = [
   'Jan',
   'Feb',
@@ -76,9 +78,7 @@ export function calendarDay(value: unknown): CalendarDay | null {
   const month = Number(m[2]);
   const day = m[3] === undefined ? 1 : Number(m[3]);
   if (month < 1 || month > 12) return null;
-  // Day 0 of the next month is the last of this one.
-  const last = new Date(Date.UTC(year, month, 0)).getUTCDate();
-  if (day < 1 || day > last) return null;
+  if (day < 1 || day > daysInMonth(year, month)) return null;
   return { year, month, day };
 }
 

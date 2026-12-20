@@ -9,7 +9,7 @@
  * read week N as days 7N-6 to 7N of the month: week 2 answered 8 to 14 March under the label
  * "2 to 8 March".
  */
-import { addDays, daysInMonth } from './calendarMonths';
+import { addDays, daysInMonth, weekdayOf } from './calendarMonths';
 
 export interface CalendarWeek {
   /** 1 for the week that holds the first day asked for, and so on. */
@@ -20,14 +20,8 @@ export interface CalendarWeek {
   end: string;
 }
 
-const DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
-
 /** 0 for a Sunday to 6 for a Saturday; NaN when `date` cannot be read. */
-function weekday(date: string): number {
-  const match = DATE.exec(date);
-  if (!match) return NaN;
-  return new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]))).getUTCDay();
-}
+const weekday = weekdayOf;
 
 /**
  * Every Sunday-to-Saturday week that holds a day from `first` to `last`, in order. The first

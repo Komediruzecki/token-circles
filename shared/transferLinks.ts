@@ -29,6 +29,8 @@
  * than these rows: the matcher reads no database.
  */
 
+import { dayNumber, daysInMonth } from './calendarMonths';
+
 // ---- Settings ---------------------------------------------------------------------------------
 
 /** Two rows at most this many days apart may link on their own. */
@@ -79,10 +81,7 @@ export function readAutoLinkFrom(value: unknown): string | null | undefined {
   const match = ISO_DAY.exec(day);
   if (!match) return undefined;
   const [y, m, d] = [Number(match[1]), Number(match[2]), Number(match[3])];
-  const date = new Date(Date.UTC(y, m - 1, d));
-  return date.getUTCFullYear() === y && date.getUTCMonth() === m - 1 && date.getUTCDate() === d
-    ? day
-    : undefined;
+  return m >= 1 && m <= 12 && d >= 1 && d <= daysInMonth(y, m) ? day : undefined;
 }
 
 /** The settings with the review window never narrower than the link window. */
@@ -321,10 +320,9 @@ export function proposalDigest(proposal: {
   ].join('|');
 }
 
-/** Days since 1970 for an ISO date. */
+/** Days since 1970 for an ISO date (calendarMonths.ts dayNumber). */
 export function linkDayNumber(iso: string): number {
-  const [y, m, d] = iso.split('-').map(Number);
-  return Date.UTC(y ?? NaN, (m ?? NaN) - 1, d ?? NaN) / 86_400_000;
+  return dayNumber(iso);
 }
 
 const cents = (amount: number): number => Math.round(amount * 100);

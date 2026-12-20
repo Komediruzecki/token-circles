@@ -2,9 +2,14 @@ import { describe, expect, it } from 'vitest'
 import {
   addCalendarMonths,
   addDays,
+  dateOfDayNumber,
+  dayNumber,
+  daysBetween,
   daysInMonth,
   nextMonthlyDate,
   nextOccurrence,
+  shiftMonth,
+  weekdayOf,
 } from '../../../../shared/calendarMonths'
 
 describe('daysInMonth', () => {
@@ -88,5 +93,65 @@ describe('nextOccurrence', () => {
     expect(nextOccurrence('2026-1-5', 'daily')).toBe('')
     expect(nextOccurrence('', 'monthly')).toBe('')
     expect(addDays('2026-10-08', 0.5)).toBe('')
+  })
+})
+
+describe('day numbers', () => {
+  // Every day from 1900 to 2200 against Date.UTC, which has the same proleptic Gregorian calendar.
+  it('count every day from 1900 to 2200 as UTC midnights do, and read back', () => {
+    const first = Date.UTC(1900, 0, 1) / 86_400_000
+    const last = Date.UTC(2200, 11, 31) / 86_400_000
+    for (let day = first; day <= last; day++) {
+      const date = new Date(day * 86_400_000).toISOString().slice(0, 10)
+      if (dayNumber(date) !== day || dateOfDayNumber(day) !== date) {
+        expect([date, dayNumber(date), dateOfDayNumber(day)]).toEqual([date, day, date])
+      }
+    }
+    expect(dayNumber('1970-01-01')).toBe(0)
+    expect(dateOfDayNumber(-1)).toBe('1969-12-31')
+  })
+
+  it('read no date they cannot', () => {
+    expect(dayNumber('2026-13-01')).toBeNaN()
+    expect(dayNumber('20261201')).toBeNaN()
+    expect(dateOfDayNumber(1.5)).toBe('')
+    expect(addDays('2026-12-20', 0.5)).toBe('')
+  })
+})
+
+describe('daysBetween', () => {
+  it('counts whole days, across a month, a year and a leap day', () => {
+    expect(daysBetween('2026-12-19', '2026-12-20')).toBe(1)
+    expect(daysBetween('2026-12-20', '2026-12-19')).toBe(-1)
+    expect(daysBetween('2026-12-31', '2027-01-01')).toBe(1)
+    expect(daysBetween('2028-02-28', '2028-03-01')).toBe(2)
+    expect(daysBetween('2026-01-01', '2026-12-31')).toBe(364)
+    expect(daysBetween('2026-12-20', 'never')).toBeNaN()
+  })
+
+  // Zagreb's clocks go forward on 28 March 2027 and back on 31 October: a local day is 23 or 25
+  // hours long then, and a count by milliseconds is a fraction.
+  it('counts the days of a DST change as whole days', () => {
+    expect(daysBetween('2027-03-27', '2027-03-29')).toBe(2)
+    expect(daysBetween('2027-10-30', '2027-11-01')).toBe(2)
+    expect(addDays('2027-03-27', 1)).toBe('2027-03-28')
+    expect(addDays('2027-10-31', 1)).toBe('2027-11-01')
+  })
+})
+
+describe('weekdayOf', () => {
+  it('names the weekday from the date alone', () => {
+    // A Thursday, a Sunday and a Saturday.
+    expect(['1970-01-01', '2026-12-20', '2027-01-02'].map(weekdayOf)).toEqual([4, 0, 6])
+    expect(weekdayOf('2026-02-30x')).toBeNaN()
+  })
+})
+
+describe('shiftMonth', () => {
+  it('moves a YYYY-MM across years both ways', () => {
+    expect(shiftMonth('2026-12', 1)).toBe('2027-01')
+    expect(shiftMonth('2027-01', -1)).toBe('2026-12')
+    expect(shiftMonth('2026-03', -14)).toBe('2025-01')
+    expect(shiftMonth('2026-13', 1)).toBe('')
   })
 })
