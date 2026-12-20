@@ -43,6 +43,11 @@ stored it again.
   its own transaction (`ClientKeyDeletedError`), and the handler answers the same 410.
 - **The queue** (`core/entrySender.ts`): a 410 with `client_key_deleted` drops the entry, as a save
   does, and one `info` toast counts them (`deletedWords`). Any other refusal still keeps the entry.
+- **The Transactions form** (`TransactionsRedesign.tsx`) keeps its create's key across Saves, so
+  every Save after such a delete got the same 410. Now its notice says `SAVED_THEN_DELETED`, it
+  drops the key (and forgets the waiting entry it was fixing under that key), and the next Save
+  creates one new row under a new key. `transactionFormSavesOnce.test.tsx`: 2 new cases, both
+  failed before (the notice said the Worker's words and the key stayed).
 - **Tests.** Worker `transaction-key-tombstones.test.ts` (14): refused after a delete with nothing
   stored and the balance unchanged, another key and another profile still save, the trigger refuses
   a direct insert, and a tombstone after single, bulk and delete-all and a clear, none after profile
@@ -50,8 +55,11 @@ stored it again.
   and stored a second row (7 of 14 failed). Local-first `clientKeyTombstones.test.ts` (9, 6 failed
   before: the resend answered 201). `entryQueue.test.ts`: the entry leaves with the notice and the
   next one goes (failed before: it stayed, refused).
-- **Entry chunk**: 87.23 kB gzip on main to 87.27 kB (the new shared chunk's name in the preload
+- **Entry chunk**: 87.23 kB gzip on main to 87.26 kB (the new shared chunk's name in the preload
   map).
+
+`confirmEmailGate.test.tsx` now waits for the example data banner, a lazy part since #899: CI's
+first run of this branch failed there once, on a check made before its chunk could load.
 
 ### Tags: a selected tag deleted elsewhere drops out with no unhandled rejection
 
@@ -64,6 +72,7 @@ boundary above takes the page. The test's tag deletion races that read, so it fa
 delete landed first. The fetcher now never rejects, as the overview's: a 404 clears the selection
 and reads the list again, anything else leaves the panel empty. The new test deletes the tag just
 before every details read: it failed 3 runs of 3 before the fix and passes 3 of 3 after.
+
 ### Every calendar date on the person's calendar, and a guard against UTC dates (#896)
 
 A calendar date (today, a due date, a month, a day boundary, a reminder, a missed payment) is the
