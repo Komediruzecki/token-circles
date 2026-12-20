@@ -9,6 +9,45 @@ All notable changes to Token Circles are documented here. The format is based on
 
 ## [Unreleased]
 
+### Every person-facing mail at 09:00 on the person's clock: an hourly trigger per mail (#901)
+
+maff's decision of 20 December 2026: the bills mail, the budget alert, the spending report and the
+week-one mails go in the person's 09:00 hour, so nobody is woken by one.
+
+- **Triggers** (`worker/wrangler.jsonc`, dev and prod): `0 8 * * *` is the daily job alone (sweeps
+  and sheet syncs); `10 * * * *` bills, `20 * * * *` budget alert, `30 * * * *` week-one,
+  `40 * * * *` spending report. They replace `0 8 * * *` (bills with the sweeps and syncs),
+  `30 8 * * *`, `0 9 * * 1` and `0 10 1,15 * *`. Each mail keeps its own invocation, so none shares
+  another's 1,000 D1 queries (Workers Paid); minute 0 stays the daily job's alone.
+- **Selection** (`worker/src/mailHour.ts`): `SELECT DISTINCT time_zone FROM users`, the zones whose
+  `wallClockIn(zone, scheduledTime)` reads 09 (and a Monday for the budget alert, the 1st or 15th
+  for the report), then only the people in them: `time_zone IN (SELECT value FROM json_each(?)) OR
+(? = 1 AND time_zone IS NULL)`. No zone or an unknown one is UTC's clock. **Migration 0065**
+  indexes `users.time_zone`. Each run counts dates from `event.scheduledTime`.
+- **Dedup keys on the person's date**: `budget:${today}` (was the UTC run day) and
+  `report:YYYY-MM-H1|H2` from their today (was UTC's); `bills:${today}` as before. Same strings for
+  the same Monday and half-month, so the cutover sends nothing twice. `runDay` and its exemption in
+  `calendarDates.test.ts` are gone.
+- **Week-one** (`weekOne.ts`): the candidates query takes the hour condition, windows unchanged.
+- **Unchanged**: sheet syncs daily at 08:00 UTC; Settings' trigger sends at once (the senders take
+  an instant, now by default). The sweeps now run on the daily job only, where before the Monday and
+  1st/15th fires ran them as well.
+- **Time machine**: `fire(email)` gives the account the `Etc/GMT` zone at 09 now (`zoneAtNine`) for
+  the one run and puts its zone back; `DAILY_CRON` is `30 * * * *`.
+- **Limits** checked 20 December 2026: 1,000 Cron Triggers per account on Paid (5 on Free), no
+  per-Worker limit listed, 10 used across dev and prod; CPU per Cron Trigger 15 min for intervals of
+  an hour or more (30 s default under an hour), wall time 15 min; D1 100 bound parameters per query.
+- **Tests**: `review896-alaska-dst.test.ts`, the reviewer's probe: on main 1 of 2 failed (no "Due
+  today" on 14 March 2027 in Anchorage), both pass on the hourly trigger, one mail on the 13th and
+  one on the 14th. `reminders-local-hour.test.ts` (10, 9 failed on main): Kolkata, Kathmandu,
+  Kiritimati, Pago Pago and no zone, each once a day in their 09:00 hour; re-fired and late hours
+  send nothing new; budget on the person's Monday, report on their 1st and 15th, keyed on their
+  date; nothing outside 09:00; week-one day 2 once, at the first 09:00 hour it is due.
+  `mail-hour.test.ts` (5): one run a day for 19 zones on all four minutes over 2027 (all 418 zones
+  were checked once by hand), and the triggers declared. Tests that fired the old crons now fire the
+  new ones in the person's 09:00 hour, or call the sender when they pin a night-time date. Worker
+  suite 248 files, 3,028 tests.
+
 ### A transaction deleted on another device stays deleted: tombstones of deleted keys
 
 A quick entry is sent with a `client_key` (`shared/clientKey.ts`), and one that got no answer waits
