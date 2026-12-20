@@ -10,7 +10,7 @@
  * that says which code was running when the stack ran out.
  *
  * So the report folds a repeating block of any length, keeps both ends of a long stack, and adds
- * the first error the crash handling met. The page asks for 300 frames of each stack before
+ * the first error the crash handling met. The page asks for 5000 frames of each stack before
  * anything else runs: V8 keeps 10 and WebKit 100.
  */
 import { readFileSync } from 'node:fs'
@@ -170,14 +170,14 @@ describe('Copy details, after a second error', () => {
 })
 
 describe('the page', () => {
-  it('asks for 300 frames of each stack before its scripts run', () => {
+  it('asks for 5000 frames of each stack before its scripts run', () => {
     const html = readFileSync(resolve(import.meta.dirname, '../../../index.html'), 'utf8')
     const app = html.indexOf('<script src="/src/index.tsx" type="module">')
     const inline = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)]
-    const asking = inline.find((script) => /Error\.stackTraceLimit\s*=\s*300\b/.test(script[1]!))
+    const asking = inline.find((script) => /Error\.stackTraceLimit\s*=\s*5000\b/.test(script[1]!))
 
     expect(app).toBeGreaterThan(0)
-    expect(asking, 'an inline script sets Error.stackTraceLimit to 300').toBeDefined()
+    expect(asking, 'an inline script sets Error.stackTraceLimit to 5000').toBeDefined()
     expect(asking!.index).toBeLessThan(app)
     // The first script that runs is the theme stamp, which neither throws nor recurses: the limit
     // is set in the next one, ahead of everything that can.
