@@ -1,5 +1,5 @@
 import { env } from 'cloudflare:test';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import * as XLSX from 'xlsx';
 import { handleIngestEmail, parseAttachment } from '../src/import-email';
 
@@ -111,8 +111,8 @@ const CSV_LINES = [
 ];
 
 /** A multipart message with a short text part and statement.csv sent in this transfer encoding. */
-function rawMessage(encoding: 'base64' | '7bit'): string {
-  const csv = CSV_LINES.join('\r\n') + '\r\n';
+function rawMessage(encoding: 'base64' | '7bit', lines: readonly string[] = CSV_LINES): string {
+  const csv = lines.join('\r\n') + '\r\n';
   const body = encoding === 'base64' ? btoa(csv).replace(/.{76}/g, '$&\r\n') : csv;
   return [
     'From: Statements <statements@bank.example>',
@@ -208,4 +208,35 @@ describe('handleIngestEmail', () => {
       ]);
     }
   );
+
+  it("dates a row with no date on the profile owner's calendar", async () => {
+    // 10:30 UTC on 19 December is 00:30 on the 20th on Kiritimati, where the owner's app is.
+    await env.DB.prepare("UPDATE users SET time_zone = 'Pacific/Kiritimati' WHERE id = ?")
+      .bind(INGEST_USER)
+      .run();
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-19T10:30:00Z'));
+    try {
+      const { message } = forwarded(
+        rawMessage('7bit', [
+          'Date,Description,Amount',
+          '2026-12-18,Corner bakery,-4.50',
+          ',Undated refund,7.00',
+        ])
+      );
+      await handleIngestEmail(message, {
+        ...env,
+        EMAIL_INGEST_SECRET: SECRET,
+        EMAIL_INGEST_PROFILE_ID: String(INGEST_PROFILE),
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+    const undated = await env.DB.prepare(
+      "SELECT date FROM transactions WHERE profile_id = ? AND description = 'Undated refund'"
+    )
+      .bind(INGEST_PROFILE)
+      .first<{ date: string }>();
+    expect(undated?.date).toBe('2026-12-20');
+  });
 });

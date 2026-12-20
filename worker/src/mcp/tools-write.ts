@@ -5,7 +5,7 @@ import { executeImport } from '../routes/imports';
 import { recalcGoalsByCategory } from '../recalc-goals';
 import { HttpError, accept, refuse } from '../http';
 import * as db from '../db';
-import { localMonth } from '../local-date';
+import { localMonth, requestTimeZone } from '../local-date';
 import {
   ACCOUNT_TYPES,
   ACCOUNT_TYPE_WORDS,
@@ -272,7 +272,7 @@ defineTool({
       // Savings goals track category totals; the transactions routes recalc after any category
       // change, and skipping it here would leave goals stale in a way nothing surfaces.
       // Argument order is (db, categoryId, profileIds) -- easy to get backwards.
-      await recalcGoalsByCategory(c.env.DB, args.categoryId, [profileId]);
+      await recalcGoalsByCategory(c.env.DB, args.categoryId, [profileId], requestTimeZone(c));
     }
 
     let tagged = 0;

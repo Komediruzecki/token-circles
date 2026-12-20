@@ -3,6 +3,7 @@ import type { Context } from 'hono';
 import type { AppEnv, Env } from '../index';
 import * as db from '../db';
 import { deviceLabel } from '../deviceLabel';
+import { rememberTimeZone } from '../local-date';
 import {
   authenticateRequest,
   clearedAccess,
@@ -1041,6 +1042,14 @@ authRoutes.delete('/api/auth/email-change', requireAuth, async (c) => {
 // cancelled, to an account that has one.
 authRoutes.get('/api/auth/me', requireAuthEvenUnconfirmed, async (c) => {
   const userId = c.get('userId');
+  // The app asks this on every start, so the zone it sends is kept here for every account: the
+  // reminder and week-one crons read each person's date from it (reminders.ts, weekOne.ts). Kept
+  // only when it changed, and a failure to keep it never fails the answer.
+  try {
+    await rememberTimeZone(c);
+  } catch (e) {
+    console.error('[auth] keeping the time zone failed:', (e as Error).message);
+  }
   const user = await c.env.DB.prepare(
     `SELECT id, username, email, auth_provider, email_verified,
             stripe_customer_id IS NOT NULL AS billing_account

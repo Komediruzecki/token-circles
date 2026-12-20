@@ -19,7 +19,7 @@ import { env, SELF } from 'cloudflare:test';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { sessionCookie } from './helpers/session';
 import { markPaidStatements, type BillRow } from '../src/routes/bills';
-import { wallClockIn } from '../../shared/calendarDate';
+import { calendarDateIn } from '../../shared/calendarDate';
 
 const USER = 6041;
 const PROFILE = 60410;
@@ -146,8 +146,8 @@ describe('a bill paid on a calendar already in the next month stays paid on the 
     await at('2026-10-31T23:30:00Z');
     const id = await rent();
     const bill = await env.DB.prepare('SELECT * FROM bills WHERE id = ?').bind(id).first<BillRow>();
-    const tokyo = markPaidStatements(env.DB, bill!, PROFILE, wallClockIn(TOKYO), 'EUR');
-    const utc = markPaidStatements(env.DB, bill!, PROFILE, wallClockIn('UTC'), 'EUR');
+    const tokyo = markPaidStatements(env.DB, bill!, PROFILE, calendarDateIn(TOKYO), 'EUR');
+    const utc = markPaidStatements(env.DB, bill!, PROFILE, calendarDateIn('UTC'), 'EUR');
 
     const first = await env.DB.batch(tokyo);
     const second = await env.DB.batch(utc);

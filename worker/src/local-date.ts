@@ -1,5 +1,8 @@
 import type { Context, MiddlewareHandler } from 'hono';
 import { calendarDateIn, isTimeZone, wallClockIn } from '../../shared/calendarDate';
+import { addCalendarMonths } from '../../shared/calendarMonths';
+import { parseMoment } from '../../shared/dateFormat';
+import { HttpError } from './http';
 import type { AppEnv } from './index';
 
 // The person's calendar, for a Worker whose clock is UTC.
@@ -37,8 +40,10 @@ export function requestTimeZone(c: Context<AppEnv>): string {
 
 /**
  * Keeps the zone the app sent on the caller's user row (users.time_zone, migration 0056), for the
- * bills reminder cron, which has no request to read a calendar from. A request with no zone this
- * runtime knows leaves the stored one as it is. Writes only when the zone changed.
+ * crons, which have no request to read a calendar from: the reminder mails and the week-one mails
+ * read each person's date from it. GET /api/auth/me keeps it on every start of the app, and the
+ * bills reads keep it too. A request with no zone this runtime knows leaves the stored one as it
+ * is. Writes only when the zone changed.
  */
 export async function rememberTimeZone(c: Context<AppEnv>): Promise<void> {
   const sent = c.req.header(TIME_ZONE_HEADER);
@@ -49,6 +54,20 @@ export async function rememberTimeZone(c: Context<AppEnv>): Promise<void> {
     .run();
 }
 
+/**
+ * Today on the calendar of the person who owns profile `profileId`, YYYY-MM-DD, for work no
+ * request asks for (the sheet-sync cron, email-in): from the zone their app last sent, or UTC's
+ * when it never sent one.
+ */
+export async function ownersToday(DB: D1Database, profileId: number): Promise<string> {
+  const owner = await DB.prepare(
+    'SELECT u.time_zone FROM profiles p JOIN users u ON u.id = p.user_id WHERE p.id = ?'
+  )
+    .bind(profileId)
+    .first<{ time_zone: string | null }>();
+  return calendarDateIn(isTimeZone(owner?.time_zone) ? owner.time_zone : FALLBACK_ZONE);
+}
+
 /** Today on the person's calendar, YYYY-MM-DD. */
 export function localToday(c: Context<AppEnv>): string {
   return calendarDateIn(requestTimeZone(c));
@@ -57,6 +76,29 @@ export function localToday(c: Context<AppEnv>): string {
 /** This month on the person's calendar, YYYY-MM. */
 export function localMonth(c: Context<AppEnv>): string {
   return localToday(c).slice(0, 7);
+}
+
+/**
+ * The 1st of the first of `months` whole months that end with this one, on the person's calendar,
+ * YYYY-MM-DD: 12 in December 2026 is 2026-01-01. `months` as a request sent it, read as parseInt
+ * reads it; a 400 when it holds no number at all.
+ */
+export function localMonthsBack(c: Context<AppEnv>, months: string | number): string {
+  const count = parseInt(String(months), 10);
+  if (!Number.isInteger(count)) throw new HttpError(400, 'months must be a number of months');
+  return addCalendarMonths(`${localMonth(c)}-01`, 1 - count);
+}
+
+/**
+ * The date in `timeZone` of an instant a row holds (a created_at, an accepted_at): D1 writes
+ * 'YYYY-MM-DD HH:MM:SS' in UTC, and its first ten characters are UTC's date, which is a day early
+ * or late for anyone far from UTC. A bare YYYY-MM-DD is a date already and comes back as it is;
+ * '' for anything that is not a moment.
+ */
+export function dayOfInstant(stamp: unknown, timeZone: string): string {
+  if (typeof stamp === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(stamp)) return stamp;
+  const at = parseMoment(stamp);
+  return Number.isNaN(at.getTime()) ? '' : calendarDateIn(timeZone, at);
 }
 
 /**

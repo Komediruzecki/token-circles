@@ -11,6 +11,7 @@ import type { Env } from './index';
 import { notWaitingForConfirmLinkSql } from './auth';
 import { loadProfileBankImportRules } from './bank-import-rules';
 import * as db from './db';
+import { ownersToday } from './local-date';
 import { loadImportChoices } from './routes/import-choices';
 import { executeImport, fetchGoogleSheetRows, type ExecuteImportInput } from './routes/imports';
 
@@ -183,6 +184,8 @@ export async function runScheduledSheetSyncs(cron: string, env: Env): Promise<vo
         ...options,
         importId,
         source: { kind: 'sheet', ref: String(src.id) },
+        // A row with no date is dated today on the sheet owner's calendar, as in the app.
+        today: await ownersToday(env.DB, src.profile_id),
       });
 
       const body = outcome.body as Record<string, unknown>;

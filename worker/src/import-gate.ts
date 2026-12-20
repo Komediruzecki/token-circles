@@ -44,9 +44,11 @@ function looksLikeDate(raw: string): boolean {
   // it is the first of January, year 88213 -- it simply scavenges a number and calls it a year.
   // A bank reference column would sail through on that alone, which is the exact silent
   // corruption this gate exists to catch. Bound it to a plausible ledger range.
+  // The year from the parse's local parts, as shared/importDate.ts readImportDate reads it (the
+  // Worker's local zone is UTC, so on the Worker these are the UTC parts too).
   const parsed = new Date(s);
   if (Number.isNaN(parsed.getTime())) return false;
-  const year = parsed.getUTCFullYear();
+  const year = parsed.getFullYear();
   return year >= MIN_YEAR && year <= MAX_YEAR;
 }
 

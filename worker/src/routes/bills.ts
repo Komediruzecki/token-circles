@@ -15,7 +15,7 @@ import {
   paymentCovers,
   periodBegun,
 } from '../../../shared/billSchedule';
-import { addDays } from '../../../shared/calendarMonths';
+import { addDays, daysInMonth, weekdayOf } from '../../../shared/calendarMonths';
 import {
   BILL_PAYMENT_MESSAGES,
   baseAmountOf,
@@ -55,7 +55,7 @@ import { missedPayments } from '../billMissed';
 import { isDueDateGoneBy } from '../../../shared/billMissed';
 import { accept, HttpError, refuse } from '../http';
 import * as db from '../db';
-import { localNow, localToday, rememberTimeZone } from '../local-date';
+import { localToday, rememberTimeZone } from '../local-date';
 import { formatDate } from '../../../shared/dateFormat';
 import {
   carryExpenseStatement,
@@ -234,14 +234,14 @@ billsRoutes.get('/api/bills/upcoming', requireAuth, async (c) => {
 
 billsRoutes.get('/api/bills/calendar', requireAuth, async (c) => {
   const pid = await getProfileId(c);
-  const now = localNow(c);
   const today = localToday(c);
   await checkForRequest(c, [pid], today);
 
+  // This month on the person's calendar unless one is asked for.
   const yearQ = c.req.query('year');
   const monthQ = c.req.query('month');
-  const yearParam = yearQ ? parseInt(yearQ, 10) : now.getFullYear();
-  const monthParam = monthQ ? parseInt(monthQ, 10) : now.getMonth() + 1;
+  const yearParam = yearQ ? parseInt(yearQ, 10) : Number(today.slice(0, 4));
+  const monthParam = monthQ ? parseInt(monthQ, 10) : Number(today.slice(5, 7));
 
   if (isNaN(yearParam) || yearParam < 1900) throw new HttpError(400, 'Invalid year');
   if (isNaN(monthParam) || monthParam < 1 || monthParam > 12)
@@ -249,9 +249,10 @@ billsRoutes.get('/api/bills/calendar', requireAuth, async (c) => {
 
   const year = yearParam;
   const month = monthParam;
-  const monthLabel = formatDate(new Date(year, month - 1, 1), 'monthLong');
-  const firstDow = new Date(year, month - 1, 1).getDay();
-  const lastDay = new Date(year, month, 0).getDate();
+  const firstOfMonth = `${String(year).padStart(4, '0')}-${String(month).padStart(2, '0')}-01`;
+  const monthLabel = formatDate(firstOfMonth, 'monthLong');
+  const firstDow = weekdayOf(firstOfMonth);
+  const lastDay = daysInMonth(year, month);
 
   const days: Record<string, unknown[]> = {};
   for (let d = 1; d <= lastDay; d++) {
@@ -515,12 +516,12 @@ export function markPaidStatements(
   DB: D1Database,
   bill: BillRow,
   pid: number,
-  now: Date,
+  todayStr: string,
   baseCurrency: string,
   choice: Exclude<MarkPaidChoice, { kind: 'confirmed' }> = { kind: 'recorded' }
 ): D1PreparedStatement[] {
-  // Paid today on the person's calendar: the date the payment and last_paid_date carry.
-  const todayStr = now.toISOString().split('T')[0]!;
+  // `todayStr` is today on the person's calendar (localToday): the date the payment and
+  // last_paid_date carry.
 
   // Every statement carries the same guard: the bill has not been paid since its period began.
   //
@@ -842,7 +843,6 @@ billsRoutes.post('/api/bills/:id/mark-paid', requireAuth, async (c) => {
     return c.json(await linkCharge(c.env.DB, bill, choice, localToday(c)));
   }
 
-  const now = localNow(c);
   const today = localToday(c);
   if (choice.kind === 'outside' && choice.occurrence !== undefined) {
     return c.json(await payMissedOutside(c.env.DB, bill, choice.occurrence, today));
@@ -860,7 +860,7 @@ billsRoutes.post('/api/bills/:id/mark-paid', requireAuth, async (c) => {
   // bill the user entered in their own currency. Same source + default as the recurring cron.
   const baseCurrency = (await configuredBaseCurrency(c.env.DB, pid)) ?? 'EUR';
 
-  const stmts = markPaidStatements(c.env.DB, bill, pid, now, baseCurrency, choice);
+  const stmts = markPaidStatements(c.env.DB, bill, pid, today, baseCurrency, choice);
   let results: D1Result[];
   try {
     results = await c.env.DB.batch(stmts);

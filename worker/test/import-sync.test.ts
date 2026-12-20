@@ -410,6 +410,24 @@ describe('daily sheet sync — importing', () => {
     expect(undated?.date).toBe(new Date().toISOString().slice(0, 10));
   });
 
+  it("dates a row with no date on the sheet owner's calendar", async () => {
+    // 10:30 UTC on 19 December is 00:30 on the 20th on Kiritimati, where the owner's app is.
+    await env.DB.prepare("UPDATE users SET time_zone = 'Pacific/Kiritimati' WHERE id = ?")
+      .bind(USER_ID)
+      .run();
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-19T10:30:00Z'));
+    try {
+      await addSource({ sheetId: 'UNDATED', body: csv(',Undated payment,12.00,Food') });
+      await runScheduledSheetSyncs(DAILY_CRON, env);
+    } finally {
+      vi.useRealTimers();
+    }
+
+    const undated = (await txFor()).find((t) => t.description === 'Undated payment');
+    expect(undated?.date).toBe('2026-12-20');
+  });
+
   it('writes no session when every changed row was unreadable', async () => {
     // An entry a day for a permanently broken sheet is worse than none — the Worker log carries
     // it instead. What must not happen is a session claiming an import that never occurred.

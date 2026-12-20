@@ -366,8 +366,9 @@ export interface ExecuteImportInput {
   /**
    * Today on the importing person's calendar, YYYY-MM-DD: the date a row without one is given, and
    * the starting-balance date of an account no row books with (one a row books with starts the day
-   * before its first row, shared/importPlan.ts startDates). The UTC date when absent, for the
-   * imports nobody is watching (the sheet-sync cron, email-in).
+   * before its first row, shared/importPlan.ts startDates). The imports nobody is watching (the
+   * sheet-sync cron, email-in) pass the profile owner's (local-date.ts ownersToday); the UTC date
+   * when absent.
    */
   today?: string;
   /**
