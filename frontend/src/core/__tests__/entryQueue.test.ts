@@ -371,6 +371,54 @@ describe('the entries waiting', () => {
     expect(net.apiPost).not.toHaveBeenCalled()
   })
 
+  // Its first send landed and its answer was lost; the person deleted the transaction on another
+  // device before this resend. The Worker refuses the key (migration 0064) and stores nothing.
+  it('leave on their own when their row was deleted since, saying so, and send the next', async () => {
+    const { CLIENT_KEY_DELETED, CLIENT_KEY_DELETED_MESSAGE } =
+      await import('../../../../shared/clientKeyDeleted')
+    const { apiErrorFrom } = await import('../apiError')
+    await addOffline('Market run')
+    const nextKey = await addOffline('Bakery')
+    const deleted = await apiErrorFrom(
+      new Response(
+        JSON.stringify({ error: CLIENT_KEY_DELETED_MESSAGE, code: CLIENT_KEY_DELETED }),
+        {
+          status: 410,
+          headers: { 'Content-Type': 'application/json' },
+        }
+      )
+    )
+    net.apiPost.mockRejectedValueOnce(deleted).mockResolvedValueOnce({ id: 9 })
+
+    expect(await sender.sendWaitingEntries()).toBe('done')
+
+    expect(
+      net.apiPost.mock.calls.map((call) => (call[1] as { client_key: string }).client_key)
+    ).toHaveLength(2)
+    expect((net.apiPost.mock.calls[1]?.[1] as { client_key: string }).client_key).toBe(nextKey)
+    expect(queue.waitingCount()).toBe(0)
+    expect(queue.refusedCount()).toBe(0)
+    expect(net.toast).toHaveBeenCalledWith(sender.deletedWords(1), 'info', expect.anything())
+    expect(net.toast).not.toHaveBeenCalledWith(
+      sender.refusedWords(1),
+      expect.anything(),
+      expect.anything()
+    )
+    // Gone from this device too: it does not come back after a reload.
+    await load()
+    queue.setEntryQueueOwner(ACCOUNT)
+    expect(queue.waitingCount()).toBe(0)
+  })
+
+  it('say how many waiting entries were deleted since', () => {
+    expect(sender.deletedWords(1)).toBe(
+      "An entry that was waiting had already been saved, then deleted, maybe on another device. It won't be added again."
+    )
+    expect(sender.deletedWords(3)).toBe(
+      "3 entries that were waiting had already been saved, then deleted, maybe on another device. They won't be added again."
+    )
+  })
+
   it('wait for a sign-in on a 401, and for the Worker on a 5xx or a rate limit', async () => {
     await addOffline('Market run')
 

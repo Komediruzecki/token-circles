@@ -7,6 +7,10 @@
  * 0059, the local `by_client_key` index), so a resend after a lost answer finds the row the first
  * send stored and is answered with it: the entry lands once.
  *
+ * A row deleted since leaves a tombstone of its key (worker migration 0064, the local
+ * `clientKeyTombstones` store): a resend after it is refused (shared/clientKeyDeleted.ts), so an
+ * entry deleted on another device never comes back from this one.
+ *
  * The app's keys are random UUIDs. Anything that could not be one is refused at its field.
  */
 

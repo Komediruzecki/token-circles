@@ -109,6 +109,8 @@ async function ownProfile(name = 'Our flat'): Promise<number> {
         as_of_date: '2026-03-01',
         bill_id: 800_000 + n,
         occurrence: '2026-03-01',
+        // The key a deleted row left (KEY_TOMBSTONES_STORE), and a row's own key elsewhere.
+        client_key: `invented-key-${n}`,
         transaction_id: 700_000 + n,
         amount: 12.5,
         type: 'expense',

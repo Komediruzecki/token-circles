@@ -13,6 +13,11 @@ import {
   CLIENT_KEY_REUSED_MESSAGE,
   readClientKey,
 } from '../../../../../shared/clientKey'
+import {
+  CLIENT_KEY_DELETED,
+  CLIENT_KEY_DELETED_MESSAGE,
+  CLIENT_KEY_DELETED_STATUS,
+} from '../../../../../shared/clientKeyDeleted'
 import { internalTransferGroupIds } from '../../../../../shared/crossProfileTransfer'
 import { FORGIVE_MESSAGES, forgiveRowEditProblems } from '../../../../../shared/peopleForgive'
 import {
@@ -38,7 +43,7 @@ import {
 import { localTransactionDefaults } from '../../validation'
 import { ANCHORS_STORE, checksForAccounts, localEffects } from '../anchorStore'
 import { ensureBaseCurrency } from '../baseCurrency'
-import { getDB, PEOPLE_STORE, SOURCES_STORE } from '../idb'
+import { ClientKeyDeletedError, getDB, PEOPLE_STORE, SOURCES_STORE } from '../idb'
 import { excludedCategoryIds } from './dataScope'
 import { recalcGoalsByCategory } from './goals'
 import {
@@ -510,6 +515,14 @@ function answerForKey(
   return json({ error: CLIENT_KEY_REUSED_MESSAGE, code: CLIENT_KEY_REUSED, id: saved.id }, 422)
 }
 
+/** The answer to a key whose row the profile deleted, as the Worker gives it: nothing stored. */
+function keyDeletedAnswer(): Response {
+  return json(
+    { error: CLIENT_KEY_DELETED_MESSAGE, code: CLIENT_KEY_DELETED },
+    CLIENT_KEY_DELETED_STATUS
+  )
+}
+
 export async function transactionsCreate(body: unknown, headers?: HeadersInit): Promise<Response> {
   // A quick entry's key (shared/clientKey.ts), which the field check below leaves out of the row.
   const keyRead = readClientKey(body)
@@ -528,6 +541,8 @@ export async function transactionsCreate(body: unknown, headers?: HeadersInit): 
   if (clientKey !== null && fingerprint !== null) {
     const saved = await adapter.transactionWithClientKey(profileId, clientKey)
     if (saved) return answerForKey(saved, fingerprint)
+    // Stored once and deleted since (KEY_TOMBSTONES_STORE): it stays deleted.
+    if (await adapter.clientKeyDeleted(profileId, clientKey)) return keyDeletedAnswer()
   }
   const foreign = await foreignLinks(checked.value, profileId)
   if (Object.keys(foreign).length > 0) return refuse(foreign)
@@ -555,6 +570,8 @@ export async function transactionsCreate(body: unknown, headers?: HeadersInit): 
       tx as unknown as Parameters<typeof adapter.createTransaction>[0]
     )
   } catch (error) {
+    // Deleted between the check above and the add, which refused it in its own transaction.
+    if (error instanceof ClientKeyDeletedError) return keyDeletedAnswer()
     // Two sends of one key at once (two tabs): the other one stored it, and that row is the answer.
     const saved =
       clientKey === null ? undefined : await adapter.transactionWithClientKey(profileId, clientKey)

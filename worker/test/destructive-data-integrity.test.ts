@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { sessionCookie } from './helpers/session';
 import {
   DEFAULT_CATEGORIES,
+  KEY_TOMBSTONES_TABLE,
   PROFILE_SETUP_TABLES,
   PROFILE_TABLES as CLEARED_TABLES,
 } from '../src/profileData';
@@ -574,10 +575,12 @@ describe('account deletion and the rows its routes save', () => {
     // Settings, the import rule set and each sheet's import choices go when account deletion asks
     // for them; API tokens go with the user's row. The bill matcher's last run goes with the
     // profile's row (migration 0060's trigger) and is never cleared before: its `inputs` must not
-    // start again from 0 while a run that read the cleared rows can still store its answer.
+    // start again from 0 while a run that read the cleared rows can still store its answer. The
+    // tombstones of deleted keys go with the settings: a clear keeps them (migration 0064).
     const cleared = new Set<string>([
       ...CLEARED_TABLES,
       ...PROFILE_SETUP_TABLES,
+      KEY_TOMBSTONES_TABLE,
       'settings',
       'api_tokens',
       'bill_matcher_runs',

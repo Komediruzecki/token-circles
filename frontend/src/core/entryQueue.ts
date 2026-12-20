@@ -12,9 +12,13 @@
  *   resend carries the same key, and the Worker keeps one entry per key and profile (migration
  *   0059, worker/src/routes/transactions.ts): it answers with the entry it saved the first time.
  *   The local-first runtime keeps keys the same way (storage/idb.ts, `by_client_key`).
- * - **Refused, it stays.** An answer that refuses the entry (a category or account deleted since,
- *   the profile no longer shared, a field the rules refuse) keeps it here with the reason, for the
- *   person to fix on the Transactions form or to drop. Nothing goes without them.
+ * - **Deleted since, it goes.** When the first send landed and the transaction was deleted before
+ *   the resend, often on another device, the Worker keeps the key's tombstone and refuses the
+ *   resend (CLIENT_KEY_DELETED, migration 0064). The entry leaves the list with a notice
+ *   (core/entrySender.ts): sending it again would bring back what the person deleted.
+ * - **Refused, it stays.** Any other answer that refuses the entry (a category or account deleted
+ *   since, the profile no longer shared, a field the rules refuse) keeps it here with the reason,
+ *   for the person to fix on the Transactions form or to drop. Nothing else goes without them.
  * - **Per account, one item per entry.** Each entry is its own localStorage item,
  *   `tc-entry-queue:<owner>:<key>` (tabSync's owner for the account, `account-<id>`), so two tabs
  *   writing at once never overwrite each other's entries, a reload keeps them, and another account

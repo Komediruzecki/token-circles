@@ -200,6 +200,45 @@ export const PAYMENTS_STORE = 'bill_payments'
  */
 export const DECISIONS_STORE = 'bill_match_decisions'
 
+/**
+ * The store of the keys of deleted transactions (shared/clientKey.ts), the Worker's
+ * transaction_key_tombstones (migration 0064): one per profile per key, keyed [profile_id,
+ * client_key], with the instant the row was deleted. An add under a key the profile deleted is
+ * refused (ClientKeyDeletedError), so a deleted entry never comes back. Deleting rows writes them
+ * and clearing a profile's data keeps them; deleting the profile, resetting the example data and
+ * erasing everything take them.
+ */
+export const KEY_TOMBSTONES_STORE = 'clientKeyTombstones'
+
+/** An add under a key whose row this profile deleted (KEY_TOMBSTONES_STORE): nothing was stored. */
+export class ClientKeyDeletedError extends Error {
+  constructor() {
+    super('client_key_deleted')
+    this.name = 'ClientKeyDeletedError'
+  }
+}
+
+/**
+ * Within a readwrite transaction over the transactions it deletes: a tombstone for each deleted
+ * row that had a key, as the Worker's trigger writes it (migration 0064). The store is opened only
+ * when a row has a key, so a caller deleting rows that never have one (the example data, a bill's
+ * own expense) need not open it.
+ */
+export async function keepKeysOfDeleted(
+  t: { objectStore(name: string): { put(value: unknown): Promise<unknown> } },
+  rows: Iterable<{ profile_id?: unknown; client_key?: unknown } | undefined>
+): Promise<void> {
+  const deletedAt = new Date().toISOString()
+  for (const row of rows) {
+    if (typeof row?.client_key !== 'string' || typeof row.profile_id !== 'number') continue
+    await t.objectStore(KEY_TOMBSTONES_STORE).put({
+      profile_id: row.profile_id,
+      client_key: row.client_key,
+      deleted_at: deletedAt,
+    })
+  }
+}
+
 /** The stores a delete that can take payments with it opens, beside its own. */
 export const PAYMENT_STORES = ['bills', PAYMENTS_STORE, DECISIONS_STORE] as const
 
@@ -783,6 +822,16 @@ export async function upgradeSchema(
     if (!transactions.indexNames.contains('by_client_key')) {
       transactions.createIndex('by_client_key', ['profile_id', 'client_key'], { unique: true })
     }
+  }
+
+  // v25: the keys of deleted transactions (mirrors worker migration 0064, shared/clientKey.ts), so a
+  // resend of an entry deleted since is refused. Gated on the store, not the version alone: a
+  // database another build moved past 25 still gets it. Created above the first `await`.
+  if (!db.objectStoreNames.contains(KEY_TOMBSTONES_STORE)) {
+    const tombstones = db.createObjectStore(KEY_TOMBSTONES_STORE, {
+      keyPath: ['profile_id', 'client_key'],
+    })
+    tombstones.createIndex('by_profile', 'profile_id')
   }
 
   // v10: unify the account starting-date field name (audit D7). The same concept was
@@ -1690,8 +1739,12 @@ export class IndexedDBAdapter implements StorageAdapter {
       ...(!wipesAll && db.objectStoreNames.contains(CHOICES_STORE) ? [CHOICES_STORE] : []),
       ...(options.deleteProfiles && db.objectStoreNames.contains('profiles') ? ['profiles'] : []),
       ...(db.objectStoreNames.contains('settings') ? ['settings'] : []),
+      // The keys of deleted rows: a clear writes one for each keyed row and keeps them, so an entry
+      // from before stays out; a delete or a reset takes them all (the Worker's profileRowDeletes).
+      ...(db.objectStoreNames.contains(KEY_TOMBSTONES_STORE) ? [KEY_TOMBSTONES_STORE] : []),
     ]
     const tx = outer?.tx ?? db.transaction(transactionStores, 'readwrite')
+    const keepsKeys = !wipesAll && transactionStores.includes(KEY_TOMBSTONES_STORE)
 
     const accountIds = new Set<number>()
     if (profileStores.includes('accounts')) {
@@ -1713,6 +1766,7 @@ export class IndexedDBAdapter implements StorageAdapter {
       for (const row of rows) {
         if (pidSet.has(row.profile_id as number)) {
           await store.delete(row.id as number)
+          if (keepsKeys && storeName === 'transactions') await keepKeysOfDeleted(tx, [row])
         } else if (
           options.deleteProfiles &&
           storeName === PEOPLE_STORE &&
@@ -1720,6 +1774,15 @@ export class IndexedDBAdapter implements StorageAdapter {
           pidSet.has(row.linked_profile_id)
         ) {
           await store.put({ ...row, linked_profile_id: null })
+        }
+      }
+    }
+
+    if (wipesAll && transactionStores.includes(KEY_TOMBSTONES_STORE)) {
+      const tombstones = tx.objectStore(KEY_TOMBSTONES_STORE)
+      for (const pid of pidSet) {
+        for (const key of await tombstones.index('by_profile').getAllKeys(pid)) {
+          await tombstones.delete(key)
         }
       }
     }
@@ -1975,6 +2038,12 @@ export class IndexedDBAdapter implements StorageAdapter {
     return txns.sort((a, b) => b.date.localeCompare(a.date) || (b.id ?? 0) - (a.id ?? 0))
   }
 
+  /** Whether `profileId` stored a row under `key` and deleted it since (KEY_TOMBSTONES_STORE). */
+  async clientKeyDeleted(profileId: number, key: string): Promise<boolean> {
+    const db = await getDB()
+    return (await db.get(KEY_TOMBSTONES_STORE, [profileId, key])) !== undefined
+  }
+
   /** The transaction `profileId` stored under a quick entry's key (`by_client_key`), if any. */
   async transactionWithClientKey(profileId: number, key: string): Promise<Transaction | undefined> {
     const db = await getDB()
@@ -1991,11 +2060,30 @@ export class IndexedDBAdapter implements StorageAdapter {
     // Row insert + balance adjustment share one transaction so the read-modify-write
     // on accounts is atomic and IndexedDB serializes concurrent balance mutations
     // (otherwise interleaved create/update calls lost-update the balance — see audit D4).
+    const clientKey = (data as { client_key?: unknown }).client_key
+    const keyed = typeof clientKey === 'string'
     const t = db.transaction(
-      ['transactions', 'accounts', 'categories', PEOPLE_STORE, ANCHORS_STORE],
+      [
+        'transactions',
+        'accounts',
+        'categories',
+        PEOPLE_STORE,
+        ANCHORS_STORE,
+        ...(keyed ? [KEY_TOMBSTONES_STORE] : []),
+      ],
       'readwrite'
     )
     await this._assertTransactionLinks(t, data)
+    // A key whose row the profile deleted is refused in the same transaction as the add, as the
+    // Worker's trigger refuses it (migration 0064): a send racing the handler's check stores nothing.
+    if (
+      keyed &&
+      (await t.objectStore(KEY_TOMBSTONES_STORE).get([data.profile_id, clientKey])) !== undefined
+    ) {
+      t.abort()
+      t.done.catch(() => undefined)
+      throw new ClientKeyDeletedError()
+    }
     let id: number
     try {
       id = (await t.objectStore('transactions').add(data)) as number
@@ -2968,7 +3056,15 @@ export class IndexedDBAdapter implements StorageAdapter {
   async deleteTransaction(id: number): Promise<void> {
     const db = await getDB()
     const t = db.transaction(
-      ['transactions', 'accounts', SOURCES_STORE, REVIEWS_STORE, ANCHORS_STORE, ...PAYMENT_STORES],
+      [
+        'transactions',
+        'accounts',
+        SOURCES_STORE,
+        REVIEWS_STORE,
+        ANCHORS_STORE,
+        KEY_TOMBSTONES_STORE,
+        ...PAYMENT_STORES,
+      ],
       'readwrite'
     )
     const txStore = t.objectStore('transactions')
@@ -2976,6 +3072,7 @@ export class IndexedDBAdapter implements StorageAdapter {
     if (old) {
       const deltas = datedBalanceDeltas(old).map((adj) => ({ ...adj, delta: -adj.delta }))
       await txStore.delete(id)
+      await keepKeysOfDeleted(t, [old])
       await keepSourcesOfDeleted(t.objectStore(SOURCES_STORE), [id])
       await settleReviewsOfDeleted(t.objectStore(REVIEWS_STORE), [id])
       await dropPaymentsOfDeleted(paymentStoresOf(t), [id])
@@ -2995,6 +3092,7 @@ export class IndexedDBAdapter implements StorageAdapter {
           SOURCES_STORE,
           REVIEWS_STORE,
           ANCHORS_STORE,
+          KEY_TOMBSTONES_STORE,
           ...PAYMENT_STORES,
         ],
         'readwrite'
@@ -3002,6 +3100,7 @@ export class IndexedDBAdapter implements StorageAdapter {
     const txStore = t.objectStore('transactions')
     const deltasByProfile = new Map<number, { accountId: number; delta: number; date: string }[]>()
     const deleted: number[] = []
+    const deletedRows: Transaction[] = []
     for (const id of ids) {
       const old = await txStore.get(id)
       if (old) {
@@ -3010,8 +3109,11 @@ export class IndexedDBAdapter implements StorageAdapter {
         deltasByProfile.set(old.profile_id, deltas)
         await txStore.delete(id)
         deleted.push(id)
+        deletedRows.push(old)
       }
     }
+    // A caller's own transaction (the example data reset) deletes rows that have no key.
+    await keepKeysOfDeleted(t, deletedRows)
     await keepSourcesOfDeleted(t.objectStore(SOURCES_STORE), deleted)
     await settleReviewsOfDeleted(t.objectStore(REVIEWS_STORE), deleted)
     await dropPaymentsOfDeleted(paymentStoresOf(t), deleted)
@@ -3038,6 +3140,7 @@ export class IndexedDBAdapter implements StorageAdapter {
         REVIEWS_STORE,
         ANCHORS_STORE,
         CHOICES_STORE,
+        KEY_TOMBSTONES_STORE,
         ...PAYMENT_STORES,
       ],
       'readwrite'
@@ -3059,6 +3162,7 @@ export class IndexedDBAdapter implements StorageAdapter {
       }
       for (const row of await transactions.index('by_profile').getAll(pid)) {
         await transactions.delete(row.id)
+        await keepKeysOfDeleted(t, [row])
       }
     }
     // The payments those rows made go, and "Not this one" about them, as the Worker's trigger takes
@@ -3842,6 +3946,8 @@ export class IndexedDBAdapter implements StorageAdapter {
       // A bill's payments and its "Not this one" decisions.
       PAYMENTS_STORE,
       DECISIONS_STORE,
+      // The keys of the replaced profiles' deleted rows go with those profiles.
+      KEY_TOMBSTONES_STORE,
       'settings',
     ]
     const stores = requestedStores.filter((store) => db.objectStoreNames.contains(store))
@@ -4352,6 +4458,8 @@ export class IndexedDBAdapter implements StorageAdapter {
       ANCHORS_STORE,
       PAYMENTS_STORE,
       DECISIONS_STORE,
+      // Erasing everything leaves no key of a deleted row behind either.
+      KEY_TOMBSTONES_STORE,
     ]
     if (options.includeProfiles) stores.push('profiles')
     const existingStores = stores.filter((store) => db.objectStoreNames.contains(store))

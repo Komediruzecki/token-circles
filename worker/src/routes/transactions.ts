@@ -11,6 +11,11 @@ import {
   readClientKey,
 } from '../../../shared/clientKey';
 import {
+  CLIENT_KEY_DELETED,
+  CLIENT_KEY_DELETED_MESSAGE,
+  CLIENT_KEY_DELETED_STATUS,
+} from '../../../shared/clientKeyDeleted';
+import {
   editedLocalAmount,
   checkTransactionCreate,
   checkTransactionEdit,
@@ -1211,6 +1216,31 @@ function answerForKey(c: Context<AppEnv>, saved: TxRow, fingerprint: string): Re
   return c.json({ error: CLIENT_KEY_REUSED_MESSAGE, code: CLIENT_KEY_REUSED, id: saved.id }, 422);
 }
 
+/** Whether `profileId` stored a row under `key` and deleted it since: its tombstone (0064). */
+async function keyDeleted(DB: D1Database, profileId: number, key: string): Promise<boolean> {
+  const tombstone = await db.first<{ yes: number }>(
+    DB,
+    'SELECT 1 AS yes FROM transaction_key_tombstones WHERE profile_id = ? AND client_key = ?',
+    profileId,
+    key
+  );
+  return tombstone !== null;
+}
+
+/** The answer to a key whose row was deleted (shared/clientKeyDeleted.ts): gone, and nothing stored. */
+function keyDeletedAnswer(c: Context<AppEnv>): Response {
+  return c.json(
+    { error: CLIENT_KEY_DELETED_MESSAGE, code: CLIENT_KEY_DELETED },
+    CLIENT_KEY_DELETED_STATUS
+  );
+}
+
+/** Whether a D1 error is migration 0064's trigger refusing a row under a deleted key. */
+function clientKeyDeletedRefusal(err: unknown): boolean {
+  const message = err instanceof Error ? `${err.message} ${String(err.cause ?? '')}` : String(err);
+  return message.includes(CLIENT_KEY_DELETED);
+}
+
 /** Whether a D1 error is the key's unique index refusing a second row (migration 0059). */
 function clientKeyTaken(err: unknown): boolean {
   const message = err instanceof Error ? `${err.message} ${String(err.cause ?? '')}` : String(err);
@@ -1223,7 +1253,9 @@ transactionsRoutes.post('/api/transactions', requireAuth, async (c) => {
   // every resend (shared/clientKey.ts). One the named profile already holds is that entry, saved by
   // a send whose answer was lost: it is answered with that row, before anything about the body is
   // checked (the category it names may have been deleted since), and with read access only, before
-  // the write check (the profile may have become View only since).
+  // the write check (the profile may have become View only since). A key whose row was deleted
+  // since, on another device or here, is refused the same way, and nothing is stored: the entry
+  // stays deleted (migration 0064).
   const keyRead = readClientKey(body);
   if (!keyRead.ok) throw refuse({ client_key: CLIENT_KEY_MESSAGE });
   const clientKey = keyRead.key;
@@ -1231,8 +1263,11 @@ transactionsRoutes.post('/api/transactions', requireAuth, async (c) => {
   const fingerprint = clientKey === null ? null : bodyFingerprint(body);
   if (clientKey !== null && fingerprint !== null) {
     const readable = await readableHeaderProfile(c);
-    const saved = readable === null ? null : await savedWithKey(c.env.DB, readable, clientKey);
-    if (saved) return answerForKey(c, saved, fingerprint);
+    if (readable !== null) {
+      const saved = await savedWithKey(c.env.DB, readable, clientKey);
+      if (saved) return answerForKey(c, saved, fingerprint);
+      if (await keyDeleted(c.env.DB, readable, clientKey)) return keyDeletedAnswer(c);
+    }
   }
   const pid = await getProfileId(c);
   // `pids` (the full selected set) still scopes the multi-profile goal recalc below, matching
@@ -1377,6 +1412,8 @@ transactionsRoutes.post('/api/transactions', requireAuth, async (c) => {
       const saved = await savedWithKey(c.env.DB, pid, clientKey);
       if (saved) return answerForKey(c, saved, fingerprint);
     }
+    // Deleted between the check above and this write: the trigger refused it, nothing was stored.
+    if (clientKey !== null && clientKeyDeletedRefusal(error)) return keyDeletedAnswer(c);
     throw error;
   }
 

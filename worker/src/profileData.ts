@@ -218,6 +218,12 @@ export const PROFILE_TABLES = [
 // resetting everything delete them (profileRowDeletes `includeSettings`).
 export const PROFILE_SETUP_TABLES = ['bank_import_rules', 'import_choices'] as const;
 
+// The keys of the profile's deleted transactions (migration 0064). Deleting rows writes them, and
+// clearing the profile's data keeps them, so an entry waiting on a device since before the clear
+// stays out. Deleting the profile, erasing everything and deleting the account take them, with the
+// settings (profileRowDeletes `includeSettings`): nothing of the profile is left behind.
+export const KEY_TOMBSTONES_TABLE = 'transaction_key_tombstones';
+
 interface ClearProfileDataOptions {
   includeSettings?: boolean;
   deleteProfilesForUserId?: number;
@@ -272,7 +278,8 @@ export function unlinkTransferHalvesOutside(
 }
 
 // The deletes that remove every row the given profiles own: child rows first, then each table in
-// PROFILE_TABLES, then, when asked, the profiles' settings and PROFILE_SETUP_TABLES. They do not
+// PROFILE_TABLES, then, when asked, the profiles' settings, PROFILE_SETUP_TABLES and the tombstones
+// of their deleted transactions' keys (KEY_TOMBSTONES_TABLE). They do not
 // depend on a foreign key's cascade to reach any of them.
 export function profileRowDeletes(
   DB: D1Database,
@@ -317,6 +324,8 @@ export function profileRowDeletes(
       add(`DELETE FROM ${table} WHERE profile_id ${ph.sql}`, ph.param);
     }
     add(`DELETE FROM settings WHERE profile_id ${ph.sql}`, ph.param);
+    // After the rows: deleting them wrote a tombstone for each key.
+    add(`DELETE FROM ${KEY_TOMBSTONES_TABLE} WHERE profile_id ${ph.sql}`, ph.param);
   }
   return statements;
 }
