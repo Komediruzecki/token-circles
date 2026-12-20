@@ -380,6 +380,12 @@ export interface LoanStatus {
   next_payment_date: string | null;
   /** Date of the last payment, or null when there is no schedule. */
   payoff_date: string | null;
+  /**
+   * The annual rate, in percent, charged from the day on: the next payment's, so a rate period
+   * that has started is the rate shown, not the loan's first one. Once the loan is paid off, the
+   * last payment's; the loan's own rate when there is no schedule.
+   */
+  current_rate: number;
 }
 
 /**
@@ -1276,8 +1282,12 @@ export function calculateLoan(loan: LoanInput): LoanCalculation {
 
 /**
  * Where the loan stands on `today` (YYYY-MM-DD): the balance after every payment due on or before
- * it, the next payment, and the payoff date. A loan whose start date cannot be read has had no
- * payment fall due.
+ * it, the next payment, the payoff date, and the rate charged from today on. A loan whose start
+ * date cannot be read has had no payment fall due.
+ *
+ * The rate is the next payment's because a payment's interest runs from the payment before it: a
+ * rate that starts on a due date is already the one accruing the day after it. Interest charged
+ * from today to the end of a loan whose rate never changes again is all at this rate.
  */
 export function loanStatus(loan: LoanInput, today: string): LoanStatus {
   const schedule = amortize(loan);
@@ -1291,10 +1301,12 @@ export function loanStatus(loan: LoanInput, today: string): LoanStatus {
     }
     remaining = row.balance;
   }
+  const last = schedule[schedule.length - 1];
   return {
     remaining_balance: remaining,
     monthly_payment: next ? next.payment : 0,
     next_payment_date: next && next.date !== '' ? next.date : null,
     payoff_date: payoffDate(schedule),
+    current_rate: (next ?? last)?.rate ?? Number(loan.interest_rate),
   };
 }

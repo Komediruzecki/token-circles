@@ -58,6 +58,8 @@ export interface ListedLoan extends StoredLoan {
   monthly_payment?: number
   next_payment_date?: string | null
   payoff_date?: string | null
+  /** The rate charged from today on (shared/loanSchedule.ts loanStatus). */
+  current_rate?: number
 }
 
 /** A loan on the overview: the list's row, with where it stands today worked out. */
@@ -73,6 +75,11 @@ export interface LoanRow {
   monthly_payment: number
   next_payment_date: string | null
   payoff_date: string | null
+  /**
+   * The rate charged from today on: a rate period that has started, not the loan's first rate,
+   * which `interest_rate` still is. What the card and the loan's header show.
+   */
+  current_rate: number
   /** Nothing is left to pay. */
   paid: boolean
   /** The principal repaid so far, which the "% repaid" beside it measures. */
@@ -82,10 +89,13 @@ export interface LoanRow {
 }
 
 /**
- * What is owed today, the next payment and its date, and the payoff date, as the list worked them
- * out. A server that predates those fields gets the same engine run here, on what its row carries.
+ * What is owed today, the next payment and its date, the payoff date and the rate from today, as
+ * the list worked them out. A server that predates those fields gets the same engine run here, on
+ * what its row carries: in cloud mode that has no rate periods, so its rate is the loan's own.
  */
 export function toLoanRow(loan: ListedLoan, today: string, fallbackProfileId: number): LoanRow {
+  let here: ReturnType<typeof loanStatus> | undefined
+  const status = () => (here ??= loanStatus(engineInput(loan), today))
   const computed =
     typeof loan.remaining_balance === 'number' &&
     typeof loan.monthly_payment === 'number' &&
@@ -94,9 +104,10 @@ export function toLoanRow(loan: ListedLoan, today: string, fallbackProfileId: nu
           remaining_balance: loan.remaining_balance,
           monthly_payment: loan.monthly_payment,
           next_payment_date: loan.next_payment_date,
-          payoff_date: loan.payoff_date ?? loanStatus(engineInput(loan), today).payoff_date,
+          payoff_date: loan.payoff_date ?? status().payoff_date,
+          current_rate: loan.current_rate ?? status().current_rate,
         }
-      : loanStatus(engineInput(loan), today)
+      : status()
   const principal = loan.principal || 0
   return {
     id: loan.id,
@@ -110,6 +121,7 @@ export function toLoanRow(loan: ListedLoan, today: string, fallbackProfileId: nu
     monthly_payment: computed.monthly_payment,
     next_payment_date: computed.next_payment_date,
     payoff_date: computed.payoff_date,
+    current_rate: computed.current_rate,
     paid: computed.remaining_balance <= 0,
     repaid: principal - computed.remaining_balance,
     listed: loan,

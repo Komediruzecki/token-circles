@@ -656,13 +656,65 @@ describe('loanStatus', () => {
       monthly_payment: 0,
       next_payment_date: null,
       payoff_date: null,
+      current_rate: RATE,
     })
     expect(loanStatus(loan({ term_months: 0 }), '2030-01-01')).toEqual({
       remaining_balance: P,
       monthly_payment: 0,
       next_payment_date: null,
       payoff_date: null,
+      current_rate: RATE,
     })
+  })
+})
+
+// The Loans cards and the loan's header show this rate. A loan whose rate changed showed its first
+// rate there before, the one it no longer pays.
+describe('loanStatus current_rate: the rate charged from today on', () => {
+  // Payment 1 is due 1 January 2021. A period from payment 25 charges its rate on the interest
+  // from payment 24's day, 1 December 2022, so payment 25 (1 January 2023) is the first at it.
+  const changed = loan({
+    start_date: '2021-01-01',
+    rate_periods: [{ rate: 3.2, start_month: 25 }],
+  })
+
+  it('is the rate period that has started, not the loan first rate', () => {
+    expect(loanStatus(changed, '2026-12-20').current_rate).toBeCloseTo(3.2, 10)
+  })
+
+  it('is still the loan own rate before the period starts', () => {
+    expect(loanStatus(changed, '2022-11-30').current_rate).toBe(RATE)
+  })
+
+  it('turns on the day the new rate starts accruing: payment 24 is paid, payment 25 is next', () => {
+    expect(loanStatus(changed, '2022-12-01').current_rate).toBeCloseTo(3.2, 10)
+  })
+
+  it('goes back to the loan own rate once a period with an end is over', () => {
+    const fixed = loan({
+      start_date: '2021-01-01',
+      rate_periods: [{ rate: 2.1, start_month: 13, end_month: 36 }],
+    })
+    expect(loanStatus(fixed, '2022-06-15').current_rate).toBeCloseTo(2.1, 10)
+    expect(loanStatus(fixed, '2026-12-20').current_rate).toBe(RATE)
+  })
+
+  it('is the last payment rate once the loan is paid off', () => {
+    expect(loanStatus(changed, '2040-01-01').current_rate).toBeCloseTo(3.2, 10)
+  })
+
+  it('is the first payment rate when the start date cannot be read', () => {
+    const undated = loan({ start_date: '', rate_periods: [{ rate: 3.2, start_month: 1 }] })
+    expect(loanStatus(undated, '2030-01-01').current_rate).toBeCloseTo(3.2, 10)
+  })
+
+  it('leaves every other figure as it was', () => {
+    const status = loanStatus(changed, '2026-12-20')
+    const s = amortize(changed)
+    const next = s.find((row) => row.date > '2026-12-20')!
+    expect(status.monthly_payment).toBe(next.payment)
+    expect(status.next_payment_date).toBe(next.date)
+    expect(status.current_rate).toBe(next.rate)
   })
 })
 

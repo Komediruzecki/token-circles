@@ -90,6 +90,15 @@ const LOANS: Record<string, LoanInput> = {
   'start on the 31st': { ...base, start_date: '2027-01-31', term_months: 26 },
 }
 
+/**
+ * `loanStatus` with the fields it had on f4dd0570. `current_rate` came later (the rate charged from
+ * the day on, loanSchedule.test.ts checks it); left out, the hash still compares the same numbers.
+ */
+function statusThen(loan: LoanInput, day: string) {
+  const { current_rate: _later, ...then } = loanStatus(loan, day)
+  return then
+}
+
 /** Everything the app reads off the engine for one loan, as one string. */
 function answered(loan: LoanInput): string {
   const { rows, neverPaysOffFrom } = amortizeLoan(loan)
@@ -97,8 +106,8 @@ function answered(loan: LoanInput): string {
     calculation: calculateLoan(loan),
     rows,
     neverPaysOffFrom,
-    statusEarly: loanStatus(loan, '2026-06-15'),
-    statusLate: loanStatus(loan, '2031-02-01'),
+    statusEarly: statusThen(loan, '2026-06-15'),
+    statusLate: statusThen(loan, '2031-02-01'),
     scenario: runScenario(loan, 7),
     templates: templateOptions(loan, 7),
     finishBy: monthlyExtraToFinishBy(loan, 7, 60, 50),
