@@ -67,10 +67,11 @@
          reloads once the connection is back. Every wait is bounded, and every reload goes to a
          fresh address (?pwa-fresh=, which the worker fetches from the network first). -->
     <script>
-      // Up to 300 frames of each error's stack, set before any of the app's code runs. V8 keeps 10
+      // Up to 5000 frames of each error's stack, set before any of the app's code runs. V8 keeps 10
       // and WebKit 100, and a stack overflow's report needs both ends of its stack: Copy details
       // folds the repeats and keeps the first 15 and last 15 lines (components/ErrorBoundary.tsx).
-      Error.stackTraceLimit = 300
+      // At 300, an overflow in Solid's scheduler on an iPhone still stopped before its bottom.
+      Error.stackTraceLimit = 5000
       ;(function () {
         var booted = function () {
           return window.__APP_BOOTED__ === true
