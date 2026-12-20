@@ -249,7 +249,7 @@ export default function LoanCompare(props: Props) {
     const a = A()
     if (a.payoffMonth === null)
       return 'As planned this loan is never repaid: the installment no longer covers the interest.'
-    return `As planned the loan is done in ${monthLong(a.payoffDate, a.payoffMonth)}, with ${f().wholeMoney(a.totalInterest)} paid in interest. Pick a what-if above to see what would change.`
+    return `As planned the loan is done in ${monthLong(a.payoffDate, a.payoffMonth)}, with ${f().wholeMoney(a.totalInterest)} paid in interest.`
   })
 
   const diff = createMemo(() => {

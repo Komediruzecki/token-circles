@@ -13,6 +13,7 @@ import { daysBetween } from '../../../../shared/calendarMonths'
 import { addCalendarMonths, paymentsDueBy } from '../../../../shared/loanSchedule'
 import ConfirmButton from '../../components/ConfirmButton'
 import { Field, FormNotice, SubmitButton } from '../../components/form'
+import InfoTip from '../../components/InfoTip'
 import { isTouchPrimary } from '../../utils/dialogFocus'
 import { createExtraPaymentForm } from './extraPaymentForm'
 import styles from './Loans.module.css'
@@ -34,11 +35,10 @@ interface Props {
   lastMonth: number
   /** The month of the next payment, which a new extra payment goes with unless changed. */
   nextMonth: number
+  /** The next payment's month, whose rate is the one charged now; null once the loan is repaid. */
+  nowMonth?: number | null
   canWrite: boolean
   ownerName: string
-  compareHref: string
-  /** Costs: what each extra payment saves, insurance and fees included. */
-  costsHref?: string
   /**
    * The loan follows its bank's plan: an extra payment can carry the day it was paid, and finish
    * sooner works as the bank's rule 8 has it.
@@ -125,7 +125,7 @@ export default function LoanExtras(props: Props) {
   const dayHint = (paidOn: string) => {
     const month = paymentsDueBy(props.startDate, paidOn)
     if (!month) {
-      return 'The day the bank booked it, when that is not a due date. Interest for its days since the payment before goes with the next installment.'
+      return 'The day the bank booked it, when that is not a due date.'
     }
     const due = dateOf(month)
     const days = daysBetween(due, paidOn)
@@ -138,6 +138,17 @@ export default function LoanExtras(props: Props) {
   const periods = createMemo(() =>
     [...props.ratePeriods].sort((x, y) => x.start_month - y.start_month)
   )
+  // The rate charged now, as the engine picks it: the covering period that starts latest (the one
+  // listed last among equal starts), else the loan's own rate. -1 is the loan's own row.
+  const nowAt = createMemo(() => {
+    const month = props.nowMonth
+    if (month === null || month === undefined) return null
+    let at = -1
+    periods().forEach((p, i) => {
+      if (p.start_month <= month && (!p.end_month || month <= p.end_month)) at = i
+    })
+    return at
+  })
   // The day a period's interest starts, as a bank's plan states the rate: a rate from 1 March is
   // first paid with the installment due 1 April. Payment k's interest runs from payment k - 1's day.
   const periodLabel = (p: StoredRatePeriod) => {
@@ -340,43 +351,21 @@ export default function LoanExtras(props: Props) {
   return (
     <div class={styles.panel} data-test-id="loans-extras">
       <section class={styles.section} aria-labelledby="loan-extras-title">
-        <h2 class={styles.sectionTitle} id="loan-extras-title">
-          Extra payments
-        </h2>
-        <Show
-          when={props.followsBank}
-          fallback={
-            <p class={styles.hint}>
-              A saved extra payment finishes the loan sooner: the installment stays the same and the
-              last payment comes earlier. To see what paying less each month would do instead, open{' '}
-              <a class={styles.link} href={props.compareHref}>
-                Compare
-              </a>
-              .
-            </p>
-          }
-        >
-          <p class={styles.hint} data-test-id="loans-extras-bank-hint">
-            A saved extra payment finishes the loan sooner, as banks do it: the loan takes the
-            shortest term whose installment is no higher than before, so the installment drops a
-            little too. Paid on a day of its own, it owes interest for the days since the payment
-            before. To see what paying less each month would do instead, open{' '}
-            <a class={styles.link} href={props.compareHref}>
-              Compare
-            </a>
-            .
-          </p>
-        </Show>
-
-        <Show when={props.costsHref && props.extras.length > 0}>
-          <p class={styles.hint} data-test-id="loans-extras-costs">
-            What each one saves, insurance and fees included, is on{' '}
-            <a class={styles.link} href={props.costsHref}>
-              Costs
-            </a>
-            .
-          </p>
-        </Show>
+        <div class={styles.sectionHead}>
+          <h2 class={styles.sectionTitle} id="loan-extras-title">
+            Extra payments
+          </h2>
+          <InfoTip
+            text={
+              props.followsBank
+                ? 'A saved extra payment finishes the loan sooner, as banks do it: the loan takes the shortest term whose installment is no higher than before, so the installment drops a little too. Paid on a day of its own, it owes interest for the days since the payment before. Compare shows what paying less each month would do instead.'
+                : 'A saved extra payment finishes the loan sooner: the installment stays the same and the last payment comes earlier. Compare shows what paying less each month would do instead.'
+            }
+            label="What a saved extra payment does"
+            overhang
+            testId="loans-extras-tip"
+          />
+        </div>
         <Show
           when={props.extras.length > 0}
           fallback={
@@ -489,26 +478,37 @@ export default function LoanExtras(props: Props) {
       </section>
 
       <section class={styles.section} aria-labelledby="loan-rates-title">
-        <h2 class={styles.sectionTitle} id="loan-rates-title">
-          Rates
-        </h2>
-        <p class={styles.hint}>
-          The loan's own rate is {props.baseRate}%. A rate period charges its own rate for the
-          payments it covers, and the installment is worked out again from there.
-        </p>
-        <Show when={periods().length > 0}>
-          <ul class={styles.list} data-test-id="loans-rates">
-            <For each={periods()}>
-              {(p) => (
-                <li class={styles.listItem} data-test-id="loans-rate-period">
-                  <span class={styles.listWhen}>{periodLabel(p)}</span>
-                  <span class={styles.listAmount}>{p.rate}%</span>
-                  <span />
-                </li>
-              )}
-            </For>
-          </ul>
-        </Show>
+        <div class={styles.sectionHead}>
+          <h2 class={styles.sectionTitle} id="loan-rates-title">
+            Rates
+          </h2>
+          <InfoTip
+            text="A rate period charges its own rate for the payments it covers, and the installment is worked out again from there. The loan's own rate is charged on every other payment."
+            label="How rate periods are charged"
+            overhang
+            testId="loans-rates-tip"
+          />
+        </div>
+        <ul class={styles.list} data-test-id="loans-rates">
+          <li class={styles.listItem} data-test-id="loans-rate-own">
+            <span class={styles.listWhen}>The loan's own rate</span>
+            <span class={styles.listAmount}>{props.baseRate}%</span>
+            <Show when={nowAt() === -1} fallback={<span />}>
+              <span class={styles.now}>Now</span>
+            </Show>
+          </li>
+          <For each={periods()}>
+            {(p, i) => (
+              <li class={styles.listItem} data-test-id="loans-rate-period">
+                <span class={styles.listWhen}>{periodLabel(p)}</span>
+                <span class={styles.listAmount}>{p.rate}%</span>
+                <Show when={nowAt() === i()} fallback={<span />}>
+                  <span class={styles.now}>Now</span>
+                </Show>
+              </li>
+            )}
+          </For>
+        </ul>
         <Show when={props.canWrite}>
           <button
             type="button"

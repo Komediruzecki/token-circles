@@ -9,7 +9,7 @@
  */
 import { createMemo, For, Show } from 'solid-js'
 import { calendarDay, formatDate } from '../../../../shared/dateFormat'
-import { getLocalCurrency } from '../../core/api'
+import InfoTip from '../../components/InfoTip'
 import { eventCopy, interimCopy } from './loanEventCopy'
 import EventTip from './LoanEventTip'
 import styles from './Loans.module.css'
@@ -143,21 +143,40 @@ export default function LoanSchedule(props: Props) {
   return (
     <div class={styles.section}>
       <div class={styles.scheduleHead}>
-        <p class={styles.hint} data-test-id="loans-schedule-summary">
-          <Show when={last()} fallback="This loan has no payments to show.">
-            {(row) => (
-              <>
-                {props.rows.length === 1 ? '1 payment' : `${props.rows.length} payments`}
-                {row().date ? `, the last on ${dayLabel(row().date)}` : ''}. Interest in all:{' '}
-                {props.formats.money(totalInterest())}
-                {props.interim
-                  ? `, with ${props.formats.money(props.interim.amount)} of interim interest`
-                  : ''}
-                . Amounts in {getLocalCurrency()}.
-              </>
-            )}
-          </Show>
-        </p>
+        <Show
+          when={last()}
+          fallback={
+            <p class={styles.hint} data-test-id="loans-schedule-summary">
+              This loan has no payments to show.
+            </p>
+          }
+        >
+          {(row) => (
+            <dl class={styles.scheduleFacts} data-test-id="loans-schedule-summary">
+              <div>
+                <dt>Payments</dt>
+                <dd>{props.rows.length}</dd>
+              </div>
+              <Show when={row().date}>
+                <div>
+                  <dt>Last payment</dt>
+                  <dd>{dayLabel(row().date)}</dd>
+                </div>
+              </Show>
+              <div>
+                <dt>Interest in all</dt>
+                <dd>
+                  {props.formats.money(totalInterest())}
+                  <Show when={props.interim}>
+                    {(interim) => (
+                      <small>{props.formats.money(interim().amount)} of it interim</small>
+                    )}
+                  </Show>
+                </dd>
+              </div>
+            </dl>
+          )}
+        </Show>
         <button
           type="button"
           class={styles.button}
@@ -181,11 +200,16 @@ export default function LoanSchedule(props: Props) {
           Download CSV
         </button>
       </div>
-
       <Show when={props.followsBank}>
-        <p class={styles.hint} data-test-id="loans-schedule-bank">
-          Worked out as the bank's plan is: the rate cut to 8 decimals, every amount to the cent.
-          The "i" beside a rate change or an extra payment shows how the rest was worked out again.
+        <p class={styles.status} data-test-id="loans-schedule-bank">
+          Rounded as the bank does
+          <InfoTip
+            text={
+              'Worked out as the bank\'s plan is: the rate cut to 8 decimals, every amount to the cent. The "i" beside a rate change or an extra payment shows how the rest was worked out again.'
+            }
+            label="How the bank's rounding is followed"
+            testId="loans-schedule-bank-tip"
+          />
         </p>
       </Show>
 
@@ -234,12 +258,13 @@ export default function LoanSchedule(props: Props) {
                       <td>{amount.format(interim().amount)}</td>
                       <td>
                         <span class={styles.withTip}>
-                          {amount.format(interim().amount)}
                           <EventTip
                             copies={[copy()]}
                             label="What the interim interest is"
                             testId="loans-schedule-interim-tip"
+                            leading
                           />
+                          {amount.format(interim().amount)}
                         </span>
                       </td>
                       <td>–</td>
@@ -268,12 +293,13 @@ export default function LoanSchedule(props: Props) {
                       <td class={row.prepayment > 0 ? styles.extraCell : undefined}>
                         <Show when={tip()?.extra.length} fallback={extraText(row)}>
                           <span class={styles.withTip}>
-                            {extraText(row)}
                             <EventTip
                               copies={tip()!.extra}
                               label={`What the extra payment with payment ${row.month} did`}
                               testId="loans-schedule-extra-tip"
+                              leading
                             />
+                            {extraText(row)}
                           </span>
                         </Show>
                       </td>
@@ -281,12 +307,13 @@ export default function LoanSchedule(props: Props) {
                       <td class={rateChanged ? styles.rateChange : undefined}>
                         <Show when={tip()?.rate.length} fallback={`${row.rate}%`}>
                           <span class={styles.withTip}>
-                            {row.rate}%
                             <EventTip
                               copies={tip()!.rate}
                               label={`What the rate change with payment ${row.month} did`}
                               testId="loans-schedule-rate-tip"
+                              leading
                             />
+                            {row.rate}%
                           </span>
                         </Show>
                       </td>

@@ -15,8 +15,10 @@ test.describe('Loans', () => {
     await expect(page.getByTestId('loans-header')).toBeVisible()
   })
 
-  test('should have page subtitle', async ({ page }) => {
-    await expect(page.getByTestId('loans-subtitle')).toBeVisible()
+  test('has no line of instructions under its title', async ({ page }) => {
+    // The page explains itself by its labels: the subtitle that said what it was for is gone.
+    await expect(page.getByTestId('loans-header')).toBeVisible()
+    await expect(page.getByTestId('loans-subtitle')).toHaveCount(0)
   })
 
   test('should have OrbitAdd action for adding a loan', async ({ page }) => {

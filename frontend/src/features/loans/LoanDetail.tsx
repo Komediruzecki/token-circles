@@ -114,8 +114,9 @@ export default function LoanDetail(props: Props) {
     props.navigate({ ...props.route, tab })
   }
 
-  // On a phone the tabs are wider than the screen and scroll sideways: the open one is brought
-  // into view, without moving the page.
+  // On a phone the tabs are wider than the screen and scroll sideways, edge to edge: the open one
+  // is brought into view inside the strip's padding, clear of the screen's edge, without moving
+  // the page.
   let strip: HTMLDivElement | undefined
   createEffect(() => {
     const tab = props.route.tab
@@ -123,9 +124,12 @@ export default function LoanDetail(props: Props) {
       const el = strip?.querySelector<HTMLElement>(`#loan-tab-${tab}`)
       if (!strip || !el) return
       const bar = strip.getBoundingClientRect()
+      const style = window.getComputedStyle(strip)
+      const left = bar.left + (parseFloat(style.paddingLeft) || 0)
+      const right = bar.right - (parseFloat(style.paddingRight) || 0)
       const box = el.getBoundingClientRect()
-      if (box.right > bar.right) strip.scrollLeft += box.right - bar.right
-      else if (box.left < bar.left) strip.scrollLeft -= bar.left - box.left
+      if (box.right > right) strip.scrollLeft += box.right - right
+      else if (box.left < left) strip.scrollLeft -= left - box.left
     })
   })
   const hrefFor = (tab: LoanTab) => loansHash({ ...props.route, tab })
@@ -217,8 +221,8 @@ export default function LoanDetail(props: Props) {
                     <span>
                       <strong>{formatCurrency(row().monthly_payment)}</strong> a month
                     </span>
-                    <span>
-                      <strong>{row().interest_rate}%</strong> rate
+                    <span data-test-id="loans-detail-rate">
+                      <strong>{row().current_rate}%</strong> rate
                     </span>
                     <span data-test-id="loans-detail-next-payment">
                       {row().next_payment_date
@@ -369,11 +373,10 @@ export default function LoanDetail(props: Props) {
                       ratePeriods={record()?.rate_periods ?? []}
                       lastMonth={plan()!.payoffMonth ?? row().term_months}
                       nextMonth={Math.min(from() ?? 1, plan()!.payoffMonth ?? row().term_months)}
+                      nowMonth={from()}
                       canWrite={props.canWrite}
                       ownerName={props.ownerName}
                       followsBank={followsBank(input()!)}
-                      compareHref={hrefFor('compare')}
-                      costsHref={hrefFor('costs')}
                       focusAdd={props.pendingExtra}
                       onFocusAdd={props.onPendingExtraDone}
                       formats={props.formats}

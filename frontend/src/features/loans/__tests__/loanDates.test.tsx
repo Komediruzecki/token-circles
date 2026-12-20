@@ -75,7 +75,6 @@ describe('loan dates', () => {
         nextMonth={1}
         canWrite
         ownerName="Me"
-        compareHref="#loans/1/compare"
         formats={f}
         onDelete={async () => {}}
         onEditRates={() => {}}
