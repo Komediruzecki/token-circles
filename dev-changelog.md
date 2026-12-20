@@ -9,6 +9,42 @@ All notable changes to Token Circles are documented here. The format is based on
 
 ## [Unreleased]
 
+### Copy details keeps both ends of a long stack, and the first error
+
+Reported on iPhone on 19 Dec 2026 (Firefox, so WebKit), on dev, build 5.17.6-1011-g786bb277, on
+`/#transactions` at 390x655: `RangeError: Maximum call stack size exceeded.` The report's 25 stack
+lines were all Solid's: `runErrors` and the effect `handleError` queues, `runComputation`,
+`updateComputation`, `runTop`, `runUserEffects`, `runUpdates`, then `runUpdates` and
+`completeUpdates` taking turns to the end. `stackOf` folded only a run of one repeated frame, so a
+repeating pair never folded and the 25-line cap kept the top alone. The error on screen was also a
+second overflow, raised while the first was handed to an error boundary; the first one's stack,
+which names the code that ran when the stack ran out, was lost.
+
+- **`index.html`** sets `Error.stackTraceLimit = 300` at the top of the boot watchdog's inline
+  script, before any of the app's code (only `theme-init.js` runs before it). V8 keeps 10 frames
+  and WebKit 100.
+- **`ErrorBoundary.tsx`**: `foldRepeats` keeps each run of a repeating block of 1 to 12 lines once,
+  followed by "… the 2 lines above, 2494 more times". `stackOf` then keeps the first 15 and the
+  last 15 lines, with "… N lines skipped" between them. `CaughtBoundary` is Solid's ErrorBoundary
+  with one assignment before anything else: the first error a boundary takes is kept
+  (`firstError`), ahead of the signal setter that overflows next when the stack is all but spent.
+  The root boundary and the page host's (`App.tsx`) use it. `crashReport` adds `First error:` and
+  `First error stack:` when that error is not the one on screen.
+- **Not found: what overflowed.** With Solid's dev runtime instrumented (the depth of nested
+  updates, and a graph of which effect writes what another reads) on `/#transactions` at 390x655
+  in Europe/Zagreb, Chromium and Firefox never nested more than 5 updates. That held for a signed-in
+  household of four profiles with 39,000 entries, 10 accounts, 40 tags and 15 bills; local-first
+  with 46,640 entries; deep scrolls, reloads with scroll restoration and 300 waiting entries; and the
+  Dashboard, Bills and Progress. The only effect cycle on the page is `virtualWindow.ts`'s measure
+  and anchor pair, which settles in one or two updates there and under modelled WebKit quirks (a
+  `scrollTo` ignored or landing elsewhere, stale reads, heights that change by 1 px on each read).
+  The next report from a phone carries the first error and both ends of its stack.
+- **Tests**: `components/__tests__/crashStackEnds.test.tsx` (a synthetic 5,000-line stack of that
+  shape folds to 13 lines with its bottom; 100 different frames keep 15 and 15; the first error
+  taken by `CaughtBoundary`, and by the root before a later one reaches the window; one error named
+  once; the limit set before the app's script). E2E `tests/crash-report-stack.spec.ts`: a real
+  overflow at 390x655, whose 300 frames Copy details folds to one line and a count.
+
 ### A sign-out ends the session it names, and an upgrade that fails changes nothing (follow-up to #894)
 
 The review of #894's third round found eight problems in its new code. Four were in the pending
