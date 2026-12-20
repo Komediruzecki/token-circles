@@ -9,6 +9,32 @@ All notable changes to Token Circles are documented here. The format is based on
 
 ## [Unreleased]
 
+### Date and month inputs keep their box on iOS
+
+On an iPhone the Retirement page's birth month (`type="month"`, `.numInput`) ran 18 px past its row
+at 390 px, into and past the card's padding. iOS WebKit draws a date-like input whose `appearance`
+is `auto` as a menu button, and its theme (`RenderThemeIOS.mm`, `adjustInputElementButtonStyle`)
+then forces `padding: 0 0.5em` and `box-sizing: content-box`, plus a `min-width` of the widest
+date in the locale, unless the width is a fixed length. Our `width: 100%` became the content width,
+and the padding and border were added outside it. Chromium, Firefox and the WPE WebKit Playwright
+runs on Linux have no such theme, so none of them showed it.
+
+- `.numInput:is([type='month'], [type='date'])` in `RetirementRedesign.module.css` and
+  `.textInput:is([type='date'], [type='month'], [type='time'], [type='datetime-local'])` in
+  `RedesignShell.module.css` set `appearance: none`, which skips that theme step; the first also
+  sets `min-width: 0` and `max-width: 100%`. A tap still opens the iOS picker. The shell rule covers
+  every `shell.textInput` date field: Retirement's goal dialog, Goals, Bills, Accounts, Portfolio
+  (form and holding drawer) and Who owes whom.
+- Desktop is unchanged: element screenshots of the birth month (empty and filled) and the goal
+  dialog's date at 360, 390 and 1440 px are pixel-identical before and after in Chromium, Firefox
+  and WebKit.
+- `tests/retirement-birth-month-phone.spec.ts` (360x800, 390x655, 390x844): each field ends inside
+  its row, the page has no sideways scroll, the field's `appearance` is `none`, and with the iOS
+  theme's padding and `box-sizing` applied by hand to any date field still at `auto`, it still
+  fits. Before the fix that last check read 18 px past the row at every size.
+- Not changed: other date fields with their own classes (Transactions' `.fieldControl`, Loans,
+  Import, Household, balance checks, Tags) may overflow on iOS the same way.
+
 ### Every person-facing mail at 09:00 on the person's clock: an hourly trigger per mail (#901)
 
 maff's decision of 20 December 2026: the bills mail, the budget alert, the spending report and the
