@@ -1,7 +1,9 @@
 import { Show } from 'solid-js'
+import ScaleRange from '../../components/ScaleRange'
 import { parseLocaleNumber } from './calcHelpers'
 import styles from './CalculatorsRedesign.module.css'
 import type { JSX } from 'solid-js'
+import type { SliderScale } from '../../utils/sliderScale'
 
 export interface SliderNumberFieldProps {
   id: string
@@ -10,9 +12,15 @@ export interface SliderNumberFieldProps {
   rawValue: string
   /** Current numeric value driving the range slider. */
   numericValue: number
-  min: number
-  max: number
-  step: number
+  /**
+   * The slider's values, for an amount of money: fine steps where most people are, a fixed
+   * maximum, and the field for anything larger (utils/sliderScale.ts). Without it the slider is a
+   * line from `min` to `max` in steps of `step`.
+   */
+  scale?: SliderScale
+  min?: number
+  max?: number
+  step?: number
   inputMin?: number
   inputMax?: number
   prefix?: string
@@ -28,9 +36,18 @@ export interface SliderNumberFieldProps {
 }
 
 export default function SliderNumberField(props: SliderNumberFieldProps) {
+  const lo = () => props.min ?? 0
+  const hi = () => props.max ?? 100
   const sliderVal = () => {
-    const v = Number.isFinite(props.numericValue) ? props.numericValue : props.min
-    return Math.min(props.max, Math.max(props.min, v))
+    const v = Number.isFinite(props.numericValue) ? props.numericValue : lo()
+    return Math.min(hi(), Math.max(lo(), v))
+  }
+
+  /** The value as the field shows it, read aloud with its sign: "€12,000", "7.5%", "10 yrs". */
+  const valueText = (value: number) => {
+    const shown = Number.isFinite(value) ? Math.abs(value).toLocaleString('en-US') : ''
+    const suffix = props.suffix ? (props.suffix === '%' ? '%' : ` ${props.suffix}`) : ''
+    return `${value < 0 ? '-' : ''}${props.prefix ?? ''}${shown}${suffix}`
   }
 
   const readOnlyAttr = () => (props.readOnlyOk ? '' : undefined)
@@ -74,21 +91,40 @@ export default function SliderNumberField(props: SliderNumberFieldProps) {
       </div>
 
       <div class={styles.rangeWrap}>
-        <input
-          type="range"
-          class={styles.rangeInput}
-          min={props.min}
-          max={props.max}
-          step={props.step}
-          value={sliderVal()}
-          aria-label={`${props.label} slider`}
-          data-test-id={props.sliderTestId}
-          data-read-only-ok={readOnlyAttr()}
-          onInput={(e) => {
-            const parsed = Number.parseFloat(e.currentTarget.value)
-            if (Number.isFinite(parsed)) props.onSliderChange(parsed)
-          }}
-        />
+        <Show
+          when={props.scale}
+          fallback={
+            <input
+              type="range"
+              class={styles.rangeInput}
+              min={lo()}
+              max={hi()}
+              step={props.step ?? 1}
+              value={sliderVal()}
+              aria-label={`${props.label} slider`}
+              aria-valuetext={valueText(props.numericValue)}
+              data-test-id={props.sliderTestId}
+              data-read-only-ok={readOnlyAttr()}
+              onInput={(e) => {
+                const parsed = Number.parseFloat(e.currentTarget.value)
+                if (Number.isFinite(parsed)) props.onSliderChange(parsed)
+              }}
+            />
+          }
+        >
+          {(scale) => (
+            <ScaleRange
+              scale={scale()}
+              value={props.numericValue}
+              onChange={props.onSliderChange}
+              valueText={valueText}
+              class={styles.rangeInput}
+              ariaLabel={`${props.label} slider`}
+              testId={props.sliderTestId}
+              readOnlyOk={props.readOnlyOk}
+            />
+          )}
+        </Show>
       </div>
 
       {props.children}

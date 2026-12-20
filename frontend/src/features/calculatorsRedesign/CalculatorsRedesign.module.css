@@ -208,6 +208,8 @@
   background: var(--budget-bar-bg);
   cursor: pointer;
   margin: 0;
+  /* A sideways drag moves the thumb; a vertical swipe that starts on it still scrolls the page. */
+  touch-action: pan-y;
 }
 
 .rangeInput:focus-visible {
@@ -232,6 +234,42 @@
   background: var(--primary);
   border: 2px solid var(--card-bg);
   cursor: pointer;
+}
+
+/* On a phone or under a finger: a 44 px tall slider whose track stays 5 px, and a thumb a
+   fingertip finds. */
+@media (max-width: 768px), (pointer: coarse) {
+  .rangeWrap {
+    height: 44px;
+  }
+
+  .rangeInput {
+    height: 44px;
+    background: transparent;
+  }
+
+  .rangeInput::-webkit-slider-runnable-track {
+    height: 5px;
+    border-radius: 999px;
+    background: var(--budget-bar-bg);
+  }
+
+  .rangeInput::-moz-range-track {
+    height: 5px;
+    border-radius: 999px;
+    background: var(--budget-bar-bg);
+  }
+
+  .rangeInput::-webkit-slider-thumb {
+    width: 26px;
+    height: 26px;
+    margin-top: -10.5px;
+  }
+
+  .rangeInput::-moz-range-thumb {
+    width: 26px;
+    height: 26px;
+  }
 }
 
 /* Preset chips (horizon / coverage months) */
@@ -1041,20 +1079,6 @@
   .boxSelect {
     height: 44px;
     min-height: 44px;
-  }
-
-  .rangeWrap {
-    height: 40px;
-  }
-
-  .rangeInput::-webkit-slider-thumb {
-    width: 22px;
-    height: 22px;
-  }
-
-  .rangeInput::-moz-range-thumb {
-    width: 22px;
-    height: 22px;
   }
 
   .toggleChip,

@@ -331,11 +331,6 @@ export function horizonYears(rowCount: number): number {
   return Math.max(1, Math.round((rowCount - 1) / 12))
 }
 
-/** The contribution slider's top: 5,000, or 1.5x the current amount rounded up to 500. */
-export function contributionSliderMax(monthlyContribution: number): number {
-  return Math.max(5000, Math.ceil((monthlyContribution * 1.5) / 500) * 500)
-}
-
 /**
  * Sum of what is already in each retirement pot. The amounts are added as stored: a goal
  * carries no currency of its own, so nothing is converted.

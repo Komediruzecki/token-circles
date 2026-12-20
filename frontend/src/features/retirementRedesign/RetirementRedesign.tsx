@@ -29,6 +29,7 @@ import { createForm, Field, FormNotice, SubmitButton } from '../../components/fo
 import { GlobalHeaderActions } from '../../components/GlobalUtility/GlobalHeaderActions'
 import NumberField from '../../components/NumberField'
 import PageTitle from '../../components/PageTitle'
+import ScaleRange from '../../components/ScaleRange'
 import { Writable, WriteForm } from '../../components/WriteGate'
 import { apiDelete, apiGet, apiPut, getLocalCurrency, showToast } from '../../core/api'
 import { isAnswerLost, plainMessage } from '../../core/apiError'
@@ -44,6 +45,7 @@ import { stickyPeriodBar } from '../../core/uiPrefs'
 import { useSheetViewport } from '../../core/visualViewport'
 import { dialogFocus } from '../../utils/dialogFocus'
 import { localMonth } from '../../utils/period'
+import { MONTHLY_SAVING_SCALE } from '../../utils/sliderScale'
 import shell from '../redesignShell/RedesignShell.module.css'
 import { useStickyHeader } from '../redesignShell/useStickyHeader'
 import { createRetirementGoalForm } from '../retirementGoalForm'
@@ -52,7 +54,7 @@ import {
   buildChartPoints,
   buildProjectionBundle,
   compactMoney as compactMoneyIn,
-  contributionSliderMax as sliderMaxFor,
+  currencySymbol,
   goalProgressPct,
   goalsAllocatedTotal as allocatedTotalOf,
   horizonYears as horizonYearsOf,
@@ -422,8 +424,6 @@ export default function RetirementRedesign() {
     summaryStats(projectionBundle().base, showNominal(), plan().safeWithdrawalRatePct)
   )
 
-  const contributionSliderMax = createMemo(() => sliderMaxFor(plan().monthlyContribution))
-
   const goalsAllocatedTotal = createMemo(() => allocatedTotalOf(goals()))
 
   const horizonYears = createMemo(() => horizonYearsOf(projectionBundle().base.rows.length))
@@ -603,6 +603,8 @@ export default function RetirementRedesign() {
                   </Field>
 
                   <Show when={plan().mode === 'simple'}>
+                    {/* The field takes any amount; the slider covers the amounts people save,
+                        and a larger one typed in rests its thumb at the end. */}
                     <Field
                       form={form}
                       name="monthlyContribution"
@@ -611,23 +613,38 @@ export default function RetirementRedesign() {
                       class={styles.sliderField}
                       labelClass={styles.sliderHead}
                       tip={
-                        <span class={styles.sliderVal}>
-                          {wholeMoney(plan().monthlyContribution)}
+                        <span class={styles.inlineNumWrap}>
+                          <span class={styles.inlineAffix} aria-hidden="true">
+                            {currencySymbol(getLocalCurrency())}
+                          </span>
+                          <NumberField
+                            id="ret-sl-contrib"
+                            ariaInvalid={form.error('monthlyContribution') ? 'true' : undefined}
+                            ariaDescribedBy={
+                              form.error('monthlyContribution') ? 'ret-sl-contrib-error' : undefined
+                            }
+                            step="0.01"
+                            class={styles.inlineNum}
+                            testId="retirement-input-contribution"
+                            value={plan().monthlyContribution}
+                            onChange={(v) => {
+                              updatePlan('monthlyContribution', v)
+                            }}
+                          />
                         </span>
                       }
                     >
                       {(control) => (
-                        <input
-                          {...control}
-                          type="range"
+                        <ScaleRange
+                          scale={MONTHLY_SAVING_SCALE}
                           class={styles.rangeInput}
-                          data-test-id="retirement-input-contribution"
-                          min={0}
-                          max={contributionSliderMax()}
-                          step={50}
+                          ariaLabel="Monthly contribution slider"
+                          ariaDescribedBy={control['aria-describedby']}
+                          testId="retirement-slider-contribution"
                           value={plan().monthlyContribution}
-                          onInput={(e) => {
-                            updatePlan('monthlyContribution', Number(e.currentTarget.value))
+                          valueText={wholeMoney}
+                          onChange={(v) => {
+                            updatePlan('monthlyContribution', v)
                           }}
                         />
                       )}
@@ -653,6 +670,7 @@ export default function RetirementRedesign() {
                         type="range"
                         class={styles.rangeInput}
                         data-test-id="retirement-input-return"
+                        aria-valuetext={`${round(plan().annualReturnPct, 1).toFixed(1)}%`}
                         min={0}
                         max={14}
                         step={0.5}
@@ -686,6 +704,7 @@ export default function RetirementRedesign() {
                           type="range"
                           class={styles.rangeInput}
                           data-test-id="retirement-input-life"
+                          aria-valuetext={`Age ${plan().lifeExpectancyAge}`}
                           disabled={!plan().birthMonth}
                           min={45}
                           max={100}
@@ -717,6 +736,7 @@ export default function RetirementRedesign() {
                           type="range"
                           class={styles.rangeInput}
                           data-test-id="retirement-slider-swr"
+                          aria-valuetext={`${round(plan().safeWithdrawalRatePct, 1).toFixed(1)}%`}
                           min={2}
                           max={6}
                           step={0.1}

@@ -24,6 +24,7 @@ import PageTitle from '../../components/PageTitle'
 import { currencySymbol } from '../../core/currencies'
 import { signalPageReady } from '../../core/pageTransition'
 import { stickyPeriodBar } from '../../core/uiPrefs'
+import { INITIAL_INVESTMENT_SCALE, MONTHLY_SAVING_SCALE } from '../../utils/sliderScale'
 import shell from '../redesignShell/RedesignShell.module.css'
 import { useStickyHeader } from '../redesignShell/useStickyHeader'
 import {
@@ -518,9 +519,7 @@ export default function CompoundRedesign() {
                 label="Initial investment"
                 rawValue={principalRaw()}
                 numericValue={principal()}
-                min={0}
-                max={100000}
-                step={500}
+                scale={INITIAL_INVESTMENT_SCALE}
                 inputMin={0}
                 inputMax={10000000}
                 prefix={currPrefix()}
@@ -542,9 +541,7 @@ export default function CompoundRedesign() {
                 label="Monthly contribution"
                 rawValue={monthlyRaw()}
                 numericValue={monthly()}
-                min={0}
-                max={3000}
-                step={50}
+                scale={MONTHLY_SAVING_SCALE}
                 inputMin={0}
                 inputMax={100000}
                 prefix={currPrefix()}

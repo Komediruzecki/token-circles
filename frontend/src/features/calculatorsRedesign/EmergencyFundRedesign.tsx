@@ -30,6 +30,11 @@ import { describeFailure } from '../../core/loadFailure'
 import { signalPageReady } from '../../core/pageTransition'
 import { refetchOnActive } from '../../core/pageVisibility'
 import { stickyPeriodBar } from '../../core/uiPrefs'
+import {
+  EMERGENCY_SAVINGS_SCALE,
+  MONTHLY_SAVING_SCALE,
+  MONTHLY_SPENDING_SCALE,
+} from '../../utils/sliderScale'
 import shell from '../redesignShell/RedesignShell.module.css'
 import { useStickyHeader } from '../redesignShell/useStickyHeader'
 import {
@@ -187,14 +192,6 @@ export default function EmergencyFundRedesign() {
     }
     return `Current cash covers ${p.runwayMonths.toFixed(1)} months. Saving ${wholeMoney(topUp(), curr)}/mo closes the ${wholeMoney(p.gap, curr)} gap${etaPart}.`
   })
-
-  const spendSliderMax = createMemo(() =>
-    Math.max(8000, Math.ceil((Math.max(spend(), baselineSpend()) * 1.5) / 500) * 500)
-  )
-  const cashSliderMax = createMemo(() =>
-    Math.max(40000, Math.ceil((Math.max(cash(), baselineCash()) * 1.5) / 1000) * 1000)
-  )
-  const topUpSliderMax = createMemo(() => Math.max(2500, Math.ceil((topUp() * 1.5) / 250) * 250))
 
   // 1) Segmented 12-month SVG Runway Gauge geometry
   const gaugeGeom = createMemo(() => {
@@ -566,9 +563,7 @@ export default function EmergencyFundRedesign() {
                   label="Monthly expenses"
                   rawValue={spendRaw()}
                   numericValue={spend()}
-                  min={0}
-                  max={spendSliderMax()}
-                  step={100}
+                  scale={MONTHLY_SPENDING_SCALE}
                   inputMin={0}
                   inputMax={200000}
                   prefix={currPrefix()}
@@ -592,9 +587,7 @@ export default function EmergencyFundRedesign() {
                   label="Emergency savings"
                   rawValue={cashRaw()}
                   numericValue={cash()}
-                  min={0}
-                  max={cashSliderMax()}
-                  step={250}
+                  scale={EMERGENCY_SAVINGS_SCALE}
                   inputMin={-2000000}
                   inputMax={2000000}
                   prefix={currPrefix()}
@@ -645,9 +638,7 @@ export default function EmergencyFundRedesign() {
                   label="Monthly top-up"
                   rawValue={topUpRaw()}
                   numericValue={topUp()}
-                  min={0}
-                  max={topUpSliderMax()}
-                  step={50}
+                  scale={MONTHLY_SAVING_SCALE}
                   inputMin={0}
                   inputMax={100000}
                   prefix={currPrefix()}
