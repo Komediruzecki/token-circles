@@ -551,8 +551,16 @@ export default function TransactionsRedesign() {
             ) {
               createKey = null
               if (fixing !== null) {
+                // The waiting entry leaves the list with the notice the sender gives one
+                // (core/entrySender.ts), a chunk of its own.
                 forgetWaitingEntry(fixing)
                 fixingKey = null
+                void import('../../core/entrySender').then(
+                  ({ deletedWords }) => {
+                    toast(deletedWords(1), 'info', { durationMs: 12_000 })
+                  },
+                  () => undefined
+                )
               }
               throw new ApiError(CLIENT_KEY_DELETED_STATUS, SAVED_THEN_DELETED)
             }

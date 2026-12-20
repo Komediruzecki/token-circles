@@ -510,6 +510,12 @@ describe('a Save whose first send landed and was deleted on another device since
     await vi.waitFor(() => {
       expect(localStorage.getItem(`tc-entry-queue:account-1:${key}`)).toBeNull()
     })
+    // The notice the queue gives an entry deleted since (core/entrySender.ts deletedWords).
+    await vi.waitFor(() => {
+      expect(messages()).toContain(
+        "An entry that was waiting had already been saved, then deleted, maybe on another device. It won't be added again."
+      )
+    })
 
     await save()
     await vi.waitFor(() => {
