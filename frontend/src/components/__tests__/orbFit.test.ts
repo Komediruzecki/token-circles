@@ -100,6 +100,20 @@ describe('fitOrb', () => {
     }
   })
 
+  it('fits the amount as measured at each size, not as scaled from one', () => {
+    // 20 glyphs that scale to 144 px at 12 px, but are drawn 152 px wide there (hinting).
+    const scaled = base(20)
+    const drawn: OrbFitInput = {
+      ...scaled,
+      amountAt: (px) => ({ width: px === 12 ? 152 : 12 * px, height: 1.2 * px }),
+    }
+    const fit = fitOrb(drawn)
+    expect(fit.amountPx).toBe(12)
+    expect(fit.inner).toBeGreaterThan(fitOrb(scaled).inner)
+    const lines = [ASK, { width: 152, height: 14.4 }, COUNT]
+    expect(fit.inner - stackRadius(lines, 2)).toBeGreaterThanOrEqual(6)
+  })
+
   it('does not fit the reported layout: one 12 px line under the amount, 37 px inner edge', () => {
     // "CONFIRM · 3/3" was drawn at 8 px to squeeze in, and still touched the ring.
     const old: OrbFitInput = {

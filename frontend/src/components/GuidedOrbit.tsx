@@ -15,6 +15,7 @@ import {
   onMount,
   Show,
   Switch,
+  untrack,
 } from 'solid-js'
 import { getLocalCurrency, toast } from '../core/api'
 import { plainMessage } from '../core/apiError'
@@ -89,6 +90,8 @@ const ARC_STROKE = 6
 const ORB_CLEAR = 6
 const ORB_GAP = 2
 const AMOUNT_SIZES = [20, 16, 14, 12] as const
+/** The size the hidden gauge rests at between measurements: the top of the ramp. */
+const AMOUNT_GAUGE_PX = AMOUNT_SIZES[0]
 const innerOf = (size: number) => size / 2 - RING_INSET - ARC_STROKE / 2
 const sizeOf = (inner: number) => 2 * (inner + RING_INSET + ARC_STROKE / 2)
 const STEP_QUESTION = ['HOW MUCH?', 'CATEGORY', 'CONFIRM'] as const
@@ -317,17 +320,37 @@ export function GuidedOrbit(props: GuidedOrbitProps) {
     inner: innerOf(ORB_SIZE),
   })
   let askLine: HTMLSpanElement | undefined
-  let amountLine: HTMLSpanElement | undefined
+  /** The amount, hidden, measured at each size on the ramp: what the fit measures it by. */
+  let amountGauge: HTMLSpanElement | undefined
   let countLine: HTMLSpanElement | undefined
   // Widths are rounded to whole px when read; the extra px keeps a rounded-down line from fitting
   // by less than it seems.
   const lineOf = (el: HTMLElement): Line => ({ width: el.offsetWidth + 1, height: el.offsetHeight })
+  /*
+   * The fit depends on the text and the fonts only, never on its own last result, so a second
+   * refit with nothing changed finds the same fit. It used to measure the amount as drawn, at the
+   * size the last fit chose, and text does not scale linearly with its size (glyph advances snap to
+   * whole px): a fit made at 16 px could measure as wanting 14 px and at 14 px as wanting 16 px,
+   * and the effect below, which also read the fit, re-ran itself until the stack ran out. Now the
+   * hidden gauge holds the amount at each size on the ramp in turn, and is left at the first. The
+   * labels are one line each (white-space: nowrap), so the ring's size does not change them either.
+   */
   const refit = () => {
-    if (!askLine || !amountLine || !countLine || amountLine.offsetWidth === 0) return
-    const now = orb()
-    const amount = lineOf(amountLine)
+    const gauge = amountGauge
+    if (!askLine || !gauge || !countLine || gauge.offsetWidth === 0) return
+    const measured = new Map<number, Line>()
+    for (const px of AMOUNT_SIZES) {
+      gauge.style.fontSize = `${px}px`
+      measured.set(px, lineOf(gauge))
+    }
+    gauge.style.fontSize = `${AMOUNT_GAUGE_PX}px`
+    const reference = measured.get(AMOUNT_GAUGE_PX)!
     const next = fitOrb({
-      amountPerPx: { width: amount.width / now.amountPx, height: amount.height / now.amountPx },
+      amountPerPx: {
+        width: reference.width / AMOUNT_GAUGE_PX,
+        height: reference.height / AMOUNT_GAUGE_PX,
+      },
+      amountAt: (px) => measured.get(px)!,
       amountSizes: AMOUNT_SIZES,
       above: [lineOf(askLine)],
       below: [lineOf(countLine)],
@@ -335,6 +358,8 @@ export function GuidedOrbit(props: GuidedOrbitProps) {
       clear: ORB_CLEAR,
       baseInner: innerOf(ORB_SIZE),
     })
+    // Untracked: the effect that refits must not run again because the fit it wrote changed.
+    const now = untrack(orb)
     if (next.amountPx !== now.amountPx || next.inner !== now.inner) setOrb(next)
   }
   const amountText = () => (amount() > 0 ? money(amount()) : '—')
@@ -343,12 +368,13 @@ export function GuidedOrbit(props: GuidedOrbitProps) {
     step()
     refit()
   })
-  // A font arriving late, or the browser drawing text larger, changes a line's size.
+  // A font arriving late, or the browser drawing text larger, changes a line's size. The amount
+  // as drawn is not watched: its size is the fit's own result.
   onMount(() => {
     void document.fonts?.ready.then(refit)
     if (typeof ResizeObserver === 'undefined') return
     const watch = new ResizeObserver(refit)
-    for (const el of [askLine, amountLine, countLine]) if (el) watch.observe(el)
+    for (const el of [askLine, amountGauge, countLine]) if (el) watch.observe(el)
     onCleanup(() => {
       watch.disconnect()
     })
@@ -430,11 +456,7 @@ export function GuidedOrbit(props: GuidedOrbitProps) {
             <span ref={askLine} class={styles.ringStep}>
               {STEP_QUESTION[step() - 1]}
             </span>
-            <span
-              ref={amountLine}
-              class={styles.ringAmt}
-              style={{ 'font-size': `${orb().amountPx}px` }}
-            >
+            <span class={styles.ringAmt} style={{ 'font-size': `${orb().amountPx}px` }}>
               {amountText()}
             </span>
             <span ref={countLine} class={styles.ringStep}>
@@ -442,6 +464,15 @@ export function GuidedOrbit(props: GuidedOrbitProps) {
             </span>
           </div>
         </div>
+        {/* What the fit measures the amount by, outside the ring: hidden, one line, at each size. */}
+        <span
+          ref={amountGauge}
+          class={`${styles.ringAmt} ${styles.ringGauge}`}
+          style={{ 'font-size': `${AMOUNT_GAUGE_PX}px` }}
+          aria-hidden="true"
+        >
+          {amountText()}
+        </span>
 
         {/* STEP 1 — amount */}
         <Show when={step() === 1}>
