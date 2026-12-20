@@ -30,6 +30,9 @@ const DIALOGS = {
   tours: /\/assets\/TourSelectionModal-[\w-]+\.js$/,
   tour: /\/assets\/Spotlight-[\w-]+\.js$/,
   shortcuts: /\/assets\/KeyboardShortcutsModal-[\w-]+\.js$/,
+  // The quick-entry sheets: the add button's and the command bar's (App.tsx mounts them shut).
+  orbit: /\/assets\/GuidedOrbit-[\w-]+\.js$/,
+  commandBar: /\/assets\/CommandBar-[\w-]+\.js$/,
 } as const
 /** Sign-in opens only in account mode: in local-first mode its button leaves for the gate. */
 const SIGN_IN = /\/assets\/LoginModal-[\w-]+\.js$/
@@ -84,6 +87,24 @@ test('the dialogs a click opens are fetched once the first screen is up, before 
   await page.getByTestId('strip-profile-btn').click()
   await page.getByTestId('profile-panel-create').click()
   await expect(page.getByTestId('profile-modal')).toBeVisible()
+  expect(scripts(fetched).slice(before)).toEqual([])
+})
+
+test("the add button's sheet is drawn shut before the first click, and opens with nothing to fetch", async ({
+  context,
+  page,
+}) => {
+  const fetched: string[] = []
+  await serveBuild(context, fetched)
+  await openDemo(page)
+  const sheet = page.getByRole('dialog', { name: 'Add transaction', includeHidden: true })
+  // Mounted once its chunk is in: shut, its overlay is inert, so the first open slides in.
+  await expect(sheet).toHaveCount(1, { timeout: 15_000 })
+  await expect(sheet.locator('xpath=..')).toHaveAttribute('inert', '')
+
+  const before = scripts(fetched).length
+  await page.getByTestId('orbit-add-btn').click()
+  await expect(page.getByRole('dialog', { name: 'Add transaction' })).toBeVisible()
   expect(scripts(fetched).slice(before)).toEqual([])
 })
 
