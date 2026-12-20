@@ -134,6 +134,8 @@ const OPTIONAL_ARRAYS = [
   'emergencyFundConfig',
   'loanRatePeriods',
   'loanPrepayments',
+  'loanInsurances',
+  'loanFees',
   'transactionTags',
   'transactionSources',
   'transferReviews',

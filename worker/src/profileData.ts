@@ -313,6 +313,16 @@ export function profileRowDeletes(
      WHERE loan_id IN (SELECT id FROM loans WHERE profile_id ${ph.sql})`,
     ph.param
   );
+  add(
+    `DELETE FROM loan_insurances
+     WHERE loan_id IN (SELECT id FROM loans WHERE profile_id ${ph.sql})`,
+    ph.param
+  );
+  add(
+    `DELETE FROM loan_fees
+     WHERE loan_id IN (SELECT id FROM loans WHERE profile_id ${ph.sql})`,
+    ph.param
+  );
   // Unlink any surviving counterpart transfer legs in other profiles before deleting transactions
   // so another profile is never left with an orphaned transfer_group_id.
   statements.push(unlinkTransferHalvesOutside(DB, profileIds));

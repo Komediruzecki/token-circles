@@ -79,6 +79,12 @@ export { goalsContribute, goalsCreate, goalsDelete, goalsList, goalsUpdate } fro
 
 // Loans
 export {
+  loanFeeAdd,
+  loanFeeDelete,
+  loanFeeUpdate,
+  loanInsuranceAdd,
+  loanInsuranceDelete,
+  loanInsuranceUpdate,
   loanPrepaymentAdd,
   loanPrepaymentsDelete,
   loanPrepaymentUpdate,

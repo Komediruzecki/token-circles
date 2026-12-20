@@ -171,6 +171,12 @@ async function stored(profile: number, owned: Owned = {}): Promise<Record<Stored
   counts['loan extra payments'] = await count(
     `SELECT COUNT(*) AS n FROM loan_prepayments WHERE loan_id IN (${ids(owned.loans)})`
   );
+  counts['loan insurances'] = await count(
+    `SELECT COUNT(*) AS n FROM loan_insurances WHERE loan_id IN (${ids(owned.loans)})`
+  );
+  counts['loan fees'] = await count(
+    `SELECT COUNT(*) AS n FROM loan_fees WHERE loan_id IN (${ids(owned.loans)})`
+  );
   counts['balance history'] = await count(
     `SELECT COUNT(*) AS n FROM account_balance_history WHERE account_id IN (${ids(owned.accounts)})`
   );

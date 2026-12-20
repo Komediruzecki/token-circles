@@ -212,6 +212,8 @@ function restoreSummary(data: Record<string, unknown>) {
     RESTORED_ROWS.reduce((sum, key) => sum + rowsIn(data, key), 0) +
     rowsIn(data, 'loanRatePeriods', nested('loans', 'rate_periods')) +
     rowsIn(data, 'loanPrepayments', nested('loans', 'prepayments')) +
+    rowsIn(data, 'loanInsurances', nested('loans', 'insurances')) +
+    rowsIn(data, 'loanFees', nested('loans', 'fees')) +
     rowsIn(data, 'transactionTags', nested('transactions', 'tag_ids')) +
     rowsIn(data, 'settingsRows', () => settings.length)
   return {

@@ -274,6 +274,36 @@ export const backup = [
     }
   ),
 
+  scenario("a backup keeps a loan's insurance policies and fees", async (api, expect) => {
+    const id = await added(api, expect, '/api/loans', BANK_LOAN);
+    await added(api, expect, `/api/loans/${id}/insurances`, {
+      name: 'Property',
+      yearly_amount: 240,
+      renewal_date: '2040-01-08',
+      until_loan_end: 0,
+    });
+    await added(api, expect, `/api/loans/${id}/fees`, {
+      date: '2040-01-08',
+      amount: 500,
+      note: 'Paperwork',
+    });
+
+    const back = await restoredAsIs(api, expect);
+    const loan = ((await back.get('/api/loans')).body as Json[]).find((l) => l.name === 'Flat');
+    const detail = (await back.get(`/api/loans/${loan.id}`)).body;
+    expect(detail.insurances).toEqual([
+      expect.objectContaining({
+        name: 'Property',
+        yearly_amount: 240,
+        renewal_date: '2040-01-08',
+        until_loan_end: 0,
+      }),
+    ]);
+    expect(detail.fees).toEqual([
+      expect.objectContaining({ date: '2040-01-08', amount: 500, note: 'Paperwork' }),
+    ]);
+  }),
+
   scenario('a backup keeps the bank formats an import read', async (api, expect) => {
     expectOk(
       expect,

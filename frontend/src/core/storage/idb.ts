@@ -3804,6 +3804,15 @@ export class IndexedDBAdapter implements StorageAdapter {
           }))
         : []
     )
+    // A loan's insurance policies and fees, as the Worker's file lists them (migration 0067).
+    const childrenOf = (key: 'insurances' | 'fees') =>
+      exportedLoans.flatMap((loan) =>
+        Array.isArray(loan[key])
+          ? (loan[key] as Record<string, unknown>[]).map((row) => ({ ...row, loan_id: loan.id }))
+          : []
+      )
+    const loanInsurances = childrenOf('insurances')
+    const loanFees = childrenOf('fees')
     const transactionTags = exportedTransactions.flatMap((transaction) =>
       Array.isArray(transaction.tag_ids)
         ? transaction.tag_ids.map((tagId: unknown) => ({
@@ -3850,6 +3859,8 @@ export class IndexedDBAdapter implements StorageAdapter {
       loans: exportedLoans,
       loanRatePeriods,
       loanPrepayments,
+      loanInsurances,
+      loanFees,
       portfolioHoldings: filterByProfile(portfolioHoldings),
       bills: filterByProfile(bills),
       recurring: filterByProfile(recurring),
@@ -3906,6 +3917,16 @@ export class IndexedDBAdapter implements StorageAdapter {
       current.push(prepayment)
       prepaymentsByLoan.set(loanId, current)
     }
+    const byLoanOf = (list: Record<string, unknown>[] | undefined) => {
+      const byLoan = new Map<number, Record<string, unknown>[]>()
+      for (const row of list ?? []) {
+        const loanId = Number(row.loan_id)
+        byLoan.set(loanId, [...(byLoan.get(loanId) ?? []), row])
+      }
+      return byLoan
+    }
+    const insurancesByLoan = byLoanOf(data.loanInsurances)
+    const feesByLoan = byLoanOf(data.loanFees)
     const tagsByTransaction = new Map<number, number[]>()
     for (const relation of data.transactionTags ?? []) {
       const transactionId = Number(relation.transaction_id)
@@ -4072,6 +4093,8 @@ export class IndexedDBAdapter implements StorageAdapter {
               ...loan,
               rate_periods: ratePeriodsByLoan.get(id) ?? loan.rate_periods ?? [],
               prepayments: prepaymentsByLoan.get(id) ?? loan.prepayments ?? [],
+              insurances: insurancesByLoan.get(id) ?? loan.insurances ?? [],
+              fees: feesByLoan.get(id) ?? loan.fees ?? [],
             })
           )
         }

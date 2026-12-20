@@ -214,6 +214,8 @@ async function stored(profile: number, owned: Owned = {}): Promise<Record<Stored
   const loans = within(await all('loans'), owned.loans)
   counts['loan rate periods'] = loans.reduce((n, l) => n + lengthOf(l.rate_periods), 0)
   counts['loan extra payments'] = loans.reduce((n, l) => n + lengthOf(l.prepayments), 0)
+  counts['loan insurances'] = loans.reduce((n, l) => n + lengthOf(l.insurances), 0)
+  counts['loan fees'] = loans.reduce((n, l) => n + lengthOf(l.fees), 0)
   const elsewhere = new Set(
     (await all('accounts')).filter((a) => a.profile_id !== profile).map((a) => Number(a.id))
   )

@@ -155,6 +155,21 @@ export async function fillProfile(api: ContractApi, expect: Expect): Promise<Own
     await api.post(`/api/loans/${car}/prepayments`, { month: 12, amount: 2000, note: 'Bonus' }),
     'POST the extra payment'
   );
+  expectOk(
+    expect,
+    await api.post(`/api/loans/${car}/insurances`, {
+      name: 'Car insurance',
+      yearly_amount: 420,
+      renewal_date: '2026-01-15',
+      until_loan_end: 1,
+    }),
+    'POST the insurance policy'
+  );
+  expectOk(
+    expect,
+    await api.post(`/api/loans/${car}/fees`, { date: '2026-01-10', amount: 150, note: 'Setup' }),
+    'POST the fee'
+  );
   expectOk(expect, await api.post('/api/housing', housingForm()), 'POST the housing expense');
   await added(api, expect, '/api/portfolio/holdings', holdingForm());
   await added(api, expect, '/api/import-sources', sourceForm());
