@@ -322,6 +322,8 @@ export function GuidedOrbit(props: GuidedOrbitProps) {
   let askLine: HTMLSpanElement | undefined
   /** The amount, hidden, measured at each size on the ramp: what the fit measures it by. */
   let amountGauge: HTMLSpanElement | undefined
+  /** The amount as drawn: watched for a late font, never measured. */
+  let amountLine: HTMLSpanElement | undefined
   let countLine: HTMLSpanElement | undefined
   // Widths are rounded to whole px when read; the extra px keeps a rounded-down line from fitting
   // by less than it seems.
@@ -332,18 +334,22 @@ export function GuidedOrbit(props: GuidedOrbitProps) {
    * size the last fit chose, and text does not scale linearly with its size (glyph advances snap to
    * whole px): a fit made at 16 px could measure as wanting 14 px and at 14 px as wanting 16 px,
    * and the effect below, which also read the fit, re-ran itself until the stack ran out. Now the
-   * hidden gauge holds the amount at each size on the ramp in turn, and is left at the first. The
-   * labels are one line each (white-space: nowrap), so the ring's size does not change them either.
+   * hidden gauge holds the amount at each size on the ramp in turn. The labels are one line each
+   * (white-space: nowrap), so the ring's size does not change them either.
    */
   const refit = () => {
     const gauge = amountGauge
-    if (!askLine || !gauge || !countLine || gauge.offsetWidth === 0) return
+    if (!askLine || !gauge || !countLine || askLine.offsetWidth === 0) return
+    // The gauge holds the amount only while it is measured, so the sheet never carries a second
+    // copy of it, for a find on the page or a test that looks for the amount by its text.
+    gauge.textContent = amountText()
     const measured = new Map<number, Line>()
     for (const px of AMOUNT_SIZES) {
       gauge.style.fontSize = `${px}px`
       measured.set(px, lineOf(gauge))
     }
     gauge.style.fontSize = `${AMOUNT_GAUGE_PX}px`
+    gauge.textContent = ''
     const reference = measured.get(AMOUNT_GAUGE_PX)!
     const next = fitOrb({
       amountPerPx: {
@@ -368,13 +374,13 @@ export function GuidedOrbit(props: GuidedOrbitProps) {
     step()
     refit()
   })
-  // A font arriving late, or the browser drawing text larger, changes a line's size. The amount
-  // as drawn is not watched: its size is the fit's own result.
+  // A font arriving late, or the browser drawing text larger, changes a line's size. The amount as
+  // drawn is watched too, for its own font: a refit that its new size sets off finds the same fit.
   onMount(() => {
     void document.fonts?.ready.then(refit)
     if (typeof ResizeObserver === 'undefined') return
     const watch = new ResizeObserver(refit)
-    for (const el of [askLine, amountGauge, countLine]) if (el) watch.observe(el)
+    for (const el of [askLine, amountLine, countLine]) if (el) watch.observe(el)
     onCleanup(() => {
       watch.disconnect()
     })
@@ -456,7 +462,11 @@ export function GuidedOrbit(props: GuidedOrbitProps) {
             <span ref={askLine} class={styles.ringStep}>
               {STEP_QUESTION[step() - 1]}
             </span>
-            <span class={styles.ringAmt} style={{ 'font-size': `${orb().amountPx}px` }}>
+            <span
+              ref={amountLine}
+              class={styles.ringAmt}
+              style={{ 'font-size': `${orb().amountPx}px` }}
+            >
               {amountText()}
             </span>
             <span ref={countLine} class={styles.ringStep}>
@@ -464,15 +474,13 @@ export function GuidedOrbit(props: GuidedOrbitProps) {
             </span>
           </div>
         </div>
-        {/* What the fit measures the amount by, outside the ring: hidden, one line, at each size. */}
+        {/* The fit measures the amount here, outside the ring: hidden, empty between measures. */}
         <span
           ref={amountGauge}
           class={`${styles.ringAmt} ${styles.ringGauge}`}
           style={{ 'font-size': `${AMOUNT_GAUGE_PX}px` }}
           aria-hidden="true"
-        >
-          {amountText()}
-        </span>
+        />
 
         {/* STEP 1 — amount */}
         <Show when={step() === 1}>
