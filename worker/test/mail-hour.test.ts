@@ -85,7 +85,8 @@ describe('the mail hour', () => {
       }
     }
     expect(problems).toEqual([]);
-  });
+    // About 670,000 reads of a zone's clock: 4 s here, so a CI runner short of CPU gets room.
+  }, 60_000);
 });
 
 describe('the triggers', () => {
