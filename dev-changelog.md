@@ -9,6 +9,87 @@ All notable changes to Token Circles are documented here. The format is based on
 
 ## [Unreleased]
 
+### Every calendar date on the person's calendar, and a guard against UTC dates (#896)
+
+A calendar date (today, a due date, a month, a day boundary, a reminder, a missed payment) is the
+person's own date. A sweep of `worker/`, `frontend/` and `shared/` for dates read off UTC found 95
+lines on the base commit; each is fixed or listed as an instant, and a guard test keeps new ones
+out. The rules are in `.claude/skills/calendar-dates/SKILL.md`.
+
+- **The reminder crons read each person's date** (`worker/src/reminders.ts`, `weekOne.ts`):
+  `zoneOf(u)` is `users.time_zone` when it is a zone the runtime knows, else UTC, and
+  `calendarDateIn(zone)` is the person's today. The bills mail used
+  `(asOf ?? new Date()).toISOString().slice(0, 10)` for upcoming and overdue while missed payments
+  used the person's day; one date now drives both. The budget alert's month, the spending report's
+  range (`addCalendarMonths(today, -1)` to today) and the quota month (`reminder_sends.year_month`)
+  are the person's. The dedup keys stay on the UTC day the cron fires (`runDay`): they name the run,
+  and keyed on the person's date a re-fire across their midnight would send twice.
+  `composeReminderPreview(env, userId, type, today, timeZone)` takes the requester's date instead of
+  a wall-clock Date. The week-one day-7 mail's year window ends in the person's month.
+- **Mails carry the recipient's zone** (`emailTemplates.ts`): `MailOrigins.timeZone`, forwarded by
+  `mailOrigins()`, sets the footer's year (it was `getUTCFullYear()`) and the payment-failed mail's
+  retry date (formatted in UTC before; `billingMail.ts` reads `time_zone` with the account).
+- **The zone is kept on every start, and read by every signed-in request** (`local-date.ts`,
+  `auth.ts`, `apitoken.ts`, `routes/v1.ts`): `GET /api/auth/me` calls `rememberTimeZone`, which only
+  bills reads did, so the crons had no zone for anyone who never opened Bills. `readTimeZone` now
+  sets `timeZone` only for a header it knows. The session check, `requireToken` and the signed-upload
+  check read `users.time_zone` with the account they already load and call
+  `fallBackToStoredZone`: a request that sends no zone (an API token, MCP, `/api/v1/import`, an app
+  older than the header) is answered on the zone the app last sent, and on UTC's only when there is
+  none. `TokenIdentity` and `AuthUser` carry `timeZone`. `docs/mcp-server.md` ("Dates are on your
+  calendar") and `worker/README.md` say so.
+- **Imports date on the importer's calendar** (`shared/importDate.ts`, `shared/importPlan.ts`,
+  `routes/imports.ts`, `import-sync.ts`, `import-email.ts`, `checked-period.ts`):
+  `readImportDate(value, timeZone?)` reads an ISO date and time with an offset as the day it falls
+  on in `timeZone`; left out, the runtime's local parts, which in the app are the person's, so
+  local-first is unchanged and a file imported again still matches. `ImportPlanOptions.timeZone`
+  and `ExecuteImportInput.timeZone` carry it, `today` defaults to the day in it, and every caller
+  passes one: `requestTimeZone(c)` for the Import page, `/api/v1/import`, MCP and Import anyway at a
+  check, `ownersZone(DB, profileId)` for the sheet sync and email-in, which also date a row with no
+  date on the owner's today now. A date and time with no offset is read as written. The bank
+  adapters' `normalizeDate` still takes the date as written from any ISO date and time, as before.
+- **Worker routes read dates as strings** (`routes/budgets.ts`, `analytics.ts`, `dashboard.ts`,
+  `reports.ts`, `bills.ts`, `retirement-goals.ts`, `pdf.ts`, `import-gate.ts`, `recalc-goals.ts`):
+  `localMonthsBack(c, months)` builds the chart windows (a `months` with no number is a 400, it was
+  a 500), budget months and forecasts use `addCalendarMonths` and `shiftMonth`, `markPaidStatements`
+  takes the person's date, `generatedOn` is required in the PDF, and the bills calendar and the
+  report month end come from `daysInMonth` and `weekdayOf`. A goal with no `tracking_start_date`
+  counts from `dayOfInstant(created_at, requestTimeZone(c))`, not `substr(created_at, 1, 10)`; the
+  15 callers of `recalcGoalsByCategory`, `recalcAllGoals` and `freshGoalAmounts` pass the zone. The
+  retirement facts window is `addCalendarMonths(localToday(c), -12)`, where `setUTCMonth`
+  overflowed 29 February to 1 March. `retirementSettings.monthOf(Date)`, which read UTC fields, is
+  gone.
+- **The app reads instants on the person's day** (`utils/localDay.ts` `localDayOf`): the activity
+  feed (invites, joins, imports, badges), the balance check's accepted day and the local goal start
+  sliced instants to UTC's day. `RenewalCycle` read `new Date(due_date).getDate()`,
+  `RetirementRedesign` started on `monthOf(new Date())`, and the local retirement facts used
+  `setMonth`. The subscription scan's window (`recentForScan(transactions, today)`) is the 750
+  days that end on the person's today, where it was an instant minus milliseconds;
+  `orientationFacts(source)` drops `nowMs`. `chargePatterns.addPeriod` clamps months and years with
+  `addCalendarMonths`, and `nextDueDate` counts each period from the last charge.
+- **Day arithmetic is integers** (`shared/calendarMonths.ts`): `dayNumber`/`dateOfDayNumber` (the
+  proleptic Gregorian day count, checked against `Date.UTC` for every day from 1900 to 2200),
+  `addDays`, `daysBetween`, `weekdayOf` and `shiftMonth`. The shared and app code that divided by
+  86,400,000 ms or read a weekday or month length through UTC midnight uses them (`billSchedule`,
+  `billMissedCopy`, `calendarWeeks`, `dateFormat`, `importDate`, `importPlan`, `transferLinks`,
+  `transactionSchema`, `period.ts`, the local handlers, `HeatGrid`, `SubscriptionsView`,
+  `activityStore`, `advice`, `dashboardMonth`). `period.ts`, `parseEntry.ts` and
+  `achievements/months.ts` stay free of these imports, as they are in the entry chunk (99.56 kB
+  gzip).
+- **The guard** (`frontend/src/__tests__/calendarDates.test.ts`, replacing `noUtcToday.test.ts`):
+  ten rules over `frontend/src`, `worker/src`, `shared` (not `shared/contract`) and migrations after
+  0062 (`toISOString()` cut to a date, local midnight stored as an instant, `getUTC*`, `Date.UTC`, a
+  date-only string parsed by `Date`, SQL `'now'` beside a date column, an instant cut to its UTC day,
+  days in milliseconds, months moved with a setter, `new Date().getX()` on the Worker), with two
+  short lists of exceptions (five instant lines, three modules that carry a date in UTC) and shape
+  tests that fail when a rule is loosened.
+- **Tests** cover Pacific/Kiritimati, Pacific/Pago_Pago, Europe/Zagreb at 00:30 and the 28 March
+  2027 DST change: `reminders-persons-date`, `persons-zone-and-day`, `import-instant-cells` and
+  cases in `local-today`, `week-one-mails`, `billing-dunning`, `import-sync` and `import-email` on
+  the Worker; `activityPersonsDay`, `goalStartsOnPersonsDay`, `renewalCycleDay`,
+  `retirementStartMonth`, `chargePatternsCalendar`, `importDateInstant`, `importInstantCells` and
+  cases in `balanceCheck` and `localHandlers.localToday` in the app.
+
 ### The quick-entry sheets and two notices leave the entry chunk: 99.96 kB to 87.23 kB gzip
 
 Main (900b2906) had the entry at 99.96 kB gzip against the 100 kB budget
