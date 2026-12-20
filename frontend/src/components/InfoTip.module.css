@@ -10,48 +10,84 @@
 .trigger {
   position: relative;
   display: inline-flex;
+  flex: none;
   align-items: center;
-  justify-content: center;
-  vertical-align: middle;
-  margin-left: 4px;
-  padding: 2px;
+  justify-content: flex-start;
+  box-sizing: border-box;
+  /* A fingertip's box at every width (InfoTip.tsx): Apple's 44 pt, WCAG 2.5.5's 44 px. It is real
+     layout, so it cannot reach over a neighbour; a line that holds one grows to it. */
+  width: var(--touch-target, 44px);
+  height: var(--touch-target, 44px);
+  /* No margin of its own (preflight's 0 stands). A line with room around it, a heading's gap or a
+     row's padding, may give the box a negative block margin so the line keeps its height; that
+     class has to win whichever stylesheet loads last. */
+  padding: 0 0 0 4px;
   border: 0;
-  border-radius: 50%;
+  border-radius: 0;
   background: transparent;
   color: var(--text-secondary);
+  vertical-align: middle;
   cursor: help;
-  opacity: 0.75;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Before its text: the glyph at the box's end, 4 px from the figure it explains. */
+.leading {
+  justify-content: flex-end;
+  padding: 0 4px 0 0;
+}
+
+/* `overhang`: the line keeps its height and the box reaches 10 px into the free space above and
+   below it. */
+.overhang {
+  margin-block: -10px;
+}
+
+/* The glyph: a footnote mark in the label's secondary ink, no ring and no fill. The disc and the
+   rings below are drawn on it, never on the box, so nothing visible grows past 24 px. */
+.trigger svg {
+  display: block;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
   transition:
     color 0.15s ease,
-    opacity 0.15s ease,
-    background 0.15s ease;
-  /* A 12px glyph is a 12px tap target. Touch needs ~24px, so the button keeps its
-     small look and grows its hit area outwards instead. */
-  min-width: 24px;
-  min-height: 24px;
-  margin-top: -6px;
-  margin-bottom: -6px;
+    background 0.15s ease,
+    box-shadow 0.15s ease;
 }
 
 .trigger:hover,
 .trigger:focus-visible,
 .trigger[aria-expanded='true'] {
   color: var(--primary);
-  opacity: 1;
-  background: color-mix(in oklab, var(--primary) 12%, transparent);
+}
+
+/* Pressed or open: a soft disc behind the glyph. */
+.trigger:active svg,
+.trigger[aria-expanded='true'] svg {
+  background: color-mix(in oklab, var(--primary) 14%, transparent);
+  box-shadow: 0 0 0 4px color-mix(in oklab, var(--primary) 14%, transparent);
+}
+
+/* The focus ring hugs the glyph, not the invisible box around it. */
+.trigger:focus-visible {
+  outline: none;
+}
+
+.trigger:focus-visible svg {
+  box-shadow:
+    0 0 0 2px var(--card-bg, var(--bg)),
+    0 0 0 4px var(--primary);
 }
 
 .trigger[data-active='true'] {
   color: var(--primary-text);
-  opacity: 1;
-  background: color-mix(in oklab, var(--accent-warm, var(--primary)) 16%, transparent);
-  box-shadow: inset 0 0 0 1px
-    color-mix(in oklab, var(--accent-warm, var(--primary)) 45%, transparent);
 }
 
-.trigger:focus-visible {
-  outline: 2px solid var(--primary);
-  outline-offset: 1px;
+.trigger[data-active='true'] svg {
+  background: color-mix(in oklab, var(--accent-warm, var(--primary)) 16%, transparent);
+  box-shadow: 0 0 0 4px color-mix(in oklab, var(--accent-warm, var(--primary)) 16%, transparent);
 }
 
 /* At the end of the page, outside every dialog's stacking, so above the highest dialog overlay
@@ -59,8 +95,8 @@
 .panel {
   position: fixed;
   z-index: 10001;
-  max-width: 280px;
-  padding: 0.6rem 0.7rem;
+  max-width: min(300px, calc(100vw - 16px));
+  padding: 10px 12px;
   border: 1px solid color-mix(in oklab, var(--primary) 35%, var(--border-floating));
   border-radius: 10px;
   background: var(--surface-floating);
@@ -69,7 +105,7 @@
   /* Its own type: a tip in a page title (Analytics', Budgets') would otherwise read in the
      title's serif. */
   font-family: var(--font-inter);
-  font-size: 0.78rem;
+  font-size: 13px;
   font-style: normal;
   font-weight: 400;
   line-height: 1.45;
@@ -86,7 +122,13 @@
 
 .panelInteractive {
   pointer-events: auto;
-  max-width: 320px;
+  max-width: min(320px, calc(100vw - 16px));
+}
+
+/* Opened by a press: it takes presses itself, so a tap on the text selects it instead of landing
+   on whatever lies under the panel. Opened by hover it stays out of the pointer's way. */
+.panel[data-pinned='true'] {
+  pointer-events: auto;
 }
 
 /* A hairline of the accent along the top edge, so the panel reads as part of the app
@@ -118,34 +160,4 @@
     opacity: 1;
     transform: translateY(0);
   }
-}
-
-/* On a phone the glyph keeps its 24px look and its hit area grows to 44px around it (review D2):
-   a ring of 10px the tap still lands on, drawn by nothing. */
-@media (max-width: 768px), (pointer: coarse) {
-  .trigger {
-    position: relative;
-  }
-
-  .trigger::before {
-    content: '';
-    position: absolute;
-    inset: -10px;
-    border-radius: 50%;
-  }
-}
-
-/* 16 px glyph in a 28 px button at full opacity. */
-.trigger {
-  min-width: 28px;
-  min-height: 28px;
-  margin-top: 0;
-  margin-bottom: 0;
-  opacity: 1;
-  border: 1px solid var(--border);
-}
-
-.trigger svg {
-  width: 16px;
-  height: 16px;
 }

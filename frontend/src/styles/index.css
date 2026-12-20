@@ -56,6 +56,10 @@
      reads as a sheet. Without the inset a tall sheet ran up under the status bar's ground strip
      (body::before, below), which hid the top of its header and its close button. */
   --sheet-top-gap: calc(var(--safe-top) + 16px);
+  /* A fingertip's target: Apple's 44 pt minimum hit region, WCAG 2.5.5's 44 px. */
+  --touch-target: 44px;
+  /* From a card's border to its text, on every side the text can reach. */
+  --card-padding: 16px;
 }
 
 html {

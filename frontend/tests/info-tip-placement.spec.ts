@@ -40,7 +40,8 @@ for (const size of SIZES) {
       await expect(panel).toBeVisible()
       await expect(trigger).toHaveAttribute('aria-describedby', (await panel.getAttribute('id'))!)
 
-      const icon = (await trigger.boundingBox())!
+      // The glyph, not the 44 px box around it: the panel is placed beside what is seen.
+      const icon = (await trigger.locator('svg').boundingBox())!
       const box = (await panel.boundingBox())!
       const view = page.viewportSize()!
       // All of it inside the window...
