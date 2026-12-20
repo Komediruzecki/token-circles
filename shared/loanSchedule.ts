@@ -128,6 +128,8 @@ export type RateChangeOption = 'keep-term' | 'keep-installment';
 
 /** A payment on top of the installment, made in the same month as it. */
 export interface LoanPrepayment {
+  /** Its row's id in either runtime, which the schedule does not read. */
+  id?: number;
   /** The month it is paid in, counting the first payment as month 1. */
   month: number;
   amount: number;
