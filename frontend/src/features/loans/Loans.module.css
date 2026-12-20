@@ -988,7 +988,8 @@
 /* A fingertip's target in the table, the icon itself as small as the rest. The row grows to it:
    only the rows with an event carry one. Two classes: InfoTip's own .trigger sets a smaller
    minimum, and which of the two stylesheets loads last differs between the storage modes. */
-.table .event-tip {
+/* The page's own panel around it gives the second class, in a table cell or beside a sum. */
+.panel .event-tip {
   min-width: 44px;
   min-height: 44px;
   margin: -6px -10px -6px 0;
@@ -1582,4 +1583,131 @@
   appearance: none;
   -webkit-appearance: none;
   min-width: 0;
+}
+
+/* ── Costs ───────────────────────────────────────────────────────────────── */
+
+/* What the loan costs: a label and its figure a row, the figures on one right edge. */
+.cost-list {
+  display: grid;
+  margin: 0;
+  font-size: 14px;
+}
+
+.cost-list > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 44px;
+  border-bottom: 1px solid var(--border);
+}
+
+/* Rows a fingertip tall, so two "i" in neighbouring rows never share their targets. An "i" sits
+   beside its label, as the form kit puts one, and every figure keeps the list's right edge. */
+.cost-list .event-tip {
+  margin: 0;
+}
+
+.cost-list dt {
+  color: var(--text-secondary);
+}
+
+.cost-list dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.cost-total dt,
+.cost-total dd {
+  color: var(--text);
+  font-weight: 600;
+}
+
+/* One extra payment's saving: its amount and day, then five figures in two columns. */
+.saving {
+  display: grid;
+  gap: 4px;
+  padding: 8px 0;
+  font-size: 14px;
+}
+
+.saving + .saving {
+  border-top: 1px solid var(--border);
+}
+
+.saving-title {
+  display: inline-flex;
+  align-items: center;
+  font-weight: 600;
+}
+
+.saving-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 4px 16px;
+  margin: 0;
+}
+
+.saving-facts > div {
+  display: grid;
+}
+
+.saving-facts dt {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.saving-facts dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.saving-net dd {
+  font-weight: 600;
+}
+
+/* A fingertip's target on a phone for the Costs tab's buttons. */
+@media (pointer: coarse) {
+  .touch-target {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+
+/* A policy's "Stops when the loan is repaid": the box, then its label, a fingertip's row. */
+.check-field {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: 8px;
+  align-items: center;
+  font-size: 14px;
+  color: var(--text);
+}
+
+.check-field > input {
+  grid-column: 1;
+  grid-row: 1;
+}
+
+.check-field > :not(input) {
+  grid-column: 2;
+}
+
+.check-field > label {
+  grid-row: 1;
+}
+
+.check-field-label {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  cursor: pointer;
+}
+
+.check-field-box {
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  accent-color: var(--primary);
 }

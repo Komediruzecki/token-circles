@@ -37,6 +37,8 @@ interface Props {
   canWrite: boolean
   ownerName: string
   compareHref: string
+  /** Costs: what each extra payment saves, insurance and fees included. */
+  costsHref?: string
   /**
    * The loan follows its bank's plan: an extra payment can carry the day it was paid, and finish
    * sooner works as the bank's rule 8 has it.
@@ -364,6 +366,15 @@ export default function LoanExtras(props: Props) {
           </p>
         </Show>
 
+        <Show when={props.costsHref && props.extras.length > 0}>
+          <p class={styles.hint} data-test-id="loans-extras-costs">
+            What each one saves, insurance and fees included, is on{' '}
+            <a class={styles.link} href={props.costsHref}>
+              Costs
+            </a>
+            .
+          </p>
+        </Show>
         <Show
           when={props.extras.length > 0}
           fallback={

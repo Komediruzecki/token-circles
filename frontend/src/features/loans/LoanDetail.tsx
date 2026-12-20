@@ -16,6 +16,7 @@ import { invalidateEntity } from '../../core/dataVersions'
 import { localToday } from '../../utils/period'
 import LoanCompare from './LoanCompare'
 import { monthLong } from './loanCopy'
+import LoanCosts from './LoanCosts'
 import { engineInput, savedExtras } from './loanData'
 import LoanExtras from './LoanExtras'
 import { LoanPaymentPanel } from './LoanPaymentPanel'
@@ -53,6 +54,7 @@ const TAB_NAMES: Record<LoanTab, string> = {
   compare: 'Compare',
   schedule: 'Month by month',
   extras: 'Extra payments',
+  costs: 'Costs',
 }
 
 export default function LoanDetail(props: Props) {
@@ -111,6 +113,21 @@ export default function LoanDetail(props: Props) {
   const go = (tab: LoanTab) => {
     props.navigate({ ...props.route, tab })
   }
+
+  // On a phone the tabs are wider than the screen and scroll sideways: the open one is brought
+  // into view, without moving the page.
+  let strip: HTMLDivElement | undefined
+  createEffect(() => {
+    const tab = props.route.tab
+    queueMicrotask(() => {
+      const el = strip?.querySelector<HTMLElement>(`#loan-tab-${tab}`)
+      if (!strip || !el) return
+      const bar = strip.getBoundingClientRect()
+      const box = el.getBoundingClientRect()
+      if (box.right > bar.right) strip.scrollLeft += box.right - bar.right
+      else if (box.left < bar.left) strip.scrollLeft -= bar.left - box.left
+    })
+  })
   const hrefFor = (tab: LoanTab) => loansHash({ ...props.route, tab })
 
   const onTabKey = (e: KeyboardEvent) => {
@@ -251,7 +268,13 @@ export default function LoanDetail(props: Props) {
                 </p>
               </Show>
 
-              <div class={styles.tabs} role="tablist" aria-label={row().name} onKeyDown={onTabKey}>
+              <div
+                class={styles.tabs}
+                role="tablist"
+                aria-label={row().name}
+                onKeyDown={onTabKey}
+                ref={strip}
+              >
                 <For each={LOAN_TABS}>
                   {(tab) => (
                     <a
@@ -320,6 +343,20 @@ export default function LoanDetail(props: Props) {
                       />
                     </div>
                   </Match>
+                  <Match when={props.route.tab === 'costs'}>
+                    <LoanCosts
+                      loanId={row().id}
+                      loanName={row().name}
+                      input={input()!}
+                      policies={record()?.insurances ?? []}
+                      fees={[...(record()?.fees ?? [])].sort(
+                        (a, b) => a.date.localeCompare(b.date) || a.id - b.id
+                      )}
+                      canWrite={props.canWrite}
+                      ownerName={props.ownerName}
+                      formats={props.formats}
+                    />
+                  </Match>
                   <Match when={props.route.tab === 'extras'}>
                     <LoanExtras
                       loanId={row().id}
@@ -335,6 +372,7 @@ export default function LoanDetail(props: Props) {
                       ownerName={props.ownerName}
                       followsBank={followsBank(input()!)}
                       compareHref={hrefFor('compare')}
+                      costsHref={hrefFor('costs')}
                       focusAdd={props.pendingExtra}
                       onFocusAdd={props.onPendingExtraDone}
                       formats={props.formats}
