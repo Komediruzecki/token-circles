@@ -17,7 +17,14 @@ import { apiDelete, errorStatus, showToast } from '../../core/api'
 import { plainMessage } from '../../core/apiError'
 import { invalidateEntity } from '../../core/dataVersions'
 import { createFeeForm, createPolicyForm } from './costForms'
-import { rateCopy, ratePercent, savingCopy, totalCopy } from './loanCostCopy'
+import {
+  rateCopy,
+  ratePercent,
+  savingCopy,
+  todayRateCopy,
+  totalCopy,
+  withoutExtrasCopy,
+} from './loanCostCopy'
 import LoanEventTip from './LoanEventTip'
 import styles from './Loans.module.css'
 import type { LoanInput } from '../../../../shared/loanSchedule'
@@ -34,6 +41,8 @@ interface Props {
   canWrite: boolean
   ownerName: string
   formats: Formats
+  /** The person's date, YYYY-MM-DD: the rate from today starts on it. */
+  today: string
 }
 
 const day = (date: string): string => (calendarDay(date) ? formatDate(date) : '–')
@@ -79,7 +88,7 @@ function ChangeIcon() {
 
 export default function LoanCosts(props: Props) {
   const money = (amount: number) => props.formats.money(amount)
-  const costs = createMemo(() => loanCosts(props.input, props.policies, props.fees))
+  const costs = createMemo(() => loanCosts(props.input, props.policies, props.fees, props.today))
   const savings = createMemo(() => extraPaymentSavings(props.input, props.policies, props.fees))
 
   const options = {
@@ -165,16 +174,48 @@ export default function LoanCosts(props: Props) {
             <div data-test-id="loans-costs-rate">
               <dt>
                 <span class={styles.withTip}>
-                  Effective rate (EKS)
+                  Effective rate from the payout
                   <LoanEventTip
                     copies={[rateCopy(costs(), props.formats)]}
-                    label="How the effective rate is worked out"
+                    label="How the effective rate from the payout is worked out"
                     testId="loans-costs-rate-tip"
                   />
                 </span>
               </dt>
               <dd>{costs().effectiveRate === null ? '–' : ratePercent(costs().effectiveRate!)}</dd>
             </div>
+            <div data-test-id="loans-costs-rate-today">
+              <dt>
+                <span class={styles.withTip}>
+                  Effective rate from today
+                  <LoanEventTip
+                    copies={[todayRateCopy(costs(), props.formats)]}
+                    label="What the effective rate from today counts"
+                    testId="loans-costs-rate-today-tip"
+                  />
+                </span>
+              </dt>
+              <dd>{costs().todayRate === null ? '–' : ratePercent(costs().todayRate!)}</dd>
+            </div>
+            <Show when={costs().extraPayments > 0}>
+              <div data-test-id="loans-costs-rate-without">
+                <dt>
+                  <span class={styles.withTip}>
+                    Rate without extra payments
+                    <LoanEventTip
+                      copies={[withoutExtrasCopy(costs())]}
+                      label="What the rate without extra payments counts"
+                      testId="loans-costs-rate-without-tip"
+                    />
+                  </span>
+                </dt>
+                <dd>
+                  {costs().withoutExtrasRate === null
+                    ? '–'
+                    : ratePercent(costs().withoutExtrasRate!)}
+                </dd>
+              </div>
+            </Show>
           </dl>
           <p class={styles.hint} data-test-id="loans-costs-beyond">
             {money(costs().costOfCredit)} beyond the {money(costs().principal)} you borrowed.
