@@ -9,6 +9,55 @@ All notable changes to Token Circles are documented here. The format is based on
 
 ## [Unreleased]
 
+### The Loans page on a phone; the (i), sideways strips and explainer copy across the app (#906)
+
+maff's iPhone test of 20 December 2026 at 390x655, and the rule that the UI carries no instruction
+or explainer sentences. Every test and screenshot uses invented numbers.
+
+- **Rate today** (`shared/loanSchedule.ts`): `loanStatus` adds `current_rate`, the next payment's
+  rate (a payment's interest runs from the payment before it), the last payment's once repaid,
+  the loan's own rate with no schedule. `GET /api/loans` carries it in both runtimes; `toLoanRow`
+  works it out from the row for a server without it (a cloud row has no periods: the loan's own
+  rate, as before). loanScheduleLegacy.test.ts hashes the fields `loanStatus` had on f4dd0570 and
+  still matches. The card and the header show it, nothing under it.
+- **InfoTip**: a 16 px glyph with no ring or fill in a 44 x 44 px button box at every width, real
+  layout so it cannot overlap a neighbour; `overhang` (margin-block -10px into free space) and
+  `leading` (the glyph at the box's end); no margin of its own, so a page's class wins whichever
+  stylesheet loads last; `data-info-tip`. The panel is placed from the glyph's rect (the box's in
+  jsdom), 13 px type, at most min(300px, 100vw - 16px), and takes presses once pinned. Tokens
+  `--touch-target: 44px` and `--card-padding: 16px` in styles/index.css.
+- **Strips**: `overflow-y: hidden; overscroll-behavior-x: contain; touch-action: pan-x pan-y` on
+  every sideways scroller: the loan tabs and What if chips, the Dashboard focus pills and badge
+  shelf (`badge-rail-shelf`), the shell's tab pills and sideways card body, Import's tab pills and
+  tab bar, Bills' upcoming strip, the Settings rail, Progress's prints and badge timeline, the badge
+  rail, the heat grid and the Subscriptions line. The loan tabs' hairline is an inset box-shadow
+  and the tab's 1 px overhang (the vertical scroll) is gone. Measured with CDP touch events at
+  390x655: a 200 px upward swipe on a strip scrolled the page 0 px with bare pan-x and 231 px with
+  pan-x pan-y, so pan-x is not used.
+- **Loans UI**: Costs as two `dl` cards (`loans-costs-summary` with `loans-costs-credit`, then
+  `loans-costs-rates`), content-box rows of 24 px and 10 px padding with `overhang` tips, savings
+  rows `12px 16px`; Month by month `.with-tip` a block flex with margin-block -7.5px (the collapsed
+  rules are drawn half inside the cell), the "i" `leading`, `loans-schedule-summary` as a `dl`,
+  `loans-schedule-bank` a status with `loans-schedule-bank-tip`; Extra payments `loans-extras-tip`,
+  `loans-rates-tip`, the `loans-rate-own` row and a "Now" tag from `nowMonth` by the engine's
+  covering-period rule; tabs edge to edge on a phone with `scroll-padding-inline`, the open tab
+  kept inside the strip's padding; 44 px buttons, chips and card menus under `pointer: coarse`;
+  lists and forms at most 720 px; a list row with buttons stacks under 720 px. Removed:
+  `loans-subtitle`, `loans-extras-bank-hint`, `loans-extras-costs`, `loans-costs-beyond`; the What
+  if tour anchor is on the empty state now.
+- **Copy sweep**: subtitles and instruction lines cut and explanations moved into an InfoTip on
+  Dashboard, Analytics, the calculators, Accounts, Bills, Budgets, Goals, Categories, Portfolio,
+  Transactions, Settings (with its account and household components), Import, Progress and
+  prints, Housing, People, Tags and Transfers to check. `DashboardCard` and Settings' `CardHead`
+  take an `info`; `ToggleField`'s `description` is optional. CSS left without a user is removed.
+- **Tests**: `loan-phone.spec.ts` (10, at 390x655, 360x800 and 1280x800: the glyph, the 44 px box
+  hit at its corners, no overlap with any bordered ancestor or other text, control or border, card
+  text against `--card-padding`, strips with no vertical range, real touch swipes on the loan tabs,
+  What if and the badge shelf, the rate today in both storage modes; 6 fail against the old
+  stylesheets), `loanSchedule.test.ts` (7; 6 fail with the loan's own rate), the lists' field and
+  parity tests; the specs and unit tests that read removed copy follow it. Entry chunk 87.26 kB
+  gzip.
+
 ### What a loan costs, its effective rate and what each extra payment saves; rates by date; migration 0067 (#905)
 
 Step 2 of maff's loan work of 20 December 2026, after #904. Every test uses invented numbers.
