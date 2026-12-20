@@ -13,13 +13,17 @@
  *
  * Day 0 is the instant the address was confirmed. Nothing else records it: the Welcome claim does,
  * the reminder_dedup row (user_id, 'welcome') that every way of confirming an address writes in the
- * same batch as the confirmation, and a Google sign-up at once (welcome.ts). Its sent_at is UTC,
- * and so is the window: the account stores no time zone, and the daily job at 08:30 UTC is morning
- * in Europe. An account with no Welcome claim, such as a Google account stored with no confirmed
- * address, has no day 0 and gets nothing.
+ * same batch as the confirmation, and a Google sign-up at once (welcome.ts). Its sent_at is an
+ * instant, and the window is counted from it in whole days of 24 hours. An account with no Welcome
+ * claim, such as a Google account stored with no confirmed address, has no day 0 and gets nothing.
+ *
+ * The mails go in the account holder's 09:00 hour, as every person-facing mail does (mailHour.ts):
+ * their trigger fires at half past every UTC hour, and each run looks only at the accounts whose
+ * zone (users.time_zone, UTC's without one) is in its 09:00 hour then. So an account is looked at
+ * once a day, and gets each mail at the first of those that falls in its window.
  *
  * Each mail has a window of days rather than a day, so a run that was missed or failed is caught
- * up by the next one. The record that a mail went is a reminder_dedup row claimed before the send,
+ * up by the next day's. The record that a mail went is a reminder_dedup row claimed before the send,
  * with the mail's condition in the same statement; the primary key makes a re-fired job find it
  * and skip. Migration 0040 claimed both for every account that existed before these mails, since
  * 0033 gave each of them a Welcome claim dated the day it ran.
@@ -27,7 +31,7 @@
  * A duplicate is worse than a mail that never came (welcome.ts follows the same rule), so a claim
  * is given back only when Resend certainly refused the mail: a 4xx answer. Then the next run
  * retries it inside the window. A timeout, a network failure or a 5xx may have sent it, and the
- * claim stays. A 429 also ends this run; the rest go tomorrow, oldest first.
+ * claim stays. A 429 also ends this run; the rest go in their 09:00 hour tomorrow, oldest first.
  */
 import type { Env } from './index';
 import { notWaitingForConfirmLinkSql } from './auth';
@@ -40,12 +44,15 @@ import { WELCOME_KEY } from './welcome';
 import { calendarDateIn, isTimeZone } from '../../shared/calendarDate';
 import { nextSteps } from '../../shared/orientation';
 import { isTrackedMonth, printsOf, trackedMonthsInYearWindow } from '../../shared/trackedMonths';
+import { mailHourSql, noZones, zonesInMailHour } from './mailHour';
+import type { MailHourZones } from './mailHour';
 
 /**
- * The daily cron the mails go out on, 08:30 UTC (wrangler.jsonc triggers.crons). Their own, so a
- * run never shares an invocation's D1 query budget with the 08:00 reminders (index.ts scheduled).
+ * The hourly cron the mails go out on, at half past every UTC hour (wrangler.jsonc
+ * triggers.crons), each run to the accounts in their 09:00 hour. Their own, so a run never shares
+ * an invocation's D1 query budget with the reminders (index.ts scheduled).
  */
-export const WEEK_ONE_CRON = '30 8 * * *';
+export const WEEK_ONE_CRON = '30 * * * *';
 
 /** The `list` the stop link names, so the unsubscribe route stops these mails only. */
 export const WEEK_ONE_LIST = 'week-one';
@@ -106,20 +113,26 @@ interface Candidate {
   time_zone: string | null;
 }
 
-/** The accounts `mail` is due to, at `now`: oldest day 0 first, at most `limit`. */
+/**
+ * The accounts `mail` is due to, at `now`, among those in their 09:00 hour (`zones`): oldest day 0
+ * first, at most `limit`.
+ */
 async function candidates(
   env: Env,
   mail: WeekOneMail,
   now: string,
+  zones: MailHourZones,
   limit: number
 ): Promise<Candidate[]> {
   const { key, fromDays, toDays } = WEEK_ONE[mail];
+  const inHour = mailHourSql('u.time_zone', zones);
   return db.all<Candidate>(
     env.DB,
     `SELECT u.id, u.email, u.unsubscribe_token, u.time_zone
        FROM reminder_dedup w JOIN users u ON u.id = w.user_id
       WHERE w.dedup_key = '${WELCOME_KEY}'
         AND w.sent_at <= datetime(?, ?) AND w.sent_at > datetime(?, ?)
+        AND ${inHour.sql}
         AND u.email IS NOT NULL AND u.email != ''
         AND ${notWaitingForConfirmLinkSql('u')}
         AND u.notifications_unsubscribed = 0 AND u.week_one_mails = 1
@@ -131,6 +144,7 @@ async function candidates(
     `-${fromDays} days`,
     now,
     `-${toDays} days`,
+    ...inHour.params,
     key,
     limit
   );
@@ -320,9 +334,10 @@ async function sendDue(
   env: Env,
   mail: WeekOneMail,
   now: Date,
+  zones: MailHourZones,
   limit: number
 ): Promise<{ sent: number; stopped: boolean }> {
-  const due = await candidates(env, mail, sqliteInstant(now), limit);
+  const due = await candidates(env, mail, sqliteInstant(now), zones, limit);
   const appUrl = appOrigin(env);
   const aboutUrl = aboutOrigin(env);
   let sent = 0;
@@ -350,8 +365,8 @@ async function sendDue(
 }
 
 /**
- * The scheduled run: day 2 then day 7, on the daily cron only. Never throws. `now` and `limit`
- * are for tests.
+ * The scheduled run: day 2 then day 7, on the hourly week-one cron only, to the accounts in their
+ * 09:00 hour at `now`, the instant its event was scheduled for. Never throws. `limit` is for tests.
  */
 export async function runWeekOneMails(
   cron: string,
@@ -362,10 +377,12 @@ export async function runWeekOneMails(
   const sent = { day2: 0, day7: 0 };
   if (cron !== WEEK_ONE_CRON) return sent;
   try {
-    const day2 = await sendDue(env, 'day2', now, limit);
+    const zones = await zonesInMailHour(env, now);
+    if (noZones(zones)) return sent;
+    const day2 = await sendDue(env, 'day2', now, zones, limit);
     sent.day2 = day2.sent;
     if (day2.stopped) return sent;
-    sent.day7 = (await sendDue(env, 'day7', now, limit)).sent;
+    sent.day7 = (await sendDue(env, 'day7', now, zones, limit)).sent;
   } catch (e) {
     console.error('[week-one] run failed:', (e as Error).message);
   }

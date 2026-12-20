@@ -66,12 +66,8 @@
       ],
       "r2_buckets": [{ "binding": "RECEIPTS", "bucket_name": "finance-manager-receipts-dev" }],
       "triggers": {
-        // Budget alerts Mon 09:00 UTC; spending report twice monthly (1st + 15th) 10:00 UTC.
-        // NB: cron day-of-month and day-of-week are OR'd, so the old "1-7,15-21 * 4" fired on every
-        // day in those ranges AND every Thursday. Day-of-week is now "*" and the report is idempotent
-        // per half-month period (reminder_dedup), so a re-fire can't double-send.
-        // The week-one mails run on their own daily trigger, 08:30 UTC (weekOne.ts).
-        "crons": ["0 8 * * *", "30 8 * * *", "0 9 * * 1", "0 10 1,15 * *"],
+        // The same triggers as prod, explained there.
+        "crons": ["0 8 * * *", "10 * * * *", "20 * * * *", "30 * * * *", "40 * * * *"],
       },
     },
 
@@ -108,15 +104,18 @@
         },
       ],
       "r2_buckets": [{ "binding": "RECEIPTS", "bucket_name": "finance-manager-receipts" }],
-      // Scheduled reminder emails (paid feature; plan/pref/quota-gated per user in
-      // reminders.ts, idempotent via reminder_dedup so a re-fire can't double-send):
-      //   0 8 * * *    — upcoming-bills reminder, daily 08:00 UTC
-      //   30 8 * * *   — the week-one mails (weekOne.ts), daily 08:30 UTC, on their own so they
-      //                  never share an invocation's D1 query budget with the reminders
-      //   0 9 * * 1    — budget alerts, Mondays 09:00 UTC
-      //   0 10 1,15 * * — spending report, 1st + 15th 10:00 UTC
+      // Cron Triggers fire on UTC. Every person-facing mail goes in the person's own 09:00 hour
+      // (src/mailHour.ts): each has an hourly trigger, and each run sends to the people whose zone
+      // (users.time_zone, UTC's without one) is in its 09:00 hour then. Each is its own invocation,
+      // so no two share one's D1 query budget, and each is idempotent per person and date via
+      // reminder_dedup, so a re-fire can't double-send:
+      //   0 8 * * *    — the daily job: sweeps and Google Sheet syncs, 08:00 UTC. Not a mail.
+      //   10 * * * *   — upcoming-bills reminder, every day
+      //   20 * * * *   — budget alert, on the person's Monday
+      //   30 * * * *   — the week-one mails (weekOne.ts)
+      //   40 * * * *   — spending report, on the person's 1st and 15th
       "triggers": {
-        "crons": ["0 8 * * *", "30 8 * * *", "0 9 * * 1", "0 10 1,15 * *"],
+        "crons": ["0 8 * * *", "10 * * * *", "20 * * * *", "30 * * * *", "40 * * * *"],
       },
     },
   },

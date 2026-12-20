@@ -49,6 +49,7 @@ import { v1Routes } from './routes/v1';
 import { mcpRoutes } from './mcp';
 import { runScheduledReminders } from './reminders';
 import { runWeekOneMails, WEEK_ONE_CRON } from './weekOne';
+import { BILLS_CRON, BUDGET_CRON, DAILY_CRON, REPORT_CRON } from './mailHour';
 import { runScheduledSheetSyncs } from './import-sync';
 import { handleIngestEmail } from './import-email';
 import { sweepRateLimits } from './ratelimit';
@@ -261,21 +262,28 @@ app.onError(errorResponse);
 export default {
   fetch: app.fetch,
   scheduled: async (event: ScheduledController, env: Env, ctx: ExecutionContext) => {
-    // The week-one mails have a trigger of their own (WEEK_ONE_CRON, 08:30 UTC) and run alone on
-    // it: an invocation has a budget of D1 queries (1,000 on Workers Paid), and the reminders and
-    // sheet syncs of the 08:00 run spend from the same one. Half an hour apart, the two senders
-    // never call Resend at the same time either.
+    // Every person-facing mail goes in the person's 09:00 hour (mailHour.ts), each from an hourly
+    // trigger of its own: the bills mail, the budget alert, the spending report and the week-one
+    // mails. Each runs alone in its invocation: an invocation has a budget of D1 queries (1,000 on
+    // Workers Paid), and no two of them spend from the same one or call Resend at the same time.
     //
-    // The run counts each mail's window from the time its event was scheduled for, so a late
-    // invocation sends what the 08:30 run would have, and a run fired locally for a chosen instant
-    // (`/cdn-cgi/handler/scheduled?cron=...&time=<ms>` on `wrangler dev`) sees that instant.
+    // A run picks its people, and counts each mail's day, from the time its event was scheduled
+    // for, so a late invocation sends what the run on time would have, and a run fired locally for
+    // a chosen instant (`/cdn-cgi/handler/scheduled?cron=...&time=<ms>` on `wrangler dev`) sees
+    // that instant.
+    const at = new Date(event.scheduledTime);
     if (event.cron === WEEK_ONE_CRON) {
-      ctx.waitUntil(runWeekOneMails(event.cron, env, new Date(event.scheduledTime)));
+      ctx.waitUntil(runWeekOneMails(event.cron, env, at));
       return;
     }
+    if (event.cron === BILLS_CRON || event.cron === BUDGET_CRON || event.cron === REPORT_CRON) {
+      ctx.waitUntil(runScheduledReminders(event.cron, env, at));
+      return;
+    }
+    // The daily job, 08:00 UTC, and nothing hourly: the sweeps and the sheet syncs.
+    if (event.cron !== DAILY_CRON) return;
     ctx.waitUntil(
       Promise.all([
-        runScheduledReminders(event.cron, env),
         sweepRateLimits(env),
         sweepExpiredSessions(env),
         sweepAuthLogs(env),

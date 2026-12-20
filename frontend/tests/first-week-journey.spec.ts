@@ -13,7 +13,7 @@
  *   crosses a month end the cloud week cannot.
  *
  * The cloud frame is data back: a move takes the account's own instants into the past and the job
- * runs at the real now (worker/scripts/time-machine.ts). Each test uses an account of its own, so
+ * runs at the real now, as the account's 09:00 run (worker/scripts/time-machine.ts). Each test uses an account of its own, so
  * the specs running beside it see nothing of its moves.
  */
 import { expect, test } from '@playwright/test'
@@ -133,7 +133,7 @@ async function signUpAndConfirm(ctx: BrowserContext, email: string): Promise<voi
 /** Fire the daily job and return the mails it sent `email`. */
 async function fireFor(email: string): Promise<string[]> {
   const before = await machine.lastMailId(email)
-  await machine.fire()
+  await machine.fire(email)
   return (await machine.mailsSince(email, before)).map((m) => m.subject)
 }
 
@@ -181,7 +181,7 @@ test.describe('the first week of a new account', () => {
       // Day 2: the mail on exporting a year of statements, once, linking to this run's app.
       expect(machine.moveTo(email, 2).state.mails.day2).toBe('due: the next daily job sends it')
       const before = await machine.lastMailId(email)
-      await machine.fire()
+      await machine.fire(email)
       const day2 = await machine.waitForMail(email, DAY2, { after: before })
       const links = machine.links(day2)
       expect(links).toContain(`${APP_LINK}/${BANK_IMPORT_HASH}`)
@@ -219,7 +219,7 @@ test.describe('the first week of a new account', () => {
       await signUpAndConfirm(ctx, email)
       machine.moveTo(email, 2)
       const before = await machine.lastMailId(email)
-      await machine.fire()
+      await machine.fire(email)
       const day2 = await machine.waitForMail(email, DAY2, { after: before })
       const stop = machine
         .links(day2)

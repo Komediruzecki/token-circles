@@ -8,7 +8,14 @@
 import { env, SELF } from 'cloudflare:test';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { composeReminderPreview, runScheduledReminders } from '../src/reminders';
+import { BILLS_CRON } from '../src/mailHour';
 import { sessionCookie } from './helpers/session';
+
+/**
+ * The bills run in the 09:00 hour of UTC's clock on 14 November 2026, which a person whose app
+ * never sent a zone is on (src/mailHour.ts).
+ */
+const BILLS_RUN = new Date('2026-11-14T09:10:00Z');
 
 const OWNER = 6171;
 const NEIGHBOUR = 6172;
@@ -97,7 +104,7 @@ const STREAMING_QUESTION =
 
 describe('the bills email', () => {
   it('asks about a missed payment, and lists it once, not again as overdue', async () => {
-    await runScheduledReminders('0 8 * * *', env);
+    await runScheduledReminders(BILLS_CRON, env, BILLS_RUN);
     const [mail] = mailTo(OWNER_EMAIL);
     expect(mailTo(OWNER_EMAIL)).toHaveLength(1);
     expect(mail!.subject).toBe("A payment hasn't shown up, 1 bill due within a week");
@@ -109,7 +116,7 @@ describe('the bills email', () => {
   });
 
   it('leaves subscriptions out until the person opts in, then asks whether it was cancelled', async () => {
-    await runScheduledReminders('0 8 * * *', env);
+    await runScheduledReminders(BILLS_CRON, env, BILLS_RUN);
     expect(mailTo(OWNER_EMAIL)[0]!.text).not.toContain('Example Streaming');
 
     await env.DB.batch([
@@ -119,7 +126,7 @@ describe('the bills email', () => {
       env.DB.prepare('DELETE FROM reminder_dedup WHERE user_id = ?').bind(OWNER),
     ]);
     mailed = [];
-    await runScheduledReminders('0 8 * * *', env);
+    await runScheduledReminders(BILLS_CRON, env, BILLS_RUN);
     const [mail] = mailTo(OWNER_EMAIL);
     expect(mail!.subject).toBe("2 payments haven't shown up, 1 bill due within a week");
     expect(mail!.text).toContain(STREAMING_QUESTION);
@@ -127,7 +134,7 @@ describe('the bills email', () => {
   });
 
   it("never holds another person's bills", async () => {
-    await runScheduledReminders('0 8 * * *', env);
+    await runScheduledReminders(BILLS_CRON, env, BILLS_RUN);
     const [mine] = mailTo(OWNER_EMAIL);
     const [theirs] = mailTo(NEIGHBOUR_EMAIL);
     expect(mine!.text).not.toContain('Example Boat Loan');
@@ -150,7 +157,7 @@ describe('the bills email', () => {
     )
       .bind(OWNED)
       .run();
-    await runScheduledReminders('0 8 * * *', env);
+    await runScheduledReminders(BILLS_CRON, env, BILLS_RUN);
     const [mail] = mailTo(OWNER_EMAIL);
     expect(mail!.text).not.toContain('Example Home Loan');
     expect(mail!.subject).toBe('1 bill due within a week');
@@ -165,7 +172,7 @@ describe('a bill missed last month and due again this month', () => {
     )
       .bind(OWNED)
       .run();
-    await runScheduledReminders('0 8 * * *', env);
+    await runScheduledReminders(BILLS_CRON, env, BILLS_RUN);
     const [mail] = mailTo(OWNER_EMAIL);
     expect(mail!.text).toContain(
       "Did you pay Example Car Loan last month? The payment due 12 Oct hasn't shown up."

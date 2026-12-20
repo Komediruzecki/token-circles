@@ -9,9 +9,10 @@
 import { env } from 'cloudflare:test';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { runScheduledReminders } from '../src/reminders';
+import { BILLS_CRON } from '../src/mailHour';
+import { billsRunToday } from './helpers/mail-clock';
 
 /** The daily cron, which sends the bills reminder (wrangler.jsonc). */
-const BILLS_CRON = '0 8 * * *';
 
 const ACCOUNTS = [
   { id: 9880, email: 'remind-waiting@example.com', provider: 'password', verified: 0 },
@@ -81,7 +82,7 @@ afterEach(async () => {
 
 describe('the scheduled bills reminder', () => {
   it('goes to a confirmed password account and a Google account, and not to one waiting for its confirm link', async () => {
-    await runScheduledReminders(BILLS_CRON, env);
+    await runScheduledReminders(BILLS_CRON, env, billsRunToday());
 
     const ours = mailed.filter((to) => ACCOUNTS.some((a) => a.email === to)).sort();
     expect(ours).toEqual(['remind-confirmed@example.com', 'remind-google@example.com']);
@@ -90,7 +91,7 @@ describe('the scheduled bills reminder', () => {
   it('goes to the account that was waiting once its address is confirmed', async () => {
     await env.DB.prepare('UPDATE users SET email_verified = 1 WHERE id = 9880').run();
 
-    await runScheduledReminders(BILLS_CRON, env);
+    await runScheduledReminders(BILLS_CRON, env, billsRunToday());
 
     expect(mailed).toContain('remind-waiting@example.com');
   });

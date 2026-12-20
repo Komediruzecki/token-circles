@@ -15,10 +15,11 @@
 import { env, SELF } from 'cloudflare:test';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { runScheduledReminders } from '../src/reminders';
+import { BILLS_CRON } from '../src/mailHour';
+import { billsRunToday } from './helpers/mail-clock';
 import { sessionCookie } from './helpers/session';
 
 /** The daily cron, which sends the bills reminder (wrangler.jsonc). */
-const BILLS_CRON = '0 8 * * *';
 
 const ME = 9960;
 const OTHER = 9961;
@@ -170,7 +171,7 @@ describe('saving the Email reminders form does not lift an unsubscribe', () => {
     expect(await unsubscribed(ME)).toBe(1);
     // The change itself mails both addresses (the link, and a notice to the current one).
     mailed = [];
-    await runScheduledReminders(BILLS_CRON, env);
+    await runScheduledReminders(BILLS_CRON, env, billsRunToday());
     expect(mailed).not.toContain(ADDRESS);
   });
 
@@ -194,7 +195,7 @@ describe('saving the Email reminders form does not lift an unsubscribe', () => {
 describe('POST /api/notifications/resubscribe', () => {
   it('lifts it when the saved switches would send something, and the scheduler mails again', async () => {
     await unsubscribeByLink(`resub-token-${ME}`);
-    await runScheduledReminders(BILLS_CRON, env);
+    await runScheduledReminders(BILLS_CRON, env, billsRunToday());
     expect(mailed).not.toContain(ADDRESS);
 
     const res = await resubscribe(ME);
@@ -202,7 +203,7 @@ describe('POST /api/notifications/resubscribe', () => {
     expect(res.json).toMatchObject({ ok: true, unsubscribed: false });
 
     expect(await unsubscribed(ME)).toBe(0);
-    await runScheduledReminders(BILLS_CRON, env);
+    await runScheduledReminders(BILLS_CRON, env, billsRunToday());
     expect(mailed).toContain(ADDRESS);
   });
 

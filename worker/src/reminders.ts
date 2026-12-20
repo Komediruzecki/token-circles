@@ -15,28 +15,32 @@ import { DEFAULT_ABOUT_ORIGIN } from '../../shared/articles';
 import { comingUp, type ScheduledBill } from '../../shared/billSchedule';
 import { checkBillPayments } from './billMatching';
 import { calendarDateIn, isTimeZone } from '../../shared/calendarDate';
-import { addCalendarMonths } from '../../shared/calendarMonths';
+import { addCalendarMonths, weekdayOf } from '../../shared/calendarMonths';
 import { formatDate } from '../../shared/dateFormat';
 import { missedPayments } from './billMissed';
 import { missedQuestion } from '../../shared/billMissedCopy';
+import {
+  BILLS_CRON,
+  BUDGET_CRON,
+  REPORT_CRON,
+  mailHourSql,
+  noZones,
+  zonesInMailHour,
+  zoneOfStored,
+} from './mailHour';
+import type { MailHourZones } from './mailHour';
 
-// Each mail is on its person's calendar. The crons fire on UTC and the Worker's clock is UTC, so
-// "today" and "this month" are read for each person from the zone their app last sent
+// Each mail is on its person's calendar and clock. The crons fire on UTC and the Worker's clock is
+// UTC, so "today" and "this month" are read for each person from the zone their app last sent
 // (users.time_zone, local-date.ts rememberTimeZone): the bills due tomorrow, this month's budget,
 // the report's last day and the month a send counts against. A person whose app never sent a zone
-// gets UTC's calendar.
+// gets UTC's calendar. Each mail goes in the person's 09:00 hour (mailHour.ts), on an hourly
+// trigger, and each one's dedup key is the person's date, so a re-fired run sends nothing twice.
 
 /** The zone `u`'s calendar is in: the one their app last sent, or UTC's without one. */
 function zoneOf(u: Pick<UserRow, 'time_zone'>): string {
-  return isTimeZone(u.time_zone) ? u.time_zone : 'UTC';
+  return zoneOfStored(u.time_zone);
 }
-
-/**
- * The UTC day a cron run fires on, for the weekly budget alert's and the half-monthly report's
- * keys, which keep a re-fired run from sending twice: their words name a month, not a day, so the
- * key names the run. The bills mail is keyed on the person's date instead (sendBillsRemindersForUser).
- */
-const runDay = (at: Date): string => at.toISOString().slice(0, 10);
 
 // Reminder emails (budget alerts + spending reports + upcoming bills), ported from
 // backend/services/reminderService.js to async D1. The data queries stay faithful to the
@@ -308,11 +312,10 @@ async function claimReminderSlot(env: Env, userId: number, key: string): Promise
   return (res.meta.changes ?? 0) > 0;
 }
 
-// Half-month period key for the spending report (fires on the 1st and 15th → H1 / H2). A key for
-// the run, so on the UTC day it fires (runDay).
-function reportPeriodKey(): string {
-  const day = runDay(new Date());
-  return `report:${day.slice(0, 7)}-H${Number(day.slice(8, 10)) < 15 ? 1 : 2}`;
+// Half-month period key for the spending report (goes on the 1st and 15th → H1 / H2), on the
+// person's date `today`: their 1st is H1 wherever UTC's date is.
+function reportPeriodKey(today: string): string {
+  return `report:${today.slice(0, 7)}-H${Number(today.slice(8, 10)) < 15 ? 1 : 2}`;
 }
 
 // Roll back a previously-claimed dedup slot (used when the send fails, so a transient error doesn't
@@ -351,17 +354,26 @@ async function sendClaimed(
   return sent;
 }
 
-export async function sendBudgetAlertsForUser(env: Env, u: UserRow): Promise<boolean> {
+/**
+ * The budget alert for `u` at the instant `at`: this month's budgets at 80% or more, on their
+ * calendar. The hourly run calls it at 09:00 on the person's Monday; Settings' trigger at once.
+ */
+export async function sendBudgetAlertsForUser(
+  env: Env,
+  u: UserRow,
+  at: Date = new Date()
+): Promise<boolean> {
   if (!eligible(u)) return false;
   const pids = await profileIdsForUser(env, u.id);
   if (pids.length === 0) return false;
   if (!(await notifEnabled(env, pids[0], 'email_notifications'))) return false;
   if (!(await notifEnabled(env, pids[0], 'email_budget_alerts'))) return false;
 
-  // This month on the person's calendar: on the 1st at 09:00 UTC, Pago Pago is still in the month
-  // before.
+  // This month on the person's calendar: Kiritimati's 09:00 on Monday 1 March is 19:00 UTC on the
+  // last day of February.
   const timeZone = zoneOf(u);
-  const month = calendarDateIn(timeZone).slice(0, 7);
+  const today = calendarDateIn(timeZone, at);
+  const month = today.slice(0, 7);
   const all: BudgetAlert[] = [];
   for (const pid of pids) all.push(...(await getBudgetAlerts(env, pid, 80, month)));
   const seen = new Set<string>();
@@ -377,16 +389,25 @@ export async function sendBudgetAlertsForUser(env: Env, u: UserRow): Promise<boo
   });
   if (!mail) return false;
   if (!(await withinQuota(env, u, month))) return false;
-  // Idempotent per run so a same-day cron re-fire can't double-send. sendClaimed rolls the claim
-  // back if the send fails, so a transient error doesn't suppress today's alert.
-  const dedupKey = `budget:${runDay(new Date())}`;
+  // One a day on the person's calendar, their Monday for the weekly run, so a re-fired run or a
+  // late one sends nothing twice. sendClaimed rolls the claim back if the send fails, so a
+  // transient error doesn't suppress today's alert.
+  const dedupKey = `budget:${today}`;
   if (!(await claimReminderSlot(env, u.id, dedupKey))) return false;
   if (!(await sendClaimed(env, u.id, dedupKey, u.email, mail))) return false;
   await recordSend(env, u.id, month);
   return true;
 }
 
-export async function sendSpendingReportForUser(env: Env, u: UserRow): Promise<boolean> {
+/**
+ * The spending report for `u` at the instant `at`: the month up to their today. The hourly run
+ * calls it at 09:00 on the person's 1st and 15th; Settings' trigger at once.
+ */
+export async function sendSpendingReportForUser(
+  env: Env,
+  u: UserRow,
+  at: Date = new Date()
+): Promise<boolean> {
   if (!eligible(u)) return false;
   const pids = await profileIdsForUser(env, u.id);
   if (pids.length === 0) return false;
@@ -394,10 +415,10 @@ export async function sendSpendingReportForUser(env: Env, u: UserRow): Promise<b
   if (!(await notifEnabled(env, pids[0], 'email_spending_report'))) return false;
 
   const unsubUrl = unsubscribeUrl(await ensureUnsubToken(env, u), env);
-  const periodKey = reportPeriodKey();
-  // The report ends on the person's today.
+  // The report ends on the person's today, and its key is their half-month.
   const timeZone = zoneOf(u);
-  const today = calendarDateIn(timeZone);
+  const today = calendarDateIn(timeZone, at);
+  const periodKey = reportPeriodKey(today);
   for (const pid of pids) {
     const report = await getSpendingReport(env, pid, today);
     const mail = renderSpendingReport({
@@ -512,7 +533,15 @@ async function billsMailOf(
   return all;
 }
 
-export async function sendBillsRemindersForUser(env: Env, u: UserRow): Promise<boolean> {
+/**
+ * The bills mail for `u` at the instant `at`: the bills due within a week and the missed ones, on
+ * their calendar. The hourly run calls it in the person's 09:00 hour; Settings' trigger at once.
+ */
+export async function sendBillsRemindersForUser(
+  env: Env,
+  u: UserRow,
+  at: Date = new Date()
+): Promise<boolean> {
   if (!eligible(u)) return false;
   const pids = await profileIdsForUser(env, u.id);
   if (pids.length === 0) return false;
@@ -525,7 +554,7 @@ export async function sendBillsRemindersForUser(env: Env, u: UserRow): Promise<b
   // budget. On the person's date, in the zone the app last sent, so autopay records what is due on
   // their calendar and the mail counts the days from it; UTC's without one.
   const timeZone = zoneOf(u);
-  const today = calendarDateIn(timeZone);
+  const today = calendarDateIn(timeZone, at);
   for (const pid of pids) {
     try {
       await checkBillPayments(env.DB, pid, today, { start: isTimeZone(u.time_zone) });
@@ -550,8 +579,8 @@ export async function sendBillsRemindersForUser(env: Env, u: UserRow): Promise<b
   if (!mail) return false;
   if (!(await withinQuota(env, u, today.slice(0, 7)))) return false;
   // One mail a day on the person's calendar, the day its words count from ("Tomorrow", "In 3
-  // days"). Keyed on the UTC day of the run, the 08:00 UTC run lands twice on one Anchorage day
-  // when its clocks go back (00:00 summer time, then 23:00 winter time) and sent the mail twice.
+  // days"). Keyed on the UTC day of the run, the old 08:00 UTC run landed twice on one Anchorage
+  // day when its clocks went back (00:00 summer time, then 23:00 winter time) and sent it twice.
   const dedupKey = `bills:${today}`;
   if (!(await claimReminderSlot(env, u.id, dedupKey))) return false;
   if (!(await sendClaimed(env, u.id, dedupKey, u.email, mail))) return false;
@@ -653,27 +682,50 @@ export async function composeReminderPreview(
 
 // ── Cron dispatch (scheduled handler) ────────────────────────────────────────
 // An account waiting for its confirm link gets no reminder: its address is not confirmed, and the
-// app the mail points to shows it nothing but Confirm your email until it is.
-async function usersWithEmail(env: Env): Promise<UserRow[]> {
+// app the mail points to shows it nothing but Confirm your email until it is. Only the people whose
+// zone is in its 09:00 hour (mailHour.ts), found through users.time_zone's index.
+async function usersInMailHour(env: Env, zones: MailHourZones): Promise<UserRow[]> {
+  const inHour = mailHourSql('time_zone', zones);
   return db.all<UserRow>(
     env.DB,
     `SELECT id, email, plan, notifications_unsubscribed, unsubscribe_token, time_zone
      FROM users
-     WHERE email IS NOT NULL AND email != '' AND ${notWaitingForConfirmLinkSql('users')}`
+     WHERE ${inHour.sql}
+       AND email IS NOT NULL AND email != '' AND ${notWaitingForConfirmLinkSql('users')}`,
+    ...inHour.params
   );
 }
 
-/** Dispatched by the cron expression that fired (see wrangler.jsonc triggers.crons). */
-export async function runScheduledReminders(cron: string, env: Env): Promise<void> {
-  const users = await usersWithEmail(env);
-  const isBudget = cron === '0 9 * * 1';
-  const isReport = cron === '0 10 1,15 * *';
-  const isBills = cron === '0 8 * * *';
-  for (const u of users) {
+/** Each reminder trigger's mail, and the days on the person's calendar it goes on. */
+const REMINDERS: Record<
+  string,
+  { send: (env: Env, u: UserRow, at: Date) => Promise<boolean>; onDate: (date: string) => boolean }
+> = {
+  [BILLS_CRON]: { send: sendBillsRemindersForUser, onDate: () => true },
+  [BUDGET_CRON]: { send: sendBudgetAlertsForUser, onDate: (date) => weekdayOf(date) === 1 },
+  [REPORT_CRON]: {
+    send: sendSpendingReportForUser,
+    onDate: (date) => date.endsWith('-01') || date.endsWith('-15'),
+  },
+};
+
+/**
+ * Dispatched by the cron expression that fired (see wrangler.jsonc triggers.crons): that trigger's
+ * mail, to the people in their 09:00 hour at `at`, the instant its event was scheduled for. A late
+ * invocation sends what the run on time would have.
+ */
+export async function runScheduledReminders(
+  cron: string,
+  env: Env,
+  at: Date = new Date()
+): Promise<void> {
+  const reminder = REMINDERS[cron];
+  if (!reminder) return;
+  const zones = await zonesInMailHour(env, at, reminder.onDate);
+  if (noZones(zones)) return;
+  for (const u of await usersInMailHour(env, zones)) {
     try {
-      if (isBudget) await sendBudgetAlertsForUser(env, u);
-      else if (isReport) await sendSpendingReportForUser(env, u);
-      else if (isBills) await sendBillsRemindersForUser(env, u);
+      await reminder.send(env, u, at);
     } catch (e) {
       console.error(`[reminder] failed for user ${u.id}:`, (e as Error).message);
     }

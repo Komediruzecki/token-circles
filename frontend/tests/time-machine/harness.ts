@@ -4,7 +4,8 @@
  * agent drives by hand (cli.ts), so the two cannot drift apart. It needs nothing from Playwright.
  *
  * - `moveTo` puts an account on day N of its first week.
- * - `fire` runs the daily job, the Worker's own scheduled handler on its 08:30 cron.
+ * - `fire` runs the daily job, the Worker's own scheduled handler on its hourly week-one cron, as
+ *   the account's 09:00 run.
  * - `mails`, `mail`, `waitForMail` and `links` read what the Worker sent, from the local mailbox
  *   (scripts/mailbox.mjs) that its mails go to instead of Resend.
  * - `state` says where the account is in its week and what the next daily job would do.
@@ -27,6 +28,8 @@ import {
   moveStatements,
   targetSeconds,
   weekRowSql,
+  zoneAtNine,
+  zoneStatement,
 } from '../../../worker/scripts/time-machine.ts'
 import type { WeekRow, WeekState } from '../../../worker/scripts/time-machine.ts'
 
@@ -175,13 +178,25 @@ export function timeMachine(options: MachineOptions) {
   /**
    * Run the daily job once, at the real now, through wrangler's own endpoint for a scheduled
    * event. It answers once the job is done, so every mail it sent is in the mailbox by then.
+   *
+   * The job sends to the accounts whose clock is in its 09:00 hour. With `email`, that account is
+   * one of them: for this run it has the zone where the real now is 09:something (zoneAtNine),
+   * and its own zone is put back after. Without, the job runs as it would at this hour.
    */
-  async function fire(): Promise<void> {
-    const query = new URLSearchParams({ cron: DAILY_CRON, time: String(now()) })
-    const url = `${options.apiBase}/cdn-cgi/handler/scheduled?${query.toString()}`
-    const res = await httpGet(url, 120_000)
-    if (res.status !== 200) {
-      throw new Error(`the daily job answered ${String(res.status)}: ${res.body.slice(0, 200)}`)
+  async function fire(email?: string): Promise<void> {
+    const at = now()
+    const row = email === undefined ? null : account(email)
+    if (email !== undefined && !row) throw new Error(`no account at ${email}`)
+    if (row) d1(zoneStatement(row.id, zoneAtNine(at)))
+    try {
+      const query = new URLSearchParams({ cron: DAILY_CRON, time: String(at) })
+      const url = `${options.apiBase}/cdn-cgi/handler/scheduled?${query.toString()}`
+      const res = await httpGet(url, 120_000)
+      if (res.status !== 200) {
+        throw new Error(`the daily job answered ${String(res.status)}: ${res.body.slice(0, 200)}`)
+      }
+    } finally {
+      if (row) d1(zoneStatement(row.id, row.time_zone))
     }
   }
 

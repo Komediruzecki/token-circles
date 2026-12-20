@@ -145,7 +145,7 @@ async function syncOptionsFor(
 }
 
 // Best-effort per source: one failing sheet must not stop the rest. Runs only on the daily trigger
-// so the Monday/1st-15th reminder crons don't re-sync. The sources of an account waiting for its
+// (08:00 UTC), so the hourly mail triggers (mailHour.ts) never re-sync. The sources of an account waiting for its
 // confirm link are left alone: until the address is confirmed the account reaches nothing, its
 // imports included, and its sheets sync again from the first run after.
 export async function runScheduledSheetSyncs(cron: string, env: Env): Promise<void> {

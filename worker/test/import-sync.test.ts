@@ -148,13 +148,14 @@ const sourceRow = (id: number) =>
     .first<{ last_synced_at: string | null; updated_at: string }>();
 
 describe('daily sheet sync — which crons and which sources', () => {
-  it('runs only on the daily trigger, not on the reminder crons', async () => {
+  it('runs only on the daily trigger, not on the hourly mail triggers', async () => {
     await addSource({ sheetId: 'DAILY1', body: csv(ROW_COFFEE) });
 
-    // The other two entries in wrangler.jsonc's cron list drive the weekly/semi-monthly
-    // reminder emails; re-syncing sheets on them would import the same sheet three times a week.
-    await runScheduledSheetSyncs('0 9 * * 1', env);
-    await runScheduledSheetSyncs('0 10 1,15 * *', env);
+    // The other entries in wrangler.jsonc's cron list drive the mails, every hour; re-syncing
+    // sheets on them would import the same sheet 96 times a day.
+    for (const cron of ['10 * * * *', '20 * * * *', '30 * * * *', '40 * * * *']) {
+      await runScheduledSheetSyncs(cron, env);
+    }
     expect(fetchCalls).toEqual([]);
     expect(await txFor()).toHaveLength(0);
 
