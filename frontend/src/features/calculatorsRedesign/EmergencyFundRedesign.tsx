@@ -555,6 +555,7 @@ export default function EmergencyFundRedesign() {
                   text="Pre-filled from your savings accounts and expense history."
                   label="About Simulate runway"
                   testId="emergency-simulator-info"
+                  overhang
                 />
               </div>
             </div>

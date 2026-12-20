@@ -1092,13 +1092,14 @@
   border-radius: 12px;
 }
 
-/* A label and its figure stay within reading distance on a wide window: the lists and forms of
-   Extra payments and Costs keep to one column of 720 px, where a row's figure sat a thousand
-   pixels from its label at 1280 px. */
-.list,
-.cost-list,
-.section > .form {
-  max-width: 720px;
+/* What the loan costs: the amounts and the rates side by side on a wide window, one above the
+   other on a phone, so a figure stays within reading distance of its label (it sat a thousand
+   pixels from it at 1280 px). */
+.cost-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr));
+  align-items: start;
+  gap: 12px;
 }
 
 .list-item {
@@ -1132,9 +1133,16 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* The rate charged now, beside it in the Rates list. */
+/* The rate charged now, after its row's label in the Rates list, so every rate keeps the list's
+   right edge. */
+.rate-when {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+
 .now {
-  justify-self: end;
   padding: 2px 8px;
   border-radius: 999px;
   background: color-mix(in oklab, var(--primary) 14%, transparent);
@@ -1222,9 +1230,9 @@
     overscroll-behavior-x: contain;
     touch-action: pan-x pan-y;
     scrollbar-width: none;
-    margin: 0 -16px;
-    padding: 4px 16px;
-    scroll-padding-inline: 16px;
+    margin: 0 calc(-16px - var(--main-gutter, 0px));
+    padding: 4px calc(16px + var(--main-gutter, 0px));
+    scroll-padding-inline: calc(16px + var(--main-gutter, 0px));
   }
 
   .chips::-webkit-scrollbar {
@@ -1271,12 +1279,13 @@
     text-align: center;
   }
 
-  /* Edge to edge, as the templates are: the tab cut off at the screen's edge says the row goes
-     on. The open one is scrolled clear of the edge (LoanDetail.tsx). */
+  /* Edge to edge, out through the page's padding and the app's gutter (Layout.module.css .main),
+     as the templates are: the tab cut off at the screen's edge says the row goes on. The open one
+     is scrolled clear of the edge (LoanDetail.tsx). */
   .tabs {
-    margin-inline: -16px;
-    padding-inline: 16px;
-    scroll-padding-inline: 16px;
+    margin-inline: calc(-16px - var(--main-gutter, 0px));
+    padding-inline: calc(16px + var(--main-gutter, 0px));
+    scroll-padding-inline: calc(16px + var(--main-gutter, 0px));
   }
 
   .tab {
@@ -1773,6 +1782,12 @@
   color: var(--text-secondary);
 }
 
+/* The box's empty end reaches into the 12 px before the figure, never to it, so "Effective rate
+   from the payout" and its "i" still fit one line at 360 px. */
+.cost-list dt > [data-info-tip] {
+  margin-inline-end: -12px;
+}
+
 .cost-list dd {
   margin: 0;
   text-align: right;
@@ -1809,7 +1824,7 @@
 
 .saving-facts {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
   gap: 4px 16px;
   margin: 0;
 }

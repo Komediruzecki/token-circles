@@ -209,6 +209,7 @@ export default function LoanSchedule(props: Props) {
             }
             label="How the bank's rounding is followed"
             testId="loans-schedule-bank-tip"
+            overhang
           />
         </p>
       </Show>

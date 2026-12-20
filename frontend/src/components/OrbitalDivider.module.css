@@ -40,6 +40,11 @@
   flex-shrink: 0;
 }
 
+/* The "i" after the title starts over the 10 px gap, so its glyph sits 4 px after the title. */
+.info {
+  margin-inline-start: -10px;
+}
+
 .label {
   margin: 0;
   font-family: var(--font-display, inherit);

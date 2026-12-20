@@ -491,20 +491,30 @@ export default function LoanExtras(props: Props) {
         </div>
         <ul class={styles.list} data-test-id="loans-rates">
           <li class={styles.listItem} data-test-id="loans-rate-own">
-            <span class={styles.listWhen}>The loan's own rate</span>
+            <span class={styles.listWhen}>
+              <span class={styles.rateWhen}>
+                The loan's own rate
+                <Show when={nowAt() === -1}>
+                  <span class={styles.now}>Now</span>
+                </Show>
+              </span>
+            </span>
             <span class={styles.listAmount}>{props.baseRate}%</span>
-            <Show when={nowAt() === -1} fallback={<span />}>
-              <span class={styles.now}>Now</span>
-            </Show>
+            <span />
           </li>
           <For each={periods()}>
             {(p, i) => (
               <li class={styles.listItem} data-test-id="loans-rate-period">
-                <span class={styles.listWhen}>{periodLabel(p)}</span>
+                <span class={styles.listWhen}>
+                  <span class={styles.rateWhen}>
+                    {periodLabel(p)}
+                    <Show when={nowAt() === i()}>
+                      <span class={styles.now}>Now</span>
+                    </Show>
+                  </span>
+                </span>
                 <span class={styles.listAmount}>{p.rate}%</span>
-                <Show when={nowAt() === i()} fallback={<span />}>
-                  <span class={styles.now}>Now</span>
-                </Show>
+                <span />
               </li>
             )}
           </For>

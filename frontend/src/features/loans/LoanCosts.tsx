@@ -131,92 +131,96 @@ export default function LoanCosts(props: Props) {
             </p>
           }
         >
-          <dl class={styles.costList} data-test-id="loans-costs-summary">
-            <div>
-              <dt>Installments</dt>
-              <dd>{money(costs().installments)}</dd>
-            </div>
-            <Show when={costs().extraPayments > 0}>
+          <div class={styles.costCards}>
+            <dl class={styles.costList} data-test-id="loans-costs-summary">
               <div>
-                <dt>Extra payments</dt>
-                <dd>{money(costs().extraPayments)}</dd>
+                <dt>Installments</dt>
+                <dd>{money(costs().installments)}</dd>
               </div>
-            </Show>
-            <Show when={costs().interim > 0}>
+              <Show when={costs().extraPayments > 0}>
+                <div>
+                  <dt>Extra payments</dt>
+                  <dd>{money(costs().extraPayments)}</dd>
+                </div>
+              </Show>
+              <Show when={costs().interim > 0}>
+                <div>
+                  <dt>Interim interest</dt>
+                  <dd>{money(costs().interim)}</dd>
+                </div>
+              </Show>
               <div>
-                <dt>Interim interest</dt>
-                <dd>{money(costs().interim)}</dd>
+                <dt>Insurance</dt>
+                <dd>{money(costs().insurance)}</dd>
               </div>
-            </Show>
-            <div>
-              <dt>Insurance</dt>
-              <dd>{money(costs().insurance)}</dd>
-            </div>
-            <div>
-              <dt>Fees</dt>
-              <dd>{money(costs().fees)}</dd>
-            </div>
-            <div class={styles.costTotal} data-test-id="loans-costs-total">
-              <dt>
-                Total paid
-                <LoanEventTip
-                  copies={[totalCopy(costs(), props.formats)]}
-                  label="What the total is made of"
-                  testId="loans-costs-total-tip"
-                  overhang
-                />
-              </dt>
-              <dd>{money(costs().totalPaid)}</dd>
-            </div>
-            <div data-test-id="loans-costs-credit">
-              <dt>Cost of credit</dt>
-              <dd>{money(costs().costOfCredit)}</dd>
-            </div>
-          </dl>
-          <dl class={styles.costList} data-test-id="loans-costs-rates">
-            <div data-test-id="loans-costs-rate">
-              <dt>
-                Effective rate from the payout
-                <LoanEventTip
-                  copies={[rateCopy(costs(), props.formats)]}
-                  label="How the effective rate from the payout is worked out"
-                  testId="loans-costs-rate-tip"
-                  overhang
-                />
-              </dt>
-              <dd>{costs().effectiveRate === null ? '–' : ratePercent(costs().effectiveRate!)}</dd>
-            </div>
-            <div data-test-id="loans-costs-rate-today">
-              <dt>
-                Effective rate from today
-                <LoanEventTip
-                  copies={[todayRateCopy(costs(), props.formats)]}
-                  label="What the effective rate from today counts"
-                  testId="loans-costs-rate-today-tip"
-                  overhang
-                />
-              </dt>
-              <dd>{costs().todayRate === null ? '–' : ratePercent(costs().todayRate!)}</dd>
-            </div>
-            <Show when={costs().extraPayments > 0}>
-              <div data-test-id="loans-costs-rate-without">
+              <div>
+                <dt>Fees</dt>
+                <dd>{money(costs().fees)}</dd>
+              </div>
+              <div class={styles.costTotal} data-test-id="loans-costs-total">
                 <dt>
-                  Rate without extra payments
+                  Total paid
                   <LoanEventTip
-                    copies={[withoutExtrasCopy(costs())]}
-                    label="What the rate without extra payments counts"
-                    testId="loans-costs-rate-without-tip"
+                    copies={[totalCopy(costs(), props.formats)]}
+                    label="What the total is made of"
+                    testId="loans-costs-total-tip"
+                    overhang
+                  />
+                </dt>
+                <dd>{money(costs().totalPaid)}</dd>
+              </div>
+              <div data-test-id="loans-costs-credit">
+                <dt>Cost of credit</dt>
+                <dd>{money(costs().costOfCredit)}</dd>
+              </div>
+            </dl>
+            <dl class={styles.costList} data-test-id="loans-costs-rates">
+              <div data-test-id="loans-costs-rate">
+                <dt>
+                  Effective rate from the payout
+                  <LoanEventTip
+                    copies={[rateCopy(costs(), props.formats)]}
+                    label="How the effective rate from the payout is worked out"
+                    testId="loans-costs-rate-tip"
                     overhang
                   />
                 </dt>
                 <dd>
-                  {costs().withoutExtrasRate === null
-                    ? '–'
-                    : ratePercent(costs().withoutExtrasRate!)}
+                  {costs().effectiveRate === null ? '–' : ratePercent(costs().effectiveRate!)}
                 </dd>
               </div>
-            </Show>
-          </dl>
+              <div data-test-id="loans-costs-rate-today">
+                <dt>
+                  Effective rate from today
+                  <LoanEventTip
+                    copies={[todayRateCopy(costs(), props.formats)]}
+                    label="What the effective rate from today counts"
+                    testId="loans-costs-rate-today-tip"
+                    overhang
+                  />
+                </dt>
+                <dd>{costs().todayRate === null ? '–' : ratePercent(costs().todayRate!)}</dd>
+              </div>
+              <Show when={costs().extraPayments > 0}>
+                <div data-test-id="loans-costs-rate-without">
+                  <dt>
+                    Rate without extra payments
+                    <LoanEventTip
+                      copies={[withoutExtrasCopy(costs())]}
+                      label="What the rate without extra payments counts"
+                      testId="loans-costs-rate-without-tip"
+                      overhang
+                    />
+                  </dt>
+                  <dd>
+                    {costs().withoutExtrasRate === null
+                      ? '–'
+                      : ratePercent(costs().withoutExtrasRate!)}
+                  </dd>
+                </div>
+              </Show>
+            </dl>
+          </div>
         </Show>
       </section>
 

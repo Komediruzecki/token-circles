@@ -1502,6 +1502,7 @@ export default function AnalyticsRedesign() {
                             text="Months you kept money rise above zero. Months you spent more than you earned drop below it."
                             label="About Monthly net kept"
                             testId="analytics-net-kept-info"
+                            overhang
                           />
                         </div>
                       </div>
@@ -1540,6 +1541,7 @@ export default function AnalyticsRedesign() {
                             text={`The dashed line on each bar marks the ${SAVINGS_TARGET_PCT}% savings target.`}
                             label="About Quarterly savings rate"
                             testId="analytics-qrate-info"
+                            overhang
                           />
                         </div>
                       </div>

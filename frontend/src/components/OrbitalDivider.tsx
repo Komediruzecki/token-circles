@@ -80,7 +80,7 @@ export default function OrbitalDivider(props: OrbitalDividerProps) {
           <span class={styles.sun} aria-hidden="true" />
           <h2 class={styles.label}>{props.label}</h2>
           <Show when={props.info}>
-            <InfoTip text={props.info!} />
+            <InfoTip text={props.info!} class={styles.info} />
           </Show>
           <Show when={props.meta}>
             <span class={styles.meta}>{props.meta}</span>

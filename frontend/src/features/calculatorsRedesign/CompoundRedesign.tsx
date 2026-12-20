@@ -998,6 +998,7 @@ export default function CompoundRedesign() {
                 text="Every row uses the same deposit and monthly saving. Only the return rate changes."
                 label="About Return rate comparison"
                 testId="compound-scenarios-info"
+                overhang
               />
             </div>
           </div>

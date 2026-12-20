@@ -140,7 +140,7 @@
   min-width: 0;
 }
 
-/* A card title with its InfoTip beside it. The tip's 44 px box sets the row's height. */
+/* A card title with its InfoTip beside it; the tip reaches into the head's 12 px (overhang). */
 .titleRow {
   display: flex;
   align-items: center;
