@@ -9,6 +9,48 @@ All notable changes to Token Circles are documented here. The format is based on
 
 ## [Unreleased]
 
+### Loans follow the bank's repayment plan to the cent: rules 1 to 10, migration 0066 (#904)
+
+maff's request of 20 December 2026: exact calculations for the common Croatian loan types, from
+rules reverse-engineered on a real bank's annuity plan with a residual value (all of its rows
+reproduced). Every test uses invented numbers.
+
+- **Engine** (`shared/loanSchedule.ts`): an `Arithmetic` per loan. The app's own is the identity
+  (`money` changes nothing, `amount` is `annuityPayment`), so a loan without the new fields runs the
+  old expressions bit for bit. A loan follows its bank (`followsBank`) with a `repayment_type` or
+  `bank_rounding`: `monthlyRateOf` (rule 1, cut from `pct x 10^6 / 12` so 4.8 % is 0.004),
+  `roundToCent` (half away from zero, via `toPrecision(15)`), residual installments (rule 3), equal
+  principal (rule 4), `interim` (rule 5), keep-term by rule 3 and keep-installment by rule 8 (6),
+  dated extras with `day_interest` (7), `shortestTerm` by halving (8), interest-only months (9), and
+  undated extras on a due date followed by rule 8 (10). `events` records each rate change and
+  extra payment with its balance, day interest, rule and terms before and after. `bankTermsOf` is
+  the one mapping every runtime uses. Additive output only: `day_interest`, `interim` and
+  `summary.interimInterest` appear only when non-zero.
+- **Storage**: migration 0066 (`loans`: six columns; `loan_prepayments.paid_on`), all NULL for an
+  existing loan. IndexedDB keeps them on the record; `normalizeLoan` answers them empty for an older
+  one. No IndexedDB version bump (no index). The time machine names `loans.payout_date` and
+  `loan_prepayments.paid_on` as chosen dates.
+- **Schema** (`shared/loanSchema.ts`): the terms are in a checked value only when sent; pairs are
+  checked again when an edit changes either side (residual against principal and type, payout
+  against the first payment, interest-only months against the term); a day decides an extra
+  payment's month (`paymentsDueBy`), and a day outside the loan is refused naming its first and
+  last payment (`paidOnRangeMessage`).
+- **UI**: "Match my bank to the cent" in `LoanForm.tsx`; the forms send the terms only with a type
+  (or as none when clearing), so the dialog's body for a loan without them is unchanged
+  (`loanFormParity` holds). `loanEventCopy.ts` words the events for the "i" in `LoanSchedule.tsx`
+  (44 px targets, `.table .event-tip` over InfoTip's own `.trigger`, whose load order differs by
+  storage mode). `SupportContact` gains `inForm` (a button trigger, the dialog portalled so its form
+  is not nested in the loan's) and `intro`; `InfoTip` gains `class`.
+- **Tests**: `loanScheduleLegacy.test.ts` (26: SHA-256 of the engine's whole answer for 13 loans on
+  f4dd0570, stored with and without empty fields), `loanScheduleBank.test.ts` (30; 29 failed before;
+  expected figures from an independent Decimal reference), `loanSchemaBank.test.ts` (16; 14 failed
+  before), contract scenarios in both runtimes (6, incl. the every-rule loan equal to
+  `calculateLoan(BANK_PARITY_LOAN)` and the backup round trip; before the runtime changes the Worker
+  failed 4 of 4 and local-first 3 of 4), `loanBankCopy.test.ts` (13), `loan-bank-exact.spec.ts` (7;
+  all failed on the old UI). One existing assertion extended: the list's key inventory in
+  `loans-calculate.test.ts` names the six new columns. Frontend 874 files, 11,304 tests; Worker 248
+  files, 3,034 tests. Entry chunk 87.28 kB gzip. Loans tour: GATE PASSED, desktop and phone.
+
 ### The quick entry's orb fits once, and a crash keeps 5000 frames of its stack (#903)
 
 Reported on an iPhone (Firefox, so WebKit) at 390x655: `RangeError: Maximum call stack size
@@ -57,6 +99,7 @@ itself. The first report came the morning after #851 (fa85a152), which added the
   `RangeError: Maximum call stack size exceeded.` and the crash screen; after, 13 or 26 reads a
   key (one refit, or two when the ResizeObserver adds one) and no page error.
 - **Entry chunk**: 87.25 kB gzip; the sheet is a lazy chunk.
+
 
 ### Date and month inputs keep their box on iOS
 
