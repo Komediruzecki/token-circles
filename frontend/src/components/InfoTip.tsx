@@ -23,8 +23,15 @@
  * hash change) kept its panel on the next page, placed from its hidden icon's empty box at the
  * top left of the window. The panel closes as soon as its icon is no longer drawn.
  *
- * Nothing here occupies layout: the point of the rewrite is that an explanation no
- * longer pushes the control it explains out of line with its neighbour.
+ * The panel occupies no layout: an explanation never pushes the control it explains out of line
+ * with its neighbour. The trigger does, on purpose. Its glyph is a 16 px footnote mark with no ring
+ * and no fill, and the button around it is a 44 x 44 px box (Apple's minimum hit region, WCAG
+ * 2.5.5's size) taken in the layout rather than drawn past it with a pseudo-element or a negative
+ * margin. So the target can never reach over the row above or below, a separator or a card's edge:
+ * a line that holds one is 44 px tall. The glyph sits at the start of the box, 4 px after its
+ * label, and the box runs on into the free space after it; `leading` turns that round for a tip
+ * that comes before its text, such as a figure in a right-aligned column. On a 1280 px window the
+ * box stays 44 px: that window can be an iPad's.
  */
 import { createEffect, createSignal, createUniqueId, onCleanup, Show } from 'solid-js'
 import { Portal } from 'solid-js/web'
@@ -51,8 +58,19 @@ interface InfoTipProps {
   interactive?: boolean
   /** Optional rich content rendered below `text` inside the panel. */
   children?: JSX.Element
-  /** A class for the icon's button, beside its own: a larger target in a table, say. */
+  /** A class for the icon's button, beside its own. */
   class?: string
+  /**
+   * The tip comes before the text it explains, as beside a figure in a right-aligned column, which
+   * keeps the figure on the column's edge: the glyph sits at the end of its box, next to the text.
+   */
+  leading?: boolean
+  /**
+   * The line it sits on keeps its own height: the 44 px box reaches 10 px above and below the line
+   * instead of making it 44 px tall. Only where those 10 px are free on both sides (a heading's gap,
+   * a row's padding), so the box still meets no neighbour.
+   */
+  overhang?: boolean
 }
 
 /** Keeps the panel inside the viewport with a margin, whichever edge it runs at. */
@@ -73,8 +91,9 @@ export default function InfoTip(props: InfoTipProps) {
   // The theme scopes the icon sits in, worn by the panel at the end of the page.
   const [scope, setScope] = createSignal('')
   // A click pins the panel; hovering away then leaves it alone. Without this, reading a
-  // tip on a touch-and-mouse laptop means keeping the pointer perfectly still.
-  let pinned = false
+  // tip on a touch-and-mouse laptop means keeping the pointer perfectly still. Pinned, the panel
+  // also takes presses itself: one that went through it pressed whatever lay under the text.
+  const [pinned, setPinned] = createSignal(false)
   // Escape has to hand focus back to the trigger, and focus is also what opens the panel.
   // Without this the panel closed and reopened in the same tick, so Escape did nothing.
   let suppressFocusOpen = false
@@ -106,9 +125,14 @@ export default function InfoTip(props: InfoTipProps) {
       hide()
       return
     }
-    const box = trigger.getBoundingClientRect()
+    const own = trigger.getBoundingClientRect()
     // Never from an empty box: that is the top left of the window, not the icon.
-    if (box.width === 0 && box.height === 0) return
+    if (own.width === 0 && own.height === 0) return
+    // Beside the glyph, not the 44 px box around it, which runs on past the glyph: centred on
+    // the box, the panel sat 10 px off its icon, and 20 px under it. The box stands in where the
+    // glyph has no size of its own to give (a test's document).
+    const mark = trigger.querySelector('svg')?.getBoundingClientRect()
+    const box = mark && (mark.width > 0 || mark.height > 0) ? mark : own
     const margin = 8
     const width = panel?.offsetWidth ?? 280
     const height = panel?.offsetHeight ?? 0
@@ -137,19 +161,19 @@ export default function InfoTip(props: InfoTipProps) {
 
   const hide = () => {
     cancelCloseTimer()
-    pinned = false
+    setPinned(false)
     setOpen(false)
   }
 
   const scheduleHoverClose = () => {
-    if (pinned) return
+    if (pinned()) return
     if (!props.interactive) {
       setOpen(false)
       return
     }
     cancelCloseTimer()
     closeTimer = setTimeout(() => {
-      if (!pinned) setOpen(false)
+      if (!pinned()) setOpen(false)
       closeTimer = undefined
     }, 120)
   }
@@ -217,7 +241,15 @@ export default function InfoTip(props: InfoTipProps) {
       <button
         ref={trigger}
         type="button"
-        class={props.class ? `${styles.trigger} ${props.class}` : styles.trigger}
+        class={[
+          styles.trigger,
+          props.leading ? styles.leading : '',
+          props.overhang ? styles.overhang : '',
+          props.class ?? '',
+        ]
+          .filter(Boolean)
+          .join(' ')}
+        data-info-tip=""
         data-test-id={props.testId}
         data-active={props.active ? 'true' : undefined}
         aria-label={props.label ?? props.text}
@@ -228,7 +260,7 @@ export default function InfoTip(props: InfoTipProps) {
           if (e.pointerType === 'mouse') show()
         }}
         onPointerLeave={(e) => {
-          if (e.pointerType === 'mouse' && !pinned) scheduleHoverClose()
+          if (e.pointerType === 'mouse' && !pinned()) scheduleHoverClose()
         }}
         onFocus={() => {
           if (suppressFocusOpen) {
@@ -239,7 +271,7 @@ export default function InfoTip(props: InfoTipProps) {
         }}
         onBlur={(e) => {
           suppressFocusOpen = false
-          if (pinned) return
+          if (pinned()) return
           const next = e.relatedTarget as Node | null
           if (props.interactive && next && panel?.contains(next)) return
           setOpen(false)
@@ -250,18 +282,18 @@ export default function InfoTip(props: InfoTipProps) {
             const targets = focusablesIn(panel)
             if (targets.length > 0) {
               e.preventDefault()
-              pinned = true
+              setPinned(true)
               targets[0]!.focus()
             }
           }
         }}
         onClick={(e) => {
           e.stopPropagation()
-          if (open() && pinned) {
+          if (open() && pinned()) {
             hide()
             return
           }
-          pinned = true
+          setPinned(true)
           show()
           // Keyboard activation (Enter / Space yields detail === 0): move focus into the
           // portalled interactive panel so keyboard users can reach controls inside it.
@@ -271,8 +303,8 @@ export default function InfoTip(props: InfoTipProps) {
         }}
       >
         <svg
-          width="12"
-          height="12"
+          width="16"
+          height="16"
           fill="none"
           stroke="currentColor"
           stroke-width="2"
@@ -304,13 +336,15 @@ export default function InfoTip(props: InfoTipProps) {
               aria-label={props.interactive ? (props.label ?? props.text) : undefined}
               class={styles.panel}
               classList={{ [styles.panelInteractive]: Boolean(props.interactive) }}
+              data-pinned={pinned() ? 'true' : undefined}
               data-test-id={props.testId ? `${props.testId}-panel` : undefined}
               style={{ top: `${pos().top}px`, left: `${pos().left}px` }}
               onPointerEnter={() => {
                 if (props.interactive) cancelCloseTimer()
               }}
               onPointerLeave={(e) => {
-                if (props.interactive && e.pointerType === 'mouse' && !pinned) scheduleHoverClose()
+                if (props.interactive && e.pointerType === 'mouse' && !pinned())
+                  scheduleHoverClose()
               }}
               onKeyDown={(e) => {
                 if (!props.interactive || e.key !== 'Tab') return
