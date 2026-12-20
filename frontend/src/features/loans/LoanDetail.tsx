@@ -355,6 +355,7 @@ export default function LoanDetail(props: Props) {
                       canWrite={props.canWrite}
                       ownerName={props.ownerName}
                       formats={props.formats}
+                      today={today}
                     />
                   </Match>
                   <Match when={props.route.tab === 'extras'}>

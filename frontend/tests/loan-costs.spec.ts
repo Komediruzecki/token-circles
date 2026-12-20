@@ -243,9 +243,32 @@ for (const mode of MODES) {
           page.getByTestId('loans-costs-rate-tip'),
           'loans-costs-rate-tip-panel'
         )
-        await expect(rate).toContainText('Effective rate (EKS): 3.8587%')
-        await expect(rate).toContainText(
-          'As signed, without your extra payments and their fees: 3.7959%.'
+        await expect(rate).toContainText('Effective rate from the payout: 3.8587%')
+        await page.keyboard.press('Escape')
+
+        // From today: the loan pays out in 2040, so today's window is the payout's. Its "i" says
+        // it is the rate a bank prints on each new plan.
+        await expect(page.getByTestId('loans-costs-rate-today')).toContainText('3.86%')
+        const today = await openTip(
+          page,
+          page.getByTestId('loans-costs-rate-today-tip'),
+          'loans-costs-rate-today-tip-panel'
+        )
+        await expect(today).toContainText(
+          "Banks print this rate on each new repayment plan, so it's the one to compare with your latest plan."
+        )
+        await page.keyboard.press('Escape')
+
+        // Without extra payments: the same loan, its rate changes and charges kept.
+        await expect(page.getByTestId('loans-costs-rate-without')).toContainText('3.80%')
+        const without = await openTip(
+          page,
+          page.getByTestId('loans-costs-rate-without-tip'),
+          'loans-costs-rate-without-tip-panel'
+        )
+        await expect(without).toContainText('Rate without extra payments: 3.7959%')
+        await expect(without).toContainText(
+          'Everything else stays in: its rate changes, interim interest, insurance and its other fees.'
         )
         await page.keyboard.press('Escape')
 
@@ -267,6 +290,9 @@ for (const mode of MODES) {
         )
         await expect(why).toContainText(
           /Net: \D{0,4}2,237\.56 \+ \D{0,4}240\.00 − \D{0,4}50\.00 = \D{0,4}2,427\.56\./
+        )
+        await expect(why).toContainText(
+          "Each extra payment is compared on its own, so these rows don't add up exactly to all of them together."
         )
         await expectNoSidewaysScroll(page, 'Costs with an "i" open')
         await page.keyboard.press('Escape')

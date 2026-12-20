@@ -84,10 +84,31 @@ describe('the effective rate (EKS)', () => {
     )
   })
 
-  it('counts the insurance and the fees: 3.8587 % as the loan stands, 3.7959 % as signed', () => {
+  it('counts the insurance and the fees: 3.8587 % from the payout, 3.7959 % without extras', () => {
     const costs = loanCosts(LOAN, POLICIES, FEES)
     expect(costs.effectiveRate!).toBeCloseTo(0.03858728, 7)
-    expect(costs.signedRate!).toBeCloseTo(0.03795931, 7)
+    expect(costs.withoutExtrasRate!).toBeCloseTo(0.03795931, 7)
+  })
+})
+
+describe('the effective rate from today', () => {
+  it('starts from what is owed today and counts every later flow: 3.8883 % from 20 June 2043', () => {
+    const costs = loanCosts(LOAN, POLICIES, FEES, '2043-06-20')
+    // 100,000, less the principal of every installment due by then and the 5,000 paid in 2040.
+    expect(costs).toMatchObject({ today: '2043-06-20', owedToday: 73071.44 })
+    expect(costs.todayRate!).toBeCloseTo(0.038883459, 8)
+  })
+
+  it('comes to the conformal rate from a due date, with no charges after it', () => {
+    expect(loanCosts(LOAN, [], [], '2043-06-15').todayRate!).toBeCloseTo(0.030415929, 8)
+  })
+
+  it("is the payout's rate before the payout, and there is none once the loan is repaid", () => {
+    const before = loanCosts(LOAN, POLICIES, FEES, '2039-12-01')
+    expect(before.today).toBe('2040-01-08')
+    expect(before.todayRate).toBe(before.effectiveRate)
+    expect(loanCosts(LOAN, POLICIES, FEES, '2060-01-01').todayRate).toBeNull()
+    expect(loanCosts(LOAN, POLICIES, FEES).todayRate).toBeNull()
   })
 })
 

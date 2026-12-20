@@ -16,8 +16,14 @@
  * effective rate (rule 11, the EKS of Directive 2014/17/EU, Annex I) is the yearly rate at which
  * the payout equals all of those, each discounted from its date: time in years, counted back from
  * each date to the payout in whole months of 1/12 of a year and the days left over 365 (a part
- * month's 30.41666 days, 365/12). As the loan stands it counts the extra payments and their fees;
- * as signed it counts neither.
+ * month's 30.41666 days, 365/12). It is worked out over three windows:
+ *
+ *   - from the payout, as the loan stands: every payment of its life, extra payments included;
+ *   - from today: what is owed today as the starting amount, and every flow after today
+ *     (installments, planned extra payments, premiums and fees). This is the rate a bank prints on
+ *     each new repayment plan, and the one to compare with the newest;
+ *   - without extra payments: from the payout, the same loan with none of its extra payments or
+ *     the fees that count as theirs, its rate changes kept.
  *
  * What an extra payment saves is measured against the same loan without that one payment, all the
  * others kept: the months it brings the last payment forward, the interest it avoids (day interest
@@ -77,10 +83,18 @@ export interface LoanCosts {
   principal: number;
   /** Everything paid beyond the amount borrowed. */
   costOfCredit: number;
-  /** Rule 11 as the loan stands, a fraction a year (0.0349 is 3.49 %); null without a rate. */
+  /** Rule 11 from the payout as the loan stands, a fraction a year (0.0349 is 3.49 %). */
   effectiveRate: number | null;
-  /** The same as signed: without the extra payments and the fees that count as theirs. */
-  signedRate: number | null;
+  /**
+   * From `today`: what is owed then as the starting amount and every later flow. Null without a
+   * day, once nothing is left to pay, or for a loan that is never repaid.
+   */
+  todayRate: number | null;
+  /** The day `todayRate` starts from, and what is owed on it, after every payment due by then. */
+  today: string | null;
+  owedToday: number | null;
+  /** From the payout without the extra payments and the fees that count as theirs. */
+  withoutExtrasRate: number | null;
   /** The loan is never repaid: no total and no rate can be given. */
   neverRepaid: boolean;
 }
@@ -271,11 +285,65 @@ function flowsOf(
   return flows;
 }
 
-/** What the loan costs as it stands, and its effective rate as it stands and as signed. */
+/**
+ * Rule 11 from `today`: what is owed today, after every installment due and every extra payment
+ * made by then, as the starting amount, and every flow after today. Before the payout nothing has
+ * been paid, and the window is the payout's. Null once nothing is left to pay.
+ */
+function fromToday(
+  loan: LoanInput,
+  run: LoanAmortization,
+  premiums: readonly Premium[],
+  fees: readonly LoanCostFee[],
+  today: string
+): { rate: number | null; owed: number; from: string } | null {
+  const start = startOf(loan);
+  if (today < start) {
+    return {
+      rate: effectiveRateOf(start, flowsOf(loan, run, premiums, fees)),
+      owed: Number(loan.principal),
+      from: start,
+    };
+  }
+  let owed = Number(loan.principal);
+  const later: CashFlow[] = [];
+  for (const row of run.rows) {
+    if (row.date <= today) owed -= row.principal;
+    else later.push({ date: row.date, amount: -row.payment });
+  }
+  for (const event of run.events) {
+    if (event.kind !== 'extra') continue;
+    if (event.date <= today) owed -= event.amount;
+    else later.push({ date: event.date, amount: -event.amount });
+  }
+  if (run.interim && run.interim.to > today) {
+    later.push({ date: run.interim.to, amount: -run.interim.amount });
+  }
+  for (const premium of premiums) {
+    if (premium.date > today) later.push({ date: premium.date, amount: -premium.amount });
+  }
+  for (const fee of fees) {
+    const date = dayOf(fee.date);
+    if (date > today) later.push({ date, amount: -Number(fee.amount) });
+  }
+  if (later.length === 0) return null;
+  const left = roundToCent(owed);
+  return {
+    rate: effectiveRateOf(today, [{ date: today, amount: left }, ...later]),
+    owed: left,
+    from: today,
+  };
+}
+
+/**
+ * What the loan costs as it stands, and its effective rate from the payout, from `today` (the
+ * person's YYYY-MM-DD) when given, and without extra payments.
+ */
 export function loanCosts(
   loan: LoanInput,
   policies: readonly InsurancePolicy[] = [],
-  fees: readonly LoanCostFee[] = []
+  fees: readonly LoanCostFee[] = [],
+  today?: string
 ): LoanCosts {
   const run = amortizeLoan(loan);
   const planned = amortizeLoan({ ...loan, prepayments: [], extra_rules: [] });
@@ -292,7 +360,11 @@ export function loanCosts(
   const principal = Number(loan.principal);
   const totalPaid = roundToCent(installments + extraPayments + interim + insurance + feeTotal);
   const extraFees = new Set([...feesOfExtras(loan, fees).values()].flat());
-  const signedPremiums = neverRepaid ? [] : insurancePremiums(policies, from, plannedTo, plannedTo);
+  const plannedPremiums = neverRepaid
+    ? []
+    : insurancePremiums(policies, from, plannedTo, plannedTo);
+  const day = dayOf(today);
+  const now = neverRepaid || !day ? null : fromToday(loan, run, premiums, fees, day);
   return {
     from,
     to,
@@ -308,14 +380,17 @@ export function loanCosts(
     principal,
     costOfCredit: roundToCent(totalPaid - principal),
     effectiveRate: neverRepaid ? null : effectiveRateOf(from, flowsOf(loan, run, premiums, fees)),
-    signedRate: neverRepaid
+    todayRate: now?.rate ?? null,
+    today: now?.from ?? null,
+    owedToday: now?.owed ?? null,
+    withoutExtrasRate: neverRepaid
       ? null
       : effectiveRateOf(
           from,
           flowsOf(
             loan,
             planned,
-            signedPremiums,
+            plannedPremiums,
             fees.filter((fee) => !extraFees.has(fee))
           )
         ),

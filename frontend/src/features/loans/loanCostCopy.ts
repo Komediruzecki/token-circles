@@ -50,24 +50,51 @@ export function totalCopy(costs: LoanCosts, f: Formats): EventCopy {
   return { title: `Total paid: ${f.money(costs.totalPaid)}`, lines }
 }
 
-/** The effective rate, how it is worked out, and the rate as signed. */
+/** The effective rate from the payout, and how it is worked out. */
 export function rateCopy(costs: LoanCosts, f: Formats): EventCopy {
   const rate = costs.effectiveRate
-  const lines = [
-    `The yearly rate at which the ${f.money(costs.principal)} paid out on ${day(costs.from)} equals all that is paid back, each amount counted on its date: installments, extra payments, interim interest, insurance and fees.`,
-    'Time is counted in years: a month is 1/12 of one, and the days of a part month count at 30.42 to the month, as EU Directive 2014/17/EU sets it.',
-  ]
-  if (costs.signedRate !== null && costs.extraPayments > 0) {
-    lines.push(
-      `As signed, without your extra payments and their fees: ${ratePercent(costs.signedRate, 4)}.`
-    )
-  }
   return {
     title:
       rate === null
-        ? 'Effective rate (EKS): none'
-        : `Effective rate (EKS): ${ratePercent(rate, 4)}`,
-    lines,
+        ? 'Effective rate from the payout: none'
+        : `Effective rate from the payout: ${ratePercent(rate, 4)}`,
+    lines: [
+      `The yearly rate at which the ${f.money(costs.principal)} paid out on ${day(costs.from)} equals all that is paid back, each amount counted on its date: installments, extra payments, interim interest, insurance and fees.`,
+      'Time is counted in years: a month is 1/12 of one, and the days of a part month count at 30.42 to the month, as EU Directive 2014/17/EU sets it.',
+    ],
+  }
+}
+
+/** The effective rate from today: what a bank prints on each new plan. */
+export function todayRateCopy(costs: LoanCosts, f: Formats): EventCopy {
+  const rate = costs.todayRate
+  if (rate === null || costs.today === null || costs.owedToday === null) {
+    return {
+      title: 'Effective rate from today: none',
+      lines: ['Nothing is left to pay on this loan, so there is no rate from today.'],
+    }
+  }
+  return {
+    title: `Effective rate from today: ${ratePercent(rate, 4)}`,
+    lines: [
+      "Banks print this rate on each new repayment plan, so it's the one to compare with your latest plan.",
+      `It starts from the ${f.money(costs.owedToday)} owed on ${day(costs.today)} and counts every payment after that day: installments, planned extra payments, insurance and fees.`,
+    ],
+  }
+}
+
+/** The effective rate without extra payments, and what it counts. */
+export function withoutExtrasCopy(costs: LoanCosts): EventCopy {
+  const rate = costs.withoutExtrasRate
+  return {
+    title:
+      rate === null
+        ? 'Rate without extra payments: none'
+        : `Rate without extra payments: ${ratePercent(rate, 4)}`,
+    lines: [
+      'The effective rate from the payout of the same loan with none of its extra payments, and none of the fees paid for them.',
+      'Everything else stays in: its rate changes, interim interest, insurance and its other fees.',
+    ],
   }
 }
 
@@ -99,6 +126,9 @@ export function savingCopy(saving: ExtraPaymentSaving, f: Formats): EventCopy {
   )
   lines.push(
     `Net: ${f.money(saving.interestSaved)} + ${f.money(saving.insuranceSaved)} − ${f.money(saving.feesPaid)} = ${f.money(saving.net!)}.`
+  )
+  lines.push(
+    "Each extra payment is compared on its own, so these rows don't add up exactly to all of them together."
   )
   return { title, lines }
 }

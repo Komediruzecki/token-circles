@@ -7,7 +7,14 @@ import { describe, expect, it } from 'vitest'
 import { extraPaymentSavings, loanCosts } from '../../../../../shared/loanCosts'
 import { feeBody, policyBody } from '../costForms'
 import { formatsFor } from '../loanCopy'
-import { rateCopy, ratePercent, savingCopy, totalCopy } from '../loanCostCopy'
+import {
+  rateCopy,
+  ratePercent,
+  savingCopy,
+  todayRateCopy,
+  totalCopy,
+  withoutExtrasCopy,
+} from '../loanCostCopy'
 import type { InsurancePolicy, LoanCostFee } from '../../../../../shared/loanCosts'
 import type { LoanInput } from '../../../../../shared/loanSchedule'
 
@@ -48,14 +55,36 @@ describe("the Costs tab's words", () => {
     })
   })
 
-  it('says how the effective rate is worked out, and the rate as signed', () => {
+  it('says how the rate from the payout is worked out', () => {
     const copy = rateCopy(loanCosts(LOAN, POLICIES, FEES), f)
-    expect(copy.title).toBe('Effective rate (EKS): 3.8587%')
+    expect(copy.title).toBe('Effective rate from the payout: 3.8587%')
     expect(copy.lines[0]).toBe(
       'The yearly rate at which the €100,000.00 paid out on 8 Jan 2040 equals all that is paid back, each amount counted on its date: installments, extra payments, interim interest, insurance and fees.'
     )
-    expect(copy.lines).toContain('As signed, without your extra payments and their fees: 3.7959%.')
     expect(ratePercent(0.0385872)).toBe('3.86%')
+  })
+
+  it('says the rate from today is the one a bank prints, and what it counts', () => {
+    expect(todayRateCopy(loanCosts(LOAN, POLICIES, FEES, '2043-06-20'), f)).toEqual({
+      title: 'Effective rate from today: 3.8883%',
+      lines: [
+        "Banks print this rate on each new repayment plan, so it's the one to compare with your latest plan.",
+        'It starts from the €73,071.44 owed on 20 Jun 2043 and counts every payment after that day: installments, planned extra payments, insurance and fees.',
+      ],
+    })
+    expect(todayRateCopy(loanCosts(LOAN, POLICIES, FEES, '2060-01-01'), f).title).toBe(
+      'Effective rate from today: none'
+    )
+  })
+
+  it('says what the rate without extra payments keeps', () => {
+    expect(withoutExtrasCopy(loanCosts(LOAN, POLICIES, FEES))).toEqual({
+      title: 'Rate without extra payments: 3.7959%',
+      lines: [
+        'The effective rate from the payout of the same loan with none of its extra payments, and none of the fees paid for them.',
+        'Everything else stays in: its rate changes, interim interest, insurance and its other fees.',
+      ],
+    })
   })
 
   it('says what an extra payment saves, each part with its sum', () => {
@@ -67,6 +96,7 @@ describe("the Costs tab's words", () => {
         'Insurance that stops with the loan: 1 premium no longer paid (Property €240.00, 8 Jan 2050).',
         'Fees for it: €50.00 (Extra payment paperwork, 27 Mar 2040).',
         'Net: €2,237.56 + €240.00 − €50.00 = €2,427.56.',
+        "Each extra payment is compared on its own, so these rows don't add up exactly to all of them together.",
       ],
     })
   })
