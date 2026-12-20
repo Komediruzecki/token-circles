@@ -286,4 +286,41 @@ describe('Tags, deleting a tag already deleted', () => {
       process.off('unhandledRejection', keep)
     }
   })
+
+  // Review of #900: any other failure (the server failing, no connection) said "Nothing tagged in
+  // this period yet", with no word of the failure. It says the details didn't load, and Try again
+  // reads them again.
+  for (const [label, status] of [
+    ['the server failing', 500],
+    ['no connection', 0],
+  ] as const) {
+    it(`says the details didn't load on ${label}, and Try again reads them`, async () => {
+      await (await getDB()).add('tags', { id: TRIP, profile_id: 1, name: 'Trip', color: '#22aa66' })
+      const { api } = await import('../../core/api')
+      const { ApiError } = await import('../../core/apiError')
+      const read = api.getTagSummary.bind(api)
+      const details = vi
+        .spyOn(api, 'getTagSummary')
+        .mockRejectedValueOnce(new ApiError(status, 'Something went wrong'))
+      await mount('tags', () => details.mock.calls.length > 0)
+      const failed = () => host.querySelector('[data-test-id="tag-detail-error"]')
+
+      await vi.waitFor(() => {
+        expect(failed()?.textContent).toContain("Couldn't load the details for Trip.")
+      })
+      expect(host.textContent).not.toContain('Nothing tagged in this period yet')
+
+      details.mockImplementation((...args) => read(...args))
+      await click(() =>
+        Array.from(failed()?.querySelectorAll('button') ?? []).find(
+          (b) => b.textContent?.trim() === 'Try again'
+        )
+      )
+      await vi.waitFor(() => {
+        expect(failed()).toBeNull()
+        expect(host.textContent).toContain('Nothing tagged in this period yet')
+      })
+      expect(details).toHaveBeenCalledTimes(2)
+    })
+  }
 })

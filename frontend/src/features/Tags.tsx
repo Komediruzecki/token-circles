@@ -178,23 +178,29 @@ export default function Tags() {
   // read of `detail.latest` then throws, and with no boundary around them that surfaced as an
   // unhandled rejection (CI on 4de8b166) or took the page down. A tag deleted in another tab or on
   // another device answers 404: it drops out of the list without a word, as gone is all it says.
-  // Any other failure leaves the panel empty, and the next refresh asks again.
+  // Any other failure (the server failing, no connection) is recorded, and the panel says the
+  // details didn't load and offers Try again, rather than claim nothing is tagged.
   const [detail, { refetch: refetchDetail }] = createResource(
     () => {
       const id = selectedTagId()
       return id === null ? null : { id, from: range().from, to: range().to }
     },
     (key) =>
-      api
-        .getTagSummary(key.id, { startDate: key.from, endDate: key.to })
-        .catch((err: unknown): Models.TagDetailSummary | null => {
-          if (errorStatus(err) === 404) {
-            if (selectedTagId() === key.id) setSelectedTagId(null)
-            refreshOverview()
-          }
-          return null
-        })
+      api.getTagSummary(key.id, { startDate: key.from, endDate: key.to }).then(
+        (summary) => ({ summary, failed: false }),
+        (err: unknown): { summary: Models.TagDetailSummary | null; failed: boolean } => {
+          if (errorStatus(err) !== 404) return { summary: null, failed: true }
+          if (selectedTagId() === key.id) setSelectedTagId(null)
+          refreshOverview()
+          return { summary: null, failed: false }
+        }
+      )
   )
+
+  /** The selected tag's details, once read. */
+  const tagDetail = () => detail.latest?.summary ?? null
+  /** True when the details could not be read for a reason other than the tag being gone. */
+  const detailFailed = () => detail.latest?.failed === true
 
   /** As refreshOverview, for the selected tag's detail panel. Declared after its resource so it
    *  can't be called from setup code before `refetchDetail` is initialised. */
@@ -414,7 +420,7 @@ export default function Tags() {
   // ── Chart data ─────────────────────────────────────────────────────────────
 
   const chartData = createMemo(() => {
-    const months = detail.latest?.monthly ?? []
+    const months = tagDetail()?.monthly ?? []
     return {
       labels: months.map((m) => monthLabel(m.month)),
       datasets: [
@@ -443,7 +449,7 @@ export default function Tags() {
     }
   })
 
-  const hasChartData = createMemo(() => (detail.latest?.monthly.length ?? 0) > 0)
+  const hasChartData = createMemo(() => (tagDetail()?.monthly.length ?? 0) > 0)
 
   /** A tag card's normal contents — split out so the card can host the edit form in its place. */
   const tagCardBody = (tag: Models.TagSummary) => (
@@ -736,62 +742,75 @@ export default function Tags() {
       <Show when={selectedTag()}>
         {(tag) => (
           <>
-            <div class={styles.detailGrid}>
-              <div class={styles.chartCard}>
-                <h3 class={styles.cardTitle}>Monthly flow</h3>
-                <Show
-                  when={hasChartData()}
-                  fallback={
-                    <div class={styles.emptyState}>
-                      <p>Nothing tagged in this period yet</p>
-                      <p>Add a rule below and apply it to your existing transactions.</p>
+            <Show when={detailFailed()}>
+              <div class={styles.loadError} data-test-id="tag-detail-error">
+                <span>Couldn't load the details for {tag().name}.</span>
+                <button class={styles.secondaryButton} type="button" onClick={refreshDetail}>
+                  Try again
+                </button>
+              </div>
+            </Show>
+            <Show when={!detailFailed()}>
+              <div class={styles.detailGrid}>
+                <div class={styles.chartCard}>
+                  <h3 class={styles.cardTitle}>Monthly flow</h3>
+                  <Show
+                    when={hasChartData()}
+                    fallback={
+                      <div class={styles.emptyState}>
+                        <p>Nothing tagged in this period yet</p>
+                        <p>Add a rule below and apply it to your existing transactions.</p>
+                      </div>
+                    }
+                  >
+                    <div class={styles.chartBox}>
+                      <Chart
+                        type="bar"
+                        data={chartData()}
+                        options={{
+                          responsive: true,
+                          maintainAspectRatio: false,
+                          plugins: {
+                            legend: {
+                              position: 'top',
+                              labels: { usePointStyle: true, padding: 14 },
+                            },
+                          },
+                          scales: { y: { beginAtZero: true } },
+                        }}
+                        height={280}
+                      />
                     </div>
-                  }
-                >
-                  <div class={styles.chartBox}>
-                    <Chart
-                      type="bar"
-                      data={chartData()}
-                      options={{
-                        responsive: true,
-                        maintainAspectRatio: false,
-                        plugins: {
-                          legend: { position: 'top', labels: { usePointStyle: true, padding: 14 } },
-                        },
-                        scales: { y: { beginAtZero: true } },
-                      }}
-                      height={280}
-                    />
-                  </div>
-                </Show>
-              </div>
+                  </Show>
+                </div>
 
-              <div class={styles.breakdownCard}>
-                <h3 class={styles.cardTitle}>By category</h3>
-                <Show
-                  when={(detail.latest?.categories.length ?? 0) > 0}
-                  fallback={<p class={styles.muted}>No tagged transactions in this period.</p>}
-                >
-                  <ul class={styles.breakdownList}>
-                    <For each={detail.latest?.categories ?? []}>
-                      {(row) => (
-                        <li class={styles.breakdownRow}>
-                          <span class={styles.tagDot} style={{ background: row.color }} />
-                          <span class={styles.breakdownName}>{row.name}</span>
-                          <span class={styles.breakdownType}>{row.type}</span>
-                          <span
-                            class={`${styles.breakdownTotal} ${row.type === 'income' ? styles.positive : styles.negative}`}
-                          >
-                            {formatCurrency(row.total)}
-                          </span>
-                          <span class={styles.breakdownCount}>{row.count}</span>
-                        </li>
-                      )}
-                    </For>
-                  </ul>
-                </Show>
+                <div class={styles.breakdownCard}>
+                  <h3 class={styles.cardTitle}>By category</h3>
+                  <Show
+                    when={(tagDetail()?.categories.length ?? 0) > 0}
+                    fallback={<p class={styles.muted}>No tagged transactions in this period.</p>}
+                  >
+                    <ul class={styles.breakdownList}>
+                      <For each={tagDetail()?.categories ?? []}>
+                        {(row) => (
+                          <li class={styles.breakdownRow}>
+                            <span class={styles.tagDot} style={{ background: row.color }} />
+                            <span class={styles.breakdownName}>{row.name}</span>
+                            <span class={styles.breakdownType}>{row.type}</span>
+                            <span
+                              class={`${styles.breakdownTotal} ${row.type === 'income' ? styles.positive : styles.negative}`}
+                            >
+                              {formatCurrency(row.total)}
+                            </span>
+                            <span class={styles.breakdownCount}>{row.count}</span>
+                          </li>
+                        )}
+                      </For>
+                    </ul>
+                  </Show>
+                </div>
               </div>
-            </div>
+            </Show>
 
             <OrbitalDivider
               id="tags-sec-rules"
