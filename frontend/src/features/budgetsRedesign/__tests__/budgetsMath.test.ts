@@ -14,7 +14,6 @@ import {
   effectiveAllocated,
   filterAllocations,
   forecastRows,
-  isFixedCost,
   isNearOrOver,
   isUnbudgeted,
   maxSpend,
@@ -264,8 +263,9 @@ describe('refunds and over-budget', () => {
 
   it('the forecast bar of a refunded category is empty, never negative', () => {
     const r = row('Clothing', 200, -30)
-    // -30 / 10 * 30 = -90 projected; 290 left; -45% clamps to an empty bar.
-    expect(forecastRows([r], saved, 10, 30)[0]).toMatchObject({ projected: -90, diff: 290, pct: 0 })
+    // A refund is not carried forward at a pace: -30 projected, 230 left, -15% clamps to an
+    // empty bar.
+    expect(forecastRows([r], saved, 10, 30)[0]).toMatchObject({ projected: -30, diff: 230, pct: 0 })
   })
 
   it('a net-refund month reads as a refund on the ring, never as a negative percent', () => {
@@ -379,13 +379,24 @@ describe('filterAllocations', () => {
 })
 
 describe('warmCategoryId and paceLead', () => {
-  it('flags a fixed cost only once it is over', () => {
-    const rent = row('Rent', 1000, 950)
-    expect(isFixedCost('Housing')).toBe(true)
-    expect(isFixedCost('Mortgage payment')).toBe(true)
-    expect(warmCategoryId([rent], saved)).toBeNull()
-    const rentOver = row('Rent', 1000, 1050)
-    expect(warmCategoryId([rentOver], saved)).toBe(rentOver.category_id)
+  it('flags a category its bills have settled only once it is over, whatever it is called', () => {
+    // Rent paid on its bill, nothing else spent and nothing more due: done for the month.
+    for (const name of ['Rent', 'Najam']) {
+      const rent = row(name, 1000, 950)
+      const bills = new Map([[rent.category_id, { left: 0, paid: 950 }]])
+      expect(warmCategoryId([rent], saved, bills), name).toBeNull()
+      const rentOver = row(name, 1000, 1050)
+      const billsOver = new Map([[rentOver.category_id, { left: 0, paid: 1050 }]])
+      expect(warmCategoryId([rentOver], saved, billsOver), name).toBe(rentOver.category_id)
+    }
+  })
+
+  it('flags a category near its limit that no bill explains, whatever it is called', () => {
+    // Its name was enough to leave Housing out, and to keep Parents in.
+    for (const name of ['Housing', 'Parents']) {
+      const near = row(name, 1000, 950)
+      expect(warmCategoryId([near], saved, new Map()), name).toBe(near.category_id)
+    }
   })
 
   it('flags the most used category, the first one on a tie', () => {
@@ -435,14 +446,26 @@ describe('monthParts', () => {
 })
 
 describe('forecastRows', () => {
-  it('keeps a fixed cost as spent and caps the list at six rows with a limit', () => {
-    const rent = row('Rent', 1000, 1000)
+  it('keeps a paid bill as spent, adds a bill still due, and caps the list at six rows with a limit', () => {
+    const rent = row('Najam', 1000, 1000)
+    const phone = row('Phone', 100, 10)
     const rest = Array.from({ length: 7 }, (_, i) => row(`C${i}`, 100, 10))
-    const out = forecastRows([rent, ...rest], saved, 10, 30)
+    const bills = new Map([
+      [rent.category_id, { left: 0, paid: 1000 }],
+      // 10 paid on its bill, and 40 more due by the month's end.
+      [phone.category_id, { left: 40, paid: 10 }],
+    ])
+    const out = forecastRows([rent, phone, ...rest], saved, 10, 30, bills)
     expect(out).toHaveLength(6)
     expect(out[0]).toMatchObject({ projected: 1000, diff: 0, pct: 100 })
+    expect(out[1]).toMatchObject({ projected: 50, diff: 50, pct: 50 })
     // 10 / 10 * 30 = 30 of 100.
-    expect(out[1]).toMatchObject({ projected: 30, diff: 70, pct: 30 })
+    expect(out[2]).toMatchObject({ projected: 30, diff: 70, pct: 30 })
+  })
+
+  it('carries forward the pace of a category named like a fixed cost with no bill', () => {
+    const [housing] = forecastRows([row('Housing', 1000, 500)], saved, 10, 30)
+    expect(housing).toMatchObject({ projected: 1500, diff: -500 })
   })
 
   it('with no limit anywhere, sizes bars against the largest projection', () => {
