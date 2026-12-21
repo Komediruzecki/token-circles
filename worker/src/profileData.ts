@@ -329,6 +329,17 @@ export function profileRowDeletes(
   for (const table of PROFILE_TABLES) {
     add(`DELETE FROM ${table} WHERE profile_id ${ph.sql}`, ph.param);
   }
+  // The bill matcher's last answer names the deleted bills, charges and transactions (migration
+  // 0060). It goes, and the row stays with `inputs` moved on: a run that read the deleted rows and
+  // ends after this matches no row, so it cannot store its answer again, and a later run starts
+  // from a number no earlier run began on.
+  add(
+    `UPDATE bill_matcher_runs
+        SET inputs = inputs + 1, watching = 0, ran_inputs = NULL, ran_on = NULL,
+            ran_build = NULL, ran_start = NULL, answer = NULL
+      WHERE profile_id ${ph.sql}`,
+    ph.param
+  );
   if (options.includeSettings) {
     for (const table of PROFILE_SETUP_TABLES) {
       add(`DELETE FROM ${table} WHERE profile_id ${ph.sql}`, ph.param);
