@@ -51,6 +51,8 @@
   width: 16px;
   height: 16px;
   border-radius: 50%;
+  /* The scope dot sits past the top right of the glyph's round box: unclipped, it stays a dot. */
+  overflow: visible;
   transition:
     color 0.15s ease,
     background 0.15s ease,

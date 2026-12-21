@@ -25,6 +25,8 @@ The owner picked direction A ("Ledger rows") from a mockup round on 21 December 
     (`summary-selected-mark`, with its ResizeObserver and font-load measuring) are gone.
   - A small "Today" sits over Net worth (`summary-today`), the one figure the period never
     filters. It is out of the flow, so the label keeps the same line as on every other row.
+  - The card body's minimum is 240 px, four 60 px rows, so a phone's card keeps one height
+    loading and loaded (it was 260 px, which stretched each row to 65 px).
   - The row reaches 10 px into the card's padding, so the labels share the title's left edge
     (16 px from the border; they were at 37 px against a 20 px title).
 - **Behaviour kept:** the radiogroup, Kept as the default, Trace by button, long press and right
@@ -43,7 +45,9 @@ The owner picked direction A ("Ledger rows") from a mockup round on 21 December 
   a 3.5 px dot in `--primary`, cut out of the ring by `--card-bg`. It used to be a 24 px disc in
   `--accent-warm` with an orange dot. DESIGN.md's One Warm Touch Rule keeps the warm accent for
   one time-sensitive element per view, and the Summary alone drew four of these discs whenever
-  two profiles were selected. The glyph keeps its secondary ink when the scope is narrowed.
+  two profiles were selected. The glyph keeps its secondary ink when the scope is narrowed. The
+  glyph's svg is now `overflow: visible`: its round box (`border-radius: 50%`, for the focus ring)
+  clipped any dot past its top right corner to a thin arc on the ring.
 - **One title row for an "i"**: `InfoTipRow` (exported from InfoTip.tsx, `as="span"` inside a
   sentence) replaces eleven identical per-page copies of
   `display: flex; align-items: center; min-width: 0`:
