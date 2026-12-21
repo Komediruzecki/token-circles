@@ -128,12 +128,11 @@ completely ... from that views settings panel".
 
 ### Quick entries: an outbox, the device's lists while a read hangs, one notice at a time
 
-Reported on an iPhone against dev on 6.0.0. The orb opened online, 50 was typed and the wifi
-turned off: the categories didn't load ("Loading your categories…"); back online they appeared at
-once. Offline again, Add held the orb in "Adding…" with no word for over 5 s, until the wifi came
-back; then it closed and two toasts showed together, "No connection, so this entry waits…" and
-right under it "The entry that was waiting is in your account now." The data was right (one
-entry, synced once); the flow was not.
+On 6.0.0, on an iPhone with the wifi turned off while the orb was open: the categories stayed on
+"Loading your categories…" until the connection came back. Add then held the orb in "Adding…"
+with no word for over 5 s, until the connection came back; then it closed and two toasts showed
+together, "No connection, so this entry waits…" and right under it "The entry that was waiting is
+in your account now." The data was right (one entry, synced once); the flow was not.
 
 - **Root cause of the stuck sheet.** iOS can go on reporting `navigator.onLine === true` after the
   wifi drops, so `connectivity.connection()` stayed `online` and nothing failed fast: the add was
@@ -168,7 +167,7 @@ entry, synced once); the flow was not.
   - A reload during the first send keeps the item, and the next start counts and sends it, where
     before an add on its way was lost with the page.
   - Local-first (no account owns a queue) and a device whose storage refuses the item still send
-    inline as before, with the 3 s hand-over in place of 15 s.
+    inline as before, with their 15 s wait.
     The first send holds the quick lists' reads (`quickEntryLists.holdListReads`, which
     `quickEntrySave` now uses too) until it is answered or handed over, so a command bar kept open
     with Alt+Enter still reads each list once after a save, not three times.
@@ -190,9 +189,23 @@ entry, synced once); the flow was not.
   - Undo. "Entry added" (App's `quickEntrySaved`) has Undo, which deletes the row
     (`entryQueueWrites.removeSavedEntry`, `deleteTransaction(id, { confirmCheckChange: true })`:
     it puts back what was there a moment ago, so it asks no balance question). Every "this entry
-    waits" notice has Undo too (`undoWaitingEntry`): the item goes, and the key is remembered in
-    this tab, so a send already on its way that lands afterwards has its row deleted
-    (`undoneSaved`, checked by the first send and by the sender) and says nothing of a save.
+    waits" notice has Undo too (`undoWaitingEntry`), and Review's Drop works the same way
+    (`dropWaitingEntry`). An item carries `sent: true` once any send of it has started (the
+    first send, a resend, or the inline path's failed send). Undo of one never sent takes it out.
+    Undo of one that was sent keeps it, marked `undone`: no longer counted, listed or asked about
+    at a sign-out, and left by "Drop them and sign out". The sender of any tab, after a reload
+    too, takes an undone entry by sending it with its key (the Worker answers with the row it
+    saved, or makes it), deleting that row in the entry's profile
+    (`DELETE /api/transactions/:id?confirmCheckChange=true`) and dropping the entry; a 410
+    `CLIENT_KEY_DELETED`, a refusal or a 404 on the delete drop it too, no answer keeps it for the
+    next pass. It says nothing: the person read "Entry removed." already. A first send or a
+    resend answered after Undo hands the row to the same path, so no "is in your account" notice
+    follows an Undo. A Drop of a refused entry takes it out: a resend of a saved entry is answered
+    with its row, never refused, so a refused one never landed.
+  - The inline path (local-first, or storage that refuses the item) waits `ANSWER_TIMEOUT_MS`
+    (15 s) again, as before this change: with nobody to keep the entry for, an add said to have
+    failed while it still lands would be added again with a new key and be in twice. 3 s is the
+    outbox's only.
   - `SERVER_WAITING_TOAST` now reads "Token Circles can't take this entry right now, so it waits
     on this device. It's added to your account once it can.": "isn't answering" was not true of
     a 500, nor of a 502 to 504, which are answers.
@@ -219,7 +232,7 @@ entry, synced once); the flow was not.
   while the entry already waits on the device; not changed here.
 - **Not IndexedDB.** The brief asked for the lists from IndexedDB. In account mode the app keeps no
   IndexedDB copy of the Worker's data; the quick lists have been kept in localStorage since 6.0.0
-  (`tc-quick-lists:*`, maff's rule for when they go). The bug was when the copy was offered, not
+  (`tc-quick-lists:*`, with the rule for when they go recorded under 6.0.0). The bug was when the copy was offered, not
   where it was stored, so it stays in localStorage.
 - **Tests.** `entryQueue.test.ts`: `quickAddPlan`; the outbox kept and answered at once, not counted
   while sending, leaving on 2xx with `onSaved`; a send that never settles counts as waiting at 3 s
@@ -229,8 +242,12 @@ entry, synced once); the flow was not.
   local-first and refused storage send inline; a pass's notice takes the waiting one's place in
   the real toast store; the app closed right after Add (left alone, then sent past the hold); a
   second tab (sends nothing, says nothing); a sign-out within the first send (asks); a 500 on
-  the first send (waits); Undo on the waiting notice (gone, and a late row deleted) and on Entry
-  added. `quickEntryLists.test.ts`: the kept copy
+  the first send (waits); Undo of a never-sent entry (sends nothing); Undo after an answer lost on
+  the way, then a reload and the connection back (the row deleted, nothing said); no answer to the
+  delete (kept for the next pass); a 410 after Undo (dropped); Undo while a first send and a
+  resend are both out and both answered (no row, no "in" notice); Undo in one tab and the other
+  tab removing the row; Drop in Review; "Drop them and sign out" leaving an undone entry; a
+  local-first add answered after 5 s (saved once); Undo on Entry added. `quickEntryLists.test.ts`: the kept copy
   stands in while a read hangs and the answer replaces it; it stays when the read gets no answer;
   it is not shown over an answer that came first; a tab that said an entry waits says it is in
   when another tab sent it, once. Playwright `offline-orb-phone.spec.ts` (390x844,
