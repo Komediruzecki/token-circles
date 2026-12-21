@@ -57,6 +57,7 @@ import { sweepExpiredSessions } from './auth';
 import { sweepAuthLogs } from './authlog';
 import { errorResponse, rejectMalformedJson } from './error-response';
 import { type TokenIdentity } from './apitoken';
+import type { HeldSession } from './auth';
 import { readTimeZone } from './local-date';
 import { requireAppRequest } from './request-origin';
 import { WORKER_BUILD } from './build-stamp';
@@ -71,7 +72,7 @@ export interface Env {
   APP_ORIGINS?: string; // comma-separated extra allowed returnTo origins
   API_PUBLIC_ORIGIN?: string; // public origin of THIS worker — email links (unsubscribe) target it
   ABOUT_ORIGIN?: string; // var — the about site the mails link to (articles, legal pages); unset → https://about.tokencircles.com
-  COOKIE_DOMAIN?: string; // e.g. ".yourdomain.com" to share the session cookie with the app
+  COOKIE_DOMAIN?: string; // e.g. ".yourdomain.com": the Domain of the 6.0.0 session cookie, read only to clear it (auth.ts)
   APP_ENV?: string; // 'development' drops the Secure cookie flag for local http dev
   RECEIPTS?: R2Bucket; // R2 bucket for premium receipt files (optional until the bucket exists)
   STRIPE_SECRET_KEY?: string; // secret — Stripe API key (sk_…); unset → billing endpoints 501
@@ -99,6 +100,8 @@ export type AppEnv = {
   Variables: {
     userId: number;
     sessionId?: string;
+    /** The session cookie requireAuth signed in with (auth.ts moveSessionCookie). */
+    heldSession?: HeldSession;
     /** users.token_version as requireAuth read it; writes that add a way in are bound to it. */
     tokenVersion?: number;
     token?: TokenIdentity;
