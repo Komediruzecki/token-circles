@@ -19,7 +19,7 @@ import { getCurrentProfile, getProfiles } from '../core/appStore'
 import { showConfirm } from '../core/confirmStore'
 import { connection } from '../core/connectivity'
 import { closeWaitingEntries, refusedCount, waitingEntries } from '../core/entryQueue'
-import { forgetWaitingEntry } from '../core/entryQueueWrites'
+import { dropWaitingEntry } from '../core/entryQueueWrites'
 import { isReadOnly, PROFILE_SELECT_EVENT } from '../core/profileAccess'
 import { leaveTransactionDraft } from '../core/transactionDraft'
 import { useSheetViewport } from '../core/visualViewport'
@@ -98,7 +98,7 @@ async function drop(entry: WaitingEntry): Promise<void> {
     cancelText: 'Keep it',
     danger: true,
   })
-  if (sure) forgetWaitingEntry(entry.key)
+  if (sure) dropWaitingEntry(entry.key)
 }
 
 export default function WaitingEntriesDialog() {
