@@ -266,7 +266,7 @@ Nothing on screen changes, and a row no rule matches is still filed under Other.
 - **Backups**: the columns are in the file. A restore maps `filed_category_id` like `category_id`,
   and clears all three for an unknown `filed_by` or a category the file does not hold; an older file
   has none of them.
-- Tests: 14 contract scenarios in both runtimes (`shared/contract/scenarios/filedBy.ts`),
+- Tests: 15 contract scenarios in both runtimes (`shared/contract/scenarios/filedBy.ts`),
   `worker/test/filed-by.test.ts` for rows whose ids differ in D1, and cases in the MCP, `/api/v1`,
   daily sync, YNAB and Import page tests.
 
