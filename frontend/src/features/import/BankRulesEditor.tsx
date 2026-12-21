@@ -570,7 +570,7 @@ export function BankRulesEditor(props: { flow: ImportFlow; onRecalculate?: () =>
             <p class={`${styles.dropzoneHint} ${styles.rulesSectionHint}`}>
               A transaction gets the category whose longest matching keyword appears in its
               description (most specific wins). Pick an existing category or type a new one;
-              comma-separate keywords.
+              comma-separate keywords, and put one in [brackets] to match only the whole word.
             </p>
             <div class={styles.rulesStack}>
               <Index each={form.values.categoryRules}>

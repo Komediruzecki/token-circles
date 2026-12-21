@@ -221,7 +221,7 @@ categoriesRoutes.post('/api/categories/auto-map', requireAuth, async (c) => {
   // The listed transactions, or those whose text holds the description, or every one; of them,
   // those without a category or filed under Other.
   let txQuery = `
-    SELECT t.id, t.description, t.beneficiary, t.payor, t.amount, c.name as category_name
+    SELECT t.id, t.description, t.beneficiary, t.payor, t.amount, t.type, c.name as category_name
     FROM transactions t
     LEFT JOIN categories c ON t.category_id = c.id AND c.profile_id = t.profile_id
     WHERE t.profile_id = ? AND (t.category_id IS NULL OR c.name = 'Other')
@@ -248,6 +248,8 @@ categoriesRoutes.post('/api/categories/auto-map', requireAuth, async (c) => {
     description: string;
     beneficiary: string | null;
     payor: string | null;
+    // An expense takes no income category (shared/autoCategorize.ts).
+    type: string;
   }>(c.env.DB, txQuery, ...params);
 
   const proposedMappings: Record<string, unknown>[] = [];

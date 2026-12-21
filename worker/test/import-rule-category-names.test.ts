@@ -408,3 +408,36 @@ describe('worker import: a restaurant', () => {
     expect(await filedUnder()).toEqual({ 'RESTORAN TEST 0000': 'Restaurant' });
   });
 });
+
+describe('worker import from the API: an expense never takes a category only income goes under', () => {
+  it('files a card payment the rules know nothing of under the fallback, not Salary', async () => {
+    await seedDefaults();
+    // 'POS PLAĆANJE' held the old Salary keyword 'plaća' as a substring.
+    const done = await apiImport(
+      [
+        ['POS PLAĆANJE TEST SHOP 0000', -12],
+        ['ISPLATA PLAĆE TEST EMPLOYER', 1000],
+      ],
+      'commit'
+    );
+    expect(done.imported).toBe(2);
+    expect(await filedUnder()).toEqual({
+      'POS PLAĆANJE TEST SHOP 0000': 'Other',
+      'ISPLATA PLAĆE TEST EMPLOYER': 'Salary',
+    });
+    const { results } = await env.DB.prepare(
+      "SELECT type FROM categories WHERE profile_id = ? AND name = 'Salary'"
+    )
+      .bind(PROFILE)
+      .all<{ type: string }>();
+    expect((results ?? []).map((r) => r.type)).toEqual(['income']);
+  });
+
+  it("reads the profile's own category types: a spending Salary takes an expense", async () => {
+    // A business paying salaries: its Salary is spending, so an expense row may take it.
+    await addCategory('Salary', 'expense');
+    const done = await apiImport([['NETO PLAĆA TEST STAFF 11/2026', -900]], 'commit');
+    expect(done.imported).toBe(1);
+    expect(await filedUnder()).toEqual({ 'NETO PLAĆA TEST STAFF 11/2026': 'Salary' });
+  });
+});

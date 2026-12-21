@@ -136,6 +136,12 @@ export interface TransformContext {
    * rule gives the name it gives now.
    */
   categoryNames?: readonly string[];
+  /**
+   * The space's categories with their types, as far as the caller has them. An expense row takes
+   * no rule whose category only income goes under (classify.ts `isIncomeOnlyCategory`); left
+   * out, the keyword guess on the category's name decides.
+   */
+  categories?: ReadonlyArray<{ name: string; type?: string | null }>;
   transferRules: TransferRuleSet;
   /** The user's known account names — for counterpart resolution + account typing. */
   knownAccounts: string[];
