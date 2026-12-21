@@ -824,13 +824,16 @@ export default function DashboardRedesign() {
     const p = period()
     return p.mode === 'month' && toRange(p).from > localToday()
   })
+  const monthNameOf = (p: Period) => MONTH_NAMES[p.month ?? 0]!
   const startsLine = () => {
     const from = toRange(period()).from
     const days = daysBetween(localToday(), from)
     const name = MONTH_NAMES[Number(from.slice(5, 7)) - 1]!
     return days === 1 ? `${name} starts tomorrow.` : `${name} starts in ${days} days.`
   }
-  const [upcomingRes] = createResource(
+  // Each read stands alone: a failed one says so with Retry, a slow one shows a placeholder, and
+  // neither is ever read as zero bills or no budget.
+  const [upcomingRes, { refetch: refetchUpcoming }] = createResource(
     () =>
       monthNotStarted()
         ? {
@@ -841,35 +844,62 @@ export default function DashboardRedesign() {
           }
         : null,
     async ({ year, month }) => {
-      const [calendar, budgets] = await Promise.all([
+      const [calendar, budgets] = await Promise.allSettled([
         apiHouseholdGet<{
           days?: Record<string, { id: number; name: string; date: string; amount: number }[]>
           summary?: { totalAmount?: number }
-        }>(`/api/bills/calendar?year=${year}&month=${month}`).catch(() => null),
+        }>(`/api/bills/calendar?year=${year}&month=${month}`),
         apiHouseholdGet<{ amount: number; effective_budget?: number }[]>(
           `/api/budgets/summary?year=${year}&month=${month}`
-        ).catch(() => null),
+        ),
       ])
-      const bills = Object.values(calendar?.days ?? {})
-        .flat()
-        .sort((a, b) => a.date.localeCompare(b.date) || a.name.localeCompare(b.name))
-      const budget =
-        Array.isArray(budgets) && budgets.length > 0
-          ? budgets.reduce((sum, b) => sum + (b.effective_budget ?? b.amount ?? 0), 0)
-          : null
-      return { bills, billsTotal: calendar?.summary?.totalAmount ?? 0, budget }
+      const bills: UpcomingMonth['bills'] =
+        calendar.status === 'fulfilled' && calendar.value && typeof calendar.value === 'object'
+          ? {
+              status: 'ready',
+              list: Object.values(calendar.value.days ?? {})
+                .flat()
+                .sort((x, y) => x.date.localeCompare(y.date) || x.name.localeCompare(y.name)),
+              total: calendar.value.summary?.totalAmount ?? 0,
+            }
+          : { status: 'error' }
+      const budget: UpcomingMonth['budget'] =
+        budgets.status === 'fulfilled' && Array.isArray(budgets.value)
+          ? {
+              status: 'ready',
+              amount:
+                budgets.value.length > 0
+                  ? budgets.value.reduce(
+                      (sum, row) => sum + (row.effective_budget ?? row.amount ?? 0),
+                      0
+                    )
+                  : null,
+            }
+          : { status: 'error' }
+      return { bills, budget }
     }
   )
-  const upcoming = (): UpcomingMonth | null =>
-    monthNotStarted()
-      ? {
-          starts: startsLine(),
-          bills: upcomingRes.latest?.bills ?? [],
-          billsTotal: upcomingRes.latest?.billsTotal ?? 0,
-          budget: upcomingRes.latest?.budget ?? null,
-          loading: upcomingRes.loading,
-        }
-      : null
+  /**
+   * The month that has not started, while it holds no entries. One with entries dated ahead keeps
+   * the ordinary rows (with no change lines: nothing to compare yet), so the Summary never hides
+   * what the hero draws.
+   */
+  const futureAndEmpty = createMemo(() => {
+    if (!monthNotStarted()) return false
+    const m = metrics()
+    if (!m || loadingMetrics()) return false
+    return m.totalIncome === 0 && m.totalExpenses === 0 && (m.recentTransactions?.length ?? 0) === 0
+  })
+  const upcoming = (): UpcomingMonth | null => {
+    if (!futureAndEmpty()) return null
+    const loaded = upcomingRes.loading ? undefined : upcomingRes.latest
+    return {
+      starts: startsLine(),
+      bills: loaded?.bills ?? { status: 'loading' },
+      budget: loaded?.budget ?? { status: 'loading' },
+      onRetry: () => void refetchUpcoming(),
+    }
+  }
 
   const summaryEmpty = () => {
     const m = metrics()
@@ -915,7 +945,7 @@ export default function DashboardRedesign() {
           error={summaryMetric() === 'networth' ? netWorthError() : chartsError()}
           onRetry={() => void refreshDashboard()}
           onMonthTrace={openMonthTrace}
-          notStarted={monthNotStarted() ? startsLine() : undefined}
+          notStarted={futureAndEmpty() ? `No entries in ${monthNameOf(period())} yet.` : undefined}
           class={`${styles.span8} ${styles.heroLeft} ${styles.heroCard}`}
         />
 
@@ -939,7 +969,7 @@ export default function DashboardRedesign() {
             loading={loadingMetrics()}
             waitingPeriod={periodRefetching()}
             error={metricsError()}
-            empty={summaryEmpty() && !monthNotStarted()}
+            empty={summaryEmpty() && !futureAndEmpty()}
             upcoming={upcoming()}
             onRetry={() => void refreshDashboard()}
             class={`${styles.span4} ${styles.heroRight} ${styles.heroCard} ${styles.phoneFirst}`}

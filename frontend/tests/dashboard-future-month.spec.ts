@@ -7,7 +7,8 @@ import { login } from './test-helpers'
  * January had no entries yet, beside a hero that said what was kept in it.
  *
  * Now the Summary says when it starts, with the bills due in it and their total, there are no
- * change lines, the hero says the same in place of "You kept", and the bars end on it.
+ * change lines, the hero says the month has no entries yet in place of "You kept", and the bars
+ * end on it.
  */
 
 /** The 1st of next month on this machine's calendar, and the days until it. */
@@ -40,7 +41,8 @@ test('a month that has not started says when it starts, and its bars end on it',
   await expect(page.getByTestId('dashboard-metric-change')).toHaveCount(0)
 
   const hero = page.getByTestId('dashboard-charts')
-  await expect(hero).toContainText(starts)
+  await expect(hero).toContainText(`No entries in ${next.name} yet.`)
+  await expect(hero).not.toContainText(starts)
   await expect(hero).not.toContainText('You kept')
   const ticks = hero.locator('[data-test-id="overview-hero-bars"] svg text')
   await expect(ticks.last()).toHaveText(next.short)

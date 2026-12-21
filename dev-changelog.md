@@ -47,12 +47,23 @@ the 14th, 14 days against all 30 or 31 of the month before (`worker/src/routes/d
   - Analytics compares a month or a year by the same helper: its previous `/api/stats/monthly`
     read ends on the same day, and Kept reads "vs 1–14 Oct 2026" or "vs 1 Jan–14 Nov 2025". A
     range still compares with the range before.
-- **A month that has not started** (Dashboard, Overview):
+- **A month that has not started** (Dashboard, Overview), while it holds no entries:
   - The Summary card shows "January starts in 11 days.", the bills due that month from
     `/api/bills/calendar` with their total, and the budget from `/api/budgets/summary` when one
     is set. There is no radiogroup and there are no change lines.
-  - The hero's sentence says the same in place of "You kept €0 of €0", and its
-    bars end on January with an empty bar.
+  - It lists the first five bills by date (`UPCOMING_BILLS_SHOWN`), then one link, "All 25
+    bills", to Bills, so a long list does not fill a phone.
+  - Each read stands alone (`Promise.allSettled`). While one is on its way its row shows a
+    placeholder with no count (`aria-busy`). After a failure it says "Couldn't load the bills
+    due." or "Couldn't load the budget." with one Retry, as other cards do. A failed or slow read
+    is never shown as 0 bills or no budget.
+  - The hero says "No entries in January yet." in place of "You kept €0 of €0", not the
+    Summary's sentence again, and its bars end on January with an empty bar.
+  - A future month that already holds entries dated ahead keeps the ordinary rows and the
+    hero's ordinary sentence, with no change lines, so the Summary never hides what the hero
+    draws.
+  - `formatDate(date, 'dayMonth')` writes a bill's day, and `periodComparison.ts` takes
+    `MONTHS_SHORT` from `shared/dateFormat.ts`.
   - The month picker still offers future months. YNAB, Copilot and Lunch Money all let a person
     open a future month, to plan bills and budgets for it. Limiting the picker to months with
     data would hide exactly that.
@@ -69,7 +80,10 @@ the 14th, 14 days against all 30 or 31 of the month before (`worker/src/routes/d
       All five fail on the Worker before this change.
   - The `dashboard` contract scenario expects twelve chart months.
   - `dashboardMonth.test.ts` (+2), `analyticsFollowsPeriod.test.tsx` (+2) and
-    `SummaryCard.test.tsx` (+3).
+    `SummaryCard.test.tsx` (+8: the not-started card, its placeholders, its failures with Retry
+    and the five-bill cap).
+  - `futureMonth.test.tsx` (2): the hero's own sentence beside the Summary's, and a future month
+    with entries keeping its ordinary rows.
   - `tests/dashboard-future-month.spec.ts` (2): next month in the real app, and this month's
     "vs 1–N" label, whole at 390 px.
 

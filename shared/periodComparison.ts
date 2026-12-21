@@ -12,6 +12,7 @@
  * browser's own date in local-first).
  */
 import { addCalendarMonths, daysInMonth } from './calendarMonths';
+import { MONTHS_SHORT } from './dateFormat';
 
 export type ComparedKind = 'month' | 'year';
 
@@ -67,21 +68,6 @@ export function periodComparison(
   }
   return { current, previous: { from: previous.from, to }, partial: to < previous.to };
 }
-
-const MONTHS_SHORT = [
-  'Jan',
-  'Feb',
-  'Mar',
-  'Apr',
-  'May',
-  'Jun',
-  'Jul',
-  'Aug',
-  'Sep',
-  'Oct',
-  'Nov',
-  'Dec',
-] as const;
 
 /**
  * What the change line names as compared with: "Nov" or "2025" for a whole period, "1–14 Oct" or

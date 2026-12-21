@@ -297,3 +297,43 @@
   text-align: right;
   color: var(--text-primary);
 }
+
+/* A read still on its way: a quiet block where the figure will be, never a zero. */
+.placeholder {
+  display: inline-block;
+  width: 88px;
+  height: 20px;
+  border-radius: 6px;
+  background: var(--surface-hover, var(--bg-secondary));
+}
+
+/* After the first five bills: the way to all of them, on Bills. */
+.allBills {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  margin: -4px 0 6px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--primary-text, var(--primary));
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.allBills:hover {
+  background: var(--surface-hover);
+}
+
+.allBills:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+@media (max-width: 768px), (pointer: coarse) {
+  .allBills {
+    min-height: var(--touch-target, 44px);
+  }
+}
