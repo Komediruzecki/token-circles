@@ -120,7 +120,7 @@ dashboardRoutes.get('/api/dashboard', requireAuth, async (c) => {
 
   // What income and expenses are compared with (shared/periodComparison.ts): a month still running
   // with the same days of the month before, a finished one whole with whole, and a month that has
-  // not started with nothing. It compared 21 days of December with all of November.
+  // not started with nothing. It compared the days of a running month with all of the month before.
   const today = localToday(c);
   const comparison = windowed
     ? null
@@ -322,7 +322,7 @@ dashboardRoutes.get('/api/dashboard', requireAuth, async (c) => {
     momIncomeDelta,
     momExpenseDelta,
     momBalanceDelta,
-    // The days income and expenses were compared with, for the change line's label ("vs 1–21 Nov").
+    // The days income and expenses were compared with, for the change line's label ("vs 1–14 Oct").
     comparedWith: comparison ? { ...comparison.previous, partial: comparison.partial } : null,
     ...(dataScope ? { dataScope } : {}),
     ...(peopleLoans ? { peopleLoans } : {}),
@@ -436,8 +436,8 @@ dashboardRoutes.get('/api/dashboard/summary', requireAuth, async (c) => {
 
   // What the period is compared with (shared/periodComparison.ts), as /api/dashboard does: a
   // month or year still running with the same days of the one before, a finished one whole, one
-  // that has not started with nothing (an empty prevSummary). It compared 21 days of December with
-  // all of November, and 2026 to date with the whole of 2025.
+  // that has not started with nothing (an empty prevSummary). It compared the days of a running
+  // month with all of the month before, and a year to date with the whole year before.
   const comparison = periodComparison(
     m ? 'month' : 'year',
     { from: startDate, to: addDays(endDate, -1) },

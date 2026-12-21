@@ -32,6 +32,7 @@ import {
 } from 'solid-js'
 import { formatDate } from '../../../../shared/dateFormat'
 import { monthsSpanned } from '../../../../shared/dateWindow'
+import { comparedLabel, periodComparison } from '../../../../shared/periodComparison'
 import { parseTagIdParam } from '../../../../shared/tagFilter'
 import { buildTransactionFilterHash } from '../../../../shared/transactionFilterUrl'
 import { getCategorySvg } from '../../components/CategoryIcon'
@@ -181,6 +182,22 @@ export default function AnalyticsRedesign() {
     const prev = shift(p, -1)
     return periodsEqual(prev, p) ? null : prev
   })
+  /**
+   * A month or a year is compared as the Dashboard compares it (shared/periodComparison.ts): while
+   * it runs, with the same days of the one before, where Kept set the month so far against all of
+   * the month before. Not started, it is compared with nothing. A range keeps the range before.
+   */
+  const comparison = createMemo(() => {
+    const p = period()
+    if (p.mode !== 'month' && p.mode !== 'year') return undefined
+    return periodComparison(p.mode, toRange(p), localToday())
+  })
+  const previousRange = createMemo(() => {
+    const c = comparison()
+    if (c !== undefined) return c?.previous ?? null
+    const prev = previousPeriod()
+    return prev ? toRange(prev) : null
+  })
   const [selectedMonth, setSelectedMonth] = createSignal<number>(0)
   const [includeExcluded, setIncludeExcluded] = createSignal(false)
   const [selectedTagId, setSelectedTagId] = createSignal<number | null>(readHashTagId())
@@ -311,7 +328,7 @@ export default function AnalyticsRedesign() {
     gatedSource('analytics', () => ({
       pv: state.profileVersion,
       v: entityVersion('analytics'),
-      prev: previousPeriod() ? toRange(previousPeriod()!) : null,
+      prev: previousRange(),
       inc: includeExcluded(),
       tagId: selectedTagId(),
     })),
@@ -459,6 +476,8 @@ export default function AnalyticsRedesign() {
   })
   /** What Kept is compared with: "2024", "Feb 2025", or the range before. */
   const previousText = () => {
+    const c = comparison()
+    if (c) return comparedLabel(period().mode === 'year' ? 'year' : 'month', c, true)
     const prev = previousPeriod()
     if (!prev) return ''
     if (prev.mode === 'year') return String(prev.year)

@@ -17,6 +17,7 @@ import {
   Switch,
   untrack,
 } from 'solid-js'
+import { daysBetween } from '../../../../shared/calendarMonths'
 import { parseTagIdParam } from '../../../../shared/tagFilter'
 import { getCategorySvg } from '../../components/CategoryIcon'
 import { HeatGrid, RankedBars } from '../../components/charts'
@@ -54,6 +55,7 @@ import { spotlightActive, spotlightStep, tourSteps } from '../../core/spotlightS
 import {
   chartWindow,
   localToday,
+  MONTH_NAMES,
   monthIn,
   monthPeriod,
   monthSpanLabel,
@@ -68,6 +70,7 @@ import {
   emptyMonthNote,
   latestMonthWithEntries,
   monthChange,
+  monthHasEntries,
   takeWeekOneMonth,
 } from '../dashboardMonth'
 import { missedBills, primeActivityBills, refreshActivityFeeds } from './activityStore'
@@ -95,7 +98,7 @@ import type { CalcTrace, TraceBreakdownItem } from '../../components/TraceDrawer
 import type * as Models from '../../types/models'
 import type { Period } from '../../utils/period'
 import type { DashboardFocus } from './dashboardFocus'
-import type { SummaryMetric } from './SummaryCard'
+import type { SummaryMetric, UpcomingMonth } from './SummaryCard'
 
 const money = (amount: number) => formatCurrency(amount, getLocalCurrency())
 
@@ -502,7 +505,7 @@ export default function DashboardRedesign() {
       const p = period()
       const chosen = p.mode !== 'month' || toYYYYMM(p) !== current
       const latest = chosen ? null : latestMonthWithEntries(months, current)
-      const hasThisMonth = months.some((m) => m.month === current)
+      const hasThisMonth = months.some((m) => m.month === current && monthHasEntries(m))
       if (!chosen && latest === null && !hasThisMonth) return
       if (!takeWeekOneMonth() || latest === null) return
       const shown = monthPeriod(Number(latest.slice(0, 4)), Number(latest.slice(5, 7)) - 1)
@@ -803,18 +806,75 @@ export default function DashboardRedesign() {
   }
   const toggleIncludeExcluded = () => setIncludeExcluded((v) => !v)
 
-  const buildDelta = (delta: number | null | undefined) => {
+  const buildDelta = (delta: number | null | undefined, flow: boolean) => {
     if (delta === undefined || delta === null || period().mode !== 'month') return null
-    return monthChange(delta, toYYYYMM(period()), getLocalCurrency())
+    // Income and expenses name the days they were compared with; net worth, a balance, the month
+    // whose end it moved from.
+    const compared = flow ? metrics()?.comparedWith : null
+    return monthChange(delta, toYYYYMM(period()), getLocalCurrency(), compared)
   }
-  const netWorthDelta = () => buildDelta(metrics()?.momBalanceDelta)
-  const incomeDelta = () => buildDelta(metrics()?.momIncomeDelta)
-  const expenseDelta = () => buildDelta(metrics()?.momExpenseDelta)
+  const netWorthDelta = () => buildDelta(metrics()?.momBalanceDelta, false)
+  const incomeDelta = () => buildDelta(metrics()?.momIncomeDelta, true)
+  const expenseDelta = () => buildDelta(metrics()?.momExpenseDelta, true)
+
+  // A month that has not started (January picked in December): no figures to show yet, so the
+  // Summary says when it starts, with the bills due in it and its budget, and the hero says the
+  // same in place of "You kept".
+  const monthNotStarted = createMemo(() => {
+    const p = period()
+    return p.mode === 'month' && toRange(p).from > localToday()
+  })
+  const startsLine = () => {
+    const from = toRange(period()).from
+    const days = daysBetween(localToday(), from)
+    const name = MONTH_NAMES[Number(from.slice(5, 7)) - 1]!
+    return days === 1 ? `${name} starts tomorrow.` : `${name} starts in ${days} days.`
+  }
+  const [upcomingRes] = createResource(
+    () =>
+      monthNotStarted()
+        ? {
+            year: period().year,
+            month: (period().month ?? 0) + 1,
+            pv: state.profileVersion,
+            v: `${entityVersion('bills')}|${entityVersion('budgets')}`,
+          }
+        : null,
+    async ({ year, month }) => {
+      const [calendar, budgets] = await Promise.all([
+        apiHouseholdGet<{
+          days?: Record<string, { id: number; name: string; date: string; amount: number }[]>
+          summary?: { totalAmount?: number }
+        }>(`/api/bills/calendar?year=${year}&month=${month}`).catch(() => null),
+        apiHouseholdGet<{ amount: number; effective_budget?: number }[]>(
+          `/api/budgets/summary?year=${year}&month=${month}`
+        ).catch(() => null),
+      ])
+      const bills = Object.values(calendar?.days ?? {})
+        .flat()
+        .sort((a, b) => a.date.localeCompare(b.date) || a.name.localeCompare(b.name))
+      const budget =
+        Array.isArray(budgets) && budgets.length > 0
+          ? budgets.reduce((sum, b) => sum + (b.effective_budget ?? b.amount ?? 0), 0)
+          : null
+      return { bills, billsTotal: calendar?.summary?.totalAmount ?? 0, budget }
+    }
+  )
+  const upcoming = (): UpcomingMonth | null =>
+    monthNotStarted()
+      ? {
+          starts: startsLine(),
+          bills: upcomingRes.latest?.bills ?? [],
+          billsTotal: upcomingRes.latest?.billsTotal ?? 0,
+          budget: upcomingRes.latest?.budget ?? null,
+          loading: upcomingRes.loading,
+        }
+      : null
 
   const summaryEmpty = () => {
     const m = metrics()
     if (!m || loadingMetrics()) return false
-    if (monthlyData()?.months?.some((mo) => mo.income !== 0 || mo.expense !== 0)) return false
+    if (monthlyData()?.months?.some(monthHasEntries)) return false
     return (
       m.totalIncome === 0 &&
       m.totalExpenses === 0 &&
@@ -855,6 +915,7 @@ export default function DashboardRedesign() {
           error={summaryMetric() === 'networth' ? netWorthError() : chartsError()}
           onRetry={() => void refreshDashboard()}
           onMonthTrace={openMonthTrace}
+          notStarted={monthNotStarted() ? startsLine() : undefined}
           class={`${styles.span8} ${styles.heroLeft} ${styles.heroCard}`}
         />
 
@@ -878,7 +939,8 @@ export default function DashboardRedesign() {
             loading={loadingMetrics()}
             waitingPeriod={periodRefetching()}
             error={metricsError()}
-            empty={summaryEmpty()}
+            empty={summaryEmpty() && !monthNotStarted()}
+            upcoming={upcoming()}
             onRetry={() => void refreshDashboard()}
             class={`${styles.span4} ${styles.heroRight} ${styles.heroCard} ${styles.phoneFirst}`}
           />
