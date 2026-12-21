@@ -9,6 +9,71 @@ All notable changes to Token Circles are documented here. The format is based on
 
 ## [Unreleased]
 
+### The Summary card as one ledger list, and one info glyph for the whole app
+
+The owner picked direction A ("Ledger rows") from a mockup round on 21 December 2026.
+
+- **Summary card** (`frontend/src/features/dashboardRedesign/SummaryCard.tsx`, `.module.css`): each
+  row is one grid. The label and its "i" sit on the left. The figure sits on the right at 20 px in
+  neutral ink (it was 16.64 px from a `clamp()` and drawn in the income or expense colour). Its
+  change line sits under it at 12 px with the money colour.
+  - The change line is no longer truncated: at 1280 px "↑ €1,874.91 vs N..." was cut, and
+    compact-ui flagged it as FLOW-02 (P1).
+  - The arrows are CategoryIcon's `arrow-up`, `arrow-down` and `arrow-right` drawn at 12 px in a
+    `role="img"` named Up, Down or Level, in place of the typed ↑ ↓ → characters.
+  - One tint marks the chosen row. The border on it (BOX-01) and the animated 3 px side bar
+    (`summary-selected-mark`, with its ResizeObserver and font-load measuring) are gone.
+  - A small "Today" sits over Net worth (`summary-today`), the one figure the period never
+    filters. It is out of the flow, so the label keeps the same line as on every other row.
+  - The row reaches 10 px into the card's padding, so the labels share the title's left edge
+    (16 px from the border; they were at 37 px against a 20 px title).
+- **Behaviour kept:** the radiogroup, Kept as the default, Trace by button, long press and right
+  click, the scope popovers and the include-excluded toggle, and every DashboardCard state.
+  - The radio no longer holds the label: it is named by `aria-labelledby` (label, "Today",
+    figure) and described by the change line. The "i" therefore never lies over the radio's hit
+    area (TAP-02).
+  - A press anywhere else on the row chooses it, except on the "i" or Trace
+    (`[data-info-tip], [data-summary-trace]`).
+  - The radios also take ArrowLeft and ArrowRight, as a WAI-ARIA radio group does.
+  - Every `data-test-id` is kept, apart from `summary-selected-mark`, which went with the bar.
+- **DashboardCard padding** is `var(--card-padding)` (16 px) at every width. It was 20 px on a
+  wide window and 16 px on a phone, so the Summary title and the hero's title beside it now share
+  the same inset as on a phone.
+- **InfoTip** (`frontend/src/components/InfoTip.tsx`, `.module.css`) marks a narrowed scope with
+  a 3.5 px dot in `--primary`, cut out of the ring by `--card-bg`. It used to be a 24 px disc in
+  `--accent-warm` with an orange dot. DESIGN.md's One Warm Touch Rule keeps the warm accent for
+  one time-sensitive element per view, and the Summary alone drew four of these discs whenever
+  two profiles were selected. The glyph keeps its secondary ink when the scope is narrowed.
+- **One title row for an "i"**: `InfoTipRow` (exported from InfoTip.tsx, `as="span"` inside a
+  sentence) replaces eleven identical per-page copies of
+  `display: flex; align-items: center; min-width: 0`:
+  - Portfolio, Accounts, People, DashboardCard, Bills, Budgets (two), Analytics (two),
+    CalculatorsRedesign (Compound, Emergency fund, Rent or buy (two)), DeletedRows,
+    ConnectedSources and Settings' `card-head-title-row`. 16 call sites in all.
+  - The Summary card's `.row > [data-info-tip] { margin-inline: -8px }` went with its old grid.
+- **Guards** (`frontend/src/components/__tests__/infoGlyph.test.tsx`):
+  - the glyph's path is drawn in InfoTip.tsx only;
+  - a stylesheet outside InfoTip's may place an `[data-info-tip]` (margin, grid cell,
+    alignment) but never style how it looks;
+  - no `.titleRow` or `.cardHeadTitleRow` wraps an InfoTip or DataScopeInfo;
+  - the active dot is `var(--primary)`, at most 3.5 px, with no disc behind it.
+  - The kept per-instance margins are Loans' `.cost-list dt > [data-info-tip]` (its empty end
+    reaching into the 12 px before a figure, from #906) and OrbitalDivider's `.info` (starting
+    over the 10 px gap).
+- **Tests:**
+  - `SummaryCard.test.tsx` (8): SVG arrows and their names, the colour on the change line only,
+    the radio's name with the label outside it, Today on Net worth only, a press on a label
+    choosing while the "i" and Trace do not, every arrow key with Home and End, trace by right
+    click and long press, and no side bar. All 8 fail against the old card.
+  - `tests/summary-card.spec.ts` (4, at 1280x800 and 390x844) measures in the real app:
+    - one left edge for the title and the labels, and 16 px padding;
+    - whole change lines with no typed arrow;
+    - 20 px neutral figures and every text on the 12/14/16/20/24 ramp;
+    - each glyph 4 px after its label and on its line;
+    - each "i" box 44 px and hit at all four corners;
+    - no disc, no border and no side bar.
+  - `dashboard-first-month.spec.ts` reads the change line as text plus a named arrow.
+
 ## [6.0.0] — 2026-12-21
 
 ### Security fixes before v6.0.0 (#909)
