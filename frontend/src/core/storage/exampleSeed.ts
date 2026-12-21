@@ -819,7 +819,7 @@ const TIERS: TierSpec[] = [
  * browser seeded by an earlier version, or by one from before the version was recorded, is offered
  * "Refresh example data" in the example data strip.
  */
-export const EXAMPLE_SEED_VERSION = 1
+export const EXAMPLE_SEED_VERSION = 2
 
 export const EXAMPLE_TIER_NAMES: readonly string[] = TIERS.map((t) => t.name)
 
@@ -940,7 +940,7 @@ function monthSpending(
   return rows.filter((r) => r.amount > 0)
 }
 
-/** Bills dated to their next occurrence, paid up for the one just passed. */
+/** Bills first due on their date this month, paid up for the one just passed. */
 function planBills(spec: TierSpec, today: Date): PlannedBill[] {
   const year = today.getFullYear()
   const month0 = today.getMonth()
@@ -978,7 +978,11 @@ function planBills(spec: TierSpec, today: Date): PlannedBill[] {
       frequency: 'monthly',
       notes: bill.notes,
       type: bill.type ?? 'bill',
-      due_date: dayInMonth(year, month0, paidThisMonth ? 1 : 0, bill.dueDay),
+      // Its first due date is its date this month, passed or not, as a bill set up a while ago
+      // reads. A paid bill's next date was saved here, which made this month's date one from
+      // before the bill began: the calendar drew none of them, the charge that paid it was never
+      // linked, and Bills read "2 scheduled · 0 paid" beside eight bills paid.
+      due_date: dayInMonth(year, month0, 0, bill.dueDay),
       last_paid_date: dayInMonth(year, month0, paidThisMonth ? 0 : -1, bill.dueDay),
     }
   })
