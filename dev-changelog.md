@@ -9,6 +9,70 @@ All notable changes to Token Circles are documented here. The format is based on
 
 ## [Unreleased]
 
+### What the Dashboard says about months: like-for-like changes, a bar for every month, a month that has not started
+
+An audit found that a change line compared a month still running with the whole month before: on
+the 14th, 14 days against all 30 or 31 of the month before (`worker/src/routes/dashboard.ts` and
+`dashboardMain` in local-first). Analytics compared the same way.
+
+- **`shared/periodComparison.ts`** says what a month or a year is compared with, on the person's
+  calendar, with no Date:
+  - a period still running, with the same days of the one before: 1 to 14 October, cut at the
+    end of a shorter month (31 March against all of February), or at 28 February for the 29th;
+  - a finished one, whole with whole;
+  - one that has not started, with nothing.
+    `comparedLabel` names it: "1–14 Oct", "Oct", "1 Jan–14 Nov 2025", "2025".
+- **`/api/dashboard`** (both runtimes):
+  - The deltas come from the comparison. The current side of a running month counts to today,
+    so a row dated ahead counts in the month's total but not in its change.
+  - A month that has not started has `momIncomeDelta`, `momExpenseDelta` and `momBalanceDelta`
+    null.
+  - The response gains `comparedWith: { from, to, partial } | null`.
+  - Net worth's change is a balance, the change since the end of the month before, which was
+    already right. It keeps its month's name in the label.
+- **`/api/dashboard/summary`**: `prevSummary` covers the compared days, for a month and a year,
+  and the response gains `comparedWith`.
+- **`/api/dashboard/charts`**: a bar for every month of the window (`monthsSpanned`), at 0 and 0
+  when it has no rows. Only months with rows came back:
+  - an empty past month was skipped;
+  - a month that has not started had no bar, and the hero lit December's bar for January.
+  - `latestMonthWithEntries` (week one's jump to the last month with entries) and the Summary's
+    empty check now count a month by what it holds (`monthHasEntries`).
+- **`byCategory`** is gone from `/api/dashboard/charts` in both runtimes, in a commit of its own.
+  It summed every expense ever on the Worker (no date bound) and the charted months in
+  local-first, and nothing read it: no page, no MCP tool, no doc.
+- **Frontend:**
+  - `monthChange` takes `comparedWith` and labels income and expenses "vs 1–14 Oct" while the
+    month runs.
+  - Analytics compares a month or a year by the same helper: its previous `/api/stats/monthly`
+    read ends on the same day, and Kept reads "vs 1–14 Oct 2026" or "vs 1 Jan–14 Nov 2025". A
+    range still compares with the range before.
+- **A month that has not started** (Dashboard, Overview):
+  - The Summary card shows "January starts in 11 days.", the bills due that month from
+    `/api/bills/calendar` with their total, and the budget from `/api/budgets/summary` when one
+    is set. There is no radiogroup and there are no change lines.
+  - The hero's sentence says the same in place of "You kept €0 of €0", and its
+    bars end on January with an empty bar.
+  - The month picker still offers future months. YNAB, Copilot and Lunch Money all let a person
+    open a future month, to plan bills and budgets for it. Limiting the picker to months with
+    data would hide exactly that.
+- **Tests:**
+  - `periodComparison.test.ts` (11).
+  - `shared/contract/scenarios/dashboardMonths.ts`, five cases on a pinned clock, run on the
+    Worker (`worker/test/dashboard-months.test.ts`, X-Time-Zone) and in local-first
+    (`dashboardMonths.{Zagreb,Kiritimati,PagoPago}.test.ts`, TZ):
+    - the 31st against a shorter month;
+    - January against December at UTC+14;
+    - a running and a finished month, and a year to date, at UTC-11;
+    - a month that has not started;
+    - an empty past month.
+      All five fail on the Worker before this change.
+  - The `dashboard` contract scenario expects twelve chart months.
+  - `dashboardMonth.test.ts` (+2), `analyticsFollowsPeriod.test.tsx` (+2) and
+    `SummaryCard.test.tsx` (+3).
+  - `tests/dashboard-future-month.spec.ts` (2): next month in the real app, and this month's
+    "vs 1–N" label, whole at 390 px.
+
 ### The Summary card as one ledger list, and one info glyph for the whole app (#915)
 
 The owner picked direction A ("Ledger rows") from a mockup round on 21 December 2026.
