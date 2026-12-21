@@ -18,14 +18,20 @@ import { unconfirmedSessionCookie } from './helpers/session';
 
 const UID = 8200;
 
-async function seed(opts: { provider: string; verified: number; customer?: string | null }) {
+async function seed(opts: {
+  provider: string;
+  verified: number;
+  customer?: string | null;
+  /** A password as well as Google: what linking Google to a password account leaves. */
+  password?: boolean;
+}) {
   await env.DB.prepare(
     'INSERT INTO users (id, email, password_hash, auth_provider, email_verified, token_version, stripe_customer_id) VALUES (?, ?, ?, ?, ?, 1, ?)'
   )
     .bind(
       UID,
       'buyer@example.com',
-      opts.provider === 'password' ? 'pbkdf2$100000$x$y' : null,
+      opts.provider === 'password' || opts.password ? 'pbkdf2$100000$x$y' : null,
       opts.provider,
       opts.verified,
       opts.customer ?? null
@@ -133,7 +139,7 @@ describe('GET /api/auth/me', () => {
       await SELF.fetch('https://api.example.com/api/auth/me', {
         headers: { Cookie: await session() },
       })
-    ).json()) as { billing_account?: unknown };
+    ).json()) as { billing_account?: unknown; has_password?: unknown; auth_provider?: unknown };
 
   it('says 1 for an unconfirmed account that has a billing account, which its confirm screen offers the portal to', async () => {
     await seed({ provider: 'password', verified: 0, customer: 'cus_existing' });
@@ -145,6 +151,24 @@ describe('GET /api/auth/me', () => {
     await seed({ provider: 'password', verified: 0 });
 
     expect((await me()).billing_account).toBe(0);
+  });
+
+  // Settings, Account says how the account signs in. Linking Google keeps the password, and the
+  // password sign-in reads only password_hash, so auth_provider alone says Google for an account
+  // that signs in either way.
+  it('says whether the account has a password, Google linked or not', async () => {
+    await seed({ provider: 'password', verified: 1 });
+    expect(await me()).toMatchObject({ auth_provider: 'password', has_password: 1 });
+  });
+
+  it('says a Google account with a password has one', async () => {
+    await seed({ provider: 'google', verified: 1, password: true });
+    expect(await me()).toMatchObject({ auth_provider: 'google', has_password: 1 });
+  });
+
+  it('says a Google-only account has none', async () => {
+    await seed({ provider: 'google', verified: 1 });
+    expect(await me()).toMatchObject({ auth_provider: 'google', has_password: 0 });
   });
 });
 

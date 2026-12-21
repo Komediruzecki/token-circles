@@ -51,7 +51,7 @@ export function resolveSettingsRequest(
 ): { tab: SettingsTab; view: SettingsView | null } | null {
   if (isView(view)) return { tab: VIEW_SECTION[view], view }
   if (typeof tab !== 'string') return null
-  if (tab in OLD_NAMES) return OLD_NAMES[tab]
+  if (Object.hasOwn(OLD_NAMES, tab)) return OLD_NAMES[tab]
   return (TABS as readonly string[]).includes(tab) ? { tab: tab as SettingsTab, view: null } : null
 }
 

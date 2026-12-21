@@ -28,18 +28,14 @@ import {
   IconX,
   SubviewRow,
 } from './settingsUi'
+import { signInMethod } from './signInMethod'
 import type { SettingsState } from './settingsState'
-
-/** How the account signs in with a password or a code, as `/api/auth/me` names it. */
-function signInWords(provider: string | undefined): string {
-  return provider === 'google' ? 'Google' : 'Email and password'
-}
 
 /**
  * A link to set a new password, mailed to the account's address: the reset flow the sign-in
  * screen's Forgot password sends (POST /api/auth/forgot-password), behind the same check.
  */
-function NewPasswordLink(props: { email: string }) {
+function NewPasswordLink(props: { email: string; hasPassword: boolean }) {
   const captcha = createCaptchaGate()
   const [sent, setSent] = createSignal(false)
   const form = createForm<Record<string, never>>({
@@ -72,7 +68,9 @@ function NewPasswordLink(props: { email: string }) {
           aria-describedby={captcha.asking() ? captcha.hintId : undefined}
           busyLabel={captcha.busyLabel('Sending…')}
         >
-          Send a link to set a new password
+          {props.hasPassword
+            ? 'Send a link to set a new password'
+            : 'Send a link to set a password'}
         </SubmitButton>
       </div>
       <Show when={sent()}>
@@ -183,11 +181,20 @@ export function AccountSection(props: { state: SettingsState }) {
             </SubmitButton>
           </div>
         </form>
-        <div class={styles.row} data-test-id="settings-sign-in-method">
-          <span class={styles.rowLabel}>Signs in with</span>
-          <span class={styles.rowValue}>{signInWords(accountInfo()?.auth_provider)}</span>
-        </div>
-        <Show when={accountEmail()}>{(email) => <NewPasswordLink email={email()} />}</Show>
+        {/* Nothing until /api/auth/me has answered: a guess would be wrong for some accounts. */}
+        <Show when={signInMethod(accountInfo())}>
+          {(method) => (
+            <>
+              <div class={styles.row} data-test-id="settings-sign-in-method">
+                <span class={styles.rowLabel}>Signs in with</span>
+                <span class={styles.rowValue}>{method().words}</span>
+              </div>
+              <Show when={accountEmail()}>
+                {(email) => <NewPasswordLink email={email()} hasPassword={method().hasPassword} />}
+              </Show>
+            </>
+          )}
+        </Show>
       </div>
 
       <div class={styles.card} data-test-id="settings-security">
