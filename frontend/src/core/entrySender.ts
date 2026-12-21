@@ -29,27 +29,28 @@ import { CLIENT_KEY_DELETED, CLIENT_KEY_DELETED_STATUS } from '../../../shared/c
 import { api, apiPost, toast } from './api.js'
 import { ApiError, plainMessage } from './apiError'
 import { whenReachable } from './connectivity'
-import { entryQueueOwner, openWaitingEntries, storedEntries, unsentCount } from './entryQueue'
-import { changeEntry } from './entryQueueWrites'
+import {
+  entryQueueOwner,
+  inFirstSend,
+  openWaitingEntries,
+  storedEntries,
+  unsentCount,
+} from './entryQueue'
+import {
+  blocksProfile,
+  changeEntry,
+  ENTRY_QUEUE_TOAST_CHANNEL,
+  REFUSED_FALLBACK,
+  refusedWords,
+  refusesEntry,
+  sentWords,
+} from './entryQueueWrites'
 import { withAnswerTimeout } from './requestTimeout'
+import { removeToastsByChannel } from './toastStore'
 import type { WaitingEntry } from './entryQueue'
 
-/** The reason kept for a refusal that gave none. */
-export const REFUSED_FALLBACK = "Token Circles didn't take this entry."
-
-/** What the toast says once waiting entries are in. */
-export function sentWords(count: number): string {
-  return count === 1
-    ? 'The entry that was waiting is in your account now.'
-    : `The ${count} entries that were waiting are in your account now.`
-}
-
-/** What the toast says when the Worker refused waiting entries. */
-export function refusedWords(count: number): string {
-  return count === 1
-    ? "An entry that was waiting wasn't saved. Review it to fix it or drop it."
-    : `${count} entries that were waiting weren't saved. Review them to fix them or drop them.`
-}
+// Kept here too: what the sender says and decides, now shared with the outbox's first send.
+export { blocksProfile, REFUSED_FALLBACK, refusedWords, refusesEntry, sentWords }
 
 /** What the notice says once waiting entries turn out deleted since they were saved. */
 export function deletedWords(count: number): string {
@@ -61,19 +62,6 @@ export function deletedWords(count: number): string {
 /** How a pass ended: everything that could go went, or it waits for the connection or a sign-in. */
 export type PassOutcome = 'done' | 'wait' | 'signed-out'
 
-/**
- * An answer that refuses the entry itself, which a resend would only get again. No answer, the
- * Worker failing, a rate limit and an unconfirmed address are about the moment or the account.
- */
-export function refusesEntry(error: unknown): boolean {
-  if (!(error instanceof ApiError)) return false
-  const { status } = error
-  if (status < 400 || status === 401 || status === 408 || status === 429 || status >= 500) {
-    return false
-  }
-  return error.code !== 'EMAIL_UNCONFIRMED'
-}
-
 /** The Worker's answer to a key whose row was deleted since it was saved (shared/clientKey.ts). */
 export function deletedSince(error: unknown): boolean {
   return (
@@ -83,17 +71,12 @@ export function deletedSince(error: unknown): boolean {
   )
 }
 
-/** A refusal about the profile the entry goes to rather than the entry: a 403 that names no code. */
-export function blocksProfile(error: unknown): boolean {
-  return error instanceof ApiError && error.status === 403 && error.code === undefined
-}
-
 async function sendOne(
   account: string,
   entry: WaitingEntry
 ): Promise<'saved' | 'refused' | 'deleted' | PassOutcome> {
   try {
-    // As long as the first send waited, and no longer (core/requestTimeout.ts).
+    // ANSWER_TIMEOUT_MS, then the pass waits to go again (core/requestTimeout.ts).
     await withAnswerTimeout(() =>
       apiPost(
         '/api/transactions',
@@ -146,7 +129,8 @@ async function pass(): Promise<PassOutcome> {
   for (;;) {
     if (entryQueueOwner() !== account) break
     const next = storedEntries(account).find(
-      (entry) => entry.refused === undefined && !tried.has(entry.key)
+      // An entry on its first send from this tab is that send's until it hands it over.
+      (entry) => entry.refused === undefined && !tried.has(entry.key) && !inFirstSend(entry.key)
     )
     if (next === undefined) break
     tried.add(next.key)
@@ -159,7 +143,9 @@ async function pass(): Promise<PassOutcome> {
       break
     }
   }
-  if (saved > 0) toast(sentWords(saved), 'success')
+  // What this pass says takes the place of "this entry waits", never stacked under it.
+  if (saved + deleted + refused > 0) removeToastsByChannel(ENTRY_QUEUE_TOAST_CHANNEL)
+  if (saved > 0) toast(sentWords(saved), 'success', { channel: ENTRY_QUEUE_TOAST_CHANNEL })
   if (deleted > 0) toast(deletedWords(deleted), 'info', { durationMs: 12_000 })
   if (refused > 0) {
     toast(refusedWords(refused), 'warning', {

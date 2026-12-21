@@ -228,22 +228,27 @@ export function GuidedOrbit(props: GuidedOrbitProps) {
     try {
       // The save closes the orb: the lists read what it changed on the next open, not now.
       await quickEntrySave(async () => {
-        // No answer, and it waits on this device instead (core/entryQueue.ts): kept, so the orb
-        // closes as after a save, without the save's toast.
-        const result = await saveQuickEntry({
-          description: note() || category()?.name || 'Quick entry',
-          amount: amt,
-          date: date(),
-          beneficiary: '',
-          payor: '',
-          category_id: categoryId(),
-          currency: getLocalCurrency(),
-          amount_local: amt,
-          exchange_rate: 1,
-          type: type(),
-          notes: '',
-          account_id: account()?.id ?? null,
-        })
+        // Signed in, the entry is kept on this device and sent from there (core/entryQueue.ts),
+        // so this closes at once; onSave hears of the save when its answer comes.
+        const result = await saveQuickEntry(
+          {
+            description: note() || category()?.name || 'Quick entry',
+            amount: amt,
+            date: date(),
+            beneficiary: '',
+            payor: '',
+            category_id: categoryId(),
+            currency: getLocalCurrency(),
+            amount_local: amt,
+            exchange_rate: 1,
+            type: type(),
+            notes: '',
+            account_id: account()?.id ?? null,
+          },
+          (transaction) => {
+            props.onSave(transaction)
+          }
+        )
         if (account()) localStorage.setItem(lastAccountKey(), String(account()!.id))
         if (result.kind === 'saved') props.onSave(result.transaction)
         props.onClose()

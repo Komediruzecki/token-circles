@@ -217,22 +217,27 @@ export function CommandBar(props: CommandBarProps) {
     try {
       // Closing, the lists read what the save changed on the next open; kept open, once after it.
       await quickEntrySave(async () => {
-        // No answer, and it waits on this device instead (core/entryQueue.ts): kept, so the bar
-        // closes or clears as after a save, without the save's toast.
-        const result = await saveQuickEntry({
-          description: eDescription() || 'Quick entry',
-          amount,
-          date: eDate(),
-          beneficiary: '',
-          payor: '',
-          category_id: eCategoryId(),
-          currency: getLocalCurrency(),
-          amount_local: amount,
-          exchange_rate: 1,
-          type: eType(),
-          notes: '',
-          account_id: accountId(),
-        })
+        // Signed in, the entry is kept on this device and sent from there (core/entryQueue.ts),
+        // so this closes at once; onSave hears of the save when its answer comes.
+        const result = await saveQuickEntry(
+          {
+            description: eDescription() || 'Quick entry',
+            amount,
+            date: eDate(),
+            beneficiary: '',
+            payor: '',
+            category_id: eCategoryId(),
+            currency: getLocalCurrency(),
+            amount_local: amount,
+            exchange_rate: 1,
+            type: eType(),
+            notes: '',
+            account_id: accountId(),
+          },
+          (transaction) => {
+            props.onSave(transaction)
+          }
+        )
         if (accountId() !== null) localStorage.setItem(lastAccountKey(), String(accountId()))
         if (result.kind === 'saved') props.onSave(result.transaction)
         if (keepOpen) {
