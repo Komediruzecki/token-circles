@@ -38,7 +38,8 @@ const OWNER = join('core', 'apiProfileScope.ts')
  */
 const NOT_SCOPING_A_READ = [
   join('App.tsx'), // getSelectedProfileIds — populates the dropdown's checkboxes
-  join('features', 'Settings.tsx'), // the household checkbox list
+  join('features', 'settings', 'settingsState.tsx'), // the household checkbox list
+  join('features', 'settings', 'Reports.tsx'), // the PDF reports' household, in Settings.tsx until split
   join('core', 'storage', 'handlers', 'profiles.ts'), // prunes the key when a profile is deleted
 ]
 
