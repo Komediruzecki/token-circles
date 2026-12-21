@@ -784,6 +784,20 @@ export function cushionOf(
 }
 
 /**
+ * A month's spending on average over the window, as the circles count it: full tracked months
+ * only, transfers and categories excluded from totals left out. `perMonth` is null with no full
+ * month yet. The Emergency Fund page reads this (shared/emergencyFund.ts), so it and Progress
+ * average the same months.
+ */
+export function spendingPerMonth(
+  input: Pick<GuidanceInput, 'today' | 'transactions' | 'categories'>
+): { months: string[]; perMonth: number | null } {
+  const months = windowMonths(input.transactions, input.today);
+  if (months.length === 0) return { months, perMonth: null };
+  return { months, perMonth: sumWindow(input, months).spending / months.length };
+}
+
+/**
  * Invested money: the investment accounts' balances or the portfolio, whichever holds more, and
  * the savings held elsewhere. The app cannot tell which holdings an investment account's balance
  * already counts, so it never adds the two: counting both could place someone a circle further

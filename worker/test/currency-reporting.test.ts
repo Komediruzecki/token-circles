@@ -116,6 +116,10 @@ describe('base-currency reporting (amount_local)', () => {
   });
 
   it('emergency-fund spending uses amount_local', async () => {
+    // A third entry makes March a tracked month, the only kind the average counts.
+    await env.DB.prepare(
+      "INSERT INTO transactions (profile_id, description, amount, amount_local, currency, type, date) VALUES (300, 'Refund', 1, 1, 'EUR', 'income', '2026-03-20')"
+    ).run();
     const result = await get('/api/calculator/emergency-fund');
     expect(result.avgMonthlyExpenses).toBe(2);
     expect(result.coverage[0].required).toBe(7);
