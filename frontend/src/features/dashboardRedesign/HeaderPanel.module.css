@@ -151,8 +151,35 @@
   cursor: pointer;
 }
 
-.secondaryBtn:hover {
-  background: var(--surface-hover, var(--bg-secondary));
+/* The hover used to go from --bg-secondary to --surface-hover: rgb(14 20 48) to rgb(23 36 67) in
+   the dark theme, and rgb(238 242 252) to rgb(242 245 253) in the light one, a step lighter than
+   its rest and too small to see. It takes the accent's tint and border instead. */
+.secondaryBtn:hover:not([aria-disabled='true']) {
+  background: color-mix(in oklab, var(--primary) 12%, var(--bg-secondary));
+  border-color: color-mix(in oklab, var(--primary) 45%, var(--border));
+}
+
+.secondaryBtn:active:not([aria-disabled='true']) {
+  background: color-mix(in oklab, var(--primary) 18%, var(--bg-secondary));
+  transition-duration: 0ms;
+}
+
+.secondaryBtn:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.secondaryBtn[aria-disabled='true'] {
+  color: var(--text-secondary);
+  cursor: default;
+}
+
+/* Why Reset cannot be pressed, or that it just put the view back. */
+.resetNote {
+  margin: 0;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--text-secondary);
 }
 
 .widgetList {

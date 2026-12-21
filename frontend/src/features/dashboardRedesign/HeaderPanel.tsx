@@ -1,4 +1,13 @@
-import { For, onCleanup, onMount, Show } from 'solid-js'
+import {
+  createEffect,
+  createSignal,
+  createUniqueId,
+  For,
+  on,
+  onCleanup,
+  onMount,
+  Show,
+} from 'solid-js'
 import { ALL_WIDGET_IDS, DEFAULT_VISIBLE } from '../../core/dashboardWidgets'
 import { widgetTitle } from '../dashboardWidgetTitles'
 import ActivityPanel from './ActivityPanel'
@@ -22,6 +31,8 @@ export interface HeaderPanelProps {
   visibleWidgets: string[]
   onToggleWidget: (id: string) => void
   onResetWidgets: () => void
+  /** The view is as Reset to defaults would leave it, so Reset has nothing to do. */
+  atDefaults: boolean
   /** Opens a bill found by Search in the bill editor (SearchPanel's billEditor). */
   billEditor?: BillEditorLauncher
 }
@@ -35,6 +46,17 @@ const PANEL_TITLE: Record<HeaderPanelKind, string> = {
 export default function HeaderPanel(props: HeaderPanelProps) {
   let panelRef: HTMLDivElement | undefined
   let closing = false
+  const resetNoteId = `views-reset-${createUniqueId()}`
+  // Set by a press that put the view back; any later change to the view clears it.
+  const [justReset, setJustReset] = createSignal(false)
+  createEffect(
+    on(
+      () => props.atDefaults,
+      (at) => {
+        if (!at) setJustReset(false)
+      }
+    )
+  )
 
   const closeWithFade = () => {
     if (closing) return
@@ -171,13 +193,28 @@ export default function HeaderPanel(props: HeaderPanelProps) {
             <button
               type="button"
               class={styles.secondaryBtn}
+              data-test-id="dashboard-views-reset"
+              aria-disabled={props.atDefaults ? 'true' : undefined}
+              aria-describedby={props.atDefaults ? resetNoteId : undefined}
               onClick={() => {
+                if (props.atDefaults) return
                 props.onResetWidgets()
+                setJustReset(true)
               }}
             >
-              Reset defaults
+              Reset to defaults
             </button>
           </div>
+          <Show when={props.atDefaults}>
+            <p
+              id={resetNoteId}
+              class={styles.resetNote}
+              role="status"
+              data-test-id="dashboard-views-reset-note"
+            >
+              {justReset() ? 'Back to defaults.' : 'Already at defaults.'}
+            </p>
+          </Show>
         </div>
 
         <div class={styles.section}>

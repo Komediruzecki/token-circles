@@ -34,6 +34,11 @@ export default function DashboardNextStep(props: {
   view: () => GuidanceView | null
   /** The profile the circles are for, named while the Dashboard adds up more than one. */
   profile?: () => string | null
+  /** Switched off in the Overview's Views: Your next step goes, Getting started keeps its place. */
+  hidden?: () => boolean
+  /** Folded to its heading and step, and where that is kept. */
+  collapsed?: () => boolean
+  onCollapsedChange?: (collapsed: boolean) => void
 }): JSX.Element {
   onMount(() => {
     void loadGettingStarted()
@@ -47,7 +52,7 @@ export default function DashboardNextStep(props: {
         <Match when={gettingStarted()}>
           <GettingStartedCard />
         </Match>
-        <Match when={known() ? props.view() : null}>
+        <Match when={known() && !props.hidden?.() ? props.view() : null}>
           {(view) => (
             <NextStepCard
               // Hidden, the card led with Getting started's first step: the next different one.
@@ -57,6 +62,8 @@ export default function DashboardNextStep(props: {
               compact
               profile={props.profile?.()}
               footer={<AllCircles />}
+              collapsed={props.collapsed?.()}
+              onCollapsedChange={props.onCollapsedChange}
             />
           )}
         </Match>

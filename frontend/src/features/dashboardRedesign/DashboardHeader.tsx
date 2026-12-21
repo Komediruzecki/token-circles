@@ -30,6 +30,8 @@ export interface DashboardHeaderProps {
   visibleWidgets: string[]
   onToggleWidget: (id: string) => void
   onResetWidgets: () => void
+  /** Reset to defaults would change nothing. */
+  widgetsAtDefaults: boolean
   /** Opens a bill found by Search in the bill editor: the Dashboard's own, drawn by the page. */
   billEditor?: BillEditorLauncher
 }
@@ -443,6 +445,7 @@ export default function DashboardHeader(props: DashboardHeaderProps) {
             visibleWidgets={props.visibleWidgets}
             onToggleWidget={props.onToggleWidget}
             onResetWidgets={props.onResetWidgets}
+            atDefaults={props.widgetsAtDefaults}
             billEditor={props.billEditor}
           />
         )}
