@@ -225,8 +225,7 @@ export function GeneralSection(props: { state: SettingsState }) {
           <form
             {...notifForm.attrs}
             onSubmit={(event) => {
-              // A plan without email alerts can't save here, as the dimmed buttons say, so
-              // Enter in the address does nothing either.
+              // A plan without email alerts can't save here, as the dimmed buttons say.
               if (emailAlertsLocked()) event.preventDefault()
               else void notifForm.submit(event)
             }}

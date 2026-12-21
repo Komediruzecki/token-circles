@@ -67,7 +67,7 @@ Where a card is made of single records (recent transactions, upcoming bills, bud
 recurring payments, holdings, and the savings gauge, which works its months out from them), it
 says that the owner shares totals only for this profile, so single transactions stay with them.
 Pages made of records, such as Transactions, Budgets, Accounts or Progress, say the same and offer
-**Switch to** your own profile. So do the record exports in **Settings** > **Exports**, and
+**Switch to** your own profile. So do the record exports in **Settings** > **Data**, and
 **About this space** in **Settings** > **General**, whose answers stay with the owner too.
 
 ## A profile shared with you as view only
@@ -93,11 +93,11 @@ names.
 Money moving between two profiles in view counts as neither spending nor income, because it never
 left the household. Each account still shows its real balance.
 
-The **Household view** card under **Settings** > **Exports** does the same, and has **Select All**.
+The **Profiles** card under **Settings** > **Household** does the same, and has **Select all**.
 
 ## Move money between profiles
 
-1. In **Settings** > **Exports**, under **Who owes whom**, choose **Record cross-profile
+1. In **Settings** > **Household**, under **Who owes whom**, choose **Record cross-profile
    transfer**. The button shows once you have two or more profiles.
 2. Fill in **From profile**, **From account**, **To profile**, **To account**, **Amount** and
    **Date**.

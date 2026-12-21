@@ -6,9 +6,9 @@
  *
  * 1. **A first-time visitor has no account.** Production ships
  *    `VITE_DEFAULT_STORAGE=dexie`, so the app opens in serverless (local) mode — and
- *    `isTabVisible('billing', 'serverless')` is false, because a plan means nothing without an
+ *    `isViewVisible('billing', 'serverless')` is false, because a plan means nothing without an
  *    account on our server. Landing such a visitor on Settings would show them a page with no
- *    Billing tab at all.
+ *    Plan & billing at all.
  * 2. **Sign-in reloads the page.** Every path through LoginScreen ends in
  *    `window.location.reload()`, and a query parameter cannot survive that — so the intent is
  *    parked in localStorage and consumed on the far side, once there is an account to bill.
