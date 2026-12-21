@@ -355,14 +355,20 @@ describe('this month and this year are the person’s', () => {
       '/api/dashboard/charts?months=12&from=2025-01-01&to=2025-12-31',
       TOKYO
     );
-    expect(year.monthly).toEqual([expect.objectContaining({ month: '2025-03', expense: 75 })]);
-    // A window that is not two ISO dates in order is ignored: the months up to today.
+    // A bar for each of the year's twelve months, those with no rows at 0.
+    expect(year.monthly.map((m) => m.month)).toHaveLength(12);
+    expect(year.monthly[0]).toMatchObject({ month: '2025-01', expense: 0 });
+    expect(year.monthly[2]).toMatchObject({ month: '2025-03', expense: 75 });
+    expect(year.monthly[11]).toMatchObject({ month: '2025-12', expense: 0 });
+    // A window that is not two ISO dates in order is ignored: the twelve months up to today.
     const junk = await json<Charts>(
       'GET',
       '/api/dashboard/charts?months=12&from=2025-12-31&to=2025-01-01',
       TOKYO
     );
-    expect(junk.monthly.map((m) => m.month)).toEqual(['2026-10']);
+    expect(junk.monthly.map((m) => m.month)).toHaveLength(12);
+    expect(junk.monthly[11]).toMatchObject({ month: '2026-10', expense: 40 });
+    expect(junk.monthly[0]!.month).toBe('2025-11');
   });
 
   it('monthly stats and category trends cover the days asked for (?from&to)', async () => {

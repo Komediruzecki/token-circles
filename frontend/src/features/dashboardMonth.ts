@@ -9,6 +9,7 @@
  */
 import { shiftMonth } from '../../../shared/calendarMonths'
 import { monthName } from '../../../shared/orientation'
+import { comparedLabel } from '../../../shared/periodComparison'
 import { formatCurrency } from '../core/api'
 import type { Currency } from '../types/models'
 
@@ -26,24 +27,32 @@ export function __resetWeekOneMonthForTest(): void {
   weekOneMonthTaken = false
 }
 
-/** A month of the Dashboard's charts: present when the month has entries (both runtimes). */
+/**
+ * A month of the Dashboard's charts. Both runtimes answer every month of the window, a month with
+ * no entries too, at 0 and 0.
+ */
 export interface ChartMonth {
   month: string
   income: number
   expense: number
 }
 
+/** Whether a chart month holds any income or expense. */
+export const monthHasEntries = (m: ChartMonth): boolean => m.income !== 0 || m.expense !== 0
+
 /**
  * The latest month before `current` (YYYY-MM) with entries, when `current` has none; else null.
- * The charts list a month once it holds any entry, a transfer included.
+ * The charts used to list only the months with entries; they list every month now, so a month
+ * counts by what it holds.
  */
 export function latestMonthWithEntries(
   monthly: readonly ChartMonth[],
   current: string
 ): string | null {
-  if (monthly.some((m) => m.month === current)) return null
+  const filled = monthly.filter(monthHasEntries)
+  if (filled.some((m) => m.month === current)) return null
   let latest: string | null = null
-  for (const { month } of monthly) {
+  for (const { month } of filled) {
     if (month < current && (latest === null || month > latest)) latest = month
   }
   return latest
@@ -72,14 +81,26 @@ export interface MonthChange {
   against: string
 }
 
-/** A change of `delta` in `focus` (YYYY-MM) against the month before it. */
-export function monthChange(delta: number, focus: string, currency: Currency): MonthChange {
+/**
+ * A change of `delta` in `focus` (YYYY-MM) against the month before it. `compared` names the days
+ * it was compared with, as the API answers them (comparedWith): "vs 1–14 Oct" while the month
+ * runs. Without it, as for net worth (a balance at the end of the month before), the month's name.
+ */
+export function monthChange(
+  delta: number,
+  focus: string,
+  currency: Currency,
+  compared?: { from: string; to: string; partial: boolean } | null
+): MonthChange {
   const amount = formatCurrency(Math.abs(delta), currency)
   const level = Math.abs(delta) < 0.005
   return {
     arrow: level ? '→' : delta > 0 ? '↑' : '↓',
     direction: level ? 'level' : delta > 0 ? 'up' : 'down',
     amount,
-    against: `vs ${monthName(monthBefore(focus))}`,
+    against:
+      compared && compared.partial
+        ? `vs ${comparedLabel('month', { previous: compared, partial: true })}`
+        : `vs ${monthName(monthBefore(focus))}`,
   }
 }

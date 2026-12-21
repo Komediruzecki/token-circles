@@ -247,3 +247,35 @@ describe('a year on Analytics', () => {
     expect(inspectMonths()).toHaveLength(12)
   })
 })
+
+describe('a period still running on Analytics', () => {
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('compares the month so far with the same days of the month before', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date(2026, 11, 21, 12))
+    monthly['2026-11-01'] = [{ month: '2026-11', income: 0, expense: 100 }]
+    await mount(monthPeriod(2026, 11))
+    expect(readsOf('/api/stats/monthly')).toContain(
+      '/api/stats/monthly?from=2026-11-01&to=2026-11-21'
+    )
+    await vi.waitFor(() => {
+      expect(text('analytics-monthly-kept')).toMatch(/ vs 1–21 Nov 2026$/)
+    })
+  })
+
+  it('compares the year so far with the same days of the year before', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date(2026, 11, 21, 12))
+    monthly['2025-01-01'] = [{ month: '2025-06', income: 500, expense: 400 }]
+    await mount(yearPeriod(2026))
+    expect(readsOf('/api/stats/monthly')).toContain(
+      '/api/stats/monthly?from=2025-01-01&to=2025-12-21'
+    )
+    await vi.waitFor(() => {
+      expect(text('analytics-monthly-kept')).toMatch(/ vs 1 Jan–21 Dec 2025$/)
+    })
+  })
+})

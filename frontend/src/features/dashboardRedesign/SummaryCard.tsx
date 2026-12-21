@@ -57,7 +57,40 @@ export interface SummaryCardProps {
   empty: boolean
   onRetry: () => void
   class?: string
+  /**
+   * A month that has not started: when it starts, the bills due in it and its budget, in place of
+   * figures that are all still zero. There is nothing to compare yet, so no change lines.
+   */
+  upcoming?: UpcomingMonth | null
 }
+
+export interface UpcomingMonth {
+  /** "January starts in 11 days." */
+  starts: string
+  bills: { id: number; name: string; date: string; amount: number }[]
+  billsTotal: number
+  /** The month's budget, or null when none is set. */
+  budget: number | null
+  loading: boolean
+}
+
+/** "4 Jan": a bill's day in the month that has not started. */
+const dayAndMonth = (iso: string) =>
+  `${Number(iso.slice(8, 10))} ${MONTHS_SHORT[Number(iso.slice(5, 7)) - 1] ?? ''}`
+const MONTHS_SHORT = [
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'May',
+  'Jun',
+  'Jul',
+  'Aug',
+  'Sep',
+  'Oct',
+  'Nov',
+  'Dec',
+]
 
 const money = (amount: number) => formatCurrency(amount, getLocalCurrency())
 
@@ -203,151 +236,189 @@ export default function SummaryCard(props: SummaryCardProps) {
       tourAnchor="dashboard-metrics"
       class={props.class}
     >
-      <div class={styles.list} role="radiogroup" aria-label="Summary figures">
-        <For each={rows()}>
-          {(row, index) => {
-            const isSelected = () => props.selected === row.id
-            const labelId = `${ids}-${row.id}-label`
-            const todayId = `${ids}-${row.id}-today`
-            const figureId = `${ids}-${row.id}-figure`
-            const changeId = `${ids}-${row.id}-change`
-            return (
-              // A press anywhere on the row that is not its "i" or Trace chooses it, as the long
-              // press and the right click trace it. The radio inside is what a keyboard and a
-              // screen reader reach; its label sits outside it, so the "i" after the label never
-              // lies over the radio's hit area.
-              <div
-                class={styles.row}
-                classList={{
-                  [styles.rowSelected]: isSelected(),
-                  [styles.rowBeforeSelected]: index() + 1 === selectedIndex(),
-                }}
-                data-test-id={row.rowTestId}
-                data-selected={isSelected() ? 'true' : undefined}
-                onClick={(e) => {
-                  if (longPress.consumeFired()) return
-                  if (fromOwnControl(e)) return
-                  props.onSelect(row.id)
-                }}
-                onContextMenu={(e) => {
-                  e.preventDefault()
-                  longPress.cancel()
-                  props.onTrace(row.id)
-                }}
-                onPointerDown={(e) => {
-                  if (fromOwnControl(e)) return
-                  longPress.start(e, row.id)
-                }}
-                onPointerMove={(e) => {
-                  longPress.move(e)
-                }}
-                onPointerUp={() => {
-                  longPress.end()
-                }}
-                onPointerCancel={() => {
-                  longPress.cancel()
-                }}
-              >
-                <span class={styles.labelCell}>
-                  <Show when={row.today}>
-                    <span class={styles.today} id={todayId} data-test-id="summary-today">
-                      Today
-                    </span>
-                  </Show>
-                  <span class={styles.label} id={labelId} data-summary-label="">
-                    {row.label}
-                  </span>
+      <Show when={props.upcoming}>
+        {(up) => (
+          <div class={styles.upcoming} data-test-id="summary-upcoming">
+            <p class={styles.starts} data-test-id="summary-starts">
+              {up().starts}
+            </p>
+            <div class={styles.ledger}>
+              <div class={styles.ledgerRow} data-test-id="summary-upcoming-bills">
+                <span class={styles.label}>
+                  {up().bills.length === 1 ? '1 bill due' : `${up().bills.length} bills due`}
                 </span>
-
-                <DataScopeInfo
-                  text={row.scopeText}
-                  metricKind={row.metricKind}
-                  scope={props.scope}
-                  profiles={props.profiles}
-                  tagName={row.includeTag ? props.tagName : null}
-                  onToggleIncludeExcluded={
-                    row.includeTag ? props.onToggleIncludeExcluded : undefined
-                  }
-                  testId={row.scopeTestId}
-                />
-
-                <button
-                  ref={(el) => {
-                    radios[row.id] = el
+                <span class={styles.value}>{up().loading ? '' : money(up().billsTotal)}</span>
+              </div>
+              <Show when={up().bills.length > 0}>
+                <ul class={styles.bills}>
+                  <For each={up().bills}>
+                    {(bill) => (
+                      <li class={styles.bill} data-test-id="summary-upcoming-bill">
+                        <span class={styles.billName}>{bill.name}</span>
+                        <span class={styles.billDay}>{dayAndMonth(bill.date)}</span>
+                        <span class={styles.billAmount}>{money(bill.amount)}</span>
+                      </li>
+                    )}
+                  </For>
+                </ul>
+              </Show>
+              <Show when={up().budget !== null}>
+                <div class={styles.ledgerRow} data-test-id="summary-upcoming-budget">
+                  <span class={styles.label}>Budget</span>
+                  <span class={styles.value}>{money(up().budget ?? 0)}</span>
+                </div>
+              </Show>
+            </div>
+          </div>
+        )}
+      </Show>
+      <Show when={!props.upcoming}>
+        <div class={styles.list} role="radiogroup" aria-label="Summary figures">
+          <For each={rows()}>
+            {(row, index) => {
+              const isSelected = () => props.selected === row.id
+              const labelId = `${ids}-${row.id}-label`
+              const todayId = `${ids}-${row.id}-today`
+              const figureId = `${ids}-${row.id}-figure`
+              const changeId = `${ids}-${row.id}-change`
+              return (
+                // A press anywhere on the row that is not its "i" or Trace chooses it, as the long
+                // press and the right click trace it. The radio inside is what a keyboard and a
+                // screen reader reach; its label sits outside it, so the "i" after the label never
+                // lies over the radio's hit area.
+                <div
+                  class={styles.row}
+                  classList={{
+                    [styles.rowSelected]: isSelected(),
+                    [styles.rowBeforeSelected]: index() + 1 === selectedIndex(),
                   }}
-                  type="button"
-                  role="radio"
-                  aria-checked={isSelected()}
-                  aria-labelledby={
-                    row.today ? `${labelId} ${todayId} ${figureId}` : `${labelId} ${figureId}`
-                  }
-                  aria-describedby={changeId}
-                  tabIndex={isSelected() ? 0 : -1}
-                  class={styles.selectBtn}
-                  data-test-id={`summary-select-${row.id}`}
-                  on:keydown={(e) => {
-                    handleRadioKeyDown(e, index())
+                  data-test-id={row.rowTestId}
+                  data-selected={isSelected() ? 'true' : undefined}
+                  onClick={(e) => {
+                    if (longPress.consumeFired()) return
+                    if (fromOwnControl(e)) return
+                    props.onSelect(row.id)
                   }}
-                >
-                  <span class={styles.figure} id={figureId}>
-                    <AnimatedFigure
-                      value={money(row.amount)}
-                      waiting={row.id !== 'networth' && Boolean(props.waitingPeriod)}
-                      class={styles.value}
-                      testId={row.valueTestId}
-                    />
-                  </span>
-                  <span
-                    class={styles.delta}
-                    classList={{
-                      [styles.deltaPositive]: row.change?.tone === 'positive',
-                      [styles.deltaNegative]: row.change?.tone === 'negative',
-                    }}
-                    id={changeId}
-                    data-test-id="dashboard-metric-change"
-                  >
-                    <Show when={row.change?.arrow}>
-                      {(arrow) => (
-                        <span
-                          class={styles.arrow}
-                          role="img"
-                          aria-label={arrow().word}
-                          data-arrow={arrow().icon}
-                        >
-                          {iconSvgByKey(arrow().icon, 12)}
-                        </span>
-                      )}
-                    </Show>
-                    {row.change?.text}
-                  </span>
-                </button>
-
-                <button
-                  type="button"
-                  class={styles.traceBtn}
-                  aria-label={`Trace ${row.label}`}
-                  data-test-id={`dashboard-trace-${row.id}`}
-                  data-summary-trace=""
-                  onClick={() => {
+                  onContextMenu={(e) => {
+                    e.preventDefault()
+                    longPress.cancel()
                     props.onTrace(row.id)
                   }}
+                  onPointerDown={(e) => {
+                    if (fromOwnControl(e)) return
+                    longPress.start(e, row.id)
+                  }}
+                  onPointerMove={(e) => {
+                    longPress.move(e)
+                  }}
+                  onPointerUp={() => {
+                    longPress.end()
+                  }}
+                  onPointerCancel={() => {
+                    longPress.cancel()
+                  }}
                 >
-                  <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
-                    <path
-                      d="M9 6l6 6-6 6"
-                      fill="none"
-                      stroke="currentColor"
-                      stroke-width="2"
-                      stroke-linecap="round"
-                      stroke-linejoin="round"
-                    />
-                  </svg>
-                </button>
-              </div>
-            )
-          }}
-        </For>
-      </div>
+                  <span class={styles.labelCell}>
+                    <Show when={row.today}>
+                      <span class={styles.today} id={todayId} data-test-id="summary-today">
+                        Today
+                      </span>
+                    </Show>
+                    <span class={styles.label} id={labelId} data-summary-label="">
+                      {row.label}
+                    </span>
+                  </span>
+
+                  <DataScopeInfo
+                    text={row.scopeText}
+                    metricKind={row.metricKind}
+                    scope={props.scope}
+                    profiles={props.profiles}
+                    tagName={row.includeTag ? props.tagName : null}
+                    onToggleIncludeExcluded={
+                      row.includeTag ? props.onToggleIncludeExcluded : undefined
+                    }
+                    testId={row.scopeTestId}
+                  />
+
+                  <button
+                    ref={(el) => {
+                      radios[row.id] = el
+                    }}
+                    type="button"
+                    role="radio"
+                    aria-checked={isSelected()}
+                    aria-labelledby={
+                      row.today ? `${labelId} ${todayId} ${figureId}` : `${labelId} ${figureId}`
+                    }
+                    aria-describedby={changeId}
+                    tabIndex={isSelected() ? 0 : -1}
+                    class={styles.selectBtn}
+                    data-test-id={`summary-select-${row.id}`}
+                    on:keydown={(e) => {
+                      handleRadioKeyDown(e, index())
+                    }}
+                  >
+                    <span class={styles.figure} id={figureId}>
+                      <AnimatedFigure
+                        value={money(row.amount)}
+                        waiting={row.id !== 'networth' && Boolean(props.waitingPeriod)}
+                        class={styles.value}
+                        testId={row.valueTestId}
+                      />
+                    </span>
+                    <span
+                      class={styles.delta}
+                      classList={{
+                        [styles.deltaPositive]: row.change?.tone === 'positive',
+                        [styles.deltaNegative]: row.change?.tone === 'negative',
+                      }}
+                      id={changeId}
+                      data-test-id="dashboard-metric-change"
+                    >
+                      <Show when={row.change?.arrow}>
+                        {(arrow) => (
+                          <span
+                            class={styles.arrow}
+                            role="img"
+                            aria-label={arrow().word}
+                            data-arrow={arrow().icon}
+                          >
+                            {iconSvgByKey(arrow().icon, 12)}
+                          </span>
+                        )}
+                      </Show>
+                      {row.change?.text}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    class={styles.traceBtn}
+                    aria-label={`Trace ${row.label}`}
+                    data-test-id={`dashboard-trace-${row.id}`}
+                    data-summary-trace=""
+                    onClick={() => {
+                      props.onTrace(row.id)
+                    }}
+                  >
+                    <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+                      <path
+                        d="M9 6l6 6-6 6"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="2"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                      />
+                    </svg>
+                  </button>
+                </div>
+              )
+            }}
+          </For>
+        </div>
+      </Show>
     </DashboardCard>
   )
 }
