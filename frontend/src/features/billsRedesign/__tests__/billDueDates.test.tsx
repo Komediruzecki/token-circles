@@ -231,10 +231,12 @@ describe('a yearly subscription paid for its year', () => {
 describe('the counts', () => {
   const remaining = () => squash(host.querySelector('[data-test-id="kpi-remaining"]')!.textContent)
 
-  it('count two unpaid bills and one paid, and three regular bills as "3 items"', async () => {
+  it('count two bills left and one paid, and three regular bills as "3 items"', async () => {
     await mountPage()
 
-    expect(remaining()).toContain('2 unpaid · 1 paid')
+    // Sample Phone overdue and Sample Power on the 20th are left, 60 each; Sample Water is paid.
+    expect(remaining()).toContain('€120.00')
+    expect(remaining()).toContain('2 left · 1 paid')
     host.querySelector<HTMLButtonElement>('[data-test-id="bills-tab-bills"]')!.click()
     // The Bills tab lists the active ones, two of them unpaid and one paid.
     await vi.waitFor(() => {
@@ -248,7 +250,7 @@ describe('the counts', () => {
     await db.delete('bills', 3)
     await mountPage(1)
 
-    expect(remaining()).toContain('1 unpaid · 0 paid')
+    expect(remaining()).toContain('1 left · 0 paid')
     host.querySelector<HTMLButtonElement>('[data-test-id="bills-tab-bills"]')!.click()
     await vi.waitFor(() => {
       expect(listCount()).toBe('1 item')

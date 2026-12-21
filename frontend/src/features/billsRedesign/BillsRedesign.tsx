@@ -25,6 +25,7 @@ import {
   Show,
 } from 'solid-js'
 import { WAITING_FOR_IMPORT } from '../../../../shared/billMissedCopy'
+import { leftThisMonth } from '../../../../shared/billsDue'
 import { GlobalHeaderActions } from '../../components/GlobalUtility/GlobalHeaderActions'
 import InfoTip, { InfoTipRow } from '../../components/InfoTip'
 import ProfileOwnerBadge, { spansProfiles } from '../../components/ProfileOwnerBadge'
@@ -50,7 +51,7 @@ import { usePageAdds } from '../../core/pageAddsRegistry'
 import { signalPageReady } from '../../core/pageTransition'
 import { gatedSource } from '../../core/pageVisibility'
 import { activeIsReadOnly, rowIsReadOnly } from '../../core/profileAccess'
-import { frequencySuffix } from '../../core/subscriptionMath'
+import { frequencyLabel, frequencySuffix } from '../../core/subscriptionMath'
 import { stickyPeriodBar } from '../../core/uiPrefs'
 import { localToday } from '../../utils/period'
 import { daysToDue, dueDateLabel, nextDue } from '../billDue'
@@ -109,17 +110,6 @@ const MONTH_SHORT = [
   'Nov',
   'Dec',
 ] as const
-
-const FREQUENCY_LABELS: Record<string, string> = {
-  monthly: 'Monthly',
-  weekly: 'Weekly',
-  biweekly: 'Biweekly',
-  yearly: 'Yearly',
-}
-
-function frequencyLabel(freq: string): string {
-  return FREQUENCY_LABELS[freq] ?? 'Monthly'
-}
 
 export default function BillsRedesign() {
   const state = useAppState()
@@ -297,11 +287,10 @@ export default function BillsRedesign() {
     activeItems().filter((b) => recurringKind(b) === 'bill')
   )
 
-  const unpaidActive = createMemo(() => activeItems().filter((b) => !b.paid))
-  const paidActive = createMemo(() => activeItems().filter((b) => b.paid))
-  const unpaidMonthSum = createMemo(() =>
-    unpaidActive().reduce((sum, b) => sum + itemMonthlyEquiv(b), 0)
-  )
+  // What is still to pay by the month's end: each date left at its full amount, an overdue one
+  // included (shared/billsDue.ts). It was the monthly equivalent of every bill not paid up, so a
+  // yearly bill due next month counted a twelfth, and one due this month counted a twelfth too.
+  const remaining = createMemo(() => leftThisMonth(activeItems(), today()))
   const regularBillsMonthly = createMemo(() =>
     activeRegularBills().reduce((sum, b) => sum + itemMonthlyEquiv(b), 0)
   )
@@ -883,10 +872,10 @@ export default function BillsRedesign() {
             <div class={`${shell.kpiCell} ${styles.billsKpiCell}`} data-test-id="kpi-remaining">
               <span class={shell.kpiLabel}>Remaining {currentMonthShort()}</span>
               <span class={`${shell.kpiValue} ${styles.billsKpiValue}`}>
-                {wholeMoney(unpaidMonthSum())}
+                {formatCurrency(remaining().amount, getLocalCurrency())}
               </span>
               <span class={`${shell.kpiSub} ${styles.kpiSubHide}`}>
-                {unpaidActive().length} unpaid · {paidActive().length} paid
+                {remaining().payments} left · {remaining().paid} paid
               </span>
             </div>
 
