@@ -172,10 +172,11 @@ categories)` is true for a name the space holds as income and not as expense, or
     person picks or a sheet gives is not read by either: a sheet's expense row under an income
     category's name keeps that name (contract scenario), filed by `categoryForImportRow` as before.
   - **Auto-map** (`shared/autoCategorize.ts`, both runtimes' `POST /api/categories/auto-map`): a
-    dictionary pattern must start a word of the text (`keywordMatchLength` with `[pattern`, on the
-    lowercased text without apostrophes, so 'mcdonalds' still finds McDonald's) instead of sitting
-    anywhere in the squashed text, where 'rent' gave Housing at 0.95 inside Current, Parent and
-    Different. An expense (`type`, now selected by the Worker's query; the local rows carry it) is
+    dictionary pattern must be a whole word of the text, or that word with an 's' (`keywordMatchLength`
+    with `[pattern]` and `[patterns]`, on the lowercased text without apostrophes, so 'wendy' still
+    finds Wendy's), instead of sitting anywhere in the squashed text, where 'rent' gave Housing at
+    0.95 inside Current, Parent and Different, 'zara' Shopping inside Zaragoza and 'target' inside
+    Targeted. `electricity` joins the dictionary, as 'electric' no longer finds it. An expense (`type`, now selected by the Worker's query; the local rows carry it) is
     offered no income category at any step, and a ruled-out candidate raises no score that would
     stop a later step. Learned patterns and the category-name step are unchanged.
   - **Rules sync after a built-in change** (`features/import/importFlow.ts`,
@@ -201,8 +202,9 @@ importFlow.ts`) passes the list `GET /api/categories` gave it, in both storage m
     CURRENCY, MUENCHEN), `[hep]` (SHEPHERD, HEPATITIS), `[uber]` in both sets (HUBER, TUBER,
     UBERWEISUNG without its umlaut), and in Worldwide `[aldi` (GARIBALDI, GRIMALDI, SPALDING),
     `[esso` (ESPRESSO, ACCESSORIES, ASSESSOR), `[wise` (OTHERWISE, LIKEWISE), `revolut]`
-    (REVOLUTION), `hospital]` (HOSPITALITY) with `hospitals` beside it, `[toll` (STOLLEN, ATOLL)
-    and `boots]` (BOOTSTRAP). Added longer keywords: `ubertrip` (UBERTRIP, lost to `[uber]`),
+    (REVOLUTION), `hospital]` (HOSPITALITY) with `hospitals` beside it, `[toll` (STOLLEN, ATOLL),
+    `boots]` (BOOTSTRAP) and `[dental` (ACCIDENTAL, INCIDENTAL); `internet banking` joins
+    Worldwide Bank Fees, longer than `internet` in Utilities. Added longer keywords: `ubertrip` (UBERTRIP, lost to `[uber]`),
     `tommy hilfiger` (Shopping, not the Tommy supermarket), `disneyland` (Entertainment, not the
     streaming service), `metro cash` (Groceries, not Worldwide transport), `dopunsko osiguranj`
     and `dopunskog osiguranj` (Healthcare, beating `osiguranj` in Utilities), and `naknada za
@@ -213,7 +215,7 @@ nezaposlene`, `rodiljna naknada` and `roditeljska naknada` (Salary, beating `nak
     (`bolt`, `shell`, `parking`/sparking, `toll`, `dental`, `steam`, `zara`/knjizara, a
     bookshop and Shopping either way) and word traps no boundary can fix (`müller` and `mueller`
     as surnames, `claude` as a first name, `reserved`, `subway` the train).
-  - **Tests**: `frontend/src/core/bankImport/__tests__/keywordBounds.test.ts` (69: the syntax,
+  - **Tests**: `frontend/src/core/bankImport/__tests__/keywordBounds.test.ts` (73: the syntax,
     plain keywords unchanged, saved plain built-ins read bounded, every trap above, the expense
     guard with the next best rule, a saved set holding the old Salary rule, a reversed salary
     payment, a refund keeping Groceries, round-trips through JSON, CSV and the editor's field);
@@ -222,7 +224,7 @@ nezaposlene`, `rodiljna naknada` and `roditeljska naknada` (Salary, beating `nak
     `replace` set holding the old Salary rule); `worker/test/import-rule-category-names.test.ts`
     (`POST /api/v1/import`: the card payment under Other, and a profile's spending Salary taking
     an expense, which fails if v1 does not pass the types); `frontend/src/core/__tests__/
-autoCategorizeWords.test.ts` (9) and the contract scenario "auto-map matches merchant words,
+autoCategorizeWords.test.ts` (12) and the contract scenario "auto-map matches merchant words,
     and gives an expense no income category"; `frontend/src/features/import/__tests__/
 rulesSyncAfterDefaultsChange.test.tsx` (3: a 6.0.0 device with the account's own keyword
     takes the new built-in rules without a question and keeps it; a device edit still asks, with

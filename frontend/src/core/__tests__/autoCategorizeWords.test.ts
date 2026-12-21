@@ -38,6 +38,21 @@ describe('the merchant dictionary', () => {
   })
 })
 
+describe('a dictionary pattern', () => {
+  it.each(['ZARAGOZA TEST HOTEL', 'TARGETED THERAPY TEST'])(
+    'matches no longer word that starts with it: %s',
+    (description) => {
+      expect(suggest(description, 'expense')).not.toBe('Shopping')
+    }
+  )
+
+  it('matches the whole word, its plural and its possessive', () => {
+    expect(suggest('ZARA TEST STORE', 'expense')).toBe('Shopping')
+    expect(suggest('TEST WENDYS 0000', 'expense')).toBe('Dining')
+    expect(suggest("TEST WENDY'S 0000", 'expense')).toBe('Dining')
+  })
+})
+
 describe('the type of the transaction', () => {
   it('keeps an expense out of an income category', () => {
     expect(suggest('SALARY ADVANCE REPAYMENT TEST', 'expense')).toBeNull()
