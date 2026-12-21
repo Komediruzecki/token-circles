@@ -56,7 +56,6 @@ vi.mock('../../core/api', async (importOriginal) => {
           upcomingBills: [],
         }),
         getDashboardCharts: async () => ({
-          byCategory: [],
           monthly: [],
           cashFlow: [],
           currency: 'EUR',

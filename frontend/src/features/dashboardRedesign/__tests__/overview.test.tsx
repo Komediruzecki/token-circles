@@ -100,7 +100,6 @@ function mockDefaultApi() {
     ],
   } as never)
   vi.spyOn(api, 'getDashboardCharts').mockResolvedValue({
-    byCategory: [],
     monthly: [
       { month: '2026-11', income: 2811.46, expense: 1962.55 },
       { month: '2026-12', income: 5461.12, expense: 253.95 },
@@ -260,7 +259,6 @@ describe('DashboardRedesign Overview (PR 3)', () => {
       upcomingBills: [],
     } as never)
     vi.spyOn(api, 'getDashboardCharts').mockResolvedValue({
-      byCategory: [],
       monthly: [
         { month: '2026-11', income: 3000, expense: 1400 },
         { month: '2026-12', income: 0, expense: 0 },
@@ -297,7 +295,6 @@ describe('DashboardRedesign Overview (PR 3)', () => {
       upcomingBills: [],
     } as never)
     vi.spyOn(api, 'getDashboardCharts').mockResolvedValue({
-      byCategory: [],
       monthly: [],
       cashFlow: [],
       currency: 'EUR',

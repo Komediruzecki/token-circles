@@ -58,7 +58,6 @@ const typed: Record<string, (...args: unknown[]) => Promise<unknown>> = {
   getDashboardCharts: async (...args: unknown[]) => {
     chartCalls.push(args)
     return {
-      byCategory: [],
       monthly: [
         { month: `${YEAR}-03`, income: 0, expense: 40 },
         { month: `${YEAR}-06`, income: 0, expense: 25 },

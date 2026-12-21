@@ -623,32 +623,10 @@ export async function dashboardCharts(query: URLSearchParams): Promise<Response>
     )
     const rangeTxns = allTxns.filter((t) => t.date >= startStr && t.date <= endStr)
 
-    // By category
     const cats = await adapter.listCategories()
-    const catMap = new Map(cats.map((c) => [c.id, c]))
     const includeExcluded = includeExcludedFromQuery(query)
     const excludedIds = excludedCategoryIds(cats)
     const visibleRangeTxns = filterExcludedTransactions(rangeTxns, excludedIds, includeExcluded)
-    const byCat: Record<
-      string,
-      { name: string; color: string; icon: string | null; total: number; count: number }
-    > = {}
-    for (const t of visibleRangeTxns.filter((t) => t.type === 'expense')) {
-      const cat = catMap.get(t.category_id!)
-      const key = String(t.category_id || 0)
-      if (!byCat[key]) {
-        byCat[key] = {
-          name: cat?.name || 'Uncategorized',
-          color: cat?.color || '#999',
-          icon: cat?.icon || null,
-          total: 0,
-          count: 0,
-        }
-      }
-      byCat[key].total += getAmount(t as unknown as Record<string, unknown>)
-      byCat[key].count++
-    }
-    const byCategory = Object.values(byCat).sort((a, b) => b.total - a.total)
 
     // Monthly cash flow: a bar for every month of the window, as the Worker gives, those with no
     // rows too.
@@ -680,7 +658,7 @@ export async function dashboardCharts(query: URLSearchParams): Promise<Response>
 
     const dataScope = computeLocalDataScope(cats, rangeTxns, includeExcluded)
 
-    return json({ byCategory, monthly, cashFlow, currency, ...(dataScope ? { dataScope } : {}) })
+    return json({ monthly, cashFlow, currency, ...(dataScope ? { dataScope } : {}) })
   } catch (err) {
     return json({ error: (err as Error).message }, 500)
   }

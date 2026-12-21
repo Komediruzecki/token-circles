@@ -65,7 +65,6 @@ beforeEach(() => {
     upcomingBills: [],
   } as never)
   vi.spyOn(api, 'getDashboardCharts').mockResolvedValue({
-    byCategory: [],
     monthly: [{ month: '2026-12', income: 5461.12, expense: 253.95 }],
     cashFlow: [],
     currency: 'EUR',
