@@ -78,6 +78,54 @@ The owner picked direction A ("Ledger rows") from a mockup round on 21 December 
     - no disc, no border and no side bar.
   - `dashboard-first-month.spec.ts` reads the change line as text plus a named arrow.
 
+### Your next step folds and switches off in Views; Reset to defaults works visibly
+
+The owner asked for a way to "collapse and even hide/close [the progress level card]
+completely ... from that views settings panel".
+
+- **Fold in place.** On Dashboard, `NextStepCard` gains `collapsed` and `onCollapsedChange`
+  (`frontend/src/components/guidance/NextStepCard.tsx`). With them, its head ends in a fold button
+  (`next-step-collapse`: a chevron, `aria-expanded`, `aria-controls` the body). The button is
+  32 px on a wide window and 44 px on a touch screen, and reaches into the card's padding, so the
+  head keeps its height. Folded, the card keeps its heading, circle, profile line and step title;
+  the why, the questions, the meter, the action and the way to all seven circles go. Progress
+  passes neither prop, so its card has no fold.
+- **Switch off in Views.** `next-step` is a Views widget now, first in `DEFAULT_WIDGET_ORDER`, on
+  in `DEFAULT_VISIBLE`, with a spot of its own (`FIXED_SPOT_WIDGETS`, not a tail widget)
+  (`frontend/src/core/dashboardWidgets.ts`). Its row, "Your next step", is the first in the list.
+  `DashboardNextStep` takes `hidden`: switched off, Your next step goes, and Getting started keeps
+  its own place, since it has its own hide.
+  - A layout saved before this has `next-step` spliced in at the top, on, by the existing rule for
+    new widgets, so nobody loses the card.
+- **Kept across a reload** in the same `dashboard_widgets` key, as a third field
+  `collapsedWidgets` next to `visibleWidgets` and `widgetOrder`. `loadWidgetPrefs` returns
+  `collapsed`, dropping ids this build does not know. `saveWidgetPrefs` replaces the two copies of
+  the `localStorage.setItem` block in DashboardRedesign.tsx.
+- **Reset to defaults** (`HeaderPanel.tsx`; it said "Reset defaults") puts back `DEFAULT_VISIBLE`
+  and opens every folded card.
+  - `widgetsAtDefaults(visible, collapsed)` says when it would change nothing: the first-run set
+    in any order, with nothing folded.
+  - Then the button is `aria-disabled` (not `disabled`, so focus stays on it). It is described
+    by a line under it, "Already at defaults.", which becomes "Back to defaults." (`role="status"`)
+    after a press.
+  - Its hover went from `--bg-secondary` to `--surface-hover`. That is rgb(14 20 48) to
+    rgb(23 36 67) in the dark theme and rgb(238 242 252) to rgb(242 245 253) in the light one,
+    too small a step to see. It takes the accent's tint and border now, with a pressed state and
+    a 2 px focus ring.
+- **Tests:**
+  - `dashboardWidgets.test.ts` (+6): the card on by default and first, a layout from before
+    keeping it on, folded and hidden surviving a reload, junk in `collapsedWidgets`, and
+    `widgetsAtDefaults`. The four gauge cases now expect `next-step` spliced in.
+  - `DashboardNextStep.test.tsx` (+4): folding and opening, opening folded, hidden while Getting
+    started keeps its place, and no fold on Progress.
+  - `viewsReset.test.tsx` (3): the disabled reason and kept focus, the confirmation, and the
+    next-step row first.
+  - `dashboardCircles.test.tsx` (+2): folded and hidden survive a remount, and Reset brings both
+    back.
+  - `tests/overview-view-settings.spec.ts` (3, in the real app): the reason, a hover that changes
+    the fill, the focus ring and the confirmation; folding surviving a reload; switching off
+    surviving a reload, and Reset.
+
 ## [6.0.0] — 2026-12-21
 
 ### Security fixes before v6.0.0 (#909)
