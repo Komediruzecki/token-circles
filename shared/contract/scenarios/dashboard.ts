@@ -350,14 +350,16 @@ export const dashboard = [
 
     const month = (offset: number) => monthStart(offset).slice(0, 7);
     const charts = await read(api, expect, '/api/dashboard/charts?months=12');
-    // The months with income or expense, up to today, and the running total.
+    // A bar for each of the twelve months up to today, those with no rows too, and the running
+    // total.
     const thisMonth = ahead ? 100 : 160;
-    const monthly = [
-      { month: month(-2), income: 2000, expense: 0 },
-      { month: month(-1), income: 0, expense: 520 },
-      { month: month(0), income: 0, expense: thisMonth },
-    ];
-    const cumulative = [2000, 1480, 1480 - thisMonth];
+    const monthly = Array.from({ length: 12 }, (_, i) => ({
+      month: month(i - 11),
+      income: i === 9 ? 2000 : 0,
+      expense: i === 10 ? 520 : i === 11 ? thisMonth : 0,
+    }));
+    let running = 0;
+    const cumulative = monthly.map((row) => (running += row.income - row.expense));
     expect(charts.cashFlow).toEqual(
       monthly.map((row, i) => ({ ...row, cumulative: cumulative[i] }))
     );
