@@ -17,6 +17,7 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - **A bill no longer learns your own name as its payee.** On sheets that write your name on every row, the scan read YouTube or Audible as "Tracked as Apple"; now those words track nothing, and a row tracked by the wrong bill comes off it with one tap.
 - **Several subscriptions billed by one company are separate finds.** Each price Apple, Google or Amazon bills you every month is its own row, and only the bill of that price and period tracks it.
+- **A plan you cancelled no longer comes back ticked in the scan.** A subscription that stopped charging months before your latest statement is still listed, unticked, and Getting started leaves it out.
 
 ## [6.0.0] — 2026-12-21
 
