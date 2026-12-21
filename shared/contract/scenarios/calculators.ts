@@ -54,28 +54,41 @@ export const calculators = [
   }),
 
   scenario(
-    "the emergency fund calculator averages the profile's spending and counts its savings",
+    "the emergency fund calculator averages the profile's spending over its full months and counts its savings",
     async (api, expect) => {
       await added(api, expect, '/api/accounts', {
         ...accountBody('Rainy day', 4500.75),
         type: 'savings',
       });
       await account(api, expect, 'Everyday', 1000);
+      const lent = await added(api, expect, '/api/categories', {
+        name: 'Lent out',
+        type: 'expense',
+        color: '#f59e0b',
+        icon: 'tag',
+        exclude_from_totals: true,
+      });
+      // Three full months, each tracked (three entries or more), spending 1000.25, 1200 and 799.75.
       for (const [offset, spent] of [
         [-1, 1000.25],
         [-2, 1200],
         [-3, 799.75],
       ] as const) {
-        await addTransaction(api, expect, { amount: spent, date: dayOf(offset, 12) });
+        await addTransaction(api, expect, { amount: spent - 20, date: dayOf(offset, 12) });
+        await addTransaction(api, expect, { amount: 20, date: dayOf(offset, 14) });
+        await addTransaction(api, expect, {
+          description: 'Salary',
+          type: 'income',
+          amount: 3000,
+          date: dayOf(offset, 5),
+        });
       }
-      await addTransaction(api, expect, {
-        description: 'Salary',
-        type: 'income',
-        amount: 3000,
-        date: dayOf(-1, 5),
-      });
-      // Older than the twelve months the calculator looks back over.
-      await addTransaction(api, expect, { amount: 9999, date: dayOf(-14, 12) });
+      // Money lent is not spending, and it is out of the totals everywhere else too.
+      await addTransaction(api, expect, { amount: 600, date: dayOf(-1, 20), category_id: lent });
+      // This month is under way: its few days do not make a month.
+      await addTransaction(api, expect, { amount: 5000, date: dayOf(0, 1) });
+      // A month with one entry is not a tracked month, so it is in no average.
+      await addTransaction(api, expect, { amount: 9999, date: dayOf(-5, 12) });
       await added(api.other, expect, '/api/accounts', {
         ...accountBody('Their savings', 99999),
         type: 'savings',
@@ -84,53 +97,47 @@ export const calculators = [
       const reply = await api.get('/api/calculator/emergency-fund');
       expectOk(expect, reply, 'GET /api/calculator/emergency-fund');
       // The page shows the average, the fund, the months of data and the three levels.
-      expect(reply.body).toMatchObject({
+      expect(reply.body).toEqual({
         avgMonthlyExpenses: 1000,
         totalEmergencyFund: 4501,
         monthsWithData: 3,
+        monthsOfCoverage: 4.5,
+        coverage: [
+          {
+            months: 3,
+            label: 'Starter',
+            required: 3000,
+            current: 4501,
+            coveragePct: 100,
+            status: 'complete',
+          },
+          {
+            months: 6,
+            label: 'Standard',
+            required: 6000,
+            current: 4501,
+            coveragePct: 75,
+            status: 'partial',
+          },
+          {
+            months: 12,
+            label: 'Conservative',
+            required: 12000,
+            current: 4501,
+            coveragePct: 38,
+            status: 'low',
+          },
+        ],
       });
-      expect(reply.body.coverage).toEqual([
-        {
-          months: 3,
-          label: 'Starter',
-          required: 3000,
-          current: 4501,
-          coveragePct: 100,
-          status: 'complete',
-        },
-        {
-          months: 6,
-          label: 'Standard',
-          required: 6000,
-          current: 4501,
-          coveragePct: 75,
-          status: 'partial',
-        },
-        {
-          months: 12,
-          label: 'Conservative',
-          required: 12000,
-          current: 4501,
-          coveragePct: 38,
-          status: 'low',
-        },
-      ]);
-      // DIFFERENCE emergency-fund-extras
-      if (api.runtime === 'worker') {
-        expect(reply.body.monthsOfCoverage).toBe(5);
-        expect(reply.body.totalBalance).toBeUndefined();
-      } else {
-        expect(reply.body.totalBalance).toBe(5501);
-        expect(reply.body.accounts).toEqual([expect.objectContaining({ name: 'Rainy day' })]);
-        expect(reply.body.monthsOfCoverage).toBeUndefined();
-      }
 
+      // No full month yet: no average, and nothing made of a few days.
       const theirs = await api.other.get('/api/calculator/emergency-fund');
       expectOk(expect, theirs, 'GET /api/calculator/emergency-fund for the other profile');
       expect(theirs.body).toMatchObject({
         avgMonthlyExpenses: 0,
         totalEmergencyFund: 99999,
         monthsWithData: 0,
+        monthsOfCoverage: null,
       });
     }
   ),

@@ -6,6 +6,7 @@
  * giving different answers to the same question.
  */
 import { addCalendarMonths } from '../../../../../shared/calendarMonths'
+import { emergencyFundAnswer } from '../../../../../shared/emergencyFund'
 import { projectRetirement } from '../../../../../shared/retirement'
 import {
   checkRetirementGoalCreate,
@@ -343,65 +344,32 @@ export async function retirementCalculate(body: unknown): Promise<Response> {
   }
 }
 
+/**
+ * GET /api/calculator/emergency-fund: the answer the Worker gives (shared/emergencyFund.ts), from
+ * the profile's entries before this month, its categories and its accounts.
+ */
 export async function emergencyFund(): Promise<Response> {
   try {
     const db = await getDB()
     const pid = await adapter.getCurrentProfileId()
-
-    // Twelve months back from today, on the last day of a shorter month: from 29 February,
-    // 28 February. Date#setMonth overflowed into 1 March.
-    const dateStr = addCalendarMonths(localToday(), -12)
-
-    const txns = (await db.getAllFromIndex('transactions', 'by_profile', pid)).filter(
-      (t: Record<string, unknown>) => t.type === 'expense' && (t.date as string) >= dateStr
-    )
-
-    const monthlyTotals: Record<string, number> = {}
-    for (const r of txns) {
-      const m = (r.date as string).substring(0, 7)
-      monthlyTotals[m] = (monthlyTotals[m] || 0) + Math.abs(getAmount(r))
-    }
-    const monthsWithData = Object.keys(monthlyTotals).length
-    const avgMonthlyExpenses =
-      monthsWithData > 0
-        ? Object.values(monthlyTotals).reduce((a, b) => a + b, 0) / monthsWithData
-        : 0
-
+    const today = localToday()
+    const monthStart = `${today.slice(0, 7)}-01`
+    const rows = (await db.getAllFromIndex('transactions', 'by_profile', pid)) as Record<
+      string,
+      unknown
+    >[]
+    const transactions = rows
+      .filter((t) => typeof t.date === 'string' && t.date < monthStart)
+      .map((t) => ({
+        date: t.date as string,
+        type: t.type as string,
+        amount: Number(t.amount) || 0,
+        amount_local: typeof t.amount_local === 'number' ? t.amount_local : null,
+        category_id: typeof t.category_id === 'number' ? t.category_id : null,
+      }))
+    const categories = await db.getAllFromIndex('categories', 'by_profile', pid)
     const accounts = await db.getAllFromIndex('accounts', 'by_profile', pid)
-    const totalEmergencyFund = accounts
-      .filter((a: Record<string, unknown>) => a.type === 'savings')
-      .reduce((s: number, a: Record<string, unknown>) => s + ((a.balance as number) || 0), 0)
-
-    const totalBalance = accounts.reduce(
-      (s: number, a: Record<string, unknown>) => s + ((a.balance as number) || 0),
-      0
-    )
-
-    const coverage = [
-      { months: 3, label: 'Starter', ratio: 3 },
-      { months: 6, label: 'Standard', ratio: 6 },
-      { months: 12, label: 'Conservative', ratio: 12 },
-    ].map((c) => {
-      const required = avgMonthlyExpenses * c.months
-      const current = totalEmergencyFund
-      return {
-        months: c.months,
-        label: c.label,
-        required: Math.round(required),
-        current: Math.round(current),
-        coveragePct: required > 0 ? Math.min(100, Math.round((current / required) * 100)) : 0,
-        status: current >= required ? 'complete' : current >= required * 0.5 ? 'partial' : 'low',
-      }
-    })
-
-    return json({
-      avgMonthlyExpenses: Math.round(avgMonthlyExpenses),
-      totalEmergencyFund: Math.round(totalEmergencyFund),
-      totalBalance: Math.round(totalBalance),
-      monthsWithData,
-      coverage,
-      accounts: accounts.filter((a: Record<string, unknown>) => a.type === 'savings'),
-    })
+    return json(emergencyFundAnswer({ today, transactions, categories, accounts }))
   } catch (err) {
     return json({ error: (err as Error).message }, 500)
   }

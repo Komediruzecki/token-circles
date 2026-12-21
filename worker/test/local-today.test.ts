@@ -546,16 +546,19 @@ describe('due, overdue and upcoming are measured from the person’s today', () 
     expect([utc?.remaining_balance, utc?.next_payment_date]).toEqual([12000, '2026-10-08']);
   });
 
-  it('the emergency fund averages the twelve months up to today (/api/calculator/emergency-fund)', async () => {
-    await at(LATE_ON_THE_7TH);
-    await expense('2025-10-07', 100, 'a year and a day ago in Tokyo');
-    await expense('2026-10-01', 300);
-    const local = await json<{ avgMonthlyExpenses: number }>(
-      'GET',
-      '/api/calculator/emergency-fund',
-      TOKYO
-    );
-    expect(local.avgMonthlyExpenses).toBe(300);
+  it('the emergency fund averages the full months before this one on the person’s calendar (/api/calculator/emergency-fund)', async () => {
+    // 05:30 on 1 November in Tokyo, still 31 October in UTC: October is a full month in Tokyo
+    // only.
+    await at('2026-10-31T20:30:00Z');
+    await expense('2026-10-02', 100);
+    await expense('2026-10-12', 100);
+    await expense('2026-10-22', 100);
+    type Fund = { avgMonthlyExpenses: number; monthsWithData: number };
+    const local = await json<Fund>('GET', '/api/calculator/emergency-fund', TOKYO);
+    expect([local.avgMonthlyExpenses, local.monthsWithData]).toEqual([300, 1]);
+    await forgetStoredZone();
+    const utc = await json<Fund>('GET', '/api/calculator/emergency-fund');
+    expect([utc.avgMonthlyExpenses, utc.monthsWithData]).toEqual([0, 0]);
   });
 
   it('the retirement facts cover the twelve months up to today (/api/retirement/settings)', async () => {
