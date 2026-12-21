@@ -1,6 +1,6 @@
 /**
- * shared/periodComparison.ts: a change line compares like with like. On 21 December the Dashboard
- * set 21 days of December against the whole of November.
+ * shared/periodComparison.ts: a change line compares like with like. It used to set the days of a
+ * month so far against the whole of the month before.
  */
 import { describe, expect, it } from 'vitest'
 import { comparedLabel, periodComparison } from '../../../../shared/periodComparison'

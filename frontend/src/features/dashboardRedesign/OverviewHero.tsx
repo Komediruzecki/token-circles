@@ -40,6 +40,8 @@ export interface OverviewHeroProps {
   onRetry: () => void
   onMonthTrace: (metric: SummaryMetric, label: string, value: number, monthIso?: string) => void
   animateDraw?: boolean
+  /** A month that has not started: what to say in place of what was earned, spent or kept. */
+  notStarted?: string
   class?: string
 }
 
@@ -58,6 +60,7 @@ export default function OverviewHero(props: OverviewHeroProps) {
     if (props.metric === 'networth') {
       return `Net worth stands at ${formatAxisAmount(props.netWorth)} across the last 12 months.`
     }
+    if (props.notStarted) return props.notStarted
     if (props.metric === 'income') {
       return `You brought in ${formatAxisAmount(props.income)} in ${props.periodLabel}.`
     }

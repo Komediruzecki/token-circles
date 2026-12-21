@@ -144,7 +144,13 @@ describe('localHandlers - dashboard', () => {
     const before = await (
       await dashboardCharts(new URLSearchParams({ from: '2025-01-01', to: '2025-12-31' }))
     ).json()
-    expect(before.monthly).toEqual([])
+    // A year with no rows still has its twelve bars, each at 0.
+    expect(before.monthly).toHaveLength(12)
+    expect(
+      before.monthly.every(
+        (m: { income: number; expense: number }) => m.income === 0 && m.expense === 0
+      )
+    ).toBe(true)
     const junk = await (
       await dashboardCharts(new URLSearchParams({ from: '2026-05-31', to: '2026-05-01' }))
     ).json()

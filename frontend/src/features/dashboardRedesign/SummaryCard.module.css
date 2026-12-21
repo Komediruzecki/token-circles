@@ -227,3 +227,73 @@
     height: var(--touch-target, 44px);
   }
 }
+
+/* A month that has not started: when it starts, then its bills and its budget as ledger rows. */
+.upcoming {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.starts {
+  margin: 0;
+  font-size: 16px;
+  line-height: 24px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.ledger {
+  display: flex;
+  flex-direction: column;
+}
+
+.ledgerRow {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 44px;
+  padding-block: 10px;
+  border-top: 1px solid var(--border);
+}
+
+.ledgerRow .value {
+  font-size: 20px;
+  line-height: 24px;
+}
+
+.bills {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: -4px 0 10px;
+  padding: 0;
+  list-style: none;
+}
+
+.bill {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 12px;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--text-secondary);
+}
+
+.billName {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.billDay,
+.billAmount {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.billAmount {
+  min-width: 72px;
+  text-align: right;
+  color: var(--text-primary);
+}

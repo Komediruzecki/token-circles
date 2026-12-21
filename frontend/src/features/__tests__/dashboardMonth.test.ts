@@ -26,6 +26,17 @@ describe('the month the Dashboard opens on in week one', () => {
     expect(latestMonthWithEntries(months('2026-12'), '2026-11')).toBeNull()
   })
 
+  it('counts a month by what it holds, now that the charts list every month', () => {
+    const empty = (month: string) => ({ month, income: 0, expense: 0 })
+    expect(
+      latestMonthWithEntries(
+        [...months('2026-09'), empty('2026-10'), empty('2026-11'), empty('2026-12')],
+        '2026-12'
+      )
+    ).toBe('2026-09')
+    expect(latestMonthWithEntries([empty('2026-10'), empty('2026-11')], '2026-11')).toBeNull()
+  })
+
   it('says which month has nothing, and which it shows', () => {
     expect(emptyMonthNote('2026-11', '2026-10')).toBe(
       'November has no entries yet. Showing October.'
@@ -60,5 +71,19 @@ describe("a month's change against the month before", () => {
       amount: '€0.00',
       against: 'vs October',
     })
+  })
+})
+
+describe('what a change line is compared with', () => {
+  it('names the days while the month runs, and the month once it is whole', () => {
+    expect(
+      monthChange(-40, '2026-12', 'EUR', { from: '2026-11-01', to: '2026-11-21', partial: true })
+        .against
+    ).toBe('vs 1–21 Nov')
+    expect(
+      monthChange(-40, '2027-03', 'EUR', { from: '2027-02-01', to: '2027-02-28', partial: false })
+        .against
+    ).toBe('vs February')
+    expect(monthChange(-40, '2026-12', 'EUR', null).against).toBe('vs November')
   })
 })

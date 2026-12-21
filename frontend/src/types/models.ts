@@ -518,6 +518,11 @@ export interface DashboardMetrics {
   momIncomeDelta?: number | null
   momExpenseDelta?: number | null
   momBalanceDelta?: number | null
+  /**
+   * The days income and expenses were compared with (shared/periodComparison.ts): the same days of
+   * the month before while a month runs, all of it once the month is over, null before it starts.
+   */
+  comparedWith?: { from: string; to: string; partial: boolean } | null
   dataScope?: DataScopeSummary
   peopleLoans?: {
     owedToYou: number

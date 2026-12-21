@@ -9,7 +9,7 @@ import { render } from 'solid-js/web'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import SummaryCard from '../SummaryCard'
 import type { MonthChange } from '../../dashboardMonth'
-import type { SummaryMetric } from '../SummaryCard'
+import type { SummaryMetric, UpcomingMonth } from '../SummaryCard'
 
 let host: HTMLDivElement | undefined
 let dispose: (() => void) | undefined
@@ -29,7 +29,13 @@ const up = (amount: string): MonthChange => ({
   against: 'vs November',
 })
 
-function mount(overrides: { onTrace?: (m: SummaryMetric) => void; profiles?: string[] } = {}) {
+function mount(
+  overrides: {
+    onTrace?: (m: SummaryMetric) => void
+    profiles?: string[]
+    upcoming?: UpcomingMonth | null
+  } = {}
+) {
   const [selected, setSelected] = createSignal<SummaryMetric>('kept')
   const onSelect = vi.fn((m: SummaryMetric) => setSelected(m))
   const onTrace = vi.fn(overrides.onTrace ?? (() => {}))
@@ -51,6 +57,7 @@ function mount(overrides: { onTrace?: (m: SummaryMetric) => void; profiles?: str
         expenseDelta={up('€74.50')}
         scope={null}
         profiles={overrides.profiles ?? []}
+        upcoming={overrides.upcoming}
         tagName={null}
         onToggleIncludeExcluded={() => {}}
         loading={false}
@@ -190,5 +197,42 @@ describe('SummaryCard, direction A', () => {
     mount()
     expect(host!.querySelector('[data-test-id="summary-selected-mark"]')).toBeNull()
     expect(host!.querySelectorAll('[data-selected="true"]')).toHaveLength(1)
+  })
+})
+
+describe('SummaryCard for a month that has not started', () => {
+  const upcoming: UpcomingMonth = {
+    starts: 'January starts in 11 days.',
+    bills: [
+      { id: 1, name: 'Rent', date: '2027-01-01', amount: 800 },
+      { id: 2, name: 'Phone', date: '2027-01-14', amount: 25.5 },
+    ],
+    billsTotal: 825.5,
+    budget: 1500,
+    loading: false,
+  }
+
+  it('says when it starts, with the bills due in it, their total and its budget', () => {
+    const { q } = mount({ upcoming })
+    expect(q('summary-starts').textContent).toBe('January starts in 11 days.')
+    expect(q('summary-upcoming-bills').textContent).toBe('2 bills due€825.50')
+    expect(
+      [...host!.querySelectorAll('[data-test-id="summary-upcoming-bill"]')].map(
+        (b) => b.textContent
+      )
+    ).toEqual(['Rent1 Jan€800.00', 'Phone14 Jan€25.50'])
+    expect(q('summary-upcoming-budget').textContent).toBe('Budget€1,500.00')
+  })
+
+  it('has no figures to choose from and no change lines', () => {
+    mount({ upcoming })
+    expect(host!.querySelector('[role="radiogroup"]')).toBeNull()
+    expect(host!.querySelector('[data-test-id="dashboard-metric-change"]')).toBeNull()
+  })
+
+  it('leaves the budget out when none is set', () => {
+    const { q } = mount({ upcoming: { ...upcoming, budget: null, bills: [], billsTotal: 0 } })
+    expect(q('summary-upcoming-budget')).toBeNull()
+    expect(q('summary-upcoming-bills').textContent).toBe('0 bills due€0.00')
   })
 })

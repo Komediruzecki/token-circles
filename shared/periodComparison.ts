@@ -1,10 +1,10 @@
 /**
  * What a month or a year is compared with, so a change line compares like with like.
  *
- * On 21 December the Dashboard said expenses were down against November: it set 21 days of
- * December against all 30 of November. A period still running is now compared with the same days of
- * the one before (1 to 21 November), cut at the end of a shorter month (31 March against 1 to 28
- * February) or, for a year, on 28 February for the 29th. A finished period is compared whole with
+ * A change line set the days of a month so far against the whole of the month before. A period
+ * still running is now compared with the same days of the one before (1 to 14 October, on
+ * 14 November), cut at the end of a shorter month (31 March against 1 to 28 February) or, for a
+ * year, on 28 February for the 29th. A finished period is compared whole with
  * whole. A period that has not started is compared with nothing.
  *
  * Calendar dates only (YYYY-MM-DD, the person's own calendar): no Date, so no clock and no time
@@ -84,8 +84,8 @@ const MONTHS_SHORT = [
 ] as const;
 
 /**
- * What the change line names as compared with: "Nov" or "2025" for a whole period, "1–21 Nov" or
- * "1 Jan–21 Dec 2025" for part of one. `withYear` adds the year to a month ("Nov 2026"), for a page
+ * What the change line names as compared with: "Nov" or "2025" for a whole period, "1–14 Oct" or
+ * "1 Jan–14 Nov 2025" for part of one. `withYear` adds the year to a month ("Nov 2026"), for a page
  * whose period may be any month.
  */
 export function comparedLabel(
