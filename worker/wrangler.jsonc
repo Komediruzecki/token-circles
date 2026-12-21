@@ -33,8 +33,8 @@
     // ── DEV  →  api.dev.<domain>  (deploy: pnpm run deploy:dev) ──────────────────
     "dev": {
       "name": "finance-manager-api-dev",
-      // API on its own subdomain so the session cookie is same-site with the app
-      // (SameSite=Lax + COOKIE_DOMAIN). tokencircles.com must be an active zone in this
+      // API on its own subdomain, the same site as the app, so its host-only SameSite=Lax session
+      // cookie rides along with the app's requests. tokencircles.com must be an active zone in this
       // Cloudflare account; `deploy:dev` then provisions the api.dev.tokencircles.com DNS.
       "routes": [{ "pattern": "api.dev.tokencircles.com", "custom_domain": true }],
       "vars": {
@@ -46,6 +46,8 @@
         // The about site dev's mails link to (articles, legal pages); prod leaves it unset and
         // links to https://about.tokencircles.com (worker/src/reminders.ts aboutOrigin).
         "ABOUT_ORIGIN": "https://dev.about.tokencircles.com",
+        // The Domain the session cookie had up to 6.0.0. Read only to clear that cookie: no cookie
+        // is set with a Domain now (src/auth.ts PLAIN_SESSION_COOKIE).
         "COOKIE_DOMAIN": ".dev.tokencircles.com",
         "EMAIL_FROM": "Token Circles <hello@tokencircles.com>",
         // Stripe per-tier Price ids (TEST mode for dev) — vars, NOT secret. STRIPE_SECRET_KEY +
@@ -85,6 +87,8 @@
         "CORS_ORIGIN": "https://tokencircles.com",
         "APP_ORIGINS": "https://tokencircles.com",
         "API_PUBLIC_ORIGIN": "https://api.tokencircles.com",
+        // The Domain the session cookie had up to 6.0.0. Read only to clear that cookie: no cookie
+        // is set with a Domain now (src/auth.ts PLAIN_SESSION_COOKIE).
         "COOKIE_DOMAIN": ".tokencircles.com",
         // Stripe LIVE per-tier Price ids (vars, not secret; sk_live + whsec are wrangler secrets).
         // Webhook: https://api.tokencircles.com/api/billing/webhook — set its API version to

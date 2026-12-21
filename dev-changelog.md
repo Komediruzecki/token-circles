@@ -86,6 +86,38 @@ the 14th, 14 days against all 30 or 31 of the month before (`worker/src/routes/d
     with entries keeping its ordinary rows.
   - `tests/dashboard-future-month.spec.ts` (2): next month in the real app, and this month's
     "vs 1–N" label, whole at 390 px.
+### The session cookie is host-only: `__Host-fm_session`
+
+- **The cookie** (`worker/src/auth.ts`): outside local development the session is
+  `__Host-fm_session`, set on the API's host with `Secure; HttpOnly; SameSite=Lax; Path=/` and no
+  Domain. The app is on the parent domain, the same site, so its credentialed requests carry it,
+  and so does a top-level navigation to the API (a confirm link, Google's redirect back). Local
+  development keeps `fm_session`: it is plain http, and a `__Host-` cookie must be Secure.
+- **No Domain on any cookie the API sets.** `cookie()` no longer reads `COOKIE_DOMAIN`, so the
+  two-step challenge, the sign-in code and the passkey challenge cookies are host-only too, like
+  the sign-up and e-mail link markers already were.
+- **Reading:** both names, `__Host-fm_session` first, then `fm_session`. The first value that
+  verifies signs in, and the failure logged is still the most informative one.
+- **Writing:** every response that sets or ends a session also clears `fm_session` on
+  `COOKIE_DOMAIN`, the Domain it was set with: two Set-Cookie lines, appended
+  (`sendSession`, `endSession`). That covers password, e-mail code, two-step, passkey, Google's
+  redirect and the confirm link; sign out, sign out everywhere, ending this session from the
+  device list, and account delete.
+- **Nobody signs in again.** GET `/api/auth/me`, which the app asks at every start, moves a
+  session held only under `fm_session` to the new name: the same token, with `Max-Age` set to
+  what is left of it, never a new or longer one (`moveSessionCookie`). Once the browser sends the
+  new name back, the next `/me` clears the old cookie.
+- **`COOKIE_DOMAIN`** stays in `worker/wrangler.jsonc` only to clear the old cookie. The old name
+  and `COOKIE_DOMAIN` can go in a release at least 7 days after 6.0.1, when the last session
+  issued under `fm_session` has run out (`TOKEN_TTL_SECONDS`).
+- **Rolling back:** a 6.0.0 Worker reads only `fm_session`, so going back to it signs out, once,
+  everyone whose session has moved to `__Host-fm_session`.
+- **Tests** (`worker/test/host-session-cookie.test.ts`, 20): the Worker as a deployment runs it
+  (`APP_ENV` production, a `COOKIE_DOMAIN`), reading `getSetCookie()` as sent. Every sign-in way,
+  in a loop, sets the new cookie with exactly its attributes and clears the old one; every
+  sign-out way clears both; the move on `/me`, with the remaining lifetime; both names, a dead
+  cookie under either name, two accounts one per name; a neighbouring deployment's `fm_session`;
+  and no Set-Cookie with a Domain except the line clearing the old cookie.
 
 ### The Summary card as one ledger list, and one info glyph for the whole app (#915)
 

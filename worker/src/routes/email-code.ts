@@ -22,6 +22,7 @@ import {
   cookie,
   issueSession,
   readCookies,
+  sendSession,
   TRY_AGAIN,
 } from '../auth';
 import { logAuthEvent } from '../authlog';
@@ -187,7 +188,7 @@ emailCodeRoutes.post('/api/auth/email-code/verify', async (c) => {
   });
   if (!session) return c.json({ error: TRY_AGAIN }, 409);
   logAuthEvent(c, { event: 'login', outcome: 'ok', userId, email });
-  c.header('Set-Cookie', session.cookie, { append: true });
+  sendSession(c, c.env, session.cookie);
   // `cleared` names what went, so the app can say what. Clearing removes the TOTP too, so it
   // never needs the challenge branch above.
   const signedIn = { id: userId, email, session_id: session.sessionId, end_key: session.endKey };

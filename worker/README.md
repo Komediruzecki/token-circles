@@ -131,14 +131,16 @@ pnpm run d1:create:dev     # prints a database_id -> paste into env.dev.d1_datab
 pnpm run r2:create:dev     # premium receipt storage bucket
 pnpm run d1:migrate:dev    # apply the schema to the remote dev D1
 pnpm run secret:dev        # JWT_SECRET + GOOGLE_CLIENT_SECRET for the dev worker
-# set env.dev.vars.GOOGLE_CLIENT_ID; once you own a domain also set CORS_ORIGIN / APP_ORIGINS /
-# COOKIE_DOMAIN and uncomment the api.dev.<domain> route, then:
+# set env.dev.vars.GOOGLE_CLIENT_ID; once you own a domain also set CORS_ORIGIN / APP_ORIGINS
+# and uncomment the api.dev.<domain> route, then:
 pnpm run deploy:dev
 ```
 
 The frontend deploys the same way (`pnpm -C frontend run deploy:dev` / `deploy:prod`); the dev
-build (`--mode dev` → `frontend/.env.dev`) points `VITE_API_URL` at `api.dev.<domain>`, sharing
-the session cookie cross-subdomain via `COOKIE_DOMAIN`. Full account/domain/D1 runbook:
+build (`--mode dev` → `frontend/.env.dev`) points `VITE_API_URL` at `api.dev.<domain>`. The
+session cookie, `__Host-fm_session`, is host-only on the API's host; the app is the same site, so
+its requests carry it. `COOKIE_DOMAIN` only clears the `fm_session` cookie of 6.0.0 and before,
+which had that Domain. Full account/domain/D1 runbook:
 `~/.dotfiles/personal/finance/cloudflare-d1-setup.md`.
 
 ### CI deploys (GitHub Actions)
@@ -177,7 +179,7 @@ Prerequisites:
 ## Auth
 
 Implemented (adapted from mercurypitch's zero-dependency WebCrypto module): stateless
-**JWT (HS256)** in an **httpOnly, Secure, SameSite=Lax cookie** + **Google Sign-In**
+**JWT (HS256)** in a host-only **httpOnly, Secure, SameSite=Lax cookie** (`__Host-fm_session`) + **Google Sign-In**
 (server-side code flow with a signed-state CSRF guard and a returnTo allowlist), in
 `src/auth.ts` + `src/routes/auth.ts`. Routes: `/api/auth/google/start`, `/callback`,
 `/me`, `/logout`. Logout bumps `users.token_version` to revoke all issued tokens.

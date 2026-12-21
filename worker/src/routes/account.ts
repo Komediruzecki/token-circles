@@ -1,6 +1,6 @@
 import { Hono } from 'hono';
 import type { AppEnv } from '../index';
-import { requireAuth, clearedSessionCookie } from '../auth';
+import { requireAuth, endSession } from '../auth';
 import { HttpError } from '../http';
 import * as db from '../db';
 import { profileRowDeletes } from '../profileData';
@@ -158,6 +158,6 @@ accountRoutes.delete('/api/account', requireAuth, async (c) => {
   await c.env.DB.batch(stmts);
 
   // Drop the session so the client is signed out immediately.
-  c.header('Set-Cookie', clearedSessionCookie(c.env));
+  endSession(c, c.env);
   return c.json({ ok: true });
 });
