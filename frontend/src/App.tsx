@@ -46,7 +46,6 @@ import {
   bumpProfileVersion,
   setCurrentProfile as setCurrentProfileStore,
   setIsAuthenticated as setIsAuthenticatedStore,
-  setIsLoginModalOpen as setIsLoginModalOpenStore,
   setIsProfileModalOpen as setIsProfileModalOpenStore,
   setIsQuickAddOpen as setIsQuickAddOpenStore,
   setLoading,
@@ -118,8 +117,8 @@ import { freshProfileList, sharedProfileList } from './core/profileList'
 import { createQuickEntryList } from './core/quickEntryLists'
 import { applyScreenTheme, screenOnRecord } from './core/screenTheme'
 import { lockDocumentScroll } from './core/scrollLock'
-import { setSettingsTab } from './core/settingsStore'
 import { setShowShortcuts, showShortcuts } from './core/shortcutsStore'
+import { SIGN_OUT_REQUEST_EVENT } from './core/signOutRequest'
 import { singleKey } from './core/singleKeys'
 import { singleKeyShortcuts } from './core/singleKeySwitch'
 import {
@@ -193,7 +192,6 @@ const ConfirmEmailScreen = lazy(() =>
   withinTime(import('./components/ConfirmEmailScreen'), SCREEN_CODE_DEADLINE_MS)
 )
 const KeyboardShortcutsModal = lazy(() => import('./components/KeyboardShortcutsModal'))
-const LoginModal = lazy(() => import('./components/LoginModal'))
 const LoginScreen = lazy(() =>
   withinTime(import('./components/LoginScreen'), SCREEN_CODE_DEADLINE_MS)
 )
@@ -282,8 +280,7 @@ export function App() {
   const [orbitMounted, mountOrbit] = createSignal(false)
   const [commandBarMounted, mountCommandBar] = createSignal(false)
   // The dialogs a click opens, fetched before the click (core/prefetchOnIdle.ts), the add button's
-  // sheet first. Sign-in opens only in account mode: in local-first mode its button leaves for the
-  // sign-in screen instead.
+  // sheet first.
   onCleanup(
     afterFirstPaintWhenIdle(() => {
       void prefetchParts([
@@ -293,7 +290,6 @@ export function App() {
         TourSelectionModal,
         Spotlight,
         KeyboardShortcutsModal,
-        ...(serverMode ? [LoginModal] : []),
       ])
     })
   )
@@ -390,10 +386,6 @@ export function App() {
   const showDropdown = () => state.showDropdown
   const setShowDropdown = (v: boolean) => {
     setShowDropdownStore(v)
-  }
-  const isLoginModalOpen = () => state.isLoginModalOpen
-  const setIsLoginModalOpen = (v: boolean) => {
-    setIsLoginModalOpenStore(v)
   }
   const isProfileModalOpen = () => state.isProfileModalOpen
   const setIsProfileModalOpen = (v: boolean) => {
@@ -684,38 +676,14 @@ export function App() {
       leaveExamplesForAccount()
       return
     }
-    setIsLoginModalOpen(true)
+    // Account mode shows the app only to a signed-in account (the sign-in screen otherwise), so
+    // nobody here is asked to sign in: the account's own settings open instead.
+    openAccountSettings()
   }
 
-  const handleLoginSuccess = async () => {
-    setIsLoginModalOpen(false)
-    setIsAuthenticated(true)
-    // Onboarding is decided per account: the one that just signed in. Every sign-in in
-    // LoginModal (password, emailed code, Google, passkey) reloads the page, so the owner set at
-    // start (onMount) is the one that counts; confirmEmailGate.test.tsx covers it and sign-out.
-    // This keeps a sign-in that lands here without a reload on the right account too.
-    const account = await api.signedInAccount()
-    setOnboardingOwner(onboardingOwnerFor(serverMode, account?.id))
-    // Other tabs of this account hear its writes, and this tab hears theirs (core/tabSync.ts).
-    startTabSync(onboardingOwnerFor(serverMode, account?.id))
-    // Quick entries that waited on this device for this account go now (core/entryQueue.ts).
-    setEntryQueueOwner(onboardingOwnerFor(serverMode, account?.id))
-    void loadBillingPlan()
-    await loadProfiles()
-    if (profiles().length > 0) {
-      const savedProfileId = localStorage.getItem('currentProfileId')
-      const selectedProfile = profiles().find(
-        (p) => p.id === (savedProfileId ? parseInt(savedProfileId) : null) || p.id === 1
-      )
-      if (selectedProfile) {
-        setCurrentProfile({ ...selectedProfile })
-      } else {
-        setCurrentProfile({ ...profiles()[0] })
-      }
-    }
-    setShowDropdown(false)
-    // A new account whose setup is not finished meets the wizard, at the step it reached.
-    void maybeOfferOnboarding()
+  /** Manage Account, from the rail and the phone panel: Settings, Account. */
+  const openAccountSettings = () => {
+    window.location.hash = '#settings?tab=account'
   }
 
   /**
@@ -882,9 +850,9 @@ export function App() {
       if (wanted) {
         clearPlanIntent()
         setHighlightedPlan(wanted)
-        setSettingsTab('billing')
         setActivePage('settings')
-        window.location.hash = 'settings'
+        // Settings, Account, Plan & billing: the address names it, so Back returns from it.
+        window.location.hash = '#settings?tab=billing'
       }
     }
     // The rest of start-up, once the profile list is in or nothing waits on it: run once, from the
@@ -951,7 +919,7 @@ export function App() {
         if (shortcut === null) return
         if (isEditableTarget(document.activeElement)) return
         // Don't stack on top of an already-open modal/menu.
-        if (isQuickAddOpen() || isLoginModalOpen() || isProfileModalOpen() || showDropdown()) return
+        if (isQuickAddOpen() || isProfileModalOpen() || showDropdown()) return
         if (
           shortcut !== 'help' &&
           (dialogOpen() || spotlightActive() || orbitOpen() || drawerState() === 'open')
@@ -982,7 +950,7 @@ export function App() {
         // fire on one keypress, so the focus period drifted a month for every step walked and
         // the user came out of the tour on a different period than they went in.
         if (spotlightActive()) return
-        if (isQuickAddOpen() || isLoginModalOpen() || isProfileModalOpen() || showDropdown()) return
+        if (isQuickAddOpen() || isProfileModalOpen() || showDropdown()) return
         // `includeResting` because arrows belong to a focused slider or radio group, which
         // would otherwise move AND step the period on one keypress.
         if (isEditableTarget(document.activeElement, { includeResting: true })) return
@@ -1144,7 +1112,7 @@ export function App() {
   }
   const onSwipeEnd = (e: TouchEvent) => {
     if (swipeGuarded) return
-    if (orbitOpen() || isQuickAddOpen() || isLoginModalOpen() || isProfileModalOpen()) return
+    if (orbitOpen() || isQuickAddOpen() || isProfileModalOpen()) return
     if (orbitAddOpen()) return
     const t = e.changedTouches[0]
     const dx = t.clientX - swipeX
@@ -1197,11 +1165,18 @@ export function App() {
     startTabSync(onboardingOwnerFor(serverMode, null))
     // The session ended: waiting entries keep, for the sign-in this asks for (core/entryQueue.ts).
     setEntryQueueOwner(null)
-    handleLogin()
   }
   window.addEventListener('auth:required', handleAuthRequired)
   onCleanup(() => {
     window.removeEventListener('auth:required', handleAuthRequired)
+  })
+  // Settings > Account > Sign out asks the same as the rail's Log out (core/signOutRequest.ts).
+  const handleSignOutRequest = () => {
+    void signOutAsked()
+  }
+  window.addEventListener(SIGN_OUT_REQUEST_EVENT, handleSignOutRequest)
+  onCleanup(() => {
+    window.removeEventListener(SIGN_OUT_REQUEST_EVENT, handleSignOutRequest)
   })
 
   // The Worker refused a request because the account's address is not confirmed (apiFetch):
@@ -1379,7 +1354,7 @@ export function App() {
           profiles: uniqueProfiles,
           selectedIds: selectedProfileIds,
           currentId: () => currentProfile()?.id,
-          signedIn: () => Boolean(serverMode && isAuthenticated() && currentProfile()),
+          signedIn: () => serverMode && isAuthenticated(),
           onToggleProfile: toggleProfileSelection,
           onSelectProfile: selectProfile,
           onCreateProfile: () => {
@@ -1389,6 +1364,10 @@ export function App() {
           onLogin: () => {
             if (railMode() === 'drawer') setSidebarCollapsed(true)
             handleLogin()
+          },
+          onManageAccount: () => {
+            if (railMode() === 'drawer') setSidebarCollapsed(true)
+            openAccountSettings()
           },
           // Logout is a row in the popover: it closes first, without writing ticks that never
           // applied, so nothing refetches for a session that is ending.
@@ -1564,18 +1543,6 @@ export function App() {
                 ))}
               </main>
 
-              <Show when={isLoginModalOpen()}>
-                <OnDemand>
-                  <LoginModal
-                    returnFocusTo={() => (railMode() === 'drawer' ? mobileToggle : profileButton)}
-                    onClose={() => {
-                      setIsLoginModalOpen(false)
-                    }}
-                    onSuccess={handleLoginSuccess}
-                  />
-                </OnDemand>
-              </Show>
-
               <Show when={isProfileModalOpen()}>
                 <OnDemand>
                   <ProfileModal
@@ -1604,7 +1571,7 @@ export function App() {
                       profiles: uniqueProfiles,
                       selectedIds: selectedProfileIds,
                       currentId: () => currentProfile()?.id,
-                      signedIn: () => Boolean(serverMode && isAuthenticated() && currentProfile()),
+                      signedIn: () => serverMode && isAuthenticated(),
                       onToggleProfile: toggleProfileSelection,
                       onSelectProfile: selectProfile,
                       onApplySelection: () => {
@@ -1617,6 +1584,10 @@ export function App() {
                       onLogin: () => {
                         if (railMode() === 'drawer') setSidebarCollapsed(true)
                         handleLogin()
+                      },
+                      onManageAccount: () => {
+                        if (railMode() === 'drawer') setSidebarCollapsed(true)
+                        openAccountSettings()
                       },
                       onLogout: () => {
                         setShowDropdown(false)

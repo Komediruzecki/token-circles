@@ -232,12 +232,13 @@ that profile the only one in view and the primary. New entries go to the primary
 - Two or more profiles in view make the household view. Lists and totals combine them, transfers
   inside the selection are netted (2.9), and a totals-only profile adds to totals and charts but
   never to a record list.
-- Settings > Exports also has a Household view card ("Combine data across multiple profiles")
-  with Select All (`frontend/src/features/Settings.tsx:1822`).
+- Settings, Household has the Profiles card: which profiles show together, with Select All, and
+  their totals (`frontend/src/features/settings/HouseholdSection.tsx`).
 
-### 3.3 The household manager: Today under Settings > Exports
+### 3.3 The household manager: Today under Settings, Household
 
-Settings > Exports (`Settings.tsx:1776`, manager at `:2141`) holds:
+Settings, Household (`features/settings/HouseholdSection.tsx`, the manager is
+`components/HouseholdManager.tsx`) holds:
 
 - **Who owes whom**: the balances, Record cross-profile transfer (with two or more profiles the
   person can change), and Recent cross-profile transfers, each with Reverse where the person can

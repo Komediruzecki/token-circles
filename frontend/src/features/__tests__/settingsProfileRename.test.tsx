@@ -87,11 +87,19 @@ afterEach(() => {
 })
 
 async function openHousehold(lastId = 3): Promise<void> {
-  setSettingsTab('exports')
+  setSettingsTab('household')
   const { default: Settings } = await import('../Settings')
   dispose = render(() => <Settings />, host)
   await vi.waitFor(() => {
     expect(row(lastId)).not.toBeNull()
+  })
+}
+
+/** Settings, Data, where the Danger Zone is. */
+async function toData(): Promise<void> {
+  setSettingsTab('data')
+  await vi.waitFor(() => {
+    expect(host.querySelector('[data-test-id="settings-section-data"]')).not.toBeNull()
   })
 }
 
@@ -270,6 +278,7 @@ describe('the Danger Zone', () => {
     await openHousehold()
     await rename(2, 'Freelance')
     await rename(3, 'Side business')
+    await toData()
 
     await vi.waitFor(() => {
       expect(dangerOptions()).toEqual([
@@ -293,6 +302,7 @@ describe('the Danger Zone', () => {
 
   it('deletes the first profile, as both runtimes allow any profile but the last', async () => {
     await openHousehold()
+    await toData()
     chooseInDangerZone('Household')
     const remove = buttonNamed('Delete Profile')!
     expect(remove.disabled).toBe(false)
@@ -315,6 +325,7 @@ describe('the Danger Zone', () => {
     setProfiles([{ id: 1, name: 'Household', created_at: '2026-01-01T00:00:00.000Z' }])
     setCurrentProfile({ id: 1, name: 'Household', created_at: '2026-01-01T00:00:00.000Z' })
     await openHousehold(1)
+    await toData()
 
     expect(dangerOptions()).toEqual([[1, 'Household']])
     expect(buttonNamed('Delete Profile')!.disabled).toBe(true)

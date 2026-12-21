@@ -103,7 +103,7 @@ test.describe('the choices an import of a sheet made, at 360 px', () => {
     await page.evaluate(() => {
       window.location.hash = 'settings'
     })
-    await page.getByTestId('settings-tab-exports').click()
+    await page.getByTestId('settings-tab-data').click()
     await page.getByRole('button', { name: 'Delete Transactions', exact: true }).click()
     await expect(page.getByTestId('danger-delete-all-line')).toBeVisible()
     // Settings reloads the app once they are gone (DangerZone.tsx executeDelete). The next import

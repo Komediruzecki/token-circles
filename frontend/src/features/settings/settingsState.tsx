@@ -22,7 +22,13 @@ import { eraseEverything } from '../../core/eraseEverything'
 import { takeHashParam } from '../../core/hashRoute'
 import { isTotalsOnlyRefusal, TOTALS_ONLY_REASON } from '../../core/loadFailure'
 import { keepRestoreNotice, takeRestoreNotice } from '../../core/restoreNotice'
-import { isTabVisible, setSettingsTab, settingsTab } from '../../core/settingsStore'
+import {
+  isTabVisible,
+  isViewVisible,
+  resolveSettingsRequest,
+  setSettingsTab,
+  settingsTab,
+} from '../../core/settingsStore'
 import { spotlightActive, spotlightStep, tourSteps } from '../../core/spotlightStore'
 import {
   getStorageAdapter,
@@ -34,20 +40,24 @@ import { theme } from '../../core/theme'
 import { loadChartExportSettings } from '../../utils/chartExportSettings'
 import { localToday } from '../../utils/period'
 import { createBaseCurrencyForm } from '../baseCurrencyForm'
-import { createNotificationsForm, notificationValues } from '../notificationsForm'
+import {
+  createAccountEmailForm,
+  createNotificationsForm,
+  notificationValues,
+} from '../notificationsForm'
 import { createProfileRenameForm } from '../profileForm'
 import {
   CHECKOUT_FAILED,
   IconAbout,
-  IconApi,
-  IconBilling,
+  IconAccount,
   IconExports,
   IconGeneral,
+  IconUsers,
   RESTORE_FAILED,
   TEST_EMAIL_FAILED,
 } from './settingsUi'
 import type { JSX } from 'solid-js'
-import type { SettingsTab } from '../../core/settingsStore'
+import type { SettingsTab, SettingsView } from '../../core/settingsStore'
 import type { ExportData } from '../../types/storage'
 import type { ChartExportSettings } from '../../utils/chartExportSettings'
 import type { WeekOneSettings } from '../WeekOneMails'
@@ -79,14 +89,16 @@ export function createSettingsState() {
     username?: string
     auth_provider?: string
   } | null>(null)
-  // Settings tabs: General / Exports / Billing / About. Billing is server-mode only; About is
-  // always available. The rail renders visibleTabs(); each card group is gated by activeTab().
+  // Settings sections, in the rail's order (core/settingsStore.ts). Account is a cloud account's
+  // only. Plan & billing (Account) and API access (Data) are subviews: a row in their section
+  // that opens in place, kept in the address as `view`, so Back returns to the section.
   const [activeTab, setActiveTab] = createSignal<SettingsTab>('general')
+  const [view, setView] = createSignal<SettingsView | null>(null)
   const tabs: Array<{ id: SettingsTab; label: string; icon: () => JSX.Element }> = [
     { id: 'general', label: 'General', icon: IconGeneral },
-    { id: 'exports', label: 'Exports', icon: IconExports },
-    { id: 'api', label: 'API access', icon: IconApi },
-    { id: 'billing', label: 'Billing', icon: IconBilling },
+    { id: 'account', label: 'Account', icon: IconAccount },
+    { id: 'household', label: 'Household', icon: IconUsers },
+    { id: 'data', label: 'Data', icon: IconExports },
     { id: 'about', label: 'About', icon: IconAbout },
   ]
   // getStorageMode(), not the local storageMode() signal: that one is the dropdown's DRAFT and
@@ -95,34 +107,103 @@ export function createSettingsState() {
   // the page, so reading this non-reactively is enough.
   const visibleTabs = (): typeof tabs => tabs.filter((t) => isTabVisible(t.id, getStorageMode()))
 
-  // Honor a cross-component request to open a specific tab (e.g. ProfileModal → Billing),
-  // then consume it so re-entering Settings later does not force the tab again.
+  /** Open a section and the subview asked for, if this mode has them. */
+  const openRequest = (request: ReturnType<typeof resolveSettingsRequest>): void => {
+    if (request === null || !isTabVisible(request.tab, getStorageMode())) return
+    setActiveTab(request.tab)
+    if (request.view !== null && isViewVisible(request.view, getStorageMode())) {
+      // Kept in the address, so Back closes it and a reload opens it again.
+      history.replaceState(history.state, '', `#settings?view=${request.view}`)
+      setView(request.view)
+    } else {
+      setView(null)
+    }
+  }
+
+  // Honour a cross-component request to open a section (e.g. ProfileModal → Plan & billing), then
+  // consume it so re-entering Settings later does not force it again.
   createEffect(() => {
     const requested = settingsTab()
     if (requested) {
-      // Honor it only if the tab is actually available in this storage mode — otherwise the
-      // user lands on a tab that is not in the rail, with no obvious way back.
-      if (isTabVisible(requested, getStorageMode())) setActiveTab(requested)
+      openRequest(resolveSettingsRequest(requested))
       setSettingsTab(null)
     }
   })
 
-  // Also honor `#settings?tab=<id>` deep-links (e.g. from household invite emails or Activity),
-  // consuming `tab` once so switching tabs later and reloading does not snap back.
+  /** The subview the address names, if any (`#settings?view=api`). Not consumed: Back needs it. */
+  const viewInAddress = (): SettingsView | null => {
+    const raw = window.location.hash.replace(/^#/, '')
+    const q = raw.indexOf('?')
+    if (q < 0 || raw.slice(0, q) !== 'settings') return null
+    const named = new URLSearchParams(raw.slice(q + 1)).get('view')
+    return named === 'billing' || named === 'api' ? named : null
+  }
+
+  /** The row a subview was opened from: focus goes back to it when the subview closes. */
+  let openedFrom: HTMLElement | null = null
+  /** The section a subview was opened from (Email reminders' See plans opens Plan & billing). */
+  let returnTab: SettingsTab | null = null
+  /** Whether this tab's history holds the entry the subview was opened with (Back is ours). */
+  let pushedView = false
+
+  // `#settings?tab=<name>` deep-links (household invite mails, Activity), old names included:
+  // `tab` is consumed once so switching later and reloading does not snap back. `view` stays.
   const applyTabFromHash = () => {
-    const tab = takeHashParam('settings', 'tab') as SettingsTab | null
-    if (
-      tab &&
-      (tab === 'general' ||
-        tab === 'exports' ||
-        tab === 'api' ||
-        tab === 'billing' ||
-        tab === 'about') &&
-      isTabVisible(tab, getStorageMode())
-    ) {
-      setActiveTab(tab)
+    const tab = takeHashParam('settings', 'tab')
+    const named = viewInAddress()
+    if (tab !== null || named !== null) {
+      openRequest(resolveSettingsRequest(tab, named))
+      return
+    }
+    // Back from a subview: the section again, with focus on the row that opened it.
+    const closing = view()
+    if (closing !== null) {
+      setView(null)
+      if (returnTab !== null) setActiveTab(returnTab)
+      returnTab = null
+      pushedView = false
+      // The section is drawn again: its row is a new element. The one that opened it, else the
+      // subview's own row.
+      const from = openedFrom
+      openedFrom = null
+      queueMicrotask(() => {
+        const row =
+          from?.isConnected === true
+            ? from
+            : document.querySelector<HTMLElement>(`[data-test-id="settings-row-${closing}"]`)
+        row?.focus()
+      })
     }
   }
+
+  /** Open a subview from its row: a history entry of its own, so Back returns to the section. */
+  const openView = (next: SettingsView, from?: HTMLElement | null) => {
+    openedFrom = from ?? (document.activeElement as HTMLElement | null)
+    returnTab = activeTab()
+    pushedView = true
+    window.location.hash = `#settings?view=${next}`
+  }
+
+  /** The subview's back control: Back when we opened it, else straight to its section. */
+  const closeView = () => {
+    if (pushedView) {
+      history.back()
+      return
+    }
+    history.replaceState(history.state, '', '#settings')
+    applyTabFromHash()
+  }
+
+  // A section picked in the rail closes a subview that is open.
+  const pickTab = (tab: SettingsTab) => {
+    if (view() !== null) history.replaceState(history.state, '', '#settings')
+    pushedView = false
+    openedFrom = null
+    returnTab = null
+    setView(null)
+    setActiveTab(tab)
+  }
+
   onMount(() => {
     applyTabFromHash()
     window.addEventListener('hashchange', applyTabFromHash)
@@ -131,18 +212,35 @@ export function createSettingsState() {
     })
   })
 
-  // Keep the General tab visible when the guided tour highlights appearance, currency, or storage.
+  // API access's row says how many tokens there are; read when Data opens.
+  const [apiTokenCount, setApiTokenCount] = createSignal<number | null>(null)
+  createEffect(() => {
+    if (activeTab() !== 'data' || view() !== null || !isViewVisible('api', getStorageMode())) return
+    void apiFetch('/api/account/api-tokens', { credentials: 'include' })
+      .then(async (res) => {
+        if (!res.ok) return
+        const body = (await res.json()) as { tokens?: unknown[] }
+        setApiTokenCount(Array.isArray(body.tokens) ? body.tokens.length : null)
+      })
+      .catch(() => undefined)
+  })
+  const apiTokenCountWords = (): string | null => {
+    const n = apiTokenCount()
+    if (n === null) return null
+    return n === 0 ? 'No tokens' : n === 1 ? '1 token' : `${n} tokens`
+  }
+
+  // Keep the right section open when the guided tour highlights appearance, currency or storage.
   createEffect(() => {
     if (!spotlightActive()) return
     const sel = tourSteps()[spotlightStep()]?.targetSelector
-    if (
-      (sel === '[data-tour="settings-theme"]' ||
-        sel === '[data-tour="settings-currency"]' ||
-        sel === '[data-tour="settings-storage"]') &&
-      activeTab() !== 'general'
-    ) {
-      setActiveTab('general')
-    }
+    const home =
+      sel === '[data-tour="settings-theme"]' || sel === '[data-tour="settings-currency"]'
+        ? 'general'
+        : sel === '[data-tour="settings-storage"]'
+          ? 'data'
+          : null
+    if (home !== null && (activeTab() !== home || view() !== null)) pickTab(home)
   })
 
   // ── Billing (server mode only; the worker exposes /api/billing/*) ──
@@ -392,15 +490,22 @@ export function createSettingsState() {
       const data = res.ok ? await res.json() : null
       setNotif(data)
       notifForm.reset(notificationValues(data))
+      emailForm.reset({ email: data?.email ?? '' })
       setAccountEmail(data?.email ?? '')
       setPendingTaken(false)
     } catch {
       setNotif(null)
     }
   }
-  // The address and the switches, saved together on the form kit (notificationsForm.ts): a refused
-  // address is marked under the field.
+  // Email reminders' switches (notificationsForm.ts).
   const notifForm = createNotificationsForm({
+    onSaved: (answer) => {
+      if (answer.lost) void loadNotifications()
+    },
+  })
+  // Account's address, on its own form: a refused address is marked under the field.
+  const emailForm = createAccountEmailForm({
+    current: accountEmail,
     onSaved: (answer) => {
       // The account keeps its address until the new one opens the link, so the field goes back to
       // it and the new address shows as waiting.
@@ -555,7 +660,7 @@ export function createSettingsState() {
     const billingParams = new URLSearchParams(window.location.search)
     const billingParam = billingParams.get('billing')
     if (billingParam === 'success' || billingParam === 'cancel') {
-      setActiveTab('billing')
+      openRequest(resolveSettingsRequest('billing'))
       // The success toast used to fire here, before anything had been read back — it announced an
       // activation we had not seen. confirmBillingActivation says it once it is true. `plan` is
       // the tier checkout was for (billing.ts puts it on success_url); absent on links made
@@ -958,6 +1063,11 @@ export function createSettingsState() {
   }
 
   return {
+    view,
+    openView,
+    closeView,
+    pickTab,
+    apiTokenCountWords,
     localCurrency,
     setLocalCurrency,
     currencyForm,
@@ -1009,6 +1119,7 @@ export function createSettingsState() {
     setPendingTaken,
     loadNotifications,
     notifForm,
+    emailForm,
     resendEmailChange,
     resubscribeBusy,
     setResubscribeBusy,

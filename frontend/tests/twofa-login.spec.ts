@@ -105,7 +105,7 @@ for (const boot of BOOTS) {
 
     // ── Enroll through Settings -> About ───────────────────────────────────────────────────────
     await page.goto(`${E2E_BASE}/#settings`)
-    await getByTestId(page, 'settings-tab-about').click()
+    await getByTestId(page, 'settings-tab-account').click()
     await getByTestId(page, 'twofa-enable-btn').click()
 
     const secret = (await getByTestId(page, 'twofa-secret').textContent())?.trim() ?? ''
@@ -168,7 +168,7 @@ for (const boot of BOOTS) {
     // ── Disable demands a factor; a recovery code counts (a fresh TOTP step may not exist yet —
     // the challenge sign-in above just consumed one inside the same 30s window) ─────────────────
     await page.goto(`${E2E_BASE}/#settings`)
-    await getByTestId(page, 'settings-tab-about').click()
+    await getByTestId(page, 'settings-tab-account').click()
     await getByTestId(page, 'twofa-disable-btn').click()
     await getByTestId(page, 'twofa-disable-code').fill(recoveryCodes[1])
     await getByTestId(page, 'twofa-disable-confirm').click()

@@ -227,7 +227,7 @@ describe('ActivityPanel incoming household invites', () => {
     host
       .querySelector<HTMLButtonElement>('[data-test-id="activity-open-household-join:41"]')!
       .click()
-    expect(window.location.hash).toBe('#settings?tab=exports&household=12')
+    expect(window.location.hash).toBe('#settings?tab=household&household=12')
     expect(getUnreadActivityCount()).toBe(0)
   })
 })

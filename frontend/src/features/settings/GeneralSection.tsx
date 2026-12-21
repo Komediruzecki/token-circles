@@ -1,5 +1,6 @@
 /**
- * Settings, the general tab: moved out of features/Settings.tsx as it was (no change in behaviour).
+ * Settings, General: installing the app, appearance, the base currency, about this space and
+ * email reminders.
  */
 import { For, Show } from 'solid-js'
 import { Field, FormNotice, SubmitButton } from '../../components/form'
@@ -23,14 +24,12 @@ import {
   IconBell,
   IconCheck,
   IconCoin,
-  IconDatabase,
   IconFileText,
   IconInstall,
   IconMail,
   IconPin,
   IconSend,
   IconSun,
-  IconX,
 } from './settingsUi'
 import type { SettingsState } from './settingsState'
 
@@ -40,25 +39,17 @@ export function GeneralSection(props: { state: SettingsState }) {
     darkMode,
     setDarkMode,
     storageMode,
-    showStorageWarning,
-    migrateDataEnabled,
-    setMigrateDataEnabled,
-    migrating,
-    setActiveTab,
     notif,
     setNotif,
     notifBusy,
-    emailChangeBusy,
-    pendingTaken,
     notifForm,
-    resendEmailChange,
     resubscribeBusy,
     resubscribeError,
     resubscribe,
-    cancelEmailChange,
     sendTestEmail,
-    handleStorageModeChange,
-    applyStorageMode,
+    openView,
+    accountEmail,
+    pickTab,
   } = props.state
   return (
     <>
@@ -212,105 +203,18 @@ export function GeneralSection(props: { state: SettingsState }) {
         </Show>
       </div>
 
-      <div class={styles.card} data-tour="settings-storage">
-        <CardHead icon={<IconDatabase />} title="Storage" tag="PDF reports moved to Exports" />
-        <select
-          class={styles.formControl}
-          value={storageMode()}
-          onchange={handleStorageModeChange}
-          style="max-width: 340px;"
-        >
-          <option value="self-hosted">Server (Cloud Database)</option>
-          <option value="serverless">Local (Browser Storage)</option>
-        </select>
-        {showStorageWarning() && storageMode() === 'serverless' && (
-          <div class={styles.warningBox}>
-            <strong>Switch to Local Mode</strong>
-            <p style="margin-top: 8px; color: var(--text-secondary); font-size: 13px;">
-              Your data will be completely offline and stored in your browser's IndexedDB. You will
-              not be able to sync across devices unless you export/import manually.
-            </p>
-            <div class={styles.row}>
-              <span class={styles.rowLabel} style="font-size: 13px; color: var(--text-secondary);">
-                Migrate all profiles from cloud storage to this browser
-              </span>
-              <Toggle
-                checked={migrateDataEnabled}
-                onChange={(v) => setMigrateDataEnabled(v)}
-                aria-label="Migrate existing data to browser storage"
-              />
-            </div>
-            <button
-              class={styles.btnPrimary}
-              onclick={applyStorageMode}
-              disabled={migrating()}
-              style="margin-top: 12px;"
-            >
-              {migrating()
-                ? 'Migrating...'
-                : migrateDataEnabled()
-                  ? 'Migrate & Switch'
-                  : 'Switch to Local Mode'}
-            </button>
-          </div>
-        )}
-        {showStorageWarning() && storageMode() === 'self-hosted' && (
-          <div class={styles.warningBox}>
-            <strong>Switch to Server Mode</strong>
-            <p style="margin-top: 8px; color: var(--text-secondary); font-size: 13px;">
-              Your data will be stored in your signed-in cloud account and can sync across devices.
-            </p>
-            <div class={styles.row}>
-              <span class={styles.rowLabel} style="font-size: 13px; color: var(--text-secondary);">
-                Migrate all browser profiles to your cloud account
-              </span>
-              <Toggle
-                checked={migrateDataEnabled}
-                onChange={(v) => setMigrateDataEnabled(v)}
-                aria-label="Migrate existing browser data to cloud storage"
-              />
-            </div>
-            <button
-              class={styles.btnPrimary}
-              onclick={applyStorageMode}
-              disabled={migrating()}
-              style="margin-top: 12px;"
-            >
-              {migrating()
-                ? 'Migrating...'
-                : migrateDataEnabled()
-                  ? 'Migrate & Switch'
-                  : 'Switch to Server Mode'}
-            </button>
-          </div>
-        )}
-        {!showStorageWarning() && storageMode() === 'serverless' && (
-          <p style="margin-top: 12px; color: var(--text-secondary); font-size: 13px;">
-            Local mode: your data stays in this browser and works offline.
-          </p>
-        )}
-        {!showStorageWarning() && storageMode() === 'self-hosted' && (
-          <p style="margin-top: 12px; color: var(--text-secondary); font-size: 13px;">
-            Currently connected to cloud storage.
-          </p>
-        )}
-      </div>
-
       <Show when={storageMode() === 'self-hosted' && notif()}>
         <div class={styles.card}>
           <CardHead icon={<IconMail />} title="Email reminders" />
-          <Show
-            when={emailAlertsLocked()}
-            fallback={
-              <p style="margin: 0 0 12px; color: var(--text-secondary); font-size: 13px;">
-                Requires a paid plan.
-              </p>
-            }
-          >
+          {/* Said only on a plan without email alerts: it said "Requires a paid plan." on every plan
+              that has them. */}
+          <Show when={emailAlertsLocked()}>
             <p style="margin: 0 0 12px; color: var(--text-secondary); font-size: 13px;">
               Email alerts are a Premium feature.{' '}
               <button
-                onclick={() => setActiveTab('billing')}
+                onclick={(event) => {
+                  openView('billing', event.currentTarget)
+                }}
                 style="background:none; border:none; padding:0; color:var(--primary-text); cursor:pointer; text-decoration:underline; font:inherit;"
               >
                 See plans
@@ -329,76 +233,19 @@ export function GeneralSection(props: { state: SettingsState }) {
             data-test-id="settings-notifications-form"
           >
             <FormNotice form={notifForm} />
-            <div class={styles.formGroup}>
-              <Field
-                form={notifForm}
-                name="email"
-                label="Email address"
-                labelClass={styles.formLabel}
+            <p class={styles.mailsGoTo} data-test-id="settings-reminders-address">
+              Mails go to <strong>{accountEmail()}</strong>
+              <button
+                type="button"
+                class={styles.inlineLink}
+                data-test-id="settings-reminders-change-address"
+                onclick={() => {
+                  pickTab('account')
+                }}
               >
-                {(control) => (
-                  <input
-                    {...control}
-                    class={styles.formControl}
-                    type="email"
-                    autocomplete="email"
-                    data-test-id="settings-email-input"
-                    value={notifForm.values.email}
-                    onInput={(e) => notifForm.set('email', e.currentTarget.value)}
-                    placeholder="you@example.com"
-                    style="max-width: 340px;"
-                  />
-                )}
-              </Field>
-              {/* Outside the plan-locked actions below: a change already waiting can always
-                be sent again or canceled. */}
-              <Show when={notif()?.pendingEmail}>
-                {(pending) => (
-                  <div class={styles.pendingEmail} data-test-id="settings-email-pending">
-                    <Show
-                      when={!pendingTaken()}
-                      fallback={
-                        <p>
-                          Another account uses <strong>{pending()}</strong> now, so this change
-                          can't finish. Cancel it, or save a different address.
-                        </p>
-                      }
-                    >
-                      <p>
-                        We sent a link to <strong>{pending()}</strong>. Your sign-in address changes
-                        when you open it.
-                      </p>
-                    </Show>
-                    <div class={styles.pendingEmailActions}>
-                      <Show when={!pendingTaken()}>
-                        <button
-                          type="button"
-                          class={styles.iconAction}
-                          data-test-id="settings-email-resend"
-                          onclick={() => void resendEmailChange()}
-                          disabled={emailChangeBusy()}
-                          title={`Send the link to ${pending()} again`}
-                        >
-                          <IconSend />
-                          Send again
-                        </button>
-                      </Show>
-                      <button
-                        type="button"
-                        class={styles.iconAction}
-                        data-test-id="settings-email-cancel"
-                        onclick={() => void cancelEmailChange()}
-                        disabled={emailChangeBusy()}
-                        title="Keep your current address and stop the link from working"
-                      >
-                        <IconX />
-                        Cancel change
-                      </button>
-                    </div>
-                  </div>
-                )}
-              </Show>
-            </div>
+                Change
+              </button>
+            </p>
             <Show when={notif()?.unsubscribed && !emailAlertsLocked()}>
               <div
                 class={styles.remindersUnsubscribed}

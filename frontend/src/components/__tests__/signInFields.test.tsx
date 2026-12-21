@@ -79,12 +79,6 @@ const mountLoginScreen = async () => {
   await show(() => <LoginScreen />)
 }
 
-const mountLoginModal = async () => {
-  mockTheWorld()
-  const { default: LoginModal } = await import('../LoginModal')
-  await show(() => <LoginModal onClose={() => undefined} onSuccess={() => undefined} />)
-}
-
 const mountResetPassword = async () => {
   mockTheWorld()
   const { default: ResetPassword } = await import('../ResetPassword')
@@ -339,25 +333,6 @@ describe('the sign-in screen', () => {
     expect(address.value).toBe('name@example.com')
     expectFloatingLabel(address, 'Email address')
     expect(floated(address)).toBe(true)
-  })
-})
-
-describe('the sign-in dialog', () => {
-  it('floats its labels and shows the password on request, sending nothing', async () => {
-    await mountLoginModal()
-    const email = byId('login-modal-email')
-    const password = byId('login-modal-password')
-    expectFloatingLabel(email, 'Email address')
-    expectFloatingLabel(password, 'Password')
-
-    type(password, 'a-long-password')
-    revealOf(password)!.click()
-    await settle()
-
-    expect(password.type).toBe('text')
-    expect(revealOf(password)!.getAttribute('aria-label')).toBe('Hide password')
-    expect(password.getAttribute('autocomplete')).toBe('current-password')
-    expect(sent).toEqual([])
   })
 })
 

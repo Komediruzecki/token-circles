@@ -1,13 +1,11 @@
 /**
- * Settings, the about tab: moved out of features/Settings.tsx as it was (no change in behaviour).
+ * Settings, About: the version and changelog, progress and badges, shortcuts, tours and
+ * diagnostics.
  */
 import { Show } from 'solid-js'
 import LegalLinks from '../../components/LegalLinks'
 import { LogViewer } from '../../components/LogViewer'
-import PasskeySettings from '../../components/PasskeySettings'
-import SignedInDevices from '../../components/SignedInDevices'
 import SupportContact from '../../components/SupportContact'
-import TwofaSettings from '../../components/TwofaSettings'
 import { toast } from '../../core/api.js'
 import { setPage } from '../../core/appStore'
 import { displayVersion, serverVersion, updateAvailable } from '../../core/appVersion'
@@ -19,32 +17,12 @@ import { CardHead, IconAbout, IconTerminal } from './settingsUi'
 import type { SettingsState } from './settingsState'
 
 export function AboutSection(props: { state: SettingsState }) {
-  const { storageMode, setShowChangelog, accountInfo, showLogs } = props.state
+  const { setShowChangelog, showLogs } = props.state
   return (
     <>
       <div class={styles.card}>
         <CardHead icon={<IconAbout />} title="About" />
-        <p style="margin: 0 0 0; font-size: 13px; color: var(--text-secondary);">
-          {accountInfo()?.email || accountInfo()?.username ? (
-            <>
-              Signed in as{' '}
-              <span style="color: var(--text); font-weight: 600;">
-                {accountInfo()!.email || accountInfo()!.username}
-              </span>
-              {accountInfo()!.auth_provider === 'google' ? ' (Google account)' : ''}
-            </>
-          ) : storageMode() === 'serverless' ? (
-            'Local mode — no account; data is stored in this browser only.'
-          ) : (
-            'Not signed in.'
-          )}
-        </p>
-        <Show when={accountInfo()?.email || accountInfo()?.username}>
-          <TwofaSettings />
-          <PasskeySettings />
-          <SignedInDevices />
-        </Show>
-        <div class={styles.formGroup} style="margin-top: 16px;">
+        <div class={styles.formGroup}>
           <div style="display: flex; gap: 8px; flex-wrap: wrap;">
             <button
               class={styles.btnSecondary}

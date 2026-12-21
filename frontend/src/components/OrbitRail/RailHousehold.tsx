@@ -51,6 +51,8 @@ export interface RailHouseholdProps {
   readonly onSelectProfile: (id: number) => void
   readonly onCreateProfile: () => void
   readonly onLogin: () => void
+  /** Manage Account: Settings, Account. */
+  readonly onManageAccount: () => void
   readonly onLogout: () => void
   /** The chip, for the Create Profile dialog to hand focus back to. */
   readonly chipRef: (el: HTMLButtonElement) => void
@@ -110,10 +112,11 @@ export function RailHousehold(props: RailHouseholdProps) {
         when={props.profiles().length > 0}
         fallback={
           <RailToken
-            glyph={CONTROL_ICONS.login}
-            label="Login"
+            glyph={props.signedIn() ? CONTROL_ICONS.user : CONTROL_ICONS.login}
+            label={props.signedIn() ? 'Manage Account' : 'Login'}
             onClick={() => {
-              props.onLogin()
+              if (props.signedIn()) props.onManageAccount()
+              else props.onLogin()
             }}
           />
         }
@@ -337,7 +340,7 @@ function Popover(
             class={own.popAct}
             onClick={() => {
               props.close(false)
-              props.onLogin()
+              props.onManageAccount()
             }}
           >
             <RailIcon glyph={CONTROL_ICONS.user} size={18} class={own.popIcon} />

@@ -326,6 +326,7 @@ describe('GlobalHeaderActions & GlobalUtilityHost', () => {
     const onApplySelection = vi.fn()
     const onCreateProfile = vi.fn()
     const onLogin = vi.fn()
+    const onManageAccount = vi.fn()
     const onLogout = vi.fn()
 
     const household: GlobalHouseholdActions = {
@@ -346,6 +347,7 @@ describe('GlobalHeaderActions & GlobalUtilityHost', () => {
       onApplySelection,
       onCreateProfile,
       onLogin,
+      onManageAccount,
       onLogout,
     }
 
@@ -431,7 +433,9 @@ describe('GlobalHeaderActions & GlobalUtilityHost', () => {
       host.querySelector('[data-test-id="profile-panel-manage-account"]') as HTMLButtonElement
     ).click()
     expect(globalUtilityPanel()).toBeNull()
-    expect(onLogin).toHaveBeenCalledTimes(1)
+    // Settings, Account: a signed-in account is never asked to sign in.
+    expect(onManageAccount).toHaveBeenCalledTimes(1)
+    expect(onLogin).not.toHaveBeenCalled()
 
     profileBtn.click()
     ;(host.querySelector('[data-test-id="profile-panel-logout"]') as HTMLButtonElement).click()
@@ -455,6 +459,7 @@ describe('GlobalHeaderActions & GlobalUtilityHost', () => {
       onApplySelection: () => {},
       onCreateProfile: () => {},
       onLogin,
+      onManageAccount: () => undefined,
       onLogout: () => {},
     }
 

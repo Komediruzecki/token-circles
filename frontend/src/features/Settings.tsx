@@ -26,22 +26,21 @@
  * Settings Component
  * Application configuration and preferences with storage switching
  */
-import { For, Show } from 'solid-js'
+import { For, Match, Show, Switch } from 'solid-js'
 import ChangelogModal from '../components/ChangelogModal'
-import { isTabVisible } from '../core/settingsStore'
-import { getStorageMode } from '../core/storage/storageFactory'
 import { AboutSection } from './settings/AboutSection'
-import { ApiSection } from './settings/ApiSection'
-import { BillingSection } from './settings/BillingSection'
-import { ExportsSection } from './settings/ExportsSection'
+import { AccountSection } from './settings/AccountSection'
+import { ApiView } from './settings/ApiView'
+import { BillingView } from './settings/BillingView'
+import { DataSection } from './settings/DataSection'
 import { GeneralSection } from './settings/GeneralSection'
+import { HouseholdSection } from './settings/HouseholdSection'
 import { createSettingsState } from './settings/settingsState'
 import styles from './SettingsPage.module.css'
 
 export default function Settings() {
   const state = createSettingsState()
-  const { storageMode, showChangelog, setShowChangelog, activeTab, setActiveTab, visibleTabs } =
-    state
+  const { showChangelog, setShowChangelog, activeTab, pickTab, visibleTabs, view } = state
   return (
     <div class={`page page-settings page-enter ${styles.settingsPage}`}>
       <div class={styles.pageHeader}>
@@ -61,7 +60,9 @@ export default function Settings() {
                   aria-current={activeTab() === tab.id ? 'page' : undefined}
                   title={tab.label}
                   data-test-id={`settings-tab-${tab.id}`}
-                  onclick={() => setActiveTab(tab.id)}
+                  onclick={() => {
+                    pickTab(tab.id)
+                  }}
                 >
                   {tab.icon()}
                   <small class={styles.railCaption}>{tab.label}</small>
@@ -70,30 +71,30 @@ export default function Settings() {
             </For>
           </nav>
 
-          <div class={styles.content}>
-            {/* ─────────────── GENERAL ─────────────── */}
-            <Show when={activeTab() === 'general'}>
-              <GeneralSection state={state} />
-            </Show>
-
-            {/* ─────────────── API ACCESS (server mode only) ─────────────── */}
-            <Show when={activeTab() === 'api' && isTabVisible('api', getStorageMode())}>
-              <ApiSection />
-            </Show>
-
-            <Show when={activeTab() === 'exports'}>
-              <ExportsSection state={state} />
-            </Show>
-
-            {/* ─────────────── BILLING (server mode only) ─────────────── */}
-            <Show when={activeTab() === 'billing' && storageMode() === 'self-hosted'}>
-              <BillingSection state={state} />
-            </Show>
-
-            {/* ─────────────── ABOUT (always available) ─────────────── */}
-            <Show when={activeTab() === 'about'}>
-              <AboutSection state={state} />
-            </Show>
+          <div class={styles.content} data-test-id={`settings-section-${activeTab()}`}>
+            <Switch>
+              <Match when={view() === 'billing'}>
+                <BillingView state={state} />
+              </Match>
+              <Match when={view() === 'api'}>
+                <ApiView state={state} />
+              </Match>
+              <Match when={activeTab() === 'general'}>
+                <GeneralSection state={state} />
+              </Match>
+              <Match when={activeTab() === 'account'}>
+                <AccountSection state={state} />
+              </Match>
+              <Match when={activeTab() === 'household'}>
+                <HouseholdSection state={state} />
+              </Match>
+              <Match when={activeTab() === 'data'}>
+                <DataSection state={state} />
+              </Match>
+              <Match when={activeTab() === 'about'}>
+                <AboutSection state={state} />
+              </Match>
+            </Switch>
           </div>
         </div>
       </div>

@@ -88,7 +88,7 @@ for (const boot of BOOTS) {
 
     // ── Add a passkey from Settings (fresh session: no re-auth prompt expected) ────────────────
     await page.goto(`${LOCALHOST_BASE}/#settings`)
-    await getByTestId(page, 'settings-tab-about').click()
+    await getByTestId(page, 'settings-tab-account').click()
     await getByTestId(page, 'passkey-add').click()
     await expect(getByTestId(page, 'passkey-row')).toBeVisible({ timeout: 15_000 })
 

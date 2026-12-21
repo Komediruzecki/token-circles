@@ -103,11 +103,11 @@ of in-app PDF generation answers it.
 
 ### Three options
 
-|                                   | What it is                                                                         | Effort                     | Compliance                                                    |
-| --------------------------------- | ---------------------------------------------------------------------------------- | -------------------------- | ------------------------------------------------------------- |
-| **B1. Stripe emails the invoice** | Flip "Always email your customers a finalized invoice"                             | Minutes                    | Same as today. Stripe does **not** do Croatian fiscalisation. |
-| **B2. In-app download**           | Settings → Billing lists past invoices, "Download" generates on demand in a Worker | Medium                     | Same as B1 — presentation only                                |
-| **B3. Fiscalisation**             | Real-time reporting to the Tax Administration via an access point / intermediary   | Large, and mostly not code | The only one that actually answers the law                    |
+|                                   | What it is                                                                                        | Effort                     | Compliance                                                    |
+| --------------------------------- | ------------------------------------------------------------------------------------------------- | -------------------------- | ------------------------------------------------------------- |
+| **B1. Stripe emails the invoice** | Flip "Always email your customers a finalized invoice"                                            | Minutes                    | Same as today. Stripe does **not** do Croatian fiscalisation. |
+| **B2. In-app download**           | Settings, Account, Plan & billing lists past invoices, "Download" generates on demand in a Worker | Medium                     | Same as B1 — presentation only                                |
+| **B3. Fiscalisation**             | Real-time reporting to the Tax Administration via an access point / intermediary                  | Large, and mostly not code | The only one that actually answers the law                    |
 
 **Recommendation:** do **B1 today** (a toggle, and it means every customer already has an invoice
 they can retrieve), then **B2** as the product surface once the renderer is ready — Stripe's

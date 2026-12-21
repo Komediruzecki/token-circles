@@ -2,10 +2,10 @@
  * Secretless household email invites — full-stack E2E against the real Worker and local mailbox.
  *
  * Verifies:
- * 1. Owner opens Settings > Exports via `#settings?tab=exports`, creates a household, and emails
+ * 1. Owner opens Settings, Household via `#settings?tab=household`, creates a household, and emails
  *    an invite with zero secret token displayed in the UI or sent in the email.
  * 2. Local DEV_MAIL_SINK receives a branded secretless mail pointing directly to
- *    `/#settings?tab=exports`.
+ *    `/#settings?tab=household`.
  * 3. Invitee sees the unread Notification Bell dot on Dashboard, accepts inline inside Activity,
  *    and joins the household without ever pasting a token.
  * 4. Owner can send and revoke a pending invite cleanly from the Household manager.
@@ -54,9 +54,9 @@ test.describe('secretless household email invites @smoke', () => {
       await prepCloudPage(ownerCtx, owner.id, ownerProfile)
       await prepCloudPage(inviteeCtx, invitee.id, inviteeProfile)
 
-      // 1. Owner navigates directly via `#settings?tab=exports` deep-link.
+      // 1. Owner navigates directly via `#settings?tab=household` deep-link.
       const ownerPage = await ownerCtx.newPage()
-      await ownerPage.goto(`${E2E_BASE}/#settings?tab=exports`, { waitUntil: 'domcontentloaded' })
+      await ownerPage.goto(`${E2E_BASE}/#settings?tab=household`, { waitUntil: 'domcontentloaded' })
       await expect(ownerPage.getByTestId('cloud-households-card')).toBeVisible({ timeout: 25_000 })
       // Manual token-paste box is gone.
       await expect(ownerPage.getByTestId('household-accept-token')).toHaveCount(0)
@@ -95,8 +95,8 @@ test.describe('secretless household email invites @smoke', () => {
         .toBe(true)
 
       expect(inviteMail!.subject).toBe("You're invited to a Token Circles household")
-      expect(inviteMail!.html).toContain('/#settings?tab=exports')
-      expect(inviteMail!.text).toContain('/#settings?tab=exports')
+      expect(inviteMail!.html).toContain('/#settings?tab=household')
+      expect(inviteMail!.text).toContain('/#settings?tab=household')
       expect(inviteMail!.html).not.toContain('token=')
       expect(inviteMail!.text).not.toContain('token=')
       // The mail names the inviter by address and carries no text the inviter typed (H-S2).
@@ -126,7 +126,9 @@ test.describe('secretless household email invites @smoke', () => {
       })
 
       // Verify invitee now sees Linden Street 12 under Settings > Exports.
-      await inviteePage.goto(`${E2E_BASE}/#settings?tab=exports`, { waitUntil: 'domcontentloaded' })
+      await inviteePage.goto(`${E2E_BASE}/#settings?tab=household`, {
+        waitUntil: 'domcontentloaded',
+      })
       await expect(inviteePage.getByText('Linden Street 12')).toBeVisible({ timeout: 15_000 })
 
       // 3b. The owner hears about the join (H-S1): a mail naming the address that joined, and an
@@ -153,7 +155,7 @@ test.describe('secretless household email invites @smoke', () => {
       expect(joinedMail!.subject).toBe('Someone joined your Token Circles household')
       expect(joinedMail!.text).toContain(invitee.email)
       expect(joinedMail!.text).toContain('Linden Street 12')
-      expect(joinedMail!.text).toMatch(/\/#settings\?tab=exports&household=\d+/)
+      expect(joinedMail!.text).toMatch(/\/#settings\?tab=household&household=\d+/)
 
       await ownerPage.goto(`${E2E_BASE}/#dashboard`, { waitUntil: 'domcontentloaded' })
       await expect(ownerPage.getByTestId('dashboard-header')).toBeVisible({ timeout: 25_000 })

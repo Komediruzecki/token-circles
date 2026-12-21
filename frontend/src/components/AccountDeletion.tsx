@@ -6,7 +6,7 @@ import { dialogFocus } from '../utils/dialogFocus'
 import styles from './DangerZone.module.css'
 
 /**
- * Account-level Danger Zone (Settings → Billing). Permanently deletes the signed-in user's
+ * Account-level Danger Zone (Settings, Account). Permanently deletes the signed-in user's
  * account and ALL of its data across every profile, and cancels the subscription. Distinct from
  * the profile-level DangerZone (reset / delete a single profile).
  *
