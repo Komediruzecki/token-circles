@@ -191,6 +191,15 @@ export const waitingCount = (): number => waitingEntries().length
 export const refusedCount = (): number =>
   waitingEntries().filter((e) => e.refused !== undefined).length
 
+/**
+ * How many entries are kept on this device for the account: waiting, refused, and on their first
+ * send. What a sign-out asks about (App's signOutAsked). Not reactive.
+ */
+export function keptEntryCount(): number {
+  const account = untrack(owner)
+  return account === null ? 0 : storedEntries(account).length
+}
+
 /** How many still wait to go (not refused). Not reactive. */
 export function unsentCount(): number {
   return untrack(waitingEntries).filter((e) => e.refused === undefined).length
