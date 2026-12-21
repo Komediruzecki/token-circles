@@ -126,6 +126,124 @@ completely ... from that views settings panel".
     the fill, the focus ring and the confirmation; folding surviving a reload; switching off
     surviving a reload, and Reset.
 
+### Quick entries: an outbox, the device's lists while a read hangs, one notice at a time
+
+Reported on an iPhone against dev on 6.0.0. The orb opened online, 50 was typed and the wifi
+turned off: the categories didn't load ("Loading your categories…"); back online they appeared at
+once. Offline again, Add held the orb in "Adding…" with no word for over 5 s, until the wifi came
+back; then it closed and two toasts showed together, "No connection, so this entry waits…" and
+right under it "The entry that was waiting is in your account now." The data was right (one
+entry, synced once); the flow was not.
+
+- **Root cause of the stuck sheet.** iOS can go on reporting `navigator.onLine === true` after the
+  wifi drops, so `connectivity.connection()` stayed `online` and nothing failed fast: the add was
+  sent and its fetch hung. `saveQuickEntry` waited for it inside `withAnswerTimeout(15_000)`, with
+  the orb in submitting. Reconnecting failed the hung fetch (`ApiError(0)`) before the 15 s were
+  up, so the entry was queued with its toast, `whenReachable()` resolved at once, the sender sent
+  it and toasted that it was in: both toasts at the same moment. The categories had the same
+  cause: their read hung (apiFetch's read deadline is 20 s), and `quickEntryLists` offered the
+  copy kept on the device only after a read failed with no answer.
+- **The outbox** (`entryQueueWrites.sendFromOutbox`, asked for by `entryQueue.saveQuickEntry`).
+  Signed in, Add keeps the entry in its `tc-entry-queue:<owner>:<key>` item first, then sends it,
+  and `saveQuickEntry` answers `waiting` at once: the command bar and the orb close (or clear) the
+  moment Add is pressed, whatever the connection does. While the first send is on its way the key
+  is in `entryQueue.firstSends` (`markFirstSend`, `inFirstSend`): not counted by
+  `waitingEntries`/`waitingCount`/`unsentCount`, and skipped by the sender's pass, so an add
+  answered in a moment never shows as waiting. How it ends:
+  - answered 2xx: the item goes, and `onSaved` (the new second argument of `saveQuickEntry`, which
+    both quick entries pass their `onSave` through) says "Entry added" as before;
+  - no answer within `QUICK_ADD_TIMEOUT_MS` (3 s, `requestTimeout.ts`): it is handed over
+    (counted, `scheduleSend`, `noteNoAnswer`) with a notice; the send carries on, and if it lands
+    the notice that it is in takes the place of "waits"; a resend meanwhile gets its row (its key);
+  - no answer at all, a 500 to 504: handed over at once with the notice for its cause; 401, 408,
+    429, `EMAIL_UNCONFIRMED` and anything that is not an `ApiError`: handed over without one, as
+    the sender waits for them;
+  - refused (a 400 about a field, a 403 about the profile): kept with the Worker's words for Review (Fix opens the Transactions form, or
+    Drop), with "That entry wasn't saved. Review it to fix it or drop it." and Review. A create
+    asks the person nothing on its way: `POST /api/transactions` has no balance-check 409 (the
+    anchor checks apply to edits, deletes and bulk changes), so no answer needs the quick entry
+    open. Before, a refused add kept the sheet open with an error toast.
+  - Known offline (`connection()` is `offline` or `unreachable`; `entryQueue.quickAddPlan`), it is
+    not sent at all: it waits at once and the sender sends it once the origin answers.
+  - A reload during the first send keeps the item, and the next start counts and sends it, where
+    before an add on its way was lost with the page.
+  - Local-first (no account owns a queue) and a device whose storage refuses the item still send
+    inline as before, with the 3 s hand-over in place of 15 s.
+    The first send holds the quick lists' reads (`quickEntryLists.holdListReads`, which
+    `quickEntrySave` now uses too) until it is answered or handed over, so a command bar kept open
+    with Alt+Enter still reads each list once after a save, not three times.
+- **After the audit of the first version** (read in the code, then each point tested here):
+  - Two tabs: the item carries `sendingSince` from the first send until it is handed over or
+    ends. The sender of any tab, and a start after the app was closed mid-send, leaves a marked
+    entry alone for `FIRST_SEND_HOLD_MS` (10 s) and ends its pass with `wait`, so it tries again;
+    a tab therefore never sends another tab's first send and never says it is in.
+  - The tab an entry was added in says it is in, whichever tab sent it: each tab remembers the
+    keys it said wait, a pass writes the keys it sent to `tc-entry-queue-landed:<owner>`
+    (`entryQueueWrites.tellLanded`), and a tab that hears that item through a storage event
+    (`heardLanded`) says "The entry that was waiting is in your account now." in place of its
+    own "waits", once.
+  - A sign-out during the first send asks, as for any waiting entry:
+    `confirmSignOutWithEntriesWaiting` counts every stored item, not `waitingEntries()`.
+  - A 500 on the first send waits for the sender (which retries a 500), with the server words,
+    instead of going to Review; only a refusal of the entry itself (`refusesEntry`) goes there.
+  - Undo. "Entry added" (App's `quickEntrySaved`) has Undo, which deletes the row
+    (`entryQueueWrites.removeSavedEntry`, `deleteTransaction(id, { confirmCheckChange: true })`:
+    it puts back what was there a moment ago, so it asks no balance question). Every "this entry
+    waits" notice has Undo too (`undoWaitingEntry`): the item goes, and the key is remembered in
+    this tab, so a send already on its way that lands afterwards has its row deleted
+    (`undoneSaved`, checked by the first send and by the sender) and says nothing of a save.
+  - `SERVER_WAITING_TOAST` now reads "Token Circles can't take this entry right now, so it waits
+    on this device. It's added to your account once it can.": "isn't answering" was not true of
+    a 500, nor of a 502 to 504, which are answers.
+- **Words true in every case.** `WAITING_TOAST` ("No connection, …") is said only when the
+  browser says offline. A send with no answer while it says online (a timeout, a slow but working
+  connection, a connection dropped on the way, or the origin a probe found out of reach) says
+  `NO_ANSWER_WAITING_TOAST`: "Token Circles hasn't answered yet, so this entry waits on this
+  device. It's added to your account once it does." `WaitCause` gained `no-answer`;
+  `entryQueue.waitsFor` picks it.
+- **One notice at a time.** "This entry waits" (all three wordings) and "The entry that was waiting
+  is in your account now" share `ENTRY_QUEUE_TOAST_CHANNEL`, so one replaces the other; a pass
+  that says anything (in, deleted since, refused) first takes the waiting notice down.
+- **The device's lists while a read is on its way.** `createQuickEntryList.load` shows the copy
+  kept for this account and profile (`restoreKept(…, meanwhile)`) as soon as it starts a read with
+  nothing on screen, ready but out of date; the answer replaces it, a read with no answer leaves
+  it (and `stale`, so the next open reads again), and a refused read still says it failed. A copy
+  that arrives after the answer is not shown.
+- **Moved, not changed:** `sentWords`, `refusedWords`, `refusesEntry`, `blocksProfile` and
+  `REFUSED_FALLBACK` now live in `entryQueueWrites` (the first send uses them) and are re-exported
+  from `entrySender`.
+- **Kept:** the queue waits through 502 to 504; a save whose answer broke on the way counts as
+  saved, never doubled (the key); a write on its way past 30 s still says Still saving. A first
+  send that hangs past 30 s therefore also shows "Still saving your change" in the connection line
+  while the entry already waits on the device; not changed here.
+- **Not IndexedDB.** The brief asked for the lists from IndexedDB. In account mode the app keeps no
+  IndexedDB copy of the Worker's data; the quick lists have been kept in localStorage since 6.0.0
+  (`tc-quick-lists:*`, maff's rule for when they go). The bug was when the copy was offered, not
+  where it was stored, so it stays in localStorage.
+- **Tests.** `entryQueue.test.ts`: `quickAddPlan`; the outbox kept and answered at once, not counted
+  while sending, leaving on 2xx with `onSaved`; a send that never settles counts as waiting at 3 s
+  with the no-answer words; one that lands after that says it is in on the channel; offline and
+  out of reach wait at once and send nothing; the browser going offline mid-send says no
+  connection; a first-send refusal goes to Review; a 500 goes to Review and 502 to 504 wait;
+  local-first and refused storage send inline; a pass's notice takes the waiting one's place in
+  the real toast store; the app closed right after Add (left alone, then sent past the hold); a
+  second tab (sends nothing, says nothing); a sign-out within the first send (asks); a 500 on
+  the first send (waits); Undo on the waiting notice (gone, and a late row deleted) and on Entry
+  added. `quickEntryLists.test.ts`: the kept copy
+  stands in while a read hangs and the answer replaces it; it stays when the read gets no answer;
+  it is not shown over an answer that came first; a tab that said an entry waits says it is in
+  when another tab sent it, once. Playwright `offline-orb-phone.spec.ts` (390x844,
+  touch; the close timed in the page from the tap's pointerdown): offline mid-entry with
+  `context.setOffline` (orb closes under 0.5 s, one waiting notice,
+  then the one that it is in, never both on screen, recorded by a MutationObserver), and a network
+  that drops with requests on their way (every API request and the origin probe held, never
+  answered, `navigator.onLine` still true; in one tab and in two: the device's categories at
+  once, the orb closed under 0.5 s, counted as waiting after 3 s with the no-answer words, then the held requests failed as
+  iOS fails them, and the entry in the account once with one key). On main's code the first fails
+  on the two notices on screen together and the second on "Loading your categories…".
+  `offline-entry-queue.spec.ts` now expects the bar closed at once and the no-answer words, and
+  `offline-recovery-build.spec.ts` gains the orb opened offline on a build.
+
 ## [6.0.0] — 2026-12-21
 
 ### Security fixes before v6.0.0 (#909)

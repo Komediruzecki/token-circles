@@ -98,16 +98,36 @@ async function pickFirstCategory(orb: Locator, within = 2_000): Promise<void> {
   await first.tap()
 }
 
-/** Tap Add; how long the orb took to close. */
+/**
+ * Tap Add; how long the orb took to close, measured in the page: from the tap's pointerdown on
+ * Add to the moment the dialog stops being modal, so Playwright's own polling adds nothing.
+ */
 async function addAndTimeClose(page: Page, orb: Locator): Promise<number> {
   const add = orb.getByRole('button', { name: /^Add / })
   await expect(add).toBeEnabled()
-  const tappedAt = Date.now()
+  const closed = page.evaluate(
+    () =>
+      new Promise<number>((done) => {
+        const dialog = () =>
+          document.querySelector('[role="dialog"][aria-label="Add transaction"][aria-modal="true"]')
+        let pressedAt = 0
+        document.addEventListener(
+          'pointerdown',
+          () => {
+            pressedAt = performance.now()
+            const watch = new MutationObserver(() => {
+              if (dialog() !== null) return
+              watch.disconnect()
+              done(performance.now() - pressedAt)
+            })
+            watch.observe(document.body, { subtree: true, attributes: true, childList: true })
+          },
+          { once: true, capture: true }
+        )
+      })
+  )
   await add.tap()
-  await expect(
-    page.locator('[role="dialog"][aria-label="Add transaction"][aria-modal="true"]')
-  ).toHaveCount(0, { timeout: 20_000 })
-  return Date.now() - tappedAt
+  return closed
 }
 
 /** Online once: the orb reads its lists, and keeps them on the device. Then closed. */
@@ -153,7 +173,7 @@ test.describe('the orb with no connection, on a phone', () => {
       await pickFirstCategory(orb)
       const closedIn = await addAndTimeClose(page, orb)
       test.info().annotations.push({ type: 'orb closed after Add', description: `${closedIn} ms` })
-      expect(closedIn).toBeLessThan(1_500)
+      expect(closedIn).toBeLessThan(500)
 
       await expect(notifications(page).getByText(WAITS)).toBeVisible()
       await expect(page.getByTestId('entries-waiting')).toHaveText('1 entry waiting')
@@ -173,83 +193,98 @@ test.describe('the orb with no connection, on a phone', () => {
     }
   })
 
-  test('the network drops with requests on their way: they hang, the device’s lists stand in, Add closes at once, and the entry waits after 3 s', async ({
-    browser,
-  }) => {
-    const context = await browser.newContext({
-      ...PHONE,
-      storageState: { cookies: [], origins: [] },
+  for (const tabs of [1, 2] as const) {
+    test(`the network drops with requests on their way, ${tabs === 1 ? 'one tab' : 'two tabs'}: they hang, the device’s lists stand in, Add closes at once, and the entry waits after 3 s and lands once`, async ({
+      browser,
+    }) => {
+      const context = await browser.newContext({
+        ...PHONE,
+        storageState: { cookies: [], origins: [] },
+      })
+      await recordQueueNotices(context)
+      const page = await context.newPage()
+      const { email } = await signUpAndIn(context)
+      // What the dropped network holds: every API request and the origin probe, never answered.
+      const held: Route[] = []
+      const keys: string[] = []
+      let dropped = false
+      try {
+        await bootApp(context, 'server', email)
+        await page.goto(`${E2E_BASE}/#dashboard`, { waitUntil: 'domcontentloaded' })
+        await expect(page.getByTestId('dashboard-header')).toBeVisible({ timeout: 30_000 })
+        await readListsOnce(page)
+        // A fresh start, online: nothing held in memory, the copies on the device.
+        await page.reload({ waitUntil: 'domcontentloaded' })
+        await expect(page.getByTestId('dashboard-header')).toBeVisible({ timeout: 30_000 })
+
+        // The wifi drops, and the browser still says online: requests neither answer nor fail.
+        // A second tab of the same app, which hears of the entry through storage.
+        const other = tabs === 2 ? await context.newPage() : null
+        if (other) {
+          await other.goto(`${E2E_BASE}/#dashboard`, { waitUntil: 'domcontentloaded' })
+          await expect(other.getByTestId('dashboard-header')).toBeVisible({ timeout: 30_000 })
+        }
+        await context.route('**/*', async (route) => {
+          const request = route.request()
+          const url = new URL(request.url())
+          const probe = request.method() === 'HEAD' && url.pathname === '/'
+          const api = url.pathname.startsWith('/api/')
+          if (api && request.method() === 'POST' && url.pathname === '/api/transactions') {
+            const sent = JSON.parse(request.postData() ?? '{}') as { client_key?: string }
+            keys.push(sent.client_key ?? '')
+          }
+          if (dropped && (probe || api)) {
+            held.push(route)
+            return
+          }
+          await route.fallback()
+        })
+        dropped = true
+        expect(await page.evaluate(() => navigator.onLine)).toBe(true)
+
+        // The orb opens: its read hangs, and the copy on the device is offered meanwhile.
+        const orb = await orbWithAmount(page, '50')
+        await pickFirstCategory(orb, 3_000)
+        await expect(orb.getByTestId('orbit-categories-loading')).toHaveCount(0)
+
+        const closedIn = await addAndTimeClose(page, orb)
+        test
+          .info()
+          .annotations.push({ type: 'orb closed after Add', description: `${closedIn} ms` })
+        expect(closedIn).toBeLessThan(500)
+        // Its send hangs: after 3 s it counts as waiting, in words true of a slow connection too.
+        await expect(page.getByTestId('entries-waiting')).toHaveText('1 entry waiting', {
+          timeout: 6_000,
+        })
+        await expect(notifications(page).getByText(NO_ANSWER)).toBeVisible()
+        await expect(notifications(page).getByText(WAITS)).toHaveCount(0)
+        expect(keys).toHaveLength(1)
+        expect(await entries(context)).toEqual([])
+
+        // The wifi is back: what hung fails, as iOS fails it on a change of network, and the next
+        // probe finds the origin. The entry goes again with its key and lands once.
+        dropped = false
+        for (const route of held.splice(0)) await route.abort('internetdisconnected')
+        await expect(notifications(page).getByText(IN)).toBeVisible({ timeout: 45_000 })
+        await expect(page.getByTestId('entries-waiting')).toHaveCount(0)
+        expect(await entries(context)).toEqual(['50'])
+        expect(keys.length).toBeGreaterThanOrEqual(2)
+        expect(new Set(keys).size).toBe(1)
+        // In the tab it was added in: one "waits", then one "it is in", whichever tab sent it,
+        // never both on screen. The other tab says it is in at most once, if it sent it.
+        const notices = await queueNotices(page)
+        const others = other ? await queueNotices(other) : { shown: [], together: false }
+        expect(notices).toEqual({ shown: ['waits', 'in'], together: false })
+        expect(others.together).toBe(false)
+        expect(others.shown.filter((n) => n === 'waits')).toHaveLength(0)
+        expect(others.shown.filter((n) => n === 'in').length).toBeLessThanOrEqual(1)
+        if (other) await expect(other.getByTestId('entries-waiting')).toHaveCount(0)
+      } finally {
+        dropped = false
+        for (const route of held.splice(0)) await route.abort().catch(() => undefined)
+        await deleteAccount(context, email)
+        await context.close()
+      }
     })
-    await recordQueueNotices(context)
-    const page = await context.newPage()
-    const { email } = await signUpAndIn(context)
-    // What the dropped network holds: every API request and the origin probe, never answered.
-    const held: Route[] = []
-    const keys: string[] = []
-    let dropped = false
-    try {
-      await bootApp(context, 'server', email)
-      await page.goto(`${E2E_BASE}/#dashboard`, { waitUntil: 'domcontentloaded' })
-      await expect(page.getByTestId('dashboard-header')).toBeVisible({ timeout: 30_000 })
-      await readListsOnce(page)
-      // A fresh start, online: nothing held in memory, the copies on the device.
-      await page.reload({ waitUntil: 'domcontentloaded' })
-      await expect(page.getByTestId('dashboard-header')).toBeVisible({ timeout: 30_000 })
-
-      // The wifi drops, and the browser still says online: requests neither answer nor fail.
-      await page.route('**/*', async (route) => {
-        const request = route.request()
-        const url = new URL(request.url())
-        const probe = request.method() === 'HEAD' && url.pathname === '/'
-        const api = url.pathname.startsWith('/api/')
-        if (api && request.method() === 'POST' && url.pathname === '/api/transactions') {
-          const sent = JSON.parse(request.postData() ?? '{}') as { client_key?: string }
-          keys.push(sent.client_key ?? '')
-        }
-        if (dropped && (probe || api)) {
-          held.push(route)
-          return
-        }
-        await route.fallback()
-      })
-      dropped = true
-      expect(await page.evaluate(() => navigator.onLine)).toBe(true)
-
-      // The orb opens: its read hangs, and the copy on the device is offered meanwhile.
-      const orb = await orbWithAmount(page, '50')
-      await pickFirstCategory(orb, 3_000)
-      await expect(orb.getByTestId('orbit-categories-loading')).toHaveCount(0)
-
-      const closedIn = await addAndTimeClose(page, orb)
-      test.info().annotations.push({ type: 'orb closed after Add', description: `${closedIn} ms` })
-      expect(closedIn).toBeLessThan(1_500)
-      // Its send hangs: after 3 s it counts as waiting, in words true of a slow connection too.
-      await expect(page.getByTestId('entries-waiting')).toHaveText('1 entry waiting', {
-        timeout: 6_000,
-      })
-      await expect(notifications(page).getByText(NO_ANSWER)).toBeVisible()
-      await expect(notifications(page).getByText(WAITS)).toHaveCount(0)
-      expect(keys).toHaveLength(1)
-      expect(await entries(context)).toEqual([])
-
-      // The wifi is back: what hung fails, as iOS fails it on a change of network, and the next
-      // probe finds the origin. The entry goes again with its key and lands once.
-      dropped = false
-      for (const route of held.splice(0)) await route.abort('internetdisconnected')
-      await expect(notifications(page).getByText(IN)).toBeVisible({ timeout: 45_000 })
-      await expect(page.getByTestId('entries-waiting')).toHaveCount(0)
-      expect(await entries(context)).toEqual(['50'])
-      expect(keys.length).toBeGreaterThanOrEqual(2)
-      expect(new Set(keys).size).toBe(1)
-      const notices = await queueNotices(page)
-      expect(notices.together).toBe(false)
-      expect(notices.shown.filter((n) => n === 'waits')).toHaveLength(1)
-      expect(notices.shown.at(-1)).toBe('in')
-    } finally {
-      dropped = false
-      for (const route of held.splice(0)) await route.abort().catch(() => undefined)
-      await deleteAccount(context, email)
-      await context.close()
-    }
-  })
+  }
 })

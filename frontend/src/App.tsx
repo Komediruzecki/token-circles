@@ -452,6 +452,23 @@ export function App() {
   createEffect(() => {
     if (quickEntryOpen()) closeOrbitAdd()
   })
+  // A quick entry's save: said, with Undo, which deletes the row it made (core/entryQueueWrites.ts).
+  const quickEntrySaved = (transaction: unknown) => {
+    const id = (transaction as { id?: unknown } | null)?.id
+    toast('Entry added', 'success', {
+      ...(typeof id === 'number'
+        ? {
+            action: {
+              label: 'Undo',
+              onClick: () => {
+                void entryQueueWrites().then((writes) => writes.removeSavedEntry(id))
+              },
+            },
+          }
+        : {}),
+    })
+    bumpProfileVersion()
+  }
   const quickEntryReadable = () => !serverMode || isAuthenticated()
   // Each good read is kept on this device for the account the entry queue is for, so an offline
   // start still offers both lists and an entry can wait (core/quickEntryLists.ts).
@@ -1638,10 +1655,7 @@ export function App() {
                     }}
                     categories={quickCategories}
                     accounts={quickAccounts}
-                    onSave={() => {
-                      toast('Entry added', 'success')
-                      bumpProfileVersion()
-                    }}
+                    onSave={quickEntrySaved}
                   />
                 </OnDemand>
               </Show>
@@ -1659,10 +1673,7 @@ export function App() {
                     onClose={() => setIsGuidedOpen(false)}
                     categories={quickCategories}
                     accounts={quickAccounts}
-                    onSave={() => {
-                      toast('Entry added', 'success')
-                      bumpProfileVersion()
-                    }}
+                    onSave={quickEntrySaved}
                   />
                 </OnDemand>
               </Show>

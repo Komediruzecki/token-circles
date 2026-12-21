@@ -13,6 +13,10 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Dashboard's Summary reads as one list.** Each figure's change shows in full under it, Net worth says it is today's, and a press anywhere on a row picks the figure the chart shows.
 - **Your next step folds, and Views can switch it off.** Fold the card on Overview to its step, or switch it off in Views. Either way it stays put after a reload, and Reset to defaults brings it back. Reset also says when there is nothing to reset, and confirms when it has put the view back.
 
+### Fixed
+
+- **A quick entry closes the moment you press Add, offline too.** The entry is kept on your phone first and sent from there, so a dropped connection never holds the + sheet open. Offline, the categories and accounts you last saw are offered, one notice says the entry waits until another says it's in, and both that notice and Entry added have Undo.
+
 ## [6.0.0] — 2026-12-21
 
 ### Added
