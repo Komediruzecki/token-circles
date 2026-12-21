@@ -3,7 +3,12 @@
  * names it reads from the Worker's answer (storageFactory.ts, the cloud adapter's importData).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { keepRestoreNotice, madePrivateNotice, takeRestoreNotice } from '../restoreNotice'
+import {
+  keepRestoreNotice,
+  madePrivateNotice,
+  receiptsWithoutFileNotice,
+  takeRestoreNotice,
+} from '../restoreNotice'
 import { getStorageAdapter, resetAdapter, setStorageMode } from '../storage/storageFactory'
 import type { ExportData } from '../../types/storage'
 
@@ -46,6 +51,34 @@ describe('the notice for profiles a restore brought back private', () => {
     expect(takeRestoreNotice()).toBeNull()
     expect(sessionStorage.length).toBe(0)
   })
+
+  it('reads a list of names, as it kept them before it said receipts too', () => {
+    sessionStorage.setItem('tc:restore-made-private', '["Joint"]')
+    expect(takeRestoreNotice()).toBe(madePrivateNotice(['Joint']))
+  })
+})
+
+describe('the line for receipts a restore brought back without their file', () => {
+  beforeEach(() => {
+    sessionStorage.clear()
+  })
+
+  it('names the count, and says nothing for none', () => {
+    expect(receiptsWithoutFileNotice(0)).toBeNull()
+    expect(receiptsWithoutFileNotice(1)).toBe('1 receipt came back without its file.')
+    expect(receiptsWithoutFileNotice(2)).toBe('2 receipts came back without their file.')
+  })
+
+  it('crosses the reload once, alone or after the profiles that came back private', () => {
+    keepRestoreNotice([], 2)
+    expect(takeRestoreNotice()).toBe('2 receipts came back without their file.')
+    expect(takeRestoreNotice()).toBeNull()
+
+    keepRestoreNotice(['Joint'], 1)
+    expect(takeRestoreNotice()).toBe(
+      `${madePrivateNotice(['Joint'])} 1 receipt came back without its file.`
+    )
+  })
 })
 
 describe("the cloud restore's answer", () => {
@@ -73,14 +106,18 @@ describe("the cloud restore's answer", () => {
       rows_restored: 10,
       first_profile_id: 41,
       profiles_made_private: ['Kids'],
+      receipts_without_file: ['blank.png'],
     })
     const outcome = await (await getStorageAdapter()).importData(file)
-    expect(outcome).toEqual({ profiles_made_private: ['Kids'] })
+    expect(outcome).toEqual({
+      profiles_made_private: ['Kids'],
+      receipts_without_file: ['blank.png'],
+    })
   })
 
   it('reads none from a Worker that does not name them', async () => {
     answering({ profiles_restored: 1, rows_restored: 3, first_profile_id: 41 })
     const outcome = await (await getStorageAdapter()).importData(file)
-    expect(outcome).toEqual({ profiles_made_private: [] })
+    expect(outcome).toEqual({ profiles_made_private: [], receipts_without_file: [] })
   })
 })

@@ -226,13 +226,7 @@ function restoreSummary(data: Record<string, unknown>) {
 export async function importData(body: unknown): Promise<Response> {
   if (!body || typeof body !== 'object') return json({ error: 'Invalid import data' }, 400)
   const outcome = await adapter.importData(body as Parameters<typeof adapter.importData>[0])
-  // As the Worker answers a restore. Local-first keeps every receipt file's bytes, a file that is
-  // not a photo or a PDF as a download, so no receipt comes back without its file.
-  return json({
-    ...restoreSummary(body as Record<string, unknown>),
-    ...outcome,
-    receipts_without_file: [],
-  })
+  return json({ ...restoreSummary(body as Record<string, unknown>), ...outcome })
 }
 
 export async function clearAll(): Promise<Response> {

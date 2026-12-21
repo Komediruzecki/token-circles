@@ -670,16 +670,19 @@ class SelfHostedAdapter implements StorageAdapter {
     const result = (await response.json()) as {
       first_profile_id?: number
       profiles_made_private?: unknown
+      receipts_without_file?: unknown
     }
     if (result.first_profile_id) {
       localStorage.setItem('currentProfileId', String(result.first_profile_id))
       localStorage.setItem('selectedProfileIds', JSON.stringify([result.first_profile_id]))
     }
     // A Worker from before the answer named them answers none.
-    const madePrivate = Array.isArray(result.profiles_made_private)
-      ? result.profiles_made_private.filter((name): name is string => typeof name === 'string')
-      : []
-    return { profiles_made_private: madePrivate }
+    const names = (value: unknown) =>
+      Array.isArray(value) ? value.filter((name): name is string => typeof name === 'string') : []
+    return {
+      profiles_made_private: names(result.profiles_made_private),
+      receipts_without_file: names(result.receipts_without_file),
+    }
   }
 
   // Cleanup

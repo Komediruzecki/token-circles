@@ -1157,9 +1157,10 @@ export default function Settings() {
     try {
       const adapter = await getStorageAdapter()
       const outcome = await adapter.importData(data)
-      // A shared profile whose household is gone came back private: say which once the page is
-      // back (restoreNotice.ts), since the reload clears any toast shown now.
-      keepRestoreNotice(outcome.profiles_made_private)
+      // A shared profile whose household is gone came back private, and a receipt can come back
+      // without its file: say so once the page is back (restoreNotice.ts), since the reload clears
+      // any toast shown now.
+      keepRestoreNotice(outcome.profiles_made_private, outcome.receipts_without_file.length)
       toast('Backup restored successfully.', 'success')
       window.location.reload()
     } catch (error) {
@@ -1172,7 +1173,7 @@ export default function Settings() {
     }
   }
 
-  // The profiles a restore just brought back private, named once after its reload.
+  // What a restore just brought back private or without a file, said once after its reload.
   onMount(() => {
     const notice = takeRestoreNotice()
     if (notice) toast(notice, 'warning', { title: 'Backup restored' })

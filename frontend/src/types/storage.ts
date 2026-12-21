@@ -310,6 +310,8 @@ export interface RestoreOutcome {
    * or this person is no longer in it. Always empty in local-first, which has no households.
    */
   profiles_made_private: string[]
+  /** The receipts whose file came back with no bytes, by their names: the file had none. */
+  receipts_without_file: string[]
 }
 
 export interface ExportCategory {
