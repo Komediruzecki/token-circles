@@ -36,10 +36,11 @@ import { createSignal, untrack } from 'solid-js'
 import { api } from './api.js'
 import { ApiError } from './apiError'
 import { activeProfileId } from './apiProfileScope'
-import { whenReachable } from './connectivity'
-import { withAnswerTimeout } from './requestTimeout'
+import { connection, whenReachable } from './connectivity'
+import { QUICK_ADD_TIMEOUT_MS, withAnswerTimeout } from './requestTimeout'
 import type { TransactionCreateParams } from '../types/api'
 import type { Transaction } from '../types/models'
+import type { Connection } from './connectivity'
 
 /** What a quick entry gives api.createTransaction, before its key is added. */
 export type QuickEntryBody = Omit<TransactionCreateParams, 'client_key'>
@@ -128,18 +129,42 @@ function listenToOtherTabs(): void {
   })
 }
 
+/**
+ * The keys of entries on their first send from this tab (core/entryQueueWrites.ts sendFromOutbox).
+ * Kept on the device from the moment Add is pressed, they count as waiting only once that send
+ * got no answer, or was refused: an add answered in a moment never shows as waiting.
+ */
+const [firstSends, setFirstSends] = createSignal<ReadonlySet<string>>(new Set())
+
+/** Mark `key` as on its first send from this tab, or no longer. */
+export function markFirstSend(key: string, sending: boolean): void {
+  setFirstSends((held) => {
+    const next = new Set(held)
+    if (sending) next.add(key)
+    else next.delete(key)
+    return next
+  })
+}
+
+/** Whether the entry `key` is on its first send from this tab. Not reactive. */
+export function inFirstSend(key: string): boolean {
+  return untrack(firstSends).has(key)
+}
+
 /** The signed-in account's waiting entries, oldest first. Reactive. */
-export const waitingEntries = (): readonly WaitingEntry[] => entries()
+export const waitingEntries = (): readonly WaitingEntry[] =>
+  entries().filter((e) => !firstSends().has(e.key))
 
 /** How many entries wait, refused ones included. Reactive. */
-export const waitingCount = (): number => entries().length
+export const waitingCount = (): number => waitingEntries().length
 
 /** How many of them the Worker refused, waiting for a fix. Reactive. */
-export const refusedCount = (): number => entries().filter((e) => e.refused !== undefined).length
+export const refusedCount = (): number =>
+  waitingEntries().filter((e) => e.refused !== undefined).length
 
 /** How many still wait to go (not refused). Not reactive. */
 export function unsentCount(): number {
-  return untrack(entries).filter((e) => e.refused === undefined).length
+  return untrack(waitingEntries).filter((e) => e.refused === undefined).length
 }
 
 /** The account whose entries these are, or null. Not reactive. */
@@ -235,13 +260,17 @@ export function newEntryKey(): string {
 /**
  * An answer that never came (status 0), or Token Circles saying it can't take it right now (502,
  * 503, 504): the entry can wait and go again, its key keeping it from landing twice. A plain 500
- * fails as before; it may be a fault that would only repeat.
+ * does not wait; it may be a fault that would only repeat.
  */
-export type WaitCause = 'connection' | 'server'
+export type WaitCause = 'connection' | 'no-answer' | 'server'
 
-function waitsFor(error: unknown): WaitCause | null {
+/**
+ * Why an add that failed can wait ('connection' when the browser says offline, 'no-answer' for a
+ * send that got none while it says online: a timeout, or a connection dropped on the way), or null.
+ */
+export function waitsFor(error: unknown): WaitCause | null {
   if (!(error instanceof ApiError)) return null
-  if (error.status === 0) return 'connection'
+  if (error.status === 0) return untrack(connection) === 'offline' ? 'connection' : 'no-answer'
   return error.status === 502 || error.status === 503 || error.status === 504 ? 'server' : null
 }
 
@@ -249,30 +278,62 @@ export type QuickEntryResult =
   { readonly kind: 'saved'; readonly transaction: Transaction } | { readonly kind: 'waiting' }
 
 /**
- * Save a quick entry: sent at once, with a key of its own. With no answer, or Token Circles not
- * able to take it right now, it waits here and goes once it answers ('waiting'); any other answer
- * is thrown as before. So is the wait itself when it cannot be kept: nobody signed in to keep it
- * for, no storage, or the chunk that keeps it out of reach.
+ * Whether a quick entry's add goes out now ('send') or waits on the device at once ('wait').
+ *
+ * It waits at once only when the app already knows nothing answers: the browser says offline, or
+ * a probe after a request with no answer found the origin out of reach (core/connectivity.ts). A
+ * send then could only fail, or, on iOS, where `navigator.onLine` can stay true after the wifi
+ * drops, hang until its time runs out with the quick entry held open. Nothing waits with nobody
+ * to keep it for (local-first, signed out): local-first's own runtime always answers.
  */
-export async function saveQuickEntry(body: QuickEntryBody): Promise<QuickEntryResult> {
+export function quickAddPlan(state: Connection, account: string | null): 'send' | 'wait' {
+  return account !== null && state !== 'online' ? 'wait' : 'send'
+}
+
+/** Keep the entry to go later, saying why it waits. False when it cannot be kept. */
+async function keepToSend(
+  entry: Omit<WaitingEntry, 'refused'>,
+  cause: WaitCause
+): Promise<boolean> {
+  if (untrack(owner) === null) return false
+  const writes = await entryQueueWrites().catch(() => null)
+  return writes !== null && writes.queueEntry(entry, cause)
+}
+
+/**
+ * Save a quick entry, with a key of its own.
+ *
+ * Signed in, it goes through the outbox (core/entryQueueWrites.ts sendFromOutbox): kept on the
+ * device first, then sent, and 'waiting' comes back at once, so the quick entry closes the moment
+ * Add is pressed, whatever the connection does. Its answer comes later: saved (`onSaved`, as a save
+ * here would), waiting for the connection, or refused into Review with the Worker's words. A create
+ * asks the person nothing on its way (no balance check applies to one), so nothing needs the quick
+ * entry open for it.
+ *
+ * Local-first, or a device that will not keep it, it is sent here as before: 'saved', or, with no
+ * answer within QUICK_ADD_TIMEOUT_MS or Token Circles not able to take it right now, kept to go
+ * later ('waiting') if it can be. Any other answer is thrown.
+ */
+export async function saveQuickEntry(
+  body: QuickEntryBody,
+  onSaved?: (transaction: Transaction) => void
+): Promise<QuickEntryResult> {
   const key = newEntryKey()
-  const profileId = activeProfileId()
+  const entry = { key, body, profileId: activeProfileId(), madeAt: Date.now() }
+  if (untrack(owner) !== null) {
+    const writes = await entryQueueWrites().catch(() => null)
+    if (writes?.sendFromOutbox(entry, untrack(connection), onSaved)) return { kind: 'waiting' }
+  }
   try {
-    // Lie-fi answers nothing and fails nothing: after a while that counts as no answer too.
-    const transaction = await withAnswerTimeout(() =>
-      api.createTransaction({ ...body, client_key: key })
+    // Lie-fi answers nothing and fails nothing: after a few seconds that counts as no answer too.
+    const transaction = await withAnswerTimeout(
+      () => api.createTransaction({ ...body, client_key: key }),
+      QUICK_ADD_TIMEOUT_MS
     )
     return { kind: 'saved', transaction }
   } catch (error) {
     const cause = waitsFor(error)
-    if (cause === null || untrack(owner) === null) throw error
-    const writes = await entryQueueWrites().catch(() => null)
-    if (
-      writes === null ||
-      !writes.queueEntry({ key, body, profileId, madeAt: Date.now() }, cause)
-    ) {
-      throw error
-    }
+    if (cause === null || !(await keepToSend(entry, cause))) throw error
     return { kind: 'waiting' }
   }
 }
@@ -314,5 +375,6 @@ export function __resetEntryQueueForTest(): void {
   sendScheduled = false
   setOwner(null)
   setEntries([])
+  setFirstSends(new Set<string>())
   setReviewOpen(false)
 }

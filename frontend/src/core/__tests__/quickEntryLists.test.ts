@@ -434,6 +434,68 @@ describe('a list kept for an offline start', () => {
     expect(pending).toHaveLength(2)
   })
 
+  // iOS keeps navigator.onLine true for a while after the wifi drops, and a read then hangs: the
+  // orb said "Loading your categories…" until the wifi came back (6.0.0).
+  it('stands in at once while a read is on its way, and the answer replaces it', async () => {
+    setOpen(true)
+    pending[0].answer()
+    await vi.waitFor(() => {
+      expect(kept()).not.toBeNull()
+    })
+
+    reload()
+    setOpen(true)
+    // The read hangs; the device's copy is offered meanwhile.
+    await vi.waitFor(() => {
+      expect(list.status()).toBe('ready')
+    })
+    expect(names()).toEqual(['Groceries'])
+    expect(list.isCurrent()).toBe(true)
+
+    pending[0].answer([{ id: 1, name: 'Groceries and home', profile_id: 1 }])
+    await flush()
+    expect(names()).toEqual(['Groceries and home'])
+  })
+
+  it('stays on screen when the read it stood in for gets no answer, and is read again next open', async () => {
+    setOpen(true)
+    pending[0].answer()
+    await vi.waitFor(() => {
+      expect(kept()).not.toBeNull()
+    })
+
+    reload()
+    setOpen(true)
+    await vi.waitFor(() => {
+      expect(list.status()).toBe('ready')
+    })
+    pending[0].failNoAnswer()
+    await flush()
+    await flush()
+    expect(list.status()).toBe('ready')
+    expect(names()).toEqual(['Groceries'])
+
+    setOpen(false)
+    setOpen(true)
+    expect(pending).toHaveLength(2)
+  })
+
+  it('is not shown over an answer that came first', async () => {
+    setOpen(true)
+    pending[0].answer()
+    await vi.waitFor(() => {
+      expect(kept()).not.toBeNull()
+    })
+
+    reload()
+    setOpen(true)
+    // Answered in the same turn, before the chunk that holds the copy has.
+    pending[0].answer([{ id: 1, name: 'Fresh', profile_id: 1 }])
+    await flush()
+    await flush()
+    expect(names()).toEqual(['Fresh'])
+  })
+
   it('is per profile: profile 2 at an offline start gets profile 2’s rows', async () => {
     switchTo(2)
     setOpen(true)

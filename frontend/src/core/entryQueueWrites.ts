@@ -9,26 +9,95 @@
  * that one entry and nothing another tab wrote.
  */
 import { untrack } from 'solid-js'
-import { toast } from './api.js'
+import { api, toast } from './api.js'
+import { ApiError, plainMessage } from './apiError'
 import { showChoice } from './confirmStore'
+import { noteNoAnswer } from './connectivity'
 import {
   entryItem,
   entryQueueOwner,
+  markFirstSend,
+  openWaitingEntries,
+  quickAddPlan,
   refreshWaitingEntries,
   scheduleSend,
   storedEntries,
   waitingEntries,
+  waitsFor,
 } from './entryQueue'
+import { holdListReads } from './quickEntryLists'
+import { QUICK_ADD_TIMEOUT_MS } from './requestTimeout'
+import { removeToastsByChannel } from './toastStore'
+import type { Transaction } from '../types/models'
+import type { Connection } from './connectivity'
 import type { WaitCause, WaitingEntry } from './entryQueue'
 import type { QuickListName } from './quickEntryLists'
 
-/** What the quick entry says when its add waits here for the connection. */
+/** What the quick entry says when its add waits here because the device is offline. */
 export const WAITING_TOAST =
   "No connection, so this entry waits on this device. It's added to your account once you're back online."
+
+/**
+ * What it says when the add got no answer while the device says it is online: a send that hung
+ * (lie-fi, a slow connection, an iPhone just after its wifi dropped) or one dropped on the way.
+ * "No connection" would not be true on a connection that is only slow.
+ */
+export const NO_ANSWER_WAITING_TOAST =
+  "Token Circles hasn't answered yet, so this entry waits on this device. It's added to your account once it does."
 
 /** What it says when Token Circles answered that it can't take it right now (502, 503, 504). */
 export const SERVER_WAITING_TOAST =
   "Token Circles isn't answering right now, so this entry waits on this device. It's added to your account once it does."
+
+const WAITING_WORDS: Readonly<Record<WaitCause, string>> = {
+  connection: WAITING_TOAST,
+  'no-answer': NO_ANSWER_WAITING_TOAST,
+  server: SERVER_WAITING_TOAST,
+}
+
+/** The reason kept for a refusal that gave none. */
+export const REFUSED_FALLBACK = "Token Circles didn't take this entry."
+
+/** What the toast says once waiting entries are in. */
+export function sentWords(count: number): string {
+  return count === 1
+    ? 'The entry that was waiting is in your account now.'
+    : `The ${count} entries that were waiting are in your account now.`
+}
+
+/** What the toast says when the Worker refused waiting entries. */
+export function refusedWords(count: number): string {
+  return count === 1
+    ? "An entry that was waiting wasn't saved. Review it to fix it or drop it."
+    : `${count} entries that were waiting weren't saved. Review them to fix them or drop them.`
+}
+
+/** What the toast says when an add from the outbox was refused on its first send. */
+export const REFUSED_FIRST_SEND = "That entry wasn't saved. Review it to fix it or drop it."
+
+/**
+ * An answer that refuses the entry itself, which a resend would only get again. No answer, the
+ * Worker failing, a rate limit and an unconfirmed address are about the moment or the account.
+ */
+export function refusesEntry(error: unknown): boolean {
+  if (!(error instanceof ApiError)) return false
+  const { status } = error
+  if (status < 400 || status === 401 || status === 408 || status === 429 || status >= 500) {
+    return false
+  }
+  return error.code !== 'EMAIL_UNCONFIRMED'
+}
+
+/** A refusal about the profile the entry goes to rather than the entry: a 403 that names no code. */
+export function blocksProfile(error: unknown): boolean {
+  return error instanceof ApiError && error.status === 403 && error.code === undefined
+}
+
+/**
+ * The toast channel of "this entry waits" and "the entries that were waiting are in": one replaces
+ * the other. An iPhone whose wifi came back just as an add gave up showed both at once (6.0.0).
+ */
+export const ENTRY_QUEUE_TOAST_CHANNEL = 'entry-queue'
 
 /** Store one entry of `account`. False when storage refused it. */
 function put(account: string, entry: WaitingEntry): boolean {
@@ -52,10 +121,115 @@ export function queueEntry(entry: Omit<WaitingEntry, 'refused'>, cause?: WaitCau
   }
   refreshWaitingEntries()
   scheduleSend()
-  if (cause !== undefined) {
-    toast(cause === 'connection' ? WAITING_TOAST : SERVER_WAITING_TOAST, 'info')
-  }
+  if (cause !== undefined) sayWaits(cause)
   return true
+}
+
+/** "This entry waits", on the channel the notice that it is in replaces. */
+function sayWaits(cause: WaitCause): void {
+  toast(WAITING_WORDS[cause], 'info', { channel: ENTRY_QUEUE_TOAST_CHANNEL })
+}
+
+/**
+ * The outbox (entryQueue.saveQuickEntry): keep the entry on this device, then send it, so the quick
+ * entry can close the moment Add is pressed. False, with nothing kept, when it cannot be kept
+ * (nobody signed in, or storage refused); the caller then sends it as before.
+ *
+ * - Known to be offline, or the origin out of reach (`state`): it waits at once and is not sent.
+ * - Answered in time: it leaves the device and `onSaved` hears of it, as after a save.
+ * - No answer within QUICK_ADD_TIMEOUT_MS: it waits, and says so, and the sender takes it on. The
+ *   send carries on: if it lands, the notice that it is in takes the place of the one that it
+ *   waits, and a resend meanwhile gets the row it saved (its key).
+ * - No answer at all, 502 to 504, 401, 408, 429, an unconfirmed address: it waits for the sender.
+ * - Refused (a 400 about a field, a 403 about the profile, a 500): it stays with the Worker's words,
+ *   for Review, where it is fixed on the Transactions form or dropped.
+ *
+ * A reload while the first send is on its way keeps the entry: the next start sends it.
+ */
+export function sendFromOutbox(
+  entry: Omit<WaitingEntry, 'refused'>,
+  state: Connection,
+  onSaved?: (transaction: Transaction) => void
+): boolean {
+  const account = entryQueueOwner()
+  if (account === null) return false
+  if (quickAddPlan(state, account) === 'wait') {
+    return queueEntry(entry, state === 'offline' ? 'connection' : 'no-answer')
+  }
+  markFirstSend(entry.key, true)
+  if (!put(account, entry)) {
+    markFirstSend(entry.key, false)
+    return false
+  }
+  refreshWaitingEntries()
+  void firstSend(account, entry, onSaved)
+  return true
+}
+
+async function firstSend(
+  account: string,
+  entry: Omit<WaitingEntry, 'refused'>,
+  onSaved?: (transaction: Transaction) => void
+): Promise<void> {
+  let handedOver = false
+  // What the send changes is read once it is answered, as after a save (quickEntrySave).
+  const release = holdListReads()
+  /** The entry waits from now on: counted, and the sender's to send. */
+  const handOver = (cause: WaitCause | null) => {
+    if (handedOver) return
+    handedOver = true
+    release()
+    markFirstSend(entry.key, false)
+    refreshWaitingEntries()
+    scheduleSend()
+    if (cause !== null) sayWaits(cause)
+  }
+  const timer = setTimeout(() => {
+    noteNoAnswer()
+    handOver('no-answer')
+  }, QUICK_ADD_TIMEOUT_MS)
+  try {
+    const transaction = await api.createTransaction({ ...entry.body, client_key: entry.key })
+    clearTimeout(timer)
+    const stillHere = storedEntries(account).some((held) => held.key === entry.key)
+    changeEntry(account, entry.key, () => null)
+    markFirstSend(entry.key, false)
+    if (!handedOver) {
+      onSaved?.(transaction)
+      release()
+    } else if (stillHere) {
+      removeToastsByChannel(ENTRY_QUEUE_TOAST_CHANNEL)
+      toast(sentWords(1), 'success', { channel: ENTRY_QUEUE_TOAST_CHANNEL })
+    }
+  } catch (error) {
+    clearTimeout(timer)
+    const cause = waitsFor(error)
+    if (cause !== null) {
+      handOver(cause)
+      return
+    }
+    if (!refusesEntry(error) && error instanceof ApiError && error.status < 500) {
+      // About the account or the moment (401, 408, 429, an unconfirmed address): the sender waits
+      // for it, and the app asks for whatever it needs.
+      handOver(null)
+      return
+    }
+    if (handedOver) return // The sender has it, and says what became of it.
+    release()
+    const blocked = blocksProfile(error)
+    changeEntry(account, entry.key, (held) => ({
+      ...held,
+      refused: plainMessage(error, REFUSED_FALLBACK),
+      ...(blocked ? { profileBlocked: true as const } : {}),
+    }))
+    markFirstSend(entry.key, false)
+    refreshWaitingEntries()
+    removeToastsByChannel(ENTRY_QUEUE_TOAST_CHANNEL)
+    toast(REFUSED_FIRST_SEND, 'warning', {
+      durationMs: 15_000,
+      action: { label: 'Review', onClick: openWaitingEntries },
+    })
+  }
 }
 
 /**
