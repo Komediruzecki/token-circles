@@ -15,7 +15,8 @@
  *   once it is back, with no tap.
  * - signed in, opened with no connection, the quick entry said "Your categories didn't load", so
  *   nothing could be entered to wait for the connection. Now the categories and accounts of the
- *   last good read stand in, the entry waits on the device, and it lands once when back.
+ *   last good read stand in, the entry waits on the device, and it lands once when back. The same
+ *   on the floating + (the Guided Orbit) at phone size, where Add also closes it at once.
  *
  * Needs two builds of the same tree with different commit ids, as rail-offline.spec.ts does, built
  * with the API on the same origin and no captcha key, so nothing here reaches past 127.0.0.1:
@@ -37,6 +38,7 @@ import { expect, test } from '@playwright/test'
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { extname, join, normalize } from 'node:path'
+import { openQuickEntry } from '../test-helpers'
 import type { Browser, BrowserContext, Page } from '@playwright/test'
 import type { Server } from 'node:http'
 
@@ -553,6 +555,67 @@ test.describe('offline recovery', () => {
     expect(kept).not.toContain('balance')
     expect(kept).not.toContain('812')
 
+    await expect(page.getByTestId('crash-modal')).toHaveCount(0)
+    await context.close()
+  })
+
+  test('signed in, opened offline: the orb offers the lists, Add closes it at once, the entry waits, and it lands once when back', async ({
+    browser,
+  }) => {
+    const account = new Account()
+    const { context, setOnline } = await newContext(browser, 'account', undefined, account)
+    host.serve(UPDATE as string)
+    const page = await installed(context, `${ORIGIN}/#dashboard`, 'app-shell')
+    const orbDialog = page.locator(
+      '[role="dialog"][aria-label="Add transaction"][aria-modal="true"]'
+    )
+
+    // Online once: the orb reads its lists, and keeps them for an offline start.
+    let orb = await openQuickEntry(page)
+    await orb.getByRole('button', { name: '1', exact: true }).tap()
+    await orb.getByRole('button', { name: 'Next', exact: true }).tap()
+    await expect(orb.getByTestId('orbit-category').first()).toBeVisible({ timeout: 15000 })
+    await orb.getByRole('button', { name: 'Close' }).tap()
+    await expect(orbDialog).toHaveCount(0)
+
+    // Opened again with no connection: the worker serves it, nothing answers the API.
+    await host.stop()
+    await setOnline(false)
+    await page.reload()
+    await expect(page.getByTestId('app-shell')).toBeVisible({ timeout: 30000 })
+
+    orb = await openQuickEntry(page)
+    for (const digit of '50') await orb.getByRole('button', { name: digit, exact: true }).tap()
+    await orb.getByRole('button', { name: 'Next', exact: true }).tap()
+    await expect(orb.getByRole('button', { name: 'Coffee', exact: true })).toBeVisible({
+      timeout: 5000,
+    })
+    await orb.getByRole('button', { name: 'Coffee', exact: true }).tap()
+    const add = orb.getByRole('button', { name: /^Add / })
+    await expect(add).toBeEnabled()
+    const tappedAt = Date.now()
+    await add.tap()
+    await expect(orbDialog).toHaveCount(0, { timeout: 1500 })
+    test.info().annotations.push({
+      type: 'orb closed after Add',
+      description: `${Date.now() - tappedAt} ms`,
+    })
+    await expect(
+      page
+        .getByRole('region', { name: 'Notifications' })
+        .getByText(
+          "No connection, so this entry waits on this device. It's added to your account once you're back online."
+        )
+    ).toBeVisible()
+    await expect(page.getByTestId('entries-waiting')).toHaveText('1 entry waiting')
+    expect(account.saved).toHaveLength(0)
+
+    await host.start()
+    await setOnline(true)
+    await expect.poll(() => account.saved.length, { timeout: 45000 }).toBe(1)
+    await expect(page.getByTestId('entries-waiting')).toHaveCount(0, { timeout: 30000 })
+    expect(account.saved[0]).toMatchObject({ amount: 50, category_id: 7, account_id: 3 })
+    expect(new Set(account.keysSent).size).toBe(1)
     await expect(page.getByTestId('crash-modal')).toHaveCount(0)
     await context.close()
   })
