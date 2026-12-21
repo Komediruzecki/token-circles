@@ -59,7 +59,7 @@ const typed: Record<string, (...args: unknown[]) => Promise<unknown>> = {
     recentTransactions: [],
     upcomingBills: [],
   }),
-  getDashboardCharts: async () => ({ byCategory: [], monthly: [], cashFlow: [], currency: 'EUR' }),
+  getDashboardCharts: async () => ({ monthly: [], cashFlow: [], currency: 'EUR' }),
   getNetWorth: async () => ({ totalNetWorth: 0, timeline: [] }),
   getTags: async () => TAGS,
   getTransactionYears: async () => ({ years: [2026] }),

@@ -129,8 +129,9 @@ describe('localHandlers - dashboard', () => {
     const res = await dashboardCharts(params)
     expect(res.status).toBe(200)
     const data = await res.json()
-    expect(data.byCategory).toBeInstanceOf(Array)
-    expect(data.monthly).toBeInstanceOf(Array)
+    expect(data.byCategory).toBeUndefined()
+    // Six bars, one for each month up to this one, with rows or without.
+    expect(data.monthly).toHaveLength(6)
     expect(data.cashFlow).toBeInstanceOf(Array)
   })
 

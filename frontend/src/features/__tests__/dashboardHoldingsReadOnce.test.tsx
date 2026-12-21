@@ -45,7 +45,6 @@ const net = vi.hoisted(() => {
       upcomingBills: [],
     }),
     getDashboardCharts: async () => ({
-      byCategory: [],
       monthly: [],
       cashFlow: [],
       currency: 'EUR',
