@@ -77,10 +77,10 @@ import {
   entryQueueOwner,
   entryQueueWrites,
   forgetEntryQueueOwner,
+  keptEntryCount,
   lastEntryQueueOwner,
   prepareEntryQueue,
   setEntryQueueOwner,
-  waitingCount,
   waitingEntriesOpen,
 } from './core/entryQueue'
 import { globalUtilityPanel } from './core/globalUtilityStore'
@@ -774,7 +774,8 @@ export function App() {
    * first (core/entryQueue.ts): kept for the next sign-in here, dropped, or not signed out.
    */
   const signOutAsked = async () => {
-    if (waitingCount() > 0) {
+    // Every entry kept here, one on its first send included (core/entryQueueWrites.ts).
+    if (keptEntryCount() > 0) {
       // The question is in the chunk that keeps the entries, loaded when the first one waited
       // (core/entryQueueWrites.ts). Should it not load, nothing is signed out unasked.
       const writes = await entryQueueWrites().catch(() => null)
