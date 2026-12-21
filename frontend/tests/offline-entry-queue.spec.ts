@@ -176,16 +176,14 @@ test.describe('quick entries with no connection', () => {
       await expect(
         page.locator('[aria-label="Quick entry command bar"][aria-modal="true"]')
       ).toHaveCount(0, { timeout: 1_500 })
-      await expect(notifications(page).getByText(NO_ANSWER)).toBeVisible({ timeout: 10_000 })
-      const waited = Date.now() - sentAt
-      expect(waited).toBeGreaterThanOrEqual(2_900)
-      test
-        .info()
-        .annotations.push({ type: 'counted as waiting after', description: `${waited} ms` })
-
+      // After 3 s it is the sender's, which here finds the origin at once: its notice that the
+      // entry is in may take the place of "hasn't answered yet" within a moment.
       await expect(
         notifications(page).getByText('The entry that was waiting is in your account now.')
       ).toBeVisible({ timeout: 30_000 })
+      const waited = Date.now() - sentAt
+      expect(waited).toBeGreaterThanOrEqual(2_900)
+      test.info().annotations.push({ type: 'in the account after', description: `${waited} ms` })
       // Sent twice, with one key, and in the account once.
       expect(keys).toHaveLength(2)
       expect(keys[1]).toBe(keys[0])

@@ -25,6 +25,7 @@ const net = vi.hoisted(() => {
   return {
     state,
     createTransaction: vi.fn(),
+    deleteTransaction: vi.fn(),
     apiPost: vi.fn(),
     toast: vi.fn(),
     sessionCheck: vi.fn(),
@@ -32,7 +33,11 @@ const net = vi.hoisted(() => {
 })
 
 vi.mock('../api.js', () => ({
-  api: { createTransaction: net.createTransaction, sessionCheck: net.sessionCheck },
+  api: {
+    createTransaction: net.createTransaction,
+    deleteTransaction: net.deleteTransaction,
+    sessionCheck: net.sessionCheck,
+  },
   apiPost: net.apiPost,
   toast: net.toast,
 }))
@@ -76,6 +81,12 @@ function body(description: string, amount = 23.5) {
 
 const noAnswer = () => new ApiErrorCls(0, "You're offline. Reconnect and try again.")
 
+/** What a "this entry waits" toast is shown with: its channel, and Undo. */
+const waitingToast = () => ({
+  channel: writes.ENTRY_QUEUE_TOAST_CHANNEL,
+  action: { label: 'Undo', onClick: expect.any(Function) as unknown },
+})
+
 /** Let the sender a queued entry imports land, before modules are loaded afresh over it. */
 const settled = () => new Promise((done) => setTimeout(done, 20))
 
@@ -102,6 +113,8 @@ beforeEach(async () => {
     net.state.backOnline = done
   })
   net.createTransaction.mockReset()
+  net.deleteTransaction.mockReset()
+  net.deleteTransaction.mockResolvedValue(undefined)
   net.apiPost.mockReset()
   net.toast.mockReset()
   net.sessionCheck.mockReset()
@@ -189,7 +202,7 @@ describe('a quick entry', () => {
       const sent = net.createTransaction.mock.calls[0]?.[0] as { client_key: string }
       expect(queue.waitingEntries().map((entry) => entry.key)).toEqual([sent.client_key])
       expect(net.toast.mock.calls).toEqual([
-        [writes.NO_ANSWER_WAITING_TOAST, 'info', { channel: writes.ENTRY_QUEUE_TOAST_CHANNEL }],
+        [writes.NO_ANSWER_WAITING_TOAST, 'info', waitingToast()],
       ])
     } finally {
       vi.useRealTimers()
@@ -238,8 +251,8 @@ describe('a quick entry', () => {
     ])
     // Offline says so; out of reach says no answer came.
     expect(net.toast.mock.calls).toEqual([
-      [writes.WAITING_TOAST, 'info', { channel: writes.ENTRY_QUEUE_TOAST_CHANNEL }],
-      [writes.NO_ANSWER_WAITING_TOAST, 'info', { channel: writes.ENTRY_QUEUE_TOAST_CHANNEL }],
+      [writes.WAITING_TOAST, 'info', waitingToast()],
+      [writes.NO_ANSWER_WAITING_TOAST, 'info', waitingToast()],
     ])
   })
 
@@ -250,9 +263,7 @@ describe('a quick entry', () => {
     expect(queue.storedEntries(ACCOUNT)).toEqual([
       expect.objectContaining({ key, profileId: 1, body: body('Market run') }),
     ])
-    expect(net.toast).toHaveBeenCalledWith(writes.NO_ANSWER_WAITING_TOAST, 'info', {
-      channel: writes.ENTRY_QUEUE_TOAST_CHANNEL,
-    })
+    expect(net.toast).toHaveBeenCalledWith(writes.NO_ANSWER_WAITING_TOAST, 'info', waitingToast())
   })
 
   it('says there is no connection when the browser went offline while it was on its way', async () => {
@@ -264,9 +275,7 @@ describe('a quick entry', () => {
     await vi.waitFor(() => {
       expect(queue.waitingCount()).toBe(1)
     })
-    expect(net.toast).toHaveBeenCalledWith(writes.WAITING_TOAST, 'info', {
-      channel: writes.ENTRY_QUEUE_TOAST_CHANNEL,
-    })
+    expect(net.toast).toHaveBeenCalledWith(writes.WAITING_TOAST, 'info', waitingToast())
   })
 
   it('refused on its first send, stays for Review with the Worker’s words', async () => {
@@ -320,15 +329,141 @@ describe('a quick entry', () => {
     expect(queue.waitingCount()).toBe(0)
   })
 
-  it('survives a reload while its first send is on its way, and goes from the next start', async () => {
+  it('survives the app closing right after Add, and goes from the next start once its send is past', async () => {
     net.createTransaction.mockImplementationOnce(() => new Promise(() => undefined))
     await queue.saveQuickEntry(body('Market run'))
     const sent = net.createTransaction.mock.calls[0]?.[0] as { client_key: string }
 
+    // Started again within a moment: the cut-off send may still land, so it is left alone.
     await load()
     queue.setEntryQueueOwner(ACCOUNT)
     expect(queue.waitingEntries().map((entry) => entry.key)).toEqual([sent.client_key])
+    net.apiPost.mockResolvedValue({ id: 9 })
+    expect(await sender.sendWaitingEntries()).toBe('wait')
+    expect(net.apiPost).not.toHaveBeenCalled()
+
+    // Past FIRST_SEND_HOLD_MS, it goes with its key.
+    const item = queue.entryItem(ACCOUNT, sent.client_key)
+    const stored = JSON.parse(localStorage.getItem(item) ?? '{}') as { sendingSince: number }
+    stored.sendingSince -= queue.FIRST_SEND_HOLD_MS
+    localStorage.setItem(item, JSON.stringify(stored))
+    expect(await sender.sendWaitingEntries()).toBe('done')
+    expect(net.apiPost.mock.calls[0]?.[1]).toMatchObject({ client_key: sent.client_key })
+    expect(queue.waitingCount()).toBe(0)
+  })
+
+  it('in another tab, is left to the tab sending it, and no tab says it is in twice', async () => {
+    let answer!: (row: unknown) => void
+    net.createTransaction.mockImplementationOnce(
+      () =>
+        new Promise((done) => {
+          answer = done
+        })
+    )
+    const tabA = queue
+    await tabA.saveQuickEntry(body('Market run'), vi.fn())
+
+    // Tab B: the same storage, modules of its own.
+    await load()
+    queue.setEntryQueueOwner(ACCOUNT)
+    net.apiPost.mockResolvedValue({ id: 9 })
+    expect(await sender.sendWaitingEntries()).toBe('wait')
+    expect(net.apiPost).not.toHaveBeenCalled()
+
+    answer({ id: 1 })
+    await vi.waitFor(() => {
+      expect(queue.storedEntries(ACCOUNT)).toEqual([])
+    })
+    expect(net.toast).not.toHaveBeenCalledWith(sender.sentWords(1), 'success', expect.anything())
+  })
+
+  it('sent from another tab, is said to be in by the tab that said it waits', async () => {
+    const key = await addOffline('Market run')
+    const writesA = writes
+    net.toast.mockClear()
+
+    // Tab B sends it; tab A hears of it through storage.
+    await load()
+    queue.setEntryQueueOwner(ACCOUNT)
+    net.apiPost.mockResolvedValue({ id: 9 })
+    expect(await sender.sendWaitingEntries()).toBe('done')
+    const landed = localStorage.getItem(queue.landedItem(ACCOUNT))
+    expect(JSON.parse(landed ?? '{}')).toMatchObject({ keys: [key] })
+    net.toast.mockClear()
+
+    writesA.heardLanded(landed ?? '')
+    expect(net.toast.mock.calls).toEqual([
+      [sender.sentWords(1), 'success', { channel: writes.ENTRY_QUEUE_TOAST_CHANNEL }],
+    ])
+    // Said once: hearing it again says nothing.
+    writesA.heardLanded(landed ?? '')
+    expect(net.toast).toHaveBeenCalledTimes(1)
+  })
+
+  it('signed out while its first send is on its way, asks first, as for one that waits', async () => {
+    net.createTransaction.mockImplementationOnce(() => new Promise(() => undefined))
+    await queue.saveQuickEntry(body('Market run'))
+    expect(queue.waitingCount()).toBe(0)
+
+    const answer = writes.confirmSignOutWithEntriesWaiting()
+    const { confirmRequests, resolveConfirm } = await import('../confirmStore')
+    await vi.waitFor(() => {
+      expect(confirmRequests()).toHaveLength(1)
+    })
+    expect(confirmRequests()[0].message[0]).toBe("1 entry hasn't reached your account yet.")
+    resolveConfirm(confirmRequests()[0].id, false)
+    expect(await answer).toBe(false)
+  })
+
+  it('a 500 on its first send waits for the sender, as a 500 on a resend does', async () => {
+    net.createTransaction.mockRejectedValueOnce(new ApiErrorCls(500, 'Something went wrong.'))
+    await queue.saveQuickEntry(body('Market run'))
+    await vi.waitFor(() => {
+      expect(queue.waitingCount()).toBe(1)
+    })
+    expect(queue.refusedCount()).toBe(0)
     expect(queue.unsentCount()).toBe(1)
+    expect(net.toast).toHaveBeenCalledWith(writes.SERVER_WAITING_TOAST, 'info', waitingToast())
+  })
+
+  it('Undo on "this entry waits" takes it out, and deletes the row if its send lands after', async () => {
+    let answer!: (row: unknown) => void
+    net.createTransaction.mockImplementationOnce(
+      () =>
+        new Promise((done) => {
+          answer = done
+        })
+    )
+    const saved = vi.fn()
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      await queue.saveQuickEntry(body('Market run'), saved)
+      await vi.advanceTimersByTimeAsync(3_000)
+    } finally {
+      vi.useRealTimers()
+    }
+    const undo = (net.toast.mock.calls.at(-1)?.[2] as { action: { onClick: () => void } }).action
+    undo.onClick()
+    await vi.waitFor(() => {
+      expect(queue.storedEntries(ACCOUNT)).toEqual([])
+    })
+    expect(net.toast).toHaveBeenLastCalledWith(writes.ENTRY_UNDONE, 'success')
+
+    answer({ id: 41 })
+    await vi.waitFor(() => {
+      expect(net.deleteTransaction).toHaveBeenCalledWith(41, { confirmCheckChange: true })
+    })
+    expect(saved).not.toHaveBeenCalled()
+  })
+
+  it('Undo on "Entry added" deletes the row it saved', async () => {
+    await writes.removeSavedEntry(7)
+    expect(net.deleteTransaction).toHaveBeenCalledWith(7, { confirmCheckChange: true })
+    expect(net.toast).toHaveBeenLastCalledWith(writes.ENTRY_UNDONE, 'success')
+
+    net.deleteTransaction.mockRejectedValueOnce(new ApiErrorCls(0, "You're offline."))
+    await writes.removeSavedEntry(7)
+    expect(net.toast).toHaveBeenLastCalledWith("You're offline.", 'error')
   })
 })
 
@@ -647,25 +782,17 @@ describe('signing out with entries waiting', () => {
 
 /** Review of #887, and maff's call on 502, 503 and 504. */
 describe('the queue, as reviewed', () => {
-  it('waits too when Token Circles cannot take it right now, and a plain 500 goes to Review', async () => {
-    for (const status of [502, 503, 504]) {
+  it('waits too when Token Circles cannot take it right now, 500 to 504', async () => {
+    for (const status of [500, 502, 503, 504]) {
       net.createTransaction.mockRejectedValueOnce(new ApiErrorCls(status, 'Try again shortly.'))
       expect((await queue.saveQuickEntry(body(`entry ${status}`))).kind).toBe('waiting')
     }
     await vi.waitFor(() => {
-      expect(queue.waitingCount()).toBe(3)
+      expect(queue.waitingCount()).toBe(4)
     })
-    expect(net.toast).toHaveBeenLastCalledWith(writes.SERVER_WAITING_TOAST, 'info', {
-      channel: writes.ENTRY_QUEUE_TOAST_CHANNEL,
-    })
-    expect(queue.unsentCount()).toBe(3)
-
-    net.createTransaction.mockRejectedValueOnce(new ApiErrorCls(500, 'Something went wrong.'))
-    await queue.saveQuickEntry(body('Market run'))
-    await vi.waitFor(() => {
-      expect(queue.refusedCount()).toBe(1)
-    })
-    expect(queue.unsentCount()).toBe(3)
+    expect(net.toast).toHaveBeenLastCalledWith(writes.SERVER_WAITING_TOAST, 'info', waitingToast())
+    expect(queue.unsentCount()).toBe(4)
+    expect(queue.refusedCount()).toBe(0)
   })
 
   // Two tabs rewriting one list could each drop the other's entry.
@@ -674,7 +801,8 @@ describe('the queue, as reviewed', () => {
     const written = vi.spyOn(localStorage, 'setItem')
     try {
       const key = await addOffline('Bakery')
-      expect(written.mock.calls.map((call) => call[0])).toEqual([
+      // Its own item only: kept marked as on its first send, then unmarked when handed over.
+      expect([...new Set(written.mock.calls.map((call) => call[0]))]).toEqual([
         `tc-entry-queue:${ACCOUNT}:${key}`,
       ])
     } finally {

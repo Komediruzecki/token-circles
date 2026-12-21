@@ -31,6 +31,7 @@ import { ApiError, plainMessage } from './apiError'
 import { whenReachable } from './connectivity'
 import {
   entryQueueOwner,
+  FIRST_SEND_HOLD_MS,
   inFirstSend,
   openWaitingEntries,
   storedEntries,
@@ -44,6 +45,8 @@ import {
   refusedWords,
   refusesEntry,
   sentWords,
+  tellLanded,
+  undoneSaved,
 } from './entryQueueWrites'
 import { withAnswerTimeout } from './requestTimeout'
 import { removeToastsByChannel } from './toastStore'
@@ -74,10 +77,11 @@ export function deletedSince(error: unknown): boolean {
 async function sendOne(
   account: string,
   entry: WaitingEntry
-): Promise<'saved' | 'refused' | 'deleted' | PassOutcome> {
+): Promise<'saved' | 'refused' | 'deleted' | 'undone' | PassOutcome> {
+  let row: unknown
   try {
     // ANSWER_TIMEOUT_MS, then the pass waits to go again (core/requestTimeout.ts).
-    await withAnswerTimeout(() =>
+    row = await withAnswerTimeout(() =>
       apiPost(
         '/api/transactions',
         { ...entry.body, client_key: entry.key },
@@ -99,7 +103,9 @@ async function sendOne(
     // A refusal that could not be written down would be sent again at once: wait instead.
     return kept ? 'refused' : 'wait'
   }
-  return changeEntry(account, entry.key, () => null) ? 'saved' : 'wait'
+  if (!changeEntry(account, entry.key, () => null)) return 'wait'
+  // Undo was pressed while this send was on its way: its row goes again.
+  return undoneSaved(entry.key, row) ? 'undone' : 'saved'
 }
 
 /** Whether the session this browser holds is still `account`'s: 'wait' when nothing answers. */
@@ -126,23 +132,41 @@ async function pass(): Promise<PassOutcome> {
   // Each entry once a pass, read afresh before each: another tab may have sent some, or the
   // person dropped one.
   const tried = new Set<string>()
+  const landed: string[] = []
   for (;;) {
     if (entryQueueOwner() !== account) break
-    const next = storedEntries(account).find(
-      // An entry on its first send from this tab is that send's until it hands it over.
-      (entry) => entry.refused === undefined && !tried.has(entry.key) && !inFirstSend(entry.key)
+    const stored = storedEntries(account)
+    // An entry on its first send is that send's until it hands it over: this tab's, or another
+    // tab's (or one cut off by the app closing) for FIRST_SEND_HOLD_MS. Those are tried later.
+    const held = stored.filter(
+      (entry) =>
+        !inFirstSend(entry.key) &&
+        entry.sendingSince !== undefined &&
+        Date.now() - entry.sendingSince < FIRST_SEND_HOLD_MS
+    )
+    if (held.length > 0) outcome = 'wait'
+    const next = stored.find(
+      (entry) =>
+        entry.refused === undefined &&
+        !tried.has(entry.key) &&
+        !inFirstSend(entry.key) &&
+        !held.includes(entry)
     )
     if (next === undefined) break
     tried.add(next.key)
     const sent = await sendOne(account, next)
-    if (sent === 'saved') saved += 1
-    else if (sent === 'refused') refused += 1
+    if (sent === 'saved') {
+      saved += 1
+      landed.push(next.key)
+    } else if (sent === 'refused') refused += 1
     else if (sent === 'deleted') deleted += 1
+    else if (sent === 'undone') continue
     else {
       outcome = sent
       break
     }
   }
+  tellLanded(account, landed)
   // What this pass says takes the place of "this entry waits", never stacked under it.
   if (saved + deleted + refused > 0) removeToastsByChannel(ENTRY_QUEUE_TOAST_CHANNEL)
   if (saved > 0) toast(sentWords(saved), 'success', { channel: ENTRY_QUEUE_TOAST_CHANNEL })

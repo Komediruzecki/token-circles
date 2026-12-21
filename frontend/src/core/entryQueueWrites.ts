@@ -16,6 +16,7 @@ import { noteNoAnswer } from './connectivity'
 import {
   entryItem,
   entryQueueOwner,
+  landedItem,
   markFirstSend,
   openWaitingEntries,
   quickAddPlan,
@@ -45,9 +46,12 @@ export const WAITING_TOAST =
 export const NO_ANSWER_WAITING_TOAST =
   "Token Circles hasn't answered yet, so this entry waits on this device. It's added to your account once it does."
 
-/** What it says when Token Circles answered that it can't take it right now (502, 503, 504). */
+/**
+ * What it says when Token Circles answered with an error of its own (a 500, or 502 to 504: it
+ * can't take it right now). "Isn't answering" would not be true of a 500.
+ */
 export const SERVER_WAITING_TOAST =
-  "Token Circles isn't answering right now, so this entry waits on this device. It's added to your account once it does."
+  "Token Circles can't take this entry right now, so it waits on this device. It's added to your account once it can."
 
 const WAITING_WORDS: Readonly<Record<WaitCause, string>> = {
   connection: WAITING_TOAST,
@@ -121,13 +125,100 @@ export function queueEntry(entry: Omit<WaitingEntry, 'refused'>, cause?: WaitCau
   }
   refreshWaitingEntries()
   scheduleSend()
-  if (cause !== undefined) sayWaits(cause)
+  if (cause !== undefined) sayWaits(cause, entry.key)
   return true
 }
 
-/** "This entry waits", on the channel the notice that it is in replaces. */
-function sayWaits(cause: WaitCause): void {
-  toast(WAITING_WORDS[cause], 'info', { channel: ENTRY_QUEUE_TOAST_CHANNEL })
+/**
+ * The keys this tab said wait. When another tab sends one, this tab hears it (`heardLanded`) and
+ * says it is in, in place of its own "waits": the person is looking at the tab they added it in.
+ */
+const announced = new Set<string>()
+
+/**
+ * Entries sent from this tab: no longer announced here, and told to the account's other tabs
+ * (entryQueue.landedItem), so a tab that said they wait says they are in.
+ */
+export function tellLanded(account: string, keys: readonly string[]): void {
+  for (const key of keys) announced.delete(key)
+  if (keys.length === 0) return
+  try {
+    localStorage.setItem(landedItem(account), JSON.stringify({ keys, at: Date.now() }))
+  } catch {
+    /* storage refused: the other tabs' count still drops, without the words */
+  }
+}
+
+/** Another tab sent entries (`raw`, what tellLanded wrote): say so for the ones said wait here. */
+export function heardLanded(raw: string): void {
+  let keys: unknown
+  try {
+    keys = (JSON.parse(raw) as { keys?: unknown }).keys
+  } catch {
+    return
+  }
+  if (!Array.isArray(keys)) return
+  const mine = keys.filter((key): key is string => typeof key === 'string' && announced.has(key))
+  if (mine.length === 0) return
+  for (const key of mine) announced.delete(key)
+  removeToastsByChannel(ENTRY_QUEUE_TOAST_CHANNEL)
+  toast(sentWords(mine.length), 'success', { channel: ENTRY_QUEUE_TOAST_CHANNEL })
+}
+
+/** "This entry waits", on the channel the notice that it is in replaces, with Undo when it can. */
+function sayWaits(cause: WaitCause, key?: string): void {
+  if (key !== undefined) announced.add(key)
+  toast(WAITING_WORDS[cause], 'info', {
+    channel: ENTRY_QUEUE_TOAST_CHANNEL,
+    ...(key === undefined
+      ? {}
+      : { action: { label: 'Undo', onClick: () => void undoWaitingEntry(key) } }),
+  })
+}
+
+/** What Undo says once the entry is gone. */
+export const ENTRY_UNDONE = 'Entry removed.'
+
+/**
+ * The keys Undo took out of the queue in this tab. A send of one already on its way when Undo was
+ * pressed may still land: its row is then deleted as soon as it is answered (`undoneSaved`).
+ */
+const undone = new Set<string>()
+
+/** Undo on "this entry waits": out of the queue, and out of the account if a send lands later. */
+export async function undoWaitingEntry(key: string): Promise<void> {
+  undone.add(key)
+  announced.delete(key)
+  forgetWaitingEntry(key)
+  markFirstSend(key, false)
+  removeToastsByChannel(ENTRY_QUEUE_TOAST_CHANNEL)
+  toast(ENTRY_UNDONE, 'success')
+}
+
+/**
+ * A send of `key` was answered with its row: if Undo took the entry out meanwhile, the row is
+ * deleted. True when it was (the caller then says nothing of a save).
+ */
+export function undoneSaved(key: string, saved: unknown): boolean {
+  if (!undone.has(key)) return false
+  undone.delete(key)
+  const id = (saved as { id?: unknown } | null)?.id
+  if (typeof id === 'number') void removeSavedEntry(id, false)
+  return true
+}
+
+/**
+ * Undo on "Entry added": the row the quick entry saved a moment ago is deleted. Asked for no
+ * balance check: putting back what was there a moment ago changes no checked balance the person
+ * has not just changed themselves.
+ */
+export async function removeSavedEntry(id: number, say = true): Promise<void> {
+  try {
+    await api.deleteTransaction(id, { confirmCheckChange: true })
+    if (say) toast(ENTRY_UNDONE, 'success')
+  } catch (error) {
+    toast(plainMessage(error, "Couldn't remove the entry. Find it on Transactions."), 'error')
+  }
 }
 
 /**
@@ -157,7 +248,7 @@ export function sendFromOutbox(
     return queueEntry(entry, state === 'offline' ? 'connection' : 'no-answer')
   }
   markFirstSend(entry.key, true)
-  if (!put(account, entry)) {
+  if (!put(account, { ...entry, sendingSince: Date.now() })) {
     markFirstSend(entry.key, false)
     return false
   }
@@ -174,15 +265,18 @@ async function firstSend(
   let handedOver = false
   // What the send changes is read once it is answered, as after a save (quickEntrySave).
   const release = holdListReads()
-  /** The entry waits from now on: counted, and the sender's to send. */
+  /** The entry waits from now on: counted, unmarked, and the sender's to send. */
   const handOver = (cause: WaitCause | null) => {
     if (handedOver) return
     handedOver = true
     release()
     markFirstSend(entry.key, false)
-    refreshWaitingEntries()
+    changeEntry(account, entry.key, (held) => {
+      const { sendingSince: _since, ...rest } = held
+      return rest
+    })
     scheduleSend()
-    if (cause !== null) sayWaits(cause)
+    if (cause !== null && !undone.has(entry.key)) sayWaits(cause, entry.key)
   }
   const timer = setTimeout(() => {
     noteNoAnswer()
@@ -194,34 +288,33 @@ async function firstSend(
     const stillHere = storedEntries(account).some((held) => held.key === entry.key)
     changeEntry(account, entry.key, () => null)
     markFirstSend(entry.key, false)
+    if (undoneSaved(entry.key, transaction)) return
+    if (handedOver) tellLanded(account, [entry.key])
     if (!handedOver) {
       onSaved?.(transaction)
-      release()
     } else if (stillHere) {
       removeToastsByChannel(ENTRY_QUEUE_TOAST_CHANNEL)
       toast(sentWords(1), 'success', { channel: ENTRY_QUEUE_TOAST_CHANNEL })
     }
   } catch (error) {
     clearTimeout(timer)
-    const cause = waitsFor(error)
-    if (cause !== null) {
-      handOver(cause)
-      return
-    }
-    if (!refusesEntry(error) && error instanceof ApiError && error.status < 500) {
-      // About the account or the moment (401, 408, 429, an unconfirmed address): the sender waits
-      // for it, and the app asks for whatever it needs.
-      handOver(null)
+    if (!refusesEntry(error)) {
+      // No answer, the Worker failing (a 500 too, as the sender treats one), a sign-in, a rate
+      // limit, an unconfirmed address: it waits for the sender, which tries again.
+      const cause = waitsFor(error)
+      handOver(cause ?? (error instanceof ApiError && error.status >= 500 ? 'server' : null))
       return
     }
     if (handedOver) return // The sender has it, and says what became of it.
-    release()
     const blocked = blocksProfile(error)
-    changeEntry(account, entry.key, (held) => ({
-      ...held,
-      refused: plainMessage(error, REFUSED_FALLBACK),
-      ...(blocked ? { profileBlocked: true as const } : {}),
-    }))
+    changeEntry(account, entry.key, (held) => {
+      const { sendingSince: _since, ...rest } = held
+      return {
+        ...rest,
+        refused: plainMessage(error, REFUSED_FALLBACK),
+        ...(blocked ? { profileBlocked: true as const } : {}),
+      }
+    })
     markFirstSend(entry.key, false)
     refreshWaitingEntries()
     removeToastsByChannel(ENTRY_QUEUE_TOAST_CHANNEL)
@@ -229,6 +322,9 @@ async function firstSend(
       durationMs: 15_000,
       action: { label: 'Review', onClick: openWaitingEntries },
     })
+  } finally {
+    // After onSaved, whose change is read with the send's own.
+    release()
   }
 }
 
@@ -276,7 +372,9 @@ export function dropAllWaitingEntries(): void {
  * entries kept for this account's next sign-in here or dropped; false to stay signed in.
  */
 export async function confirmSignOutWithEntriesWaiting(): Promise<boolean> {
-  const count = untrack(waitingEntries).length
+  // Every entry kept here, one on its first send included: it has not reached the account yet.
+  const account = entryQueueOwner()
+  const count = account === null ? untrack(waitingEntries).length : storedEntries(account).length
   if (count === 0) return true
   const choice = await showChoice(
     [
