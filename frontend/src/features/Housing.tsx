@@ -46,6 +46,7 @@ import { headerAddsShown } from '../core/orbitAdd'
 import { usePageAdds } from '../core/pageAddsRegistry'
 import { refetchOnActive } from '../core/pageVisibility'
 import { activeIsReadOnly } from '../core/profileAccess'
+import { frequencyLabel, monthlyEquivalent } from '../core/subscriptionMath'
 import { useSheetViewport } from '../core/visualViewport'
 import { dialogFocus } from '../utils/dialogFocus'
 import { createHousingForm } from './housingForm'
@@ -100,7 +101,10 @@ export default function HousingForm() {
   }
   const [subscriptions, setSubscriptions] = createSignal<SubBill[]>([])
   const activeSubs = createMemo(() => subscriptions().filter((s) => s.is_active !== 0))
-  const totalSubsCost = createMemo(() => activeSubs().reduce((sum, s) => sum + s.amount, 0))
+  // A month of each, as Bills counts it: a yearly plan is a twelfth, a weekly one 52 / 12 of it.
+  const totalSubsCost = createMemo(() =>
+    activeSubs().reduce((sum, s) => sum + monthlyEquivalent(Math.abs(s.amount), s.frequency), 0)
+  )
 
   const loadSubscriptions = async () => {
     try {
@@ -291,11 +295,7 @@ export default function HousingForm() {
                         <div>
                           <div class={styles.subItemName}>{sub.name}</div>
                           <div class={styles.subItemMeta}>
-                            {sub.frequency === 'monthly'
-                              ? 'Monthly'
-                              : sub.frequency === 'weekly'
-                                ? 'Weekly'
-                                : 'Biweekly'}
+                            {frequencyLabel(sub.frequency)}
                             {sub.due_date && ` · Due ${formatDate(sub.due_date, 'dayMonth')}`}
                           </div>
                         </div>
