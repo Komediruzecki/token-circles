@@ -114,15 +114,19 @@ describe('twelve months of totals', () => {
 });
 
 describe('the emergency fund', () => {
-  it('reaches back twelve months from 29 February to 28 February', async () => {
-    // A year before 29 February 2028 is 28 February 2027. Date.setMonth() made it 29 February
-    // 2027, which is 1 March, and left February 2027 out of the average.
+  it('averages full months only: not the days of last year’s month or of this one', async () => {
+    // On 29 February 2028 the window is the full months before it. Twelve months back from today
+    // would start on 28 February 2027 and count its last day as a whole month, and February
+    // 2028's first days as another.
     await at('2028-02-29T12:00:00Z');
     await expense('2027-02-28', 120);
+    for (const day of ['05', '15', '25']) await expense(`2028-01-${day}`, 100);
     await expense('2028-02-10', 300);
 
-    const fund = await get<{ avgMonthlyExpenses: number }>('/api/calculator/emergency-fund');
-    expect(fund.avgMonthlyExpenses).toBe(210);
+    const fund = await get<{ avgMonthlyExpenses: number; monthsWithData: number }>(
+      '/api/calculator/emergency-fund'
+    );
+    expect([fund.avgMonthlyExpenses, fund.monthsWithData]).toEqual([300, 1]);
   });
 });
 

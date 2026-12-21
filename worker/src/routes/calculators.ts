@@ -2,8 +2,8 @@ import { Hono } from 'hono';
 import type { AppEnv } from '../index';
 import { requireAuth } from '../auth';
 import { getProfileId } from '../profile';
-import { normalizedTransactionAmountSql } from '../transaction-amount';
-import { addCalendarMonths } from '../../../shared/calendarMonths';
+import { emergencyFundAnswer } from '../../../shared/emergencyFund';
+import type { FactsEntry } from '../../../shared/guidance/facts';
 import * as db from '../db';
 import { localToday } from '../local-date';
 
@@ -81,69 +81,32 @@ calculatorsRoutes.post('/api/calculator/compound-interest', requireAuth, async (
   });
 });
 
-// ── Emergency Fund Calculator (legacy) ──────────────────────────────
-// Reads 12 months of expense transactions + savings accounts for the active profile.
+// ── Emergency Fund Calculator ──────────────────────────────────────
+// The profile's entries before this month, its categories and its accounts, read into the
+// answer both runtimes give (shared/emergencyFund.ts): a month's spending over its full tracked
+// months, as Progress averages it.
 calculatorsRoutes.get('/api/calculator/emergency-fund', requireAuth, async (c) => {
   const pid = await getProfileId(c);
+  const today = localToday(c);
 
-  // Twelve months back from today on the person's calendar, on the last day of a shorter month:
-  // from 29 February, 28 February. Date#setMonth overflowed into 1 March.
-  const dateStr = addCalendarMonths(localToday(c), -12);
-
-  const amountSql = normalizedTransactionAmountSql();
-  const expenseRows = await db.all<{ amount: number; date: string }>(
+  // The window is full months before this one (shared/guidance/facts.ts windowMonths).
+  const transactions = await db.all<FactsEntry>(
     c.env.DB,
-    `SELECT ${amountSql} AS amount, date FROM transactions
-     WHERE profile_id = ? AND type = 'expense' AND date >= ?`,
+    `SELECT date, type, amount, amount_local, category_id FROM transactions
+     WHERE profile_id = ? AND date < ?`,
     pid,
-    dateStr
+    `${today.slice(0, 7)}-01`
   );
-
-  const monthlyTotals: Record<string, number> = {};
-  for (const r of expenseRows) {
-    const m = r.date.substring(0, 7);
-    monthlyTotals[m] = (monthlyTotals[m] || 0) + Math.abs(r.amount);
-  }
-  const monthsWithData = Object.keys(monthlyTotals).length;
-  const avgMonthlyExpenses =
-    monthsWithData > 0
-      ? Object.values(monthlyTotals).reduce((a, b) => a + b, 0) / monthsWithData
-      : 0;
-
-  const accounts = await db.all<{ name: string; type: string; balance: number }>(
+  const categories = await db.all<Record<string, unknown>>(
     c.env.DB,
-    'SELECT name, type, balance FROM accounts WHERE profile_id = ?',
+    'SELECT * FROM categories WHERE profile_id = ?',
+    pid
+  );
+  const accounts = await db.all<{ type: string; balance: number }>(
+    c.env.DB,
+    'SELECT type, balance FROM accounts WHERE profile_id = ?',
     pid
   );
 
-  const totalEmergencyFund = accounts
-    .filter((a) => a.type === 'savings')
-    .reduce((s, a) => s + a.balance, 0);
-
-  const coverage = [
-    { months: 3, label: 'Starter', ratio: 3 },
-    { months: 6, label: 'Standard', ratio: 6 },
-    { months: 12, label: 'Conservative', ratio: 12 },
-  ].map((cv) => {
-    const required = avgMonthlyExpenses * cv.months;
-    const current = totalEmergencyFund;
-    return {
-      months: cv.months,
-      label: cv.label,
-      required: Math.round(required),
-      current: Math.round(current),
-      coveragePct: required > 0 ? Math.min(100, Math.round((current / required) * 100)) : 0,
-      status: current >= required ? 'complete' : current >= required * 0.5 ? 'partial' : 'low',
-    };
-  });
-
-  return c.json({
-    avgMonthlyExpenses: Math.round(avgMonthlyExpenses),
-    totalEmergencyFund: Math.round(totalEmergencyFund),
-    // The Emergency Fund page shows how many months the average is taken over.
-    monthsWithData,
-    coverage,
-    monthsOfCoverage:
-      avgMonthlyExpenses > 0 ? Math.round(totalEmergencyFund / avgMonthlyExpenses) : 999,
-  });
+  return c.json(emergencyFundAnswer({ today, transactions, categories, accounts }));
 });

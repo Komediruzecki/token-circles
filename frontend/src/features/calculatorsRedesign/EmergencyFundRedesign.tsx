@@ -419,7 +419,7 @@ export default function EmergencyFundRedesign() {
             {isBaseline()
               ? monthsWithData() > 0
                 ? `From profile · ${monthsWithData()} mo expense avg`
-                : 'From profile · Live baseline'
+                : 'From profile · No full month yet'
               : 'Simulated · Custom values'}
           </span>
           <button
@@ -508,7 +508,7 @@ export default function EmergencyFundRedesign() {
                 {isBaseline()
                   ? monthsWithData() > 0
                     ? `${monthsWithData()} mo avg`
-                    : 'Profile baseline'
+                    : 'No full month yet'
                   : 'Simulated'}
               </span>
             </div>
@@ -549,7 +549,7 @@ export default function EmergencyFundRedesign() {
               <InfoTipRow>
                 <h2 class={shell.cardTitle}>Simulate runway</h2>
                 <InfoTip
-                  text="Pre-filled from your savings accounts and expense history."
+                  text="Pre-filled from your savings accounts and what you spend in an average month, over up to 12 full months, as Progress counts it."
                   label="About Simulate runway"
                   testId="emergency-simulator-info"
                   overhang

@@ -155,13 +155,6 @@ describe('east of UTC after local midnight (Tokyo, 08:30 on the 8th, UTC still o
     expect([loan.remaining_balance, loan.next_payment_date]).toEqual([11000, '2026-11-08'])
   })
 
-  it('the emergency fund averages the twelve months up to today', async () => {
-    await expense('2025-10-07', 100)
-    await expense('2026-10-01', 300)
-    const fund = await (await emergencyFund()).json()
-    expect(fund.avgMonthlyExpenses).toBe(300)
-  })
-
   it('the retirement facts cover the twelve months up to today', async () => {
     await expense('2025-10-07', 100)
     await expense('2026-10-01', 300)
@@ -225,6 +218,12 @@ describe('a new month starts at local midnight (Tokyo, 1 November, UTC still on 
   it('the retirement projection starts in the local month', async () => {
     const settings = await (await retirementSettingsGet()).json()
     expect(settings.startMonth).toBe('2026-11')
+  })
+
+  it('the emergency fund averages October, a full month here and not yet in UTC', async () => {
+    for (const day of ['02', '12', '22']) await expense(`2026-10-${day}`, 100)
+    const fund = await (await emergencyFund()).json()
+    expect([fund.avgMonthlyExpenses, fund.monthsWithData]).toEqual([300, 1])
   })
 })
 
