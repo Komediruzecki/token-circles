@@ -1,8 +1,9 @@
 /**
- * A receipt file is a photo or a PDF (shared/receiptFiles.ts). A restore keeps each file as what
- * its bytes are, whatever type and name the backup gives it, and both file routes answer only the
- * five receipt types as themselves: anything else goes out as a download. Every answer carries
- * nosniff, a sandbox policy and a file name that cannot break the header.
+ * A receipt is shown only as a photo or a PDF (shared/receiptFiles.ts). A restore keeps each file
+ * with its bytes, typed as what those bytes are, whatever type and name the backup gives it, and
+ * both file routes answer only the five receipt types as themselves: anything else goes out as a
+ * download. Every answer carries nosniff, a sandbox policy and a file name that cannot break the
+ * header.
  *
  * Invented names and bytes only.
  */
@@ -140,7 +141,7 @@ function expectGuarded(res: Response): void {
 }
 
 describe('a restored receipt file', () => {
-  it('is kept as what its bytes are, and bytes that are no receipt type come back empty', async () => {
+  it('is kept as what its bytes are, and bytes that are no receipt type only as a download', async () => {
     const { summary, profileId } = await restoreWith([
       { name: 'a-photo.html', type: 'text/html', bytes: PNG },
       { name: 'b-page.png', type: 'image/png', bytes: HTML },
@@ -151,12 +152,13 @@ describe('a restored receipt file', () => {
     const rows = await stored(profileId);
     expect(rows.map((r) => [r.original_name, r.file_type, r.file_size])).toEqual([
       ['a-photo.html', 'image/png', PNG.length],
-      ['b-page.png', 'application/octet-stream', 0],
+      ['b-page.png', 'application/octet-stream', HTML.length],
       ['c-scan', 'application/pdf', PDF.length],
-      ['d-page.html', 'application/octet-stream', 0],
+      ['d-page.html', 'application/octet-stream', HTML.length],
     ]);
     expect(rows.map((r) => r.filename.split('.').pop())).toEqual(['png', 'bin', 'pdf', 'bin']);
-    expect(summary.receipts_without_file).toEqual(['b-page.png', 'd-page.html']);
+    // Every file came back with its bytes.
+    expect(summary.receipts_without_file).toEqual([]);
 
     const photo = await get(`/api/receipts/${rows[0]!.id}/file`, profileId);
     expect(photo.headers.get('Content-Type')).toBe('image/png');
@@ -169,9 +171,22 @@ describe('a restored receipt file', () => {
       expect(page.status).toBe(200);
       expect(page.headers.get('Content-Type')).toBe('application/octet-stream');
       expect(page.headers.get('Content-Disposition')).toMatch(/^attachment;/);
-      expect((await page.arrayBuffer()).byteLength).toBe(0);
+      expect(new Uint8Array(await page.arrayBuffer())).toEqual(HTML);
       expectGuarded(page);
     }
+  });
+
+  it('with no bytes comes back empty, and the answer names it', async () => {
+    const { summary, profileId } = await restoreWith([
+      { name: 'blank.png', type: 'image/png', bytes: new Uint8Array(0) },
+      { name: 'lunch.png', type: 'image/png', bytes: PNG },
+    ]);
+    expect(summary.receipts_without_file).toEqual(['blank.png']);
+    const rows = await stored(profileId);
+    expect(rows.map((r) => [r.original_name, r.file_type, r.file_size])).toEqual([
+      ['blank.png', 'application/octet-stream', 0],
+      ['lunch.png', 'image/png', PNG.length],
+    ]);
   });
 
   it('keeps no path, line break, quote or text-reversing mark of its name', async () => {

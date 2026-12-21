@@ -1149,10 +1149,7 @@ export interface RestoreSummary {
    * back under: the household is gone, or the person restoring is no longer in it.
    */
   profiles_made_private: string[];
-  /**
-   * The receipts whose files were none of the five receipt types (shared/receiptFiles.ts), by
-   * their names: each came back with an empty file.
-   */
+  /** The receipts whose file came back with no bytes, by their names: the file had none. */
   receipts_without_file: string[];
 }
 
@@ -1774,16 +1771,15 @@ export async function restoreBackup(
         `receipts[${index}].profile_id`,
         false
       )!;
-      // A receipt is a photo or a PDF (shared/receiptFiles.ts), and its type is what its bytes are,
-      // whatever type and name the file gives it: a household member's restore puts it in front
-      // of the others. Bytes that are none of the five come back as an empty file under the
-      // receipt's own row, and the answer names it.
+      // A receipt's type is what its bytes are (shared/receiptFiles.ts), whatever type and name
+      // the file gives it: a household member's restore puts it in front of the others. Bytes
+      // that are none of the five receipt types are kept as application/octet-stream, which the
+      // file routes answer only as a download. A file with no bytes is named in the answer.
       const type = receiptTypeOfBytes(bytes);
-      const kept = type === null ? new Uint8Array(0) : bytes;
       const name = safeReceiptName(receipt.original_name);
-      if (type === null) receiptsWithoutFile.push(name);
+      if (bytes.byteLength === 0) receiptsWithoutFile.push(name);
       const key = `${newProfileId}/${crypto.randomUUID()}.${receiptExtension(type)}`;
-      await env.RECEIPTS!.put(key, kept, {
+      await env.RECEIPTS!.put(key, bytes, {
         httpMetadata: { contentType: type ?? RECEIPT_DOWNLOAD_TYPE },
       });
       stagedReceiptKeys.push(key);
@@ -1798,7 +1794,7 @@ export async function restoreBackup(
         filename: key,
         original_name: name,
         file_type: type ?? RECEIPT_DOWNLOAD_TYPE,
-        file_size: kept.byteLength,
+        file_size: bytes.byteLength,
         storage_path: key,
         uploaded_at: typeof receipt.uploaded_at === 'string' ? receipt.uploaded_at : undefined,
         profile_id: newProfileId,
