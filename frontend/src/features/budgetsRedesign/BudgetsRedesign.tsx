@@ -226,14 +226,14 @@ export default function BudgetsRedesign() {
   )
 
   // The bills, for the month-end forecast: a bill paid is not carried forward at the month's
-  // pace, and one still due counts in full (shared/billsDue.ts, shared/budgetForecast.ts). An
-  // extra like the forecast and the adherence history: without them, every row goes at its pace.
-  const [billsResource] = createResource(
+  // pace, and one still due counts in full (shared/billsDue.ts, shared/budgetForecast.ts). The
+  // forecast and the flag wait for them: forecast without them, rent paid on the 1st read as over.
+  const [billsResource, { refetch: reloadBills }] = createResource(
     gatedSource('budgets', () =>
       [state.profileVersion, entityVersion('bills'), entityVersion('transactions')].join('|')
     ),
     async () => {
-      const rows = await apiHouseholdGet<DueBill[]>('/api/bills').catch((): DueBill[] => [])
+      const rows = await apiHouseholdGet<DueBill[]>('/api/bills')
       return Array.isArray(rows) ? rows : []
     }
   )
@@ -390,10 +390,22 @@ export default function BudgetsRedesign() {
   const remainingTotal = () => totals().remaining
   const unallocatedTotal = () => totals().unallocated
 
-  // Each category's bills this month; none for another month, which is over or not begun.
-  const billsOfCategory = createMemo<BillsOfCategory>(() => {
+  /** Whether this month's bills could not be read: the forecast says so, with Retry. */
+  const billsFailed = () =>
+    month() === localToday().slice(0, 7) && billsResource.state === 'errored'
+
+  /**
+   * Each category's bills this month. Undefined while they load, when the forecast and the flag
+   * wait. Null with no pace to judge by: a month that is over, or bills that could not be read,
+   * when only a category over its limit is flagged. Empty for a month not begun.
+   */
+  const billsOfCategory = createMemo<BillsOfCategory | null | undefined>(() => {
     const today = localToday()
-    if (month() !== today.slice(0, 7)) return new Map()
+    const thisMonth = today.slice(0, 7)
+    if (month() < thisMonth) return null
+    if (month() > thisMonth) return new Map()
+    if (billsResource.state === 'errored') return null
+    if (billsResource.state !== 'ready' && billsResource.state !== 'refreshing') return undefined
     return billsByCategory(billsResource.latest ?? [], today)
   })
 
@@ -401,18 +413,21 @@ export default function BudgetsRedesign() {
   const perDay = () => perDayOf(remainingTotal(), daysLeft())
 
   // Strict One Warm Touch: at most one category flagged in Spending vs budget
-  const warmCategoryId = createMemo<number | null>(() =>
-    warmCategoryIdOf(budgetedRows(), effectiveAllocated, billsOfCategory())
-  )
+  const warmCategoryId = createMemo<number | null>(() => {
+    const bills = billsOfCategory()
+    return bills === undefined ? null : warmCategoryIdOf(budgetedRows(), effectiveAllocated, bills)
+  })
 
-  const paceLead = createMemo(() =>
-    paceLeadOf(budgetedRows(), effectiveAllocated, {
+  const paceLead = createMemo(() => {
+    const bills = billsOfCategory()
+    if (bills === undefined && hasAnyBudget()) return ''
+    return paceLeadOf(budgetedRows(), effectiveAllocated, {
       hasAnyBudget: hasAnyBudget(),
       monthLabel: budgetLabel(),
       money: wholeMoney,
-      bills: billsOfCategory(),
+      bills,
     })
-  )
+  })
 
   // With rows from more than one profile, each says whose it is, and each takes a change only
   // where its own profile does: a budget goes to the profile that owns the category.
@@ -694,13 +709,14 @@ export default function BudgetsRedesign() {
     return adherenceCoords().pts[idx]
   })
 
+  // A month gone by has no pace (its day is its last), so it needs no bills.
   const forecastRows = createMemo(() =>
     forecastRowsOf(
       budgetedRows(),
       effectiveAllocated,
       monthParts().day,
       monthParts().daysInMonth,
-      billsOfCategory()
+      billsOfCategory() ?? undefined
     )
   )
 
@@ -1224,7 +1240,9 @@ export default function BudgetsRedesign() {
                     <div class={shell.cardHead}>
                       <h2 class={shell.cardTitle}>Spending vs budget</h2>
                     </div>
-                    <p class={shell.cardDesc}>{paceLead()}</p>
+                    <Show when={paceLead()}>
+                      <p class={shell.cardDesc}>{paceLead()}</p>
+                    </Show>
                     <div class={shell.cardBody}>
                       <Show
                         when={budgetedRows().length > 0}
@@ -1473,7 +1491,8 @@ export default function BudgetsRedesign() {
                                   const pct = () => usage().pct
                                   const barPct = () => usage().barPct
                                   const isOver = () => usage().isOver
-                                  const settled = () => isSettled(row, billsOfCategory())
+                                  const settled = () =>
+                                    isSettled(row, billsOfCategory() ?? undefined)
                                   const inputVal = () =>
                                     draftLimits()[row.category_id] ??
                                     (row.allocated > 0 ? String(toCents(row.allocated)) : '0')
@@ -1927,55 +1946,90 @@ export default function BudgetsRedesign() {
                     </div>
                     <div class={shell.cardBody}>
                       <Show
-                        when={forecastRows().length > 0}
+                        when={!billsFailed()}
                         fallback={
-                          <p class={shell.cardDesc}>
-                            No spending or budget limits recorded for {budgetLabel()} yet.
-                          </p>
+                          <div
+                            class={styles.forecastBillsError}
+                            data-test-id="budgets-forecast-error"
+                          >
+                            <p class={shell.cardDesc}>
+                              Couldn't load your bills, so there is no forecast yet.
+                            </p>
+                            <button
+                              type="button"
+                              class={shell.btnSecondary}
+                              data-read-only-ok=""
+                              onClick={() => {
+                                void reloadBills()
+                              }}
+                            >
+                              Retry
+                            </button>
+                          </div>
                         }
                       >
-                        <div class={styles.forecastList}>
-                          <For each={forecastRows()}>
-                            {(row) => (
-                              <div class={styles.forecastItem}>
-                                <div class={styles.forecastTop}>
-                                  <span class={styles.paceCat}>
-                                    <span class={styles.paceCatIcon} aria-hidden="true">
-                                      {getCategorySvg(row.category_name, 16, row.category_icon)}
-                                    </span>
-                                    <span class={styles.paceCatName}>{row.category_name}</span>
-                                  </span>
-                                  <span class={styles.forecastRight}>
-                                    <span class={styles.forecastAmt}>
-                                      {wholeMoney(row.projected)}
-                                    </span>
-                                    <span
-                                      class={styles.forecastDelta}
-                                      classList={{
-                                        [styles.forecastDeltaOver]: row.hasLimit && row.diff < 0,
-                                      }}
-                                    >
-                                      {!row.hasLimit
-                                        ? 'at current pace'
-                                        : row.diff < 0
-                                          ? `${wholeMoney(Math.abs(row.diff))} over`
-                                          : `${wholeMoney(row.diff)} left`}
-                                    </span>
-                                  </span>
-                                </div>
-                                <div class={styles.paceTrack}>
-                                  <div
-                                    class={styles.paceFill}
-                                    classList={{
-                                      [styles.paceFillOver]: row.hasLimit && row.diff < 0,
-                                    }}
-                                    style={{ width: `${row.pct}%` }}
-                                  />
-                                </div>
-                              </div>
-                            )}
-                          </For>
-                        </div>
+                        <Show
+                          when={billsOfCategory() !== undefined}
+                          fallback={
+                            <div
+                              class={styles.loadingBlock}
+                              data-test-id="budgets-forecast-loading"
+                            />
+                          }
+                        >
+                          <Show
+                            when={forecastRows().length > 0}
+                            fallback={
+                              <p class={shell.cardDesc}>
+                                No spending or budget limits recorded for {budgetLabel()} yet.
+                              </p>
+                            }
+                          >
+                            <div class={styles.forecastList}>
+                              <For each={forecastRows()}>
+                                {(row) => (
+                                  <div class={styles.forecastItem}>
+                                    <div class={styles.forecastTop}>
+                                      <span class={styles.paceCat}>
+                                        <span class={styles.paceCatIcon} aria-hidden="true">
+                                          {getCategorySvg(row.category_name, 16, row.category_icon)}
+                                        </span>
+                                        <span class={styles.paceCatName}>{row.category_name}</span>
+                                      </span>
+                                      <span class={styles.forecastRight}>
+                                        <span class={styles.forecastAmt}>
+                                          {wholeMoney(row.projected)}
+                                        </span>
+                                        <span
+                                          class={styles.forecastDelta}
+                                          classList={{
+                                            [styles.forecastDeltaOver]:
+                                              row.hasLimit && row.diff < 0,
+                                          }}
+                                        >
+                                          {!row.hasLimit
+                                            ? 'at current pace'
+                                            : row.diff < 0
+                                              ? `${wholeMoney(Math.abs(row.diff))} over`
+                                              : `${wholeMoney(row.diff)} left`}
+                                        </span>
+                                      </span>
+                                    </div>
+                                    <div class={styles.paceTrack}>
+                                      <div
+                                        class={styles.paceFill}
+                                        classList={{
+                                          [styles.paceFillOver]: row.hasLimit && row.diff < 0,
+                                        }}
+                                        style={{ width: `${row.pct}%` }}
+                                      />
+                                    </div>
+                                  </div>
+                                )}
+                              </For>
+                            </div>
+                          </Show>
+                        </Show>
                       </Show>
                     </div>
                   </section>
