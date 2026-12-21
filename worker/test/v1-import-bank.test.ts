@@ -9,6 +9,8 @@
  */
 import { env, SELF } from 'cloudflare:test';
 import { beforeEach, describe, expect, it } from 'vitest';
+import { defaultBankImportRulesSpec } from '../../shared/bankImport/rulesSpec';
+import { deleteProfileBankImportRules, saveProfileBankImportRules } from '../src/bank-import-rules';
 import { signCapability } from '../src/signed-url';
 import { apiTokenRow } from './helpers/capability';
 
@@ -51,6 +53,7 @@ async function seed(): Promise<void> {
     .run();
   await env.DB.prepare('DELETE FROM transactions WHERE profile_id = ?').bind(PROFILE_ID).run();
   await env.DB.prepare('DELETE FROM import_logs WHERE profile_id = ?').bind(PROFILE_ID).run();
+  await deleteProfileBankImportRules(env.DB, PROFILE_ID);
   await env.DB.prepare('DELETE FROM accounts WHERE profile_id = ?').bind(PROFILE_ID).run();
   await env.DB.prepare(
     "INSERT OR IGNORE INTO users (id, email, password_hash, auth_provider, email_verified, token_version) VALUES (?, 'v1bank@example.com', 'pbkdf2$100000$x$y', 'password', 1, 1)"
@@ -129,7 +132,31 @@ describe('POST /api/v1/import - bank adapters first', () => {
     ]);
   });
 
-  it('records the rows a keyword rule filed as the app’s filing', async () => {
+  it('files by a word the person added, and offers a built-in one with its reason', async () => {
+    const preview = (await (
+      await post({
+        body: erste(),
+        filename: 'ERSTE_Izvadak.csv',
+        mode: 'preview',
+        query: { account: 'Erste Current' },
+      })
+    ).json()) as Record<string, any>;
+    expect(preview.withoutCategory).toBe(2);
+    expect(preview.filing.rows.map((row: any) => [row.filed, row.offers[0]])).toEqual([
+      [
+        null,
+        { category: expect.objectContaining({ name: 'Groceries' }), reason: expect.anything() },
+      ],
+      [null, { category: expect.objectContaining({ name: 'Salary' }), reason: expect.anything() }],
+    ]);
+
+    await saveProfileBankImportRules(env.DB, PROFILE_ID, {
+      ...defaultBankImportRulesSpec('croatian'),
+      categoryRules: [
+        { category: 'Groceries', keywords: ['kupnja'] },
+        { category: 'Salary', keywords: ['poslodavac'] },
+      ],
+    });
     await post({
       body: erste(),
       filename: 'ERSTE_Izvadak.csv',
@@ -147,14 +174,14 @@ describe('POST /api/v1/import - bank adapters first', () => {
       {
         description: expect.any(String),
         category: 'Groceries',
-        filed_by: 'keyword',
+        filed_by: 'word',
         same: 1,
         filed_at: expect.any(String),
       },
       {
         description: expect.any(String),
         category: 'Salary',
-        filed_by: 'keyword',
+        filed_by: 'word',
         same: 1,
         filed_at: rows.results[0]!.filed_at,
       },

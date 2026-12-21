@@ -19,6 +19,8 @@ import type {
   LinkRowRef,
   PersonRef,
   PlannedPairDetail,
+  PlannedFiled,
+  PlannedLink,
   PlannedRow,
 } from '../../../shared/importPlan';
 import type { SourceConnection } from '../../../shared/transactionSources';
@@ -359,9 +361,11 @@ export interface ExecuteImportInput {
   statementBanks?: unknown;
   /**
    * For a bank statement's rows: the category the keyword rules gave each row, by index. A row
-   * stored under it is recorded as the app's filing (planImport `categoryGuesses`).
+   * that still names it has no category of its own (planImport `categoryGuesses`).
    */
   categoryGuesses?: unknown;
+  /** The categories the person picked on the preview, by index (planImport `categoryChoices`). */
+  categoryChoices?: unknown;
   dryRun?: boolean;
   /**
    * Import anyway (L4a, worker/src/checked-period.ts), never a request's own field: the rows are
@@ -507,13 +511,15 @@ export async function executeImport(
     filed_by: string | null;
     filed_category_id: number | null;
     filed_at: string | null;
+    beneficiary: string | null;
+    payor: string | null;
     amount_local: number | null;
     updated_at: string | null;
   }>(
     DB,
     `SELECT id, date, description, amount, type, currency, account_id, import_id, means_of_payment,
             transfer_account_id, category_id, notes, transfer_date, transfer_group_id,
-            person_id, loan_role, filed_by, filed_category_id, filed_at,
+            person_id, loan_role, filed_by, filed_category_id, filed_at, beneficiary, payor,
             ${GUARD_READ_COLUMNS}
        FROM transactions
       WHERE profile_id = ?`,
@@ -603,6 +609,10 @@ export async function executeImport(
       statementBanks: Array.isArray(input.statementBanks)
         ? (input.statementBanks as unknown[])
         : null,
+      categoryChoices: Array.isArray(input.categoryChoices)
+        ? (input.categoryChoices as unknown[])
+        : null,
+      categoryRules: rules.effective.categoryRules,
       transferRules: rules.effective.transferRules,
       subAccountPhrases: fromRules.subAccountPhrases,
     }
@@ -737,6 +747,10 @@ export async function executeImport(
         new_accounts: newAccounts,
         new_people: plan.people.map((p) => p.name),
         unnamed_loan_rows: plan.unnamedLoanRows,
+        // The rows that come in without a category, what the app files the others under, and what
+        // it offers for these (shared/filing/planFiling.ts).
+        without_category: plan.withoutCategory,
+        filing: plan.filing,
         accounts_created: 0,
         categories_created: 0,
         people_created: 0,
@@ -881,10 +895,12 @@ export async function executeImport(
 
   // Every row this import files has one time, so its filings can be found together.
   const filedAt = new Date().toISOString();
+  const markedAt = (filed: PlannedFiled | null) =>
+    filed ? { filed: { by: filed.by, at: filed.at ?? filedAt } } : {};
   const detailOf = (
     detail: PlannedPairDetail,
     restore: StoredLinkRestore | null = null,
-    secondFiledBy: FiledBy | null = null
+    second: PlannedLink['second'] | null = null
   ): string =>
     writeReviewDetail({
       reasons: detail.reasons,
@@ -895,7 +911,15 @@ export async function executeImport(
       secondStatement: detail.secondStatement,
       destinations: detail.destinations.map(accountIdOf),
       restore,
-      ...(secondFiledBy ? { secondFiled: { by: secondFiledBy, at: filedAt } } : {}),
+      ...(second
+        ? {
+            second: {
+              category_id: second.categoryId,
+              category_name: second.categoryName,
+              ...markedAt(second.filed),
+            },
+          }
+        : {}),
     });
 
   // A row linked into another one is not inserted: its source joins the kept transaction with its
@@ -979,9 +1003,9 @@ export async function executeImport(
             description: r.description,
             notes: r.notes,
             note_line: r.noteLine,
-            ...(r.filed ? { filed: { by: r.filed.by, at: r.filed.at ?? filedAt } } : {}),
+            ...markedAt(r.filed),
           },
-          link.secondFiledBy
+          link.second
         ),
         ...guard.binds
       )
@@ -1396,6 +1420,7 @@ export async function executeImport(
       new_accounts: newAccounts,
       new_people: plan.people.map((p) => p.name),
       unnamed_loan_rows: plan.unnamedLoanRows,
+      without_category: plan.withoutCategory,
       accounts_created: plan.accounts.length,
       categories_created: plan.categories.length,
       people_created: createdPeopleNames.length,
@@ -1431,6 +1456,7 @@ importRoutes.post('/api/import/execute', requireAuth, async (c) => {
     statementAccounts: b.statementAccounts,
     statementBanks: b.statementBanks,
     categoryGuesses: b.categoryGuesses,
+    categoryChoices: b.categoryChoices,
     dryRun: Boolean(b.dry_run ?? b.dryRun),
     approvedCategories: b.approvedCategories ?? b.createCategories,
     defaultCurrency: b.defaultCurrency,

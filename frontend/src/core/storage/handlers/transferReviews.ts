@@ -21,6 +21,7 @@ import {
   TRANSFER_REVIEW_MESSAGES,
 } from '../../../../../shared/transferLinks'
 import {
+  categoryBeforeLink,
   decisionTargets,
   emptyDecisionResult,
   heldRowsOfDecidedPair,
@@ -29,6 +30,7 @@ import {
   planStoredTransferScan,
   planUnlink,
   rebuiltRow,
+  rebuiltRowCategory,
   suggestedReviews,
   transferReviewList,
   unlinkHeldRows,
@@ -53,6 +55,7 @@ import { adapter, idParam, json, writeProfileIdFromHeaders } from './helpers'
 import { CATEGORY_PALETTE } from './importFlow'
 import { localBankImportRules } from './importRules'
 import type { TransferRuleSet } from '../../../../../shared/bankImport/types'
+import type { FiledMark } from '../../../../../shared/filedBy'
 import type { PlannedRow } from '../../../../../shared/importPlan'
 import type { RowAsRead } from '../../../../../shared/rowGuard'
 import type { LinkSettings, TransferDecision } from '../../../../../shared/transferLinks'
@@ -619,6 +622,8 @@ interface UnlinkContext {
   row: PlannedRow
   kept: UnlinkResult['kept']
   rebuilt: UnlinkResult['rebuilt']
+  /** Who filed the second row under the category it comes back with; null: the person. */
+  rebuiltFiled: FiledMark | null
   /** The rows that come back as held sub-account rows, to wait again. */
   held: UnlinkHeldRows
   linkSettings: LinkSettings
@@ -659,13 +664,15 @@ function unlinkContext(
   const accountOf = (ref: PlannedRow['account']): number | null =>
     ref !== null && 'id' in ref ? ref.id : null
   const k = plan.kept
-  let keptCategory = k.category_id
-  if (keptCategory === null && k.category_name) {
-    const wanted = k.category_name.trim().toLowerCase()
-    keptCategory =
-      env.categories.find((c) => c.name.trim().toLowerCase() === wanted && c.type === k.type)?.id ??
-      null
-  }
+  const keptCategory = categoryBeforeLink(k, k.type, env.categories)
+  const held = unlinkHeldRows({
+    plan,
+    transaction: asTransaction(transaction),
+    keptCategoryId: keptCategory,
+    row,
+    categories: env.categories,
+  })
+  const before = rebuiltRowCategory(plan, row, held.rebuilt, env.categories)
   return {
     transaction,
     plan,
@@ -680,15 +687,10 @@ function unlinkContext(
       account_id: accountOf(row.account),
       transfer_account_id: accountOf(row.transferAccount),
       // A held row's category not made yet is made on the real run (heldCategoryOf).
-      category_id: row.category !== null && 'id' in row.category ? row.category.id : null,
+      category_id: before.category_id,
     },
-    held: unlinkHeldRows({
-      plan,
-      transaction: asTransaction(transaction),
-      keptCategoryId: keptCategory,
-      row,
-      categories: env.categories,
-    }),
+    rebuiltFiled: before.filed,
+    held,
     linkSettings: effectiveLinkSettings(env.options.handling),
   }
 }
@@ -771,7 +773,7 @@ function rebuiltRecord(ctx: UnlinkContext, pid: number, now: string): Row {
     currency: row.currency,
     exchange_rate: row.exchangeRate,
     category_id: rebuilt.category_id,
-    ...filedColumns(plan.secondFiled, rebuilt.category_id),
+    ...filedColumns(ctx.rebuiltFiled, rebuilt.category_id),
     notes: row.notes,
     beneficiary: row.beneficiary,
     payor: row.payor,

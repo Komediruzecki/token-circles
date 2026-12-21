@@ -866,7 +866,7 @@ describe('the same move recorded from both accounts', () => {
         first: { index: 1 },
         second: { index: 0 },
         reason:
-          'A row is filed under a category that counts in your totals: linking the pair takes that spending or income out.',
+          'The rows count as spending or income now: linking the pair takes them out of your totals.',
         // What the review keeps for the person and for linking later: the second row records the
         // outflow, from a sheet rather than a statement.
         detail: {

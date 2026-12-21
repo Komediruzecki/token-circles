@@ -16,6 +16,7 @@
 import { SUB_ACCOUNT_CATEGORY } from './bankImport/subAccounts';
 import { isTransfer, resolveCounterpart } from './bankImport/transferRules';
 import { filedMarkOf, readFiledMark } from './filedBy';
+import { categoryForImportRow } from './importCategories';
 import { readImportDate } from './importDate';
 import { personNameKey } from './peopleLedger';
 import { sourceCurrencyOf } from './transactionSources';
@@ -73,6 +74,14 @@ export interface TransferReviewRow {
   decided_at?: string | null;
 }
 
+/** The category of a link's second row before the link, and who had filed it there. */
+export interface SecondCategory {
+  category_id: number | null;
+  category_name: string;
+  /** Absent when the category was the person's. */
+  filed?: FiledMark;
+}
+
 /** The kept row's values before linking changed them. */
 export interface StoredLinkRestore {
   type: string;
@@ -103,8 +112,12 @@ export interface TransferReviewDetail {
   destinations: Array<number | null>;
   /** For a linked pair: the kept row before linking. */
   restore: StoredLinkRestore | null;
-  /** For a linked pair: what the app had filed the second row by. Absent when the person had. */
-  secondFiled?: FiledMark;
+  /**
+   * For a linked pair: the category the second row had, by id, or by name when the import that
+   * linked it brought the row in. Absent on a link recorded before 6.0.1: unlinking then reads the
+   * category from the row's source.
+   */
+  second?: SecondCategory;
 }
 
 const EMPTY_DETAIL: TransferReviewDetail = {
@@ -140,7 +153,11 @@ export function readReviewDetail(raw: unknown): TransferReviewDetail {
       ? (d.restore as Record<string, unknown>)
       : null;
   const filed = readFiledMark(restore?.filed);
-  const secondFiled = readFiledMark(d.secondFiled);
+  const second =
+    d.second && typeof d.second === 'object' && !Array.isArray(d.second)
+      ? (d.second as Record<string, unknown>)
+      : null;
+  const secondFiled = readFiledMark(second?.filed);
   return {
     reasons: Array.isArray(d.reasons)
       ? (d.reasons.filter((r) => typeof r === 'string') as TransferReviewReason[])
@@ -166,7 +183,15 @@ export function readReviewDetail(raw: unknown): TransferReviewDetail {
           ...(filed ? { filed } : {}),
         }
       : null,
-    ...(secondFiled ? { secondFiled } : {}),
+    ...(second
+      ? {
+          second: {
+            category_id: idOrNull(second.category_id),
+            category_name: textOf(second.category_name),
+            ...(secondFiled ? { filed: secondFiled } : {}),
+          },
+        }
+      : {}),
   };
 }
 
@@ -512,11 +537,9 @@ function filedBefore(row: ReviewTransaction | StoredCandidateTransaction): { fil
   const filed = filedMarkOf(row);
   return filed ? { filed } : {};
 }
-function secondFiledBefore(row: ReviewTransaction | StoredCandidateTransaction): {
-  secondFiled?: FiledMark;
-} {
-  const { filed } = filedBefore(row);
-  return filed ? { secondFiled: filed } : {};
+/** The category of a link's second row before it, for the same. */
+function secondBefore(row: ReviewTransaction | StoredCandidateTransaction): SecondCategory {
+  return { category_id: idOrNull(row.category_id), category_name: '', ...filedBefore(row) };
 }
 
 /**
@@ -613,7 +636,7 @@ export function planReviewLink(args: {
       proposed_date: date,
       proposed_transfer_date: transferDate,
       proposed_description: description,
-      detail: writeReviewDetail({ ...detail, restore, ...secondFiledBefore(second) }),
+      detail: writeReviewDetail({ ...detail, restore, second: secondBefore(second) }),
     },
     accounts: [
       ...new Set(
@@ -670,7 +693,7 @@ export interface UnlinkPlan {
     account_id: number | null;
     transfer_account_id: number | null;
     category_id: number | null;
-    /** A category to find by name and type when `category_id` is null. */
+    /** The category's name, for finding it when `category_id` is null or stands for none now. */
     category_name: string;
     date: string;
     transfer_date: string | null;
@@ -679,8 +702,8 @@ export interface UnlinkPlan {
   } & TransferClearedStates;
   /** What the app filed the kept row by, under the category unlinking leaves it (filedColumns). */
   keptFiled: FiledMark | null;
-  /** What the app had filed the second row by, when its source's category was the app's guess. */
-  secondFiled: FiledMark | null;
+  /** The category the second row had; null when the link's record does not say. */
+  second: SecondCategory | null;
   /** The second row's cleared state: the one its leg had in the transfer. */
   secondCleared: ClearedState;
   /** The source the second row is rebuilt from. */
@@ -750,7 +773,7 @@ export function planUnlink(args: {
       kept.account_id = restore.account_id;
       kept.transfer_account_id = restore.transfer_account_id;
       kept.category_id = restore.category_id;
-      kept.category_name = restore.category_id === null ? restore.category_name : '';
+      kept.category_name = restore.category_name;
       keptFiled = restore.filed ?? null;
     }
     if (t.date === record.proposed_date) kept.date = restore.date || t.date;
@@ -769,7 +792,7 @@ export function planUnlink(args: {
     keptId: t.id,
     kept,
     keptFiled,
-    secondFiled: detail?.secondFiled ?? null,
+    second: detail?.second ?? null,
     secondCleared: cleared.second,
     secondSource,
     firstSource,
@@ -819,6 +842,39 @@ export function rebuiltRow(plan: ImportPlan, transactionId: number): PlannedRow 
     return { status: 422, error: UNLINK_MESSAGES.accountGone(transactionId) };
   }
   return row;
+}
+
+/**
+ * The category a row had before a link, while the profile has it: by id, else the one its name
+ * stands for on a row of `type` (shared/importCategories.ts), else none.
+ */
+export function categoryBeforeLink(
+  before: { category_id: number | null; category_name: string },
+  type: string,
+  categories: ReadonlyArray<{ id: number; name: string; type?: string | null }>
+): number | null {
+  const same = categories.find((category) => category.id === before.category_id);
+  return (same ?? categoryForImportRow(categories, before.category_name, type))?.id ?? null;
+}
+
+/**
+ * The second row's category once it is a row of its own again: the one it had before the link,
+ * while the profile has it. Read from its source where the link's record does not say, and for a
+ * row that reads as a transfer or a held sub-account row today.
+ */
+export function rebuiltRowCategory(
+  plan: Pick<UnlinkPlan, 'second'>,
+  row: PlannedRow,
+  held: HeldRow | null,
+  categories: ReadonlyArray<{ id: number; name: string; type?: string | null }>
+): { category_id: number | null; filed: FiledMark | null } {
+  const read = row.category !== null && 'id' in row.category ? row.category.id : null;
+  const before = plan.second;
+  if (!before || held || row.type === 'transfer') return { category_id: read, filed: null };
+  return {
+    category_id: categoryBeforeLink(before, row.type, categories),
+    filed: before.filed ?? null,
+  };
 }
 
 // ---- Held rows a link lets go of --------------------------------------------------------------
@@ -1034,6 +1090,7 @@ export interface StoredCandidateSource {
   side?: unknown;
   status?: unknown;
   raw_type?: unknown;
+  raw_category?: unknown;
   raw_account?: unknown;
   raw_description?: unknown;
   raw_counterparty?: unknown;
@@ -1179,10 +1236,17 @@ export function storedLinkCandidates<
             ? 'to'
             : null;
     const statement = sourceSide === 'from' || sourceSide === 'to';
+    // A statement's row left without a category is matched by the word its cell came with, the
+    // rules' guess or Other: two rows nobody has looked at are no sign of a move, as two that a
+    // person left blank are.
     const categoryName =
-      kind === 'move' || typeof stored.category_id !== 'number'
+      kind === 'move'
         ? ''
-        : (categoryById.get(stored.category_id)?.name ?? '');
+        : typeof stored.category_id === 'number'
+          ? (categoryById.get(stored.category_id)?.name ?? '')
+          : statement
+            ? textOf(source.raw_category)
+            : '';
     const category = keyText(categoryName) || null;
     const storedLoan = category !== null && loanNames.has(category);
     const storedPersonKey =
@@ -1423,7 +1487,7 @@ export function planStoredTransferScan<
         note_line: notes === firstNotes ? null : linkedNoteLine(description, label, secondText),
         ...filedBefore(first),
       };
-      const detail = { ...detailOf(match, restore), ...secondFiledBefore(second) };
+      const detail = { ...detailOf(match, restore), second: secondBefore(second) };
       links.push({
         keptId: first.id,
         otherId: second.id,

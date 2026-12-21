@@ -355,7 +355,17 @@ export function ImportPreviewStep(props: { flow: ImportFlow; embedded?: boolean 
                         </span>
                       </Show>
                     </td>
-                    <For each={row()}>{(cell) => <td>{cell ?? ''}</td>}</For>
+                    <For each={row()}>
+                      {(cell, column) => (
+                        <td>
+                          {(column() === flow.columnMapping().category
+                            ? flow.categoryCell(actualIndex)
+                            : null) ??
+                            cell ??
+                            ''}
+                        </td>
+                      )}
+                    </For>
                   </tr>
                 )
               }}

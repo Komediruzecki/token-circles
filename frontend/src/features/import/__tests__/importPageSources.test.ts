@@ -7,6 +7,7 @@
  */
 import { createRoot } from 'solid-js'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { defaultBankImportRulesSpec } from '../../../../../shared/bankImport/rulesSpec'
 import { setPage } from '../../../core/appStore'
 import { __resetDataVersionsForTest } from '../../../core/dataVersions'
 import { getDB, SOURCES_STORE } from '../../../core/storage/idb'
@@ -52,6 +53,16 @@ async function open(tab: 'file-upload' | 'bank-imports'): Promise<ImportFlow> {
     return done
   })
   return flow
+}
+
+/** A keyword the person added to the profile's bank rules. */
+async function saveWord(keyword: string, category: string) {
+  const { importRulesPut } = await import('../../../core/storage/handlers/importRules')
+  const saved = await importRulesPut({
+    ...defaultBankImportRulesSpec(),
+    categoryRules: [{ category, keywords: [keyword] }],
+  })
+  expect(saved.status).toBe(200)
 }
 
 /** Each stored source: the description it was read with, its connection and its side. */
@@ -153,7 +164,8 @@ describe('the Import page names the source of each row it imports', () => {
     ])
   })
 
-  it('a bank row a keyword filed is recorded as the app’s, whichever rows are ticked', async () => {
+  it('a bank row a word of the person’s files is recorded as the app’s, whichever rows are ticked', async () => {
+    await saveWord('test parking', 'Snacks')
     const flow = await open('bank-imports')
     flow.init()
     await vi.waitFor(() => {
@@ -197,11 +209,13 @@ describe('the Import page names the source of each row it imports', () => {
     expect(
       stored.map((t) => [t.description, names.get(t.category_id as number), t.filed_by])
     ).toEqual([
-      ['TEST PARKING 0002', 'Transportation', 'keyword'],
-      ['TEST KIOSK 0003', 'Other', null],
-      ['TEST PARKING 0004', 'Transportation', 'keyword'],
+      ['TEST PARKING 0002', 'Snacks', 'word'],
+      ['TEST KIOSK 0003', undefined, null],
+      ['TEST PARKING 0004', 'Snacks', 'word'],
     ])
-    expect(stored.map((t) => t.filed_category_id === t.category_id)).toEqual([true, false, true])
+    expect(stored.map((t) => t.filed_category_id ?? null)).toEqual(
+      stored.map((t) => (t.filed_by ? t.category_id : null))
+    )
   })
 
   it('two statements at once, each line the side of its own account, so a move between them links', async () => {

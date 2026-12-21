@@ -6,18 +6,37 @@ import type { ContractApi, Expect, Json } from '../types';
 import { account, accountBody } from './accounts';
 import { profileList } from './profiles';
 
-// Who filed a row under its category, the app or the person (shared/filedBy.ts). A category a
-// statement's keyword rule guessed is recorded as the app's, and stays so until the person names
-// one, the same one included. Every name, amount and date is invented.
+// Who filed a row under its category, the app or the person (shared/filedBy.ts). A row the app
+// files by a word of the person's bank rules is recorded as the app's, and stays so until they name
+// a category, the same one included. Every name, amount and date is invented.
 
 /** Date, description, amount, category, means of payment, type. */
 const MAPPING = { date: 0, description: 1, amount: 2, category: 3, means_of_payment: 4, type: 5 };
+
+/** Words the person added to the bank rules: each files a row without earlier rows to back it. */
+const WORDS = {
+  version: 1,
+  mode: 'extend',
+  baseGroup: 'croatian',
+  categoryRules: [
+    { category: 'Snacks', keywords: ['zorblatt'] },
+    { category: 'Provisions', keywords: ['market', 'guessed', 'changed since', 'top up out'] },
+    { category: 'Refunds', keywords: ['top up in', 'till 12'] },
+    { category: 'Groceries', keywords: ['left alone', 'confirmed'] },
+    { category: 'Garden', keywords: ['seeds'] },
+  ],
+  transferRules: { ownAccounts: [], keywords: [], counterparts: {} },
+};
+
+export async function saveWords(api: ContractApi, expect: Expect, spec: Json = WORDS) {
+  expectOk(expect, await api.put('/api/import-rules', spec), 'PUT /api/import-rules');
+}
 
 const statementSource = { kind: 'csv', ref: 'statement.csv', statement: true };
 
 /**
  * Statement rows as the Import page sends them: `guesses` is what the keyword rules made of each
- * row's category (processFiles categoryGuesses).
+ * row's category (processFiles categoryGuesses), with WORDS saved.
  */
 async function runStatement(
   api: ContractApi,
@@ -26,6 +45,7 @@ async function runStatement(
   guesses: (string | null)[] | undefined,
   fields: Record<string, unknown> = {}
 ): Promise<Json> {
+  if (guesses) await saveWords(api, expect);
   const reply = await api.post('/api/import/execute', {
     rows,
     mapping: MAPPING,
@@ -41,24 +61,24 @@ async function runStatement(
 
 const MARKET = ['2026-03-02', 'MARKET 12', '-18.40', 'Provisions', 'Everyday', 'Expense'];
 
-/** One row the rules filed under Provisions, a category the profile has. Answers both ids. */
+/** One row a word filed under Provisions, a category the profile has. Answers both ids. */
 async function filedRow(api: ContractApi, expect: Expect) {
   await account(api, expect, 'Everyday', 1000);
   const provisions = await addCategory(api, expect, 'Provisions');
   await runStatement(api, expect, [MARKET], ['Provisions']);
   const row = await named(api, expect, 'MARKET 12');
-  expect(mark(row)).toEqual({ by: 'keyword', category: provisions, current: provisions });
+  expect(mark(row)).toEqual({ by: 'word', category: provisions, current: provisions });
   return { id: row.id as number, provisions, at: row.filed_at as string };
 }
 
-async function named(api: ContractApi, expect: Expect, description: string): Promise<Json> {
+export async function named(api: ContractApi, expect: Expect, description: string): Promise<Json> {
   const found = (await listTransactions(api, expect)).filter((t) => t.description === description);
   expect(found, `one transaction named ${description}`).toHaveLength(1);
   return found[0];
 }
 
 /** What a row says about who filed it: null for the person's. */
-function mark(row: Json): Json {
+export function mark(row: Json): Json {
   if ((row.filed_by ?? null) === null) {
     // The three go together: none, or all of them.
     return row.filed_category_id || row.filed_at ? 'half cleared' : null;
@@ -77,7 +97,7 @@ async function put(api: ContractApi, expect: Expect, id: number, body: Json): Pr
 }
 
 /**
- * The two halves of a move, three days apart, both filed by a keyword. Their text names a transfer,
+ * The two halves of a move, three days apart, both filed by a word. Their text names a transfer,
  * so the pair waits in the transfers to check, and links on its own when nearer.
  */
 const MOVE = [
@@ -96,8 +116,9 @@ const REVOLUT_HEADER =
 
 export const filedBy = [
   scenario(
-    'a statement row a keyword rule files is recorded as the app’s, and one it does not match is not',
+    'a statement row the app files is recorded as the app’s, and one it does not is left open',
     async (api, expect) => {
+      await saveWords(api, expect);
       await account(api, expect, 'Revolut', 1000);
       const lines = [
         'CARD_PAYMENT,Current,2026-03-02 09:12:00,2026-03-02 09:12:01,Zorblatt Kiosk 4,-3.10,0.00,EUR,COMPLETED,996.90',
@@ -127,18 +148,21 @@ export const filedBy = [
         (c) => c.name === 'Snacks'
       );
       expect(mark(await named(api, expect, 'Zorblatt Kiosk 4'))).toEqual({
-        by: 'keyword',
+        by: 'word',
         category: snacks!.id,
         current: snacks!.id,
       });
-      // No rule matched: the row goes to Other, which nobody filed it under.
+      // No rule matched: the row has no category, not Other, though its cell says so.
       const repairs = await named(api, expect, 'Quimby Repairs');
-      expect(repairs.category_id).toEqual(expect.any(Number));
+      expect(repairs.category_id ?? null).toBeNull();
       expect(mark(repairs)).toBeNull();
+      expect(reply.body).toMatchObject({ imported: 2, without_category: 1 });
+      const names = (await rowsOf(api, expect, '/api/categories')).map((c) => c.name);
+      expect(names).not.toContain('Other');
     }
   ),
   scenario(
-    'an expense whose best rule names an income category is filed by the next rule, or by nobody',
+    'an expense whose best rule names an income category is offered the next rule’s, or nothing',
     async (api, expect) => {
       await account(api, expect, 'Revolut', 1000);
       await addCategory(api, expect, 'Salary', 'income');
@@ -154,7 +178,7 @@ export const filedBy = [
         { categories: await rowsOf(api, expect, '/api/categories') }
       );
       expect(read.categoryGuesses).toEqual(['', 'Groceries']);
-      const reply = await api.post('/api/import/execute', {
+      const body = {
         rows: read.rows,
         mapping: autoDetectMapping(read.headers),
         sourceRows: read.sourceRows,
@@ -164,24 +188,23 @@ export const filedBy = [
         categoryGuesses: read.categoryGuesses,
         defaultCurrency: 'EUR',
         source: statementSource,
-      });
-      expectOk(expect, reply, 'POST /api/import/execute');
+      };
+      const preview = await api.post('/api/import/execute?dry_run=1', { ...body, dry_run: true });
+      expectOk(expect, preview, 'POST /api/import/execute, a dry run');
+      expect(preview.body.filing.rows).toMatchObject([
+        { filed: null, offers: [] },
+        { filed: null, offers: [{ category: { id: groceries }, reason: { by: 'keyword' } }] },
+      ]);
+      expectOk(expect, await api.post('/api/import/execute', body), 'POST /api/import/execute');
 
-      const other = (await rowsOf(api, expect, '/api/categories')).filter(
-        (c) => c.name === 'Other'
-      );
-      expect(other).toHaveLength(1);
-      const unmatched = await named(api, expect, 'Storno isplata plaće Quimby');
-      expect(unmatched.category_id).toBe(other[0].id);
-      expect(mark(unmatched)).toBeNull();
-      expect(mark(await named(api, expect, 'Storno isplata plaće Konzum 7'))).toEqual({
-        by: 'keyword',
-        category: groceries,
-        current: groceries,
-      });
+      // No row of the person's backs the keyword yet, so both stay open, and nobody filed them.
+      for (const text of ['Storno isplata plaće Quimby', 'Storno isplata plaće Konzum 7']) {
+        const row = await named(api, expect, text);
+        expect(row.category_id ?? null, text).toBeNull();
+        expect(mark(row), text).toBeNull();
+      }
     }
   ),
-
   scenario(
     'only a row that still names the category the rules gave it is the app’s; every other is the person’s',
     async (api, expect) => {
@@ -214,7 +237,7 @@ export const filedBy = [
       );
       const guessed = await named(api, expect, 'GUESSED ONE');
       expect(mark(guessed)).toEqual({
-        by: 'keyword',
+        by: 'word',
         category: provisions,
         current: provisions,
       });
@@ -246,7 +269,7 @@ export const filedBy = [
     async (api, expect) => {
       const { id, provisions } = await filedRow(api, expect);
       const garden = await addCategory(api, expect, 'Garden');
-      const app = { by: 'keyword', category: provisions, current: provisions };
+      const app = { by: 'word', category: provisions, current: provisions };
 
       // A note says nothing about the category.
       await put(api, expect, id, { notes: 'for the picnic' });
@@ -262,7 +285,8 @@ export const filedBy = [
       const OTHER = ['2026-03-05', 'MARKET 13', '-9.00', 'Provisions', 'Everyday', 'Expense'];
       await runStatement(api, expect, [OTHER], ['Provisions']);
       const second = (await named(api, expect, 'MARKET 13')).id as number;
-      expect(await markOf(api, expect, second)).toEqual(app);
+      // Filed by the row just confirmed, which has the same payee.
+      expect(await markOf(api, expect, second)).toEqual({ ...app, by: 'history' });
       await put(api, expect, second, { category_id: garden });
       expect(await markOf(api, expect, second)).toBeNull();
       await put(api, expect, second, { category_id: provisions });
@@ -293,7 +317,7 @@ export const filedBy = [
       for (const name of names) {
         const row = await named(api, expect, name);
         expect(mark(row), name).toEqual({
-          by: 'keyword',
+          by: 'word',
           category: provisions,
           current: provisions,
         });
@@ -333,7 +357,7 @@ export const filedBy = [
 
   scenario('an entry someone adds is theirs, whatever its body says', async (api, expect) => {
     const provisions = await addCategory(api, expect, 'Provisions');
-    const claims = { filed_by: 'keyword', filed_category_id: provisions, filed_at: '2026-03-02' };
+    const claims = { filed_by: 'word', filed_category_id: provisions, filed_at: '2026-03-02' };
     const id = await added(
       api,
       expect,
@@ -378,7 +402,7 @@ export const filedBy = [
 
       expectOk(expect, await api.delete('/api/categories'), 'DELETE /api/categories');
       expect(mark(await named(api, expect, 'LEFT ALONE'))).toEqual({
-        by: 'keyword',
+        by: 'word',
         category: food,
         current: food,
       });
@@ -399,7 +423,7 @@ export const filedBy = [
         await runStatement(api, expect, MOVE, ['Provisions', 'Refunds'], { importId: 'filed-move' })
       ).toMatchObject({ imported: 2, linked: 0, to_check: 1 });
       const out = await named(api, expect, 'TOP UP OUT 77');
-      expect(mark(out)).toEqual({ by: 'keyword', category: provisions, current: provisions });
+      expect(mark(out)).toEqual({ by: 'word', category: provisions, current: provisions });
 
       const waiting = await api.get('/api/transfer-reviews');
       expectOk(expect, waiting, 'GET /api/transfer-reviews');
@@ -417,10 +441,10 @@ export const filedBy = [
 
       await unlink(api, expect, transfer.id);
       const back = await named(api, expect, 'TOP UP OUT 77');
-      expect(mark(back)).toEqual({ by: 'keyword', category: provisions, current: provisions });
+      expect(mark(back)).toEqual({ by: 'word', category: provisions, current: provisions });
       expect(back.filed_at).toBe(out.filed_at);
       const second = await named(api, expect, 'TOP UP IN 77');
-      expect(mark(second)).toEqual({ by: 'keyword', category: refunds, current: refunds });
+      expect(mark(second)).toEqual({ by: 'word', category: refunds, current: refunds });
       expect(second.filed_at).toBe(out.filed_at);
     }
   ),
@@ -448,12 +472,12 @@ export const filedBy = [
 
       await unlink(api, expect, transfer.id);
       expect(mark(await named(api, expect, 'TOP UP OUT 77'))).toEqual({
-        by: 'keyword',
+        by: 'word',
         category: provisions,
         current: provisions,
       });
       expect(mark(await named(api, expect, 'TOP UP IN 77'))).toEqual({
-        by: 'keyword',
+        by: 'word',
         category: refunds,
         current: refunds,
       });
@@ -482,6 +506,31 @@ export const filedBy = [
       await unlink(api, expect, transfer.id);
       const back = await named(api, expect, 'TOP UP OUT 77');
       expect(back.category_id).toBe(provisions);
+      expect(mark(back)).toBeNull();
+    }
+  ),
+
+  scenario(
+    'a second row whose category changed before it was linked comes back under the new one',
+    async (api, expect) => {
+      await account(api, expect, 'Everyday', 1000);
+      await added(api, expect, '/api/accounts', accountBody('Pocket', 0));
+      const presents = await addCategory(api, expect, 'Presents', 'income');
+      await runStatement(api, expect, MOVE, ['Provisions', 'Refunds']);
+      const second = await named(api, expect, 'TOP UP IN 77');
+      await put(api, expect, second.id, { category_id: presents });
+      const waiting = await api.get('/api/transfer-reviews');
+      expectOk(
+        expect,
+        await api.post(`/api/transfer-reviews/${waiting.body.items[0].id}/decide`, {
+          action: 'link',
+        }),
+        'link the pair'
+      );
+      const [transfer] = await listTransactions(api, expect);
+      await unlink(api, expect, transfer.id);
+      const back = await named(api, expect, 'TOP UP IN 77');
+      expect(back.category_id).toBe(presents);
       expect(mark(back)).toBeNull();
     }
   ),
@@ -518,7 +567,7 @@ export const filedBy = [
         'DELETE /api/import-logs/:id'
       );
       const back = await named(api, expect, 'TOP UP OUT 77');
-      expect(mark(back)).toEqual({ by: 'keyword', category: provisions, current: provisions });
+      expect(mark(back)).toEqual({ by: 'word', category: provisions, current: provisions });
       expect(back.filed_at).toBe(out.filed_at);
     }
   ),
@@ -545,12 +594,12 @@ export const filedBy = [
       const provisions = (await named(api, expect, 'MARKET 12')).category_id as number;
       const refunds = (await named(api, expect, 'TILL 12')).category_id as number;
       expect(mark(await named(api, expect, 'TOP UP OUT 77'))).toEqual({
-        by: 'keyword',
+        by: 'word',
         category: provisions,
         current: provisions,
       });
       expect(mark(await named(api, expect, 'TOP UP IN 77'))).toEqual({
-        by: 'keyword',
+        by: 'word',
         category: refunds,
         current: refunds,
       });
@@ -583,7 +632,7 @@ export const filedBy = [
         'POST /api/transfer-reviews/checked-period/import'
       );
       expect(mark(await named(api, expect, 'MARKET 12'))).toEqual({
-        by: 'keyword',
+        by: 'word',
         category: provisions,
         current: provisions,
       });
@@ -616,12 +665,12 @@ export const filedBy = [
         (c) => c.name === 'Provisions'
       )!.id as number;
       // The category has a new id in D1, and the row's two ids moved to it together.
-      expect(mark(row)).toEqual({ by: 'keyword', category, current: category });
+      expect(mark(row)).toEqual({ by: 'word', category, current: category });
       expect(row.filed_at).toBe(at);
       expect(mark(await named(back, expect, 'Typed in'))).toBeNull();
 
       for (const t of file.transactions as Json[]) {
-        if (t.id === id) expect(t.filed_by).toBe('keyword');
+        if (t.id === id) expect(t.filed_by).toBe('word');
         delete t.filed_by;
         delete t.filed_category_id;
         delete t.filed_at;

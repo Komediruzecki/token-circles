@@ -214,9 +214,27 @@ async function apiImport(lines: Array<[string, number]>, mode: 'preview' | 'comm
     parsedBy: string;
     imported: number;
     newCategories: string[];
+    withoutCategory: number;
+    filing: { rows: Array<{ index: number; offers: Array<{ category: { name: string } }> }> };
   };
   expect(body.parsedBy).toBe('bank:revolut');
   return body;
+}
+
+/**
+ * The category a preview offers first for each line, by its description. A built-in rule files
+ * nothing until earlier rows bear it out (shared/filing), so a new profile's lines get offers.
+ */
+async function apiOffers(lines: Array<[string, number]>) {
+  const preview = await apiImport(lines, 'preview');
+  expect(preview.newCategories).toEqual([]);
+  expect(preview.withoutCategory).toBe(lines.length);
+  return Object.fromEntries(
+    preview.filing.rows.map(({ index, offers }) => [
+      lines[index]![0],
+      offers[0]?.category.name ?? null,
+    ])
+  );
 }
 
 const FRESH = {
@@ -330,46 +348,39 @@ describe('worker import from the Bank Imports tab: a category the file names its
 });
 
 describe('worker statement import (POST /api/v1/import)', () => {
-  it('files a fresh profile’s rows under the default categories', async () => {
+  it('offers a fresh profile the default categories, and makes none itself', async () => {
     await seedDefaults();
+    const before = await categoryNames();
 
-    expect((await apiImport(LINES, 'preview')).newCategories).toEqual([]);
-    expect((await apiImport(LINES, 'commit')).imported).toBe(6);
+    expect(await apiOffers(LINES)).toEqual(FRESH);
+    expect(await apiImport(LINES, 'commit')).toMatchObject({ imported: 6, withoutCategory: 6 });
 
-    expect(await filedUnder()).toEqual(FRESH);
+    expect(Object.values(await filedUnder())).toEqual(LINES.map(() => null));
+    expect(await categoryNames()).toEqual(before);
   });
 
   it('keeps fuel under Car (Gas) and parking under Transport in a profile made from the old rules', async () => {
     await seedDefaults();
     await addOldNames();
 
-    expect((await apiImport(LINES, 'preview')).newCategories).toEqual([]);
-    await apiImport(LINES, 'commit');
-
-    expect(await filedUnder()).toEqual(OLD);
+    expect(await apiOffers(LINES)).toEqual(OLD);
   });
 
   it('offers no category to a profile with only Transport', async () => {
     await addCategory('Transport', 'expense');
 
-    expect((await apiImport(PARKING_LINES, 'preview')).newCategories).toEqual([]);
-    await apiImport(PARKING_LINES, 'commit');
-
-    expect(await filedUnder()).toEqual({
+    expect(await apiOffers(PARKING_LINES)).toEqual({
       'PARKING TEST GARAGE 0000': 'Transport',
       'ZET TEST TICKET 0000': 'Transport',
     });
     expect(await categoryNames()).toEqual(['Transport']);
   });
 
-  it('files by the categories of the profile it imports into, not another of the user’s', async () => {
+  it('offers the categories of the profile it imports into, not another of the user’s', async () => {
     await seedDefaults();
     await addOldNames(OTHER_PROFILE);
 
-    expect((await apiImport(LINES, 'preview')).newCategories).toEqual([]);
-    await apiImport(LINES, 'commit');
-
-    expect(await filedUnder()).toEqual(FRESH);
+    expect(await apiOffers(LINES)).toEqual(FRESH);
   });
 });
 
@@ -383,13 +394,10 @@ describe('worker import: a restaurant', () => {
     expect(await filedUnder()).toEqual({ 'RESTORAN TEST 0000': 'Eating out' });
   });
 
-  it('goes under the default Eating out from POST /api/v1/import', async () => {
+  it('is offered the default Eating out by POST /api/v1/import', async () => {
     await seedDefaults();
 
-    expect((await apiImport(RESTAURANT_LINES, 'preview')).newCategories).toEqual([]);
-    await apiImport(RESTAURANT_LINES, 'commit');
-
-    expect(await filedUnder()).toEqual({ 'RESTORAN TEST 0000': 'Eating out' });
+    expect(await apiOffers(RESTAURANT_LINES)).toEqual({ 'RESTORAN TEST 0000': 'Eating out' });
   });
 
   it('keeps going to Restaurant in a profile made from the old rules, on both paths', async () => {
@@ -403,28 +411,23 @@ describe('worker import: a restaurant', () => {
     // The lines' sources go too, or the API's import would leave the deleted rows out.
     await env.DB.prepare('DELETE FROM transaction_sources').run();
     await env.DB.prepare('DELETE FROM transactions').run();
-    expect((await apiImport(RESTAURANT_LINES, 'preview')).newCategories).toEqual([]);
-    await apiImport(RESTAURANT_LINES, 'commit');
-    expect(await filedUnder()).toEqual({ 'RESTORAN TEST 0000': 'Restaurant' });
+    expect(await apiOffers(RESTAURANT_LINES)).toEqual({ 'RESTORAN TEST 0000': 'Restaurant' });
   });
 });
 
 describe('worker import from the API: an expense never takes a category only income goes under', () => {
-  it('files a card payment the rules know nothing of under the fallback, not Salary', async () => {
+  it('offers a card payment the rules know nothing of no category, not Salary', async () => {
     await seedDefaults();
     // 'POS PLAĆANJE' held the old Salary keyword 'plaća' as a substring.
-    const done = await apiImport(
-      [
-        ['POS PLAĆANJE TEST SHOP 0000', -12],
-        ['ISPLATA PLAĆE TEST EMPLOYER', 1000],
-      ],
-      'commit'
-    );
-    expect(done.imported).toBe(2);
-    expect(await filedUnder()).toEqual({
-      'POS PLAĆANJE TEST SHOP 0000': 'Other',
+    const lines: Array<[string, number]> = [
+      ['POS PLAĆANJE TEST SHOP 0000', -12],
+      ['ISPLATA PLAĆE TEST EMPLOYER', 1000],
+    ];
+    expect(await apiOffers(lines)).toEqual({
+      'POS PLAĆANJE TEST SHOP 0000': null,
       'ISPLATA PLAĆE TEST EMPLOYER': 'Salary',
     });
+    expect((await apiImport(lines, 'commit')).imported).toBe(2);
     const { results } = await env.DB.prepare(
       "SELECT type FROM categories WHERE profile_id = ? AND name = 'Salary'"
     )
@@ -436,8 +439,8 @@ describe('worker import from the API: an expense never takes a category only inc
   it("reads the profile's own category types: a spending Salary takes an expense", async () => {
     // A business paying salaries: its Salary is spending, so an expense row may take it.
     await addCategory('Salary', 'expense');
-    const done = await apiImport([['NETO PLAĆA TEST STAFF 11/2026', -900]], 'commit');
-    expect(done.imported).toBe(1);
-    expect(await filedUnder()).toEqual({ 'NETO PLAĆA TEST STAFF 11/2026': 'Salary' });
+    expect(await apiOffers([['NETO PLAĆA TEST STAFF 11/2026', -900]])).toEqual({
+      'NETO PLAĆA TEST STAFF 11/2026': 'Salary',
+    });
   });
 });
