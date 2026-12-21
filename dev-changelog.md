@@ -86,7 +86,8 @@ the 14th, 14 days against all 30 or 31 of the month before (`worker/src/routes/d
     with entries keeping its ordinary rows.
   - `tests/dashboard-future-month.spec.ts` (2): next month in the real app, and this month's
     "vs 1–N" label, whole at 390 px.
-### The session cookie is host-only: `__Host-fm_session`
+
+### The session cookie is host-only: `__Host-fm_session` (#927)
 
 - **The cookie** (`worker/src/auth.ts`): outside local development the session is
   `__Host-fm_session`, set on the API's host with `Secure; HttpOnly; SameSite=Lax; Path=/` and no
@@ -645,6 +646,7 @@ paid the bill. Invented data only in every test (`shared/contract/holderProfile.
 - **Test** (`frontend/tests/section-heading-orbit.spec.ts`): the drift is held at both ends and each
   dot may be 1.5 px off. The dot was measured wherever the run's speed had put it, so the fault passed
   or failed with the runner.
+
 ### Net worth's panel, one week start, and chart labels a phone can read
 
 - **Net worth's info panel** (`DashboardRedesign.tsx` `netWorthTrace`, `components/TraceDrawer.tsx`):
