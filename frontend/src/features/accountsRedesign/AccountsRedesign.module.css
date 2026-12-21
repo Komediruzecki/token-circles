@@ -140,13 +140,6 @@
   min-width: 0;
 }
 
-/* A card title with its InfoTip beside it; the tip reaches into the head's 12 px (overhang). */
-.titleRow {
-  display: flex;
-  align-items: center;
-  min-width: 0;
-}
-
 /* Flat whole-unit AccountCircles card */
 .constellationWrap {
   display: flex;

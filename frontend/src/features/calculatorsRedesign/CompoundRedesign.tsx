@@ -19,7 +19,7 @@ import {
   textWidth,
 } from '../../components/charts'
 import { GlobalHeaderActions } from '../../components/GlobalUtility/GlobalHeaderActions'
-import InfoTip from '../../components/InfoTip'
+import InfoTip, { InfoTipRow } from '../../components/InfoTip'
 import PageTitle from '../../components/PageTitle'
 import { currencySymbol } from '../../core/currencies'
 import { signalPageReady } from '../../core/pageTransition'
@@ -989,7 +989,7 @@ export default function CompoundRedesign() {
         {/* Full-width c-12: Compact Return Rate Comparison Table */}
         <section class={`${shell.card} ${shell.c12}`} data-test-id="compound-scenarios-card">
           <div class={shell.cardHead}>
-            <div class={styles.titleRow}>
+            <InfoTipRow>
               <h2 class={shell.cardTitle}>Return rate comparison</h2>
               <InfoTip
                 text="Every row uses the same deposit and monthly saving. Only the return rate changes."
@@ -997,7 +997,7 @@ export default function CompoundRedesign() {
                 testId="compound-scenarios-info"
                 overhang
               />
-            </div>
+            </InfoTipRow>
           </div>
           <div class={`${shell.cardBody} ${styles.tableBodyWrap}`}>
             <table class={styles.dataTable} data-test-id="compound-scenarios-table">

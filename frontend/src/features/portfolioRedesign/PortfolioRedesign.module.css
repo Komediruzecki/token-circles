@@ -669,10 +669,3 @@
     forced-color-adjust: auto;
   }
 }
-
-/* A card's title and the "i" after it, on one line. */
-.titleRow {
-  display: flex;
-  align-items: center;
-  min-width: 0;
-}

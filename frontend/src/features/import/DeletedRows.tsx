@@ -10,7 +10,7 @@
 import { createSignal, For, Show } from 'solid-js'
 import { formatDate } from '../../../../shared/dateFormat'
 import { DELETED_ROWS_LIST } from '../../../../shared/transactionSources'
-import InfoTip from '../../components/InfoTip'
+import InfoTip, { InfoTipRow } from '../../components/InfoTip'
 import { formatCurrency } from '../../core/api'
 import { apiFetch } from '../../core/apiFetch'
 import { useAppState } from '../../core/appStore'
@@ -128,7 +128,7 @@ export function DeletedRows() {
         aria-labelledby="deleted-rows-title"
       >
         <div class={styles.head}>
-          <div class={styles.titleRow}>
+          <InfoTipRow>
             <h2 id="deleted-rows-title" class={pageStyles.settingsCardTitle}>
               {DELETED_ROWS_LIST} ({total()})
             </h2>
@@ -137,7 +137,7 @@ export function DeletedRows() {
               testId="deleted-rows-info"
               text={DELETED_ROWS_INTRO}
             />
-          </div>
+          </InfoTipRow>
           <button
             type="button"
             class={`${pageStyles.btn} ${pageStyles.btnSecondary} ${styles.action}`}

@@ -1,5 +1,5 @@
 import { createEffect, createSignal, For, onCleanup, Show } from 'solid-js'
-import InfoTip from '../../components/InfoTip'
+import InfoTip, { InfoTipRow } from '../../components/InfoTip'
 import { WidgetBoundary } from '../../components/WidgetBoundary'
 import styles from './DashboardCard.module.css'
 import type { JSX } from 'solid-js'
@@ -101,7 +101,7 @@ function CardFrame(props: DashboardCardProps) {
     >
       <header class={styles.header}>
         <div class={styles.heading}>
-          <div class={styles.titleRow}>
+          <InfoTipRow>
             <h2 class={styles.title}>{props.title}</h2>
             <Show when={props.info}>
               {(text) => (
@@ -115,7 +115,7 @@ function CardFrame(props: DashboardCardProps) {
                 />
               )}
             </Show>
-          </div>
+          </InfoTipRow>
           {/* Not above a failure: a sentence worked out from data that did not load says what is
               not so ("No recurring charges due"). */}
           <Show when={props.sentence && !props.error}>

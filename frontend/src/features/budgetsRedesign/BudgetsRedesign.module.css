@@ -376,13 +376,6 @@
   flex-wrap: wrap;
 }
 
-/* A card title with its InfoTip beside it; the tip reaches into the head's 12 px (overhang). */
-.titleRow {
-  display: flex;
-  align-items: center;
-  min-width: 0;
-}
-
 /* Desktop table strict column alignment across 900px, 1024px, 1280px, 1440px */
 .allocTable {
   table-layout: fixed;

@@ -14,12 +14,6 @@
 }
 
 /* The heading and its info, on one line. */
-.titleRow {
-  display: flex;
-  align-items: center;
-  min-width: 0;
-}
-
 .head h2 {
   margin: 0;
   min-width: 0;

@@ -49,7 +49,7 @@ interface InfoTipProps {
    * and a generic name would leave that reachable by sighted pointer alone.
    */
   label?: string
-  /** Shows a subtle accent dot on the icon when a scope filter or exclusion is active. */
+  /** Marks the glyph with a small azure dot when a scope filter or exclusion is active. */
   active?: boolean
   /**
    * Allows interacting with buttons or links inside the panel. Keeps the panel open while the
@@ -71,6 +71,20 @@ interface InfoTipProps {
    * a row's padding), so the box still meets no neighbour.
    */
   overhang?: boolean
+}
+
+/**
+ * A title, or a sentence, and its "i" on one line: the heading holds only its words (a button
+ * inside an h2 would be read as part of the title) and the tip follows it, 4 px after the last
+ * letter. Every page uses this one row instead of writing its own.
+ */
+export function InfoTipRow(props: { children: JSX.Element; as?: 'div' | 'span'; class?: string }) {
+  const cls = () => [styles.row, props.class ?? ''].filter(Boolean).join(' ')
+  return (
+    <Show when={props.as === 'span'} fallback={<div class={cls()}>{props.children}</div>}>
+      <span class={cls()}>{props.children}</span>
+    </Show>
+  )
 }
 
 /** Keeps the panel inside the viewport with a margin, whichever edge it runs at. */
@@ -313,14 +327,18 @@ export default function InfoTip(props: InfoTipProps) {
         >
           <circle cx="12" cy="12" r="10" />
           <path stroke-linecap="round" d="M12 16v-4m0-4h.01" />
+          {/* Something narrows the figure (a profile, a tag, excluded categories): a small dot
+              in the accent, cut out of the ring by the card's own colour. Never the warm accent,
+              which means "time-sensitive" and appears once per view (DESIGN.md). */}
           <Show when={props.active}>
             <circle
-              cx="19.5"
-              cy="4.5"
-              r="4.5"
-              fill="var(--accent-warm, var(--primary))"
+              cx="20"
+              cy="4"
+              r="3.5"
+              fill="var(--primary)"
               stroke="var(--card-bg, var(--bg))"
               stroke-width="1.5"
+              data-info-tip-dot=""
             />
           </Show>
         </svg>

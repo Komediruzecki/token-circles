@@ -81,13 +81,16 @@
     0 0 0 4px var(--primary);
 }
 
-.trigger[data-active='true'] {
-  color: var(--primary-text);
-}
+/* A narrowed scope is said by the glyph's dot alone (InfoTip.tsx): the glyph keeps its ink and
+   draws no disc at rest, so four narrowed figures in one card are four small marks, not four
+   tinted buttons. */
 
-.trigger[data-active='true'] svg {
-  background: color-mix(in oklab, var(--accent-warm, var(--primary)) 16%, transparent);
-  box-shadow: 0 0 0 4px color-mix(in oklab, var(--accent-warm, var(--primary)) 16%, transparent);
+/* InfoTipRow: a title and its "i" on one line. min-width 0 lets a long title shrink in a flex
+   head instead of pushing the card wider. */
+.row {
+  display: flex;
+  align-items: center;
+  min-width: 0;
 }
 
 /* At the end of the page, outside every dialog's stacking, so above the highest dialog overlay

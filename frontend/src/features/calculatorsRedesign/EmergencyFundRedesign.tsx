@@ -20,7 +20,7 @@ import {
   textWidth,
 } from '../../components/charts'
 import { GlobalHeaderActions } from '../../components/GlobalUtility/GlobalHeaderActions'
-import InfoTip from '../../components/InfoTip'
+import InfoTip, { InfoTipRow } from '../../components/InfoTip'
 import PageTitle from '../../components/PageTitle'
 import { apiGet } from '../../core/api'
 import { useAppState } from '../../core/appStore'
@@ -546,7 +546,7 @@ export default function EmergencyFundRedesign() {
             data-read-only-ok=""
           >
             <div class={shell.cardHead}>
-              <div class={styles.titleRow}>
+              <InfoTipRow>
                 <h2 class={shell.cardTitle}>Simulate runway</h2>
                 <InfoTip
                   text="Pre-filled from your savings accounts and expense history."
@@ -554,7 +554,7 @@ export default function EmergencyFundRedesign() {
                   testId="emergency-simulator-info"
                   overhang
                 />
-              </div>
+              </InfoTipRow>
             </div>
             <div class={shell.cardBody}>
               <div class={styles.sliderStack}>

@@ -30,13 +30,6 @@
   margin-left: 4px;
 }
 
-/* A card title with its InfoTip beside it; the tip reaches into the head's 12 px (overhang). */
-.titleRow {
-  display: flex;
-  align-items: center;
-  min-width: 0;
-}
-
 .kpiHeaderNote {
   font-size: 12px;
   color: var(--text-secondary);
