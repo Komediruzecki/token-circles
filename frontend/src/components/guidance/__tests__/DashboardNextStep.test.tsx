@@ -443,3 +443,71 @@ describe('answer sync across Dashboard and Progress cards', () => {
     expect(host.querySelector('[data-test-id="next-step-problem"]')).toBeNull()
   })
 })
+
+describe('Your next step folds and hides on Dashboard (the Overview view settings)', () => {
+  async function mountWith(
+    view: GuidanceView,
+    opts: { collapsed?: boolean; hidden?: boolean } = {}
+  ): Promise<{ host: HTMLDivElement; onCollapsedChange: ReturnType<typeof vi.fn> }> {
+    const { createRoot, createSignal } = await import('solid-js')
+    const [collapsed, setCollapsed] = createRoot(() => createSignal(opts.collapsed ?? false))
+    const onCollapsedChange = vi.fn((next: boolean) => setCollapsed(next))
+    host = document.createElement('div')
+    document.body.appendChild(host)
+    dispose = render(
+      () => (
+        <DashboardNextStep
+          view={() => view}
+          hidden={() => opts.hidden ?? false}
+          collapsed={collapsed}
+          onCollapsedChange={onCollapsedChange}
+        />
+      ),
+      host
+    )
+    return { host, onCollapsedChange }
+  }
+  const q = (c: HTMLElement, id: string) => c.querySelector(`[data-test-id="${id}"]`)
+
+  it('folds to its heading and step from a button in its head, and opens again', async () => {
+    const { host: c, onCollapsedChange } = await mountWith(viewOf(YEAR))
+    const toggle = q(c, 'next-step-collapse') as HTMLButtonElement
+    expect(toggle.getAttribute('aria-expanded')).toBe('true')
+    expect(q(c, 'next-step-why')).not.toBeNull()
+    toggle.click()
+    expect(onCollapsedChange).toHaveBeenLastCalledWith(true)
+    expect(toggle.getAttribute('aria-expanded')).toBe('false')
+    // Folded: the heading and the step's title stay, the rest goes.
+    expect(q(c, 'next-step-title')).not.toBeNull()
+    for (const id of ['next-step-why', 'next-step-meter', 'next-step-action', 'next-step-circles'])
+      expect(q(c, id), id).toBeNull()
+    toggle.click()
+    expect(onCollapsedChange).toHaveBeenLastCalledWith(false)
+    expect(q(c, 'next-step-why')).not.toBeNull()
+  })
+
+  it('opens folded when it was left folded', async () => {
+    const { host: c } = await mountWith(viewOf(YEAR), { collapsed: true })
+    expect(q(c, 'next-step-collapse')?.getAttribute('aria-expanded')).toBe('false')
+    expect(q(c, 'next-step-why')).toBeNull()
+  })
+
+  it('is gone when hidden in Views, while Getting started keeps its own place', async () => {
+    const { host: c } = await mountWith(viewOf(YEAR), { hidden: true })
+    expect(shows(c)).toEqual({ gettingStarted: false, nextStep: false })
+    dispose?.()
+    host.remove()
+    record.set!({ hidden: false })
+    const { host: c2 } = await mountWith(viewOf(SEVEN_MONTHS), { hidden: true })
+    expect(shows(c2)).toEqual({ gettingStarted: true, nextStep: false })
+  })
+
+  it('has no fold button where nothing keeps the choice, as on Progress', () => {
+    host = document.createElement('div')
+    document.body.appendChild(host)
+    const view = viewOf(YEAR)
+    dispose = render(() => <NextStepCard step={view.next} view={view} />, host)
+    expect(q(host, 'next-step-card')).not.toBeNull()
+    expect(q(host, 'next-step-collapse')).toBeNull()
+  })
+})

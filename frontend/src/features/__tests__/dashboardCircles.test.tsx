@@ -182,3 +182,56 @@ describe('the profile the circles are about, on a Dashboard that adds up a house
     }
   )
 })
+
+describe('Your next step on Overview: folded or hidden, and back with Reset to defaults', () => {
+  const card = () => host.querySelector('[data-test-id="next-step-card"]')
+  const remount = async () => {
+    dispose?.()
+    dispose = undefined
+    host.innerHTML = ''
+    await mountDashboard('overview')
+  }
+  const openViews = async () => {
+    host.querySelector<HTMLButtonElement>('[data-test-id="dashboard-views"]')!.click()
+    await settle()
+  }
+  const reset = () =>
+    host.querySelector<HTMLButtonElement>('[data-test-id="dashboard-views-reset"]')!
+
+  afterEach(() => {
+    localStorage.removeItem('dashboard_widgets')
+  })
+
+  it('stays folded after a reload, and Reset to defaults opens it again', async () => {
+    await mountDashboard('overview')
+    host.querySelector<HTMLButtonElement>('[data-test-id="next-step-collapse"]')!.click()
+    await settle()
+    expect(card()?.getAttribute('data-folded')).toBe('true')
+    await remount()
+    expect(card()?.getAttribute('data-folded')).toBe('true')
+    await openViews()
+    expect(reset().getAttribute('aria-disabled')).toBeNull()
+    reset().click()
+    await settle()
+    expect(card()?.getAttribute('data-folded')).toBeNull()
+    expect(reset().getAttribute('aria-disabled')).toBe('true')
+  })
+
+  it('stays hidden after a reload once switched off in Views, and Reset brings it back', async () => {
+    await mountDashboard('overview')
+    await openViews()
+    host
+      .querySelector<HTMLInputElement>('[data-test-id="dashboard-views-row-next-step"] input')!
+      .click()
+    await settle()
+    expect(card()).toBeNull()
+    await remount()
+    expect(card()).toBeNull()
+    await openViews()
+    const row = host.querySelector('[data-test-id="dashboard-views-row-next-step"] input')
+    expect((row as HTMLInputElement).checked).toBe(false)
+    reset().click()
+    await settle()
+    expect(card()).not.toBeNull()
+  })
+})

@@ -35,6 +35,53 @@
   gap: 6px 12px;
 }
 
+/* Dashboard's fold: at the head's end, after the circle. Its box reaches into the card's padding
+   above and the gap before the title below, so the head keeps its height. The chevron points up
+   while the card is open (press to fold) and down while it is folded. */
+.head > .circle,
+.eyebrow + .fold {
+  margin-inline-start: auto;
+}
+
+.fold {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  margin-block: -6px;
+  margin-inline-end: -8px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition:
+    background-color var(--motion-fast, 120ms) var(--ease-standard, ease),
+    color var(--motion-fast, 120ms) var(--ease-standard, ease);
+}
+
+.fold svg {
+  transform: rotate(180deg);
+  transition: transform var(--motion-fast, 120ms) var(--ease-standard, ease);
+}
+
+.fold[aria-expanded='false'] svg {
+  transform: none;
+}
+
+.fold:hover {
+  background: var(--surface-hover);
+  color: var(--text-primary, var(--text));
+}
+
+.fold:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
+}
+
 .eyebrow {
   display: inline-flex;
   align-items: center;
@@ -276,4 +323,21 @@
 /* The article that answers the step's why (ArticleLink), straight under it. */
 .card .article {
   margin: -4px 0 -10px;
+}
+
+/* 48 px on a touch screen, as every control on this card (circles-phone.spec.ts). */
+@media (max-width: 768px), (pointer: coarse) {
+  .fold {
+    width: 48px;
+    height: 48px;
+    margin-block: -14px;
+    margin-inline-end: -16px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fold,
+  .fold svg {
+    transition: none;
+  }
 }

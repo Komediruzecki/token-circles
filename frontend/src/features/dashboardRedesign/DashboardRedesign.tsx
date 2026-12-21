@@ -34,7 +34,8 @@ import {
   DEFAULT_VISIBLE,
   DEFAULT_WIDGET_ORDER,
   loadWidgetPrefs,
-  WIDGET_STORAGE_KEY,
+  saveWidgetPrefs,
+  widgetsAtDefaults,
 } from '../../core/dashboardWidgets'
 import { entityVersion } from '../../core/dataVersions'
 import { gettingStartedKnown, gettingStartedRecord } from '../../core/gettingStarted'
@@ -148,6 +149,15 @@ export default function DashboardRedesign() {
 
   const initialPrefs = loadWidgetPrefs()
   const [visibleWidgets, setVisibleWidgets] = createSignal<string[]>(initialPrefs.visible)
+  const [collapsedWidgets, setCollapsedWidgets] = createSignal<string[]>(initialPrefs.collapsed)
+  const keepWidgetPrefs = () => {
+    saveWidgetPrefs({
+      visible: visibleWidgets(),
+      order: DEFAULT_WIDGET_ORDER,
+      collapsed: collapsedWidgets(),
+    })
+  }
+  const widgetsAreDefault = () => widgetsAtDefaults(visibleWidgets(), collapsedWidgets())
 
   const [metrics, setMetrics] = createSignal<Models.DashboardMetrics | null>(null)
   const [monthlyData, setMonthlyData] = createSignal<Models.DashboardChartData | null>(null)
@@ -223,31 +233,25 @@ export default function DashboardRedesign() {
   keepTagOnAddress()
 
   const toggleWidget = (id: string) => {
-    setVisibleWidgets((prev) => {
-      const next = prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
-      try {
-        localStorage.setItem(
-          WIDGET_STORAGE_KEY,
-          JSON.stringify({ visibleWidgets: next, widgetOrder: DEFAULT_WIDGET_ORDER })
-        )
-      } catch {
-        /* ignore storage quota */
-      }
-      return next
+    setVisibleWidgets((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+    )
+    keepWidgetPrefs()
+  }
+
+  /** Folds or opens a card in place (Your next step); kept with the rest of the layout. */
+  const setWidgetCollapsed = (id: string, collapsed: boolean) => {
+    setCollapsedWidgets((prev) => {
+      const rest = prev.filter((item) => item !== id)
+      return collapsed ? [...rest, id] : rest
     })
+    keepWidgetPrefs()
   }
 
   const resetWidgets = () => {
-    const next = [...DEFAULT_VISIBLE]
-    setVisibleWidgets(next)
-    try {
-      localStorage.setItem(
-        WIDGET_STORAGE_KEY,
-        JSON.stringify({ visibleWidgets: next, widgetOrder: DEFAULT_WIDGET_ORDER })
-      )
-    } catch {
-      /* ignore storage quota */
-    }
+    setVisibleWidgets([...DEFAULT_VISIBLE])
+    setCollapsedWidgets([])
+    keepWidgetPrefs()
   }
 
   const isVisible = (id: string) => visibleWidgets().includes(id)
@@ -824,7 +828,15 @@ export default function DashboardRedesign() {
       <Show when={!activeIsTotalsOnly()}>
         <WidgetBoundary id="next-step" title="Your next step">
           <div class={styles.nextStepWrap}>
-            <DashboardNextStep view={guidance} profile={circlesProfile} />
+            <DashboardNextStep
+              view={guidance}
+              profile={circlesProfile}
+              hidden={() => !isVisible('next-step')}
+              collapsed={() => collapsedWidgets().includes('next-step')}
+              onCollapsedChange={(collapsed) => {
+                setWidgetCollapsed('next-step', collapsed)
+              }}
+            />
           </div>
         </WidgetBoundary>
       </Show>
@@ -1172,6 +1184,7 @@ export default function DashboardRedesign() {
         visibleWidgets={visibleWidgets()}
         onToggleWidget={toggleWidget}
         onResetWidgets={resetWidgets}
+        widgetsAtDefaults={widgetsAreDefault()}
         billEditor={billEditor}
       />
 

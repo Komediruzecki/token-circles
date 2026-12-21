@@ -11,6 +11,8 @@ export const WIDGET_STORAGE_KEY = 'dashboard_widgets'
 
 /** Page order, top to bottom. Some ids render at a fixed spot: see FIXED_SPOT_WIDGETS. */
 export const DEFAULT_WIDGET_ORDER = [
+  // Your next step, the progress card at the top of Overview (components/guidance/NextStepCard).
+  'next-step',
   'badges',
   'metrics',
   'savings-gauge',
@@ -36,6 +38,7 @@ export const DEFAULT_WIDGET_ORDER = [
  * The savings gauge is the one that can be either: see `hasFixedSpot`.
  */
 export const FIXED_SPOT_WIDGETS: readonly string[] = [
+  'next-step',
   'badges',
   'metrics',
   'savings-gauge',
@@ -58,11 +61,12 @@ export function hasFixedSpot(id: string, order?: readonly string[]): boolean {
   return FIXED_SPOT_WIDGETS.includes(id)
 }
 
-/** "Reset Default" turns everything on, which is not the same as the first-run set below. */
+/** Every card Views can switch. Reset to defaults goes back to DEFAULT_VISIBLE, not to all of these. */
 export const ALL_WIDGET_IDS = DEFAULT_WIDGET_ORDER
 
 /** First run: enough to be useful without being a wall. */
 export const DEFAULT_VISIBLE = [
+  'next-step',
   'badges',
   'metrics',
   'savings-gauge',
@@ -80,6 +84,8 @@ export const DEFAULT_VISIBLE = [
 export interface WidgetPrefs {
   visible: string[]
   order: string[]
+  /** Cards folded to their heading in place (today only Your next step). */
+  collapsed: string[]
 }
 
 /** The card the savings gauge replaced, still in layouts saved before it. */
@@ -88,7 +94,11 @@ const GAUGE = 'savings-gauge'
 
 /** Drawn by the page in the saved order, under Show more; the rest have a spot of their own. */
 export const isTailWidget = (id: string): boolean =>
-  id !== 'badges' && id !== 'metrics' && id !== GAUGE && !id.startsWith('deck-')
+  id !== 'next-step' &&
+  id !== 'badges' &&
+  id !== 'metrics' &&
+  id !== GAUGE &&
+  !id.startsWith('deck-')
 
 /**
  * The savings gauge sits under the metrics, unless the order puts it after one of the widgets
@@ -146,10 +156,42 @@ export function loadWidgetPrefs(): WidgetPrefs {
         order.splice(DEFAULT_WIDGET_ORDER.indexOf(id), 0, id)
         if (DEFAULT_VISIBLE.includes(id) && !visible.includes(id)) visible.push(id)
       }
-      return { visible, order }
+      const collapsed = Array.isArray(parsed?.collapsedWidgets)
+        ? known(parsed.collapsedWidgets as unknown[])
+        : []
+      return { visible, order, collapsed }
     } catch {
       /* ignore */
     }
   }
-  return { visible: [...DEFAULT_VISIBLE], order: [...DEFAULT_WIDGET_ORDER] }
+  return { visible: [...DEFAULT_VISIBLE], order: [...DEFAULT_WIDGET_ORDER], collapsed: [] }
+}
+
+/** Writes the layout the page and Views share; a full store is ignored, as before. */
+export function saveWidgetPrefs(prefs: WidgetPrefs): void {
+  try {
+    localStorage.setItem(
+      WIDGET_STORAGE_KEY,
+      JSON.stringify({
+        visibleWidgets: prefs.visible,
+        widgetOrder: prefs.order,
+        collapsedWidgets: prefs.collapsed,
+      })
+    )
+  } catch {
+    /* ignore storage quota */
+  }
+}
+
+/**
+ * Whether Reset to defaults would change anything: the first-run cards are on, in any order, and
+ * none is collapsed. The order is not compared: Views cannot change it.
+ */
+export function widgetsAtDefaults(
+  visible: readonly string[],
+  collapsed: readonly string[]
+): boolean {
+  if (collapsed.length > 0) return false
+  const on = new Set(visible)
+  return on.size === DEFAULT_VISIBLE.length && DEFAULT_VISIBLE.every((id) => on.has(id))
 }
