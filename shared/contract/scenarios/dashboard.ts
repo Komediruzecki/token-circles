@@ -366,20 +366,9 @@ export const dashboard = [
     // DIFFERENCE dashboard-charts: the Worker's monthly rows carry the running total too.
     expect(charts.monthly).toEqual(api.runtime === 'worker' ? charts.cashFlow : monthly);
     // DIFFERENCE dashboard-charts
-    if (api.runtime === 'worker') {
-      expect(charts.byCategory).toEqual([
-        { name: 'Rent', color: '#1565c0', icon: 'tag', total: 500, count: 1 },
-        { name: 'Food', color: '#2e7d32', icon: 'tag', total: 190, count: 3 },
-      ]);
-      expect(charts.currency).toBe('EUR');
-    } else {
-      expect(charts.byCategory).toEqual([
-        { name: 'Rent', color: '#1565c0', icon: 'tag', total: 500, count: 1 },
-        { name: 'Food', color: '#2e7d32', icon: 'tag', total: thisMonth, count: ahead ? 1 : 2 },
-        { name: 'Uncategorized', color: '#999', icon: null, total: 20, count: 1 },
-      ]);
-      expect(charts.currency).toBe('USD');
-    }
+    expect(charts.currency).toBe(api.runtime === 'worker' ? 'EUR' : 'USD');
+    // Nothing read the all-time category sums: they are gone from both runtimes.
+    expect(charts.byCategory).toBeUndefined();
 
     // Net worth: today's balances, walked back month by month through every transaction.
     const worth = await read(api, expect, '/api/dashboard/net-worth');

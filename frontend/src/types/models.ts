@@ -551,7 +551,6 @@ export interface DashboardChartData {
 }
 
 export interface DashboardChartsResponse {
-  byCategory: { name: string; color: string; icon: string; total: number; count: number }[]
   monthly: { month: string; income: number; expense: number }[]
   cashFlow: { month: string; income: number; expense: number; cumulative: number }[]
   currency: string

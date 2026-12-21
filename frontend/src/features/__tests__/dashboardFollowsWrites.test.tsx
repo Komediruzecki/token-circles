@@ -54,7 +54,7 @@ const typed: Record<string, (...args: unknown[]) => Promise<unknown>> = {
   },
   getDashboardCharts: async () => {
     reads.push('api.getDashboardCharts')
-    return { byCategory: [], monthly: [], cashFlow: [], currency: 'EUR' }
+    return { monthly: [], cashFlow: [], currency: 'EUR' }
   },
   getNetWorth: async () => {
     reads.push('api.getNetWorth')

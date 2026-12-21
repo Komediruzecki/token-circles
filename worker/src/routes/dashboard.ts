@@ -516,21 +516,6 @@ dashboardRoutes.get('/api/dashboard/charts', requireAuth, async (c) => {
   const endStr = window?.to ?? localToday(c);
 
   const netT = internalTransferNettingSql('t', pids);
-  const byCategory = await db.all(
-    c.env.DB,
-    `
-    SELECT c.name, c.color, c.icon, SUM(COALESCE(t.amount_local, t.amount)) as total, COUNT(*) as count
-    FROM transactions t
-    JOIN categories c ON t.category_id = c.id AND c.profile_id = t.profile_id
-    WHERE t.profile_id ${inClause.sql} AND t.type = 'expense'${exclSql}${tagFilter.sql}${netT.clause}
-    GROUP BY c.id
-    ORDER BY total DESC
-    `,
-    inClause.param,
-    ...tagFilter.params,
-    ...netT.params
-  );
-
   const monthly = await db.all<{ month: string; type: string | null; total: number | null }>(
     c.env.DB,
     `
@@ -588,7 +573,6 @@ dashboardRoutes.get('/api/dashboard/charts', requireAuth, async (c) => {
   );
 
   return c.json({
-    byCategory,
     monthly: Object.values(monthlyMap),
     cashFlow,
     currency,
