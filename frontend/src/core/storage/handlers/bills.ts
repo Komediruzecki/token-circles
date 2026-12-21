@@ -28,6 +28,7 @@ import {
   daysFrom,
   dueDatesBetween,
   dueWithin,
+  inHouseholdOrder,
   isPaidUp,
   nextDueDate,
   openOccurrence,
@@ -282,7 +283,8 @@ export async function billsList(query?: URLSearchParams): Promise<Response> {
     const looks = await categoryLooks(pids)
     // Who imports, as the run above read it: read once per Bills read.
     const missed = await missedOf(all, today, imported)
-    const billsWithStatus: Record<string, unknown>[] = all.map((b) => ({
+    // In the order the Worker answers (inHouseholdOrder): profile by profile, active first, by name.
+    const billsWithStatus: Record<string, unknown>[] = inHouseholdOrder(all, pids).map((b) => ({
       ...normalizeBill(b),
       category_name: looks.get(b.category_id as number)?.name ?? null,
       category_color: looks.get(b.category_id as number)?.color ?? null,
@@ -385,7 +387,7 @@ export async function billsCalendar(query?: URLSearchParams): Promise<Response> 
         filed.add(`${row.bill_id}|${covers}`)
     }
   }
-  for (const b of bills) {
+  for (const b of inHouseholdOrder(bills, pids)) {
     // Each date the bill falls due in the month (shared/billSchedule.ts dueDatesBetween), as the
     // Worker draws them: a yearly bill in its month only, a weekly or biweekly one on each of its
     // days, none before its first due date.
