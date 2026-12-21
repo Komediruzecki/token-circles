@@ -1,5 +1,7 @@
 import { Hono, type Context } from 'hono';
-import { dateWindow } from '../../../shared/dateWindow';
+import { dateWindow, monthsSpanned } from '../../../shared/dateWindow';
+import { periodComparison } from '../../../shared/periodComparison';
+import { addDays } from '../../../shared/calendarMonths';
 import type { AppEnv } from '../index';
 import { requireAuth } from '../auth';
 import { getDetailProfileIds, getSummaryProfileIds } from '../profile';
@@ -108,12 +110,21 @@ dashboardRoutes.get('/api/dashboard', requireAuth, async (c) => {
   // measure of change for them, so the deltas come back null and the Dashboard shows none.
   const windowed = allTime || Boolean(dateFrom && dateTo);
 
-  // Previous month calculation.
+  // Previous month calculation: the month before, whole, which the net worth's change runs from
+  // the end of.
   const prevMonth = month === 1 ? 12 : month - 1;
   const prevYear = month === 1 ? year - 1 : year;
   const prevStartDate = `${prevYear}-${String(prevMonth).padStart(2, '0')}-01`;
   const prevLastDay = new Date(prevYear, prevMonth, 0).getDate();
   const prevEndDate = `${prevYear}-${String(prevMonth).padStart(2, '0')}-${String(prevLastDay).padStart(2, '0')}`;
+
+  // What income and expenses are compared with (shared/periodComparison.ts): a month still running
+  // with the same days of the month before, a finished one whole with whole, and a month that has
+  // not started with nothing. It compared 21 days of December with all of November.
+  const today = localToday(c);
+  const comparison = windowed
+    ? null
+    : periodComparison('month', { from: startDate, to: endDate }, today);
 
   const netT = internalTransferNettingSql('t', pids);
 
@@ -138,32 +149,39 @@ dashboardRoutes.get('/api/dashboard', requireAuth, async (c) => {
     else if (r.type === 'transfer') summary.balance += r.total ?? 0;
   }
 
-  // Previous month summary for MoM deltas.
-  const prevMonthly = windowed
-    ? []
-    : await db.all<TypeTotalRow>(
-        c.env.DB,
-        `SELECT t.type, SUM(COALESCE(t.amount_local, t.amount)) as total
-         FROM transactions t
-         LEFT JOIN categories c ON t.category_id = c.id AND c.profile_id = t.profile_id
-         WHERE t.profile_id ${inClause.sql} AND t.date >= ? AND t.date <= ?${exclSql}${tagFilter.sql}${netT.clause}
-         GROUP BY t.type`,
-        inClause.param,
-        prevStartDate,
-        prevEndDate,
-        ...tagFilter.params,
-        ...netT.params
-      );
+  const sums = async (from: string, to: string) => {
+    const rows = await db.all<TypeTotalRow>(
+      c.env.DB,
+      `SELECT t.type, SUM(COALESCE(t.amount_local, t.amount)) as total
+       FROM transactions t
+       LEFT JOIN categories c ON t.category_id = c.id AND c.profile_id = t.profile_id
+       WHERE t.profile_id ${inClause.sql} AND t.date >= ? AND t.date <= ?${exclSql}${tagFilter.sql}${netT.clause}
+       GROUP BY t.type`,
+      inClause.param,
+      from,
+      to,
+      ...tagFilter.params,
+      ...netT.params
+    );
+    const out = { income: 0, expense: 0 };
+    for (const r of rows) {
+      if (r.type === 'income') out.income = r.total ?? 0;
+      else if (r.type === 'expense') out.expense = r.total ?? 0;
+    }
+    return out;
+  };
 
-  const prevSummary = { income: 0, expense: 0, balance: 0 };
-  for (const r of prevMonthly) {
-    if (r.type === 'income') prevSummary.income = r.total ?? 0;
-    else if (r.type === 'expense') prevSummary.expense = r.total ?? 0;
-    else if (r.type === 'transfer') prevSummary.balance += r.total ?? 0;
-  }
+  // The days of this month that count for the change: to today while it runs, else all of it.
+  const comparedNow =
+    comparison && comparison.current.to < endDate
+      ? await sums(comparison.current.from, comparison.current.to)
+      : summary;
+  const comparedBefore = comparison
+    ? await sums(comparison.previous.from, comparison.previous.to)
+    : null;
 
-  const momIncomeDelta = windowed ? null : summary.income - prevSummary.income;
-  const momExpenseDelta = windowed ? null : summary.expense - prevSummary.expense;
+  const momIncomeDelta = comparedBefore ? comparedNow.income - comparedBefore.income : null;
+  const momExpenseDelta = comparedBefore ? comparedNow.expense - comparedBefore.expense : null;
 
   const detailTagFilter = tagFilterClause(tagId, detailPids, 't');
   const recent =
@@ -204,7 +222,8 @@ dashboardRoutes.get('/api/dashboard', requireAuth, async (c) => {
   // counts on its own date. An account with no starting balance or date works back from its first
   // check. Rows for deleted accounts are left out.
   let momBalanceDelta: number | null = null;
-  if (!windowed) {
+  // A month that has not started has no change yet, the balances' included.
+  if (!windowed && comparison) {
     if (accounts.length === 0) {
       momBalanceDelta = 0;
     } else {
@@ -303,6 +322,8 @@ dashboardRoutes.get('/api/dashboard', requireAuth, async (c) => {
     momIncomeDelta,
     momExpenseDelta,
     momBalanceDelta,
+    // The days income and expenses were compared with, for the change line's label ("vs 1–21 Nov").
+    comparedWith: comparison ? { ...comparison.previous, partial: comparison.partial } : null,
     ...(dataScope ? { dataScope } : {}),
     ...(peopleLoans ? { peopleLoans } : {}),
   });
@@ -413,23 +434,18 @@ dashboardRoutes.get('/api/dashboard/summary', requireAuth, async (c) => {
   }
   ytdSummary.net = ytdSummary.income - ytdSummary.expense;
 
-  // Previous period comparison.
-  let prevStartDate: string;
-  let prevEndDate: string;
-  if (m) {
-    // Previous month. Mirrors the Express `==` (loose) comparisons.
-    const mNum = m as unknown as number;
-    const pm = mNum == 1 ? 12 : mNum - 1;
-    const py = mNum == 1 ? (y as number) - 1 : y;
-    prevStartDate = `${py}-${String(pm).padStart(2, '0')}-01`;
-    const nextPm = pm == 12 ? 1 : pm + 1;
-    const nextPy = pm == 12 ? (py as number) + 1 : py;
-    prevEndDate = `${nextPy}-${String(nextPm).padStart(2, '0')}-01`;
-  } else {
-    // Previous year.
-    prevStartDate = `${(y as number) - 1}-01-01`;
-    prevEndDate = `${y}-01-01`;
-  }
+  // What the period is compared with (shared/periodComparison.ts), as /api/dashboard does: a
+  // month or year still running with the same days of the one before, a finished one whole, one
+  // that has not started with nothing (an empty prevSummary). It compared 21 days of December with
+  // all of November, and 2026 to date with the whole of 2025.
+  const comparison = periodComparison(
+    m ? 'month' : 'year',
+    { from: startDate, to: addDays(endDate, -1) },
+    localToday(c)
+  );
+  // Exclusive end, as the queries here read it.
+  const prevStartDate = comparison?.previous.from ?? startDate;
+  const prevEndDate = comparison ? addDays(comparison.previous.to, 1) : startDate;
 
   const prevMonthly = await db.all<TypeTotalRow>(
     c.env.DB,
@@ -472,6 +488,7 @@ dashboardRoutes.get('/api/dashboard/summary', requireAuth, async (c) => {
     recent,
     ytd: ytdSummary,
     month: m ? `${y}-${String(m).padStart(2, '0')}` : y,
+    comparedWith: comparison ? { ...comparison.previous, partial: comparison.partial } : null,
     currency,
     ...(dataScope ? { dataScope } : {}),
   });
@@ -531,10 +548,16 @@ dashboardRoutes.get('/api/dashboard/charts', requireAuth, async (c) => {
     ...netT.params
   );
 
+  // A bar for every month of the window, those with no rows too: only months with rows came back,
+  // so an empty month was skipped and the bars ended at the last month that had any, a month that
+  // has not started included.
   const monthlyMap: Record<
     string,
     { month: string; income: number; expense: number; cumulative?: number }
   > = {};
+  for (const month of monthsSpanned(startStr, endStr)) {
+    monthlyMap[month] = { month, income: 0, expense: 0 };
+  }
   for (const r of monthly) {
     if (!monthlyMap[r.month]) monthlyMap[r.month] = { month: r.month, income: 0, expense: 0 };
     if (r.type === 'income') monthlyMap[r.month]!.income = r.total ?? 0;
