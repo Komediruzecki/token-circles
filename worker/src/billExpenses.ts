@@ -226,8 +226,9 @@ export function expenseRemovalStatements(
 /**
  * The statement that gives the bank's charge the note and category of the expense autopay wrote,
  * each only when the charge has none, before the expense goes. It reads them from the expense as
- * it stands, so a note the person added to it since comes along. Holds only while `claim` does and
- * the expense is still there.
+ * it stands, so a note the person added to it since comes along. A category it takes is the bill's,
+ * which the person chose (shared/filedBy.ts). Holds only while `claim` does and the expense is
+ * still there.
  */
 export function carryExpenseStatement(
   DB: D1Database,
@@ -243,7 +244,10 @@ export function carryExpenseStatement(
                          ELSE notes END,
             category_id = coalesce(category_id,
                                    (SELECT e.category_id FROM transactions e
-                                     WHERE e.id = ? AND e.profile_id = ?))
+                                     WHERE e.id = ? AND e.profile_id = ?)),
+            filed_by = CASE WHEN category_id IS NOT NULL THEN filed_by END,
+            filed_category_id = CASE WHEN category_id IS NOT NULL THEN filed_category_id END,
+            filed_at = CASE WHEN category_id IS NOT NULL THEN filed_at END
       WHERE id = ? AND profile_id = ?
         AND EXISTS (SELECT 1 FROM transactions e WHERE e.id = ? AND e.profile_id = ?)
         AND ${claim.sql}`

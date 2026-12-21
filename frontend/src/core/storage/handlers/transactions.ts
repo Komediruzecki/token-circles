@@ -19,6 +19,7 @@ import {
   CLIENT_KEY_DELETED_STATUS,
 } from '../../../../../shared/clientKeyDeleted'
 import { internalTransferGroupIds } from '../../../../../shared/crossProfileTransfer'
+import { namesCategory, NOT_FILED } from '../../../../../shared/filedBy'
 import { FORGIVE_MESSAGES, forgiveRowEditProblems } from '../../../../../shared/peopleForgive'
 import {
   assignChronologicalLoanRoles,
@@ -710,8 +711,11 @@ export async function transactionsUpdate(
     if (Object.keys(errs).length > 0) return refuse(errs)
   }
 
+  // An edit that names the category makes it the person's, one that names the category the app
+  // chose included, as on the Worker (shared/filedBy.ts).
+  const confirmed = before.filed_by && namesCategory(body) ? NOT_FILED : {}
   // Nothing to change: a save that changed only the tags, which go in a request of their own.
-  if (Object.keys(patch).length === 0) return ok()
+  if (Object.keys({ ...patch, ...confirmed }).length === 0) return ok()
   // The soft lock (decision 4): an edit that changes a checked period asks first, as on the
   // Worker. The row after the edit is the one updateTransaction stores, its local amount included.
   const local =
@@ -725,10 +729,10 @@ export async function transactionsUpdate(
     confirmsCheckChange(body)
   )
   if (locked) return json(locked, 409)
-  await adapter.updateTransaction(
-    id,
-    (unlink ? unlinkedPatch(patch) : patch) as Parameters<typeof adapter.updateTransaction>[1]
-  )
+  await adapter.updateTransaction(id, {
+    ...(unlink ? unlinkedPatch(patch) : patch),
+    ...confirmed,
+  } as Parameters<typeof adapter.updateTransaction>[1])
   // Recompute both the previous and new category (an edit may re-categorize the tx).
   const oldCat = toCat(before.category_id)
   const newCat = patch.category_id !== undefined ? patch.category_id : oldCat
@@ -996,6 +1000,8 @@ export async function transactionsBulk(body: unknown, headers?: HeadersInit): Pr
           if (patch.type !== undefined && tx.type === 'transfer') {
             patch.transfer_account_id = null
           }
+          // The person's from now on, the app's own choice picked again included.
+          if ('category_id' in patch) Object.assign(patch, NOT_FILED)
           if ('category_id' in patch && !bulkTargetCatHoldsLoans) {
             patch.person_id = null
             patch.loan_role = null
@@ -1204,6 +1210,7 @@ export async function transactionsMarkLoan(
     const updatedRow = {
       ...row,
       category_id: targetCatId,
+      ...NOT_FILED,
       person_id: resolvedPerson?.id ?? null,
       loan_role: role,
       ...(row.transfer_group_id ? { transfer_group_id: null, transfer_role: null } : {}),

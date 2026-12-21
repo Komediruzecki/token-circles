@@ -210,7 +210,7 @@ describe('MCP people ledger tools', () => {
   it('supports mark_loan_rows and merge_people with dryRun before committing', async () => {
     await env.DB.batch([
       env.DB.prepare(
-        "INSERT INTO transactions (id, profile_id, account_id, category_id, type, amount, amount_local, currency, date, description) VALUES (98541, ?, 98521, 98531, 'expense', 45, 45, 'EUR', '2026-05-02', 'Paid dinner for Ben')"
+        "INSERT INTO transactions (id, profile_id, account_id, category_id, type, amount, amount_local, currency, date, description, filed_by, filed_category_id, filed_at) VALUES (98541, ?, 98521, 98531, 'expense', 45, 45, 'EUR', '2026-05-02', 'Paid dinner for Ben', 'keyword', 98531, '2026-05-02T09:00:00.000Z')"
       ).bind(PROFILE_ID),
       env.DB.prepare(
         "INSERT INTO transactions (id, profile_id, account_id, category_id, type, amount, amount_local, currency, date, description) VALUES (98542, ?, 98521, 98531, 'expense', 20, 20, 'EUR', '2026-05-04', 'Taxi for Ben K')"
@@ -245,6 +245,13 @@ describe('MCP people ledger tools', () => {
         dryRun: false,
       })
     );
+
+    // A keyword had filed the first one; its loan category is the person's choice.
+    expect(
+      await env.DB.prepare(
+        'SELECT filed_by, filed_category_id, filed_at FROM transactions WHERE id = 98541'
+      ).first()
+    ).toEqual({ filed_by: null, filed_category_id: null, filed_at: null });
 
     const beforeMerge = unwrap(await callMcp('list_people', {}));
     expect(beforeMerge.people).toHaveLength(2);

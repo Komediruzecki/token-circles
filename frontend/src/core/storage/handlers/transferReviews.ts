@@ -9,6 +9,7 @@ import {
 } from '../../../../../shared/bankImport/rulesSpec'
 import { SUB_ACCOUNT_CATEGORY } from '../../../../../shared/bankImport/subAccounts'
 import { CHECKED_PERIOD_KIND, CHECKED_PERIOD_MESSAGES } from '../../../../../shared/checkedPeriod'
+import { filedColumns, NOT_FILED } from '../../../../../shared/filedBy'
 import { kindForName } from '../../../../../shared/guidance/kinds'
 import { planImport } from '../../../../../shared/importPlan'
 import { rowAsRead, ROWS_CHANGED, stillAsRead } from '../../../../../shared/rowGuard'
@@ -97,6 +98,9 @@ function asTransaction(row: Row): ReviewTransaction {
     reconciled_at: row.reconciled_at ?? null,
     transfer_reconciled: row.transfer_reconciled ?? 0,
     transfer_reconciled_at: row.transfer_reconciled_at ?? null,
+    filed_by: row.filed_by ?? null,
+    filed_category_id: idOrNull(row.filed_category_id),
+    filed_at: row.filed_at ?? null,
   }
 }
 
@@ -294,6 +298,7 @@ async function decide(
       await txStore.put({
         ...kept,
         ...plan.kept,
+        ...NOT_FILED,
         person_id: null,
         loan_role: null,
         tag_ids: tags,
@@ -491,6 +496,7 @@ export async function transferReviewsScan(body: unknown, headers?: HeadersInit):
       await txStore.put({
         ...kept,
         ...link.kept,
+        ...NOT_FILED,
         person_id: null,
         loan_role: null,
         tag_ids: tags,
@@ -748,7 +754,8 @@ async function addWaiting(
 /** The kept row as it was before linking, keeping the fields linking never touched. */
 function keptRecord(ctx: UnlinkContext, now: string): Row {
   const { category_name: _name, ...kept } = ctx.kept
-  return { ...ctx.transaction, ...kept, updated_at: now }
+  const filed = filedColumns(ctx.plan.keptFiled, kept.category_id)
+  return { ...ctx.transaction, ...kept, ...filed, updated_at: now }
 }
 
 /** The second row as its own transaction, in its source's import. */
@@ -764,6 +771,7 @@ function rebuiltRecord(ctx: UnlinkContext, pid: number, now: string): Row {
     currency: row.currency,
     exchange_rate: row.exchangeRate,
     category_id: rebuilt.category_id,
+    ...filedColumns(plan.secondFiled, rebuilt.category_id),
     notes: row.notes,
     beneficiary: row.beneficiary,
     payor: row.payor,

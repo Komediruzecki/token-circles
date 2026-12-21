@@ -7,7 +7,7 @@
  * Keeping this here means every bank gets identical transfer/category semantics.
  */
 import { classifyCategory } from '../categoryClassifier';
-import { categorize } from './categoryRules';
+import { categorize, FALLBACK_CATEGORY } from './categoryRules';
 import { isTransfer, resolveCounterpart } from './transferRules';
 import type { CanonicalTxn, TransformContext } from './types';
 
@@ -127,15 +127,18 @@ function incomeExpense(raw: RawTxn, ctx: TransformContext, notes?: string): Cano
     type === 'Expense'
       ? (category: string) => !isIncomeOnlyCategory(category, ctx.categories)
       : undefined;
-  const category = categorize([raw.description, raw.counterparty], ctx.categoryRules, {
+  // '' when no rule matches, so the row's record can tell a rule's guess from the fallback.
+  const categoryGuess = categorize([raw.description, raw.counterparty], ctx.categoryRules, {
     categoryNames: ctx.categoryNames,
     accept,
+    fallback: '',
   });
   return {
     date: raw.date,
     type,
     meansOfPayment: ctx.targetAccount,
-    category,
+    category: categoryGuess || FALLBACK_CATEGORY,
+    categoryGuess,
     amount: Math.abs(raw.amount),
     currency: raw.currency,
     description: raw.description,

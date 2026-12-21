@@ -19,6 +19,7 @@ import {
   clashingCategoryName,
   renamesCategory,
 } from '../../../../../shared/categorySchema'
+import { NOT_FILED } from '../../../../../shared/filedBy'
 import { getDB } from '../idb'
 import { profileMappings, upsertMapping } from './categoryMappings'
 import { recalcGoalsByCategory } from './goals'
@@ -278,7 +279,10 @@ export async function categoriesApplyMappings(body: unknown): Promise<Response> 
   for (const entry of checked.value) {
     const transaction = await currentProfileRecord('transactions', entry.transaction_id, pid)
     if (transaction) {
-      await adapter.updateTransaction(entry.transaction_id, { category_id: entry.category_id })
+      await adapter.updateTransaction(entry.transaction_id, {
+        category_id: entry.category_id,
+        ...NOT_FILED,
+      })
       updated++
       if (transaction.category_id) moved.add(transaction.category_id as number)
       moved.add(entry.category_id)

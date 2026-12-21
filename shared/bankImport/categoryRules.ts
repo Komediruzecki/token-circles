@@ -231,14 +231,17 @@ export interface CategorizeOptions {
   accept?: (category: string) => boolean;
 }
 
+/** The category of a statement row no keyword rule matches. */
+export const FALLBACK_CATEGORY = 'Other';
+
 /**
  * Convenience: match against several text fragments (e.g. description then
- * counterparty), returning the first category found, else the fallback ('Other').
+ * counterparty), returning the first category found, else the fallback.
  */
 export function categorize(
   fragments: Array<string | undefined>,
   rules: CategoryRuleSet,
-  { categoryNames, fallback = 'Other', accept }: CategorizeOptions = {}
+  { categoryNames, fallback = FALLBACK_CATEGORY, accept }: CategorizeOptions = {}
 ): string {
   for (const frag of fragments) {
     if (!frag) continue;

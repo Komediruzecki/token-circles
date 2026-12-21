@@ -321,6 +321,34 @@ describe('daily sheet sync — importing', () => {
     expect(await logsFor()).toHaveLength(1);
   });
 
+  it('a sheet’s categories are the person’s, and a later run leaves what filed a row alone', async () => {
+    await addSource({ sheetId: 'FILED', body: csv(ROW_COFFEE, ROW_RENT) });
+    await runScheduledSheetSyncs(DAILY_CRON, env);
+    const filed = () =>
+      env.DB.prepare(
+        `SELECT description, category_id IS NOT NULL AS has_category, filed_by, filed_category_id, filed_at
+           FROM transactions WHERE profile_id = ? ORDER BY date`
+      )
+        .bind(PROFILE_ID)
+        .all<Record<string, unknown>>()
+        .then((r) => r.results);
+    const theirs = { has_category: 1, filed_by: null, filed_category_id: null, filed_at: null };
+    expect(await filed()).toEqual([
+      { description: 'Coffee', ...theirs },
+      { description: 'Rent', ...theirs },
+    ]);
+
+    await env.DB.prepare(
+      `UPDATE transactions SET filed_by = 'keyword', filed_category_id = category_id, filed_at = '2026-03-02T09:00:00.000Z'
+        WHERE profile_id = ? AND description = 'Coffee'`
+    )
+      .bind(PROFILE_ID)
+      .run();
+    const before = await filed();
+    await runScheduledSheetSyncs(DAILY_CRON, env);
+    expect(await filed()).toEqual(before);
+  });
+
   it('imports only the rows added since the last run', async () => {
     await addSource({ sheetId: 'GROWS', body: csv(ROW_COFFEE, ROW_RENT) });
     await runScheduledSheetSyncs(DAILY_CRON, env);
