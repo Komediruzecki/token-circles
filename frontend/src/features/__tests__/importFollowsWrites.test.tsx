@@ -212,7 +212,7 @@ const byText = (text: string) =>
   )
 const historyEntries = () =>
   [...host.querySelectorAll('h2')].find((h) => h.textContent === 'Recent Imports')
-    ? [...host.querySelectorAll('details')].length
+    ? host.querySelectorAll('[data-test-id="import-log"]').length
     : 0
 
 describe.each(READERS)('$reader', ({ path, follows, readers }) => {

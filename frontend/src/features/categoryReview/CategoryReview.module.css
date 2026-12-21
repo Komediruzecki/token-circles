@@ -1,0 +1,839 @@
+/* The category review (CategoryReview.tsx, PayeePanel.tsx, CategoryDeck.tsx). */
+
+.review {
+  container-type: inline-size;
+  margin: 16px 0;
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--text);
+}
+
+.columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+
+.wide {
+  grid-template-columns: minmax(0, 1fr) 372px;
+}
+
+.stack {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+
+.card,
+.pane {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--card-bg);
+}
+
+.review ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+/* ---- the card's head: the title over its count, then the two buttons */
+.head,
+.fold {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  min-height: 52px;
+  padding: 8px 16px;
+}
+
+.fold {
+  flex-wrap: nowrap;
+  width: 100%;
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
+  color: var(--text-secondary);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.headText {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0 8px;
+}
+
+.title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--text);
+}
+
+.meta {
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---- the payees one press files, and the press under them */
+.likely {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px 12px;
+  padding-block: 8px;
+}
+
+.press {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  min-height: 52px;
+  padding: 8px 16px;
+  border-top: 1px solid var(--border);
+}
+
+/* ---- finding a category, or naming a new one */
+.pickField {
+  display: flex;
+  gap: 8px;
+}
+
+.pickField .find {
+  flex: 1;
+  min-width: 0;
+}
+
+.pickField .btn {
+  flex: none;
+  max-width: 50%;
+  min-height: 40px;
+}
+
+.newName {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.fold svg {
+  flex: none;
+  transition: transform var(--motion-fast, 120ms) var(--ease-standard, ease);
+}
+
+.up {
+  transform: rotate(180deg);
+}
+
+/* ---- buttons */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--card-bg);
+  color: var(--text);
+  font: inherit;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.btnTint {
+  border-color: color-mix(in oklab, var(--primary) 40%, transparent);
+  background: var(--primary-bg);
+  color: var(--primary-text);
+  font-weight: 600;
+}
+
+.btnPrimary {
+  border-color: var(--primary);
+  background: var(--primary);
+  color: var(--on-primary);
+  font-weight: 600;
+}
+
+.btn:hover:not(:disabled) {
+  background: var(--surface-hover, var(--bg-secondary));
+}
+
+.btnTint:hover:not(:disabled) {
+  background: color-mix(in oklab, var(--primary) 22%, transparent);
+}
+
+.btnPrimary:hover:not(:disabled) {
+  background: var(--primary-hover);
+}
+
+.btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.linkBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 44px;
+  min-height: 36px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--primary-text);
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.iconBtn {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.iconBtn:hover {
+  background: var(--surface-hover, var(--bg-secondary));
+  color: var(--text);
+}
+
+.btn:focus-visible,
+.linkBtn:focus-visible,
+.iconBtn:focus-visible,
+.chip:focus-visible,
+.tile:focus-visible,
+.gridItem:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+/* The lines run the card's width: their ring stays inside it. */
+.fold:focus-visible,
+.payeeLine:focus-visible,
+.doneLine:focus-visible,
+.filedLine:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
+}
+
+/* ---- one payee */
+.payee {
+  display: grid;
+  gap: 8px;
+  padding: 10px 16px 12px;
+  border-top: 1px solid var(--border);
+}
+
+.selected {
+  background: var(--surface-hover, var(--bg-secondary));
+}
+
+.payeeLine,
+.doneLine,
+.filedLine {
+  width: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.payeeLine {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0 8px;
+}
+
+.name {
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.why {
+  flex: 1;
+  min-width: 0;
+  color: var(--text-secondary);
+}
+
+.money {
+  margin-left: auto;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.payeeLine .money {
+  order: 1;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.chip {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  max-width: 100%;
+  padding: 0 12px 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  background: var(--card-bg);
+  color: var(--text);
+  font: inherit;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+
+button.chip {
+  cursor: pointer;
+}
+
+button.chip:hover {
+  background: var(--surface-hover, var(--bg-secondary));
+}
+
+.chip svg {
+  flex: none;
+  color: var(--text-secondary);
+}
+
+.chipOn,
+button.chipOn:hover {
+  border-color: color-mix(in oklab, var(--primary) 45%, transparent);
+  background: var(--primary-bg);
+  color: var(--primary-text);
+  font-weight: 600;
+}
+
+.chipOn svg {
+  color: inherit;
+}
+
+.chipMore {
+  color: var(--text-secondary);
+}
+
+.chipSmall {
+  flex: none;
+  min-height: 28px;
+  max-width: 55%;
+  padding: 0 8px;
+}
+
+.key {
+  min-width: 16px;
+  padding: 0 4px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--bg-secondary);
+  color: var(--text-secondary);
+  font: 500 12px/16px var(--font-inter, inherit);
+  text-align: center;
+}
+
+/* A payee just filed: its category in place of the offers. */
+.done {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px 8px;
+  padding-block: 6px;
+}
+
+.ok {
+  color: var(--success-text, var(--success));
+}
+
+.doneLine {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0 12px;
+  min-height: 36px;
+}
+
+.to {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--primary-text);
+  font-weight: 500;
+}
+
+.showMore {
+  width: 100%;
+  justify-content: center;
+  min-height: 44px;
+  border-top: 1px solid var(--border);
+  border-radius: 0 0 var(--radius) var(--radius);
+}
+
+/* ---- the filed payees */
+.filed {
+  border-top: 1px solid var(--border);
+}
+
+.filedLine {
+  display: flex;
+  align-items: center;
+  gap: 8px 12px;
+  min-height: 52px;
+  padding: 6px 16px;
+}
+
+.filedText {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+}
+
+.filed .name {
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.filed .why {
+  font-size: 13px;
+}
+
+/* ---- the payee opened */
+.pane {
+  position: sticky;
+  top: 16px;
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100vh - 32px);
+  min-width: 0;
+}
+
+.panelHead {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 12px 8px 12px 16px;
+  border-bottom: 1px solid var(--border);
+}
+
+.identity {
+  flex: 1;
+  min-width: 0;
+  padding-block: 4px;
+}
+
+.panelName {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.raw {
+  margin: 2px 0 0;
+  font-size: 13px;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.panelBody {
+  display: grid;
+  gap: 12px;
+  padding: 12px 16px 16px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.rows li {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  min-height: 26px;
+}
+
+.day {
+  flex: none;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.account {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-secondary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.moreRows {
+  color: var(--text-secondary);
+}
+
+.find {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--text-secondary);
+}
+
+.find:focus-within {
+  outline: 2px solid var(--primary);
+  outline-offset: 1px;
+}
+
+.find input {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: none;
+  color: var(--text);
+  font: inherit;
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* ---- the sheet. Above setup's wizard (3000), which sorts its first statement here too; under a
+   question (ConfirmDialog, 10000). */
+.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 3100;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding-top: calc(16px + var(--safe-top, 0px));
+  padding-bottom: var(--vvb, 0px);
+  background: var(--modal-overlay, rgba(4, 6, 14, 0.72));
+}
+
+.sheet {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 560px;
+  max-height: 100%;
+  border: 1px solid var(--border-dialog);
+  border-bottom: 0;
+  border-radius: 16px 16px 0 0;
+  background: var(--surface, var(--card-bg));
+  color: var(--text);
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+.sheet .panelBody {
+  padding-bottom: calc(16px + var(--safe-bottom, env(safe-area-inset-bottom, 0px)));
+}
+
+.sheet:focus-visible,
+.deck:focus-visible {
+  outline: none;
+}
+
+/* ---- Go through */
+.deckPage {
+  position: fixed;
+  inset: 0;
+  z-index: 3100;
+  display: flex;
+  justify-content: center;
+  background: var(--bg);
+  color: var(--text);
+}
+
+.deck {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  width: 100%;
+  max-width: 592px;
+  padding: calc(12px + var(--safe-top, 0px)) 16px
+    calc(16px + var(--safe-bottom, env(safe-area-inset-bottom, 0px)));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+.deck > * {
+  flex: none;
+}
+
+.deckTop {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.progress {
+  flex: 1;
+  height: 4px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--border);
+}
+
+.progressDone {
+  display: block;
+  height: 100%;
+  border-radius: 2px;
+  background: var(--primary);
+  transition: width var(--motion-fast, 120ms) var(--ease-standard, ease);
+}
+
+.step {
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.deckName {
+  margin: 0;
+  font-size: 26px;
+  font-weight: 600;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+.tiles {
+  display: grid;
+  gap: 8px;
+}
+
+.tile {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 56px;
+  padding: 8px 16px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--card-bg);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.tile svg {
+  flex: none;
+  color: var(--text-secondary);
+}
+
+.tileReady {
+  border-color: color-mix(in oklab, var(--primary) 45%, transparent);
+  background: var(--primary-bg);
+}
+
+.tileReady,
+.tileReady svg {
+  color: var(--primary-text);
+}
+
+.tileName {
+  font-size: 16px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.tileWhy {
+  flex: 1;
+  min-width: 0;
+  color: var(--text-secondary);
+  text-align: right;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.gridItem {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 4px;
+  min-height: 64px;
+  padding: 8px 6px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--card-bg);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.25;
+  text-align: center;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.gridItem svg {
+  color: var(--text-secondary);
+}
+
+.tile:hover,
+.gridItem:hover {
+  background: var(--surface-hover, var(--bg-secondary));
+}
+
+/* Within reach whatever the length of the list above it. */
+.deckNav {
+  position: sticky;
+  bottom: calc(-16px - var(--safe-bottom, env(safe-area-inset-bottom, 0px)));
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin: auto -16px 0;
+  padding: 12px 16px calc(16px + var(--safe-bottom, env(safe-area-inset-bottom, 0px)));
+  margin-bottom: calc(-16px - var(--safe-bottom, env(safe-area-inset-bottom, 0px)));
+  background: var(--bg);
+}
+
+.deckNav .btn {
+  min-width: 96px;
+}
+
+.deckEnd {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  gap: 16px;
+  padding-top: 24px;
+}
+
+/* ---- touch, and a phone's width */
+@media (hover: none), (pointer: coarse) {
+  .key {
+    display: none;
+  }
+}
+
+@media (pointer: coarse), (max-width: 768px) {
+  .btn,
+  .pickField .btn,
+  .linkBtn,
+  .doneLine {
+    min-height: 44px;
+  }
+
+  .payeeLine {
+    min-height: 44px;
+    align-content: center;
+  }
+
+  /* A 36 px pill a fingertip hits at 44: 4 px above and below, inside the 8 px gaps. */
+  button.chip::after {
+    content: '';
+    position: absolute;
+    inset: -4px 0;
+  }
+
+  .find {
+    min-height: 44px;
+  }
+
+  /* 16 px, or a phone's browser zooms the page on focus. */
+  .find input {
+    font-size: 16px;
+  }
+}
+
+/* A phone: the payee and its amount, then the reason on a line of its own. The count stands under
+   the title, so the button beside them cuts neither. */
+@container (max-width: 620px) {
+  .head {
+    flex-wrap: nowrap;
+  }
+
+  .headText {
+    display: grid;
+  }
+
+  .press .btn {
+    flex: 1 1 auto;
+  }
+
+  .payeeLine .name {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .payeeLine .money {
+    order: 0;
+  }
+
+  .payeeLine .why {
+    flex: 1 1 100%;
+  }
+
+  /* Its category stands at the end of the line, so the amount goes under the name. */
+  .likely .payeeLine {
+    display: block;
+  }
+
+  .likely .name {
+    display: block;
+  }
+
+  .likely .money {
+    margin: 0 8px 0 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fold svg,
+  .progressDone {
+    transition: none;
+  }
+}

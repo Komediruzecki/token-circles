@@ -120,6 +120,44 @@ the 14th, 14 days against all 30 or 31 of the month before (`worker/src/routes/d
   cookie under either name, two accounts one per name; a neighbouring deployment's `fm_session`;
   and no Set-Cookie with a Domain except the line clearing the old cookie.
 ### The import files a row only where the person's own rows back it (#0000)
+### Sorting an import by payee before it goes in (#0000)
+
+Last of three: #919 records who filed a row, #924 decides, and this shows the open rows on the
+preview. The owner picked direction A (a list by payee) from a mockup round on 21 December 2026,
+with direction B's one-at-a-time view opened from it.
+
+- **`features/categoryReview/`** holds one state (`review.ts`) that the list (`CategoryReview.tsx`)
+  and Go through (`CategoryDeck.tsx`) both draw, so a pick made in either shows in the other. It
+  knows nothing of where its rows come from: an import hands it the dry run's `filing`, and the
+  review after a sync can do the same.
+- **Where it is:** under a bank statement's summary, on the preview step (Connected sources'
+  Fetch and preview too), and in setup's statement step (`import/PreviewCategories.tsx`).
+- **The button for several payees** files only payees in view above it: up to five
+  (`PER_PRESS`), each with its category, which a tap changes. The groups are fixed, so filing one by
+  hand never brings an unseen payee under the finger. One undo takes a press back whole; a payee
+  taken back by itself is left alone by the button from then on. Its rows are sent as `accepted`,
+  which count once as evidence.
+- **A payee with no offer** shows its date and the bank's text, and as shortcuts the categories
+  most of the person's payees are under: the dry run's new `filing.usual`, counted by payees and
+  not rows, never a category for lent money, and never filed by.
+- **New category** stands beside the field that finds one, in the sheet, the panel and Go through.
+  A name given to one payee can be picked for the next.
+- **A first import** (`learnedFrom` 0) reads "6 payees to sort" and not "Needs a category".
+- **Picks are local:** no dry run per tap. They go with the import once, as `categoryChoices` by
+  the index of the row sent, are kept by payee when a tick or a rule changes the rows, and count
+  towards the new categories the page names. One payee's rows can be filed in part, by their
+  amount: a pick for the open rows never changes the ones the app filed, nor the other way round.
+- **The dry run's `filing.rows`** carry `date`, `description`, `amount`, `currency` and `account`.
+- **Keys** beside the panel: arrows move, 1 to 9 take an offer, "/" finds, U undoes. In Go through
+  the arrows go back and skip. Escape shuts the sheet or Go through only: over setup's wizard it
+  asked to leave setup.
+- **The Import page** puts Connected sources first when the profile has a saved sheet. The order is
+  decided once per visit, so nothing moves under the person's finger, and the upload step stays
+  unseen for at most 400 ms while the list is read. "Expected columns" is a closed `<details>`.
+- **After an import:** `ImportAfter` counts the rows without a category and links to
+  `#transactions?uncategorised=1`; the import log's details keep `rows_without_category`, the
+  daily sync's too.
+
 ### The import files a row only where the person's own rows back it (#924)
 
 Second of three: #919 records who filed a row, this decides, and the next adds the review to the

@@ -10,6 +10,7 @@ import shell from '../redesignShell/RedesignShell.module.css'
 import { BankRulesEditor } from './BankRulesEditor'
 import { ImportFindings } from './ImportFindings'
 import { sourceRowNumber } from './importFlow'
+import { PreviewCategories } from './PreviewCategories'
 import { StepMessage } from './StepMessage'
 import type { ImportFlow } from './importFlow'
 import type { PreviewFilter } from './previewFilter'
@@ -214,6 +215,8 @@ export function ImportPreviewStep(props: { flow: ImportFlow; embedded?: boolean 
       </div>
 
       <ImportFindings flow={flow} />
+
+      <PreviewCategories flow={flow} />
 
       {/* Bank-statement rules: tweak categorization/transfers and recalculate in place.
           Spaced so the collapsible control isn't glued to the action bar or the table. */}

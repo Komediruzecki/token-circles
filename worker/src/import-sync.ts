@@ -238,6 +238,7 @@ export async function runScheduledSheetSyncs(cron: string, env: Env): Promise<vo
             // Rows linked into a transfer another row records, and pairs left to check.
             rows_linked: Number(body.linked ?? 0),
             transfers_to_check: Number(body.to_check ?? 0),
+            rows_without_category: Number(body.without_category ?? 0),
             issues: issueMessagesForLog(body.issues),
             rows_with_warnings: warned,
           }),

@@ -52,7 +52,8 @@ import { sameJson } from '../../core/bankImport/earlierBuiltInRules'
 import { loadBankImportMemory, rememberBankImportChoice } from '../../core/bankImport/memory'
 import { savedFormerNames } from '../../core/bankImport/rulesCheck'
 import { autoDetectMapping, resolveHeaderMapping } from '../../core/importMapping'
-import { filingByRow, NO_CATEGORY } from './filingRows'
+import { createCategoryReview, pickName } from '../categoryReview/review'
+import { factsOf, filingByRow, NO_CATEGORY, NO_FACTS } from './filingRows'
 import { importAction as importActionOf } from './importAction'
 import {
   filterCounts as filterCountsPure,
@@ -74,6 +75,8 @@ import type {
   TransferRuleSet,
 } from '../../core/bankImport'
 import type { CategoryRuleDraft } from '../../core/bankImport/rulesCheck'
+import type { PickableCategory } from '../categoryReview/review'
+import type { FilingFacts } from './filingRows'
 import type { PreviewFilter, PreviewRowSets } from './previewFilter'
 
 /** An import stored whose answer broke on the way: its summary and History row are not known. */
@@ -278,6 +281,10 @@ export interface ImportSummary {
    * card is where this is said.
    */
   mirrored?: string
+  /**
+   * Rows it brought in without a category: nothing the person's rows say files them, and no pick.
+   */
+  withoutCategory?: number
   /**
    * Moves between accounts left in Transfers to check for this import (pairs + card/wallet).
    */
@@ -704,7 +711,13 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
   const [bankCategories, setBankCategories] = createSignal<string[]>([])
   // The profile's categories with their types: a hint for the types Map columns gives a sheet.
   const [knownCategories, setKnownCategories] = createSignal<
-    Array<{ name: string; type: string | null; holds_loans?: boolean }>
+    Array<{
+      id: number | null
+      name: string
+      type: string | null
+      icon: string | null
+      holds_loans?: boolean
+    }>
   >([])
 
   // Column mapping
@@ -772,6 +785,9 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
   // import files each under, or offers (shared/filing/planFiling.ts). Of the last dry run, so it
   // is what the import of the ticked rows does.
   const [filing, setFiling] = createSignal<ReadonlyMap<number, RowFiling>>(new Map())
+  const [filingFacts, setFilingFacts] = createSignal<FilingFacts>(NO_FACTS)
+  // What the person picks for them on the preview (features/categoryReview), sent with the import.
+  const review = createCategoryReview(() => filing().values())
   // Whether the two records of such a move link into one transfer or both import, as the person
   // picked it on this preview. Null until they pick: then the profile's rule set decides, as the
   // dry run reports it. Only this import: the preview and the import send the same choice, so the
@@ -1307,6 +1323,7 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
       setPreviewIssues(Array.isArray(data?.issues) ? (data.issues as ImportIssue[]) : [])
       setPreviewHandling(readImportHandling(data?.handling))
       setFiling(filingByRow(data, (index) => index))
+      setFilingFacts(factsOf(data))
       setLinkedRows(
         Array.isArray(data?.linked_indices)
           ? data.linked_indices.filter(
@@ -1331,8 +1348,46 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
   /** What the preview's Category cell of a row says when the import works its category out. */
   const categoryCell = (index: number): string | null => {
     const row = filing().get(index)
-    return row ? (row.filed?.category.name ?? row.given ?? NO_CATEGORY) : null
+    if (!row) return null
+    const pick = review.byRow().get(index)
+    if (pick) return pickName(pick, pickable()) || NO_CATEGORY
+    return row.filed?.category.name ?? row.given ?? NO_CATEGORY
   }
+
+  const categoryKey = (type: string | null, name: string) => `${type}|${name.trim().toLowerCase()}`
+  /** The profile's categories a review can pick, and the ones the rows' own cells make. */
+  const heldCategories = createMemo((): PickableCategory[] => {
+    const known: PickableCategory[] = knownCategories().filter(
+      (category) => category.type === 'expense' || category.type === 'income'
+    )
+    const names = new Set(known.map(({ type, name }) => categoryKey(type, name)))
+    const made = [...approvedCategories()].flatMap((name): PickableCategory[] => {
+      const type = categoryTypes()[name] ?? 'expense'
+      if (type !== 'expense' && type !== 'income') return []
+      return names.has(categoryKey(type, name)) ? [] : [{ id: null, name, type }]
+    })
+    return [...known, ...made]
+  })
+  /** The categories only the person's picks make: named in the review, or offered and not here yet. */
+  const pickedCategories = createMemo(
+    (): PickableCategory[] => {
+      const names = new Set(heldCategories().map(({ type, name }) => categoryKey(type, name)))
+      const made: PickableCategory[] = []
+      for (const payee of [...review.open(), ...review.filed()]) {
+        const pick = review.pickOf(payee)
+        if (!pick || !('name' in pick)) continue
+        const key = categoryKey(payee.type, pick.name)
+        if (names.has(key)) continue
+        names.add(key)
+        made.push({ id: null, name: pick.name, type: payee.type })
+      }
+      return made
+    },
+    [],
+    { equals: (a, b) => JSON.stringify(a) === JSON.stringify(b) }
+  )
+  /** What a review can pick from: one named for one payee is there for the next. */
+  const pickable = createMemo(() => [...heldCategories(), ...pickedCategories()])
 
   // The handling this import sends: only what the person picked on the preview, so the profile's
   // rule set, then the importer's defaults, decide the rest.
@@ -1396,6 +1451,8 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
     setPreviewIssues([])
     setLinkedRows([])
     setFiling(new Map())
+    setFilingFacts(NO_FACTS)
+    review.reset()
     setMirroredChoice(null)
     setPreviewHandling({})
     setRows([])
@@ -1967,7 +2024,13 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
    * no row is filed by a guess; no answer at all keeps apiFetch's own words (offline, out of reach).
    */
   const importCategoryList = async (): Promise<
-    Array<{ name: string; type: string | null; holds_loans?: boolean }>
+    Array<{
+      id: number | null
+      name: string
+      type: string | null
+      icon: string | null
+      holds_loans?: boolean
+    }>
   > => {
     const headers = profileHeaders()
     const profileId = Number(headers['X-Profile-Id'])
@@ -1981,8 +2044,10 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
       )
       .filter((c: Record<string, unknown>) => typeof c.name === 'string')
       .map((c: Record<string, unknown>) => ({
+        id: typeof c.id === 'number' ? c.id : null,
         name: c.name as string,
         type: typeof c.type === 'string' ? c.type : null,
+        icon: typeof c.icon === 'string' ? c.icon : null,
         holds_loans: Boolean(c.holds_loans),
       }))
   }
@@ -2654,6 +2719,7 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
   const importBody = (sent: readonly number[]) => {
     const allRows = currentRows()
     const identities = rowIdentities()
+    const picks = review.byRow()
     return {
       rows: sent.map((i) => allRows[i]),
       ...withIdentities({
@@ -2677,6 +2743,7 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
       defaultCurrency: getLocalCurrency(),
       handling: importHandling(),
       source: importSource(),
+      ...(picks.size > 0 ? { categoryChoices: sent.map((i) => picks.get(i) ?? null) } : {}),
       // Only gate category creation when the preview surfaced new categories to
       // confirm; otherwise omit the field to keep auto-create-all (B5 backward-compat).
       ...(newCategories().length > 0 ? { approvedCategories: [...approvedCategories()] } : {}),
@@ -2727,7 +2794,10 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
         indices = inserted
           .filter((i): i is number => typeof i === 'number' && i >= 0 && i < sent.length)
           .map((i) => sent[i])
-        if (!unknown) setFiling(filingByRow(data, (index) => sent[index]))
+        if (!unknown) {
+          setFiling(filingByRow(data, (index) => sent[index]))
+          setFilingFacts(factsOf(data))
+        }
         const linked = Array.isArray(data?.linked_indices) ? data.linked_indices.length : 0
         const booked = Array.isArray(data?.booked_indices) ? data.booked_indices.length : 0
         const waiting = waitingOf(data?.waiting_at_checks)?.total ?? 0
@@ -2846,6 +2916,8 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
         ? data.linked_indices.length
         : 0
       const toCheck: number = typeof data.to_check === 'number' ? data.to_check : 0
+      const withoutCategory: number =
+        typeof data.without_category === 'number' ? data.without_category : 0
       let text: string
       if (
         importedCount === 0 &&
@@ -2909,6 +2981,7 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
             skipped_rows: skippedRowsForLog(data.skipped_items, sent),
             rows_linked: linkedCount,
             transfers_to_check: toCheck,
+            rows_without_category: withoutCategory,
             issues: issueMessagesForLog(data.issues),
             // Rows only: a warning without a row index is a note about the import as a whole
             // (a starting balance left alone), not a row imported with a change.
@@ -2970,6 +3043,7 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
         leftOut,
         mirrored: mirroredAfterImport(data.issues, linkedCount, toCheck),
         toCheck,
+        withoutCategory,
         excluded: excludedToTurnOn(data.issues),
         unnamedLoanRows: unnamedLoans?.count,
         unnamedLoanMessage: unnamedLoans?.message,
@@ -3084,6 +3158,10 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
     previewIssues,
     linkedRows,
     filing,
+    filingFacts,
+    review,
+    pickable,
+    pickedCategories,
     categoryCell,
     mirroredMoves,
     setMirroredMovesAndPreview,

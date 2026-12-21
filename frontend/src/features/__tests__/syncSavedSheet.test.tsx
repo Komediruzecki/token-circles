@@ -143,8 +143,9 @@ async function importTheSheet(expected: string, leaveOut = 0): Promise<void> {
 async function recentImport(count: number): Promise<HTMLElement> {
   return vi.waitFor(
     () => {
-      const row = [...host.querySelectorAll<HTMLElement>('details')].find((details) =>
-        details.querySelector('summary')?.textContent?.includes(`(${count}\u00a0imported`)
+      const row = [...host.querySelectorAll<HTMLElement>('[data-test-id="import-log"]')].find(
+        (details) =>
+          details.querySelector('summary')?.textContent?.includes(`(${count}\u00a0imported`)
       )
       expect(row).toBeDefined()
       return row!
@@ -298,7 +299,7 @@ describe('the card after an import', () => {
     await acceptConfirm(asked.id)
 
     await vi.waitFor(() => {
-      expect(host.querySelectorAll('details')).toHaveLength(1)
+      expect(host.querySelectorAll('[data-test-id="import-log"]')).toHaveLength(1)
     })
     expect(byTestId('import-after')).not.toBeNull()
     expect(byTestId('import-result')?.textContent).toContain('Imported 2 transactions')

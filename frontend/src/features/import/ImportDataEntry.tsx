@@ -371,8 +371,30 @@ export function ImportDataEntry(props: {
           )}
           <Show when={!props.compact}>
             <div class={styles.settingsCard}>
-              <h3 class={styles.settingsCardTitle}>Expected columns</h3>
-              {/*
+              {/* Shut until it is wanted: it stood between the link and the rest of a phone's page. */}
+              <details>
+                <summary
+                  class={`${styles.logSummary} ${styles.expectedSummary}`}
+                  data-test-id="import-expected-toggle"
+                >
+                  <svg
+                    class={styles.logArrow}
+                    width="12"
+                    viewBox="0 0 12 12"
+                    fill="none"
+                    aria-hidden="true"
+                  >
+                    <path
+                      d="M4.5 2.5 8 6l-3.5 3.5"
+                      stroke="currentColor"
+                      stroke-width="1.6"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                    />
+                  </svg>
+                  <h3 class={styles.expectedTitle}>Expected columns</h3>
+                </summary>
+                {/*
                 This table is the import's contract, so it has to tell the truth. Date is marked
                 required because Map columns stars it (decided 4 Nov 2026); only Amount
                 hard-fails a row, so Date's sample says what a blank cell does: it imports as
@@ -381,85 +403,86 @@ export function ImportDataEntry(props: {
                 rejected blanks once silently dropped 291 rows). Everything else is optional with
                 the default shown beside the sample, so "optional" never reads as "mysterious".
               */}
-              <div
-                class={`${styles.tableWrapper} ${styles.expectedWrap}`}
-                style={{ 'margin-bottom': 0 }}
-              >
-                <table
-                  class={`${styles.previewTable} ${styles.expectedColumns}`}
-                  data-test-id="import-expected-columns"
+                <div
+                  class={`${styles.tableWrapper} ${styles.expectedWrap}`}
+                  style={{ 'margin-bottom': 0 }}
                 >
-                  <thead>
-                    <tr>
-                      <th>Column</th>
-                      <th>Required</th>
-                      <th>Sample (default when missing)</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    <tr>
-                      <td>Date</td>
-                      <td>Yes</td>
-                      <td>2024-01-15 (a blank cell imports as today, and the row is flagged)</td>
-                    </tr>
-                    <tr>
-                      <td>Description</td>
-                      <td>No</td>
-                      <td>Grocery Store Purchase (empty)</td>
-                    </tr>
-                    <tr>
-                      <td>Amount</td>
-                      <td>Yes</td>
-                      <td>-45.99</td>
-                    </tr>
-                    <tr>
-                      <td>Type</td>
-                      <td>No</td>
-                      <td>expense / income / transfer (from the amount's sign)</td>
-                    </tr>
-                    <tr>
-                      <td>Category</td>
-                      <td>No</td>
-                      <td>Groceries (uncategorized; a transfer's destination account)</td>
-                    </tr>
-                    <tr>
-                      <td>Currency</td>
-                      <td>No</td>
-                      <td>EUR (your base currency from Settings)</td>
-                    </tr>
-                    <tr>
-                      <td>Means of Payment</td>
-                      <td>No</td>
-                      <td>Main Card (the account the money left)</td>
-                    </tr>
-                    <tr>
-                      <td>Amount Local</td>
-                      <td>No</td>
-                      <td>-45.99 (same as Amount)</td>
-                    </tr>
-                    <tr>
-                      <td>Exchange Rate</td>
-                      <td>No</td>
-                      <td>1.0</td>
-                    </tr>
-                    <tr>
-                      <td>Beneficiary</td>
-                      <td>No</td>
-                      <td>Supermarket Inc.</td>
-                    </tr>
-                    <tr>
-                      <td>Payor</td>
-                      <td>No</td>
-                      <td>John Doe</td>
-                    </tr>
-                    <tr>
-                      <td>Notes</td>
-                      <td>No</td>
-                      <td>Weekly shopping</td>
-                    </tr>
-                  </tbody>
-                </table>
-              </div>
+                  <table
+                    class={`${styles.previewTable} ${styles.expectedColumns}`}
+                    data-test-id="import-expected-columns"
+                  >
+                    <thead>
+                      <tr>
+                        <th>Column</th>
+                        <th>Required</th>
+                        <th>Sample (default when missing)</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr>
+                        <td>Date</td>
+                        <td>Yes</td>
+                        <td>2024-01-15 (a blank cell imports as today, and the row is flagged)</td>
+                      </tr>
+                      <tr>
+                        <td>Description</td>
+                        <td>No</td>
+                        <td>Grocery Store Purchase (empty)</td>
+                      </tr>
+                      <tr>
+                        <td>Amount</td>
+                        <td>Yes</td>
+                        <td>-45.99</td>
+                      </tr>
+                      <tr>
+                        <td>Type</td>
+                        <td>No</td>
+                        <td>expense / income / transfer (from the amount's sign)</td>
+                      </tr>
+                      <tr>
+                        <td>Category</td>
+                        <td>No</td>
+                        <td>Groceries (uncategorized; a transfer's destination account)</td>
+                      </tr>
+                      <tr>
+                        <td>Currency</td>
+                        <td>No</td>
+                        <td>EUR (your base currency from Settings)</td>
+                      </tr>
+                      <tr>
+                        <td>Means of Payment</td>
+                        <td>No</td>
+                        <td>Main Card (the account the money left)</td>
+                      </tr>
+                      <tr>
+                        <td>Amount Local</td>
+                        <td>No</td>
+                        <td>-45.99 (same as Amount)</td>
+                      </tr>
+                      <tr>
+                        <td>Exchange Rate</td>
+                        <td>No</td>
+                        <td>1.0</td>
+                      </tr>
+                      <tr>
+                        <td>Beneficiary</td>
+                        <td>No</td>
+                        <td>Supermarket Inc.</td>
+                      </tr>
+                      <tr>
+                        <td>Payor</td>
+                        <td>No</td>
+                        <td>John Doe</td>
+                      </tr>
+                      <tr>
+                        <td>Notes</td>
+                        <td>No</td>
+                        <td>Weekly shopping</td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+              </details>
               {/* The template's button sat on File Upload only, so "the downloadable template
                   below" pointed at nothing from this tab. */}
               <button

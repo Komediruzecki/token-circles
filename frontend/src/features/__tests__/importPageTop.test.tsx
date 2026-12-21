@@ -7,7 +7,7 @@
 import { render } from 'solid-js/web'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as XLSX from 'xlsx'
-import { setCurrentProfile, setPage, setProfiles } from '../../core/appStore'
+import { bumpProfileVersion, setCurrentProfile, setPage, setProfiles } from '../../core/appStore'
 import { __resetDataVersionsForTest } from '../../core/dataVersions'
 import { getDB } from '../../core/storage/idb'
 import { removeToast, toasts } from '../../core/toastStore'
@@ -156,6 +156,59 @@ async function afterTheReset(): Promise<void> {
     { timeout: 6_000 }
   )
 }
+
+describe('the upload step', () => {
+  const saveASheet = async (label: string) => {
+    await (
+      await getDB()
+    ).add('import_sources', {
+      profile_id: 1,
+      kind: 'google_sheet',
+      label,
+      config: { url: OTHER_LINK, sheetName: '' },
+      schedule: 'manual',
+      created_at: '2026-11-01T00:00:00.000Z',
+      updated_at: '2026-11-01T00:00:00.000Z',
+    })
+  }
+  const sheetsStandFirst = () => {
+    const sheets = byTestId('connected-sources')!
+    const link = byTestId('import-tab-google-sheets')!
+    return Boolean(sheets.compareDocumentPosition(link) & Node.DOCUMENT_POSITION_FOLLOWING)
+  }
+
+  it('has a saved sheet and its Sync above the import methods', async () => {
+    await saveASheet('Example saved sheet')
+    await mountImport()
+    await vi.waitFor(() => {
+      expect(byTestId('connected-sources')?.textContent).toContain('Example saved sheet')
+      expect(sheetsStandFirst()).toBe(true)
+    })
+  })
+
+  it('has the methods first without one, and stays put when one is added', async () => {
+    await mountImport()
+    await vi.waitFor(() => {
+      expect(byTestId('connected-sources')?.parentElement?.className).not.toContain('Settling')
+    })
+    expect(sheetsStandFirst()).toBe(false)
+    await saveASheet('Example later sheet')
+    bumpProfileVersion()
+    await vi.waitFor(() => {
+      expect(byTestId('connected-sources')?.textContent).toContain('Example later sheet')
+    })
+    expect(sheetsStandFirst()).toBe(false)
+  })
+
+  it('has the expected columns folded', async () => {
+    await mountImport()
+    byTestId('import-tab-google-sheets')!.click()
+    await vi.waitFor(() => {
+      expect(byTestId('import-expected-toggle')).not.toBeNull()
+    })
+    expect(byTestId('import-expected-toggle')!.closest('details')!.open).toBe(false)
+  })
+})
 
 describe("the Google Sheets tab's tabs", () => {
   it('says the link picks the tab, and leaves no tab to choose behind after an import', async () => {
