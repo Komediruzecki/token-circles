@@ -9,7 +9,7 @@ All notable changes to Token Circles are documented here. The format is based on
 
 ## [Unreleased]
 
-### The Summary card as one ledger list, and one info glyph for the whole app
+### The Summary card as one ledger list, and one info glyph for the whole app (#915)
 
 The owner picked direction A ("Ledger rows") from a mockup round on 21 December 2026.
 
