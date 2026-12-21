@@ -74,6 +74,21 @@ async function arcDrawn(page: Page, orbit: Locator): Promise<(number | null)[]> 
 }
 
 /**
+ * Hold the drift of the smallest dot at one end. It never ends, so a dot measured as it goes is
+ * wherever the runner's speed put it, and one that leaves the line passed on a fast runner.
+ */
+const holdDriftAt = (orbit: Locator, end: 'left' | 'right') =>
+  orbit.evaluate((o, at) => {
+    for (const animation of o.getAnimations({ subtree: true })) {
+      const timing = animation.effect?.getTiming()
+      if (timing?.iterations !== Infinity) continue
+      animation.pause()
+      animation.currentTime =
+        Number(timing.delay ?? 0) + (at === 'right' ? Number(timing.duration) - 1 : 0)
+    }
+  }, end)
+
+/**
  * A divider's orbit at 1280, 390, 360 and 320: on its label's row and to its right every time, and
  * either one continuous arc with each dot on it ("arc") or nothing at all, dots included ("none").
  */
@@ -120,16 +135,19 @@ async function orbitAtEachWidth(page: Page, divider: Locator): Promise<string[]>
       widest = Math.max(widest, gap)
     }
     expect(widest, `${where}: the widest gap in the arc`).toBeLessThanOrEqual(1)
-    // Each dot sits on the line.
-    for (const planet of await orbit.locator('span').all()) {
-      const dot = (await planet.boundingBox())!
-      const column = Math.round(dot.x + dot.width / 2 - box.x)
-      const row = rows[column]
-      expect(row, `${where}: the line under the dot at ${column}`).not.toBeNull()
-      expect(
-        Math.abs(row! - (middle(dot) - box.y)),
-        `${where}: the dot at ${column}`
-      ).toBeLessThanOrEqual(2)
+    // Each dot sits on the line, the drifting one at both ends of its drift.
+    for (const end of ['left', 'right'] as const) {
+      await holdDriftAt(orbit, end)
+      for (const planet of await orbit.locator('span').all()) {
+        const dot = (await planet.boundingBox())!
+        const column = Math.round(dot.x + dot.width / 2 - box.x)
+        const row = rows[column]
+        expect(row, `${where}: the line under the dot at ${column}`).not.toBeNull()
+        expect(
+          Math.abs(row! - (middle(dot) - box.y)),
+          `${where}: the dot at ${column}, drifted ${end}`
+        ).toBeLessThanOrEqual(1.5)
+      }
     }
     drawn.push(`${width} arc`)
   }

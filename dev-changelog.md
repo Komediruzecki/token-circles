@@ -347,6 +347,7 @@ Nothing on screen changes, and a row no rule matches is still filed under Other.
 - Tests: 15 contract scenarios in both runtimes (`shared/contract/scenarios/filedBy.ts`),
   `worker/test/filed-by.test.ts` for rows whose ids differ in D1, and cases in the MCP, `/api/v1`,
   daily sync, YNAB and Import page tests.
+
 ### Quick entries: an outbox, the device's lists while a read hangs, one notice at a time
 
 On 6.0.0, on an iPhone with the wifi turned off while the orb was open: the categories stayed on
@@ -482,6 +483,7 @@ in your account now." The data was right (one entry, synced once); the flow was 
   on the two notices on screen together and the second on "Loading your categories…".
   `offline-entry-queue.spec.ts` now expects the bar closed at once and the no-answer words, and
   `offline-recovery-build.spec.ts` gains the orb opened offline on a build.
+
 ### The matcher reads its charges on the date index (6.0.1)
 
 - `worker/src/billMatching.ts` `MATCH_CHARGES_SQL`: the charges in reach were filtered with
@@ -599,6 +601,18 @@ paid the bill. Invented data only in every test (`shared/contract/holderProfile.
   and out of Getting started's count. It stays listed. Measured from the newest row, not from
   today, so statements that end in October keep their October finds. A NETFLIX.COM plan whose last
   charge was 3 May came back high and ticked on 21 December. `staleFinds.test.ts`.
+
+### The smallest dot of a section's orbit drifts along its line (6.0.1)
+
+- **Root cause** (`frontend/src/components/OrbitalDivider.module.css`, `orbital-drift`): the moon went
+  5 px left and 0.6 px down, then 5 px right and 0.6 px up. It sits right of the arc's middle, where
+  the line rises to the left, so it moved against the line. On an 87 px orbit (360 px screen) it stood
+  1.5 px off at the left end.
+- It now goes `min(5px, 2cqw)` along the orbit and 0.3 px with the line. The line's height depends on
+  the share of the width covered, so 2% of the width is the same 0.3 px on every orbit.
+- **Test** (`frontend/tests/section-heading-orbit.spec.ts`): the drift is held at both ends and each
+  dot may be 1.5 px off. The dot was measured wherever the run's speed had put it, so the fault passed
+  or failed with the runner.
 
 ## [6.0.0] — 2026-12-21
 

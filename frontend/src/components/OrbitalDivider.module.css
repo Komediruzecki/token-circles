@@ -162,12 +162,15 @@
   animation: orbital-drift 7s ease-in-out 1.4s infinite alternate;
 }
 
+/* On the line at both ends: right of the middle the arc falls to the right, so the moon goes down as
+   it goes right. 2cqw (2% of the orbit) keeps the step on a narrow arc, where the line is steeper in
+   pixels, to the same 0.3 px up or down. */
 @keyframes orbital-drift {
   from {
-    transform: translate(calc(-50% - 5px), calc(-50% + 0.6px)) scale(1);
+    transform: translate(calc(-50% - min(5px, 2cqw)), calc(-50% - 0.3px)) scale(1);
   }
   to {
-    transform: translate(calc(-50% + 5px), calc(-50% - 0.6px)) scale(1);
+    transform: translate(calc(-50% + min(5px, 2cqw)), calc(-50% + 0.3px)) scale(1);
   }
 }
 
