@@ -295,6 +295,19 @@ async function runBillPayments(
 }
 
 /**
+ * The expenses of a profile in the matcher's reach that pay no bill: dated from the first day
+ * (?2) to before the day after today (?3), on the profile's date index. A date with a time part on
+ * today's date counts. It read `substr(t.date, 1, 10) BETWEEN`, which the index cannot serve, so
+ * D1 read every row of the profile for the few hundred in reach.
+ */
+export const MATCH_CHARGES_SQL = `SELECT t.id, t.date, t.type, t.description, t.beneficiary, t.payor, t.amount, t.currency,
+            t.amount_local, t.account_id
+       FROM transactions t
+      WHERE t.profile_id = ? AND t.type = 'expense'
+        AND t.date >= ? AND t.date < ?
+        AND NOT EXISTS (SELECT 1 FROM bill_payments p WHERE p.transaction_id = t.id)`;
+
+/**
  * What the matcher reads for the profile on `today`: its active bills, their payments, the
  * decisions and the charges. Null when it has no active bill.
  */
@@ -341,15 +354,10 @@ async function matchInputOf(
   ]);
   const charges = await db.all<CheckedCharge>(
     DB,
-    `SELECT t.id, t.date, t.type, t.description, t.beneficiary, t.payor, t.amount, t.currency,
-            t.amount_local, t.account_id
-       FROM transactions t
-      WHERE t.profile_id = ? AND t.type = 'expense'
-        AND substr(t.date, 1, 10) BETWEEN ? AND ?
-        AND NOT EXISTS (SELECT 1 FROM bill_payments p WHERE p.transaction_id = t.id)`,
+    MATCH_CHARGES_SQL,
     profileId,
     chargesFrom(bills, payments, today),
-    today
+    addDays(today, 1)
   );
   return { bills, payments, decisions, charges };
 }

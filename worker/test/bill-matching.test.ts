@@ -9,7 +9,7 @@
  */
 import { env, SELF } from 'cloudflare:test';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { checkBillPayments } from '../src/billMatching';
+import { checkBillPayments, MATCH_CHARGES_SQL } from '../src/billMatching';
 import { runScheduledReminders } from '../src/reminders';
 import { BILLS_CRON } from '../src/mailHour';
 import { sessionCookie } from './helpers/session';
@@ -223,6 +223,41 @@ describe('the matcher run twice at once', () => {
     expect(await payments()).toHaveLength(1);
     await checkBillPayments(env.DB, OWNED, '2026-11-14');
     expect(await payments()).toHaveLength(1);
+  });
+});
+
+// The charges are read on the profile's date index (t.date >= from AND t.date < the day after
+// today), not through substr(t.date, 1, 10), which read every row of the profile. A charge stored
+// with a time part on today's date is still today's.
+describe('the charges the matcher reads', () => {
+  it("count a charge dated today with a time part, and none from tomorrow's first instant", async () => {
+    await env.DB.batch([
+      env.DB.prepare('DELETE FROM transactions WHERE profile_id = ?').bind(OWNED),
+      env.DB.prepare(
+        "INSERT INTO transactions (profile_id, description, amount, type, date, currency, amount_local) VALUES (?, 'CITY WATER 12', 40, 'expense', '2026-11-14T23:59:00', 'EUR', 40), (?, 'GYM 7781', 30, 'expense', '2026-11-15T00:00:00', 'EUR', 30)"
+      ).bind(OWNED, OWNED),
+    ]);
+    await checkBillPayments(env.DB, OWNED, '2026-11-14');
+    const paid = await payments();
+    expect(paid).toHaveLength(1);
+    const water = await env.DB.prepare(
+      "SELECT id FROM transactions WHERE profile_id = ? AND description = 'CITY WATER 12'"
+    )
+      .bind(OWNED)
+      .first<{ id: number }>();
+    expect(paid[0]).toMatchObject({ kind: 'matched', transaction_id: water!.id });
+  });
+
+  it('use the date index, with no scan of the profile', async () => {
+    const plan = await env.DB.prepare(`EXPLAIN QUERY PLAN ${MATCH_CHARGES_SQL}`)
+      .bind(OWNED, '2026-10-01', '2026-11-15')
+      .all<{ detail: string }>();
+    const details = plan.results.map((r) => r.detail).join(' | ');
+    // The date bounds are in the index search, so D1 reads only the rows in reach.
+    expect(details).toMatch(
+      /SEARCH t USING (COVERING )?INDEX idx_transactions_profile\w* \(profile_id=\?[^)]* AND date>\? AND date<\?\)/
+    );
+    expect(details).not.toMatch(/SCAN t\b/);
   });
 });
 
