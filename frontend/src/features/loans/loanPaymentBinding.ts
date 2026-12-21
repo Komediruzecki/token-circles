@@ -36,6 +36,7 @@ import {
   paymentShapeOf as sharedPaymentShapeOf,
 } from '../../../../shared/loanPayments'
 import { matchesPayeePattern, payeePatternOf, payeeText } from '../../../../shared/payeeText'
+import { keptPattern } from '../../../../shared/payeeWords'
 import { createdRow, savedButNotShown } from '../../core/afterLostAnswer'
 import { apiGet, apiPost, apiPut, listRows } from '../../core/api'
 import { ApiError } from '../../core/apiError'
@@ -63,6 +64,8 @@ export interface BindableBill {
   frequency?: string | null
   account_id?: number | null
   payee_pattern?: string | null
+  /** The runtime's verdict that the saved words name no payee (shared/payeeWords.ts). */
+  payee_words_inert?: boolean | number | null
   loan_id?: number | null
   is_active?: number | boolean | null
 }
@@ -233,8 +236,8 @@ export function existingBillOf(
     (bill) =>
       isActive(bill) &&
       (bill.loan_id ?? null) === null &&
-      Boolean(bill.payee_pattern) &&
-      charges.some((charge) => matchesPayeePattern(bill.payee_pattern!, charge))
+      keptPattern(bill) !== '' &&
+      charges.some((charge) => matchesPayeePattern(keptPattern(bill), charge))
   )
   if (finding.length > 1) throw new BindRefusal(onManyBillsLine(finding.map((b) => b.name)))
   return finding[0] ?? null
@@ -336,6 +339,26 @@ export async function unbindBill(bill: BindableBill): Promise<void> {
   await apiPut(`/api/bills/${String(bill.id)}`, { loan_id: null }, { profileId: bill.profile_id })
 }
 
+/**
+ * Send a bill's body with its payee words, and send it again without them when the runtime refuses
+ * them (shared/payeeWords.ts: the account holder's own name, words on charges to many payees): the
+ * binding reads none of the profile's rows to know first, and the bill goes by its loan and its
+ * links all the same.
+ */
+async function sendKeepingWordsIfNamed<T>(
+  body: Record<string, unknown>,
+  send: (body: Record<string, unknown>) => Promise<T>
+): Promise<T> {
+  try {
+    return await send(body)
+  } catch (err) {
+    if (!(err instanceof ApiError && err.status === 400 && err.fields.payee_pattern)) throw err
+    if (!('payee_pattern' in body)) throw err
+    const { payee_pattern: _refused, ...rest } = body
+    return send(rest)
+  }
+}
+
 /** Bind the charges to `loan`: the bill it pays, then each charge linked to it. */
 export async function bindLoanPayment(request: BindRequest): Promise<BindResult> {
   const { loan, charge } = request
@@ -373,16 +396,18 @@ export async function bindLoanPayment(request: BindRequest): Promise<BindResult>
     // Read first: a bill that has payments keeps its day, so they stay on its dates.
     existing = await paymentsOnBill(converted)
     const edit = conversionOf(converted, loan, charges, payee, existing.length > 0)
-    await apiPut(`/api/bills/${String(converted.id)}`, edit, { profileId })
-    bill = { ...converted, ...(edit as Partial<BindableBill>) }
+    const sent = await sendKeepingWordsIfNamed(edit, async (body) => {
+      await apiPut(`/api/bills/${String(converted.id)}`, body, { profileId })
+      return body
+    })
+    bill = { ...converted, ...(sent as Partial<BindableBill>) }
   } else {
     const shape = paymentShapeOf(charges)
     const dueDate = firstDueDate(charges[0]!.date, shape.day)
     // Saved with its answer lost, the bill is found again by its loan (afterLostAnswer.ts): the
     // charges are never linked to an id that is not there.
     const created = await createdRow(
-      await apiPost<{ id: number }>(
-        '/api/bills',
+      await sendKeepingWordsIfNamed(
         {
           name: loan.name,
           amount: shape.amount,
@@ -396,7 +421,7 @@ export async function bindLoanPayment(request: BindRequest): Promise<BindResult>
           ...(payee ? { payee_pattern: payee } : {}),
           loan_id: loan.id,
         },
-        { profileId }
+        (body) => apiPost<{ id: number }>('/api/bills', body, { profileId })
       ),
       async () => listRows<BindableBill>(await apiGet('/api/bills', 'active', { profileId })),
       (row) => (row as { loan_id?: unknown }).loan_id === loan.id

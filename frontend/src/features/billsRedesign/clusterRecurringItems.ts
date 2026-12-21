@@ -35,6 +35,9 @@ export interface RecurringRecord {
   last_paid_date?: string | null
   /** A missed or waiting date (shared/billMissed.ts), as GET /api/bills answers it. */
   missed_payment?: MissedPayment | null
+  /** The payee words the bill keeps, and whether they are off (shared/payeeWords.ts). */
+  payee_pattern?: string | null
+  payee_words_inert?: boolean | number | null
 }
 
 export interface RecurringCluster {

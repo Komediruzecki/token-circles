@@ -11,7 +11,9 @@
  */
 import { env, SELF } from 'cloudflare:test';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { PAYEE_WORD_SAMPLE } from '../../shared/payeeWords';
 import { checkWritableBillPayments } from '../src/billMatching';
+import { PAYEE_WORD_ROWS_SQL } from '../src/payeeWords';
 import { realDb, withDb } from './helpers/racing-db';
 import { sessionCookie } from './helpers/session';
 
@@ -297,6 +299,16 @@ async function measure(...paths: string[]): Promise<Measured> {
   return { status: Math.max(...statuses), ...totals(rec.noted), ms };
 }
 
+/** `path` read once, with every statement it ran. */
+async function noted(path: string): Promise<{ status: number; noted: Noted[] }> {
+  const rec = recording(realDb);
+  const res = await withDb(rec.db, () =>
+    SELF.fetch(`https://example.com${path}`, { headers: HEADERS() })
+  );
+  await res.arrayBuffer();
+  return { status: res.status, noted: rec.noted };
+}
+
 /** One run of the matcher on its own, as a read runs it first. */
 async function measureMatcher(): Promise<Measured> {
   const rec = recording(realDb);
@@ -351,5 +363,52 @@ describe('a profile with 40 bills, 5,000 transactions and 8 accounts', () => {
     expect(report['matcher alone, nothing changed']!.statements).toBe(2);
     expect(report['matcher alone, nothing changed']!.rowsRead).toBeLessThan(10);
     expect(report['bills, read 2']!.rowsRead).toBeLessThan(1000);
+  });
+});
+
+// Payee words are judged on the profile's rows (shared/payeeWords.ts). The verdict is kept with the
+// bill (migration 0068), so a read of bills reads no transaction for it: only a run on inputs that
+// changed reads the newest PAYEE_WORD_SAMPLE rows, on the profile's date index.
+describe('the payee-words verdict on a profile with 5,000 transactions', () => {
+  it('reads the newest rows on the date index only when the matcher runs', async () => {
+    const plan = await realDb
+      .prepare(`EXPLAIN QUERY PLAN ${PAYEE_WORD_ROWS_SQL}`)
+      .bind(PROFILE)
+      .all<{ detail: string }>();
+    const details = plan.results.map((row) => row.detail).join(' | ');
+    expect(details).toContain('idx_transactions_profile_date');
+    expect(details).not.toContain('TEMP B-TREE');
+
+    // Ten bills keep their payee's words: the next read runs the matcher on inputs that changed.
+    await realDb
+      .prepare(
+        `UPDATE bills SET payee_pattern = lower(substr(name, 1, instr(name, ' ') - 1))
+          WHERE profile_id = ? AND id IN (SELECT id FROM bills WHERE profile_id = ? LIMIT 10)`
+      )
+      .bind(PROFILE, PROFILE)
+      .run();
+    const guardReads = (list: Noted[]) => list.filter((s) => s.sql === PAYEE_WORD_ROWS_SQL);
+
+    const first = await noted('/api/bills');
+    expect(first.status).toBe(200);
+    const read = guardReads(first.noted);
+    expect(read).toHaveLength(1);
+    expect(read[0]!.rowsRead).toBeLessThanOrEqual(PAYEE_WORD_SAMPLE + 1);
+    console.log(`[matcher-load] payee words, run: ${read[0]!.rowsRead} transaction rows read`);
+
+    // Nothing changed since: the run's answer stands, and the verdicts are read from the bills.
+    for (const path of ['/api/bills', '/api/bills/calendar', '/api/dashboard']) {
+      const again = await noted(path);
+      expect(again.status, path).toBe(200);
+      expect(guardReads(again.noted), path).toEqual([]);
+    }
+    const listed = await SELF.fetch('https://example.com/api/bills', { headers: HEADERS() });
+    const bills = (await listed.json()) as {
+      payee_pattern: string | null;
+      payee_words_inert: unknown;
+    }[];
+    // Each payee's words are on its own charges only: none is inert.
+    expect(bills.filter((b) => b.payee_pattern !== null)).toHaveLength(10);
+    expect(bills.every((b) => b.payee_words_inert === false)).toBe(true);
   });
 });

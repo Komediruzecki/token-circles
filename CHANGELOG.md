@@ -19,6 +19,8 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Auto-categorize reads whole words.** "Rent" inside Current or Parent no longer suggests Housing, and an expense no longer gets an income category as a suggestion.
 - **No rules question after an update.** A device that never edited its import rules takes the updated built-in keywords without asking you to settle a conflict.
 - **A quick entry closes the moment you press Add, offline too.** The entry is kept on your phone first and sent from there, so a dropped connection never holds the + sheet open. Offline, the categories and accounts you last saw are offered, one notice says the entry waits until another says it's in, and both that notice and Entry added have Undo.
+- **A bill no longer learns your own name as its payee.** On sheets that write your name on every row, the scan read YouTube or Audible as "Tracked as Apple"; now those words track nothing, and a row tracked by the wrong bill comes off it with one tap.
+- **Several subscriptions billed by one company are separate finds.** Each price Apple, Google or Amazon bills you every month is its own row, and only the bill of that price and period tracks it.
 
 ## [6.0.0] — 2026-12-21
 

@@ -36,12 +36,14 @@ import {
 import { BILL_MESSAGES, checkBillCreate, checkBillEdit } from '../../../../../shared/billSchema'
 import { addDays } from '../../../../../shared/calendarMonths'
 import { formatDate } from '../../../../../shared/dateFormat'
+import { PAYEE_WORDS_MESSAGES, wordsRefusal } from '../../../../../shared/payeeWords'
 import { isoDate, localToday } from '../../../utils/period'
 import { ensureBaseCurrency } from '../baseCurrency'
 import {
   DECISIONS_STORE,
   dropPaymentsOfBills,
   getDB,
+  payeeWordStatsIn,
   PAYMENTS_STORE,
   paymentStoresOf,
   SOURCES_STORE,
@@ -444,6 +446,9 @@ export async function billsCreate(body: unknown, headers?: HeadersInit): Promise
   if (bill.loan_id !== null && (await loanHasAnotherBill(bill.loan_id, pid, null))) {
     return refuse({ loan_id: BILL_MESSAGES.loanTaken })
   }
+  // Payee words that name no payee on the profile are refused, with why, as on the Worker.
+  const refusedPayee = await refusedWords(pid, bill.payee_pattern)
+  if (refusedPayee) return refusedPayee
   const record = {
     profile_id: pid,
     ...bill,
@@ -456,10 +461,27 @@ export async function billsCreate(body: unknown, headers?: HeadersInit): Promise
     next_due_date: null,
     recurring: 1,
     is_active: 1,
+    payee_words_inert: 0,
     created_at: new Date().toISOString(),
   }
   const id = await (await getDB()).add('bills', record)
   return json({ id }, 201)
+}
+
+/**
+ * The refusal of payee words a save sends that name no payee on the profile's rows
+ * (shared/payeeWords.ts), at the payee_pattern field, as the Worker refuses them; null when they
+ * may be saved or none are sent.
+ */
+async function refusedWords(
+  profileId: number,
+  words: string | null | undefined
+): Promise<Response | null> {
+  if (typeof words !== 'string' || words.trim() === '') return null
+  const db = await getDB()
+  const t = db.transaction(['transactions', 'categories'], 'readonly')
+  const refusal = wordsRefusal(words, await payeeWordStatsIn(t, profileId))
+  return refusal === null ? null : refuse({ payee_pattern: PAYEE_WORDS_MESSAGES[refusal] })
 }
 
 /** The bill `params` names in `profileId`, or null. */
@@ -627,7 +649,12 @@ export async function billsUpdate(
   ) {
     return refuse({ loan_id: BILL_MESSAGES.loanTaken })
   }
+  // Payee words that name no payee on the profile are refused, with why, as on the Worker. Words
+  // saved, or cleared, name a payee: the verdict kept for the old ones goes.
+  const refusedPayee = await refusedWords(pid, edit.payee_pattern)
+  if (refusedPayee) return refusedPayee
   const row: Record<string, unknown> = { ...bill, ...edit }
+  if (edit.payee_pattern !== undefined) row.payee_words_inert = 0
   if (edit.autopay !== undefined) row.autopay = edit.autopay ? 1 : 0
   if (edit.is_active !== undefined) row.is_active = edit.is_active ? 1 : 0
   // Resumed: the bill starts again from today, as on the Worker, so missed payments don't ask about

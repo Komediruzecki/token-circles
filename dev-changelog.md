@@ -404,6 +404,105 @@ in your account now." The data was right (one entry, synced once); the flow was 
   on the two notices on screen together and the second on "Loading your categories…".
   `offline-entry-queue.spec.ts` now expects the bar closed at once and the no-answer words, and
   `offline-recovery-build.spec.ts` gains the orb opened offline on a build.
+### Payee words that name no payee are never learned, and inert where they were (6.0.1)
+
+A bill keeps payee words (`payee_pattern`) so the matcher and the subscription scan find its
+charges whatever the bill is called. Words that sit on everyone's charges find everyone's charges.
+Some sheets write the account holder's own name in the beneficiary and payor columns of most rows:
+a bill that learned that name read every scan find carrying it (YouTube Premium, Audible) as that
+bill's, so neither could be added, and a bank fee bill could learn the name of a person the holder
+moves money to. The bill editor's Forget payee was the only way out, and it said the words still
+paid the bill. Invented data only in every test (`shared/contract/holderProfile.ts`).
+
+- **One guard, `shared/payeeWords.ts`**, for both runtimes. `payeeWordStats(rows, categories)`
+  reads a profile's newest `PAYEE_WORD_SAMPLE` (2,000) rows. `payeeWordsRefusal` refuses two
+  things only:
+  - `holder`: every word is a holder word, one on `HOLDER_FEWEST_ROWS` (8) rows and `HOLDER_SHARE`
+    (5%) of the sample at least, whose rows sit beside `MANY_COMPANIONS` (5) other payees or more
+    (`spreadOf`: each row's first word that is neither the word nor one on 80% of its rows), in
+    three categories or more or on income and spending both, and whose rows do not look like one
+    bill's charges (`looksLikeOneBill`: about one a week, month or year, or three in five within 5%
+    of one amount). Spread, not share: a name's share changes from one statement to the next and a
+    second name can sit beside it. Refused in the tests: a name on 82%, 50% and 8% of rows, a
+    second name beside the holder's, a couple's two names, a 15-row account, an "Apple Pay <shop>"
+    prefix on 30%. Kept: a shop on 14 of a new account's 25 rows, rent whose note names the month,
+    electricity whose amount changes, an order code after the payee, a weekly cleaner with notes,
+    and a landlord who is also a friend (12 rents, 30 dinners).
+  - `transfers`: three rows or more carrying the words, a quarter of them at least, are transfers
+    (`type = 'transfer'` or filed under transfers, `holdsTransfers`), and words taken from a
+    transfer (`wordsRefusal(..., { transfer })`): the bank fee case.
+  - A name on too few rows (1.5%) is accepted on purpose: a wrong refusal stops a bill that works,
+    while a wrong acceptance at most has the matcher ask about a charge (it links on its own only
+    when date and amount fit too), and the scan's rules below keep it from reading tracked.
+  - `PAYEE_WORDS_MESSAGES` says each refusal in words a person can read.
+- **`payeeText(txn, holder?)`** (`shared/payeeText.ts`) skips a text that is all holder words:
+  the description names an expense's payee, the payor an income's, and a transfer between the
+  holder's own accounts names nobody (''). The recurring-payment finder groups by it, so no group
+  forms under the holder's name.
+- **Every learning path through the guard**: `patternToLearn(bill, charge, words, { transfer })`
+  (mark-paid in `worker/src/routes/bills.ts` `learnedFrom` and `idb.ts` `_linkChargeInTx`, which
+  read the rows only when there are words to learn); POST and PUT `/api/bills` in both runtimes
+  refuse words with a 400 at `payee_pattern` (`refusedWords`), so nothing reads as saved that was
+  not; the scan's `payeePattern` (`subscriptionDetection.ts`, `recurringPayments.ts`) through
+  `wordsToLearn`, so a find whose words name nobody is offered no link and adds no words; the
+  scan's link checks again before its PUT; the scan's Add and the loan binding
+  (`loanPaymentBinding.ts` `sendKeepingWordsIfNamed`) send the bill again without words the runtime
+  refuses, where Add failed with "A detail the scan doesn't show was refused".
+- **Inert at read time, no rewrite**: migration `0068_bill_payee_words_inert.sql` adds
+  `bills.payee_words_inert`. `refreshPayeeVerdicts` (`worker/src/payeeWords.ts`) runs at the start
+  of each matcher run (inputs, day or build changed) and marks inert the live words that no longer
+  name a payee. Local-first does the same in `checkBillPayments` (`_refreshPayeeVerdictsInTx`),
+  judging again only when the profile's row count, its newest row id or the live words changed
+  since the last verdict, and then reading the newest 2,000 rows back along the `by_date` index
+  rather than every row of the profile. One way only (`nextVerdict`): newer rows without a name
+  never wake words judged a name. A bill with `PROVEN_PAYMENTS` (2) payments the words did not
+  make (`confirmed`, or `matched` with `by_payee_pattern = 0`) is never marked: payments the words
+  made prove nothing, as a wrong 9.99 bill had two of them after three due dates on about half of
+  200 invented accounts with a name on half the rows. Saving words (PUT) or Forget payee sets the
+  flag back to 0. Both runtimes answer `payee_words_inert` as a boolean on every bill. The matcher
+  (`keptPattern`), `trackingOf`, `looksLikeBill` and the loan binding's `existingBillOf` read inert
+  words as none. The Bills row says so with Forget payee (`billsRedesign/PayeeWordsOff.tsx`: the
+  words "are on entries that aren't this bill's, so it finds no charges", true of both refusals),
+  and so does the editor instead of "Charges that say ... pay this bill". A Worker bill read costs
+  no transaction rows: `worker/test/bill-matcher-load.test.ts` holds the guard's read
+  (`PAYEE_WORD_ROWS_SQL`, `ORDER BY date DESC, id DESC`) to `idx_transactions_profile_date` with no
+  temp B-tree, to one read of at most 2,000 rows on a run, and to none on the reads after it.
+- **What tracks a scan find** (`scanTracking.ts` `trackingOf`, given the find's amount, period and
+  own charges): a linked charge; or a bill's words, unless the find's charges fall in the same
+  months as the bill's own charges (the profile's other rows with its words at its amount) in two
+  months or more (`besideTheBill`), when the bill's amount and period must be the find's too
+  (`billFits`). A price that moved never overlaps; a second plan at one telecom, a 2.99 beside a
+  10.99 at one store, or a yearly charge beside a monthly one does, and stays its own find. A bill
+  named for another known service than the find's never tracks it by words (an Apple bill of 9.99
+  is no Audible bill at 9.95), except for a payee that sells several things.
+- **Payees that sell several things** (`sellsSeveral`: Apple, Google, Amazon...): a brand find is
+  split into one find per steady price that still runs (`byPrice`, key `<name> <currency> <cents>`),
+  and a bill tracks a split find by its words or its name only when its amount and period fit. A
+  run that stopped (`stillRunning`) or that another carries on at a new price (`carriesOn`) is no
+  find of its own: a plan that moved from 2.99 to 3.99 is one find at 3.99, and a 9.99 plan that
+  ended in May is not offered beside a 2.99 that runs. 9.99 in euros and 9.99 in dollars are two
+  rows. Three APPLE.COM/BILL subscriptions (2.99, 10.99, 19.95) were one find, and with iCloud
+  storage saved the 19.95 one read "Tracked as iCloud storage".
+- **Lookalike bills**: `billsItCouldBe` keeps the amount, period and date fit; `looksLikeBill`
+  offers one on its own only when a word of its name is among the find's (name, statement name,
+  payee words). The others are `couldBe`, behind "Link to a bill" on the row, and such a find starts
+  unticked (`worthTracking`), so Add does not make a second bill for payments already tracked.
+- **Not <bill>** on a scan row tracked by a bill of another name, by a link or by its words
+  (`Tracking.how`). It calls forget-payee when the words found the charges, mark-unpaid for each
+  linked charge (a 409 is taken as already undone), and the row is a new find again, ticked for
+  Add. Modelled on the correction other apps put on the matched item itself: YNAB's Unmatch,
+  Monarch's "Mark merchant as not recurring", Copilot's Not Recurring.
+- Not done: payments wrong words already made are not taken back (Forget payee still does that for
+  one bill). A bill whose words are inert learns no new ones from Mark paid until the person
+  forgets the old ones.
+- Tests: `frontend/src/features/__tests__/scanPayeeWords.test.ts` and `payeeWordsCases.test.ts`
+  (refused and kept shapes, 1,500 newer rows, second plans, a price rise, a yearly beside a
+  monthly, Audible beside Apple, split prices that stopped, moved or are in two currencies, rent
+  that keeps matching for 12 months, matcher, loan binding), contract scenarios
+  `shared/contract/scenarios/payeeWords.ts` on both runtimes (refusals, inert words that stay inert
+  after the rows go, learning beside the holder's name, transfers, a marketplace in five categories,
+  a landlord who is also a friend), `SubscriptionScan.test.tsx` (Link to a bill, Not <bill>, Add
+  without refused words), `subscription-scan-server.spec.ts` (Link to a bill at 360 px).
 
 ## [6.0.0] — 2026-12-21
 

@@ -28,6 +28,7 @@ import { LoanLazyPart } from '../loans/LoanLazyPart'
 import loanStyles from '../loans/LoanPayment.module.css'
 import shell from '../redesignShell/RedesignShell.module.css'
 import styles from './BillsRedesign.module.css'
+import { payeeWordsOff, payeeWordsOffLine } from './PayeeWordsOff'
 import type { BillForm, BillKind } from '../billForm'
 import type { BillPaymentFields } from '../billPayment'
 import type { CategoryForm, CategoryFormValues } from '../categoryForm'
@@ -61,7 +62,12 @@ export interface BillEditorDialogProps {
   showOwner?: boolean
 }
 
-type BillPayment = BillPaymentFields & { id: number; name: string; payee_pattern?: string | null }
+type BillPayment = BillPaymentFields & {
+  id: number
+  name: string
+  payee_pattern?: string | null
+  payee_words_inert?: boolean | number | null
+}
 
 /** The saved bill as GET /api/bills/:id answers it, as far as a loan payment reads it. */
 type SavedBill = BillPayment & {
@@ -377,7 +383,11 @@ export default function BillEditorDialog(props: BillEditorDialogProps) {
               <Show when={learned()}>
                 {(words) => (
                   <div class={styles.editorPayment} data-test-id="bill-editor-payee">
-                    <span>Charges that say "{words()}" pay this bill</span>
+                    <span>
+                      {saved.latest && payeeWordsOff(saved.latest)
+                        ? payeeWordsOffLine(words())
+                        : `Charges that say "${words()}" pay this bill`}
+                    </span>
                     <button
                       type="button"
                       class={`${shell.btnSecondary} ${styles.editorPaymentBtn}`}

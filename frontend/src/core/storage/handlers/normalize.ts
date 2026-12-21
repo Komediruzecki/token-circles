@@ -123,5 +123,9 @@ export function normalizeBill<T>(bill: T): T {
     // The day it was resumed after a pause (migration 0058): none until it is.
     resumed_on: null,
     ...(bill as Row),
+    // Whether the saved payee words name no payee (migration 0068), answered as the Worker answers
+    // it: true or false, whatever the record keeps.
+    payee_words_inert:
+      (bill as Row).payee_words_inert === 1 || (bill as Row).payee_words_inert === true,
   } as T
 }

@@ -28,12 +28,26 @@ export interface PayeeTexts {
 }
 
 /**
- * The text that names who an expense paid: the beneficiary, else the description, else the payor,
- * without the "To " a Revolut transfer starts with.
+ * Says which texts are the account holder's own name rather than anyone the money went to or came
+ * from: shared/payeeWords.ts payeeWordStats, read from the profile's rows.
  */
-export function payeeText(txn: PayeeTexts): string {
-  for (const text of [txn.beneficiary, txn.description, txn.payor]) {
-    if (typeof text === 'string' && text.trim() !== '') return text.trim().replace(REVOLUT_TO, '');
+export interface HolderTexts {
+  owns(text: string): boolean;
+}
+
+/**
+ * The text that names who an expense paid (or, for income, who paid it): the beneficiary, else the
+ * description, else the payor, without the "To " a Revolut transfer starts with. Given `holder`, a
+ * text that is the account holder's own name is skipped: a sheet that writes the holder in the
+ * beneficiary and payor columns of most rows names the payee in the description. A row whose every
+ * text is the holder's (a transfer between their own accounts) names nobody: ''.
+ */
+export function payeeText(txn: PayeeTexts, holder?: HolderTexts): string {
+  for (const raw of [txn.beneficiary, txn.description, txn.payor]) {
+    if (typeof raw !== 'string' || raw.trim() === '') continue;
+    const text = raw.trim().replace(REVOLUT_TO, '');
+    if (holder?.owns(text)) continue;
+    return text;
   }
   return '';
 }
@@ -98,7 +112,7 @@ function isReferenceCode(token: string): boolean {
 }
 
 /** The words of `text` a pattern can be made of, in order, without digits or reference codes. */
-function patternWords(text: string): string[] {
+export function patternWords(text: string): string[] {
   return normalizeMerchantText(text)
     .split(' ')
     .filter((token) => !isReferenceCode(token))
@@ -123,7 +137,7 @@ export function payeePatternOf(texts: readonly string[]): string | null {
 }
 
 /** Every text a charge carries about who it paid, without Revolut's "To ". */
-function textsOf(charge: PayeeTexts): string[] {
+export function textsOf(charge: PayeeTexts): string[] {
   return [charge.beneficiary, charge.description, charge.payor]
     .filter((text): text is string => typeof text === 'string' && text.trim() !== '')
     .map((text) => text.trim().replace(REVOLUT_TO, ''));
@@ -137,11 +151,21 @@ function textsOf(charge: PayeeTexts): string[] {
 export function matchesPayeePattern(pattern: string, charge: PayeeTexts): boolean {
   const wanted = payeeKey(pattern);
   if (wanted === '') return false;
-  return textsOf(charge).some(
-    (text) =>
-      ` ${payeeKey(text)} `.includes(` ${wanted} `) ||
-      ` ${patternWords(text).join(' ')} `.includes(` ${wanted} `)
-  );
+  return textsOf(charge).some((text) => formsHold(searchForms(text), wanted));
+}
+
+/**
+ * The two forms of a text a pattern is looked for in, each with a space at both ends: the text as
+ * payeeKey reads it, and its pattern words (no word of how the money moved, no reference code).
+ * Worked out once per text when many patterns are looked for in many rows (shared/payeeWords.ts).
+ */
+export function searchForms(text: string): readonly [string, string] {
+  return [` ${payeeKey(text)} `, ` ${patternWords(text).join(' ')} `];
+}
+
+/** Whether `wanted` (a payeeKey, not empty) is in one of a text's searchForms, as whole words. */
+export function formsHold(forms: readonly [string, string], wanted: string): boolean {
+  return forms[0].includes(` ${wanted} `) || forms[1].includes(` ${wanted} `);
 }
 
 /** Words in bill names that say nothing about who is paid. */
@@ -183,6 +207,13 @@ const SELLS_ONE_OFFS = new Set([
   'temu',
   'uber',
 ]);
+
+/** Whether a payee's name is one that sells several things (SELLS_ONE_OFFS): Apple, Google, Amazon. */
+export function sellsSeveral(name: string): boolean {
+  return normalizeMerchantText(name)
+    .split(' ')
+    .some((word) => SELLS_ONE_OFFS.has(word));
+}
 
 /** The words of a bill's name that name a payee. */
 export function billNameWords(name: string): string[] {

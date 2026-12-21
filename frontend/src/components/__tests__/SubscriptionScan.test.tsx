@@ -1113,7 +1113,7 @@ describe('bills the person already has under another name', () => {
     rowOf(name).querySelector<HTMLButtonElement>('[data-test-id="sub-scan-link"]')
 
   it('offers to link a find to the bill it looks like, unticked, and one tap links it', async () => {
-    answer({ '/api/transactions': lettings, '/api/bills': [rentBill()] })
+    answer({ '/api/transactions': lettings, '/api/bills': [rentBill({ name: 'Bramble flat' })] })
     apiMocks.apiPut.mockResolvedValue({ ok: true })
     const scan = await mount('BRAMBLE LETTINGS LTD')
 
@@ -1123,13 +1123,13 @@ describe('bills the person already has under another name', () => {
     ).toBe(false)
     expect(scan.chosenCount()).toBe(0)
     expect(row.querySelector('[data-test-id="sub-scan-lookalike"]')?.textContent).toContain(
-      'Looks like your Rent bill'
+      'Looks like your Bramble flat bill'
     )
-    expect(linkButton('BRAMBLE LETTINGS LTD')?.textContent).toBe('Link to Rent')
+    expect(linkButton('BRAMBLE LETTINGS LTD')?.textContent).toBe('Link to Bramble flat')
 
     linkButton('BRAMBLE LETTINGS LTD')!.click()
     await vi.waitFor(() => {
-      expect(metaOf('BRAMBLE LETTINGS LTD')).toContain('Tracked as Rent')
+      expect(metaOf('BRAMBLE LETTINGS LTD')).toContain('Tracked as Bramble flat')
     })
     expect(apiMocks.apiPut).toHaveBeenCalledTimes(1)
     expect(apiMocks.apiPut).toHaveBeenCalledWith(
@@ -1138,7 +1138,7 @@ describe('bills the person already has under another name', () => {
       { profileId: 1 }
     )
     expect(apiMocks.showToast).toHaveBeenCalledWith(
-      'Linked to "Rent".',
+      'Linked to "Bramble flat".',
       'success',
       expect.objectContaining({ action: expect.objectContaining({ label: 'Undo' }) })
     )
@@ -1147,15 +1147,18 @@ describe('bills the person already has under another name', () => {
 
   // Review finding 1: a wrong link taught the bill another payee's words, and nothing undid it.
   it("Undo in the toast takes the payee words off the bill again, in the bill's profile", async () => {
-    answer({ '/api/transactions': lettings, '/api/bills': [rentBill({ profile_id: null })] })
+    answer({
+      '/api/transactions': lettings,
+      '/api/bills': [rentBill({ name: 'Bramble flat', profile_id: null })],
+    })
     apiMocks.apiPut.mockResolvedValue({ ok: true })
     await mount('BRAMBLE LETTINGS LTD')
     linkButton('BRAMBLE LETTINGS LTD')!.click()
     await vi.waitFor(() => {
-      expect(metaOf('BRAMBLE LETTINGS LTD')).toContain('Tracked as Rent')
+      expect(metaOf('BRAMBLE LETTINGS LTD')).toContain('Tracked as Bramble flat')
     })
     const linked = apiMocks.showToast.mock.calls.find(
-      ([message]) => message === 'Linked to "Rent".'
+      ([message]) => message === 'Linked to "Bramble flat".'
     )
     const undo = (linked?.[2] as { action?: { label: string; onClick: () => void } } | undefined)
       ?.action
@@ -1166,7 +1169,7 @@ describe('bills the person already has under another name', () => {
     apiMocks.apiPost.mockResolvedValue({ ok: true, dropped: 1 })
     undo!.onClick()
     await vi.waitFor(() => {
-      expect(linkButton('BRAMBLE LETTINGS LTD')?.textContent).toBe('Link to Rent')
+      expect(linkButton('BRAMBLE LETTINGS LTD')?.textContent).toBe('Link to Bramble flat')
     })
     expect(apiMocks.apiPost).toHaveBeenCalledWith(
       '/api/bills/7/forget-payee',
@@ -1180,7 +1183,7 @@ describe('bills the person already has under another name', () => {
   // Review finding 7: a ticked row whose link was on its way was still added, a second bill for the
   // payee the link was teaching its bill.
   it('leaves a row out of the add while its link is on its way', async () => {
-    answer({ '/api/transactions': lettings, '/api/bills': [rentBill()] })
+    answer({ '/api/transactions': lettings, '/api/bills': [rentBill({ name: 'Bramble flat' })] })
     let answerPut = (): void => undefined
     apiMocks.apiPut.mockImplementation(
       () =>
@@ -1203,12 +1206,12 @@ describe('bills the person already has under another name', () => {
 
     answerPut()
     await vi.waitFor(() => {
-      expect(metaOf('BRAMBLE LETTINGS LTD')).toContain('Tracked as Rent')
+      expect(metaOf('BRAMBLE LETTINGS LTD')).toContain('Tracked as Bramble flat')
     })
   })
 
   it("says the server's words when the link is refused, and its own when nothing answered", async () => {
-    answer({ '/api/transactions': lettings, '/api/bills': [rentBill()] })
+    answer({ '/api/transactions': lettings, '/api/bills': [rentBill({ name: 'Bramble flat' })] })
     apiMocks.apiPut.mockRejectedValueOnce(new ApiError(403, "You don't have access to that."))
     await mount('BRAMBLE LETTINGS LTD')
 
@@ -1226,6 +1229,137 @@ describe('bills the person already has under another name', () => {
     await vi.waitFor(() => {
       expect(failure()).toBe("Couldn't link it. Try again.")
     })
+  })
+
+  // A bill whose name shares no word with the find is never offered on its own: a link teaches the
+  // bill the find's words, which may be anyone's. The person picks it.
+  it('offers a bill the find shares no word with only behind Link to a bill, and links the pick', async () => {
+    answer({ '/api/transactions': lettings, '/api/bills': [rentBill()] })
+    apiMocks.apiPut.mockResolvedValue({ ok: true })
+    await mount('BRAMBLE LETTINGS LTD')
+    const row = rowOf('BRAMBLE LETTINGS LTD')
+    expect(row.querySelector('[data-test-id="sub-scan-lookalike"]')).toBeNull()
+    expect(linkButton('BRAMBLE LETTINGS LTD')).toBeNull()
+    expect(row.querySelector('[data-test-id="sub-scan-pick-bill"]')).toBeNull()
+
+    row.querySelector<HTMLButtonElement>('[data-test-id="sub-scan-pick-open"]')!.click()
+    const picks = () => [
+      ...rowOf('BRAMBLE LETTINGS LTD').querySelectorAll<HTMLButtonElement>(
+        '[data-test-id="sub-scan-pick-bill"]'
+      ),
+    ]
+    await vi.waitFor(() => {
+      expect(picks().map((b) => b.textContent)).toEqual(['Link to Rent'])
+    })
+    picks()[0]!.click()
+    await vi.waitFor(() => {
+      expect(metaOf('BRAMBLE LETTINGS LTD')).toContain('Tracked as Rent')
+    })
+    expect(apiMocks.apiPut).toHaveBeenCalledWith(
+      '/api/bills/7',
+      { payee_pattern: 'bramble lettings' },
+      { profileId: 1 }
+    )
+  })
+
+  it('takes a find off the bill whose payee words track it, ticked to add as its own bill', async () => {
+    answer({
+      '/api/transactions': lettings,
+      '/api/bills': [rentBill({ name: 'Apple', amount: 2.99, payee_pattern: 'bramble lettings' })],
+    })
+    apiMocks.apiPost.mockResolvedValue({ ok: true, dropped: 0 })
+    const scan = await mount('BRAMBLE LETTINGS LTD')
+    expect(metaOf('BRAMBLE LETTINGS LTD')).toContain('Tracked as Apple')
+    expect(scan.chosenCount()).toBe(0)
+    const not = rowOf('BRAMBLE LETTINGS LTD').querySelector<HTMLButtonElement>(
+      '[data-test-id="sub-scan-not-bill"]'
+    )
+    expect(not?.textContent).toBe('Not Apple')
+
+    not!.click()
+    await vi.waitFor(() => {
+      expect(metaOf('BRAMBLE LETTINGS LTD')).not.toContain('Tracked')
+    })
+    expect(apiMocks.apiPost).toHaveBeenCalledWith('/api/bills/7/forget-payee', {}, { profileId: 1 })
+    expect(apiMocks.apiPost).toHaveBeenCalledTimes(1)
+    expect(scan.chosenCount()).toBe(1)
+    expect(apiMocks.showToast).toHaveBeenCalledWith(
+      'No longer tracked as Apple.',
+      'success',
+      expect.anything()
+    )
+  })
+
+  it('takes back the links of a find whose charges pay a bill of another name', async () => {
+    answer({
+      '/api/transactions': lettings,
+      '/api/bills': [rentBill({ id: 8, name: 'Flat', amount: 400 })],
+      '/api/bills/linked-transactions': {
+        links: [
+          { bill_id: 8, transaction_id: 13 },
+          { bill_id: 8, transaction_id: 14 },
+        ],
+      },
+    })
+    apiMocks.apiPost.mockImplementation(async (url: string, body: { transactionId?: number }) => {
+      // The second link was taken back already: the row still comes off the bill.
+      if (body.transactionId === 14) throw new ApiError(409, 'That payment was undone already.')
+      return { ok: true }
+    })
+    await mount('BRAMBLE LETTINGS LTD')
+    rowOf('BRAMBLE LETTINGS LTD')
+      .querySelector<HTMLButtonElement>('[data-test-id="sub-scan-not-bill"]')!
+      .click()
+    await vi.waitFor(() => {
+      expect(metaOf('BRAMBLE LETTINGS LTD')).not.toContain('Tracked')
+    })
+    const urls = apiMocks.apiPost.mock.calls.map(([url, body]) => [url, body])
+    expect(urls).toEqual([
+      ['/api/bills/8/mark-unpaid', { transactionId: 13 }],
+      ['/api/bills/8/mark-unpaid', { transactionId: 14 }],
+    ])
+  })
+
+  it('says why under the row when the bill cannot let go of it', async () => {
+    answer({
+      '/api/transactions': lettings,
+      '/api/bills': [rentBill({ name: 'Apple', amount: 2.99, payee_pattern: 'bramble lettings' })],
+    })
+    apiMocks.apiPost.mockRejectedValueOnce(new TypeError('Failed to fetch'))
+    await mount('BRAMBLE LETTINGS LTD')
+    rowOf('BRAMBLE LETTINGS LTD')
+      .querySelector<HTMLButtonElement>('[data-test-id="sub-scan-not-bill"]')!
+      .click()
+    await vi.waitFor(() => {
+      expect(
+        rowOf('BRAMBLE LETTINGS LTD').querySelector('[data-test-id="sub-scan-link-error"]')
+          ?.textContent
+      ).toBe("Couldn't take it off that bill. Try again.")
+    })
+    expect(metaOf('BRAMBLE LETTINGS LTD')).toContain('Tracked as Apple')
+  })
+
+  // Review of 6.0.1: the runtime judges payee words on the profile's rows as they are now. Words it
+  // refuses no longer fail the add: the bill goes without them, by its name.
+  it('adds the bill without the payee words when the runtime refuses them', async () => {
+    answer({ '/api/transactions': lettings })
+    apiMocks.apiPost.mockImplementation(async (url: string, body: Record<string, unknown>) => {
+      if (url === '/api/bills' && 'payee_pattern' in body) {
+        throw new ApiError(400, 'These words are on charges to many different payees.', {
+          payee_pattern: 'These words are on charges to many different payees.',
+        })
+      }
+      if (url === '/api/bills') return { id: 40 }
+      return { ok: true }
+    })
+    const scan = await mount('BRAMBLE LETTINGS LTD')
+    expect(scan.chosenCount()).toBe(1)
+    expect(await scan.addSelected()).toBe(1)
+    const sent = apiMocks.apiPost.mock.calls.filter(([url]) => url === '/api/bills')
+    expect(sent).toHaveLength(2)
+    expect(sent[0]![1]).toHaveProperty('payee_pattern', 'bramble lettings')
+    expect(sent[1]![1]).not.toHaveProperty('payee_pattern')
+    expect(notice()).toBe('')
   })
 
   it('reads a find whose charge pays a bill of another name as tracked by that bill', async () => {

@@ -147,7 +147,7 @@ export const PERIOD_DAYS: Record<DetectedFrequency, number> = {
 export const RUNNING_PERIODS = 1.5
 
 /** Whether a steady run's last charge is at most RUNNING_PERIODS periods before `latestMs`. */
-function stillRunning(run: readonly GroupTxn[], latestMs: number): boolean {
+export function stillRunning(run: readonly GroupTxn[], latestMs: number): boolean {
   const gaps = gapDays([...run].sort((a, b) => a.dateMs - b.dateMs))
   const cadence = gaps.length > 0 ? cadenceFromGapDays(median(gaps)) : null
   if (cadence === null) return false
@@ -156,7 +156,7 @@ function stillRunning(run: readonly GroupTxn[], latestMs: number): boolean {
 }
 
 /** Whether `next` carries `run` on: it starts after `run` ends, at `run`'s cadence throughout. */
-function carriesOn(run: readonly GroupTxn[], next: readonly GroupTxn[]): boolean {
+export function carriesOn(run: readonly GroupTxn[], next: readonly GroupTxn[]): boolean {
   const before = [...run].sort((a, b) => a.dateMs - b.dateMs)
   const after = [...next].sort((a, b) => a.dateMs - b.dateMs)
   if (after[0].dateMs <= before[before.length - 1].dateMs) return false

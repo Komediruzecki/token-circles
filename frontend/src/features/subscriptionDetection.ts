@@ -16,11 +16,13 @@
 import { baseAmountOf } from '../../../shared/billPayments'
 import { addDays } from '../../../shared/calendarMonths'
 import { categoryLookup } from '../../../shared/guidance/kinds'
-import { namesBillByWords, payeePatternOf } from '../../../shared/payeeText'
+import { namesBillByWords, payeePatternOf, sellsSeveral } from '../../../shared/payeeText'
+import { wordsToLearn } from '../../../shared/payeeWords'
 import { localToday } from '../utils/period'
 import {
   addPeriod,
   cadenceFromGapDays,
+  carriesOn,
   chargeEvidence,
   commonCurrency,
   gapDays,
@@ -32,6 +34,7 @@ import {
   parseDay,
   pickAmountCluster,
   sameAmount,
+  stillRunning,
   toIsoDate,
 } from './chargePatterns'
 import {
@@ -41,13 +44,14 @@ import {
   payeeName,
   payeeText,
 } from './recurringPayments'
-import { looksLikeBill, trackingOf } from './scanTracking'
+import { billFits, billsItCouldBe, nameWords, sharesWords, trackingOf } from './scanTracking'
 import { BRANDS, SHARED_WORDS } from './subscriptionBrands'
 import { CATALOG_ITEMS } from './subscriptionCatalog'
 import type { BillType } from '../../../shared/billSchema'
 import type { KindedCategory } from '../../../shared/guidance/kinds'
+import type { PayeeWordStats } from '../../../shared/payeeWords'
 import type { ChargeEvidence, DetectedFrequency, EvidenceCharge, GroupTxn } from './chargePatterns'
-import type { BillRef, LinkedTransactions } from './scanTracking'
+import type { BillRef, LinkedTransactions, TrackedHow } from './scanTracking'
 import type { CatalogItem, CatalogPlan } from './subscriptionCatalog'
 
 export { cadenceFromGapDays, normalizeMerchantText }
@@ -88,6 +92,8 @@ export interface ExistingBillLike {
   day_of_month?: number | null
   /** The payee words the bill's charges carry, once it has learned them. */
   payee_pattern?: string | null
+  /** The runtime's verdict that those words name no payee (shared/payeeWords.ts): read as none. */
+  payee_words_inert?: boolean | number | null
   /** The range an amount that varies stays in: both or neither. */
   amount_min?: number | null
   amount_max?: number | null
@@ -123,6 +129,8 @@ export interface DetectedSubscription {
   alreadyTracked: boolean
   /** The bill a charge pays, or whose payee words a charge matches, when the scan knows which. */
   trackedBy?: BillRef
+  /** How `trackedBy` tracks it: what "Not <bill>" takes back (scanTracking.ts TrackedHow). */
+  trackedHow?: TrackedHow
   /** The ids of the bills whose name tracks the find: their payee is this one. */
   nameTrackedBy?: number[]
   /**
@@ -138,8 +146,15 @@ export interface DetectedSubscription {
    */
   looksLike?: BillRef & { profile_id: number | null }
   /**
+   * For a find not tracked: the other bills it could be (scanTracking.ts billsItCouldBe), whose
+   * names share no word with it. Never offered on their own; the person can pick one to link.
+   */
+  couldBe?: (BillRef & { profile_id: number | null })[]
+  /**
    * The payee words of the find's charges (shared/payeeText.ts payeePatternOf): what a bill made
    * from it, or linked to it, keeps so the matcher finds its charges whatever the bill is called.
+   * None when they name no payee on the profile (shared/payeeWords.ts): the holder's own name, or
+   * words on charges to many payees. Such a find is never offered a link.
    */
   payeePattern?: string
   /**
@@ -180,6 +195,12 @@ export interface DetectSubscriptionsOptions {
    * with the bill it pays. A find with one of them is tracked.
    */
   linkedTransactionIds?: LinkedTransactions
+  /**
+   * What the profile's rows say about payee words (shared/payeeWords.ts payeeWordStats, on
+   * payeeWordSample of its transactions): the holder's own name is no payee, and words that name
+   * no payee are neither learned nor tracked by.
+   */
+  payeeWords?: PayeeWordStats
 }
 
 // Bare tokens that overwhelmingly mean one-off purchases (or common words), not
@@ -239,8 +260,15 @@ export function recentForScan<T extends { date: string }>(transactions: T[], tod
  * low-confidence guess. The scan ticks these, and Getting started counts them.
  */
 export function worthTracking(found: DetectedSubscription): boolean {
-  // One that looks like a bill the person has is asked about first ("Link to <Bill>"), not added.
-  return !found.alreadyTracked && found.confidence !== 'low' && !found.looksLike
+  // One that looks like a bill the person has is asked about first ("Link to <Bill>"), not added,
+  // and so is one that could be a bill it shares no word with ("Link to a bill"): ticked, it added
+  // a second bill for the payments the person tracks already.
+  return (
+    !found.alreadyTracked &&
+    found.confidence !== 'low' &&
+    !found.looksLike &&
+    (found.couldBe?.length ?? 0) === 0
+  )
 }
 
 /**
@@ -552,7 +580,8 @@ function planForAmount(item: CatalogItem | undefined, amount: number): CatalogPl
  */
 function proposeLookalikes(
   found: DetectedSubscription[],
-  existingBills: readonly ExistingBillLike[]
+  existingBills: readonly ExistingBillLike[],
+  payeeWords?: PayeeWordStats
 ): void {
   const claimed = new Set(
     found.flatMap((f) => [...(f.trackedBy ? [f.trackedBy.id] : []), ...(f.nameTrackedBy ?? [])])
@@ -570,10 +599,68 @@ function proposeLookalikes(
       const named = serviceOf.get(bill) ?? null
       return named === null || normalizeMerchantText(named) === service
     })
-    const bill = looksLikeBill(find, candidates, claimed)
-    if (bill?.id === undefined) continue
-    find.looksLike = { id: bill.id, name: bill.name, profile_id: bill.profile_id ?? null }
+    // The words a bill's name has to share with the find to be offered on its own: the find's
+    // name, the payee's as the statement writes it, and its payee words.
+    const shape = {
+      ...find,
+      words: new Set(
+        [find.name, find.statementName ?? '', find.payeePattern ?? ''].flatMap(nameWords)
+      ),
+    }
+    const ref = (bill: ExistingBillLike) => ({
+      id: bill.id!,
+      name: bill.name,
+      profile_id: bill.profile_id ?? null,
+    })
+    const could = billsItCouldBe(shape, candidates, claimed, payeeWords)
+    const offered = could.find((bill) => sharesWords(shape, bill))
+    if (offered) find.looksLike = ref(offered)
+    const others = could.filter((bill) => bill !== offered)
+    if (others.length > 0) find.couldBe = others.map(ref)
   }
+}
+
+/**
+ * A payee that sells several things (shared/payeeText.ts sellsSeveral: Apple, Google, Amazon...)
+ * charges several subscriptions under one name: APPLE.COM/BILL for 2.99, 10.99 and 19.95 a month.
+ * Each steady price that still runs is its own find (`split`), keyed by its currency and price.
+ * One find for all of them read every price as tracked by the one bill saved for any. A payee of
+ * one price, or with no second steady price still running, stays one find.
+ */
+function byPrice(
+  key: string,
+  group: MatchGroup
+): { key: string; group: MatchGroup; split: boolean }[] {
+  if (group.match.matchedVia !== 'brand' || !sellsSeveral(group.match.name)) {
+    return [{ key, group, split: false }]
+  }
+  let rest = [...group.txns].sort((a, b) => a.dateMs - b.dateMs)
+  const runs: (typeof rest)[] = []
+  while (rest.length >= 2) {
+    const run = pickAmountCluster(rest, { preferSteady: true })
+    if (run === null || run.length < 2) break
+    runs.push(run)
+    const taken = new Set(run)
+    rest = rest.filter((t) => !taken.has(t))
+  }
+  // A price that stopped is no plan of its own (stillRunning), and a run another carries on at a new
+  // price (carriesOn) is that one's: a plan that moved from 2.99 to 3.99, or ended in May, was
+  // offered beside the one that runs, ticked.
+  const latestMs = Math.max(...group.txns.map((t) => t.dateMs))
+  const live = runs.filter(
+    (run) =>
+      stillRunning(run, latestMs) && !runs.some((next) => next !== run && carriesOn(run, next))
+  )
+  if (live.length < 2) return [{ key, group, split: false }]
+  return live.map((run) => {
+    const latest = run[run.length - 1]!
+    return {
+      // The currency too: 9.99 in euros and 9.99 in dollars are two plans, and two rows.
+      key: `${key} ${latest.currency ?? ''} ${Math.round(latest.amount * 100)}`,
+      group: { ...group, txns: run },
+      split: true,
+    }
+  })
 }
 
 /**
@@ -613,6 +700,15 @@ export function detectSubscriptions(
     if (resolved) trackBy(normalizeMerchantText(resolved.name), bill)
   }
 
+  // The service each bill's name names, normalised, or null: a bill named for one service is never
+  // another service's by its words.
+  const billServices = new Map(
+    existingBills.map((bill) => {
+      const service = matchMerchant(bill.name)?.name
+      return [bill, service === undefined ? null : normalizeMerchantText(service)] as const
+    })
+  )
+
   const groups = new Map<string, MatchGroup>()
   // The expenses no name matched: the finder's to read.
   const leftovers: DetectableTransaction[] = []
@@ -651,7 +747,7 @@ export function detectSubscriptions(
       date: txn.date.slice(0, 10),
       currency: txn.currency ?? null,
       raw: (txn.description || text).trim(),
-      payee: payeeText(txn),
+      payee: payeeText(txn, opts.payeeWords),
       texts: txn,
       ...idsOf(txn),
     })
@@ -661,85 +757,115 @@ export function detectSubscriptions(
 
   const results: DetectedSubscription[] = []
 
-  for (const [key, group] of groups) {
-    const all = [...group.txns].sort((a, b) => a.dateMs - b.dateMs)
-    // The subscription evidence: the dominant repeating-amount cluster when one
-    // exists, else everything (single charges, or nothing repeated).
-    const cluster = pickAmountCluster(all, { preferSteady: true })
-    const txns = cluster ?? all
-    const stable = cluster !== null
+  for (const [nameKey, whole] of groups)
+    for (const { key, group, split } of byPrice(nameKey, whole)) {
+      const all = [...group.txns].sort((a, b) => a.dateMs - b.dateMs)
+      // The subscription evidence: the dominant repeating-amount cluster when one
+      // exists, else everything (single charges, or nothing repeated).
+      const cluster = pickAmountCluster(all, { preferSteady: true })
+      const txns = cluster ?? all
+      const stable = cluster !== null
 
-    // Cadence from the median gap between distinct charge days.
-    const gaps = gapDays(txns)
-    const cadence = gaps.length > 0 ? cadenceFromGapDays(median(gaps)) : null
+      // Cadence from the median gap between distinct charge days.
+      const gaps = gapDays(txns)
+      const cadence = gaps.length > 0 ? cadenceFromGapDays(median(gaps)) : null
 
-    const latest = txns[txns.length - 1]
-    const amount = Math.round(latest.amount * 100) / 100
-    const matchedPlan = planForAmount(group.match.catalogItem, amount)
+      const latest = txns[txns.length - 1]
+      const amount = Math.round(latest.amount * 100) / 100
+      const matchedPlan = planForAmount(group.match.catalogItem, amount)
 
-    // One amount (pickAmountCluster keeps a run within 5% of its median, in one currency), on gaps
-    // that keep to one cadence.
-    const firm = stable && isSteady(gaps, cadence)
+      // One amount (pickAmountCluster keeps a run within 5% of its median, in one currency), on gaps
+      // that keep to one cadence.
+      const firm = stable && isSteady(gaps, cadence)
 
-    // Ambiguous-only evidence must actually look like a plan: three or more charges at a stable
-    // amount on a steady cadence. Two orders at a similar price are shopping, not a subscription.
-    if (group.ambiguous && !(firm && txns.length >= 3)) continue
+      // Ambiguous-only evidence must actually look like a plan: three or more charges at a stable
+      // amount on a steady cadence. Two orders at a similar price are shopping, not a subscription.
+      if (group.ambiguous && !(firm && txns.length >= 3)) continue
 
-    // High needs all of it: a run of charges, one amount, gaps on one cadence. Two charges are
-    // enough only at a catalogue price. Charges with no cadence between them are a guess.
-    let confidence: DetectionConfidence = 'low'
-    if (firm && (txns.length >= 3 || (txns.length >= 2 && matchedPlan))) {
-      confidence = 'high'
-    } else if ((txns.length >= 2 && stable && cadence) || (txns.length === 1 && matchedPlan)) {
-      confidence = 'medium'
+      // High needs all of it: a run of charges, one amount, gaps on one cadence. Two charges are
+      // enough only at a catalogue price. Charges with no cadence between them are a guess.
+      let confidence: DetectionConfidence = 'low'
+      if (firm && (txns.length >= 3 || (txns.length >= 2 && matchedPlan))) {
+        confidence = 'high'
+      } else if ((txns.length >= 2 && stable && cadence) || (txns.length === 1 && matchedPlan)) {
+        confidence = 'medium'
+      }
+
+      const frequency: DetectedFrequency = cadence ?? 'monthly'
+      const said = payeeName(latest.payee)
+      const saysMore = payeeKey(said) !== '' && !payeeKey(said).includes(payeeKey(group.match.name))
+      // Every charge the name grouped, the ones at another price too: one paying a bill makes the
+      // payee that bill's. A find of one price of a payee that sells several things is a bill's only
+      // by a charge of its own linked to it, or by the bill's words with its amount and period.
+      // A bill named for another service than this find's is never its bill by words: an Apple bill
+      // of 9.99 whose words are on Audible's charges at 9.95 too is no Audible bill.
+      // A payee that sells several things bills for services of its own ("iCloud storage" from
+      // APPLE.COM/BILL): its finds are a bill's by amount and period instead (`always`).
+      const seller = sellsSeveral(group.match.name)
+      const fit = {
+        amount: baseAmountOf(latest.texts),
+        frequency,
+        always: split,
+        run: txns,
+        foreign: (bill: ExistingBillLike) => {
+          const service = billServices.get(bill)
+          return !seller && service !== null && service !== undefined && service !== nameKey
+        },
+      }
+      const tracking = trackingOf(
+        group.txns,
+        existingBills,
+        opts.linkedTransactionIds,
+        opts.payeeWords,
+        fit
+      )
+      const named = (trackedKeys.get(nameKey) ?? []).filter((id) => {
+        if (!split) return true
+        const bill = existingBills.find((b) => b.id === id)
+        return bill !== undefined && billFits(bill, fit)
+      })
+      const pattern = wordsToLearn(payeePatternOf(txns.map((t) => t.payee)), opts.payeeWords)
+      const namesItsCharges = namesBillByWords(group.match.name, latest.texts)
+
+      results.push({
+        key,
+        name: group.match.name,
+        amount,
+        currency: commonCurrency(txns),
+        frequency,
+        confidence,
+        occurrences: txns.length,
+        firstDate: txns[0].date,
+        lastDate: latest.date,
+        baseAmount: Math.round(baseAmountOf(latest.texts) * 100) / 100,
+        // Next expected charge, rolled forward so it's never in the past.
+        suggestedDueDate: nextDueDate(latest.dateMs, frequency, todayMs),
+        categoryHints: group.match.categoryHints,
+        alreadyTracked: (split ? named.length > 0 : trackedKeys.has(nameKey)) || tracking.tracked,
+        ...(named.length > 0 ? { nameTrackedBy: named } : {}),
+        ...(namesItsCharges ? { namesItsCharges: true as const } : {}),
+        ...(tracking.by ? { trackedBy: tracking.by } : {}),
+        ...(tracking.how ? { trackedHow: tracking.how } : {}),
+        ...(pattern === null ? {} : { payeePattern: pattern }),
+        matchedVia: group.match.matchedVia,
+        billType: 'subscription',
+        sampleDescriptions: [...new Set(txns.map((t) => t.raw))].slice(-3),
+        ...(saysMore ? { statementName: said } : {}),
+        catalogItem: group.match.catalogItem,
+        matchedPlan,
+        evidence: chargeEvidence(txns, all, cadence),
+      })
     }
-
-    const frequency: DetectedFrequency = cadence ?? 'monthly'
-    const said = payeeName(latest.payee)
-    const saysMore = payeeKey(said) !== '' && !payeeKey(said).includes(payeeKey(group.match.name))
-    // Every charge the name grouped, the ones at another price too: one paying a bill makes the
-    // payee that bill's.
-    const tracking = trackingOf(group.txns, existingBills, opts.linkedTransactionIds)
-    const pattern = payeePatternOf(txns.map((t) => t.payee))
-    const namesItsCharges = namesBillByWords(group.match.name, latest.texts)
-
-    results.push({
-      key,
-      name: group.match.name,
-      amount,
-      currency: commonCurrency(txns),
-      frequency,
-      confidence,
-      occurrences: txns.length,
-      firstDate: txns[0].date,
-      lastDate: latest.date,
-      baseAmount: Math.round(baseAmountOf(latest.texts) * 100) / 100,
-      // Next expected charge, rolled forward so it's never in the past.
-      suggestedDueDate: nextDueDate(latest.dateMs, frequency, todayMs),
-      categoryHints: group.match.categoryHints,
-      alreadyTracked: trackedKeys.has(key) || tracking.tracked,
-      ...(trackedKeys.get(key)?.length ? { nameTrackedBy: trackedKeys.get(key) } : {}),
-      ...(namesItsCharges ? { namesItsCharges: true as const } : {}),
-      ...(tracking.by ? { trackedBy: tracking.by } : {}),
-      ...(pattern === null ? {} : { payeePattern: pattern }),
-      matchedVia: group.match.matchedVia,
-      billType: 'subscription',
-      sampleDescriptions: [...new Set(txns.map((t) => t.raw))].slice(-3),
-      ...(saysMore ? { statementName: said } : {}),
-      catalogItem: group.match.catalogItem,
-      matchedPlan,
-      evidence: chargeEvidence(txns, all, cadence),
-    })
-  }
 
   results.push(
     ...findRecurringPayments(leftovers, existingBills, {
       todayMs,
       categories: opts.categories,
       linkedTransactionIds: opts.linkedTransactionIds,
+      payeeWords: opts.payeeWords,
     })
   )
-  proposeLookalikes(results, existingBills)
+  proposeLookalikes(results, existingBills, opts.payeeWords)
 
   const confidenceRank: Record<DetectionConfidence, number> = { high: 0, medium: 1, low: 2 }
   return results.sort(

@@ -213,10 +213,11 @@ test.describe('the subscription scan modal on a tall screen @smoke', () => {
   })
 })
 
-// A bill the person named for what it is ("Rent") while the bank names the payee: the scan asks
-// whether the find is that bill, and one tap teaches the bill the payee's words.
-test.describe('a find that looks like a bill the person has', () => {
-  test('offers Link to Rent at 360 px with no sideways scroll, and the bill keeps the payee', async ({
+// A bill the person named for what it is ("Rent") while the bank names the payee: the names share
+// no word, so the scan never offers it on its own: a link teaches the bill the find's words, which
+// may be anyone's. The person picks it behind Link to a bill, and the bill keeps the payee's words.
+test.describe('a find that could be a bill the person has', () => {
+  test('offers Rent behind Link to a bill at 360 px with no sideways scroll, and the bill keeps the payee', async ({
     page,
   }) => {
     test.setTimeout(120_000)
@@ -252,11 +253,13 @@ test.describe('a find that looks like a bill the person has', () => {
     await expect(page.getByTestId('sub-scan-modal')).toBeVisible({ timeout: 15000 })
 
     const row = page.locator('[data-name="BRAMBLE LETTINGS LTD"]')
-    await expect(row.getByTestId('sub-scan-lookalike')).toContainText('Looks like your Rent bill', {
+    await expect(row.getByTestId('sub-scan-pick-open')).toHaveText('Link to a bill', {
       timeout: 15000,
     })
+    await expect(row.getByTestId('sub-scan-lookalike')).toHaveCount(0)
     await expect(row.getByTestId('sub-scan-row-checkbox')).not.toBeChecked()
-    const link = row.getByTestId('sub-scan-link')
+    await row.getByTestId('sub-scan-pick-open').click()
+    const link = row.getByTestId('sub-scan-pick-bill')
     await expect(link).toHaveText('Link to Rent')
     const box = (await link.boundingBox())!
     // Rounded, as the other phone specs read the 44 px rule: CI laid the button out at
