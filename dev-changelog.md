@@ -9,7 +9,7 @@ All notable changes to Token Circles are documented here. The format is based on
 
 ## [Unreleased]
 
-### The session cookie is host-only: `__Host-fm_session`
+### The session cookie is host-only: `__Host-fm_session` (#927)
 
 - **The cookie** (`worker/src/auth.ts`): outside local development the session is
   `__Host-fm_session`, set on the API's host with `Secure; HttpOnly; SameSite=Lax; Path=/` and no
