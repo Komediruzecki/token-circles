@@ -137,6 +137,50 @@ export const filedBy = [
       expect(mark(repairs)).toBeNull();
     }
   ),
+  scenario(
+    'an expense whose best rule names an income category is filed by the next rule, or by nobody',
+    async (api, expect) => {
+      await account(api, expect, 'Revolut', 1000);
+      await addCategory(api, expect, 'Salary', 'income');
+      const groceries = await addCategory(api, expect, 'Groceries');
+      // The built-in rules: 'isplata plaće' (Salary) is longer than 'konzum' (Groceries).
+      const lines = [
+        'TRANSFER,Current,2026-03-02 09:12:00,2026-03-02 09:12:01,Storno isplata plaće Quimby,-40.00,0.00,EUR,COMPLETED,960.00',
+        'CARD_PAYMENT,Current,2026-03-03 09:12:00,2026-03-03 09:12:01,Storno isplata plaće Konzum 7,-3.10,0.00,EUR,COMPLETED,956.90',
+      ];
+      const bytes = new TextEncoder().encode([REVOLUT_HEADER, ...lines].join('\n'));
+      const read = await processFiles(
+        [{ filename: 'statement.csv', bytes, targetAccount: 'Revolut' }],
+        { categories: await rowsOf(api, expect, '/api/categories') }
+      );
+      expect(read.categoryGuesses).toEqual(['', 'Groceries']);
+      const reply = await api.post('/api/import/execute', {
+        rows: read.rows,
+        mapping: autoDetectMapping(read.headers),
+        sourceRows: read.sourceRows,
+        occurrences: read.occurrences,
+        statementAccounts: read.statementAccounts,
+        statementBanks: read.statementBanks,
+        categoryGuesses: read.categoryGuesses,
+        defaultCurrency: 'EUR',
+        source: statementSource,
+      });
+      expectOk(expect, reply, 'POST /api/import/execute');
+
+      const other = (await rowsOf(api, expect, '/api/categories')).filter(
+        (c) => c.name === 'Other'
+      );
+      expect(other).toHaveLength(1);
+      const unmatched = await named(api, expect, 'Storno isplata plaće Quimby');
+      expect(unmatched.category_id).toBe(other[0].id);
+      expect(mark(unmatched)).toBeNull();
+      expect(mark(await named(api, expect, 'Storno isplata plaće Konzum 7'))).toEqual({
+        by: 'keyword',
+        category: groceries,
+        current: groceries,
+      });
+    }
+  ),
 
   scenario(
     'only a row that still names the category the rules gave it is the app’s; every other is the person’s',
