@@ -78,7 +78,7 @@ The owner picked direction A ("Ledger rows") from a mockup round on 21 December 
     - no disc, no border and no side bar.
   - `dashboard-first-month.spec.ts` reads the change line as text plus a named arrow.
 
-### Your next step folds and switches off in Views; Reset to defaults works visibly
+### Your next step folds and switches off in Views; Reset to defaults works visibly (#917)
 
 The owner asked for a way to "collapse and even hide/close [the progress level card]
 completely ... from that views settings panel".
