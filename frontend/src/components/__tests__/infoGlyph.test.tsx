@@ -66,6 +66,15 @@ describe('the narrowed-scope mark', () => {
     expect(['', 'none', 'transparent', 'rgba(0, 0, 0, 0)']).toContain(glyph.backgroundColor)
   })
 
+  // The dot reaches past the glyph's top right corner. The glyph's own box is round (for its
+  // focus ring) and an svg clips to its box, so the dot was cut to a thin arc on the ring.
+  it("draws the dot whole, past the glyph's round box", () => {
+    const trigger = mount(() => <InfoTip text="Narrowed" testId="tip" active />).querySelector(
+      '[data-test-id="tip"]'
+    )!
+    expect(window.getComputedStyle(trigger.querySelector('svg')!).overflow).toBe('visible')
+  })
+
   it('has no dot when nothing narrows the figure', () => {
     const trigger = mount(() => <InfoTip text="Plain" testId="tip" />).querySelector(
       '[data-test-id="tip"]'

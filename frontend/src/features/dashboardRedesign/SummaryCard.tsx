@@ -192,7 +192,8 @@ export default function SummaryCard(props: SummaryCardProps) {
     <DashboardCard
       title="Summary"
       loading={props.loading}
-      minBodyHeight={260}
+      // Four 60 px rows, so loading and loaded keep one height on a phone.
+      minBodyHeight={240}
       error={props.error}
       onRetry={props.onRetry}
       empty={props.empty}
