@@ -11,10 +11,12 @@ All notable changes to Token Circles are documented here. The format is based on
 
 ### Security fixes before v6.0.0 (#909)
 
-An independent review on 20 December 2026 found three issues. Its probes
-(`sec-receipt-restore-type`, `sec-erase-residue`, `sec-twofa-challenge-env`) pass unmodified, each
-run alone; they are not committed, as their headers say they fail today. Every test uses invented
-names, amounts and bytes.
+An independent review on 20 December 2026 found three issues. Its probes are not committed, as
+their headers say they fail today. Run unmodified and alone, `sec-erase-residue` and
+`sec-twofa-challenge-env` pass, and `sec-receipt-restore-type` passes all but its last assertion,
+that the served body holds no `<script>`: a restore keeps a file's bytes (maff, 21 December).
+`receipt-restore-household.test.ts` is that probe with the assertion replaced by the attachment,
+octet-stream, nosniff and sandbox headers. Every test uses invented names, amounts and bytes.
 
 - **Receipts (high)**: a restore (`backup.ts`) kept any `receiptFiles[].content_type`, `file_type`
   and `original_name`, and `prepareInsert` took every column `PRAGMA table_info` lists. Both file
@@ -30,8 +32,9 @@ names, amounts and bytes.
     left), `receiptContentDisposition` (`filename="<ASCII stand-in>"; filename*=UTF-8''<RFC 5987>`),
     `receiptFileHeaders` and `receiptPreview`.
   - Restore: a file's type is what its bytes are, whatever the backup says. Bytes that are none of
-    the five become an empty `application/octet-stream` object (`file_size` 0) under the receipt's
-    row, named in the new `RestoreSummary.receipts_without_file`. The row is written from named
+    the five are kept, typed `application/octet-stream`, which the routes answer only as a
+    download. A receipt whose file has no bytes is named in the new
+    `RestoreSummary.receipts_without_file`. The row is written from named
     columns: id, transaction_id, filename, original_name, file_type, file_size, storage_path,
     uploaded_at, profile_id. The R2 key's extension follows the type. A column allowlist for every
     restored table was left out: about 30 tables, not a contained change.
@@ -51,7 +54,12 @@ names, amounts and bytes.
     `Unsupported file type: <type>`, as the Worker does; both file answers use `receiptFileHeaders`
     with the stored type, else the bytes' type; a restore sets `file_type` from the bytes
     (`application/octet-stream` otherwise, bytes kept) and `original_name` through
-    `safeReceiptName`. `POST /api/import` answers `receipts_without_file: []`.
+    `safeReceiptName`, and names a receipt with no bytes in `receipts_without_file`, as the Worker
+    does.
+  - Settings: `restoreNotice.ts` keeps the count of `receipts_without_file` across the restore's
+    reload with the profiles that came back private, and the notice adds "1 receipt came back
+    without its file." or "N receipts came back without their file.". A kept list of names, the
+    format before, still reads.
 - **Erase (low)**: `bill_matcher_runs` (migration 0060) is not in `PROFILE_TABLES`, so
   `DELETE /api/profile/data` and `DELETE /api/clear-all` left its `answer`: bill names, amounts,
   occurrences and transaction ids. `profileRowDeletes` now sets `inputs = inputs + 1`,
@@ -67,12 +75,15 @@ names, amounts and bytes.
   refused.
 - **`Cache-Control: no-store`** on `GET /api/auth/me` and on the password, 2FA, passkey and
   email-code sign-in answers.
-- **Tests**: worker `receipt-files.test.ts` (8), `erase-matcher-answer.test.ts` (3),
-  `signed-state-keys.test.ts` (33), `sign-in-no-store.test.ts` (4); `backup-roundtrip.test.ts`'s
-  receipt is PNG bytes, and the shared backup contract answers `receipts_without_file: []`.
-  Frontend `receiptFiles.test.ts` (10), `api.getReceiptFile.test.ts` (2),
-  `localHandlers.receiptFiles.test.ts` (7). E2E `receipt-restore-html.spec.ts` (4). Each new test
-  fails on the code before its fix.
+- **`verifyState`** refuses a signature that is not base64url (`b64urlDecode` threw, and the Google
+  callback answered 500); the callback answers 400 `Invalid state` and asks Google nothing.
+- **Tests**: worker `receipt-files.test.ts` (9), `receipt-restore-household.test.ts` (1),
+  `erase-matcher-answer.test.ts` (3), `signed-state-keys.test.ts` (33), `sign-in-no-store.test.ts`
+  (4), and 4 in `google-sign-in-browser.test.ts` for a malformed state signature;
+  `backup-roundtrip.test.ts`'s receipt is PNG bytes, and the shared backup contract answers
+  `receipts_without_file: []`. Frontend `receiptFiles.test.ts` (10), `api.getReceiptFile.test.ts`
+  (2), `localHandlers.receiptFiles.test.ts` (7), and 3 more in `restoreNotice.test.ts`. E2E
+  `receipt-restore-html.spec.ts` (5). Each new test fails on the code before its fix.
 
 ### Sliders on a fixed scale, with a field for anything larger (#907)
 
