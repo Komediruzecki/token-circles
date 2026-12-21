@@ -1,8 +1,8 @@
 import { b64urlEncode, b64urlDecode, hmacKey } from './auth';
 
-// Short-lived, single-purpose capability URLs, signed with JWT_SECRET using the same primitive
-// as the OAuth state (signState/verifyState in auth.ts). Stateless by design: no table to write,
-// no cron to sweep, and a leaked link stops working on its own.
+// Short-lived, single-purpose capability URLs, signed with JWT_SECRET itself (HMAC-SHA256 over the
+// body). Stateless by design: no table to write, no cron to sweep, and a leaked link stops working
+// on its own.
 
 export type SignedPurpose = 'import' | 'snapshot';
 export const CAPABILITY_TTL_SECONDS = 900;

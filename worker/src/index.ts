@@ -64,7 +64,7 @@ import { WORKER_BUILD } from './build-stamp';
 /** Bindings declared in wrangler.toml (env.*) plus secrets (wrangler secret put). */
 export interface Env {
   DB: D1Database;
-  JWT_SECRET?: string; // secret — signs JWTs and the OAuth state
+  JWT_SECRET?: string; // secret — signs JWTs and capabilities; derived-key.ts derives the rest
   GOOGLE_CLIENT_ID?: string; // var — OAuth client id (also checked as id_token aud)
   GOOGLE_CLIENT_SECRET?: string; // secret — for the server-side code exchange
   CORS_ORIGIN?: string; // the app origin (also auto-allowed as a returnTo)

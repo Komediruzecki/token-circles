@@ -122,7 +122,11 @@ authRoutes.get('/api/auth/google/start', async (c) => {
   if (!isAllowedReturnTo(returnTo, c.env)) return c.json({ error: 'Invalid returnTo' }, 400);
 
   const browser = await newGoogleBrowserNonce();
-  const state = await signState({ returnTo, ts: Date.now(), browser: browser.hash }, JWT_SECRET);
+  const state = await signState(
+    { returnTo, ts: Date.now(), browser: browser.hash },
+    JWT_SECRET,
+    c.env.APP_ENV
+  );
   const redirectUri = `${url.origin}${GOOGLE_CALLBACK_PATH}`;
   const auth = new URL('https://accounts.google.com/o/oauth2/v2/auth');
   auth.searchParams.set('client_id', GOOGLE_CLIENT_ID);
@@ -163,7 +167,7 @@ authRoutes.get(GOOGLE_CALLBACK_PATH, async (c) => {
   const rawState = url.searchParams.get('state');
   if (!code || !rawState) return c.json({ error: 'Missing code or state' }, 400);
 
-  const state = await verifyState(rawState, JWT_SECRET);
+  const state = await verifyState(rawState, JWT_SECRET, c.env.APP_ENV);
   if (!state || !isAllowedReturnTo(state.returnTo, c.env))
     return c.json({ error: 'Invalid state' }, 400);
   // The sign-in finishes in the browser that started it. Any other gets the app back signed out,

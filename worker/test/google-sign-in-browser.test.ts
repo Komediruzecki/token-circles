@@ -335,7 +335,8 @@ describe('a state signed before the browser was part of it', () => {
     // The shape every state had before this change: no `browser`.
     const state = await signState(
       { returnTo: RETURN_TO, ts: Date.now() } as Parameters<typeof signState>[0],
-      env.JWT_SECRET!
+      env.JWT_SECRET!,
+      env.APP_ENV
     );
 
     const res = await googleCallback(state, withCookie ? cookie : null);
@@ -353,7 +354,8 @@ describe('a state older than ten minutes', () => {
     const nonce = 'n'.repeat(43);
     const state = await signState(
       { returnTo: RETURN_TO, ts: Date.now() - ageMs, browser: await sha256Hex(nonce) },
-      env.JWT_SECRET!
+      env.JWT_SECRET!,
+      env.APP_ENV
     );
     return googleCallback(state, `${GOOGLE_STATE_COOKIE}=${nonce}`);
   }

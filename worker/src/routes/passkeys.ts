@@ -24,7 +24,6 @@ import {
   b64urlDecode,
   b64urlEncode,
   cookie,
-  hmacKey,
   boundTo,
   issueSession,
   readCookies,
@@ -35,6 +34,7 @@ import {
 } from '../auth';
 import { verifySecondFactor } from './twofa';
 import { logAuthEvent } from '../authlog';
+import { derivedHmacKey } from '../derived-key';
 import { clientIp, enforce } from '../ratelimit';
 
 const RP_NAME = 'Token Circles';
@@ -56,7 +56,7 @@ function rpConfig(env: Env): { origin: string; id: string } | null {
   }
 }
 
-// ── Signed ceremony-state cookie (same construction as the 2FA challenge) ────
+// ── Signed ceremony-state cookie (same construction as the 2FA challenge, its own key) ────
 interface CeremonyState {
   challenge: string;
   purpose: 'reg' | 'auth';
@@ -65,23 +65,33 @@ interface CeremonyState {
   exp: number;
 }
 
-async function hmacB64url(payload: string, secret: string): Promise<string> {
-  const key = await hmacKey(secret);
+/**
+ * The HKDF label of the ceremony's key (derived-key.ts): a ceremony verifies as nothing else, and
+ * one from another deployment covers nothing here.
+ */
+const CEREMONY_KEY_LABEL = 'token-circles passkey-ceremony v1';
+
+async function ceremonyMac(payload: string, secret: string, appEnv: string | undefined) {
+  const key = await derivedHmacKey(secret, CEREMONY_KEY_LABEL, appEnv);
   return b64urlEncode(await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(payload)));
 }
 
-async function issueCeremonyCookie(state: Omit<CeremonyState, 'exp'>, env: Env): Promise<string> {
+/** Exported for the tests that sign a ceremony with another key (signed-state-keys.test.ts). */
+export async function issueCeremonyCookie(
+  state: Omit<CeremonyState, 'exp'>,
+  env: Env
+): Promise<string> {
   if (!env.JWT_SECRET) throw new Error('Auth not configured');
   const full: CeremonyState = {
     ...state,
     exp: Math.floor(Date.now() / 1000) + CHALLENGE_TTL_SECONDS,
   };
   const payload = b64urlEncode(new TextEncoder().encode(JSON.stringify(full)));
-  const token = `${payload}.${await hmacB64url(payload, env.JWT_SECRET)}`;
+  const token = `${payload}.${await ceremonyMac(payload, env.JWT_SECRET, env.APP_ENV)}`;
   return cookie(WEBAUTHN_COOKIE, token, CHALLENGE_TTL_SECONDS, env);
 }
 
-async function readCeremony(
+export async function readCeremony(
   request: Request,
   env: Env,
   purpose: 'reg' | 'auth'
@@ -90,7 +100,7 @@ async function readCeremony(
   for (const raw of readCookies(request, WEBAUTHN_COOKIE)) {
     const [payload, mac] = raw.split('.');
     if (!payload || !mac) continue;
-    const expected = await hmacB64url(payload, env.JWT_SECRET);
+    const expected = await ceremonyMac(payload, env.JWT_SECRET, env.APP_ENV);
     if (mac.length !== expected.length) continue;
     let diff = 0;
     for (let i = 0; i < mac.length; i++) diff |= mac.charCodeAt(i) ^ expected.charCodeAt(i);

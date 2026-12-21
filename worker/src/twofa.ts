@@ -6,8 +6,9 @@
  * JWT_SECRET orphans TOTP secrets. getTotpForLogin fails CLOSED for that case — a confirmed
  * credential keeps demanding a second factor and the hashed recovery codes still verify.
  */
-import { b64urlDecode, b64urlEncode, cookie, hmacKey, SAME_TOKEN_VERSION } from './auth';
+import { b64urlDecode, b64urlEncode, cookie, SAME_TOKEN_VERSION } from './auth';
 import type { Bound, SignIn } from './auth';
+import { derivedHmacKey } from './derived-key';
 import type { Env } from './index';
 import { base32Encode } from './totp';
 
@@ -254,8 +255,18 @@ interface TwofaChallenge {
   exp: number;
 }
 
-async function hmacB64url(payload: string, secret: string): Promise<string> {
-  const key = await hmacKey(secret);
+/**
+ * The HKDF label of the challenge's key (derived-key.ts): a challenge verifies as nothing else, and
+ * nothing else verifies as a challenge, and one from another deployment covers nothing here.
+ */
+const CHALLENGE_KEY_LABEL = 'token-circles twofa-challenge v1';
+
+async function challengeMac(
+  payload: string,
+  secret: string,
+  appEnv: string | undefined
+): Promise<string> {
+  const key = await derivedHmacKey(secret, CHALLENGE_KEY_LABEL, appEnv);
   return b64urlEncode(await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(payload)));
 }
 
@@ -268,7 +279,7 @@ export async function issueTwofaChallengeCookie(env: Env, signIn: SignIn): Promi
     exp: Math.floor(Date.now() / 1000) + TWOFA_CHALLENGE_TTL_SECONDS,
   };
   const payload = b64urlEncode(new TextEncoder().encode(JSON.stringify(challenge)));
-  const token = `${payload}.${await hmacB64url(payload, env.JWT_SECRET)}`;
+  const token = `${payload}.${await challengeMac(payload, env.JWT_SECRET, env.APP_ENV)}`;
   return cookie(TWOFA_COOKIE, token, TWOFA_CHALLENGE_TTL_SECONDS, env);
 }
 
@@ -278,12 +289,12 @@ export function clearedTwofaCookie(env: Env): string {
 
 export async function verifyTwofaChallenge(
   raw: string,
-  env: { JWT_SECRET?: string }
+  env: { JWT_SECRET?: string; APP_ENV?: string }
 ): Promise<SignIn | null> {
   if (!env.JWT_SECRET) return null;
   const [payload, mac] = raw.split('.');
   if (!payload || !mac) return null;
-  const expected = await hmacB64url(payload, env.JWT_SECRET);
+  const expected = await challengeMac(payload, env.JWT_SECRET, env.APP_ENV);
   if (mac.length !== expected.length) return null;
   let diff = 0;
   for (let i = 0; i < mac.length; i++) diff |= mac.charCodeAt(i) ^ expected.charCodeAt(i);
