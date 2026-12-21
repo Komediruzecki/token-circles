@@ -94,9 +94,10 @@ test('opens on the latest month with entries while Getting started shows (review
   // Last month's pay against the month before's, in money and named (abbreviated month in SummaryCard).
   const income = page.getByTestId('dashboard-metric-income')
   await expect(income).toContainText('€2,350.00')
-  await expect(income.getByTestId('dashboard-metric-change')).toHaveText(
-    `↑ €350 vs ${before.name.slice(0, 3)}`
-  )
+  const change = income.getByTestId('dashboard-metric-change')
+  await expect(change).toHaveText(`€350 vs ${before.name.slice(0, 3)}`)
+  // The arrow is the app's SVG icon, named for a screen reader.
+  await expect(change.getByRole('img', { name: 'Up' })).toHaveAttribute('data-arrow', 'arrow-up')
 
   // Once: the month the person moves to stays, and a later visit does not move it again.
   await page.getByTestId('period-next').click()

@@ -1,4 +1,5 @@
-import { createEffect, createSignal, For, onCleanup, Show } from 'solid-js'
+import { createUniqueId, For, Show } from 'solid-js'
+import { iconSvgByKey } from '../../components/CategoryIcon'
 import DataScopeInfo from '../../components/DataScopeInfo'
 import { formatCurrency, getLocalCurrency } from '../../core/api'
 import { createLongPressController } from '../../utils/useTraceTrigger'
@@ -60,30 +61,49 @@ export interface SummaryCardProps {
 
 const money = (amount: number) => formatCurrency(amount, getLocalCurrency())
 
-function compactDelta(change: MonthChange | null): string | null {
+type Tone = 'positive' | 'negative' | 'neutral'
+
+interface ChangeLine {
+  /** The app's arrow icon (CategoryIcon), and the word a screen reader says for it. */
+  arrow?: { icon: 'arrow-up' | 'arrow-down' | 'arrow-right'; word: string }
+  text: string
+  tone: Tone
+}
+
+const ARROWS = {
+  up: { icon: 'arrow-up', word: 'Up' },
+  down: { icon: 'arrow-down', word: 'Down' },
+  level: { icon: 'arrow-right', word: 'Level' },
+} as const
+
+/** "€1,874.91 vs Nov": whole amounts lose their cents, and the month is cut to three letters. */
+function changeLine(change: MonthChange | null, invert = false): ChangeLine | null {
   if (!change) return null
   const amount = change.amount.replace(/[.,]00(?=\D*$)/, '')
   const against = change.against.replace(/\b([A-Z][a-z]{2})[a-z]+\b/, '$1')
-  return `${change.arrow} ${amount} ${against}`
+  const up = change.direction === 'up'
+  const tone: Tone =
+    change.direction === 'level' ? 'neutral' : (invert ? !up : up) ? 'positive' : 'negative'
+  return { arrow: ARROWS[change.direction], text: `${amount} ${against}`, tone }
 }
 
-function deltaTone(
-  change: MonthChange | null,
-  invert = false
-): 'positive' | 'negative' | 'neutral' {
-  if (!change || change.direction === 'level') return 'neutral'
-  const isUp = change.direction === 'up'
-  return (invert ? !isUp : isUp) ? 'positive' : 'negative'
-}
+/** Where a press on the row is the control's own, not a choice of the row. */
+const OWN_CONTROL = '[data-info-tip], [data-summary-trace]'
 
 export default function SummaryCard(props: SummaryCardProps) {
-  const [listEl, setListEl] = createSignal<HTMLDivElement | null>(null)
-  const rowWrapRefs: Partial<Record<SummaryMetric, HTMLDivElement>> = {}
-  const rowRefs: Partial<Record<SummaryMetric, HTMLButtonElement>> = {}
-  const [markBox, setMarkBox] = createSignal<{ top: number; height: number } | null>(null)
+  const radios: Partial<Record<SummaryMetric, HTMLButtonElement>> = {}
+  const ids = createUniqueId()
 
   const longPress = createLongPressController<SummaryMetric>((metric) => {
     props.onTrace(metric)
+  })
+
+  const keptLine = (): ChangeLine => ({
+    text:
+      props.income > 0
+        ? `${Math.round((props.kept / props.income) * 100)}% of income`
+        : 'Income minus expenses',
+    tone: 'neutral',
   })
 
   const rows = () =>
@@ -92,141 +112,81 @@ export default function SummaryCard(props: SummaryCardProps) {
         id: 'networth' as const,
         label: 'Net worth',
         amount: props.netWorth,
-        delta: compactDelta(props.netWorthDelta),
-        deltaTone: deltaTone(props.netWorthDelta),
+        change: changeLine(props.netWorthDelta),
         rowTestId: 'dashboard-metric-networth',
         valueTestId: 'dashboard-metric-networth-value',
         scopeTestId: 'dashboard-scope-networth',
         scopeText: 'Sum of all account balances right now (not period-filtered)',
         metricKind: 'balance' as const,
-        tone: 'default' as const,
         includeTag: false,
+        // The one figure the period never filters.
+        today: true,
       },
       {
         id: 'income' as const,
         label: 'Income',
         amount: props.income,
-        delta: compactDelta(props.incomeDelta),
-        deltaTone: deltaTone(props.incomeDelta),
+        change: changeLine(props.incomeDelta),
         rowTestId: 'dashboard-metric-income',
         valueTestId: undefined,
         scopeTestId: 'dashboard-scope-income',
         scopeText: `Sum of income transactions in ${props.periodLabel}`,
         metricKind: 'income' as const,
-        tone: 'income' as const,
         includeTag: true,
+        today: false,
       },
       {
         id: 'expenses' as const,
         label: 'Expenses',
         amount: props.expenses,
-        delta: compactDelta(props.expenseDelta),
-        deltaTone: deltaTone(props.expenseDelta, true),
+        change: changeLine(props.expenseDelta, true),
         rowTestId: 'dashboard-metric-expenses',
         valueTestId: undefined,
         scopeTestId: 'dashboard-scope-expenses',
         scopeText: `Sum of expense transactions in ${props.periodLabel}`,
         metricKind: 'expense' as const,
-        tone: 'expense' as const,
         includeTag: true,
+        today: false,
       },
       {
         id: 'kept' as const,
         label: 'Kept',
         amount: props.kept,
-        delta:
-          props.income > 0
-            ? `${Math.round((props.kept / props.income) * 100)}% of income`
-            : 'Income minus expenses',
-        deltaTone: 'neutral' as const,
+        change: keptLine(),
         rowTestId: 'dashboard-metric-balance',
         valueTestId: undefined,
         scopeTestId: 'dashboard-scope-balance',
         scopeText: `Income minus expenses in ${props.periodLabel}`,
         metricKind: 'all' as const,
-        tone: 'default' as const,
         includeTag: true,
+        today: false,
       },
     ] as const
 
   const selectedIndex = () => Math.max(0, SUMMARY_METRICS.indexOf(props.selected))
 
-  const measureMark = (metric: SummaryMetric = props.selected) => {
-    const rowEl = rowWrapRefs[metric]
-    if (!rowEl || rowEl.offsetHeight <= 0) {
-      setMarkBox(null)
-      return
-    }
-    const inset = 9
-    setMarkBox({
-      top: rowEl.offsetTop + inset,
-      height: Math.max(24, rowEl.offsetHeight - inset * 2),
-    })
-  }
-
-  createEffect(() => {
-    const list = listEl()
-    const active = props.selected
-    if (!list) {
-      setMarkBox(null)
-      return
-    }
-    measureMark(active)
-    const raf =
-      typeof requestAnimationFrame === 'function'
-        ? requestAnimationFrame(() => {
-            measureMark(active)
-          })
-        : 0
-    let alive = true
-    const fontsReady = document.fonts?.ready
-    if (fontsReady) {
-      void fontsReady.then(() => {
-        if (alive) measureMark(active)
-      })
-    }
-    let ro: ResizeObserver | undefined
-    if (typeof ResizeObserver !== 'undefined') {
-      ro = new ResizeObserver(() => {
-        measureMark(active)
-      })
-      ro.observe(list)
-    }
-    onCleanup(() => {
-      alive = false
-      if (raf && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(raf)
-      ro?.disconnect()
-    })
-  })
-
-  const markStyle = () => {
-    const box = markBox()
-    if (box) {
-      return {
-        transform: `translateY(${box.top.toFixed(1)}px)`,
-        height: `${box.height.toFixed(1)}px`,
-      }
-    }
-    return { transform: `translateY(${selectedIndex() * 64 + 9}px)` }
-  }
-
-  const handleRowKeyDown = (e: KeyboardEvent, index: number) => {
-    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp' && e.key !== 'Home' && e.key !== 'End') {
-      return
-    }
+  const handleRadioKeyDown = (e: KeyboardEvent, index: number) => {
+    const n = SUMMARY_METRICS.length
+    const next =
+      e.key === 'ArrowDown' || e.key === 'ArrowRight'
+        ? (index + 1) % n
+        : e.key === 'ArrowUp' || e.key === 'ArrowLeft'
+          ? (index - 1 + n) % n
+          : e.key === 'Home'
+            ? 0
+            : e.key === 'End'
+              ? n - 1
+              : null
+    if (next === null) return
     e.preventDefault()
     e.stopPropagation()
-    let next = index
-    if (e.key === 'ArrowDown') next = (index + 1) % SUMMARY_METRICS.length
-    else if (e.key === 'ArrowUp')
-      next = (index - 1 + SUMMARY_METRICS.length) % SUMMARY_METRICS.length
-    else if (e.key === 'Home') next = 0
-    else if (e.key === 'End') next = SUMMARY_METRICS.length - 1
-
     const metric = SUMMARY_METRICS[next]!
     props.onSelect(metric)
-    rowRefs[metric]?.focus()
+    radios[metric]?.focus()
   }
+
+  const fromOwnControl = (e: Event) =>
+    e.target instanceof Element && e.target.closest(OWN_CONTROL) !== null
 
   return (
     <DashboardCard
@@ -242,28 +202,39 @@ export default function SummaryCard(props: SummaryCardProps) {
       tourAnchor="dashboard-metrics"
       class={props.class}
     >
-      <div ref={setListEl} class={styles.list} role="radiogroup" aria-label="Summary figures">
+      <div class={styles.list} role="radiogroup" aria-label="Summary figures">
         <For each={rows()}>
           {(row, index) => {
             const isSelected = () => props.selected === row.id
-            const isBeforeSelected = () => index() + 1 === selectedIndex()
+            const labelId = `${ids}-${row.id}-label`
+            const todayId = `${ids}-${row.id}-today`
+            const figureId = `${ids}-${row.id}-figure`
+            const changeId = `${ids}-${row.id}-change`
             return (
+              // A press anywhere on the row that is not its "i" or Trace chooses it, as the long
+              // press and the right click trace it. The radio inside is what a keyboard and a
+              // screen reader reach; its label sits outside it, so the "i" after the label never
+              // lies over the radio's hit area.
               <div
-                ref={(el) => {
-                  rowWrapRefs[row.id] = el
-                }}
                 class={styles.row}
                 classList={{
                   [styles.rowSelected]: isSelected(),
-                  [styles.rowBeforeSelected]: isBeforeSelected(),
+                  [styles.rowBeforeSelected]: index() + 1 === selectedIndex(),
                 }}
                 data-test-id={row.rowTestId}
+                data-selected={isSelected() ? 'true' : undefined}
+                onClick={(e) => {
+                  if (longPress.consumeFired()) return
+                  if (fromOwnControl(e)) return
+                  props.onSelect(row.id)
+                }}
                 onContextMenu={(e) => {
                   e.preventDefault()
                   longPress.cancel()
                   props.onTrace(row.id)
                 }}
                 onPointerDown={(e) => {
+                  if (fromOwnControl(e)) return
                   longPress.start(e, row.id)
                 }}
                 onPointerMove={(e) => {
@@ -276,54 +247,16 @@ export default function SummaryCard(props: SummaryCardProps) {
                   longPress.cancel()
                 }}
               >
-                <button
-                  ref={(el) => {
-                    rowRefs[row.id] = el
-                  }}
-                  type="button"
-                  role="radio"
-                  aria-checked={isSelected()}
-                  tabIndex={isSelected() ? 0 : -1}
-                  class={styles.selectBtn}
-                  data-test-id={`summary-select-${row.id}`}
-                  onClick={() => {
-                    if (longPress.consumeFired()) return
-                    props.onSelect(row.id)
-                  }}
-                  on:keydown={(e) => {
-                    handleRowKeyDown(e, index())
-                  }}
-                >
-                  <span class={styles.labelCol}>
-                    <span class={styles.label}>{row.label}</span>
-                    <Show when={row.delta}>
-                      {(d) => (
-                        <span
-                          class={styles.delta}
-                          classList={{
-                            [styles.deltaPositive]: row.deltaTone === 'positive',
-                            [styles.deltaNegative]: row.deltaTone === 'negative',
-                          }}
-                          data-test-id="dashboard-metric-change"
-                        >
-                          {d()}
-                        </span>
-                      )}
-                    </Show>
+                <span class={styles.labelCell}>
+                  <Show when={row.today}>
+                    <span class={styles.today} id={todayId} data-test-id="summary-today">
+                      Today
+                    </span>
+                  </Show>
+                  <span class={styles.label} id={labelId} data-summary-label="">
+                    {row.label}
                   </span>
-                  <AnimatedFigure
-                    value={money(row.amount)}
-                    waiting={row.id !== 'networth' && Boolean(props.waitingPeriod)}
-                    class={`${styles.value}${
-                      row.tone === 'income'
-                        ? ` ${styles.valueIncome}`
-                        : row.tone === 'expense'
-                          ? ` ${styles.valueExpense}`
-                          : ''
-                    }`}
-                    testId={row.valueTestId}
-                  />
-                </button>
+                </span>
 
                 <DataScopeInfo
                   text={row.scopeText}
@@ -338,10 +271,62 @@ export default function SummaryCard(props: SummaryCardProps) {
                 />
 
                 <button
+                  ref={(el) => {
+                    radios[row.id] = el
+                  }}
+                  type="button"
+                  role="radio"
+                  aria-checked={isSelected()}
+                  aria-labelledby={
+                    row.today ? `${labelId} ${todayId} ${figureId}` : `${labelId} ${figureId}`
+                  }
+                  aria-describedby={changeId}
+                  tabIndex={isSelected() ? 0 : -1}
+                  class={styles.selectBtn}
+                  data-test-id={`summary-select-${row.id}`}
+                  on:keydown={(e) => {
+                    handleRadioKeyDown(e, index())
+                  }}
+                >
+                  <span class={styles.figure} id={figureId}>
+                    <AnimatedFigure
+                      value={money(row.amount)}
+                      waiting={row.id !== 'networth' && Boolean(props.waitingPeriod)}
+                      class={styles.value}
+                      testId={row.valueTestId}
+                    />
+                  </span>
+                  <span
+                    class={styles.delta}
+                    classList={{
+                      [styles.deltaPositive]: row.change?.tone === 'positive',
+                      [styles.deltaNegative]: row.change?.tone === 'negative',
+                    }}
+                    id={changeId}
+                    data-test-id="dashboard-metric-change"
+                  >
+                    <Show when={row.change?.arrow}>
+                      {(arrow) => (
+                        <span
+                          class={styles.arrow}
+                          role="img"
+                          aria-label={arrow().word}
+                          data-arrow={arrow().icon}
+                        >
+                          {iconSvgByKey(arrow().icon, 12)}
+                        </span>
+                      )}
+                    </Show>
+                    {row.change?.text}
+                  </span>
+                </button>
+
+                <button
                   type="button"
                   class={styles.traceBtn}
                   aria-label={`Trace ${row.label}`}
                   data-test-id={`dashboard-trace-${row.id}`}
+                  data-summary-trace=""
                   onClick={() => {
                     props.onTrace(row.id)
                   }}
@@ -361,12 +346,6 @@ export default function SummaryCard(props: SummaryCardProps) {
             )
           }}
         </For>
-        <span
-          class={styles.mark}
-          aria-hidden="true"
-          data-test-id="summary-selected-mark"
-          style={markStyle()}
-        />
       </div>
     </DashboardCard>
   )

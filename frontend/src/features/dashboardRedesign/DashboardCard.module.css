@@ -11,7 +11,8 @@
   background: var(--card-bg);
   border: 1px solid var(--border);
   border-radius: 12px;
-  padding: 20px;
+  /* One padding from the border to the text at every width (--card-padding). */
+  padding: var(--card-padding, 16px);
   min-width: 0;
   color: var(--text);
 }
@@ -25,13 +26,6 @@
 }
 
 .heading {
-  min-width: 0;
-}
-
-/* The title and its info popover, if it has one, on one line. */
-.titleRow {
-  display: flex;
-  align-items: center;
   min-width: 0;
 }
 
@@ -184,10 +178,6 @@
 }
 
 @media (max-width: 768px), (pointer: coarse) {
-  .card {
-    padding: 16px;
-  }
-
   .retryBtn {
     min-height: 44px;
     padding: 10px 16px;

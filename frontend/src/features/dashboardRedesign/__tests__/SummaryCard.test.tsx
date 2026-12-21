@@ -1,0 +1,194 @@
+/**
+ * The Summary card as direction A ("Ledger rows"): label and "i" on the left, the figure in neutral
+ * ink with its change line under it, the arrows as the app's SVG icons, and a press anywhere on a
+ * row (but its "i" and Trace) choosing it. The behaviour the old card had is kept: the radiogroup
+ * and its keys, Trace by button, long press and right click.
+ */
+import { createSignal } from 'solid-js'
+import { render } from 'solid-js/web'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import SummaryCard from '../SummaryCard'
+import type { MonthChange } from '../../dashboardMonth'
+import type { SummaryMetric } from '../SummaryCard'
+
+let host: HTMLDivElement | undefined
+let dispose: (() => void) | undefined
+
+afterEach(() => {
+  dispose?.()
+  dispose = undefined
+  host?.remove()
+  host = undefined
+  vi.useRealTimers()
+})
+
+const up = (amount: string): MonthChange => ({
+  arrow: '↑',
+  direction: 'up',
+  amount,
+  against: 'vs November',
+})
+
+function mount(overrides: { onTrace?: (m: SummaryMetric) => void; profiles?: string[] } = {}) {
+  const [selected, setSelected] = createSignal<SummaryMetric>('kept')
+  const onSelect = vi.fn((m: SummaryMetric) => setSelected(m))
+  const onTrace = vi.fn(overrides.onTrace ?? (() => {}))
+  host = document.createElement('div')
+  document.body.appendChild(host)
+  dispose = render(
+    () => (
+      <SummaryCard
+        selected={selected()}
+        onSelect={onSelect}
+        onTrace={onTrace}
+        periodLabel="December 2026"
+        netWorth={65911.34}
+        income={3200}
+        expenses={1325.09}
+        kept={1874.91}
+        netWorthDelta={up('€1,874.91')}
+        incomeDelta={{ arrow: '→', direction: 'level', amount: '€0.00', against: 'vs November' }}
+        expenseDelta={up('€74.50')}
+        scope={null}
+        profiles={overrides.profiles ?? []}
+        tagName={null}
+        onToggleIncludeExcluded={() => {}}
+        loading={false}
+        error={null}
+        empty={false}
+        onRetry={() => {}}
+      />
+    ),
+    host
+  )
+  const q = (id: string) => host!.querySelector<HTMLElement>(`[data-test-id="${id}"]`)!
+  return { q, onSelect, onTrace, selected }
+}
+
+describe('SummaryCard, direction A', () => {
+  it('writes each change line with an SVG arrow and no typed arrow character', () => {
+    const { q } = mount()
+    const lines = [...host!.querySelectorAll('[data-test-id="dashboard-metric-change"]')]
+    expect(lines.map((l) => l.textContent)).toEqual([
+      '€1,874.91 vs Nov',
+      '€0 vs Nov',
+      '€74.50 vs Nov',
+      '59% of income',
+    ])
+    for (const line of lines) expect(line.textContent).not.toMatch(/[↑↓→]/)
+    const arrows = lines.map((l) => l.querySelector('[data-arrow]')?.getAttribute('data-arrow'))
+    expect(arrows).toEqual(['arrow-up', 'arrow-right', 'arrow-up', undefined])
+    expect(lines[0]!.querySelector('[data-arrow] svg path')?.getAttribute('d')).toBe(
+      'M12 19V5M5 12l7-7 7 7'
+    )
+    // The arrow is said, not drawn only: the radio is described by its change line.
+    const radio = q('summary-select-networth')
+    const described = document.getElementById(radio.getAttribute('aria-describedby')!)!
+    expect(described.querySelector('[role="img"]')?.getAttribute('aria-label')).toBe('Up')
+  })
+
+  it('keeps money colour on the change line, never on the figure', () => {
+    const { q } = mount()
+    const expenses = q('dashboard-metric-expenses')
+    const income = q('dashboard-metric-income')
+    const networth = q('dashboard-metric-networth')
+    // An expense that rose is bad news, net worth that rose is good news, a level income neither.
+    const tone = (row: HTMLElement) =>
+      row.querySelector('[data-test-id="dashboard-metric-change"]')!.className
+    expect(tone(expenses)).toMatch(/deltaNegative/)
+    expect(tone(networth)).toMatch(/deltaPositive/)
+    expect(tone(income)).not.toMatch(/deltaPositive|deltaNegative/)
+    for (const row of [expenses, income, networth]) {
+      const figure = row.querySelector('[role="radio"] [class*="value"]')!
+      expect(figure.className).not.toMatch(/Income|Expense|Positive|Negative/)
+    }
+  })
+
+  it('names each radio by its label and figure, with the label outside it', () => {
+    const { q } = mount()
+    const radio = q('summary-select-income')
+    const name = radio
+      .getAttribute('aria-labelledby')!
+      .split(' ')
+      .map((id) => document.getElementById(id)?.textContent)
+      .join(' ')
+    expect(name).toBe('Income €3,200.00')
+    expect(radio.textContent).not.toContain('Income')
+    // The "i" and Trace are the row's, beside the radio, never inside it.
+    expect(radio.querySelector('button, [data-info-tip]')).toBeNull()
+    expect(q('dashboard-metric-income').querySelector('[data-info-tip]')).not.toBeNull()
+  })
+
+  it('says Today over Net worth only, the one figure the period never filters', () => {
+    const { q } = mount()
+    expect(host!.querySelectorAll('[data-test-id="summary-today"]')).toHaveLength(1)
+    expect(q('dashboard-metric-networth').querySelector('[data-test-id="summary-today"]')).not.toBe(
+      null
+    )
+    const name = q('summary-select-networth')
+      .getAttribute('aria-labelledby')!
+      .split(' ')
+      .map((id) => document.getElementById(id)?.textContent)
+      .join(' ')
+    expect(name).toBe('Net worth Today €65,911.34')
+  })
+
+  it('chooses a row from a press on its label, but not from its "i" or Trace', () => {
+    const { q, onSelect, onTrace } = mount()
+    const row = q('dashboard-metric-income')
+    ;(row.querySelector('[data-summary-label]') as HTMLElement).click()
+    expect(onSelect).toHaveBeenLastCalledWith('income')
+    expect(q('summary-select-income').getAttribute('aria-checked')).toBe('true')
+    onSelect.mockClear()
+    q('dashboard-scope-expenses').click()
+    q('dashboard-trace-networth').click()
+    expect(onSelect).not.toHaveBeenCalled()
+    expect(onTrace).toHaveBeenCalledWith('networth')
+  })
+
+  it('moves the choice with every arrow key, Home and End, and keeps focus on it', () => {
+    const { q } = mount()
+    const key = (id: string, k: string) =>
+      q(id).dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true }))
+    q('summary-select-kept').focus()
+    key('summary-select-kept', 'Home')
+    expect(document.activeElement).toBe(q('summary-select-networth'))
+    key('summary-select-networth', 'ArrowRight')
+    expect(q('summary-select-income').getAttribute('aria-checked')).toBe('true')
+    key('summary-select-income', 'ArrowLeft')
+    expect(q('summary-select-networth').getAttribute('aria-checked')).toBe('true')
+    key('summary-select-networth', 'End')
+    expect(document.activeElement).toBe(q('summary-select-kept'))
+    expect(q('summary-select-kept').tabIndex).toBe(0)
+    expect(q('summary-select-income').tabIndex).toBe(-1)
+  })
+
+  it('traces a row from a right click and from a long press, without choosing it', () => {
+    vi.useFakeTimers()
+    const { q, onSelect, onTrace } = mount()
+    const row = q('dashboard-metric-expenses')
+    row.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }))
+    expect(onTrace).toHaveBeenLastCalledWith('expenses')
+    onTrace.mockClear()
+    const label = row.querySelector('[data-summary-label]')!
+    label.dispatchEvent(
+      new PointerEvent('pointerdown', {
+        bubbles: true,
+        pointerType: 'touch',
+        clientX: 5,
+        clientY: 5,
+      })
+    )
+    vi.advanceTimersByTime(800)
+    label.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerType: 'touch' }))
+    ;(label as HTMLElement).click()
+    expect(onTrace).toHaveBeenCalledWith('expenses')
+    expect(onSelect).not.toHaveBeenCalled()
+  })
+
+  it('marks the chosen row by its tint alone: no side bar, no border', () => {
+    mount()
+    expect(host!.querySelector('[data-test-id="summary-selected-mark"]')).toBeNull()
+    expect(host!.querySelectorAll('[data-selected="true"]')).toHaveLength(1)
+  })
+})
