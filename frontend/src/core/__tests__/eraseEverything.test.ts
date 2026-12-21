@@ -25,7 +25,8 @@ vi.mock('../api.js', () => ({
 }))
 vi.mock('../apiFetch', () => ({ apiFetch: net.apiFetch }))
 vi.mock('../connectivity', () => ({
-  // Never reachable on its own: the test sends when it means to.
+  // Online as far as the add can tell; never reachable on its own: the test sends when it means to.
+  connection: () => 'online',
   whenReachable: () => new Promise<void>(() => {}),
   noteNoAnswer: () => undefined,
   noteAnswer: () => undefined,

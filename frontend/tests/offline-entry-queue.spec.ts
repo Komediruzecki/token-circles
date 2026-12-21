@@ -7,9 +7,10 @@
  * - Online, an answer lost on the way (the Worker saved the entry, the page never heard): the
  *   entry waits, goes again with the same key, and the Worker answers with the row it saved, so
  *   it is in the account once (worker migration 0059).
- * - Lie-fi: the add reaches the Worker and its answer never comes, nor any failure. After 15 s
- *   the entry waits instead of holding the bar in submitting (core/requestTimeout.ts), then goes
- *   again with its key and is in the account once.
+ * - Lie-fi: the add reaches the Worker and its answer never comes, nor any failure. The bar
+ *   closes at once (the outbox, core/entryQueueWrites.ts sendFromOutbox), the entry counts as
+ *   waiting after 3 s (core/requestTimeout.ts), then goes again with its key and is in the
+ *   account once.
  */
 import { expect, test } from '@playwright/test'
 import { bootApp } from './boot'
@@ -19,6 +20,8 @@ import type { BrowserContext, Page, Route } from '@playwright/test'
 
 const WAITS =
   "No connection, so this entry waits on this device. It's added to your account once you're back online."
+const NO_ANSWER =
+  "Token Circles hasn't answered yet, so this entry waits on this device. It's added to your account once it does."
 
 /** The account's transactions, read past the page (no offline emulation): "coffee 4.5", ... */
 async function entries(context: BrowserContext): Promise<string[]> {
@@ -119,10 +122,11 @@ test.describe('quick entries with no connection', () => {
       })
 
       await addFromCommandBar(page, 'coffee 2.80')
-      await expect(notifications(page).getByText(WAITS)).toBeVisible()
+      // The sender has it again in a moment; its notice takes the place of "this entry waits".
       await expect(
         notifications(page).getByText('The entry that was waiting is in your account now.')
       ).toBeVisible({ timeout: 20_000 })
+      await expect(notifications(page).getByText(NO_ANSWER)).toHaveCount(0)
 
       // Sent twice, with one key, and in the account once.
       expect(keys).toHaveLength(2)
@@ -135,7 +139,9 @@ test.describe('quick entries with no connection', () => {
     }
   })
 
-  test('an add that never answers waits after 15 s, and lands once', async ({ browser }) => {
+  test('an add that never answers closes at once, waits after 3 s, and lands once', async ({
+    browser,
+  }) => {
     const context = await browser.newContext({ storageState: { cookies: [], origins: [] } })
     const page = await context.newPage()
     const { email } = await signUpAndIn(context)
@@ -166,14 +172,16 @@ test.describe('quick entries with no connection', () => {
       const sentAt = Date.now()
       await quick.press('Enter')
 
-      await expect(notifications(page).getByText(WAITS)).toBeVisible({ timeout: 25_000 })
-      const waited = Date.now() - sentAt
-      expect(waited).toBeGreaterThanOrEqual(14_000)
-      test.info().annotations.push({ type: 'waited for an answer', description: `${waited} ms` })
-      // It closed as after a save, rather than staying in submitting.
+      // Closed at once, rather than held in submitting while the send hangs.
       await expect(
         page.locator('[aria-label="Quick entry command bar"][aria-modal="true"]')
-      ).toHaveCount(0)
+      ).toHaveCount(0, { timeout: 1_500 })
+      await expect(notifications(page).getByText(NO_ANSWER)).toBeVisible({ timeout: 10_000 })
+      const waited = Date.now() - sentAt
+      expect(waited).toBeGreaterThanOrEqual(2_900)
+      test
+        .info()
+        .annotations.push({ type: 'counted as waiting after', description: `${waited} ms` })
 
       await expect(
         notifications(page).getByText('The entry that was waiting is in your account now.')

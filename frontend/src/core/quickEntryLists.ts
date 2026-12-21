@@ -124,10 +124,25 @@ const [savesRunning, setSavesRunning] = createSignal(0)
  * bar's Alt+Enter) reads each list once then.
  */
 export async function quickEntrySave<T>(save: () => Promise<T>): Promise<T> {
-  setSavesRunning((n) => n + 1)
+  const release = holdListReads()
   try {
     return await save()
   } finally {
+    release()
+  }
+}
+
+/**
+ * Count a save as under way until `release` is called: the outbox's first send
+ * (core/entryQueueWrites.ts), whose answer comes after the quick entry has closed or cleared.
+ * Calling `release` again does nothing.
+ */
+export function holdListReads(): () => void {
+  setSavesRunning((n) => n + 1)
+  let held = true
+  return () => {
+    if (!held) return
+    held = false
     setSavesRunning((n) => n - 1)
   }
 }
@@ -154,7 +169,12 @@ export function createQuickEntryList<T extends { profile_id: number }>(
     const pid = activeProfileId()
     const shown = untrack(held)
     const keep = keepShown && shown.status === 'ready' && shown.profileId === pid
-    if (!keep) setHeld({ profileId: pid, items: [], status: 'loading' })
+    if (!keep) {
+      setHeld({ profileId: pid, items: [], status: 'loading' })
+      // The copy on this device stands in while the read is on its way: a read that hangs (iOS
+      // after the wifi drops says it is online) held the orb on "Loading your categories…".
+      restoreKept(ask, pid, true)
+    }
 
     options.read().then(
       (rows) => {
@@ -198,6 +218,9 @@ export function createQuickEntryList<T extends { profile_id: number }>(
           setHeld(shown)
           return
         }
+        // The device's copy, already standing in, stays.
+        const now = untrack(held)
+        if (noAnswer && now.status === 'ready' && now.profileId === pid) return
         if (noAnswer) restoreKept(ask, pid)
         else setHeld({ profileId: pid, items: [], status: 'error' })
       }
@@ -205,13 +228,15 @@ export function createQuickEntryList<T extends { profile_id: number }>(
   }
 
   /**
-   * No answer and nothing held (an offline start): the copy kept from this account's last good
-   * read of this profile, if there is one. Ready, but out of date (`stale` is set), so the next
-   * open reads again.
+   * The copy kept from this account's last good read of this profile, if there is one: while a
+   * read is on its way (`meanwhile`), and when it got no answer with nothing held (an offline
+   * start). Ready, but out of date: the read's answer replaces it, and a read with no answer
+   * leaves `stale` set, so the next open reads again. Meanwhile, a copy that is missing changes
+   * nothing, and one that comes after the answer is not shown.
    */
-  const restoreKept = (ask: number, pid: number | null) => {
+  const restoreKept = (ask: number, pid: number | null, meanwhile = false) => {
     const failed = () => {
-      if (ask === asked) setHeld({ profileId: pid, items: [], status: 'error' })
+      if (ask === asked && !meanwhile) setHeld({ profileId: pid, items: [], status: 'error' })
     }
     const account = options.keep?.owner() ?? null
     if (!options.keep || account === null || pid === null) {
@@ -222,7 +247,9 @@ export function createQuickEntryList<T extends { profile_id: number }>(
     // The worker's install brings this chunk in for an offline start (src/shellChunks.ts).
     entryQueueWrites().then((writes) => {
       if (ask !== asked || options.keep?.owner() !== account) return
+      if (meanwhile && untrack(held).status !== 'loading') return
       if (pid !== activeProfileId()) {
+        if (meanwhile) return
         // Another tab moved the active profile meanwhile: read for the one active now.
         if (untrack(options.isOpen)) load(false)
         return
