@@ -1,0 +1,1057 @@
+/**
+ * Settings, its state: every signal, form and action the tabs share: moved out of features/Settings.tsx as it was (no change in behaviour).
+ */
+import { createEffect, createMemo, createSignal, on, onCleanup, onMount } from 'solid-js'
+import { formatMoment } from '../../../../shared/dateFormat'
+import { apiGet, apiPut, getLocalCurrency, toast } from '../../core/api.js'
+import { ApiError, apiErrorFrom, plainMessage } from '../../core/apiError'
+import { apiFetch } from '../../core/apiFetch'
+import { activeProfileId } from '../../core/apiProfileScope'
+import {
+  bumpProfileVersion,
+  getProfileVersion,
+  setCurrentProfile,
+  setProfiles,
+  useAppState,
+} from '../../core/appStore'
+import { confirmBillingActivation, hasManageableSubscription } from '../../core/billingActivation'
+import { setCurrentPlan } from '../../core/billingStore'
+import { showConfirm } from '../../core/confirmStore'
+import { entityVersion } from '../../core/dataVersions'
+import { eraseEverything } from '../../core/eraseEverything'
+import { takeHashParam } from '../../core/hashRoute'
+import { isTotalsOnlyRefusal, TOTALS_ONLY_REASON } from '../../core/loadFailure'
+import { keepRestoreNotice, takeRestoreNotice } from '../../core/restoreNotice'
+import { isTabVisible, setSettingsTab, settingsTab } from '../../core/settingsStore'
+import { spotlightActive, spotlightStep, tourSteps } from '../../core/spotlightStore'
+import {
+  getStorageAdapter,
+  getStorageMode,
+  migrateData,
+  setStorageMode,
+} from '../../core/storage/storageFactory'
+import { theme } from '../../core/theme'
+import { loadChartExportSettings } from '../../utils/chartExportSettings'
+import { localToday } from '../../utils/period'
+import { createBaseCurrencyForm } from '../baseCurrencyForm'
+import { createNotificationsForm, notificationValues } from '../notificationsForm'
+import { createProfileRenameForm } from '../profileForm'
+import {
+  CHECKOUT_FAILED,
+  IconAbout,
+  IconApi,
+  IconBilling,
+  IconExports,
+  IconGeneral,
+  RESTORE_FAILED,
+  TEST_EMAIL_FAILED,
+} from './settingsUi'
+import type { JSX } from 'solid-js'
+import type { SettingsTab } from '../../core/settingsStore'
+import type { ExportData } from '../../types/storage'
+import type { ChartExportSettings } from '../../utils/chartExportSettings'
+import type { WeekOneSettings } from '../WeekOneMails'
+
+export function createSettingsState() {
+  // Initialize from the saved setting (default EUR) so the dropdown reflects reality,
+  // not a hardcoded USD that mismatches how amounts actually render.
+  const [localCurrency, setLocalCurrency] = createSignal(getLocalCurrency())
+  const currencyForm = createBaseCurrencyForm({
+    stored: localCurrency,
+    onChanged: setLocalCurrency,
+  })
+  const [darkMode, setDarkMode] = createSignal(false)
+  const [chartExportSettings, setChartExportSettings] =
+    createSignal<ChartExportSettings>(loadChartExportSettings())
+  const defaultStorage: 'serverless' | 'self-hosted' =
+    import.meta.env.VITE_DEFAULT_STORAGE === 'dexie' ? 'serverless' : 'self-hosted'
+  const [storageMode, setLocalStorageMode] = createSignal<'serverless' | 'self-hosted'>(
+    defaultStorage
+  )
+  const [showStorageWarning, setShowStorageWarning] = createSignal(false)
+  const [migrateDataEnabled, setMigrateDataEnabled] = createSignal(false)
+  const [migrating, setMigrating] = createSignal(false)
+  const [showChangelog, setShowChangelog] = createSignal(false)
+  // Signed-in account (server mode): shown in the About card so users can see which
+  // email they are logged in with. Null = local mode or signed out.
+  const [accountInfo, setAccountInfo] = createSignal<{
+    email?: string
+    username?: string
+    auth_provider?: string
+  } | null>(null)
+  // Settings tabs: General / Exports / Billing / About. Billing is server-mode only; About is
+  // always available. The rail renders visibleTabs(); each card group is gated by activeTab().
+  const [activeTab, setActiveTab] = createSignal<SettingsTab>('general')
+  const tabs: Array<{ id: SettingsTab; label: string; icon: () => JSX.Element }> = [
+    { id: 'general', label: 'General', icon: IconGeneral },
+    { id: 'exports', label: 'Exports', icon: IconExports },
+    { id: 'api', label: 'API access', icon: IconApi },
+    { id: 'billing', label: 'Billing', icon: IconBilling },
+    { id: 'about', label: 'About', icon: IconAbout },
+  ]
+  // getStorageMode(), not the local storageMode() signal: that one is the dropdown's DRAFT and
+  // flips before Apply, while apiFetch keeps routing by the committed mode. Showing the tab on
+  // the draft would offer token creation that still answers from IndexedDB. Applying reloads
+  // the page, so reading this non-reactively is enough.
+  const visibleTabs = (): typeof tabs => tabs.filter((t) => isTabVisible(t.id, getStorageMode()))
+
+  // Honor a cross-component request to open a specific tab (e.g. ProfileModal → Billing),
+  // then consume it so re-entering Settings later does not force the tab again.
+  createEffect(() => {
+    const requested = settingsTab()
+    if (requested) {
+      // Honor it only if the tab is actually available in this storage mode — otherwise the
+      // user lands on a tab that is not in the rail, with no obvious way back.
+      if (isTabVisible(requested, getStorageMode())) setActiveTab(requested)
+      setSettingsTab(null)
+    }
+  })
+
+  // Also honor `#settings?tab=<id>` deep-links (e.g. from household invite emails or Activity),
+  // consuming `tab` once so switching tabs later and reloading does not snap back.
+  const applyTabFromHash = () => {
+    const tab = takeHashParam('settings', 'tab') as SettingsTab | null
+    if (
+      tab &&
+      (tab === 'general' ||
+        tab === 'exports' ||
+        tab === 'api' ||
+        tab === 'billing' ||
+        tab === 'about') &&
+      isTabVisible(tab, getStorageMode())
+    ) {
+      setActiveTab(tab)
+    }
+  }
+  onMount(() => {
+    applyTabFromHash()
+    window.addEventListener('hashchange', applyTabFromHash)
+    onCleanup(() => {
+      window.removeEventListener('hashchange', applyTabFromHash)
+    })
+  })
+
+  // Keep the General tab visible when the guided tour highlights appearance, currency, or storage.
+  createEffect(() => {
+    if (!spotlightActive()) return
+    const sel = tourSteps()[spotlightStep()]?.targetSelector
+    if (
+      (sel === '[data-tour="settings-theme"]' ||
+        sel === '[data-tour="settings-currency"]' ||
+        sel === '[data-tour="settings-storage"]') &&
+      activeTab() !== 'general'
+    ) {
+      setActiveTab('general')
+    }
+  })
+
+  // ── Billing (server mode only; the worker exposes /api/billing/*) ──
+  const [billing, setBilling] = createSignal<{
+    plan: string
+    status: string | null
+    renews_at: string | null
+    cancel_at_period_end?: boolean
+    interval?: string | null
+    configured: boolean
+    availablePlans?: string[]
+    email_verification_required?: boolean
+  } | null>(null)
+  // The line to show while awaitBillingActivation is polling, or null when it is not. A string
+  // rather than a boolean because the two things it waits for want different words: a checkout
+  // return is waiting on Stripe, a tier switch is waiting on our own webhook.
+  const [billingConfirming, setBillingConfirming] = createSignal<string | null>(null)
+  // Real tier name (the per-tier webhook stores 'basic'/'advanced'/'ultimate'; 'premium' is legacy).
+  const planLabel = (p: string | undefined): string => {
+    if (p === 'basic') return 'Basic'
+    if (p === 'advanced' || p === 'premium') return 'Advanced'
+    if (p === 'ultimate') return 'Ultimate'
+    return 'Free'
+  }
+  const fmtBillingDate = (iso: string | null | undefined): string =>
+    iso ? formatMoment(iso, { time: false }) : ''
+  // One-line plan status for the billing card. Canceled-but-not-yet-expired and past-due get their
+  // own colour/message; otherwise show the tier (and renewal date for an active paid plan).
+  const billingStatusLine = (): { color: string; text: string } => {
+    const b = billing()
+    const confirming = billingConfirming()
+    if (confirming) return { color: 'var(--text-secondary)', text: confirming }
+    if (!b || b.plan === 'free')
+      return { color: 'var(--text-secondary)', text: "You're on the Free plan." }
+    const name = planLabel(b.plan)
+    // A comped plan was granted directly (support, or testing on dev) and has no Stripe
+    // subscription behind it. Say so plainly: nothing is being charged, and there is no card to
+    // update, so the usual renewal wording would be a small lie.
+    if (b.status === 'comped')
+      return {
+        color: 'var(--text-secondary)',
+        text: `You're on the ${name} plan, granted — no payment method attached${
+          b.renews_at ? `, until ${fmtBillingDate(b.renews_at)}` : ''
+        }.`,
+      }
+    if (b.cancel_at_period_end)
+      return {
+        color: 'var(--warning-text)',
+        text: `Your ${name} plan is canceled — you keep access until ${fmtBillingDate(b.renews_at)}, then move to Free.`,
+      }
+    if (b.status === 'past_due')
+      return {
+        color: 'var(--danger-text)',
+        text: `Your ${name} plan payment is past due — update your card to keep access.`,
+      }
+    // Which interval, now that the status route returns it. Worth saying: monthly and annual are
+    // the same tier at different prices, so "the Basic plan" alone left the one number a person
+    // actually wants to check — what comes off the card, and how often — nowhere on the page.
+    // Omitted rather than guessed for a row that predates migration 0025 and has no interval yet.
+    const billed =
+      b.interval === 'annual'
+        ? ', billed annually'
+        : b.interval === 'monthly'
+          ? ', billed monthly'
+          : ''
+    return {
+      color: 'var(--text-secondary)',
+      text: `You're on the ${name} plan${billed}${b.renews_at ? ` — renews ${fmtBillingDate(b.renews_at)}` : ''}.`,
+    }
+  }
+  /** See hasManageableSubscription — a comped plan has no Stripe subscription to manage. */
+  const canManageBilling = (): boolean => hasManageableSubscription(billing())
+  // Which billing CTA is mid-redirect ('manage' or a plan id) — so only that button shows
+  // "Redirecting…", not all of them. Reset on pageshow (onMount) when returning from Stripe.
+  const [billingBusyKey, setBillingBusyKey] = createSignal<string | null>(null)
+  const loadBilling = async () => {
+    try {
+      const res = await apiFetch('/api/billing/status', { credentials: 'include' })
+      const data = res.ok ? await res.json() : null
+      setBilling(data)
+      setCurrentPlan(data?.plan ?? null)
+      return data
+    } catch {
+      setBilling(null)
+      return null
+    }
+  }
+
+  /**
+   * Wait for the plan to land, whoever we are waiting on.
+   *
+   * The plan is only ever written by the webhook, which arrives out of band and takes a few
+   * seconds — so both the return from Stripe Checkout and an in-place tier switch have to read
+   * back rather than draw what they asked for. The polling decision lives in
+   * core/billingActivation.ts; this is the wiring and the wording.
+   */
+  const awaitBillingActivation = async (opts: {
+    expected: string | null
+    /** Monthly or annual, when known — without it a same-tier interval switch looks instant. */
+    expectedInterval?: string | null
+    /** Shown on the billing card for as long as this is waiting. */
+    pending: string
+    done: (planName: string) => string
+    /** Said when the wait runs out. Never an error: the change happened at Stripe either way. */
+    slow: string
+  }) => {
+    setBillingConfirming(opts.pending)
+    // Freeze every plan CTA while this runs, using a key no card can match so none of them shows
+    // a busy label -- they just go inert.
+    //
+    // This is the duplicate-subscription bug arriving through the front door. Until
+    // checkout.session.completed lands, `users.stripe_customer_id` is still NULL, so
+    // /api/billing/checkout can see nothing to move and would open a SECOND Checkout Session. The
+    // window is the few seconds between Stripe sending the browser back and the webhook arriving
+    // -- exactly when the page is showing Free with live Upgrade buttons on it.
+    setBillingBusyKey('confirming')
+    try {
+      const outcome = await confirmBillingActivation({
+        expected: opts.expected,
+        expectedInterval: opts.expectedInterval,
+        read: loadBilling,
+        sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+        onChanged: (after) => {
+          toast(opts.done(planLabel(after.plan)), 'success')
+        },
+      })
+      // Stripe took the money, so a timeout is "not seen yet", never "failed". Announcing
+      // success unconditionally is what this whole change is fixing, and overshooting into
+      // "something went wrong" would be the same mistake pointed the other way.
+      if (outcome === 'timeout') toast(opts.slow, 'info')
+    } finally {
+      setBillingConfirming(null)
+      setBillingBusyKey(null)
+    }
+  }
+
+  /**
+   * Buy a tier, or move to a different one.
+   *
+   * Two operations behind one button, and the SERVER decides which. A first subscription needs
+   * Stripe Checkout, because there is a card to collect. A CHANGE must not: `mode: subscription`
+   * creates a new subscription every time and Stripe lets one customer hold several, so
+   * checkout-on-every-click billed people two and three times over. The route answers with a
+   * `url` for the first case and `changed` for the second — deciding it here instead would put
+   * the rule in two places, and this is the one where being wrong costs money.
+   */
+  const choosePlan = async (plan: string, interval: 'monthly' | 'annual') => {
+    setBillingBusyKey(plan)
+    let leaving = false
+    try {
+      const res = await apiFetch('/api/billing/checkout', {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ plan, interval }),
+      })
+      const data = (await res.json().catch(() => null)) as {
+        url?: string | null
+        changed?: boolean
+        resumed?: boolean
+        error?: string
+      } | null
+      if (!res.ok) throw new ApiError(res.status, data?.error || CHECKOUT_FAILED)
+      // Taken, with its answer broken on the way: no failure. A plan change shows once Stripe
+      // confirms it; a first plan's payment page was in that answer, so the slow words say to
+      // choose it again (that answers "already on" for a change that went through).
+      if (data === null) {
+        await awaitBillingActivation({
+          expected: plan,
+          expectedInterval: interval,
+          pending: 'Updating your plan…',
+          done: (name) => `Switched to the ${name} plan.`,
+          slow: "Token Circles didn't send the next step back. If your plan doesn't show here in a minute, reload and choose it again.",
+        })
+        return
+      }
+      if (data.url) {
+        // Leave the button reading "Redirecting…" — the page is on its way out, and flipping it
+        // back to "Upgrade" mid-navigation looks like the click did nothing.
+        leaving = true
+        window.location.href = data.url
+        return
+      }
+      if (data.changed === false) {
+        toast(`You're already on the ${planLabel(plan)} plan.`, 'info')
+        return
+      }
+      await awaitBillingActivation({
+        expected: plan,
+        expectedInterval: interval,
+        pending: data.resumed ? 'Restarting your plan…' : 'Updating your plan…',
+        // Choosing a plan after cancelling lifts the cancellation, and that is the part worth
+        // saying out loud -- it is the thing they would otherwise reload the page to check.
+        done: (name) =>
+          data.resumed
+            ? `Back on the ${name} plan — it will renew, not end.`
+            : `Switched to the ${name} plan.`,
+        slow: 'Plan changed. It will show here once Stripe confirms it — reload if it does not.',
+      })
+    } catch (e) {
+      toast(plainMessage(e, CHECKOUT_FAILED), 'error')
+    } finally {
+      if (!leaving) setBillingBusyKey(null)
+    }
+  }
+  /** Open a Stripe-hosted page. Only the portal now — choosing a plan may not redirect at all. */
+  const redirectToStripe = async (path: string, failMsg: string, key: string) => {
+    setBillingBusyKey(key)
+    try {
+      const res = await apiFetch(path, { method: 'POST', credentials: 'include' })
+      const data = await res.json()
+      if (res.ok && data.url) window.location.href = data.url
+      else throw new ApiError(res.status, data.error || failMsg)
+    } catch (e) {
+      toast(plainMessage(e, failMsg), 'error')
+      setBillingBusyKey(null)
+    }
+  }
+
+  // ── Email reminders (server mode only; the worker exposes /api/notifications/*) ──
+  const [notif, setNotif] = createSignal<
+    | ({
+        email: string
+        // A new address waiting for the link mailed to it to be opened. Until then the account keeps
+        // `email`, and saving a different address only starts this wait.
+        pendingEmail?: string | null
+        emailNotifications: boolean
+        budgetAlerts: boolean
+        spendingReport: boolean
+        billsReminders: boolean
+        billsSubscriptions?: boolean
+        // The account pressed Unsubscribe on the link in a reminder mail. No reminder is sent until
+        // "Send me reminders again" lifts it (POST /api/notifications/resubscribe); a save does not.
+        unsubscribed?: boolean
+      } & WeekOneSettings)
+    | null
+  >(null)
+  // The account's address as last loaded; the field can hold an edit that is not saved yet.
+  const [accountEmail, setAccountEmail] = createSignal('')
+  const [notifBusy, setNotifBusy] = createSignal(false)
+  const [emailChangeBusy, setEmailChangeBusy] = createSignal(false)
+  // Send again found that another account has the waiting address now: the change cannot finish.
+  const [pendingTaken, setPendingTaken] = createSignal(false)
+  const loadNotifications = async () => {
+    try {
+      const res = await apiFetch('/api/notifications/settings', { credentials: 'include' })
+      const data = res.ok ? await res.json() : null
+      setNotif(data)
+      notifForm.reset(notificationValues(data))
+      setAccountEmail(data?.email ?? '')
+      setPendingTaken(false)
+    } catch {
+      setNotif(null)
+    }
+  }
+  // The address and the switches, saved together on the form kit (notificationsForm.ts): a refused
+  // address is marked under the field.
+  const notifForm = createNotificationsForm({
+    onSaved: (answer) => {
+      // The account keeps its address until the new one opens the link, so the field goes back to
+      // it and the new address shows as waiting.
+      if (answer.pendingEmail || answer.lost) void loadNotifications()
+    },
+  })
+  const resendEmailChange = async () => {
+    setEmailChangeBusy(true)
+    try {
+      const res = await apiFetch('/api/auth/email-change/resend', {
+        method: 'POST',
+        credentials: 'include',
+      })
+      if (!res.ok) {
+        // Nothing waits any more: the link expired, or was opened or canceled somewhere else.
+        if (res.status === 404) setNotif((n) => (n ? { ...n, pendingEmail: null } : n))
+        // Another account has the address now. The waiting block says so and offers Cancel.
+        if (res.status === 409) {
+          setPendingTaken(true)
+          return
+        }
+        throw await apiErrorFrom(res)
+      }
+      const data = (await res.json().catch(() => ({}))) as { pendingEmail?: string | null }
+      toast(`Link sent again to ${data.pendingEmail ?? notif()?.pendingEmail}.`, 'success')
+    } catch (e) {
+      toast(plainMessage(e, 'Could not send the link. Try again.'), 'error')
+    } finally {
+      setEmailChangeBusy(false)
+    }
+  }
+  // "Send me reminders again": the one way to lift an unsubscribe by link. The Worker refuses it
+  // while the saved switches would send nothing, and that refusal shows in the line.
+  const [resubscribeBusy, setResubscribeBusy] = createSignal(false)
+  const [resubscribeError, setResubscribeError] = createSignal<string | null>(null)
+  const resubscribe = async () => {
+    setResubscribeBusy(true)
+    setResubscribeError(null)
+    try {
+      const res = await apiFetch('/api/notifications/resubscribe', {
+        method: 'POST',
+        credentials: 'include',
+      })
+      if (!res.ok) throw await apiErrorFrom(res)
+      setNotif((n) => (n ? { ...n, unsubscribed: false } : n))
+      toast('Reminder mails are back on.', 'success')
+    } catch (e) {
+      setResubscribeError(plainMessage(e, "Couldn't turn reminder mails back on. Try again."))
+    } finally {
+      setResubscribeBusy(false)
+    }
+  }
+  const cancelEmailChange = async () => {
+    setEmailChangeBusy(true)
+    try {
+      const res = await apiFetch('/api/auth/email-change', {
+        method: 'DELETE',
+        credentials: 'include',
+      })
+      if (!res.ok) throw await apiErrorFrom(res)
+      setNotif((n) => (n ? { ...n, pendingEmail: null } : n))
+      setPendingTaken(false)
+      toast(
+        accountEmail()
+          ? `Email change canceled. Your account keeps ${accountEmail()}.`
+          : 'Email change canceled.',
+        'success'
+      )
+    } catch (e) {
+      toast(plainMessage(e, 'Could not cancel the change. Try again.'), 'error')
+    } finally {
+      setEmailChangeBusy(false)
+    }
+  }
+  const sendTestEmail = async (type: 'basic' | 'spending' | 'budget' | 'bills' = 'basic') => {
+    setNotifBusy(true)
+    try {
+      const res = await apiFetch('/api/notifications/test-email', {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ type }),
+      })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok) throw new ApiError(res.status, data.error || TEST_EMAIL_FAILED)
+      toast(
+        data.skipped
+          ? 'Email is not configured on the server yet (no-op in dev).'
+          : type === 'spending'
+            ? 'Spending-report preview sent — check your inbox.'
+            : type === 'budget'
+              ? 'Budget-alert preview sent — check your inbox.'
+              : type === 'bills'
+                ? 'Bills-reminder preview sent — check your inbox.'
+                : 'Test email sent — check your inbox.',
+        data.skipped ? 'info' : 'success'
+      )
+    } catch (e) {
+      toast(plainMessage(e, TEST_EMAIL_FAILED), 'error')
+    } finally {
+      setNotifBusy(false)
+    }
+  }
+
+  // Load saved settings
+  onMount(() => {
+    const savedCurrency = getLocalCurrency()
+    setLocalCurrency(savedCurrency)
+    currencyForm.reset({ currency: savedCurrency })
+    // localStorage was the historical source of truth. Establish that value in the
+    // active storage engine once; if the profile already has a locked base currency,
+    // use the persisted value instead of silently relabelling historical amounts.
+    void apiPut('/api/settings', { currency: savedCurrency }).catch(async () => {
+      try {
+        const settings = await apiGet<{ currency?: string }>('/api/settings')
+        if (settings.currency) {
+          setLocalCurrency(settings.currency)
+          currencyForm.reset({ currency: settings.currency })
+        }
+      } catch {
+        // Keep the local value when settings are temporarily unavailable.
+      }
+    })
+
+    const isDark = theme.isDark()
+    setDarkMode(isDark)
+
+    const savedStorage = localStorage.getItem('finance_storage_mode')
+    if (savedStorage === 'serverless') {
+      setLocalStorageMode('serverless')
+    } else if (savedStorage === 'self-hosted') {
+      setLocalStorageMode('self-hosted')
+    } else {
+      // No stored preference — use env default
+      setLocalStorageMode(defaultStorage)
+    }
+
+    void loadHouseholdProfiles()
+
+    if (storageMode() === 'self-hosted') {
+      void loadBilling()
+      void loadNotifications()
+      // Who am I signed in as (shown in the About card).
+      void apiFetch('/api/auth/me', { credentials: 'include' })
+        .then(async (res) => {
+          if (res.ok) setAccountInfo(await res.json())
+        })
+        .catch(() => {
+          /* signed out — leave null */
+        })
+    }
+    const billingParams = new URLSearchParams(window.location.search)
+    const billingParam = billingParams.get('billing')
+    if (billingParam === 'success' || billingParam === 'cancel') {
+      setActiveTab('billing')
+      // The success toast used to fire here, before anything had been read back — it announced an
+      // activation we had not seen. confirmBillingActivation says it once it is true. `plan` is
+      // the tier checkout was for (billing.ts puts it on success_url); absent on links made
+      // before that shipped, which billingActivated handles.
+      if (billingParam === 'success')
+        void awaitBillingActivation({
+          expected: billingParams.get('plan'),
+          expectedInterval: billingParams.get('interval'),
+          pending: 'Confirming your subscription with Stripe…',
+          done: (name) => `${name} plan activated.`,
+          slow: 'Payment received. Your plan will appear here once Stripe confirms it — reload if it does not.',
+        })
+      else toast('Checkout canceled.', 'info')
+      window.history.replaceState({}, '', window.location.pathname + window.location.hash)
+    }
+
+    // Returning from Stripe (browser-back / bfcache restore) can leave a CTA stuck on "Redirecting…";
+    // clear the redirect state whenever this page is shown again.
+    const clearBillingBusy = () => setBillingBusyKey(null)
+    window.addEventListener('pageshow', clearBillingBusy)
+    onCleanup(() => {
+      window.removeEventListener('pageshow', clearBillingBusy)
+    })
+  })
+
+  // Sync local currency changes
+  createEffect(() => {
+    localStorage.setItem('localCurrency', localCurrency())
+  })
+
+  // Handle storage type change
+  const handleStorageModeChange = (event: Event) => {
+    const target = event.target as HTMLSelectElement
+    const newMode = target.value as 'serverless' | 'self-hosted'
+
+    setMigrateDataEnabled(false)
+    setLocalStorageMode(newMode)
+    setShowStorageWarning(true)
+  }
+
+  // Apply storage type with optional data migration
+  const applyStorageMode = async () => {
+    setMigrating(true)
+    try {
+      if (migrateDataEnabled()) {
+        const result = await migrateData(storageMode())
+        if (!result.success) {
+          toast(`Migration failed: ${result.error || 'Unknown error'}`, 'error')
+          setMigrating(false)
+          return
+        }
+      } else {
+        await apiFetch('/api/storage-mode', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'include',
+          body: JSON.stringify({ mode: storageMode() }),
+        })
+        setStorageMode(storageMode())
+      }
+
+      setShowStorageWarning(false)
+      toast(
+        `Database switched to ${storageMode() === 'serverless' ? 'browser storage' : 'cloud storage'} successfully.`,
+        'success'
+      )
+      window.location.reload()
+    } catch (error) {
+      console.error('Failed to switch storage:', error)
+      toast('Failed to switch storage mode.', 'error')
+    } finally {
+      setMigrating(false)
+    }
+  }
+
+  const [csvExporting, setCsvExporting] = createSignal<string | null>(null)
+  const [exportFormat, setExportFormat] = createSignal('csv')
+  const [prettyPrintJson, setPrettyPrintJson] = createSignal(true)
+  const [restoringBackup, setRestoringBackup] = createSignal(false)
+
+  // Turn the exported profile selection into a filename-safe label so a download makes
+  // clear which profile it is for: a single profile -> its slugified name, a multi-profile
+  // household -> "household", nothing resolvable -> "profile".
+  const profileFileLabel = (): string => {
+    const names = householdIds()
+      .map((id) => allProfiles().find((p) => p.id === id)?.name)
+      .filter((n): n is string => !!n)
+    const raw = names.length === 1 ? names[0] : names.length > 1 ? 'household' : 'profile'
+    return (
+      raw
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-+|-+$/g, '') || 'profile'
+    )
+  }
+
+  // Header(s) telling the server which profile(s) to export. A household sends the
+  // X-Profile-Ids JSON array (the shape backend/worker read) plus a single X-Profile-Id
+  // fallback; a single profile just sends X-Profile-Id. (Previously a comma-joined
+  // X-Profile-Id made the server export only the first profile of a household.)
+  const exportProfileHeaders = (ids = householdIds()): Record<string, string> => {
+    const headers: Record<string, string> = { 'X-Profile-Id': String(ids[0] ?? '') }
+    if (ids.length > 1) headers['X-Profile-Ids'] = JSON.stringify(ids)
+    return headers
+  }
+
+  // Data Management
+  const handleExport = async () => {
+    try {
+      // No profile headers. The full backup is the whole account by definition now — restoring one
+      // replaces every profile you own, so a file that covered a selection was a file that quietly
+      // deleted the profiles it left out. The server decides the scope; passing a selection here
+      // would only suggest it could be something else.
+      const response = await apiFetch(`/api/export?pretty=${prettyPrintJson()}`, {
+        method: 'GET',
+        credentials: 'include',
+      })
+
+      if (!response.ok) throw new Error('Export failed')
+
+      const blob = await response.blob()
+      const url = URL.createObjectURL(blob)
+      const a = document.createElement('a')
+      a.href = url
+      a.download = `finance-backup-all-profiles-${localToday()}.json`
+      a.click()
+      URL.revokeObjectURL(url)
+
+      // A receipt whose stored file has gone missing no longer fails the whole export — but the
+      // user has to be told, because the one thing a backup must never do is look complete when
+      // it is not. Everything else in the file, including that receipt's transaction, is intact.
+      const skipped = Number(response.headers.get('X-Backup-Skipped-Receipts') ?? 0)
+      if (skipped > 0) {
+        toast(
+          `Backup saved, without ${skipped} receipt ${skipped === 1 ? 'file' : 'files'} whose stored image could not be read. Everything else is included.`,
+          'warning'
+        )
+      }
+    } catch {
+      toast('Failed to export data', 'error')
+    }
+  }
+
+  const handleCsvExport = async (type: string) => {
+    const fmt = exportFormat()
+    setCsvExporting(type)
+    try {
+      const prettyParam = fmt === 'json' && prettyPrintJson() ? '&pretty=true' : ''
+      const response = await apiFetch(`/api/export/${type}?format=${fmt}${prettyParam}`, {
+        method: 'GET',
+        credentials: 'include',
+        headers: exportProfileHeaders(),
+      })
+      if (!response.ok) throw await apiErrorFrom(response)
+      const blob = await response.blob()
+      const url = URL.createObjectURL(blob)
+      const a = document.createElement('a')
+      a.href = url
+      a.download = `${type}-${profileFileLabel()}-${localToday()}.${fmt}`
+      a.click()
+      URL.revokeObjectURL(url)
+    } catch (error) {
+      // A selection that takes in a profile shared as totals only: say why, not just that it failed.
+      if (isTotalsOnlyRefusal(error)) toast(TOTALS_ONLY_REASON, 'info')
+      else toast(`Failed to export ${type}`, 'error')
+    } finally {
+      setCsvExporting(null)
+    }
+  }
+
+  const handleRestoreBackup = async (file: File) => {
+    let data: ExportData
+    try {
+      data = JSON.parse(await file.text()) as ExportData
+    } catch {
+      toast('That file is not valid JSON.', 'error')
+      return
+    }
+
+    const confirmed = await showConfirm(
+      'Restore this backup? Every profile and all financial data in the current storage location will be replaced. Existing data remains unchanged if validation or restore fails.',
+      { confirmText: 'Restore Backup', danger: true }
+    )
+    if (!confirmed) return
+
+    setRestoringBackup(true)
+    try {
+      const adapter = await getStorageAdapter()
+      const outcome = await adapter.importData(data)
+      // A shared profile whose household is gone came back private, and a receipt can come back
+      // without its file: say so once the page is back (restoreNotice.ts), since the reload clears
+      // any toast shown now.
+      keepRestoreNotice(outcome.profiles_made_private, outcome.receipts_without_file.length)
+      toast('Backup restored successfully.', 'success')
+      window.location.reload()
+    } catch (error) {
+      console.error('Backup restore failed:', error)
+      // The runtime's own words when it refused the file (the Worker says what is wrong with it);
+      // anything else, a reason the person can act on.
+      toast(plainMessage(error, RESTORE_FAILED), 'error')
+    } finally {
+      setRestoringBackup(false)
+    }
+  }
+
+  // What a restore just brought back private or without a file, said once after its reload.
+  onMount(() => {
+    const notice = takeRestoreNotice()
+    if (notice) toast(notice, 'warning', { title: 'Backup restored' })
+  })
+
+  const handleReset = async () => {
+    // This device's waiting entries go with it (core/eraseEverything.ts).
+    await eraseEverything()
+    window.location.reload()
+  }
+
+  // The household view's rename (features/profileForm.ts). A save renames the profile where the
+  // page, the sidebar and the Danger Zone show it; it used to reload the whole page.
+  const appState = useAppState()
+  // The row's Edit button takes the focus back when its rename closes, saved or not: the editor
+  // that had it is gone, and a save builds the row again under the new name.
+  let returnFocusTo: number | null = null
+  const editButtonRef = (id: number) => (button: HTMLButtonElement) => {
+    if (returnFocusTo !== id) return
+    returnFocusTo = null
+    queueMicrotask(() => {
+      button.focus()
+    })
+  }
+  const closeRename = (id: number) => {
+    returnFocusTo = id
+    renameForm.close()
+  }
+  const renameForm = createProfileRenameForm({
+    onRenamed: (renamed) => {
+      returnFocusTo = renamed.id
+      const rename = <T extends { id: number; name: string }>(list: readonly T[]): T[] =>
+        list.map((p) => (p.id === renamed.id ? { ...p, name: renamed.name } : p))
+      setAllProfiles((list) => rename(list))
+      setProfiles(rename(appState.profiles))
+      const current = appState.currentProfile
+      if (current?.id === renamed.id) setCurrentProfile({ ...current, name: renamed.name })
+    },
+  })
+  const renamingRow = (id: number) => renameForm.renaming()?.id === id
+
+  const handleDeleteProfile = async (profileId?: string | number) => {
+    const pid = profileId ? profileId.toString() : localStorage.getItem('currentProfileId') || '1'
+    try {
+      const res = await apiFetch(`/api/profiles/${pid}`, {
+        method: 'DELETE',
+        credentials: 'include',
+      })
+      if (!res.ok) {
+        const data = await res.json()
+        toast(data.error || 'Failed to delete profile', 'error')
+        return
+      }
+
+      // Deleted. What follows only picks the profile to open next: a read that fails here is no
+      // failure of the delete, and the reload's start picks one itself.
+      const currentProfileId = localStorage.getItem('currentProfileId') || '1'
+      const profiles = (await apiFetch('/api/profiles', { credentials: 'include' })
+        .then((answer) => (answer.ok ? answer.json() : []))
+        .catch(() => [])) as Array<{ id: number }>
+
+      if (currentProfileId === pid) {
+        if (Array.isArray(profiles) && profiles.length > 0) {
+          localStorage.setItem('currentProfileId', profiles[0].id.toString())
+          localStorage.setItem('selectedProfileIds', JSON.stringify([profiles[0].id]))
+        } else {
+          localStorage.removeItem('currentProfileId')
+          localStorage.removeItem('selectedProfileIds')
+        }
+      } else {
+        const selected = localStorage.getItem('selectedProfileIds')
+        if (selected) {
+          try {
+            const ids = JSON.parse(selected) as number[]
+            const filtered = ids.filter((id) => id.toString() !== pid)
+            localStorage.setItem('selectedProfileIds', JSON.stringify(filtered))
+          } catch {
+            // Ignore JSON parsing issues
+          }
+        }
+      }
+      window.location.reload()
+    } catch {
+      toast('Failed to delete profile', 'error')
+    }
+  }
+
+  // Log viewer toggle state (reactive hash tracking)
+  const [showLogs, setShowLogs] = createSignal(false)
+
+  onMount(() => {
+    const checkHash = () => setShowLogs(window.location.hash.includes('#logs'))
+    checkHash()
+    window.addEventListener('hashchange', checkHash)
+    onCleanup(() => {
+      window.removeEventListener('hashchange', checkHash)
+    })
+  })
+
+  // Household View state
+  const [allProfiles, setAllProfiles] = createSignal<
+    Array<{
+      id: number
+      name: string
+      transaction_count?: number
+      account_count?: number
+      budget_count?: number
+    }>
+  >([])
+  const readStoredHouseholdIds = (): number[] => {
+    const stored = localStorage.getItem('selectedProfileIds')
+    return stored
+      ? (JSON.parse(stored) as number[])
+      : [parseInt(localStorage.getItem('currentProfileId') || '1', 10)]
+  }
+  const [householdIds, setHouseholdIds] = createSignal<number[]>(readStoredHouseholdIds())
+
+  // The sidebar's profile dropdown writes the same stored selection. This page stays mounted, so
+  // re-read it whenever the profile version moves, or the two lists disagree about the household.
+  createEffect(
+    on(getProfileVersion, () => setHouseholdIds(readStoredHouseholdIds()), { defer: true })
+  )
+
+  // The active profile is where new transactions, categories and accounts are saved, so it is
+  // always part of the household: toggleHouseholdProfile and householdProfileIds() both enforce
+  // that. Its checkbox is therefore locked, with the reason on hover, rather than accepting a click
+  // and silently re-checking itself. Read through the profile version so that switching profiles
+  // in the sidebar moves the lock with it.
+  const lockedProfileId = createMemo(() => {
+    getProfileVersion()
+    return activeProfileId()
+  })
+
+  const loadHouseholdProfiles = async () => {
+    try {
+      const res = await apiFetch('/api/profiles', { credentials: 'include' })
+      if (res.ok) {
+        const data = await res.json()
+        setAllProfiles(data)
+        setProfiles(data)
+      }
+    } catch {
+      /* non-critical */
+    }
+  }
+
+  // Keep Settings' profile list in sync when household membership changes from ActivityPanel.
+  createEffect(
+    on(
+      () => entityVersion('households'),
+      () => {
+        void loadHouseholdProfiles()
+      },
+      { defer: true }
+    )
+  )
+
+  const toggleHouseholdProfile = (id: number) => {
+    const current = householdIds()
+    const idx = current.indexOf(id)
+    let newIds: number[]
+    if (idx !== -1) {
+      newIds = current.filter((pid) => pid !== id)
+    } else {
+      newIds = [...current, id]
+    }
+    // Guard the active profile, not just emptiness. Unchecking the profile you are writing to
+    // used to leave every new category, account and transaction filed where no read would look
+    // for it — the row existed (a duplicate name was still refused) but appeared nowhere, and a
+    // reload could not help because this value is persisted. householdProfileIds() now enforces
+    // the same invariant at read time; keeping the stored value honest as well means the
+    // checkbox state and the requests agree about what is being shown.
+    const activeId = activeProfileId()
+    if (!newIds.includes(activeId)) {
+      newIds = [activeId, ...newIds]
+    }
+    setHouseholdIds(newIds)
+    localStorage.setItem('selectedProfileIds', JSON.stringify(newIds))
+    bumpProfileVersion()
+  }
+
+  const selectAllHousehold = () => {
+    const all = allProfiles()
+    setHouseholdIds(all.map((p) => p.id))
+    localStorage.setItem('selectedProfileIds', JSON.stringify(all.map((p) => p.id)))
+    bumpProfileVersion()
+  }
+
+  const clearHousehold = () => {
+    const currentId = parseInt(localStorage.getItem('currentProfileId') || '1')
+    setHouseholdIds([currentId])
+    localStorage.setItem('selectedProfileIds', JSON.stringify([currentId]))
+    bumpProfileVersion()
+  }
+
+  return {
+    localCurrency,
+    setLocalCurrency,
+    currencyForm,
+    darkMode,
+    setDarkMode,
+    chartExportSettings,
+    setChartExportSettings,
+    defaultStorage,
+    storageMode,
+    setLocalStorageMode,
+    showStorageWarning,
+    setShowStorageWarning,
+    migrateDataEnabled,
+    setMigrateDataEnabled,
+    migrating,
+    setMigrating,
+    showChangelog,
+    setShowChangelog,
+    accountInfo,
+    setAccountInfo,
+    activeTab,
+    setActiveTab,
+    tabs,
+    visibleTabs,
+    applyTabFromHash,
+    billing,
+    setBilling,
+    billingConfirming,
+    setBillingConfirming,
+    planLabel,
+    fmtBillingDate,
+    billingStatusLine,
+    canManageBilling,
+    billingBusyKey,
+    setBillingBusyKey,
+    loadBilling,
+    awaitBillingActivation,
+    choosePlan,
+    redirectToStripe,
+    notif,
+    setNotif,
+    accountEmail,
+    setAccountEmail,
+    notifBusy,
+    setNotifBusy,
+    emailChangeBusy,
+    setEmailChangeBusy,
+    pendingTaken,
+    setPendingTaken,
+    loadNotifications,
+    notifForm,
+    resendEmailChange,
+    resubscribeBusy,
+    setResubscribeBusy,
+    resubscribeError,
+    setResubscribeError,
+    resubscribe,
+    cancelEmailChange,
+    sendTestEmail,
+    handleStorageModeChange,
+    applyStorageMode,
+    csvExporting,
+    setCsvExporting,
+    exportFormat,
+    setExportFormat,
+    prettyPrintJson,
+    setPrettyPrintJson,
+    restoringBackup,
+    setRestoringBackup,
+    profileFileLabel,
+    exportProfileHeaders,
+    handleExport,
+    handleCsvExport,
+    handleRestoreBackup,
+    handleReset,
+    appState,
+    editButtonRef,
+    closeRename,
+    renameForm,
+    renamingRow,
+    handleDeleteProfile,
+    showLogs,
+    setShowLogs,
+    allProfiles,
+    setAllProfiles,
+    readStoredHouseholdIds,
+    householdIds,
+    setHouseholdIds,
+    lockedProfileId,
+    loadHouseholdProfiles,
+    toggleHouseholdProfile,
+    selectAllHousehold,
+    clearHousehold,
+  }
+}
+
+export type SettingsState = ReturnType<typeof createSettingsState>
