@@ -137,7 +137,8 @@ export const MOVED: ReadonlyArray<{ table: string; owner: Owner; columns: readon
   {
     table: 'transactions',
     owner: 'profile',
-    columns: ['created_at', 'updated_at', 'reconciled_at', 'transfer_reconciled_at'],
+    // When the app filed it (migration 0069): the instant of the import or the press.
+    columns: ['created_at', 'updated_at', 'reconciled_at', 'transfer_reconciled_at', 'filed_at'],
   },
   { table: 'transfer_reviews', owner: 'profile', columns: ['created_at', 'decided_at'] },
   // When a keyed row was deleted (migration 0064), written as the delete is.
