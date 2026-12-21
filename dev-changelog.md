@@ -126,6 +126,16 @@ completely ... from that views settings panel".
     the fill, the focus ring and the confirmation; folding surviving a reload; switching off
     surviving a reload, and Reset.
 
+### The matcher reads its charges on the date index (6.0.1)
+
+- `worker/src/billMatching.ts` `MATCH_CHARGES_SQL`: the charges in reach were filtered with
+  `substr(t.date, 1, 10) BETWEEN ? AND ?`, which no index serves, so D1 read every row of the
+  profile (an audit model of 5,700 rows scanned 5,066 to return 211). Now `t.date >= ? AND t.date <
+?` with the day after today, which `idx_transactions_profile_type_date` searches; a date with a
+  time part on today's date still counts. In `bill-matcher-load.test.ts` (5,000 rows) a Dashboard
+  read that runs the matcher goes from 27,253 to 22,667 rows read, and from 26,326 to 21,740 on the
+  next. `bill-matching.test.ts` holds the plan to the index search and the time-part case.
+
 ### Payee words that name no payee are never learned, and inert where they were (6.0.1)
 
 A bill keeps payee words (`payee_pattern`) so the matcher and the subscription scan find its
