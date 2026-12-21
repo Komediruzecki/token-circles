@@ -15,6 +15,7 @@
  */
 import { SUB_ACCOUNT_CATEGORY } from './bankImport/subAccounts';
 import { isTransfer, resolveCounterpart } from './bankImport/transferRules';
+import { filedMarkOf, readFiledMark } from './filedBy';
 import { readImportDate } from './importDate';
 import { personNameKey } from './peopleLedger';
 import { sourceCurrencyOf } from './transactionSources';
@@ -34,6 +35,7 @@ import {
   waitingPairKey,
 } from './transferLinks';
 import type { TransferRuleSet } from './bankImport/types';
+import type { FiledMark } from './filedBy';
 import type {
   LinkCandidate,
   LinkMatch,
@@ -85,6 +87,8 @@ export interface StoredLinkRestore {
   notes: string;
   /** The labelled line linking added to the notes, if any. */
   note_line: string | null;
+  /** What the app filed the row by under that category. Absent when the category was the person's. */
+  filed?: FiledMark;
 }
 
 /** A review item's `detail`, as JSON. */
@@ -99,6 +103,8 @@ export interface TransferReviewDetail {
   destinations: Array<number | null>;
   /** For a linked pair: the kept row before linking. */
   restore: StoredLinkRestore | null;
+  /** For a linked pair: what the app had filed the second row by. Absent when the person had. */
+  secondFiled?: FiledMark;
 }
 
 const EMPTY_DETAIL: TransferReviewDetail = {
@@ -133,6 +139,8 @@ export function readReviewDetail(raw: unknown): TransferReviewDetail {
     d.restore && typeof d.restore === 'object' && !Array.isArray(d.restore)
       ? (d.restore as Record<string, unknown>)
       : null;
+  const filed = readFiledMark(restore?.filed);
+  const secondFiled = readFiledMark(d.secondFiled);
   return {
     reasons: Array.isArray(d.reasons)
       ? (d.reasons.filter((r) => typeof r === 'string') as TransferReviewReason[])
@@ -155,8 +163,10 @@ export function readReviewDetail(raw: unknown): TransferReviewDetail {
           description: textOf(restore.description),
           notes: textOf(restore.notes),
           note_line: textOf(restore.note_line) || null,
+          ...(filed ? { filed } : {}),
         }
       : null,
+    ...(secondFiled ? { secondFiled } : {}),
   };
 }
 
@@ -182,6 +192,10 @@ export interface ReviewTransaction {
   reconciled_at?: string | null;
   transfer_reconciled?: number | null;
   transfer_reconciled_at?: string | null;
+  /** What the app filed it by, when it did (shared/filedBy.ts). */
+  filed_by?: string | null;
+  filed_category_id?: number | null;
+  filed_at?: string | null;
 }
 
 // ---- Each leg's cleared state -----------------------------------------------------------------
@@ -493,6 +507,18 @@ export interface PlanRefusal {
   error: string;
 }
 
+/** Who filed the two rows of a link before it, for unlinking to put back; nothing for a person. */
+function filedBefore(row: ReviewTransaction | StoredCandidateTransaction): { filed?: FiledMark } {
+  const filed = filedMarkOf(row);
+  return filed ? { filed } : {};
+}
+function secondFiledBefore(row: ReviewTransaction | StoredCandidateTransaction): {
+  secondFiled?: FiledMark;
+} {
+  const { filed } = filedBefore(row);
+  return filed ? { secondFiled: filed } : {};
+}
+
 /**
  * Linking an open item: the first row becomes the transfer from the proposed account to the
  * proposed one (for a card top-up, to the account the person picked, one of the two the rows name),
@@ -558,6 +584,7 @@ export function planReviewLink(args: {
     description: firstText,
     notes: firstNotes,
     note_line: notes === firstNotes ? null : linkedNoteLine(description, label, secondText),
+    ...filedBefore(first),
   };
   const amount = Math.abs(Number(first.amount) || 0);
   return {
@@ -586,7 +613,7 @@ export function planReviewLink(args: {
       proposed_date: date,
       proposed_transfer_date: transferDate,
       proposed_description: description,
-      detail: writeReviewDetail({ ...detail, restore }),
+      detail: writeReviewDetail({ ...detail, restore, ...secondFiledBefore(second) }),
     },
     accounts: [
       ...new Set(
@@ -650,6 +677,10 @@ export interface UnlinkPlan {
     description: string;
     notes: string;
   } & TransferClearedStates;
+  /** What the app filed the kept row by, under the category unlinking leaves it (filedColumns). */
+  keptFiled: FiledMark | null;
+  /** What the app had filed the second row by, when its source's category was the app's guess. */
+  secondFiled: FiledMark | null;
   /** The second row's cleared state: the one its leg had in the transfer. */
   secondCleared: ClearedState;
   /** The source the second row is rebuilt from. */
@@ -708,6 +739,7 @@ export function planUnlink(args: {
     description: textOf(t.description),
     notes: textOf(t.notes),
   };
+  let keptFiled = filedMarkOf(t);
   if (restore && record) {
     const stillLinked =
       t.type === 'transfer' &&
@@ -719,6 +751,7 @@ export function planUnlink(args: {
       kept.transfer_account_id = restore.transfer_account_id;
       kept.category_id = restore.category_id;
       kept.category_name = restore.category_id === null ? restore.category_name : '';
+      keptFiled = restore.filed ?? null;
     }
     if (t.date === record.proposed_date) kept.date = restore.date || t.date;
     if ((t.transfer_date ?? null) === (record.proposed_transfer_date ?? null)) {
@@ -735,6 +768,8 @@ export function planUnlink(args: {
   return {
     keptId: t.id,
     kept,
+    keptFiled,
+    secondFiled: detail?.secondFiled ?? null,
     secondCleared: cleared.second,
     secondSource,
     firstSource,
@@ -983,6 +1018,9 @@ export interface StoredCandidateTransaction {
   notes?: unknown;
   transfer_date?: unknown;
   transfer_group_id?: unknown;
+  filed_by?: unknown;
+  filed_category_id?: unknown;
+  filed_at?: unknown;
   reconciled?: unknown;
   reconciled_at?: unknown;
   transfer_reconciled?: unknown;
@@ -1383,8 +1421,9 @@ export function planStoredTransferScan<
         description: firstText,
         notes: firstNotes,
         note_line: notes === firstNotes ? null : linkedNoteLine(description, label, secondText),
+        ...filedBefore(first),
       };
-      const detail = detailOf(match, restore);
+      const detail = { ...detailOf(match, restore), ...secondFiledBefore(second) };
       links.push({
         keptId: first.id,
         otherId: second.id,

@@ -19,6 +19,7 @@ import {
   previewWaitingList,
   readingOf,
 } from '../../../../../shared/checkedPeriod'
+import { filedColumns, NOT_FILED } from '../../../../../shared/filedBy'
 import { kindForName } from '../../../../../shared/guidance/kinds'
 import { parseImportCsv } from '../../../../../shared/importCsv'
 import { readImportDate } from '../../../../../shared/importDate'
@@ -59,8 +60,10 @@ import { adapter, json, refuse } from './helpers'
 import { localBankImportRules } from './importRules'
 import { readUploadWithin, uploadReader } from './uploadRead'
 import type { LedgerRow } from '../../../../../shared/balanceAnchors'
+import type { FiledBy } from '../../../../../shared/filedBy'
 import type {
   AccountRef,
+  CategoryRef,
   ExistingImportSource,
   ExistingTransferReview,
   ImportRowFields,
@@ -489,6 +492,9 @@ export async function importExecute(body: unknown, release?: ReleaseHeld): Promi
           transfer_account_id:
             typeof t.transfer_account_id === 'number' ? t.transfer_account_id : null,
           category_id: typeof t.category_id === 'number' ? t.category_id : null,
+          filed_by: t.filed_by,
+          filed_category_id: t.filed_category_id,
+          filed_at: t.filed_at,
           notes: t.notes,
           transfer_date: t.transfer_date,
           transfer_group_id: t.transfer_group_id,
@@ -540,6 +546,9 @@ export async function importExecute(body: unknown, release?: ReleaseHeld): Promi
           : null,
         statementBanks: Array.isArray(data.statementBanks)
           ? (data.statementBanks as unknown[])
+          : null,
+        categoryGuesses: Array.isArray(data.categoryGuesses)
+          ? (data.categoryGuesses as unknown[])
           : null,
         transferRules: resolveEffectiveRules(ruleSpec).transferRules,
         subAccountPhrases: fromRules.subAccountPhrases,
@@ -741,6 +750,10 @@ export async function importExecute(body: unknown, release?: ReleaseHeld): Promi
         ref === null ? null : 'id' in ref ? ref.id : (accountIdByKey.get(ref.planned) ?? null)
       const personIdOf = (ref: PersonRef | null): number | null =>
         ref === null ? null : 'id' in ref ? ref.id : (madePersonIds.get(ref.make) ?? null)
+      const categoryIdOf = (ref: CategoryRef | null): number | null =>
+        ref === null ? null : 'id' in ref ? ref.id : (madeCategoryIds.get(ref.make) ?? null)
+      // Every row this import files has one time, so its filings can be found together.
+      const filedAt = new Date().toISOString()
       const toInsert = plan.rows.map((r) => ({
         profile_id: profileId,
         type: r.type,
@@ -750,12 +763,8 @@ export async function importExecute(body: unknown, release?: ReleaseHeld): Promi
         amount_local: r.amountLocal,
         currency: r.currency,
         exchange_rate: r.exchangeRate,
-        category_id:
-          r.category === null
-            ? null
-            : 'id' in r.category
-              ? r.category.id
-              : (madeCategoryIds.get(r.category.make) ?? null),
+        category_id: categoryIdOf(r.category),
+        ...filedColumns(r.filedBy && { by: r.filedBy, at: filedAt }, categoryIdOf(r.category)),
         person_id: personIdOf(r.person),
         loan_role: r.loanRole,
         notes: r.notes,
@@ -894,7 +903,11 @@ export async function importExecute(body: unknown, release?: ReleaseHeld): Promi
         }
         const idsOf = (ref: LinkRowRef) =>
           'index' in ref ? (insertedByIndex.get(ref.index) ?? null) : ref
-        const detailOf = (detail: PlannedPairDetail, restore: StoredLinkRestore | null = null) =>
+        const detailOf = (
+          detail: PlannedPairDetail,
+          restore: StoredLinkRestore | null = null,
+          secondFiledBy: FiledBy | null = null
+        ) =>
           writeReviewDetail({
             reasons: detail.reasons,
             gap: detail.gap,
@@ -904,6 +917,7 @@ export async function importExecute(body: unknown, release?: ReleaseHeld): Promi
             secondStatement: detail.secondStatement,
             destinations: detail.destinations.map(accountIdOf),
             restore,
+            ...(secondFiledBy ? { secondFiled: { by: secondFiledBy, at: filedAt } } : {}),
           })
         // A review record, unless the pair has one: one per pair of sources, as the Worker's
         // unique (profile_id, pair_key) keeps it.
@@ -933,6 +947,7 @@ export async function importExecute(body: unknown, release?: ReleaseHeld): Promi
               account_id: accountIdOf(link.update.account),
               transfer_account_id: accountIdOf(link.update.transferAccount),
               category_id: null,
+              ...NOT_FILED,
               person_id: null,
               loan_role: null,
               date: link.update.date,
@@ -1003,18 +1018,23 @@ export async function importExecute(body: unknown, release?: ReleaseHeld): Promi
             proposed_transfer_date: link.proposal.transferDate,
             proposed_description: link.proposal.description,
             reason: '',
-            detail: detailOf(link.detail, {
-              type: r.type,
-              account_id: accountIdOf(r.account),
-              transfer_account_id: accountIdOf(r.transferAccount),
-              category_id: r.categoryId,
-              category_name: r.categoryName,
-              date: r.date,
-              transfer_date: r.transferDate,
-              description: r.description,
-              notes: r.notes,
-              note_line: r.noteLine,
-            }),
+            detail: detailOf(
+              link.detail,
+              {
+                type: r.type,
+                account_id: accountIdOf(r.account),
+                transfer_account_id: accountIdOf(r.transferAccount),
+                category_id: r.categoryId,
+                category_name: r.categoryName,
+                date: r.date,
+                transfer_date: r.transferDate,
+                description: r.description,
+                notes: r.notes,
+                note_line: r.noteLine,
+                ...(r.filed ? { filed: { by: r.filed.by, at: r.filed.at ?? filedAt } } : {}),
+              },
+              link.secondFiledBy
+            ),
             decided_at: now,
           })
         }
@@ -1084,6 +1104,9 @@ export async function importExecute(body: unknown, release?: ReleaseHeld): Promi
             : null,
           statementBanks: Array.isArray(data.statementBanks)
             ? (data.statementBanks as unknown[])
+            : null,
+          categoryGuesses: Array.isArray(data.categoryGuesses)
+            ? (data.categoryGuesses as unknown[])
             : null,
           defaultAccountId: data.account_id ? Number(data.account_id) : null,
         }

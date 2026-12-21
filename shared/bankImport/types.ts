@@ -35,6 +35,12 @@ export interface CanonicalTxn {
   meansOfPayment: string;
   /** Category name, or the destination account name for a resolved transfer. */
   category: string;
+  /**
+   * What the keyword rules made of an income or expense row: the category the rule that matched
+   * gives, or '' when none did and `category` is the fallback. Absent for a transfer, and where
+   * the file's own category is used.
+   */
+  categoryGuess?: string;
   /** Absolute value; the app applies Math.abs and derives direction from `type`. */
   amount: number;
   currency: string;

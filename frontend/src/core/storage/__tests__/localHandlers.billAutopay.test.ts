@@ -96,6 +96,45 @@ describe('autopay in local-first mode, on the calendar', () => {
     ])
   })
 
+  it('a charge that takes the bill’s category from autopay has it as the person’s', async () => {
+    const db = await getDB()
+    await db.put('categories', { id: 8, profile_id: 1, name: 'Example Storage', type: 'expense' })
+    await db.put('bills', {
+      ...(await db.get('bills', billId)),
+      category_id: 8,
+      autopay_through: '2026-11-01',
+    })
+    await read()
+    // The bank's charge with no category, and the app's filing a write left behind on it: the bill's
+    // category is the same, and must not read as the app's choice.
+    const charge = await db.add('transactions', {
+      profile_id: 1,
+      date: '2026-11-30',
+      description: 'EXAMPLE STORAGE 77',
+      amount: 4.5,
+      amount_local: 4.5,
+      type: 'expense',
+      currency: 'EUR',
+      category_id: null,
+      filed_by: 'keyword',
+      filed_category_id: 8,
+      filed_at: '2026-12-01T09:00:00.000Z',
+    })
+    await read()
+    expect(await payments()).toEqual([
+      expect.objectContaining({ kind: 'matched', transaction_id: charge }),
+    ])
+    expect(await expenses()).toEqual([
+      expect.objectContaining({
+        id: charge,
+        category_id: 8,
+        filed_by: null,
+        filed_category_id: null,
+        filed_at: null,
+      }),
+    ])
+  })
+
   it('works out who imports once per read, from imported rows only', async () => {
     const db = await getDB()
     await db.put('bills', {

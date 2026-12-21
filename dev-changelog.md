@@ -232,6 +232,42 @@ rulesSyncAfterDefaultsChange.test.tsx` (5: a 6.0.0 device with the account's own
     and without the mark; a device that saved its own keyword, or switched the mapping group,
     takes a later release's built-in change without a question, `rulesForGroup` mocked to stand
     in for the release); the 6.0.0 fixtures in `earlierBuiltInRules.test.ts`.
+### Who filed a row (#917)
+
+Migration 0069 adds `filed_by`, `filed_category_id` and `filed_at` to `transactions`; the browser's
+store keeps the same three fields. An import that files a bank row by a keyword rule records it.
+Nothing on screen changes, and a row no rule matches is still filed under Other.
+
+- **The rule** (`shared/filedBy.ts`): a row is the app's own filing only while `category_id` equals
+  `filed_category_id` and `filed_by` is one of `history`, `keyword`, `word`, `payee`, `accepted`.
+  Anything else is the person's, rows from before 0069 included. A write that changes the category
+  and knows nothing of the columns therefore leaves a row that reads as the person's. Only
+  `keyword` is written so far.
+- **What an import records**: `processFiles` answers `categoryGuesses`, one per row: the category a
+  keyword rule gave, `''` where none matched, `null` for a transfer or where the file has its own
+  category (a YNAB register). `POST /api/import/execute` takes it back, and
+  `planImport` marks a row while its category cell still says the guess, so a category picked in
+  the preview is the person's. `filed_at` is one instant per import. The statement routes, `/api/v1`
+  uploads and rows held at a balance check carry it; a sheet, a plain CSV and the daily sync have no
+  guesses, so their categories are the person's. Rows under the fallback Other are not marked.
+- **What makes a row the person's**: `PUT /api/transactions/:id` with a `category_id`, the same one
+  included; the bulk route with one; `mark-loan`; `apply-mappings`; MCP `categorize_transactions`
+  and `mark_loan_rows`; the category a bill gives a charge that had none. An edit without
+  `category_id` leaves the columns. A body cannot set them: an entry added by hand or sent from the
+  offline queue has them empty.
+- **Categories**: folding one into another (the reset, in both runtimes) moves both ids of a row the
+  app filed there, and clears any other row that names the old one, so the fold cannot make a
+  person's choice read as the app's. Deleting a category clears them.
+- **Transfers**: a link clears the kept row's columns, since its category goes. The link's record
+  keeps them (`restore.filed`, and `secondFiled` for the row the link took in), and unlinking or
+  undoing the import that linked puts them back. A second row the person had recategorised before
+  the link comes back under its first category, as before this change, and unmarked.
+- **Backups**: the columns are in the file. A restore maps `filed_category_id` like `category_id`,
+  and clears all three for an unknown `filed_by` or a category the file does not hold; an older file
+  has none of them.
+- Tests: 14 contract scenarios in both runtimes (`shared/contract/scenarios/filedBy.ts`),
+  `worker/test/filed-by.test.ts` for rows whose ids differ in D1, and cases in the MCP, `/api/v1`,
+  daily sync, YNAB and Import page tests.
 
 ## [6.0.0] — 2026-12-21
 

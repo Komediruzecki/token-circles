@@ -69,6 +69,7 @@ function remapReviewDetail(
 }
 import { specFromRow, type BankImportRulesRow } from './bank-import-rules';
 import { unlinkTransferHalvesOutside } from './profileData';
+import { restoredFiled } from '../../shared/filedBy';
 import { writeOpeningAnchors } from './anchors';
 
 export const BACKUP_VERSION = '3.0.0';
@@ -1383,6 +1384,7 @@ export async function restoreBackup(
         return {
           ...withProfile(row, `transactions[${index}]`),
           category_id: mapped(categoryMap, row.category_id, `transactions[${index}].category_id`),
+          ...restoredFiled(row, categoryMap),
           account_id: mapped(accountMap, row.account_id, `transactions[${index}].account_id`),
           transfer_account_id: mapped(
             accountMap,

@@ -190,6 +190,8 @@ v1Routes.post('/api/v1/import', async (c) => {
     ...(parsed.statementAccounts ? { statementAccounts: parsed.statementAccounts } : {}),
     // Which bank read each row's statement: its sub-account wording applies to the row.
     ...(parsed.statementBanks ? { statementBanks: parsed.statementBanks } : {}),
+    // What the keyword rules made of each row's category, so a row they filed is stored as one.
+    ...(parsed.categoryGuesses ? { categoryGuesses: parsed.categoryGuesses } : {}),
     dryRun: mode === 'preview',
     ...(accountNames.size ? { categoryTypes } : {}),
     ...(opening.length ? { accountBalances, accountBalanceDates } : {}),
@@ -300,6 +302,8 @@ interface ParsedUpload {
   statementAccounts?: string[];
   /** A bank file's rows: the bank whose adapter read each row's statement. */
   statementBanks?: string[];
+  /** A bank file's rows: what the keyword rules made of each row's category. */
+  categoryGuesses?: (string | null)[];
 }
 
 /**
@@ -390,6 +394,7 @@ async function parseViaBank(
     occurrences: result.occurrences,
     statementAccounts: result.statementAccounts,
     statementBanks: result.statementBanks,
+    categoryGuesses: result.categoryGuesses,
   };
 }
 

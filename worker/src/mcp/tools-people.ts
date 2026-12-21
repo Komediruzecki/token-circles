@@ -4,6 +4,7 @@ import { profileArg } from './args';
 import { HttpError, refuse } from '../http';
 import * as db from '../db';
 import { configuredBaseCurrency } from '../base-currency';
+import { CLEAR_FILED } from '../filed-by';
 import { recalcGoalsByCategory } from '../recalc-goals';
 import { reversibleTransferGroups, unlinkTransferGroups } from '../transfer-halves';
 import { ensureLoanCategory } from '../routes/transfers';
@@ -275,7 +276,7 @@ defineTool({
       affectedCats.add(targetCatId);
       stmts.push(
         c.env.DB.prepare(
-          "UPDATE transactions SET category_id = ?, person_id = ?, loan_role = ?, updated_at = datetime('now') WHERE id = ? AND profile_id = ?"
+          `UPDATE transactions SET category_id = ?, ${CLEAR_FILED}, person_id = ?, loan_role = ?, updated_at = datetime('now') WHERE id = ? AND profile_id = ?`
         ).bind(targetCatId, resolvedPerson?.id ?? null, roleById.get(row.id)!, row.id, profileId)
       );
     }

@@ -5,6 +5,7 @@ import { getProfileId, getProfileIds, ownsProfile } from '../profile';
 import { accept, HttpError, refuse } from '../http';
 import * as db from '../db';
 import { deleteProfileCategory, resetProfileCategories } from '../profileData';
+import { CLEAR_FILED } from '../filed-by';
 import { recalcGoalsByCategory } from '../recalc-goals';
 import {
   CATEGORY_MESSAGES,
@@ -298,7 +299,7 @@ categoriesRoutes.post('/api/categories/apply-mappings', requireAuth, async (c) =
     );
     const result = await db.run(
       c.env.DB,
-      "UPDATE transactions SET category_id = ?, updated_at = datetime('now') WHERE id = ? AND profile_id = ?",
+      `UPDATE transactions SET category_id = ?, ${CLEAR_FILED}, updated_at = datetime('now') WHERE id = ? AND profile_id = ?`,
       entry.category_id,
       entry.transaction_id,
       pid

@@ -130,6 +130,8 @@ export interface UploadResult {
   statementAccounts?: string[]
   /** A bank upload's bank whose adapter read each row's statement (processFiles). */
   statementBanks?: string[]
+  /** What the keyword rules made of each bank row's category (processFiles). */
+  categoryGuesses?: (string | null)[]
 }
 
 export interface SheetResult {
@@ -150,12 +152,14 @@ function withIdentities(identities: RowIdentities): {
   occurrences: (number | null)[]
   statementAccounts?: string[]
   statementBanks?: string[]
+  categoryGuesses?: (string | null)[]
 } {
   return {
     ...(identities.sourceRows ? { sourceRows: identities.sourceRows } : {}),
     occurrences: identities.occurrences,
     ...(identities.statementAccounts ? { statementAccounts: identities.statementAccounts } : {}),
     ...(identities.statementBanks ? { statementBanks: identities.statementBanks } : {}),
+    ...(identities.categoryGuesses ? { categoryGuesses: identities.categoryGuesses } : {}),
   }
 }
 
@@ -165,6 +169,7 @@ interface RowIdentities {
   occurrences: (number | null)[]
   statementAccounts: string[] | null
   statementBanks: string[] | null
+  categoryGuesses: (string | null)[] | null
 }
 
 export type ImportStep = 'upload' | 'mapping' | 'preview' | 'importing' | 'done'
@@ -881,6 +886,8 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
           upload.statementAccounts?.length === rows.length ? upload.statementAccounts : null,
         statementBanks:
           upload.statementBanks?.length === rows.length ? upload.statementBanks : null,
+        categoryGuesses:
+          upload.categoryGuesses?.length === rows.length ? upload.categoryGuesses : null,
       }
     }
     return {
@@ -888,6 +895,7 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
       occurrences: rawOccurrencesOf(rows),
       statementAccounts: null,
       statementBanks: null,
+      categoryGuesses: null,
     }
   }
 
@@ -1713,6 +1721,7 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
       occurrences: (number | null)[]
       statementAccounts: string[]
       statementBanks: string[]
+      categoryGuesses: (string | null)[]
     },
     filename: string
   ) => ({
@@ -1729,6 +1738,7 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
     occurrences: result.occurrences,
     statementAccounts: result.statementAccounts,
     statementBanks: result.statementBanks,
+    categoryGuesses: result.categoryGuesses,
   })
 
   /**
@@ -2638,6 +2648,8 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
           identities.statementAccounts && sent.map((i) => identities.statementAccounts![i] ?? ''),
         statementBanks:
           identities.statementBanks && sent.map((i) => identities.statementBanks![i] ?? ''),
+        categoryGuesses:
+          identities.categoryGuesses && sent.map((i) => identities.categoryGuesses![i] ?? null),
       }),
       mapping: columnMapping(),
       categoryTypes: categoryTypes(),

@@ -19,6 +19,7 @@ import type {
   LinkRowRef,
   PersonRef,
   PlannedPairDetail,
+  PlannedRow,
 } from '../../../shared/importPlan';
 import type { SourceConnection } from '../../../shared/transactionSources';
 import type { AppEnv } from '../index';
@@ -53,8 +54,11 @@ import {
   previewWaitingList,
   readingOf,
 } from '../../../shared/checkedPeriod';
-import type { TransferReviewRow } from '../../../shared/transferReviews';
+import type { StoredLinkRestore, TransferReviewRow } from '../../../shared/transferReviews';
+import { filedColumns } from '../../../shared/filedBy';
+import type { FiledBy } from '../../../shared/filedBy';
 import { checksForAccounts } from '../anchors';
+import { CLEAR_FILED } from '../filed-by';
 import { GUARD_READ_COLUMNS, landed, rowsStillAsRead } from '../row-guard';
 import type { Guard } from '../recompute-balances';
 import { ROWS_CHANGED, rowAsRead } from '../../../shared/rowGuard';
@@ -353,6 +357,11 @@ export interface ExecuteImportInput {
    * bank's sub-account wording applies to the row (planImport `statementBanks`).
    */
   statementBanks?: unknown;
+  /**
+   * For a bank statement's rows: the category the keyword rules gave each row, by index. A row
+   * stored under it is recorded as the app's filing (planImport `categoryGuesses`).
+   */
+  categoryGuesses?: unknown;
   dryRun?: boolean;
   /**
    * Import anyway (L4a, worker/src/checked-period.ts), never a request's own field: the rows are
@@ -495,13 +504,16 @@ export async function executeImport(
     transfer_group_id: string | null;
     person_id: number | null;
     loan_role: string | null;
+    filed_by: string | null;
+    filed_category_id: number | null;
+    filed_at: string | null;
     amount_local: number | null;
     updated_at: string | null;
   }>(
     DB,
     `SELECT id, date, description, amount, type, currency, account_id, import_id, means_of_payment,
             transfer_account_id, category_id, notes, transfer_date, transfer_group_id,
-            person_id, loan_role,
+            person_id, loan_role, filed_by, filed_category_id, filed_at,
             ${GUARD_READ_COLUMNS}
        FROM transactions
       WHERE profile_id = ?`,
@@ -584,6 +596,9 @@ export async function executeImport(
       occurrences: Array.isArray(input.occurrences) ? (input.occurrences as unknown[]) : null,
       statementAccounts: Array.isArray(input.statementAccounts)
         ? (input.statementAccounts as unknown[])
+        : null,
+      categoryGuesses: Array.isArray(input.categoryGuesses)
+        ? (input.categoryGuesses as unknown[])
         : null,
       statementBanks: Array.isArray(input.statementBanks)
         ? (input.statementBanks as unknown[])
@@ -864,7 +879,13 @@ export async function executeImport(
   const personIdOf = (ref: PersonRef | null): number | null =>
     ref === null ? null : 'id' in ref ? ref.id : (madePersonIds.get(ref.make) ?? null);
 
-  const detailOf = (detail: PlannedPairDetail, restore: unknown = null): string =>
+  // Every row this import files has one time, so its filings can be found together.
+  const filedAt = new Date().toISOString();
+  const detailOf = (
+    detail: PlannedPairDetail,
+    restore: StoredLinkRestore | null = null,
+    secondFiledBy: FiledBy | null = null
+  ): string =>
     writeReviewDetail({
       reasons: detail.reasons,
       gap: detail.gap,
@@ -873,7 +894,8 @@ export async function executeImport(
       secondLeg: detail.secondLeg,
       secondStatement: detail.secondStatement,
       destinations: detail.destinations.map(accountIdOf),
-      restore: restore as never,
+      restore,
+      ...(secondFiledBy ? { secondFiled: { by: secondFiledBy, at: filedAt } } : {}),
     });
 
   // A row linked into another one is not inserted: its source joins the kept transaction with its
@@ -944,18 +966,23 @@ export async function executeImport(
         link.proposal.date,
         link.proposal.transferDate,
         link.proposal.description,
-        detailOf(link.detail, {
-          type: r.type,
-          account_id: accountIdOf(r.account),
-          transfer_account_id: accountIdOf(r.transferAccount),
-          category_id: r.categoryId,
-          category_name: r.categoryName,
-          date: r.date,
-          transfer_date: r.transferDate,
-          description: r.description,
-          notes: r.notes,
-          note_line: r.noteLine,
-        }),
+        detailOf(
+          link.detail,
+          {
+            type: r.type,
+            account_id: accountIdOf(r.account),
+            transfer_account_id: accountIdOf(r.transferAccount),
+            category_id: r.categoryId,
+            category_name: r.categoryName,
+            date: r.date,
+            transfer_date: r.transferDate,
+            description: r.description,
+            notes: r.notes,
+            note_line: r.noteLine,
+            ...(r.filed ? { filed: { by: r.filed.by, at: r.filed.at ?? filedAt } } : {}),
+          },
+          link.secondFiledBy
+        ),
         ...guard.binds
       )
     );
@@ -976,7 +1003,7 @@ export async function executeImport(
         DB.prepare(
           `UPDATE transactions
               SET type = 'transfer', account_id = ?, transfer_account_id = ?, category_id = NULL,
-                  person_id = NULL, loan_role = NULL,
+                  ${CLEAR_FILED}, person_id = NULL, loan_role = NULL,
                   date = ?, transfer_date = ?, description = ?, notes = ?,
                   transfer_reconciled = CASE WHEN ? = 'to' THEN IFNULL(reconciled, 0) ELSE 0 END,
                   transfer_reconciled_at = CASE WHEN ? = 'to' THEN reconciled_at ELSE NULL END,
@@ -1081,8 +1108,14 @@ export async function executeImport(
   // those rows, through their sources or as stored rows, and left them out.
   const TX_SQL = `INSERT INTO transactions (description, amount, date, beneficiary, payor, category_id,
         currency, amount_local, means_of_payment, exchange_rate, type, notes, profile_id, account_id,
-        transfer_account_id, import_id, transfer_date, person_id, loan_role)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`;
+        transfer_account_id, import_id, transfer_date, person_id, loan_role,
+        filed_by, filed_category_id, filed_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`;
+  const filedValues = (r: PlannedRow): [FiledBy | null, number | null, string | null] => {
+    const mark = r.filedBy && { by: r.filedBy, at: filedAt };
+    const filed = filedColumns(mark, categoryIdOf(r.category));
+    return [filed.filed_by, filed.filed_category_id, filed.filed_at];
+  };
   const SOURCE_SQL = `INSERT INTO transaction_sources (profile_id, transaction_id, side, kind,
         source_ref, external_id, posted_date, raw_amount, raw_currency, raw_description,
         raw_account, raw_counterparty, raw_type, raw_category, raw_row, raw_fingerprint,
@@ -1108,7 +1141,8 @@ export async function executeImport(
       importId,
       r.transferDate,
       personIdOf(r.person),
-      r.loanRole
+      r.loanRole,
+      ...filedValues(r)
     ),
     DB.prepare(SOURCE_SQL).bind(
       pid,
@@ -1238,6 +1272,9 @@ export async function executeImport(
     statement: Boolean(source.statement),
     statementAccounts: Array.isArray(input.statementAccounts)
       ? (input.statementAccounts as unknown[])
+      : null,
+    categoryGuesses: Array.isArray(input.categoryGuesses)
+      ? (input.categoryGuesses as unknown[])
       : null,
     statementBanks: Array.isArray(input.statementBanks)
       ? (input.statementBanks as unknown[])
@@ -1393,6 +1430,7 @@ importRoutes.post('/api/import/execute', requireAuth, async (c) => {
     occurrences: b.occurrences,
     statementAccounts: b.statementAccounts,
     statementBanks: b.statementBanks,
+    categoryGuesses: b.categoryGuesses,
     dryRun: Boolean(b.dry_run ?? b.dryRun),
     approvedCategories: b.approvedCategories ?? b.createCategories,
     defaultCurrency: b.defaultCurrency,

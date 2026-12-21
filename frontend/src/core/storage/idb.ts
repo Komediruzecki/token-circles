@@ -44,6 +44,7 @@ import {
   namesOneRow,
 } from '../../../../shared/checkedPeriod'
 import { planCategoryReset, resetKeepsIcon } from '../../../../shared/defaultCategories'
+import { filedAfterMove, NOT_FILED } from '../../../../shared/filedBy'
 import { storedImportChoices } from '../../../../shared/importChoices'
 import {
   isImportSourceKind,
@@ -1872,14 +1873,17 @@ export class IndexedDBAdapter implements StorageAdapter {
         const store = tx.objectStore(storeName)
         const rows = rowsByStore.get(storeName) ?? []
         for (const row of rows) {
-          if (row.profile_id === profileId && row.category_id === categoryId) {
+          if (row.profile_id !== profileId) continue
+          const filed =
+            storeName === 'transactions' ? filedAfterMove(row, categoryId, replacementId) : null
+          if (row.category_id === categoryId) {
             row.category_id = replacementId
             if (storeName === 'transactions') {
               row.person_id = null
               row.loan_role = null
             }
-            await store.put(row)
-          }
+          } else if (!filed) continue
+          await store.put(Object.assign(row, filed))
         }
       }
 
@@ -2280,7 +2284,8 @@ export class IndexedDBAdapter implements StorageAdapter {
     const carried = { ...charge }
     if (notes === '') carried.notes = expense.notes ?? null
     if (charge.category_id === null || charge.category_id === undefined) {
-      carried.category_id = expense.category_id ?? null
+      // The bill's category, which the person chose (shared/filedBy.ts).
+      Object.assign(carried, NOT_FILED, { category_id: expense.category_id ?? null })
     }
     if (carried.notes !== charge.notes || carried.category_id !== charge.category_id) {
       await store.put(carried)
@@ -3342,14 +3347,16 @@ export class IndexedDBAdapter implements StorageAdapter {
       if (!stores.includes(storeName)) continue
       const store = tx.objectStore(storeName)
       for (const row of rowsByStore.get(storeName) ?? []) {
-        if (row.profile_id === profileId && row.category_id === id) {
+        if (row.profile_id !== profileId) continue
+        const filed = storeName === 'transactions' ? filedAfterMove(row, id, null) : null
+        if (row.category_id === id) {
           row.category_id = null
           if (storeName === 'transactions') {
             row.person_id = null
             row.loan_role = null
           }
-          await store.put(row)
-        }
+        } else if (!filed) continue
+        await store.put(Object.assign(row, filed))
       }
     }
     for (const storeName of ['budgets', 'categoryMappings']) {

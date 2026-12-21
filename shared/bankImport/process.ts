@@ -92,6 +92,12 @@ export interface ProcessResult {
    * (BankAdapter.subAccountPhrases) applies to its rows (planImport `statementBanks`).
    */
   statementBanks: string[];
+  /**
+   * What the keyword rules made of each row's category (CanonicalTxn.categoryGuess): the category
+   * they gave, '' where no rule matched and the row went to the fallback, null for a transfer and
+   * where the file gave its own category (planImport `categoryGuesses`).
+   */
+  categoryGuesses: (string | null)[];
 }
 
 /** Build the signature-matching input for detection from raw bytes. */
@@ -142,6 +148,7 @@ export async function processFiles(
   const allOccurrences: (number | null)[] = [];
   const allStatementAccounts: string[] = [];
   const allStatementBanks: string[] = [];
+  const allCategoryGuesses: (string | null)[] = [];
   const perFile: FileResult[] = [];
   const warnings: string[] = [];
   let headers: string[] = [];
@@ -221,6 +228,7 @@ export async function processFiles(
       const statementAccount = parsed.meta.accounts?.length ? '' : targetAccount;
       allStatementAccounts.push(...txns.map(() => statementAccount));
       allStatementBanks.push(...txns.map(() => adapter.id));
+      allCategoryGuesses.push(...txns.map((t) => t.categoryGuess ?? null));
       perFile.push({
         filename: file.filename,
         bankId: adapter.id,
@@ -255,5 +263,6 @@ export async function processFiles(
     occurrences: allOccurrences,
     statementAccounts: allStatementAccounts,
     statementBanks: allStatementBanks,
+    categoryGuesses: allCategoryGuesses,
   };
 }
