@@ -34,8 +34,6 @@ const DIALOGS = {
   orbit: /\/assets\/GuidedOrbit-[\w-]+\.js$/,
   commandBar: /\/assets\/CommandBar-[\w-]+\.js$/,
 } as const
-/** Sign-in opens only in account mode: in local-first mode its button leaves for the gate. */
-const SIGN_IN = /\/assets\/LoginModal-[\w-]+\.js$/
 
 // Skipped unless a build is given: only a build has the dialogs as chunks of their own.
 test.skip(!BUILD, 'set REDESIGN_BUILD_DIR to a build made with --mode dev')
@@ -80,7 +78,6 @@ test('the dialogs a click opens are fetched once the first screen is up, before 
       .poll(() => fetched.some((path) => chunk.test(path)), { message: dialog, timeout: 15_000 })
       .toBe(true)
   }
-  expect(fetched.some((path) => SIGN_IN.test(path))).toBe(false)
 
   // Create Profile opens with nothing more to fetch.
   const before = scripts(fetched).length

@@ -78,7 +78,7 @@ afterEach(() => {
 
 const byTestId = (id: string) => host.querySelector<HTMLElement>(`[data-test-id="${id}"]`)
 
-async function openSettings(tab: 'general' | 'exports'): Promise<void> {
+async function openSettings(tab: 'general' | 'data'): Promise<void> {
   setPage('settings')
   setSettingsTab(tab)
   const { default: Settings } = await import('../Settings')
@@ -115,7 +115,7 @@ describe('Settings on a profile shared as View only', () => {
   })
 
   it('keeps the record exports, which only read', async () => {
-    await openSettings('exports')
+    await openSettings('data')
     await vi.waitFor(() => {
       expect(host.textContent).toContain('Transactions (CSV)')
     })
@@ -123,7 +123,7 @@ describe('Settings on a profile shared as View only', () => {
   })
 
   it('omits the shared View only profile from Danger Zone and keeps Delete Profile disabled', async () => {
-    await openSettings('exports')
+    await openSettings('data')
     const select = await vi.waitFor(() => {
       const el = host.querySelector<HTMLSelectElement>('#danger-profile-select')
       expect(el).not.toBeNull()

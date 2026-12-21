@@ -88,7 +88,7 @@ afterEach(() => {
 
 const byTestId = (id: string) => host.querySelector<HTMLElement>(`[data-test-id="${id}"]`)
 
-async function openSettings(tab: 'general' | 'exports'): Promise<void> {
+async function openSettings(tab: 'general' | 'data'): Promise<void> {
   setPage('settings')
   setSettingsTab(tab)
   const { default: Settings } = await import('../Settings')
@@ -113,7 +113,7 @@ describe('Settings on a profile shared as totals only', () => {
   })
 
   it('keeps the record exports with the owner, and offers Sam their own profile', async () => {
-    await openSettings('exports')
+    await openSettings('data')
     await vi.waitFor(() => {
       expect(byTestId('export-totals-only')).not.toBeNull()
     })

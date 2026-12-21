@@ -209,9 +209,9 @@ describe('H-S1: the inviter hears about every join', () => {
     const mail = sentMails[0]!;
     expect(mail.to).toBe(ANA.email);
     expect(mail.subject).toBe('Someone joined your Token Circles household');
-    const link = `${APP}/#settings?tab=exports&amp;household=${hid}`;
+    const link = `${APP}/#settings?tab=household&amp;household=${hid}`;
     expect(mail.html).toContain(link);
-    expect(mail.text).toContain(`${APP}/#settings?tab=exports&household=${hid}`);
+    expect(mail.text).toContain(`${APP}/#settings?tab=household&household=${hid}`);
     for (const body of [mail.html, mail.text]) {
       expect(body).toContain(BEN.email);
       expect(body).toContain('Linden 4');

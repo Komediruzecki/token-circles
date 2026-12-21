@@ -275,7 +275,7 @@ for (const mode of MODES) {
       await page.evaluate(() => {
         location.hash = '#settings'
       })
-      await page.getByTestId('settings-tab-exports').click()
+      await page.getByTestId('settings-tab-household').click()
       const row = page.getByTestId(`household-profile-${created.id}`)
       await row.getByRole('button', { name: 'Edit' }).click()
       const rename = row.getByLabel(`New name for ${name}`, { exact: true })
@@ -302,7 +302,8 @@ for (const mode of MODES) {
       await expect(row).toContainText(`${name}-renamed`)
       await expect(page.getByTestId('profile-dropdown-btn')).toContainText(`${name}-renamed`)
 
-      // Deleted from the Danger Zone, which reloads the app on another profile.
+      // Deleted from the Danger Zone, in Data, which reloads the app on another profile.
+      await page.getByTestId('settings-tab-data').click()
       await page.locator('#danger-profile-select').selectOption(String(created.id))
       await page.getByRole('button', { name: 'Delete Profile', exact: true }).click()
       await page.getByRole('button', { name: 'Yes, Delete Profile' }).click()
@@ -385,13 +386,14 @@ test.describe('email reminders, cloud', () => {
     page,
   }) => {
     test.setTimeout(120_000)
-    await MODES[0].open(page, 'settings', 'settings-notifications-form')
+    await MODES[0].open(page, 'settings', 'settings-header')
+    await page.getByTestId('settings-tab-account').click()
     const field = page.getByLabel('Email address', { exact: true })
     await expect(field).not.toHaveValue('', { timeout: 30_000 })
     const address = await field.inputValue()
 
     await field.fill('not-an-address')
-    await page.getByTestId('settings-notifications-save').click()
+    await page.getByTestId('settings-email-save').click()
 
     await expect(field).toHaveAttribute('aria-invalid', 'true')
     await expect(field).toHaveAccessibleDescription('A valid email is required')

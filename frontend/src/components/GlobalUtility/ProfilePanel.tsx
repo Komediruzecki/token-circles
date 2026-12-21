@@ -27,6 +27,8 @@ export interface GlobalHouseholdActions {
   readonly onApplySelection: () => void
   readonly onCreateProfile: () => void
   readonly onLogin: () => void
+  /** Manage Account: Settings, Account. */
+  readonly onManageAccount: () => void
   readonly onLogout: () => void
 }
 
@@ -93,11 +95,16 @@ export default function ProfilePanel(props: ProfilePanelProps) {
             <button
               type="button"
               class={styles.actionBtn}
-              data-test-id="profile-panel-sign-in"
+              data-test-id={
+                props.household.signedIn()
+                  ? 'profile-panel-manage-account'
+                  : 'profile-panel-sign-in'
+              }
               onClick={() => {
                 skipCommitOnClose = true
                 props.onClose(false)
-                props.household.onLogin()
+                if (props.household.signedIn()) props.household.onManageAccount()
+                else props.household.onLogin()
               }}
             >
               <svg
@@ -116,7 +123,7 @@ export default function ProfilePanel(props: ProfilePanelProps) {
                   stroke-linejoin="round"
                 />
               </svg>
-              Sign In
+              {props.household.signedIn() ? 'Manage Account' : 'Sign In'}
             </button>
           </div>
         }
@@ -256,7 +263,7 @@ export default function ProfilePanel(props: ProfilePanelProps) {
               data-test-id="profile-panel-manage-account"
               onClick={() => {
                 props.onClose(false)
-                props.household.onLogin()
+                props.household.onManageAccount()
               }}
             >
               <svg

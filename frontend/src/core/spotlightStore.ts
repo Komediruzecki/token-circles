@@ -625,13 +625,13 @@ export const SPOTLIGHT_TOURS: SpotlightTour[] = [
         'settings-header',
         'settings',
         'Settings',
-        'Preferences, theme, currency, storage mode, exports, API access, and billing.'
+        'Your preferences, your account, your profiles and your data.'
       ),
       step(
         'settings-tabs',
         'settings',
         'Settings tabs',
-        'General is shown here; Exports holds CSV and PDF reports; API access mints tokens for Claude and other MCP clients; API access and Billing appear when you run against a backend.'
+        'General: appearance, currency and reminders. Account: email, security and your plan. Household: profiles and sharing. Data: backups, exports, storage and API access. About: version and tours.'
       ),
       step(
         'settings-currency',
@@ -644,7 +644,7 @@ export const SPOTLIGHT_TOURS: SpotlightTour[] = [
         'settings-storage',
         'settings',
         'Storage mode',
-        'Switch between self-hosted (cloud) and serverless (browser) storage.'
+        'In Data: switch between your account (cloud) and this browser only.'
       ),
     ],
   },

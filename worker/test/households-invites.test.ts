@@ -209,8 +209,8 @@ describe('secretless household email invites and in-app inbox', () => {
       expect(body).not.toContain(ALICE.username);
       expect(body).toContain(ALICE.email);
     }
-    expect(mail.html).toContain(`${APP}/#settings?tab=exports`);
-    expect(mail.text).toContain(`${APP}/#settings?tab=exports`);
+    expect(mail.html).toContain(`${APP}/#settings?tab=household`);
+    expect(mail.text).toContain(`${APP}/#settings?tab=household`);
     expect(mail.html).not.toContain('token=');
     expect(mail.text).not.toContain('token=');
   });

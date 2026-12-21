@@ -122,9 +122,13 @@ afterEach(() => {
   localStorage.clear()
 })
 
-async function openSettings(mode: 'self-hosted' | 'serverless' = 'self-hosted') {
+/** Settings on Account, where the address is; on General for Email reminders' switches. */
+async function openSettings(
+  mode: 'self-hosted' | 'serverless' = 'self-hosted',
+  tab: 'account' | 'general' = 'account'
+) {
   localStorage.setItem('finance_storage_mode', mode)
-  setSettingsTab('general')
+  setSettingsTab(tab)
   const { default: Settings } = await import('../Settings')
   dispose = render(() => <Settings />, host)
   await settle()
@@ -144,8 +148,7 @@ const describedBy = (el: HTMLElement): string =>
     .filter(Boolean)
     .map((id) => document.getElementById(id)?.textContent ?? '')
     .join(' | ')
-const notice = () =>
-  host.querySelector('[data-test-id="settings-notifications-form"] [role="alert"]')
+const notice = () => host.querySelector('[data-test-id="settings-email-form"] [role="alert"]')
 
 function typeAddress(address: string): void {
   field()!.value = address
@@ -176,7 +179,7 @@ describe('an email change that is waiting', () => {
 
     field()!.value = 'New@Example.com'
     field()!.dispatchEvent(new Event('input', { bubbles: true }))
-    button('settings-notifications-save')!.click()
+    button('settings-email-save')!.click()
     await settle()
 
     const put = calls.find((c) => c.url === '/api/notifications/settings' && c.method === 'PUT')
@@ -192,7 +195,7 @@ describe('an email change that is waiting', () => {
     await openSettings()
 
     typeAddress('someone-else@example.com')
-    button('settings-notifications-save')!.click()
+    button('settings-email-save')!.click()
     await settle()
 
     expect(field()!.getAttribute('aria-invalid')).toBe('true')
@@ -260,7 +263,7 @@ describe('an email change that is waiting', () => {
 
     field()!.value = 'another@example.com'
     field()!.dispatchEvent(new Event('input', { bubbles: true }))
-    button('settings-notifications-save')!.click()
+    button('settings-email-save')!.click()
     await settle()
 
     expect(pending()!.textContent).toContain('We sent a link to another@example.com.')
@@ -316,7 +319,7 @@ describe('an email change that is waiting', () => {
   })
 })
 
-describe('the address and the switches, saved together', () => {
+describe('the address, on its own form in Account', () => {
   it('labels the address', async () => {
     await openSettings()
     const label = host.querySelector<HTMLLabelElement>(`label[for="${field()!.id}"]`)
@@ -328,7 +331,7 @@ describe('the address and the switches, saved together', () => {
     await openSettings()
 
     typeAddress('not-an-address')
-    button('settings-notifications-save')!.click()
+    button('settings-email-save')!.click()
     await settle()
 
     expect(field()!.getAttribute('aria-invalid')).toBe('true')
@@ -344,7 +347,7 @@ describe('the address and the switches, saved together', () => {
     await openSettings()
 
     typeAddress('new@example.com')
-    button('settings-notifications-save')!.click()
+    button('settings-email-save')!.click()
     await settle()
 
     expect(notice()?.textContent).toContain('Too many attempts.')
@@ -352,15 +355,42 @@ describe('the address and the switches, saved together', () => {
     expect(failureToasts()).toEqual([])
   })
 
-  it('sends the address and every switch, and says so', async () => {
+  it('sends the address alone, and nothing for the address the account has', async () => {
     await openSettings()
+    button('settings-email-save')!.click()
+    await settle()
+    expect(puts()).toEqual([])
+    expect(describedBy(field()!)).toContain('That is your address now.')
+
+    typeAddress('new@example.com')
+    field()!.form!.requestSubmit()
+    await settle()
+    expect(puts().map((c) => c.body)).toEqual([{ email: 'new@example.com' }])
+  })
+
+  // The address was saved with the reminders' switches, so a plan without email alerts could not
+  // change it at all.
+  it('saves on a plan without email alerts too', async () => {
+    server.plan = 'free'
+    await openSettings()
+    typeAddress('new@example.com')
+    field()!.form!.requestSubmit()
+    await settle()
+    expect(puts()).toHaveLength(1)
+  })
+})
+
+describe('Email reminders', () => {
+  it('names the address the mails go to, and sends only the switches', async () => {
+    await openSettings('self-hosted', 'general')
+    expect(byId('settings-reminders-address')!.textContent).toContain('me@example.com')
+    expect(field()).toBeNull()
     host.querySelector<HTMLElement>('[aria-label="Budget alerts (weekly)"]')!.click()
     button('settings-notifications-save')!.click()
     await settle()
 
     expect(puts().map((c) => c.body)).toEqual([
       {
-        email: 'me@example.com',
         emailNotifications: true,
         budgetAlerts: false,
         spendingReport: true,
@@ -371,18 +401,12 @@ describe('the address and the switches, saved together', () => {
     expect(lastToast()).toMatchObject({ type: 'success', message: 'Notification settings saved.' })
   })
 
-  it('saves with Enter in the address', async () => {
-    await openSettings()
-    field()!.form!.requestSubmit()
-    await settle()
-    expect(puts()).toHaveLength(1)
-  })
-
-  it('saves nothing, Enter included, on a plan without email alerts', async () => {
+  it('saves nothing on a plan without email alerts', async () => {
     server.plan = 'free'
-    await openSettings()
-    typeAddress('new@example.com')
-    field()!.form!.requestSubmit()
+    await openSettings('self-hosted', 'general')
+    host
+      .querySelector<HTMLFormElement>('[data-test-id="settings-notifications-form"]')!
+      .requestSubmit()
     await settle()
     expect(puts()).toEqual([])
   })

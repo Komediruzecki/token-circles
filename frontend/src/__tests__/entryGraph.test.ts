@@ -40,7 +40,6 @@ const ON_DEMAND = [
   // Dialogs and screens App draws inside <OnDemand>.
   'src/components/ConfirmEmailScreen.tsx',
   'src/components/KeyboardShortcutsModal.tsx',
-  'src/components/LoginModal.tsx',
   'src/components/LoginScreen.tsx',
   'src/components/ProfileModal.tsx',
   'src/components/ResetPassword.tsx',

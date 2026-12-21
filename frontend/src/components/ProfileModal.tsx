@@ -1,6 +1,5 @@
 import { Show } from 'solid-js'
 import { countProfileMadeAsDecided } from '../core/onboardingStore'
-import { setSettingsTab } from '../core/settingsStore'
 import { useSheetViewport } from '../core/visualViewport'
 import { createProfileCreateForm } from '../features/profileForm'
 import { dialogFocus } from '../utils/dialogFocus'
@@ -31,12 +30,11 @@ export default function ProfileModal(props: ProfileModalProps) {
   })
 
   // The Worker refuses a create past the plan's profile cap with "...Upgrade for more.", which is
-  // no field's fault: it stays in the notice, with a way to Settings > Billing beside it.
+  // no field's fault: it stays in the notice, with a way to Settings, Account, Plan & billing beside it.
   const isPlanCapError = (): boolean => /Upgrade for more/i.test(form.notice() ?? '')
   const goToBilling = () => {
-    setSettingsTab('billing')
     props.onClose()
-    window.location.hash = '#settings'
+    window.location.hash = '#settings?tab=billing'
   }
 
   return (

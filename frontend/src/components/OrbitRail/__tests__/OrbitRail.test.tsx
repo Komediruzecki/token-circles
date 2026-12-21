@@ -132,6 +132,9 @@ function mount(
               calls.login += 1
               calls.order.push('login')
             },
+            onManageAccount: () => {
+              calls.order.push('account')
+            },
             onLogout: () => (calls.logout += 1),
             chipRef: () => {},
           }}
@@ -713,10 +716,11 @@ describe("the rail's household", () => {
     expect(host.querySelector('#rail-household')).toBeNull()
   })
 
-  it('closes before Manage Account or Sign In opens its dialog', () => {
-    for (const [signedIn, name] of [
-      [true, 'Manage Account'],
-      [false, 'Sign In'],
+  // Manage Account opens Settings, Account: a signed-in account is never asked to sign in.
+  it('closes before Manage Account opens Settings, Account, or Sign In opens sign-in', () => {
+    for (const [signedIn, name, opened] of [
+      [true, 'Manage Account', 'account'],
+      [false, 'Sign In', 'login'],
     ] as const) {
       const { host, calls, q } = mount({ signedIn })
       click(q('[data-test-id="profile-dropdown-btn"]'), 1)
@@ -725,7 +729,7 @@ describe("the rail's household", () => {
       )
       expect(action, name).toBeDefined()
       click(action!, 1)
-      expect(calls.order, name).toEqual(['dismiss', 'login'])
+      expect(calls.order, name).toEqual(['dismiss', opened])
       expect(host.querySelector('#rail-household'), name).toBeNull()
       while (disposers.length) disposers.pop()?.()
       document.body.innerHTML = ''

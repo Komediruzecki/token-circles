@@ -8,10 +8,9 @@
  * from the Worker and the same words on the screen, and neither field is marked.
  * Asking for a reset link gets the same status, body and words for both. A field left empty, or
  * filled in a way the Worker would refuse, is marked with its message as its accessible
- * description, and nothing is sent: on the sign-in, account, email-code and support forms, on the
- * sign-in dialog Manage Account opens for an account already signed in, and on the new-password
- * screen a reset link opens. A marked field in the dialog takes the kit's border, in the danger
- * colour.
+ * description, and nothing is sent: on the sign-in, account, email-code and support forms, and on
+ * the new-password screen a reset link opens. Manage Account, signed in, opens Settings, Account:
+ * the sign-in dialog it used to open asked an account already signed in to sign in, and is gone.
  *
  * Each case signs up an account made for the run (an example.com address) and deletes it at the
  * end, also when a step fails.
@@ -304,7 +303,7 @@ for (const boot of BOOTS) {
       expect(codeRequests).toEqual([])
       expect(supportMessages).toEqual([])
 
-      // ── The sign-in dialog, empty, from Manage Account once signed in ─────────────────────────
+      // ── Manage Account, once signed in: Settings, Account, never a sign-in ───────────────────
       const account = await signUp(request)
       try {
         // A new account meets the setup wizard on its first sign-in, whatever its profile holds.
@@ -315,17 +314,16 @@ for (const boot of BOOTS) {
         const sent = signIns.length
         await page.getByTestId('profile-dropdown-btn').click()
         await page.getByText('Manage Account', { exact: true }).click()
-        const dialogEmail = page.locator('#login-modal-email')
-        const dialogPassword = page.locator('#login-modal-password')
-        await expect(dialogEmail).toBeVisible()
-        expect(await borderColour(dialogEmail)).not.toBe('danger')
-        await page.locator('form', { has: dialogEmail }).locator('button[type="submit"]').click()
-        await expect(dialogEmail).toHaveAttribute('aria-invalid', 'true')
-        await expect(dialogEmail).toHaveAccessibleDescription(SAY.email)
-        await expect(dialogPassword).toHaveAttribute('aria-invalid', 'true')
-        await expect(dialogPassword).toHaveAccessibleDescription(SAY.password)
-        await expect.poll(() => borderColour(dialogEmail)).toBe('danger')
-        await expect.poll(() => borderColour(dialogPassword)).toBe('danger')
+        await expect(page).toHaveURL(/#settings/)
+        await expect(page.getByTestId('settings-email-sign-in')).toBeVisible({ timeout: 30_000 })
+        await expect(page.locator('#login-modal-email')).toHaveCount(0)
+        // Its address field: emptied and saved, it is marked in its own words, and nothing is sent.
+        const address = page.getByLabel('Email address', { exact: true })
+        await expect(address).toHaveValue(account, { timeout: 30_000 })
+        await address.fill('')
+        await page.getByTestId('settings-email-save').click()
+        await expect(address).toHaveAttribute('aria-invalid', 'true')
+        await expect(address).toHaveAccessibleDescription('Add an email address.')
         expect(signIns).toHaveLength(sent)
       } finally {
         await deleteRunAccount(request, account)

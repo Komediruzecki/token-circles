@@ -1,16 +1,15 @@
 /**
- * Settings, the billing tab: moved out of features/Settings.tsx as it was (no change in behaviour).
+ * Settings, Account, Plan & billing: a subview, opened from its row in Account.
  */
 import { Show } from 'solid-js'
-import AccountDeletion from '../../components/AccountDeletion'
 import BillingPlans from '../../components/BillingPlans'
 import { ResendVerification } from '../../components/ResendVerification'
 import TokenOrbitLink from '../../components/TokenOrbitLink'
 import styles from '../SettingsPage.module.css'
-import { ACCOUNT_DELETION_ENABLED, CardHead, IconBilling } from './settingsUi'
+import { CardHead, IconBilling, SubviewHead } from './settingsUi'
 import type { SettingsState } from './settingsState'
 
-export function BillingSection(props: { state: SettingsState }) {
+export function BillingView(props: { state: SettingsState }) {
   const {
     billing,
     billingStatusLine,
@@ -18,11 +17,13 @@ export function BillingSection(props: { state: SettingsState }) {
     billingBusyKey,
     choosePlan,
     redirectToStripe,
+    closeView,
   } = props.state
   return (
     <>
+      <SubviewHead section="Account" title="Plan & billing" onBack={closeView} />
       <div class={styles.card}>
-        <CardHead icon={<IconBilling />} title="Plan & billing" />
+        <CardHead icon={<IconBilling />} title="Your plan" />
         <p
           style={`margin: 0 0 ${canManageBilling() ? '10px' : '16px'}; font-size: 13px; color: ${billingStatusLine().color};`}
         >
@@ -88,11 +89,6 @@ export function BillingSection(props: { state: SettingsState }) {
           }
         />
       </div>
-      <Show when={ACCOUNT_DELETION_ENABLED}>
-        <div class={styles.card}>
-          <AccountDeletion />
-        </div>
-      </Show>
     </>
   )
 }

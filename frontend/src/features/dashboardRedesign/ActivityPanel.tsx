@@ -3,7 +3,7 @@ import BadgeMedallion from '../../components/BadgeMedallion'
 import { getCategorySvg } from '../../components/CategoryIcon'
 import { toast } from '../../core/api'
 import { setPage } from '../../core/appStore'
-import { setSettingsTab } from '../../core/settingsStore'
+import { resolveSettingsRequest, setSettingsTab } from '../../core/settingsStore'
 import MissedPaymentPrompt from '../billsRedesign/MissedPayment'
 import BrandGlyph from '../BrandGlyph'
 import { matchBrand } from '../subscriptionBrands'
@@ -18,6 +18,7 @@ import {
   respondToHouseholdInvite,
   restoreDismissedBadges,
 } from './activityStore'
+import type { SettingsRequest } from '../../core/settingsStore'
 import type { ActivityCategory, ActivityItem } from './activityStore'
 import type { DashboardFocus } from './dashboardFocus'
 
@@ -154,15 +155,10 @@ export default function ActivityPanel(props: ActivityPanelProps) {
     const page = rawPage ?? ''
     window.location.hash = item.targetHref
     if (page === 'settings') {
+      // Every name Settings opens, the old ones included (core/settingsStore.ts).
       const requestedTab = new URLSearchParams(rawQuery ?? '').get('tab')
-      if (
-        requestedTab === 'general' ||
-        requestedTab === 'exports' ||
-        requestedTab === 'api' ||
-        requestedTab === 'billing' ||
-        requestedTab === 'about'
-      ) {
-        setSettingsTab(requestedTab)
+      if (resolveSettingsRequest(requestedTab) !== null) {
+        setSettingsTab(requestedTab as SettingsRequest)
       }
       setPage('settings')
     } else if (

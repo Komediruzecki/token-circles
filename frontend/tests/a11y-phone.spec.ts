@@ -397,7 +397,6 @@ test.describe('the phone Settings @smoke', () => {
     expect(await tabs.count()).toBeGreaterThan(0)
     for (const tab of await tabs.all())
       expect(await fontSize(tab), `"${await tab.innerText()}"`).toBeGreaterThanOrEqual(12)
-    await expectReadable(page.getByText('PDF reports moved to Exports'), 'the moved tag')
   })
 })
 

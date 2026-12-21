@@ -1,5 +1,5 @@
 /**
- * Settings > Exports > PDF reports: the year a report is made for is the year the picker shows.
+ * Settings, Data, PDF reports: the year a report is made for is the year the picker shows.
  *
  * The panel seeds its year from the app's focus period, from the month that period starts in.
  * "All time" starts on 1970-01-01, so the seed was 1970. No year select offers 1970, so the browser
@@ -96,7 +96,7 @@ afterEach(() => {
 
 async function openReports() {
   setPage('settings')
-  setSettingsTab('exports')
+  setSettingsTab('data')
   const { default: Settings } = await import('../Settings')
   dispose = render(() => <Settings />, host)
   await settle()

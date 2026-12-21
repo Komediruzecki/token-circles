@@ -6,7 +6,7 @@ account that minted the token.
 
 ## Mint a token
 
-**Settings → API access.** Name the token, tick the scopes it needs, optionally pin the profile
+**Settings, Data, API access.** Name the token, tick the scopes it needs, optionally pin the profile
 it acts on, and press Create. The panel then shows the secret, and the URL to point an MCP client
 at, exactly once.
 

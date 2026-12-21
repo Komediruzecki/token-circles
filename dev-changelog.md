@@ -213,6 +213,90 @@ e-mail, `/api/v1/import` and MCP's `create_transactions` all file alike, in both
 - **Circle 1, Getting started and the day-7 mail** count these rows as unsorted, and rows under
   Other as sorted, as before. The circles are worked out from a year's spending each time, so one
   statement left open does not reopen a finished circle 1 by itself.
+### Settings in five sections, an Account section, and no sign-in dialog
+
+Manage Account, signed in, opened a dialog asking the person to sign in: `RailHousehold.tsx` and
+`GlobalUtility/ProfilePanel.tsx` called `household.onLogin`, and App's `handleLogin` opened
+`LoginModal` in account mode. Settings had no account section to open instead: the address and
+its change flow sat in Email reminders, two-step verification, passkeys and devices under About,
+and Delete account under Billing.
+
+- **Two commits.** The first moves each tab of the 2,542-line `features/Settings.tsx` into a file
+  of its own under `features/settings/` with no change in behaviour: `settingsState.tsx`
+  (`createSettingsState`, every signal, form and action the tabs share, returned as one object
+  each section destructures), `settingsUi.tsx` (icons, `CardHead`, words), `Reports.tsx`, and one
+  file per tab. The second regroups them.
+- **Sections** (`core/settingsStore.ts`, `SettingsTab`): General (install, appearance, base
+  currency, About this space, Email reminders), Account (cloud only: Email and sign-in, Security,
+  Plan & billing, Sign out, Delete account), Household (Profiles: the list, rename, which show
+  together, the totals table; then `HouseholdManager`: sharing and Who owes whom), Data (Backup,
+  Export, PDF reports, Chart export, Storage, API access, Danger zone last), About (version and
+  changelog, progress and badges, shortcuts, setup wizard, tours, support, legal, Diagnostics).
+  Local-first has no Account section and no API access.
+- **Subviews.** Plan & billing (Account) and API access (Data) are `SubviewRow`s, a card-row
+  button with the subview's state (the plan's name, the number of tokens, read from
+  `/api/account/api-tokens` when Data opens) and a chevron. A row opens its subview through the
+  address (`#settings?view=billing|api`, a history entry), so Back returns; the subview's
+  `SubviewHead` has a back control naming its section and an `h2` that takes focus. Closing puts
+  focus on the row. A subview opened from a link closes to its section with `replaceState`.
+- **Old links keep working** (`resolveSettingsRequest`): `tab=billing` opens Plan & billing,
+  `tab=api` opens API access, `tab=exports` opens Household (with `&household=<id>` read by
+  `HouseholdManager` as before). The household invite and join mails (`emailTemplates.ts`) and
+  their Activity rows (`activityStore.ts`) now say `tab=household`; `ActivityPanel` hands any name
+  Settings knows to `setSettingsTab`. ProfileModal's plan-cap link and the marketing `?plan=`
+  start go to `#settings?tab=billing` through the address instead of `setSettingsTab('billing')`
+  then `#settings`, which, with Settings already open, closed the subview it had just opened.
+- **The address moved.** `notificationsForm.ts` is now two forms on the same
+  `PUT /api/notifications/settings`, which changes only what it is sent: `createNotificationsForm`
+  (the five switches, no address) and `createAccountEmailForm` (the address alone, refused under
+  the field when empty or the account's own, the Worker's 400 and 409 at the address, a 429 in the
+  notice). A plan without email alerts could not save the address before, as the two were one
+  form behind the plan lock; now it can. Email reminders says which address the mails go to, with
+  Change, which opens Account. The pending block, Send again and Cancel change moved with it.
+- **Signs in with**: "Email and password" or "Google", from `/api/auth/me`'s `auth_provider`.
+  **Set a new password**: there is no change-password endpoint. Account sends the reset link the
+  sign-in screen's Forgot password sends (`POST /api/auth/forgot-password`, behind the same
+  Turnstile check, `CaptchaCheck` with `CAPTCHA_ACTIONS.signIn`) to the account's address.
+- **Sign out** in Account dispatches `SIGN_OUT_REQUEST_EVENT` (`core/signOutRequest.ts`); App runs
+  `signOutAsked`, as the rail's Log out does, so waiting quick entries are asked about first.
+- **Manage Account** calls the new `household.onManageAccount` (rail and phone panel), which opens
+  `#settings?tab=account`. `household.signedIn` no longer needs a current profile, so a signed-in
+  account with none is offered Manage Account, not Sign In. With no profiles the rail's token and
+  the panel's button say Manage Account when signed in.
+- **The sign-in dialog is gone.** In account mode the app is shown only to a signed-in account (the
+  sign-in screen otherwise), so nothing sensible opened it: `handleLogin` in account mode now opens
+  Settings, Account, and `handleAuthRequired` no longer calls it (the sign-in screen shows). Removed
+  `LoginModal.tsx`, `LoginModal.module.css`, `loginModal.backGesture.test.tsx`,
+  `loginModal.refusals.test.tsx`, the dialog's cases in `captchaForms.test.tsx` and
+  `signInFields.test.tsx`, `appStore`'s `isLoginModalOpen`, its prefetch and its `SHELL_CHUNKS`
+  entry, and its line in `dialogEdges.test.ts`, `entryGraph.test.ts` and
+  `dialog-prefetch-build.spec.ts`. `sign-in-form-errors.spec.ts` now goes from Manage Account to
+  Settings, Account and checks the address field instead.
+- **Contrast in the light theme.** `DangerZone.module.css`, which `AccountDeletion` shares, drew in
+  colours made for the dark theme: "Delete Transactions" 1.86:1, "Delete account" 1.94:1, the
+  profile's name 2.04:1, the picker 2.32:1. Its reds are now `--danger-text`, its fills
+  `--danger-hover` under white text, its picker `--surface` with `--border`, and its cards mix
+  `--surface`. `settings-sections.spec.ts` measures 4.5:1 or more in both themes (it fails in the
+  light theme on main's stylesheet).
+- **From a screenshot review at 390 and 1280**: the Danger zone and Delete account are one card
+  each in Settings' own size, padding and radius, tinted with the theme's danger colour, instead
+  of a dark gradient with a shadow 28 px below the card before it (Delete account also sat inside
+  a card of its own, three boxes deep). Email reminders said "Requires a paid plan." on every plan
+  that has email alerts (the `Show`'s fallback was the wrong way round); it now says nothing
+  there.
+- **Words that named the old places**: the cross-profile transfer refusal in both runtimes ("Who
+  owes whom in Settings, Household"), `localOnly.ts` ("under Data, in the Danger Zone"), the
+  Settings tour (`spotlightStore.ts`: the header and tabs steps, and storage "In Data"), whose
+  storage step now opens Data first, `docs/mcp-server.md`, `docs/specs/households.md` and a plan.
+  `llms.txt` and the MCP tool descriptions name no Settings place. Storage's "PDF reports moved to
+  Exports" tag is gone, and About's "Signed in as" line moved to Account.
+- **Tests.** `settingsTabs.test.ts` (sections and subviews per mode, every name a link uses);
+  `settingsEmailChange.test.tsx` (the address on its own form, the switches alone, a free plan can
+  change its address); the Settings tests moved to the section they read; `OrbitRail` and
+  `GlobalUtility` tests (Manage Account opens Account). Playwright `settings-sections.spec.ts` at
+  390 and 1280 (five sections fit, a subview from its row with Back and focus, the links, Manage
+  Account from the rail and the phone panel, contrast in both themes), and the specs that opened
+  the old tabs moved to the new ones.
 
 ### The Summary card as one ledger list, and one info glyph for the whole app (#915)
 

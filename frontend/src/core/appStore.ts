@@ -13,7 +13,6 @@ export interface AppState {
   currentProfile: Profile | null
   isAuthenticated: boolean
   showDropdown: boolean
-  isLoginModalOpen: boolean
   isProfileModalOpen: boolean
   isQuickAddOpen: boolean
   sidebarCollapsed: boolean
@@ -28,7 +27,6 @@ const initialState: AppState = {
   currentProfile: null,
   isAuthenticated: false,
   showDropdown: false,
-  isLoginModalOpen: false,
   isProfileModalOpen: false,
   isQuickAddOpen: false,
   sidebarCollapsed: true,
@@ -112,14 +110,6 @@ export function setShowDropdown(show: boolean) {
 
 export function toggleDropdown() {
   setState('showDropdown', (v) => !v)
-}
-
-export function getIsLoginModalOpen() {
-  return state.isLoginModalOpen
-}
-
-export function setIsLoginModalOpen(open: boolean) {
-  setState('isLoginModalOpen', open)
 }
 
 export function getIsProfileModalOpen() {
