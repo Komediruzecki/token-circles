@@ -120,6 +120,7 @@ the 14th, 14 days against all 30 or 31 of the month before (`worker/src/routes/d
   cookie under either name, two accounts one per name; a neighbouring deployment's `fm_session`;
   and no Set-Cookie with a Domain except the line clearing the old cookie.
 ### The import files a row only where the person's own rows back it (#0000)
+### The import files a row only where the person's own rows back it (#924)
 
 Second of three: #919 records who filed a row, this decides, and the next adds the review to the
 preview. `planImport` (`shared/importPlan.ts`) now works out the category of every income or
