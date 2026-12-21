@@ -41,8 +41,10 @@ import {
   resolveTargetAccount,
   rulesForGroup,
   rulesScope,
+  rulesUntouchedSinceSync,
   saveCategoryRules,
   saveRuleGroup,
+  saveSyncedRules,
   saveTransferRules,
   toDetectInput,
 } from '../../core/bankImport'
@@ -1668,7 +1670,10 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
       return null
     }
     setShowBankFieldErrors(false)
-    const categoryNames = await importCategoryNames()
+    // The space's categories: their names for the rules' former names, their types to keep an
+    // expense out of a category only income goes under (shared/bankImport/classify.ts).
+    const categories = await importCategoryList()
+    const categoryNames = categories.map((c) => c.name)
     const knownAccounts = bankAccounts().map((a) => a.name)
     const categoryRules = rulesOverride?.categoryRules ?? loadCategoryRules()
     const stored = rulesOverride?.transferRules ?? loadTransferRules()
@@ -1685,7 +1690,14 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
         bankId: r.bankId!,
         targetAccount: r.targetAccount,
       })),
-      { categoryRules, categoryNames, transferRules, knownAccounts, xlsx: () => import('xlsx') }
+      {
+        categoryRules,
+        categoryNames,
+        categories,
+        transferRules,
+        knownAccounts,
+        xlsx: () => import('xlsx'),
+      }
     )
     const filename =
       recognized.length === 1 ? recognized[0].file.name : `${recognized.length} statements`
@@ -1812,6 +1824,11 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
     saveRuleGroup(data.baseGroup)
     saveCategoryRules(data.effectiveCategoryRules)
     saveTransferRules(data.effectiveTransferRules)
+    saveSyncedRules({
+      baseGroup: data.baseGroup,
+      categoryRules: data.effectiveCategoryRules,
+      transferRules: data.effectiveTransferRules,
+    })
     loadBankRules()
   }
 
@@ -1830,7 +1847,15 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
       updatedAt: data.updatedAt,
     })
     if (data.hasStoredRules) {
-      if (!forceAccept && (localRulesDirty || hasCustomLocalRules())) {
+      // Only rules edited on this device since the account last gave them can conflict. The
+      // account's effective rules move on by themselves when a release changes a built-in
+      // keyword (mode extend), and a device still holding the old ones is no edit: asking would
+      // make the person pick a side nobody took, and keeping the device's would freeze the old
+      // built-in rules into the account.
+      if (
+        !forceAccept &&
+        (localRulesDirty || (hasCustomLocalRules() && !rulesUntouchedSinceSync(data)))
+      ) {
         const localCat = loadCategoryRules()
         const localTransfer = loadTransferRules()
         const localGroup = loadRuleGroup()
@@ -1936,9 +1961,6 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
         holds_loans: Boolean(c.holds_loans),
       }))
   }
-
-  const importCategoryNames = async (): Promise<string[]> =>
-    (await importCategoryList()).map((c) => c.name)
 
   // The names the rules editor suggests: the active profile's, the ones the import files into.
   const loadBankCategories = async () => {

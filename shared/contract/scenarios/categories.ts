@@ -615,6 +615,42 @@ export const categories = [
       });
     }
   ),
+  scenario(
+    'auto-map matches merchant words, and gives an expense no income category',
+    async (api, expect) => {
+      const housing = await added(api, expect, '/api/categories', {
+        name: 'Housing',
+        type: 'expense',
+        color: '#883322',
+        icon: 'tag',
+      });
+      const salary = await added(api, expect, '/api/categories', {
+        name: 'Salary',
+        type: 'income',
+        color: '#228833',
+        icon: 'tag',
+      });
+      // 'rent' inside Current is no rent; money out in salary words is no salary.
+      const current = await uncategorised(api, expect, 'Current account fee test');
+      const advance = await uncategorised(api, expect, 'Salary advance repayment test');
+      const rent = await uncategorised(api, expect, 'Monthly rent test');
+      const paid = await added(
+        api,
+        expect,
+        '/api/transactions',
+        transactionForm({ type: 'income', description: 'Salary test employer', amount: 900 })
+      );
+
+      const reply = await api.post('/api/categories/auto-map', {
+        transaction_ids: [current, advance, rent, paid],
+      });
+      expectOk(expect, reply, 'POST auto-map');
+      const proposed = Object.fromEntries(
+        (reply.body.mappings as Json[]).map((m) => [m.transaction_id, m.proposed_category_id])
+      );
+      expect(proposed).toEqual({ [rent]: housing, [paid]: salary });
+    }
+  ),
   // Auto-map by a description narrows to the entries whose description or beneficiary holds it,
   // in the form auto-map looks for it (autoMapDescription: lower case letters and digits). The
   // Worker matched with LIKE '%description%', which D1 refuses past 50 bytes: a description of 49

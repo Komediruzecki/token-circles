@@ -8,13 +8,18 @@
  * pure and testable.
  */
 import { DEFAULT_RULE_GROUP_ID, rulesForGroup } from '../../../../shared/bankImport/categoryRules'
+import {
+  checkBankImportRulesSpec,
+  resolveEffectiveRules,
+} from '../../../../shared/bankImport/rulesSpec'
 import { DEFAULT_TRANSFER_RULES } from '../../../../shared/bankImport/transferRules'
-import { earlierBuiltInGroup, sameJson } from './earlierBuiltInRules'
+import { EARLIER_BUILT_IN_RULES, earlierBuiltInGroup, sameJson } from './earlierBuiltInRules'
 import type { CategoryRuleSet, TransferRuleSet } from '../../../../shared/bankImport/types'
 
 const CAT_KEY = 'bankImportCategoryRules'
 const TRANSFER_KEY = 'bankImportTransferRules'
 const GROUP_KEY = 'bankImportRuleGroup'
+const SYNCED_KEY = 'bankImportSyncedRules'
 
 /**
  * The scope the rules are stored under: the active profile. A caller that keeps a copy of them
@@ -123,4 +128,76 @@ export function hasCustomLocalRules(): boolean {
   } catch {
     return false
   }
+}
+
+/**
+ * The rules the account last gave this device, as it applied them: the mark that tells a copy the
+ * person edited here from one the account's rules moved on from. An account in mode extend gets
+ * new effective rules whenever a release changes a built-in keyword, and the device still holding
+ * the old ones has not been edited for it (features/import/importFlow.ts). Absent on a device that
+ * last synced before 6.0.1.
+ */
+export interface SyncedBankRules {
+  baseGroup: string
+  categoryRules: CategoryRuleSet
+  transferRules: TransferRuleSet
+}
+
+export function saveSyncedRules(rules: SyncedBankRules): void {
+  try {
+    localStorage.setItem(scoped(SYNCED_KEY), JSON.stringify(rules))
+  } catch {
+    /* ignore quota / disabled storage */
+  }
+}
+
+export function loadSyncedRules(): SyncedBankRules | null {
+  try {
+    const raw = localStorage.getItem(scoped(SYNCED_KEY))
+    if (!raw) return null
+    const parsed = JSON.parse(raw) as Partial<SyncedBankRules> | null
+    if (
+      !parsed ||
+      typeof parsed.baseGroup !== 'string' ||
+      !Array.isArray(parsed.categoryRules) ||
+      !parsed.transferRules ||
+      typeof parsed.transferRules !== 'object'
+    ) {
+      return null
+    }
+    return parsed as SyncedBankRules
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Whether this device's rules are as the account last gave them, unedited here since: the account
+ * may then replace them without asking. With the mark (`loadSyncedRules`), the device's rules must
+ * equal it. A device that last synced before the mark existed holds the account's effective rules
+ * as the release it synced on resolved them, so its copy is unedited if it equals what the
+ * account's own rules (`account`, the GET /api/import-rules answer) give under one of the group's
+ * earlier built-in rules (earlierBuiltInRules.ts).
+ */
+export function rulesUntouchedSinceSync(account: unknown): boolean {
+  const baseGroup = loadRuleGroup()
+  const categoryRules = loadCategoryRules()
+  const transferRules = loadTransferRules()
+  const synced = loadSyncedRules()
+  if (synced) {
+    return (
+      baseGroup === synced.baseGroup &&
+      sameJson(categoryRules, synced.categoryRules) &&
+      sameJson(transferRules, synced.transferRules)
+    )
+  }
+  const spec = checkBankImportRulesSpec(account)
+  if (!spec.ok || spec.value.baseGroup !== baseGroup) return false
+  return (EARLIER_BUILT_IN_RULES[baseGroup] ?? []).some((version) => {
+    const earlier = resolveEffectiveRules(spec.value, version)
+    return (
+      sameJson(categoryRules, earlier.categoryRules) &&
+      sameJson(transferRules, earlier.transferRules)
+    )
+  })
 }

@@ -1,0 +1,223 @@
+[
+  {
+    "category": "Groceries",
+    "keywords": [
+      "kaufland",
+      "konzum",
+      "spar",
+      "lidl",
+      "plodine",
+      "dm drogerie",
+      "müller",
+      "muller",
+      "mueller",
+      "drogerija",
+      "vrutak",
+      "bio&bio",
+      "tommy",
+      "studenac",
+      "pan-pek",
+      "pan pek",
+      "pekara",
+      "offertissima"
+    ]
+  },
+  {
+    "category": "Subscriptions",
+    "keywords": [
+      "netflix",
+      "spotify",
+      "google one",
+      "google play",
+      "google cloud",
+      "youtube",
+      "audible",
+      "apple.com/bill",
+      "apple.com",
+      "apple music",
+      "apple tv",
+      "apple one",
+      "icloud",
+      "itunes",
+      "app store",
+      "openai",
+      "chatgpt",
+      "anthropic",
+      "claude",
+      "elevenlabs",
+      "midjourney",
+      "github",
+      "cloudflare",
+      "proton",
+      "patreon",
+      "disney",
+      "hbo max"
+    ]
+  },
+  {
+    "category": "Transportation",
+    "formerly": ["Car (Gas)"],
+    "keywords": ["ina bp", "lukoil", "petrol", "crodux", "tifon", "shell", "benzinska"]
+  },
+  {
+    "category": "Bank Fees",
+    "keywords": [
+      "naknad",
+      "uplata naknade",
+      "naplata za pla",
+      "pripis kamate",
+      "pasivne kamate",
+      "bank fee",
+      "vođenje računa",
+      "vodenje racuna",
+      "digitalno bankarstvo",
+      "mobilno bankarstvo"
+    ]
+  },
+  {
+    "category": "Utilities",
+    "formerly": ["Apartment (Bills)"],
+    "keywords": [
+      "pričuva",
+      "pricuva",
+      "vodne usluge",
+      "vodoopskrba",
+      "zbrinjavanje otpada",
+      "obračun plina",
+      "obracun plina",
+      "plinara",
+      "hep",
+      "a1 usluge",
+      "a1 hrvatska",
+      "plina za",
+      "kn i nuv",
+      "komunalna naknada",
+      "mjesečna pristojba",
+      "mjesecna pristojba",
+      "osiguranj"
+    ]
+  },
+  {
+    "category": "Salary",
+    "formerly": ["Salary Eur"],
+    "keywords": [
+      "isplata plaće",
+      "isplata place",
+      "isplata potpore",
+      "neto plaća",
+      "neto placa",
+      "naknada za prijevoz",
+      "naknada za bolovanje",
+      "plaća",
+      "salary",
+      "payroll"
+    ]
+  },
+  {
+    "category": "Healthcare",
+    "formerly": ["Health"],
+    "keywords": [
+      "ljekarn",
+      "ljekarne",
+      "pharmacy",
+      "farmacia",
+      "poliklinik",
+      "dom zdravlja",
+      "hzzo",
+      "dopunsko",
+      "dopunsko zdravstveno",
+      "dopunskog zdravstvenog",
+      "premija za dzo"
+    ]
+  },
+  {
+    "category": "Eating out",
+    "formerly": ["Restaurant"],
+    "keywords": [
+      "restaurant",
+      "restoran",
+      "rougemarin",
+      "pizzeria",
+      "caffe",
+      "bistro",
+      "gelateria",
+      "wolt",
+      "glovo",
+      "uber eats",
+      "ubereats",
+      "bolt food",
+      "boltfood"
+    ]
+  },
+  {
+    "category": "Shopping",
+    "keywords": [
+      "about you",
+      "reserved",
+      "zara",
+      "h&m",
+      "hennesmauritz",
+      "stradivarius",
+      "bershka",
+      "sinsay",
+      "cropp",
+      "shein",
+      "zalando",
+      "notino",
+      "terranova",
+      "pull&bear",
+      "pull and bear",
+      "intersport",
+      "ikea",
+      "jysk",
+      "pevex",
+      "gorenje",
+      "sancta domenica",
+      "links.hr",
+      "hoću knjigu",
+      "hocu knjigu",
+      "amazon",
+      "amzn mktp"
+    ]
+  },
+  {
+    "category": "Transportation",
+    "formerly": ["Transport"],
+    "keywords": [
+      "zet",
+      "hž putnički",
+      "hz putnicki",
+      "putnički prijevoz",
+      "putnicki prijevoz",
+      "hzpp",
+      "garaža",
+      "garaza",
+      "garage",
+      "parking",
+      "uber",
+      "bolt",
+      "hak",
+      "enc",
+      "autoceste"
+    ]
+  },
+  {
+    "category": "Entertainment",
+    "keywords": [
+      "cinestar",
+      "kazališt",
+      "kazalist",
+      "narodno kazal",
+      "eventim",
+      "entrio",
+      "mojekarte",
+      "steam",
+      "playstation",
+      "hrvatska lutrija"
+    ]
+  },
+  {
+    "category": "Travel",
+    "keywords": ["ryanair", "booking.com", "airbnb", "croatia airlines", "flixbus", "hotel"]
+  }
+]

@@ -56,8 +56,10 @@ export {
   loadTransferRules,
   resetBankImportRules,
   rulesScope,
+  rulesUntouchedSinceSync,
   saveCategoryRules,
   saveRuleGroup,
+  saveSyncedRules,
   saveTransferRules,
 } from './rulesStore'
 export type {

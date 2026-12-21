@@ -6,6 +6,7 @@
  * applies the shared transfer + category logic to produce a `CanonicalTxn`.
  * Keeping this here means every bank gets identical transfer/category semantics.
  */
+import { classifyCategory } from '../categoryClassifier';
 import { categorize } from './categoryRules';
 import { isTransfer, resolveCounterpart } from './transferRules';
 import type { CanonicalTxn, TransformContext } from './types';
@@ -87,10 +88,48 @@ export function transferTxn(raw: RawTxn, ctx: TransformContext, counterpart: str
   };
 }
 
+const fold = (name: string): string => name.trim().toLowerCase();
+
+/**
+ * Whether `name` is a category only money coming in goes under: an income category of the space
+ * with no expense category of that name, or, where the space has no category of that name, a name
+ * the keyword guess reads as income (shared/categoryClassifier.ts). An import files an expense row
+ * under the expense category of its name and makes one if there is none
+ * (shared/importCategories.ts), so an expense given such a name made a spending twin of an income
+ * category: every card payment the old 'plaća' keyword caught inside 'PLAĆANJE' went into an
+ * expense category named Salary.
+ *
+ * Money coming in is not held to the same rule: an income row under a spending category is money
+ * back, a refund kept with what it refunds (shared/importCategories.ts).
+ */
+export function isIncomeOnlyCategory(
+  name: string,
+  categories: TransformContext['categories'] = []
+): boolean {
+  const key = fold(name);
+  if (!key) return false;
+  const types = new Set(
+    categories.filter((category) => fold(category.name) === key).map((category) => category.type)
+  );
+  if (types.has('income') || types.has('expense')) {
+    return types.has('income') && !types.has('expense');
+  }
+  if (types.size > 0) return false;
+  return classifyCategory(name) === 'income';
+}
+
 function incomeExpense(raw: RawTxn, ctx: TransformContext, notes?: string): CanonicalTxn {
   const type: CanonicalTxn['type'] = raw.amount < 0 ? 'Expense' : 'Income';
+  // A keyword guesses no category only income goes under for an expense: on such a match the next
+  // best rule applies, and with none the fallback. Only the guess is limited: a category a person
+  // picks, or a sheet gives, never passes through here.
+  const accept =
+    type === 'Expense'
+      ? (category: string) => !isIncomeOnlyCategory(category, ctx.categories)
+      : undefined;
   const category = categorize([raw.description, raw.counterparty], ctx.categoryRules, {
     categoryNames: ctx.categoryNames,
+    accept,
   });
   return {
     date: raw.date,

@@ -18,23 +18,161 @@ import type { CategoryRule, CategoryRuleSet } from './types';
 const fold = (name: string): string => name.trim().toLowerCase();
 
 /**
+ * A keyword as the matcher reads it: its text, lowercased and trimmed, and whether the match must
+ * start a word, end one, or both.
+ *
+ * A plain keyword matches anywhere, inside a longer word too, so a stem like 'osiguranj' finds
+ * 'OSIGURANJE' and 'OSIGURANJA'. Square brackets bound it: `[plaća]` matches 'PLAĆA' as a word of
+ * its own but not the start of 'PLAĆANJE', `[esso` only where a word starts (not 'ESPRESSO'), and
+ * `spar]` only where a word ends ('INTERSPAR', not 'SPARKASSE'). A word is a run of letters and
+ * combining marks in any script, so 'ć' and 'Ü' are inside a word (JS `\b` knows only ASCII
+ * letters). A digit is not: card descriptors glue a store number or a date to the name, and
+ * 'SPAR1234' or 'ZET0042' is still SPAR and ZET. A bracket with nothing inside it, '[' or '[]', stays a
+ * plain keyword.
+ */
+export interface KeywordPattern {
+  text: string;
+  wordStart: boolean;
+  wordEnd: boolean;
+}
+
+/**
+ * The built-in keywords that are bounded since 6.0.1, as the built-in rules hold them now. Rule
+ * sets saved before hold them plain: a person's rules are saved as a full copy, and so is a rules
+ * file. A plain keyword equal to one of these reads as its bounded form wherever it is, so a saved
+ * 'plaća' stops matching 'PLAĆANJE' too. Only the keyword exactly: 'plaća' alone, not 'neto
+ * plaća'. A test keeps this list and the built-in rules in step.
+ */
+export const BOUNDED_BUILT_IN_KEYWORDS: readonly string[] = [
+  '[plaća]',
+  '[plaće]',
+  '[plaću]',
+  '[plaći]',
+  '[plaćom]',
+  '[plaćama]',
+  '[placa]',
+  '[placu]',
+  '[placom]',
+  'spar]',
+  '[zet]',
+  '[hak]',
+  '[enc]',
+  '[hep]',
+  '[uber]',
+  '[aldi',
+  '[esso',
+  '[wise',
+  'revolut]',
+  'hospital]',
+  '[toll',
+  'boots]',
+];
+
+function boundsOf(keyword: string): KeywordPattern {
+  const plain = keyword.trim().toLowerCase();
+  let text = plain;
+  const wordStart = text.startsWith('[');
+  if (wordStart) text = text.slice(1);
+  const wordEnd = text.endsWith(']');
+  if (wordEnd) text = text.slice(0, -1);
+  text = text.trim();
+  if (!text || (!wordStart && !wordEnd)) return { text: plain, wordStart: false, wordEnd: false };
+  return { text, wordStart, wordEnd };
+}
+
+const BOUNDED_BY_TEXT = new Map(
+  BOUNDED_BUILT_IN_KEYWORDS.map((keyword) => {
+    const pattern = boundsOf(keyword);
+    return [pattern.text, pattern] as const;
+  })
+);
+
+/** How the matcher reads `keyword` (KeywordPattern, BOUNDED_BUILT_IN_KEYWORDS). */
+export function readKeyword(keyword: string): KeywordPattern {
+  const pattern = boundsOf(keyword);
+  if (pattern.wordStart || pattern.wordEnd) return pattern;
+  return BOUNDED_BY_TEXT.get(pattern.text) ?? pattern;
+}
+
+/**
+ * One spelling for keywords the matcher reads alike: 'plaća' and '[plaća]', 'PLAĆA' and 'plaća'.
+ * The rules merge and compare keywords by it.
+ */
+export function keywordKey(keyword: string): string {
+  const { text, wordStart, wordEnd } = readKeyword(keyword);
+  return `${wordStart ? '[' : ''}${text}${wordEnd ? ']' : ''}`;
+}
+
+const WORD_CHAR = '[\\p{L}\\p{M}]';
+const boundedMatchers = new Map<string, RegExp>();
+
+/**
+ * The length of `keyword` where it matches `lowerText` (already lowercased), 0 where it does not.
+ * The length is the keyword's text without its brackets, so `[plaća]` counts as long as 'plaća'.
+ */
+export function keywordMatchLength(lowerText: string, keyword: string): number {
+  const pattern = readKeyword(keyword);
+  if (!pattern.text) return 0;
+  if (!pattern.wordStart && !pattern.wordEnd) {
+    return lowerText.includes(pattern.text) ? pattern.text.length : 0;
+  }
+  const key = keywordKey(keyword);
+  let matcher = boundedMatchers.get(key);
+  if (!matcher) {
+    const escaped = pattern.text.replace(/[\\^$.*+?()[\]{}|/]/g, '\\$&');
+    matcher = new RegExp(
+      `${pattern.wordStart ? `(?<!${WORD_CHAR})` : ''}${escaped}${pattern.wordEnd ? `(?!${WORD_CHAR})` : ''}`,
+      'u'
+    );
+    boundedMatchers.set(key, matcher);
+  }
+  return matcher.test(lowerText) ? pattern.text.length : 0;
+}
+
+/**
+ * The keyword of `rule` that matches `text` and is longest, or null if none does. A tie keeps the
+ * one listed first.
+ */
+export function matchedKeyword(text: string, rule: CategoryRule): string | null {
+  const s = text.toLowerCase();
+  let best: string | null = null;
+  let bestLen = 0;
+  for (const kw of rule.keywords) {
+    const len = keywordMatchLength(s, kw);
+    if (len > bestLen) {
+      best = kw;
+      bestLen = len;
+    }
+  }
+  return best;
+}
+
+/**
  * The rule whose **longest** matching keyword appears in `text`, or null if none
  * does. The longest keyword wins (most specific), so a rule with `"spar food & fuel"`
  * beats one with `"spar"` even if the latter is listed first; rule order only
- * breaks exact-length ties. Matching is case-insensitive substring.
+ * breaks exact-length ties. Matching is case-insensitive, a substring unless the keyword is
+ * bounded (KeywordPattern).
+ *
+ * Given `accept`, only the rules it accepts count: the longest match among them wins, so a row
+ * whose longest match is a rule it cannot take goes on to the next best rule it can.
  */
-export function matchRule(text: string, rules: CategoryRuleSet): CategoryRule | null {
+export function matchRule(
+  text: string,
+  rules: CategoryRuleSet,
+  accept?: (rule: CategoryRule) => boolean
+): CategoryRule | null {
   const s = text.toLowerCase();
   if (!s.trim()) return null;
   let best: CategoryRule | null = null;
   let bestLen = 0;
   for (const rule of rules) {
     for (const kw of rule.keywords) {
-      const k = kw.toLowerCase().trim();
+      const len = keywordMatchLength(s, kw);
       // Strict `>` keeps the first rule on a length tie (stable, order = priority).
-      if (k.length > bestLen && s.includes(k)) {
+      if (len > bestLen && (!accept || accept(rule))) {
         best = rule;
-        bestLen = k.length;
+        bestLen = len;
       }
     }
   }
@@ -67,13 +205,19 @@ export function ruleCategory(rule: CategoryRule, categoryNames: readonly string[
 /**
  * Return the category for `text`, or null if nothing matches: the category of the rule
  * `matchRule` finds, in a space whose categories are named `categoryNames` (`ruleCategory`).
+ * Given `accept`, only a rule whose category it accepts counts.
  */
 export function matchCategory(
   text: string,
   rules: CategoryRuleSet,
-  categoryNames?: readonly string[]
+  categoryNames?: readonly string[],
+  accept?: (category: string) => boolean
 ): string | null {
-  const rule = matchRule(text, rules);
+  const rule = matchRule(
+    text,
+    rules,
+    accept && ((candidate) => accept(ruleCategory(candidate, categoryNames)))
+  );
   return rule ? ruleCategory(rule, categoryNames) : null;
 }
 
@@ -82,6 +226,8 @@ export interface CategorizeOptions {
   categoryNames?: readonly string[];
   /** The category when no rule matches. */
   fallback?: string;
+  /** Only a rule whose category this accepts applies (matchRule). */
+  accept?: (category: string) => boolean;
 }
 
 /**
@@ -91,11 +237,11 @@ export interface CategorizeOptions {
 export function categorize(
   fragments: Array<string | undefined>,
   rules: CategoryRuleSet,
-  { categoryNames, fallback = 'Other' }: CategorizeOptions = {}
+  { categoryNames, fallback = 'Other', accept }: CategorizeOptions = {}
 ): string {
   for (const frag of fragments) {
     if (!frag) continue;
-    const hit = matchCategory(frag, rules, categoryNames);
+    const hit = matchCategory(frag, rules, categoryNames, accept);
     if (hit) return hit;
   }
   return fallback;
@@ -112,7 +258,8 @@ export const DEFAULT_CATEGORY_RULES: CategoryRuleSet = [
     keywords: [
       'kaufland',
       'konzum',
-      'spar',
+      // Ends a word: 'INTERSPAR' and 'EUROSPAR', never 'SPARKASSE', 'SPAREN' or 'TRANSPARENT'.
+      'spar]',
       'lidl',
       'plodine',
       'dm drogerie',
@@ -128,6 +275,8 @@ export const DEFAULT_CATEGORY_RULES: CategoryRuleSet = [
       'pan pek',
       'pekara',
       'offertissima',
+      // Longer than 'metro' in the Worldwide transport rule; METRO Cash & Carry is wholesale food.
+      'metro cash',
     ],
   },
   {
@@ -200,7 +349,8 @@ export const DEFAULT_CATEGORY_RULES: CategoryRuleSet = [
       'obračun plina',
       'obracun plina',
       'plinara',
-      'hep',
+      // A whole word: not 'SHEPHERD' or 'HEPATITIS'.
+      '[hep]',
       'a1 usluge',
       'a1 hrvatska',
       'plina za',
@@ -222,7 +372,21 @@ export const DEFAULT_CATEGORY_RULES: CategoryRuleSet = [
       'neto placa',
       'naknada za prijevoz',
       'naknada za bolovanje',
-      'plaća',
+      'naknada za nezaposlene',
+      'rodiljna naknada',
+      'roditeljska naknada',
+      // Whole words: plain 'plaća' matched inside 'PLAĆANJE', the start of every PBZ card payment.
+      // Its other cases too ('UPLATA PLAĆE'), and without diacritics where the form is no English
+      // word: never 'place' alone (MARKET PLACE), only in 'isplata place' above.
+      '[plaća]',
+      '[plaće]',
+      '[plaću]',
+      '[plaći]',
+      '[plaćom]',
+      '[plaćama]',
+      '[placa]',
+      '[placu]',
+      '[placom]',
       'salary',
       'payroll',
     ],
@@ -239,6 +403,9 @@ export const DEFAULT_CATEGORY_RULES: CategoryRuleSet = [
       'dom zdravlja',
       'hzzo',
       'dopunsko',
+      // Longer than 'osiguranj' (Utilities).
+      'dopunsko osiguranj',
+      'dopunskog osiguranj',
       'dopunsko zdravstveno',
       'dopunskog zdravstvenog',
       'premija za dzo',
@@ -281,6 +448,8 @@ export const DEFAULT_CATEGORY_RULES: CategoryRuleSet = [
       'terranova',
       'pull&bear',
       'pull and bear',
+      // Longer than 'tommy', the Croatian supermarket in Groceries.
+      'tommy hilfiger',
       'intersport',
       'ikea',
       'jysk',
@@ -299,7 +468,9 @@ export const DEFAULT_CATEGORY_RULES: CategoryRuleSet = [
     category: 'Transportation',
     formerly: ['Transport'],
     keywords: [
-      'zet',
+      // Whole words, like the other short names here: 'EMMEZETA' is a furniture shop, 'AGENCIJA'
+      // and 'LICENCE' hold 'enc', 'SHAKE' holds 'hak', 'HUBER' and 'UBERWEISUNG' hold 'uber'.
+      '[zet]',
       'hž putnički',
       'hz putnicki',
       'putnički prijevoz',
@@ -309,10 +480,11 @@ export const DEFAULT_CATEGORY_RULES: CategoryRuleSet = [
       'garaza',
       'garage',
       'parking',
-      'uber',
+      '[uber]',
+      'ubertrip',
       'bolt',
-      'hak',
-      'enc',
+      '[hak]',
+      '[enc]',
       'autoceste',
     ],
   },
@@ -329,6 +501,8 @@ export const DEFAULT_CATEGORY_RULES: CategoryRuleSet = [
       'steam',
       'playstation',
       'hrvatska lutrija',
+      // Longer than 'disney', the streaming service in Subscriptions.
+      'disneyland',
     ],
   },
   {
@@ -349,7 +523,8 @@ export const DEFAULT_CATEGORY_RULES_WORLDWIDE: CategoryRuleSet = [
     keywords: [
       'walmart',
       'costco',
-      'aldi',
+      // Starts a word: not 'GARIBALDI', 'GRIMALDI' or 'SPALDING'.
+      '[aldi',
       'lidl',
       'tesco',
       'sainsbury',
@@ -357,6 +532,8 @@ export const DEFAULT_CATEGORY_RULES_WORLDWIDE: CategoryRuleSet = [
       'carrefour',
       'whole foods',
       'trader joe',
+      // Longer than 'metro' in Transportation.
+      'metro cash',
       'supermarket',
       'grocery',
       'safeway',
@@ -391,12 +568,25 @@ export const DEFAULT_CATEGORY_RULES_WORLDWIDE: CategoryRuleSet = [
   {
     category: 'Transportation',
     formerly: ['Transport'],
-    keywords: ['uber', 'lyft', 'bolt', 'taxi', 'transit', 'metro', 'parking', 'toll', 'railway'],
+    // '[toll' starts a word: not 'STOLLEN' or 'ATOLL'.
+    keywords: [
+      '[uber]',
+      'ubertrip',
+      'lyft',
+      'bolt',
+      'taxi',
+      'transit',
+      'metro',
+      'parking',
+      '[toll',
+      'railway',
+    ],
   },
   {
     category: 'Transportation',
     formerly: ['Fuel'],
-    keywords: ['shell', 'esso', 'exxon', 'chevron', 'texaco', 'gas station', 'petrol', 'fuel'],
+    // '[esso' starts a word: not 'ESPRESSO' or 'ACCESSORIES'.
+    keywords: ['shell', '[esso', 'exxon', 'chevron', 'texaco', 'gas station', 'petrol', 'fuel'],
   },
   {
     // NB: no bare "apple" (avoids "Apple Pay <merchant>") and no bare "hbo" (avoids
@@ -476,7 +666,18 @@ export const DEFAULT_CATEGORY_RULES_WORLDWIDE: CategoryRuleSet = [
   {
     category: 'Healthcare',
     formerly: ['Health'],
-    keywords: ['pharmacy', 'cvs', 'walgreens', 'boots', 'clinic', 'hospital', 'dental', 'doctor'],
+    // 'hospital]' ends a word, not 'HOSPITALITY'; 'boots]' too, not 'BOOTSTRAP'.
+    keywords: [
+      'pharmacy',
+      'cvs',
+      'walgreens',
+      'boots]',
+      'clinic',
+      'hospital]',
+      'hospitals',
+      'dental',
+      'doctor',
+    ],
   },
   {
     category: 'Entertainment',
@@ -489,6 +690,8 @@ export const DEFAULT_CATEGORY_RULES_WORLDWIDE: CategoryRuleSet = [
       'xbox',
       'nintendo',
       'ticketmaster',
+      // Longer than 'disney', the streaming service in Subscriptions.
+      'disneyland',
     ],
   },
   {
@@ -528,8 +731,9 @@ export const DEFAULT_CATEGORY_RULES_WORLDWIDE: CategoryRuleSet = [
       'zelle',
       'venmo',
       'paypal',
-      'wise',
-      'revolut',
+      // '[wise' starts a word, not 'OTHERWISE'; 'revolut]' ends one, not 'REVOLUTION'.
+      '[wise',
+      'revolut]',
       'cash app',
       'wire transfer',
     ],

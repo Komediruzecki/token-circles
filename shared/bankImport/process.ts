@@ -40,6 +40,12 @@ export interface ProcessOptions {
    * /api/v1/import.
    */
   categoryNames?: readonly string[];
+  /**
+   * The space's categories with their types (TransformContext.categories), so an expense row is
+   * never given a category only income goes under. Both callers that pass categoryNames pass
+   * these too; without them the names come from here.
+   */
+  categories?: ReadonlyArray<{ name: string; type?: string | null }>;
   transferRules?: TransferRuleSet;
   /** The user's known account names — for transfer counterpart typing. */
   knownAccounts?: string[];
@@ -125,7 +131,8 @@ export async function processFiles(
   options: ProcessOptions = {}
 ): Promise<ProcessResult> {
   const categoryRules = options.categoryRules ?? DEFAULT_CATEGORY_RULES;
-  const categoryNames = options.categoryNames ?? [];
+  const categories = options.categories ?? [];
+  const categoryNames = options.categoryNames ?? categories.map((category) => category.name);
   const transferRules = options.transferRules ?? DEFAULT_TRANSFER_RULES;
   const knownAccounts = options.knownAccounts ?? [];
 
@@ -175,6 +182,7 @@ export async function processFiles(
         targetAccount,
         categoryRules,
         categoryNames,
+        categories,
         transferRules,
         knownAccounts,
       };

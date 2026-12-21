@@ -12,8 +12,18 @@
  * 3. When nothing scored 0.6: a category whose name holds a word of the transaction's text, scored
  *    by how much of the text it holds, up to 0.5.
  *
- * Text is compared in matching form, lower case letters and digits only.
+ * Learned patterns and category names are compared in matching form, lower case letters and digits
+ * only. A dictionary pattern must start a word of the text (`keywordMatchLength` with `[pattern`,
+ * shared/bankImport/categoryRules.ts): matched in the squashed text, 'rent' gave Housing inside
+ * Current, Parent and Different. An apostrophe is dropped first, so 'mcdonalds' still finds
+ * "McDonald's".
+ *
+ * For an expense it suggests no income category, at any step: a suggestion is a guess, and money
+ * out in salary words ("Salary advance repayment") is no salary. The person can still pick one.
+ * Income may be suggested a spending category: that is money back, a refund
+ * (shared/importCategories.ts).
  */
+import { keywordMatchLength } from './bankImport/categoryRules';
 
 /** A category auto-map may suggest. */
 export interface MatchCategory {
@@ -37,6 +47,8 @@ export interface MatchTransaction {
   description?: unknown;
   beneficiary?: unknown;
   payor?: unknown;
+  /** 'expense' keeps income categories out of the suggestion. */
+  type?: unknown;
 }
 
 /** What auto-map suggests for one transaction. */
@@ -177,11 +189,23 @@ export function suggestCategory(
   categories: readonly MatchCategory[],
   learned: readonly LearnedMapping[]
 ): CategorySuggestion | null {
-  const ordered = [...categories].sort(byTypeThenName);
+  const isExpense = transaction.type === 'expense';
+  const ordered = [...categories]
+    .filter((category) => !isExpense || category.type !== 'income')
+    .sort(byTypeThenName);
+  // A candidate the type rules out is no candidate at all: it raises no score that would stop a
+  // later step finding one the expense can take.
+  const ruledOutIds = new Set(
+    categories.filter((category) => !ordered.includes(category)).map((category) => category.id)
+  );
+  const ruledOutName = (name: string) =>
+    categories.some((c) => ruledOutIds.has(c.id) && c.name.toLowerCase() === name.toLowerCase()) &&
+    !ordered.some((c) => c.name.toLowerCase() === name.toLowerCase());
   const mappings = [...learned].sort((a, b) => a.id - b.id);
   const searchText =
     `${text(transaction.description)} ${text(transaction.beneficiary)} ${text(transaction.payor)}`.toLowerCase();
   const normalizedSearch = matchingForm(searchText);
+  const wordSearch = searchText.replace(/['\u2019]/g, '');
 
   let bestMatch: CategorySuggestion | null = null;
   let bestScore = 0;
@@ -194,6 +218,7 @@ export function suggestCategory(
 
   // 1. Learned mappings first (highest priority, boosted by use_count).
   for (const mapping of mappings) {
+    if (ruledOutIds.has(mapping.category_id)) continue;
     if (normalizedSearch.includes(matchingForm(mapping.pattern))) {
       const score = mapping.confidence * Math.min(1 + Math.log10(mapping.use_count + 1) * 0.2, 1.5);
       if (score > bestScore) {
@@ -207,7 +232,8 @@ export function suggestCategory(
   // 2. The merchant dictionary.
   if (!bestMatch || bestScore < 0.8) {
     for (const merchant of MERCHANT_DICTIONARY) {
-      if (normalizedSearch.includes(matchingForm(merchant.pattern))) {
+      if (ruledOutName(merchant.category)) continue;
+      if (keywordMatchLength(wordSearch, `[${merchant.pattern}`) > 0) {
         if (merchant.confidence > bestScore) {
           bestScore = merchant.confidence;
           const category = ordered.find(
