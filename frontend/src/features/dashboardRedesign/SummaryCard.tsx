@@ -1,10 +1,11 @@
-import { createUniqueId, For, Show } from 'solid-js'
+import { createUniqueId, For, Match, Show, Switch } from 'solid-js'
 import { iconSvgByKey } from '../../components/CategoryIcon'
 import DataScopeInfo from '../../components/DataScopeInfo'
-import { formatCurrency, getLocalCurrency } from '../../core/api'
+import { formatCurrency, formatDate, getLocalCurrency } from '../../core/api'
 import { createLongPressController } from '../../utils/useTraceTrigger'
 import AnimatedFigure from './AnimatedFigure'
 import DashboardCard from './DashboardCard'
+import cardStyles from './DashboardCard.module.css'
 import styles from './SummaryCard.module.css'
 import type { DataScopeSummary } from '../../../../shared/dataScope'
 import type { MonthChange } from '../dashboardMonth'
@@ -64,33 +65,28 @@ export interface SummaryCardProps {
   upcoming?: UpcomingMonth | null
 }
 
+export interface UpcomingBill {
+  id: number
+  name: string
+  date: string
+  amount: number
+}
+
 export interface UpcomingMonth {
   /** "January starts in 11 days." */
   starts: string
-  bills: { id: number; name: string; date: string; amount: number }[]
-  billsTotal: number
-  /** The month's budget, or null when none is set. */
-  budget: number | null
-  loading: boolean
+  /** The bills due in the month, by date. Loading and failed are never shown as zero. */
+  bills:
+    | { status: 'loading' }
+    | { status: 'error' }
+    | { status: 'ready'; list: UpcomingBill[]; total: number }
+  /** The month's budget: null when none is set. */
+  budget: { status: 'loading' } | { status: 'error' } | { status: 'ready'; amount: number | null }
+  onRetry: () => void
 }
 
-/** "4 Jan": a bill's day in the month that has not started. */
-const dayAndMonth = (iso: string) =>
-  `${Number(iso.slice(8, 10))} ${MONTHS_SHORT[Number(iso.slice(5, 7)) - 1] ?? ''}`
-const MONTHS_SHORT = [
-  'Jan',
-  'Feb',
-  'Mar',
-  'Apr',
-  'May',
-  'Jun',
-  'Jul',
-  'Aug',
-  'Sep',
-  'Oct',
-  'Nov',
-  'Dec',
-]
+/** The bills listed before "All N bills". */
+export const UPCOMING_BILLS_SHOWN = 5
 
 const money = (amount: number) => formatCurrency(amount, getLocalCurrency())
 
@@ -237,40 +233,136 @@ export default function SummaryCard(props: SummaryCardProps) {
       class={props.class}
     >
       <Show when={props.upcoming}>
-        {(up) => (
-          <div class={styles.upcoming} data-test-id="summary-upcoming">
-            <p class={styles.starts} data-test-id="summary-starts">
-              {up().starts}
-            </p>
-            <div class={styles.ledger}>
-              <div class={styles.ledgerRow} data-test-id="summary-upcoming-bills">
-                <span class={styles.label}>
-                  {up().bills.length === 1 ? '1 bill due' : `${up().bills.length} bills due`}
-                </span>
-                <span class={styles.value}>{up().loading ? '' : money(up().billsTotal)}</span>
-              </div>
-              <Show when={up().bills.length > 0}>
-                <ul class={styles.bills}>
-                  <For each={up().bills}>
-                    {(bill) => (
-                      <li class={styles.bill} data-test-id="summary-upcoming-bill">
-                        <span class={styles.billName}>{bill.name}</span>
-                        <span class={styles.billDay}>{dayAndMonth(bill.date)}</span>
-                        <span class={styles.billAmount}>{money(bill.amount)}</span>
-                      </li>
+        {(up) => {
+          const bills = () => up().bills
+          const ready = () => {
+            const b = bills()
+            return b.status === 'ready' ? b : null
+          }
+          const budget = () => up().budget
+          return (
+            <div class={styles.upcoming} data-test-id="summary-upcoming">
+              <p class={styles.starts} data-test-id="summary-starts">
+                {up().starts}
+              </p>
+              <div class={styles.ledger}>
+                <Switch>
+                  <Match when={bills().status === 'loading'}>
+                    <div
+                      class={styles.ledgerRow}
+                      data-test-id="summary-upcoming-bills"
+                      aria-busy="true"
+                    >
+                      <span class={styles.label}>Bills due</span>
+                      <span class={styles.placeholder} aria-hidden="true" />
+                    </div>
+                  </Match>
+                  <Match when={bills().status === 'error'}>
+                    <div
+                      class={styles.ledgerRow}
+                      data-test-id="summary-upcoming-bills"
+                      role="alert"
+                    >
+                      <span class={styles.label}>Couldn't load the bills due.</span>
+                      <button
+                        type="button"
+                        class={cardStyles.retryBtn}
+                        data-test-id="summary-upcoming-retry"
+                        onClick={() => {
+                          up().onRetry()
+                        }}
+                      >
+                        Retry
+                      </button>
+                    </div>
+                  </Match>
+                  <Match when={ready()}>
+                    {(b) => (
+                      <>
+                        <div class={styles.ledgerRow} data-test-id="summary-upcoming-bills">
+                          <span class={styles.label}>
+                            {b().list.length === 1 ? '1 bill due' : `${b().list.length} bills due`}
+                          </span>
+                          <span class={styles.value}>{money(b().total)}</span>
+                        </div>
+                        <Show when={b().list.length > 0}>
+                          <ul class={styles.bills}>
+                            <For each={b().list.slice(0, UPCOMING_BILLS_SHOWN)}>
+                              {(bill) => (
+                                <li class={styles.bill} data-test-id="summary-upcoming-bill">
+                                  <span class={styles.billName}>{bill.name}</span>
+                                  <span class={styles.billDay}>
+                                    {formatDate(bill.date, 'dayMonth')}
+                                  </span>
+                                  <span class={styles.billAmount}>{money(bill.amount)}</span>
+                                </li>
+                              )}
+                            </For>
+                          </ul>
+                          <Show when={b().list.length > UPCOMING_BILLS_SHOWN}>
+                            <a
+                              class={styles.allBills}
+                              href="#bills"
+                              data-test-id="summary-upcoming-all-bills"
+                            >
+                              {`All ${b().list.length} bills`}
+                            </a>
+                          </Show>
+                        </Show>
+                      </>
                     )}
-                  </For>
-                </ul>
-              </Show>
-              <Show when={up().budget !== null}>
-                <div class={styles.ledgerRow} data-test-id="summary-upcoming-budget">
-                  <span class={styles.label}>Budget</span>
-                  <span class={styles.value}>{money(up().budget ?? 0)}</span>
-                </div>
-              </Show>
+                  </Match>
+                </Switch>
+                <Switch>
+                  <Match when={budget().status === 'loading'}>
+                    <div
+                      class={styles.ledgerRow}
+                      data-test-id="summary-upcoming-budget"
+                      aria-busy="true"
+                    >
+                      <span class={styles.label}>Budget</span>
+                      <span class={styles.placeholder} aria-hidden="true" />
+                    </div>
+                  </Match>
+                  <Match when={budget().status === 'error'}>
+                    <div
+                      class={styles.ledgerRow}
+                      data-test-id="summary-upcoming-budget"
+                      role="alert"
+                    >
+                      <span class={styles.label}>Couldn't load the budget.</span>
+                      <Show when={bills().status !== 'error'}>
+                        <button
+                          type="button"
+                          class={cardStyles.retryBtn}
+                          data-test-id="summary-upcoming-retry"
+                          onClick={() => {
+                            up().onRetry()
+                          }}
+                        >
+                          Retry
+                        </button>
+                      </Show>
+                    </div>
+                  </Match>
+                  <Match
+                    when={(() => {
+                      const b = budget()
+                      return b.status === 'ready' && b.amount !== null ? b.amount : null
+                    })()}
+                  >
+                    {(amount) => (
+                      <div class={styles.ledgerRow} data-test-id="summary-upcoming-budget">
+                        <span class={styles.label}>Budget</span>
+                        <span class={styles.value}>{money(amount())}</span>
+                      </div>
+                    )}
+                  </Match>
+                </Switch>
+              </div>
             </div>
-          </div>
-        )}
+          )
+        }}
       </Show>
       <Show when={!props.upcoming}>
         <div class={styles.list} role="radiogroup" aria-label="Summary figures">

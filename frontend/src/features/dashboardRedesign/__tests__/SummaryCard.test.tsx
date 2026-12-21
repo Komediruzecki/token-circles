@@ -201,19 +201,27 @@ describe('SummaryCard, direction A', () => {
 })
 
 describe('SummaryCard for a month that has not started', () => {
-  const upcoming: UpcomingMonth = {
+  const bill = (id: number, name: string, date: string, amount: number) => ({
+    id,
+    name,
+    date,
+    amount,
+  })
+  const ready = (list: ReturnType<typeof bill>[]): UpcomingMonth['bills'] => ({
+    status: 'ready',
+    list,
+    total: list.reduce((sum, b) => sum + b.amount, 0),
+  })
+  const upcoming = (over: Partial<UpcomingMonth> = {}): UpcomingMonth => ({
     starts: 'January starts in 11 days.',
-    bills: [
-      { id: 1, name: 'Rent', date: '2027-01-01', amount: 800 },
-      { id: 2, name: 'Phone', date: '2027-01-14', amount: 25.5 },
-    ],
-    billsTotal: 825.5,
-    budget: 1500,
-    loading: false,
-  }
+    bills: ready([bill(1, 'Rent', '2027-01-01', 800), bill(2, 'Phone', '2027-01-14', 25.5)]),
+    budget: { status: 'ready', amount: 1500 },
+    onRetry: () => {},
+    ...over,
+  })
 
   it('says when it starts, with the bills due in it, their total and its budget', () => {
-    const { q } = mount({ upcoming })
+    const { q } = mount({ upcoming: upcoming() })
     expect(q('summary-starts').textContent).toBe('January starts in 11 days.')
     expect(q('summary-upcoming-bills').textContent).toBe('2 bills due€825.50')
     expect(
@@ -225,14 +233,74 @@ describe('SummaryCard for a month that has not started', () => {
   })
 
   it('has no figures to choose from and no change lines', () => {
-    mount({ upcoming })
+    mount({ upcoming: upcoming() })
     expect(host!.querySelector('[role="radiogroup"]')).toBeNull()
     expect(host!.querySelector('[data-test-id="dashboard-metric-change"]')).toBeNull()
   })
 
-  it('leaves the budget out when none is set', () => {
-    const { q } = mount({ upcoming: { ...upcoming, budget: null, bills: [], billsTotal: 0 } })
+  it('leaves the budget out when none is set, and says no bills when there are none', () => {
+    const { q } = mount({
+      upcoming: upcoming({ budget: { status: 'ready', amount: null }, bills: ready([]) }),
+    })
     expect(q('summary-upcoming-budget')).toBeNull()
     expect(q('summary-upcoming-bills').textContent).toBe('0 bills due€0.00')
+  })
+
+  it('shows a placeholder, never a zero, while the bills and the budget are on their way', () => {
+    const { q } = mount({
+      upcoming: upcoming({ bills: { status: 'loading' }, budget: { status: 'loading' } }),
+    })
+    for (const id of ['summary-upcoming-bills', 'summary-upcoming-budget']) {
+      expect(q(id).getAttribute('aria-busy'), id).toBe('true')
+      expect(q(id).textContent, id).not.toMatch(/\d/)
+    }
+    expect(q('summary-upcoming-bills').textContent).toBe('Bills due')
+  })
+
+  it('says the bills could not be loaded, with Retry, instead of 0 bills due', () => {
+    const onRetry = vi.fn()
+    const { q } = mount({
+      upcoming: upcoming({ bills: { status: 'error' }, budget: { status: 'error' }, onRetry }),
+    })
+    expect(q('summary-upcoming-bills').textContent).toContain("Couldn't load the bills due.")
+    expect(q('summary-upcoming-bills').textContent).not.toMatch(/\d/)
+    expect(q('summary-upcoming-budget').textContent).toBe("Couldn't load the budget.")
+    // One Retry for both reads.
+    const retries = host!.querySelectorAll('[data-test-id="summary-upcoming-retry"]')
+    expect(retries).toHaveLength(1)
+    ;(retries[0] as HTMLButtonElement).click()
+    expect(onRetry).toHaveBeenCalledTimes(1)
+  })
+
+  it('offers Retry on the budget alone when only the budget failed', () => {
+    const { q } = mount({ upcoming: upcoming({ budget: { status: 'error' } }) })
+    expect(q('summary-upcoming-bills').textContent).toBe('2 bills due€825.50')
+    expect(
+      q('summary-upcoming-budget').querySelector('[data-test-id="summary-upcoming-retry"]')
+    ).not.toBeNull()
+  })
+
+  it('lists the first five bills by date, then one way to all of them on Bills', () => {
+    const list = Array.from({ length: 25 }, (_, i) =>
+      bill(i + 1, `Bill ${i + 1}`, `2027-01-${String(i + 1).padStart(2, '0')}`, 10)
+    )
+    const { q } = mount({ upcoming: upcoming({ bills: ready(list) }) })
+    const shown = [...host!.querySelectorAll('[data-test-id="summary-upcoming-bill"]')]
+    expect(shown.map((b) => b.querySelector('span')?.textContent)).toEqual([
+      'Bill 1',
+      'Bill 2',
+      'Bill 3',
+      'Bill 4',
+      'Bill 5',
+    ])
+    expect(q('summary-upcoming-bills').textContent).toBe('25 bills due€250.00')
+    const all = q('summary-upcoming-all-bills') as HTMLAnchorElement
+    expect(all.textContent).toBe('All 25 bills')
+    expect(all.getAttribute('href')).toBe('#bills')
+  })
+
+  it('has no way to all bills when five or fewer are due', () => {
+    const { q } = mount({ upcoming: upcoming() })
+    expect(q('summary-upcoming-all-bills')).toBeNull()
   })
 })
