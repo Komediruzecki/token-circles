@@ -48,7 +48,7 @@ const notifications = (page: Page) => page.getByRole('region', { name: 'Notifica
  */
 async function recordQueueNotices(context: BrowserContext): Promise<void> {
   await context.addInitScript(
-    ([waits, landed]) => {
+    ([waits, noAnswer, landed]) => {
       const record = { shown: [] as string[], together: false }
       ;(window as unknown as { __queueNotices: typeof record }).__queueNotices = record
       let was = { waits: false, landed: false }
