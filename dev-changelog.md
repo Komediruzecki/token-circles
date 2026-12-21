@@ -627,7 +627,8 @@ built-in example data. Server and local-first read the same shared code.
     date, a paused one never. `leftThisMonth` adds them up, with `paid`, the payments this month
     so far (`paymentsThisMonth`: the month's dates up to today before the next due date, or one
     for a payment made this month ahead of a date next month). The strip now reads
-    "Remaining Dec 11.98, 2 left · 8 paid", in cents like Next charge.
+    "Remaining Dec 11.98, 2 left · 8 paid", in cents like Next charge (12,345.67 is 91 px of a
+    147 px value box at 360 px wide, in both themes).
   - A monthly bill counts once a month, as the list reads it: a date missed last month is the
     missed-payment prompt's (`shared/billMissed.ts`), not a second one here.
   - A bill has no currency field (its amount is the base currency's, `routes/bills.ts`), so
@@ -668,11 +669,20 @@ built-in example data. Server and local-first read the same shared code.
   - Example Mid Income: Housing 1,650 of 1,650, no warning. Subscriptions 137.63 of 140: the
     120.91 spent, the 11.98 iCloud+ and Amazon Prime still ask, and 4.74 for the Audible charge
     (9.95, no bill) at its pace.
+  - The pace of the rest is measured over at least `PACE_MIN_DAYS` (7) days: one 120 shop on the
+    1st forecast 3,720 (on main too), and now 634.29; from the 7th nothing changes. `rest` is
+    rounded to cents before `settled` compares it with 0.
+  - A month gone by has no pace and no bills to read (`billsOfCategory` is null): only a category
+    over its limit is flagged, and the sentence reads "No budgeted category is over its monthly
+    limit." Without that, rent paid exactly to its budget in a finished month was flagged.
+  - The flag, the sentence and the forecast wait for `/api/bills` (a loading block in the
+    forecast card), so rent is never forecast at its pace and flagged for a moment. If the read
+    fails, the forecast card says so with Retry, and only a category over its limit is flagged.
 - **Housing, Subscription Tracker** (`Housing.tsx`): it added up every amount whatever its
   frequency, and labelled anything not monthly or weekly "Biweekly". It now adds the
   `monthlyEquivalent` Bills uses, and `frequencyLabel` (`core/subscriptionMath.ts`, shared with
   Bills) names each one.
-- Tests: `billsDue.test.ts`, `billsRemaining.test.tsx` (the example seed in Kiritimati),
+- Tests: `billsDue.test.ts`, `budgetForecast.test.ts`, `budgetsForecastBills.test.tsx`, `billsRemaining.test.tsx` (the example seed in Kiritimati),
   `exampleFigures.test.ts`, `housingSubscriptions.test.tsx`, new cases in `advice.test.ts` and
   `budgetsMath.test.ts`, the emergency fund contract scenario, and the emergency fund cases in
   `local-today`, `calendar-months` and `currency-reporting` (worker) and their local-first twins,

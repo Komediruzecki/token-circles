@@ -399,6 +399,22 @@ describe('warmCategoryId and paceLead', () => {
     }
   })
 
+  it('flags only a category over its limit when there is no pace to judge by', () => {
+    // A month that is over, or one whose bills could not be read (bills: null).
+    const rent = row('Housing', 1650, 1650)
+    const near = row('Groceries', 400, 380)
+    const over = row('Eating out', 200, 220)
+    expect(warmCategoryId([rent, near], saved, null)).toBeNull()
+    expect(warmCategoryId([rent, near, over], saved, null)).toBe(over.category_id)
+    const opts = { hasAnyBudget: true, monthLabel: 'November 2026', money, bills: null }
+    expect(paceLead([rent, near], saved, opts)).toBe(
+      'No budgeted category is over its monthly limit.'
+    )
+    expect(paceLead([rent, near, over], saved, opts)).toBe(
+      'Eating out is €20 over its monthly limit.'
+    )
+  })
+
   it('flags the most used category, the first one on a tie', () => {
     const a = row('A', 100, 85)
     const b = row('B', 100, 95)
