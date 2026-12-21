@@ -9,7 +9,7 @@ import { sourceCounterparty } from '../transactionSources';
 import { isCatchAllName, saysNoCategory } from './catchAll';
 import { answerRows } from './fileRows';
 import { categoryKeyOf } from './keywords';
-import { NEW_LEDGER_ROWS, UNMATCHED_CATEGORY } from './policy';
+import { NEW_LEDGER_ROWS, UNMATCHED_CATEGORY, USUAL_CATEGORIES } from './policy';
 import type { CategoryRuleSet } from '../bankImport/types';
 import type { FiledBy } from '../filedBy';
 import type { FilingReason } from './decide';
@@ -30,6 +30,13 @@ export interface RowFiling {
   /** Its index into the request's rows. */
   index: number;
   type: Direction;
+  /** The row as the import reads it, for a review to show. */
+  date: string;
+  description: string;
+  amount: number;
+  currency: string;
+  /** The account's name; '' when the row names none. */
+  account: string;
   /** Rows with one key are one payee's. */
   payeeKey: string;
   payee: string;
@@ -51,6 +58,11 @@ export interface ImportFiling {
   rows: RowFiling[];
   /** The person's own rows it learned from. */
   learnedFrom: number;
+  /**
+   * The categories most of the person's payees are under: shortcuts beside a row with no offer.
+   * No guess about that row, and never filed by.
+   */
+  usual: Record<Direction, OfferedCategory[]>;
 }
 
 /**
@@ -98,6 +110,8 @@ export interface FilingCandidate {
   beneficiary: string;
   payor: string;
   amount: number;
+  currency: string;
+  account: string;
   /** The category the row names, read from its cells. */
   categoryName: string;
 }
@@ -146,8 +160,8 @@ export function planFiling(args: {
 }): { byIndex: Map<number, PlannedFiling>; filing: ImportFiling } {
   const { categories } = args;
   const byId = new Map(categories.map((category) => [category.id, category]));
-  const isLoan = (id: number): boolean => {
-    const flag = byId.get(id)?.holds_loans;
+  const isLoan = (key: CategoryKey): boolean => {
+    const flag = key.startsWith('#') && byId.get(Number(key.slice(1)))?.holds_loans;
     return flag === true || flag === 1 || flag === '1';
   };
 
@@ -178,7 +192,11 @@ export function planFiling(args: {
   }
 
   const byIndex = new Map<number, PlannedFiling>();
-  const filing: ImportFiling = { rows: [], learnedFrom: 0 };
+  const filing: ImportFiling = {
+    rows: [],
+    learnedFrom: 0,
+    usual: { expense: [], income: [] },
+  };
   const choiceOf = (row: FilingCandidate, type: Direction): PlannedFiling | null => {
     const choice = readCategoryChoice(args.choices?.[row.index]);
     if (!choice) return null;
@@ -250,7 +268,7 @@ export function planFiling(args: {
     return { id, name: byId.get(id)!.name };
   };
 
-  const answers = answerRows(
+  const { answers, usual } = answerRows(
     open.map(({ row, type, guess }): RowToFile => ({
       index: row.index,
       row: read(row, type),
@@ -260,6 +278,12 @@ export function planFiling(args: {
     args.rules,
     categories
   );
+  for (const type of ['expense', 'income'] as const) {
+    filing.usual[type] = usual[type]
+      .filter((key) => !isLoan(key))
+      .slice(0, USUAL_CATEGORIES)
+      .map(offered);
+  }
   for (const { row, type, given: word } of open) {
     const answer = answers.get(row.index) as RowAnswer;
     const offers = answer.offers.map(({ category, reason }) => ({
@@ -269,10 +293,7 @@ export function planFiling(args: {
     // A catch-all the sheet gives stays, and money lent or borrowed is never guessed: filing it
     // would open a loan with whoever the row names.
     const keeps = word !== null && !saysNoCategory(word);
-    const lends =
-      answer.file !== null &&
-      answer.file.category.startsWith('#') &&
-      isLoan(Number(answer.file.category.slice(1)));
+    const lends = answer.file !== null && isLoan(answer.file.category);
     const file =
       answer.file && !keeps && !lends
         ? { category: offered(answer.file.category), reason: answer.file.reason }
@@ -280,6 +301,11 @@ export function planFiling(args: {
     filing.rows.push({
       index: row.index,
       type,
+      date: row.date,
+      description: row.description,
+      amount: row.amount,
+      currency: row.currency,
+      account: row.account,
       payeeKey: answer.payeeKey,
       payee: answer.payee,
       given: word,

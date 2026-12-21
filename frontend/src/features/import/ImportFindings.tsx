@@ -86,7 +86,9 @@ export function ImportFindings(props: { flow: ImportFlow }) {
   const total = () => flow.currentRows().length
   const existing = () => flow.existingDuplicates() ?? 0
   const repeats = () => flow.duplicateIndices().length
-  const toCreate = () => flow.newCategories().length + flow.newAccounts().length
+  // The rows' own, and the ones picked for the open rows.
+  const newCategoryCount = () => flow.newCategories().length + flow.pickedCategories().length
+  const toCreate = () => newCategoryCount() + flow.newAccounts().length
 
   const readDifferentlyRows = () => new Set(readDifferently().flatMap((issue) => issue.rows)).size
   const noteCount = () =>
@@ -110,8 +112,7 @@ export function ImportFindings(props: { flow: ImportFlow }) {
           ? n(pairs().length, 'linked move', 'linked moves')
           : n(pairs().length, 'move recorded twice', 'moves recorded twice')
       )
-    if (flow.newCategories().length > 0)
-      parts.push(n(flow.newCategories().length, 'new category', 'new categories'))
+    if (newCategoryCount() > 0) parts.push(n(newCategoryCount(), 'new category', 'new categories'))
     if (flow.newAccounts().length > 0)
       parts.push(n(flow.newAccounts().length, 'new account', 'new accounts'))
     if (noteCount() > 0) parts.push(n(noteCount(), 'note', 'notes'))
@@ -241,7 +242,7 @@ export function ImportFindings(props: { flow: ImportFlow }) {
         <Show when={toCreate() > 0}>
           <div class={styles.findingsGroup} data-test-id="import-will-create">
             <h4 class={styles.findingsGroupTitle}>Will be created</h4>
-            <Show when={flow.newCategories().length > 0}>
+            <Show when={newCategoryCount() > 0}>
               <div class={styles.finding} data-test-id="import-new-categories">
                 <div class={styles.findingHead}>
                   <p class={styles.findingText}>New categories</p>
@@ -267,6 +268,13 @@ export function ImportFindings(props: { flow: ImportFlow }) {
                     )}
                   </For>
                 </div>
+                <Show when={flow.pickedCategories().length > 0}>
+                  <ul class={styles.rowChips} data-test-id="import-picked-categories">
+                    <For each={flow.pickedCategories()}>
+                      {({ name }) => <li class={styles.rowChip}>{name}</li>}
+                    </For>
+                  </ul>
+                </Show>
               </div>
             </Show>
             <Show when={flow.newAccounts().length > 0}>

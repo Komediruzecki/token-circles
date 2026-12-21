@@ -419,7 +419,8 @@ describe('daily sheet sync — importing', () => {
         ROW_COFFEE,
         '2026-03-05,Broken amount,"1,2,3",Food', // not a number under any separator rule
         ',Undated payment,12.00,Food', // no date at all
-        ',Undated refund,7.00,Food' // ditto — two warnings against one skip, so a mix-up shows
+        ',Undated refund,7.00,Food', // ditto — two warnings against one skip, so a mix-up shows
+        '2026-03-06,First time plumbus,9.00,' // no category, and no earlier row to learn one from
       ),
     });
 
@@ -427,12 +428,13 @@ describe('daily sheet sync — importing', () => {
 
     const logs = await logsFor();
     expect(logs).toHaveLength(1);
-    // Coffee + both undated rows imported; the ambiguous "1,2,3" amount could not be read.
-    expect(logs[0].imported).toBe(3);
+    // All but the ambiguous "1,2,3" amount, which could not be read.
+    expect(logs[0].imported).toBe(4);
     expect(JSON.parse(logs[0].details!)).toMatchObject({
       mode: 'daily-sync',
       rows_skipped_invalid: 1,
       rows_with_warnings: 2,
+      rows_without_category: 1,
     });
 
     const undated = (await txFor()).find((t) => t.description === 'Undated payment');

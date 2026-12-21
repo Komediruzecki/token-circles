@@ -74,6 +74,15 @@ import type { AfterImport } from './import/ImportAfter'
 import type { ImportSummary } from './import/importFlow'
 import type { SheetToKeep } from './import/keepSheet'
 
+/**
+ * The upload step's two parts. With a sheet saved, its Sync is what the person came for most days,
+ * so it stands first; without one the methods do.
+ */
+const SHEETS_FIRST = ['sheets', 'methods'] as const
+const METHODS_FIRST = ['methods', 'sheets'] as const
+/** The methods show first when the saved sheets take longer than this to read. */
+const ORDER_WAIT_MS = 400
+
 export default function Import() {
   // The last import, for the card at the top of the page (ImportAfter.tsx): its result, the
   // balances it changed and the subscription scan. Replaced when another import lands, gone on
@@ -139,6 +148,7 @@ export default function Import() {
       leftOut: summary.leftOut,
       mirrored: summary.mirrored ?? '',
       toCheck: summary.toCheck ?? 0,
+      withoutCategory: summary.withoutCategory ?? 0,
       excluded: summary.excluded ?? [],
       unnamedLoanRows: summary.unnamedLoanRows,
       unnamedLoanMessage: summary.unnamedLoanMessage,
@@ -163,6 +173,29 @@ export default function Import() {
     }
   }
 
+  // Which part stands first, decided when the profile's saved sheets are first read and left alone
+  // after: adding a sheet or removing the last one moves nothing under the person's finger. Decided
+  // again on another profile, and when the step comes back after an import.
+  const [order, setOrder] = createSignal<'sheets' | 'methods' | null>(null)
+  let orderOf: number | null = null
+  let uploadParts: HTMLDivElement | undefined
+  const sheetsRead = (count: number) => {
+    const profileId = untrack(() => state.currentProfile?.id ?? 0)
+    if (orderOf === profileId) return
+    orderOf = profileId
+    // Read late, with the person already at work in the methods: they stay where they are.
+    if (order() !== null && uploadParts?.contains(document.activeElement)) return
+    setOrder(count > 0 ? 'sheets' : 'methods')
+  }
+  onMount(() => {
+    const wait = setTimeout(() => {
+      if (order() === null) setOrder('methods')
+    }, ORDER_WAIT_MS)
+    onCleanup(() => {
+      clearTimeout(wait)
+    })
+  })
+
   const flow = createImportFlow({
     beforeImport: beforeAnImport,
     onImported: (summary) => {
@@ -178,6 +211,7 @@ export default function Import() {
   createEffect(
     on(flow.activeStep, (step) => {
       if (step !== 'preview') setSummary(false)
+      if (step !== 'upload') orderOf = null
     })
   )
 
@@ -393,15 +427,27 @@ export default function Import() {
 
       {/* Form content */}
       <Show when={flow.activeStep() === 'upload'}>
-        <ImportDataEntry flow={flow} onProcessBank={processBank} />
-      </Show>
-      <Show when={flow.activeStep() === 'upload'}>
-        <ConnectedSources
-          beforeImport={beforeAnImport}
-          onImported={(summary) => {
-            landed(summary, null, [])
-          }}
-        />
+        <div
+          ref={(el) => (uploadParts = el)}
+          classList={{ [styles.methodsSettling]: order() === null }}
+        >
+          {/* Keyed by name, so a change of order moves the parts and keeps what is typed in them. */}
+          <For each={order() === 'sheets' ? SHEETS_FIRST : METHODS_FIRST}>
+            {(part) =>
+              part === 'sheets' ? (
+                <ConnectedSources
+                  beforeImport={beforeAnImport}
+                  onImported={(summary) => {
+                    landed(summary, null, [])
+                  }}
+                  onRead={sheetsRead}
+                />
+              ) : (
+                <ImportDataEntry flow={flow} onProcessBank={processBank} />
+              )
+            }
+          </For>
+        </div>
       </Show>
       <Show when={flow.activeStep() === 'mapping' && !preparing()}>
         <ImportMappingStep flow={flow} />
@@ -455,6 +501,7 @@ export default function Import() {
                           rows_left_out_mirrored?: number
                           rows_linked?: number
                           transfers_to_check?: number
+                          rows_without_category?: number
                           issues?: string[]
                           rows_with_warnings?: number
                         })
@@ -465,6 +512,7 @@ export default function Import() {
                 })()
                 return (
                   <details
+                    data-test-id="import-log"
                     style={{
                       border: '1px solid var(--border)',
                       'border-radius': '8px',
@@ -583,6 +631,9 @@ export default function Import() {
                             Review transfers
                           </a>
                         </span>
+                      )}
+                      {(details?.rows_without_category ?? 0) > 0 && (
+                        <span>Rows without a category: {details!.rows_without_category}</span>
                       )}
                       <For each={details?.issues ?? []}>{(message) => <span>{message}</span>}</For>
                       {(details?.rows_with_warnings ?? 0) > 0 && (

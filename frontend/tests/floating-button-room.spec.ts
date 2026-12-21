@@ -112,6 +112,8 @@ async function checkPages(page: Page, pages: [route: string, header: string][]):
       await expect(
         page.locator('[data-page-active="true"] [data-test-id="loading-state"]')
       ).toHaveCount(0, { timeout: 30_000 })
+      // With its table of columns folded, Import fits one screen, and nothing would be hidden.
+      if (route === 'import') await page.getByTestId('import-expected-toggle').click()
       await scrollToEnd(page)
 
       const room = await roomForTheButton(page)

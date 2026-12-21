@@ -6,6 +6,11 @@
   margin-top: 24px;
 }
 
+/* Above the import methods, where a saved sheet puts it (Import.tsx). */
+.section:first-child {
+  margin: 0 0 24px;
+}
+
 .head {
   display: flex;
   align-items: center;

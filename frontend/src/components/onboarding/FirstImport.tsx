@@ -33,6 +33,7 @@ import { getLocalCurrency } from '../../core/api'
 import { listAdapters } from '../../core/bankImport'
 import { IMPORT_ACCOUNT_TYPES } from '../../features/import/accountTypeChoices'
 import { createImportFlow, namesItsAccounts } from '../../features/import/importFlow'
+import { PreviewCategories } from '../../features/import/PreviewCategories'
 import { dayText } from '../../utils/dayText'
 import styles from './Onboarding.module.css'
 import { inOtherCurrency, newAccountName, statementTargets } from './statementTargets'
@@ -719,7 +720,8 @@ export function FirstImportPanel(props: {
   const busy = () => importer.state() === 'reading' || importer.importing()
 
   const categoriesLine = () => {
-    const names = importer.flow.newCategories()
+    const { flow } = importer
+    const names = [...flow.newCategories(), ...flow.pickedCategories().map(({ name }) => name)]
     return names.length === 0 ? '' : `New categories: ${someOf(names)}.`
   }
 
@@ -1029,6 +1031,14 @@ export function FirstImportPanel(props: {
           <div class={styles.fileList}>
             <Index each={importer.files()}>{(entry) => fileCard(entry)}</Index>
           </div>
+          <Show when={importer.state() === 'ready'}>
+            <PreviewCategories
+              flow={importer.flow}
+              onImport={() => {
+                void importer.importNow()
+              }}
+            />
+          </Show>
           <Show when={importer.state() === 'ready' && categoriesLine()}>
             <p class={styles.hint} data-test-id="onboarding-import-categories">
               {categoriesLine()}

@@ -2210,6 +2210,9 @@ export function planImport(
   const heldCategoryOf = (key: string, type: 'income' | 'expense') =>
     categoryForImportRow(categories, key, type) ??
     (namedIncome(key) ? existingOf(key, 'income') : undefined);
+  const accountNames = new Map<number | null, string>(
+    catalog.accounts.map(({ id, name }) => [id, name])
+  );
   const { byIndex: filings, filing } = planFiling({
     rows: survivors
       .filter((row) => !row.held)
@@ -2221,6 +2224,8 @@ export function planImport(
         beneficiary: text(row.row.beneficiary),
         payor: text(row.row.payor),
         amount: row.amount,
+        currency: row.currency,
+        account: accountNames.get(row.accountId) ?? row.mopRaw,
         categoryName: row.categoryName,
       })),
     stored: catalog.transactions,

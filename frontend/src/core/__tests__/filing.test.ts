@@ -51,7 +51,7 @@ function answer(
   guess?: string
 ): RowAnswer {
   const rows = [{ index: 0, row: one, ...(guess === undefined ? {} : { guess }) }]
-  return answerRows(rows, history, rules, CATEGORIES).get(0)!
+  return answerRows(rows, history, rules, CATEGORIES).answers.get(0)!
 }
 
 const fileOf = (one: RowAnswer) => one.file?.category ?? null
@@ -343,6 +343,8 @@ describe('which rows of an import are asked about', () => {
         beneficiary: '',
         payor: '',
         amount: 10,
+        currency: 'EUR',
+        account: 'Everyday',
         categoryName: name,
       })),
       stored: [],
@@ -420,6 +422,37 @@ describe('which rows of an import are asked about', () => {
     expect(plan([{ name: '' }], null, { stored }).filing).toMatchObject({
       learnedFrom: 100,
       rows: [{ filed: null, ready: false }],
+    })
+  })
+
+  it('beside a row with no offer, the categories most payees are under: payees, not rows', () => {
+    const under = (category_id: number, payees: string[]) =>
+      payees.map((description, i) => ({
+        type: 'expense',
+        date: '2026-10-01',
+        description,
+        amount: i + 1,
+        category_id,
+      }))
+    const stored = [
+      ...under(4, Array<string>(9).fill('ZORBLATT MARKET')),
+      ...under(1, ['GAZORP GRILL', 'FLOOP DINER', 'SNORP CAFE', 'BLIP TAVERN']),
+      ...under(2, ['QUIMBY TOOLS', 'FNORD SOCKS', 'WIBBLE BOOKS']),
+      ...under(7, [
+        'ANNA PLUMBUS',
+        'BORIS PLUMBUS',
+        'CARLA PLUMBUS',
+        'DORA PLUMBUS',
+        'EMIL PLUMBUS',
+      ]),
+    ]
+    const categories = [...CATEGORIES, { id: 7, name: 'Lent', type: 'expense', holds_loans: 1 }]
+    expect(plan([{ name: '' }], null, { stored, categories }).filing.usual).toEqual({
+      expense: [
+        { id: 1, name: 'Eating out' },
+        { id: 2, name: 'Shopping' },
+      ],
+      income: [],
     })
   })
 })

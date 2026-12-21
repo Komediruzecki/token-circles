@@ -5,7 +5,7 @@
  * Only rows the person filed are read (fileRows.ts): never one the app filed and nobody touched,
  * which would let a guess confirm itself.
  */
-import { AGREEMENT, LEVELS, NEWEST_ROWS, ROWS_NEEDED } from './policy';
+import { AGREEMENT, LEVELS, NEWEST_ROWS, ROWS_NEEDED, USUAL_PAYEES } from './policy';
 import { nameReader } from './words';
 import type { Level } from './policy';
 import type { ReadName } from './words';
@@ -95,6 +95,11 @@ export class History {
   /** The names a text is searched for: a whole payee or description of up to three words. */
   private readonly names = new Map<string, Tally>();
   private readonly spread = new Map<string, Set<CategoryKey>>();
+  /** The payees each category was given, by direction. */
+  private readonly payees = {
+    expense: new Map<CategoryKey, Set<string>>(),
+    income: new Map<CategoryKey, Set<string>>(),
+  };
   rows = 0;
 
   /** The rows go in from the oldest to the newest. */
@@ -102,6 +107,12 @@ export class History {
     this.rows++;
     const seen: Seen = { category, press };
     for (const { key } of keysOf(row)) put(this.tallies, key, seen);
+    if (row.named) {
+      const payees = this.payees[row.direction];
+      const known = payees.get(category);
+      if (known) known.add(row.lead.join(' '));
+      else payees.set(category, new Set([row.lead.join(' ')]));
+    }
     const names = new Set<string>();
     for (const words of [row.party, row.desc]) {
       if (words.length === 0 || words.length > 3 || words.join('').length < 3) continue;
@@ -114,6 +125,14 @@ export class History {
       if (categories) categories.add(category);
       else this.spread.set(party, new Set([category]));
     }
+  }
+
+  /** The categories with the most payees, for a payee nothing else is known of. */
+  usual(direction: Direction): CategoryKey[] {
+    return [...this.payees[direction]]
+      .filter(([, payees]) => payees.size >= USUAL_PAYEES)
+      .sort(([, a], [, b]) => b.size - a.size)
+      .map(([category]) => category);
   }
 
   /** How many categories the row's payee was seen under. */

@@ -74,6 +74,14 @@ export const WORDS_SURE = 0.9;
 /** The offers a row gets at most. */
 export const MAX_OFFERS = 3;
 
+/**
+ * A row nothing is offered for gets the categories most payees are under, as shortcuts: this many,
+ * each with this many payees. Payees, not rows: a new payee is the likelier to be a restaurant
+ * than a second supermarket, however often the first one shows up.
+ */
+export const USUAL_CATEGORIES = 3;
+export const USUAL_PAYEES = 3;
+
 /** A payee seen under this many categories says little: a person's own name on their transfers. */
 export const SPREAD_PARTY = 5;
 

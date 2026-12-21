@@ -89,6 +89,11 @@ export const filing = [
         {
           index: 0,
           type: 'expense',
+          date: '2026-11-09',
+          description: 'KONOBA ZORBLATT 0042 SPLIT HR',
+          amount: 22.1,
+          currency: 'EUR',
+          account: 'Everyday',
           payeeKey: 'expense|konoba zorblatt',
           payee: 'Konoba Zorblatt',
           given: null,
@@ -107,6 +112,11 @@ export const filing = [
         {
           index: 1,
           type: 'expense',
+          date: '2026-11-10',
+          description: 'FIRST TIME PLUMBUS',
+          amount: 7,
+          currency: 'EUR',
+          account: 'Everyday',
           payeeKey: 'expense|first time plumbus',
           payee: 'First Time Plumbus',
           given: null,
@@ -297,6 +307,34 @@ export const filing = [
         imported: 0,
         duplicates: 6,
       });
+    }
+  ),
+
+  scenario(
+    'a category named for an expense is an expense category, beside an income one of the name',
+    async (api, expect) => {
+      await account(api, expect, 'Everyday', 1000);
+      await addCategory(api, expect, 'Gifts', 'income');
+      const rows = [spent(9, 'PLUMBUS ONE', '2.00', 'Other')];
+      const choice = { approvedCategories: [], categoryChoices: [{ name: 'Gifts' }] };
+      const preview = await run(api, expect, rows, statement([''], { ...choice, dry_run: true }));
+      expect(preview.new_categories).toEqual(['Gifts']);
+      expect(await run(api, expect, rows, statement([''], choice))).toMatchObject({
+        imported: 1,
+        without_category: 0,
+        created_categories: ['Gifts'],
+      });
+      const categories = await rowsOf(api, expect, '/api/categories');
+      const [filed] = await listTransactions(api, expect);
+      expect(
+        categories
+          .filter((category) => category.name === 'Gifts')
+          .map((category) => [category.type, category.id === filed!.category_id])
+          .sort()
+      ).toEqual([
+        ['expense', true],
+        ['income', false],
+      ]);
     }
   ),
 
