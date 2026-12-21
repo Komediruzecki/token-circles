@@ -13,6 +13,10 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Dashboard's Summary reads as one list.** Each figure's change shows in full under it, Net worth says it is today's, and a press anywhere on a row picks the figure the chart shows.
 - **Your next step folds, and Views can switch it off.** Fold the card on Overview to its step, or switch it off in Views. Either way it stays put after a reload, and Reset to defaults brings it back. Reset also says when there is nothing to reset, and confirms when it has put the view back.
 
+### Fixed
+
+- **Bills, Budgets and Emergency Fund count what is really due.** Remaining this month on Bills is what's left to pay by the month's end, a yearly bill in full in its month, and a budget's forecast counts each bill once, so rent paid at its budget no longer reads as running hot. Emergency Fund averages your full months, as Progress does, and Housing counts a yearly subscription as a twelfth a month.
+
 ## [6.0.0] — 2026-12-21
 
 ### Added

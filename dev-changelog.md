@@ -126,6 +126,71 @@ completely ... from that views settings panel".
     the fill, the focus ring and the confirmation; folding surviving a reload; switching off
     surviving a reload, and Reset.
 
+### Four figures that were wrong on the example data (#921)
+
+An audit of Example Mid Income on 21 December 2026 measured each; every figure below is from the
+built-in example data. Server and local-first read the same shared code.
+
+- **Bills, "Remaining <Month>"** (`BillsRedesign.tsx`): it added up `itemMonthlyEquiv` of every
+  active bill not paid up, whenever it fell due. On 21 December it read 38 and "3 unpaid": iCloud+
+  (22nd) and Amazon Prime (27th), 11.98 together, plus the 310 car registration due on 1 January
+  at a twelfth (25.83). The same bill due on 28 December read 25.83 as well.
+  - `shared/billsDue.ts`: `datesLeftThisMonth` is every date from `nextDueDate` (overdue when
+    past) through the month's last day, each at the full amount; a weekly bill counts once per
+    date, a paused one never. `leftThisMonth` adds them up, with `paid`, the payments this month
+    so far (`paymentsThisMonth`: the month's dates up to today before the next due date, or one
+    for a payment made this month ahead of a date next month). The strip now reads
+    "Remaining Dec 11.98, 2 left · 8 paid", in cents like Next charge.
+  - A monthly bill counts once a month, as the list reads it: a date missed last month is the
+    missed-payment prompt's (`shared/billMissed.ts`), not a second one here.
+  - A bill has no currency field (its amount is the base currency's, `routes/bills.ts`), so
+    nothing converts.
+  - **The calendar's "2 scheduled · 0 paid" beside eight bills paid** was the example seed, not
+    the calendar: `planBills` (`exampleSeed.ts`) saved a paid bill's next date as its
+    `due_date`, which the schedule reads as the bill's first. Its date this month was then before
+    the bill began, so `dueDatesBetween` drew none of them and the matcher linked none of the
+    seeded charges. Each monthly bill is now first due on its date this month; the matcher links
+    the charges on the first read, and the calendar reads "10 scheduled · 8 paid".
+    `EXAMPLE_SEED_VERSION` is 2, so a browser seeded before is offered Refresh example data.
+- **Emergency Fund** (`routes/calculators.ts`, `handlers/calculators.ts`): both took every
+  expense from today minus twelve months and divided by the months that held one, so 11 days of
+  last December and 21 of this one each counted as a month: "13 mo avg", 4,403. Both now answer
+  `emergencyFundAnswer` (`shared/emergencyFund.ts`), whose spending is the circles' new
+  `spendingPerMonth` (`shared/guidance/facts.ts`): the tracked months `windowMonths` returns,
+  without transfer categories or categories excluded from totals, as Progress counts. Example Mid
+  Income: 12 months, 4,606, and 8,236 to six months of cover (the audit's 4,770 and 9,220 counted
+  the 1,890 lent to friends in the Loans category, which no other total counts).
+  - With no full month the average is 0, `monthsWithData` 0, and the page reads "No full month
+    yet" where it read "Profile baseline" or "Live baseline".
+  - `monthsOfCoverage` was 999 on the Worker with no spending and missing in local-first; no
+    screen reads it. It is now to a tenth, or null, in both. local-first no longer answers
+    `totalBalance` and `accounts`, which nothing read. The `emergency-fund-extras` difference is
+    settled and deleted; the contract scenario pins the whole answer.
+- **Budget warnings** (`advice.ts` `budgetDrift`, `budgetsMath.ts`): both carried everything spent
+  forward at the month's pace. Progress said "Housing is running hot" for rent paid once at its
+  budget, and Budgets forecast Subscriptions 38 over its 140 (120.91 over 21 days of 31). Budgets
+  left out categories whose name matched `/housing|rent|mortgage/`, so "Najam" was carried forward
+  and "Parents" was not.
+  - `shared/budgetForecast.ts` `forecastSpending`: spent so far, plus the category's bills still
+    due (`billsByCategory`), plus the pace of the rest, where the rest is spending less its bills'
+    payments this month. A net refund is not carried forward. `settled` (bills paid, none left,
+    nothing else) replaces `isFixedCost` for the flagged category and the table's "Funded".
+  - Budgets reads `/api/bills` (household) for the current month only; Progress passes its
+    snapshot's bills. The advice now says what the forecast is: "Groceries is on course for
+    1021.52 by the month's end, above its budget."
+  - Example Mid Income: Housing 1,650 of 1,650, no warning. Subscriptions 137.63 of 140: the
+    120.91 spent, the 11.98 iCloud+ and Amazon Prime still ask, and 4.74 for the Audible charge
+    (9.95, no bill) at its pace.
+- **Housing, Subscription Tracker** (`Housing.tsx`): it added up every amount whatever its
+  frequency, and labelled anything not monthly or weekly "Biweekly". It now adds the
+  `monthlyEquivalent` Bills uses, and `frequencyLabel` (`core/subscriptionMath.ts`, shared with
+  Bills) names each one.
+- Tests: `billsDue.test.ts`, `billsRemaining.test.tsx` (the example seed in Kiritimati),
+  `exampleFigures.test.ts`, `housingSubscriptions.test.tsx`, new cases in `advice.test.ts` and
+  `budgetsMath.test.ts`, the emergency fund contract scenario, and the emergency fund cases in
+  `local-today`, `calendar-months` and `currency-reporting` (worker) and their local-first twins,
+  rewritten to full months.
+
 ## [6.0.0] — 2026-12-21
 
 ### Security fixes before v6.0.0 (#909)
