@@ -71,13 +71,25 @@ const findOf = (found: ReturnType<typeof detect>, name: string) => {
 }
 
 describe('a bill named by the person, not by the payee', () => {
-  it('"Rent" with no payee words looks like the lettings company\'s payments, which stay new', () => {
+  // "Rent" shares no word with BRAMBLE LETTINGS: it is never offered on its own, as a link teaches
+  // the bill the find's words, which may be anyone's. It is among the bills the person can pick.
+  it('"Rent" with no payee words is a bill the lettings payments could be, which stay new', () => {
     const lettings = findOf(detect(LETTINGS, [rent()]), 'BRAMBLE LETTINGS LTD')
     expect(lettings.alreadyTracked).toBe(false)
     expect(lettings.trackedBy).toBeUndefined()
-    expect(lettings.looksLike).toEqual({ id: 7, name: 'Rent', profile_id: 4 })
+    expect(lettings.looksLike).toBeUndefined()
+    expect(lettings.couldBe).toEqual([{ id: 7, name: 'Rent', profile_id: 4 }])
     // What a link to it would teach the bill.
     expect(lettings.payeePattern).toBe('bramble lettings')
+  })
+
+  it('a bill whose name shares a word with the payee is offered on its own', () => {
+    const lettings = findOf(
+      detect(LETTINGS, [rent({ name: 'Bramble flat' }), rent({ id: 8 })]),
+      'BRAMBLE LETTINGS LTD'
+    )
+    expect(lettings.looksLike).toEqual({ id: 7, name: 'Bramble flat', profile_id: 4 })
+    expect(lettings.couldBe).toEqual([{ id: 8, name: 'Rent', profile_id: 4 }])
   })
 
   it("is tracked once the bill keeps the payee's words, and says by which bill", () => {
@@ -121,7 +133,8 @@ describe('a bill named by the person, not by the payee', () => {
     const copilot = findOf(detect(COPILOT, [hosting]), 'GitHub Copilot')
     expect(copilot).toMatchObject({ matchedVia: 'catalog', frequency: 'yearly' })
     expect(copilot.alreadyTracked).toBe(false)
-    expect(copilot.looksLike).toEqual({ id: 9, name: 'Code hosting', profile_id: 4 })
+    expect(copilot.looksLike).toBeUndefined()
+    expect(copilot.couldBe).toEqual([{ id: 9, name: 'Code hosting', profile_id: 4 }])
   })
 })
 
@@ -145,8 +158,11 @@ describe('a charge that already pays a bill', () => {
 })
 
 describe('what is not proposed as the same bill', () => {
-  const looksLike = (bills: ExistingBillLike[]) =>
-    findOf(detect(LETTINGS, bills), 'BRAMBLE LETTINGS LTD').looksLike
+  /** The bill offered, or else the first the person could pick. */
+  const looksLike = (bills: ExistingBillLike[]) => {
+    const find = findOf(detect(LETTINGS, bills), 'BRAMBLE LETTINGS LTD')
+    return find.looksLike ?? find.couldBe?.[0]
+  }
 
   it('a bill of another frequency', () => {
     // Yearly on 1 July: the day fits, and the amount; the period does not.
@@ -190,6 +206,7 @@ describe('what is not proposed as the same bill', () => {
     )
     expect(findOf(found, 'EXAMPLE STORAGE').trackedBy).toEqual({ id: 7, name: 'Rent' })
     expect(findOf(found, 'BRAMBLE LETTINGS LTD').looksLike).toBeUndefined()
+    expect(findOf(found, 'BRAMBLE LETTINGS LTD').couldBe).toBeUndefined()
   })
 
   // Review finding 1: a bill tracked by its name has its payee already. Offered for another find,
@@ -217,6 +234,7 @@ describe('what is not proposed as the same bill', () => {
     )
     expect(findOf(found, 'Netflix').alreadyTracked).toBe(true)
     expect(findOf(found, 'EXAMPLE CLOUD').looksLike).toBeUndefined()
+    expect(findOf(found, 'EXAMPLE CLOUD').couldBe).toBeUndefined()
   })
 
   it('a bill whose name tracks a regular payment the finder found', () => {
@@ -230,6 +248,7 @@ describe('what is not proposed as the same bill', () => {
     )
     expect(findOf(found, 'BRAMBLE LETTINGS LTD').alreadyTracked).toBe(true)
     expect(findOf(found, 'EXAMPLE STORAGE').looksLike).toBeUndefined()
+    expect(findOf(found, 'EXAMPLE STORAGE').couldBe).toBeUndefined()
   })
 })
 
@@ -278,9 +297,10 @@ describe('a find charged in another currency', () => {
   it('is compared with the bill in the base currency', () => {
     const near = findOf(detect(inDollars(1030, 950), [rent()]), 'BRAMBLE LETTINGS LTD')
     expect(near.amount).toBe(1030)
-    expect(near.looksLike).toEqual({ id: 7, name: 'Rent', profile_id: 4 })
+    expect(near.couldBe).toEqual([{ id: 7, name: 'Rent', profile_id: 4 }])
     const far = findOf(detect(inDollars(950, 870), [rent()]), 'BRAMBLE LETTINGS LTD')
     expect(far.looksLike).toBeUndefined()
+    expect(far.couldBe).toBeUndefined()
   })
 })
 
@@ -306,6 +326,7 @@ describe('a bill named for a service', () => {
     const vpn = findOf(detect(nordvpn, [spotify]), 'NordVPN')
     expect(vpn.matchedVia).toBe('catalog')
     expect(vpn.looksLike).toBeUndefined()
+    expect(vpn.couldBe).toBeUndefined()
   })
 
   it('is no lookalike for a regular payment to a payee that is not that service', () => {
@@ -313,5 +334,6 @@ describe('a bill named for a service', () => {
       paid(90 + i, 'EXAMPLE STORAGE', 11.99, `2026-${m}-13`)
     )
     expect(findOf(detect(storage, [spotify]), 'EXAMPLE STORAGE').looksLike).toBeUndefined()
+    expect(findOf(detect(storage, [spotify]), 'EXAMPLE STORAGE').couldBe).toBeUndefined()
   })
 })

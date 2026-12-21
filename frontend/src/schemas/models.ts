@@ -196,6 +196,8 @@ export const BillSchema = z.object({
   // What the payments matcher reads (shared/billMatcher.ts): the payee's words, and the range an
   // amount that varies stays in.
   payee_pattern: z.string().nullable().optional(),
+  // The saved words name no payee on the profile's rows (shared/payeeWords.ts): read as none.
+  payee_words_inert: z.boolean().or(z.number()).optional(),
   amount_min: z.number().nullable().optional(),
   amount_max: z.number().nullable().optional(),
   // The last due date autopay recorded (shared/billAutopay.ts), or none.

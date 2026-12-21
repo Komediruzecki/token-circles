@@ -13,7 +13,9 @@
  * has no such category, and its monthly payment is still found.
  *
  * The rest are grouped by payee: the beneficiary, else the description, normalised and without
- * digits, so reference and card numbers do not split one payee in many. A group is a regular
+ * digits, so reference and card numbers do not split one payee in many. A text that is the account
+ * holder's own name (shared/payeeWords.ts) is skipped for the next one: a sheet that writes the
+ * holder in the beneficiary column of most rows no longer makes one payee of all their spending. A group is a regular
  * payment when three or more of its charges keep to one amount (`pickAmountCluster`), the median
  * gap between them has a cadence (`cadenceFromGapDays`), at least three gaps in four have that
  * cadence too, and the last charge is at most one and a half periods old. Four or more charges
@@ -36,6 +38,7 @@ import { baseAmountOf } from '../../../shared/billPayments'
 import { isLoanCategory } from '../../../shared/dataScope'
 import { categoryLookup, effectiveKind, holdsTransfers } from '../../../shared/guidance/kinds'
 import { payeeKey, payeePatternOf, payeeText } from '../../../shared/payeeText'
+import { wordsToLearn } from '../../../shared/payeeWords'
 import {
   cadenceFromGapDays,
   chargeEvidence,
@@ -53,6 +56,7 @@ import {
 import { trackingOf } from './scanTracking'
 import type { BillType } from '../../../shared/billSchema'
 import type { CategoryLookup, Kind, KindedCategory } from '../../../shared/guidance/kinds'
+import type { PayeeWordStats } from '../../../shared/payeeWords'
 import type { DetectedFrequency, GroupTxn } from './chargePatterns'
 import type { LinkedTransactions } from './scanTracking'
 import type {
@@ -98,6 +102,12 @@ export interface FindRecurringOptions {
   categories?: readonly KindedCategory[]
   /** The charges that pay a bill already: a payee with one of them is tracked. */
   linkedTransactionIds?: LinkedTransactions
+  /**
+   * What the profile's rows say about payee words (shared/payeeWords.ts): the account holder's own
+   * name is no payee, so charges are grouped by the next text, and words that name no payee are
+   * neither kept nor tracked by.
+   */
+  payeeWords?: PayeeWordStats
 }
 
 interface PayeeCharge extends GroupTxn {
@@ -233,7 +243,7 @@ export function findRecurringPayments(
     if (categoryId !== null && holdsTransfers(lookup(categoryId), lookup)) continue
     if (filedUnderLoans(txn, lookup)) continue
     if (isCashWithdrawal(txn)) continue
-    const payee = payeeText(txn)
+    const payee = payeeText(txn, opts.payeeWords)
     const key = payeeKey(payee)
     if (key === '') continue
     let charges = payees.get(key)
@@ -271,8 +281,18 @@ export function findRecurringPayments(
     const nameKey = payeeKey(name)
     // Every charge to the payee, the ones at another amount too: one paying a bill makes the payee
     // that bill's, whatever the bill is called.
-    const tracking = trackingOf(charges, existingBills, opts.linkedTransactionIds)
-    const pattern = payeePatternOf(run.map((t) => t.payee))
+    const tracking = trackingOf(
+      charges,
+      existingBills,
+      opts.linkedTransactionIds,
+      opts.payeeWords,
+      {
+        amount: baseAmountOf(latest.texts),
+        frequency: cadence,
+        run,
+      }
+    )
+    const pattern = wordsToLearn(payeePatternOf(run.map((t) => t.payee)), opts.payeeWords)
     found.push({
       key: `recurring:${key}`,
       name,
@@ -292,6 +312,7 @@ export function findRecurringPayments(
         tracked.has(key) || (nameKey !== '' && tracked.has(nameKey)) || tracking.tracked,
       ...nameTrackers(tracked, key, nameKey),
       ...(tracking.by ? { trackedBy: tracking.by } : {}),
+      ...(tracking.how ? { trackedHow: tracking.how } : {}),
       ...(pattern === null ? {} : { payeePattern: pattern }),
       matchedVia: 'recurring',
       billType: billTypeOf(categoryId, lookup),

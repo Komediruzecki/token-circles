@@ -36,8 +36,10 @@ import {
   periodBegun,
 } from './billSchedule';
 import { namesBillByWords, payeeFits, payeePatternOf, payeeText } from './payeeText';
+import { keptPattern, wordsToLearn } from './payeeWords';
 import type { BillCharge, BillPaymentKind, ReplacedPayment } from './billPayments';
 import type { PayeeTexts } from './payeeText';
+import type { PayeeWordStats } from './payeeWords';
 import type { BillTiming } from './billSchedule';
 
 /** What the matcher reads of a bill. */
@@ -47,6 +49,8 @@ export interface MatchBill extends BillTiming {
   amount: number;
   account_id?: number | null;
   payee_pattern?: string | null;
+  /** 1 when the saved words name no payee (shared/payeeWords.ts): the bill goes by its name. */
+  payee_words_inert?: unknown;
   amount_min?: number | null;
   amount_max?: number | null;
   is_active?: unknown;
@@ -141,6 +145,12 @@ export interface MatchInput {
   decisions: readonly MatchDecision[];
   /** The person's date. */
   today: string;
+  /**
+   * What the profile's rows say about payee words (shared/payeeWords.ts payeeWordStats): a bill's
+   * saved words that name no payee find no charge. Both runtimes leave it out and give each bill
+   * the verdict it keeps (payee_words_inert), worked out when the rows were last read.
+   */
+  payeeWords?: PayeeWordStats;
 }
 
 /** One of the Payments to check as GET /api/bills/payments-to-check answers it. */
@@ -206,15 +216,20 @@ export function newestChargeFirst(a: PaymentToCheck, b: PaymentToCheck): number 
 /**
  * The payee pattern a bill learns from the first charge a person links to it, when it has none and
  * no word of its name is in the charge's text: "Rent" paid by "BRAMBLE LETTINGS 0042" learns
- * 'bramble lettings', so the next month's charge pays it on its own. Null when it learns nothing.
+ * 'bramble lettings', so the next month's charge pays it on its own. Null when it learns nothing,
+ * and when the words name no payee on the profile `words` reads (shared/payeeWords.ts: the
+ * account holder's own name, or a prefix on everyone's charges), or the charge is a transfer
+ * (`from`).
  */
 export function patternToLearn(
   bill: { name: string; payee_pattern?: string | null },
-  charge: PayeeTexts
+  charge: PayeeTexts,
+  words?: PayeeWordStats,
+  from?: { transfer?: boolean }
 ): string | null {
   const kept = typeof bill.payee_pattern === 'string' ? bill.payee_pattern.trim() : '';
   if (kept !== '' || namesBillByWords(bill.name, charge)) return null;
-  return payeePatternOf([payeeText(charge)]);
+  return wordsToLearn(payeePatternOf([payeeText(charge, words)]), words, from);
 }
 
 export interface MatchResult {
@@ -362,7 +377,14 @@ export function matchBillPayments(input: MatchInput): MatchResult {
   // another bill from taking them meanwhile (blocked, below).
   const waiting: Candidate[] = [];
   const reach = autopayReach(input.bills, input.payments, input.today);
-  for (const bill of input.bills) {
+  // Saved words that name no payee find nothing (shared/payeeWords.ts keptPattern): the bill goes by
+  // its name, as one with no words does.
+  const bills = input.bills.map((bill) => {
+    const kept = keptPattern(bill, input.payeeWords);
+    const saved = typeof bill.payee_pattern === 'string' ? bill.payee_pattern.trim() : '';
+    return kept === saved ? bill : { ...bill, payee_pattern: null };
+  });
+  for (const bill of bills) {
     if (!isActive(bill)) continue;
     const from = matchFrom(bill, input.today);
     const earliest = reach.get(bill.id) ?? from;

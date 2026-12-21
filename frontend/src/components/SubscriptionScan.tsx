@@ -34,6 +34,14 @@ import {
 import { BILL_PAYMENT_MESSAGES } from '../../../shared/billPayments'
 import { BILL_MESSAGES, BILL_NAME_MAX, checkBillCreate } from '../../../shared/billSchema'
 import { BANK_IMPORT_HASH } from '../../../shared/importRoute'
+import { matchesPayeePattern } from '../../../shared/payeeText'
+import {
+  keptPattern,
+  PAYEE_WORDS_MESSAGES,
+  payeeWordSample,
+  payeeWordStats,
+  wordsRefusal,
+} from '../../../shared/payeeWords'
 import { createdRow } from '../core/afterLostAnswer'
 import { apiGet, apiPost, apiPut, getLocalCurrency, listRows, showToast } from '../core/api'
 import { ApiError, plainMessage } from '../core/apiError'
@@ -65,6 +73,7 @@ import { ScanEvidence } from './ScanEvidence'
 import styles from './SubscriptionScan.module.css'
 import type { JSX } from 'solid-js'
 import type { KindedCategory } from '../../../shared/guidance/kinds'
+import type { PayeeWordStats } from '../../../shared/payeeWords'
 import type { FieldErrors } from '../../../shared/refusal'
 import type { ChargesPick, PaymentCharge } from '../features/loans/loanPaymentCharges'
 import type { BillRef } from '../features/scanTracking'
@@ -179,6 +188,9 @@ const LINK_FAILED = "Couldn't link it. Try again."
 /** What the toast says when its Undo failed with no words of the server's. */
 const UNLINK_FAILED = "Couldn't undo the link. Try again."
 
+/** What a row says when "Not <bill>" failed with no words of the server's. */
+const UNTRACK_FAILED = "Couldn't take it off that bill. Try again."
+
 /** One toast at a time about a link: an Undo's answer replaces the toast it came from. */
 const LINK_CHANNEL = 'sub-scan-link'
 
@@ -241,6 +253,16 @@ export function SubscriptionScanPanel(props: SubscriptionScanPanelProps) {
   const [linkErrors, setLinkErrors] = createSignal<Record<string, string>>({})
   /** What an added row says about its bill: its latest charge could not be linked to it. */
   const [addNotes, setAddNotes] = createSignal<Record<string, string>>({})
+  /** The scanned profile's bills, as the scan read them: "Not <bill>" reads its payee words. */
+  const [scannedBills, setScannedBills] = createSignal<BillRow[]>([])
+  /** The scanned profile's rows as the payee-words guard reads them (shared/payeeWords.ts). */
+  let payeeWords: PayeeWordStats | undefined
+  /** The rows the person said are not the bill that tracked them, since the scan, by row key. */
+  const [untracked, setUntracked] = createSignal<ReadonlySet<string>>(new Set())
+  /** The rows whose "Not <bill>" is on its way. */
+  const [untracking, setUntracking] = createSignal<ReadonlySet<string>>(new Set())
+  /** The rows showing the bills they could be, after "Link to a bill". */
+  const [picking, setPicking] = createSignal<ReadonlySet<string>>(new Set())
 
   const scan = async () => {
     setScanning(true)
@@ -269,11 +291,16 @@ export function SubscriptionScanPanel(props: SubscriptionScanPanelProps) {
       setScannedProfile(profile)
       const cats = listRows<CategoryRow>(catsRes)
       setCategories(cats)
+      setScannedBills(bills)
       setAccounts(new Map(listRows<AccountRow>(accountsRes).map((a) => [a.id, a.name])))
       setNothingToScan(txns.length === 0)
+      // The profile's rows as the runtimes read them for payee words: the holder's own name is no
+      // payee, and words that name nobody are neither offered nor tracked by.
+      payeeWords = payeeWordStats(payeeWordSample(txns), ofProfile(cats, profile))
       const found = detectSubscriptions(recentForScan(txns, localToday()), bills, {
         categories: cats,
         linkedTransactionIds: linksOf(linkedRes),
+        payeeWords,
       })
       setDetected(found)
       const next: Record<string, RowState> = {}
@@ -292,6 +319,8 @@ export function SubscriptionScanPanel(props: SubscriptionScanPanelProps) {
       setLinkedTo({})
       setLinkErrors({})
       setAddNotes({})
+      setUntracked(new Set<string>())
+      setPicking(new Set<string>())
     } catch (err) {
       console.error('Subscription scan failed:', err)
       setNothingToScan(false)
@@ -320,9 +349,12 @@ export function SubscriptionScanPanel(props: SubscriptionScanPanelProps) {
     return typeof amount === 'number' ? amount : 0
   }
 
-  /** Whether a row reads as tracked: found so, added, or linked to its bill since the scan. */
+  /**
+   * Whether a row reads as tracked: found so (unless the person said it is not that bill since),
+   * added, or linked to its bill since the scan.
+   */
   const isTrackedRow = (d: DetectedSubscription) =>
-    d.alreadyTracked || added().has(d.key) || d.key in linkedTo()
+    (d.alreadyTracked && !untracked().has(d.key)) || added().has(d.key) || d.key in linkedTo()
   const selectable = createMemo(() => detected().filter((d) => !isTrackedRow(d)))
   const tracked = createMemo(() => detected().filter(isTrackedRow))
   /** The bills linked from a row since the scan: no other row offers them again. */
@@ -430,6 +462,24 @@ export function SubscriptionScanPanel(props: SubscriptionScanPanelProps) {
     }
   }
 
+  /**
+   * Add a row's bill. Payee words the runtime refuses (shared/payeeWords.ts: they name no payee on
+   * the profile's rows, which it reads as they are now) are left out and the bill is sent again:
+   * it goes by its name, as one with no words does. The refusal used to fail the add with "A detail
+   * the scan doesn't show was refused".
+   */
+  const addBill = async (body: ReturnType<typeof billOf>, profileId: number) => {
+    try {
+      return await apiPost<{ id?: unknown } | undefined>('/api/bills', body, { profileId })
+    } catch (err) {
+      const refusedWords =
+        err instanceof ApiError && err.status === 400 && Boolean(err.fields.payee_pattern)
+      if (!refusedWords || !('payee_pattern' in body)) throw err
+      const { payee_pattern: _refused, ...rest } = body
+      return apiPost<{ id?: unknown } | undefined>('/api/bills', rest, { profileId })
+    }
+  }
+
   /** Whether the bill holds the charge already: the matcher linked it before Mark paid could. */
   const holds = async (billId: number, transactionId: number, profileId: number) => {
     try {
@@ -511,17 +561,26 @@ export function SubscriptionScanPanel(props: SubscriptionScanPanelProps) {
    * profile, and the row reads tracked by it. A failure is said under the row, in the server's
    * words when it gave some.
    */
-  const linkToBill = async (d: DetectedSubscription) => {
-    const bill = d.looksLike
+  const linkToBill = async (
+    d: DetectedSubscription,
+    bill: (BillRef & { profile_id: number | null }) | undefined = d.looksLike
+  ) => {
     const pattern = d.payeePattern
     if (!bill || !pattern || linking().has(d.key) || form.submitting()) return
-    setLinking((prev) => new Set(prev).add(d.key))
-    // Linked, it is no new bill; refused, it is as it started, unticked.
-    patchRow(d.key, { included: false })
     setLinkErrors((prev) => {
       const { [d.key]: _gone, ...rest } = prev
       return rest
     })
+    // Words that name no payee on the profile are never sent (shared/payeeWords.ts), as the
+    // runtime would refuse them.
+    const refusal = wordsRefusal(pattern, payeeWords)
+    if (refusal !== null) {
+      setLinkErrors((prev) => ({ ...prev, [d.key]: PAYEE_WORDS_MESSAGES[refusal] }))
+      return
+    }
+    setLinking((prev) => new Set(prev).add(d.key))
+    // Linked, it is no new bill; refused, it is as it started, unticked.
+    patchRow(d.key, { included: false })
     try {
       await apiPut(
         `/api/bills/${String(bill.id)}`,
@@ -529,6 +588,11 @@ export function SubscriptionScanPanel(props: SubscriptionScanPanelProps) {
         { profileId: bill.profile_id }
       )
       setLinkedTo((prev) => ({ ...prev, [d.key]: { id: bill.id, name: bill.name } }))
+      setPicking((prev) => {
+        const next = new Set(prev)
+        next.delete(d.key)
+        return next
+      })
       // Undo even in the setup wizard: a wrong link teaches the bill another payee's words, and the
       // matcher would pay the bill with that payee's charges from then on.
       showToast(`Linked to "${bill.name}".`, 'success', {
@@ -541,6 +605,56 @@ export function SubscriptionScanPanel(props: SubscriptionScanPanelProps) {
       setLinkErrors((prev) => ({ ...prev, [d.key]: words || LINK_FAILED }))
     } finally {
       setLinking((prev) => {
+        const next = new Set(prev)
+        next.delete(d.key)
+        return next
+      })
+    }
+  }
+
+  /**
+   * "Not <bill>" on a row another bill tracks: the links of its charges to that bill are taken back
+   * (Mark unpaid, which says each charge is not the bill's), and the bill forgets its payee words
+   * when they are what found the charges (forget-payee, with the payments only they made). The row
+   * is a new find again, ticked, so Add makes it its own bill. A failure is said under the row.
+   */
+  const notThatBill = async (d: DetectedSubscription, by: BillRef) => {
+    if (untracking().has(d.key) || form.submitting()) return
+    const bill = scannedBills().find((b) => b.id === by.id)
+    const profileId = bill?.profile_id ?? scannedProfile()
+    setUntracking((prev) => new Set(prev).add(d.key))
+    setLinkErrors((prev) => {
+      const { [d.key]: _gone, ...rest } = prev
+      return rest
+    })
+    try {
+      const words =
+        (d.trackedHow?.words ?? false) ||
+        (bill !== undefined &&
+          keptPattern(bill, payeeWords) !== '' &&
+          d.evidence.charges.some((c) =>
+            matchesPayeePattern(keptPattern(bill, payeeWords), { description: c.description })
+          ))
+      if (words) {
+        await apiPost(`/api/bills/${String(by.id)}/forget-payee`, {}, { profileId })
+      }
+      for (const transactionId of d.trackedHow?.charges ?? []) {
+        try {
+          await apiPost(`/api/bills/${String(by.id)}/mark-unpaid`, { transactionId }, { profileId })
+        } catch (err) {
+          // Taken back already: forgetting the words took the payments only they made.
+          if (!(err instanceof ApiError && err.status === 409)) throw err
+        }
+      }
+      setUntracked((prev) => new Set(prev).add(d.key))
+      patchRow(d.key, { included: true })
+      showToast(`No longer tracked as ${by.name}.`, 'success', { channel: LINK_CHANNEL })
+    } catch (err) {
+      console.error('Failed to take the find off its bill', d.name, err)
+      const said = err instanceof ApiError && err.status !== 0 ? err.message : ''
+      setLinkErrors((prev) => ({ ...prev, [d.key]: said || UNTRACK_FAILED }))
+    } finally {
+      setUntracking((prev) => {
         const next = new Set(prev)
         next.delete(d.key)
         return next
@@ -600,11 +714,7 @@ export function SubscriptionScanPanel(props: SubscriptionScanPanelProps) {
           const anchor = anchorOf(d, values[d.key])
           // The profile the scan read: its charges are that profile's, whatever is active now.
           const profileId = scannedProfile()
-          const created = await apiPost<{ id?: unknown } | undefined>(
-            '/api/bills',
-            billOf(d, values[d.key]),
-            { profileId }
-          )
+          const created = await addBill(billOf(d, values[d.key]), profileId)
           lastAdded += 1
           setAdded((prev) => new Set(prev).add(d.key))
           if (anchor?.id !== undefined) {
@@ -698,13 +808,37 @@ export function SubscriptionScanPanel(props: SubscriptionScanPanelProps) {
     const brand = matchBrand(recurring ? '' : d.name)
     const known = brand.displayName !== ''
     const isTracked = () => isTrackedRow(d)
+    /** The bill of another name than the row's that tracks it, if any: "Tracked as Rent". */
+    const trackedAs = () => {
+      if (!isTracked() || added().has(d.key)) return undefined
+      const by = linkedTo()[d.key] ?? d.trackedBy
+      return by && normalizeMerchantText(by.name) !== normalizeMerchantText(d.name) ? by : undefined
+    }
     /** "Tracked as Rent" for a bill of another name than the row's, else "Already tracked". */
     const trackedText = () => {
-      const by = linkedTo()[d.key] ?? d.trackedBy
-      return by && normalizeMerchantText(by.name) !== normalizeMerchantText(d.name)
-        ? `Tracked as ${by.name}`
-        : 'Already tracked'
+      const by = trackedAs()
+      return by ? `Tracked as ${by.name}` : 'Already tracked'
     }
+    /**
+     * The bill "Not <bill>" takes the row off: one of another name that tracked it when the scan
+     * read it, by a link or by its payee words, and not by its own name (a bill named for the row
+     * is the row's). A link made since has its own Undo.
+     */
+    const correctable = () => {
+      const by = trackedAs()
+      if (!by || (d.nameTrackedBy?.length ?? 0) > 0 || d.key in linkedTo()) return undefined
+      return d.trackedHow !== undefined ? by : undefined
+    }
+    /** The other bills the row could be, while "Link to a bill" shows them. */
+    const pickable = () =>
+      !isTracked() && d.payeePattern && picking().has(d.key)
+        ? (d.couldBe ?? []).filter((bill) => !linkedBills().has(bill.id))
+        : []
+    /** Whether the row offers "Link to a bill": it could be a bill it shares no word with. */
+    const canPick = () =>
+      !isTracked() &&
+      Boolean(d.payeePattern) &&
+      (d.couldBe ?? []).some((bill) => !linkedBills().has(bill.id))
     /** The bill the row offers to link to, while it is not tracked and no row linked that bill. */
     const suggestion = () =>
       !isTracked() && d.looksLike && d.payeePattern && !linkedBills().has(d.looksLike.id)
@@ -784,6 +918,21 @@ export function SubscriptionScanPanel(props: SubscriptionScanPanelProps) {
             </span>
           </span>
         </label>
+        <Show when={correctable()}>
+          {(by) => (
+            <button
+              type="button"
+              class={styles.link}
+              data-test-id="sub-scan-not-bill"
+              aria-disabled={untracking().has(d.key) || form.submitting() ? 'true' : undefined}
+              onClick={() => {
+                void notThatBill(d, by())
+              }}
+            >
+              {`Not ${by().name}`}
+            </button>
+          )}
+        </Show>
         <Show when={!isTracked()}>
           <span class={styles.controls}>
             <Registered name={d.key} id={priceId}>
@@ -866,6 +1015,41 @@ export function SubscriptionScanPanel(props: SubscriptionScanPanelProps) {
             </div>
           )}
         </Show>
+        <Show when={!suggestion() && canPick()}>
+          <div class={styles.lookalike} data-test-id="sub-scan-pick">
+            <Show
+              when={pickable().length > 0}
+              fallback={
+                <button
+                  type="button"
+                  class={styles.link}
+                  data-test-id="sub-scan-pick-open"
+                  onClick={() => {
+                    setPicking((prev) => new Set(prev).add(d.key))
+                  }}
+                >
+                  Link to a bill
+                </button>
+              }
+            >
+              <For each={pickable()}>
+                {(bill) => (
+                  <button
+                    type="button"
+                    class={styles.link}
+                    data-test-id="sub-scan-pick-bill"
+                    aria-disabled={linking().has(d.key) || form.submitting() ? 'true' : undefined}
+                    onClick={() => {
+                      void linkToBill(d, bill)
+                    }}
+                  >
+                    {`Link to ${bill.name}`}
+                  </button>
+                )}
+              </For>
+            </Show>
+          </div>
+        </Show>
         <Show when={addNotes()[d.key]}>
           <p class={styles.ask} data-test-id="sub-scan-add-note">
             {addNotes()[d.key]}
@@ -887,7 +1071,7 @@ export function SubscriptionScanPanel(props: SubscriptionScanPanelProps) {
             />
           </div>
         </Show>
-        <Show when={!isTracked() && linkErrors()[d.key]}>
+        <Show when={linkErrors()[d.key]}>
           <p class={styles.priceError} role="alert" data-test-id="sub-scan-link-error">
             {linkErrors()[d.key]}
           </p>
