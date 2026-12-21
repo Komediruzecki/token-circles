@@ -11,6 +11,7 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Changed
 
 - **Dashboard's Summary reads as one list.** Each figure's change shows in full under it, Net worth says it is today's, and a press anywhere on a row picks the figure the chart shows.
+- **Your next step folds, and Views can switch it off.** Fold the card on Overview to its step, or switch it off in Views. Either way it stays put after a reload, and Reset to defaults brings it back. Reset also says when there is nothing to reset, and confirms when it has put the view back.
 
 ## [6.0.0] — 2026-12-21
 
