@@ -74,6 +74,7 @@ import {
 } from './clusterRecurringItems'
 import MarkPaidSheet from './MarkPaidSheet'
 import MissedPaymentPrompt from './MissedPayment'
+import PayeeWordsOff, { payeeWordsOff } from './PayeeWordsOff'
 import PaymentsToCheck from './PaymentsToCheck'
 import RecurringCalendar from './RecurringCalendar'
 import RecurringDetailDrawer from './RecurringDetailDrawer'
@@ -756,6 +757,9 @@ export default function BillsRedesign() {
 
         <Show when={missedShown()}>
           <MissedPaymentPrompt bill={item} onChanged={() => void refetchBills()} />
+        </Show>
+        <Show when={payeeWordsOff(item)}>
+          <PayeeWordsOff bill={item} onChanged={() => void refetchBills()} />
         </Show>
       </div>
     )

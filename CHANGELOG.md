@@ -13,6 +13,11 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Dashboard's Summary reads as one list.** Each figure's change shows in full under it, Net worth says it is today's, and a press anywhere on a row picks the figure the chart shows.
 - **Your next step folds, and Views can switch it off.** Fold the card on Overview to its step, or switch it off in Views. Either way it stays put after a reload, and Reset to defaults brings it back. Reset also says when there is nothing to reset, and confirms when it has put the view back.
 
+### Fixed
+
+- **A bill no longer learns your own name as its payee.** On sheets that write your name on every row, the scan read YouTube or Audible as "Tracked as Apple"; now those words track nothing, and a row tracked by the wrong bill comes off it with one tap.
+- **Several subscriptions billed by one company are separate finds.** Each price Apple, Google or Amazon bills you every month is its own row, and only the bill of that price and period tracks it.
+
 ## [6.0.0] — 2026-12-21
 
 ### Added

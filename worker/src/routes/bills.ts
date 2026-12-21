@@ -28,6 +28,8 @@ import {
   undoTarget,
 } from '../../../shared/billPayments';
 import { patternToLearn, paymentsToForget } from '../../../shared/billMatcher';
+import { PAYEE_WORDS_MESSAGES, wordsRefusal } from '../../../shared/payeeWords';
+import { payeeWordStatsOf } from '../payeeWords';
 import {
   AUTOPAY_MESSAGES,
   autopayAnswer,
@@ -96,6 +98,8 @@ export interface BillRow {
   payment_previous_paid_date: string | null;
   /** The payee's words its charges carry (migration 0055), or null until one is learned. */
   payee_pattern?: string | null;
+  /** 1 when the saved words name no payee (migration 0068, shared/payeeWords.ts). */
+  payee_words_inert?: number;
   /** The range an amount that varies stays in (migration 0055): both or neither. */
   amount_min?: number | null;
   amount_max?: number | null;
@@ -109,8 +113,22 @@ export interface BillRow {
   category_color?: string | null;
 }
 
+/**
+ * A bill as the API answers it. `payee_words_inert`: its saved payee words name no payee on the
+ * profile's rows (shared/payeeWords.ts), so every reader goes by its name, as the matcher does.
+ */
 function billResponse(bill: BillRow) {
-  return { ...bill, autopay: bill.autopay === 1 };
+  return { ...bill, autopay: bill.autopay === 1, payee_words_inert: bill.payee_words_inert === 1 };
+}
+
+/**
+ * The refusal of payee words a save sends that name no payee on the profile's rows, at the
+ * payee_pattern field, or null when they may be saved (or none are sent).
+ */
+async function refusedWords(DB: D1Database, profileId: number, words: string | null | undefined) {
+  if (typeof words !== 'string' || words.trim() === '') return null;
+  const refusal = wordsRefusal(words, await payeeWordStatsOf(DB, profileId));
+  return refusal === null ? null : refuse({ payee_pattern: PAYEE_WORDS_MESSAGES[refusal] });
 }
 
 // Whether a bill is paid up, and when it falls due next, are shared/billSchedule.ts: one rule for
@@ -398,6 +416,9 @@ billsRoutes.post('/api/bills', requireAuth, async (c) => {
   if (bill.loan_id !== null && (await db.loanHasAnotherBill(c.env.DB, bill.loan_id, pid, null))) {
     throw refuse({ loan_id: BILL_MESSAGES.loanTaken });
   }
+  // Payee words that name no payee on the profile are refused, with why (shared/payeeWords.ts).
+  const refusedPayee = await refusedWords(c.env.DB, pid, bill.payee_pattern);
+  if (refusedPayee) throw refusedPayee;
   const res = await db.insert(c.env.DB, 'bills', {
     profile_id: pid,
     ...bill,
@@ -446,6 +467,11 @@ billsRoutes.put('/api/bills/:id', requireAuth, async (c) => {
     throw refuse({ loan_id: BILL_MESSAGES.loanTaken });
   }
   const data: Record<string, unknown> = { ...edit };
+  // Payee words that name no payee on the profile are refused, with why (shared/payeeWords.ts).
+  // Words saved, or cleared, name a payee: the verdict kept for the old ones goes.
+  const refusedPayee = await refusedWords(c.env.DB, pid, edit.payee_pattern);
+  if (refusedPayee) throw refusedPayee;
+  if (edit.payee_pattern !== undefined) data.payee_words_inert = 0;
   if (edit.autopay !== undefined) data.autopay = edit.autopay ? 1 : 0;
   if (edit.is_active !== undefined) data.is_active = edit.is_active ? 1 : 0;
   // Resumed: the bill starts again from the person's today, in the same write, so missed payments
@@ -499,6 +525,18 @@ export interface LinkedCharge {
   description: string | null;
   beneficiary: string | null;
   payor: string | null;
+  category_id?: number | null;
+}
+
+/**
+ * The payee words `bill` learns from `charge` (shared/billMatcher.ts patternToLearn), through the
+ * guard: none that name no payee on the profile, and none from a transfer. The profile's rows are
+ * read only when there are words to learn.
+ */
+async function learnedFrom(DB: D1Database, bill: BillRow, charge: LinkedCharge) {
+  if (patternToLearn(bill, charge) === null) return null;
+  const words = await payeeWordStatsOf(DB, bill.profile_id);
+  return patternToLearn(bill, charge, words, { transfer: words.isTransfer(charge) });
 }
 
 /**
@@ -734,7 +772,7 @@ async function linkCharge(
   const owner = bill.profile_id;
   const charge = await db.first<LinkedCharge>(
     DB,
-    `SELECT id, type, date, amount, amount_local, description, beneficiary, payor
+    `SELECT id, type, date, amount, amount_local, description, beneficiary, payor, category_id
        FROM transactions WHERE id = ? AND profile_id = ?`,
     choice.transactionId,
     owner
@@ -781,7 +819,7 @@ async function linkCharge(
               expense: await recordedExpenseOf(DB, existing, owner),
             }
           : null,
-      pattern: patternToLearn(bill, charge),
+      pattern: await learnedFrom(DB, bill, charge),
     },
     today
   );
@@ -1007,10 +1045,9 @@ billsRoutes.post('/api/bills/:id/forget-payee', requireAuth, async (c) => {
     }
   }
   stmts.push(
-    c.env.DB.prepare('UPDATE bills SET payee_pattern = NULL WHERE id = ? AND profile_id = ?').bind(
-      bill.id,
-      bill.profile_id
-    )
+    c.env.DB.prepare(
+      'UPDATE bills SET payee_pattern = NULL, payee_words_inert = 0 WHERE id = ? AND profile_id = ?'
+    ).bind(bill.id, bill.profile_id)
   );
   await c.env.DB.batch(stmts);
   return c.json({ ok: true, dropped: forgotten.length });

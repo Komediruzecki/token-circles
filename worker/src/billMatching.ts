@@ -59,6 +59,7 @@ import {
 import type { Claim, ExpenseBill, RecordedExpense } from './billExpenses';
 import * as db from './db';
 import { unchangedSince } from './transaction-rows';
+import { refreshPayeeVerdicts } from './payeeWords';
 import { canAccessProfile } from './profile';
 
 /** `sql` with its bare `?` placeholders numbered from `first`, to follow numbered ones. */
@@ -281,6 +282,10 @@ async function runBillPayments(
 ): Promise<BillAnswer> {
   // Who imports is read once for both passes, and for the missed payments of the read after it.
   const imported = await importedDays(DB, profileId);
+  // A run means the inputs changed (or the day, or the build): whether each bill's saved payee
+  // words name a payee is worked out again first, on the rows as they are now, and the matcher
+  // reads the verdict from the bill (shared/payeeWords.ts).
+  await refreshPayeeVerdicts(DB, profileId);
   const recorded = await matchAndRecord(DB, profileId, today, true, start, imported);
   // A payment autopay just recorded is one the bank's charge can replace: read again, so the
   // question about that charge asks whether to replace it, not whether it pays an open date.
@@ -306,8 +311,8 @@ async function matchInputOf(
   const bills = await db.all<CheckedBill>(
     DB,
     `SELECT id, name, amount, frequency, day_of_month, due_date, last_paid_date, is_active,
-            account_id, payee_pattern, amount_min, amount_max, autopay, autopay_through,
-            category_id, notes
+            account_id, payee_pattern, payee_words_inert, amount_min, amount_max, autopay,
+            autopay_through, category_id, notes
        FROM bills WHERE profile_id = ? AND is_active = 1`,
     profileId
   );

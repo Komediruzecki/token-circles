@@ -22,6 +22,7 @@ import { imports } from './imports';
 import { importReadings } from './importReadings';
 import { importSources } from './importSources';
 import { loanPayments } from './loanPayments';
+import { payeeWords } from './payeeWords';
 import { loanCostScenarios, loanScenarios } from './loans';
 import { people } from './people';
 import { portfolio } from './portfolio';
@@ -49,6 +50,7 @@ export const SCENARIOS: Readonly<Record<string, readonly Scenario[]>> = {
   bills,
   billPayments,
   billMatching,
+  payeeWords,
   billAutopay,
   billMissed,
   budgets,

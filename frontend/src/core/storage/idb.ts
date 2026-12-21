@@ -52,6 +52,12 @@ import {
 } from '../../../../shared/importSourceSchema'
 import { toCents } from '../../../../shared/money'
 import {
+  inertVerdict,
+  nextVerdict,
+  PAYEE_WORD_SAMPLE,
+  payeeWordStats,
+} from '../../../../shared/payeeWords'
+import {
   loanCategoryDefaults,
   personNameKey,
   pickLoanCategoryName,
@@ -145,8 +151,9 @@ import type {
   ReplacedPayment,
   UndoTarget,
 } from '../../../../shared/billPayments'
-import type { Kind } from '../../../../shared/guidance/kinds'
+import type { Kind, KindedCategory } from '../../../../shared/guidance/kinds'
 import type { ImportCheckReason, SheetKey } from '../../../../shared/importChoices'
+import type { PayeeWordRow, PayeeWordStats } from '../../../../shared/payeeWords'
 import type {
   Account,
   BalanceEntry,
@@ -246,6 +253,30 @@ export async function keepKeysOfDeleted(
 
 /** The stores a delete that can take payments with it opens, beside its own. */
 export const PAYMENT_STORES = ['bills', PAYMENTS_STORE, DECISIONS_STORE] as const
+
+/**
+ * The profile rows each profile's payee-words verdicts were last judged on, as their count and
+ * newest id (_refreshPayeeVerdictsInTx): this tab judges again only when they changed.
+ */
+const payeeVerdictMarkers = new Map<number, string>()
+
+/**
+ * What `profileId`'s rows say about payee words (shared/payeeWords.ts), read in `t` as the Worker
+ * reads them (worker/src/payeeWords.ts): its newest PAYEE_WORD_SAMPLE rows, by date and then id,
+ * walked back on the date index so a profile of 20,000 rows reads 2,000 of them, and its
+ * categories.
+ */
+export async function payeeWordStatsIn(t: any, profileId: number): Promise<PayeeWordStats> {
+  const rows: PayeeWordRow[] = []
+  let cursor = await t.objectStore('transactions').index('by_date').openCursor(null, 'prev')
+  while (cursor && rows.length < PAYEE_WORD_SAMPLE) {
+    const row = cursor.value as PayeeWordRow & { profile_id?: unknown }
+    if (row.profile_id === profileId) rows.push(row)
+    cursor = await cursor.continue()
+  }
+  const categories = await t.objectStore('categories').index('by_profile').getAll(profileId)
+  return payeeWordStats(rows, categories as KindedCategory[])
+}
 
 /** One of autopay's questions, as the Worker's AutopayToAsk lists it. */
 export interface LocalAutopayToAsk extends AutopayAsk {
@@ -2374,13 +2405,19 @@ export class IndexedDBAdapter implements StorageAdapter {
           }
         : {}),
     })) as number
-    const pattern = patternToLearn(
-      {
-        name: typeof bill.name === 'string' ? bill.name : '',
-        payee_pattern: bill.payee_pattern as string | null,
-      },
-      charge
-    )
+    const learnFor = {
+      name: typeof bill.name === 'string' ? bill.name : '',
+      payee_pattern: bill.payee_pattern as string | null,
+    }
+    // Through the guard, as on the Worker: no words that name no payee on the profile, none from a
+    // transfer. The rows are read only when there are words to learn.
+    let pattern = patternToLearn(learnFor, charge)
+    if (pattern !== null) {
+      const words = await payeeWordStatsIn(t, owner)
+      pattern = patternToLearn(learnFor, charge, words, {
+        transfer: words.isTransfer(charge as PayeeWordRow),
+      })
+    }
     if (pattern !== null) {
       const fresh = (await stores.bills.get(billId)) as Record<string, unknown>
       await stores.bills.put({ ...fresh, payee_pattern: pattern })
@@ -2422,6 +2459,11 @@ export class IndexedDBAdapter implements StorageAdapter {
       'readwrite'
     )
     const createdAt = new Date().toISOString()
+    // Whether each bill's saved payee words name a payee, on the rows as they are now, before the
+    // matcher reads the verdict from the bill, as the Worker's run works it out first
+    // (worker/src/payeeWords.ts refreshPayeeVerdicts). Local-first keeps no record of the last run,
+    // so this reads the profile's rows on each read, and only while a bill keeps words.
+    await this._refreshPayeeVerdictsInTx(t, profileId)
     // Who imports is read once for both passes.
     const imported = await this._importedDaysInTx(t, profileId)
     let checks = await this._matchAndRecordInTx(t, profileId, today, imported, {
@@ -2641,6 +2683,61 @@ export class IndexedDBAdapter implements StorageAdapter {
     }
     await t.done
     return result
+  }
+
+  /**
+   * Each bill's live payee words judged again, marked inert where they no longer name a payee
+   * (shared/payeeWords.ts), never back to live, as on the Worker.
+   */
+  private async _refreshPayeeVerdictsInTx(t: any, profileId: number): Promise<void> {
+    const billStore = t.objectStore('bills')
+    // Only words still judged live: inert stays inert (shared/payeeWords.ts nextVerdict).
+    const bills = (
+      (await billStore.index('by_profile').getAll(profileId)) as Record<string, unknown>[]
+    ).filter(
+      (bill) =>
+        typeof bill.payee_pattern === 'string' &&
+        bill.payee_pattern.trim() !== '' &&
+        Number(bill.payee_words_inert ?? 0) === 0
+    )
+    if (bills.length === 0) return
+    // Judged again only when the profile's rows, or the live words, changed since the last
+    // verdict: the Worker judges on a matcher run, which runs only then; local-first keeps no run
+    // record, so it keeps the count and the newest id of the profile's rows it last judged on (two
+    // index reads, no rows) beside the words. An edit to an older row's text waits for the next
+    // row added or removed.
+    const txIndex = t.objectStore('transactions').index('by_profile')
+    const newest = await txIndex.openKeyCursor(IDBKeyRange.only(profileId), 'prev')
+    const marker = JSON.stringify([
+      await txIndex.count(profileId),
+      newest?.primaryKey ?? null,
+      bills.map((bill) => [bill.id, bill.payee_pattern]),
+    ])
+    if (payeeVerdictMarkers.get(profileId) === marker) return
+    const words = await payeeWordStatsIn(t, profileId)
+    // A bill with PROVEN_PAYMENTS payments the words did not make keeps them on, as on the Worker.
+    const payments = (await t
+      .objectStore(PAYMENTS_STORE)
+      .index('by_profile')
+      .getAll(profileId)) as BillPayment[]
+    for (const bill of bills) {
+      const paid = payments.filter(
+        (p) =>
+          p.bill_id === bill.id &&
+          p.transaction_id !== null &&
+          (p.kind === 'confirmed' ||
+            (p.kind === 'matched' &&
+              Number((p as { by_payee_pattern?: unknown }).by_payee_pattern ?? 0) === 0))
+      ).length
+      const verdict = nextVerdict(
+        bill.payee_words_inert,
+        inertVerdict(bill as { payee_pattern?: string | null }, words, paid)
+      )
+      if (Number(bill.payee_words_inert ?? 0) !== verdict) {
+        await billStore.put({ ...bill, payee_words_inert: verdict })
+      }
+    }
+    payeeVerdictMarkers.set(profileId, marker)
   }
 
   /**
@@ -2920,7 +3017,7 @@ export class IndexedDBAdapter implements StorageAdapter {
         await stores.payments.delete(row.id)
       }
     }
-    await stores.bills.put({ ...bill, payee_pattern: null })
+    await stores.bills.put({ ...bill, payee_pattern: null, payee_words_inert: 0 })
     await syncBillPaidDates(stores, [billId])
     await t.done
     return forgotten.length
