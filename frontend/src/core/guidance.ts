@@ -37,6 +37,7 @@ import { nextStepOf, nextStepOnceHidden } from '../../../shared/guidance/nextSte
 import { chooseRegion } from '../../../shared/guidance/region'
 import { orientationSteps } from '../../../shared/orientation'
 import { normalizeSettings } from '../../../shared/retirementSettings'
+import { rememberWeekRegion } from '../utils/weekStart'
 import { snapshot } from './achievementsStore'
 import { afterPaint } from './afterPaint'
 import { api, formatWholeCurrency, getLocalCurrency } from './api'
@@ -208,8 +209,14 @@ export function takeAnswers(
   state.setInputs(next)
   const existing = state.view()
   if (existing !== null && existing.profileId === profileId) {
-    state.setView(workOut(existing.snapshot, next, existing.gate))
+    showView(workOut(existing.snapshot, next, existing.gate))
   }
+}
+
+/** Keep the view, and tell the grids of days which day the person's week starts on. */
+function showView(view: GuidanceView): void {
+  state.setView(view)
+  rememberWeekRegion(view.region.reason === 'fallback' ? null : view.region.region)
 }
 
 /** The circles from `snap` and `inputs`. Pure apart from the clock the facts already hold. */
@@ -314,7 +321,7 @@ export function useGuidance(page: GuidancePage): () => GuidanceView | null {
     if (!guidanceOnScreen() || snap === null || inputs === null) return
     if (snap.profileId !== inputs.profileId || snap.profileId !== activeProfileId()) return
     if (current(state.view(), snap, inputs, gate)) return
-    state.setView(workOut(snap, inputs, gate))
+    showView(workOut(snap, inputs, gate))
   }
   createEffect(() => {
     const snap = snapshot()

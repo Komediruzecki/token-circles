@@ -192,11 +192,7 @@ export default function TraceDrawer(props: TraceDrawerProps) {
         setTotalEntries(null)
         setLoadingTx(false)
         // On a profile shared as totals only, the transactions behind a figure stay with its owner.
-        setTxError(
-          isTotalsOnlyRefusal(error)
-            ? TOTALS_ONLY_REASON
-            : 'Could not load contributing transactions.'
-        )
+        setTxError(isTotalsOnlyRefusal(error) ? TOTALS_ONLY_REASON : "Couldn't load the entries.")
       })
   })
 
@@ -275,7 +271,7 @@ export default function TraceDrawer(props: TraceDrawerProps) {
           >
             <div class={styles.header}>
               <div class={styles.headerMeta}>
-                <div class={styles.eyebrow}>Calculation trace</div>
+                <div class={styles.eyebrow}>How it adds up</div>
                 <h2 id={headingId} class={styles.title} data-test-id="trace-drawer-title">
                   {trace().title}
                 </h2>
@@ -289,7 +285,7 @@ export default function TraceDrawer(props: TraceDrawerProps) {
                 onClick={() => {
                   props.onClose()
                 }}
-                aria-label="Close calculation trace"
+                aria-label="Close"
                 data-test-id="trace-drawer-close"
               >
                 <svg
@@ -309,7 +305,7 @@ export default function TraceDrawer(props: TraceDrawerProps) {
             <div class={styles.body}>
               {/* Formula */}
               <div class={styles.section}>
-                <h3 class={styles.sectionTitle}>Formula</h3>
+                <h3 class={styles.sectionTitle}>Worked out as</h3>
                 <pre class={styles.formula} data-test-id="trace-drawer-formula">
                   {trace().formula}
                 </pre>
@@ -318,7 +314,7 @@ export default function TraceDrawer(props: TraceDrawerProps) {
               {/* Active Scope */}
               <Show when={activeScopePills().length > 0}>
                 <div class={styles.section} data-test-id="trace-drawer-scope">
-                  <h3 class={styles.sectionTitle}>Active data scope</h3>
+                  <h3 class={styles.sectionTitle}>What it covers</h3>
                   <ul class={styles.scopeList}>
                     <For each={activeScopePills()}>
                       {(pill) => <li class={styles.scopePill}>{pill}</li>}
@@ -330,7 +326,7 @@ export default function TraceDrawer(props: TraceDrawerProps) {
               {/* Inputs */}
               <Show when={trace().inputs.length > 0}>
                 <div class={styles.section}>
-                  <h3 class={styles.sectionTitle}>Inputs</h3>
+                  <h3 class={styles.sectionTitle}>Figures used</h3>
                   <div class={styles.inputsGrid}>
                     <For each={trace().inputs}>
                       {(inp) => (
@@ -433,13 +429,13 @@ export default function TraceDrawer(props: TraceDrawerProps) {
                 </div>
               </Show>
 
-              {/* Top contributing transactions (on-demand) */}
+              {/* Largest entries behind the figure (on demand) */}
               <Show when={hasTraceFilterCriteria(trace().filter)}>
                 <div class={styles.section} data-test-id="trace-drawer-contributors">
-                  <h3 class={styles.sectionTitle}>Top contributing transactions</h3>
+                  <h3 class={styles.sectionTitle}>Largest entries</h3>
                   <Show
                     when={!loadingTx()}
-                    fallback={<p class={styles.txMuted}>Loading contributing transactions...</p>}
+                    fallback={<p class={styles.txMuted}>Loading entries...</p>}
                   >
                     <Show when={!txError()} fallback={<p class={styles.txMuted}>{txError()}</p>}>
                       <Show

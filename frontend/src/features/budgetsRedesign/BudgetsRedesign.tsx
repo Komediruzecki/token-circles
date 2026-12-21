@@ -30,7 +30,15 @@ import { billsByCategory } from '../../../../shared/billsDue'
 import { checkAllocation } from '../../../../shared/budgetSchema'
 import { toCents } from '../../../../shared/money'
 import { getCategorySvg } from '../../components/CategoryIcon'
-import { ChartFrame, ChartTooltip, scaleX, scaleY } from '../../components/charts'
+import {
+  chartBoxClass,
+  chartBoxFrameClass,
+  ChartFrame,
+  ChartTooltip,
+  createChartBox,
+  scaleX,
+  scaleY,
+} from '../../components/charts'
 import { Field, FormNotice, SubmitButton } from '../../components/form'
 import { GlobalHeaderActions } from '../../components/GlobalUtility/GlobalHeaderActions'
 import InfoTip, { InfoTipRow } from '../../components/InfoTip'
@@ -668,12 +676,15 @@ export default function BudgetsRedesign() {
     orbitStatsOf(allocatedTotal(), spentTotal(), CIRC, wholeMoney)
   )
 
-  // Adherence 6-month line chart geometry
-  const ADH_W = 620
-  const ADH_H = 224
-  const ADH_PAD = { top: 20, right: 64, bottom: 28, left: 48 }
-  const adhPlotW = ADH_W - ADH_PAD.left - ADH_PAD.right
-  const adhPlotH = ADH_H - ADH_PAD.top - ADH_PAD.bottom
+  // Adherence 6-month line chart geometry, drawn at the size it is shown (chartBox.ts): one SVG
+  // unit per CSS pixel, so its 12-unit labels are 12 px on a phone too. It was a 620-unit drawing
+  // scaled down, 6.5 px at 390 px wide.
+  const adhBox = createChartBox({ width: 620, height: 224 })
+  const ADH_PAD = { top: 20, right: 52, bottom: 28, left: 44 }
+  const ADH_W = () => adhBox.width()
+  const ADH_H = () => adhBox.height()
+  const adhPlotW = () => ADH_W() - ADH_PAD.left - ADH_PAD.right
+  const adhPlotH = () => ADH_H() - ADH_PAD.top - ADH_PAD.bottom
 
   const adherenceSeries = createMemo(() =>
     adherenceSeriesOf(improvements(), {
@@ -691,9 +702,9 @@ export default function BudgetsRedesign() {
         ...p,
         x:
           pts.length === 1
-            ? ADH_PAD.left + adhPlotW / 2
-            : scaleX(i, pts.length, ADH_PAD.left, ADH_PAD.left + adhPlotW),
-        y: scaleY(p.pct, 0, yMax, ADH_PAD.top, ADH_PAD.top + adhPlotH),
+            ? ADH_PAD.left + adhPlotW() / 2
+            : scaleX(i, pts.length, ADH_PAD.left, ADH_PAD.left + adhPlotW()),
+        y: scaleY(p.pct, 0, yMax, ADH_PAD.top, ADH_PAD.top + adhPlotH()),
       })),
     }
   })
@@ -1819,116 +1830,120 @@ export default function BudgetsRedesign() {
                       </InfoTipRow>
                     </div>
                     <div class={`${shell.cardBody} ${shell.chartWrap}`}>
-                      <ChartFrame
-                        sentence="Monthly budget adherence over the last six months"
-                        testId="budgets-adherence-chart"
-                      >
-                        <svg
-                          class={styles.adherenceSvg}
-                          viewBox={`0 0 ${ADH_W} ${ADH_H}`}
-                          role="img"
-                          aria-label="Monthly budget adherence over six months"
-                          onMouseLeave={() => {
-                            setAdherenceHover(null)
-                          }}
+                      <div ref={adhBox.ref} class={chartBoxClass}>
+                        <ChartFrame
+                          sentence="Monthly budget adherence over the last six months"
+                          testId="budgets-adherence-chart"
+                          class={chartBoxFrameClass}
+                          style={adhBox.frameStyle()}
                         >
-                          <For each={[0, 50, 100, adherenceCoords().yMax]}>
-                            {(g) => {
-                              const y = () =>
-                                scaleY(
-                                  g,
-                                  0,
-                                  adherenceCoords().yMax,
-                                  ADH_PAD.top,
-                                  ADH_PAD.top + adhPlotH
+                          <svg
+                            class={styles.adherenceSvg}
+                            viewBox={`0 0 ${ADH_W()} ${ADH_H()}`}
+                            role="img"
+                            aria-label="Monthly budget adherence over six months"
+                            onMouseLeave={() => {
+                              setAdherenceHover(null)
+                            }}
+                          >
+                            <For each={[0, 50, 100, adherenceCoords().yMax]}>
+                              {(g) => {
+                                const y = () =>
+                                  scaleY(
+                                    g,
+                                    0,
+                                    adherenceCoords().yMax,
+                                    ADH_PAD.top,
+                                    ADH_PAD.top + adhPlotH()
+                                  )
+                                return (
+                                  <>
+                                    <line
+                                      x1={ADH_PAD.left}
+                                      y1={y()}
+                                      x2={ADH_W() - ADH_PAD.right}
+                                      y2={y()}
+                                      class={g === 100 ? styles.limitLine : styles.gridLine}
+                                    />
+                                    <text
+                                      x={ADH_PAD.left - 8}
+                                      y={y() + 4}
+                                      text-anchor="end"
+                                      class={styles.axisText}
+                                    >
+                                      {Math.round(g)}%
+                                    </text>
+                                  </>
                                 )
-                              return (
+                              }}
+                            </For>
+
+                            <Show when={adherenceCoords().pts.length > 1}>
+                              <path
+                                d={adherenceCoords()
+                                  .pts.map(
+                                    (p, i) =>
+                                      `${i === 0 ? 'M' : 'L'}${p.x.toFixed(1)} ${p.y.toFixed(1)}`
+                                  )
+                                  .join(' ')}
+                                class={styles.adherenceLine}
+                              />
+                            </Show>
+
+                            <For each={adherenceCoords().pts}>
+                              {(p, idx) => (
                                 <>
-                                  <line
-                                    x1={ADH_PAD.left}
-                                    y1={y()}
-                                    x2={ADH_W - ADH_PAD.right}
-                                    y2={y()}
-                                    class={g === 100 ? styles.limitLine : styles.gridLine}
-                                  />
                                   <text
-                                    x={ADH_PAD.left - 8}
-                                    y={y() + 4}
-                                    text-anchor="end"
+                                    x={p.x}
+                                    y={ADH_H() - 6}
+                                    text-anchor="middle"
                                     class={styles.axisText}
                                   >
-                                    {Math.round(g)}%
+                                    {p.label}
                                   </text>
+                                  <circle
+                                    cx={p.x}
+                                    cy={p.y}
+                                    r={4.2}
+                                    class={styles.adherenceDot}
+                                    tabIndex={0}
+                                    aria-label={`${p.fullLabel}: ${p.pct}% of budget`}
+                                    onMouseEnter={() => {
+                                      setAdherenceHover(idx())
+                                    }}
+                                    onFocus={() => {
+                                      setAdherenceHover(idx())
+                                    }}
+                                    onBlur={() => {
+                                      setAdherenceHover(null)
+                                    }}
+                                  />
                                 </>
-                              )
-                            }}
-                          </For>
+                              )}
+                            </For>
 
-                          <Show when={adherenceCoords().pts.length > 1}>
-                            <path
-                              d={adherenceCoords()
-                                .pts.map(
-                                  (p, i) =>
-                                    `${i === 0 ? 'M' : 'L'}${p.x.toFixed(1)} ${p.y.toFixed(1)}`
-                                )
-                                .join(' ')}
-                              class={styles.adherenceLine}
-                            />
-                          </Show>
-
-                          <For each={adherenceCoords().pts}>
-                            {(p, idx) => (
-                              <>
-                                <text
-                                  x={p.x}
-                                  y={ADH_H - 6}
-                                  text-anchor="middle"
-                                  class={styles.axisText}
-                                >
-                                  {p.label}
+                            <Show when={lastAdherencePt()}>
+                              {(pt) => (
+                                <text x={pt().x + 10} y={pt().y + 4} class={styles.adherenceEnd}>
+                                  {pt().pct}%
                                 </text>
-                                <circle
-                                  cx={p.x}
-                                  cy={p.y}
-                                  r={4.2}
-                                  class={styles.adherenceDot}
-                                  tabIndex={0}
-                                  aria-label={`${p.fullLabel}: ${p.pct}% of budget`}
-                                  onMouseEnter={() => {
-                                    setAdherenceHover(idx())
-                                  }}
-                                  onFocus={() => {
-                                    setAdherenceHover(idx())
-                                  }}
-                                  onBlur={() => {
-                                    setAdherenceHover(null)
-                                  }}
-                                />
-                              </>
-                            )}
-                          </For>
+                              )}
+                            </Show>
+                          </svg>
 
-                          <Show when={lastAdherencePt()}>
+                          <Show when={hoveredAdherencePt()}>
                             {(pt) => (
-                              <text x={pt().x + 10} y={pt().y + 4} class={styles.adherenceEnd}>
-                                {pt().pct}%
-                              </text>
+                              <ChartTooltip
+                                visible={true}
+                                xPercent={(pt().x / ADH_W()) * 100}
+                                yPercent={(pt().y / ADH_H()) * 100}
+                                title={pt().fullLabel}
+                                entries={[{ label: 'Budget used', value: `${pt().pct}%` }]}
+                              />
                             )}
                           </Show>
-                        </svg>
-
-                        <Show when={hoveredAdherencePt()}>
-                          {(pt) => (
-                            <ChartTooltip
-                              visible={true}
-                              xPercent={(pt().x / ADH_W) * 100}
-                              yPercent={(pt().y / ADH_H) * 100}
-                              title={pt().fullLabel}
-                              entries={[{ label: 'Budget used', value: `${pt().pct}%` }]}
-                            />
-                          )}
-                        </Show>
-                      </ChartFrame>
+                        </ChartFrame>
+                      </div>
                     </div>
                   </section>
 

@@ -2,6 +2,7 @@ import { createMemo, createSignal, For, Show } from 'solid-js'
 import { daysInMonth } from '../../../../shared/calendarMonths'
 import { formatDate } from '../../core/api'
 import { isoDate, localToday, MONTH_NAMES_SHORT } from '../../utils/period'
+import { weekdayColumn, weekdayNames } from '../../utils/weekStart'
 import ChartFrame from './ChartFrame'
 import styles from './charts.module.css'
 import ChartTooltip from './ChartTooltip'
@@ -27,7 +28,8 @@ export interface HeatGridProps {
   onDaySelect?: (day: HeatDay) => void
 }
 
-const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] as const
+/** The year grid names every other row: Mon, Wed and Fri, whichever row each falls in. */
+const YEAR_ROW_LABELS = new Set(['Mon', 'Wed', 'Fri'])
 
 function intensityLevel(amount: number, maxAmount: number): 0 | 1 | 2 | 3 | 4 {
   if (amount <= 0 || maxAmount <= 0) return 0
@@ -71,12 +73,12 @@ export default function HeatGrid(props: HeatGridProps) {
     return max
   })
 
-  /** Single-month Monday-first cells: leading nulls align day 1 under its true weekday. */
+  /** Single-month cells from the week's first day (weekStart): leading nulls align day 1. */
   const monthCells = createMemo(() => {
     if (props.mode !== 'month') return []
     const m = props.month ?? 0
     const first = new Date(props.year, m, 1)
-    const leadingBlanks = (first.getDay() + 6) % 7 // Mon = 0, Tue = 1, ..., Sun = 6
+    const leadingBlanks = weekdayColumn(first.getDay())
     const totalDays = new Date(props.year, m + 1, 0).getDate()
     const cells: Array<{ day: number; iso: string; amount: number; future: boolean } | null> = []
     for (let i = 0; i < leadingBlanks; i++) cells.push(null)
@@ -94,7 +96,7 @@ export default function HeatGrid(props: HeatGridProps) {
     return cells
   })
 
-  /** Full-year 53-week columns (Mon=row 0..Sun=row 6) plus month label column map. */
+  /** Full-year 53-week columns (the week's first day in row 0) plus month label column map. */
   const yearGrid = createMemo(() => {
     if (props.mode !== 'year') {
       return {
@@ -103,7 +105,7 @@ export default function HeatGrid(props: HeatGridProps) {
       }
     }
     const jan1 = new Date(props.year, 0, 1)
-    const leadingBlanks = (jan1.getDay() + 6) % 7
+    const leadingBlanks = weekdayColumn(jan1.getDay())
     const totalDays = daysInMonth(props.year, 2) === 29 ? 366 : 365
     const totalSlots = 53 * 7
     const cells: Array<{ iso: string; amount: number; future: boolean } | null> = []
@@ -173,7 +175,7 @@ export default function HeatGrid(props: HeatGridProps) {
             <For each={[0, 1, 2, 3, 4, 5, 6]}>
               {(row) => (
                 <span class={styles.heatDayLabel} aria-hidden="true">
-                  {row === 0 ? 'Mon' : row === 2 ? 'Wed' : row === 4 ? 'Fri' : ''}
+                  {YEAR_ROW_LABELS.has(weekdayNames()[row]!) ? weekdayNames()[row] : ''}
                 </span>
               )}
             </For>
@@ -238,7 +240,7 @@ export default function HeatGrid(props: HeatGridProps) {
 
         <Show when={props.mode === 'month'}>
           <div class={styles.heatMonthHead} aria-hidden="true">
-            <For each={WEEKDAYS}>{(w) => <span>{w}</span>}</For>
+            <For each={weekdayNames()}>{(w) => <span>{w}</span>}</For>
           </div>
           <div class={styles.heatMonthGrid}>
             <For each={monthCells()}>

@@ -14,6 +14,7 @@ import { render } from 'solid-js/web'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { setCurrentProfile, setPage, setProfiles } from '../../../core/appStore'
 import { __resetDataVersionsForTest } from '../../../core/dataVersions'
+import { setPeriod } from '../../../core/periodStore'
 import { getDB } from '../../../core/storage/idb'
 import BillsRedesign from '../BillsRedesign'
 
@@ -255,5 +256,47 @@ describe('the counts', () => {
     await vi.waitFor(() => {
       expect(listCount()).toBe('1 item')
     })
+  })
+})
+
+// The Bills calendar started its weeks on Sunday, the Dashboard's grid and the period picker on
+// Monday. All three start on the person's region's day now (utils/weekStart.ts): Monday unless
+// the region is the United States.
+describe('the calendar week', () => {
+  const grid = () => host.querySelector<HTMLElement>('[data-test-id="bill-calendar-grid"]')
+  const heads = () =>
+    Array.from(grid()!.children)
+      .slice(0, 7)
+      .map((c) => c.textContent?.trim())
+  /** The empty cells before the 1st. */
+  const blanks = () =>
+    Array.from(grid()!.children)
+      .slice(7)
+      .findIndex((c) => (c.textContent ?? '').trim() !== '')
+
+  it('starts on Monday, with 1 October 2026, a Thursday, in the fourth column', async () => {
+    setPeriod({ mode: 'month', year: 2026, month: 9 })
+    await mountPage()
+    await vi.waitFor(() => {
+      expect(grid()).not.toBeNull()
+    })
+    expect(heads()).toEqual(['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'])
+    expect(blanks()).toBe(3)
+  })
+
+  it('starts on Sunday for a person in the United States', async () => {
+    const { rememberWeekRegion } = await import('../../../utils/weekStart')
+    rememberWeekRegion('US')
+    setPeriod({ mode: 'month', year: 2026, month: 9 })
+    try {
+      await mountPage()
+      await vi.waitFor(() => {
+        expect(grid()).not.toBeNull()
+      })
+      expect(heads()).toEqual(['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'])
+      expect(blanks()).toBe(4)
+    } finally {
+      rememberWeekRegion(null)
+    }
   })
 })
