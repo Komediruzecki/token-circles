@@ -26,7 +26,24 @@ import { derivedHmacKey } from './derived-key';
 
 const encoder = new TextEncoder();
 
-export const SESSION_COOKIE = 'fm_session';
+/**
+ * The session cookie outside local development: host-only on the API's host, Secure, Path=/. The
+ * `__Host-` prefix makes a browser refuse it unless it is exactly that, so nothing can set it with
+ * a Domain or a narrower Path.
+ */
+export const SESSION_COOKIE = '__Host-fm_session';
+/**
+ * The session cookie's name without the prefix. Local development uses it, because a `__Host-`
+ * cookie must be Secure and local development is plain http. Deployments used it up to 6.0.0, on
+ * the parent domain (COOKIE_DOMAIN): it is still read, and every response that sets or ends a
+ * session clears it (sendSession, endSession), until the last session issued under it has run out
+ * (TOKEN_TTL_SECONDS).
+ */
+export const PLAIN_SESSION_COOKIE = 'fm_session';
+/** The name this deployment gives its session cookie. */
+export function sessionCookieName(env: Env): string {
+  return env.APP_ENV === 'development' ? PLAIN_SESSION_COOKIE : SESSION_COOKIE;
+}
 /**
  * How long a session token is good for. Not refreshed: `issueSessionCookie` is called only at
  * sign-in, so `auth_sessions.created_at + TOKEN_TTL_SECONDS` is exactly when a session dies.
@@ -139,6 +156,12 @@ export async function verifyPassword(password: string, stored: string): Promise<
 }
 
 // ── Session cookie ────────────────────────────────────────────────────────────
+/**
+ * A cookie the API sets on its own host: HttpOnly, SameSite=Lax, Path=/, and Secure outside local
+ * development. No Domain, so a browser keeps it for this host alone. The app is on the parent
+ * domain, which is the same site, so its credentialed requests carry it, and so does a top-level
+ * navigation to the API (a confirm link, Google's redirect back).
+ */
 export function cookie(name: string, value: string, maxAgeSeconds: number, env: Env): string {
   const secure = env.APP_ENV !== 'development'; // local http dev can't send Secure cookies
   const attrs = [
@@ -149,19 +172,66 @@ export function cookie(name: string, value: string, maxAgeSeconds: number, env: 
     `Max-Age=${maxAgeSeconds}`,
     secure ? 'Secure' : '',
   ];
-  if (env.COOKIE_DOMAIN) attrs.push(`Domain=${env.COOKIE_DOMAIN}`);
   return attrs.filter(Boolean).join('; ');
 }
-export function clearedSessionCookie(env: Env): string {
-  return cookie(SESSION_COOKIE, '', 0, env);
+
+/**
+ * The Set-Cookie that removes the session cookie of 6.0.0 and before: PLAIN_SESSION_COOKIE on
+ * COOKIE_DOMAIN, the Domain it was set with. Null when that is the cookie this deployment sets
+ * anyway (local development without a COOKIE_DOMAIN).
+ */
+function clearedPlainSessionCookie(env: Env): string | null {
+  if (sessionCookieName(env) === PLAIN_SESSION_COOKIE && !env.COOKIE_DOMAIN) return null;
+  const line = cookie(PLAIN_SESSION_COOKIE, '', 0, env);
+  return env.COOKIE_DOMAIN ? `${line}; Domain=${env.COOKIE_DOMAIN}` : line;
 }
+
+/**
+ * The Set-Cookie lines that put a session (`sessionLine`, from issueSession) in the browser: it,
+ * and the removal of the 6.0.0 cookie, so a browser never holds two sessions at once.
+ */
+function sessionSetCookies(env: Env, sessionLine: string): string[] {
+  const plain = clearedPlainSessionCookie(env);
+  return plain ? [sessionLine, plain] : [sessionLine];
+}
+
+/** The Set-Cookie lines that end the browser's session: under both names. */
+function endedSessionSetCookies(env: Env): string[] {
+  return sessionSetCookies(env, cookie(sessionCookieName(env), '', 0, env));
+}
+
+/** Where a route puts its Set-Cookie lines: its context, or the headers of a Response it built. */
+export type SetCookieTarget =
+  Headers | { header(name: 'Set-Cookie', value: string, options: { append: true }): void };
+
+/**
+ * Append `lines` to `to` as Set-Cookie headers, one each. Appended, never set: a route that sets
+ * one header would replace the line before it.
+ */
+function appendSetCookies(to: SetCookieTarget, lines: readonly string[]): void {
+  for (const line of lines) {
+    if (to instanceof Headers) to.append('Set-Cookie', line);
+    else to.header('Set-Cookie', line, { append: true });
+  }
+}
+
+/** Put a session (`sessionLine`, from issueSession) on a route's answer. */
+export function sendSession(to: SetCookieTarget, env: Env, sessionLine: string): void {
+  appendSetCookies(to, sessionSetCookies(env, sessionLine));
+}
+
+/** End the browser's session on a route's answer. */
+export function endSession(to: SetCookieTarget, env: Env): void {
+  appendSetCookies(to, endedSessionSetCookies(env));
+}
+
 /**
  * EVERY value the request carries for this cookie name, in the order the browser sent them.
  *
  * Usually one. But cookie identity is (name, Domain, Path), not name alone, so one request can
- * legitimately carry several `fm_session` values — and does: prod issues its cookie on
- * `.tokencircles.com`, which domain-matches `api.dev.tokencircles.com`, so a browser that has
- * signed into both sends prod's cookie AND dev's to the dev API.
+ * legitimately carry several `fm_session` values — and did: up to 6.0.0 prod issued its cookie on
+ * `.tokencircles.com`, which domain-matches `api.dev.tokencircles.com`, so a browser that had
+ * signed into both sent prod's cookie AND dev's to the dev API.
  *
  * The old version returned the FIRST match and stopped. RFC 6265 §5.4 sorts equal-Path cookies
  * oldest-first, so the first match is the STALEST one — which made this deterministic rather than
@@ -283,7 +353,7 @@ export async function issueSession(
     env.JWT_SECRET
   );
   return {
-    cookie: cookie(SESSION_COOKIE, token, TOKEN_TTL_SECONDS, env),
+    cookie: cookie(sessionCookieName(env), token, TOKEN_TTL_SECONDS, env),
     sessionId: sid,
     endKey,
   };
@@ -351,9 +421,22 @@ export type AuthFailure =
   /** The token is fine; the device it belongs to was signed out. */
   | 'session_ended';
 
+/** The session cookie a request signed in with, for /api/auth/me to move it to its new name. */
+export interface HeldSession {
+  /** The cookie's name: SESSION_COOKIE or PLAIN_SESSION_COOKIE. */
+  name: string;
+  token: string;
+  /** When the token runs out, in seconds since the epoch. */
+  exp: number;
+  /** Whether the request carried any PLAIN_SESSION_COOKIE, good or not. */
+  plainCarried: boolean;
+}
+
 export interface AuthResult {
   user: AuthUser | null;
   reason?: AuthFailure;
+  /** The cookie that signed in, when one did. */
+  held?: HeldSession;
   /**
    * How many session cookies the request carried. More than one means duplicates across Domain or
    * Path scopes — worth surfacing, because it is invisible from the outside and it is what turns
@@ -368,17 +451,26 @@ export interface AuthResult {
  * Tries every session cookie on the request rather than only the first. One that fails is not
  * evidence the request is unauthenticated — it may simply be another deployment's cookie riding
  * along on a shared parent domain — so the first one that actually verifies wins, whatever order
- * the browser chose to send them in.
+ * the browser chose to send them in. Both names are read, SESSION_COOKIE's values first, so a
+ * browser that holds a session under each signs in with the newer name's.
  */
 export async function authenticateRequest(request: Request, env: Env): Promise<AuthResult> {
   if (!env.JWT_SECRET) return { user: null, reason: 'not_configured', cookieCount: 0 };
-  const tokens = readCookies(request, SESSION_COOKIE);
+  const prefixed = readCookies(request, SESSION_COOKIE).map((token) => ({
+    name: SESSION_COOKIE,
+    token,
+  }));
+  const plain = readCookies(request, PLAIN_SESSION_COOKIE).map((token) => ({
+    name: PLAIN_SESSION_COOKIE,
+    token,
+  }));
+  const tokens = [...prefixed, ...plain];
   if (tokens.length === 0) return { user: null, reason: 'no_cookie', cookieCount: 0 };
 
   // Keep the most informative failure to report. A token that verified and was then revoked says
   // far more than one that was never ours to begin with.
   let reason: AuthFailure = 'bad_token';
-  for (const token of tokens) {
+  for (const { name, token } of tokens) {
     const payload = await verifyJwt(token, env.JWT_SECRET);
     if (!payload) continue;
     // Fail closed: the user must still exist, and a token whose version is below the
@@ -432,6 +524,7 @@ export async function authenticateRequest(request: Request, env: Env): Promise<A
         unconfirmed: emailUnconfirmed(user),
         timeZone: user.time_zone,
       },
+      held: { name, token, exp: payload.exp, plainCarried: plain.length > 0 },
       cookieCount: tokens.length,
     };
   }
@@ -483,6 +576,7 @@ function sessionCheck(unconfirmedToo: boolean): MiddlewareHandler<AppEnv> {
     c.set('userId', auth.user.userId);
     c.set('tokenVersion', auth.user.tokenVersion);
     if (auth.user.sessionId !== undefined) c.set('sessionId', auth.user.sessionId);
+    if (auth.held) c.set('heldSession', auth.held);
     fallBackToStoredZone(c, auth.user.timeZone);
     await next();
   };
@@ -500,6 +594,31 @@ export const requireAuth: MiddlewareHandler<AppEnv> = sessionCheck(false);
  * and finishing a link opened before signing in. Every other route uses requireAuth.
  */
 export const requireAuthEvenUnconfirmed: MiddlewareHandler<AppEnv> = sessionCheck(true);
+
+/**
+ * Move a session held under PLAIN_SESSION_COOKIE to SESSION_COOKIE, for the request the app makes
+ * at every start (GET /api/auth/me). Nobody signs in again for the new name:
+ *
+ * - Signed in with the plain cookie: the same token goes under the new name, for what is left of
+ *   its life. Never a new token, and never a longer one. The plain cookie stays for now.
+ * - Signed in with the new name while the plain one rides along: the plain one is cleared. So it
+ *   goes only once the browser has sent the new one back.
+ *
+ * Nothing to do in local development, whose session cookie keeps the plain name.
+ */
+export function moveSessionCookie(c: Context<AppEnv>): void {
+  const held = c.get('heldSession');
+  const name = sessionCookieName(c.env);
+  if (!held || name === PLAIN_SESSION_COOKIE) return;
+  if (held.name !== name) {
+    const left = held.exp - Math.floor(Date.now() / 1000);
+    if (left > 0) appendSetCookies(c, [cookie(name, held.token, left, c.env)]);
+    return;
+  }
+  if (!held.plainCarried) return;
+  const plain = clearedPlainSessionCookie(c.env);
+  if (plain) appendSetCookies(c, [plain]);
+}
 
 // ── Google Sign-In ────────────────────────────────────────────────────────────
 export interface GoogleClaims {

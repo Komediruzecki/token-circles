@@ -27,6 +27,7 @@ import {
   boundTo,
   issueSession,
   readCookies,
+  sendSession,
   requireAuth,
   SAME_TOKEN_VERSION,
   TRY_AGAIN,
@@ -400,7 +401,7 @@ passkeyRoutes.post('/api/auth/passkeys/login/verify', async (c) => {
     userId: user.id,
     email: user.email,
   });
-  c.header('Set-Cookie', session.cookie, { append: true });
+  sendSession(c, c.env, session.cookie);
   return c.json({
     id: user.id,
     email: user.email,

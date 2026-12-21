@@ -26,7 +26,9 @@ import {
   issueSession,
   newSessionEndKey,
   issueSessionCookie,
-  clearedSessionCookie,
+  endSession,
+  moveSessionCookie,
+  sendSession,
   hashPassword,
   verifyPassword,
   boundTo,
@@ -228,11 +230,10 @@ authRoutes.get(GOOGLE_CALLBACK_PATH, async (c) => {
     dest.searchParams.set('cleared', cleared.join(','));
     location = dest.toString();
   }
-  // Build the redirect explicitly so the Set-Cookie is guaranteed to ride along.
-  return new Response(null, {
-    status: 302,
-    headers: { Location: location, 'Set-Cookie': sessionCookie },
-  });
+  // Build the redirect explicitly so the Set-Cookie lines are guaranteed to ride along.
+  const signedIn = new Response(null, { status: 302, headers: { Location: location } });
+  sendSession(signedIn.headers, c.env, sessionCookie);
+  return signedIn;
 });
 
 /** An account as signing up, and sending its confirm link again, look one up. */
@@ -572,7 +573,7 @@ authRoutes.post('/api/auth/login', async (c) => {
   const session = await issueSession(c.env, signIn, sessionOrigin(c));
   if (!session) return c.json({ error: TRY_AGAIN }, 409);
   logAuthEvent(c, { event: 'login', outcome: 'ok', userId: user.id, email });
-  c.header('Set-Cookie', session.cookie);
+  sendSession(c, c.env, session.cookie);
   clearMarker();
   await useUpLoginChecks(c, check);
   return c.json({
@@ -805,9 +806,8 @@ async function signInFromSignUp(
 // other moves the account to the address it was mailed to. The second adds `change=1` to every
 // answer that names its outcome, so the app can say which happened.
 //
-// Either kind is spent with its own account's session. The session cookie is SameSite=Lax on the
-// parent domain (COOKIE_DOMAIN), so it reaches this API origin on a top-level navigation from a
-// mail client. A confirm link is also spent, and signs in, in the browser that signed up, while
+// Either kind is spent with its own account's session. The session cookie is SameSite=Lax on this
+// API's host, so it reaches this origin on a top-level navigation from a mail client. A confirm link is also spent, and signs in, in the browser that signed up, while
 // its sign-up marker lasts (signInFromSignUp): the answer adds `signed_in=1`. Opened anywhere
 // else, the link stays unspent, the answer is `signin_required`, and the browser keeps a marker
 // that finishes the link once its account signs in there: a password sign-in spends a confirm
@@ -849,7 +849,7 @@ authRoutes.get('/api/auth/verify-email', async (c) => {
     const fromSignUp = await signInFromSignUp(c, link, auth.user);
     if (fromSignUp?.spent === 'confirmed') {
       const signedIn = back(fromSignUp.session ? 'everified=1&signed_in=1' : 'everified=1');
-      if (fromSignUp.session) signedIn.headers.append('Set-Cookie', fromSignUp.session);
+      if (fromSignUp.session) sendSession(signedIn.headers, c.env, fromSignUp.session);
       signedIn.headers.append('Set-Cookie', clearedSignupMarker(c.env));
       return signedIn;
     }
@@ -1091,6 +1091,8 @@ authRoutes.get('/api/auth/me', requireAuthEvenUnconfirmed, async (c) => {
   // It names the session (its id and end key) or the account: no cache keeps it.
   c.header('Cache-Control', 'no-store');
   const userId = c.get('userId');
+  // The app asks this on every start, so a session under the cookie's old name moves here.
+  moveSessionCookie(c);
   // The app asks this on every start, so the zone it sends is kept here for every account: the
   // reminder and week-one crons read each person's date from it (reminders.ts, weekOne.ts). Kept
   // only when it changed, and a failure to keep it never fails the answer.
@@ -1180,7 +1182,7 @@ authRoutes.post('/api/auth/logout', requireAuthEvenUnconfirmed, async (c) => {
       .run();
   }
   logAuthEvent(c, { event: 'logout', outcome: 'ok', userId: c.get('userId') });
-  c.header('Set-Cookie', clearedSessionCookie(c.env));
+  endSession(c, c.env);
   return c.json({ ok: true });
 });
 
@@ -1240,7 +1242,7 @@ authRoutes.delete('/api/auth/sessions/:id', requireAuth, async (c) => {
     userId: c.get('userId'),
   });
   // Ending the session you are asking from should also clear your own cookie.
-  if (id === c.get('sessionId')) c.header('Set-Cookie', clearedSessionCookie(c.env));
+  if (id === c.get('sessionId')) endSession(c, c.env);
   return c.json({ ok: true });
 });
 
@@ -1256,6 +1258,6 @@ authRoutes.post('/api/auth/logout-all', requireAuth, async (c) => {
     ),
   ]);
   logAuthEvent(c, { event: 'logout', outcome: 'ok', reason: 'all_devices', userId });
-  c.header('Set-Cookie', clearedSessionCookie(c.env));
+  endSession(c, c.env);
   return c.json({ ok: true });
 });

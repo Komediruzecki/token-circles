@@ -8,7 +8,7 @@
 import { Hono } from 'hono';
 import type { Context } from 'hono';
 import type { AppEnv } from '../index';
-import { boundTo, issueSession, readCookies, requireAuth, TRY_AGAIN } from '../auth';
+import { boundTo, issueSession, readCookies, requireAuth, sendSession, TRY_AGAIN } from '../auth';
 import type { SignIn } from '../auth';
 import { logAuthEvent } from '../authlog';
 import { clearRateLimit, clientIp, enforce } from '../ratelimit';
@@ -186,7 +186,7 @@ twofaRoutes.post('/api/auth/2fa/verify', async (c) => {
   c.header('Set-Cookie', clearedTwofaCookie(c.env), { append: true });
   if (!session) return c.json({ error: TRY_AGAIN }, 409);
   logAuthEvent(c, { event: 'twofa', outcome: 'ok', reason: 'verified', userId });
-  c.header('Set-Cookie', session.cookie, { append: true });
+  sendSession(c, c.env, session.cookie);
   return c.json({
     id: userId,
     email: user?.email ?? null,
