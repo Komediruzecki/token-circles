@@ -565,10 +565,17 @@ export async function verifyState(
 ): Promise<OAuthState | null> {
   const [body, sig] = raw.split('.');
   if (!body || !sig) return null;
+  // A signature that is not base64url is a state this Worker never signed: refused, not thrown.
+  let mac: Uint8Array;
+  try {
+    mac = b64urlDecode(sig);
+  } catch {
+    return null;
+  }
   const valid = await crypto.subtle.verify(
     'HMAC',
     await stateKey(secret, appEnv),
-    b64urlDecode(sig),
+    mac,
     encoder.encode(body)
   );
   if (!valid) return null;
