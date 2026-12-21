@@ -124,6 +124,7 @@ async function runGroup(
       statementAccounts: reading.statement ? rows.map((row) => row.statementAccount ?? '') : null,
       statementBanks: reading.statement ? rows.map((row) => row.statementBank ?? '') : null,
       categoryGuesses: reading.statement ? rows.map((row) => row.categoryGuess) : null,
+      categoryChoices: rows.map((row) => row.categoryChoice),
       account_id: reading.defaultAccountId,
       dry_run: dryRun,
     },

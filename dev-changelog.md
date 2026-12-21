@@ -119,6 +119,60 @@ the 14th, 14 days against all 30 or 31 of the month before (`worker/src/routes/d
   sign-out way clears both; the move on `/me`, with the remaining lifetime; both names, a dead
   cookie under either name, two accounts one per name; a neighbouring deployment's `fm_session`;
   and no Set-Cookie with a Domain except the line clearing the old cookie.
+### The import files a row only where the person's own rows back it (#0000)
+
+Second of three: #919 records who filed a row, this decides, and the next adds the review to the
+preview. `planImport` (`shared/importPlan.ts`) now works out the category of every income or
+expense row that came without one of its own, so a statement, a sheet, a Sync, the daily sync, an
+e-mail, `/api/v1/import` and MCP's `create_transactions` all file alike, in both runtimes.
+
+- **Which rows.** A statement's row while its cell still holds what the keyword rules made of it
+  (`categoryGuesses`), and any row whose cell is empty or says Uncategorized, None and the like. A
+  sheet's Other, Misc, Ostalo, Razno or Sonstiges stays, and gets offers. Any other category is
+  the person's or the file's and is never changed or questioned.
+- **What files** (`shared/filing/`), the first that is sure:
+  1. earlier rows with the same text and payee (one is enough), the same text and amount, or the
+     same first three words (two), when 90% of the newest ten agree;
+  2. a keyword from the bank rules that is the best match on three or more earlier rows and right
+     on 90% of them, while no earlier rows are sure of something else. A keyword the person added
+     files without them, until their rows say otherwise.
+- **What only offers:** a keyword with no record yet, the payee column, the first two words, a
+  known name inside the text, and a naive Bayes model of the words. At most three, each with a
+  structured reason, and only categories that share a word with the row. Money in never files by
+  what was bought; a refund is offered its purchases' category last. A category for lent money is
+  offered, never filed.
+- **The owner's two choices are in `shared/filing/policy.ts` alone:** `UNSURE_ROWS` (`open`:
+  offered, not filed) and `UNMATCHED_CATEGORY` (null: no category, where a statement used to say
+  Other).
+- **Evidence** is the ledger itself, read on each import and stored nowhere: rows the person
+  filed or left as their sheet had them, never one the app filed and nobody touched. Rows accepted
+  together by one press count once, and never as the one row that is enough. Rows under Other
+  teach nothing.
+- **The answer:** a dry run answers `filing` (`learnedFrom`, and per row what files it, the
+  offers, and `ready` where two sources agree), a real run `without_category`. `/api/v1/import`
+  gives both, `create_transactions` the count. The preview's Category cell shows the category the
+  row gets, or "No category".
+- **The person's picks:** `categoryChoices` on `/api/import/execute`, by row index: `{ id }`,
+  `{ name }` (made if it is new), `{ none: true }`, with `accepted: true` when one button filed
+  several. A row's own cells are never rewritten, so its fingerprint and the next import's
+  duplicate check stay as they are. A pick outlives a wait at a balance check.
+- **An expense and an income category** (`shared/importCategories.ts`, an owner decision of 21
+  December 2026): an expense row files under the income category of its name when the profile
+  already has expenses there, and the "expense in an income category" note leaves it alone.
+  Otherwise the spending twin is made, as before.
+- **The expense guard of #916 leaves the person's keywords alone.** `ownKeywords.ts` tells them
+  from the built-in ones by their text alone: a keyword is the person's only if no release ever
+  had it, under any category. A plain 'plaća' saved before 6.0.1 stays the app's, under a renamed
+  Salary rule too, so it files no card payments. Two of #916's `keywordBounds` cases stood on words
+  no release had ('plaćanje', 'pos plaćanje test'); they use built-in ones now.
+- **Linking moves behaves as before.** A row left open is matched by the word its cell came with,
+  so two rows nobody has looked at are no sign of a move, as two under Other were not. The review
+  text for such pairs no longer says that a row "is filed".
+- **Unlinking** puts the second row back under the category it had: the link's record keeps it
+  (`detail.second`), where it was read from the source's cell before.
+- **Circle 1, Getting started and the day-7 mail** count these rows as unsorted, and rows under
+  Other as sorted, as before. The circles are worked out from a year's spending each time, so one
+  statement left open does not reopen a finished circle 1 by itself.
 
 ### The Summary card as one ledger list, and one info glyph for the whole app (#915)
 

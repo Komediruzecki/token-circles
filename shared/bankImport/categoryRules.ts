@@ -155,24 +155,33 @@ export function matchedKeyword(text: string, rule: CategoryRule): string | null 
  * breaks exact-length ties. Matching is case-insensitive, a substring unless the keyword is
  * bounded (KeywordPattern).
  *
- * Given `accept`, only the rules it accepts count: the longest match among them wins, so a row
+ * Given `accept`, only the keywords it accepts count: the longest match among them wins, so a row
  * whose longest match is a rule it cannot take goes on to the next best rule it can.
  */
 export function matchRule(
   text: string,
   rules: CategoryRuleSet,
-  accept?: (rule: CategoryRule) => boolean
+  accept?: (rule: CategoryRule, keyword: string) => boolean
 ): CategoryRule | null {
+  return matchKeyword(text, rules, accept)?.rule ?? null;
+}
+
+/** `matchRule`, with the keyword that matched. */
+export function matchKeyword(
+  text: string,
+  rules: CategoryRuleSet,
+  accept?: (rule: CategoryRule, keyword: string) => boolean
+): { rule: CategoryRule; keyword: string } | null {
   const s = text.toLowerCase();
   if (!s.trim()) return null;
-  let best: CategoryRule | null = null;
+  let best: { rule: CategoryRule; keyword: string } | null = null;
   let bestLen = 0;
   for (const rule of rules) {
     for (const kw of rule.keywords) {
       const len = keywordMatchLength(s, kw);
       // Strict `>` keeps the first rule on a length tie (stable, order = priority).
-      if (len > bestLen && (!accept || accept(rule))) {
-        best = rule;
+      if (len > bestLen && (!accept || accept(rule, kw))) {
+        best = { rule, keyword: kw };
         bestLen = len;
       }
     }
@@ -206,29 +215,32 @@ export function ruleCategory(rule: CategoryRule, categoryNames: readonly string[
 /**
  * Return the category for `text`, or null if nothing matches: the category of the rule
  * `matchRule` finds, in a space whose categories are named `categoryNames` (`ruleCategory`).
- * Given `accept`, only a rule whose category it accepts counts.
+ * Given `accept`, only a match whose category it accepts counts.
  */
 export function matchCategory(
   text: string,
   rules: CategoryRuleSet,
   categoryNames?: readonly string[],
-  accept?: (category: string) => boolean
+  accept?: MatchFilter
 ): string | null {
   const rule = matchRule(
     text,
     rules,
-    accept && ((candidate) => accept(ruleCategory(candidate, categoryNames)))
+    accept && ((one, keyword) => accept(ruleCategory(one, categoryNames), keyword))
   );
   return rule ? ruleCategory(rule, categoryNames) : null;
 }
+
+/** Whether a keyword that matched may give its rule's category to the row. */
+export type MatchFilter = (category: string, keyword: string) => boolean;
 
 export interface CategorizeOptions {
   /** The names of the categories the space being imported into has (`ruleCategory`). */
   categoryNames?: readonly string[];
   /** The category when no rule matches. */
   fallback?: string;
-  /** Only a rule whose category this accepts applies (matchRule). */
-  accept?: (category: string) => boolean;
+  /** Only a match whose category this accepts applies (matchRule). */
+  accept?: MatchFilter;
 }
 
 /** The category of a statement row no keyword rule matches. */

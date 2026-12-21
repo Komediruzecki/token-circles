@@ -108,6 +108,20 @@ a tool call would be emitted token by token by the model, which is slow, costly 
    is written.
 3. Repeat with `mode: "commit"` to import.
 
+### Which category a row gets
+
+A category the file gives is kept. A row without one, and every row of a bank statement, is filed
+by the same rules as in the app, and only when they are sure:
+
+- earlier rows of the profile with the same text, or the same first three words, agree;
+- or a keyword from the bank-import rules matches: one the person added, or a built-in one that
+  three or more earlier rows bear out.
+
+Every other row comes in without a category, and `withoutCategory` counts them. A preview also
+answers `filing`: for each such row, what files it, or up to three categories that could, each
+with its reason. `Other`, `Misc` and the like in a file stay as they are and get offers too.
+`create_transactions` files a row without `categoryName` the same way.
+
 ### How the file is read
 
 The server tries the bank adapters first and only falls back to generic CSV if none of them

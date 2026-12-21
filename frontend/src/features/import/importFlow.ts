@@ -52,6 +52,7 @@ import { sameJson } from '../../core/bankImport/earlierBuiltInRules'
 import { loadBankImportMemory, rememberBankImportChoice } from '../../core/bankImport/memory'
 import { savedFormerNames } from '../../core/bankImport/rulesCheck'
 import { autoDetectMapping, resolveHeaderMapping } from '../../core/importMapping'
+import { filingByRow, NO_CATEGORY } from './filingRows'
 import { importAction as importActionOf } from './importAction'
 import {
   filterCounts as filterCountsPure,
@@ -59,6 +60,7 @@ import {
 } from './previewFilter'
 import type { ImportPlannerRules } from '../../../../shared/bankImport/rulesSpec'
 import type { CheckedPeriodList } from '../../../../shared/checkedPeriod'
+import type { RowFiling } from '../../../../shared/filing/planFiling'
 import type { ImportTypeHints, ImportValueType } from '../../../../shared/importCategoryTypes'
 import type { ImportChoicesRecord } from '../../../../shared/importChoices'
 import type { ImportHandling, ImportIssue, ImportIssueAction } from '../../../../shared/importPlan'
@@ -766,6 +768,10 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
   // Rows the dry run links into another row's transfer as the second record of the move: their
   // source joins that transfer, and no transaction of their own comes in.
   const [linkedRows, setLinkedRows] = createSignal<number[]>([])
+  // The rows that came without a category of their own, by index into currentRows(): what the
+  // import files each under, or offers (shared/filing/planFiling.ts). Of the last dry run, so it
+  // is what the import of the ticked rows does.
+  const [filing, setFiling] = createSignal<ReadonlyMap<number, RowFiling>>(new Map())
   // Whether the two records of such a move link into one transfer or both import, as the person
   // picked it on this preview. Null until they pick: then the profile's rule set decides, as the
   // dry run reports it. Only this import: the preview and the import send the same choice, so the
@@ -1230,6 +1236,7 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
     setExistingDuplicateIndices([])
     setPreviewIssues([])
     setLinkedRows([])
+    setFiling(new Map())
     try {
       // `dry_run` in the body is what the server reads. The same flag in the URL is for the
       // client: apiFetch never sees a body, and without it every preview counted as an import and
@@ -1299,6 +1306,7 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
       )
       setPreviewIssues(Array.isArray(data?.issues) ? (data.issues as ImportIssue[]) : [])
       setPreviewHandling(readImportHandling(data?.handling))
+      setFiling(filingByRow(data, (index) => index))
       setLinkedRows(
         Array.isArray(data?.linked_indices)
           ? data.linked_indices.filter(
@@ -1318,6 +1326,12 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
       setPreviewVersion((version) => version + 1)
       setPreviewSettled(true)
     }
+  }
+
+  /** What the preview's Category cell of a row says when the import works its category out. */
+  const categoryCell = (index: number): string | null => {
+    const row = filing().get(index)
+    return row ? (row.filed?.category.name ?? row.given ?? NO_CATEGORY) : null
   }
 
   // The handling this import sends: only what the person picked on the preview, so the profile's
@@ -1381,6 +1395,7 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
     setPreviewValidationIssues([])
     setPreviewIssues([])
     setLinkedRows([])
+    setFiling(new Map())
     setMirroredChoice(null)
     setPreviewHandling({})
     setRows([])
@@ -2712,6 +2727,7 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
         indices = inserted
           .filter((i): i is number => typeof i === 'number' && i >= 0 && i < sent.length)
           .map((i) => sent[i])
+        if (!unknown) setFiling(filingByRow(data, (index) => sent[index]))
         const linked = Array.isArray(data?.linked_indices) ? data.linked_indices.length : 0
         const booked = Array.isArray(data?.booked_indices) ? data.booked_indices.length : 0
         const waiting = waitingOf(data?.waiting_at_checks)?.total ?? 0
@@ -3067,6 +3083,8 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
     dateSkippedCount,
     previewIssues,
     linkedRows,
+    filing,
+    categoryCell,
     mirroredMoves,
     setMirroredMovesAndPreview,
     runPreviewAction,

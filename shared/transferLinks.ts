@@ -642,7 +642,7 @@ export function transferReviewReason(
         break;
       case 'shared_category':
         parts.push(
-          'A row is filed under a category that counts in your totals: linking the pair takes that spending or income out.'
+          'The rows count as spending or income now: linking the pair takes them out of your totals.'
         );
         break;
       case 'before_auto_link':

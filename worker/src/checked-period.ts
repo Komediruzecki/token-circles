@@ -133,6 +133,7 @@ function runGroup(
     statementAccounts: reading.statement ? rows.map((row) => row.statementAccount ?? '') : null,
     statementBanks: reading.statement ? rows.map((row) => row.statementBank ?? '') : null,
     categoryGuesses: reading.statement ? rows.map((row) => row.categoryGuess) : null,
+    categoryChoices: rows.map((row) => row.categoryChoice),
     dryRun,
     release: { sourceIds: group.map((item) => item.source.id), confirm },
   });

@@ -68,7 +68,13 @@ defineTool({
               .describe(
                 'The name of an account in the profile (list_reference_data lists them), any case. A name that matches none is refused: create the account with create_account first.'
               ),
-            categoryName: z.string().max(200).optional().describe('Existing categories only.'),
+            categoryName: z
+              .string()
+              .max(200)
+              .optional()
+              .describe(
+                'Existing categories only. Left out, the row is filed as earlier rows of that payee are, or left without a category when they do not agree.'
+              ),
             beneficiary: z.string().max(200).optional(),
             notes: z.string().max(1000).optional(),
             personName: z
@@ -177,6 +183,8 @@ defineTool({
       // pairs left in the transfers to check (list_transfer_reviews).
       linked: Number(body.linked ?? 0),
       toCheck: Number(body.to_check ?? 0),
+      // Rows left without a category, for the person or categorize_transactions.
+      withoutCategory: Number(body.without_category ?? 0),
     };
   },
 });

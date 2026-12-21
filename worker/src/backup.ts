@@ -43,7 +43,7 @@ import {
 
 /**
  * A review item's detail with its ids moved to the restored ones: the accounts a card top-up could
- * have reached, and a linked row's accounts and category before linking.
+ * have reached, and what the two rows of a link were under before it.
  */
 function remapReviewDetail(
   raw: unknown,
@@ -65,6 +65,14 @@ function remapReviewDetail(
           category_id: moved(categoryMap, detail.restore.category_id),
         }
       : null,
+    ...(detail.second
+      ? {
+          second: {
+            ...detail.second,
+            category_id: moved(categoryMap, detail.second.category_id),
+          },
+        }
+      : {}),
   });
 }
 import { specFromRow, type BankImportRulesRow } from './bank-import-rules';

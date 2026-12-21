@@ -8,7 +8,9 @@
  */
 import { classifyCategory } from '../categoryClassifier';
 import { categorize, FALLBACK_CATEGORY } from './categoryRules';
+import { isOwnKeyword } from './ownKeywords';
 import { isTransfer, resolveCounterpart } from './transferRules';
+import type { MatchFilter } from './categoryRules';
 import type { CanonicalTxn, TransformContext } from './types';
 
 export interface RawTxn {
@@ -118,15 +120,22 @@ export function isIncomeOnlyCategory(
   return classifyCategory(name) === 'income';
 }
 
+/**
+ * What a keyword may give an expense: no category only income goes under, unless the person added
+ * the keyword (ownKeywords.ts). An expense there can be right, such as company money, but only
+ * they can say so. On a match it refuses, the next best rule applies, and with none the fallback.
+ *
+ * Only the guess is limited: a category a person picks, or a sheet gives, never passes through
+ * here.
+ */
+export function expenseKeywordFilter(categories: TransformContext['categories']): MatchFilter {
+  return (category, keyword) =>
+    !isIncomeOnlyCategory(category, categories) || isOwnKeyword(keyword);
+}
+
 function incomeExpense(raw: RawTxn, ctx: TransformContext, notes?: string): CanonicalTxn {
   const type: CanonicalTxn['type'] = raw.amount < 0 ? 'Expense' : 'Income';
-  // A keyword guesses no category only income goes under for an expense: on such a match the next
-  // best rule applies, and with none the fallback. Only the guess is limited: a category a person
-  // picks, or a sheet gives, never passes through here.
-  const accept =
-    type === 'Expense'
-      ? (category: string) => !isIncomeOnlyCategory(category, ctx.categories)
-      : undefined;
+  const accept = type === 'Expense' ? expenseKeywordFilter(ctx.categories) : undefined;
   // '' when no rule matches, so the row's record can tell a rule's guess from the fallback.
   const categoryGuess = categorize([raw.description, raw.counterparty], ctx.categoryRules, {
     categoryNames: ctx.categoryNames,

@@ -18,6 +18,7 @@
  * sub-account rows (Sub-account moves, review kind `waiting`), which are imported.
  */
 import { checkDayLabel, rowEffects } from './balanceAnchors';
+import { readCategoryChoice } from './filing/planFiling';
 import { isCalendarDate } from './transactionSchema';
 import type { LedgerRow, RowEffect } from './balanceAnchors';
 import type {
@@ -27,6 +28,7 @@ import type {
   ImportRowFields,
   PlannedCheckedRow,
 } from './importPlan';
+import type { CategoryChoice } from './filing/planFiling';
 import type { Checked, FieldErrors } from './refusal';
 import type { TransferReviewRow } from './transferReviews';
 
@@ -68,6 +70,8 @@ export interface CheckedPeriodReading {
   statementBank: string | null;
   /** The category the keyword rules gave the row (planImport `categoryGuesses`). */
   categoryGuess: string | null;
+  /** The category the person picked for it, by name (planImport `categoryChoices`). */
+  categoryChoice: CategoryChoice | null;
   /** The account a row with none of its own books to (local-first's one-account file). */
   defaultAccountId: number | null;
 }
@@ -171,6 +175,7 @@ export function readingOf(
     statementAccount: typeof statementAccount === 'string' ? statementAccount : null,
     statementBank: typeof statementBank === 'string' ? statementBank : null,
     categoryGuess: typeof categoryGuess === 'string' ? categoryGuess : null,
+    categoryChoice: planned.choice,
     defaultAccountId: input.defaultAccountId ?? null,
   };
 }
@@ -263,6 +268,7 @@ export function readCheckedPeriodDetail(raw: unknown): CheckedPeriodDetail {
       statementAccount: text(reading.statementAccount),
       statementBank: text(reading.statementBank),
       categoryGuess: text(reading.categoryGuess),
+      categoryChoice: readCategoryChoice(reading.categoryChoice),
       defaultAccountId:
         Number.isSafeInteger(defaultAccountId) && defaultAccountId > 0 ? defaultAccountId : null,
     },
@@ -292,6 +298,7 @@ export interface ReplayRow {
   statementAccount: string | null;
   statementBank: string | null;
   categoryGuess: string | null;
+  categoryChoice: CategoryChoice | null;
 }
 
 /** A waiting row's held source, as a replay reads it. */
@@ -357,6 +364,7 @@ export function replayRows(group: readonly ReplayItem[]): ReplayRow[] {
       statementAccount: detail.reading.statementAccount,
       statementBank: detail.reading.statementBank,
       categoryGuess: detail.reading.categoryGuess,
+      categoryChoice: detail.reading.categoryChoice,
     };
   });
 }
