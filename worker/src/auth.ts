@@ -22,6 +22,7 @@ import { defaultCategoryInserts } from './profileData';
 import { sha256Hex } from './email-verification';
 import { appOrigins } from './request-origin';
 import { fallBackToStoredZone } from './local-date';
+import { derivedHmacKey } from './derived-key';
 
 const encoder = new TextEncoder();
 
@@ -539,17 +540,34 @@ interface OAuthState {
   /** SHA-256 (hex) of the nonce in the GOOGLE_STATE_COOKIE the start route left in the browser. */
   browser: string;
 }
-export async function signState(state: OAuthState, secret: string): Promise<string> {
+/** The HKDF label of the state's key (derived-key.ts): one deployment's state is refused on another. */
+const STATE_KEY_LABEL = 'token-circles oauth-state v1';
+const stateKey = (secret: string, appEnv: string | undefined) =>
+  derivedHmacKey(secret, STATE_KEY_LABEL, appEnv);
+
+export async function signState(
+  state: OAuthState,
+  secret: string,
+  appEnv: string | undefined
+): Promise<string> {
   const body = b64urlEncode(encoder.encode(JSON.stringify(state)));
-  const sig = await crypto.subtle.sign('HMAC', await hmacKey(secret), encoder.encode(body));
+  const sig = await crypto.subtle.sign(
+    'HMAC',
+    await stateKey(secret, appEnv),
+    encoder.encode(body)
+  );
   return `${body}.${b64urlEncode(sig)}`;
 }
-export async function verifyState(raw: string, secret: string): Promise<OAuthState | null> {
+export async function verifyState(
+  raw: string,
+  secret: string,
+  appEnv: string | undefined
+): Promise<OAuthState | null> {
   const [body, sig] = raw.split('.');
   if (!body || !sig) return null;
   const valid = await crypto.subtle.verify(
     'HMAC',
-    await hmacKey(secret),
+    await stateKey(secret, appEnv),
     b64urlDecode(sig),
     encoder.encode(body)
   );

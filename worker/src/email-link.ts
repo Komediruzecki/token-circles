@@ -10,13 +10,15 @@
  * the app calls POST /api/auth/email-link/finish once someone signs in any other way, and the link
  * finishes if the session's account is the link's and the link is still unspent and unexpired.
  *
- * The marker is the link's row id, the marker's own expiry and the link's token hash, signed with
- * JWT_SECRET, so it names that one link and nothing a later row could reuse. It carries everything
+ * The marker is the link's row id, the marker's own expiry and the link's token hash, signed with a
+ * key derived from JWT_SECRET for markers alone, on this deployment alone (derived-key.ts), so it
+ * names that one link and nothing a later row could reuse. It carries everything
  * it signs, so a request's marker is checked before anything is read for it: a password sign-in
  * reads the marker on every attempt, and a forged one costs no read.
  */
 import type { Env } from './index';
-import { b64urlDecode, b64urlEncode, hmacKey, readCookies } from './auth';
+import { b64urlDecode, b64urlEncode, readCookies } from './auth';
+import { derivedHmacKey } from './derived-key';
 import { applyEmailChange } from './email-change';
 import { claimWelcomeOnConfirm, welcomeClaimed, type Welcomer } from './welcome';
 
@@ -144,9 +146,12 @@ function markerCookie(value: string, maxAgeSeconds: number, env: Env): string {
     .join('; ');
 }
 
+/** The HKDF label of the marker's key (derived-key.ts). */
+const MARKER_KEY_LABEL = 'token-circles email-link-marker v1';
+
 async function markerKey(env: Env): Promise<CryptoKey> {
   if (!env.JWT_SECRET) throw new Error('JWT_SECRET not configured');
-  return hmacKey(env.JWT_SECRET);
+  return derivedHmacKey(env.JWT_SECRET, MARKER_KEY_LABEL, env.APP_ENV);
 }
 
 const markerData = (id: number, exp: number, tokenHash: string) =>
