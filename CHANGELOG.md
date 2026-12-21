@@ -10,6 +10,8 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **Change lines compare like with like.** While a month runs, the Dashboard compares it with the same days of the month before ("vs 1–14 Oct"), and Analytics does the same for a month or a year.
+- **A month that hasn't started says when it starts.** Pick next month and the Summary shows the bills due in it with their total, and its budget if you set one. Its chart ends on it, and every month in a chart keeps its bar, an empty one included.
 - **Dashboard's Summary reads as one list.** Each figure's change shows in full under it, Net worth says it is today's, and a press anywhere on a row picks the figure the chart shows.
 - **Your next step folds, and Views can switch it off.** Fold the card on Overview to its step, or switch it off in Views. Either way it stays put after a reload, and Reset to defaults brings it back. Reset also says when there is nothing to reset, and confirms when it has put the view back.
 
