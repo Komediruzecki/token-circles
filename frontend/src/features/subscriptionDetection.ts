@@ -14,7 +14,7 @@
  */
 
 import { baseAmountOf } from '../../../shared/billPayments'
-import { addDays } from '../../../shared/calendarMonths'
+import { addDays, daysBetween } from '../../../shared/calendarMonths'
 import { categoryLookup } from '../../../shared/guidance/kinds'
 import { namesBillByWords, payeePatternOf, sellsSeveral } from '../../../shared/payeeText'
 import { wordsToLearn } from '../../../shared/payeeWords'
@@ -32,7 +32,9 @@ import {
   nextDueDate,
   normalizeMerchantText,
   parseDay,
+  PERIOD_DAYS,
   pickAmountCluster,
+  RUNNING_PERIODS,
   sameAmount,
   stillRunning,
   toIsoDate,
@@ -177,6 +179,11 @@ export interface DetectedSubscription {
    * (review M13). The row shows it beside the name; the bill keeps the name.
    */
   statementName?: string
+  /**
+   * Its last charge is more than RUNNING_PERIODS of its periods before the newest row the scan
+   * read: a plan that stopped. Listed, never ticked (worthTracking).
+   */
+  stopped?: true
   /** The catalogue entry backing this proposal, when one exists. */
   catalogItem?: CatalogItem
   /** The catalogue plan whose price matches the observed amount, if any. */
@@ -263,11 +270,13 @@ export function worthTracking(found: DetectedSubscription): boolean {
   // One that looks like a bill the person has is asked about first ("Link to <Bill>"), not added,
   // and so is one that could be a bill it shares no word with ("Link to a bill"): ticked, it added
   // a second bill for the payments the person tracks already.
+  // Nor one that stopped charging: a plan cancelled in May came back ticked in December.
   return (
     !found.alreadyTracked &&
     found.confidence !== 'low' &&
     !found.looksLike &&
-    (found.couldBe?.length ?? 0) === 0
+    (found.couldBe?.length ?? 0) === 0 &&
+    found.stopped !== true
   )
 }
 
@@ -866,6 +875,16 @@ export function detectSubscriptions(
     })
   )
   proposeLookalikes(results, existingBills, opts.payeeWords)
+  // A plan whose last charge is more than RUNNING_PERIODS of its periods before the newest row
+  // stopped. From the newest row, not today: statements that end in October keep their finds.
+  const newest = transactions.reduce((latest, t) => {
+    const day = typeof t.date === 'string' ? t.date.slice(0, 10) : ''
+    return day > latest ? day : latest
+  }, '')
+  for (const found of results) {
+    const reach = RUNNING_PERIODS * PERIOD_DAYS[found.frequency]
+    if (newest !== '' && daysBetween(found.lastDate, newest) > reach) found.stopped = true
+  }
 
   const confidenceRank: Record<DetectionConfidence, number> = { high: 0, medium: 1, low: 2 }
   return results.sort(

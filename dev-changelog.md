@@ -514,6 +514,14 @@ paid the bill. Invented data only in every test (`shared/contract/holderProfile.
   a landlord who is also a friend), `SubscriptionScan.test.tsx` (Link to a bill, Not <bill>, Add
   without refused words), `subscription-scan-server.spec.ts` (Link to a bill at 360 px).
 
+### A plan that stopped charging starts unticked in the scan (6.0.1)
+
+- `subscriptionDetection.ts`: a find whose last charge is more than `RUNNING_PERIODS` (1.5) of its
+  periods before the newest row the scan read is `stopped`, and `worthTracking` leaves it unticked
+  and out of Getting started's count. It stays listed. Measured from the newest row, not from
+  today, so statements that end in October keep their October finds. A NETFLIX.COM plan whose last
+  charge was 3 May came back high and ticked on 21 December. `staleFinds.test.ts`.
+
 ## [6.0.0] — 2026-12-21
 
 ### Security fixes before v6.0.0 (#909)
