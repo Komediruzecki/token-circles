@@ -47,6 +47,15 @@ export const ORBIT_SAT_R = 148
 export const ORBIT_SAT_DISC_R = 14
 const MAX_VISIBLE_SATELLITES = 6
 
+/**
+ * Below this drawn width the orbit is a phone's: the 680-unit drawing scaled to a 336 px card drew
+ * its 12-unit labels at 5.9 px. A phone draws the ring alone, cropped to the satellites' reach, so a
+ * unit is about a pixel, and leaves the names to the chips and the tray under it, which are HTML.
+ */
+export const ORBIT_NARROW_BELOW = 460
+const NARROW_HALF = ORBIT_SAT_R + ORBIT_SAT_DISC_R + 6
+const NARROW_VIEW_BOX = `${ORBIT_CX - NARROW_HALF} ${ORBIT_CY - NARROW_HALF} ${NARROW_HALF * 2} ${NARROW_HALF * 2}`
+
 const LABEL_MARGIN_X = 10
 const LABEL_MIN_Y = 20
 const LABEL_MAX_Y = ORBIT_VIEW_H - 24
@@ -498,6 +507,21 @@ interface SatelliteSlot {
 }
 
 export default function RecurringOrbit(props: RecurringOrbitProps) {
+  // The width the orbit is drawn at: a phone's crops to the ring (ORBIT_NARROW_BELOW).
+  const [narrow, setNarrow] = createSignal(false)
+  let widthObserver: ResizeObserver | undefined
+  const watchWidth = (el: HTMLElement) => {
+    widthObserver?.disconnect()
+    const read = () => {
+      const w = el.getBoundingClientRect().width
+      if (w > 0) setNarrow(w < ORBIT_NARROW_BELOW)
+    }
+    read()
+    if (typeof ResizeObserver === 'undefined') return
+    widthObserver = new ResizeObserver(read)
+    widthObserver.observe(el)
+  }
+  onCleanup(() => widthObserver?.disconnect())
   const [hoveredClusterId, setHoveredClusterId] = createSignal<string | null>(null)
   const [hoveredSatelliteKey, setHoveredSatelliteKey] = createSignal<string | null>(null)
   let leaveTimer: ReturnType<typeof setTimeout> | undefined
@@ -774,10 +798,11 @@ export default function RecurringOrbit(props: RecurringOrbitProps) {
         }
       }}
     >
-      <div class={styles.orbitCanvas}>
+      <div class={styles.orbitCanvas} ref={watchWidth}>
         <svg
           class={styles.orbitSvg}
-          viewBox={`0 0 ${ORBIT_VIEW_W} ${ORBIT_VIEW_H}`}
+          viewBox={narrow() ? NARROW_VIEW_BOX : `0 0 ${ORBIT_VIEW_W} ${ORBIT_VIEW_H}`}
+          data-narrow={narrow() ? 'true' : undefined}
           role="img"
           aria-label={`Recurring orbit showing ${coreReadout().top} monthly pace across ${props.model.clusters.length} spending clusters`}
           data-test-id="recurring-orbit-svg"
@@ -842,19 +867,22 @@ export default function RecurringOrbit(props: RecurringOrbitProps) {
             >
               {coreReadout().mid}
             </text>
-            <text
-              x={ORBIT_CX}
-              y={ORBIT_CY + 25}
-              text-anchor="middle"
-              class={styles.orbitCoreSub}
-              data-test-id="orbit-core-sub"
-            >
-              {coreReadout().bot}
-            </text>
+            <Show when={!narrow()}>
+              <text
+                x={ORBIT_CX}
+                y={ORBIT_CY + 25}
+                text-anchor="middle"
+                class={styles.orbitCoreSub}
+                data-test-id="orbit-core-sub"
+              >
+                {coreReadout().bot}
+              </text>
+            </Show>
           </g>
 
-          {/* Resting outer cluster labels (sibling layer so cluster hit boxes stay circle-only) */}
-          <For each={props.model.clusters}>
+          {/* Resting outer cluster labels (sibling layer so cluster hit boxes stay circle-only).
+              Not on a phone: the chips under the orbit name each cluster and its amount. */}
+          <For each={narrow() ? [] : props.model.clusters}>
             {(c) => {
               const layout = createMemo(() => {
                 const pos = clusterPos(c.angleDeg)
@@ -1074,7 +1102,7 @@ export default function RecurringOrbit(props: RecurringOrbitProps) {
                               stroke-width={isActive() ? 1.9 : 1.25}
                               opacity={isActive() ? 0.9 : 0.6}
                             />
-                            <Show when={slot.leader}>
+                            <Show when={!narrow() && slot.leader}>
                               {(l) => (
                                 <line
                                   x1={l().x1.toFixed(1)}
@@ -1101,7 +1129,7 @@ export default function RecurringOrbit(props: RecurringOrbitProps) {
                             >
                               +{slot.extraCount}
                             </text>
-                            <Show when={slot.showLabel}>
+                            <Show when={!narrow() && slot.showLabel}>
                               <text
                                 x={slot.tx.toFixed(1)}
                                 y={slot.ty.toFixed(1)}
@@ -1164,7 +1192,7 @@ export default function RecurringOrbit(props: RecurringOrbitProps) {
                                 stroke-width={isActive() ? 1.9 : 1.25}
                                 opacity={isActive() ? 0.9 : 0.6}
                               />
-                              <Show when={slot.leader}>
+                              <Show when={!narrow() && slot.leader}>
                                 {(l) => (
                                   <line
                                     x1={l().x1.toFixed(1)}
@@ -1201,7 +1229,7 @@ export default function RecurringOrbit(props: RecurringOrbitProps) {
                                   data-warm-touch="true"
                                 />
                               </Show>
-                              <Show when={slot.showLabel}>
+                              <Show when={!narrow() && slot.showLabel}>
                                 <text
                                   x={slot.tx.toFixed(1)}
                                   y={slot.ty.toFixed(1)}

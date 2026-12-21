@@ -28,6 +28,7 @@ import { usePeriod } from '../../core/periodStore'
 import { useSheetViewport } from '../../core/visualViewport'
 import { dialogFocus } from '../../utils/dialogFocus'
 import { localToday, toYYYYMM } from '../../utils/period'
+import { weekdayColumn, weekdayNames } from '../../utils/weekStart'
 import shell from '../redesignShell/RedesignShell.module.css'
 import styles from './BillsRedesign.module.css'
 import { compactDueWords, isRecurringActive } from './clusterRecurringItems'
@@ -89,7 +90,6 @@ export interface RecurringCalendarProps {
   monthlyPaceTotal: number
 }
 
-const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as const
 const MONTH_NAMES = [
   'January',
   'February',
@@ -364,9 +364,9 @@ export default function RecurringCalendar(props: RecurringCalendarProps) {
         {(data) => (
           <>
             <div class={styles.calGrid} data-test-id="bill-calendar-grid">
-              <For each={WEEKDAYS}>{(dow) => <div class={styles.calDow}>{dow}</div>}</For>
+              <For each={weekdayNames()}>{(dow) => <div class={styles.calDow}>{dow}</div>}</For>
 
-              {Array.from({ length: data().firstDow }, () => (
+              {Array.from({ length: weekdayColumn(data().firstDow) }, () => (
                 <div class={`${styles.calCell} ${styles.calCellEmpty}`} aria-hidden="true" />
               ))}
 

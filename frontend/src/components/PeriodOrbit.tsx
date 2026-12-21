@@ -19,6 +19,7 @@ import {
   yearPeriod,
   yearPill,
 } from '../utils/period'
+import { weekdayColumn, weekdayNames } from '../utils/weekStart'
 import styles from './PeriodOrbit.module.css'
 import type { Period } from '../utils/period'
 
@@ -48,10 +49,10 @@ function ringPos(i: number): { left: number; top: number } {
   }
 }
 
-/** Monday-first grid of the given month; null cells pad the leading offset. */
+/** The grid of the given month from the week's first day; null cells pad the leading offset. */
 function monthMatrix(year: number, month: number): Array<{ day: number; iso: string } | null> {
   const first = new Date(year, month, 1)
-  const offset = (first.getDay() + 6) % 7 // Mon = 0
+  const offset = weekdayColumn(first.getDay())
   const days = new Date(year, month + 1, 0).getDate()
   const cells: Array<{ day: number; iso: string } | null> = []
   for (let i = 0; i < offset; i++) cells.push(null)
@@ -355,7 +356,7 @@ export default function PeriodOrbit(props: Props) {
                         {MONTH_NAMES[mv.m]} {mv.y}
                       </div>
                       <div class={styles.calDow}>
-                        <For each={['M', 'T', 'W', 'T', 'F', 'S', 'S']}>
+                        <For each={weekdayNames().map((name) => name.charAt(0))}>
                           {(d) => <span>{d}</span>}
                         </For>
                       </div>

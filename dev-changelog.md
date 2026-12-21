@@ -613,6 +613,36 @@ paid the bill. Invented data only in every test (`shared/contract/holderProfile.
 - **Test** (`frontend/tests/section-heading-orbit.spec.ts`): the drift is held at both ends and each
   dot may be 1.5 px off. The dot was measured wherever the run's speed had put it, so the fault passed
   or failed with the runner.
+### Net worth's panel, one week start, and chart labels a phone can read
+
+- **Net worth's info panel** (`DashboardRedesign.tsx` `netWorthTrace`, `components/TraceDrawer.tsx`):
+  Net worth is a sum of account balances, but its panel was titled "Calculation trace" and listed
+  the largest transactions of all time under "Top contributing transactions" (five salaries on
+  the example data), with `filter: { period: 'all' }`. It now reads `/api/accounts` (household)
+  when it opens and lists each account and its balance, largest first, each opening that
+  account's transactions; it has no transaction list and no Open in Transactions. The panel is
+  shared by every Dashboard figure (Net worth, Income, Expenses, Kept, a month's bar, a net worth
+  point, a category, a heat-grid day) and Analytics' figures, so its headings changed for all:
+  "Calculation trace" is "How it adds up", "Formula" "Worked out as", "Active data scope" "What
+  it covers", "Inputs" "Figures used", "Top contributing transactions" "Largest entries".
+- **One week start** (`utils/weekStart.ts`): the Bills calendar (`RecurringCalendar.tsx`) started
+  on Sunday, `HeatGrid.tsx` and `PeriodOrbit.tsx` on Monday. All three use `weekStart()`: Sunday
+  for the United States, Monday for any other region and while none is known. The region is the
+  one the circles work out (`core/guidance.ts` `showView` calls `rememberWeekRegion`; the
+  fallback EU average counts as unknown), kept in `localStorage` (`week_start_region`) for the
+  next visit, so the period picker in every header does not import the circles' module. The
+  Worker's calendar `firstDow` stays the weekday of the 1st; the columns are worked out from it.
+- **Chart labels on a phone**: the Budgets adherence chart draws through `createChartBox`, one
+  unit per pixel, where a 620-unit drawing scaled to 336 px drew 6.5 px labels: 12 px at 390, 360
+  and 1280 px. The Recurring Orbit below `ORBIT_NARROW_BELOW` (460 px drawn) crops its viewBox to
+  the satellites' reach (336 units, about a pixel each) and leaves out the cluster names and
+  counts, the core's yearly line, and the satellites' labels and leaders: the chips under it and
+  the tray already name them in HTML. Measured at 390 px in Chromium: 7 labels, the smallest
+  12 px (11.07 px at 360), none overlapping; it was 18 labels at 5.93 px.
+  - Not changed: on a desktop card (581 px drawn at 1280) the orbit's labels are still 9.5 px.
+- Tests: `dashboardNetWorthPanel.test.tsx`, `weekStart.test.ts`, the week cases in
+  `billDueDates.test.tsx` and `charts.test.tsx`, `recurringOrbitNarrow.test.tsx`.
+
 ### Four figures that were wrong on the example data (#921)
 
 An audit of Example Mid Income on 21 December 2026 measured each; every figure below is from the

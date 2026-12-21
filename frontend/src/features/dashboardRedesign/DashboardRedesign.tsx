@@ -23,7 +23,7 @@ import { getCategorySvg } from '../../components/CategoryIcon'
 import { HeatGrid, RankedBars } from '../../components/charts'
 import DataScopeInfo from '../../components/DataScopeInfo'
 import DashboardNextStep from '../../components/guidance/DashboardNextStep'
-import ProfileOwnerBadge, { spansProfiles } from '../../components/ProfileOwnerBadge'
+import ProfileOwnerBadge, { profileNameOf, spansProfiles } from '../../components/ProfileOwnerBadge'
 import TraceDrawer from '../../components/TraceDrawer'
 import { TotalsOnlyNote, WidgetBoundary } from '../../components/WidgetBoundary'
 import { answered } from '../../core/answered'
@@ -101,6 +101,7 @@ import type { DashboardFocus } from './dashboardFocus'
 import type { SummaryMetric, UpcomingMonth } from './SummaryCard'
 
 const money = (amount: number) => formatCurrency(amount, getLocalCurrency())
+const NET_WORTH_TITLE = 'Net Worth'
 
 function readHashTagId(): number | null {
   const raw = window.location.hash.replace(/^#/, '')
@@ -564,23 +565,44 @@ export default function DashboardRedesign() {
     }))
   }
 
+  let netWorthLoads = 0
+  /** Net worth's panel: each account and its balance today, largest first, once they load. */
+  const netWorthTrace = (total: number, accounts: readonly Models.Account[] | null): CalcTrace => {
+    const several = spansProfiles(accounts ?? [])
+    return {
+      title: NET_WORTH_TITLE,
+      subtitle: 'Your accounts today',
+      formula: `Sum of every account's balance today\n= ${money(total)}`,
+      scope: ['All accounts in the selected profiles', 'Today, whatever the period'],
+      inputs: [],
+      breakdown: (accounts ?? [])
+        .slice()
+        .sort((a, b) => (b.balance || 0) - (a.balance || 0))
+        .map((a) => ({
+          label: several
+            ? `${a.name} · ${profileNameOf(a.profile_id) ?? ''}`.replace(/ · $/, '')
+            : a.name,
+          value: money(a.balance || 0),
+          filter: { period: 'all', accountId: a.id },
+        })),
+    }
+  }
+
   const openSummaryTrace = (metric: SummaryMetric) => {
     const m = metrics()
     if (!m) return
     const pf = periodFilter()
     if (metric === 'networth') {
-      setTrace({
-        title: 'Net Worth',
-        subtitle: 'Current balance across all accounts',
-        formula: `Sum of all account balances (current)\n= ${money(m.balance)}`,
-        scope: ['All accounts in the selected profiles', 'Current balances (not period-filtered)'],
-        inputs: [
-          { label: 'Value', value: money(m.balance) },
-          { label: 'Scope', value: 'All accounts in the selected profiles' },
-        ],
-        filter: { period: 'all' },
-        note: 'Account balances update with every transaction and are not filtered by the selected period.',
-      })
+      // A sum of balances, so the panel lists the accounts and what each holds. It listed the
+      // largest transactions of all time, which for most people were five salaries.
+      const seq = ++netWorthLoads
+      setTrace(netWorthTrace(m.balance, null))
+      void apiHouseholdGet<Models.Account[]>('/api/accounts')
+        .then((rows) => {
+          if (seq !== netWorthLoads || trace()?.title !== NET_WORTH_TITLE) return
+          setTrace(netWorthTrace(m.balance, Array.isArray(rows) ? rows : []))
+        })
+        .catch(() => {})
       return
     }
     if (metric === 'income') {

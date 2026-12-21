@@ -16,6 +16,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { render } from 'solid-js/web'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { rememberWeekRegion } from '../../../utils/weekStart'
 import { BarChart, HeatGrid, LineChart, niceScale, RankedBars } from '../index'
 
 const CHARTS_DIR = resolve(__dirname, '..')
@@ -276,5 +277,27 @@ describe('LineChart, BarChart, RankedBars and HeatGrid', () => {
     const dec20 = host.querySelector('[data-date="2026-12-20"]') as HTMLButtonElement
     expect(dec20.getAttribute('data-future')).toBe('true')
     expect(dec20.disabled).toBe(true)
+  })
+
+  it('HeatGrid starts the week on Sunday for a person in the United States', () => {
+    rememberWeekRegion('US')
+    try {
+      const host = mount(() => (
+        <HeatGrid
+          sentence="Daily spending in December 2026."
+          mode="month"
+          year={2026}
+          month={11}
+          today="2026-12-13"
+          days={[]}
+        />
+      ))
+      // Sun = 0, Mon = 1, Tue = 2: 1 December 2026 is a Tuesday.
+      const dec1 = host.querySelector('[data-date="2026-12-01"]') as HTMLButtonElement
+      expect(dec1.getAttribute('data-weekday')).toBe('2')
+      expect(host.textContent).toContain('SunMonTueWedThuFriSat')
+    } finally {
+      rememberWeekRegion(null)
+    }
   })
 })
