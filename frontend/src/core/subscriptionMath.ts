@@ -18,3 +18,17 @@ const SUFFIXES: Record<string, string> = {
 export function frequencySuffix(frequency?: string | null): string {
   return SUFFIXES[(frequency ?? 'monthly').toLowerCase()] ?? 'mo'
 }
+
+const LABELS: Record<string, string> = {
+  daily: 'Daily',
+  weekly: 'Weekly',
+  biweekly: 'Biweekly',
+  monthly: 'Monthly',
+  yearly: 'Yearly',
+  annual: 'Yearly',
+}
+
+/** A bill's frequency in words, "Monthly" for one the forms do not offer, as the totals read it. */
+export function frequencyLabel(frequency?: string | null): string {
+  return LABELS[(frequency ?? 'monthly').toLowerCase()] ?? 'Monthly'
+}
