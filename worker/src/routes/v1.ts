@@ -190,7 +190,8 @@ v1Routes.post('/api/v1/import', async (c) => {
     ...(parsed.statementAccounts ? { statementAccounts: parsed.statementAccounts } : {}),
     // Which bank read each row's statement: its sub-account wording applies to the row.
     ...(parsed.statementBanks ? { statementBanks: parsed.statementBanks } : {}),
-    // What the keyword rules made of each row's category, so a row they filed is stored as one.
+    // What the keyword rules made of each row's category: a guess the import weighs, not the file's
+    // own word.
     ...(parsed.categoryGuesses ? { categoryGuesses: parsed.categoryGuesses } : {}),
     dryRun: mode === 'preview',
     ...(accountNames.size ? { categoryTypes } : {}),
@@ -262,6 +263,10 @@ v1Routes.post('/api/v1/import', async (c) => {
     toCheck: Number(body.to_check ?? 0),
     newAccounts: Array.isArray(body.new_accounts) ? body.new_accounts : [],
     newCategories: Array.isArray(body.new_categories) ? body.new_categories : [],
+    // The rows that came with no category of their own and got none, and for a preview what each
+    // such row is filed under or could be, with the reasons (shared/filing/planFiling.ts).
+    withoutCategory: Number(body.without_category ?? 0),
+    ...(body.filing ? { filing: body.filing } : {}),
     mapping,
     headers: table.headers,
     dateParseRate: gate.dateParseRate,

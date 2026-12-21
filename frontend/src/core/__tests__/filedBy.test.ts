@@ -107,9 +107,14 @@ describe('a link’s record', () => {
 
   it('keeps who filed each row, and says nothing for a person', () => {
     const mark = readFiledMark(app)!
-    const filed = { ...detail, restore: { ...restore, filed: mark }, secondFiled: mark }
+    const second = { category_id: null, category_name: 'Provisions' }
+    const filed = {
+      ...detail,
+      restore: { ...restore, filed: mark },
+      second: { ...second, filed: mark },
+    }
     expect(readReviewDetail(writeReviewDetail(filed))).toEqual(filed)
-    const theirs = { ...detail, restore }
+    const theirs = { ...detail, restore, second }
     expect(writeReviewDetail(theirs)).not.toContain('iled')
     expect(readReviewDetail(writeReviewDetail(theirs))).toEqual(theirs)
   })

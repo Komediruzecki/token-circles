@@ -1,6 +1,7 @@
 /**
- * The Bank Imports flow files a statement's rows by the rules, given the categories of the profile
- * it imports into, with the real flow and the local-first router behind it.
+ * The Bank Imports flow reads a statement's rows by the rules, given the categories of the profile
+ * it imports into, with the real flow and the local-first router behind it. A built-in rule only
+ * offers its category until earlier rows bear it out (shared/filing), so the offers are read here.
  *
  * A built-in rule that gives a default name now remembers the names it gave before
  * (shared/bankImport/categoryRules.ts), and gives one of those where the profile still has a
@@ -132,17 +133,11 @@ async function previewStatement(): Promise<ImportFlow> {
   return flow
 }
 
-/** Category name of each row imported into `profileId`, by description. */
-async function filedUnder(profileId = 1): Promise<Record<string, string | null>> {
-  const db = await getDB()
-  const cats = await db.getAllFromIndex('categories', 'by_profile', profileId)
-  const byId = new Map(cats.map((c) => [c.id, String(c.name)]))
-  const txns = await db.getAllFromIndex('transactions', 'by_profile', profileId)
+/** The category the preview offers first for each line, by its description. */
+function offered(flow: ImportFlow): Record<string, string | undefined> {
+  const at = flow.columnMapping().description
   return Object.fromEntries(
-    txns.map((t) => [
-      String(t.description),
-      typeof t.category_id === 'number' ? (byId.get(t.category_id) ?? null) : null,
-    ])
+    flow.currentRows().map((row, i) => [row[at], flow.filing().get(i)?.offers[0]?.category.name])
   )
 }
 
@@ -154,15 +149,13 @@ async function categoryNames(profileId: number): Promise<string[]> {
 }
 
 describe('a bank import into a profile with the default categories', () => {
-  it('offers no second name beside a default and files the rows under the defaults', async () => {
+  it('offers the defaults, and no second name beside one', async () => {
     await addCategories(1, DEFAULT_NAMES)
     const flow = await previewStatement()
 
     // Every name these rules give is a default, Groceries included.
     expect(flow.newCategories()).toEqual([])
-    await flow.handleImport('all')
-
-    expect(await filedUnder()).toEqual({
+    expect(offered(flow)).toEqual({
       'PETROL TEST STATION 0000': 'Transportation',
       'PARKING TEST GARAGE 0000': 'Transportation',
       'LJEKARNA TEST 0000': 'Healthcare',
@@ -177,9 +170,7 @@ describe('a bank import into a profile made from the old rules', () => {
     const flow = await previewStatement()
 
     expect(flow.newCategories()).toEqual([])
-    await flow.handleImport('all')
-
-    expect(await filedUnder()).toEqual({
+    expect(offered(flow)).toEqual({
       'PETROL TEST STATION 0000': 'Car (Gas)',
       'PARKING TEST GARAGE 0000': 'Transport',
       'LJEKARNA TEST 0000': 'Health',
@@ -196,9 +187,7 @@ describe('a bank import into a profile that switched the mapping on 5.17.3', () 
     const flow = await previewStatement()
 
     expect(flow.newCategories()).toEqual([])
-    await flow.handleImport('all')
-
-    expect(await filedUnder()).toEqual({
+    expect(offered(flow)).toEqual({
       'PETROL TEST STATION 0000': 'Transportation',
       'PARKING TEST GARAGE 0000': 'Transportation',
       'LJEKARNA TEST 0000': 'Healthcare',
@@ -208,7 +197,7 @@ describe('a bank import into a profile that switched the mapping on 5.17.3', () 
 })
 
 describe('a bank import while the household shows another profile', () => {
-  it('files by the categories of the profile it imports into, not the other one', async () => {
+  it('offers the categories of the profile it imports into, not the other one', async () => {
     localStorage.setItem('selectedProfileIds', '[1,2]')
     await addCategories(1, DEFAULT_NAMES)
     await addCategories(2, ['Car (Gas)', 'Transport', 'Health'])
@@ -216,15 +205,17 @@ describe('a bank import while the household shows another profile', () => {
 
     // Profile 2's old names would have been offered to profile 1 as new categories.
     expect(flow.newCategories()).toEqual([])
-    await flow.handleImport('all')
-
-    expect(await filedUnder(1)).toEqual({
+    expect(offered(flow)).toEqual({
       'PETROL TEST STATION 0000': 'Transportation',
       'PARKING TEST GARAGE 0000': 'Transportation',
       'LJEKARNA TEST 0000': 'Healthcare',
       'KONZUM TEST STORE 0000': 'Groceries',
     })
+    // Nothing is sure, so the rows come in open, and no category is made for them.
+    await flow.handleImport('all')
     expect(await categoryNames(1)).toEqual(DEFAULT_NAMES)
+    const stored = await (await getDB()).getAllFromIndex('transactions', 'by_profile', 1)
+    expect(stored.map((t) => t.category_id ?? null)).toEqual(LINES.map(() => null))
   })
 })
 

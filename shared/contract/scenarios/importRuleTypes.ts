@@ -1,8 +1,9 @@
 import { autoDetectMapping } from '../../importMapping';
 import { processFiles } from '../../bankImport/process';
 import { checkBankImportRulesSpec, resolveEffectiveRules } from '../../bankImport/rulesSpec';
-import { listTransactions, rowsOf } from '../helpers';
-import { expectOk, scenario } from '../types';
+import { addCategory, listTransactions, rowsOf, transactionForm } from '../helpers';
+import { added, expectOk, scenario } from '../types';
+import { mark, named } from './filedBy';
 import type { CategoryRuleSet } from '../../bankImport/types';
 import type { ContractApi, Expect, Json } from '../types';
 
@@ -156,10 +157,10 @@ export const importRuleTypes = [
   scenario(
     'an expense row whose sheet gives it an income category keeps that name, not the fallback',
     async (api, expect) => {
-      // The guard limits only what a keyword guesses (shared/bankImport/classify.ts). A category
-      // the sheet gives is the person's, and no keyword rule reads it: the row keeps Salary.
-      // Which Salary it files under is shared/importCategories.ts's rule, unchanged here: an
-      // expense row goes under the expense category of its name, made beside the income one.
+      // The guard limits only what a built-in keyword guesses (shared/bankImport/classify.ts). A
+      // category the sheet gives is the person's, and no keyword rule reads it: the row keeps
+      // Salary. Which Salary it files under is shared/importCategories.ts's rule: nothing was
+      // ever spent under the income one, so an expense category is made beside it.
       const house = await household(api, expect);
       const ran = await house.post('/api/import/execute', {
         rows: [['2026-11-05', 'Company payout test', '-200', 'Salary', 'Expense']],
@@ -171,6 +172,109 @@ export const importRuleTypes = [
       const categories = await rowsOf(house, expect, '/api/categories');
       expect(await filed(house, expect, categories)).toEqual({
         'Company payout test': ['expense', 'Salary', 'expense'],
+      });
+    }
+  ),
+
+  scenario(
+    'an expense row goes under an income category that already has expenses, with no twin made',
+    async (api, expect) => {
+      // Reimbursed costs kept under the income category that pays them back, on purpose.
+      const house = await household(api, expect);
+      const categories = await rowsOf(house, expect, '/api/categories');
+      const salary = categories.find((c) => c.name === 'Salary')!;
+      expect(salary.type).toBe('income');
+      await added(
+        house,
+        expect,
+        '/api/transactions',
+        transactionForm({ description: 'Desk for the office', category_id: salary.id })
+      );
+      const ran = await house.post('/api/import/execute', {
+        rows: [
+          ['2026-11-05', 'Company payout test', '-200', ' salary ', 'Expense'],
+          ['2026-11-06', 'Present test', '-20', 'Gifts', 'Expense'],
+        ],
+        mapping: { date: 0, description: 1, amount: 2, category: 3, type: 4 },
+        defaultCurrency: 'EUR',
+      });
+      expectOk(expect, ran, 'POST /api/import/execute');
+      expect(ran.body).toMatchObject({ imported: 2, created_categories: ['Gifts'], issues: [] });
+      const row = await named(house, expect, 'Company payout test');
+      expect(row).toMatchObject({ type: 'expense', category_id: salary.id });
+      expect(mark(row)).toBeNull();
+      const after = await rowsOf(house, expect, '/api/categories');
+      expect(after.filter((c) => c.name === 'Salary').map((c) => c.type)).toEqual(['income']);
+      // Nothing was spent under the income Gifts, so its twin is made as before.
+      expect((await named(house, expect, 'Present test')).category_id).toBe(
+        after.find((c) => c.name === 'Gifts' && c.type === 'expense')!.id
+      );
+    }
+  ),
+
+  scenario(
+    'a word the person added may put an expense under an income category, a built-in one never',
+    async (api, expect) => {
+      const house = await household(api, expect);
+      const own = await addCategory(house, expect, 'Company money', 'income');
+      await added(
+        house,
+        expect,
+        '/api/transactions',
+        transactionForm({ description: 'Desk for the office', category_id: own })
+      );
+      // One word of the person's own in the built-in Salary list, which is saved whole, and one
+      // for a category of theirs.
+      const saved = {
+        version: 1,
+        mode: 'replace',
+        baseGroup: 'croatian',
+        categoryRules: [
+          { ...OLD_SALARY_RULE, keywords: [...OLD_SALARY_RULE.keywords, 'zorblatt'] },
+          { category: 'Company money', keywords: ['quimby'] },
+        ],
+        transferRules: { ownAccounts: [], keywords: [], counterparts: {} },
+      };
+      expectOk(expect, await house.put('/api/import-rules', saved), 'PUT /api/import-rules');
+      const categories = (await rowsOf(house, expect, '/api/categories')) as Array<{
+        name: string;
+        type: string;
+      }>;
+      const lines: Line[] = [
+        ['POS PLAĆANJE TEST SHOP 0000', '12,50', ''],
+        ['PAYROLL TEST CORRECTION', '30,00', ''],
+        ['ZORBLATT TEST 0000', '9,00', ''],
+        ['QUIMBY TEST 0000', '7,00', ''],
+      ];
+      const read = await processFiles(
+        [{ filename: 'Izvadak.csv', bytes: statement(lines), targetAccount: 'Giro' }],
+        {
+          categoryRules: saved.categoryRules,
+          categoryNames: categories.map((c) => c.name),
+          categories,
+        }
+      );
+      expect(read.categoryGuesses).toEqual(['', '', 'Salary', 'Company money']);
+      const ran = await house.post('/api/import/execute', {
+        rows: read.rows,
+        mapping: autoDetectMapping(read.headers),
+        categoryGuesses: read.categoryGuesses,
+        defaultCurrency: 'EUR',
+      });
+      expectOk(expect, ran, 'POST /api/import/execute');
+      // Salary has no expenses yet, so the word's rows get a spending one beside it. Company money
+      // has, so its row joins them.
+      expect(await filed(house, expect, await rowsOf(house, expect, '/api/categories'))).toEqual({
+        'Desk for the office': ['expense', 'Company money', 'income'],
+        'POS PLAĆANJE TEST SHOP 0000': ['expense', undefined, undefined],
+        'PAYROLL TEST CORRECTION': ['expense', undefined, undefined],
+        'ZORBLATT TEST 0000': ['expense', 'Salary', 'expense'],
+        'QUIMBY TEST 0000': ['expense', 'Company money', 'income'],
+      });
+      expect(mark(await named(house, expect, 'QUIMBY TEST 0000'))).toEqual({
+        by: 'word',
+        category: own,
+        current: own,
       });
     }
   ),

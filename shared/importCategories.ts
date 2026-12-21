@@ -7,7 +7,10 @@
  * categories Gifts and Investments, and matched by name alone, an expense row under "Gifts" (a
  * present bought) went into income Gifts, and no expense category was made for it.
  *
- * - An expense row files under the expense category of its name, made if there is none.
+ * - An expense row files under the expense category of its name. With none, it files under the
+ *   income category of that name while the profile already has expenses there: company money and
+ *   reimbursements are kept so, on purpose (an owner decision, 21 Dec 2026). Else an expense
+ *   category is made.
  * - An income row files under the income category of its name. With none, it files under the
  *   expense category of that name, as money back: a refund in Groceries is Groceries' too
  *   (shared/guidance/facts.ts reads it so). An income category is made only when no category of
@@ -20,6 +23,8 @@
 export interface ImportCategory {
   name: string;
   type?: string | null;
+  /** For an income category: the profile has expenses under it. */
+  hasExpenses?: boolean;
 }
 
 /** A row's category value and its type, as the import worked the type out. */
@@ -41,7 +46,12 @@ export function categoryForImportRow<T extends ImportCategory>(
   const key = keyOf(name);
   if (key === '') return undefined;
   const named = categories.filter((category) => keyOf(category.name) === key);
-  if (rowType === 'expense') return named.find((category) => category.type === 'expense');
+  if (rowType === 'expense') {
+    return (
+      named.find((category) => category.type === 'expense') ??
+      named.find((category) => category.type === 'income' && category.hasExpenses)
+    );
+  }
   if (rowType === 'income') {
     return (
       named.find((category) => category.type === 'income') ??

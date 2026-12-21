@@ -60,7 +60,6 @@ import { adapter, json, refuse } from './helpers'
 import { localBankImportRules } from './importRules'
 import { readUploadWithin, uploadReader } from './uploadRead'
 import type { LedgerRow } from '../../../../../shared/balanceAnchors'
-import type { FiledBy } from '../../../../../shared/filedBy'
 import type {
   AccountRef,
   CategoryRef,
@@ -69,6 +68,8 @@ import type {
   ImportRowFields,
   LinkRowRef,
   PersonRef,
+  PlannedFiled,
+  PlannedLink,
   PlannedPairDetail,
   PlannedRow,
 } from '../../../../../shared/importPlan'
@@ -460,6 +461,7 @@ export async function importExecute(body: unknown, release?: ReleaseHeld): Promi
     // The profile's rule set gives the account types and handling the request leaves out, as on
     // the Worker (executeImport), so a sheet comes in the same in both runtimes.
     const ruleSpec = await localBankImportRules(profileId)
+    const effectiveRules = resolveEffectiveRules(ruleSpec)
     const fromRules = importOptionsWithRules(ruleSpec, {
       accountTypes,
       handling: data.handling,
@@ -495,6 +497,8 @@ export async function importExecute(body: unknown, release?: ReleaseHeld): Promi
           filed_by: t.filed_by,
           filed_category_id: t.filed_category_id,
           filed_at: t.filed_at,
+          beneficiary: t.beneficiary,
+          payor: t.payor,
           notes: t.notes,
           transfer_date: t.transfer_date,
           transfer_group_id: t.transfer_group_id,
@@ -550,7 +554,11 @@ export async function importExecute(body: unknown, release?: ReleaseHeld): Promi
         categoryGuesses: Array.isArray(data.categoryGuesses)
           ? (data.categoryGuesses as unknown[])
           : null,
-        transferRules: resolveEffectiveRules(ruleSpec).transferRules,
+        categoryChoices: Array.isArray(data.categoryChoices)
+          ? (data.categoryChoices as unknown[])
+          : null,
+        categoryRules: effectiveRules.categoryRules,
+        transferRules: effectiveRules.transferRules,
         subAccountPhrases: fromRules.subAccountPhrases,
       }
     )
@@ -754,6 +762,8 @@ export async function importExecute(body: unknown, release?: ReleaseHeld): Promi
         ref === null ? null : 'id' in ref ? ref.id : (madeCategoryIds.get(ref.make) ?? null)
       // Every row this import files has one time, so its filings can be found together.
       const filedAt = new Date().toISOString()
+      const markedAt = (filed: PlannedFiled | null) =>
+        filed ? { filed: { by: filed.by, at: filed.at ?? filedAt } } : {}
       const toInsert = plan.rows.map((r) => ({
         profile_id: profileId,
         type: r.type,
@@ -906,7 +916,7 @@ export async function importExecute(body: unknown, release?: ReleaseHeld): Promi
         const detailOf = (
           detail: PlannedPairDetail,
           restore: StoredLinkRestore | null = null,
-          secondFiledBy: FiledBy | null = null
+          second: PlannedLink['second'] | null = null
         ) =>
           writeReviewDetail({
             reasons: detail.reasons,
@@ -917,7 +927,15 @@ export async function importExecute(body: unknown, release?: ReleaseHeld): Promi
             secondStatement: detail.secondStatement,
             destinations: detail.destinations.map(accountIdOf),
             restore,
-            ...(secondFiledBy ? { secondFiled: { by: secondFiledBy, at: filedAt } } : {}),
+            ...(second
+              ? {
+                  second: {
+                    category_id: second.categoryId,
+                    category_name: second.categoryName,
+                    ...markedAt(second.filed),
+                  },
+                }
+              : {}),
           })
         // A review record, unless the pair has one: one per pair of sources, as the Worker's
         // unique (profile_id, pair_key) keeps it.
@@ -1031,9 +1049,9 @@ export async function importExecute(body: unknown, release?: ReleaseHeld): Promi
                 description: r.description,
                 notes: r.notes,
                 note_line: r.noteLine,
-                ...(r.filed ? { filed: { by: r.filed.by, at: r.filed.at ?? filedAt } } : {}),
+                ...markedAt(r.filed),
               },
-              link.secondFiledBy
+              link.second
             ),
             decided_at: now,
           })
@@ -1255,6 +1273,10 @@ export async function importExecute(body: unknown, release?: ReleaseHeld): Promi
       new_accounts: newAccounts,
       new_people: plan.people.map((p) => p.name),
       unnamed_loan_rows: plan.unnamedLoanRows,
+      // The rows that come in without a category, and for a preview what the app files the others
+      // under and offers for these (shared/filing/planFiling.ts).
+      without_category: plan.withoutCategory,
+      ...(dryRun ? { filing: plan.filing } : {}),
       accounts_created: newlyCreatedAccounts.length,
       categories_created: newlyCreatedCategories.length,
       people_created: newlyCreatedPeople.length,

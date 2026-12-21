@@ -231,28 +231,48 @@ describe('an expense row', () => {
   })
 
   it('never takes a category only income goes under, with a saved set holding the old Salary rule', () => {
-    // A saved 'replace' set: the old Salary rule, with plain 'plaća', and nothing else. Even
-    // read as a substring, the Salary rule is income-only and the expense takes the fallback.
-    const saved: CategoryRuleSet = [{ ...OLD_SALARY_RULE, keywords: ['plaćanje'] }]
+    // A saved 'replace' set: the old Salary rule, with plain 'plaća', and nothing else. A word of
+    // it that does match an expense is refused too, as Salary is income-only.
     const categories = [{ name: 'Salary', type: 'income' }]
-    expect(
-      buildTxn(raw('POS PLAĆANJE TEST SHOP 0000', -12.5), ctx({ categoryRules: saved, categories }))
-    ).toMatchObject({ type: 'Expense', category: 'Other' })
-    expect(
-      buildTxn(
-        raw('POS PLAĆANJE TEST SHOP 0000', -12.5),
-        ctx({ categoryRules: [OLD_SALARY_RULE], categories })
-      )
-    ).toMatchObject({ type: 'Expense', category: 'Other' })
+    for (const text of ['POS PLAĆANJE TEST SHOP 0000', 'STORNO ISPLATA PLAĆE', 'STORNO PLAĆA']) {
+      expect(
+        buildTxn(raw(text, -12.5), ctx({ categoryRules: [OLD_SALARY_RULE], categories })),
+        text
+      ).toMatchObject({ type: 'Expense', category: 'Other' })
+    }
+  })
+
+  it("a saved built-in word stays the app's in a rule the person renamed or cut to that word", () => {
+    const categories = [{ name: 'My pay', type: 'income' }]
+    for (const keywords of [OLD_SALARY_RULE.keywords, ['plaća']]) {
+      for (const text of ['POS PLAĆANJE TEST SHOP 0000', 'STORNO PLAĆA']) {
+        expect(
+          buildTxn(
+            raw(text, -12.5),
+            ctx({ categoryRules: [{ category: 'My pay', keywords }], categories })
+          ),
+          `${text} with ${keywords.length} keywords`
+        ).toMatchObject({ type: 'Expense', category: 'Other' })
+      }
+    }
+  })
+
+  it('goes under an income category by a word the person added, next to the built-in ones too', () => {
+    const categories = [{ name: 'Salary', type: 'income' }]
+    const saved = { ...OLD_SALARY_RULE, keywords: [...OLD_SALARY_RULE.keywords, 'test shop'] }
+    const filed = (text: string) =>
+      buildTxn(raw(text, -12.5), ctx({ categoryRules: [saved], categories })).category
+    expect(filed('POS PLAĆANJE TEST SHOP 0000')).toBe('Salary')
+    expect(filed('POS PLAĆANJE TEST KIOSK 0000')).toBe('Other')
   })
 
   it('on a wrong-type longest match goes on to the next best rule of its own type', () => {
     const saved: CategoryRuleSet = [
-      { category: 'Salary', keywords: ['pos plaćanje test'] },
+      { category: 'Salary', keywords: ['isplata plaće'] },
       { category: 'Shopping', keywords: ['test shop'] },
     ]
     const txn = buildTxn(
-      raw('POS PLAĆANJE TEST SHOP 0000', -12.5),
+      raw('STORNO ISPLATA PLAĆE TEST SHOP 0000', -12.5),
       ctx({ categoryRules: saved, categories: [{ name: 'Salary', type: 'income' }] })
     )
     expect(txn).toMatchObject({ type: 'Expense', category: 'Shopping' })

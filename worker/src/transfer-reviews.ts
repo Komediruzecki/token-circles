@@ -13,9 +13,11 @@ import { planImport } from '../../shared/importPlan';
 import { importOptionsWithRules } from '../../shared/bankImport/rulesSpec';
 import { SUB_ACCOUNT_CATEGORY } from '../../shared/bankImport/subAccounts';
 import { filedColumns } from '../../shared/filedBy';
+import type { FiledMark } from '../../shared/filedBy';
 import { kindForName } from '../../shared/guidance/kinds';
 import { calendarDateIn } from '../../shared/calendarDate';
 import {
+  categoryBeforeLink,
   decisionTargets,
   emptyDecisionResult,
   heldRowsOfDecidedPair,
@@ -24,6 +26,7 @@ import {
   planStoredTransferScan,
   planUnlink,
   rebuiltRow,
+  rebuiltRowCategory,
   suggestedReviews,
   transferReviewList,
   unlinkHeldRows,
@@ -591,7 +594,7 @@ export async function scanTransferReviews(
   );
   const sources = await db.all<StoredCandidateSource>(
     DB,
-    `SELECT id, transaction_id, side, status, raw_type, raw_account, raw_description,
+    `SELECT id, transaction_id, side, status, raw_type, raw_category, raw_account, raw_description,
             raw_counterparty, raw_fingerprint, occurrence
        FROM transaction_sources
       WHERE profile_id = ? AND status = 'active' AND transaction_id IS NOT NULL`,
@@ -758,6 +761,8 @@ interface UnlinkContext {
   row: PlannedRow;
   kept: UnlinkResult['kept'];
   rebuilt: UnlinkResult['rebuilt'];
+  /** Who filed the second row under the category it comes back with; null: the person. */
+  rebuiltFiled: FiledMark | null;
   /** The rows that come back as held sub-account rows, to wait again. */
   held: UnlinkHeldRows;
   linkSettings: LinkSettings;
@@ -814,13 +819,15 @@ async function unlinkContext(
   const accountOf = (ref: PlannedRow['account']): number | null =>
     ref !== null && 'id' in ref ? ref.id : null;
   const k = plan.kept;
-  let keptCategory = k.category_id;
-  if (keptCategory === null && k.category_name) {
-    const wanted = k.category_name.trim().toLowerCase();
-    keptCategory =
-      categories.find((c) => c.name.trim().toLowerCase() === wanted && c.type === k.type)?.id ??
-      null;
-  }
+  const keptCategory = categoryBeforeLink(k, k.type, categories);
+  const held = unlinkHeldRows({
+    plan,
+    transaction,
+    keptCategoryId: keptCategory,
+    row,
+    categories,
+  });
+  const before = rebuiltRowCategory(plan, row, held.rebuilt, categories);
   return {
     transaction,
     plan,
@@ -835,9 +842,10 @@ async function unlinkContext(
       account_id: accountOf(row.account),
       transfer_account_id: accountOf(row.transferAccount),
       // A held row's category not made yet is made on the real run (heldCategoryStatement).
-      category_id: row.category !== null && 'id' in row.category ? row.category.id : null,
+      category_id: before.category_id,
     },
-    held: unlinkHeldRows({ plan, transaction, keptCategoryId: keptCategory, row, categories }),
+    rebuiltFiled: before.filed,
+    held,
     linkSettings: effectiveLinkSettings(fromRules.handling),
   };
 }
@@ -987,7 +995,7 @@ function rebuiltRowStatements(
   const category = rebuiltCategory(pid, ctx);
   // A held row's category is made in this batch and never the app's guess: rebuilt.category_id is
   // null for it.
-  const filed = filedColumns(plan.secondFiled, rebuilt.category_id);
+  const filed = filedColumns(ctx.rebuiltFiled, rebuilt.category_id);
   return [
     DB.prepare(
       `INSERT INTO transactions (description, amount, date, beneficiary, payor, category_id,

@@ -68,6 +68,8 @@
 import { ACCOUNT_MESSAGES, DEFAULT_ACCOUNT_TYPE, readAccountType } from './accountSchema';
 import { filedMarkOf } from './filedBy';
 import type { FiledBy } from './filedBy';
+import { choiceByName, planFiling } from './filing/planFiling';
+import type { CategoryChoice, ImportFiling } from './filing/planFiling';
 import { categoryForImportRow } from './importCategories';
 import { readImportDate, unreadableDateWarning } from './importDate';
 import { addDays, dayNumber } from './calendarMonths';
@@ -137,7 +139,7 @@ import type { AccountType } from './accountSchema';
 import type { CheckLedgers } from './balanceAnchors';
 import type { ImportNote, ImportRowWarning } from './importRowChecks';
 import type { SourceConnection, SourceSide, SourceState } from './transactionSources';
-import type { BankId, TransferRuleSet } from './bankImport/types';
+import type { BankId, CategoryRuleSet, TransferRuleSet } from './bankImport/types';
 import type { LinkCandidate, LinkMatch, TransferReviewReason } from './transferLinks';
 
 /** One sheet row, by field. Cells keep the shape the sheet gave them. */
@@ -188,6 +190,9 @@ export interface ExistingImportTransaction {
   filed_by?: unknown;
   filed_category_id?: unknown;
   filed_at?: unknown;
+  /** Who was paid, and who paid: what files a new row by the ones like it (shared/filing). */
+  beneficiary?: unknown;
+  payor?: unknown;
   notes?: unknown;
   transfer_date?: unknown;
   /** One half of a transfer between profiles (migration 0043): never linked within a profile. */
@@ -358,11 +363,21 @@ export interface ImportPlanOptions {
   statementBanks?: ReadonlyArray<unknown> | null;
   /**
    * For a bank statement's rows: the category the keyword rules gave each row, by index
-   * (shared/bankImport/process.ts categoryGuesses). A row that still names that category is
-   * planned as filed by a keyword (shared/filedBy.ts). '' where no rule matched, null where the
-   * category is the file's own.
+   * (shared/bankImport/process.ts categoryGuesses). A row that still names that category has
+   * none of its own: the import works one out or leaves it open (shared/filing/planFiling.ts).
+   * '' where no rule matched, null where the category is the file's own.
    */
   categoryGuesses?: ReadonlyArray<unknown> | null;
+  /**
+   * The categories the person picked on the preview, by index (shared/filing/planFiling.ts
+   * CategoryChoice); null for a row they left as it was.
+   */
+  categoryChoices?: ReadonlyArray<unknown> | null;
+  /**
+   * The profile's keyword rules, for a row that no statement's reader has read: a sheet's blank
+   * category. Absent: only the rows already filed say anything about it.
+   */
+  categoryRules?: CategoryRuleSet | null;
 }
 
 /**
@@ -680,8 +695,8 @@ export interface PlannedLink {
   } | null;
   /** The kept row's values before linking (for this import's own row: as it would have read). */
   restore: LinkRestore;
-  /** What the app would have filed the incoming row by, for unlinking to put back. */
-  secondFiledBy: FiledBy | null;
+  /** The category the incoming row would have had, for unlinking to put back. */
+  second: { categoryId: number | null; categoryName: string; filed: PlannedFiled | null };
   detail: PlannedPairDetail;
 }
 
@@ -842,6 +857,8 @@ export interface PlannedCheckedRow {
   currency: string;
   date: string;
   description: string;
+  /** The category the person picked for it, by name (`categoryChoices`). */
+  choice: CategoryChoice | null;
 }
 
 export interface ImportAccountError {
@@ -860,6 +877,10 @@ export interface ImportPlan {
   categories: PlannedCategory[];
   /** Every category the import would make, approved or not: the preview asks about these. */
   newCategories: string[];
+  /** The rows the import works out a category for, with its answer and offers (shared/filing). */
+  filing: ImportFiling;
+  /** The income and expense rows that come in without a category. */
+  withoutCategory: number;
   /** New people created by surviving loan rows (never created by duplicates or linked transfers). */
   people: PlannedPerson[];
   /** Count of surviving loan rows with no person name ("Not named yet"). */
@@ -2128,6 +2149,7 @@ export function planImport(
         currency: row.currency,
         date: row.date,
         description: row.description,
+        choice: choiceByName(options.categoryChoices?.[row.index], catalog.categories),
       });
       survivors.splice(i, 1);
     }
@@ -2171,7 +2193,52 @@ export function planImport(
       : typeOf(key) === 'excluded' || typeOf(key) === 'loan' || key === heldKey;
   const loanCategory = (key: string): boolean =>
     categoryKeys.has(key) ? loanNames.has(key) : typeOf(key) === 'loan';
-  const categoryKeyOf = (name: string): string | null => keyOf(name) || null;
+  // 4c. The category of a row that came without one of its own (shared/filing/planFiling.ts): the
+  // person's pick on the preview, what their earlier rows or a proven keyword say, or none. Here,
+  // after the duplicates are out, so a row already in the app keeps what it has.
+  const spentUnder = new Set<unknown>();
+  for (const { type, category_id: id } of catalog.transactions) {
+    if (type === 'expense') spentUnder.add(id);
+  }
+  const categories = catalog.categories.map((category) => ({
+    ...category,
+    hasExpenses: spentUnder.has(category.id),
+  }));
+  const existingOf = (key: string, type: string) =>
+    categories.find((category) => keyOf(category.name) === key && category.type === type);
+  /** The category of the profile a row that names `key` files under, if it has one for it. */
+  const heldCategoryOf = (key: string, type: 'income' | 'expense') =>
+    categoryForImportRow(categories, key, type) ??
+    (namedIncome(key) ? existingOf(key, 'income') : undefined);
+  const { byIndex: filings, filing } = planFiling({
+    rows: survivors
+      .filter((row) => !row.held)
+      .map((row) => ({
+        index: row.index,
+        type: row.type,
+        date: row.date,
+        description: row.description,
+        beneficiary: text(row.row.beneficiary),
+        payor: text(row.row.payor),
+        amount: row.amount,
+        categoryName: row.categoryName,
+      })),
+    stored: catalog.transactions,
+    categories,
+    rules: options.categoryRules ?? [],
+    guesses: options.categoryGuesses ?? null,
+    choices: options.categoryChoices ?? null,
+    givenCategory: ({ categoryName }, type) => {
+      const held = heldCategoryOf(keyOf(categoryName), type);
+      return held ? `#${held.id}` : `=${keyOf(categoryName)}`;
+    },
+    isAppCategory: (name) => keyOf(name) === heldKey,
+  });
+  // A move is matched by the category a row has or was filed under. One left open is matched by
+  // the word in its cell, the rules' guess or Other: nobody looked at it yet, so two such rows are
+  // no sign of a move, as two rows a person left blank are (shared/transferLinks.ts).
+  const categoryKeyOf = (row: ResolvedRow): string | null =>
+    keyOf(filings.get(row.index)?.name) || keyOf(row.categoryName) || null;
   const candidateOfRow = (row: ResolvedRow): LinkCandidate | null => {
     const move = row.moveFrom !== null && row.moveTo !== null && row.moveFrom !== row.moveTo;
     const kind = move
@@ -2191,7 +2258,7 @@ export function planImport(
         : row.rawType === 'income'
           ? 'to'
           : null;
-    const category = kind === 'move' ? null : categoryKeyOf(row.categoryName);
+    const category = kind === 'move' ? null : categoryKeyOf(row);
     const isLoan = category !== null && loanCategory(category);
     const extractedPerson =
       isLoan && (row.type === 'expense' || row.type === 'income')
@@ -2235,14 +2302,20 @@ export function planImport(
       sourceId: null,
     };
   };
-  // A row is filed by a keyword while it names the category the rules guessed for it: a cell read
-  // as an account, held as a sub-account move or changed since is not that guess any more.
-  const filedByOf = (row: ResolvedRow): FiledBy | null => {
-    const guess = keyOf(options.categoryGuesses?.[row.index]);
-    if (!guess || row.type === 'transfer') return null;
-    return guess === keyOf(row.categoryName) ? 'keyword' : null;
+  // The category a row would have by itself, for the record of a link that takes it away.
+  const categoryBefore = (row: ResolvedRow): PlannedLink['second'] => {
+    if (row.type === 'transfer') return { categoryId: null, categoryName: '', filed: null };
+    const filing = filings.get(row.index);
+    if (!filing) {
+      const held = heldCategoryOf(keyOf(row.categoryName), row.type);
+      return { categoryId: held?.id ?? null, categoryName: row.categoryName, filed: null };
+    }
+    return {
+      categoryId: filing.id,
+      categoryName: filing.name,
+      filed: filing.by && { by: filing.by, at: null },
+    };
   };
-  const plannedFiled = (by: FiledBy | null): PlannedFiled | null => by && { by, at: null };
   const incoming = new Map<string, ResolvedRow>();
   const candidates: LinkCandidate[] = [];
   for (const row of survivors) {
@@ -2356,9 +2429,7 @@ export function planImport(
         type: keptRow.type,
         account: refOfAccount(keptRow.accountId),
         transferAccount: refOfAccount(keptRow.transferAccountId),
-        categoryId: null,
-        categoryName: keptRow.type === 'transfer' ? '' : keptRow.categoryName,
-        filed: plannedFiled(filedByOf(keptRow)),
+        ...categoryBefore(keptRow),
         date: keptRow.date,
         transferDate: null,
         description: keptRow.description,
@@ -2415,7 +2486,7 @@ export function planImport(
       proposal: proposalOf(match, description),
       update,
       restore,
-      secondFiledBy: filedByOf(otherRow),
+      second: categoryBefore(otherRow),
       detail: detailOf(match),
     });
     linkedRows.add(otherRow.index);
@@ -2486,16 +2557,22 @@ export function planImport(
   const approved = new Set(
     (Array.isArray(approvedRaw) ? approvedRaw : []).map((name: unknown) => keyOf(name))
   );
+  for (const row of survivors) {
+    const own = filings.get(row.index);
+    if (!own || row.type === 'transfer') continue;
+    row.categoryName = own.name;
+    // Picking a category that is not there yet is a yes to making it.
+    if (own.chosen && own.id === null) approved.add(keyOf(own.name));
+  }
   const usage = new Map<string, { name: string; kinds: Set<string> }>();
   for (const row of survivors) {
+    if (typeof filings.get(row.index)?.id === 'number') continue;
     if (!row.categoryName || !row.mayCreate) continue;
     const key = keyOf(row.categoryName);
     const seen = usage.get(key) ?? { name: row.categoryName, kinds: new Set<string>() };
     seen.kinds.add(row.type);
     usage.set(key, seen);
   }
-  const existingOf = (key: string, type: string) =>
-    catalog.categories.find((category) => keyOf(category.name) === key && category.type === type);
   const toMake: PlannedCategory[] = [];
   const madeKeys = new Set<string>();
   // Held sub-account rows file under SUB_ACCOUNT_CATEGORY whatever the approved list says: it is
@@ -2506,25 +2583,20 @@ export function planImport(
   const categoryOf = (row: ResolvedRow): CategoryRef | null => {
     const key = keyOf(row.categoryName);
     if (!key || row.type === 'transfer') return null;
+    const settled = filings.get(row.index)?.id;
+    if (typeof settled === 'number') return { id: settled };
     if (!row.mayCreate) {
-      const found = categoryForImportRow(catalog.categories, row.categoryName, row.type);
+      const found = categoryForImportRow(categories, row.categoryName, row.type);
       return found ? { id: found.id } : null;
     }
-    const expense = existingOf(key, 'expense');
-    const income = existingOf(key, 'income');
+    const held = heldCategoryOf(key, row.type);
+    if (held) return { id: held.id };
     const kinds = usage.get(key)?.kinds ?? new Set<string>();
     const role = typeOf(key);
-    if (row.type === 'expense') {
-      if (expense) return { id: expense.id };
-      if (income && namedIncome(key)) return { id: income.id };
-    } else {
-      if (income) return { id: income.id };
-      if (expense) return { id: expense.id };
-    }
     if (!madeKeys.has(key)) {
       const bothWays = kinds.has('income') && kinds.has('expense');
       // Beside an income category of the name, the one made is for its expense rows.
-      const type = income
+      const type = existingOf(key, 'income')
         ? 'expense'
         : role === 'income' || role === 'expense'
           ? role
@@ -2555,7 +2627,9 @@ export function planImport(
   const expenseInIncome = { rows: [] as number[], names: [] as string[] };
   for (const row of survivors) {
     const ref = row.type === 'expense' ? (categoryByIndex.get(row.index) ?? null) : null;
-    if (ref === null) continue;
+    // One the person picked, or filed expenses under before, is no default to point out.
+    if (ref === null || filings.has(row.index)) continue;
+    if ('id' in ref && spentUnder.has(ref.id)) continue;
     const filed =
       'id' in ref
         ? catalog.categories.find((category) => category.id === ref.id)
@@ -2754,7 +2828,7 @@ export function planImport(
     account: refOf(row.account, row.accountId),
     transferAccount: refOf(row.transferAccount, row.transferAccountId),
     category: categoryByIndex.get(row.index) ?? null,
-    filedBy: categoryByIndex.get(row.index) ? filedByOf(row) : null,
+    filedBy: categoryByIndex.get(row.index) ? (filings.get(row.index)?.by ?? null) : null,
     meansOfPayment: text(row.row.means_of_payment),
     beneficiary: text(row.row.beneficiary),
     payor: text(row.row.payor),
@@ -2949,6 +3023,12 @@ export function planImport(
     accounts,
     categories: toMake.filter(({ key }) => !gated || approved.has(key) || unasked(key)),
     newCategories: toMake.filter(({ key }) => !unasked(key)).map(({ name }) => name),
+    // A row that linked is a transfer now, and has no category to work out.
+    filing: {
+      ...filing,
+      rows: filing.rows.filter(({ index }) => categoryByIndex.has(index)),
+    },
+    withoutCategory: [...categoryByIndex.values()].filter((category) => category === null).length,
     people: plannedPeople,
     unnamedLoanRows: unnamedLoanIndices.length,
     rows: plannedRows,
