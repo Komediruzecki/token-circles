@@ -9,6 +9,8 @@ All notable changes to Token Circles are documented here. The format is based on
 
 ## [Unreleased]
 
+## [6.0.0] — 2026-12-21
+
 ### Security fixes before v6.0.0 (#909)
 
 An independent review on 20 December 2026 found three issues. Its probes are not committed, as
