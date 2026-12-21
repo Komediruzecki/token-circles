@@ -9,7 +9,7 @@ All notable changes to Token Circles are documented here. The format is based on
 
 ## [Unreleased]
 
-### What the Dashboard says about months: like-for-like changes, a bar for every month, a month that has not started
+### What the Dashboard says about months: like-for-like changes, a bar for every month, a month that has not started (#922)
 
 An audit found that a change line compared a month still running with the whole month before: on
 the 14th, 14 days against all 30 or 31 of the month before (`worker/src/routes/dashboard.ts` and
