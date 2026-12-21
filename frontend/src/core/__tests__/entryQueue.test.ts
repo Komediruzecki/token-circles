@@ -27,6 +27,7 @@ const net = vi.hoisted(() => {
     createTransaction: vi.fn(),
     deleteTransaction: vi.fn(),
     apiPost: vi.fn(),
+    apiDelete: vi.fn(),
     toast: vi.fn(),
     sessionCheck: vi.fn(),
   }
@@ -39,6 +40,7 @@ vi.mock('../api.js', () => ({
     sessionCheck: net.sessionCheck,
   },
   apiPost: net.apiPost,
+  apiDelete: net.apiDelete,
   toast: net.toast,
 }))
 vi.mock('../connectivity', () => ({
@@ -116,6 +118,8 @@ beforeEach(async () => {
   net.deleteTransaction.mockReset()
   net.deleteTransaction.mockResolvedValue(undefined)
   net.apiPost.mockReset()
+  net.apiDelete.mockReset()
+  net.apiDelete.mockResolvedValue({ ok: true })
   net.toast.mockReset()
   net.sessionCheck.mockReset()
   net.sessionCheck.mockResolvedValue({ kind: 'signed-in', account: { id: 12 } })
@@ -428,34 +432,183 @@ describe('a quick entry', () => {
     expect(net.toast).toHaveBeenCalledWith(writes.SERVER_WAITING_TOAST, 'info', waitingToast())
   })
 
-  it('Undo on "this entry waits" takes it out, and deletes the row if its send lands after', async () => {
-    let answer!: (row: unknown) => void
-    net.createTransaction.mockImplementationOnce(
-      () =>
-        new Promise((done) => {
-          answer = done
-        })
-    )
-    const saved = vi.fn()
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-    try {
-      await queue.saveQuickEntry(body('Market run'), saved)
-      await vi.advanceTimersByTimeAsync(3_000)
-    } finally {
-      vi.useRealTimers()
-    }
-    const undo = (net.toast.mock.calls.at(-1)?.[2] as { action: { onClick: () => void } }).action
-    undo.onClick()
+  /** Undo on the last "this entry waits" notice. */
+  const pressUndo = () => {
+    const opts = net.toast.mock.calls.findLast(
+      (call) => (call[2] as { action?: { label: string } } | undefined)?.action?.label === 'Undo'
+    )?.[2] as { action: { onClick: () => void } }
+    opts.action.onClick()
+  }
+
+  it('Undo of an entry never sent takes it out, and nothing is sent', async () => {
+    net.state.connection = 'offline'
+    await queue.saveQuickEntry(body('Market run'))
+    pressUndo()
     await vi.waitFor(() => {
       expect(queue.storedEntries(ACCOUNT)).toEqual([])
     })
     expect(net.toast).toHaveBeenLastCalledWith(writes.ENTRY_UNDONE, 'success')
 
-    answer({ id: 41 })
-    await vi.waitFor(() => {
-      expect(net.deleteTransaction).toHaveBeenCalledWith(41, { confirmCheckChange: true })
+    net.state.connection = 'online'
+    net.state.backOnline()
+    await settled()
+    expect(net.createTransaction).not.toHaveBeenCalled()
+    expect(net.apiPost).not.toHaveBeenCalled()
+    expect(net.apiDelete).not.toHaveBeenCalled()
+  })
+
+  // The first send reached the Worker and its answer was lost: the entry may be in the account.
+  it('Undo after an answer lost on the way, then a reload, removes the row once back', async () => {
+    const key = await addOffline('Market run')
+    pressUndo()
+    // Kept, marked, and no longer waiting, counted or asked about.
+    expect(queue.storedEntries(ACCOUNT)).toEqual([
+      expect.objectContaining({ key, sent: true, undone: true }),
+    ])
+    expect(queue.waitingCount()).toBe(0)
+    expect(queue.keptEntryCount()).toBe(0)
+    expect(await writes.confirmSignOutWithEntriesWaiting()).toBe(true)
+
+    // A reload, then the connection is back: sent with its key (the Worker answers with the row
+    // it saved), that row deleted in the entry's profile, and the entry gone. Nothing said.
+    await load()
+    queue.setEntryQueueOwner(ACCOUNT)
+    net.toast.mockClear()
+    net.apiPost.mockResolvedValue({ id: 41 })
+    expect(await sender.sendWaitingEntries()).toBe('done')
+    expect(net.apiPost.mock.calls[0]?.[1]).toMatchObject({ client_key: key })
+    expect(net.apiDelete).toHaveBeenCalledWith('/api/transactions/41?confirmCheckChange=true', {
+      profileId: 1,
     })
-    expect(saved).not.toHaveBeenCalled()
+    expect(queue.storedEntries(ACCOUNT)).toEqual([])
+    expect(net.toast).not.toHaveBeenCalled()
+  })
+
+  it('Undo with no answer to the delete keeps it for the next pass', async () => {
+    await addOffline('Market run')
+    pressUndo()
+    net.apiPost.mockResolvedValue({ id: 41 })
+    net.apiDelete.mockRejectedValueOnce(noAnswer())
+    expect(await sender.sendWaitingEntries()).toBe('wait')
+    expect(queue.storedEntries(ACCOUNT)).toHaveLength(1)
+    expect(await sender.sendWaitingEntries()).toBe('done')
+    expect(queue.storedEntries(ACCOUNT)).toEqual([])
+  })
+
+  it('Undo of one whose row was deleted since drops it, saying nothing', async () => {
+    await addOffline('Market run')
+    pressUndo()
+    net.toast.mockClear()
+    const gone = new ApiErrorCls(410, 'Deleted.')
+    gone.code = 'CLIENT_KEY_DELETED'
+    net.apiPost.mockRejectedValueOnce(gone)
+    await sender.sendWaitingEntries()
+    expect(queue.storedEntries(ACCOUNT)).toEqual([])
+    expect(net.apiDelete).not.toHaveBeenCalled()
+  })
+
+  it('Undo while its first send and a resend are both out: no row stays, and nothing says it is in', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    let first!: (row: unknown) => void
+    let resend!: (row: unknown) => void
+    try {
+      net.createTransaction.mockImplementationOnce(
+        () =>
+          new Promise((done) => {
+            first = done
+          })
+      )
+      net.apiPost.mockImplementationOnce(
+        () =>
+          new Promise((done) => {
+            resend = done
+          })
+      )
+      await queue.saveQuickEntry(body('Market run'), vi.fn())
+      await vi.advanceTimersByTimeAsync(3_000)
+    } finally {
+      vi.useRealTimers()
+    }
+    // The sender has it: the resend goes out once the origin answers.
+    const pass = sender.sendWaitingEntries()
+    await vi.waitFor(() => {
+      expect(net.apiPost).toHaveBeenCalledTimes(1)
+    })
+    pressUndo()
+    net.toast.mockClear()
+
+    first({ id: 41 })
+    resend({ id: 41 })
+    await pass
+    await vi.waitFor(() => {
+      expect(queue.storedEntries(ACCOUNT)).toEqual([])
+    })
+    expect(net.apiDelete).toHaveBeenCalledWith('/api/transactions/41?confirmCheckChange=true', {
+      profileId: 1,
+    })
+    expect(net.toast).not.toHaveBeenCalledWith(sender.sentWords(1), 'success', expect.anything())
+  })
+
+  it('Undo in one tab: another tab removes the row, and says nothing', async () => {
+    const key = await addOffline('Market run')
+    pressUndo()
+    await load()
+    queue.setEntryQueueOwner(ACCOUNT)
+    net.toast.mockClear()
+    net.apiPost.mockResolvedValue({ id: 41 })
+    expect(await sender.sendWaitingEntries()).toBe('done')
+    expect(net.apiPost.mock.calls[0]?.[1]).toMatchObject({ client_key: key })
+    expect(net.apiDelete).toHaveBeenCalledTimes(1)
+    expect(net.toast).not.toHaveBeenCalled()
+  })
+
+  it('Drop in Review of one that was sent marks it for removal; of a refused one, takes it out', async () => {
+    const sentKey = await addOffline('Market run')
+    writes.dropWaitingEntry(sentKey)
+    expect(queue.storedEntries(ACCOUNT)).toEqual([
+      expect.objectContaining({ key: sentKey, undone: true }),
+    ])
+    net.createTransaction.mockRejectedValueOnce(new ApiErrorCls(400, 'Add an amount.'))
+    await queue.saveQuickEntry(body('Bakery'))
+    await vi.waitFor(() => {
+      expect(queue.refusedCount()).toBe(1)
+    })
+    writes.dropWaitingEntry(queue.waitingEntries()[0].key)
+    expect(queue.storedEntries(ACCOUNT).map((entry) => entry.key)).toEqual([sentKey])
+  })
+
+  it('"Drop them and sign out" leaves an undone entry for the sender', async () => {
+    await addOffline('Market run')
+    pressUndo()
+    await addOffline('Bakery')
+    writes.dropAllWaitingEntries()
+    expect(queue.storedEntries(ACCOUNT)).toEqual([expect.objectContaining({ undone: true })])
+  })
+
+  it('in local-first, an add answered after 5 s is saved once and says so', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      queue.setEntryQueueOwner('local')
+      net.createTransaction.mockImplementationOnce(
+        () =>
+          new Promise((done) => {
+            setTimeout(() => {
+              done({ id: 6 })
+            }, 5_000)
+          })
+      )
+      let result: unknown
+      void queue.saveQuickEntry(body('Market run')).then((r) => {
+        result = r
+      })
+      await vi.advanceTimersByTimeAsync(5_000)
+      await vi.waitFor(() => {
+        expect(result).toEqual({ kind: 'saved', transaction: { id: 6 } })
+      })
+      expect(net.createTransaction).toHaveBeenCalledTimes(1)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('Undo on "Entry added" deletes the row it saved', async () => {

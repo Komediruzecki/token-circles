@@ -37,7 +37,7 @@ import { api } from './api.js'
 import { ApiError } from './apiError'
 import { activeProfileId } from './apiProfileScope'
 import { connection, whenReachable } from './connectivity'
-import { QUICK_ADD_TIMEOUT_MS, withAnswerTimeout } from './requestTimeout'
+import { withAnswerTimeout } from './requestTimeout'
 import type { TransactionCreateParams } from '../types/api'
 import type { Transaction } from '../types/models'
 import type { Connection } from './connectivity'
@@ -63,6 +63,17 @@ export interface WaitingEntry {
    * FIRST_SEND_HOLD_MS (core/entrySender.ts).
    */
   readonly sendingSince?: number
+  /**
+   * A send of it has started (its first send, or a resend), so it may be in the account whatever
+   * answer came back. Undo of such an entry cannot just take it out (`undone`).
+   */
+  readonly sent?: true
+  /**
+   * Undo was pressed for an entry that was sent. Kept, uncounted and unlisted, until the sender has
+   * made sure no row of it is in the account: it sends it with its key (the Worker answers with the
+   * row it saved, or makes it) and deletes that row, saying nothing (core/entrySender.ts).
+   */
+  readonly undone?: true
 }
 
 /** How long an entry marked `sendingSince` is left to the send that marked it. */
@@ -91,7 +102,9 @@ function isWaitingEntry(value: unknown): value is WaitingEntry {
     typeof entry.profileId === 'number' &&
     typeof entry.madeAt === 'number' &&
     (entry.refused === undefined || typeof entry.refused === 'string') &&
-    (entry.sendingSince === undefined || typeof entry.sendingSince === 'number')
+    (entry.sendingSince === undefined || typeof entry.sendingSince === 'number') &&
+    (entry.sent === undefined || entry.sent) &&
+    (entry.undone === undefined || entry.undone)
   )
 }
 
@@ -148,7 +161,7 @@ function listenToOtherTabs(): void {
     }
     if (event.key !== null && !event.key.startsWith(STORE_PREFIX)) return
     refreshWaitingEntries()
-    if (unsentCount() > 0) scheduleSend()
+    if (senderWork() > 0) scheduleSend()
   })
 }
 
@@ -182,7 +195,7 @@ export function inFirstSend(key: string): boolean {
 
 /** The signed-in account's waiting entries, oldest first. Reactive. */
 export const waitingEntries = (): readonly WaitingEntry[] =>
-  entries().filter((e) => !firstSends().has(e.key))
+  entries().filter((e) => !firstSends().has(e.key) && e.undone === undefined)
 
 /** How many entries wait, refused ones included. Reactive. */
 export const waitingCount = (): number => waitingEntries().length
@@ -197,7 +210,16 @@ export const refusedCount = (): number =>
  */
 export function keptEntryCount(): number {
   const account = untrack(owner)
-  return account === null ? 0 : storedEntries(account).length
+  return account === null ? 0 : storedEntries(account).filter((e) => e.undone === undefined).length
+}
+
+/** How many entries the sender has work for: unsent, refused excluded, and undone ones. */
+export function senderWork(): number {
+  const account = untrack(owner)
+  if (account === null) return 0
+  return storedEntries(account).filter(
+    (e) => e.undone === true || (e.refused === undefined && !untrack(firstSends).has(e.key))
+  ).length
 }
 
 /** How many still wait to go (not refused). Not reactive. */
@@ -240,7 +262,7 @@ export function setEntryQueueOwner(next: string | null): void {
     }
   }
   refreshWaitingEntries()
-  if (account !== null && unsentCount() > 0) scheduleSend()
+  if (account !== null && senderWork() > 0) scheduleSend()
 }
 
 /** The account last signed in on this device: whose entries an offline start makes. */
@@ -297,8 +319,10 @@ export function newEntryKey(): string {
 
 /**
  * An answer that never came (status 0), or Token Circles saying it can't take it right now (502,
- * 503, 504): the entry can wait and go again, its key keeping it from landing twice. A plain 500
- * does not wait; it may be a fault that would only repeat.
+ * 503, 504): the entry can wait and go again, its key keeping it from landing twice. On the inline
+ * path (local-first, refused storage) a plain 500 does not wait; it may be a fault that would only
+ * repeat. The outbox's first send waits on a 500 too, as the sender does
+ * (core/entryQueueWrites.ts firstSend).
  */
 export type WaitCause = 'connection' | 'no-answer' | 'server'
 
@@ -335,7 +359,8 @@ async function keepToSend(
 ): Promise<boolean> {
   if (untrack(owner) === null) return false
   const writes = await entryQueueWrites().catch(() => null)
-  return writes !== null && writes.queueEntry(entry, cause)
+  // Kept after a send that went out: it may be in the account already (`sent`).
+  return writes !== null && writes.queueEntry(entry, cause, true)
 }
 
 /**
@@ -349,7 +374,7 @@ async function keepToSend(
  * entry open for it.
  *
  * Local-first, or a device that will not keep it, it is sent here as before: 'saved', or, with no
- * answer within QUICK_ADD_TIMEOUT_MS or Token Circles not able to take it right now, kept to go
+ * answer within ANSWER_TIMEOUT_MS (15 s) or Token Circles not able to take it right now, kept to go
  * later ('waiting') if it can be. Any other answer is thrown.
  */
 export async function saveQuickEntry(
@@ -363,10 +388,11 @@ export async function saveQuickEntry(
     if (writes?.sendFromOutbox(entry, untrack(connection), onSaved)) return { kind: 'waiting' }
   }
   try {
-    // Lie-fi answers nothing and fails nothing: after a few seconds that counts as no answer too.
-    const transaction = await withAnswerTimeout(
-      () => api.createTransaction({ ...body, client_key: key }),
-      QUICK_ADD_TIMEOUT_MS
+    // Lie-fi answers nothing and fails nothing: after a while that counts as no answer too. Not
+    // QUICK_ADD_TIMEOUT_MS: with nobody to keep it for (local-first), a slow add said to have
+    // failed while it still lands would be added again, with a new key, and be in twice.
+    const transaction = await withAnswerTimeout(() =>
+      api.createTransaction({ ...body, client_key: key })
     )
     return { kind: 'saved', transaction }
   } catch (error) {

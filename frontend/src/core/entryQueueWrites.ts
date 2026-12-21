@@ -16,6 +16,7 @@ import { noteNoAnswer } from './connectivity'
 import {
   entryItem,
   entryQueueOwner,
+  inFirstSend,
   landedItem,
   markFirstSend,
   openWaitingEntries,
@@ -117,10 +118,18 @@ function put(account: string, entry: WaitingEntry): boolean {
  * Keep an entry to send later, and say why it waits (`cause`). False when it cannot be kept:
  * nobody signed in, or no storage.
  */
-export function queueEntry(entry: Omit<WaitingEntry, 'refused'>, cause?: WaitCause): boolean {
+export function queueEntry(
+  entry: Omit<WaitingEntry, 'refused'>,
+  cause?: WaitCause,
+  /** A send of it has started already (the inline path's failed send). */
+  sent = false
+): boolean {
   const account = entryQueueOwner()
   if (account === null) return false
-  if (!storedEntries(account).some((held) => held.key === entry.key) && !put(account, entry)) {
+  if (
+    !storedEntries(account).some((held) => held.key === entry.key) &&
+    !put(account, sent ? { ...entry, sent: true } : entry)
+  ) {
     return false
   }
   refreshWaitingEntries()
@@ -180,31 +189,32 @@ function sayWaits(cause: WaitCause, key?: string): void {
 export const ENTRY_UNDONE = 'Entry removed.'
 
 /**
- * The keys Undo took out of the queue in this tab. A send of one already on its way when Undo was
- * pressed may still land: its row is then deleted as soon as it is answered (`undoneSaved`).
+ * Undo on "this entry waits". One never sent is taken out. One a send of which has started may be
+ * in the account whatever answer came: it is kept marked `undone`, no longer counted, listed or
+ * asked about, and the sender makes sure no row of it stays (core/entrySender.ts), in this tab or
+ * any other, after a reload too.
  */
-const undone = new Set<string>()
-
-/** Undo on "this entry waits": out of the queue, and out of the account if a send lands later. */
 export async function undoWaitingEntry(key: string): Promise<void> {
-  undone.add(key)
   announced.delete(key)
-  forgetWaitingEntry(key)
+  const account = entryQueueOwner()
+  if (account !== null) {
+    const held = storedEntries(account).find((entry) => entry.key === key)
+    const sent = held?.sent === true || inFirstSend(key) || held?.sendingSince !== undefined
+    if (held !== undefined && sent) {
+      changeEntry(account, key, (entry) => ({ ...entry, undone: true }))
+      scheduleSend()
+    } else {
+      changeEntry(account, key, () => null)
+    }
+  }
   markFirstSend(key, false)
   removeToastsByChannel(ENTRY_QUEUE_TOAST_CHANNEL)
   toast(ENTRY_UNDONE, 'success')
 }
 
-/**
- * A send of `key` was answered with its row: if Undo took the entry out meanwhile, the row is
- * deleted. True when it was (the caller then says nothing of a save).
- */
-export function undoneSaved(key: string, saved: unknown): boolean {
-  if (!undone.has(key)) return false
-  undone.delete(key)
-  const id = (saved as { id?: unknown } | null)?.id
-  if (typeof id === 'number') void removeSavedEntry(id, false)
-  return true
+/** Whether Undo was pressed for the entry `key` of `account` (it is kept marked `undone`). */
+export function isUndone(account: string, key: string): boolean {
+  return storedEntries(account).some((entry) => entry.key === key && entry.undone === true)
 }
 
 /**
@@ -231,9 +241,12 @@ export async function removeSavedEntry(id: number, say = true): Promise<void> {
  * - No answer within QUICK_ADD_TIMEOUT_MS: it waits, and says so, and the sender takes it on. The
  *   send carries on: if it lands, the notice that it is in takes the place of the one that it
  *   waits, and a resend meanwhile gets the row it saved (its key).
- * - No answer at all, 502 to 504, 401, 408, 429, an unconfirmed address: it waits for the sender.
- * - Refused (a 400 about a field, a 403 about the profile, a 500): it stays with the Worker's words,
- *   for Review, where it is fixed on the Transactions form or dropped.
+ * - No answer at all, a 500 to 504, 401, 408, 429, an unconfirmed address: it waits for the
+ *   sender, which tries again.
+ * - Refused (a 400 about a field, a 403 about the profile): it stays with the Worker's words, for
+ *   Review, where it is fixed on the Transactions form or dropped.
+ * - Undo while it is on its way: it stays marked `undone`, and the sender deletes whatever row the
+ *   send made.
  *
  * A reload while the first send is on its way keeps the entry: the next start sends it.
  */
@@ -248,7 +261,7 @@ export function sendFromOutbox(
     return queueEntry(entry, state === 'offline' ? 'connection' : 'no-answer')
   }
   markFirstSend(entry.key, true)
-  if (!put(account, { ...entry, sendingSince: Date.now() })) {
+  if (!put(account, { ...entry, sendingSince: Date.now(), sent: true })) {
     markFirstSend(entry.key, false)
     return false
   }
@@ -276,7 +289,7 @@ async function firstSend(
       return rest
     })
     scheduleSend()
-    if (cause !== null && !undone.has(entry.key)) sayWaits(cause, entry.key)
+    if (cause !== null && !isUndone(account, entry.key)) sayWaits(cause, entry.key)
   }
   const timer = setTimeout(() => {
     noteNoAnswer()
@@ -285,10 +298,14 @@ async function firstSend(
   try {
     const transaction = await api.createTransaction({ ...entry.body, client_key: entry.key })
     clearTimeout(timer)
+    if (isUndone(account, entry.key)) {
+      // Undo was pressed while it was on its way: the sender deletes the row it made, silently.
+      handOver(null)
+      return
+    }
     const stillHere = storedEntries(account).some((held) => held.key === entry.key)
     changeEntry(account, entry.key, () => null)
     markFirstSend(entry.key, false)
-    if (undoneSaved(entry.key, transaction)) return
     if (handedOver) tellLanded(account, [entry.key])
     if (!handedOver) {
       onSaved?.(transaction)
@@ -306,6 +323,12 @@ async function firstSend(
       return
     }
     if (handedOver) return // The sender has it, and says what became of it.
+    if (isUndone(account, entry.key)) {
+      // Refused, so nothing of it is in the account: Undo's work is done.
+      changeEntry(account, entry.key, () => null)
+      markFirstSend(entry.key, false)
+      return
+    }
     const blocked = blocksProfile(error)
     changeEntry(account, entry.key, (held) => {
       const { sendingSince: _since, ...rest } = held
@@ -354,7 +377,25 @@ export function changeEntry(
   return stored
 }
 
-/** Take an entry out: dropped by the person, or saved through the Transactions form. */
+/**
+ * Drop, in the waiting entries' Review: as Undo does. One that was sent and not refused may be in
+ * the account (an answer lost on the way), so it is marked `undone` for the sender to remove; a
+ * refused one never landed (a resend of a saved one is answered with its row, not refused).
+ */
+export function dropWaitingEntry(key: string): void {
+  const account = entryQueueOwner()
+  if (account === null) return
+  announced.delete(key)
+  const held = storedEntries(account).find((entry) => entry.key === key)
+  if (held?.sent === true && held.refused === undefined) {
+    changeEntry(account, key, (entry) => ({ ...entry, undone: true }))
+    scheduleSend()
+  } else {
+    changeEntry(account, key, () => null)
+  }
+}
+
+/** Take an entry out: saved through the Transactions form (with its key). */
 export function forgetWaitingEntry(key: string): void {
   const account = entryQueueOwner()
   if (account !== null) changeEntry(account, key, () => null)
@@ -364,7 +405,10 @@ export function forgetWaitingEntry(key: string): void {
 export function dropAllWaitingEntries(): void {
   const account = entryQueueOwner()
   if (account === null) return
-  for (const entry of storedEntries(account)) changeEntry(account, entry.key, () => null)
+  // Undone ones stay: the sender still has to make sure no row of them is in the account.
+  for (const entry of storedEntries(account)) {
+    if (entry.undone !== true) changeEntry(account, entry.key, () => null)
+  }
 }
 
 /**
@@ -374,7 +418,11 @@ export function dropAllWaitingEntries(): void {
 export async function confirmSignOutWithEntriesWaiting(): Promise<boolean> {
   // Every entry kept here, one on its first send included: it has not reached the account yet.
   const account = entryQueueOwner()
-  const count = account === null ? untrack(waitingEntries).length : storedEntries(account).length
+  // Undone ones are not asked about: they stay for the next sign-in here, as Undo's work.
+  const count =
+    account === null
+      ? untrack(waitingEntries).length
+      : storedEntries(account).filter((entry) => entry.undone !== true).length
   if (count === 0) return true
   const choice = await showChoice(
     [

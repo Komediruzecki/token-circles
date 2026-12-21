@@ -26,7 +26,7 @@
  * (scripts/check-entry-size.mjs), and the worker's install brings it in (src/shellChunks.ts).
  */
 import { CLIENT_KEY_DELETED, CLIENT_KEY_DELETED_STATUS } from '../../../shared/clientKeyDeleted'
-import { api, apiPost, toast } from './api.js'
+import { api, apiDelete, apiPost, toast } from './api.js'
 import { ApiError, plainMessage } from './apiError'
 import { whenReachable } from './connectivity'
 import {
@@ -34,19 +34,19 @@ import {
   FIRST_SEND_HOLD_MS,
   inFirstSend,
   openWaitingEntries,
+  senderWork,
   storedEntries,
-  unsentCount,
 } from './entryQueue'
 import {
   blocksProfile,
   changeEntry,
   ENTRY_QUEUE_TOAST_CHANNEL,
+  isUndone,
   REFUSED_FALLBACK,
   refusedWords,
   refusesEntry,
   sentWords,
   tellLanded,
-  undoneSaved,
 } from './entryQueueWrites'
 import { withAnswerTimeout } from './requestTimeout'
 import { removeToastsByChannel } from './toastStore'
@@ -78,6 +78,13 @@ async function sendOne(
   account: string,
   entry: WaitingEntry
 ): Promise<'saved' | 'refused' | 'deleted' | 'undone' | PassOutcome> {
+  // From now on it may be in the account, whatever answer comes (Undo needs to know).
+  if (
+    entry.sent !== true &&
+    !changeEntry(account, entry.key, (held) => ({ ...held, sent: true }))
+  ) {
+    return 'wait'
+  }
   let row: unknown
   try {
     // ANSWER_TIMEOUT_MS, then the pass waits to go again (core/requestTimeout.ts).
@@ -93,6 +100,10 @@ async function sendOne(
     // Deleted since it was saved: it leaves, as a save does. Kept, it would wait for nothing.
     if (deletedSince(error)) return changeEntry(account, entry.key, () => null) ? 'deleted' : 'wait'
     if (!refusesEntry(error)) return 'wait'
+    // Refused, so not in the account: an undone one is done with.
+    if (isUndone(account, entry.key)) {
+      return changeEntry(account, entry.key, () => null) ? 'undone' : 'wait'
+    }
     const reason = plainMessage(error, REFUSED_FALLBACK)
     const blocked = blocksProfile(error)
     const kept = changeEntry(account, entry.key, (held) => ({
@@ -103,9 +114,39 @@ async function sendOne(
     // A refusal that could not be written down would be sent again at once: wait instead.
     return kept ? 'refused' : 'wait'
   }
-  if (!changeEntry(account, entry.key, () => null)) return 'wait'
-  // Undo was pressed while this send was on its way: its row goes again.
-  return undoneSaved(entry.key, row) ? 'undone' : 'saved'
+  // Undo was pressed, before this send or while it was on its way: the row it answered with goes.
+  if (entry.undone === true || isUndone(account, entry.key))
+    return removeUndone(account, entry, row)
+  return changeEntry(account, entry.key, () => null) ? 'saved' : 'wait'
+}
+
+/**
+ * An entry Undo was pressed for, answered with its row (the one its first send saved, or one made
+ * now): that row is deleted, then the entry leaves. Nothing is said: the person read "Entry
+ * removed." already. No answer to the delete keeps it for the next pass.
+ */
+async function removeUndone(
+  account: string,
+  entry: WaitingEntry,
+  row: unknown
+): Promise<'undone' | PassOutcome> {
+  const id = (row as { id?: unknown } | null)?.id
+  if (typeof id === 'number') {
+    try {
+      // In the entry's own profile, whichever is on screen; no balance question, as Undo on
+      // "Entry added" asks none (entryQueueWrites.removeSavedEntry).
+      await withAnswerTimeout(() =>
+        apiDelete(`/api/transactions/${id}?confirmCheckChange=true`, {
+          profileId: entry.profileId,
+        })
+      )
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 401) return 'signed-out'
+      // Gone already (404): done. Anything else: the next pass tries again.
+      if (!(error instanceof ApiError && error.status === 404)) return 'wait'
+    }
+  }
+  return changeEntry(account, entry.key, () => null) ? 'undone' : 'wait'
 }
 
 /** Whether the session this browser holds is still `account`'s: 'wait' when nothing answers. */
@@ -147,7 +188,7 @@ async function pass(): Promise<PassOutcome> {
     if (held.length > 0) outcome = 'wait'
     const next = stored.find(
       (entry) =>
-        entry.refused === undefined &&
+        (entry.refused === undefined || entry.undone === true) &&
         !tried.has(entry.key) &&
         !inFirstSend(entry.key) &&
         !held.includes(entry)
@@ -206,7 +247,7 @@ export function sendWhenAnswered(): void {
   scheduled = true
   void (async () => {
     try {
-      for (let wait = 2_000; entryQueueOwner() !== null && unsentCount() > 0;) {
+      for (let wait = 2_000; entryQueueOwner() !== null && senderWork() > 0;) {
         await whenReachable()
         if ((await sendWaitingEntries()) !== 'wait') break
         await new Promise((done) => setTimeout(done, wait))
