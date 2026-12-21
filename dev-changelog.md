@@ -9,6 +9,71 @@ All notable changes to Token Circles are documented here. The format is based on
 
 ## [Unreleased]
 
+### Security fixes before v6.0.0 (#909)
+
+An independent review on 20 December 2026 found three issues. Its probes
+(`sec-receipt-restore-type`, `sec-erase-residue`, `sec-twofa-challenge-env`) pass unmodified, each
+run alone; they are not committed, as their headers say they fail today. Every test uses invented
+names, amounts and bytes.
+
+- **Receipts (high)**: a restore (`backup.ts`) kept any `receiptFiles[].content_type`, `file_type`
+  and `original_name`, and `prepareInsert` took every column `PRAGMA table_info` lists. Both file
+  routes answered `Content-Type: file_type` with `inline; filename="${original_name}"`, and the
+  viewer put every non-image receipt in an unsandboxed iframe from a same-origin `blob:` URL. A
+  household member's restore on a shared profile ran a `text/html` receipt as the app for whoever
+  opened it.
+  - `shared/receiptFiles.ts`, for both runtimes: `RECEIPT_ALLOWED_TYPES` (moved from `plan.ts`,
+    which re-exports it), `allowedReceiptType` (case and parameters ignored), `receiptTypeOfBytes`
+    (JPEG `FF D8 FF`, the PNG signature, `GIF87a`/`GIF89a`, `RIFF....WEBP`, `%PDF-` within the
+    first 1024 bytes), `safeReceiptName` (last path segment; no C0 or C1 controls, U+2028/2029,
+    U+202A-202E, U+2066-2069 or `"`; no leading dots; 120 code points; `receipt` when nothing is
+    left), `receiptContentDisposition` (`filename="<ASCII stand-in>"; filename*=UTF-8''<RFC 5987>`),
+    `receiptFileHeaders` and `receiptPreview`.
+  - Restore: a file's type is what its bytes are, whatever the backup says. Bytes that are none of
+    the five become an empty `application/octet-stream` object (`file_size` 0) under the receipt's
+    row, named in the new `RestoreSummary.receipts_without_file`. The row is written from named
+    columns: id, transaction_id, filename, original_name, file_type, file_size, storage_path,
+    uploaded_at, profile_id. The R2 key's extension follows the type. A column allowlist for every
+    restored table was left out: about 30 tables, not a contained change.
+  - Routes: `GET /api/receipts/:id/file` and `GET /api/receipts/file/:filename` answer
+    `receiptFileHeaders`: the five inline as themselves, anything else as an
+    `application/octet-stream` attachment, `X-Content-Type-Options: nosniff` on all. `index.ts`
+    gives those two paths a second `secureHeaders` whose CSP adds `sandbox`; a global `sandbox`
+    would block the form on the unsubscribe page. Upload stores `safeReceiptName(file.name)`.
+  - Viewer: `api.getReceiptFile` builds the Blob with `allowedReceiptType(Content-Type)`, else
+    `application/octet-stream`. `TransactionsRedesign` keeps the Blob's type
+    (`receiptPreviewType`) and shows an `<img>`, an `<object type="application/pdf">`, or "No
+    preview for this file" with Download. The drawer's thumbnail goes through `receiptPreview`.
+  - PDF preview: in Chromium 160 (new headless), a client-typed `application/pdf` Blob loads the
+    PDF viewer in `<iframe>`, `<object>` and `<embed>`, and in `<iframe sandbox>` it does not. HTML
+    bytes in such a Blob ran no script in any of the four. Not tested in Safari.
+  - Local-first (`handlers/receipts.ts`, `idb.ts`): upload refuses a type outside the five with
+    `Unsupported file type: <type>`, as the Worker does; both file answers use `receiptFileHeaders`
+    with the stored type, else the bytes' type; a restore sets `file_type` from the bytes
+    (`application/octet-stream` otherwise, bytes kept) and `original_name` through
+    `safeReceiptName`. `POST /api/import` answers `receipts_without_file: []`.
+- **Erase (low)**: `bill_matcher_runs` (migration 0060) is not in `PROFILE_TABLES`, so
+  `DELETE /api/profile/data` and `DELETE /api/clear-all` left its `answer`: bill names, amounts,
+  occurrences and transaction ids. `profileRowDeletes` now sets `inputs = inputs + 1`,
+  `watching = 0` and every `ran_*` column and `answer` to NULL. The row stays so `inputs` never goes
+  back, and a run under way at the erase matches no row when it ends. Local-first keeps no such
+  cache.
+- **Signing keys (low)**: the 2FA challenge (`twofa.ts`), the OAuth state (`signState` and
+  `verifyState`, which now take `APP_ENV`), the passkey ceremony (`routes/passkeys.ts`) and the
+  email-link marker (`email-link.ts`) sign with `derivedHmacKey(JWT_SECRET, label, APP_ENV)`
+  under `token-circles twofa-challenge v1`, `token-circles oauth-state v1`,
+  `token-circles passkey-ceremony v1` and `token-circles email-link-marker v1`. Sessions and the
+  `/api/v1` capability links keep JWT_SECRET. A value in flight at the deploy (5 to 30 minutes) is
+  refused.
+- **`Cache-Control: no-store`** on `GET /api/auth/me` and on the password, 2FA, passkey and
+  email-code sign-in answers.
+- **Tests**: worker `receipt-files.test.ts` (8), `erase-matcher-answer.test.ts` (3),
+  `signed-state-keys.test.ts` (33), `sign-in-no-store.test.ts` (4); `backup-roundtrip.test.ts`'s
+  receipt is PNG bytes, and the shared backup contract answers `receipts_without_file: []`.
+  Frontend `receiptFiles.test.ts` (10), `api.getReceiptFile.test.ts` (2),
+  `localHandlers.receiptFiles.test.ts` (7). E2E `receipt-restore-html.spec.ts` (4). Each new test
+  fails on the code before its fix.
+
 ### Sliders on a fixed scale, with a field for anything larger (#907)
 
 maff's iPhone test of 20 December 2026: the retirement contribution slider raced from 10,000 to
