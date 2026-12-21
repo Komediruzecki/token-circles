@@ -2,9 +2,12 @@
  * ExportImport handlers — IndexedDB-backed implementations
  */
 import { periodBalanceChange } from '../../../../../shared/balanceAnchors'
+import { addDays } from '../../../../../shared/calendarMonths'
 import { excludeInternalTransferPairs } from '../../../../../shared/crossProfileTransfer'
+import { monthsSpanned } from '../../../../../shared/dateWindow'
 import { EXPORT_MESSAGES, exportFile, isExportKind } from '../../../../../shared/exportColumns'
 import { toCents } from '../../../../../shared/money'
+import { periodComparison } from '../../../../../shared/periodComparison'
 import { localToday } from '../../../utils/period'
 import { ANCHORS_STORE, anchorsOfAccount, localEffects } from '../anchorStore'
 import {
@@ -322,10 +325,15 @@ export async function dashboardMain(query: URLSearchParams): Promise<Response> {
     // measure of change for them, so the deltas come back null and the Dashboard shows none.
     const windowed = allTime || Boolean(dateFrom && dateTo)
 
-    // Previous period (for MoM delta)
+    // The month before, whole: the net worth's change runs from its end.
     const pm = prevMonth(year, month)
-    const prevStart = monthStart(pm.year, pm.month)
     const prevEnd = monthEnd(pm.year, pm.month)
+    // What income and expenses are compared with, as the Worker does (shared/periodComparison.ts):
+    // a running month with the same days of the month before, a finished one whole, a month that
+    // has not started with nothing.
+    const comparison = windowed
+      ? null
+      : periodComparison('month', { from: startDate, to: endDate }, localToday())
 
     const allProfileTxns = await adapter.listTransactions()
     const tagId = tagIdFromQuery(query)
@@ -354,18 +362,25 @@ export async function dashboardMain(query: URLSearchParams): Promise<Response> {
       .filter((t) => t.type === 'expense')
       .reduce((s, t) => s + getAmount(t as unknown as Record<string, unknown>), 0)
 
-    // Previous month
-    const prevTxns = filterExcludedTransactions(
-      nettedTxns.filter((t) => t.date >= prevStart && t.date <= prevEnd),
-      excludedIds,
-      includeExcluded
-    )
-    const prevIncome = prevTxns
-      .filter((t) => t.type === 'income')
-      .reduce((s, t) => s + getAmount(t as unknown as Record<string, unknown>), 0)
-    const prevExpense = prevTxns
-      .filter((t) => t.type === 'expense')
-      .reduce((s, t) => s + getAmount(t as unknown as Record<string, unknown>), 0)
+    const sums = (from: string, to: string) => {
+      const rows = filterExcludedTransactions(
+        nettedTxns.filter((t) => t.date >= from && t.date <= to),
+        excludedIds,
+        includeExcluded
+      )
+      const of = (type: string) =>
+        rows
+          .filter((t) => t.type === type)
+          .reduce((s, t) => s + getAmount(t as unknown as Record<string, unknown>), 0)
+      return { income: of('income'), expense: of('expense') }
+    }
+    const comparedNow =
+      comparison && comparison.current.to < endDate
+        ? sums(comparison.current.from, comparison.current.to)
+        : { income: currentIncome, expense: currentExpense }
+    const comparedBefore = comparison
+      ? sums(comparison.previous.from, comparison.previous.to)
+      : null
 
     // Recent transactions (top 10) with category join (unfiltered by category exclusions)
     const recent = [...currentTxns]
@@ -410,7 +425,8 @@ export async function dashboardMain(query: URLSearchParams): Promise<Response> {
     // transfer leg counts on its own date. An account with no starting balance or date works back
     // from its first check. Rows for deleted accounts are left out.
     let momBalanceDelta: number | null = null
-    if (!windowed) {
+    // A month that has not started has no change yet, the balances' included.
+    if (!windowed && comparison) {
       if (accts.length === 0) {
         momBalanceDelta = 0
       } else {
@@ -457,9 +473,10 @@ export async function dashboardMain(query: URLSearchParams): Promise<Response> {
       expenseByCategory,
       recentTransactions: recent,
       upcomingBills,
-      momIncomeDelta: windowed ? null : currentIncome - prevIncome,
-      momExpenseDelta: windowed ? null : currentExpense - prevExpense,
+      momIncomeDelta: comparedBefore ? comparedNow.income - comparedBefore.income : null,
+      momExpenseDelta: comparedBefore ? comparedNow.expense - comparedBefore.expense : null,
       momBalanceDelta,
+      comparedWith: comparison ? { ...comparison.previous, partial: comparison.partial } : null,
       ...(dataScope ? { dataScope } : {}),
       ...(peopleLoans ? { peopleLoans } : {}),
     })
@@ -516,17 +533,17 @@ export async function dashboardSummary(query: URLSearchParams): Promise<Response
       .filter((t) => t.type === 'transfer')
       .reduce((s, t) => s + getAmount(t as unknown as Record<string, unknown>), 0)
 
-    // Previous period
-    let prevStart: string, prevEnd: string
-    if (m) {
-      const pm = prevMonth(y, m)
-      prevStart = monthStart(pm.year, pm.month)
-      const nm = nextMonth(pm.year, pm.month)
-      prevEnd = monthStart(nm.year, nm.month)
-    } else {
-      prevStart = `${y - 1}-01-01`
-      prevEnd = `${y}-01-01`
-    }
+    // What the period is compared with, as the Worker does (shared/periodComparison.ts): a running
+    // month or year with the same days of the one before, a finished one whole, one that has not
+    // started with nothing.
+    const comparison = periodComparison(
+      m ? 'month' : 'year',
+      { from: startDate, to: addDays(endDate, -1) },
+      localToday()
+    )
+    // Exclusive end, as the reads here count it.
+    const prevStart = comparison?.previous.from ?? startDate
+    const prevEnd = comparison ? addDays(comparison.previous.to, 1) : startDate
 
     const prevTxns = filterExcludedTransactions(
       nettedTxns.filter((t) => t.date >= prevStart && t.date < prevEnd),
@@ -567,6 +584,7 @@ export async function dashboardSummary(query: URLSearchParams): Promise<Response
       recent,
       ytd: { income: ytdIncome, expense: ytdExpense, net: ytdIncome - ytdExpense },
       month: m ? `${y}-${String(m).padStart(2, '0')}` : String(y),
+      comparedWith: comparison ? { ...comparison.previous, partial: comparison.partial } : null,
       currency: 'EUR',
       ...(dataScope ? { dataScope } : {}),
     })
@@ -632,8 +650,11 @@ export async function dashboardCharts(query: URLSearchParams): Promise<Response>
     }
     const byCategory = Object.values(byCat).sort((a, b) => b.total - a.total)
 
-    // Monthly cash flow
+    // Monthly cash flow: a bar for every month of the window, as the Worker gives, those with no
+    // rows too.
     const monthlyMap: Record<string, { month: string; income: number; expense: number }> = {}
+    for (const mo of monthsSpanned(startStr, endStr))
+      monthlyMap[mo] = { month: mo, income: 0, expense: 0 }
     for (const t of visibleRangeTxns.filter((t) => t.type === 'income' || t.type === 'expense')) {
       const mo = t.date.substring(0, 7)
       if (!monthlyMap[mo]) monthlyMap[mo] = { month: mo, income: 0, expense: 0 }
