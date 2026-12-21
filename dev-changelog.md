@@ -232,7 +232,8 @@ rulesSyncAfterDefaultsChange.test.tsx` (5: a 6.0.0 device with the account's own
     and without the mark; a device that saved its own keyword, or switched the mapping group,
     takes a later release's built-in change without a question, `rulesForGroup` mocked to stand
     in for the release); the 6.0.0 fixtures in `earlierBuiltInRules.test.ts`.
-### Who filed a row (#917)
+
+### Who filed a row (#919)
 
 Migration 0069 adds `filed_by`, `filed_category_id` and `filed_at` to `transactions`; the browser's
 store keeps the same three fields. An import that files a bank row by a keyword rule records it.
