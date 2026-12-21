@@ -18,6 +18,7 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Card payments no longer land under Salary.** A Croatian card payment ("POS PLAĆANJE ...") with no rule of its own matched the Salary keyword and became an expense under a second Salary category; it now gets your fallback category, because keyword rules no longer guess an income category for an expense. Short built-in keywords like ZET, HEP and Spar no longer match inside longer words like Emmezeta or Sparkasse, and a keyword in [brackets] in your own rules matches only the whole word.
 - **Auto-categorize reads whole words.** "Rent" inside Current or Parent no longer suggests Housing, and an expense no longer gets an income category as a suggestion.
 - **No rules question after an update.** A device that never edited its import rules takes the updated built-in keywords without asking you to settle a conflict.
+- **A quick entry closes the moment you press Add, offline too.** The entry is kept on your phone first and sent from there, so a dropped connection never holds the + sheet open. Offline, the categories and accounts you last saw are offered, one notice says the entry waits until another says it's in, and both that notice and Entry added have Undo.
 
 ## [6.0.0] — 2026-12-21
 

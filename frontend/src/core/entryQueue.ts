@@ -57,7 +57,16 @@ export interface WaitingEntry {
   readonly refused?: string
   /** The refusal is the profile's, not the entry's: it can no longer be written by this account. */
   readonly profileBlocked?: true
+  /**
+   * When a tab started its first send (`Date.now()`), until that send hands it over or ends. Other
+   * tabs, and a start after the app was closed mid-send, leave it to that send for
+   * FIRST_SEND_HOLD_MS (core/entrySender.ts).
+   */
+  readonly sendingSince?: number
 }
+
+/** How long an entry marked `sendingSince` is left to the send that marked it. */
+export const FIRST_SEND_HOLD_MS = 10_000
 
 /** Each entry's item is this, its account, ':' and its key. */
 export const STORE_PREFIX = 'tc-entry-queue:'
@@ -81,7 +90,8 @@ function isWaitingEntry(value: unknown): value is WaitingEntry {
     entry.body !== null &&
     typeof entry.profileId === 'number' &&
     typeof entry.madeAt === 'number' &&
-    (entry.refused === undefined || typeof entry.refused === 'string')
+    (entry.refused === undefined || typeof entry.refused === 'string') &&
+    (entry.sendingSince === undefined || typeof entry.sendingSince === 'number')
   )
 }
 
@@ -123,10 +133,29 @@ function listenToOtherTabs(): void {
   if (listening || typeof window === 'undefined') return
   listening = true
   window.addEventListener('storage', (event) => {
+    if (event.key !== null && event.key.startsWith(LANDED_PREFIX)) {
+      // Another tab sent entries this one may have said wait: it says they are in.
+      const account = untrack(owner)
+      if (account !== null && event.key === landedItem(account) && event.newValue !== null) {
+        void entryQueueWrites().then(
+          (writes) => {
+            writes.heardLanded(event.newValue ?? '')
+          },
+          () => undefined
+        )
+      }
+      return
+    }
     if (event.key !== null && !event.key.startsWith(STORE_PREFIX)) return
     refreshWaitingEntries()
     if (unsentCount() > 0) scheduleSend()
   })
+}
+
+/** The item a tab writes the keys it just sent to, for the account's other tabs to hear. */
+const LANDED_PREFIX = 'tc-entry-queue-landed:'
+export function landedItem(account: string): string {
+  return `${LANDED_PREFIX}${account}`
 }
 
 /**
