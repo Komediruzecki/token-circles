@@ -1289,3 +1289,11 @@
   font-size: 13px;
   color: var(--text-secondary);
 }
+
+/* The forecast card when the bills it counts could not be read: the sentence, then Retry. */
+.forecastBillsError {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}

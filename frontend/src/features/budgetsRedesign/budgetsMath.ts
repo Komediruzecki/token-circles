@@ -244,12 +244,14 @@ export function perDay(remaining: number, days: number): number {
 
 /**
  * The one category the page flags (one warm touch): the most used of those over their limit, or
- * at 80% or more of it. One its bills have settled (isSettled) is flagged only once over.
+ * at 80% or more of it. One its bills have settled (isSettled) is flagged only once over. With
+ * `bills` null there is no pace to judge by, a month that is over or bills that could not be
+ * read, and only a category over its limit is flagged.
  */
 export function warmCategoryId(
   rows: readonly CategoryAllocation[],
   allocOf: AllocOf,
-  bills: BillsOfCategory = NO_BILLS
+  bills: BillsOfCategory | null = NO_BILLS
 ): number | null {
   let bestId: number | null = null
   let bestRatio = 0
@@ -257,7 +259,7 @@ export function warmCategoryId(
     const alloc = allocOf(r)
     if (alloc <= 0) continue
     const ratio = r.spent / alloc
-    const isUrgent = ratio > 1 || (!isSettled(r, bills) && ratio >= 0.8)
+    const isUrgent = ratio > 1 || (bills !== null && !isSettled(r, bills) && ratio >= 0.8)
     if (isUrgent && ratio > bestRatio) {
       bestRatio = ratio
       bestId = r.category_id
@@ -274,13 +276,17 @@ export function paceLead(
     hasAnyBudget: boolean
     monthLabel: string
     money: (amount: number) => string
-    bills?: BillsOfCategory
+    /** Null with no pace to judge by (warmCategoryId). */
+    bills?: BillsOfCategory | null
   }
 ): string {
   if (!opts.hasAnyBudget) {
     return `No monthly limits set for ${opts.monthLabel} yet; showing top spending categories.`
   }
-  const allWithin = 'Every budgeted category is comfortably within its monthly limit.'
+  const allWithin =
+    opts.bills === null
+      ? 'No budgeted category is over its monthly limit.'
+      : 'Every budgeted category is comfortably within its monthly limit.'
   const wid = warmCategoryId(rows, allocOf, opts.bills)
   if (wid === null) return allWithin
   const row = rows.find((r) => r.category_id === wid)
