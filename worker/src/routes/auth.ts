@@ -807,8 +807,9 @@ async function signInFromSignUp(
 // answer that names its outcome, so the app can say which happened.
 //
 // Either kind is spent with its own account's session. The session cookie is SameSite=Lax on this
-// API's host, so it reaches this origin on a top-level navigation from a mail client. A confirm link is also spent, and signs in, in the browser that signed up, while
-// its sign-up marker lasts (signInFromSignUp): the answer adds `signed_in=1`. Opened anywhere
+// API's host, so it reaches this origin on a top-level navigation from a mail client. A confirm
+// link is also spent, and signs in, in the browser that signed up, while its sign-up marker lasts
+// (signInFromSignUp): the answer adds `signed_in=1`. Opened anywhere
 // else, the link stays unspent, the answer is `signin_required`, and the browser keeps a marker
 // that finishes the link once its account signs in there: a password sign-in spends a confirm
 // link itself (POST /api/auth/login), and the app finishes any other link after a sign-in

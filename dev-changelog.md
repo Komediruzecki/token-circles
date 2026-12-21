@@ -33,6 +33,8 @@ All notable changes to Token Circles are documented here. The format is based on
 - **`COOKIE_DOMAIN`** stays in `worker/wrangler.jsonc` only to clear the old cookie. The old name
   and `COOKIE_DOMAIN` can go in a release at least 7 days after 6.0.1, when the last session
   issued under `fm_session` has run out (`TOKEN_TTL_SECONDS`).
+- **Rolling back:** a 6.0.0 Worker reads only `fm_session`, so going back to it signs out, once,
+  everyone whose session has moved to `__Host-fm_session`.
 - **Tests** (`worker/test/host-session-cookie.test.ts`, 20): the Worker as a deployment runs it
   (`APP_ENV` production, a `COOKIE_DOMAIN`), reading `getSetCookie()` as sent. Every sign-in way,
   in a loop, sets the new cookie with exactly its attributes and clears the old one; every
