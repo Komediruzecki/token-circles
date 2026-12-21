@@ -34,6 +34,12 @@ import { isUserStateKey } from '../../shared/accountStateKeys';
 import { isProfileVisibility } from '../../shared/householdSchema';
 import { defaultDriftCheck } from '../../shared/balanceAnchors';
 import { legacyPaymentRows } from '../../shared/billPayments';
+import {
+  RECEIPT_DOWNLOAD_TYPE,
+  receiptExtension,
+  receiptTypeOfBytes,
+  safeReceiptName,
+} from '../../shared/receiptFiles';
 
 /**
  * A review item's detail with its ids moved to the restored ones: the accounts a card top-up could
@@ -1143,6 +1149,11 @@ export interface RestoreSummary {
    * back under: the household is gone, or the person restoring is no longer in it.
    */
   profiles_made_private: string[];
+  /**
+   * The receipts whose files were none of the five receipt types (shared/receiptFiles.ts), by
+   * their names: each came back with an empty file.
+   */
+  receipts_without_file: string[];
 }
 
 /** Whether a backup's profile was shared with a household: any visibility but private. */
@@ -1752,6 +1763,7 @@ export async function restoreBackup(
     }));
 
     const receiptRows: Row[] = [];
+    const receiptsWithoutFile: string[] = [];
     for (let index = 0; index < data.receipts.length; index++) {
       const receipt = data.receipts[index]!;
       const oldReceiptId = numericId(receipt.id, `receipts[${index}].id`);
@@ -1762,29 +1774,34 @@ export async function restoreBackup(
         `receipts[${index}].profile_id`,
         false
       )!;
-      const extension =
-        String(receipt.original_name ?? '')
-          .split('.')
-          .pop()
-          ?.toLowerCase()
-          .replace(/[^a-z0-9]/g, '') || 'bin';
-      const key = `${newProfileId}/${crypto.randomUUID()}.${extension}`;
-      const file = data.receiptFiles.find((candidate) => candidate.receipt_id === oldReceiptId)!;
-      await env.RECEIPTS!.put(key, bytes, {
-        httpMetadata: { contentType: file.content_type },
+      // A receipt is a photo or a PDF (shared/receiptFiles.ts), and its type is what its bytes are,
+      // whatever type and name the file gives it: a household member's restore puts it in front
+      // of the others. Bytes that are none of the five come back as an empty file under the
+      // receipt's own row, and the answer names it.
+      const type = receiptTypeOfBytes(bytes);
+      const kept = type === null ? new Uint8Array(0) : bytes;
+      const name = safeReceiptName(receipt.original_name);
+      if (type === null) receiptsWithoutFile.push(name);
+      const key = `${newProfileId}/${crypto.randomUUID()}.${receiptExtension(type)}`;
+      await env.RECEIPTS!.put(key, kept, {
+        httpMetadata: { contentType: type ?? RECEIPT_DOWNLOAD_TYPE },
       });
       stagedReceiptKeys.push(key);
+      // The receipt's columns by name: nothing else the file carries is written.
       receiptRows.push({
-        ...receipt,
-        profile_id: newProfileId,
+        id: receipt.id,
         transaction_id: mapped(
           transactionMap,
           receipt.transaction_id,
           `receipts[${index}].transaction_id`
         ),
         filename: key,
+        original_name: name,
+        file_type: type ?? RECEIPT_DOWNLOAD_TYPE,
+        file_size: kept.byteLength,
         storage_path: key,
-        file_size: bytes.byteLength,
+        uploaded_at: typeof receipt.uploaded_at === 'string' ? receipt.uploaded_at : undefined,
+        profile_id: newProfileId,
       });
     }
     const receiptMap = await insertMappedRows('receipts', receiptRows, (row) => row);
@@ -1922,6 +1939,7 @@ export async function restoreBackup(
       rows_restored: rowsRestored,
       first_profile_id: stagedProfileIds[0]!,
       profiles_made_private: madePrivate,
+      receipts_without_file: receiptsWithoutFile,
     };
   } catch (error) {
     await cleanupProfiles(DB, stagedProfileIds).catch((cleanupError: unknown) => {

@@ -2364,6 +2364,19 @@ select.fieldControl {
   border-radius: 8px;
 }
 
+.receiptNoPreview {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 160px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--text-secondary);
+  font-size: 14px;
+}
+
 .receiptMetaGrid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

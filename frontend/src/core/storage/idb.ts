@@ -65,6 +65,11 @@ import {
   PROFILE_SETTING_KEYS,
   splitLocalProfileSettingKey,
 } from '../../../../shared/profileSettings'
+import {
+  RECEIPT_DOWNLOAD_TYPE,
+  receiptTypeOfBytes,
+  safeReceiptName,
+} from '../../../../shared/receiptFiles'
 import { editedLocalAmount } from '../../../../shared/transactionSchema'
 import {
   backfillSourceOf,
@@ -4335,7 +4340,15 @@ export class IndexedDBAdapter implements StorageAdapter {
                   : id.toString()
             throw new Error(`Receipt "${label}" has no file bytes`)
           }
-          const restoredReceipt: Record<string, unknown> = { ...receipt, file_data: fileData }
+          // Its type is what its bytes are, as the Worker's restore reads it, whatever type and name
+          // the file gives it (shared/receiptFiles.ts). Bytes that are none of the five receipt
+          // types are kept, and only ever answered as a download.
+          const restoredReceipt: Record<string, unknown> = {
+            ...receipt,
+            file_data: fileData,
+            file_type: receiptTypeOfBytes(new Uint8Array(fileData)) ?? RECEIPT_DOWNLOAD_TYPE,
+            original_name: safeReceiptName(receipt.original_name),
+          }
           await tx.objectStore('receipts').add(remap(restoredReceipt))
         }
       }

@@ -136,21 +136,30 @@ app.use('*', (c, next) =>
 // Security headers on every response (audit S2). The API returns JSON plus a few inline-styled
 // transactional HTML pages (password-reset landing, unsubscribe), so the CSP allows inline styles
 // but no scripts, and forbids framing. HSTS pins HTTPS; nosniff blocks MIME sniffing on any
-// file/receipt bytes proxied through the API.
-app.use(
-  '*',
-  secureHeaders({
-    contentSecurityPolicy: {
-      defaultSrc: ["'none'"],
-      styleSrc: ["'unsafe-inline'"],
-      imgSrc: ['data:', 'https:'],
-      baseUri: ["'none'"],
-      frameAncestors: ["'none'"],
-    },
-    strictTransportSecurity: 'max-age=31536000; includeSubDomains',
-    xFrameOptions: 'DENY',
-    referrerPolicy: 'no-referrer',
-  })
+// file/receipt bytes proxied through the API. A receipt's file (routes/receipts.ts) also gets
+// `sandbox`: opened on its own, it is a page of no origin that runs nothing. Not every answer
+// gets it, as it would stop the form on the unsubscribe page.
+const API_CSP = {
+  defaultSrc: ["'none'"],
+  styleSrc: ["'unsafe-inline'"],
+  imgSrc: ['data:', 'https:'],
+  baseUri: ["'none'"],
+  frameAncestors: ["'none'"],
+};
+const API_HEADERS = {
+  strictTransportSecurity: 'max-age=31536000; includeSubDomains',
+  xFrameOptions: 'DENY',
+  referrerPolicy: 'no-referrer',
+} as const;
+const apiHeaders = secureHeaders({ ...API_HEADERS, contentSecurityPolicy: API_CSP });
+const receiptFileHeaders = secureHeaders({
+  ...API_HEADERS,
+  contentSecurityPolicy: { ...API_CSP, sandbox: [] },
+});
+/** GET /api/receipts/:id/file and GET /api/receipts/file/:filename. */
+const RECEIPT_FILE_PATH = /^\/api\/receipts\/(?:[^/]+\/file|file\/[^/]+)\/?$/;
+app.use('*', (c, next) =>
+  (RECEIPT_FILE_PATH.test(c.req.path) ? receiptFileHeaders : apiHeaders)(c, next)
 );
 
 // Crawlers. This host is an API: nothing it returns is a page, and the dev host is a copy of prod

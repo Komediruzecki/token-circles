@@ -3,6 +3,7 @@
  */
 
 import { readClearedKinds } from '../../../shared/accessCleared'
+import { allowedReceiptType, RECEIPT_DOWNLOAD_TYPE } from '../../../shared/receiptFiles'
 import { transactionPageParams } from '../../../shared/transactionPageRequest'
 import { ApiError, apiErrorFrom, isAnswerLost, lostAnswer } from './apiError'
 import { apiFetch } from './apiFetch'
@@ -1241,7 +1242,8 @@ export class ApiClient {
   }
 
   /**
-   * Get receipt file as blob
+   * A receipt's file, as a Blob of one of the five receipt types (shared/receiptFiles.ts) or of
+   * application/octet-stream: never of the type an answer names, so no receipt opens as a page.
    */
   async getReceiptFile(id: number): Promise<Blob> {
     const url = `${API_BASE}/receipts/${id}/file`
@@ -1254,7 +1256,8 @@ export class ApiClient {
       throw new Error(`Failed to download receipt: ${response.statusText}`)
     }
 
-    return await response.blob()
+    const type = allowedReceiptType(response.headers.get('Content-Type')) ?? RECEIPT_DOWNLOAD_TYPE
+    return new Blob([await response.arrayBuffer()], { type })
   }
 
   /**

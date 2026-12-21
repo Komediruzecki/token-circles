@@ -33,6 +33,7 @@ import { CLIENT_KEY_REUSED } from '../../../../shared/clientKey'
 import { CLIENT_KEY_DELETED, CLIENT_KEY_DELETED_STATUS } from '../../../../shared/clientKeyDeleted'
 import { formatDate, formatMoment } from '../../../../shared/dateFormat'
 import { personNameKey } from '../../../../shared/peopleLedger'
+import { receiptPreview } from '../../../../shared/receiptFiles'
 import { parseTransactionFilterHash } from '../../../../shared/transactionFilterUrl'
 import {
   dayOf,
@@ -219,6 +220,26 @@ function TransactionsDidNotLoad(props: {
   )
 }
 
+/** A page with a folded corner: a receipt file the viewer offers as a download only. */
+function FileIcon() {
+  return (
+    <svg
+      width="28"
+      height="28"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="1.6"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+      viewBox="0 0 24 24"
+      aria-hidden="true"
+    >
+      <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" />
+      <path d="M14 3v5h5" />
+    </svg>
+  )
+}
+
 function TransferIcon(props: { size: number }) {
   return (
     <svg
@@ -332,6 +353,8 @@ export default function TransactionsRedesign() {
   let reconciledAtOpen = false
   const [selectedFile, setSelectedFile] = createSignal<File | null>(null)
   const [receiptPreviewUrl, setReceiptPreviewUrl] = createSignal<string | null>(null)
+  /** The type of the Blob behind receiptPreviewUrl, which decides how the viewer shows it. */
+  const [receiptPreviewType, setReceiptPreviewType] = createSignal('')
   const [existingReceipt, setExistingReceipt] = createSignal<Receipt | null>(null)
   const [formTags, setFormTags] = createSignal<Tag[]>([])
   let formTagIdsAtOpen: number[] = []
@@ -403,6 +426,7 @@ export default function TransactionsRedesign() {
     const url = receiptPreviewUrl()
     if (url?.startsWith('blob:')) URL.revokeObjectURL(url)
     setReceiptPreviewUrl(null)
+    setReceiptPreviewType('')
   }
 
   onCleanup(() => {
@@ -752,9 +776,9 @@ export default function TransactionsRedesign() {
 
   const lockedHint = () => readOnlyReason() || FOREIGN_ROW_HINT
 
-  const loadReceiptBlobUrl = async (receiptId: number): Promise<string> => {
+  const loadReceiptBlobUrl = async (receiptId: number): Promise<{ url: string; type: string }> => {
     const blob = await api.getReceiptFile(receiptId)
-    return URL.createObjectURL(blob)
+    return { url: URL.createObjectURL(blob), type: blob.type }
   }
 
   const openInspectOrEditDrawer = (tx: Transaction) => {
@@ -781,13 +805,14 @@ export default function TransactionsRedesign() {
       void (async () => {
         try {
           const receipt = (await api.getReceipt(tx.receipt_id!)) as Receipt
-          const url = await loadReceiptBlobUrl(receipt.id)
+          const { url, type } = await loadReceiptBlobUrl(receipt.id)
           if (drawerTx()?.id !== targetId) {
             URL.revokeObjectURL(url)
             return
           }
           setExistingReceipt(receipt)
           setReceiptPreviewUrl(url)
+          setReceiptPreviewType(type)
         } catch (error) {
           console.error('Failed to load existing receipt:', error)
         }
@@ -2277,6 +2302,7 @@ export default function TransactionsRedesign() {
     setExistingReceipt(null)
     revokePreviewUrl()
     setReceiptPreviewUrl(URL.createObjectURL(file))
+    setReceiptPreviewType(file.type)
   }
 
   const handleRemoveReceiptInDrawer = async () => {
@@ -2306,9 +2332,10 @@ export default function TransactionsRedesign() {
     if (typeof tx.receipt_id !== 'number') return
     try {
       const receipt = (await api.getReceipt(tx.receipt_id)) as Receipt
-      const url = await loadReceiptBlobUrl(receipt.id)
+      const { url, type } = await loadReceiptBlobUrl(receipt.id)
       setSelectedReceipt(receipt)
       setReceiptPreviewUrl(url)
+      setReceiptPreviewType(type)
       setIsReceiptModalOpen(true)
     } catch {
       toast('Failed to load receipt', 'error')
@@ -4009,18 +4036,38 @@ export default function TransactionsRedesign() {
                 </button>
               </div>
 
-              <Show
-                when={(receipt().file_type || '').startsWith('image/')}
+              {/* A photo as an image and a PDF in the browser's PDF viewer, each from a Blob the
+                  app typed itself (api.getReceiptFile); any other file only as a download. */}
+              <Switch
                 fallback={
-                  <iframe
-                    src={receiptPreviewUrl() || ''}
-                    title="Receipt document"
-                    class={styles.receiptPdfFrame}
-                  />
+                  <div class={styles.receiptNoPreview} data-test-id="receipt-no-preview">
+                    <FileIcon />
+                    <span>No preview for this file</span>
+                  </div>
                 }
               >
-                <img src={receiptPreviewUrl() || ''} alt="Receipt" class={styles.receiptImgFull} />
-              </Show>
+                <Match when={receiptPreview(receiptPreviewType()) === 'image'}>
+                  <img
+                    src={receiptPreviewUrl() || ''}
+                    alt="Receipt"
+                    class={styles.receiptImgFull}
+                  />
+                </Match>
+                <Match when={receiptPreview(receiptPreviewType()) === 'pdf'}>
+                  <object
+                    type="application/pdf"
+                    data={receiptPreviewUrl() || ''}
+                    aria-label="Receipt document"
+                    class={styles.receiptPdfFrame}
+                    data-test-id="receipt-pdf"
+                  >
+                    <div class={styles.receiptNoPreview}>
+                      <FileIcon />
+                      <span>No preview for this file</span>
+                    </div>
+                  </object>
+                </Match>
+              </Switch>
 
               <div class={styles.receiptMetaGrid}>
                 <div class={styles.receiptMetaItem} data-test-id="receipt-meta-item">

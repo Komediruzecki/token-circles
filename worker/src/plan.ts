@@ -9,13 +9,8 @@ import type { PlanFeatures } from './plans';
 // The floor, and what an unauthenticated size check assumes. The real cap is per plan —
 // see receiptMaxBytes() — because upload size is bandwidth and R2, which is what paid buys.
 export const RECEIPT_MAX_BYTES = 5 * 1024 * 1024;
-export const RECEIPT_ALLOWED_TYPES = [
-  'image/jpeg',
-  'image/png',
-  'image/gif',
-  'image/webp',
-  'application/pdf',
-];
+// The five types a receipt may be: shared with local-first and the receipt routes' answers.
+export { RECEIPT_ALLOWED_TYPES } from '../../shared/receiptFiles';
 
 export async function getUserPlan(c: Context<AppEnv>): Promise<string> {
   const row = await c.env.DB.prepare('SELECT plan FROM users WHERE id = ?')

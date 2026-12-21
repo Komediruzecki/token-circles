@@ -3,6 +3,10 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { sessionCookie } from './helpers/session';
 import type { BackupData } from '../src/backup';
 
+// The receipt file's bytes begin as a PNG's: a restore keeps a receipt file as what its bytes are
+// (shared/receiptFiles.ts).
+const RECEIPT_BYTES = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+
 const USER_ID = 200;
 const OTHER_USER_ID = 201;
 let cookie = '';
@@ -146,7 +150,7 @@ beforeEach(async () => {
       "INSERT INTO category_mappings (id, profile_id, pattern, category_id, confidence) VALUES (3000, 2000, 'MARKET', 2100, 1)"
     ),
     env.DB.prepare(
-      "INSERT INTO receipts (id, transaction_id, filename, original_name, file_type, file_size, storage_path, profile_id) VALUES (3100, 2300, '2000/receipt.png', 'receipt.png', 'image/png', 4, '2000/receipt.png', 2000)"
+      "INSERT INTO receipts (id, transaction_id, filename, original_name, file_type, file_size, storage_path, profile_id) VALUES (3100, 2300, '2000/receipt.png', 'receipt.png', 'image/png', 8, '2000/receipt.png', 2000)"
     ),
     env.DB.prepare(
       "INSERT INTO portfolio_holdings (id, ticker, shares, purchase_price, purchase_date, profile_id) VALUES (3200, 'VWCE', 3, 100, '2026-01-01', 2000)"
@@ -167,7 +171,7 @@ beforeEach(async () => {
       "INSERT INTO settings (key, value, profile_id) VALUES ('currency', 'CHF', 2001)"
     ),
   ]);
-  await env.RECEIPTS!.put('2000/receipt.png', new Uint8Array([1, 2, 3, 4]), {
+  await env.RECEIPTS!.put('2000/receipt.png', RECEIPT_BYTES, {
     httpMetadata: { contentType: 'image/png' },
   });
   cookie = (await sessionCookie(USER_ID, 'password', env)).split(';')[0];
@@ -241,7 +245,7 @@ describe('Worker full backup and staged restore', () => {
     expect(backup.receiptFiles[0]).toMatchObject({
       receipt_id: 3100,
       content_type: 'image/png',
-      data_base64: 'AQIDBA==',
+      data_base64: 'iVBORw0KGgo=',
     });
     expect(backup.transactions.some((transaction) => Number(transaction.profile_id) === 2010)).toBe(
       false
@@ -422,7 +426,7 @@ describe('Worker full backup and staged restore', () => {
           await (await env.RECEIPTS!.get(restoredReceipt!.storage_path))!.arrayBuffer()
         )
       )
-    ).toEqual([1, 2, 3, 4]);
+    ).toEqual([...RECEIPT_BYTES]);
     expect(await env.RECEIPTS!.get('2000/receipt.png')).toBeNull();
 
     const restoredIds = (profiles.results ?? []).map((profile) => profile.id);
@@ -494,7 +498,7 @@ describe('Worker full backup and staged restore', () => {
     ).toMatchObject({ count: 0 });
     expect(
       Array.from(new Uint8Array(await (await env.RECEIPTS!.get('2000/receipt.png'))!.arrayBuffer()))
-    ).toEqual([1, 2, 3, 4]);
+    ).toEqual([...RECEIPT_BYTES]);
   });
 
   it('restores a valid zero-byte receipt attachment', async () => {
