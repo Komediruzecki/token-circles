@@ -17,9 +17,28 @@ import croatian600 from '../../../core/bankImport/__tests__/fixtures/built-in-ru
 import { loadCategoryRules } from '../../../core/bankImport/rulesStore'
 import { __resetDataVersionsForTest } from '../../../core/dataVersions'
 import { getDB } from '../../../core/storage/idb'
+import type * as CategoryRulesModule from '../../../../../shared/bankImport/categoryRules'
 import type { BankImportRulesSpec } from '../../../../../shared/bankImport/rulesSpec'
 import type { CategoryRuleSet } from '../../../../../shared/bankImport/types'
 import type { ImportFlow } from '../importFlow'
+
+/** On, the built-in rules hold one more keyword, as a later release's would. */
+const release = vi.hoisted(() => ({ on: false }))
+const RELEASE_KEYWORD = 'test later built-in'
+
+vi.mock('../../../../../shared/bankImport/categoryRules', async (importOriginal) => {
+  const real = await importOriginal<typeof CategoryRulesModule>()
+  return {
+    ...real,
+    rulesForGroup: (id: string | null | undefined) => {
+      const rules = real.rulesForGroup(id)
+      if (!release.on) return rules
+      return rules.map((rule, i) =>
+        i === 0 ? { ...rule, keywords: [...rule.keywords, RELEASE_KEYWORD] } : rule
+      )
+    },
+  }
+})
 
 /** The account's own rules: the built-in Croatian rules, and one keyword of its own. */
 const SPEC: BankImportRulesSpec = {
@@ -37,6 +56,7 @@ beforeAll(async () => {
 }, 120_000)
 
 beforeEach(async () => {
+  release.on = false
   localStorage.clear()
   localStorage.setItem('finance_storage_mode', 'serverless')
   localStorage.setItem('currentProfileId', '1')
@@ -135,5 +155,44 @@ describe('a device that synced on this release', () => {
     )
     localStorage.setItem('bankImportCategoryRules:1', JSON.stringify(edited))
     expect((await openFlow()).rulesConflict()).not.toBeNull()
+  })
+})
+
+describe('a device that saved its own edit', () => {
+  it('takes a later release without a question and keeps its keyword', async () => {
+    const flow = await openFlow()
+    expect(flow.rulesConflict()).toBeNull()
+    flow.setCategoryRuleDraft((drafts) =>
+      drafts.map((draft) =>
+        draft.category === 'Shopping'
+          ? { ...draft, keywords: `${draft.keywords}, test own keyword` }
+          : draft
+      )
+    )
+    expect(await flow.saveBankRules()).toEqual({ ok: true })
+    dispose?.()
+
+    release.on = true
+    const later = await openFlow()
+    expect(later.rulesConflict()).toBeNull()
+    const now = keywords(loadCategoryRules())
+    expect(now).toContain(RELEASE_KEYWORD)
+    expect(now).toContain('test own keyword')
+    expect(now).toContain('test corner shop')
+  })
+
+  it('after switching the mapping group, takes a later release without a question', async () => {
+    const flow = await openFlow()
+    flow.switchRuleGroup('worldwide')
+    await vi.waitFor(async () => {
+      const res = await apiFetch('/api/import-rules', { headers: { 'X-Profile-Id': '1' } })
+      expect(((await res.json()) as { baseGroup: string }).baseGroup).toBe('worldwide')
+    })
+    dispose?.()
+
+    release.on = true
+    const later = await openFlow()
+    expect(later.rulesConflict()).toBeNull()
+    expect(keywords(loadCategoryRules())).toContain(RELEASE_KEYWORD)
   })
 })
