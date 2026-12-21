@@ -257,6 +257,34 @@
   justify-content: center;
 }
 
+/* Saved sheets and the import methods, in the order the page chose. Unseen for the moment it takes
+   to read whether there is a saved sheet: shown first and moved after, the methods jumped down. */
+.methodsSettling {
+  visibility: hidden;
+}
+
+.expectedSummary {
+  align-items: center;
+  min-height: 44px;
+}
+
+.expectedSummary .logArrow {
+  height: 12px;
+}
+
+.expectedSummary:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
+  border-radius: 6px;
+}
+
+.expectedTitle {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text);
+}
+
 /* Expected columns: its cells wrap, so the three columns fit a phone without a sideways scroll. */
 .previewTable.expectedColumns td,
 .previewTable.expectedColumns th {

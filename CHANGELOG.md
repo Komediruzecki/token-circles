@@ -13,6 +13,9 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Dashboard's Summary reads as one list.** Each figure's change shows in full under it, Net worth says it is today's, and a press anywhere on a row picks the figure the chart shows.
 - **Your next step folds, and Views can switch it off.** Fold the card on Overview to its step, or switch it off in Views. Either way it stays put after a reload, and Reset to defaults brings it back. Reset also says when there is nothing to reset, and confirms when it has put the view back.
 - **An import files a row only where your own rows back it.** A statement row, or a sheet row with an empty category, goes where your earlier rows from that payee went. A built-in keyword files one once three of your rows agree with it, and a keyword you added files at once. Every other row comes in without a category instead of under Other, so you can see what is left to sort.
+- **Sort an import before it goes in.** Rows an import can't place are listed by payee, with the categories your earlier rows point to. One tap files a payee's rows, a button files up to five likely payees at once with one undo for all of them, and Go through asks about the payees one at a time. It works on a bank statement, on a sheet's preview and in setup.
+- **Sync comes first when you have a saved sheet.** Connected sources now stands at the top of the Import page, and the table of expected columns is folded.
+- **An import says what is left to sort.** The card after it counts the rows that came in without a category and opens them in Transactions. Recent Imports shows the count too.
 
 ### Fixed
 

@@ -47,6 +47,8 @@ export interface AfterImport {
   mirrored?: string
   /** Number of transfer pairs left to review after this import (L4b). */
   toCheck?: number
+  /** Rows it brought in without a category. */
+  withoutCategory?: number
   /** Categories set to Excluded from totals or Money lent or borrowed whose switch is still off. */
   excluded?: ImportIssue[]
   /** Unnamed loan rows imported without a person name. */
@@ -134,6 +136,28 @@ export function ImportAfter(props: {
             </a>
           </Show>
         </div>
+      </Show>
+
+      <Show when={props.after.withoutCategory}>
+        {(rows) => (
+          <div class={styles.afterRow} data-test-id="import-after-uncategorised">
+            <div class={styles.text}>
+              <h3 class={styles.rowLabel}>Needs a category</h3>
+              <p class={styles.sub}>
+                {rows() === 1
+                  ? '1 row came in without one.'
+                  : `${rows().toLocaleString('en-GB')} rows came in without one.`}
+              </p>
+            </div>
+            <a
+              href="#transactions?uncategorised=1"
+              class={`${pageStyles.btn} ${pageStyles.btnSecondary} ${styles.action} ${styles.fingertip}`}
+              data-test-id="import-after-open-uncategorised"
+            >
+              Show in Transactions
+            </a>
+          </div>
+        )}
       </Show>
 
       <For each={props.after.excluded ?? []}>{(issue) => <ExcludedRow issue={issue} />}</For>

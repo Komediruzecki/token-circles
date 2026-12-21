@@ -9,6 +9,7 @@ import { For, Show } from 'solid-js'
 import pageStyles from '../Import.module.css'
 import styles from './BankImportSummary.module.css'
 import { bankSummary } from './bankSummary'
+import { PreviewCategories } from './PreviewCategories'
 import { StepMessage } from './StepMessage'
 import type { ImportFlow } from './importFlow'
 
@@ -28,7 +29,7 @@ export function BankImportSummary(props: {
       selected: flow.selectedRows(),
       alreadyHere: flow.existingDuplicateIndices(),
       invalid: flow.invalidRowSet().size,
-      newCategories: flow.newCategories(),
+      newCategories: [...flow.newCategories(), ...flow.pickedCategories().map(({ name }) => name)],
       // The New count the button shows (#829): null until it is in.
       newRows: flow.newRowCount() === null ? null : flow.newRowIndices(),
     })
@@ -39,58 +40,63 @@ export function BankImportSummary(props: {
   }
 
   return (
-    <section
-      class={`${pageStyles.settingsCard} ${styles.summary}`}
-      data-test-id="import-bank-summary"
-      aria-label="What the import brings in"
-    >
-      <h2 class={`${pageStyles.settingsCardTitle} ${styles.title}`}>{title()}</h2>
-      <p class={styles.line} data-test-id="import-summary-line">
-        {summary().line}
-      </p>
-      <For each={summary().notes}>
-        {(note) => (
-          <p class={styles.note} data-test-id="import-summary-note">
-            {note}
-          </p>
-        )}
-      </For>
+    <>
+      <section
+        class={`${pageStyles.settingsCard} ${styles.summary}`}
+        data-test-id="import-bank-summary"
+        aria-label="What the import brings in"
+      >
+        <h2 class={`${pageStyles.settingsCardTitle} ${styles.title}`}>{title()}</h2>
+        <p class={styles.line} data-test-id="import-summary-line">
+          {summary().line}
+        </p>
+        <For each={summary().notes}>
+          {(note) => (
+            <p class={styles.note} data-test-id="import-summary-note">
+              {note}
+            </p>
+          )}
+        </For>
+        <Show when={!props.imported()}>
+          <div class={styles.actions}>
+            <button
+              type="button"
+              class={`${pageStyles.btn} ${pageStyles.btnPrimary} ${styles.action}`}
+              data-test-id="import-summary-import"
+              disabled={flow.importAction().disabled}
+              onClick={() => void flow.handleImport('selected')}
+            >
+              {flow.importAction().label}
+            </button>
+            <button
+              type="button"
+              class={`${pageStyles.btn} ${pageStyles.btnSecondary} ${styles.action}`}
+              data-test-id="import-summary-columns"
+              disabled={flow.loading()}
+              onClick={() => {
+                props.onCheckColumns()
+              }}
+            >
+              Check the columns
+            </button>
+            <button
+              type="button"
+              class={`${pageStyles.btn} ${pageStyles.btnGhost} ${styles.action}`}
+              data-test-id="import-summary-cancel"
+              disabled={flow.loading()}
+              onClick={() => {
+                props.onCancel()
+              }}
+            >
+              Cancel
+            </button>
+          </div>
+        </Show>
+        <StepMessage flow={flow} />
+      </section>
       <Show when={!props.imported()}>
-        <div class={styles.actions}>
-          <button
-            type="button"
-            class={`${pageStyles.btn} ${pageStyles.btnPrimary} ${styles.action}`}
-            data-test-id="import-summary-import"
-            disabled={flow.importAction().disabled}
-            onClick={() => void flow.handleImport('selected')}
-          >
-            {flow.importAction().label}
-          </button>
-          <button
-            type="button"
-            class={`${pageStyles.btn} ${pageStyles.btnSecondary} ${styles.action}`}
-            data-test-id="import-summary-columns"
-            disabled={flow.loading()}
-            onClick={() => {
-              props.onCheckColumns()
-            }}
-          >
-            Check the columns
-          </button>
-          <button
-            type="button"
-            class={`${pageStyles.btn} ${pageStyles.btnGhost} ${styles.action}`}
-            data-test-id="import-summary-cancel"
-            disabled={flow.loading()}
-            onClick={() => {
-              props.onCancel()
-            }}
-          >
-            Cancel
-          </button>
-        </div>
+        <PreviewCategories flow={flow} />
       </Show>
-      <StepMessage flow={flow} />
-    </section>
+    </>
   )
 }

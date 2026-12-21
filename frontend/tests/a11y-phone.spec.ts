@@ -415,6 +415,9 @@ test.describe('the phone Import columns view @smoke', () => {
     await gotoServerless(page, 'import', 'import-header')
     await noToasts(page)
 
+    const expected = page.getByTestId('import-expected-toggle')
+    await expectFingertip(expected, 'the Expected columns line')
+    await expected.click()
     const samples = page.locator('[data-test-id="import-expected-columns"] td')
     expect(await samples.count()).toBeGreaterThan(0)
     for (const cell of await samples.all()) {

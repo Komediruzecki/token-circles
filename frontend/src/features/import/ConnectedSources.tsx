@@ -52,6 +52,8 @@ export function ConnectedSources(props: {
   beforeImport?: () => Promise<void>
   /** Its import landed: the page's card takes its result. */
   onImported?: (summary: ImportSummary) => void
+  /** The saved sheets were read: how many there are. */
+  onRead?: (count: number) => void
 }) {
   const [sources, setSources] = createSignal<ImportSource[]>([])
   const [showAdd, setShowAdd] = createSignal(false)
@@ -102,7 +104,9 @@ export function ConnectedSources(props: {
   )
 
   async function refresh() {
-    setSources(await listImportSources())
+    const list = await listImportSources()
+    setSources(list)
+    props.onRead?.(list.length)
   }
 
   // The values a Category column holds are typed with the profile's accounts, its categories and
@@ -258,7 +262,7 @@ export function ConnectedSources(props: {
   const isSyncing = (id: number) => busy()?.id === id && busy()?.action === 'sync'
 
   return (
-    <div class={styles.section}>
+    <div class={styles.section} data-test-id="connected-sources">
       <div class={styles.head}>
         {/* Not "or Publish": neither runtime can fetch a published link (importSourceSchema). */}
         <InfoTipRow>

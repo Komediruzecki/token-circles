@@ -10,7 +10,7 @@
  */
 import { expect, test } from '@playwright/test'
 import { gotoServerlessZeroState } from './test-helpers'
-import type { Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 
 const ACCOUNTS = Array.from({ length: 12 }, (_, i) => `Example Account ${i + 1}`)
 const CSV =
@@ -135,6 +135,32 @@ for (const size of [
     await expect(page.getByRole('button', { name: 'Auto sync Example ledger' })).toBeVisible()
   })
 }
+
+// "Connected sources" began at 1,196 px on a phone, under the link and a table of twelve columns:
+// the one button a person with a sheet comes for was a screen and a half down.
+test('with a sheet saved, its Sync is on the first screen at 390 px, above the methods @smoke', async ({
+  page,
+}) => {
+  test.setTimeout(90_000)
+  await page.setViewportSize({ width: 390, height: 844 })
+  await importTheSheet(page)
+  await page.getByTestId('import-after-sheet-name').fill('Example ledger')
+  await page.getByTestId('import-after-save-sheet').click()
+  await expect(page.getByTestId('import-after-saved')).toBeVisible()
+
+  await page.reload()
+  await expect(page.getByTestId('import-header')).toBeVisible({ timeout: 30_000 })
+  const sync = page.getByRole('button', { name: 'Auto sync Example ledger' })
+  await expect(sync).toBeInViewport({ ratio: 1 })
+  const at = async (part: Locator) => (await part.boundingBox())!.y
+  expect(await at(sync)).toBeLessThan(await at(page.getByTestId('import-tab-google-sheets')))
+
+  // The table of columns is folded, and opens in place.
+  await page.getByTestId('import-tab-google-sheets').click()
+  await expect(page.getByTestId('import-expected-columns')).toBeHidden()
+  await page.getByTestId('import-expected-toggle').click()
+  await expect(page.getByTestId('import-expected-columns')).toBeVisible()
+})
 
 // Review of 19 Nov, round 4: at 390 px the entry's line went on under the arrow at the row's
 // edge, "(12 imported)" starting left of the name above it.

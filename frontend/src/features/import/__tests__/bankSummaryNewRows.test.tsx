@@ -8,8 +8,10 @@
 import { createSignal } from 'solid-js'
 import { render } from 'solid-js/web'
 import { afterEach, describe, expect, it } from 'vitest'
+import { createCategoryReview } from '../../categoryReview/review'
 import { BankImportSummary } from '../BankImportSummary'
 import { bankSummary } from '../bankSummary'
+import { NO_FACTS } from '../filingRows'
 import type { BankFileRow, ImportFlow } from '../importFlow'
 
 const file: BankFileRow = {
@@ -78,6 +80,10 @@ describe('the summary on the Import page', () => {
       handleImport: async () => undefined,
       error: () => null,
       resultMessage: () => null,
+      review: createCategoryReview(() => []),
+      pickable: () => [],
+      pickedCategories: () => [],
+      filingFacts: () => NO_FACTS,
     } as unknown as ImportFlow
     const host = document.createElement('div')
     document.body.append(host)

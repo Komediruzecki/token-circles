@@ -11,7 +11,7 @@ import { WordModel } from './wordModel';
 import { foldText } from './words';
 import type { CategoryRuleSet } from '../bankImport/types';
 import type { Decision, KeywordAnswer } from './decide';
-import type { CategoryKey, FilingRow, ReadRow } from './history';
+import type { CategoryKey, Direction, FilingRow, ReadRow } from './history';
 import type { FilingCategory, KeywordMatch } from './keywords';
 
 /** A row the person filed. */
@@ -44,9 +44,8 @@ export function answerRows(
   filed: readonly FiledRow[],
   rules: CategoryRuleSet,
   categories: readonly FilingCategory[]
-): Map<number, RowAnswer> {
+): { answers: Map<number, RowAnswer>; usual: Record<Direction, CategoryKey[]> } {
   const answers = new Map<number, RowAnswer>();
-  if (rows.length === 0) return answers;
   const read = rowReader();
   const history = new History();
   const words = new WordModel();
@@ -80,7 +79,7 @@ export function answerRows(
       payee: payeeOf(row),
     });
   }
-  return answers;
+  return { answers, usual: { expense: history.usual('expense'), income: history.usual('income') } };
 }
 
 /** "KONOBA MORE 0042 ZAGREB" as "Konoba More": the text's own words, out of a bank's capitals. */
