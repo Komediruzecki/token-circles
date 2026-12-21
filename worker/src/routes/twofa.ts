@@ -148,6 +148,8 @@ twofaRoutes.post('/api/auth/2fa/disable', requireAuth, async (c) => {
 
 // Pre-session on purpose: the caller holds the fm_2fa challenge cookie, not a session.
 twofaRoutes.post('/api/auth/2fa/verify', async (c) => {
+  // It names the session (its id and end key) or the account: no cache keeps it.
+  c.header('Cache-Control', 'no-store');
   if (!c.env.JWT_SECRET) return c.json({ error: 'Auth not configured' }, 500);
   // Try every value the browser sent (cookie identity is name+Domain+Path — see readCookies).
   let challenge: SignIn | null = null;

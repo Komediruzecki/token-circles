@@ -320,6 +320,8 @@ passkeyRoutes.post('/api/auth/passkeys/login/options', async (c) => {
 });
 
 passkeyRoutes.post('/api/auth/passkeys/login/verify', async (c) => {
+  // It names the session (its id and end key) or the account: no cache keeps it.
+  c.header('Cache-Control', 'no-store');
   const rl = await enforce(c, `passkey-verify-ip:${clientIp(c)}`, 30, 900);
   if (rl) return rl;
   if (!c.env.JWT_SECRET) return c.json({ error: 'Auth not configured' }, 500);

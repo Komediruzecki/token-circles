@@ -127,6 +127,8 @@ emailCodeRoutes.post('/api/auth/email-code/request', async (c) => {
 });
 
 emailCodeRoutes.post('/api/auth/email-code/verify', async (c) => {
+  // It names the session (its id and end key) or the account: no cache keeps it.
+  c.header('Cache-Control', 'no-store');
   const ipBucket = `logincode-verify-ip:${clientIp(c)}`;
   const ipRl = await enforce(c, ipBucket, 30, 900);
   if (ipRl) return ipRl;

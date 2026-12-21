@@ -455,6 +455,8 @@ const WRONG_PASSWORD = { error: 'Invalid email or password' };
 
 // Email + password login.
 authRoutes.post('/api/auth/login', async (c) => {
+  // It names the session (its id and end key) or the account: no cache keeps it.
+  c.header('Cache-Control', 'no-store');
   // Per-IP, and generous: an IP is not a person. A household, an office and an entire mobile
   // carrier behind CGNAT all share one, so this ceiling only exists to stop a flood — the
   // per-account limit below is the one that actually protects an account.
@@ -1086,6 +1088,8 @@ authRoutes.delete('/api/auth/email-change', requireAuth, async (c) => {
 // account at Stripe: that screen offers the billing portal, where a subscription is managed or
 // cancelled, to an account that has one.
 authRoutes.get('/api/auth/me', requireAuthEvenUnconfirmed, async (c) => {
+  // It names the session (its id and end key) or the account: no cache keeps it.
+  c.header('Cache-Control', 'no-store');
   const userId = c.get('userId');
   // The app asks this on every start, so the zone it sends is kept here for every account: the
   // reminder and week-one crons read each person's date from it (reminders.ts, weekOne.ts). Kept
