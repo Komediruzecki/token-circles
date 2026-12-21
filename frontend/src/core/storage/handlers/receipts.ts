@@ -1,6 +1,13 @@
 /**
  * Receipts handlers — IndexedDB-backed implementations
  */
+import {
+  allowedReceiptType,
+  receiptFileHeaders,
+  receiptTypeOfBytes,
+  safeReceiptName,
+} from '../../../../../shared/receiptFiles'
+import { receiptBytesFrom } from '../backup'
 import { getDB } from '../idb'
 import { adapter, currentProfileRecord, idParam, json, notFound, ok } from './helpers'
 
@@ -12,6 +19,10 @@ export async function receiptsUpload(body: unknown): Promise<Response> {
     const transactionIdRaw = formData.get('transaction_id')
 
     if (!file) return json({ error: 'No file uploaded' }, 400)
+    // The five types the Worker's upload takes (shared/receiptFiles.ts), as it says it.
+    const fileType = allowedReceiptType(file.type)
+    if (!fileType) return json({ error: `Unsupported file type: ${file.type || 'unknown'}` }, 400)
+    const name = safeReceiptName(file.name)
 
     let transactionId: number | null = null
     if (transactionIdRaw && typeof transactionIdRaw === 'string') {
@@ -20,7 +31,7 @@ export async function receiptsUpload(body: unknown): Promise<Response> {
 
     const fileData = await file.arrayBuffer()
     const profileId = await adapter.getCurrentProfileId()
-    const filename = `${Date.now()}-${file.name}`
+    const filename = `${Date.now()}-${name}`
     const db = await getDB()
     if (transactionId !== null && !(await currentProfileRecord('transactions', transactionId))) {
       return notFound('Transaction')
@@ -37,8 +48,8 @@ export async function receiptsUpload(body: unknown): Promise<Response> {
     const id = (await db.add('receipts', {
       transaction_id: transactionId,
       filename,
-      original_name: file.name,
-      file_type: file.type || 'application/octet-stream',
+      original_name: name,
+      file_type: fileType,
       file_size: file.size,
       file_data: fileData,
       storage_path: '',
@@ -50,8 +61,8 @@ export async function receiptsUpload(body: unknown): Promise<Response> {
       id,
       transaction_id: transactionId,
       filename,
-      original_name: file.name,
-      file_type: file.type || 'application/octet-stream',
+      original_name: name,
+      file_type: fileType,
       file_size: file.size,
       url: `/receipts/${filename}`,
       uploaded_at: new Date().toISOString(),
@@ -76,30 +87,22 @@ export async function receiptsDelete(params: Record<string, string>): Promise<Re
   return ok()
 }
 
+/**
+ * A stored receipt's file, answered as the Worker answers one (shared/receiptFiles.ts): as one of
+ * the five receipt types, the stored one or else the one its bytes are, or as a download.
+ */
+function receiptFileResponse(receipt: Record<string, any>): Response {
+  const bytes = receiptBytesFrom(receipt.file_data)
+  const type = allowedReceiptType(receipt.file_type) ?? (bytes ? receiptTypeOfBytes(bytes) : null)
+  return new Response(receipt.file_data, {
+    headers: receiptFileHeaders(type, receipt.original_name || receipt.filename),
+  })
+}
+
 export async function receiptsGetFile(params: Record<string, string>): Promise<Response> {
   const receipt = await currentProfileRecord('receipts', idParam(params))
   if (!receipt || !receipt.file_data) return notFound('Receipt file')
-
-  const ext = receipt.original_name?.split('.').pop()?.toLowerCase()
-  let contentType = receipt.file_type || 'application/octet-stream'
-  if (!receipt.file_type || receipt.file_type === 'application/octet-stream') {
-    const mimeMap: Record<string, string> = {
-      jpg: 'image/jpeg',
-      jpeg: 'image/jpeg',
-      png: 'image/png',
-      gif: 'image/gif',
-      pdf: 'application/pdf',
-      webp: 'image/webp',
-    }
-    if (ext && mimeMap[ext]) contentType = mimeMap[ext]
-  }
-
-  return new Response(receipt.file_data, {
-    headers: {
-      'Content-Type': contentType,
-      'Content-Disposition': `inline; filename="${receipt.original_name || receipt.filename}"`,
-    },
-  })
+  return receiptFileResponse(receipt)
 }
 
 export async function receiptsGetByTransaction(params: Record<string, string>): Promise<Response> {
@@ -124,25 +127,5 @@ export async function receiptsGetFileByName(params: Record<string, string>): Pro
   }
   const receipt = all.find((r) => r.filename === filename)
   if (!receipt || !receipt.file_data) return notFound('Receipt file')
-
-  const ext = receipt.original_name?.split('.').pop()?.toLowerCase()
-  let contentType = receipt.file_type || 'application/octet-stream'
-  if (!receipt.file_type || receipt.file_type === 'application/octet-stream') {
-    const mimeMap: Record<string, string> = {
-      jpg: 'image/jpeg',
-      jpeg: 'image/jpeg',
-      png: 'image/png',
-      gif: 'image/gif',
-      pdf: 'application/pdf',
-      webp: 'image/webp',
-    }
-    if (ext && mimeMap[ext]) contentType = mimeMap[ext]
-  }
-
-  return new Response(receipt.file_data, {
-    headers: {
-      'Content-Type': contentType,
-      'Content-Disposition': `inline; filename="${receipt.original_name || receipt.filename}"`,
-    },
-  })
+  return receiptFileResponse(receipt)
 }

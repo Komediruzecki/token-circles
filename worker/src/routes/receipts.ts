@@ -12,6 +12,7 @@ import {
 } from '../plan';
 import { HttpError } from '../http';
 import * as db from '../db';
+import { receiptFileHeaders, safeReceiptName } from '../../../shared/receiptFiles';
 
 // Port of backend/routes/receipts.js + backend/repositories/receiptsRepo.js.
 // Only the receipt *metadata* operations are ported here — the receipts table is
@@ -60,7 +61,7 @@ async function handleUpload(c: Context<AppEnv>): Promise<Response> {
   const body = await c.req.parseBody();
   const file = body['receipt'] ?? body['file'];
   if (!(file instanceof File)) throw new HttpError(400, 'No receipt file uploaded');
-  if (!RECEIPT_ALLOWED_TYPES.includes(file.type)) {
+  if (!(RECEIPT_ALLOWED_TYPES as readonly string[]).includes(file.type)) {
     throw new HttpError(400, `Unsupported file type: ${file.type || 'unknown'}`);
   }
   // Per plan, because an upload is bandwidth and R2 storage — the thing paid actually buys.
@@ -115,6 +116,7 @@ async function handleUpload(c: Context<AppEnv>): Promise<Response> {
     }
   }
 
+  const name = safeReceiptName(file.name);
   const ext =
     (file.name.split('.').pop() || 'bin').toLowerCase().replace(/[^a-z0-9]/g, '') || 'bin';
   const key = `${pid}/${crypto.randomUUID()}.${ext}`;
@@ -133,7 +135,7 @@ async function handleUpload(c: Context<AppEnv>): Promise<Response> {
         ? await db.insert(c.env.DB, 'receipts', {
             transaction_id: transactionId,
             filename: key,
-            original_name: file.name,
+            original_name: name,
             file_type: file.type,
             file_size: file.size,
             storage_path: key,
@@ -144,7 +146,7 @@ async function handleUpload(c: Context<AppEnv>): Promise<Response> {
              SELECT ?, ?, ?, ?, ?, ?, ?
              WHERE (SELECT COUNT(*) FROM receipts WHERE profile_id = ?) < ?`
           )
-            .bind(transactionId, key, file.name, file.type, file.size, key, pid, pid, limit)
+            .bind(transactionId, key, name, file.type, file.size, key, pid, pid, limit)
             .run();
     if ((res.meta.changes ?? 0) === 0) {
       throw new HttpError(403, `Receipt limit reached (${limit ?? 0} per profile)`);
@@ -184,8 +186,7 @@ receiptsRoutes.get('/api/receipts/file/:filename', requireAuth, async (c) => {
   if (!obj) throw new HttpError(404, 'File not found');
   return new Response(obj.body, {
     headers: {
-      'Content-Type': receipt.file_type || 'application/octet-stream',
-      'Content-Disposition': `inline; filename="${receipt.original_name}"`,
+      ...receiptFileHeaders(receipt.file_type, receipt.original_name),
       'Cache-Control': 'private, max-age=3600',
     },
   });
@@ -209,8 +210,7 @@ receiptsRoutes.get('/api/receipts/:id/file', requireAuth, async (c) => {
   if (!obj) throw new HttpError(404, 'File not found');
   return new Response(obj.body, {
     headers: {
-      'Content-Type': receipt.file_type || 'application/octet-stream',
-      'Content-Disposition': `inline; filename="${receipt.original_name}"`,
+      ...receiptFileHeaders(receipt.file_type, receipt.original_name),
       'Cache-Control': 'private, max-age=3600',
     },
   });

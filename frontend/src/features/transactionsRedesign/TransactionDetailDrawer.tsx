@@ -15,6 +15,7 @@ import {
   Switch,
 } from 'solid-js'
 import { formatDate } from '../../../../shared/dateFormat'
+import { receiptPreview } from '../../../../shared/receiptFiles'
 import ConfirmButton from '../../components/ConfirmButton'
 import { Field, FormNotice, SubmitButton } from '../../components/form'
 import InfoTip from '../../components/InfoTip'
@@ -834,11 +835,11 @@ export default function TransactionDetailDrawer(props: TransactionDetailDrawerPr
                   {(url) => (
                     <>
                       <Show
-                        when={(
-                          props.selectedFile?.type ||
-                          props.existingReceipt?.file_type ||
-                          ''
-                        ).startsWith('image/')}
+                        when={
+                          receiptPreview(
+                            props.selectedFile?.type || props.existingReceipt?.file_type
+                          ) === 'image'
+                        }
                       >
                         <img src={url()} alt="Receipt preview" class={styles.receiptThumb} />
                       </Show>

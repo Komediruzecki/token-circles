@@ -132,6 +132,7 @@ describe('localHandlers - export/import', () => {
       rows_restored: 2,
       first_profile_id: Number(localStorage.getItem('currentProfileId')),
       profiles_made_private: [],
+      receipts_without_file: [],
     })
   })
 

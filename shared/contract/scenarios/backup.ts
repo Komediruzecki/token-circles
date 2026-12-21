@@ -76,6 +76,8 @@ async function backUpAndRestore(api: ContractApi, expect: Expect) {
     first_profile_id: me,
     // Neither profile was shared with a household, so neither came back private.
     profiles_made_private: [],
+    // It holds no receipt file that is not a photo or a PDF.
+    receipts_without_file: [],
   });
   expect(restored.body.rows_restored).toBeGreaterThanOrEqual(20);
   return { before, mine, theirs, me, partner };
