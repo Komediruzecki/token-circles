@@ -17,7 +17,6 @@ import {
   getProfiles,
   setCurrentProfile,
   setIsAuthenticated,
-  setIsLoginModalOpen,
   setLoading,
   setProfiles,
   setShowDropdown,
@@ -102,7 +101,6 @@ beforeEach(() => {
   worker.held.clear()
   worker.answers.clear()
   setIsAuthenticated(false)
-  setIsLoginModalOpen(false)
   setShowDropdown(false)
   setProfiles([])
   setCurrentProfile(null)

@@ -307,7 +307,7 @@ it('says so when it cannot read which profiles are examples, and removes none', 
   const name = await openSpaceStep()
   await vi.waitFor(() => {
     expect(host.querySelector('[data-test-id="onboarding-examples-failed"]')?.textContent).toBe(
-      "Setup couldn't check which profiles are examples, so it removes none. Reload to try again, or remove them later in Settings, under Exports, in the Danger Zone."
+      "Setup couldn't check which profiles are examples, so it removes none. Reload to try again, or remove them later in Settings, under Data, in the Danger Zone."
     )
   })
   nameAndContinue(name, 'Our flat')
@@ -337,7 +337,7 @@ it('keeps the new space and says where the examples can go when one will not go'
   expect(useAppState().currentProfile).toMatchObject({ id: ours, name: 'Our flat' })
   expect(getProfiles().map((p) => p.name)).toEqual(['Example Mid Income', 'Our flat'])
   expect(toasts().map((t) => [t.message, t.type])).toEqual([[EXAMPLES_NOT_REMOVED, 'warning']])
-  expect(EXAMPLES_NOT_REMOVED).toContain('Settings, under Exports, in the Danger Zone')
+  expect(EXAMPLES_NOT_REMOVED).toContain('Settings, under Data, in the Danger Zone')
 })
 
 it("renames a profile of the person's own as before, and asks nothing about the examples", async () => {

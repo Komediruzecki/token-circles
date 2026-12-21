@@ -115,7 +115,7 @@ for (const [pass, test] of both) {
       await arrangeAccountOf(m, { name: account, type: 'savings', balance: 2000 })
       await arrangeCategory(m, category)
       await reloadOn(page, 'settings', 'settings-header')
-      await page.getByTestId('settings-tab-exports').click()
+      await page.getByTestId('settings-tab-data').click()
       await expect.poll(() => reportYearOptions(page)).toContain(String(new Date().getFullYear()))
       expect(await reportYearOptions(page)).not.toContain(year)
       await goPage(page, 'counterparties')

@@ -2,26 +2,68 @@ import { createSignal } from 'solid-js'
 import type { StorageMode } from './storage/storageFactory'
 
 /**
- * Cross-component request to open the Settings page on a specific tab.
- *
- * A `null` value means "no pending request". Settings.tsx honors a non-null value via an
- * effect (switching its active tab) and then clears it back to `null` so the request is
- * consumed once. ProfileModal sets it to `'billing'` when a profile create is blocked by the
- * plan cap, sending the user straight to the upgrade options.
+ * Settings' sections, in the order the rail shows them, and its two subviews: Plan & billing (in
+ * Account) and API access (in Data), each a row in its section that opens in place.
  */
-export type SettingsTab = 'general' | 'exports' | 'api' | 'billing' | 'about'
-
-export const [settingsTab, setSettingsTab] = createSignal<SettingsTab | null>(null)
+export type SettingsTab = 'general' | 'account' | 'household' | 'data' | 'about'
+export type SettingsView = 'billing' | 'api'
 
 /**
- * Tabs that only mean anything when a real backend is being talked to.
- *
- * Billing has no meaning without an account, and API tokens authenticate against the Worker —
- * in serverless mode `apiFetch` answers from IndexedDB and never reaches one, so a token could
- * be created and would authenticate nothing.
+ * A name a link (`#settings?tab=<name>`) or a component may ask for: a section, or one of the
+ * names Settings had before 6.0.1, which mails already sent and Activity rows keep using.
  */
-const SERVER_ONLY_TABS = new Set<SettingsTab>(['billing', 'api'])
+export type SettingsRequest = SettingsTab | 'billing' | 'api' | 'exports'
 
+/**
+ * Cross-component request to open Settings on a section (or an old name, resolveSettingsRequest).
+ * A `null` value means "no pending request". Settings honours a non-null value and clears it back
+ * to `null`, so it is consumed once. ProfileModal asks for 'billing' when a profile create is
+ * blocked by the plan cap.
+ */
+export const [settingsTab, setSettingsTab] = createSignal<SettingsRequest | null>(null)
+
+/** Where each subview lives. */
+const VIEW_SECTION: Readonly<Record<SettingsView, SettingsTab>> = {
+  billing: 'account',
+  api: 'data',
+}
+
+/** Where the old names open. */
+const OLD_NAMES: Readonly<Record<string, { tab: SettingsTab; view: SettingsView | null }>> = {
+  billing: { tab: 'account', view: 'billing' },
+  api: { tab: 'data', view: 'api' },
+  exports: { tab: 'household', view: null },
+}
+
+const TABS: readonly SettingsTab[] = ['general', 'account', 'household', 'data', 'about']
+
+function isView(name: string | null | undefined): name is SettingsView {
+  return name === 'billing' || name === 'api'
+}
+
+/**
+ * The section and subview a `tab` (and `view`) name opens, or null for names Settings does not
+ * know. A subview always opens in its own section, whatever `tab` says.
+ */
+export function resolveSettingsRequest(
+  tab: string | null | undefined,
+  view?: string | null
+): { tab: SettingsTab; view: SettingsView | null } | null {
+  if (isView(view)) return { tab: VIEW_SECTION[view], view }
+  if (typeof tab !== 'string') return null
+  if (tab in OLD_NAMES) return OLD_NAMES[tab]
+  return (TABS as readonly string[]).includes(tab) ? { tab: tab as SettingsTab, view: null } : null
+}
+
+/**
+ * Account is the signed-in cloud account's. Plan & billing has no meaning without one, and API
+ * tokens authenticate against the Worker: in local-first `apiFetch` answers from IndexedDB and
+ * never reaches one, so a token could be created and would authenticate nothing.
+ */
 export function isTabVisible(tab: SettingsTab, mode: StorageMode): boolean {
-  return !SERVER_ONLY_TABS.has(tab) || mode === 'self-hosted'
+  return tab !== 'account' || mode === 'self-hosted'
+}
+
+export function isViewVisible(_view: SettingsView, mode: StorageMode): boolean {
+  return mode === 'self-hosted'
 }

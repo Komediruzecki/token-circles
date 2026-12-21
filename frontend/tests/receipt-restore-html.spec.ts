@@ -116,7 +116,7 @@ async function openTheReceiptAndCheck(page: Page): Promise<void> {
 async function restoreLocallyWith(page: Page, file: ReceiptFile): Promise<void> {
   await leaveOnboarding(page)
   await gotoServerless(page, 'settings', 'settings-header')
-  await page.getByTestId('settings-tab-exports').click()
+  await page.getByTestId('settings-tab-data').click()
   const downloading = page.waitForEvent('download')
   await page.getByRole('button', { name: 'Export Full Backup (JSON)' }).click()
   const backup = JSON.parse(await readFile((await (await downloading).path())!, 'utf8')) as Backup

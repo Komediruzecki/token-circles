@@ -16,7 +16,7 @@ import type { ApiInit, Mode, Profile } from './release-fixtures'
 
 export async function openHousehold(page: Page): Promise<void> {
   await goPage(page, 'settings', 'settings-header')
-  await page.getByTestId('settings-tab-exports').click()
+  await page.getByTestId('settings-tab-household').click()
   // The card loads the profile list on mount; the rows are there once it has.
   await expect(page.locator('[data-test-id^="household-profile-"]').first()).toBeVisible({
     timeout: 20_000,

@@ -137,7 +137,7 @@ test.describe('Smart Guided Tours', () => {
     // First visit Settings and switch away from General to prove the tour restores General.
     await page.goto(`${E2E_BASE}/#settings`, { waitUntil: 'domcontentloaded' })
     await expect(page.getByTestId('settings-header')).toBeVisible({ timeout: 30000 })
-    await page.getByTestId('settings-tab-exports').click()
+    await page.getByTestId('settings-tab-household').click()
     await expect(page.locator('[data-tour="settings-currency"]')).toHaveCount(0)
 
     // Visit Dashboard and switch focus away from Overview to prove the tour restores Overview.

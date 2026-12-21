@@ -406,7 +406,7 @@ test.describe('every dialog takes focus and gives it back @smoke', () => {
     })
 
     // Each profile's Edit opens its rename in place, and is made again when it shuts.
-    await page.getByTestId('settings-tab-exports').click()
+    await page.getByTestId('settings-tab-household').click()
     const rename = page
       .getByTestId(/^household-profile-/)
       .first()
@@ -418,7 +418,7 @@ test.describe('every dialog takes focus and gives it back @smoke', () => {
       back: rename,
     })
 
-    await page.getByTestId('settings-tab-billing').click()
+    await page.getByTestId('settings-tab-account').click()
     const deleteAccount = page.getByRole('button', { name: 'Delete account' })
     const email = page.getByPlaceholder('you@example.com')
     await roundTrip(page, {

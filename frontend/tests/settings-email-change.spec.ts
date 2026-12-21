@@ -92,7 +92,7 @@ for (const boot of BOOTS) {
       }
 
       const field = getByTestId(page, 'settings-email-input')
-      const save = getByTestId(page, 'settings-notifications-save')
+      const save = getByTestId(page, 'settings-email-save')
       const pending = getByTestId(page, 'settings-email-pending')
       const accountRows = () =>
         sqlRows<{ email: string; email_verified: number }>(
@@ -104,7 +104,7 @@ for (const boot of BOOTS) {
          WHERE purpose = 'change' AND email = '${next}' AND used_at IS NULL ORDER BY id`
         )
 
-      await page.goto(`${E2E_BASE}/#settings`)
+      await page.goto(`${E2E_BASE}/#settings?tab=account`)
       await expect(field).toHaveValue(email, { timeout: 30_000 })
 
       // ── Save a new address: it waits, and the account keeps its own ────────────────────────────
@@ -152,7 +152,7 @@ for (const boot of BOOTS) {
       await expect(
         toasts(page).getByText('Email changed. Your account uses the new address from now on.')
       ).toBeVisible({ timeout: 30_000 })
-      await page.goto(`${E2E_BASE}/#settings`)
+      await page.goto(`${E2E_BASE}/#settings?tab=account`)
       await expect(field).toHaveValue(next, { timeout: 30_000 })
       await expect(pending).toHaveCount(0)
 
@@ -183,10 +183,13 @@ for (const boot of BOOTS) {
 test('local-first Settings shows no account email', async ({ page }) => {
   await gotoServerless(page, 'settings', 'settings-header')
 
-  // The rest of the General tab is there, so the email card's absence is not a page still loading.
-  await expect(page.getByText('Local mode: your data stays in this browser')).toBeVisible()
+  // The rest of General is there, so the email card's absence is not a page still loading.
   await expect(page.getByRole('heading', { name: 'Base Currency' })).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Email reminders' })).toHaveCount(0)
+  // No Account section with no account, and so no address anywhere.
+  await expect(getByTestId(page, 'settings-tab-account')).toHaveCount(0)
   await expect(getByTestId(page, 'settings-email-input')).toHaveCount(0)
   await expect(getByTestId(page, 'settings-email-pending')).toHaveCount(0)
+  await getByTestId(page, 'settings-tab-data').click()
+  await expect(page.getByText('Local mode: your data stays in this browser')).toBeVisible()
 })

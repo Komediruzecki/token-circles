@@ -50,7 +50,6 @@ export const SHELL_CHUNKS: readonly string[] = [
   'src/features/dashboardRedesign/DashboardRedesign.tsx',
   'src/components/ConfirmEmailScreen.tsx',
   'src/components/KeyboardShortcutsModal.tsx',
-  'src/components/LoginModal.tsx',
   'src/components/LoginScreen.tsx',
   'src/components/ProfileModal.tsx',
   'src/components/ResetPassword.tsx',

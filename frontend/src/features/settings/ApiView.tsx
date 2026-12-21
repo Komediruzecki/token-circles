@@ -1,13 +1,15 @@
 /**
- * Settings, the api tab: moved out of features/Settings.tsx as it was (no change in behaviour).
+ * Settings, Data, API access: a subview, opened from its row in Data.
  */
 import ApiAccess from '../ApiAccess'
 import styles from '../SettingsPage.module.css'
-import { CardHead, IconApi } from './settingsUi'
+import { CardHead, IconApi, SubviewHead } from './settingsUi'
+import type { SettingsState } from './settingsState'
 
-export function ApiSection() {
+export function ApiView(props: { state: SettingsState }) {
   return (
     <>
+      <SubviewHead section="Data" title="API access" onBack={props.state.closeView} />
       <div class={styles.card}>
         <CardHead
           icon={<IconApi />}

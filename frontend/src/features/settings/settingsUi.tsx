@@ -1,14 +1,14 @@
 /**
  * Settings, its shared icons, card head and words: moved out of features/Settings.tsx as it was (no change in behaviour).
  */
-import { Show } from 'solid-js'
+import { onMount, Show } from 'solid-js'
 import InfoTip, { InfoTipRow } from '../../components/InfoTip'
 import styles from '../SettingsPage.module.css'
 import type { JSX } from 'solid-js'
 
 // Account self-deletion is dev-only for now: visible on the dev domain + local builds, hidden on the
 // production build (the worker also 501s DELETE /api/account in production). On prod, users delete
-// profiles/data in the Exports tab or contact support. Set VITE_ENABLE_ACCOUNT_DELETION=true to force-on.
+// profiles and data in Settings, Data, Danger zone, or contact support. Set VITE_ENABLE_ACCOUNT_DELETION=true to force-on.
 export const ACCOUNT_DELETION_ENABLED =
   import.meta.env.MODE !== 'production' || import.meta.env.VITE_ENABLE_ACCOUNT_DELETION === 'true'
 
@@ -46,6 +46,32 @@ export const IconBilling = () => (
   <Svg>
     <rect x="3" y="6" width="18" height="12" rx="2" />
     <path d="M3 10h18" />
+  </Svg>
+)
+export const IconAccount = () => (
+  <Svg>
+    <circle cx="12" cy="8" r="4" />
+    <path d="M4 21a8 8 0 0116 0" />
+  </Svg>
+)
+export const IconChevronRight = () => (
+  <Svg>
+    <path d="M9 6l6 6-6 6" />
+  </Svg>
+)
+export const IconChevronLeft = () => (
+  <Svg>
+    <path d="M15 6l-6 6 6 6" />
+  </Svg>
+)
+export const IconSignOut = () => (
+  <Svg>
+    <path d="M15 4h3a2 2 0 012 2v12a2 2 0 01-2 2h-3M10 17l-5-5 5-5M5 12h11" />
+  </Svg>
+)
+export const IconShield = () => (
+  <Svg>
+    <path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z" />
   </Svg>
 )
 export const IconApi = () => (
@@ -203,3 +229,64 @@ export const HOUSEHOLD_LOCKED_HINT =
 /** Said when a backup was not restored and the runtime gave no words of its own. */
 export const RESTORE_FAILED =
   "Couldn't restore that backup. Check it's a backup file Token Circles saved. Your data is as it was."
+
+/**
+ * A subview's row in its section (Plan & billing in Account, API access in Data): the subview's
+ * name, its state now (the plan's name, how many tokens) and a chevron. It opens in place.
+ */
+export function SubviewRow(props: {
+  icon: JSX.Element
+  title: string
+  state: string | null
+  testId: string
+  onOpen: (from: HTMLElement) => void
+}) {
+  return (
+    <button
+      type="button"
+      class={`${styles.card} ${styles.subviewRow}`}
+      data-test-id={props.testId}
+      onClick={(event) => {
+        props.onOpen(event.currentTarget)
+      }}
+    >
+      <span class={styles.halo}>{props.icon}</span>
+      <span class={styles.subviewRowTitle}>{props.title}</span>
+      <Show when={props.state}>
+        {(state) => <span class={styles.subviewRowState}>{state()}</span>}
+      </Show>
+      <span class={styles.subviewRowChevron} aria-hidden="true">
+        <IconChevronRight />
+      </span>
+    </button>
+  )
+}
+
+/**
+ * The top of an open subview: a back control that names its section, and the subview's heading,
+ * which takes focus when it opens.
+ */
+export function SubviewHead(props: { section: string; title: string; onBack: () => void }) {
+  let heading: HTMLHeadingElement | undefined
+  onMount(() => {
+    heading?.focus()
+  })
+  return (
+    <div class={styles.subviewHead}>
+      <button
+        type="button"
+        class={styles.subviewBack}
+        data-test-id="settings-subview-back"
+        onClick={() => {
+          props.onBack()
+        }}
+      >
+        <IconChevronLeft />
+        {props.section}
+      </button>
+      <h2 ref={heading} class={styles.subviewTitle} tabindex="-1">
+        {props.title}
+      </h2>
+    </div>
+  )
+}

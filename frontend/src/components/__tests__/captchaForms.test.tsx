@@ -15,7 +15,6 @@
  * - a press the person left behind (another mode, another step, a closed dialog) never goes out;
  * - an expired token is never sent, and the one Cloudflare fetches next is.
  */
-import { createSignal, Show } from 'solid-js'
 import { render } from 'solid-js/web'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { CAPTCHA_ACTIONS } from '../../../../shared/captchaActions'
@@ -249,14 +248,6 @@ async function signInScreen(
   if (mode !== 'forgot') type(field('#login-password'), 'a-long-enough-password')
 }
 
-async function signInDialog() {
-  vi.doMock('../EmailCodeLogin', () => ({ default: () => null }))
-  const { default: LoginModal } = await import('../LoginModal')
-  await show(() => <LoginModal onClose={() => undefined} onSuccess={() => undefined} />)
-  type(field('#login-modal-email'), 'someone@example.com')
-  type(field('#login-modal-password'), 'a-long-enough-password')
-}
-
 /**
  * The page a confirm link opens where it can't sign in by itself: the address and its password, sent
  * to the ordinary sign-in. Its read of what the link waits for is not one of the form's sends.
@@ -352,13 +343,6 @@ const screens: Screen[] = [
     url: '/api/auth/email-code/request',
     idle: 'Email me a code',
     sending: 'Sending…',
-  },
-  {
-    name: 'signing in from the dialog',
-    open: signInDialog,
-    url: '/api/auth/login',
-    idle: 'Sign in',
-    sending: 'Signing in…',
   },
   {
     name: 'finishing sign-up from a confirm link',
@@ -709,27 +693,6 @@ describe('a submit while the box waits', () => {
     )
   })
 
-  it("keeps the dialog's word on the passkey that failed", async () => {
-    const noPasskey = 'This device has no passkey for Token Circles.'
-    vi.doMock('../../core/webauthn', () => ({
-      conditionalMediationAvailable: () => Promise.resolve(false),
-      markPasskeyNudgeAfterLogin: () => undefined,
-      passkeysSupported: () => true,
-      signInWithPasskey: () => Promise.resolve({ ok: false, error: noPasskey, aborted: false }),
-    }))
-    await signInDialog()
-    const said = () => host.querySelector('[data-test-id="passkey-error"]')?.textContent
-    host.querySelector<HTMLElement>('[data-test-id="passkey-signin"]')!.click()
-    await settle()
-    expect(said()).toBe(noPasskey)
-
-    cf.ask()
-    await settle()
-    await submitTheForm()
-    expect(said()).toBe(noPasskey)
-    expect(sent).toEqual([])
-  })
-
   it('asks for nothing when the confirm link is asked for while the box waits', async () => {
     answers['/api/auth/login'] = () => json({ error: 'Invalid email or password' }, 401)
     await signInScreen('login')
@@ -806,25 +769,6 @@ describe('the sign-in forms in every mode', () => {
     expect(widgets.map((w) => w.opts.action)).toEqual([CAPTCHA_ACTIONS.signIn])
     expect(tokens('/api/auth/forgot-password')).toEqual(['token-1'])
   })
-
-  it('keep one widget in the Sign In window, creating an account and sending the confirm link', async () => {
-    answers['/api/auth/login'] = () => json({ error: 'Invalid email or password' }, 401)
-    await signInDialog()
-    byText('Create one').click()
-    await settle()
-    byText('Sign in').click()
-    await settle()
-    cf.pass('token-1')
-    await press()
-    const offer = () => host.querySelector<HTMLButtonElement>('[data-test-id="send-confirm-link"]')
-    await until(() => offer() !== null, 'the offer of the confirm link')
-    offer()!.click()
-    await settle()
-    cf.pass('token-2')
-    await until(() => urls().includes('/api/auth/verify-email/resend'), 'the confirm link request')
-    expect(widgets.map((w) => w.opts.action)).toEqual([CAPTCHA_ACTIONS.signIn])
-    expect(tokens('/api/auth/verify-email/resend')).toEqual(['token-2'])
-  })
 })
 
 describe('a press left behind', () => {
@@ -865,59 +809,6 @@ describe('a press left behind', () => {
     await sleep(LONG_ENOUGH_MS)
     expect(sent).toEqual([])
     expect(button().textContent).toBe('Send reset link')
-  })
-
-  it('never goes out when the dialog switches mode and nothing more is pressed', async () => {
-    await signInDialog()
-    await press()
-    byText('Create one').click()
-    await settle()
-
-    cf.pass('token-1')
-    await sleep(LONG_ENOUGH_MS)
-    expect(sent).toEqual([])
-  })
-
-  it('never goes out when the dialog switches to creating an account', async () => {
-    await signInDialog()
-    await press()
-    expect(button().textContent).toBe(CHECKING)
-
-    byText('Create one').click()
-    await settle()
-    await press()
-    cf.pass('token-1')
-    await until(() => sent.length > 0, 'the sign-up')
-    await sleep(LONG_ENOUGH_MS)
-    expect(urls()).toEqual(['/api/auth/register'])
-  })
-
-  it('never goes out when the dialog is closed, even while its history step takes a moment', async () => {
-    const realGo = history.go.bind(history)
-    vi.spyOn(history, 'go').mockImplementation((delta?: number) => {
-      setTimeout(() => {
-        realGo(delta)
-      }, 300)
-    })
-    vi.doMock('../EmailCodeLogin', () => ({ default: () => null }))
-    const { default: LoginModal } = await import('../LoginModal')
-    const [open, setOpen] = createSignal(true)
-    await show(() => (
-      <Show when={open()}>
-        <LoginModal onClose={() => setOpen(false)} onSuccess={() => undefined} />
-      </Show>
-    ))
-    type(field('#login-modal-email'), 'someone@example.com')
-    type(field('#login-modal-password'), 'a-long-enough-password')
-    await press()
-    expect(button().textContent).toBe(CHECKING)
-
-    // Cancel, Escape and a click outside all close through the same history step.
-    byText('Cancel').click()
-    cf.pass('token-1')
-    await sleep(LONG_ENOUGH_MS)
-    expect(open()).toBe(false)
-    expect(sent).toEqual([])
   })
 
   it('never goes out after the sign-in code step and back', async () => {
@@ -1064,25 +955,6 @@ describe('a wrong password, then the next try', () => {
     type(field('#login-password'), 'the-right-password')
     await press()
     expect(button().textContent).toBe('Signing in…')
-    await until(() => sent.length === 2, 'the second sign-in')
-    expect(tokens('/api/auth/login')).toEqual(['token-1', ''])
-    expect(resets).toEqual([])
-  })
-
-  it('does the same in the Sign In window', async () => {
-    answers['/api/auth/login'] = () => refused(300)
-    await signInDialog()
-    await tickTheBox('token-1')
-    await press()
-    await until(theRefusal, 'the refusal')
-
-    field('#login-modal-password').focus()
-    await settle()
-    expect(resets).toEqual([])
-    expect(hintText()).toBe('')
-
-    answers['/api/auth/login'] = signedIn
-    await press()
     await until(() => sent.length === 2, 'the second sign-in')
     expect(tokens('/api/auth/login')).toEqual(['token-1', ''])
     expect(resets).toEqual([])

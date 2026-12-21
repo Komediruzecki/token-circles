@@ -145,7 +145,7 @@ for (const vp of [
         (await rows(page, 'transactions')).filter((r) => r.profile_id === mid).map((r) => r.id)
       )
 
-      await page.goto(`${E2E_BASE}/#settings?tab=exports`, { waitUntil: 'domcontentloaded' })
+      await page.goto(`${E2E_BASE}/#settings?tab=data`, { waitUntil: 'domcontentloaded' })
       await page.reload({ waitUntil: 'domcontentloaded' })
       const select = page.locator('#danger-profile-select')
       await expect(select).toBeVisible({ timeout: 60_000 })

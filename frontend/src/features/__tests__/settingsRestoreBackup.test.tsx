@@ -1,5 +1,5 @@
 /**
- * Settings > Exports: a backup that is not restored says why in words a person can act on.
+ * Settings, Data, Backup: a backup that is not restored says why in words a person can act on.
  *
  * The toast printed whatever the failure said, after "Backup restore failed: ": local-first's
  * check of the file in its own words ("Backup profiles must be an array"), and in the cloud the
@@ -68,7 +68,7 @@ const errorToasts = () =>
 
 describe('a backup that is not restored, in Settings', () => {
   it('says what to check, not what the check of the file said', async () => {
-    setSettingsTab('exports')
+    setSettingsTab('data')
     const { default: Settings } = await import('../Settings')
     dispose = render(() => <Settings />, host)
     const input = await vi.waitFor(() => {

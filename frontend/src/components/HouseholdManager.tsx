@@ -142,7 +142,7 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
   const [inviteEmails, setInviteEmails] = createSignal<Record<number, string>>({})
   const [inviteRoles, setInviteRoles] = createSignal<Record<number, 'member' | 'admin'>>({})
   const [busy, setBusy] = createSignal(false)
-  /** The household a link asked to show (`#settings?tab=exports&household=<id>`), until shown. */
+  /** The household a link asked to show (`#settings?tab=household&household=<id>`; mails sent before 6.0.1 say `tab=exports`, which opens the same), until shown. */
   const [focusHouseholdId, setFocusHouseholdId] = createSignal<number | null>(null)
 
   const inviteEmailFor = (hid: number) => inviteEmails()[hid] ?? ''

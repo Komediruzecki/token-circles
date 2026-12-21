@@ -1,5 +1,5 @@
 /**
- * Settings > Exports > PDF reports: the year picker follows transaction writes from anywhere,
+ * Settings, Data, PDF reports: the year picker follows transaction writes from anywhere,
  * profile switches and resume.
  *
  * It loaded its years once, in onMount. Settings stays mounted once visited (#317), so a
@@ -87,7 +87,7 @@ afterEach(() => {
 /** Settings, visible, on the tab that holds the PDF reports card. */
 async function openReports() {
   setPage('settings')
-  setSettingsTab('exports')
+  setSettingsTab('data')
   const { default: Settings } = await import('../Settings')
   dispose = render(() => <Settings />, host)
   await settle()

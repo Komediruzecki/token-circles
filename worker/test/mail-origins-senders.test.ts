@@ -261,7 +261,7 @@ describe("the mails link to the deployment's own origins", () => {
     );
     expect(invRes.status).toBe(201);
     const mail = expectOnTheRun(invited);
-    expect(mail.text).toContain(`${APP}/#settings?tab=exports`);
+    expect(mail.text).toContain(`${APP}/#settings?tab=household`);
     expect(mail.html).not.toContain('token=');
     expect(mail.text).not.toContain('token=');
   });

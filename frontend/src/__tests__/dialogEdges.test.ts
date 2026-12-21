@@ -128,11 +128,10 @@ describe('every dialog draws its own edge', () => {
  * deck, and Create Profile's navy box stood 1.01:1 on its dimmed page. So every dialog takes its edge
  * from `--border-dialog`, which each theme (and the deck, which re-grounds Orbit) sets where it sets
  * its grounds, with 3:1 against the dimmed page in a dark ground and 2:1 in a light one, and still
- * visible on the dialog's own surface. The two dialogs painted in the sidebar's navy in both themes
- * take `--border-dialog-sidebar` instead: on navy, Dawn's light hairline would draw a white frame.
+ * visible on the dialog's own surface. The dialog painted in the sidebar's navy in both themes
+ * takes `--border-dialog-sidebar` instead: on navy, Dawn's light hairline would draw a white frame.
  */
 const SIDEBAR_PALETTE: Record<string, string> = {
-  'components/LoginModal.module.css .modal': 'sign-in, painted in the sidebar navy',
   'components/ProfileModal.module.css .modal': 'Create Profile, painted in the sidebar navy',
 }
 

@@ -108,7 +108,7 @@ interface TxRow {
 }
 
 const CROSS_PROFILE_LEG_CONFLICT =
-  'This transaction is one half of a transfer between two profiles. Reverse the transfer under Who owes whom in Settings (Exports tab), which removes both halves together.';
+  'This transaction is one half of a transfer between two profiles. Reverse the transfer under Who owes whom in Settings, Household, which removes both halves together.';
 
 const CROSS_PROFILE_SAFE_EDIT_KEYS = new Set(['reconciled', 'notes']);
 

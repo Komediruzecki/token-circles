@@ -1540,7 +1540,7 @@ export function renderHouseholdInvite(
   } & MailOrigins
 ): RenderedEmail {
   const app = appOf(opts);
-  const href = `${app}/#settings?tab=exports`;
+  const href = `${app}/#settings?tab=household`;
   const inviterEmail = cleanMailLabel(opts.inviterEmail, 'A household member', 254);
   const roleLabel = opts.role === 'admin' ? 'an admin' : 'a member';
   const ttlHours = Math.max(1, Math.round(opts.ttlHours));
@@ -1584,7 +1584,7 @@ export function renderHouseholdJoined(
   } & MailOrigins
 ): RenderedEmail {
   const app = appOf(opts);
-  const href = `${app}/#settings?tab=exports&household=${opts.householdId}`;
+  const href = `${app}/#settings?tab=household&household=${opts.householdId}`;
   const householdName = cleanMailLabel(opts.householdName, 'your household', 80);
   const joinerEmail = cleanMailLabel(opts.joinerEmail, 'Someone', 254);
   const roleLabel = opts.role === 'admin' ? 'an admin' : 'a member';

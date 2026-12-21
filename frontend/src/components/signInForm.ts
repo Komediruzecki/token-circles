@@ -1,5 +1,5 @@
 /**
- * The password form of the sign-in screen (LoginScreen) and the sign-in dialog (LoginModal), on
+ * The password form of the sign-in screen (LoginScreen), on
  * the form kit: signing in, creating an account, asking for a reset link, and sending the confirm
  * link again.
  *

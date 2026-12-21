@@ -28,7 +28,6 @@ describe('subscriptions in the bills email', () => {
     )
     localStorage.setItem('finance_storage_mode', 'self-hosted')
     const form = createNotificationsForm({ onSaved: () => {} })
-    form.set('email', 'owner@example.com')
     form.set('billsSubscriptions', true)
     await form.submit()
     expect(sent).toEqual([expect.objectContaining({ billsSubscriptions: true })])

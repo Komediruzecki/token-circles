@@ -268,8 +268,8 @@ export function examplesKeptNote(names: readonly string[]): string {
 
 /** Said when setup could not read which profiles are examples, so it removes none. */
 export const EXAMPLES_NOT_READ =
-  "Setup couldn't check which profiles are examples, so it removes none. Reload to try again, or remove them later in Settings, under Exports, in the Danger Zone."
+  "Setup couldn't check which profiles are examples, so it removes none. Reload to try again, or remove them later in Settings, under Data, in the Danger Zone."
 
 /** Said when the space is saved and an example profile could not be removed. */
 export const EXAMPLES_NOT_REMOVED =
-  'Your space is saved, but the example profiles are still here. Remove them in Settings, under Exports, in the Danger Zone.'
+  'Your space is saved, but the example profiles are still here. Remove them in Settings, under Data, in the Danger Zone.'
