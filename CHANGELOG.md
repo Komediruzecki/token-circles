@@ -198,6 +198,13 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Dialogs open with the cursor inside, keep Tab inside them, close with Escape, and put you back on the button that opened them.** The Quick add button no longer sits on top of an open dialog.
 - **A part of the app that failed to load once loads again.** The server let browsers keep a missing file for a year, so a browser that missed one during an update kept failing on it, and clearing the app cache did not help. A missing file is no longer kept.
 
+### Security
+
+- **A receipt opens as a photo or a PDF, or as a download.** A restored backup could give a receipt any file type, and the receipt viewer could then run a web page's code as part of the app, for you or for a household member who opened that receipt. A restore now keeps each receipt as what its file is: a JPEG, PNG, GIF or WebP photo, or a PDF. A file that is none of these comes back empty in the cloud, and in local-first it stays, as a download. The viewer shows a photo as an image and a PDF in your browser's PDF viewer, and offers any other file as a download only. Receipt uploads in local-first take the same five types as the cloud.
+- **Reset this profile and Erase everything leave nothing behind.** The payments to check that the app keeps between visits to Bills named your bills, the charges' amounts and their transactions, and they stayed after either erase. They go with the rest now.
+- **A sign-in begun on the test server never finishes on the live app.** The two-step challenge, a Google sign-in, a passkey sign-in and an email link each carry a signature of their own that names the server they began on, even where the test and live servers share a secret, and none of the four passes for another. If you're halfway through signing in when this update goes live, start again.
+- **Your session stays out of caches.** The answers that name your session and your account tell browsers and proxies not to store them.
+
 ## [5.17.6] — 2026-11-01
 
 ### Fixed
