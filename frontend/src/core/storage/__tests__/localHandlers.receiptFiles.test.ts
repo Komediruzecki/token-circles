@@ -120,6 +120,7 @@ describe('a local-first restore', () => {
       { id: 1, name: 'a-photo.html', type: 'text/html', bytes: PNG },
       { id: 2, name: 'b-page.png', type: 'image/png', bytes: HTML },
       { id: 3, name: '../c\r\n"scan\u202E', type: '', bytes: PDF },
+      { id: 4, name: 'd-blank.png', type: 'image/png', bytes: new Uint8Array(0) },
     ]
     const data = {
       version: '2.0.0',
@@ -149,7 +150,8 @@ describe('a local-first restore', () => {
       })),
     } as unknown as ExportData
 
-    await adapter.importData(data)
+    const outcome = await adapter.importData(data)
+    expect(outcome.receipts_without_file).toEqual(['d-blank.png'])
 
     const rows = (await (await getDB()).getAll('receipts')) as Array<{
       id: number
@@ -162,6 +164,7 @@ describe('a local-first restore', () => {
       ['a-photo.html', 'image/png'],
       ['b-page.png', 'application/octet-stream'],
       ['cscan', 'application/pdf'],
+      ['d-blank.png', 'application/octet-stream'],
     ])
     // A file that is none of the five is kept, and answered only as a download.
     expect([...new Uint8Array(rows[1]!.file_data)]).toEqual([...HTML])

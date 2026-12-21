@@ -8,7 +8,8 @@
  * In both storage modes: signed in (the Worker restores the file and answers it) and local-first
  * (the IndexedDB router does). The signed-in case uses an account of its own, as a restore
  * replaces every profile of the account it runs on. A restored PDF still opens in the viewer's PDF
- * frame, an <object> typed application/pdf.
+ * frame, an <object> typed application/pdf, and a receipt restored with no file is counted in
+ * Settings once the restore's reload is done.
  */
 import { readFile } from 'node:fs/promises'
 import { expect, test } from '@playwright/test'
@@ -155,6 +156,14 @@ test.describe('a restored receipt', () => {
     await expect(pdf).toBeVisible()
     await expect(pdf).toHaveAttribute('type', 'application/pdf')
     await expect(pdf).toHaveAttribute('data', /^blob:/)
+  })
+
+  test('local-first: a restored receipt with no file is counted in Settings', async ({ page }) => {
+    test.setTimeout(120_000)
+    await restoreLocallyWith(page, { name: 'blank.png', type: 'image/png', bytes: Buffer.alloc(0) })
+    await expect(page.getByText('1 receipt came back without its file.')).toBeVisible({
+      timeout: 15_000,
+    })
   })
 
   test('signed in: opened in the viewer, it never runs', async ({ page }) => {

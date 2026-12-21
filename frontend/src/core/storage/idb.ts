@@ -3905,6 +3905,8 @@ export class IndexedDBAdapter implements StorageAdapter {
   async importData(data: ExportData): Promise<RestoreOutcome> {
     validateBackupForLocalRestore(data)
     const db = await getDB()
+    /** The receipts whose file in the backup had no bytes, by name (RestoreOutcome). */
+    const receiptsWithoutFile: string[] = []
     const receiptFiles = new Map(
       (data.receiptFiles ?? []).map((file) => [file.receipt_id, decodeBase64(file.data_base64)])
     )
@@ -4349,6 +4351,9 @@ export class IndexedDBAdapter implements StorageAdapter {
             file_type: receiptTypeOfBytes(new Uint8Array(fileData)) ?? RECEIPT_DOWNLOAD_TYPE,
             original_name: safeReceiptName(receipt.original_name),
           }
+          if (fileData.byteLength === 0) {
+            receiptsWithoutFile.push(restoredReceipt.original_name as string)
+          }
           await tx.objectStore('receipts').add(remap(restoredReceipt))
         }
       }
@@ -4459,7 +4464,7 @@ export class IndexedDBAdapter implements StorageAdapter {
     }
     if (firstProfileId) localStorage.setItem('currentProfileId', String(firstProfileId))
     // Local-first has no households, so no profile here is shared, and none comes back private.
-    return { profiles_made_private: [] }
+    return { profiles_made_private: [], receipts_without_file: receiptsWithoutFile }
   }
 
   // ---- Cleanup ----
