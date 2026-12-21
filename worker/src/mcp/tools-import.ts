@@ -217,7 +217,13 @@ const categoryRuleInputSchema = z
   .object({
     category: z.string().min(1).max(120),
     formerly: z.array(z.string().min(1).max(120)).max(20).optional(),
-    keywords: z.array(z.string().min(1).max(200)).min(1).max(300),
+    keywords: z
+      .array(z.string().min(1).max(200))
+      .min(1)
+      .max(300)
+      .describe(
+        'Case-insensitive; a plain keyword matches anywhere, inside longer words too. "[word]" matches only the whole word, "[word" only where a word starts, "word]" only where one ends.'
+      ),
   })
   .strict();
 

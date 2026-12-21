@@ -22,8 +22,10 @@ import { loadCategoryRules, saveCategoryRules, saveRuleGroup } from '../rulesSto
 import croatian671 from './fixtures/built-in-rules-croatian-671.json'
 import croatian5173 from './fixtures/built-in-rules-croatian-v5.17.3.json'
 import croatian5175 from './fixtures/built-in-rules-croatian-v5.17.5.json'
+import croatian600 from './fixtures/built-in-rules-croatian-v6.0.0.json'
 import worldwide5173 from './fixtures/built-in-rules-worldwide-v5.17.3.json'
 import worldwide5175 from './fixtures/built-in-rules-worldwide-v5.17.5.json'
+import worldwide600 from './fixtures/built-in-rules-worldwide-v6.0.0.json'
 import type { CategoryRuleSet } from '../../../../../shared/bankImport/types'
 
 const RULES_KEY = 'bankImportCategoryRules:1'
@@ -57,6 +59,8 @@ describe('a stored copy of an earlier version of the built-in rules', () => {
       'worldwide',
       DEFAULT_CATEGORY_RULES_WORLDWIDE,
     ],
+    ['Croatian, as 6.0.0 shipped it', croatian600, 'croatian', DEFAULT_CATEGORY_RULES],
+    ['Worldwide, as 6.0.0 shipped it', worldwide600, 'worldwide', DEFAULT_CATEGORY_RULES_WORLDWIDE],
   ])('loads as the rules its group has now: %s', (_version, copy, group, now) => {
     stored(copy, group)
     expect(loadCategoryRules()).toBe(now)
@@ -125,8 +129,8 @@ describe('the earlier versions the app keeps', () => {
   it('are, for each group, the built-in rules as git has them', async () => {
     const { EARLIER_BUILT_IN_RULES } = await import('../earlierBuiltInRules')
     expect(EARLIER_BUILT_IN_RULES).toEqual({
-      croatian: [croatian5173, croatian671, croatian5175],
-      worldwide: [worldwide5173, worldwide5175],
+      croatian: [croatian5173, croatian671, croatian5175, croatian600],
+      worldwide: [worldwide5173, worldwide5175, worldwide600],
     })
   })
 })

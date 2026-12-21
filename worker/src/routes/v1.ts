@@ -336,10 +336,11 @@ async function parseViaBank(
   );
   const knownAccounts = accounts.map((a) => a.name);
   // A built-in rule gives a name it gave before where the profile has a category under it
-  // (shared/bankImport/categoryRules.ts), so the rules run against this profile's categories.
-  const categories = await db.all<{ name: string }>(
+  // (shared/bankImport/categoryRules.ts), so the rules run against this profile's categories. Their
+  // types keep an expense out of a category only income goes under (shared/bankImport/classify.ts).
+  const categories = await db.all<{ name: string; type: string | null }>(
     c.env.DB,
-    'SELECT name FROM categories WHERE profile_id = ?',
+    'SELECT name, type FROM categories WHERE profile_id = ?',
     profileId
   );
   const categoryNames = categories.map((cat) => cat.name);
@@ -361,6 +362,7 @@ async function parseViaBank(
   const result = await processFiles([{ filename, bytes, bankId, targetAccount }], {
     knownAccounts,
     categoryNames,
+    categories,
     categoryRules: savedRules.effective.categoryRules,
     transferRules,
     xlsx: () => import('xlsx'),

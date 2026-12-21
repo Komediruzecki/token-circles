@@ -126,6 +126,108 @@ completely ... from that views settings panel".
     the fill, the focus ring and the confirmation; folding surviving a reload; switching off
     surviving a reload, and Reset.
 
+### Fixed
+
+- **Bank import: no keyword rule gives an expense a category only income goes under, and traps are
+  bounded.** `DEFAULT_CATEGORY_RULES` had the Salary keyword `'plaća'` since b7187420 (29 Aug
+  2026), and `matchRule` is a case-insensitive substring match, so it matched inside `PLAĆANJE`,
+  the start of every PBZ card payment (`POS PLAĆANJE <merchant>`). A card payment whose merchant
+  had no keyword of its own got Salary as an Expense, and `categoryForImportRow`
+  (`shared/importCategories.ts`) then filed it under an expense category named Salary, made beside
+  the income one. Substring matching stays the default: many keywords are stems (`osiguranj`,
+  `naknad`, `ljekarn`).
+  - **Bounded keywords** (`shared/bankImport/categoryRules.ts`): `[word]` matches only the whole
+    word, `[word` only where a word starts, `word]` only where one ends. A word is a run of
+    letters and combining marks (`\p{L}\p{M}`), so `ć` and `Ü` are inside one; a digit is not,
+    as card descriptors glue store numbers to names (`SPAR1234`, `ZET0042`, `REVOLUT1234`).
+    `readKeyword`, `keywordMatchLength` (a bounded keyword counts as long as its text, so
+    longest-keyword-wins is unchanged), `matchedKeyword` and `keywordKey`. A bracket with nothing
+    inside (`[`, `[]`) stays a plain keyword. The syntax is plain text, so rule files, the CSV
+    codec (no leading `=+-@`, no comma, no quote), the MCP `update_import_rules` schema and the
+    rules editor's comma-separated field all carry it unchanged; `checkBankImportRulesSpec` needed
+    no change. The editor's hint and the MCP keywords description name it.
+  - **Saved rule sets**: a person's rules are saved as a full copy (`mode: 'replace'`, and every
+    rules file), so they hold the old plain keywords. `BOUNDED_BUILT_IN_KEYWORDS` lists the
+    built-in keywords bounded in this release; a plain keyword exactly equal to one (folded, the
+    keyword alone, not a longer one holding it) reads as its bounded form wherever it is, so a
+    saved `'plaća'` reads as `'[plaća]'`. The stored file is not rewritten. `keywordKey` makes
+    the two spellings one keyword for `resolveEffectiveRules` (a personal `'spar'` still takes the
+    built-in `'spar]'` out of Groceries), `buildPersonalRulesSpec`, `mergeBankImportRulesSpec`,
+    the diff counts and `collectRuleWarnings`, which no longer calls a whole-word keyword short.
+    The rule tester (`testBankImportRules`) uses `matchedKeyword` instead of its own substring
+    copy.
+  - **The expense guard** (`shared/bankImport/classify.ts`): `isIncomeOnlyCategory(name,
+categories)` is true for a name the space holds as income and not as expense, or, where the
+    space has no category of that name, one `classifyCategory` reads as income. An Expense row
+    passes `accept` to `categorize` → `matchCategory` → `matchRule`, which takes the longest match
+    among the rules accepted, so a wrong-type longest match goes on to the next best rule of the
+    right type and, with none, to the fallback. This holds for saved rule sets too, whatever their
+    keywords. A reversed salary payment (money out, `STORNO ISPLATA PLAĆE`) therefore gets the
+    fallback, not Salary: an expense under Salary would make the spending twin above and still not
+    lower what Salary took in.
+  - **Income rows are not guarded**: an income row under a spending category is money back,
+    filed under that category (`categoryForImportRow`) and counted as a refund by
+    `shared/guidance/facts.ts`, so a Konzum refund stays under Groceries.
+  - **The guard limits guesses only**: keyword rules and auto-map's dictionary. A category the
+    person picks or a sheet gives is not read by either: a sheet's expense row under an income
+    category's name keeps that name (contract scenario), filed by `categoryForImportRow` as before.
+  - **Auto-map** (`shared/autoCategorize.ts`, both runtimes' `POST /api/categories/auto-map`): a
+    dictionary pattern must start a word of the text (`keywordMatchLength` with `[pattern`, on the
+    lowercased text without apostrophes, so 'mcdonalds' still finds McDonald's) instead of sitting
+    anywhere in the squashed text, where 'rent' gave Housing at 0.95 inside Current, Parent and
+    Different. An expense (`type`, now selected by the Worker's query; the local rows carry it) is
+    offered no income category at any step, and a ruled-out candidate raises no score that would
+    stop a later step. Learned patterns and the category-name step are unchanged.
+  - **Rules sync after a built-in change** (`features/import/importFlow.ts`,
+    `core/bankImport/rulesStore.ts`): the device keeps the account's effective rules, and
+    `applySyncedRulesPayload` compared that copy with the account's new effective rules. In mode
+    extend those change with any release that changes a built-in keyword, so every device asked
+    the person to settle a conflict nobody made, and keeping the device's side froze the old
+    keywords into the account as a replace copy. The device now keeps a mark of what the account
+    last gave it (`saveSyncedRules`), and `rulesUntouchedSinceSync` lets the account's rules
+    through without a question when the device's equal it. A device that last synced before the
+    mark is untouched when its copy equals `resolveEffectiveRules(spec, earlier)` for one of the
+    group's earlier built-in sets; `resolveEffectiveRules` takes that set as an optional second
+    argument, and `earlierBuiltInRules.ts` now freezes the 6.0.0 sets.
+  - **Category types reach the rules on both paths**: `TransformContext.categories` and
+    `ProcessOptions.categories` (names and types). The Bank Imports tab (`features/import/
+importFlow.ts`) passes the list `GET /api/categories` gave it, in both storage modes;
+    `POST /api/v1/import` (`worker/src/routes/v1.ts`) selects `name, type`.
+  - **Audit of every built-in keyword** against Croatian, English and German statement and
+    merchant words and an English dictionary. Bounded: `[plaća]` (PLAĆANJE) with its other cases
+    `[plaće]`, `[plaću]`, `[plaći]`, `[plaćom]`, `[plaćama]` (UPLATA PLAĆE) and `[placa]`,
+    `[placu]`, `[placom]` without diacritics (never `place`, an English word: MARKET PLACE), `spar]` (SPARKASSE, SPAREN, SPARE, TRANSPARENT; keeps INTERSPAR and EUROSPAR),
+    `[zet]` (EMMEZETA, GAZETTE), `[hak]` (SHAKE, KHAKI), `[enc]` (AGENCIJA, LICENCE, REFERENCE,
+    CURRENCY, MUENCHEN), `[hep]` (SHEPHERD, HEPATITIS), `[uber]` in both sets (HUBER, TUBER,
+    UBERWEISUNG without its umlaut), and in Worldwide `[aldi` (GARIBALDI, GRIMALDI, SPALDING),
+    `[esso` (ESPRESSO, ACCESSORIES, ASSESSOR), `[wise` (OTHERWISE, LIKEWISE), `revolut]`
+    (REVOLUTION), `hospital]` (HOSPITALITY) with `hospitals` beside it, `[toll` (STOLLEN, ATOLL)
+    and `boots]` (BOOTSTRAP). Added longer keywords: `ubertrip` (UBERTRIP, lost to `[uber]`),
+    `tommy hilfiger` (Shopping, not the Tommy supermarket), `disneyland` (Entertainment, not the
+    streaming service), `metro cash` (Groceries, not Worldwide transport), `dopunsko osiguranj`
+    and `dopunskog osiguranj` (Healthcare, beating `osiguranj` in Utilities), and `naknada za
+nezaposlene`, `rodiljna naknada` and `roditeljska naknada` (Salary, beating `naknad` in Bank
+    Fees). Left as they are, each with
+    its reason in the PR: stems that only meet their own word forms (`naknad`, `osiguranj`,
+    `ljekarn`, `kazališt`, `transfer`, `refund`), traps whose other words are rare in statements
+    (`bolt`, `shell`, `parking`/sparking, `toll`, `dental`, `steam`, `zara`/knjizara, a
+    bookshop and Shopping either way) and word traps no boundary can fix (`müller` and `mueller`
+    as surnames, `claude` as a first name, `reserved`, `subway` the train).
+  - **Tests**: `frontend/src/core/bankImport/__tests__/keywordBounds.test.ts` (69: the syntax,
+    plain keywords unchanged, saved plain built-ins read bounded, every trap above, the expense
+    guard with the next best rule, a saved set holding the old Salary rule, a reversed salary
+    payment, a refund keeping Groceries, round-trips through JSON, CSV and the editor's field);
+    the contract scenarios `importRuleTypes` (an Erste statement read by `processFiles` with the
+    space's categories, imported on D1 and IndexedDB, with the built-in rules and with a saved
+    `replace` set holding the old Salary rule); `worker/test/import-rule-category-names.test.ts`
+    (`POST /api/v1/import`: the card payment under Other, and a profile's spending Salary taking
+    an expense, which fails if v1 does not pass the types); `frontend/src/core/__tests__/
+autoCategorizeWords.test.ts` (9) and the contract scenario "auto-map matches merchant words,
+    and gives an expense no income category"; `frontend/src/features/import/__tests__/
+rulesSyncAfterDefaultsChange.test.tsx` (3: a 6.0.0 device with the account's own keyword
+    takes the new built-in rules without a question and keeps it; a device edit still asks, with
+    and without the mark); the 6.0.0 fixtures in `earlierBuiltInRules.test.ts`.
+
 ## [6.0.0] — 2026-12-21
 
 ### Security fixes before v6.0.0 (#909)

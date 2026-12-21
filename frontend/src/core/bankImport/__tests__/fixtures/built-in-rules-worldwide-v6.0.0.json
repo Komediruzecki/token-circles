@@ -1,0 +1,193 @@
+[
+  {
+    "category": "Groceries",
+    "keywords": [
+      "walmart",
+      "costco",
+      "aldi",
+      "lidl",
+      "tesco",
+      "sainsbury",
+      "kroger",
+      "carrefour",
+      "whole foods",
+      "trader joe",
+      "supermarket",
+      "grocery",
+      "safeway"
+    ]
+  },
+  {
+    "category": "Eating out",
+    "formerly": ["Dining"],
+    "keywords": [
+      "mcdonald",
+      "burger king",
+      "kfc",
+      "starbucks",
+      "subway",
+      "domino",
+      "pizza",
+      "restaurant",
+      "cafe",
+      "coffee",
+      "uber eats",
+      "ubereats",
+      "bolt food",
+      "boltfood",
+      "wolt",
+      "glovo",
+      "doordash",
+      "deliveroo",
+      "grubhub",
+      "chipotle"
+    ]
+  },
+  {
+    "category": "Transportation",
+    "formerly": ["Transport"],
+    "keywords": ["uber", "lyft", "bolt", "taxi", "transit", "metro", "parking", "toll", "railway"]
+  },
+  {
+    "category": "Transportation",
+    "formerly": ["Fuel"],
+    "keywords": ["shell", "esso", "exxon", "chevron", "texaco", "gas station", "petrol", "fuel"]
+  },
+  {
+    "category": "Subscriptions",
+    "keywords": [
+      "netflix",
+      "spotify",
+      "youtube premium",
+      "amazon prime",
+      "disney",
+      "hbo max",
+      "hulu",
+      "audible",
+      "patreon",
+      "openai",
+      "chatgpt",
+      "anthropic",
+      "claude",
+      "elevenlabs",
+      "midjourney",
+      "proton",
+      "github",
+      "google one",
+      "google play",
+      "google cloud",
+      "apple.com/bill",
+      "apple.com",
+      "apple music",
+      "apple tv",
+      "apple one",
+      "icloud",
+      "itunes",
+      "app store",
+      "dropbox",
+      "adobe",
+      "microsoft 365"
+    ]
+  },
+  {
+    "category": "Shopping",
+    "keywords": [
+      "amazon",
+      "amzn mktp",
+      "ebay",
+      "aliexpress",
+      "etsy",
+      "ikea",
+      "zara",
+      "h&m",
+      "hennesmauritz",
+      "stradivarius",
+      "bershka",
+      "zalando",
+      "nike",
+      "adidas",
+      "best buy",
+      "shein"
+    ]
+  },
+  {
+    "category": "Utilities",
+    "keywords": [
+      "electric",
+      "electricity",
+      "water bill",
+      "gas bill",
+      "internet",
+      "broadband",
+      "vodafone",
+      "verizon",
+      "t-mobile",
+      "comcast",
+      "utility"
+    ]
+  },
+  {
+    "category": "Healthcare",
+    "formerly": ["Health"],
+    "keywords": ["pharmacy", "cvs", "walgreens", "boots", "clinic", "hospital", "dental", "doctor"]
+  },
+  {
+    "category": "Entertainment",
+    "keywords": [
+      "cinema",
+      "movie",
+      "theatre",
+      "steam",
+      "playstation",
+      "xbox",
+      "nintendo",
+      "ticketmaster"
+    ]
+  },
+  {
+    "category": "Travel",
+    "keywords": [
+      "airbnb",
+      "booking.com",
+      "expedia",
+      "hotel",
+      "airlines",
+      "ryanair",
+      "easyjet",
+      "flight",
+      "hertz"
+    ]
+  },
+  {
+    "category": "Bank Fees",
+    "keywords": [
+      "bank fee",
+      "service charge",
+      "atm fee",
+      "overdraft",
+      "interest charge",
+      "monthly fee"
+    ]
+  },
+  {
+    "category": "Income",
+    "keywords": ["salary", "payroll", "wages", "direct deposit", "refund", "reimbursement"]
+  },
+  {
+    "category": "Transfers",
+    "keywords": [
+      "transfer",
+      "zelle",
+      "venmo",
+      "paypal",
+      "wise",
+      "revolut",
+      "cash app",
+      "wire transfer"
+    ]
+  },
+  {
+    "category": "Housing",
+    "keywords": ["rent payment", "monthly rent", "mortgage", "landlord", "property management"]
+  }
+]

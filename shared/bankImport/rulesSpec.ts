@@ -30,7 +30,10 @@ import type { ImportHandling } from '../importPlan';
 import type { Checked, FieldErrors } from '../refusal';
 import {
   DEFAULT_RULE_GROUP_ID,
+  keywordKey,
+  matchedKeyword,
   matchRule,
+  readKeyword,
   RULE_GROUPS,
   ruleCategory,
   rulesForGroup,
@@ -816,7 +819,10 @@ export function checkBankImportRulesSpec(body: unknown): Checked<BankImportRules
  * - Brand-new personal rules sit ahead of built-in rules so personal rules win exact-length ties.
  * - Transfer keywords union `DEFAULT_TRANSFER_RULES.keywords` with any personal keywords.
  */
-export function resolveEffectiveRules(spec: BankImportRulesSpec): EffectiveBankImportRules {
+export function resolveEffectiveRules(
+  spec: BankImportRulesSpec,
+  builtInRules?: CategoryRuleSet
+): EffectiveBankImportRules {
   if (spec.mode === 'replace') {
     return {
       categoryRules: spec.categoryRules.map(cloneRule),
@@ -828,14 +834,18 @@ export function resolveEffectiveRules(spec: BankImportRulesSpec): EffectiveBankI
     };
   }
 
-  const baseRules = rulesForGroup(spec.baseGroup).map(cloneRule);
+  // `builtInRules` stands in for the group's built-in rules: what the spec gave under an earlier
+  // version's (features/import/importFlow.ts asks so of a device's stored copy).
+  const baseRules = (builtInRules ?? rulesForGroup(spec.baseGroup)).map(cloneRule);
 
   // Track every keyword claimed by the user's personal rules so built-in rules yield identical
   // keywords to the user's chosen category.
+  // Keywords the matcher reads alike are one keyword here (keywordKey): a personal 'spar' takes
+  // the built-in 'spar]' with it.
   const personalKeywords = new Set<string>();
   for (const rule of spec.categoryRules) {
     for (const kw of rule.keywords) {
-      const k = fold(kw);
+      const k = keywordKey(kw);
       if (k) personalKeywords.add(k);
     }
   }
@@ -843,7 +853,7 @@ export function resolveEffectiveRules(spec: BankImportRulesSpec): EffectiveBankI
   // Strip overridden keywords from built-in rules first; matching personal rules below re-add
   // them onto the user's intended rule.
   for (const base of baseRules) {
-    base.keywords = base.keywords.filter((kw) => !personalKeywords.has(fold(kw)));
+    base.keywords = base.keywords.filter((kw) => !personalKeywords.has(keywordKey(kw)));
   }
 
   const addedPersonalRules: CategoryRule[] = [];
@@ -935,7 +945,7 @@ export function buildPersonalRulesSpec(
   for (const rule of baseCategories) {
     const id = ruleIdentity(rule);
     for (const kw of rule.keywords) {
-      const k = fold(kw);
+      const k = keywordKey(kw);
       if (k && !baseOwnerByKw.has(k)) {
         baseOwnerByKw.set(k, id);
         baseKeywords.add(k);
@@ -946,7 +956,7 @@ export function buildPersonalRulesSpec(
   const effectiveKeywords = new Set<string>();
   for (const rule of effectiveCategoryRules) {
     for (const kw of rule.keywords) {
-      const k = fold(kw);
+      const k = keywordKey(kw);
       if (k) effectiveKeywords.add(k);
     }
   }
@@ -989,7 +999,7 @@ export function buildPersonalRulesSpec(
     const id = ruleIdentity(rule);
     const personalKws = dedupeStrings(
       rule.keywords.filter((kw) => {
-        const k = fold(kw);
+        const k = keywordKey(kw);
         return k && baseOwnerByKw.get(k) !== id;
       })
     );
@@ -1036,12 +1046,15 @@ export function collectRuleWarnings(categoryRules: CategoryRuleSet): string[] {
 
   for (const rule of categoryRules) {
     for (const kw of rule.keywords) {
-      const k = fold(kw);
+      const k = keywordKey(kw);
       if (!k) continue;
-      if (k.length <= 3 && !shortSeen.has(k)) {
+      // A whole-word keyword matches no longer word, however short it is.
+      const pattern = readKeyword(kw);
+      const wholeWord = pattern.wordStart && pattern.wordEnd;
+      if (!wholeWord && pattern.text.length <= 3 && !shortSeen.has(k)) {
         shortSeen.add(k);
         warnings.push(
-          `Short keyword "${kw.trim()}" (${k.length} chars) may match inside unrelated descriptions.`
+          `Short keyword "${kw.trim()}" (${pattern.text.length} chars) may match inside unrelated descriptions.`
         );
       }
       let owners = keywordOwners.get(k);
@@ -1068,7 +1081,7 @@ function keywordSet(rules: CategoryRuleSet): Set<string> {
   const out = new Set<string>();
   for (const rule of rules) {
     for (const kw of rule.keywords) {
-      const k = fold(kw);
+      const k = keywordKey(kw);
       if (k) out.add(`${ruleIdentity(rule)}\x02${k}`);
     }
   }
@@ -1110,14 +1123,14 @@ export function mergeBankImportRulesSpec(
     for (const rule of incoming.categoryRules) {
       const id = ruleIdentity(rule);
       for (const kw of rule.keywords) {
-        const k = fold(kw);
+        const k = keywordKey(kw);
         if (k) incomingKeywordsByTarget.set(k, id);
       }
     }
     for (const rule of mergedRules) {
       const id = ruleIdentity(rule);
       rule.keywords = rule.keywords.filter((kw) => {
-        const target = incomingKeywordsByTarget.get(fold(kw));
+        const target = incomingKeywordsByTarget.get(keywordKey(kw));
         return !target || target === id;
       });
     }
@@ -1437,21 +1450,6 @@ export function formatCategoryRulesCsv(
   return `${lines.join('\n')}\n`;
 }
 
-function findMatchedKeyword(text: string, rule: CategoryRule | null): string | null {
-  if (!rule) return null;
-  const s = text.toLowerCase();
-  let best: string | null = null;
-  let bestLen = 0;
-  for (const kw of rule.keywords) {
-    const k = kw.toLowerCase().trim();
-    if (k.length > bestLen && s.includes(k)) {
-      best = kw;
-      bestLen = k.length;
-    }
-  }
-  return best;
-}
-
 function matchFragments(
   fragments: Array<string | undefined>,
   rules: CategoryRuleSet,
@@ -1463,7 +1461,7 @@ function matchFragments(
     if (rule) {
       return {
         category: ruleCategory(rule, categoryNames),
-        matchedKeyword: findMatchedKeyword(frag, rule),
+        matchedKeyword: matchedKeyword(frag, rule),
       };
     }
   }
