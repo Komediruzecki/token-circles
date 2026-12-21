@@ -185,7 +185,8 @@ categories)` is true for a name the space holds as income and not as expense, or
     extend those change with any release that changes a built-in keyword, so every device asked
     the person to settle a conflict nobody made, and keeping the device's side froze the old
     keywords into the account as a replace copy. The device now keeps a mark of what the account
-    last gave it (`saveSyncedRules`), and `rulesUntouchedSinceSync` lets the account's rules
+    last gave it (`saveSyncedRules`), written again after each save the account takes
+    (`persistSyncedBankRules`: the rules sent), and `rulesUntouchedSinceSync` lets the account's rules
     through without a question when the device's equal it. A device that last synced before the
     mark is untouched when its copy equals `resolveEffectiveRules(spec, earlier)` for one of the
     group's earlier built-in sets; `resolveEffectiveRules` takes that set as an optional second
@@ -226,9 +227,11 @@ nezaposlene`, `rodiljna naknada` and `roditeljska naknada` (Salary, beating `nak
     an expense, which fails if v1 does not pass the types); `frontend/src/core/__tests__/
 autoCategorizeWords.test.ts` (12) and the contract scenario "auto-map matches merchant words,
     and gives an expense no income category"; `frontend/src/features/import/__tests__/
-rulesSyncAfterDefaultsChange.test.tsx` (3: a 6.0.0 device with the account's own keyword
+rulesSyncAfterDefaultsChange.test.tsx` (5: a 6.0.0 device with the account's own keyword
     takes the new built-in rules without a question and keeps it; a device edit still asks, with
-    and without the mark); the 6.0.0 fixtures in `earlierBuiltInRules.test.ts`.
+    and without the mark; a device that saved its own keyword, or switched the mapping group,
+    takes a later release's built-in change without a question, `rulesForGroup` mocked to stand
+    in for the release); the 6.0.0 fixtures in `earlierBuiltInRules.test.ts`.
 
 ## [6.0.0] — 2026-12-21
 

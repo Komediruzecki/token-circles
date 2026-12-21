@@ -2069,6 +2069,9 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
           updatedAt: data.updatedAt,
         })
       }
+      // The account took what this device sent, so from here any difference between the two
+      // comes from the account or a release, not an edit here (rulesUntouchedSinceSync).
+      saveSyncedRules({ baseGroup: group, categoryRules, transferRules })
       localRulesDirty = false
       setRulesSyncError(null)
       setRulesConflict(null)
