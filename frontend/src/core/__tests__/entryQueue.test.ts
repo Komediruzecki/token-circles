@@ -405,6 +405,8 @@ describe('a quick entry', () => {
     await queue.saveQuickEntry(body('Market run'))
     expect(queue.waitingCount()).toBe(0)
 
+    // App asks only when something is kept: the first send counts.
+    expect(queue.keptEntryCount()).toBe(1)
     const answer = writes.confirmSignOutWithEntriesWaiting()
     const { confirmRequests, resolveConfirm } = await import('../confirmStore')
     await vi.waitFor(() => {

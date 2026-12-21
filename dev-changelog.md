@@ -325,8 +325,9 @@ entry, synced once); the flow was not.
     (`entryQueueWrites.tellLanded`), and a tab that hears that item through a storage event
     (`heardLanded`) says "The entry that was waiting is in your account now." in place of its
     own "waits", once.
-  - A sign-out during the first send asks, as for any waiting entry:
-    `confirmSignOutWithEntriesWaiting` counts every stored item, not `waitingEntries()`.
+  - A sign-out during the first send asks, as for any waiting entry: App's `signOutAsked` asks
+    when `entryQueue.keptEntryCount()` (every stored item) is above 0, and
+    `confirmSignOutWithEntriesWaiting` counts the same, not `waitingEntries()`.
   - A 500 on the first send waits for the sender (which retries a 500), with the server words,
     instead of going to Review; only a refusal of the entry itself (`refusesEntry`) goes there.
   - Undo. "Entry added" (App's `quickEntrySaved`) has Undo, which deletes the row
