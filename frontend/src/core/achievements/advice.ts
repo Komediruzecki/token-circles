@@ -3,6 +3,8 @@
  * the page renders it and the tests pin it. Every card names the figure it was built from and
  * points at the page that shows it; none of it is computed anywhere but on this device.
  */
+import { billsByCategory } from '../../../../shared/billsDue'
+import { forecastSpending } from '../../../../shared/budgetForecast'
 import { daysInMonth } from '../../../../shared/calendarMonths'
 import { countedInTotals } from '../../../../shared/dataScope'
 import { dayOfMoment, formatDate } from '../../../../shared/dateFormat'
@@ -62,8 +64,19 @@ type Advice = Omit<AdviceCard, 'circle'>
 
 export interface AdviceInput extends EvaluateInput {
   categories: Array<{ id: number; name: string; exclude_from_totals?: unknown }>
-  /** Recurring charges already known, so a detected one is not advised twice. */
-  bills: Array<{ category_id?: number | null; amount?: number; name?: string }>
+  /**
+   * The profile's bills: a detected charge one of them covers is not advised again, and what they
+   * still ask this month counts in a budget's forecast (shared/budgetForecast.ts).
+   */
+  bills: Array<{
+    category_id?: number | null
+    amount?: number
+    name?: string
+    frequency?: string | null
+    due_date?: string | null
+    last_paid_date?: string | null
+    is_active?: number | boolean | null
+  }>
   dismissed: string[]
   /** Formats an amount of money in the base currency. Plain digits when not given. */
   money?: (amount: number) => string
@@ -76,14 +89,6 @@ const MONTH_NAME = (month: string): string => formatDate(month, 'monthLong')
 const round = (n: number): string => n.toFixed(n % 1 === 0 ? 0 : 2)
 const plural = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`
 
-/** Fraction of the current month already elapsed, never 0 so it can divide. */
-function monthElapsed(today: string): number {
-  const day = Number(today.slice(8, 10))
-  const [y, m] = today.split('-').map(Number)
-  const days = daysInMonth(y, m)
-  return Math.max(day / days, 1 / days)
-}
-
 function categoryName(input: AdviceInput, id: number | null): string {
   return input.categories.find((c) => c.id === id)?.name ?? 'an uncategorised category'
 }
@@ -93,7 +98,10 @@ function budgetDrift(input: AdviceInput, byMonth: Map<string, Tx[]>): Advice[] {
   const list = byMonth.get(month) ?? []
   if (list.length === 0) return []
   const money = input.money ?? round
-  const elapsed = monthElapsed(input.today)
+  const [year, mon] = input.today.split('-').map(Number)
+  const day = Number(input.today.slice(8, 10))
+  const days = daysInMonth(year, mon)
+  const bills = billsByCategory(input.bills, input.today)
   const cards: Advice[] = []
   for (const b of budgetsForMonth(input.budgets, month)) {
     // The amount the Budgets card shows (amount, and remaining as amount less spent). The summary
@@ -106,9 +114,16 @@ function budgetDrift(input: AdviceInput, byMonth: Map<string, Tx[]>): Advice[] {
       ['expense']
     )
     if (spent === 0) continue
-    const pace = spent / elapsed
+    // The month-end forecast Budgets shows: a bill paid is not carried forward, one still due is
+    // counted once, and only the rest goes at its pace.
+    const { projected } = forecastSpending({
+      spent,
+      bills: b.category_id === null ? null : bills.get(b.category_id),
+      day,
+      daysInMonth: days,
+    })
     const over = spent > b.amount
-    if (!over && pace <= b.amount) continue
+    if (!over && projected <= b.amount) continue
     const name = categoryName(input, b.category_id)
     cards.push({
       id: `budget-drift:${b.category_id}:${month}`,
@@ -117,10 +132,10 @@ function budgetDrift(input: AdviceInput, byMonth: Map<string, Tx[]>): Advice[] {
       title: over ? `${name} is over budget` : `${name} is running hot`,
       detail: over
         ? `You have spent more on ${name} this month than the budget allows.`
-        : `At this pace ${name} finishes the month above its budget.`,
+        : `${name} is on course for ${money(projected)} by the month’s end, above its budget.`,
       figure: `${money(spent)} of ${money(b.amount)}`,
       link: { page: 'budgets', label: 'Budgets' },
-      weight: over ? spent - b.amount : pace - b.amount,
+      weight: over ? spent - b.amount : projected - b.amount,
     })
   }
   return cards

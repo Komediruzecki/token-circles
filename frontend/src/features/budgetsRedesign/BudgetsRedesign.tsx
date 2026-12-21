@@ -26,6 +26,7 @@ import {
   Switch,
   untrack,
 } from 'solid-js'
+import { billsByCategory } from '../../../../shared/billsDue'
 import { checkAllocation } from '../../../../shared/budgetSchema'
 import { toCents } from '../../../../shared/money'
 import { getCategorySvg } from '../../components/CategoryIcon'
@@ -78,8 +79,8 @@ import {
   effectiveAllocated as effectiveAllocatedOf,
   filterAllocations,
   forecastRows as forecastRowsOf,
-  isFixedCost,
   isNearOrOver,
+  isSettled,
   isUnbudgeted,
   maxSpend,
   monthParts as monthPartsOf,
@@ -93,11 +94,12 @@ import {
   wholeMoney as wholeMoneyOf,
 } from './budgetsMath'
 import styles from './BudgetsRedesign.module.css'
+import type { DueBill } from '../../../../shared/billsDue'
 import type { TooltipEntry } from '../../components/charts'
 import type { BudgetImprovement, ZeroBasedResponse } from '../../types/models'
 import type { FromSpendingAnswer } from '../budgetToasts'
 import type { CopyLastMonthAnswer } from '../copyLastMonth'
-import type { AllocFilter, CategoryAllocation, RawAllocation } from './budgetsMath'
+import type { AllocFilter, BillsOfCategory, CategoryAllocation, RawAllocation } from './budgetsMath'
 
 type BudgetsTab = 'allocations' | 'adherence'
 
@@ -220,6 +222,19 @@ export default function BudgetsRedesign() {
         forecast: forecastRes,
         improvements: Array.isArray(improvementsRes) ? improvementsRes : [],
       }
+    }
+  )
+
+  // The bills, for the month-end forecast: a bill paid is not carried forward at the month's
+  // pace, and one still due counts in full (shared/billsDue.ts, shared/budgetForecast.ts). An
+  // extra like the forecast and the adherence history: without them, every row goes at its pace.
+  const [billsResource] = createResource(
+    gatedSource('budgets', () =>
+      [state.profileVersion, entityVersion('bills'), entityVersion('transactions')].join('|')
+    ),
+    async () => {
+      const rows = await apiHouseholdGet<DueBill[]>('/api/bills').catch((): DueBill[] => [])
+      return Array.isArray(rows) ? rows : []
     }
   )
 
@@ -375,12 +390,19 @@ export default function BudgetsRedesign() {
   const remainingTotal = () => totals().remaining
   const unallocatedTotal = () => totals().unallocated
 
+  // Each category's bills this month; none for another month, which is over or not begun.
+  const billsOfCategory = createMemo<BillsOfCategory>(() => {
+    const today = localToday()
+    if (month() !== today.slice(0, 7)) return new Map()
+    return billsByCategory(billsResource.latest ?? [], today)
+  })
+
   const daysLeft = () => daysLeftOf(monthParts())
   const perDay = () => perDayOf(remainingTotal(), daysLeft())
 
   // Strict One Warm Touch: at most one category flagged in Spending vs budget
   const warmCategoryId = createMemo<number | null>(() =>
-    warmCategoryIdOf(budgetedRows(), effectiveAllocated)
+    warmCategoryIdOf(budgetedRows(), effectiveAllocated, billsOfCategory())
   )
 
   const paceLead = createMemo(() =>
@@ -388,6 +410,7 @@ export default function BudgetsRedesign() {
       hasAnyBudget: hasAnyBudget(),
       monthLabel: budgetLabel(),
       money: wholeMoney,
+      bills: billsOfCategory(),
     })
   )
 
@@ -672,7 +695,13 @@ export default function BudgetsRedesign() {
   })
 
   const forecastRows = createMemo(() =>
-    forecastRowsOf(budgetedRows(), effectiveAllocated, monthParts().day, monthParts().daysInMonth)
+    forecastRowsOf(
+      budgetedRows(),
+      effectiveAllocated,
+      monthParts().day,
+      monthParts().daysInMonth,
+      billsOfCategory()
+    )
   )
 
   const todayGuidePct = () => todayGuidePctOf(monthParts().day, monthParts().daysInMonth)
@@ -1444,7 +1473,7 @@ export default function BudgetsRedesign() {
                                   const pct = () => usage().pct
                                   const barPct = () => usage().barPct
                                   const isOver = () => usage().isOver
-                                  const isHousing = isFixedCost(row.category_name)
+                                  const settled = () => isSettled(row, billsOfCategory())
                                   const inputVal = () =>
                                     draftLimits()[row.category_id] ??
                                     (row.allocated > 0 ? String(toCents(row.allocated)) : '0')
@@ -1594,7 +1623,7 @@ export default function BudgetsRedesign() {
                                                 [styles.statusStrong]: pct() >= 80,
                                               }}
                                             >
-                                              {isHousing && pct() >= 85
+                                              {settled() && pct() >= 85
                                                 ? 'Funded'
                                                 : pct() >= 80
                                                   ? `${pct()}% used`
@@ -1889,7 +1918,7 @@ export default function BudgetsRedesign() {
                       <InfoTipRow>
                         <h2 class={shell.cardTitle}>Month-end forecast</h2>
                         <InfoTip
-                          text="Each category's spend by month end if your daily pace so far holds, measured against its limit when it has one."
+                          text="Each category's spend by month end: what it has spent, its bills still due this month, and the daily pace so far of the rest. A bill already paid is not counted again."
                           label="About Month-end forecast"
                           testId="budgets-forecast-info"
                           overhang

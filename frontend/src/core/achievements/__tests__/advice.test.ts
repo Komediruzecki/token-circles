@@ -533,3 +533,67 @@ describe('buildAdvice: a budget with rollover', () => {
     expect(drift(budgets, 110).map((c) => c.figure)).toEqual(['110 of 100'])
   })
 })
+
+/**
+ * "Running hot" is the month-end forecast Budgets shows (shared/budgetForecast.ts): spent so far,
+ * the category's bills still due, and the pace of the rest. It carried everything spent forward,
+ * so rent paid once on the 1st, at exactly its budget, read "At this pace Housing finishes the
+ * month above its budget" on the 7th.
+ */
+describe('buildAdvice: a budget with bills', () => {
+  const budget = (category_id: number, amount: number) => ({
+    category_id,
+    amount,
+    period: 'monthly' as const,
+    start_date: '2026-09-01',
+    end_date: null,
+    created_at: '2026-09-01T00:00:00Z',
+  })
+  const rent = (category_id: number) => ({
+    category_id,
+    amount: 900,
+    frequency: 'monthly',
+    due_date: '2026-05-01',
+    last_paid_date: '2026-09-01',
+    is_active: 1,
+    name: 'Sample Lettings',
+  })
+  const drift = (over: Record<string, unknown>) =>
+    buildAdvice(make(over)).filter((c) => c.kind === 'budget-drift')
+
+  it('says nothing of rent paid once at exactly its budget, whatever its category is called', () => {
+    for (const name of ['Housing', 'Najam']) {
+      const cards = drift({
+        categories: [{ id: 3, name }],
+        budgets: [budget(3, 900)],
+        bills: [rent(3)],
+        transactions: [tx('2026-09-01', { amount: 900, category_id: 3 })],
+      })
+      expect(cards, name).toEqual([])
+    }
+  })
+
+  it('carries spending forward that no bill explains, whatever its category is called', () => {
+    // 300 of a 600 budget given to Parents by the 7th: 1,329 by the month's end at that pace.
+    const cards = drift({
+      categories: [{ id: 4, name: 'Parents' }],
+      budgets: [budget(4, 600)],
+      transactions: [tx('2026-09-02', { amount: 300, category_id: 4 })],
+    })
+    expect(cards.map((c) => c.title)).toEqual(['Parents is running hot'])
+    expect(cards[0]!.detail).toBe(
+      'Parents is on course for 1285.71 by the month’s end, above its budget.'
+    )
+  })
+
+  it('counts a bill still due this month in full, once', () => {
+    // 20 spent, and a 90 bill due on the 20th: 110 of a 100 budget by the month's end.
+    const cards = drift({
+      categories: [{ id: 5, name: 'Utilities' }],
+      budgets: [budget(5, 100)],
+      bills: [{ ...rent(5), amount: 90, due_date: '2026-05-20', last_paid_date: '2026-08-20' }],
+      transactions: [tx('2026-09-02', { amount: 5, category_id: 5 })],
+    })
+    expect(cards.map((c) => c.title)).toEqual(['Utilities is running hot'])
+  })
+})
