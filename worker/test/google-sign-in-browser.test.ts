@@ -348,6 +348,22 @@ describe('a state signed before the browser was part of it', () => {
   });
 });
 
+describe('a state whose signature is not base64url', () => {
+  it.each(['!!!', 'a', 'a b', '%%%%'])(
+    'is refused with 400 (%s), and Google is never asked',
+    async (signature) => {
+      const { state, cookie } = await startGoogleSignIn(RETURN_TO);
+      const res = await googleCallback(`${state.split('.')[0]!}.${signature}`, cookie);
+
+      expect(res.status).toBe(400);
+      expect(await res.json()).toEqual({ error: 'Invalid state' });
+      expect(sessionFrom(res)).toBeNull();
+      expect(await rowsWritten()).toEqual({ users: 0, sessions: 0 });
+      expect(googleCalls).toEqual([]);
+    }
+  );
+});
+
 describe('a state older than ten minutes', () => {
   /** A state for this browser's cookie, signed `ageMs` ago. */
   async function signedAgo(ageMs: number) {
