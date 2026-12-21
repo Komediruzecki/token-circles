@@ -13,10 +13,11 @@
  *    by how much of the text it holds, up to 0.5.
  *
  * Learned patterns and category names are compared in matching form, lower case letters and digits
- * only. A dictionary pattern must start a word of the text (`keywordMatchLength` with `[pattern`,
- * shared/bankImport/categoryRules.ts): matched in the squashed text, 'rent' gave Housing inside
- * Current, Parent and Different. An apostrophe is dropped first, so 'mcdonalds' still finds
- * "McDonald's".
+ * only. A dictionary pattern must be a whole word of the text, or that word with an 's' after it
+ * (`keywordMatchLength` with `[pattern]`, shared/bankImport/categoryRules.ts): matched in the
+ * squashed text, 'rent' gave Housing inside Current, Parent and Different, 'zara' Shopping inside
+ * Zaragoza and 'target' inside Targeted. An apostrophe is dropped first, so 'wendy' still finds
+ * "Wendy's".
  *
  * For an expense it suggests no income category, at any step: a suggestion is a guess, and money
  * out in salary words ("Salary advance repayment") is no salary. The person can still pick one.
@@ -59,8 +60,9 @@ export interface CategorySuggestion {
   confidence: number;
 }
 
-// Built-in merchant dictionary (50+ common merchants), copied verbatim from
-// backend/routes/categories.js.
+// Built-in merchant dictionary (50+ common merchants), copied from
+// backend/routes/categories.js. 'electricity' is new in 6.0.1: patterns match whole words since,
+// and 'electric' no longer finds it.
 export const MERCHANT_DICTIONARY: { pattern: string; category: string; confidence: number }[] = [
   // Streaming
   { pattern: 'netflix', category: 'Streaming', confidence: 0.95 },
@@ -119,6 +121,7 @@ export const MERCHANT_DICTIONARY: { pattern: string; category: string; confidenc
   { pattern: 'cafe coffee', category: 'Dining', confidence: 0.85 },
   // Utilities
   { pattern: 'electric', category: 'Utilities', confidence: 0.95 },
+  { pattern: 'electricity', category: 'Utilities', confidence: 0.95 },
   { pattern: 'power', category: 'Utilities', confidence: 0.9 },
   { pattern: 'gas bill', category: 'Utilities', confidence: 0.9 },
   { pattern: 'gas', category: 'Utilities', confidence: 0.9 },
@@ -233,7 +236,10 @@ export function suggestCategory(
   if (!bestMatch || bestScore < 0.8) {
     for (const merchant of MERCHANT_DICTIONARY) {
       if (ruledOutName(merchant.category)) continue;
-      if (keywordMatchLength(wordSearch, `[${merchant.pattern}`) > 0) {
+      if (
+        keywordMatchLength(wordSearch, `[${merchant.pattern}]`) > 0 ||
+        keywordMatchLength(wordSearch, `[${merchant.pattern}s]`) > 0
+      ) {
         if (merchant.confidence > bestScore) {
           bestScore = merchant.confidence;
           const category = ordered.find(

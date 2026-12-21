@@ -66,6 +66,7 @@ export const BOUNDED_BUILT_IN_KEYWORDS: readonly string[] = [
   'hospital]',
   '[toll',
   'boots]',
+  '[dental',
 ];
 
 function boundsOf(keyword: string): KeywordPattern {
@@ -675,7 +676,8 @@ export const DEFAULT_CATEGORY_RULES_WORLDWIDE: CategoryRuleSet = [
       'clinic',
       'hospital]',
       'hospitals',
-      'dental',
+      // Starts a word: not 'ACCIDENTAL' or 'INCIDENTAL'.
+      '[dental',
       'doctor',
     ],
   },
@@ -712,6 +714,8 @@ export const DEFAULT_CATEGORY_RULES_WORLDWIDE: CategoryRuleSet = [
     category: 'Bank Fees',
     keywords: [
       'bank fee',
+      // Longer than 'internet' in Utilities.
+      'internet banking',
       'service charge',
       'atm fee',
       'overdraft',

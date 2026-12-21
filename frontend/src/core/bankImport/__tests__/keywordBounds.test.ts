@@ -216,6 +216,9 @@ describe('the built-in rules', () => {
     ['TEST TOLL ROAD', 'Transportation'],
     ['BOOTSTRAP TEST LTD', null],
     ['BOOTS UK TEST', 'Healthcare'],
+    ['INTERNET BANKING CARD FEE TEST', 'Bank Fees'],
+    ['ACCIDENTAL DAMAGE TEST', null],
+    ['TEST DENTAL CARE', 'Healthcare'],
   ])('Worldwide: %s gets %s', (text, category) => {
     expect(matchCategory(text, DEFAULT_CATEGORY_RULES_WORLDWIDE)).toBe(category)
   })
@@ -273,6 +276,12 @@ describe('an expense row', () => {
 })
 
 describe('an income row', () => {
+  it('an insurance refund stays under the category the insurance is spent under', () => {
+    // Croatian rules file insurance under Utilities; money back from it is Utilities' too.
+    const txn = buildTxn(raw('POVRAT OSIGURANJA TEST 0000', 30), ctx())
+    expect(txn).toMatchObject({ type: 'Income', category: 'Utilities' })
+  })
+
   it('"ISPLATA PLAĆE" goes in as income under Salary', () => {
     const txn = buildTxn(
       raw('ISPLATA PLAĆE TEST EMPLOYER', 1500),
