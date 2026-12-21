@@ -566,3 +566,33 @@ export function dueWithin<T extends ScheduledBill>(
 ): (T & DueNext)[] {
   return comingUp(bills, today).filter((bill) => bill.days_until >= 0 && bill.days_until <= days);
 }
+
+/** What `inHouseholdOrder` reads of a bill. */
+export interface OrderedBill {
+  id?: unknown;
+  profile_id?: unknown;
+  name?: unknown;
+  is_active?: unknown;
+}
+
+/**
+ * Bills in the order both runtimes list them with several profiles selected: profile by profile
+ * in the order `profileIds` names them, the active ones first, then by name (by code unit, as D1
+ * sorts text), then by id. GET /api/bills and its calendar answer in this order in both runtimes.
+ */
+export function inHouseholdOrder<T extends OrderedBill>(
+  bills: readonly T[],
+  profileIds: readonly number[]
+): T[] {
+  const rank = new Map(profileIds.map((id, i) => [id, i]));
+  const at = (b: T) => rank.get(Number(b.profile_id)) ?? profileIds.length;
+  const off = (b: T) => (b.is_active === 0 || b.is_active === false ? 1 : 0);
+  const name = (b: T) => (typeof b.name === 'string' ? b.name : '');
+  return [...bills].sort(
+    (a, b) =>
+      at(a) - at(b) ||
+      off(a) - off(b) ||
+      (name(a) < name(b) ? -1 : name(a) > name(b) ? 1 : 0) ||
+      Number(a.id) - Number(b.id)
+  );
+}

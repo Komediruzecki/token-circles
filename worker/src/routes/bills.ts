@@ -6,6 +6,7 @@ import {
   chargeWindow,
   comingUp,
   daysFrom,
+  inHouseholdOrder,
   isPaidUp,
   nextDueDate,
   occurrenceNear,
@@ -151,10 +152,16 @@ async function checkForRequest(c: Context<AppEnv>, pids: readonly number[], toda
 
 // Each read that says whether a bill is paid first lets the charges that came in pay their bills
 // (billMatching.ts), in the profiles the caller may change.
-billsRoutes.get('/api/bills', requireAuth, async (c) => {
-  const pid = await getProfileId(c);
-  const today = localToday(c);
-  const answered = await checkForRequest(c, [pid], today);
+/**
+ * One profile's bills as GET /api/bills answers them: each with its next date, whether it is paid
+ * up, and a missed or waiting date.
+ */
+async function billsWithStatusOf(
+  c: Context<AppEnv>,
+  pid: number,
+  today: string,
+  imported: Map<number, Awaited<ReturnType<typeof importedDays>>>
+) {
   const rows = await db.all<BillRow>(
     c.env.DB,
     `
@@ -174,7 +181,6 @@ billsRoutes.get('/api/bills', requireAuth, async (c) => {
   // matcher would write count all the same, so a charge that came in is no missed payment.
   // Where the imports reach is read once: by the matcher's run, or kept from the run it skipped
   // to, or here for a read that runs none.
-  const imported = answered.imported;
   let planned: Awaited<ReturnType<typeof plannedPayments>> = [];
   if (!(await canAccessProfile(c.env.DB, c.get('userId'), pid, 'write'))) {
     const reach = await importedDays(c.env.DB, pid);
@@ -182,12 +188,27 @@ billsRoutes.get('/api/bills', requireAuth, async (c) => {
     planned = await plannedPayments(c.env.DB, pid, today, reach);
   }
   const missed = await missedPayments(c.env.DB, rows, today, planned, imported, requestTimeZone(c));
-  const billsWithStatus = rows.map((b) => ({
+  return rows.map((b) => ({
     ...billResponse(b),
     next_due_date: nextDueDate(b, today),
     paid: isPaidUp(b, today),
     missed_payment: missed.get(b.id) ?? null,
   }));
+}
+
+// With several profiles selected (X-Profile-Ids), the list, Upcoming and the calendar hold each
+// one's bills, profile by profile in the order selected, as local-first's do and as the Bills page
+// lists them. Each read the active profile's alone, so signed in, a household's Bills page and
+// its calendar showed one profile. The matcher still runs only where the caller may change.
+billsRoutes.get('/api/bills', requireAuth, async (c) => {
+  const pids = await getProfileIds(c);
+  const today = localToday(c);
+  const answered = await checkForRequest(c, pids, today);
+  const billsWithStatus: Awaited<ReturnType<typeof billsWithStatusOf>> = [];
+  for (const pid of pids) {
+    billsWithStatus.push(...(await billsWithStatusOf(c, pid, today, answered.imported)));
+  }
+  billsWithStatus.splice(0, billsWithStatus.length, ...inHouseholdOrder(billsWithStatus, pids));
 
   // Filter by paid status if requested
   let result = billsWithStatus;
@@ -214,20 +235,21 @@ billsRoutes.get('/api/bills', requireAuth, async (c) => {
 // by the day of the month alone, 1 for every bill the Bills form saved, and had no date at all for
 // a biweekly bill. `last_paid` answers the payment date now; the column stays, unread.
 billsRoutes.get('/api/bills/upcoming', requireAuth, async (c) => {
-  const pid = await getProfileId(c);
+  const pids = await getProfileIds(c);
   const today = localToday(c);
-  await checkForRequest(c, [pid], today);
+  await checkForRequest(c, pids, today);
 
+  const inClause = db.inList(pids);
   const bills = await db.all<BillRow>(
     c.env.DB,
     `
       SELECT b.*, c.name as category_name, c.color as category_color
       FROM bills b
       LEFT JOIN categories c ON b.category_id = c.id AND c.profile_id = b.profile_id
-      WHERE b.profile_id = ? AND b.is_active = 1
+      WHERE b.profile_id ${inClause.sql} AND b.is_active = 1
       ORDER BY b.name ASC
     `,
-    pid
+    inClause.param
   );
 
   return c.json(
@@ -251,9 +273,10 @@ billsRoutes.get('/api/bills/upcoming', requireAuth, async (c) => {
 });
 
 billsRoutes.get('/api/bills/calendar', requireAuth, async (c) => {
-  const pid = await getProfileId(c);
+  const pids = await getProfileIds(c);
+  const inClause = db.inList(pids);
   const today = localToday(c);
-  await checkForRequest(c, [pid], today);
+  await checkForRequest(c, pids, today);
 
   // This month on the person's calendar unless one is asked for.
   const yearQ = c.req.query('year');
@@ -277,14 +300,15 @@ billsRoutes.get('/api/bills/calendar', requireAuth, async (c) => {
     days[String(d)] = [];
   }
 
-  const bills = await db.all<BillRow>(
+  const fetched = await db.all<BillRow>(
     c.env.DB,
     `SELECT b.*, c.name as category_name, c.color as category_color
        FROM bills b
        LEFT JOIN categories c ON b.category_id = c.id AND c.profile_id = b.profile_id
-       WHERE b.profile_id = ? AND b.is_active = 1`,
-    pid
+       WHERE b.profile_id ${inClause.sql} AND b.is_active = 1`,
+    inClause.param
   );
+  const bills = inHouseholdOrder(fetched, pids);
 
   let totalAmount = 0;
   let paidAmount = 0;
@@ -303,8 +327,8 @@ billsRoutes.get('/api/bills/calendar', requireAuth, async (c) => {
   for (const row of await db.all<{ bill_id: number; occurrence: string; paid_date: string }>(
     c.env.DB,
     `SELECT bill_id, occurrence, paid_date FROM bill_payments
-      WHERE profile_id = ? AND occurrence BETWEEN ? AND ?`,
-    pid,
+      WHERE profile_id ${inClause.sql} AND occurrence BETWEEN ? AND ?`,
+    inClause.param,
     addDays(monthFrom, -370),
     addDays(monthTo, 370)
   )) {

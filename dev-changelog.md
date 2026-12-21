@@ -640,6 +640,24 @@ paid the bill. Invented data only in every test (`shared/contract/holderProfile.
   the tray already name them in HTML. Measured at 390 px in Chromium: 7 labels, the smallest
   12 px (11.07 px at 360), none overlapping; it was 18 labels at 5.93 px.
   - Not changed: on a desktop card (581 px drawn at 1280) the orbit's labels are still 9.5 px.
+- **The household's bill reads on the Worker** (`routes/bills.ts`): GET /api/bills, /upcoming and
+  /calendar read `getProfileId`, the active profile alone, where local-first and the Worker's own
+  /payments-to-check and Dashboard read every selected profile (`getProfileIds`). Signed in with
+  two profiles selected, the Bills list and its calendar showed one profile's bills. All three
+  read `getProfileIds` now: a profile shared View only shows its bills, Totals only shows none, and
+  the matcher still runs only on profiles the reader may change (`checkWritableBillPayments`). The
+  list is read profile by profile (`billsWithStatusOf`), and both runtimes answer the list and the
+  calendar in `inHouseholdOrder` (`shared/billSchedule.ts`): profile by profile as selected, active
+  first, by name, then id. Writes still go to the row's own profile.
+  - Callers that read them for the household (`apiHouseholdGet`, `api.getBills`) and cope with
+    rows of several profiles: Bills and its calendar (each row's profile on every change), the
+    Budgets forecast (by category id, which is per profile), the achievements snapshot behind
+    Getting started, Progress and the scan's tracked bills (`ownRows`), Search, the Activity
+    prompts and the Dashboard's Subscriptions card. The scan's Link to a bill, the loan's payment
+    bill and onboarding ask with `apiGet` for one profile, unchanged.
+  - Tests: the contract scenario "with both profiles selected, the bills list and the calendar
+    hold each one's bills" (failed on the Worker), and `bills-household-reads.test.ts` (a member
+    of a household reading a View only and a Totals only profile).
 - Tests: `dashboardNetWorthPanel.test.tsx`, `weekStart.test.ts`, the week cases in
   `billDueDates.test.tsx` and `charts.test.tsx`, `recurringOrbitNarrow.test.tsx`.
 
