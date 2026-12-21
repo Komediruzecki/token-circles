@@ -146,14 +146,6 @@
   margin: 0;
 }
 
-/* The title and, where the card has one, its info tip on one line. The heading itself holds only
-   its words: a button inside an h2 would be read as part of the title. */
-.card-head-title-row {
-  display: flex;
-  align-items: center;
-  min-width: 0;
-}
-
 .move-tag {
   margin-left: auto;
   align-self: flex-start;

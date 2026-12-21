@@ -20,7 +20,7 @@ import {
   textWidth,
 } from '../../components/charts'
 import { GlobalHeaderActions } from '../../components/GlobalUtility/GlobalHeaderActions'
-import InfoTip from '../../components/InfoTip'
+import InfoTip, { InfoTipRow } from '../../components/InfoTip'
 import PageTitle from '../../components/PageTitle'
 import { currencySymbol } from '../../core/currencies'
 import { signalPageReady } from '../../core/pageTransition'
@@ -852,7 +852,7 @@ export default function RentBuyRedesign(props: Props) {
           data-test-id="rent-buy-chart-card"
         >
           <div class={shell.cardHead}>
-            <div class={styles.titleRow}>
+            <InfoTipRow>
               <h2 class={shell.cardTitle}>Cumulative net cost</h2>
               <InfoTip
                 text={seriesMeta().lead}
@@ -860,7 +860,7 @@ export default function RentBuyRedesign(props: Props) {
                 testId="rent-buy-chart-info"
                 overhang
               />
-            </div>
+            </InfoTipRow>
             <span class={shell.headerMeta}>
               {chartView() === 'wealth' ? 'Higher is better' : 'Lower is better'}
             </span>
@@ -1139,7 +1139,7 @@ export default function RentBuyRedesign(props: Props) {
                   when={calc().breakEvenYear !== null}
                   fallback={
                     <>
-                      <span class={styles.titleRow}>
+                      <InfoTipRow as="span">
                         <strong>
                           Renting leaves you ahead at the end of this {parsedInput().horizon}-year
                           horizon.
@@ -1150,7 +1150,7 @@ export default function RentBuyRedesign(props: Props) {
                           testId="rent-buy-verdict-info"
                           overhang
                         />
-                      </span>
+                      </InfoTipRow>
                     </>
                   }
                 >

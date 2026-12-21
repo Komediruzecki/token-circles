@@ -18,7 +18,7 @@ import { takesCreditLine } from '../../../../shared/accountSchema'
 import { formatDate } from '../../../../shared/dateFormat'
 import { Field, FormNotice, SubmitButton } from '../../components/form'
 import { GlobalHeaderActions } from '../../components/GlobalUtility/GlobalHeaderActions'
-import InfoTip from '../../components/InfoTip'
+import InfoTip, { InfoTipRow } from '../../components/InfoTip'
 import PageTitle from '../../components/PageTitle'
 import { Writable } from '../../components/WriteGate'
 import {
@@ -749,7 +749,7 @@ export default function AccountsRedesign() {
               {/* Flat Whole-Unit Account Circles (c5) */}
               <section class={`${shell.card} ${shell.c5}`} data-test-id="accounts-circles-card">
                 <div class={shell.cardHead}>
-                  <div class={styles.titleRow}>
+                  <InfoTipRow>
                     <h2 class={shell.cardTitle}>Account circles</h2>
                     <InfoTip
                       text="Net worth sits at the center. Each account is a circle sized by its balance."
@@ -757,7 +757,7 @@ export default function AccountsRedesign() {
                       testId="accounts-circles-info"
                       overhang
                     />
-                  </div>
+                  </InfoTipRow>
                 </div>
                 <AccountCircles
                   accounts={accounts()}

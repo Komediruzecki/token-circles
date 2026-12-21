@@ -2,13 +2,6 @@
    Extends RedesignShell.module.css with strictly camelCase classes, zero backdrop-filter,
    zero neon glow, zero literal colors, and mobile-first 360px/390px layout safety. */
 
-/* A title, or a verdict, and its info popover on one line. */
-.titleRow {
-  display: flex;
-  align-items: center;
-  min-width: 0;
-}
-
 .calcPage {
   padding-bottom: 24px;
 }

@@ -35,7 +35,7 @@ import DangerZone from '../components/DangerZone'
 import { Field, FormNotice, SubmitButton } from '../components/form'
 import { AboutThisSpace } from '../components/guidance/AboutThisSpace'
 import HouseholdManager from '../components/HouseholdManager'
-import InfoTip from '../components/InfoTip'
+import InfoTip, { InfoTipRow } from '../components/InfoTip'
 import { canOfferInstall, InstallAppButton } from '../components/InstallAppButton'
 import LegalLinks from '../components/LegalLinks'
 import { LogViewer } from '../components/LogViewer'
@@ -430,7 +430,7 @@ function CardHead(props: {
     <div class={styles.cardHead}>
       <span class={styles.halo}>{props.icon}</span>
       <div class={styles.cardHeadText}>
-        <div class={styles.cardHeadTitleRow}>
+        <InfoTipRow>
           <h2 class={styles.cardHeadTitle}>{props.title}</h2>
           <Show when={props.info}>
             {(info) => (
@@ -442,7 +442,7 @@ function CardHead(props: {
               />
             )}
           </Show>
-        </div>
+        </InfoTipRow>
       </div>
       <Show when={props.tag}>
         <span class={styles.moveTag}>{props.tag}</span>

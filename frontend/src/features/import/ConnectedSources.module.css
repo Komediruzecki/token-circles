@@ -24,12 +24,6 @@
   color: var(--text);
 }
 
-.titleRow {
-  display: flex;
-  align-items: center;
-  min-width: 0;
-}
-
 .title .kickerDot {
   width: 6px;
   height: 6px;

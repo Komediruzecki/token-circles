@@ -32,7 +32,7 @@ import { getCategorySvg } from '../../components/CategoryIcon'
 import { ChartFrame, ChartTooltip, scaleX, scaleY } from '../../components/charts'
 import { Field, FormNotice, SubmitButton } from '../../components/form'
 import { GlobalHeaderActions } from '../../components/GlobalUtility/GlobalHeaderActions'
-import InfoTip from '../../components/InfoTip'
+import InfoTip, { InfoTipRow } from '../../components/InfoTip'
 import PageTitle from '../../components/PageTitle'
 import PeriodOrbit from '../../components/PeriodOrbit'
 import ProfileOwnerBadge, { profileNameOf, spansProfiles } from '../../components/ProfileOwnerBadge'
@@ -1760,7 +1760,7 @@ export default function BudgetsRedesign() {
                     data-test-id="budgets-adherence-card"
                   >
                     <div class={shell.cardHead}>
-                      <div class={styles.titleRow}>
+                      <InfoTipRow>
                         <h2 class={shell.cardTitle}>Monthly adherence, 6 months</h2>
                         <InfoTip
                           text="The share of each month's budget you spent over the last six months. The 100% line is your limit."
@@ -1768,7 +1768,7 @@ export default function BudgetsRedesign() {
                           testId="budgets-adherence-info"
                           overhang
                         />
-                      </div>
+                      </InfoTipRow>
                     </div>
                     <div class={`${shell.cardBody} ${shell.chartWrap}`}>
                       <ChartFrame
@@ -1886,7 +1886,7 @@ export default function BudgetsRedesign() {
 
                   <section class={`${shell.card} ${shell.c5}`} data-test-id="budgets-forecast">
                     <div class={shell.cardHead}>
-                      <div class={styles.titleRow}>
+                      <InfoTipRow>
                         <h2 class={shell.cardTitle}>Month-end forecast</h2>
                         <InfoTip
                           text="Each category's spend by month end if your daily pace so far holds, measured against its limit when it has one."
@@ -1894,7 +1894,7 @@ export default function BudgetsRedesign() {
                           testId="budgets-forecast-info"
                           overhang
                         />
-                      </div>
+                      </InfoTipRow>
                     </div>
                     <div class={shell.cardBody}>
                       <Show

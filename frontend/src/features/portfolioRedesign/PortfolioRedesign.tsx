@@ -15,7 +15,7 @@ import { createEffect, createMemo, createSignal, For, Show } from 'solid-js'
 import { RankedBars } from '../../components/charts'
 import { Field, FormNotice, SubmitButton } from '../../components/form'
 import { GlobalHeaderActions } from '../../components/GlobalUtility/GlobalHeaderActions'
-import InfoTip from '../../components/InfoTip'
+import InfoTip, { InfoTipRow } from '../../components/InfoTip'
 import { Writable } from '../../components/WriteGate'
 import {
   apiDelete,
@@ -513,7 +513,7 @@ export default function PortfolioRedesign() {
               data-tour="portfolio-holdings"
             >
               <div class={shell.cardHead}>
-                <div class={styles.titleRow}>
+                <InfoTipRow>
                   <h2 class={shell.cardTitle}>Holdings</h2>
                   <InfoTip
                     text={`Values are live quotes converted to ${getLocalCurrency()}. Return is measured against your average cost.`}
@@ -521,7 +521,7 @@ export default function PortfolioRedesign() {
                     testId="portfolio-holdings-info"
                     overhang
                   />
-                </div>
+                </InfoTipRow>
               </div>
 
               {/* Desktop 6-column table */}

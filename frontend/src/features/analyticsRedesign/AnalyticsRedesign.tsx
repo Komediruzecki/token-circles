@@ -53,7 +53,7 @@ import {
 } from '../../components/charts'
 import DataScopeInfo from '../../components/DataScopeInfo'
 import { GlobalHeaderActions } from '../../components/GlobalUtility/GlobalHeaderActions'
-import InfoTip from '../../components/InfoTip'
+import InfoTip, { InfoTipRow } from '../../components/InfoTip'
 import PageTitle from '../../components/PageTitle'
 import TraceDrawer from '../../components/TraceDrawer'
 import { TotalsOnlyNote, WidgetBoundary } from '../../components/WidgetBoundary'
@@ -1496,7 +1496,7 @@ export default function AnalyticsRedesign() {
                       data-test-id="analytics-net-kept-card"
                     >
                       <div class={shell.cardHead}>
-                        <div class={styles.titleRow}>
+                        <InfoTipRow>
                           <h2 class={shell.cardTitle}>Monthly net kept, {chartText()}</h2>
                           <InfoTip
                             text="Months you kept money rise above zero. Months you spent more than you earned drop below it."
@@ -1504,7 +1504,7 @@ export default function AnalyticsRedesign() {
                             testId="analytics-net-kept-info"
                             overhang
                           />
-                        </div>
+                        </InfoTipRow>
                       </div>
                       <div class={`${shell.cardBody} ${shell.chartWrap}`}>
                         <BarChart
@@ -1535,7 +1535,7 @@ export default function AnalyticsRedesign() {
                       data-test-id="analytics-qrate-card"
                     >
                       <div class={shell.cardHead}>
-                        <div class={styles.titleRow}>
+                        <InfoTipRow>
                           <h2 class={shell.cardTitle}>Quarterly savings rate</h2>
                           <InfoTip
                             text={`The dashed line on each bar marks the ${SAVINGS_TARGET_PCT}% savings target.`}
@@ -1543,7 +1543,7 @@ export default function AnalyticsRedesign() {
                             testId="analytics-qrate-info"
                             overhang
                           />
-                        </div>
+                        </InfoTipRow>
                       </div>
                       <div class={shell.cardBody}>
                         <div class={styles.quarterList}>
