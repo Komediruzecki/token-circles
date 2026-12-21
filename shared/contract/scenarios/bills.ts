@@ -579,6 +579,34 @@ export const bills = [
     });
   }),
 
+  // With both profiles selected, every bills read a household view makes holds each one's bills:
+  // the Bills list and the calendar beside it, Upcoming, and the Dashboard's card for a month not
+  // begun, which reads the calendar beside household figures. The Worker's calendar answered the
+  // active profile alone, where local-first answered both.
+  scenario(
+    "with both profiles selected, the bills list and the calendar hold each one's bills",
+    async (api, expect) => {
+      const today = isoDay(new Date());
+      const dueDate = `${today.slice(0, 7)}-15`;
+      const mine = await bill(api, expect, { name: 'Sample Water', dueDate });
+      const theirs = await bill(api.other, expect, { name: 'Sample Power', dueDate });
+
+      const list = await billsList(api.household, expect);
+      expect(list.map((b) => b.id).sort()).toEqual([mine, theirs].sort());
+
+      const [year, month] = [Number(today.slice(0, 4)), Number(today.slice(5, 7))];
+      const calendar = await api.household.get(`/api/bills/calendar?year=${year}&month=${month}`);
+      expectOk(expect, calendar, 'GET /api/bills/calendar for both profiles');
+      const onThe15th = (calendar.body.days['15'] as Json[]).map((b) => b.id).sort();
+      expect(onThe15th).toEqual([mine, theirs].sort());
+      expect(calendar.body.summary.billCount).toBe(2);
+
+      // The active profile alone still reads only its own.
+      const own = await api.get(`/api/bills/calendar?year=${year}&month=${month}`);
+      expect((own.body.days['15'] as Json[]).map((b) => b.id)).toEqual([mine]);
+    }
+  ),
+
   // With both profiles selected, the Bills list and the Dashboard's Upcoming show each one's bills.
   // A change to one goes to the profile that owns it, which the app names (ContractApi.rowOf): it
   // was sent as the active profile and answered 404 "Bill not found". Two bills of one name and
