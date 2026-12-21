@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { defaultDriftCheck } from '../../../shared/balanceAnchors';
 import { defineTool } from './registry';
 import { executeImport } from '../routes/imports';
+import { CLEAR_FILED } from '../filed-by';
 import { recalcGoalsByCategory } from '../recalc-goals';
 import { HttpError, accept, refuse } from '../http';
 import * as db from '../db';
@@ -264,9 +265,10 @@ defineTool({
     let updated = 0;
     if (args.categoryId !== undefined) {
       const sql = targetCatHoldsLoans
-        ? `UPDATE transactions SET category_id = ?
+        ? `UPDATE transactions SET category_id = ?, ${CLEAR_FILED}
             WHERE profile_id = ? AND id ${placeholders.sql}`
-        : `UPDATE transactions SET category_id = ?, person_id = NULL, loan_role = NULL
+        : `UPDATE transactions SET category_id = ?, ${CLEAR_FILED},
+                  person_id = NULL, loan_role = NULL
             WHERE profile_id = ? AND id ${placeholders.sql}`;
       const res = await db.run(c.env.DB, sql, args.categoryId, profileId, placeholders.param);
       updated = res.meta.changes ?? 0;

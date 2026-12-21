@@ -5,6 +5,7 @@
 import type { AccountType as SharedAccountType } from '../../../shared/accountSchema'
 import type { MissedPayment } from '../../../shared/billMissed'
 import type { DataScopeSummary } from '../../../shared/dataScope'
+import type { FiledBy } from '../../../shared/filedBy'
 
 // ============ BASIC TYPES ============
 export type ProfileId = number
@@ -125,6 +126,10 @@ export interface Transaction {
   source_count?: number
   /** Arrival date on the destination account when it differs from `date`. */
   transfer_date?: string | null
+  /** What the app filed it by, while the category is still the one it chose (shared/filedBy.ts). */
+  filed_by?: FiledBy | null
+  filed_category_id?: number | null
+  filed_at?: string | null
 }
 
 // ============ TAGS ============

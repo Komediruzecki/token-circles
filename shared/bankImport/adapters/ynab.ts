@@ -176,7 +176,7 @@ export const ynabAdapter: BankAdapter = {
         row.category &&
         !file.accountNames.has(row.category.toLowerCase())
       ) {
-        txn.category = row.category;
+        useFileCategory(txn, row.category);
       }
       out.push(txn);
     }
@@ -398,11 +398,17 @@ function transformRegister(file: ReadFile, ctx: TransformContext): CanonicalTxn[
       { ...rowCtx, transferRules: NO_TRANSFER_RULES }
     );
     if (usesFileCategory(row) && !file.accountNames.has(row.category.toLowerCase())) {
-      txn.category = row.category;
+      useFileCategory(txn, row.category);
     }
     out.push(txn);
   }
   return out;
+}
+
+/** Files a row under the category the file gives it, so the rules' guess is no longer its own. */
+function useFileCategory(txn: CanonicalTxn, category: string): void {
+  txn.category = category;
+  delete txn.categoryGuess;
 }
 
 function transferKey(date: string, from: string, to: string, amount: number): string {

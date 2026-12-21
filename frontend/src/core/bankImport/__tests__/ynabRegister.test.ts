@@ -441,6 +441,30 @@ describe('review: identical rows in one register', () => {
   })
 })
 
+describe('the category guesses a file’s rows carry', () => {
+  it('has none for a row under the file’s own category, and the rules’ guess for the rest', async () => {
+    const rows = [
+      reg(CHECKING, '01/10/2026', 'Example Parking', '$8.00', '$0.00', 'Everyday', 'Car'),
+      reg(CHECKING, '01/11/2026', 'Example Parking', '$5.00', '$0.00', 'Everyday', 'test savings'),
+      reg(CHECKING, '01/12/2026', 'Example Kiosk', '$5.00', '$0.00', 'Everyday', 'test savings'),
+      reg(CHECKING, '01/20/2026', 'Transfer : Test Savings', '$100.00', '$0.00'),
+      reg(SAVINGS, '01/21/2026', 'Bank Interest', '$0.00', '$1.00', 'Income', 'Interest'),
+    ]
+    const result = await processFiles([{ filename: 'register.csv', bytes: enc(file(rows)) }], {
+      categoryRules: [{ category: 'Transportation', keywords: ['parking'] }],
+    })
+    const category = result.headers.indexOf('Category')
+    expect(result.rows.map((row, i) => [row[category], result.categoryGuesses[i]])).toEqual([
+      ['Car', null],
+      // Its category is an account's name, so the rules file it, or leave it to the fallback.
+      ['Transportation', 'Transportation'],
+      ['Other', ''],
+      ['Test Savings', null],
+      ['Interest', null],
+    ])
+  })
+})
+
 describe('review: a category with the name of an account', () => {
   it('is not used as the category, and the file says so', async () => {
     const rows = [

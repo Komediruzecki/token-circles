@@ -29,6 +29,7 @@ import type { AppEnv } from '../index';
 import { requireAuth } from '../auth';
 import { canAccessProfile, getProfileId, getProfileIds, ownsProfile } from '../profile';
 import { accept, HttpError, refuse } from '../http';
+import { CLEAR_FILED } from '../filed-by';
 import { recalcGoalsByCategory } from '../recalc-goals';
 import { reversibleTransferGroups, unlinkTransferGroups } from '../transfer-halves';
 import { normalizedTransactionAmountSql } from '../transaction-amount';
@@ -56,6 +57,7 @@ import {
   type LoanRole,
 } from '../../../shared/peopleLedger';
 import { FORGIVE_MESSAGES, forgiveRowEditProblems } from '../../../shared/peopleForgive';
+import { namesCategory } from '../../../shared/filedBy';
 import { containsFolded } from '../../../shared/textSearch';
 import { ensureLoanCategory } from './transfers';
 import { findOrCreatePerson, loadPersonLedger } from './people';
@@ -98,6 +100,8 @@ interface TxRow {
   currency?: string | null;
   date?: string | null;
   transfer_date?: string | null;
+  /** What the app filed it by, when it did (shared/filedBy.ts). */
+  filed_by?: string | null;
   /** The body its key was first sent with (shared/bodyFingerprint.ts); null before migration 0061. */
   client_key_fingerprint?: string | null;
   [key: string]: unknown;
@@ -737,7 +741,8 @@ transactionsRoutes.put('/api/transactions/bulk', requireAuth, async (c) => {
           if (catId !== null && (!Number.isFinite(catId) || catId <= 0)) {
             throw new HttpError(400, 'Invalid category_id — must be a positive integer or null');
           }
-          updates.push('category_id = ?');
+          // The person's from now on, the app's own choice picked again included.
+          updates.push('category_id = ?', CLEAR_FILED);
           setParams.push(catId);
         } else if (field === 'reconciled') {
           // Convert boolean to integer for SQLite — coerce safely to avoid
@@ -1150,7 +1155,7 @@ transactionsRoutes.post('/api/transactions/mark-loan', requireAuth, async (c) =>
     });
     stmts.push(
       c.env.DB.prepare(
-        "UPDATE transactions SET category_id = ?, person_id = ?, loan_role = ?, updated_at = datetime('now') WHERE id = ? AND profile_id = ?"
+        `UPDATE transactions SET category_id = ?, ${CLEAR_FILED}, person_id = ?, loan_role = ?, updated_at = datetime('now') WHERE id = ? AND profile_id = ?`
       ).bind(targetCatId, resolvedPerson?.id ?? null, role, row.id, pid)
     );
   }
@@ -1590,6 +1595,10 @@ transactionsRoutes.put('/api/transactions/:id', requireAuth, async (c) => {
     updates.push("reconciled_at = CASE WHEN ? = 1 THEN datetime('now') ELSE reconciled_at END");
     params.push(patch.reconciled, patch.reconciled);
   }
+
+  // An edit that names the category makes it the person's, one that names the category the app
+  // chose included: they saw it and kept it (shared/filedBy.ts).
+  if (oldTx.filed_by && namesCategory(body)) updates.push(CLEAR_FILED);
 
   // Nothing to change. The form sends every field on every save, and a save that changed only
   // the tags (which go in a request of their own) changes nothing here. It used to answer 400.

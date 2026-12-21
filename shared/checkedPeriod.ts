@@ -66,6 +66,8 @@ export interface CheckedPeriodReading {
   statement: boolean;
   statementAccount: string | null;
   statementBank: string | null;
+  /** The category the keyword rules gave the row (planImport `categoryGuesses`). */
+  categoryGuess: string | null;
   /** The account a row with none of its own books to (local-first's one-account file). */
   defaultAccountId: number | null;
 }
@@ -139,6 +141,7 @@ export interface ImportReadingInput {
   statement: boolean;
   statementAccounts?: ReadonlyArray<unknown> | null;
   statementBanks?: ReadonlyArray<unknown> | null;
+  categoryGuesses?: ReadonlyArray<unknown> | null;
   defaultAccountId?: number | null;
 }
 
@@ -149,6 +152,7 @@ export function readingOf(
 ): CheckedPeriodReading {
   const statementAccount = input.statementAccounts?.[planned.index];
   const statementBank = input.statementBanks?.[planned.index];
+  const categoryGuess = input.categoryGuesses?.[planned.index];
   const names = new Set(
     [planned.row.category, planned.row.means_of_payment, statementAccount]
       .map(keyOf)
@@ -166,6 +170,7 @@ export function readingOf(
     statement: input.statement,
     statementAccount: typeof statementAccount === 'string' ? statementAccount : null,
     statementBank: typeof statementBank === 'string' ? statementBank : null,
+    categoryGuess: typeof categoryGuess === 'string' ? categoryGuess : null,
     defaultAccountId: input.defaultAccountId ?? null,
   };
 }
@@ -257,6 +262,7 @@ export function readCheckedPeriodDetail(raw: unknown): CheckedPeriodDetail {
       statement: reading.statement === true,
       statementAccount: text(reading.statementAccount),
       statementBank: text(reading.statementBank),
+      categoryGuess: text(reading.categoryGuess),
       defaultAccountId:
         Number.isSafeInteger(defaultAccountId) && defaultAccountId > 0 ? defaultAccountId : null,
     },
@@ -285,6 +291,7 @@ export interface ReplayRow {
   occurrence: number | null;
   statementAccount: string | null;
   statementBank: string | null;
+  categoryGuess: string | null;
 }
 
 /** A waiting row's held source, as a replay reads it. */
@@ -349,6 +356,7 @@ export function replayRows(group: readonly ReplayItem[]): ReplayRow[] {
       occurrence: typeof source.occurrence === 'number' ? source.occurrence : null,
       statementAccount: detail.reading.statementAccount,
       statementBank: detail.reading.statementBank,
+      categoryGuess: detail.reading.categoryGuess,
     };
   });
 }

@@ -153,6 +153,57 @@ describe('the Import page names the source of each row it imports', () => {
     ])
   })
 
+  it('a bank row a keyword filed is recorded as the app’s, whichever rows are ticked', async () => {
+    const flow = await open('bank-imports')
+    flow.init()
+    await vi.waitFor(() => {
+      expect(flow.bankAccounts().map((a) => a.name)).toContain('Test Giro')
+    })
+    const lines = ['TEST KIOSK 0001', 'TEST PARKING 0002', 'TEST KIOSK 0003', 'TEST PARKING 0004']
+    const file = new File(
+      [
+        [
+          REVOLUT_HEADER,
+          ...lines.map(
+            (name, i) =>
+              `CARD_PAYMENT,Current,2026-02-0${i + 3} 09:00:00,2026-02-0${i + 3} 09:00:05,${name},-${i + 1}.00,0.00,EUR,COMPLETED,0.00`
+          ),
+        ].join('\n'),
+      ],
+      'statement-2026-02.csv',
+      { type: 'text/csv' }
+    )
+    flow.handleBankFileSelect({ target: { files: [file], value: '' } } as unknown as Event)
+    await vi.waitFor(() => {
+      expect(flow.bankFiles().map((f) => f.bankId)).toEqual(['revolut'])
+      expect(flow.loading()).toBe(false)
+    })
+    flow.updateBankFile(0, { targetAccount: 'Test Giro' })
+    await flow.processBankFiles()
+    await flow.goToPreview()
+    // The first row is left out, so each row sent sits one place before its place in the file.
+    flow.toggleRow(0)
+    await flow.handleImport('selected')
+    await vi.waitFor(() => {
+      expect(flow.loading()).toBe(false)
+    })
+    expect(flow.error()).toBeNull()
+
+    const db = await getDB()
+    const names = new Map(
+      ((await db.getAll('categories')) as { id: number; name: string }[]).map((c) => [c.id, c.name])
+    )
+    const stored = (await db.getAll('transactions')) as Record<string, unknown>[]
+    expect(
+      stored.map((t) => [t.description, names.get(t.category_id as number), t.filed_by])
+    ).toEqual([
+      ['TEST PARKING 0002', 'Transportation', 'keyword'],
+      ['TEST KIOSK 0003', 'Other', null],
+      ['TEST PARKING 0004', 'Transportation', 'keyword'],
+    ])
+    expect(stored.map((t) => t.filed_category_id === t.category_id)).toEqual([true, false, true])
+  })
+
   it('two statements at once, each line the side of its own account, so a move between them links', async () => {
     await (
       await getDB()

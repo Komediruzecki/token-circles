@@ -1,6 +1,7 @@
 import { checkChoicesStatement } from './importChoiceChecks';
 import type { AppEnv } from './index';
 import * as db from './db';
+import { moveCategoryRows } from './filed-by';
 import { planCategoryReset, resetKeepsIcon } from '../../shared/defaultCategories';
 import type { Kind } from '../../shared/guidance/kinds';
 
@@ -457,11 +458,7 @@ function categoryReferenceStatements(
   for (const table of NULLABLE_CATEGORY_TABLES) {
     if (table === 'transactions') {
       // Leaving a deleted or replaced category clears any loan person/role attached to it.
-      statements.push(
-        DB.prepare(
-          `UPDATE transactions SET category_id = ?, person_id = NULL, loan_role = NULL WHERE profile_id = ? AND category_id = ?`
-        ).bind(replacementId, profileId, categoryId)
-      );
+      statements.push(...moveCategoryRows(DB, profileId, categoryId, replacementId));
     } else {
       statements.push(
         DB.prepare(

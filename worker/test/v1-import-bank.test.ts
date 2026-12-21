@@ -129,6 +129,38 @@ describe('POST /api/v1/import - bank adapters first', () => {
     ]);
   });
 
+  it('records the rows a keyword rule filed as the app’s filing', async () => {
+    await post({
+      body: erste(),
+      filename: 'ERSTE_Izvadak.csv',
+      query: { account: 'Erste Current', autoCreateCategories: 'true' },
+    });
+    const rows = await env.DB.prepare(
+      `SELECT t.description, c.name AS category, t.filed_by, t.filed_category_id = t.category_id AS same,
+              t.filed_at
+         FROM transactions t LEFT JOIN categories c ON c.id = t.category_id
+        WHERE t.profile_id = ? ORDER BY t.date`
+    )
+      .bind(PROFILE_ID)
+      .all<Record<string, unknown>>();
+    expect(rows.results).toEqual([
+      {
+        description: expect.any(String),
+        category: 'Groceries',
+        filed_by: 'keyword',
+        same: 1,
+        filed_at: expect.any(String),
+      },
+      {
+        description: expect.any(String),
+        category: 'Salary',
+        filed_by: 'keyword',
+        same: 1,
+        filed_at: rows.results[0]!.filed_at,
+      },
+    ]);
+  });
+
   it('links the rows to the account named by ?account=', async () => {
     await post({
       body: erste(),

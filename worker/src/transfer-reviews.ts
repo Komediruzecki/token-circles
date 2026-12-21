@@ -2,6 +2,7 @@
 // open review items, a decision on one item or a whole section, and unlinking a transfer. The
 // routes (routes/transfer-reviews.ts) and the MCP tools (mcp/tools-transfers.ts) run these.
 import * as db from './db';
+import { CLEAR_FILED } from './filed-by';
 import { recomputeBalancesForAccounts } from './recompute-balances';
 import { GUARD_READ_COLUMNS, landed, rowsStillAsRead } from './row-guard';
 import type { Guard } from './recompute-balances';
@@ -11,6 +12,7 @@ import { getCategoryIcon, NEW_CATEGORY_COLORS } from './routes/imports';
 import { planImport } from '../../shared/importPlan';
 import { importOptionsWithRules } from '../../shared/bankImport/rulesSpec';
 import { SUB_ACCOUNT_CATEGORY } from '../../shared/bankImport/subAccounts';
+import { filedColumns } from '../../shared/filedBy';
 import { kindForName } from '../../shared/guidance/kinds';
 import { calendarDateIn } from '../../shared/calendarDate';
 import {
@@ -64,7 +66,8 @@ const IDS_PER_STATEMENT = 90;
 
 const TRANSACTION_COLUMNS = `id, date, description, amount, currency, type, account_id,
   transfer_account_id, category_id, notes, transfer_date, import_id, reconciled, reconciled_at,
-  transfer_reconciled, transfer_reconciled_at, ${GUARD_READ_COLUMNS}`;
+  transfer_reconciled, transfer_reconciled_at, filed_by, filed_category_id, filed_at,
+  ${GUARD_READ_COLUMNS}`;
 
 /** A stored row as a plan reads it: what the plan needs, and what its write's guard checks. */
 type StoredTransaction = ReviewTransaction & {
@@ -209,7 +212,7 @@ function linkStatements(
     DB.prepare(
       `UPDATE transactions
           SET type = 'transfer', account_id = ?, transfer_account_id = ?, category_id = NULL,
-              person_id = NULL, loan_role = NULL,
+              ${CLEAR_FILED}, person_id = NULL, loan_role = NULL,
               date = ?, transfer_date = ?, description = ?, notes = ?, reconciled = ?,
               reconciled_at = ?, transfer_reconciled = ?, transfer_reconciled_at = ?,
               updated_at = datetime('now')
@@ -540,7 +543,7 @@ function scanLinkStatements(
     DB.prepare(
       `UPDATE transactions
           SET type = 'transfer', account_id = ?, transfer_account_id = ?, category_id = NULL,
-              person_id = NULL, loan_role = NULL,
+              ${CLEAR_FILED}, person_id = NULL, loan_role = NULL,
               date = ?, transfer_date = ?, description = ?, notes = ?, reconciled = ?,
               reconciled_at = ?, transfer_reconciled = ?, transfer_reconciled_at = ?,
               updated_at = datetime('now')
@@ -939,9 +942,11 @@ function keptRowStatement(
   guard: Guard
 ): D1PreparedStatement {
   const kept = ctx.kept;
+  const filed = filedColumns(ctx.plan.keptFiled, kept.category_id);
   return DB.prepare(
     `UPDATE transactions
-        SET type = ?, account_id = ?, transfer_account_id = ?, category_id = ?, date = ?,
+        SET type = ?, account_id = ?, transfer_account_id = ?, category_id = ?,
+            filed_by = ?, filed_category_id = ?, filed_at = ?, date = ?,
             transfer_date = ?, description = ?, notes = ?, reconciled = ?, reconciled_at = ?,
             transfer_reconciled = ?, transfer_reconciled_at = ?, updated_at = datetime('now')
       WHERE id = ? AND profile_id = ? AND ${guard.sql}`
@@ -950,6 +955,9 @@ function keptRowStatement(
     kept.account_id,
     kept.transfer_account_id,
     kept.category_id,
+    filed.filed_by,
+    filed.filed_category_id,
+    filed.filed_at,
     kept.date,
     kept.transfer_date,
     kept.description,
@@ -977,12 +985,16 @@ function rebuiltRowStatements(
 ): D1PreparedStatement[] {
   const { row, rebuilt, plan } = ctx;
   const category = rebuiltCategory(pid, ctx);
+  // A held row's category is made in this batch and never the app's guess: rebuilt.category_id is
+  // null for it.
+  const filed = filedColumns(plan.secondFiled, rebuilt.category_id);
   return [
     DB.prepare(
       `INSERT INTO transactions (description, amount, date, beneficiary, payor, category_id,
           currency, amount_local, means_of_payment, exchange_rate, type, notes, profile_id,
-          account_id, transfer_account_id, import_id, reconciled, reconciled_at)
-        SELECT ?, ?, ?, ?, ?, ${category.sql}, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+          account_id, transfer_account_id, import_id, reconciled, reconciled_at,
+          filed_by, filed_category_id, filed_at)
+        SELECT ?, ?, ?, ?, ?, ${category.sql}, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
          WHERE ${guard.sql}`
     ).bind(
       row.description,
@@ -1003,6 +1015,9 @@ function rebuiltRowStatements(
       plan.secondSource.import_id ?? null,
       plan.secondCleared.reconciled,
       plan.secondCleared.reconciled_at,
+      filed.filed_by,
+      filed.filed_category_id,
+      filed.filed_at,
       ...guard.binds
     ),
     // Only off the linked row, and only after the insert above: a source never lands on a row

@@ -214,7 +214,7 @@ describe('write tools', () => {
       .bind(PROFILE_ID)
       .run();
     await env.DB.prepare(
-      "INSERT INTO transactions (id, date, description, amount, type, currency, profile_id) VALUES (96001, '2026-03-01', 'Book', -12.5, 'expense', 'EUR', ?)"
+      "INSERT INTO transactions (id, date, description, amount, type, currency, profile_id, category_id, filed_by, filed_category_id, filed_at) VALUES (96001, '2026-03-01', 'Book', -12.5, 'expense', 'EUR', ?, 96020, 'keyword', 96020, '2026-03-01T09:00:00.000Z')"
     )
       .bind(PROFILE_ID)
       .run();
@@ -230,12 +230,18 @@ describe('write tools', () => {
     expect(out.updated).toBe(1);
 
     const book = await env.DB.prepare(
-      'SELECT category_id FROM transactions WHERE id = 96001'
-    ).first<{ category_id: number | null }>();
+      'SELECT category_id, filed_by, filed_category_id FROM transactions WHERE id = 96001'
+    ).first<{
+      category_id: number | null;
+      filed_by: string | null;
+      filed_category_id: number | null;
+    }>();
     const coffee = await env.DB.prepare(
       'SELECT category_id FROM transactions WHERE id = 96002'
     ).first<{ category_id: number | null }>();
     expect(book?.category_id).toBe(96020);
+    // The app had filed it there; the person's agent named the category, so it is theirs now.
+    expect(book).toMatchObject({ filed_by: null, filed_category_id: null });
     expect(coffee?.category_id).toBeNull();
   });
 

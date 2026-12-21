@@ -66,6 +66,8 @@
  * of every pair and names the pairs, as before linking; `keep-one` is read as `link`.
  */
 import { ACCOUNT_MESSAGES, DEFAULT_ACCOUNT_TYPE, readAccountType } from './accountSchema';
+import { filedMarkOf } from './filedBy';
+import type { FiledBy } from './filedBy';
 import { categoryForImportRow } from './importCategories';
 import { readImportDate, unreadableDateWarning } from './importDate';
 import { addDays, dayNumber } from './calendarMonths';
@@ -182,6 +184,10 @@ export interface ExistingImportTransaction {
   /** Linking reads these (shared/transferLinks.ts). A runtime that leaves them out links nothing. */
   transfer_account_id?: number | null;
   category_id?: number | null;
+  /** Who filed it (shared/filedBy.ts). */
+  filed_by?: unknown;
+  filed_category_id?: unknown;
+  filed_at?: unknown;
   notes?: unknown;
   transfer_date?: unknown;
   /** One half of a transfer between profiles (migration 0043): never linked within a profile. */
@@ -350,6 +356,13 @@ export interface ImportPlanOptions {
    * names, if any.
    */
   statementBanks?: ReadonlyArray<unknown> | null;
+  /**
+   * For a bank statement's rows: the category the keyword rules gave each row, by index
+   * (shared/bankImport/process.ts categoryGuesses). A row that still names that category is
+   * planned as filed by a keyword (shared/filedBy.ts). '' where no rule matched, null where the
+   * category is the file's own.
+   */
+  categoryGuesses?: ReadonlyArray<unknown> | null;
 }
 
 /**
@@ -500,6 +513,8 @@ export interface PlannedRow {
   account: AccountRef | null;
   transferAccount: AccountRef | null;
   category: CategoryRef | null;
+  /** What the app filed the row under `category` by; null when the person or their sheet did. */
+  filedBy: FiledBy | null;
   /** The Means of Payment cell as the sheet gave it. Stored, so a later import can match it. */
   meansOfPayment: string;
   beneficiary: string;
@@ -608,6 +623,12 @@ export interface PlannedTransferProposal {
   description: string;
 }
 
+/** A FiledMark whose time is the import's own when `at` is null. */
+export interface PlannedFiled {
+  by: FiledBy;
+  at: string | null;
+}
+
 /**
  * A stored row's values before linking changed them: undo and unlink put back each one that still
  * reads as linking left it.
@@ -620,6 +641,8 @@ export interface LinkRestore {
   categoryId: number | null;
   /** This import's own row's category, by name: the runtime finds its id when it writes. */
   categoryName: string;
+  /** What the app filed the row by under it, a row of this import `at` null: when it runs. */
+  filed: PlannedFiled | null;
   date: string;
   transferDate: string | null;
   description: string;
@@ -657,6 +680,8 @@ export interface PlannedLink {
   } | null;
   /** The kept row's values before linking (for this import's own row: as it would have read). */
   restore: LinkRestore;
+  /** What the app would have filed the incoming row by, for unlinking to put back. */
+  secondFiledBy: FiledBy | null;
   detail: PlannedPairDetail;
 }
 
@@ -2210,6 +2235,14 @@ export function planImport(
       sourceId: null,
     };
   };
+  // A row is filed by a keyword while it names the category the rules guessed for it: a cell read
+  // as an account, held as a sub-account move or changed since is not that guess any more.
+  const filedByOf = (row: ResolvedRow): FiledBy | null => {
+    const guess = keyOf(options.categoryGuesses?.[row.index]);
+    if (!guess || row.type === 'transfer') return null;
+    return guess === keyOf(row.categoryName) ? 'keyword' : null;
+  };
+  const plannedFiled = (by: FiledBy | null): PlannedFiled | null => by && { by, at: null };
   const incoming = new Map<string, ResolvedRow>();
   const candidates: LinkCandidate[] = [];
   for (const row of survivors) {
@@ -2325,6 +2358,7 @@ export function planImport(
         transferAccount: refOfAccount(keptRow.transferAccountId),
         categoryId: null,
         categoryName: keptRow.type === 'transfer' ? '' : keptRow.categoryName,
+        filed: plannedFiled(filedByOf(keptRow)),
         date: keptRow.date,
         transferDate: null,
         description: keptRow.description,
@@ -2355,6 +2389,7 @@ export function planImport(
         transferAccount: refOfAccount(stored.transfer_account_id ?? null),
         categoryId: typeof stored.category_id === 'number' ? stored.category_id : null,
         categoryName: '',
+        filed: filedMarkOf(stored),
         date: readImportDate(stored.date) || text(stored.date),
         transferDate: text(stored.transfer_date) || null,
         description: keptDescription,
@@ -2380,6 +2415,7 @@ export function planImport(
       proposal: proposalOf(match, description),
       update,
       restore,
+      secondFiledBy: filedByOf(otherRow),
       detail: detailOf(match),
     });
     linkedRows.add(otherRow.index);
@@ -2718,6 +2754,7 @@ export function planImport(
     account: refOf(row.account, row.accountId),
     transferAccount: refOf(row.transferAccount, row.transferAccountId),
     category: categoryByIndex.get(row.index) ?? null,
+    filedBy: categoryByIndex.get(row.index) ? filedByOf(row) : null,
     meansOfPayment: text(row.row.means_of_payment),
     beneficiary: text(row.row.beneficiary),
     payor: text(row.row.payor),
