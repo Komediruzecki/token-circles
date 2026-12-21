@@ -9,9 +9,11 @@
  * Where a draft limit is being typed, `allocOf(row)` is the live limit (see `effectiveAllocated`);
  * functions that take it use it in place of `row.allocated`.
  */
+import { forecastSpending } from '../../../../shared/budgetForecast'
 import { formatDate } from '../../../../shared/dateFormat'
 import { parseDecimalInput } from '../../core/decimalInput'
 import { MONTH_NAMES_SHORT } from '../../utils/period'
+import type { CategoryBills } from '../../../../shared/billsDue'
 import type { BudgetImprovement, ZeroBasedAllocation } from '../../types/models'
 
 export type AllocFilter = 'all' | 'near' | 'unbudgeted'
@@ -51,11 +53,26 @@ export type RawAllocation = Partial<ZeroBasedAllocation> &
 /** The limit a row uses for its figures: the saved one, or the draft being typed. */
 export type AllocOf = (row: CategoryAllocation) => number
 
-/** Categories whose spending is one fixed payment, so pace and projection do not apply. */
-const FIXED_COST = /housing|rent|mortgage/i
+/**
+ * Each category's bills this month (shared/billsDue.ts `billsByCategory`): what is still due and
+ * what they have been paid. Empty for a month other than this one, and while bills are loading.
+ */
+export type BillsOfCategory = ReadonlyMap<number, CategoryBills>
 
-export function isFixedCost(categoryName: string): boolean {
-  return FIXED_COST.test(categoryName)
+const NO_BILLS: BillsOfCategory = new Map()
+
+/**
+ * Whether the row is done for the month: its bills are paid, none is left, and nothing else was
+ * spent (shared/budgetForecast.ts `settled`). Rent paid on its bill is; a category with spending
+ * no bill explains is not, whatever its name. Names decided it: housing, rent or mortgage.
+ */
+export function isSettled(row: CategoryAllocation, bills: BillsOfCategory = NO_BILLS): boolean {
+  return forecastSpending({
+    spent: row.spent,
+    bills: bills.get(row.category_id),
+    day: 1,
+    daysInMonth: 1,
+  }).settled
 }
 
 /** A server row as the page uses it: limit, spending, what is left, share used and status. */
@@ -227,11 +244,12 @@ export function perDay(remaining: number, days: number): number {
 
 /**
  * The one category the page flags (one warm touch): the most used of those over their limit, or
- * at 80% or more of it. A fixed cost (housing, rent, mortgage) is flagged only once over.
+ * at 80% or more of it. One its bills have settled (isSettled) is flagged only once over.
  */
 export function warmCategoryId(
   rows: readonly CategoryAllocation[],
-  allocOf: AllocOf
+  allocOf: AllocOf,
+  bills: BillsOfCategory = NO_BILLS
 ): number | null {
   let bestId: number | null = null
   let bestRatio = 0
@@ -239,7 +257,7 @@ export function warmCategoryId(
     const alloc = allocOf(r)
     if (alloc <= 0) continue
     const ratio = r.spent / alloc
-    const isUrgent = ratio > 1 || (!isFixedCost(r.category_name) && ratio >= 0.8)
+    const isUrgent = ratio > 1 || (!isSettled(r, bills) && ratio >= 0.8)
     if (isUrgent && ratio > bestRatio) {
       bestRatio = ratio
       bestId = r.category_id
@@ -252,13 +270,18 @@ export function warmCategoryId(
 export function paceLead(
   rows: readonly CategoryAllocation[],
   allocOf: AllocOf,
-  opts: { hasAnyBudget: boolean; monthLabel: string; money: (amount: number) => string }
+  opts: {
+    hasAnyBudget: boolean
+    monthLabel: string
+    money: (amount: number) => string
+    bills?: BillsOfCategory
+  }
 ): string {
   if (!opts.hasAnyBudget) {
     return `No monthly limits set for ${opts.monthLabel} yet; showing top spending categories.`
   }
   const allWithin = 'Every budgeted category is comfortably within its monthly limit.'
-  const wid = warmCategoryId(rows, allocOf)
+  const wid = warmCategoryId(rows, allocOf, opts.bills)
   if (wid === null) return allWithin
   const row = rows.find((r) => r.category_id === wid)
   if (!row) return allWithin
@@ -364,7 +387,10 @@ export function adherenceYMax(points: readonly Pick<AdherencePoint, 'pct'>[]): n
 }
 
 export interface ForecastRow extends CategoryAllocation {
-  /** Spending projected to month end: the pace so far over the whole month; a fixed cost as is. */
+  /**
+   * Spending projected to month end (shared/budgetForecast.ts): spent so far, the category's
+   * bills still due, and the pace of the rest over the days left.
+   */
   projected: number
   hasLimit: boolean
   /** Limit minus projection; negative when the projection is over. 0 with no limit. */
@@ -375,26 +401,30 @@ export interface ForecastRow extends CategoryAllocation {
 
 /**
  * The month-end forecast: up to six budgeted rows (rows with spending but no limit only when no
- * row has a limit), each projected from its spending so far.
+ * row has a limit), each projected from its spending so far and its bills.
  */
 export function forecastRows(
   rows: readonly CategoryAllocation[],
   allocOf: AllocOf,
   day: number,
-  daysInMonth: number
+  daysInMonth: number,
+  bills: BillsOfCategory = NO_BILLS
 ): ForecastRow[] {
   const budgeted = rows.filter((r) => allocOf(r) > 0)
   const source = budgeted.length > 0 ? budgeted.slice(0, 6) : rows.slice(0, 6)
   const projectedList = source.map((r) => {
-    const projected = isFixedCost(r.category_name)
-      ? r.spent
-      : Math.round((r.spent / Math.max(1, day)) * daysInMonth)
-    return { ...r, allocated: allocOf(r), projected }
+    const { projected } = forecastSpending({
+      spent: r.spent,
+      bills: bills.get(r.category_id),
+      day,
+      daysInMonth,
+    })
+    return { ...r, allocated: allocOf(r), projected: Math.round(projected * 100) / 100 }
   })
   const maxProj = Math.max(1, ...projectedList.map((r) => r.projected))
   return projectedList.map((r) => {
     const hasLimit = r.allocated > 0
-    const diff = hasLimit ? r.allocated - r.projected : 0
+    const diff = hasLimit ? Math.round((r.allocated - r.projected) * 100) / 100 : 0
     // Clamped at 0 as well as 100, like the pace and table bars: a net refund projects below
     // zero, and a negative width is invalid CSS, which left the fill at its full auto width.
     const share = hasLimit ? r.projected / Math.max(1, r.allocated) : r.projected / maxProj
