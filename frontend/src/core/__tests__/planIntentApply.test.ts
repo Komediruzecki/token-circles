@@ -1,6 +1,6 @@
 /**
  * The switch is the part that matters: get it wrong and a visitor who clicked "Start on
- * Advanced" lands on a Settings page with no Billing tab, which is worse than the root.
+ * Advanced" lands on a Settings page with no Plan & billing, which is worse than the root.
  *
  * It must NOT reload. Every reader of the storage mode reads it lazily, and this runs before
  * render, so the switch alone is enough — a reload here would cost a second page load on every

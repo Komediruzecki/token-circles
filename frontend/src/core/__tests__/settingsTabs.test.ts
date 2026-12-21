@@ -51,6 +51,10 @@ describe('a link to Settings', () => {
     })
     expect(resolveSettingsRequest('general', 'api')).toEqual({ tab: 'data', view: 'api' })
     expect(resolveSettingsRequest('nope')).toBeNull()
+    // Names every object has: Settings opened with no section at all for them.
+    expect(resolveSettingsRequest('constructor')).toBeNull()
+    expect(resolveSettingsRequest('toString')).toBeNull()
+    expect(resolveSettingsRequest('__proto__')).toBeNull()
     expect(resolveSettingsRequest(null, 'nope')).toBeNull()
     expect(resolveSettingsRequest(null, 'billing')).toEqual({ tab: 'account', view: 'billing' })
   })

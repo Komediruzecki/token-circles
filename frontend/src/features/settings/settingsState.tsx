@@ -88,6 +88,7 @@ export function createSettingsState() {
     email?: string
     username?: string
     auth_provider?: string
+    has_password?: number | boolean
   } | null>(null)
   // Settings sections, in the rail's order (core/settingsStore.ts). Account is a cloud account's
   // only. Plan & billing (Account) and API access (Data) are subviews: a row in their section
