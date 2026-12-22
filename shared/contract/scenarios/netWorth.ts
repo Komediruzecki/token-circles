@@ -52,7 +52,7 @@ export const netWorth = [
         property: 0,
         loans: 0,
         leftOut: 2333.73,
-        unanswered: [{ id: car, name: 'Example car loan', owed: 2333.73 }],
+        unanswered: [{ id: car, name: 'Example car loan', owed: 2333.73, profile_id: api.profile }],
       });
 
       // Answered yes: 45,756.40 less 2,333.73.
@@ -188,6 +188,18 @@ export const netWorth = [
       );
     }
   ),
+
+  scenario('both runtimes list the loans in one order: the largest first', async (api, expect) => {
+    const small = await added(api, expect, '/api/loans', owingLoan('Example small loan', 500));
+    const big = await added(api, expect, '/api/loans', owingLoan('Example big loan', 9000));
+    const later = await added(api, expect, '/api/loans', owingLoan('Example mid loan', 3000));
+    for (const id of [small, big])
+      await put(api, expect, `/api/loans/${id}`, { in_net_worth: null });
+    const dash = await read(api, expect, '/api/dashboard');
+    expect(dash.netWorth.unanswered.map((loan: Json) => loan.id)).toEqual([big, small]);
+    const worth = await read(api, expect, '/api/dashboard/net-worth');
+    expect(worth.loanLines.map((line: Json) => line.id)).toEqual([big, later, small]);
+  }),
 
   scenario(
     'with neither loans nor property, every figure is the sum of the balances',

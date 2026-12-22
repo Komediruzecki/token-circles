@@ -7,7 +7,12 @@ import { excludeInternalTransferPairs } from '../../../../../shared/crossProfile
 import { monthsSpanned } from '../../../../../shared/dateWindow'
 import { EXPORT_MESSAGES, exportFile, isExportKind } from '../../../../../shared/exportColumns'
 import { toCents } from '../../../../../shared/money'
-import { isMoneyAccount, moneyToday, monthPointDay } from '../../../../../shared/netWorth'
+import {
+  isMoneyAccount,
+  largestOwedFirst,
+  moneyToday,
+  monthPointDay,
+} from '../../../../../shared/netWorth'
 import { periodComparison } from '../../../../../shared/periodComparison'
 import { localToday } from '../../../utils/period'
 import { ANCHORS_STORE, anchorsOfAccount, localEffects } from '../anchorStore'
@@ -489,10 +494,14 @@ export async function dashboardMain(query: URLSearchParams): Promise<Response> {
       cats: cats as unknown as Record<string, unknown>[],
     })
 
-    const unanswered = worth.book
-      .lines(today)
-      .loans.filter((line) => line.status === 'unanswered')
-      .map(({ id, name, owed }) => ({ id, name, owed }))
+    // Each names its profile, so the answer goes to the loan's own, as on the Worker.
+    const unanswered = largestOwedFirst(
+      worth.book
+        .lines(today)
+        .loans.map((line, i) => ({ ...line, profile_id: worth.loans[i].profile_id }))
+        .filter((line) => line.status === 'unanswered')
+        .map(({ id, name, owed, profile_id }) => ({ id, name, owed, profile_id }))
+    )
 
     return json({
       totalIncome: currentIncome,
@@ -757,7 +766,7 @@ export async function dashboardNetWorth(query: URLSearchParams): Promise<Respons
       leftOut: parts.leftOut,
       accounts: accts,
       propertyLines: lines.properties,
-      loanLines: lines.loans,
+      loanLines: largestOwedFirst(lines.loans),
       asksForHome: lines.asksForHome,
       timeline: months === null ? timeline : timeline.slice(-months),
       ...(peopleLoans ? { peopleLoans } : {}),

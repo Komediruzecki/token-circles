@@ -33,7 +33,9 @@ for (const size of SIZES) {
       await navigateToRoute(page, 'dashboard')
       const card = page.getByTestId('dashboard-metric-networth')
       await expect(card).toBeVisible({ timeout: 15000 })
-      const trigger = card.getByRole('button', { name: /all account balances/ })
+      const trigger = card.getByRole('button', {
+        name: /all account balances|the counted loans still owe/,
+      })
       await trigger.scrollIntoViewIfNeeded()
       await trigger.focus()
       const panel = page.getByRole('tooltip')
@@ -73,7 +75,7 @@ for (const size of SIZES) {
 const netWorthTip = (page: import('@playwright/test').Page) =>
   page
     .getByTestId('dashboard-metric-networth')
-    .getByRole('button', { name: /all account balances/ })
+    .getByRole('button', { name: /all account balances|the counted loans still owe/ })
 
 test.describe('a pinned explanation closes with its page', () => {
   test.describe('on a window', () => {
