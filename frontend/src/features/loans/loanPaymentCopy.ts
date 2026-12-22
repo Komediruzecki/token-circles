@@ -48,6 +48,11 @@ export function dayMismatchLine(check: ScheduleCheck): string | null {
   return `Your bank takes it on the ${dayOrdinal(check.bankDay)}. The schedule says the ${dayOrdinal(check.scheduleDay)}.`
 }
 
+/** "14 payments seen · last on 10 Dec 2026": the payments list's line, from the newest payment. */
+export function paymentsSeenLine(count: number, lastPaidDate: string): string {
+  return `${String(count)} ${count === 1 ? 'payment' : 'payments'} seen · last on ${formatDate(lastPaidDate)}`
+}
+
 /** "Use the 10th". */
 export function useDayLabel(day: number): string {
   return `Use the ${dayOrdinal(day)}`

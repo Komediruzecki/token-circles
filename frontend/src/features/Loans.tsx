@@ -172,6 +172,28 @@ export default function Loans() {
     })
   })
 
+  /**
+   * Where a loan was opened from its card: Back to the list returns to the same scroll position,
+   * with focus on that loan's name. Kept until the list is drawn again.
+   */
+  let backTo: { loanId: number; scrollY: number } | null = null
+  createEffect(
+    on(
+      () => route().view,
+      (view, before) => {
+        if (view !== 'overview' || before !== 'loan' || backTo === null) return
+        const { loanId, scrollY } = backTo
+        backTo = null
+        // Once the list is drawn (the Show's fallback renders in this turn).
+        queueMicrotask(() => {
+          const name = document.querySelector<HTMLButtonElement>(`[data-loan-name="${loanId}"]`)
+          name?.focus({ preventScroll: true })
+          window.scrollTo(0, scrollY)
+        })
+      }
+    )
+  )
+
   // A tour of this page points at the overview: take it there from a loan's own page.
   createEffect(() => {
     if (!spotlightActive()) return
@@ -223,6 +245,10 @@ export default function Loans() {
             openId={openId()}
             today={listToday()}
             onToggle={(row) => setOpenId(openId() === row.id ? null : row.id)}
+            onOpen={(row) => {
+              backTo = { loanId: row.id, scrollY: window.scrollY }
+              navigate({ view: 'loan', loanId: row.id, tab: 'compare', b: null, a: null })
+            }}
             onClose={() => setOpenId(null)}
             onAdd={() => setForm({ loan: null })}
             onEdit={(row) => setForm({ loan: row })}

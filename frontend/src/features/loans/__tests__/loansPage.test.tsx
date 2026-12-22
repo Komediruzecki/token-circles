@@ -769,8 +769,9 @@ const cardOf = (root: HTMLElement, name: string) =>
   [...root.querySelectorAll<HTMLElement>('[data-test-id="loans-item"]')].find((card) =>
     card.querySelector('[data-test-id="loans-item-name"]')?.textContent?.includes(name)
   )!
+/** The card's Show chart button (the name opens the loan). */
 const toggleOf = (root: HTMLElement, name: string) =>
-  cardOf(root, name).querySelector<HTMLButtonElement>('[data-test-id="loans-item-name"]')!
+  cardOf(root, name).querySelector<HTMLButtonElement>('[data-test-id="loans-item-chart-toggle"]')!
 const charts = (root: HTMLElement) => root.querySelectorAll('[data-test-id="loans-item-chart"]')
 
 async function openChart(root: HTMLElement, name: string) {
@@ -924,6 +925,43 @@ describe('the chart under a card', () => {
     expect(charts(root)).toHaveLength(1)
   })
 
+  // The name and the card around it toggled the chart; the name opens the loan now, and Show
+  // chart has a button of its own.
+  it('opens the loan from its name, without opening the chart, and Back returns to its name', async () => {
+    const root = await mount('#loans')
+    const name = cardOf(root, 'Test boat').querySelector<HTMLButtonElement>(
+      '[data-test-id="loans-item-name"]'
+    )!
+    expect(name.hasAttribute('aria-expanded')).toBe(false)
+    window.scrollTo(0, 240)
+    const from = window.scrollY
+    name.click()
+    await settle()
+    expect(window.location.hash).toMatch(/^#loans\/\d+\/compare(\?|$)/)
+    expect(charts(root)).toHaveLength(0)
+
+    window.location.hash = '#loans'
+    window.dispatchEvent(new HashChangeEvent('hashchange'))
+    await settle()
+    const again = cardOf(root, 'Test boat').querySelector<HTMLButtonElement>(
+      '[data-test-id="loans-item-name"]'
+    )!
+    expect(document.activeElement).toBe(again)
+    expect(window.scrollY).toBe(from)
+    expect(charts(root)).toHaveLength(0)
+  })
+
+  it('names the loan its chart button shows or hides', async () => {
+    const root = await mount('#loans')
+    const toggle = toggleOf(root, 'Test boat')
+    expect(toggle.getAttribute('aria-label')).toBe('Show chart: Test boat')
+    expect(toggle.getAttribute('aria-expanded')).toBe('false')
+    toggle.click()
+    await settle()
+    expect(toggleOf(root, 'Test boat').getAttribute('aria-label')).toBe('Hide chart: Test boat')
+    expect(charts(root)).toHaveLength(1)
+  })
+
   it('brings the open card into view when Escape takes focus back to it', async () => {
     const root = await mount('#loans')
     await openChart(root, 'Mortgage')
@@ -935,7 +973,7 @@ describe('the chart under a card', () => {
     expect(charts(root)).toHaveLength(0)
     expect(document.activeElement).toBe(toggleOf(root, 'Mortgage'))
     expect(scrolled).toEqual([
-      { chip: 'loans-item-name', options: { block: 'nearest', behavior: 'smooth' } },
+      { chip: 'loans-item-chart-toggle', options: { block: 'nearest', behavior: 'smooth' } },
     ])
   })
 

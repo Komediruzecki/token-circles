@@ -38,6 +38,8 @@ interface Props {
   /** YYYY-MM-DD: the day the list was read. */
   today: string
   onToggle: (loan: LoanRow) => void
+  /** Open the loan: its name, and the press anywhere on its card. `from` is the name's button. */
+  onOpen: (loan: LoanRow, from: HTMLButtonElement) => void
   onClose: () => void
   onAdd: () => void
   onEdit: (loan: LoanRow) => void
@@ -367,9 +369,6 @@ export default function LoansOverview(props: Props) {
             </div>
           </Match>
           <Match when={true}>
-            <span id="loans-card-hint" hidden>
-              Shows its payments on a chart
-            </span>
             <div class={styles.cards} ref={list}>
               <For each={ids()}>
                 {(id) => {
@@ -394,34 +393,19 @@ export default function LoansOverview(props: Props) {
                             testId="loans-item-progress"
                           />
                           <div>
+                            {/* The card's button: its overlay covers the card, the ring with
+                                it, so a press anywhere on the card opens the loan. */}
                             <h3 class={styles.cardName}>
                               <button
                                 type="button"
                                 class={styles.cardToggle}
                                 data-test-id="loans-item-name"
-                                data-loan-toggle={id}
-                                aria-expanded={isOpen() ? 'true' : 'false'}
-                                aria-controls={isOpen() ? chartId(id) : undefined}
-                                aria-describedby="loans-card-hint"
+                                data-loan-name={id}
                                 onClick={(e) => {
-                                  toggle(loan(), e.currentTarget)
+                                  props.onOpen(loan(), e.currentTarget)
                                 }}
                               >
                                 {loan().name}
-                                <span class={styles.cardHandle} aria-hidden="true">
-                                  <svg
-                                    width="12"
-                                    height="12"
-                                    fill="none"
-                                    stroke="currentColor"
-                                    stroke-width="2.4"
-                                    stroke-linecap="round"
-                                    stroke-linejoin="round"
-                                    viewBox="0 0 24 24"
-                                  >
-                                    <path d="M6 9l6 6 6-6" />
-                                  </svg>
-                                </span>
                               </button>
                             </h3>
                             <p class={styles.cardSub} data-test-id="loans-item-payoff">
@@ -476,19 +460,63 @@ export default function LoansOverview(props: Props) {
                               {formatCurrency(loan().principal)}
                             </span>
                           </p>
-                          <Show when={!loan().paid}>
+                          <div class={styles.cardActions}>
                             <button
                               type="button"
-                              class={styles.buttonOutline}
-                              data-test-id="loans-item-what-if"
-                              data-tour={id === firstOpenId() ? 'loans-what-if' : undefined}
-                              onClick={() => {
-                                props.onWhatIf(loan())
+                              class={`${styles.buttonQuiet} ${styles.cardChart}`}
+                              data-test-id="loans-item-chart-toggle"
+                              data-loan-toggle={id}
+                              aria-expanded={isOpen() ? 'true' : 'false'}
+                              aria-controls={isOpen() ? chartId(id) : undefined}
+                              aria-label={`${isOpen() ? 'Hide chart' : 'Show chart'}: ${loan().name}`}
+                              onClick={(e) => {
+                                toggle(loan(), e.currentTarget)
                               }}
                             >
-                              What if
+                              <svg
+                                width="18"
+                                height="18"
+                                viewBox="0 0 24 24"
+                                fill="none"
+                                stroke="currentColor"
+                                stroke-width="2"
+                                stroke-linecap="round"
+                                stroke-linejoin="round"
+                                aria-hidden="true"
+                              >
+                                <path d="M4.5 16l4.5-5 4 3.5 6.5-8" />
+                                <path d="M4 20h16" />
+                              </svg>
+                              {isOpen() ? 'Hide chart' : 'Show chart'}
+                              <svg
+                                class={styles.cardChartChevron}
+                                width="12"
+                                height="12"
+                                fill="none"
+                                stroke="currentColor"
+                                stroke-width="2.4"
+                                stroke-linecap="round"
+                                stroke-linejoin="round"
+                                viewBox="0 0 24 24"
+                                aria-hidden="true"
+                              >
+                                <path d="M6 9l6 6 6-6" />
+                              </svg>
                             </button>
-                          </Show>
+                            <Show when={!loan().paid}>
+                              <button
+                                type="button"
+                                class={styles.buttonOutline}
+                                data-test-id="loans-item-what-if"
+                                data-tour={id === firstOpenId() ? 'loans-what-if' : undefined}
+                                onClick={() => {
+                                  props.onWhatIf(loan())
+                                }}
+                              >
+                                What if
+                              </button>
+                            </Show>
+                          </div>
                         </div>
                       </article>
                       <Show when={isOpen()}>
