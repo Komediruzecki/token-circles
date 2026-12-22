@@ -1,4 +1,5 @@
 import { createMemo, createSignal, For, onCleanup, onMount, Show } from 'solid-js'
+import { DeckGlyph } from '../../../components/deck/DeckParts'
 import { formatMoneyWhole, shortGroupLabel } from '../copy'
 import { KeyCoin } from '../KeyCoin'
 import { incomeMoney } from '../model'
@@ -7,6 +8,7 @@ import styles from '../WhereItWent.module.css'
 import type { CardStore } from '../createCard'
 import type { TokenFaceSpec } from '../faces'
 import type { CardLayoutModel } from '../model'
+import type { StageLiveReadout } from '../stage/Stage'
 import type { Metal } from '../tones'
 
 interface KeyRowItem {
@@ -23,6 +25,7 @@ interface KeyRowItem {
 export function KeyGrid(props: {
   store: CardStore
   layout: CardLayoutModel
+  liveReadout?: StageLiveReadout | null
   toggleLit: 'kept' | 'short' | null
   activeGroupKey: string | null
   onEditGroup: (groupIndex: number, key: string) => void
@@ -67,15 +70,20 @@ export function KeyGrid(props: {
       }))
     }
 
+    const ro = props.liveReadout
     const out: KeyRowItem[] = l.rows
-      .filter((row) => row.money[lead()] > 0 || row.tokens > 0)
-      .map((row) => {
+      .map((row, rowIdx) => ({ row, rowIdx }))
+      .filter(({ row }) => row.money[lead()] > 0 || row.tokens > 0)
+      .map(({ row, rowIdx }) => {
         const gIdx = groups.findIndex((g) => g.key === row.key)
+        const prog = ro ? (ro.rowProgress[rowIdx] ?? 1) : 1
+        const liveTokens = prog >= 0.999 ? row.tokens : Math.round(row.tokens * prog)
+        const liveCents = prog >= 0.999 ? row.money[lead()] : Math.round(row.money[lead()] * prog)
         const val = isShares()
-          ? row.tokens === 0 && row.money[lead()] > 0
+          ? liveTokens === 0 && row.money[lead()] > 0 && prog >= 0.999
             ? '<1%'
-            : `${row.tokens}%`
-          : formatMoneyWhole(row.money[lead()], c)
+            : `${liveTokens}%`
+          : formatMoneyWhole(liveCents, c)
         const metal: Metal = row.inTray === 0 && row.tokens > 0 ? METAL_SHORT : row.tone
         return {
           kind: 'group',
@@ -225,7 +233,12 @@ export function KeyGrid(props: {
             </span>
             <span class={styles.keyRowName}>{displayLabel()}</span>
             <Show when={it().value}>
-              <span class={styles.keyRowAmount}>{it().value}</span>
+              <span
+                class={styles.keyRowAmount}
+                classList={{ [styles.keyRowAmountKept]: it().kind === 'kept' }}
+              >
+                {it().value}
+              </span>
             </Show>
           </button>
         )}
@@ -282,6 +295,7 @@ export function KeyGrid(props: {
             }}
           >
             <span class={styles.keyActionLabel}>Add group</span>
+            <DeckGlyph name="plus" size={16} />
           </button>
         </Show>
       </div>

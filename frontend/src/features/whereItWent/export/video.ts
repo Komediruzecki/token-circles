@@ -2,11 +2,11 @@ import { recordLoopVideo } from '../../publicCards/export/recordVideo'
 import { ensureCardFonts } from '../card/fonts'
 import { CARD_SHAPES } from '../card/shape'
 import { cardCopy, phoneCopy } from '../copy'
-import { LOOP_DURATION_MS } from '../tray/timeline'
+import { LOOP_DURATION_MS } from '../run/timeline'
 import type { CardShape } from '../card/shape'
 import type { TokenFaceSpec } from '../faces'
 import type { CardInput, CardLayoutModel } from '../model'
-import type { LoopTimeline } from '../tray/timeline'
+import type { LoopTimeline } from '../run/timeline'
 import type { TrayRenderer } from '../tray/types'
 
 export interface VideoFormat {

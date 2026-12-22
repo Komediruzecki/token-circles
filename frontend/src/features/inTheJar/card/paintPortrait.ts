@@ -38,6 +38,7 @@ export function paintJarPortrait(
     isExample?: boolean
     eurRegion?: 'EUR' | 'EUR_DE' | 'EUR_HR'
     plateImage?: HTMLImageElement | null
+    customCoinBitmap?: HTMLCanvasElement | null
   }
 ): void {
   const pal = CARD_PALETTES[input.theme]
@@ -56,12 +57,12 @@ export function paintJarPortrait(
       ? formatMoneyWhole(displayTotal, input.currency)
       : baseCopy.headline
 
-  const tickLayout =
-    frame.countProgress < 0.999 && !frame.layout.isEmpty
-      ? { ...frame.layout, totalCents: Math.round(frame.layout.totalCents * frame.countProgress) }
+  const liveLayout =
+    input.display === 'amounts' && displayTotal !== frame.layout.totalCents && !frame.layout.isEmpty
+      ? { ...frame.layout, totalCents: displayTotal }
       : frame.layout
   const rowsCopy =
-    tickLayout === frame.layout ? baseCopy : jarCopy(input, tickLayout, isExample, eurRegion)
+    liveLayout === frame.layout ? baseCopy : jarCopy(input, liveLayout, isExample, eurRegion)
 
   const left = 64
   const right = 1016
@@ -102,6 +103,7 @@ export function paintJarPortrait(
   // 3. Column, scale object, and aligned right-edge layer amounts
   paintColumnStage(ctx, input, frame, baseCopy, PORTRAIT_STAGE, renderer, scale, {
     plateImage: opts?.plateImage ?? null,
+    customCoinBitmap: opts?.customCoinBitmap ?? null,
     drawAmounts: true,
     customInitial: input.customGood.name.trim() || 'I',
   })
@@ -113,7 +115,7 @@ export function paintJarPortrait(
   for (let i = 0; i < rows.length; i++) {
     const row = rows[i]!
     const by = baselines[i]!
-    const rowAlpha = frame.countProgress > 0.02 || input.display === 'shares' ? 1 : 0.15
+    const rowAlpha = 1
 
     if (i === 1) {
       ctx.strokeStyle = hairline

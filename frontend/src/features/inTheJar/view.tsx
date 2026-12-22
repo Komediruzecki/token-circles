@@ -1,4 +1,4 @@
-import { createEffect, createRoot, createSignal, onCleanup, onMount, Show } from 'solid-js'
+import { createEffect, createRoot, createSignal, on, onCleanup, onMount, Show } from 'solid-js'
 import { IN_THE_JAR } from '../../core/hashRoute'
 import { recordedScreen, THEME_KEY, themeFor } from '../../core/screenTheme'
 import { CardSwitch } from '../publicCards/CardSwitch'
@@ -43,6 +43,7 @@ function JarDesktopView(props: {
   const exporter = useJarExport({
     store: props.store,
     getRenderer: () => stageHandle!.getRenderer(),
+    ensureReady: () => stageHandle!.ensureReady(),
     shape: () => 'landscape',
   })
 
@@ -169,10 +170,16 @@ export default function InTheJarView(props: { shell?: PublicCardShellContext }) 
   const mobile = () => (props.shell ? props.shell.mobile() : standaloneMobile())
   const reducedMotion = () => (props.shell ? props.shell.reducedMotion() : standaloneReduced())
 
-  // Stop any desktop loop cleanly if the viewport crosses into phone width
-  createEffect(() => {
-    if (mobile() && playing()) setPlaying(false)
-  })
+  // Stop any running loop only when crossing the viewport breakpoint (never on mobile Pour again)
+  createEffect(
+    on(
+      mobile,
+      () => {
+        setPlaying(false)
+      },
+      { defer: true }
+    )
+  )
 
   // Keep shell theme and example-only currency synced in both directions
   createEffect(() => {

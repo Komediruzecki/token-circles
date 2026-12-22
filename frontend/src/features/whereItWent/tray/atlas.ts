@@ -1,43 +1,11 @@
 import { CanvasTexture, LinearFilter, LinearMipmapLinearFilter, NoColorSpace } from 'three'
+import { boxBlur2D } from '../../publicCards/mint/boxBlur'
 import { drawTokenFace } from '../faces'
 import type { TokenFaceSpec } from '../faces'
 
 export const ATLAS_GRID = 4
 export const ATLAS_CELL = 256
 export const ATLAS_SIZE = ATLAS_GRID * ATLAS_CELL // 1024
-
-/**
- * Separable 3-pass box blur over a single-channel Float32 buffer (radius r).
- * Hand-written so Safari works identically without relying on `ctx.filter`.
- */
-function boxBlur(src: Float32Array, size: number, radius: number): Float32Array {
-  const tmp = new Float32Array(size * size)
-  const dst = new Float32Array(size * size)
-  const win = radius * 2 + 1
-
-  for (let y = 0; y < size; y++) {
-    const row = y * size
-    for (let x = 0; x < size; x++) {
-      let acc = 0
-      for (let k = -radius; k <= radius; k++) {
-        const sx = Math.max(0, Math.min(size - 1, x + k))
-        acc += src[row + sx]!
-      }
-      tmp[row + x] = acc / win
-    }
-  }
-  for (let x = 0; x < size; x++) {
-    for (let y = 0; y < size; y++) {
-      let acc = 0
-      for (let k = -radius; k <= radius; k++) {
-        const sy = Math.max(0, Math.min(size - 1, y + k))
-        acc += tmp[sy * size + x]!
-      }
-      dst[y * size + x] = acc / win
-    }
-  }
-  return dst
-}
 
 /**
  * Build a 1024x1024 RGBA `CanvasTexture` holding up to 16 token faces (4x4 grid of 256px cells):
@@ -88,7 +56,7 @@ export function buildIconAtlas(faces: readonly TokenFaceSpec[], maxAnisotropy = 
         }
       }
 
-      const blurred = boxBlur(cellBuf, ATLAS_CELL, 2)
+      const blurred = boxBlur2D(cellBuf, ATLAS_CELL, ATLAS_CELL, 2)
 
       for (let y = 0; y < ATLAS_CELL; y++) {
         const ym = Math.max(0, y - 1)

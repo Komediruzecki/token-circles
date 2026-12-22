@@ -2501,19 +2501,21 @@ runtimes run (`transferLinks.ts`).
 - Tests: `analyticsRunningPeriod.test.tsx` (the real local-first router, rows dated later this
   month in one profile and in two), and `countedWindow` in `analyticsMath.test.ts`.
 
-### Where It Went (`/where-it-went`): standalone shareable 10x10 Patina token-tray card maker
+### Where It Went (`/where-it-went`) and In the Jar (`/in-the-jar`): standalone 3D shareable cards
 
-- **Standalone public route & zero-bloat isolation (`Root.tsx`, `index.tsx`, `core/hashRoute.ts`, `core/cardReturn.ts`, `buildOutputFiles.ts`, `sw.ts`, `vite.config.ts`):**
-  - Renders `WhereItWentPage` ahead of `App` on `/where-it-went` and `/#where-it-went` without loading private app shell chunks (`OrbitRail`, `OrbitAdd`, `GlobalUtility`), keeping main entry growth under +0.5 kB gzip.
-  - Emits `dist/where-it-went.html` with dedicated title, canonical URL, Open Graph and Twitter card metadata (`og-where-it-went.jpg`), plus service worker standalone path registration and `sitemap.xml` / `_headers` / `llms.txt` updates.
-- **Patina alloys, unified geometry & shaders (`features/whereItWent/tray/*`, `card/*`, `model.ts`, `allocate.ts`, `tones.ts`, `faces.ts`):**
-  - Hamilton largest-remainder 100-token allocation with boustrophedon snake ordering, nine fixed metal alloys (`Copper` through `Iron`, `Verdigris` kept with a struck relief ring, `Cuprite` past-100 overflow, `Unstruck` blank) and first-coin-only icons across every view and export.
-  - Single unified tray coordinate space (`CELL = 56`, `TOKEN_R = 23`, `WELL_R = 25.5`, `'none' | 'column' | 'row'` overflow axis) rendered by both a shared 2D coin painter (`coin2d.ts`, `flatTray.ts`) and a post-first-paint lazy Three.js WebGL renderer (`webglTray.ts`, `shaders.ts`, `atlas.ts`) with milled round wells, matte lathe-turned metallic lighting, Sobel icon relief, smooth ground dimming, and `forceContextLoss()` cleanup.
-- **Exports (`workers/gifWriter.ts`, `card/paintCard.ts`, `card/paintPortrait.ts`, `card/shape.ts`, `export/*`):**
-  - Supports both 4:3 landscape (`2400x1800` PNG, `960x720` GIF, `1440x1080` MP4/WebM) and feed-native 4:5 portrait (`1080x1350` PNG, `720x900` GIF, `1080x1350` MP4/WebM) shapes, plus Reddit source comment copy with Shares-only privacy guarantees.
-- **Phone-native `MobileView` & desktop builder (`features/whereItWent/mobile/*`, `controls/*`, `builder/*`, `data/*`, `components/deck/*`):**
-  - Below 1024px mounts a dedicated mobile view (`PatinaMark`, live claim/sub, high-DPI coin-only tray up to 3x DPR, two-column hairline key with `Income | Add group`, sticky `Share card` bar, and four sibling bottom sheets: scrim-less always-mounted Edit sheet with synchronous iOS focus and coin dimming, Add sheet with inline search, Options sheet, and Share sheet with pre-rendered PNG preview).
-  - At 1024px and up keeps the 372px builder beside the sticky landscape card with hairline sections, 20px alloy coins on filled tiles, and `PatinaMark`. Non-blocking `findAvailableEntries` + `readProfileSnapshot` + `aggregateProfileEntries` hydrate real cloud or local-first entries cleanly.
+- **Standalone public routes & zero-bloat isolation (`Root.tsx`, `index.tsx`, `core/hashRoute.ts`, `core/cardReturn.ts`, `buildOutputFiles.ts`, `sw.ts`, `vite.config.ts`, `features/publicCards/*`):**
+  - Renders `WhereItWentPage` and `InTheJarPage` inside a shared `PublicCards` shell ahead of `App` on `/where-it-went` and `/in-the-jar` without loading private app shell chunks (`OrbitRail`, `OrbitAdd`, `GlobalUtility`), keeping the main entry bundle under the 100 kB gzip budget and deferring Three.js completely past first paint via lazy dynamic imports.
+  - Emits `dist/where-it-went.html` and `dist/in-the-jar.html` with dedicated titles, canonical URLs, Open Graph and Twitter card metadata (`og-where-it-went.jpg`, `og-in-the-jar.jpg`), plus service worker standalone path registration and `sitemap.xml` / `_headers` / `llms.txt` updates.
+- **Shared Patina Mint PBR Engine (`features/publicCards/mint/*`):**
+  - Shared Khronos PBR Neutral tone-mapped studio environment (`studio.ts`), physically calibrated conductor F0 table (`alloys.ts`), precision struck lathe coin geometry (`coinGeometry.ts`), Cycles-baked 512px WebP normal/ORM/patina maps (`coinMaterial.ts`) with bare-copper raised rims and 72-flute milled reeding troughs, plus pure-JS `boxBlur2D` (avoiding Safari `ctx.filter` bugs) and `webglcontextrestored` recovery on both stages.
+- **Where It Went: Still Standing 3D domino ring (`features/whereItWent/run/*`, `card/*`, `mobile/*`, `builder/*`):**
+  - Hamilton largest-remainder 100-coin allocation with nine fixed metal alloys, bare-copper-rimmed verdigris kept coins, cuprite past-100 overflow arc, honed basalt/limestone circular lathe-groove floor with inlaid center figure, and copper satellite ball.
+  - Cyclic multi-pass contact solver (`resolveDynamicRingPoses`) guarantees zero coin interpenetration, zero hovering, and smooth per-frame motion across Balanced, Tight, Blank, Overspent, Month/Year morph, and live edit transitions.
+  - Dedicated below-1024px `MobileView` computes edited-group bounds via pure-math `projectWorldPoint` so edited coins stay visible above the scrim-less edit sheet.
+- **In the Jar: Core Sample 3D glass cylinder (`features/inTheJar/column/*`, `scale/*`, `card/*`, `mobile/*`, `scripts/in-the-jar/bake-pour.mjs`):**
+  - Two-pass PBR optical borosilicate glass renderer (`webglColumn.ts`, `glassShader.ts`): Pass 1 renders Rapier3D-baked tumbled struck coins (`piles.bin`, 25 height classes, 75 kB raw / 70 kB gzip, distinct per-layer rigid isometries), crinkled 5-plate emerald-inked legal-safe cotton Circle notes (`circleNoteArt.ts`), and turned engraved brass year rings (`engraving.ts`) into an MSAA HalfFloat + depth target; Pass 2 applies Snell cylindrical refraction, 12-tap depth contact AO, and Khronos PBR Neutral tone mapping.
+  - Photographic dark/light WebP scale plates (`bread`, `cookies`, `milk`, `coffee`, `groceries`, `rent`) aligned on measured `footRow`, plus a lazy-loaded 96-segment custom 3D copper coin on a turned brass cradle (`customCoin.ts`, `640x512` unclipped shadow and cradle).
+  - Blocks export with an inline error if `piles.bin` fails to load, awaits full 3D/font/plate readiness before PNG/GIF/MP4 export, and strips all currency amounts, prices, and unit counts across canvas, alt text, and comments in Hide amounts mode.
 
 ### What the Dashboard says about months: like-for-like changes, a bar for every month, a month that has not started (#922)
 

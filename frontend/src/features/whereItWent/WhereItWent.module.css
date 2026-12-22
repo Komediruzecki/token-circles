@@ -722,14 +722,14 @@
 .trayFrame {
   position: relative;
   width: 100%;
-  aspect-ratio: 1 / 1;
+  aspect-ratio: 640 / 560;
   background: var(--bg);
   opacity: 0.99;
   transition: opacity var(--motion-fast) var(--ease-standard);
 }
 
 .trayFrameTall {
-  aspect-ratio: 560 / 632;
+  aspect-ratio: 640 / 560;
 }
 
 .cardFrameWebgl {
@@ -860,8 +860,8 @@
   flex: 1 1 auto;
   display: flex;
   flex-direction: column;
-  gap: 16px;
-  padding-bottom: 16px;
+  gap: 12px;
+  padding-bottom: 12px;
 }
 
 .mobileClaimBlock {
@@ -886,6 +886,10 @@
   line-height: 36px;
 }
 
+.mobileClaimKept {
+  color: var(--income-text);
+}
+
 .mobileClaimShort {
   color: var(--danger-text);
 }
@@ -900,12 +904,12 @@
 .mobileStageArea {
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: 12px;
 }
 
 .mobileTrayWrap {
-  width: 101.82%;
-  margin-inline: -0.91%;
+  width: calc(100% + 24px);
+  margin-inline: -12px;
 }
 
 @media (orientation: landscape) and (max-height: 540px) {
@@ -1007,6 +1011,10 @@
   font-weight: 500;
   font-variant-numeric: tabular-nums;
   color: var(--text);
+}
+
+.keyRowAmountKept {
+  color: var(--income-text);
 }
 
 .keyActions {

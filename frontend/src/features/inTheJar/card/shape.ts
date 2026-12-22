@@ -24,6 +24,7 @@ export interface JarShapeSpec {
       isExample?: boolean
       eurRegion?: 'EUR' | 'EUR_DE' | 'EUR_HR'
       plateImage?: HTMLImageElement | null
+      customCoinBitmap?: HTMLCanvasElement | null
     }
   ) => void
 }

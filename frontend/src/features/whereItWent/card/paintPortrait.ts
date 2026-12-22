@@ -1,7 +1,8 @@
 import { cardCopy, formatMoneyWhole, formatTokenMoney, phoneCopy, shortGroupLabel } from '../copy'
+import { buildRingProjection, projectWorldPoint } from '../run/pick'
 import { CARD_PALETTES, METAL_KEPT, METAL_SHORT } from '../tones'
 import { paintCoin } from '../tray/coin2d'
-import { PORTRAIT, trayPoint, trayWindow } from './geometry'
+import { PORTRAIT, trayWindow } from './geometry'
 import { paintBrandMark } from './paintMark'
 import type { TokenFaceSpec } from '../faces'
 import type { CardInput } from '../model'
@@ -41,7 +42,7 @@ function fitGroupLabel(ctx: CanvasRenderingContext2D, label: string, maxWidth: n
 }
 
 /**
- * Paint the 1080 x 1350 (4:5 feed-native) portrait card onto `ctx` at `scale`.
+ * Paint the 1080 x 1350 (4:5 feed-native) portrait Still Standing card onto `ctx` at `scale`.
  * All typography stays at 34..80px so every figure remains crisp inside a 390px phone feed.
  */
 export function paintPortrait(
@@ -58,20 +59,30 @@ export function paintPortrait(
   const isShares = input.display === 'shares'
   const lead = layout.lead
 
+  let claimText = pCopy.claim
+  if (pCopy.tone === 'kept' && frame.run && frame.run.standingCount !== layout.keptTokens) {
+    claimText = `${frame.run.standingCount} still standing`
+  }
+
   const entries: KeyEntry[] = layout.rows
     .map((row, idx) => ({ row, idx }))
     .filter(({ row }) => row.money[lead] > 0 || row.tokens > 0)
-    .map(({ row, idx }) => ({
-      label: row.label,
-      value: isShares
-        ? row.tokens === 0 && row.money[lead] > 0
-          ? '<1%'
-          : `${row.tokens}%`
-        : formatMoneyWhole(row.money[lead], input.currency),
-      metal: row.inTray === 0 && row.tokens > 0 ? METAL_SHORT : row.tone,
-      face: row.face,
-      alpha: frame.rowAlpha[idx] ?? 1,
-    }))
+    .map(({ row, idx }) => {
+      const p = frame.run?.rowProgress[idx] ?? 1
+      const liveTokens = p >= 0.999 ? row.tokens : Math.round(row.tokens * p)
+      const liveCents = p >= 0.999 ? row.money[lead] : Math.round(row.money[lead] * p)
+      return {
+        label: row.label,
+        value: isShares
+          ? liveTokens === 0 && row.money[lead] > 0 && p >= 0.999
+            ? '<1%'
+            : `${liveTokens}%`
+          : formatMoneyWhole(liveCents, input.currency),
+        metal: row.inTray === 0 && row.tokens > 0 ? METAL_SHORT : row.tone,
+        face: row.face,
+        alpha: frame.rowAlpha[idx] ?? 1,
+      }
+    })
 
   if (!layout.isEmpty && layout.scale === 'income') {
     if (layout.kept[lead] < 0) {
@@ -90,7 +101,7 @@ export function paintPortrait(
       entries.push({
         label: 'Kept',
         value: isShares
-          ? `${layout.keptTokens}%`
+          ? `${frame.run ? frame.run.standingCount : layout.keptTokens}%`
           : formatMoneyWhole(layout.kept[lead], input.currency),
         metal: METAL_KEPT,
         alpha: frame.claimAlpha,
@@ -99,16 +110,21 @@ export function paintPortrait(
   }
 
   const rows = frame.keyRows ?? Math.ceil(entries.length / 2)
-  const pitch = rows <= 3 ? 58 : rows === 4 ? 54 : 50
-  const keyTop = 1244 - rows * pitch
-  const top = input.period === 'both' ? 264 : 220
-  const axis: Axis =
-    (frame.rail ?? (layout.overflow.length > 0 || layout.overflowMore > 0)) ? 'column' : 'none'
+  const pitch = rows <= 3 ? 60 : rows === 4 ? 54 : 50
+  const keyTop = 1236 - rows * pitch
+  const top = input.period === 'both' ? 256 : 216
+  const axis: Axis = 'none'
   const { w, h } = trayWindow(axis)
-  const k = Math.min(952 / (w - 10), (keyTop - 26 - top) / (h - 10))
-  const contentW = k * (w - 10)
-  const left = 540 - contentW / 2
+  const contentW = 960
+  const left = (PORTRAIT.w - contentW) / 2
   const right = left + contentW
+
+  const availH = Math.max(240, keyTop - 24 - top)
+  const k = Math.min(contentW / w, availH / h)
+  const stampW = w * k
+  const stampH = h * k
+  const stampX = (PORTRAIT.w - stampW) / 2
+  const stampY = top + (availH - stampH) / 2
 
   ctx.save()
   ctx.setTransform(scale, 0, 0, scale, 0, 0)
@@ -117,12 +133,12 @@ export function paintPortrait(
   ctx.fillStyle = pal.ground
   ctx.fillRect(0, 0, PORTRAIT.w, PORTRAIT.h)
 
-  // 2. Headline and subline aligned to coin outer left edge
+  // 2. Headline and subline
   const textAlpha = frame.textAlpha ?? 1
   let claimSize = 80
   while (claimSize > 60) {
     ctx.font = `600 ${claimSize}px ${DISPLAY_FONT}`
-    if (ctx.measureText(pCopy.claim).width <= contentW) break
+    if (ctx.measureText(claimText).width <= contentW) break
     claimSize -= 2
   }
 
@@ -130,10 +146,15 @@ export function paintPortrait(
     ctx.save()
     ctx.globalAlpha = frame.claimAlpha
     ctx.font = `600 ${claimSize}px ${DISPLAY_FONT}`
-    ctx.fillStyle = pCopy.tone === 'short' ? pal.shortHeadline : pal.ink
+    ctx.fillStyle =
+      pCopy.tone === 'kept'
+        ? pal.keptHeadline
+        : pCopy.tone === 'short'
+          ? pal.shortHeadline
+          : pal.ink
     ctx.textAlign = 'left'
     ctx.textBaseline = 'alphabetic'
-    ctx.fillText(fitTextEllipsis(ctx, pCopy.claim, contentW), left, 122)
+    ctx.fillText(fitTextEllipsis(ctx, claimText, contentW), left, 122)
     ctx.restore()
   }
 
@@ -156,18 +177,19 @@ export function paintPortrait(
     ctx.restore()
   }
 
-  // 3. Stamp tray synchronously 1:1 in pixel space
+  // 3. Stamp Still Standing sculpture synchronously 1:1 in pixel space
   const traySource = tray.draw(frame, k * scale, axis)
   ctx.save()
   ctx.setTransform(1, 0, 0, 1, 0, 0)
-  ctx.drawImage(traySource, Math.round((left - 5 * k) * scale), Math.round((top - 5 * k) * scale))
+  ctx.drawImage(traySource, Math.round(stampX * scale), Math.round(stampY * scale))
   ctx.restore()
 
-  // 3b. "+N" plain text in tenth overflow slot when spentTokens > 110 (cap 99+)
-  if (layout.overflowMore > 0 && frame.claimAlpha > 0.02) {
-    const pt = trayPoint(10, 0, axis)
-    const sx = left - 5 * k + pt.x * k
-    const sy = top - 5 * k + pt.y * k
+  // 3b. "+N" plain text at outer cuprite overflow arc end
+  if (layout.overflowMore > 0 && frame.run?.moreAnchor && frame.claimAlpha > 0.02) {
+    const cam = buildRingProjection(w / h, axis, true)
+    const pt = projectWorldPoint(cam, frame.run.moreAnchor)
+    const sx = stampX + pt.u * stampW
+    const sy = stampY + pt.v * stampH
     const label = layout.overflowMore > 99 ? '99+' : `+${layout.overflowMore}`
     ctx.save()
     ctx.globalAlpha = frame.claimAlpha
@@ -175,11 +197,11 @@ export function paintPortrait(
     ctx.font = `600 28px ${UI_FONT}`
     ctx.textAlign = 'center'
     ctx.textBaseline = 'middle'
-    ctx.fillText(label, sx, sy + 1)
+    ctx.fillText(label, sx, sy)
     ctx.restore()
   }
 
-  // 4. Two-column hairline key below tray (left column first, Kept or Short last)
+  // 4. Two-column hairline key below sculpture
   if (entries.length > 0) {
     const colGap = 48
     const colW = (contentW - colGap) / 2
@@ -203,7 +225,7 @@ export function paintPortrait(
 
       ctx.font = `500 ${keyFont}px ${UI_FONT}`
       const valW = ctx.measureText(entry.value).width
-      ctx.fillStyle = pal.ink
+      ctx.fillStyle = entry.metal === METAL_KEPT ? pal.keptHeadline : pal.ink
       ctx.textAlign = 'right'
       ctx.textBaseline = 'middle'
       ctx.fillText(entry.value, colX + colW, rowMidY)
@@ -214,7 +236,6 @@ export function paintPortrait(
       const labelMaxW = Math.max(60, colW - coinR * 2 - coinGap - valW - 14)
       ctx.fillText(fitGroupLabel(ctx, entry.label, labelMaxW), colX + coinR * 2 + coinGap, rowMidY)
 
-      // Hairline between rows of the same column only
       const colCount = col === 0 ? rows : entries.length - rows
       if (r < colCount - 1) {
         const lineY = Math.round(keyTop + (r + 1) * pitch) + 0.5
@@ -230,7 +251,7 @@ export function paintPortrait(
     }
   }
 
-  // 5. Footer at baseline 1292: scale legend left, mark + tokencircles.com right
+  // 5. Footer at baseline 1292
   ctx.font = `400 36px ${UI_FONT}`
   ctx.fillStyle = pal.secondary
   ctx.textBaseline = 'alphabetic'
@@ -248,7 +269,6 @@ export function paintPortrait(
     const leftMaxW = Math.max(120, contentW - rightBlockW - 24)
     let footerLeft = cCopy.footerLeft
     if (ctx.measureText(footerLeft).width > leftMaxW && !isShares && !layout.isEmpty) {
-      // Drop period wording first before falling back to ellipsis
       footerLeft = `1 token = ${formatTokenMoney(layout.tokenCents[lead], input.currency)}`
     }
     ctx.fillText(fitTextEllipsis(ctx, footerLeft, leftMaxW), left, 1292)

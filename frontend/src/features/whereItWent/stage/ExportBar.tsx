@@ -9,6 +9,7 @@ import type { TrayRenderer } from '../tray/types'
 export function ExportBar(props: {
   store: CardStore
   getRenderer: () => TrayRenderer
+  ensureReady?: () => Promise<TrayRenderer>
   playing: boolean
   reducedMotion: boolean
   onTogglePlay: () => void
@@ -16,6 +17,7 @@ export function ExportBar(props: {
   const exporter = useCardExport({
     store: props.store,
     getRenderer: props.getRenderer,
+    ensureReady: props.ensureReady,
     shape: () => 'landscape',
   })
 

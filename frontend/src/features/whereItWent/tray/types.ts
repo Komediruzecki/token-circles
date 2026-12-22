@@ -1,34 +1,31 @@
 import type { Axis } from '../card/geometry'
 import type { TokenFaceSpec } from '../faces'
 import type { CardLayoutModel, ThemePolarity, Tone } from '../model'
+import type { StillStandingPose } from '../run/timeline'
 
-/** Visual state of one side of a token. */
+/** Visual state of one side of a token (retained for legacy helper compatibility). */
 export interface TokenSide {
   kind: 'blank' | 'spent' | 'kept' | 'short'
-  /** Index into the active face list, or -1 for non-start / blank / kept coins. */
   faceIndex: number
   tone: Tone
 }
 
-/** One animated token slot (0..99 in tray snake order, 100..109 in cuprite overflow slots). */
+/** Legacy slot pose placeholder kept in TrayFrame for type stability. */
 export interface TokenPose {
   col: number
   row: number
   visible: boolean
   front: TokenSide
   back: TokenSide
-  /** 0 = front facing viewer, 1 = back facing viewer (180 deg turn). */
   turn: number
-  /** +1 flips left-to-right, -1 flips right-to-left (matches snake direction). */
   dir: 1 | -1
-  /** Scale/opacity multiplier for cuprite overflow arrival (0..1). */
   pop: number
 }
 
-/** Complete snapshot passed to either flatTray or webglTray and card painters. */
+/** Complete snapshot passed to Still Standing renderers (`webglRun` / `flatRun`) and card painters. */
 export interface TrayFrame {
   tokens: readonly TokenPose[]
-  /** Per-row opacity (0..1) during deal loop stagger. */
+  /** Per-row opacity (0..1) during cascade loop. */
   rowAlpha: readonly number[]
   /** Right headline/claim opacity (0..1). */
   claimAlpha: number
@@ -44,8 +41,10 @@ export interface TrayFrame {
   activeModel: CardLayoutModel
   /** Optional crossfade blend between primary and secondary models (0 = primary, 1 = secondary). */
   modelBlend: number
-  /** Secondary layout model during Month <-> Year loop, if any. */
+  /** Secondary layout model during Month <-> Year loop or dual-orbit landscape mode, if any. */
   secondaryModel: CardLayoutModel | null
+  /** Full 3D Still Standing ring state for `webglRun` and `flatRun`. */
+  run?: StillStandingPose
 }
 
 export interface TrayRenderer {
@@ -53,5 +52,6 @@ export interface TrayRenderer {
   setTheme(theme: ThemePolarity): void
   setFaces(faces: readonly TokenFaceSpec[]): void
   draw(frame: TrayFrame, pxPerUnit: number, axis?: Axis): CanvasImageSource
+  waitReady?: () => Promise<void>
   dispose(): void
 }

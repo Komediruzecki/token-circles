@@ -3,10 +3,13 @@ import { recordLoopVideo } from '../../publicCards/export/recordVideo'
 import { ensureCardFonts } from '../../whereItWent/card/fonts'
 import { CARD_PALETTES, hexToRgbTuple } from '../../whereItWent/tones'
 import { JAR_SHAPES } from '../card/shape'
+import { loadPileAtlas } from '../column/pourData'
 import { buildColumnScene, poseScene } from '../column/scene'
 import { JAR_LOOP_DURATION_MS, jarGifSchedule } from '../column/timeline'
 import { jarCopy } from '../copy'
+import { resolveGoodPriceCents } from '../goods'
 import { layoutJar } from '../layout'
+import { loadCustomScaleCoin } from '../scale/customCoinLoader'
 import { loadScalePlate } from '../scale/scaleObjects'
 import type { RgbColor } from 'gifenc'
 import type { CardShape } from '../../whereItWent/card/shape'
@@ -54,12 +57,23 @@ async function prepareExportAssets(
     ...copy.cardRows.map((r) => `${r.left} ${r.right} ${r.landscapeBig}`),
   ].join(' ')
 
-  const [, plateImage] = await Promise.all([
+  const isCustom = copy.scaleObject === 'custom'
+  const [, plateImage, customCoinBitmap, atlas] = await Promise.all([
     ensureCardFonts(sample),
-    copy.scaleObject ? loadScalePlate(copy.scaleObject, input.theme, 5000) : Promise.resolve(null),
+    copy.scaleObject && !isCustom
+      ? loadScalePlate(copy.scaleObject, input.theme, 5000)
+      : Promise.resolve(null),
+    isCustom
+      ? loadCustomScaleCoin(input.customGood.name.trim() || 'I', input.theme)
+      : Promise.resolve(null),
+    loadPileAtlas(),
   ])
-  const scene = buildColumnScene(layout, input.theme)
-  return { spec, layout, copy, scene, plateImage }
+  if (!layout.isEmpty && !atlas) {
+    throw new Error('Could not load jar pieces. Check your connection and try again.')
+  }
+  const goodPricesCents = input.goods.map((g) => resolveGoodPriceCents(g, input, eurRegion))
+  const scene = buildColumnScene(layout, input.theme, { atlas, goodPricesCents })
+  return { spec, layout, copy, scene, plateImage, customCoinBitmap }
 }
 
 /** Export a finished Core Sample PNG (2400 x 1800 landscape or 1080 x 1350 portrait). */
@@ -70,7 +84,13 @@ export async function exportJarPng(
   isExample: boolean,
   eurRegion: 'EUR' | 'EUR_DE' | 'EUR_HR'
 ): Promise<Blob> {
-  const { spec, scene, plateImage } = await prepareExportAssets(input, shape, isExample, eurRegion)
+  const { spec, scene, plateImage, customCoinBitmap } = await prepareExportAssets(
+    input,
+    shape,
+    isExample,
+    eurRegion
+  )
+  await renderer.waitReady?.()
   const canvas = document.createElement('canvas')
   canvas.width = Math.round(spec.w * spec.pngScale)
   canvas.height = Math.round(spec.h * spec.pngScale)
@@ -82,6 +102,7 @@ export async function exportJarPng(
     isExample,
     eurRegion,
     plateImage,
+    customCoinBitmap,
   })
 
   return await new Promise<Blob>((resolve, reject) => {
@@ -102,7 +123,13 @@ export async function exportJarGif(
   onProgress: (ratio: number) => void,
   signal: AbortSignal
 ): Promise<Blob> {
-  const { spec, scene, plateImage } = await prepareExportAssets(input, shape, isExample, eurRegion)
+  const { spec, scene, plateImage, customCoinBitmap } = await prepareExportAssets(
+    input,
+    shape,
+    isExample,
+    eurRegion
+  )
+  await renderer.waitReady?.()
   return await encodeLoopGif(
     {
       width: spec.w,
@@ -111,13 +138,14 @@ export async function exportJarGif(
       fallbackScale: spec.gifFallbackScale,
       schedule: jarGifSchedule(),
       pinned: pinnedColorsFor(input),
-      sampleTimes: [0, 3400, 5000],
+      sampleTimes: [0, 3200, 5200],
       paint: (ctx, ms, scale) => {
         const frame = poseScene(scene, ms)
         spec.paint(ctx, input, frame, renderer, scale, {
           isExample,
           eurRegion,
           plateImage,
+          customCoinBitmap,
         })
       },
     },
@@ -137,7 +165,13 @@ export async function exportJarVideo(
   onProgress: (ratio: number) => void,
   signal: AbortSignal
 ): Promise<Blob> {
-  const { spec, scene, plateImage } = await prepareExportAssets(input, shape, isExample, eurRegion)
+  const { spec, scene, plateImage, customCoinBitmap } = await prepareExportAssets(
+    input,
+    shape,
+    isExample,
+    eurRegion
+  )
+  await renderer.waitReady?.()
   return await recordLoopVideo(
     {
       width: spec.w,
@@ -150,6 +184,7 @@ export async function exportJarVideo(
           isExample,
           eurRegion,
           plateImage,
+          customCoinBitmap,
         })
       },
     },

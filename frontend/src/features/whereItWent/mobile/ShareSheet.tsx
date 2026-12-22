@@ -5,11 +5,16 @@ import type { CardShape } from '../card/shape'
 import type { CardStore } from '../createCard'
 import type { TrayRenderer } from '../tray/types'
 
-export function ShareSheet(props: { store: CardStore; getRenderer: () => TrayRenderer }) {
+export function ShareSheet(props: {
+  store: CardStore
+  getRenderer: () => TrayRenderer
+  ensureReady?: () => Promise<TrayRenderer>
+}) {
   const [shape, setShape] = createSignal<CardShape>('portrait')
   const exporter = useCardExport({
     store: props.store,
     getRenderer: props.getRenderer,
+    ensureReady: props.ensureReady,
     shape,
   })
 

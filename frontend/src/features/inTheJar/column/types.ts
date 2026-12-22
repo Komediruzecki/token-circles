@@ -1,5 +1,5 @@
 import type { ThemePolarity, Tone } from '../../whereItWent/model'
-import type { JarLayoutModel, LayerMix } from '../model'
+import type { JarLayoutModel } from '../model'
 
 export interface CoinPose {
   layerIndex: number
@@ -9,7 +9,16 @@ export interface CoinPose {
   nx: number
   ny: number
   nz: number
+  /** Unit quaternion rotating coin local +Y to world orientation (supports tumble & spin-down). */
+  qx: number
+  qy: number
+  qz: number
+  qw: number
   oxidation: number
+  /** Patina growth factor g in [0..0.85] for PBR copper -> verdigris material. */
+  patina: number
+  /** Baked 64-ray ambient visibility in [0.08..1.0] for Lagarde specular occlusion. */
+  vis: number
   isYear: boolean
   alloyTone: Tone
   seed: number
@@ -26,6 +35,7 @@ export interface NotePose {
   pitch: number
   roll: number
   bend: number
+  vis: number
   seed: number
   scale: number
   dim: number
@@ -45,30 +55,22 @@ export interface ColumnFrame {
   coins: CoinPose[]
   notes: NotePose[]
   discs: DiscPose[]
-  /** Core dark shadow cylinder per active layer so occluded gaps stay deep. */
-  cores: Array<{
-    bottom: number
-    top: number
-    dim: number
-    oxidation: number
-    isYear: boolean
-    alloyTone: Tone
-    mix: LayerMix
-  }>
   goalRingY: number | null
   goalRingAlpha: number
-  /** Vertical clear-line Y during loop reset (null when not clearing). */
-  clearLineY: number | null
   /** Specular sweep along glass front (0..1, null when inactive). */
   sweep: number | null
-  /** Scale object drop offset in units (0 = resting on ground) and alpha. */
+  /** Scale object stays stationary on the table through the entire loop (0 / 1). */
   objectDropY: number
   objectAlpha: number
   /** Per-layer amount opacity (0..1). */
   amountAlpha: number[]
-  /** Headline total interpolation in cents (for counting up during the loop). */
+  /** Per-layer landed cents in this frame (sum strictly equals `displayTotalCents`). */
+  layerCents: number[]
+  /** Headline total in cents (strictly equals sum of `layerCents`). */
   displayTotalCents: number
-  /** Goods count tick progress (0..1). */
+  /** Per-good live purchasing-power counts corresponding to `displayTotalCents`. */
+  goodsCounts: number[]
+  /** Goods count tick progress (0..1, derived from `displayTotalCents / totalCents`). */
   countProgress: number
   /** Active layout snapshot for this frame. */
   layout: JarLayoutModel
@@ -77,5 +79,6 @@ export interface ColumnFrame {
 export interface ColumnRenderer {
   readonly kind: 'flat' | 'webgl'
   draw(frame: ColumnFrame, pxPerUnit: number): CanvasImageSource
+  waitReady?: () => Promise<void>
   dispose(): void
 }

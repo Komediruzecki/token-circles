@@ -1,5 +1,5 @@
 import { formatFileSize, useExportJobs } from '../../publicCards/export/useExportJobs'
-import { createLoopTimeline } from '../tray/timeline'
+import { createLoopTimeline } from '../run/timeline'
 import { copyRedditComment } from './comment'
 import { exportCardGif } from './gif'
 import { exportCardPng } from './png'
@@ -25,8 +25,16 @@ export function slugFileName(store: CardStore, ext: string): string {
 export function useCardExport(opts: {
   store: CardStore
   getRenderer: () => TrayRenderer
+  ensureReady?: () => Promise<TrayRenderer>
   shape: () => CardShape
 }) {
+  const resolveRenderer = async (): Promise<TrayRenderer> => {
+    if (opts.ensureReady) return await opts.ensureReady()
+    const r = opts.getRenderer()
+    await r.waitReady?.()
+    return r
+  }
+
   return useExportJobs({
     invalidationKey: () => [
       opts.store.primaryLayout(),
@@ -42,14 +50,17 @@ export function useCardExport(opts: {
     renderPng: async () => {
       const snapInput = opts.store.input()
       const snapLayout = opts.store.primaryLayout()
+      const snapSecondary = opts.store.secondaryLayout()
       const cat = opts.store.faceCatalogue()
+      const renderer = await resolveRenderer()
       return await exportCardPng(
         snapInput,
         snapLayout,
-        opts.getRenderer(),
+        renderer,
         [...cat.faces],
         cat.indexOf,
-        opts.shape()
+        opts.shape(),
+        snapSecondary
       )
     },
     renderGif: async (onProgress, signal) => {
@@ -57,12 +68,18 @@ export function useCardExport(opts: {
       const snapLayout = opts.store.primaryLayout()
       const snapSecondary = opts.store.secondaryLayout()
       const cat = opts.store.faceCatalogue()
-      const timeline = createLoopTimeline(snapLayout, snapSecondary, cat.indexOf)
+      const renderer = await resolveRenderer()
+      const timeline = createLoopTimeline(
+        snapLayout,
+        snapSecondary,
+        cat.indexOf,
+        opts.shape() === 'landscape'
+      )
       return await exportCardGif(
         snapInput,
         snapLayout,
         timeline,
-        opts.getRenderer(),
+        renderer,
         [...cat.faces],
         onProgress,
         signal,
@@ -74,12 +91,18 @@ export function useCardExport(opts: {
       const snapLayout = opts.store.primaryLayout()
       const snapSecondary = opts.store.secondaryLayout()
       const cat = opts.store.faceCatalogue()
-      const timeline = createLoopTimeline(snapLayout, snapSecondary, cat.indexOf)
+      const renderer = await resolveRenderer()
+      const timeline = createLoopTimeline(
+        snapLayout,
+        snapSecondary,
+        cat.indexOf,
+        opts.shape() === 'landscape'
+      )
       return await exportCardVideo(
         snapInput,
         snapLayout,
         timeline,
-        opts.getRenderer(),
+        renderer,
         [...cat.faces],
         fmt,
         onProgress,

@@ -133,6 +133,7 @@ function DesktopView(props: {
           <ExportBar
             store={props.store}
             getRenderer={() => stageHandle!.getRenderer()}
+            ensureReady={() => stageHandle!.ensureReady()}
             playing={props.playing}
             reducedMotion={props.reducedMotion}
             onTogglePlay={() => {

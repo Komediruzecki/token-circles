@@ -164,29 +164,10 @@ export function createFlatColumnRenderer(initialTheme: ThemePolarity): ColumnRen
     // Inner clip for column contents (radius 94)
     ctx.save()
     ctx.beginPath()
-    ctx.rect(
-      cx - GLASS_INNER_RADIUS,
-      frame.clearLineY !== null ? toScreenY(frame.clearLineY) : 0,
-      GLASS_INNER_RADIUS * 2,
-      win.h
-    )
+    ctx.rect(cx - GLASS_INNER_RADIUS, 0, GLASS_INNER_RADIUS * 2, win.h)
     ctx.clip()
 
-    // 3. Dark inner core per layer so gaps between front coins stay rich
-    for (const core of frame.cores) {
-      const topY = toScreenY(core.top)
-      const botY = toScreenY(core.bottom)
-      const baseHex =
-        core.mix === 'notes'
-          ? isDark
-            ? '#6D6552'
-            : '#A69D88'
-          : agedMetalHex(frame.theme, core.oxidation, core.isYear, core.alloyTone)
-      ctx.fillStyle = mixHex(scaleHex(baseHex, 0.34), pal.ground, 0.6 * core.dim)
-      ctx.fillRect(cx - GLASS_INNER_RADIUS, topY, GLASS_INNER_RADIUS * 2, Math.max(0, botY - topY))
-    }
-
-    // 4. Sort and paint coins & notes far-to-near (z ascending, then y ascending)
+    // 3. Sort and paint coins & notes far-to-near (z ascending, then y ascending)
     type DrawItem =
       | { kind: 'coin'; z: number; y: number; idx: number }
       | { kind: 'note'; z: number; y: number; idx: number }
@@ -194,12 +175,10 @@ export function createFlatColumnRenderer(initialTheme: ThemePolarity): ColumnRen
     const items: DrawItem[] = []
     for (let i = 0; i < frame.coins.length; i++) {
       const c = frame.coins[i]!
-      if (frame.clearLineY !== null && c.y > frame.clearLineY) continue
       items.push({ kind: 'coin', z: c.z, y: c.y, idx: i })
     }
     for (let i = 0; i < frame.notes.length; i++) {
       const nt = frame.notes[i]!
-      if (frame.clearLineY !== null && nt.y > frame.clearLineY) continue
       items.push({ kind: 'note', z: nt.z, y: nt.y, idx: i })
     }
     items.sort((a, b) => a.z - b.z || a.y - b.y)
@@ -243,7 +222,6 @@ export function createFlatColumnRenderer(initialTheme: ThemePolarity): ColumnRen
     // 5. Brushed-brass engraved year discs
     for (const disc of frame.discs) {
       if (disc.alpha <= 0.01) continue
-      if (frame.clearLineY !== null && disc.y > frame.clearLineY) continue
       const discTopY = toScreenY(disc.y + 22)
       const discBotY = toScreenY(disc.y)
       const discH = discBotY - discTopY
