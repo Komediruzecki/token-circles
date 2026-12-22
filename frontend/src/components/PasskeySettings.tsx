@@ -51,7 +51,7 @@ export default function PasskeySettings() {
     try {
       const result = await registerPasskey('This device', reauth ? { reauth } : undefined)
       if (result.ok) {
-        toast('Passkey added — you can now sign in with it', 'success')
+        toast('Passkey added. You can sign in with it now.', 'success')
         setReauthNeeded(false)
         reauthForm.reset()
         void load()

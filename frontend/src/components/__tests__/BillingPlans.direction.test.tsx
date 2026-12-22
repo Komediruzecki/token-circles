@@ -118,6 +118,10 @@ describe('the direction each paid card points', () => {
     // Downgrade button that cannot be clicked.
     expect(host.textContent).toContain('Coming soon')
     expect(ctaLabels()).toEqual(['Upgrade'])
+    // Words, not a primary button that cannot be pressed.
+    expect(
+      [...host.querySelectorAll('button')].some((b) => b.textContent?.includes('Coming soon'))
+    ).toBe(false)
   })
 
   it('never puts a CTA on the plan you are already on', async () => {

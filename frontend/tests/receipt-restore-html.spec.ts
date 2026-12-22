@@ -118,7 +118,7 @@ async function restoreLocallyWith(page: Page, file: ReceiptFile): Promise<void> 
   await gotoServerless(page, 'settings', 'settings-header')
   await page.getByTestId('settings-tab-data').click()
   const downloading = page.waitForEvent('download')
-  await page.getByRole('button', { name: 'Export Full Backup (JSON)' }).click()
+  await page.getByRole('button', { name: 'Export full backup (JSON)' }).click()
   const backup = JSON.parse(await readFile((await (await downloading).path())!, 'utf8')) as Backup
   // The newest transaction of the first profile: a restore opens on that profile, and its list
   // shows the row first. The newest of all three is another profile's on some days.

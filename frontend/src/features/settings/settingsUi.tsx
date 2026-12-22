@@ -153,6 +153,11 @@ export const IconUsers = () => (
     <path d="M16 5.2a3.2 3.2 0 010 6M17.5 20a5.5 5.5 0 00-3-4.9" />
   </Svg>
 )
+export const IconSwap = () => (
+  <Svg>
+    <path d="M7 4L3 8l4 4M3 8h14M17 20l4-4-4-4M21 16H7" />
+  </Svg>
+)
 export const IconTerminal = () => (
   <Svg>
     <rect x="3" y="4" width="18" height="16" rx="2" />

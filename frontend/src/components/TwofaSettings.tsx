@@ -143,7 +143,7 @@ export default function TwofaSettings() {
       enrollForm.reset()
       setView('enroll')
     } catch {
-      toast('Network problem — try again', 'error')
+      toast('Network problem. Try again.', 'error')
     } finally {
       setBusy(false)
     }
@@ -154,7 +154,7 @@ export default function TwofaSettings() {
       await window.navigator.clipboard.writeText(recoveryCodes().join('\n'))
       toast('Recovery codes copied', 'success')
     } catch {
-      toast('Copy failed — select and copy them manually', 'error')
+      toast("Couldn't copy them. Select and copy them by hand.", 'error')
     }
   }
 
@@ -245,7 +245,7 @@ export default function TwofaSettings() {
             }}
           >
             {status()!.recoveryCodesLeft === 0
-              ? 'No recovery codes left — if you lose the authenticator now, this account cannot be recovered. Disable and re-enable two-factor to get a fresh set while you still can.'
+              ? 'No recovery codes left. If you lose the authenticator now, this account cannot be recovered. Turn two-factor off and on again to get a fresh set while you still can.'
               : 'Recovery codes are running low. Disable and re-enable two-factor to get a fresh set before they run out.'}
           </p>
         </Show>
@@ -359,7 +359,7 @@ export default function TwofaSettings() {
       <Show when={view() === 'codes'}>
         <div style={{ margin: '8px 0 0', 'font-size': '13px' }}>
           <p style={{ margin: '0 0 8px', color: 'var(--text-secondary)' }}>
-            Two-factor authentication is on. Save these recovery codes somewhere safe — each signs
+            Two-factor authentication is on. Save these recovery codes somewhere safe. Each signs
             you in once if you lose the authenticator, and{' '}
             <strong style={{ color: 'var(--text)' }}>they will not be shown again</strong>.
           </p>

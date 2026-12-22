@@ -16,6 +16,7 @@ import { takeHashParam } from '../core/hashRoute'
 import { getStorageMode } from '../core/storage/storageFactory'
 import { useSheetViewport } from '../core/visualViewport'
 import { refreshActivityFeeds } from '../features/dashboardRedesign/activityStore'
+import { CardHead, IconSwap, IconUsers } from '../features/settings/settingsUi'
 import { dialogFocus } from '../utils/dialogFocus'
 import { localToday } from '../utils/period'
 import styles from './HouseholdManager.module.css'
@@ -627,19 +628,17 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
     <div class={styles.stack} data-test-id="household-manager">
       {/* ── Cross-profile transfers & "Who owes whom" ── */}
       <div class={styles.sectionCard} data-test-id="who-owes-whom-card">
-        {/* Centred, so the one-line title sits level with the buttons beside it. */}
-        <div class={styles.headerRow} style={{ 'align-items': 'center' }}>
-          {/* The title and its tip on one line. It overhangs: the card's padding is above it, and
-              below it the row's margin, or the 12 px gap where the buttons wrap under it. */}
-          <div style={{ display: 'flex', 'align-items': 'center' }}>
-            <h3 class={styles.title}>Who owes whom</h3>
-            <InfoTip
-              text="Track Borrowed and Reimbursements transfers between profiles. Combined household views net internal pairs to zero."
-              label="About Who owes whom"
-              testId="household-who-owes-whom-info"
-              overhang
-            />
-          </div>
+        {/* The card head every Settings card has (features/settings/settingsUi.tsx), then its
+            buttons. */}
+        <CardHead
+          icon={<IconSwap />}
+          title="Who owes whom"
+          info={{
+            text: 'Track Borrowed and Reimbursements transfers between profiles. Combined household views net internal pairs to zero.',
+            testId: 'household-who-owes-whom-info',
+          }}
+        />
+        <div class={styles.headerRow}>
           <div class={styles.inlineForm}>
             <a href="#people" class={styles.btnSecondary} data-test-id="household-open-people-link">
               Open Who owes whom
@@ -759,11 +758,7 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
       {/* ── Cloud Multi-User Households & Profile Visibility ── */}
       <Show when={isCloud()}>
         <div class={styles.sectionCard} data-test-id="cloud-households-card">
-          <div class={styles.headerRow}>
-            <div>
-              <h3 class={styles.title}>Multi-user households &amp; sharing</h3>
-            </div>
-          </div>
+          <CardHead icon={<IconUsers />} title="Multi-user households & sharing" />
 
           <Show when={incomingInvites().length > 0}>
             <div class={styles.incomingBlock}>
