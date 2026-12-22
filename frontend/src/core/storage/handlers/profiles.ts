@@ -13,6 +13,7 @@ import {
   profileNameTaken,
   renamesProfile,
 } from '../../../../../shared/profileSchema'
+import { configuredBaseCurrency } from '../baseCurrency'
 import { getDB } from '../idb'
 import {
   adapter,
@@ -36,6 +37,8 @@ export async function profilesList(): Promise<Response> {
   // dropdown and the Settings household view) sees the same data regardless of call timing.
   await adapter.getCurrentProfileId().catch(() => {})
   const profiles = await db.getAll('profiles')
+  // One base currency for the whole browser here; the Worker keeps one per profile.
+  const currency = await configuredBaseCurrency()
 
   // Compute per-profile counts for the Settings Household Overview table
   const result = await Promise.all(
@@ -67,6 +70,7 @@ export async function profilesList(): Promise<Response> {
         transaction_count: txCount,
         account_count: acctCount,
         budget_count: budgetCount,
+        currency,
       }
     })
   )

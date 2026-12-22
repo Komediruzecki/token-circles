@@ -30,7 +30,7 @@
 import { createEffect, createMemo, createSignal, For, on, onCleanup, Show, untrack } from 'solid-js'
 import { refreshAchievements, snapshot } from '../../core/achievementsStore'
 import { createdRow, savedButNotShown } from '../../core/afterLostAnswer'
-import { api, apiGet, getLocalCurrency, showToast } from '../../core/api'
+import { api, apiGet, apiPut, getLocalCurrency, showToast } from '../../core/api'
 import { ApiError } from '../../core/apiError'
 import {
   bumpProfileVersion,
@@ -62,6 +62,7 @@ import {
   skipOnboarding,
 } from '../../core/onboardingStore'
 import { rememberTypedBalance, typedBalances } from '../../core/setupTypedBalances'
+import { noteBaseCurrency } from '../../core/shownCurrency'
 import { getStorageMode, setStorageMode } from '../../core/storage/storageFactory'
 import { handFileToImport } from '../../features/import/importHandoff'
 import { localToday } from '../../utils/period'
@@ -350,9 +351,14 @@ export function OnboardingWizard(props: OnboardingWizardProps) {
     // Over an example, the name is checked as a new profile's: the example keeps its own.
     current: () => (overExample() ? null : state.currentProfile),
     save: async ({ name, currency }) => {
-      localStorage.setItem('localCurrency', currency)
+      // On the profile, not only in this browser: the next device shows it from the profile.
+      const saveCurrency = async () => {
+        await apiPut('/api/settings', { currency })
+        noteBaseCurrency(currency)
+      }
       const current = state.currentProfile
       if (current && !overExample()) {
+        await saveCurrency()
         if (current.name !== name) {
           await api.updateProfile(current.id, name)
           setCurrentProfile({ ...current, name })
@@ -380,6 +386,7 @@ export function OnboardingWizard(props: OnboardingWizardProps) {
         setProfiles([...getProfiles().filter((p) => p.id !== created.id), created])
         props.selectProfiles([created.id])
         if (leaving.length > 0) await removeExamples(leaving)
+        await saveCurrency()
       }
       // The marker stays until setup is finished or left: a reload from here on opens setup
       // again at the step it reached (review M7).
@@ -888,7 +895,7 @@ export function OnboardingWizard(props: OnboardingWizardProps) {
           label="Base currency"
           class={styles.field}
           labelClass={styles.fieldLabel}
-          hint="Totals and charts use it. Accounts can still hold others."
+          hint="Your accounts, totals and charts use it."
           hintClass={styles.hint}
         >
           {(control) => (

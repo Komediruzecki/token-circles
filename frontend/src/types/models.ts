@@ -58,6 +58,8 @@ export interface Profile {
   visibility?: string
   is_owner?: boolean
   household_name?: string | null
+  /** Its base currency, or null while none was chosen. */
+  currency?: string | null
 }
 
 // ============ TRANSACTIONS ============

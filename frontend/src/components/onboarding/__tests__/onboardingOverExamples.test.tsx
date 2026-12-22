@@ -13,7 +13,7 @@
  */
 import { render } from 'solid-js/web'
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest'
-import { api } from '../../../core/api'
+import { api, getLocalCurrency } from '../../../core/api'
 import { getProfiles, setCurrentProfile, setProfiles, useAppState } from '../../../core/appStore'
 import { confirmRequests, resolveConfirm } from '../../../core/confirmStore'
 import { __resetDataVersionsForTest } from '../../../core/dataVersions'
@@ -141,6 +141,34 @@ function nameAndContinue(input: HTMLInputElement, name: string) {
   host
     .querySelector<HTMLFormElement>('[data-test-id="onboarding-space-form"]')!
     .dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
+}
+
+const currencySelect = () =>
+  host.querySelector<HTMLSelectElement>('[data-test-id="onboarding-currency"]')!
+
+function pickCurrency(code: string) {
+  currencySelect().value = code
+  currencySelect().dispatchEvent(new Event('input', { bubbles: true }))
+}
+
+async function storedCurrency(): Promise<unknown> {
+  const row = (await (await getDB()).get('settings', 'currency')) as { value: unknown } | undefined
+  return row?.value
+}
+
+/** Signed in, the account takes PUT /api/settings; each body sent, in order. */
+function theAccountTakesSettings(): unknown[] {
+  const bodies: unknown[] = []
+  const sent = globalThis.fetch
+  vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
+    if (new URL(url, 'http://localhost').pathname !== '/api/settings' || init?.method !== 'PUT') {
+      return sent(input, init)
+    }
+    bodies.push(JSON.parse(typeof init.body === 'string' ? init.body : 'null'))
+    return Promise.resolve(Response.json({ ok: true }))
+  })
+  return bodies
 }
 
 const radio = (choice: 'remove' | 'keep') =>
@@ -365,6 +393,7 @@ it('asks nothing about examples on an account, which has none', async () => {
   setStorageMode('self-hosted')
   const created = vi.spyOn(api, 'createProfile')
   const renamed = vi.spyOn(api, 'updateProfile').mockResolvedValue(undefined)
+  const settings = theAccountTakesSettings()
   const name = await openSpaceStep()
   expect(host.querySelector('[data-test-id="onboarding-examples-choice"]')).toBeNull()
   nameAndContinue(name, 'Our flat')
@@ -373,6 +402,38 @@ it('asks nothing about examples on an account, which has none', async () => {
   })
   expect(renamed).toHaveBeenCalledWith(1, 'Our flat')
   expect(created).not.toHaveBeenCalled()
+  // The base currency is the profile's, on the account, for every device it is opened on.
+  expect(settings).toEqual([{ currency: 'EUR' }])
+})
+
+it("saves the currency picked as the space's own", async () => {
+  const name = await openSpaceStep()
+  radio('remove')!.click()
+  pickCurrency('USD')
+  nameAndContinue(name, 'Our flat')
+  await vi.waitFor(() => {
+    expect(onboardingStep()).toBe('account')
+  })
+  expect(await storedCurrency()).toBe('USD')
+  expect(getLocalCurrency()).toBe('USD')
+})
+
+it('says at the currency that the examples kept here are in another one', async () => {
+  await (await getDB()).put('settings', { key: 'currency', value: 'EUR' })
+  const name = await openSpaceStep()
+  radio('keep')!.click()
+  pickCurrency('USD')
+  nameAndContinue(name, 'Our flat')
+  await vi.waitFor(() => {
+    expect(currencySelect().getAttribute('aria-invalid')).toBe('true')
+  })
+  expect(host.textContent).toContain(
+    'The base currency stays EUR once you have accounts or transactions.'
+  )
+  expect(onboardingStep()).toBe('space')
+  // Nothing here reads in dollars while the amounts are in euros.
+  expect(getLocalCurrency()).toBe('EUR')
+  expect(await storedCurrency()).toBe('EUR')
 })
 
 it('says on the switch that the examples are here, before anything changes', async () => {
