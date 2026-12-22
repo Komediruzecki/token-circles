@@ -10,14 +10,22 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **Net worth counts what your loans still owe, and what your home is worth.** Only the principal left to repay counts. A home or a car can be an account worth its value today, and loans you already have stay out until you say so.
+- **Dashboard and Accounts show what net worth is made of.** Money, property and loans, each with its sum and what's behind it.
+- **Gross to Net, for Croatia.** It turns a bruto into a neto, or back, to the cent, by the rules of 2026 or 2027. Advanced adds a second job, shared children and untaxed extras, and one press puts the net in your retirement plan.
+- **Car Costs: what your car really costs you.** By the month, the kilometre and the year, with the value it loses counted too. It finds the fuel, bills and loan among your own entries, and What if compares it with selling it, a cheaper car or an electric one.
+- **Free alternatives to a subscription.** Open one in Bills to see what's free instead, what you'd give up and how long the move takes. The list is in the app: nobody is told what you pay for, and no link earns anyone money.
 - **A loan's older payments, linked in a few presses.** Month by month asks about what it found, one group at a time ("20 months in two parts"). The schedule then shows which months are paid, and when.
 - **Remembered, on Categories.** It lists the words and payees an import files by, and you can add, change or forget them.
 - **Teach a word from the import preview.** File a payee and it offers to file every payee with that word the same way. Nothing is remembered unless you press it.
 - **"Is it you?" before your account changes.** A new email address, a passkey, two-step sign-in, an API token, signing out everywhere and deleting the account ask for your passkey, your password or a code by email.
+- **Data kept only in your browser asks to stay.** Settings > Data shows whether the browser keeps it and when you last backed up, and an iPhone or iPad says how to move it to the Home Screen, where Safari doesn't clear it.
 
 ### Changed
 
+- **Progress has a new look.** Your seven circles are one drawing with your own figures in it, every print has its money beside it, and a line shows what each year kept.
 - **Cash flow adds up, whatever the period.** The chart on Analytics follows the month, year or range you pick, and shows what you kept or took from savings. On a phone it lists where the money came from and where it went.
+- **Retirement starts from your savings and investments.** A home or a car isn't money a plan can grow, so it stays out.
 
 ### Fixed
 
@@ -31,6 +39,8 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **An API token keeps to its own profile.** Once its profile was deleted or restored, it read and wrote in your first one. It now follows its profile through a restore, and is refused when that profile is gone.
 - **Small buttons on a phone take your whole fingertip.** The year arrows in the month picker and the × on a message were the easiest to miss.
 - **Retirement asks for your birth month with two menus.** In Firefox and in Safari on a Mac it was an empty box that turned "May 1985" down.
+- **A bill opened from the Dashboard's Subscriptions view covers the page.** On a phone, the top strip and the + button used to lie over it.
+- **Downloads stay ready for a minute.** Safari could lose a backup or your recovery codes when it was slow to start saving them.
 
 ## [6.0.2] — 2026-12-23
 
