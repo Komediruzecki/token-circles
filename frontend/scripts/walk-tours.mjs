@@ -19,6 +19,14 @@
 // interrupted tour from the start against a fresh one. Worker trouble prints on `[worker]` lines
 // and is counted separately from MISSes; a crash can never be reported as a tour failure.
 //
+// A tour has to show every one of its steps to count. The app passes over a step that does not
+// apply (a page the profile may not see, a step marked skipIfUnavailable or skipWhenEmpty) without
+// a word, and a tour cut short looks like one that finished, so the walk reads from the store how
+// many steps each tour has. On the fixture account every one applies. A page reloaded or replaced
+// under a tour cuts it short too and says nothing about it: that tour is walked again. On 22 Dec
+// 2026 a VPN changing servers did it (Chrome drops every open connection then, local ones too, and
+// Vite's client reloads the page), and the walk passed the tour with none of its four steps seen.
+//
 // Usage:
 //   # The app, and the seeded fixture account. Do NOT start wrangler yourself — this script does.
 //   cd frontend && API_PROXY_TARGET=http://127.0.0.1:8787 npm run dev -- --port 3800 --strictPort
@@ -46,9 +54,9 @@
 // Exit codes:
 //   0  every step of every tour spotlighted a visible element, and no tip covered its target
 //      where the screen had room for both
-//   1  at least one step MISSed or was covered by its own tip — a real tour regression, listed
-//      under "Failures"
-//   2  the Worker could not be kept alive long enough to prove the tours either way
+//   1  at least one step MISSed, was never shown, or was covered by its own tip — a real tour
+//      regression, listed under "Failures"
+//   2  the Worker or the page could not be kept alive long enough to prove the tours either way
 // ============================================================
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
@@ -196,19 +204,30 @@ async function waitForStep(n) {
   }
 }
 
-// How many times one tour may be re-walked after the Worker died under it. Three is enough for
-// two crashes back to back; a tour that cannot survive three fresh workers is reported as
+// How many times one tour may be walked when the Worker or the page dies under it. Three is enough
+// for two deaths back to back; a tour that cannot survive three fresh starts is reported as
 // unproven rather than as broken, which is the honest answer.
 const MAX_TOUR_ATTEMPTS = 3
+
+/** The document a tour ran in was reloaded or replaced under it: no result, walk it again. */
+class PageLostError extends Error {}
 
 // Tour ids + labels come straight from the store, so a newly added tour is walked
 // without touching this script. The label is what the selection modal renders.
 const storeSrc = readFileSync(new URL('../src/core/spotlightStore.ts', import.meta.url), 'utf8')
 const TOURS = [...storeSrc.matchAll(/id:\s*'([a-z0-9-]+)',\s*\n\s*label:\s*'([^']+)',/g)].map(
-  (m) => ({ id: m[1], label: m[2] })
+  (m, i, all) => {
+    // A tour's steps are the step(...) calls up to the next tour. The fixture profile can be
+    // edited and has rows on every page, so none of them is one the app has a reason to skip.
+    const block = storeSrc.slice(m.index, all[i + 1]?.index)
+    return { id: m[1], label: m[2], steps: [...block.matchAll(/\bstep\(\s*'/g)].length }
+  }
 )
-if (TOURS.length === 0) {
-  console.error('FATAL: parsed 0 tours out of spotlightStore.ts — has the shape changed?')
+if (TOURS.length === 0 || TOURS.some((t) => t.steps === 0)) {
+  console.error(
+    `FATAL: parsed ${TOURS.length} tours out of spotlightStore.ts, ` +
+      `${TOURS.filter((t) => t.steps === 0).length} of them with no steps — has the shape changed?`
+  )
   process.exit(1)
 }
 
@@ -289,6 +308,36 @@ page.on('pageerror', (e) => console.log('  [pageerror]', String(e).slice(0, 140)
 const tooltip = page.locator('[class*="tooltip"]')
 
 /**
+ * Open the app and mark the document as the walk's own, so a reload under a tour can be told from
+ * a tour that ended. A load that fails is tried again: a network change on this machine aborts
+ * whatever request is in flight, and the next one works.
+ */
+async function loadApp() {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      await page.goto(BASE, { waitUntil: 'domcontentloaded', timeout: 30000 })
+      await page.evaluate(() => {
+        window.__tourWalk = true
+      })
+      return
+    } catch (err) {
+      if (attempt === 3) throw err
+      await page.waitForTimeout(1000)
+    }
+  }
+}
+
+/** Throws PageLostError unless the page is still the document loadApp opened. */
+async function assertSamePage(during) {
+  const same = await page.evaluate(() => window.__tourWalk === true).catch(() => false)
+  if (!same) {
+    throw new PageLostError(
+      `the page was reloaded or replaced while ${during} (now at ${page.url()})`
+    )
+  }
+}
+
+/**
  * Load the app fresh.
  *
  * Called at startup and after every Worker restart. A page that watched its API disappear is
@@ -299,7 +348,7 @@ const tooltip = page.locator('[class*="tooltip"]')
 async function resetPage() {
   try {
     await clearAccountTours()
-    await page.goto(BASE, { waitUntil: 'domcontentloaded', timeout: 30000 })
+    await loadApp()
     await page.waitForSelector('[data-test-id="whats-new-btn"]', { timeout: 30000 })
     await page.waitForLoadState('networkidle', { timeout: 15000 }).catch(() => {})
   } catch (err) {
@@ -363,7 +412,9 @@ async function openTourModal() {
   if (!(await drawerOpen())) {
     // A dead API is the likeliest reason the shell never rendered, and it is not a drawer
     // problem. Ask before accusing: this throws WorkerDownError instead, and the tour is re-walked.
+    // The same goes for a page that is no longer the app.
     await worker.assertUpNow('opening the sidebar drawer')
+    await assertSamePage('opening the sidebar drawer')
     // Say what the page actually was before dying — a hang here has twice turned out to be a
     // dead page (no shell at all), not a drawer problem, and the error alone cannot tell the
     // two apart.
@@ -393,11 +444,12 @@ let unsettled = 0
 /** Every measured step, for PLACEMENT_JSON. */
 const placements = []
 const failures = []
-/** Tours the Worker never stayed up long enough to prove either way. Not the same as a failure. */
+/** Tours the Worker or the page never survived, so nothing is proven. Not the same as a failure. */
 const unproven = []
 let workerRetries = 0
+let pageRetries = 0
 
-async function walkTour({ id, label }) {
+async function walkTour({ id, label, steps }) {
   await openTourModal()
   const card = page
     .locator('[class*="tourCard"]')
@@ -416,6 +468,7 @@ async function walkTour({ id, label }) {
     await tooltip.waitFor({ state: 'visible', timeout: 8000 })
   } catch {
     await worker.assertUpNow(`starting "${label}"`)
+    await assertSamePage(`starting "${label}"`)
     console.log(`\n### ${label} (${id}): TOUR DID NOT START`)
     missing++
     failures.push(`${label}: tour did not start`)
@@ -460,7 +513,10 @@ async function walkTour({ id, label }) {
     // Before recording a MISS, prove the API was alive for it. A page whose data never arrived
     // renders empty states, and an empty state has nothing to spotlight — which is a true
     // observation about a dead Worker and a false one about the tour.
-    if (!ok) await worker.assertUpNow(`"${label}" step ${i + 1} "${title}"`)
+    if (!ok) {
+      await worker.assertUpNow(`"${label}" step ${i + 1} "${title}"`)
+      await assertSamePage(`walking "${label}" step ${i + 1} "${title}"`)
+    }
 
     totalSteps++
     if (!ok) {
@@ -518,6 +574,20 @@ async function walkTour({ id, label }) {
   // A death between the last step and here would otherwise close the tour out as passed.
   worker.assertUp(`finishing "${label}"`)
 
+  // Fewer steps than the tour has: the page went away under it, or the app passed over steps as
+  // not applying. Only the second is about the tour.
+  if (seen.size < steps) {
+    await worker.assertUpNow(`counting the steps of "${label}"`)
+    await assertSamePage(`walking "${label}" after ${seen.size} of ${steps} steps`)
+    const skipped = steps - seen.size
+    missing += skipped
+    failures.push(
+      `${label}: only ${seen.size} of ${steps} steps were shown. The app passed over the rest ` +
+        `as not applying to this account`
+    )
+    console.log(`  MISS  ${skipped} step(s) never shown: the app passed over them`)
+  }
+
   // Leave no tour running into the next one.
   if (await tooltip.isVisible().catch(() => false)) {
     await page
@@ -527,12 +597,12 @@ async function walkTour({ id, label }) {
       .catch(() => {})
     await page.waitForTimeout(300)
   }
-  await page.goto(BASE, { waitUntil: 'domcontentloaded' })
+  await loadApp()
   await page.waitForTimeout(500)
 }
 
 /**
- * Walk one tour, surviving as many Worker deaths as it takes.
+ * Walk one tour, surviving as many deaths of the Worker or the page as it takes.
  *
  * A crash is not a result, so an interrupted attempt is rolled back wholesale — its steps, its
  * MISSes and its failure lines all disappear — and the tour is walked again from the start
@@ -557,7 +627,9 @@ async function walkTourResilient(t) {
       await walkTour(t)
       return
     } catch (err) {
-      if (!(err instanceof WorkerDownError)) throw err
+      const pageLost = err instanceof PageLostError
+      if (!pageLost && !(err instanceof WorkerDownError)) throw err
+      const tag = pageLost ? '[page]' : '[worker]'
       totalSteps = mark.totalSteps
       missing = mark.missing
       covering = mark.covering
@@ -565,23 +637,27 @@ async function walkTourResilient(t) {
       unsettled = mark.unsettled
       failures.length = mark.failures
       placements.length = mark.placements
-      console.log(`[worker] "${t.label}" was interrupted: ${err.message}`)
+      console.log(`${tag} "${t.label}" was interrupted: ${err.message}`)
       if (attempt === MAX_TOUR_ATTEMPTS) break
       // Counted after the break, so the number is re-walks and not interruptions — the last
       // interruption of an abandoned tour is followed by nothing.
-      workerRetries++
-      await worker.restart(`"${t.label}" needs a live API to be walked at all`)
+      if (pageLost) {
+        pageRetries++
+      } else {
+        workerRetries++
+        await worker.restart(`"${t.label}" needs a live API to be walked at all`)
+      }
       await resetPage()
       console.log(
-        `[worker] re-walking "${t.label}" from the start ` +
+        `${tag} re-walking "${t.label}" from the start ` +
           `(attempt ${attempt + 1} of ${MAX_TOUR_ATTEMPTS})`
       )
     }
   }
   unproven.push(t.label)
   console.log(
-    `[worker] giving up on "${t.label}": the Worker died under it ${MAX_TOUR_ATTEMPTS} times. ` +
-      `This is a wrangler crash, NOT a tour failure — the tour is unproven, not broken.`
+    `[walk] giving up on "${t.label}": the Worker or the page died under it ` +
+      `${MAX_TOUR_ATTEMPTS} times. NOT a tour failure: the tour is unproven, not broken.`
   )
 }
 
@@ -639,6 +715,7 @@ if (PLACEMENT_JSON) {
 }
 console.log(
   `Worker: ${worker.summary()}, ${workerRetries} tour re-walk${workerRetries === 1 ? '' : 's'}. ` +
+    `Page: ${pageRetries} tour re-walk${pageRetries === 1 ? '' : 's'}. ` +
     `None of that is a tour failure.`
 )
 if (failures.length) {
@@ -647,10 +724,11 @@ if (failures.length) {
 }
 if (unproven.length) {
   console.log(
-    `\nUNPROVEN — the Worker would not stay up long enough to walk ${unproven.length} tour(s):`
+    `\nUNPROVEN — the Worker or the page would not stay up long enough to walk ` +
+      `${unproven.length} tour(s):`
   )
   for (const u of unproven) console.log(`  - ${u}`)
-  console.log('  These are wrangler crashes. Re-run; nothing here says the tours are broken.')
+  console.log('  Re-run; nothing here says the tours are broken.')
 }
 
 /*
@@ -671,8 +749,8 @@ if (missing > 0 || covering > 0) {
   console.log(`\nGATE: FAILED — ${what}. This is a real tour regression.`)
 } else if (unproven.length) {
   console.log(
-    `\nGATE: UNPROVEN — the Worker would not stay up, so ${unproven.length} tour(s) were never ` +
-      `walked. NOT a pass, and NOT a tour failure. Re-run.`
+    `\nGATE: UNPROVEN — the Worker or the page would not stay up, so ${unproven.length} tour(s) ` +
+      `were never walked. NOT a pass, and NOT a tour failure. Re-run.`
   )
 } else {
   console.log(

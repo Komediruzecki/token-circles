@@ -1081,6 +1081,17 @@ built-in example data. Server and local-first read the same shared code.
   `local-today`, `calendar-months` and `currency-reporting` (worker) and their local-first twins,
   rewritten to full months.
 
+### The tour walk counts the steps it saw
+
+- **Check** (`frontend/scripts/walk-tours.mjs`): a tour cut short used to pass. On 22 Dec 2026 a VPN
+  changed servers in the middle of two walks. Chrome drops every open connection on a network
+  change, local ones too, so Vite's client reloaded the page and the tour was gone: the phone walk
+  counted 53 steps of 57, none of them on Accounts, and printed GATE: PASSED. The walk now takes the
+  number of steps per tour from `spotlightStore.ts` and fails a tour that shows fewer. A document
+  that is no longer the one it opened is `PageLostError`: that tour is walked again, up to three
+  times, as when the Worker dies. Tried with an anchor removed (exit 1) and with a reload after step
+  1 (walked again, exit 0).
+
 ## [6.0.0] — 2026-12-21
 
 ### Security fixes before v6.0.0 (#909)
