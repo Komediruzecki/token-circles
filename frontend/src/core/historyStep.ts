@@ -2,7 +2,7 @@
  * A history entry for a step that lives only in memory, so the system back gesture can leave it.
  *
  * The sign-in screen's steps after the form (a code by email, the second factor, Check your inbox)
- * and the sign-in dialog are a signal, not a route. In an installed app on Android the back gesture
+ * are a signal, not a route. In an installed app on Android the back gesture
  * pops a history entry, and with none to pop it closes the app: someone on the code step had to
  * kill the app to get back to the form. So entering a step pushes ONE entry (same URL, same hash,
  * its depth in the state), and popping it runs the step's own way back.
