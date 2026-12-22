@@ -19,6 +19,7 @@ import {
   keptVsPreviousYear,
   meetsSavingsTarget,
   monthlyAverage,
+  monthlyFetchWindow,
   monthsToRequest,
   planDayDrillDown,
   previousYearKept,
@@ -458,5 +459,19 @@ describe('countedWindow', () => {
     expect(countedWindow(december, '2026-12-31')).toEqual(december)
     expect(countedWindow(december, '2027-01-02')).toEqual(december)
     expect(countedWindow(december, '2026-11-30')).toEqual(december)
+  })
+})
+
+describe('monthlyFetchWindow', () => {
+  const chart = { from: '2026-02-01', to: '2027-01-31' }
+  it('ends today while the period runs', () => {
+    expect(
+      monthlyFetchWindow({ from: '2026-12-01', to: '2026-12-31' }, chart, '2026-12-15')
+    ).toEqual({ from: '2026-02-01', to: '2026-12-15' })
+  })
+  it('asks for a period not begun whole', () => {
+    expect(
+      monthlyFetchWindow({ from: '2027-01-01', to: '2027-01-31' }, chart, '2026-12-15')
+    ).toEqual(chart)
   })
 })

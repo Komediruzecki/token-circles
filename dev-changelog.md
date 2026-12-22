@@ -20,6 +20,8 @@ All notable changes to Token Circles are documented here. The format is based on
   Groceries €540.00". They read `countedWindow` (`analyticsMath.ts`) now: the period's days up to
   today while it runs, the Dashboard's rule (`shared/periodComparison.ts` `current`), all of them
   once it is over, and a period not begun as it is. The heatmap keeps its whole year.
+- A month not begun is the other way round: its totals left out the rows already entered for it,
+  which its categories counted. `monthlyFetchWindow` asks for such a period whole now.
 - The figures' info panels name the day they count to while the period runs: "December 2026",
   "Up to 15 Dec 2026". Analytics has no export of its own; the household view reads the same
   window for every selected profile.

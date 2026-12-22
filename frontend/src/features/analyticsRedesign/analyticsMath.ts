@@ -469,10 +469,14 @@ export function countedWindow(figures: DayWindow, today: string): DayWindow {
   return figures.from <= today && figures.to > today ? { from: figures.from, to: today } : figures
 }
 
-/** The window to ask monthly stats for: both windows, ending today at the latest. */
+/**
+ * The window to ask monthly stats for: both windows, ending today at the latest. A period not
+ * begun is asked for whole, as countedWindow counts it: the rows already entered for it.
+ */
 export function monthlyFetchWindow(figures: DayWindow, chart: DayWindow, today: string): DayWindow {
   const from = figures.from < chart.from ? figures.from : chart.from
   const end = figures.to > chart.to ? figures.to : chart.to
+  if (figures.from > today) return { from, to: end }
   const to = end > today ? (today < from ? from : today) : end
   return { from, to }
 }
