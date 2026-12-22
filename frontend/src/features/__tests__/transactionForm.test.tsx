@@ -245,6 +245,8 @@ async function openAddForm(): Promise<void> {
   byTestId('add-transaction-btn').click()
   await vi.waitFor(() => {
     expect(modalOpen()).toBe(true)
+    // Until the accounts are read, a line says so where the account field will be.
+    expect(host.querySelector('[data-test-id="tx-account-loading"]')).toBeNull()
   })
 }
 
