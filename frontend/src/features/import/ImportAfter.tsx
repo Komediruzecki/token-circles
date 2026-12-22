@@ -25,8 +25,10 @@ import { ImportBalances } from './ImportBalances'
 import { runFindingAction } from './importFlow'
 import styles from './ImportNotices.module.css'
 import { createKeepSheetForm, sourceForSheet } from './keepSheet'
+import { TaughtRows } from './TaughtRows'
 import type { CheckedPeriodList } from '../../../../shared/checkedPeriod'
 import type { ImportIssue } from '../../../../shared/importPlan'
+import type { Taught, TeachBody } from '../../../../shared/rememberedSchema'
 import type { StoredAccount } from '../../core/balanceToday'
 import type { SheetToKeep } from './keepSheet'
 
@@ -52,6 +54,10 @@ export interface AfterImport {
   toCheck?: number
   /** Rows it brought in without a category. */
   withoutCategory?: number
+  /** What the preview's review taught, written after the rows (TaughtRows). */
+  taught?: Taught | null
+  /** What it taught when writing that failed: Try again sends it. */
+  teachFailed?: TeachBody | null
   /** Categories set to Excluded from totals or Money lent or borrowed whose switch is still off. */
   excluded?: ImportIssue[]
   /** Unnamed loan rows imported without a person name. */
@@ -172,6 +178,10 @@ export function ImportAfter(props: {
             </a>
           </div>
         )}
+      </Show>
+
+      <Show when={props.after.taught || props.after.teachFailed}>
+        <TaughtRows taught={props.after.taught ?? null} failed={props.after.teachFailed ?? null} />
       </Show>
 
       <For each={props.after.excluded ?? []}>{(issue) => <ExcludedRow issue={issue} />}</For>

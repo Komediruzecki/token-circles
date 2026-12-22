@@ -71,6 +71,7 @@ import type { FiledBy } from './filedBy';
 import { choiceByName, planFiling } from './filing/planFiling';
 import type { CategoryChoice, ImportFiling } from './filing/planFiling';
 import type { StoredRemembered } from './filing/remembered';
+import type { RememberedAction, RememberedMatch } from './filing/remembered';
 import type { LedgerRow } from './lookAlikes';
 import { categoryForImportRow } from './importCategories';
 import { readImportDate, unreadableDateWarning } from './importDate';
@@ -385,6 +386,12 @@ export interface ImportPlanOptions {
    * CategoryChoice); null for a row they left as it was.
    */
   categoryChoices?: ReadonlyArray<unknown> | null;
+  /**
+   * What the person taught on the preview beside their picks: words, rows moved from the
+   * catch-all, Ask me (shared/filing/teach.ts `readTeachRequest`). The import writes it after its
+   * rows; a preview reads nothing of it.
+   */
+  teach?: unknown;
   /**
    * The profile's keyword rules, for a row that no statement's reader has read: a sheet's blank
    * category. Absent: only the rows already filed say anything about it.
@@ -893,6 +900,22 @@ export interface ImportPlan {
   newCategories: string[];
   /** The rows the import works out a category for, with its answer and offers (shared/filing). */
   filing: ImportFiling;
+  /**
+   * What the person taught on the preview, written after the rows (shared/filing/teach.ts): the
+   * entries, each with the category its row is written under, and the stored rows a word moves
+   * from the catch-all. Empty for a preview.
+   */
+  teaching: {
+    entries: {
+      match: RememberedMatch;
+      pattern: string;
+      direction: 'expense' | 'income';
+      action: RememberedAction;
+      category: CategoryRef | null;
+      text: string;
+    }[];
+    moves: { word: string; category: CategoryRef; rows: { id: number; from: number }[] }[];
+  };
   /** The income and expense rows that come in without a category. */
   withoutCategory: number;
   /** New people created by surviving loan rows (never created by duplicates or linked transfers). */
@@ -2265,7 +2288,11 @@ export function planImport(
   const accountNames = new Map<number | null, string>(
     catalog.accounts.map(({ id, name }) => [id, name])
   );
-  const { byIndex: filings, filing } = planFiling({
+  const {
+    byIndex: filings,
+    filing,
+    teaching: taught,
+  } = planFiling({
     rows: survivors
       .filter((row) => !row.held)
       .map((row) => ({
@@ -2291,6 +2318,8 @@ export function planImport(
     },
     isAppCategory: (name) => keyOf(name) === heldKey,
     remembered: catalog.remembered ?? [],
+    teach: options.teach,
+    preview,
   });
   // A move is matched by the category a row has or was filed under. One left open is matched by
   // the word in its cell, the rules' guess or Other: nobody looked at it yet, so two such rows are
@@ -3167,6 +3196,17 @@ export function planImport(
     filing: {
       ...filing,
       rows: filing.rows.filter(({ index }) => categoryByIndex.has(index)),
+    },
+    // Each with the category its row is written under; one whose row has none is not taught.
+    teaching: {
+      entries: taught.entries.flatMap(({ categoryOf, ...entry }) => {
+        const category = categoryOf === null ? null : (categoryByIndex.get(categoryOf) ?? null);
+        return categoryOf !== null && category === null ? [] : [{ ...entry, category }];
+      }),
+      moves: taught.moves.flatMap(({ categoryOf, word, rows }) => {
+        const category = categoryByIndex.get(categoryOf) ?? null;
+        return category === null ? [] : [{ word, category, rows }];
+      }),
     },
     withoutCategory: [...categoryByIndex.values()].filter((category) => category === null).length,
     people: plannedPeople,

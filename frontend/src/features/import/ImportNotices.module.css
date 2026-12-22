@@ -53,8 +53,8 @@
   }
 }
 
-/* Turn it on, after an import (ImportAfter.tsx): a fingertip on a phone. */
-@media (pointer: coarse), (max-width: 620px) {
+/* Turn it on, after an import (ImportAfter.tsx): a fingertip on a phone and a tablet. */
+@media (pointer: coarse), (max-width: 768px) {
   .fingertip {
     min-height: 44px;
   }

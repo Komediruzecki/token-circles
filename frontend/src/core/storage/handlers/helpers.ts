@@ -29,6 +29,29 @@ export const notFound = (what: string): Response => json({ error: `${what} not f
 /** The 400 for a body a check refused: `{ error, fields }`, as the Worker answers it. */
 export const refuse = (fields: FieldErrors): Response => json(refusalOf(fields), 400)
 
+/**
+ * Runs `work` inside `tx` and waits for the transaction: all of it is written or none. A throw
+ * partway aborts it, and its settled `done` leaves no rejection behind for the crash screen.
+ */
+export async function inTransaction<T>(
+  tx: { abort(): void; done: Promise<void> },
+  work: () => Promise<T>
+): Promise<T> {
+  try {
+    const result = await work()
+    await tx.done
+    return result
+  } catch (error) {
+    try {
+      tx.abort()
+    } catch {
+      // A failed request has already aborted it.
+    }
+    await tx.done.catch(() => undefined)
+    throw error
+  }
+}
+
 export function idParam(params: Record<string, string>, key = 'p1'): number {
   return parseInt(params[key], 10)
 }

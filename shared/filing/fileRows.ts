@@ -11,7 +11,7 @@ import { payeeOf, payeeText, RememberedIndex } from './remembered';
 import { WordModel } from './wordModel';
 import type { CategoryRuleSet } from '../bankImport/types';
 import type { Decision, KeywordAnswer } from './decide';
-import type { CategoryKey, Direction, FilingRow } from './history';
+import type { CategoryKey, Direction, FilingRow, ReadRow } from './history';
 import type { FilingCategory, KeywordMatch } from './keywords';
 import type { Remembered } from './remembered';
 
@@ -46,11 +46,12 @@ export function answerRows(
   rules: CategoryRuleSet,
   categories: readonly FilingCategory[],
   /** The words and payees the person had the app remember. None: the rows and rules alone. */
-  remembered: readonly Remembered[] = []
+  remembered: readonly Remembered[] = [],
+  /** The reader of the rows' texts, shared with a caller that reads them again (planFiling.ts). */
+  read: (row: FilingRow) => ReadRow = rowReader()
 ): { answers: Map<number, RowAnswer>; usual: Record<Direction, CategoryKey[]> } {
   const answers = new Map<number, RowAnswer>();
   const index = new RememberedIndex(remembered);
-  const read = rowReader();
   const history = new History();
   const words = new WordModel();
   const oldestFirst = [...filed].sort((a, b) =>

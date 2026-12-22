@@ -15,12 +15,15 @@ import {
   rawText,
 } from './parts'
 import { keyOfCategory } from './review'
+import { NextTime } from './Teach'
 import type { CategoryChoice } from '../../../../shared/filing/planFiling'
 import type { PickOption } from './parts'
-import type { PickableCategory, ReviewPayee } from './review'
+import type { CategoryReviewState, PickableCategory, ReviewPayee } from './review'
 
 export function PayeePanel(props: {
   payee: ReviewPayee
+  /** The review it belongs to, for Next time: left out, the panel only picks. */
+  review?: CategoryReviewState
   categories: readonly PickableCategory[]
   pick: CategoryChoice | null
   onPick: (choice: CategoryChoice) => void
@@ -122,6 +125,11 @@ export function PayeePanel(props: {
             </button>
           </Show>
         </div>
+        <Show when={props.review}>
+          {(review) => (
+            <NextTime review={review()} payee={props.payee} categories={props.categories} />
+          )}
+        </Show>
       </div>
     </>
   )

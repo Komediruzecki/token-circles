@@ -23,6 +23,7 @@ import {
   adapter,
   createProfileId,
   idParam,
+  inTransaction,
   json,
   ok,
   profileGone,
@@ -121,37 +122,39 @@ export async function rememberedCreate(body: unknown, headers?: HeadersInit): Pr
       }
     : UNSTOPPED
   const tx = db.transaction(STORE, 'readwrite')
-  const rows = (await tx.store.index('by_profile').getAll(pid)) as Stored[]
-  const existing = rows.find(
-    (row) =>
-      row.match === input.match &&
-      row.direction === input.direction &&
-      row.pattern === input.pattern
-  )
-  let id: number
-  if (existing) {
-    await tx.store.put({
-      ...existing,
-      category_id: input.category_id,
-      action: input.action,
-      ...restored,
-    })
-    id = existing.id
-  } else {
-    id = (await tx.store.add({
-      profile_id: pid,
-      pattern: input.pattern,
-      category_id: input.category_id,
-      confidence: 1,
-      use_count: 1,
-      match: input.match,
-      direction: input.direction,
-      action: input.action,
-      created_at: new Date().toISOString(),
-      ...restored,
-    })) as number
-  }
-  await tx.done
+  const { id, existing } = await inTransaction(tx, async () => {
+    const rows = (await tx.store.index('by_profile').getAll(pid)) as Stored[]
+    const existing = rows.find(
+      (row) =>
+        row.match === input.match &&
+        row.direction === input.direction &&
+        row.pattern === input.pattern
+    )
+    let id: number
+    if (existing) {
+      await tx.store.put({
+        ...existing,
+        category_id: input.category_id,
+        action: input.action,
+        ...restored,
+      })
+      id = existing.id
+    } else {
+      id = (await tx.store.add({
+        profile_id: pid,
+        pattern: input.pattern,
+        category_id: input.category_id,
+        confidence: 1,
+        use_count: 1,
+        match: input.match,
+        direction: input.direction,
+        action: input.action,
+        created_at: new Date().toISOString(),
+        ...restored,
+      })) as number
+    }
+    return { id, existing }
+  })
   const kept =
     existing?.stopped_at && !stopped
       ? await keepBreaker(
@@ -182,32 +185,32 @@ async function keepBreaker(
   if (!choice) return null
   const db = await getDB()
   const tx = db.transaction(STORE, 'readwrite')
-  const rows = (await tx.store.index('by_profile').getAll(pid)) as Stored[]
-  if (
-    rows.some(
-      (row) =>
-        row.match === 'payee' &&
-        row.direction === choice.direction &&
-        row.pattern === choice.pattern
-    )
-  ) {
-    await tx.done
-    return null
-  }
-  const id = (await tx.store.add({
-    profile_id: pid,
-    pattern: choice.pattern,
-    category_id: choice.category_id,
-    confidence: 1,
-    use_count: 1,
-    match: 'payee',
-    direction: choice.direction,
-    action: 'file',
-    created_at: new Date().toISOString(),
-    ...UNSTOPPED,
-  })) as number
-  await tx.done
-  return { id, text: choice.text, category_id: choice.category_id }
+  return inTransaction(tx, async () => {
+    const rows = (await tx.store.index('by_profile').getAll(pid)) as Stored[]
+    if (
+      rows.some(
+        (row) =>
+          row.match === 'payee' &&
+          row.direction === choice.direction &&
+          row.pattern === choice.pattern
+      )
+    ) {
+      return null
+    }
+    const id = (await tx.store.add({
+      profile_id: pid,
+      pattern: choice.pattern,
+      category_id: choice.category_id,
+      confidence: 1,
+      use_count: 1,
+      match: 'payee',
+      direction: choice.direction,
+      action: 'file',
+      created_at: new Date().toISOString(),
+      ...UNSTOPPED,
+    })) as number
+    return { id, text: choice.text, category_id: choice.category_id }
+  })
 }
 
 /** The stored entry the request names, on the profile it names; null when it has none. */
@@ -292,17 +295,18 @@ export async function recordStops(
   const at = new Date().toISOString()
   const db = await getDB()
   const tx = db.transaction(STORE, 'readwrite')
-  for (const stop of stops) {
-    const entry = (await tx.store.get(stop.id)) as Stored | undefined
-    if (!entry || entry.stopped_at) continue
-    await tx.store.put({
-      ...entry,
-      stopped_at: at,
-      stopped_by: stop.payee,
-      stopped_category_id: stop.categoryId,
-    })
-  }
-  await tx.done
+  await inTransaction(tx, async () => {
+    for (const stop of stops) {
+      const entry = (await tx.store.get(stop.id)) as Stored | undefined
+      if (!entry || entry.stopped_at) continue
+      await tx.store.put({
+        ...entry,
+        stopped_at: at,
+        stopped_by: stop.payee,
+        stopped_category_id: stop.categoryId,
+      })
+    }
+  })
 }
 
 /** The stops as the saves call them, through one place a test can make fail. */
