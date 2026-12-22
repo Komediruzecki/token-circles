@@ -29,7 +29,7 @@ const payee = (words: string[], more: Partial<TeachFacts['payees'][string]> = {}
   words,
   holds: words.filter((word) => ['konoba', 'plava', 'vino', 'zorb'].includes(word)),
   under: {},
-  own: false,
+  own: null,
   ...more,
 })
 
@@ -42,7 +42,7 @@ const FACTS: TeachFacts = {
     // Named by its text; "konoba" stands in its payee column.
     'expense|zorb mart': payee(['zorb', 'mart'], { holds: ['konoba', 'zorb'] }),
     // Remembered itself, as Ask me: no word files it.
-    'expense|konoba ask': payee(['konoba', 'ask'], { own: true }),
+    'expense|konoba ask': payee(['konoba', 'ask'], { own: 'ask' }),
     // Earlier rows all under Sport (#5).
     'expense|fresh market': payee(['fresh', 'market'], { under: { '#5': 20 } }),
   },
@@ -190,6 +190,10 @@ describe('teaching a word on the review', () => {
     // Picked after all: no longer left open.
     review.pick(at('Konoba Vino'), { id: 3 })
     expect(review.teachRequest()!.takenBack).toEqual([])
+    // Under Other it is as good as open: the word must not take it next time.
+    review.pick(at('Konoba Vino'), { id: 9 })
+    expect(review.teachRequest()!.takenBack).toEqual(['expense|konoba vino'])
+    expect(review.entries().get('expense|konoba vino')).toEqual({ action: 'ask' })
     review.reset()
     expect(review.teachRequest()).toBeNull()
     dispose()
@@ -233,11 +237,122 @@ describe('the panel’s Next time', () => {
     review.setAlways(bazar(), false)
     expect(review.choiceAt(bazar())).toBeNull()
     expect(review.teachRequest()).toBeNull()
-    // No category: nothing to go by.
-    review.setAsk(bazar(), true)
-    review.pick(bazar(), { none: true })
-    expect(review.choiceAt(bazar())).toBeNull()
     dispose()
+  })
+
+  it('has nothing to go to under Other or none: Always and the word go, Ask me stays', () => {
+    const { review, at, dispose } = reviewOf()
+    const fresh = () => at('Fresh Market')
+    for (const nowhere of [{ id: 9 }, { none: true } as const]) {
+      review.pick(fresh(), { id: 6 })
+      review.setAlways(fresh(), true)
+      review.pick(fresh(), nowhere)
+      expect(review.choiceAt(fresh())).toBeNull()
+      expect(review.alwaysOf(fresh())).toBeNull()
+      expect(review.offersAlways(fresh())).toBe(false)
+      expect(review.wordsOf(fresh())).toEqual([])
+      expect(review.teachRequest()).toBeNull()
+      // Its earlier rows would file it next time: it can still ask.
+      expect(review.offersAsk(fresh())).toBe(true)
+      review.setAsk(fresh(), true)
+      expect(review.choiceAt(fresh())).toEqual({ kind: 'ask' })
+      expect(review.teachRequest()).toMatchObject({ always: [], asks: ['expense|fresh market'] })
+      // Another category: Always has not come back by itself.
+      review.pick(fresh(), { id: 6 })
+      expect(review.choiceAt(fresh())).toEqual({ kind: 'ask' })
+      review.unpick(fresh())
+      expect(review.choiceAt(fresh())).toBeNull()
+      expect(review.offersAsk(fresh())).toBe(false)
+    }
+    dispose()
+  })
+
+  it('files nothing by a word whose payee goes to Other', () => {
+    const { review, at, dispose } = reviewOf()
+    review.pick(at('Konoba Plava'), { id: 1 })
+    review.teach(at('Konoba Plava'), 'konoba')
+    expect(review.filedByWord(at('Konoba Vino'))).toBe('konoba')
+    review.pick(at('Konoba Plava'), { id: 9 })
+    expect(review.choiceAt(at('Konoba Plava'))).toBeNull()
+    expect(review.pickOf(at('Konoba Vino'))).toBeNull()
+    expect(review.teachRequest()).toBeNull()
+    dispose()
+  })
+
+  it('offers only Ask me while the app files some of the payee’s rows elsewhere', () => {
+    createRoot((dispose) => {
+      const apart = {
+        ...row('Konoba Plava'),
+        amount: 3,
+        filed: { category: { id: 5, name: 'Sport' }, reason: { by: 'words', word: 'plava' } },
+      } as RowFiling
+      const [given] = createSignal([apart, row('Konoba Plava'), row('Konoba Vino')])
+      const review = createCategoryReview(given, () => ({
+        ...FACTS,
+        payees: {
+          ...FACTS.payees,
+          'expense|konoba plava': payee(['konoba', 'plava'], { under: { '#5': 4 } }),
+        },
+      }))
+      const open = () => review.open().find((one) => one.payee === 'Konoba Plava')!
+      const vino = () => review.open().find((one) => one.payee === 'Konoba Vino')!
+      review.pick(open(), { id: 1 })
+      expect(review.offerOf(open())).toBeNull()
+      expect(review.alwaysOf(open())).toBeNull()
+      expect(review.offersAlways(open())).toBe(false)
+      expect(review.wordsOf(open())).toEqual([])
+      expect(review.offersAsk(open())).toBe(true)
+      // Under one category again, it teaches; apart again, its word waits and files nothing.
+      review.pick(review.filed()[0]!, { id: 1 })
+      expect(review.offersAlways(open())).toBe(true)
+      review.teach(open(), 'konoba')
+      expect(review.filedByWord(vino())).toBe('konoba')
+      review.unpick(review.filed()[0]!)
+      expect(review.choiceAt(open())).toBeNull()
+      expect(review.pickOf(vino())).toBeNull()
+      expect(review.teachRequest()).toBeNull()
+      dispose()
+    })
+  })
+
+  it('shows what is remembered already, until something else is chosen', () => {
+    const { review, at, dispose } = reviewOf()
+    const ask = () => at('Konoba Ask')
+    expect(review.nextOf(at('Konoba Plava'))).toBeNull()
+    review.pick(ask(), { id: 1 })
+    expect(review.nextOf(ask())).toEqual({ kind: 'ask' })
+    // Nothing was pressed here, so nothing is sent and the line says nothing.
+    expect(review.choiceAt(ask())).toBeNull()
+    expect(review.teachRequest()).toBeNull()
+    // The way out of being asked, whatever its earlier rows say.
+    expect(review.offersAlways(ask())).toBe(true)
+    review.setAlways(ask(), true)
+    expect(review.nextOf(ask())).toEqual({ kind: 'always' })
+    dispose()
+  })
+
+  it('goes with the press it was made on: Undo all leaves nothing chosen', () => {
+    createRoot((dispose) => {
+      const likely = (name: string, id: number): RowFiling => ({
+        ...row(name),
+        offers: [{ category: { id, name: 'Any' }, reason: { by: 'words', word: 'any' } }],
+        ready: true,
+      })
+      const [given] = createSignal([likely('Fresh Market', 6), likely('Konoba Plava', 1)])
+      const review = createCategoryReview(given, () => FACTS)
+      const at = (name: string) => review.open().find((one) => one.payee === name)!
+      review.pickGroup()
+      review.setAlways(at('Fresh Market'), true)
+      review.teach(at('Konoba Plava'), 'konoba')
+      const last = review.open().find((one) => review.pressAt(one) !== null)!
+      review.pressAt(last)!.undo()
+      expect(review.teachRequest()).toBeNull()
+      review.pick(at('Fresh Market'), { id: 7 })
+      review.pick(at('Konoba Plava'), { id: 7 })
+      expect(review.choiceAt(at('Fresh Market'))).toBeNull()
+      expect(review.choiceAt(at('Konoba Plava'))).toBeNull()
+      dispose()
+    })
   })
 
   it('offers Always and Ask me only where earlier rows are under another category', () => {

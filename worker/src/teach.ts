@@ -8,6 +8,13 @@ import type { EntryBefore, Taught, TeachBody, UntaughtBody } from '../../shared/
 /** The writes, through one place a test can make fail. */
 export const teachWriter = { writeTeaching, undoTeaching };
 
+/** Entries in one statement: a word can have thousands of exceptions, and a batch few statements. */
+const PER_STATEMENT = 1_000;
+const inParts = (entries: readonly object[]): string[] =>
+  Array.from({ length: Math.ceil(entries.length / PER_STATEMENT) }, (_, part) =>
+    JSON.stringify(entries.slice(part * PER_STATEMENT, (part + 1) * PER_STATEMENT))
+  );
+
 /** Writes `body` for the profile: entries whose category is not the profile's are left out. */
 export async function writeTeaching(DB: D1Database, pid: number, body: TeachBody): Promise<Taught> {
   const [categories, stored] = await Promise.all([
@@ -30,17 +37,30 @@ export async function writeTeaching(DB: D1Database, pid: number, body: TeachBody
   );
   const moves = body.moves.filter((move) => names.has(move.to));
   const now = new Date().toISOString();
-  const statements: D1PreparedStatement[] = entries.map((entry) =>
+  const keyOf = (row: { match: string; direction: string; pattern: string }) =>
+    `${row.match}|${row.direction}|${row.pattern}`;
+  const statements: D1PreparedStatement[] = inParts(
+    entries.map(({ match, pattern, direction, action, category_id }) => ({
+      match,
+      pattern,
+      direction,
+      action,
+      category_id,
+    }))
+  ).map((part) =>
     DB.prepare(
       `INSERT INTO category_mappings (profile_id, pattern, category_id, confidence, use_count,
          match, direction, action, created_at)
-       VALUES (?, ?, ?, 1, 1, ?, ?, ?, ?)
+       SELECT ?, value ->> 'pattern', value ->> 'category_id', 1, 1,
+              value ->> 'match', value ->> 'direction', value ->> 'action', ?
+         FROM json_each(?) WHERE true
        ON CONFLICT (profile_id, match, direction, pattern) WHERE match IN ('word', 'payee')
        DO UPDATE SET category_id = excluded.category_id, action = excluded.action,
          stopped_at = NULL, stopped_by = NULL, stopped_category_id = NULL
-       RETURNING id`
-    ).bind(pid, entry.pattern, entry.category_id, entry.match, entry.direction, entry.action, now)
+       RETURNING id, match, direction, pattern`
+    ).bind(pid, now, part)
   );
+  const parts = statements.length;
   // Only rows still under a catch-all now: one moved by hand since the preview stays where it is.
   const movedFrom: number[] = [];
   for (const move of moves) {
@@ -63,15 +83,18 @@ export async function writeTeaching(DB: D1Database, pid: number, body: TeachBody
     }
   }
   const results = statements.length === 0 ? [] : await DB.batch(statements);
-  const before = new Map(
-    stored.map((row) => [`${row.match}|${row.direction}|${row.pattern}`, row])
+  const before = new Map(stored.map((row) => [keyOf(row), row]));
+  const ids = new Map(
+    results
+      .slice(0, parts)
+      .flatMap((result) => (result.results ?? []) as Parameters<typeof keyOf>[0][])
+      .map((row) => [keyOf(row), (row as unknown as { id: number }).id])
   );
-  const written: Taught['entries'] = entries.map((entry, at) => {
-    const id = (results[at]?.results?.[0] as { id?: number } | undefined)?.id ?? 0;
-    const was = before.get(`${entry.match}|${entry.direction}|${entry.pattern}`);
+  const written: Taught['entries'] = entries.map((entry) => {
+    const was = before.get(keyOf(entry));
     return {
       ...entry,
-      id,
+      id: ids.get(keyOf(entry))!,
       before: was
         ? {
             category_id: was.category_id,
@@ -83,7 +106,7 @@ export async function writeTeaching(DB: D1Database, pid: number, body: TeachBody
         : null,
     };
   });
-  const rows = results.slice(entries.length).flatMap((result, at) =>
+  const rows = results.slice(parts).flatMap((result, at) =>
     ((result.results ?? []) as { id: number }[]).map((row) => ({
       id: row.id,
       from: movedFrom[at]!,
@@ -100,36 +123,39 @@ export async function writeTeaching(DB: D1Database, pid: number, body: TeachBody
 export async function undoTeaching(DB: D1Database, pid: number, body: UntaughtBody): Promise<void> {
   // Only while it is as the import wrote it: one the person has given another category or Ask me
   // since stays. A stop since is no change of the person's, and is taken back with it.
-  const statements: D1PreparedStatement[] = body.entries.map(
-    ({ id, before, category_id, action }) =>
-      before === null
-        ? DB.prepare(
-            `DELETE FROM category_mappings
-            WHERE id = ? AND profile_id = ? AND match IN ('word', 'payee')
-              AND category_id IS ? AND action = ?`
-          ).bind(id, pid, category_id, action)
-        : DB.prepare(
-            `UPDATE category_mappings
-              SET category_id = ?, action = ?, stopped_at = ?, stopped_by = ?,
-                  stopped_category_id = ?
-            WHERE id = ? AND profile_id = ? AND match IN ('word', 'payee')
-              AND category_id IS ? AND action = ?
-              AND (? IS NULL OR EXISTS (SELECT 1 FROM categories WHERE id = ? AND profile_id = ?))`
-          ).bind(
-            before.category_id,
-            before.action,
-            before.stopped_at,
-            before.stopped_by,
-            before.stopped_category_id,
-            id,
-            pid,
-            category_id,
-            action,
-            before.category_id,
-            before.category_id,
-            pid
-          )
-  );
+  const statements: D1PreparedStatement[] = [
+    ...inParts(body.entries.filter(({ before }) => before === null)).map((part) =>
+      DB.prepare(
+        `DELETE FROM category_mappings WHERE id IN (
+           SELECT held.id
+             FROM json_each(?) AS one
+             JOIN category_mappings AS held ON held.id = one.value ->> 'id'
+            WHERE held.profile_id = ? AND held.match IN ('word', 'payee')
+              AND held.category_id IS one.value ->> 'category_id'
+              AND held.action = one.value ->> 'action')`
+      ).bind(part, pid)
+    ),
+    ...inParts(body.entries.filter(({ before }) => before !== null)).map((part) =>
+      DB.prepare(
+        `UPDATE category_mappings
+            SET category_id = was.category_id, action = was.action, stopped_at = was.stopped_at,
+                stopped_by = was.stopped_by, stopped_category_id = was.stopped_category_id
+           FROM (SELECT value ->> 'id' AS id, value ->> 'category_id' AS wrote,
+                        value ->> 'action' AS wrote_action,
+                        value ->> '$.before.category_id' AS category_id,
+                        value ->> '$.before.action' AS action,
+                        value ->> '$.before.stopped_at' AS stopped_at,
+                        value ->> '$.before.stopped_by' AS stopped_by,
+                        value ->> '$.before.stopped_category_id' AS stopped_category_id
+                   FROM json_each(?)) AS was
+          WHERE category_mappings.id = was.id AND profile_id = ? AND match IN ('word', 'payee')
+            AND category_mappings.category_id IS was.wrote
+            AND category_mappings.action = was.wrote_action
+            AND (was.category_id IS NULL OR EXISTS (
+                  SELECT 1 FROM categories WHERE id = was.category_id AND profile_id = ?))`
+      ).bind(part, pid, pid)
+    ),
+  ];
   if (body.moved) {
     const byFrom = new Map<number, number[]>();
     for (const row of body.moved.rows)

@@ -186,8 +186,11 @@ export interface Taught {
   moved: { filed_at: string; rows: { id: number; from: number }[]; from: string[] } | null;
 }
 
-/** What one teach writes at most: a review's payees, and a catch-all's rows. */
-export const TEACH_ENTRIES_MAX = 500;
+/**
+ * What one teach writes at most: a review's payees, and a catch-all's rows. Far past any import, as
+ * a word like a town's name can have an exception for every other payee of a first one.
+ */
+export const TEACH_ENTRIES_MAX = 20_000;
 export const TEACH_ROWS_MAX = 20_000;
 
 /** The body a teach writes, with each category by id; null for a plan that teaches nothing. */
@@ -307,7 +310,9 @@ export function checkUntaughtBody(body: unknown): Checked<UntaughtBody> {
   const raw = asRecord(body);
   const fields: FieldErrors = {};
   const entries: UntaughtBody['entries'] = [];
-  for (const one of (Array.isArray(raw.entries) ? raw.entries : []).slice(0, TEACH_ENTRIES_MAX)) {
+  const given = Array.isArray(raw.entries) ? raw.entries : [];
+  if (given.length > TEACH_ENTRIES_MAX) fields.entries = M.teach;
+  for (const one of given.slice(0, TEACH_ENTRIES_MAX)) {
     const entry = asRecord(one);
     const before = readBefore(entry.before);
     const action: RememberedAction = entry.action === 'ask' ? 'ask' : 'file';
@@ -320,16 +325,18 @@ export function checkUntaughtBody(body: unknown): Checked<UntaughtBody> {
   }
   let moved: UntaughtBody['moved'] = null;
   if (raw.moved !== undefined && raw.moved !== null) {
-    const given = asRecord(raw.moved);
-    const rows = (Array.isArray(given.rows) ? given.rows : [])
-      .slice(0, TEACH_ROWS_MAX)
-      .flatMap((row) => {
-        const read = asRecord(row);
-        return isId(read.id) && isId(read.from) ? [{ id: read.id, from: read.from }] : [];
-      });
-    if (typeof given.filed_at !== 'string' || Number.isNaN(Date.parse(given.filed_at))) {
+    const move = asRecord(raw.moved);
+    const rows = (Array.isArray(move.rows) ? move.rows : []).flatMap((row) => {
+      const read = asRecord(row);
+      return isId(read.id) && isId(read.from) ? [{ id: read.id, from: read.from }] : [];
+    });
+    if (
+      rows.length > TEACH_ROWS_MAX ||
+      typeof move.filed_at !== 'string' ||
+      Number.isNaN(Date.parse(move.filed_at))
+    ) {
       fields.moved = M.teach;
-    } else moved = { filed_at: given.filed_at, rows };
+    } else moved = { filed_at: move.filed_at, rows };
   }
   if (entries.length === 0 && moved === null) fields.entries ??= M.teach;
   return done(fields, () => ({ entries, moved }));

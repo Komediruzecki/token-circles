@@ -162,9 +162,9 @@ describe('Every “konoba”', () => {
       words: ['bazar', 'gazorp'],
       holds: ['bazar', 'gazorp'],
       under: { [EATING]: 1, [SHOPS]: 2 },
-      own: true,
+      own: 'ask',
     })
-    expect(facts.payees['expense|garden squanch']!.own).toBe(false)
+    expect(facts.payees['expense|garden squanch']!.own).toBeNull()
     expect(facts.silent).toEqual(['#9'])
   })
 
@@ -237,13 +237,13 @@ describe('the panel’s words and the filed line’s chip', () => {
         words: ['zagreb', 'fresh', 'konoba', 'market', 'x1', 'x2'],
         holds: [],
         under: { '#7': 20 },
-        own: false,
+        own: null,
       },
       'expense|bazar gazorp': {
         words: ['bazar', 'gazorp'],
         holds: [],
         under: { [EATING]: 2, [SHOPS]: 3 },
-        own: false,
+        own: null,
       },
     },
     words: {
@@ -420,6 +420,18 @@ describe('planTeaching', () => {
         })
       ).entries
     ).toEqual([])
+  })
+
+  it('teaches nothing by a payee whose rows are under two categories, but Ask me', () => {
+    const rows = [
+      row(0, 'KONOBA PLAVA', { category: SHOPS }),
+      row(1, 'KONOBA PLAVA'),
+      row(2, 'KONOBA VINO'),
+    ]
+    const key = 'expense|konoba plava'
+    // Which of the two the word would go to is anyone's guess, so it goes nowhere.
+    expect(plan(rows, request({ words: [word()], always: [key] })).entries).toEqual([])
+    expect(payees(plan(rows, request({ asks: [key] })))).toEqual([['konoba plava', 'ask', null]])
   })
 
   it('stores Always under the category its rows have now, and Ask me', () => {

@@ -91,7 +91,7 @@ export const teach = [
         words: ['konoba', 'plava'],
         holds: ['konoba', 'plava'],
         under: {},
-        own: false,
+        own: null,
       });
       expect(facts.words['expense|konoba']).toEqual({
         word: 'konoba',
@@ -277,6 +277,7 @@ export const teach = [
         spent(11, 'KONOBA MIX'),
         spent(10, 'KONOBA QUIMBY'),
         spent(10, 'KONOBA GAZORP'),
+        spent(10, 'KONOBA SHELF'),
       ];
       const preview = await run(api, expect, rows, { dry_run: true });
       // The app files Konoba Squanch under Garden by itself, and leaves Zephyr and Open to the person.
@@ -293,10 +294,11 @@ export const teach = [
           { id: eating },
           { id: garden },
           { id: garden },
+          { id: other },
         ],
         remember: {
           words: [{ word: 'konoba', payeeKey: 'expense|konoba plava', move: true }],
-          takenBack: ['expense|konoba zephyr'],
+          takenBack: ['expense|konoba zephyr', 'expense|konoba shelf'],
         },
       });
       expect(
@@ -312,6 +314,7 @@ export const teach = [
         ['payee', 'Konoba Squanch', 'file', garden],
         ['payee', 'Konoba Zephyr', 'ask', null],
         ['payee', 'Konoba Gazorp', 'file', garden],
+        ['payee', 'Konoba Shelf', 'ask', null],
       ]);
       // Konoba Quimby is remembered itself and Konoba Gazorp is an exception: their rows under
       // Other stay there. Konoba Skala's moves.
@@ -335,6 +338,46 @@ export const teach = [
   ),
 
   scenario(
+    'a payee whose rows go to two categories teaches no word and no Always',
+    async (api, expect) => {
+      const { eating, garden } = await ledger(api, expect);
+      const ran = await run(api, expect, [spent(10, 'KONOBA PLAVA'), spent(11, 'KONOBA PLAVA')], {
+        categoryChoices: [{ id: garden }, { id: eating }],
+        remember: {
+          words: [{ word: 'konoba', payeeKey: 'expense|konoba plava', move: true }],
+          always: ['expense|konoba plava'],
+        },
+      });
+      expect(ran.imported).toBe(2);
+      expect(ran.taught).toBeUndefined();
+      expect(await choices(api, expect)).toEqual([]);
+    }
+  ),
+
+  scenario(
+    'a word with 600 exceptions stores them all, and Undo takes them all back',
+    async (api, expect) => {
+      const { eating, garden } = await ledger(api, expect);
+      const letter = (at: number) => String.fromCharCode(65 + at);
+      const rest = Array.from({ length: 600 }, (_, at) =>
+        spent(10, `KONOBA ZORB${letter(Math.floor(at / 26))}${letter(at % 26)}`)
+      );
+      const ran = await run(api, expect, [spent(10, 'KONOBA PLAVA'), ...rest], {
+        categoryChoices: [{ id: eating }, ...rest.map(() => ({ id: garden }))],
+        remember: { words: [{ word: 'konoba', payeeKey: 'expense|konoba plava', move: false }] },
+      });
+      const entries = ran.taught.entries as Json[];
+      expect(entries).toHaveLength(601);
+      expect(new Set(entries.map((entry) => entry.id)).size).toBe(601);
+      const stored = await choices(api, expect);
+      expect(stored).toHaveLength(601);
+      expect(stored.filter((line) => line.category_id === garden)).toHaveLength(600);
+      await undo(api, expect, { entries });
+      expect(await choices(api, expect)).toEqual([]);
+    }
+  ),
+
+  scenario(
     'an Ask me payee is left alone by a taught word, in the preview and in Move',
     async (api, expect) => {
       const { eating, other } = await ledger(api, expect);
@@ -348,7 +391,7 @@ export const teach = [
       const rows = [spent(10, 'KONOBA PLAVA'), spent(10, 'KONOBA QUIMBY')];
       const preview = await run(api, expect, rows, { dry_run: true });
       const facts = preview.filing.teach as TeachFacts;
-      expect(facts.payees['expense|konoba quimby']!.own).toBe(true);
+      expect(facts.payees['expense|konoba quimby']!.own).toBe('ask');
       expect(facts.payees['expense|konoba quimby']!.holds).toContain('konoba');
       // Its row under Other is that payee's: Move counts Konoba Gazorp's alone.
       expect(facts.words['expense|konoba']!.catchAll).toEqual([

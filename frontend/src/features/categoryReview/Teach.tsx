@@ -5,7 +5,7 @@
  * Move from Other under a chosen word. Nothing is written until the import is: the import sends
  * what is chosen here.
  */
-import { createUniqueId, For, Show } from 'solid-js'
+import { createUniqueId, For, Match, Show, Switch } from 'solid-js'
 import Toggle from '../../components/Toggle'
 import styles from './CategoryReview.module.css'
 import { Glyph, plural } from './parts'
@@ -69,7 +69,7 @@ function Pressed(props: { label: JSX.Element; undo: string; testId: string; onUn
   )
 }
 
-/** What a payee's line offers beside it: a chip, what was taught, or where its word went. */
+/** What a payee's line offers beside it: a chip, what was chosen, or where its word went. */
 export function WordOffer(props: {
   review: CategoryReviewState
   payee: ReviewPayee
@@ -80,9 +80,8 @@ export function WordOffer(props: {
   const current = () => currentName(review, props.payee, props.categories)
   const chosen = () => review.choiceAt(props.payee)
   return (
-    <Show
-      when={chosen()?.kind !== 'always'}
-      fallback={
+    <Switch fallback={<EveryWord {...props} />}>
+      <Match when={chosen()?.kind === 'always'}>
         <Pressed
           label={`Always ${current()}`}
           undo={`Undo always ${current()}`}
@@ -92,49 +91,19 @@ export function WordOffer(props: {
             props.announce(`${props.payee.payee} not remembered`)
           }}
         />
-      }
-    >
-      <Show
-        when={review.taughtOn(props.payee)}
-        fallback={
-          <Show
-            when={review.replacedOn(props.payee)}
-            fallback={
-              <Show when={review.alwaysOf(props.payee)} fallback={<EveryWord {...props} />}>
-                {(was) => (
-                  <button
-                    type="button"
-                    class={styles.chip}
-                    data-test-id="category-review-always"
-                    onClick={() => {
-                      review.setAlways(props.payee, true)
-                      props.announce(`${props.payee.payee} remembered: always ${current()}`)
-                    }}
-                  >
-                    <Glyph name="plus" />
-                    Always {current()}
-                    <span class={styles.wordCount}>
-                      {plural(was().rows, 'row')} under{' '}
-                      {categoryName(was().category, props.categories)}
-                    </span>
-                  </button>
-                )}
-              </Show>
-            }
-          >
-            {(gone) => (
-              <span class={styles.wordNote} data-test-id="category-review-word-moved">
-                {quoted(gone().word, props.payee)} goes to{' '}
-                {(() => {
-                  const pick = review.pickOf(gone().by)
-                  return pick ? pickName(pick, props.categories) : ''
-                })()}{' '}
-                with {gone().by.payee}
-              </span>
-            )}
-          </Show>
-        }
-      >
+      </Match>
+      <Match when={chosen()?.kind === 'ask'}>
+        <Pressed
+          label="Ask me next time"
+          undo={`Undo Ask me for ${props.payee.payee}`}
+          testId="category-review-ask-on"
+          onUndo={() => {
+            review.setAsk(props.payee, false)
+            props.announce(`${props.payee.payee} not remembered`)
+          }}
+        />
+      </Match>
+      <Match when={review.taughtOn(props.payee)}>
         {(one) => (
           <Pressed
             label={`${quoted(one().word, props.payee)} remembered`}
@@ -146,8 +115,39 @@ export function WordOffer(props: {
             }}
           />
         )}
-      </Show>
-    </Show>
+      </Match>
+      <Match when={review.replacedOn(props.payee)}>
+        {(gone) => (
+          <span class={styles.wordNote} data-test-id="category-review-word-moved">
+            {quoted(gone().word, props.payee)} goes to{' '}
+            {(() => {
+              const pick = review.pickOf(gone().by)
+              return pick ? pickName(pick, props.categories) : ''
+            })()}{' '}
+            with {gone().by.payee}
+          </span>
+        )}
+      </Match>
+      <Match when={review.alwaysOf(props.payee)}>
+        {(was) => (
+          <button
+            type="button"
+            class={styles.chip}
+            data-test-id="category-review-always"
+            onClick={() => {
+              review.setAlways(props.payee, true)
+              props.announce(`${props.payee.payee} remembered: always ${current()}`)
+            }}
+          >
+            <Glyph name="plus" />
+            Always {current()}
+            <span class={styles.wordCount}>
+              {plural(was().rows, 'row')} under {categoryName(was().category, props.categories)}
+            </span>
+          </button>
+        )}
+      </Match>
+    </Switch>
   )
 }
 
@@ -223,10 +223,10 @@ function NextOption(props: {
 }
 
 /**
- * The panel's Next time, for a payee with a category: one choice of Always (the category it has
- * now), Ask me, and the words of its text with their earlier rows under that category and
- * elsewhere. Always and Ask me only when some earlier row is under another category. Move from the
- * catch-all under a chosen word.
+ * The panel's Next time, for a payee the person or the app filed: one choice of Always (the
+ * category it has now), Ask me, and the words of its text with their earlier rows under that
+ * category and elsewhere, the one remembered already pressed. Each only where the import would
+ * store it (review.ts). Move from the catch-all under a chosen word.
  */
 export function NextTime(props: {
   review: CategoryReviewState
@@ -234,27 +234,26 @@ export function NextTime(props: {
   categories: readonly PickableCategory[]
 }) {
   const review = props.review
-  const chosen = () => review.choiceAt(props.payee)
+  const chosen = () => review.nextOf(props.payee)
   const words = () => review.wordsOf(props.payee)
   const current = () => currentName(review, props.payee, props.categories)
   const showAlways = () => review.offersAlways(props.payee) || chosen()?.kind === 'always'
-  const showAsk = () => review.offersAlways(props.payee) || chosen()?.kind === 'ask'
+  const showAsk = () => review.offersAsk(props.payee) || chosen()?.kind === 'ask'
   const earlier = () => {
     const was = review.changedFrom(props.payee)
     if (was)
       return `${plural(was.rows, 'row')} under ${categoryName(was.category, props.categories)}`
     const under = Object.values(review.earlierOf(props.payee))
     const rows = under.reduce((sum, count) => sum + count, 0)
-    return rows > 0 ? `${plural(rows, 'earlier row')} in ${under.length} categories` : undefined
+    if (rows === 0) return undefined
+    return under.length === 1
+      ? plural(rows, 'earlier row')
+      : `${plural(rows, 'earlier row')} in ${under.length} categories`
   }
   const move = () => review.moveOf(props.payee)
   const id = createUniqueId()
   return (
-    <Show
-      when={
-        review.categoryOf(props.payee) !== null && (words().length > 0 || showAlways() || showAsk())
-      }
-    >
+    <Show when={words().length > 0 || showAlways() || showAsk()}>
       <div
         class={styles.nextTime}
         role="group"
@@ -272,7 +271,7 @@ export function NextTime(props: {
               count={earlier()}
               testId="category-next-always"
               onPress={() => {
-                review.setAlways(props.payee, chosen()?.kind !== 'always')
+                review.setAlways(props.payee, review.choiceAt(props.payee)?.kind !== 'always')
               }}
             />
           </Show>
@@ -282,7 +281,7 @@ export function NextTime(props: {
               name="Ask me"
               testId="category-next-ask"
               onPress={() => {
-                review.setAsk(props.payee, chosen()?.kind !== 'ask')
+                review.setAsk(props.payee, review.choiceAt(props.payee)?.kind !== 'ask')
               }}
             />
           </Show>
