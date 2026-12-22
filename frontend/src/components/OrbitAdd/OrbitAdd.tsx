@@ -281,7 +281,9 @@ export function OrbitAdd(props: OrbitAddProps) {
   // While the fan is open, Escape, N and T are its own wherever focus is: heard on the document
   // before anything else (App's N and T among them), so the quick entry never opens over the fan.
   // A press outside the fan and the button lands on something above the dimming, a toast's action:
-  // it does what it does, and the fan shuts.
+  // it does what it does, and then the fan shuts. On the click, not as the finger comes down: the
+  // toasts go back to the foot of the screen as the fan shuts (Toast.module.css), and the press
+  // would end where the toast no longer is.
   createEffect(() => {
     if (!isOpen()) return
     const onAnyKey = (e: KeyboardEvent) => {
@@ -301,16 +303,16 @@ export function OrbitAdd(props: OrbitAddProps) {
       if (shortcut === 'add') close()
       else pick(chips()[chips().length - 1])
     }
-    const onAnyPress = (e: PointerEvent) => {
+    const onAnyPress = (e: MouseEvent) => {
       const target = e.target as Node | null
       if (!target || fan?.contains(target) || button.contains(target)) return
       close('leave')
     }
     document.addEventListener('keydown', onAnyKey, true)
-    document.addEventListener('pointerdown', onAnyPress, true)
+    document.addEventListener('click', onAnyPress)
     onCleanup(() => {
       document.removeEventListener('keydown', onAnyKey, true)
-      document.removeEventListener('pointerdown', onAnyPress, true)
+      document.removeEventListener('click', onAnyPress)
     })
   })
 
