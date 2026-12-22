@@ -258,8 +258,8 @@ and Delete account under Billing.
 - **Signs in with**: "Email and password", "Google", or "Google or password". Linking Google to an
   account with a password sets `auth_provider` to 'google' and keeps `password_hash`
   (`worker/src/auth.ts`), and `/api/auth/login` reads only the hash, so `auth_provider` alone named
-  such an account Google. `/api/auth/me` now also answers `has_password` (`password_hash IS NOT
-NULL`), which `features/settings/signInMethod.ts` reads; a Worker without it falls back to
+  such an account Google. `/api/auth/me` now also answers `has_password`
+  (`password_hash IS NOT NULL`), which `features/settings/signInMethod.ts` reads; a Worker without it falls back to
   `auth_provider`. The row shows nothing until `/api/auth/me` has answered, where it said "Email
   and password" to everyone meanwhile. With no password the reset button reads "Send a link to
   set a password".
