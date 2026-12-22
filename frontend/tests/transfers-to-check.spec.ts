@@ -194,7 +194,7 @@ test.describe('Transfers to check and Unlink UI at 360 px', () => {
       window.location.hash = 'transfers-to-check'
     })
     await expect(page.getByTestId('transfer-reviews-empty')).toBeVisible({ timeout: 15_000 })
-    await page.getByTestId('transfer-reviews-empty-scan').click()
+    await page.getByTestId('transfer-reviews-scan').click()
     await expect(page.getByText('No unlinked transfer pairs found.')).toBeVisible()
   })
 })

@@ -92,12 +92,9 @@
 }
 
 /* 3-cell KPI strip modifier paired with shell.kpiStrip */
-.cols3 {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-}
-
+.catKpiCell,
 .kpiSubHide {
-  /* Hidden on mobile to keep the 3-cell KPI strip compact on a single row */
+  /* On a phone the strip is lower and its second lines go (below) */
 }
 
 /* Loading state placeholder */
@@ -572,16 +569,12 @@
     height: 38px;
   }
 
-  .cols3 {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-
-  .cols3 > div {
-    padding: 9px 10px;
+  .catKpiCell {
+    padding-block: 9px;
     gap: 2px;
   }
 
-  .cols3 .kpiSubHide {
+  .kpiSubHide {
     display: none;
   }
 

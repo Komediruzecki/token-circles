@@ -272,8 +272,15 @@ export default function SearchPanel(props: SearchPanelProps) {
   const [transactions, setTransactions] = createSignal<SearchedEntry[]>(snap?.transactions ?? [])
   const [bills, setBills] = createSignal<Models.Bill[]>(snap?.bills ?? [])
   const [recurring, setRecurring] = createSignal<Models.RecurringTransaction[]>([])
+  // The snapshot's loans carry what the amortisation needs, not where the loan stands today
+  // (remaining_balance and current_rate are the list route's): those rows show no figure until the
+  // list is in.
   const [loans, setLoans] = createSignal<
-    Array<{ id: number; name: string; principal: number; interest_rate: number }>
+    Array<
+      { id: number; name: string } & Partial<
+        Pick<Models.Loan, 'remaining_balance' | 'current_rate'>
+      >
+    >
   >(snap?.loans ?? [])
   const [accounts, setAccounts] = createSignal<Models.Account[]>(snap?.accounts ?? [])
   const [goals, setGoals] = createSignal<
@@ -588,21 +595,22 @@ export default function SearchPanel(props: SearchPanelProps) {
 
       // Loans
       for (const loan of loans()) {
-        const formattedPrincipal = money(loan.principal)
+        const owed = loan.remaining_balance === undefined ? '' : money(loan.remaining_balance)
+        const rate = loan.current_rate === undefined ? '' : `${loan.current_rate}%`
         records.push({
           id: `loan:${loan.id}`,
           scope: 'loans',
           groupLabel: 'Loans',
           title: loan.name,
-          subtitle: `${loan.interest_rate}% APR · Loan`,
-          amountText: formattedPrincipal,
+          subtitle: rate ? `Loan at ${rate}` : 'Loan',
+          amountText: owed || undefined,
           amountTone: 'neutral',
           iconKind: 'loan',
           fields: [
             { text: loan.name, weight: 1.3 },
             { text: 'loan debt mortgage', weight: 0.8 },
             {
-              text: `${loan.principal} ${formattedPrincipal} ${loan.interest_rate}%`,
+              text: `${loan.remaining_balance ?? ''} ${owed} ${rate}`,
               weight: 0.85,
             },
           ],

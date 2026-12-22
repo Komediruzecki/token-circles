@@ -204,6 +204,61 @@ test("at 390, a badge toast and the history toast cover none of the app's own co
   ).toEqual([])
 })
 
+for (const width of [800, 1024, 1280]) {
+  test(`at ${width}, a toast stands beside the quick add button and covers no header button`, async ({
+    page,
+  }) => {
+    // From 769 px toasts stood in the top right corner, over Search, Tours, a page's filters or
+    // the example banner's Create account, for the 5 to 9 s they are up.
+    test.setTimeout(120_000)
+    await page.setViewportSize({ width, height: 800 })
+    await page.goto(`${E2E_BASE}/#transactions?period=all`, {
+      waitUntil: 'domcontentloaded',
+      timeout: 30_000,
+    })
+    await expect(page.getByTestId('transactions-header')).toBeVisible({ timeout: 60_000 })
+    const toasts = page.getByRole('region', { name: 'Notifications' })
+    await expect(
+      toasts.locator(':scope > *').filter({ hasText: 'from your history so far.' })
+    ).toBeVisible({ timeout: 30_000 })
+    await page.evaluate(async () => {
+      const store = (await import('/src/core/toastStore.ts' as string)) as ToastStore
+      for (const shown of store.toasts()) store.removeToast(shown.id)
+      store.addToast('Entry added.', 'success', {
+        durationMs: 120_000,
+        action: { label: 'Undo', onClick: () => {} },
+      })
+    })
+    await expect(toasts.locator(':scope > *')).toHaveCount(1)
+    const toast = toasts.locator(':scope > *').first()
+
+    // On the button's line, and clear of it.
+    const add = (await page.getByTestId('orbit-add-btn').boundingBox())!
+    const rest = await settledBox(toast)
+    expect(rest.x + rest.width).toBeLessThan(add.x)
+    expect(Math.abs(rest.y + rest.height - (add.y + add.height))).toBeLessThanOrEqual(1)
+    expect(await toastsOnTop(page)).toBe(1)
+    const header = '[data-test-id="transactions-header"] button'
+    const banner = '[data-test-id="example-data-banner"] button'
+    expect(await underAToast(page, [header, banner])).toEqual([])
+
+    // Two screens down, Back to top stands in the middle of the foot.
+    await page.evaluate(() => window.scrollTo(0, 2_400))
+    const back = page.getByTestId('transactions-back-to-top')
+    await expect(back).toBeVisible({ timeout: 10_000 })
+    await settledBox(toast)
+    expect(await toastsOnTop(page)).toBe(1)
+    expect(await underAToast(page, ['[data-test-id="transactions-back-to-top"]'])).toEqual([])
+
+    // A dialog takes the foot of the screen: the toast goes to the top, above its overlay.
+    await openQuickEntry(page)
+    await expect
+      .poll(async () => (await toast.boundingBox())!.y, { timeout: 10_000 })
+      .toBeLessThan(80)
+    expect(await toastsOnTop(page)).toBe(1)
+  })
+}
+
 type ToastStore = {
   toasts: () => { id: number; message: string }[]
   addToast: (message: string, type: string, opts: unknown) => void

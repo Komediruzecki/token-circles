@@ -603,23 +603,23 @@ export default function CategoriesRedesign() {
             <div class={shell.pageGrid}>
               {/* Unified 3-cell flat hairline KPI strip */}
               <section
-                class={`${shell.kpiStrip} ${styles.cols3} ${shell.c12}`}
+                class={`${shell.kpiStrip} ${shell.cols3} ${shell.c12}`}
                 aria-label="Categories overview"
                 data-test-id="categories-kpi-strip"
               >
-                <div class={shell.kpiCell}>
+                <div class={`${shell.kpiCell} ${styles.catKpiCell}`}>
                   <span class={shell.kpiLabel}>Expense</span>
                   <span class={shell.kpiValue}>{expenseCategories().length}</span>
                   <span class={`${shell.kpiSub} ${styles.kpiSubHide}`}>
                     {budgetedExpenseCount()} with monthly limits
                   </span>
                 </div>
-                <div class={shell.kpiCell}>
+                <div class={`${shell.kpiCell} ${styles.catKpiCell}`}>
                   <span class={shell.kpiLabel}>Income</span>
                   <span class={shell.kpiValue}>{incomeCategories().length}</span>
                   <span class={`${shell.kpiSub} ${styles.kpiSubHide}`}>Active sources</span>
                 </div>
-                <div class={shell.kpiCell}>
+                <div class={`${shell.kpiCell} ${styles.catKpiCell}`}>
                   <span class={shell.kpiLabel}>Excluded</span>
                   <span class={shell.kpiValue}>{excludedCount()}</span>
                   <span class={`${shell.kpiSub} ${styles.kpiSubHide}`}>

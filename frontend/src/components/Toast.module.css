@@ -1,15 +1,22 @@
-/* Toasts: a plain rounded rectangle, one row, stacked in the top-right corner.
-   Phones get banners across the screen above the quick add button, safe-area aware,
-   and across the top while a dialog is open.
+/* Toasts: a plain rounded rectangle, one row, at the foot of the screen: beside the quick add
+   button, or on a phone across the screen above it. While a dialog or the button's fan is open they
+   stand at the top instead: in the right corner, or on a phone across the screen.
 
    Deliberately plain — the icon, the message and a border tinted by severity are
    what carry information; the surface and shadow come from the app's own theme
    tokens so the toast belongs to whichever theme is active. */
 
+/* At rest, on the button's line and from its lane's edge, where a page's content ends
+   (OrbitAddEntry.module.css: 22 + 56 + 6 + 8 px). In the top right corner a toast lay over the
+   header's own buttons (Search, Tours, a page's filters) on 19 to 23 of 23 pages at 1024 to
+   1440 px, or over the example banner's Create account. Here it lies over a control on 2 to 5 of
+   them before the page is scrolled, and on none at a page's end: the page keeps this strip free for
+   the button (--fab-clearance), and scrolls a focused control clear of it (scroll-padding).
+   Over the Transactions bulk bar too while it floats there (--bulk-bar-room, set by the page). */
 .toastContainer {
   position: fixed;
-  top: calc(env(safe-area-inset-top) + 0.6rem);
-  right: 0.6rem;
+  right: 92px;
+  bottom: calc(22px + env(safe-area-inset-bottom, 0px) + var(--bulk-bar-room, 0px));
   z-index: 10000;
   display: flex;
   flex-direction: column;
@@ -20,6 +27,29 @@
 
 .toastContainer:empty {
   display: none;
+}
+
+/* Transactions' Back to top stands in the middle of the foot (20 px up, 44 px tall on a tablet).
+   Under 1,100 px a toast beside the add button would reach over it: it stands above it there. */
+@media (min-width: 769px) and (max-width: 1099px) {
+  html:has([data-back-to-top]) .toastContainer {
+    bottom: calc(76px + env(safe-area-inset-bottom, 0px) + var(--bulk-bar-room, 0px));
+  }
+}
+
+/* A dialog open, a drawer or the quick add sheet among them: then the foot of the screen is its
+   own (its Save and Close, the sheet's keypad and Add button, a form's last fields), and the toasts
+   stand at the top, above its overlay. A dialog says it is open with aria-modal="true"; the seven
+   that stay in the page while closed (GuidedOrbit, CommandBar, Transactions' form, Auto Categorize,
+   Reconciliation, Bills' subscription catalog and scan) carry it only while open. The add button's
+   fan (OrbitAdd) takes the foot of the screen too while it is open: its chips stand where the
+   toasts would. Its button says so with aria-expanded, on the control of the menu
+   ORBIT_ADD_MENU_ID names. */
+html:has([aria-modal='true']) .toastContainer,
+html:has([aria-controls='orbit-add-menu'][aria-expanded='true']) .toastContainer {
+  top: calc(env(safe-area-inset-top, 0px) + 0.6rem);
+  right: 0.6rem;
+  bottom: auto;
 }
 
 .toast {
@@ -150,17 +180,6 @@
 @keyframes toastIn {
   from {
     opacity: 0;
-    transform: translateX(16px);
-  }
-  to {
-    opacity: 1;
-    transform: translateX(0);
-  }
-}
-
-@keyframes toastInMobile {
-  from {
-    opacity: 0;
     transform: translateY(10px);
   }
   to {
@@ -180,8 +199,6 @@
      holds only the quick add button, and --fab-clearance (Layout.module.css) clears it and its
      ring, on a phone with a home indicator too. */
   .toastContainer {
-    top: auto;
-    /* Over the Transactions bulk bar too while it floats there (--bulk-bar-room, set by the page). */
     bottom: calc(var(--fab-clearance) + var(--bulk-bar-room, 0px));
     right: calc(env(safe-area-inset-right, 0px) + 0.5rem);
     left: calc(env(safe-area-inset-left, 0px) + 0.5rem);
@@ -195,23 +212,12 @@
     z-index: 98;
   }
 
-  /* A dialog open, the quick add sheet among them: then the bottom of the screen is its own, the
-     sheet's keypad and Add button, a form's last fields, and the toasts show across the top
-     instead, above its overlay, with the drawer open too. A dialog says it is open with
-     aria-modal="true"; the seven that stay in the page while closed (GuidedOrbit, CommandBar,
-     Transactions' form, Auto Categorize, Reconciliation, Bills' subscription catalog and scan)
-     carry it only while open. The add button's fan (OrbitAdd) holds the
-     bottom of the screen too while it is open: its chips stand where the toasts would. Its button
-     says so with aria-expanded, on the control of the menu ORBIT_ADD_MENU_ID names. */
+  /* Across the top while a dialog or the fan is open (above), over an open drawer too. */
   html:has([aria-modal='true']) .toastContainer,
   html:has([aria-controls='orbit-add-menu'][aria-expanded='true']) .toastContainer {
     top: calc(env(safe-area-inset-top, 0px) + 0.5rem);
-    bottom: auto;
+    right: calc(env(safe-area-inset-right, 0px) + 0.5rem);
     z-index: 10000;
-  }
-
-  .toast {
-    animation-name: toastInMobile;
   }
 }
 
