@@ -12,7 +12,7 @@
  *   real CRUD modal via createRetirementGoalForm + usePageAdds('retirement', { 'retirement-goal' }).
  * - Full WriteGate protection (WriteForm, Writable).
  */
-import { createMemo, createSignal, For, Index, Show } from 'solid-js'
+import { createMemo, createSignal, For, Index, Show, untrack } from 'solid-js'
 import { formatDate } from '../../../../shared/dateFormat'
 import { fieldErrorsOf } from '../../../../shared/refusal'
 import { checkRetirementPlan } from '../../../../shared/retirementPlanSchema'
@@ -139,18 +139,27 @@ export default function RetirementRedesign() {
   useSheetViewport(() => showAddModal() || editingGoal() !== null)
 
   let loadedForProfile = -1
+  // The plan is written elsewhere too: Gross to Net puts its net in as the monthly income.
+  const planVersion = () => untrack(() => entityVersion('retirement'))
+  let loadedPlan = planVersion()
+  let loadedIncome = DEFAULT_SETTINGS.monthlyIncome
+  let saving = false
 
   const form = createForm<RetirementSettings, SavedSettings>({
     initial: DEFAULT_SETTINGS,
     check: (values) => fieldErrorsOf(checkRetirementPlan(values)),
     send: async (values) => {
-      const res = await apiPut<SavedSettings>('/api/retirement/settings', values)
+      saving = true
+      const res = await apiPut<SavedSettings>('/api/retirement/settings', values).finally(() => {
+        saving = false
+      })
       showToast('Saved your retirement assumptions.', 'success')
       // Saved with its answer lost: what it stored is what was sent.
       return isAnswerLost(res) ? ({ ...res, settings: values } as SavedSettings) : res
     },
     saved: (res) => {
       form.reset(normalizeSettings(res.settings))
+      loadedIncome = form.values.monthlyIncome
       setDirty(false)
       setSavedLabel('Saved · just now')
     },
@@ -182,11 +191,25 @@ export default function RetirementRedesign() {
 
   const loadSettings = async () => {
     const pv = state.profileVersion
-    if (dirty() && loadedForProfile === pv) return
+    const version = planVersion()
+    const edited = () => dirty() && loadedForProfile === pv
+    if (edited() && loadedPlan === version) return
     setSettingsError(null)
     try {
       const res = await apiGet<SettingsResponse>('/api/retirement/settings')
       const norm = normalizeSettings(res.settings)
+      const income = norm.monthlyIncome
+      const changed = income !== loadedIncome
+      const typed = form.values.monthlyIncome !== loadedIncome
+      loadedPlan = version
+      loadedIncome = income
+      // Unsaved edits stay, and saving them must not undo an income set elsewhere. One typed here
+      // gives way to one that was set, not to one the entries add up to.
+      if (edited()) {
+        const set = !res.filled?.some((figure) => figure.field === 'monthlyIncome')
+        if (changed && (set || !typed)) form.set('monthlyIncome', income)
+        return
+      }
       form.reset(norm)
       if (res.startMonth) setStartMonth(res.startMonth)
       setDirty(false)
@@ -240,9 +263,12 @@ export default function RetirementRedesign() {
         entityVersion('transactions'),
         entityVersion('accounts'),
         entityVersion('retirement-goals'),
+        entityVersion('retirement'),
       ] as const,
     () => {
-      void loadSettings()
+      // This page's own save answered with the plan it stored.
+      if (saving && planVersion() !== loadedPlan) loadedPlan = planVersion()
+      else void loadSettings()
     }
   )
 
