@@ -63,6 +63,15 @@ export interface SummaryCardProps {
    * figures that are all still zero. There is nothing to compare yet, so no change lines.
    */
   upcoming?: UpcomingMonth | null
+  /**
+   * The line under net worth's change: its property and loans, or the loans it leaves out
+   * (netWorthParts.ts). None for a figure that is money alone.
+   */
+  netWorthLine?: { text: string; pieces?: readonly string[]; asks: boolean } | null
+  /** A press on a line that asks: the loans not answered yet are asked about again. */
+  onNetWorthLine?: () => void
+  /** The net worth "i": what the figure sums. */
+  netWorthScope?: string
 }
 
 export interface UpcomingBill {
@@ -116,8 +125,32 @@ function changeLine(change: MonthChange | null, invert = false): ChangeLine | nu
   return { arrow: ARROWS[change.direction], text: `${amount} ${against}`, tone }
 }
 
+/**
+ * The line's pieces, each kept whole ("€105,000 not counted" never splits): a line too long for
+ * its row breaks after a separator, and the separator stays with the piece before it.
+ */
+function PartsText(props: { line: { text: string; pieces?: readonly string[] } }) {
+  return (
+    <Show when={props.line.pieces} fallback={props.line.text}>
+      {(pieces) => (
+        <For each={pieces()}>
+          {(piece, i) => (
+            <>
+              <span class={styles.partsPiece}>
+                {piece}
+                {i() < pieces().length - 1 ? ' \u00b7' : ''}
+              </span>
+              {i() < pieces().length - 1 ? ' ' : ''}
+            </>
+          )}
+        </For>
+      )}
+    </Show>
+  )
+}
+
 /** Where a press on the row is the control's own, not a choice of the row. */
-const OWN_CONTROL = '[data-info-tip], [data-summary-trace]'
+const OWN_CONTROL = '[data-info-tip], [data-summary-trace], [data-summary-parts]'
 
 export default function SummaryCard(props: SummaryCardProps) {
   const radios: Partial<Record<SummaryMetric, HTMLButtonElement>> = {}
@@ -145,7 +178,8 @@ export default function SummaryCard(props: SummaryCardProps) {
         rowTestId: 'dashboard-metric-networth',
         valueTestId: 'dashboard-metric-networth-value',
         scopeTestId: 'dashboard-scope-networth',
-        scopeText: 'Sum of all account balances right now (not period-filtered)',
+        scopeText:
+          props.netWorthScope ?? 'Sum of all account balances right now (not period-filtered)',
         metricKind: 'balance' as const,
         includeTag: false,
         // The one figure the period never filters.
@@ -221,8 +255,9 @@ export default function SummaryCard(props: SummaryCardProps) {
     <DashboardCard
       title="Summary"
       loading={props.loading}
-      // Four 60 px rows, so loading and loaded keep one height on a phone.
-      minBodyHeight={240}
+      // Four 60 px rows, so loading and loaded keep one height on a phone; net worth's row 20 px
+      // taller when it has a line of parts under its change.
+      minBodyHeight={props.netWorthLine ? 260 : 240}
       error={props.error}
       onRetry={props.onRetry}
       empty={props.empty}
@@ -230,7 +265,7 @@ export default function SummaryCard(props: SummaryCardProps) {
       emptyMessage="Add the first one with the add button."
       testId="dashboard-metrics"
       tourAnchor="dashboard-metrics"
-      class={props.class}
+      class={`${props.class ?? ''}${props.netWorthLine ? ` ${styles.cardWithParts}` : ''}`}
     >
       <Show when={props.upcoming}>
         {(up) => {
@@ -365,7 +400,12 @@ export default function SummaryCard(props: SummaryCardProps) {
         }}
       </Show>
       <Show when={!props.upcoming}>
-        <div class={styles.list} role="radiogroup" aria-label="Summary figures">
+        <div
+          class={styles.list}
+          classList={{ [styles.listWithParts]: Boolean(props.netWorthLine) }}
+          role="radiogroup"
+          aria-label="Summary figures"
+        >
           <For each={rows()}>
             {(row, index) => {
               const isSelected = () => props.selected === row.id
@@ -483,6 +523,31 @@ export default function SummaryCard(props: SummaryCardProps) {
                       {row.change?.text}
                     </span>
                   </button>
+
+                  <Show when={row.id === 'networth' ? props.netWorthLine : null}>
+                    {(line) => (
+                      <Show
+                        when={line().asks}
+                        fallback={
+                          <span class={styles.parts} data-test-id="summary-networth-parts">
+                            <PartsText line={line()} />
+                          </span>
+                        }
+                      >
+                        <button
+                          type="button"
+                          class={`${styles.parts} ${styles.partsAsk}`}
+                          data-test-id="summary-networth-parts"
+                          data-summary-parts=""
+                          onClick={() => {
+                            props.onNetWorthLine?.()
+                          }}
+                        >
+                          <PartsText line={line()} />
+                        </button>
+                      </Show>
+                    )}
+                  </Show>
 
                   <button
                     type="button"

@@ -28,7 +28,12 @@ import {
   type RowEffect,
 } from '../../../shared/balanceAnchors';
 import { toCents } from '../../../shared/money';
-import { isMoneyAccount, moneyToday, monthPointDay } from '../../../shared/netWorth';
+import {
+  isMoneyAccount,
+  largestOwedFirst,
+  moneyToday,
+  monthPointDay,
+} from '../../../shared/netWorth';
 import { loadNetWorth } from '../net-worth';
 
 // Port of backend/routes/dashboard.js — read-only aggregations over
@@ -330,12 +335,14 @@ dashboardRoutes.get('/api/dashboard', requireAuth, async (c) => {
   // The loans not answered yet, each with what it owes, for the profiles whose rows the caller
   // reads: a Totals only profile's count in the sums alone.
   const detailSet = new Set(detailPids);
-  const unanswered = worth.book
-    .lines(today)
-    .loans.filter(
-      (line, i) => line.status === 'unanswered' && detailSet.has(worth.loans[i]!.profile_id)
-    )
-    .map(({ id, name, owed }) => ({ id, name, owed }));
+  // Each names its profile, so the answer goes to the loan's own (X-Profile-Id).
+  const unanswered = largestOwedFirst(
+    worth.book
+      .lines(today)
+      .loans.map((line, i) => ({ ...line, profile_id: worth.loans[i]!.profile_id }))
+      .filter((line) => line.status === 'unanswered' && detailSet.has(line.profile_id))
+      .map(({ id, name, owed, profile_id }) => ({ id, name, owed, profile_id }))
+  );
 
   return c.json({
     totalIncome: summary.income,
@@ -673,18 +680,21 @@ dashboardRoutes.get('/api/dashboard/net-worth', requireAuth, async (c) => {
   const parts = worth.book.on(today, money);
   const accounts = worth.accounts
     .filter((a) => detailSet.has(a.profile_id))
-    .map(({ id, name, type, currency, balance, in_net_worth }) => ({
+    .map(({ id, name, type, currency, balance, in_net_worth, profile_id }) => ({
       id,
       name,
       type,
       currency,
       balance,
       in_net_worth,
+      profile_id,
     }));
   const lines = worth.book.lines(today);
   const detailAccounts = new Set(accounts.map((a) => a.id));
   const propertyLines = lines.properties.filter((line) => detailAccounts.has(line.id));
-  const loanLines = lines.loans.filter((_, i) => detailSet.has(worth.loans[i]!.profile_id));
+  const loanLines = largestOwedFirst(
+    lines.loans.filter((_, i) => detailSet.has(worth.loans[i]!.profile_id))
+  );
 
   // Monthly net flow (income - expense). The balance is walked back from today's, so the months
   // before the first one answered change nothing in it and are not read.

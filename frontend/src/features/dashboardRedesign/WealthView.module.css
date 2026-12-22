@@ -74,6 +74,7 @@
 
 .totalBand {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
   justify-content: space-between;
   gap: 12px;
@@ -85,6 +86,16 @@
 .totalLabel {
   font-size: 12px;
   color: var(--text-secondary);
+}
+
+/* What property and loans add to the money above: "Property €230,000 · Loans −€172,343". */
+.totalParts {
+  flex-basis: 100%;
+  font-size: 12px;
+  line-height: 16px;
+  text-align: right;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
 }
 
 .totalValue {

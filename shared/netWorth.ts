@@ -366,6 +366,14 @@ export function netWorthBook(
   };
 }
 
+/**
+ * Loans largest first, then by id: one order for both runtimes, whatever order their stores read
+ * the loans in (the Worker newest first, local-first by id). A new list; `rows` is left as it is.
+ */
+export function largestOwedFirst<T extends { id: number; owed: number }>(rows: readonly T[]): T[] {
+  return [...rows].sort((a, b) => b.owed - a.owed || a.id - b.id);
+}
+
 /** The money accounts' balances today, summed to the cent: what net worth summed before 0075. */
 export function moneyToday(accounts: readonly Pick<NetWorthAccount, 'type' | 'balance'>[]): number {
   let sum = 0;
