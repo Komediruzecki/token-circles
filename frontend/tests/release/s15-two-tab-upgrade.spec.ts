@@ -1,15 +1,19 @@
 /**
  * Release scope 5.16.0 section 7 and 5.16.1 section 15: the local-first database upgrade, with a
- * tab of the previous build still open. This is the one case dev cannot show any more and prod
- * will meet exactly once, on its first load of 5.16: a 5.15.1 tab holds IndexedDB at v12 while a
- * new tab upgrades it to v13 (#581). 5.16.1 (cd7ebdc7) makes the new tab say why it is waiting.
+ * tab of an older build still open. A 5.15.1 tab holds IndexedDB at v12 while a new tab upgrades it
+ * (to v13 in #581, to the candidate's version now), and its goals split into two stores on the way.
+ * 5.16.1 (cd7ebdc7) makes the new tab say why it is waiting. s18 has the same for 5.17.6 (v13).
+ *
+ * The last case is every release that leaves the database as it is: a tab of the release before,
+ * still open, shares it with the candidate and offers the update.
  *
  * It needs PRODUCTION builds of each version, so it runs only when they are provided:
  *
  *   RELEASE_BUILDS_DIR=<dir> pnpm run test:e2e:release tests/release/s15-two-tab-upgrade.spec.ts
  *
- * where <dir>/v5151, <dir>/v5160 and <dir>/rc are `vite build` outputs of v5.15.1, the 5.16.0
- * release commit and the candidate (build them with VITE_API_URL pointing at a dead local port).
+ * where <dir>/v5151, <dir>/v5160, <dir>/previous and <dir>/rc are `vite build` outputs of v5.15.1,
+ * the 5.16.0 release commit, the release before the candidate and the candidate (build them with
+ * VITE_API_URL pointing at a dead local port).
  * Each tab is served from its own folder by Playwright routing on a made-up origin; every request
  * to anything else is aborted, so nothing leaves the machine. Service workers are blocked, which
  * isolates the database handshake from the service-worker update path.
@@ -19,8 +23,10 @@
  * onto the new build, its v12 connection closes and the upgrade never blocks. In prod the service
  * worker's precache keeps the old tab's chunks, which is what serving each tab its own build models.
  */
+/* eslint-disable security/detect-non-literal-fs-filename -- every path is joined from
+   RELEASE_BUILDS_DIR, the tester's own builds */
 import { expect, test } from '@playwright/test'
-import { existsSync, statSync } from 'node:fs'
+import { existsSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { openPageAdd } from '../test-helpers'
 import type { Browser, BrowserContext, Page } from '@playwright/test'
@@ -30,8 +36,15 @@ const BUILDS = (globalThis as { process?: { env?: Record<string, string | undefi
 const ORIGIN = 'http://127.0.0.1:3811'
 const CLOSE_OTHER_TABS = 'Close your other Token Circles tabs to finish updating this one.'
 
-// Skipped unless prebuilt bundles are given: the case needs three production builds side by side.
+// Skipped unless prebuilt bundles are given: the cases need production builds side by side.
 test.skip(!BUILDS, 'set RELEASE_BUILDS_DIR to folders of production builds (see the header)')
+
+/** The database version a build opens, from the version.json it ships; null without that build. */
+function databaseVersionOf(build: string): number | null {
+  const file = join(BUILDS ?? '', build, 'version.json')
+  if (!BUILDS || !existsSync(file)) return null
+  return (JSON.parse(readFileSync(file, 'utf8')) as { dbVersion?: number }).dbVersion ?? null
+}
 
 /** A context in which nothing reaches the network: each tab gets its files from `serve`. */
 async function offlineContext(browser: Browser): Promise<BrowserContext> {
@@ -164,7 +177,7 @@ async function isOnTop(page: Page, text: string): Promise<boolean> {
 test.describe('5.16 local-first upgrade with another tab open', () => {
   test.setTimeout(300_000)
 
-  test('15 (prod first load): a 5.15.1 tab is open, the 5.16.1 tab says why it waits @release', async ({
+  test('15 (prod first load): a 5.15.1 tab is open, the new tab says why it waits @release', async ({
     browser,
   }) => {
     // The notice is a toast, so it shows only because the toast container renders beside App
@@ -189,7 +202,7 @@ test.describe('5.16 local-first upgrade with another tab open', () => {
     await oldTab.close()
     await expect(newTab.getByTestId('dashboard-container')).toBeVisible({ timeout: 120_000 })
     const after = await counts(newTab)
-    expect(after.version).toBe(13)
+    expect(after.version).toBe(databaseVersionOf('rc'))
     expectSameRows(before.rows, after.rows)
     expect(problems).toEqual([])
     await context.close()
@@ -216,14 +229,14 @@ test.describe('5.16 local-first upgrade with another tab open', () => {
     await page.goto(`${ORIGIN}/`)
     await expect(page.getByTestId('dashboard-container')).toBeVisible({ timeout: 120_000 })
     const after = await counts(page)
-    expect(after.version).toBe(13)
+    expect(after.version).toBe(databaseVersionOf('rc'))
     expectSameRows(before.rows, after.rows)
 
     // 7.2: after the upgrade each page lists only its own kind.
     await page.evaluate(() => {
       window.location.hash = 'retirement'
     })
-    const retirement = page.getByTestId('retirement-goals')
+    const retirement = page.getByTestId('retirement-goals-grid')
     await expect(
       retirement.getByTestId('retirement-goal-card').filter({ hasText: OLD_PENSION })
     ).toHaveCount(1, { timeout: 20_000 })
@@ -258,12 +271,19 @@ test.describe('5.16 local-first upgrade with another tab open', () => {
     await context.close()
   })
 
-  test('15.2 a 5.16.0 tab and a 5.16.1 tab share v13; the old one offers the update @release', async ({
+  test('15.2 a tab of the release before shares the database, and offers the update @release', async ({
     browser,
   }) => {
+    const version = databaseVersionOf('previous')
+    // A candidate that raises the version blocks the old tab instead, which the cases above cover.
+    test.skip(
+      version === null || version !== databaseVersionOf('rc'),
+      'needs a build of the release before the candidate, with the same database version'
+    )
     const context = await offlineContext(browser)
-    const oldTab = await openOldTabWithDemo(await tabOn(context, 'v5160'))
-    expect((await counts(oldTab)).version).toBe(13)
+    const oldTab = await openOldTabWithDemo(await tabOn(context, 'previous'))
+    const before = await counts(oldTab)
+    expect(before.version).toBe(version)
 
     const newTab = await tabOn(context, 'rc')
     const problems = watchConsole(newTab)
@@ -285,6 +305,7 @@ test.describe('5.16 local-first upgrade with another tab open', () => {
 
     // Both tabs keep working (15.1): each can still read its data.
     await expect(oldTab.getByTestId('dashboard-container')).toBeVisible()
+    expectSameRows(before.rows, (await counts(newTab)).rows)
     expect(problems).toEqual([])
     await context.close()
   })
