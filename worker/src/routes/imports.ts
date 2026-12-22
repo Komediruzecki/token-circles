@@ -359,6 +359,8 @@ export interface ExecuteImportInput {
    * bank's sub-account wording applies to the row (planImport `statementBanks`).
    */
   statementBanks?: unknown;
+  /** For bank statements read together: which file each row is from (planImport `statementFiles`). */
+  statementFiles?: unknown;
   /**
    * For a bank statement's rows: the category the keyword rules gave each row, by index. A row
    * that still names it has no category of its own (planImport `categoryGuesses`).
@@ -608,6 +610,9 @@ export async function executeImport(
         : null,
       statementBanks: Array.isArray(input.statementBanks)
         ? (input.statementBanks as unknown[])
+        : null,
+      statementFiles: Array.isArray(input.statementFiles)
+        ? (input.statementFiles as unknown[])
         : null,
       categoryChoices: Array.isArray(input.categoryChoices)
         ? (input.categoryChoices as unknown[])
@@ -1455,6 +1460,7 @@ importRoutes.post('/api/import/execute', requireAuth, async (c) => {
     occurrences: b.occurrences,
     statementAccounts: b.statementAccounts,
     statementBanks: b.statementBanks,
+    statementFiles: b.statementFiles,
     categoryGuesses: b.categoryGuesses,
     categoryChoices: b.categoryChoices,
     dryRun: Boolean(b.dry_run ?? b.dryRun),

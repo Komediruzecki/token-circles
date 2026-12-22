@@ -563,6 +563,7 @@ describe('statement lines', () => {
       { filename: 'b.csv', bytes: mk([parking]), targetAccount: 'Shared Wallet' },
     ])
     expect(result.statementAccounts).toEqual(['Revolut', 'Revolut', 'Shared Wallet'])
+    expect(result.statementFiles).toEqual([0, 0, 1])
   })
 
   it('numbers identical lines within each file, before any is left out', async () => {

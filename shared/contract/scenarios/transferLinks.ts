@@ -252,9 +252,27 @@ export const transferLinks = [
           rows: [0, 1, 2],
           names: ['Checking', 'Jar'],
           message:
-            '3 of the 3 rows for Jar are in Checking already, with the same dates and amounts. If the statement belongs to Checking, import it there instead.',
+            '3 of the 3 rows in a statement for Jar are in Checking already, with the same dates and amounts. If it belongs to Checking, import it there instead.',
         },
       ]);
+      // Read together with a longer statement that is the Jar's own, it is judged on its own rows.
+      const jars = Array.from({ length: 4 }, (_, i) => [
+        `2026-03-1${i}`,
+        `ROUND UP ${i}`,
+        `0.${i + 1}0`,
+        '',
+        'Jar',
+        'Income',
+        '',
+      ]);
+      const together = await run(api, expect, [...jars, ...wrong.rows], {
+        source: { kind: 'csv', ref: null, statement: true },
+        statementAccounts: [...jars, ...wrong.rows].map(() => 'Jar'),
+        statementFiles: [...jars.map(() => 0), ...wrong.rows.map(() => 1)],
+        dry_run: true,
+      });
+      expect(together.issues).toMatchObject([{ kind: 'other_account', rows: [4, 5, 6] }]);
+
       // It only says so: the person may keep two accounts whose bookings match.
       const kept = await run(api, expect, wrong.rows, {
         ...wrong.options,
@@ -262,7 +280,7 @@ export const transferLinks = [
       });
       expect(kept).toMatchObject({ imported: 3 });
       expect(kept.issues.map((issue: Json) => issue.message)).toEqual([
-        '3 of the 3 rows for Jar were in Checking already, with the same dates and amounts. If the statement belongs to Checking, delete this import under Recent Imports and import it there.',
+        '3 of the 3 rows in a statement for Jar were in Checking already, with the same dates and amounts. If it belongs to Checking, delete this import under Recent Imports and import it there.',
       ]);
       expectMoney(expect, await balanceOf(api, expect, ids.Checking), 964.6, 'Checking');
       expectMoney(expect, await balanceOf(api, expect, ids.Jar), -35.4, 'Jar');

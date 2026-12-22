@@ -551,6 +551,9 @@ export async function importExecute(body: unknown, release?: ReleaseHeld): Promi
         statementBanks: Array.isArray(data.statementBanks)
           ? (data.statementBanks as unknown[])
           : null,
+        statementFiles: Array.isArray(data.statementFiles)
+          ? (data.statementFiles as unknown[])
+          : null,
         categoryGuesses: Array.isArray(data.categoryGuesses)
           ? (data.categoryGuesses as unknown[])
           : null,

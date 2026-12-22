@@ -92,6 +92,8 @@ export interface ProcessResult {
    * (BankAdapter.subAccountPhrases) applies to its rows (planImport `statementBanks`).
    */
   statementBanks: string[];
+  /** Which of the files given each row is from, counted from 0 (planImport `statementFiles`). */
+  statementFiles: number[];
   /**
    * What the keyword rules made of each row's category (CanonicalTxn.categoryGuess): the category
    * they gave, '' where no rule matched and the row went to the fallback, null for a transfer and
@@ -166,12 +168,13 @@ export async function processFiles(
   const allOccurrences: (number | null)[] = [];
   const allStatementAccounts: string[] = [];
   const allStatementBanks: string[] = [];
+  const allStatementFiles: number[] = [];
   const allCategoryGuesses: (string | null)[] = [];
   const perFile: FileResult[] = [];
   const warnings: string[] = [];
   let headers: string[] = [];
 
-  for (const file of files) {
+  for (const [fileNumber, file] of files.entries()) {
     const detected = file.bankId
       ? { adapter: getAdapter(file.bankId), confidence: 1 }
       : detectBank(toDetectInput(file.filename, file.bytes));
@@ -250,6 +253,7 @@ export async function processFiles(
       const statementAccount = parsed.meta.accounts?.length ? '' : targetAccount;
       allStatementAccounts.push(...txns.map(() => statementAccount));
       allStatementBanks.push(...txns.map(() => adapter.id));
+      allStatementFiles.push(...txns.map(() => fileNumber));
       allCategoryGuesses.push(...txns.map((t) => t.categoryGuess ?? null));
       perFile.push({
         filename: file.filename,
@@ -285,6 +289,7 @@ export async function processFiles(
     occurrences: allOccurrences,
     statementAccounts: allStatementAccounts,
     statementBanks: allStatementBanks,
+    statementFiles: allStatementFiles,
     categoryGuesses: allCategoryGuesses,
   };
 }
