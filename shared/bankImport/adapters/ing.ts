@@ -76,6 +76,7 @@ export const ingAdapter: BankAdapter = {
     const directionIdx = pick(col, ['afbij', 'debit/credit']);
     const amountIdx = pick(col, ['bedrag(eur)', 'amount(eur)']);
     const memoIdx = pick(col, ['mededelingen', 'notifications']);
+    const balanceIdx = pick(col, ['saldonamutatie', 'resultingbalance']);
     const out: CanonicalTxn[] = [];
     for (const r of data) {
       const date = normalizeDate(r[dateIdx ?? -1]);
@@ -93,6 +94,8 @@ export const ingAdapter: BankAdapter = {
         beneficiary: amount < 0 ? name : undefined,
         payor: amount > 0 ? name : undefined,
         dedupKey: r.join('\x01'),
+        // The balance after each booking, which exports from before 2020 do not have.
+        uniqueLine: Boolean(r[balanceIdx ?? -1]?.trim()),
         sourceLine: r,
       };
       out.push(buildTxn(raw, ctx));

@@ -9,6 +9,38 @@ All notable changes to Token Circles are documented here. The format is based on
 
 ## [Unreleased]
 
+### Two equal lines in one bank file, and either side of a stored transfer
+
+**Equal lines.** `processFiles` flagged every line whose key it had seen before, over all files of a
+batch, and the browser leaves flagged bank rows unticked. That is right for Revolut, whose lines have
+a time and a balance, and wrong for PBZ, N26, DKB, Sparkasse and YNAB's import CSV: a day, a text and
+an amount are the same for two tram tickets of one day, so the second real payment stayed out unless
+the person noticed. The API and MCP path imported both, as it sends every row and only reports the
+count.
+
+A bank lists each booking once, so the same line twice in one file is two payments. YNAB's file import
+numbers equal lines the same way (`YNAB:<amount>:<date>:<occurrence>`). `copiesIn` (`shared/
+bankImport/process.ts`) now counts line by line: a line is a copy as many times as an earlier file of
+the batch gave it (two overlapping exports), and what a later file has more of is kept. Where a line
+has something no two bookings share, the adapter says so on the row (`CanonicalTxn.uniqueLine`), and
+the line twice in one file is one booking listed twice, as before. It is a row's flag and not a
+bank's, because ING's exports from before 2020 have no balance column and an Erste line can leave it
+empty.
+
+**Either side of a transfer.** A transfer is one transaction with two sources, one per account. When
+a statement of either account brought its side again (money out of the one, money into the other),
+`readsAsStored` compared the row's type and account with the transfer's, found them different, and
+said the row was "booked the way the importer used to read it", with the advice to delete the import
+it came from, which would have undone every other row of that import. `readsAs` knows both sides now,
+for rows matched by source and for older ones matched by their cells, so there is nothing to say. The
+note that is left (`resolution_changed`) is for a row whose stored type or account is really another
+one, edited since or read by an older importer. It says the row stays as it is and to edit it in
+Transactions.
+
+Tests: a table of every bank's line listed twice, three overlapping files, two accounts, PBZ's `.xls`
+(`bankImport.test.ts`), the matching rules (`importPlan.test.ts`), and a contract scenario both
+runtimes run (`transferLinks.ts`).
+
 ### One read of the bills for Budgets and the Activity bell, and the release suite on 6.0's pages
 
 - **Budgets** reads `GET /api/bills` for its month-end forecast since the forecast counts each bill

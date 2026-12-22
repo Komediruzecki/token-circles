@@ -78,7 +78,9 @@ export const wiseAdapter: BankAdapter = {
         notes: reference || undefined,
         // "Topped up account" = the user funding Wise from their own bank.
         forceTransfer: description.toLowerCase().startsWith('topped up'),
+        // Its first column is the transaction's own id, beside a running balance.
         dedupKey: r.join('\x01'),
+        uniqueLine: true,
         sourceLine: r,
       };
       out.push(buildTxn(raw, ctx));

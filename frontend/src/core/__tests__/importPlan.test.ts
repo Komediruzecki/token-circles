@@ -695,6 +695,16 @@ describe('duplicates', () => {
     expect(result.issues.map((i) => i.kind)).toEqual(['resolution_changed'])
   })
 
+  it('takes the outgoing side of a stored transfer for that transfer, with nothing to say', () => {
+    // Its account's statement knows no other account: the money went out.
+    const result = plan([row('', 'Checking', 'Expense', { description: 'Top up' })], {}, [
+      stored({ type: 'transfer', transfer_account_id: JAR, description: 'Top up' }),
+    ])
+    expect(result.duplicates).toEqual([0])
+    expect(result.rows).toEqual([])
+    expect(result.issues).toEqual([])
+  })
+
   it('matches a local-first row stored without its Means of Payment', () => {
     const result = plan([row('Jar', 'Checking', 'Expense')], {}, [
       stored({ means_of_payment: null }),
@@ -1350,6 +1360,46 @@ describe('source records', () => {
     expect(result.duplicates).toEqual([0])
     expect(result.rows).toEqual([])
     expect(result.issues).toEqual([])
+  })
+
+  it('takes either side of a linked move for that move, with nothing to say about it', () => {
+    const move = stored(7, {
+      type: 'transfer',
+      transfer_account_id: JAR,
+      description: 'Top up',
+      means_of_payment: null,
+    })
+    const sides = [
+      source(1, 7, { raw_description: 'Top up' }),
+      source(2, 7, { raw_description: 'Top up', raw_amount: 80, raw_account: 'Jar' }),
+    ]
+    // Each account's statement lists its own side: the money leaving one, and entering the other.
+    const left = run([line('2026-05-10', 'Top up', '-80')], [move], sides)
+    const came = run(
+      [line('2026-05-10', 'Top up', '80', { means_of_payment: 'Jar' })],
+      [move],
+      sides
+    )
+    for (const result of [left, came]) {
+      expect(result.duplicates).toEqual([0])
+      expect(result.rows).toEqual([])
+      expect(result.issues).toEqual([])
+    }
+  })
+
+  it('says when a stored row is under another type or account, and never to delete its import', () => {
+    // Money that came into Checking, now stored as a move out of it.
+    const turned = stored(7, { type: 'transfer', transfer_account_id: JAR })
+    const result = run(
+      [line('2026-05-10', 'Hotel', '80')],
+      [turned],
+      [source(1, 7, { raw_amount: 80 })]
+    )
+    expect(result.duplicates).toEqual([0])
+    expect(result.issues.map((i) => i.kind)).toEqual(['resolution_changed'])
+    expect(result.issues[0].message).toBe(
+      '1 row is here already under another type or account than this import reads, and stays as it is. To change it, edit it in Transactions.'
+    )
   })
 
   it('keeps a row whose transaction was deleted out, and says why', () => {

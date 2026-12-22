@@ -28,12 +28,14 @@ export interface RawTxn {
   forceTransfer?: boolean;
   /**
    * A signature of the ORIGINAL statement row (full timestamps, balance, fee, …),
-   * used for within-batch duplicate detection. Two genuinely distinct same-day
-   * transactions differ here (per-second time / balance), while the same
-   * transaction appearing in two overlapping statements matches — unlike the
-   * coarse canonical row, whose date is only yyyy-mm-dd.
+   * used for within-batch duplicate detection: the same transaction in two
+   * overlapping statements matches, unlike by the coarse canonical row, whose
+   * date is only yyyy-mm-dd. Two payments of one day can still share it where the
+   * bank gives neither a time nor a balance (`uniqueLine`).
    */
   dedupKey?: string;
+  /** No two bookings share this line (CanonicalTxn.uniqueLine). */
+  uniqueLine?: boolean;
   /** The statement line the row was read from (CanonicalTxn.sourceLine). */
   sourceLine?: string[];
 }
@@ -86,6 +88,7 @@ export function transferTxn(raw: RawTxn, ctx: TransformContext, counterpart: str
     payor: raw.payor,
     notes: raw.notes,
     dedupKey: dedupKeyOf(raw, ctx),
+    uniqueLine: raw.uniqueLine,
     sourceLine: raw.sourceLine,
   };
 }
@@ -155,6 +158,7 @@ function incomeExpense(raw: RawTxn, ctx: TransformContext, notes?: string): Cano
     payor: raw.payor,
     notes,
     dedupKey: dedupKeyOf(raw, ctx),
+    uniqueLine: raw.uniqueLine,
     sourceLine: raw.sourceLine,
   };
 }

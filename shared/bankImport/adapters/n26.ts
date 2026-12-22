@@ -86,9 +86,8 @@ export const n26Adapter: BankAdapter = {
         counterparty: payee,
         beneficiary: amount < 0 ? payee : undefined,
         payor: amount > 0 ? payee : undefined,
-        // Card rows carry no time/balance/reference, so two genuinely distinct
-        // same-day/partner/amount purchases collide — the preview flags them
-        // as duplicates (deselected) for the user to re-check.
+        // Card rows carry no time, balance or reference: two equal lines of one file
+        // are two payments (CanonicalTxn.uniqueLine).
         dedupKey: r.join('\x01'),
         sourceLine: r,
       };

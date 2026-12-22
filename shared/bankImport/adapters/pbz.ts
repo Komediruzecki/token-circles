@@ -63,9 +63,8 @@ export const pbzAdapter: BankAdapter = {
         currency: (r[COL.currency] || '').trim() || parsed.meta.currency || 'EUR',
         description,
         counterparty: description,
-        // PBZ has no per-row time or id, so the full row (date, type, opis, amount)
-        // is the best available signature — two same-day identical rows can't be
-        // told apart from a true duplicate.
+        // A date, a type, a text and an amount, with no time, id or balance: two equal
+        // lines of one file are two payments (CanonicalTxn.uniqueLine).
         dedupKey: r.join('\x01'),
         sourceLine: r,
       };
