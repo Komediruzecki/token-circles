@@ -38,6 +38,7 @@ const SEVERAL: Record<string, string> = {
   transit: 'Other transport',
   gas: 'Gas',
   garage: 'Garages',
+  station: 'Ina',
   installment: 'Installments',
   price: 'Large payments',
 }
@@ -45,6 +46,7 @@ const SEVERAL: Record<string, string> = {
 const QUESTIONS: Partial<Record<NonNullable<FoundRow['doubt']>, string>> = {
   gas: 'For the car or the home?',
   garage: 'Parking or repairs?',
+  station: 'A petrol station, or a person?',
   installment: 'Already in the loan?',
   lease: 'Loan or leasing?',
   price: 'The car itself, or a repair?',

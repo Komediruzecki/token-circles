@@ -232,7 +232,15 @@ function debtOn(debt: TypedDebt, today: string): TypedDebt | null {
 
 const yearOf = (today: string): number => Number(today.slice(0, 4));
 
-const SEEN = [...RUNNING_PARTS, 'gas', 'garage', 'transit', 'installment', 'price'] as const;
+const SEEN = [
+  ...RUNNING_PARTS,
+  'gas',
+  'garage',
+  'station',
+  'transit',
+  'installment',
+  'price',
+] as const;
 
 /** One decision about an entry, a bill or a loan; null for one that says nothing. */
 function readPick(raw: unknown): CarPick | null {
