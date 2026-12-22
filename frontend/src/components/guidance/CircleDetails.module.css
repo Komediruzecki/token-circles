@@ -1,0 +1,230 @@
+/* What stands behind a circle, in its sheet: folds between hairlines, and hairlines between the
+   checks and the numbers in them. No boxes: the sheet is one already. */
+.folds {
+  margin-top: 18px;
+  border-bottom: 0.5px solid var(--border);
+  text-align: left;
+}
+
+.part {
+  border-top: 0.5px solid var(--border);
+}
+
+.summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 52px;
+  cursor: pointer;
+  list-style: none;
+}
+
+.summary::-webkit-details-marker {
+  display: none;
+}
+
+.summary:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+.part-title {
+  margin: 0;
+  color: var(--text);
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 22px;
+}
+
+.fold {
+  flex: none;
+  color: var(--text-secondary);
+  transition: transform 0.2s;
+}
+
+.part[open] > .summary .fold {
+  transform: rotate(180deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fold {
+    transition: none;
+  }
+}
+
+.inside {
+  padding-bottom: 18px;
+}
+
+.part-lead {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.checks {
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.check {
+  padding: 12px 0;
+  border-top: 0.5px solid var(--border);
+}
+
+.check:last-child {
+  padding-bottom: 0;
+}
+
+.check-head {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 10px;
+}
+
+.mark {
+  margin-top: 1px;
+  color: var(--text-secondary);
+}
+
+.check[data-state='met'] .mark {
+  color: var(--success);
+}
+
+.check[data-state='not-yet'] .mark {
+  color: var(--circle-now);
+}
+
+.check-title {
+  min-width: 0;
+  color: var(--text);
+  font-size: 15px;
+  line-height: 22px;
+  text-wrap: pretty;
+}
+
+.check-state {
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 22px;
+}
+
+.check[data-state='met'] .check-state {
+  color: var(--success-text);
+}
+
+.check-detail,
+.check-waiting,
+.check-needed,
+.check-note {
+  margin: 2px 0 0 30px;
+  color: var(--text-secondary);
+  font-size: 14px;
+  line-height: 20px;
+  font-variant-numeric: tabular-nums;
+  text-wrap: pretty;
+}
+
+.check > fieldset {
+  margin-left: 30px;
+}
+
+.numbers {
+  margin: 10px 0 0;
+}
+
+.number {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px 16px;
+  padding: 11px 0;
+  border-top: 0.5px solid var(--border);
+}
+
+.number:last-child {
+  padding-bottom: 0;
+}
+
+.number dt {
+  color: var(--text-secondary);
+  font-size: 15px;
+  line-height: 22px;
+}
+
+.number dd {
+  margin: 0;
+  color: var(--text);
+  font-size: 15px;
+  line-height: 22px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.number-note,
+.number-link {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.number-link {
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  min-height: 48px;
+  margin: -8px 0 -10px;
+  color: var(--text);
+  font-weight: 500;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
+}
+
+.number-link:focus-visible,
+.inline-link:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+@media (max-width: 400px) {
+  .check-detail,
+  .check-waiting,
+  .check-needed,
+  .check-note,
+  .check > fieldset {
+    margin-left: 0;
+  }
+}
+
+/* A link inside running text: the padding makes a 48 px target, and the negative margin hands
+   the same height back, so the line it sits on keeps the paragraph's spacing. */
+.inline-link {
+  display: inline-block;
+  min-width: 48px;
+  padding-block: calc((48px - 1lh) / 2);
+  margin-block: calc((1lh - 48px) / 2);
+  color: var(--text);
+  font-weight: 500;
+  text-align: center;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
+}
+
+/* The article that explains a check or a number (ArticleLink), under it. */
+.check .check-article {
+  margin: -8px 0 -12px 30px;
+}
+
+.number .number-article {
+  grid-column: 1 / -1;
+  justify-self: start;
+  margin: -8px 0 -10px;
+}

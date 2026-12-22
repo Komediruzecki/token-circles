@@ -142,7 +142,7 @@ describe('once a year is on file', () => {
       whyHere: '€2,000 to go.',
       action: { kind: 'open', hash: '#goals', label: 'Open Goals' },
       meter: { kind: 'bar', share: 2 / 3, left: '2 months', right: '3 months' },
-      then: 'After this: grow your cushion to six months and lift your savings rate by 1%.',
+      then: 'After this: grow your cushion to six months and keep €30 more a month.',
       fine: null,
     })
   })
@@ -292,7 +292,7 @@ describe('once a year is on file', () => {
       title: 'Add your cash or savings accounts',
       action: { kind: 'open', hash: '#accounts', label: 'Open Accounts' },
       // The withdrawal rate is Work optional's to raise (review M15), not a then three circles off.
-      then: 'After this: lift your savings rate by 1%.',
+      then: 'After this: keep €30 more a month.',
     })
   })
 
@@ -369,7 +369,7 @@ describe('once a year is on file', () => {
         label: 'Open Goals',
       })
       expect(next.then, `${region}:${answer}`).toBe(
-        'After this: grow your cushion to six months and lift your savings rate by 1%.'
+        'After this: grow your cushion to six months and keep €30 more a month.'
       )
     }
 
@@ -559,13 +559,13 @@ describe('once a year is on file', () => {
     })
   })
 
-  it('lifts the savings rate by 1% towards two years of spending', () => {
+  it('keeps 1% more of what comes in towards two years of spending', () => {
     expect(step(facts({ cushionMonths: 4, liquid: 8000, invested: 10000 }))).toMatchObject({
       id: 'two-years',
       circle: 5,
-      title: 'Lift your savings rate by 1%',
-      why: 'Adding 1% is €30 a month. €50,000 to two years of spending.',
-      whyHere: 'Adding 1% is €30 a month. €50,000 to two years of spending.',
+      title: 'Keep €30 more a month',
+      why: '1% of what comes in, toward Room to choose.',
+      whyHere: '€50,000 to two years of spending.',
       meter: { kind: 'bar', left: '€10,000', right: '€60,000' },
       // Review M15: "After this: check the withdrawal rate you plan with." a circle before Work optional.
       then: null,

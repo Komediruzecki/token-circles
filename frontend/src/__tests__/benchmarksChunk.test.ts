@@ -82,7 +82,7 @@ describe('the benchmarks chunk', () => {
       'features/dashboardRedesign/DashboardRedesign.tsx',
     ]) {
       const graph = reachable(resolve(SRC, page))
-      expect(graph.has(resolve(SRC, 'components/guidance/CircleView.tsx'))).toBe(
+      expect(graph.has(resolve(SRC, 'components/guidance/CircleDetails.tsx'))).toBe(
         page === 'features/Progress.tsx'
       )
       for (const held of HELD) expect(graph.has(held), `${page} -> ${held}`).toBe(false)
@@ -91,7 +91,7 @@ describe('the benchmarks chunk', () => {
 
   it("is loaded by the circle view and Dashboard's savings gauge with import()", () => {
     for (const file of [
-      'components/guidance/CircleView.tsx',
+      'components/guidance/CircleDetails.tsx',
       'components/Dashboard/SavingsGauge.tsx',
     ]) {
       const source = readFileSync(resolve(SRC, file), 'utf8')

@@ -1,32 +1,22 @@
 /**
  * Your next step (design.md 2.1, circles part 2): the one step the circles point to, with why in
  * the person's own numbers, how far along it is, and a button to the page where it is done. A step
- * that waits on an answer asks the question here: the choice shows at once, is saved through
- * `saveAnswers` (which re-reads the record first), and the circles take it without waiting for a
- * read (core/guidance.ts `takeAnswers`), so the step moves on.
+ * that waits on an answer asks the question here (stepAnswer.ts).
  *
  * The words come from shared/guidance/nextStep.ts; this draws them.
  */
-import { createEffect, createSignal, createUniqueId, For, on, Show } from 'solid-js'
+import { createUniqueId, For, Show } from 'solid-js'
 import { Dynamic } from 'solid-js/web'
-import { mergeAnswers, readAnswers } from '../../../../shared/guidance/answers'
 import { stepCircleName } from '../../../../shared/guidance/nextStep'
-import {
-  ENOUGH_ABOVE_ZERO,
-  freeMoneyQuestion,
-  SAVE_FAILED,
-  YEARLY_BILLS_OPTIONS,
-} from '../../../../shared/guidance/questions'
-import { refreshAchievements } from '../../core/achievementsStore'
+import { ENOUGH_ABOVE_ZERO, YEARLY_BILLS_OPTIONS } from '../../../../shared/guidance/questions'
 import { circlesProfileLine } from '../../core/circlesProfile'
-import { takeAnswers } from '../../core/guidance'
-import { saveAnswers } from '../../core/guidanceAnswers'
 import { activeIsReadOnly } from '../../core/profileAccess'
 import { openMoneyBasicsGuide } from '../../core/spotlightStore'
 import ArticleLink from './ArticleLink'
 import CircleGlyph from './CircleGlyph'
 import styles from './NextStepCard.module.css'
 import { AmountForm, Choices } from './questionParts'
+import { createStepAnswer } from './stepAnswer'
 import type { JSX } from 'solid-js'
 import type { AnswerChanges, FreeMoneyAnswer } from '../../../../shared/guidance/answers'
 import type { NextStep, StepMeter } from '../../../../shared/guidance/nextStep'
@@ -58,7 +48,7 @@ const ReloadIcon = (): JSX.Element => (
 )
 
 /** How far along: twelve cells for the months on file, or a bar to the target. */
-export function Meter(props: { meter: StepMeter }): JSX.Element {
+function Meter(props: { meter: StepMeter }): JSX.Element {
   const cells = () => (props.meter.kind === 'cells' ? props.meter.on : null)
   const share = () => (props.meter.kind === 'bar' ? props.meter.share : 0)
   return (
@@ -88,18 +78,13 @@ export function Meter(props: { meter: StepMeter }): JSX.Element {
 export interface NextStepCardProps {
   step: NextStep
   view: GuidanceView
-  /** The card's heading: h2 as a section of Progress, h3 inside a Dashboard card. */
+  /** The card's heading: h3 inside a Dashboard card. */
   level?: 2 | 3
   class?: string
   /** Under the card, as on Dashboard: a link to all seven circles. */
   footer?: JSX.Element
   /** Dashboard's: a smaller title. */
   compact?: boolean
-  /**
-   * Inside the step's own circle view: the why as `whyHere` says it, and no meter, since the ring
-   * and the key figure over the card draw the same measure.
-   */
-  inCircle?: boolean
   /**
    * The profile the step is for, named while the Dashboard around it adds up more than one
    * (core/circlesProfile.ts).
@@ -112,109 +97,24 @@ export interface NextStepCardProps {
   onPreviewAnswer?: (changes: AnswerChanges) => void
   /** Folded to its heading and step, as Dashboard keeps it (core/dashboardWidgets.ts). */
   collapsed?: boolean
-  /** Where the fold is kept. Without it the card has no fold button, as on Progress. */
+  /** Where the fold is kept. Without it the card has no fold button. */
   onCollapsedChange?: (collapsed: boolean) => void
 }
 
 export default function NextStepCard(props: NextStepCardProps): JSX.Element {
   const id = createUniqueId()
   const headingId = `next-step-${id}`
-  const [saving, setSaving] = createSignal(false)
-  const [problem, setProblem] = createSignal<string | null>(null)
-  const [pendingPick, setPendingPick] = createSignal<{ step: string; answer: unknown } | null>(null)
-  const [reloading, setReloading] = createSignal(false)
-  let saveSeq = 0
-
-  createEffect(
-    on(
-      () => [props.view.profileId, props.step.id] as const,
-      () => {
-        setProblem(null)
-      },
-      { defer: true }
-    )
-  )
-
-  createEffect(
-    on(
-      () => props.view.profileId,
-      () => {
-        setPendingPick(null)
-        setSaving(false)
-      },
-      { defer: true }
-    )
-  )
+  const { question, reload, freeMoney, picked, answer, saving, problem, reloading, readAgain } =
+    createStepAnswer(props)
 
   const level = () => props.level ?? 2
   const bodyId = `${headingId}-body`
   const folded = () => Boolean(props.onCollapsedChange && props.collapsed)
   const row = () =>
     props.step.circle === null ? undefined : props.view.rows[props.step.circle - 1]
-  const question = () =>
-    props.step.action?.kind === 'question' ? props.step.action.question : null
   const link = () => {
     const action = props.step.action
-    if (!action || (action.kind !== 'open' && action.kind !== 'circles')) return null
-    if (
-      props.inCircle &&
-      action.kind === 'circles' &&
-      props.step.circle !== null &&
-      action.hash === `#progress/${props.step.circle}`
-    ) {
-      return null
-    }
-    return action
-  }
-  const reload = () => (props.step.action?.kind === 'reload' ? props.step.action : null)
-  const freeMoney = () => freeMoneyQuestion(props.view.region.region)
-
-  /** The answer currently stored for this step in the shared guidance view. */
-  const persistedAnswer = (): unknown => {
-    const answers = props.view.inputs.answers
-    if (question() === 'yearly-bills') return answers.setsAsideYearly
-    if (question() === 'free-money') {
-      return answers.freeMoney?.region === props.view.region.region
-        ? answers.freeMoney.answer
-        : undefined
-    }
-    return undefined
-  }
-
-  /** The answer shown as picked: local pending selection while saving, else persisted store state. */
-  const picked = (): unknown => {
-    const pick = pendingPick()
-    if (pick !== null && pick.step === props.step.id) return pick.answer
-    return persistedAnswer()
-  }
-
-  const answer = async (changes: AnswerChanges, pick: unknown) => {
-    if (activeIsReadOnly()) return
-    if (props.onPreviewAnswer) {
-      props.onPreviewAnswer(changes)
-      return
-    }
-    const profileId = props.view.profileId
-    const seq = ++saveSeq
-    const previousAnswers = props.view.inputs.answers
-    const optimistic = readAnswers(mergeAnswers(previousAnswers, changes))
-    setPendingPick({ step: props.step.id, answer: pick })
-    setProblem(null)
-    setSaving(true)
-    takeAnswers(profileId, optimistic)
-    try {
-      takeAnswers(profileId, await saveAnswers(changes, profileId))
-    } catch {
-      takeAnswers(profileId, previousAnswers, { rollback: { optimistic, changes } })
-      if (props.view.profileId === profileId) {
-        setProblem(SAVE_FAILED)
-      }
-    } finally {
-      if (seq === saveSeq) {
-        setPendingPick(null)
-        setSaving(false)
-      }
-    }
+    return action && (action.kind === 'open' || action.kind === 'circles') ? action : null
   }
 
   return (
@@ -289,7 +189,7 @@ export default function NextStepCard(props: NextStepCardProps): JSX.Element {
         </Dynamic>
         <Show when={!folded()}>
           <div id={bodyId}>
-            <Show when={props.inCircle ? props.step.whyHere : props.step.why}>
+            <Show when={props.step.why}>
               {(why) => (
                 <p class={styles.why} data-test-id="next-step-why">
                   {why()}
@@ -351,9 +251,7 @@ export default function NextStepCard(props: NextStepCardProps): JSX.Element {
               <p class={styles.fine}>{props.step.fine}</p>
             </Show>
 
-            <Show when={props.inCircle ? null : props.step.meter}>
-              {(meter) => <Meter meter={meter()} />}
-            </Show>
+            <Show when={props.step.meter}>{(meter) => <Meter meter={meter()} />}</Show>
 
             <Show when={link()}>
               {(action) => (
@@ -373,12 +271,7 @@ export default function NextStepCard(props: NextStepCardProps): JSX.Element {
                     class={styles.primary}
                     data-test-id="next-step-action"
                     disabled={reloading()}
-                    onClick={() => {
-                      setReloading(true)
-                      refreshAchievements()
-                        .catch(() => undefined)
-                        .finally(() => setReloading(false))
-                    }}
+                    onClick={readAgain}
                   >
                     <ReloadIcon />
                     {action().label}
@@ -422,25 +315,5 @@ export function AllCircles(): JSX.Element {
         How circles work
       </button>
     </div>
-  )
-}
-
-/** The card before the circles are worked out, so the page keeps its place for it. */
-export function NextStepPending(): JSX.Element {
-  return (
-    <section
-      class={styles.card}
-      aria-label="Your next step"
-      aria-busy="true"
-      data-test-id="next-step-pending"
-    >
-      <div class={styles.head}>
-        <h2 class={styles.eyebrow}>
-          <span class={styles.sun} aria-hidden="true" />
-          Your next step
-        </h2>
-      </div>
-      <p class={styles.why}>Working it out from your numbers.</p>
-    </section>
   )
 }

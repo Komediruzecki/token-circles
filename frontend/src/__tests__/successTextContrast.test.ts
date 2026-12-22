@@ -5,7 +5,7 @@
  * in `--success`, and the light theme's #14985a on the check's white card is 3.70:1, under the
  * 4.5:1 WCAG AA asks of text (3 Nov test run). `--success` stays for the check's mark, a graphic,
  * which needs 3:1; the word takes `--success-text`. This reads the theme files and measures
- * `--success-text` on the grounds a check sits on, and reads CircleView.module.css for the rule
+ * `--success-text` on the grounds a check sits on, and reads CircleDetails.module.css for the rule
  * that sets the word, so a retuned token or a rule back on `--success` fails here.
  *
  * A badge's toast has the same small green text: its "See badges" or "See my prints" button, 12px
@@ -19,7 +19,7 @@ import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
 const THEMES = resolve(__dirname, '../styles/themes')
-const CIRCLE_VIEW_CSS = resolve(__dirname, '../components/guidance/CircleView.module.css')
+const CIRCLE_VIEW_CSS = resolve(__dirname, '../components/guidance/CircleDetails.module.css')
 const TOAST_CSS = resolve(__dirname, '../components/Toast.module.css')
 
 type Tokens = Record<string, string>

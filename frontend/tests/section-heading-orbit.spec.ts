@@ -173,18 +173,6 @@ test.describe('The orbit beside a section heading', () => {
       '360 arc',
       '320 arc',
     ])
-    // A heading with a count beside it leaves too little room at 320, and the arc is left out.
-    await page.setViewportSize({ width: 1280, height: 844 })
-    await go(page, 'progress')
-    const earned = page.getByTestId('progress-divider-earned')
-    await expect(earned.locator('h2')).toHaveText('What you have earned', { timeout: 30_000 })
-    await expect(earned).toContainText(/\d+ of \d+/, { timeout: 30_000 })
-    expect(await orbitAtEachWidth(page, earned)).toEqual([
-      '1280 arc',
-      '390 arc',
-      '360 arc',
-      '320 none',
-    ])
   })
 
   test("every section heading's orbit on a phone: beside its label or left out, never a row of its own @smoke", async ({
@@ -193,11 +181,11 @@ test.describe('The orbit beside a section heading', () => {
     await page.setViewportSize({ width: 360, height: 844 })
     await gotoServerless(page, 'tags', 'page-tags')
     const seen: string[] = []
-    // Tags and Progress carry OrbitalDividers with both short labels and labels with counts that
-    // leave no room for an arc at 320. Each page waits for its last heading.
+    // Tags has a short label, and Housing a long one with an amount beside it, which leaves no room
+    // for an arc at 320. Each page waits for its last heading.
     const pages = [
       { hash: 'tags', last: 'Your tags' },
-      { hash: 'progress', last: 'Every badge' },
+      { hash: 'housing', last: 'Subscription Tracker' },
     ]
     for (const width of [360, 320]) {
       await page.setViewportSize({ width, height: 844 })

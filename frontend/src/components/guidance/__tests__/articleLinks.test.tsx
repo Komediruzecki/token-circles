@@ -6,7 +6,8 @@
 import { render } from 'solid-js/web'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ARTICLES, articleUrl } from '../../../../../shared/articles'
-import AdviceList from '../../../features/ProgressAdvice'
+import Look from '../../../features/progress/Look'
+import NextStepPart from '../../../features/progress/NextStepPart'
 import { NextSteps } from '../../GettingStarted'
 import ArticleLink from '../ArticleLink'
 import NextStepCard from '../NextStepCard'
@@ -127,15 +128,9 @@ describe('Your next step', () => {
     ...over,
   })
 
-  it('links the article under the why, on the card and inside its circle', () => {
-    for (const inCircle of [false, true]) {
-      const c = mount(() => (
-        <NextStepCard
-          step={nextStep({ article: 'first-cushion' })}
-          view={view}
-          inCircle={inCircle}
-        />
-      ))
+  it('links the article under the why, on Dashboard and on Progress', () => {
+    for (const Step of [NextStepCard, NextStepPart]) {
+      const c = mount(() => <Step step={nextStep({ article: 'first-cushion' })} view={view} />)
       expect(links(c)).toEqual([opens('first-cushion')])
       expect(
         c.querySelector('[data-test-id="next-step-why"] + [data-test-id="article-link"]')
@@ -167,12 +162,13 @@ describe('Worth a look', () => {
     detail: 'At this pace it ends the month over.',
     figure: '€40 over',
     weight: 1,
+    row: { name: 'Groceries', amount: '€440', of: 'of €400', more: 'Past its limit.' },
     ...over,
   })
 
-  it('links a card that has an article, after the circle it counts toward', () => {
+  it('links a card that has an article, under the rest of its words', () => {
     const c = mount(() => (
-      <AdviceList
+      <Look
         cards={[
           card({
             id: 'in-the-red:2026-09',
@@ -188,8 +184,6 @@ describe('Worth a look', () => {
     ))
     const cards = [...c.querySelectorAll<HTMLElement>('[data-advice-card]')]
     expect(cards.map((one) => links(one))).toEqual([[opens('one-month')], []])
-    expect(
-      cards[0].querySelector('[data-test-id="advice-why"] + [data-test-id="article-link"]')
-    ).not.toBeNull()
+    expect(cards[0].querySelector('details p + [data-test-id="article-link"]')).not.toBeNull()
   })
 })

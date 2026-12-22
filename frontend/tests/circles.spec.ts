@@ -1,6 +1,6 @@
 /**
- * The seven circles on Progress, in both storage modes: Your next step over the ledger, each
- * circle's row with the person's own figure, a circle's own view at `#progress/<n>`, and a card
+ * The seven circles on Progress, in both storage modes: Your next step beside the drawing, each
+ * circle with the person's own figure, a circle's own sheet at `#progress/<n>`, and a card
  * below zero counted as debt with no question asked about it, there or in Settings.
  *
  * The statement is generated here, relative to today: the last twelve full months, each with a
@@ -36,15 +36,15 @@ const YEAR = [
   }),
 ].join('\n')
 
-/** The rows' figures, circle by circle, for the year above and 2,800 in reach. */
+/** What the drawing says at each circle, for the year above and 2,800 in reach, at 1280. */
 const ROWS = [
-  { state: 'reached', key: '12 of 12 months on file' },
-  { state: 'reached', key: 'Own income covers 214% of spending' },
-  { state: 'reached', key: '2 months of essentials' },
-  { state: 'current', key: '2 of 3 months put by' },
-  { state: 'later', key: 'Two years of spending: €33,600' },
-  { state: 'later', key: '25 years of spending: €420,000' },
-  { state: 'later', key: 'Your own number' },
+  { state: 'reached', says: 'Clear picture12 months, Reached' },
+  { state: 'reached', says: 'Paying your way€1,600 left a month, Reached' },
+  { state: 'reached', says: 'Breathing room€2,800 in reach, Reached' },
+  { state: 'current', says: "Solid ground2of 3 months, You're here" },
+  { state: 'later', says: 'Room to choose, Later' },
+  { state: 'later', says: 'Work optional, Later' },
+  { state: 'later', says: 'More than enough, Later' },
 ]
 
 /** Import a generated statement on the Import page, as pasted CSV. */
@@ -72,15 +72,13 @@ async function openProgress(page: Page): Promise<void> {
   await expect(page.getByTestId('progress-header')).toBeVisible({ timeout: 30_000 })
 }
 
-/** The rows' states and figures, read off the page. */
+/** Each circle's state and words, read off the drawing, from the innermost out. */
 async function rowsShown(page: Page) {
-  const out: Array<{ state: string | null; key: string | null }> = []
-  for (const row of await page.locator('[data-circle-row]').all()) {
-    const key = row.getByTestId('circle-row-key')
-    out.push({
-      state: await row.getAttribute('data-state'),
-      key: (await key.count()) > 0 ? await key.textContent() : null,
-    })
+  const out: Array<{ state: string | null; says: string | null }> = []
+  for (const circle of [1, 2, 3, 4, 5, 6, 7]) {
+    const row = page.locator(`[data-circle-row="${circle}"]`)
+    if ((await row.count()) === 0) return []
+    out.push({ state: await row.getAttribute('data-state'), says: await row.textContent() })
   }
   return out
 }
@@ -109,15 +107,11 @@ async function aYearInSolidGround(page: Page): Promise<void> {
   await openProgress(page)
   await expect.poll(() => rowsShown(page), { timeout: 30_000 }).toEqual(ROWS)
 
-  const circles = page.locator('[data-tour="progress-circles"]')
-  await expect(circles.getByTestId('progress-divider-circles')).toContainText('Circle 4 of 7')
-  await expect(circles.getByTestId('circles-status')).toHaveText(
-    "You're in the fourth circle: Solid ground.€1,400 to three months of essentials."
-  )
-  await expect(page.locator('[data-circle-row="4"] a')).toHaveAttribute(
+  await expect(page.locator('[data-tour="progress-circles"]')).toHaveAttribute(
     'aria-label',
-    "Solid ground. You're here. 2 of 3 months put by."
+    "Your seven circles. You're in the fourth circle: Solid ground."
   )
+  await expect(page.getByTestId('circles-reached').locator('summary')).toHaveText('3 of 7 reached')
 
   const step = page.locator('[data-tour="progress-next-step"]').getByTestId('next-step-card')
   await expect(step.getByTestId('next-step-title')).toHaveText('Grow your cushion to three months')
@@ -125,25 +119,40 @@ async function aYearInSolidGround(page: Page): Promise<void> {
     '€1,400 to go: €2,800 you can reach, against €1,400 needed a month.'
   )
   await expect(step.getByTestId('next-step-action')).toHaveAttribute('href', '#goals')
-  await expect(step.getByTestId('next-step-then')).toHaveText(
-    'After this: grow your cushion to six months and lift your savings rate by 1%.'
+  // What comes after it is behind the (i), so the step says one thing.
+  await step.getByTestId('next-step-more').click()
+  await expect(page.getByRole('tooltip')).toHaveText(
+    /After this: grow your cushion to six months and keep €30 more a month\.$/
   )
+  await page.keyboard.press('Escape')
 }
 
-/** Open the fourth circle from its row, and go back to the list with Escape. */
+/** Open the fourth circle from the drawing, look at the next one, and go back with Escape. */
 async function openAndCloseSolidGround(page: Page): Promise<void> {
-  await page.locator('[data-circle-row="4"] a').click()
+  const row = page.locator('[data-circle-row="4"]')
+  await row.click()
   await expect(page).toHaveURL(/#progress\/4/)
-  const view = page.getByTestId('circle-view')
-  await expect(view.getByRole('heading', { level: 2 })).toHaveText('Solid ground')
-  await expect(view.getByRole('heading', { level: 2 })).toBeFocused()
-  await expect(view).toContainText('Circle 4 of 7')
-  await expect(view.getByTestId('next-step-title')).toHaveText('Grow your cushion to three months')
-  await expect(page.getByTestId('progress-list')).toBeHidden()
+  const sheet = page.getByRole('dialog', { name: 'Solid ground' })
+  await expect(sheet).toBeFocused()
+  await expect(sheet.getByTestId('circle-view-title')).toHaveText('Solid ground')
+  await expect(sheet.getByTestId('circle-view-state')).toHaveText("You're here")
+  await expect(sheet.getByTestId('circle-view-to-go')).toHaveText('€1,400 to go.')
+  // The page stays under it, out of reach.
+  await expect(page.getByTestId('progress-list')).toBeVisible()
 
   await page.keyboard.press('Escape')
-  await expect(page.getByTestId('circle-view')).toHaveCount(0)
-  await expect(page.locator('[data-circle-row="4"] a')).toBeFocused()
+  await expect(page.getByTestId('progress-sheet')).toHaveCount(0)
+  await expect(page).toHaveURL(/#progress(\?|$)/)
+  await expect(row).toBeFocused()
+
+  // The chain pages through the seven in one sheet, and Back leaves it in one go.
+  await row.click()
+  await page.locator('[data-page="5"]').click()
+  await expect(page).toHaveURL(/#progress\/5/)
+  await expect(page.getByTestId('circle-view-title')).toHaveText('Room to choose')
+  await page.goBack()
+  await expect(page.getByTestId('progress-sheet')).toHaveCount(0)
+  await expect(page).toHaveURL(/#progress(\?|$)/)
 }
 
 /**
@@ -163,7 +172,7 @@ async function aCardCountsAsDebt(page: Page): Promise<void> {
   await expect(step.getByTestId('next-step-title')).toHaveText('Travel card carries €300')
   await expect(step.getByTestId('next-step-choice')).toHaveCount(0)
 
-  await page.locator('[data-circle-row="4"] a').click()
+  await page.locator('[data-circle-row="4"]').click()
   const view = page.getByTestId('circle-view')
   const debt = view.locator('[data-check="no-expensive-debt"]')
   await expect(debt).toHaveAttribute('data-state', 'not-yet', { timeout: 30_000 })
@@ -187,9 +196,7 @@ test.describe('The seven circles @smoke', () => {
     test.setTimeout(150_000)
   })
 
-  test('local-first: the ledger reads a year, and a circle opens from its row', async ({
-    page,
-  }) => {
+  test('local-first: the circles read a year, and one opens from the drawing', async ({ page }) => {
     await aSpaceOnly(page)
 
     // Nothing on file yet: Getting started's first step, and the first circle "for now".
@@ -198,19 +205,21 @@ test.describe('The seven circles @smoke', () => {
     await expect(step.getByTestId('next-step-title')).toHaveText('Import a year of statements', {
       timeout: 30_000,
     })
-    await expect(page.getByTestId('progress-divider-circles')).toContainText(
-      'For now: 0 of 12 months'
-    )
+    const first = page.locator('[data-circle-row="1"]')
+    await expect(first).toHaveText("Clear picture0of 12 months, You're here")
+    await first.click()
     await expect(page.getByTestId('circles-waiting')).toHaveText(
       'Your figures appear once 3 finished months are tracked.'
     )
+    await page.getByTestId('progress-sheet-close').click()
+    await expect(page.getByTestId('progress-sheet')).toHaveCount(0)
 
     await aYearInSolidGround(page)
     await openAndCloseSolidGround(page)
     await aCardCountsAsDebt(page)
   })
 
-  test("signed in: the ledger reads a year, and a circle's address survives a reload", async ({
+  test("signed in: the circles read a year, and a circle's address survives a reload", async ({
     page,
   }) => {
     const ctx = page.context()
@@ -227,14 +236,16 @@ test.describe('The seven circles @smoke', () => {
       await openAndCloseSolidGround(page)
 
       await page.goto(`${E2E_BASE}/#progress/3`, { waitUntil: 'domcontentloaded', timeout: 30_000 })
+      await page.reload({ waitUntil: 'domcontentloaded' })
       const view = page.getByTestId('circle-view')
-      await expect(view.getByRole('heading', { level: 2 })).toHaveText('Breathing room', {
+      await expect(view.getByTestId('circle-view-title')).toHaveText('Breathing room', {
         timeout: 30_000,
       })
-      await expect(view).toContainText('Reached')
-      await view.getByTestId('circle-back').click()
+      await expect(view.getByTestId('circle-view-state')).toHaveText('Reached')
+      // Opened by its address, nothing on the page is behind it: Close stays on Progress.
+      await page.getByTestId('progress-sheet-close').click()
       await expect(page).toHaveURL(/#progress(\?|$)/)
-      await expect(page.locator('[data-circle-row="3"] a')).toBeFocused()
+      await expect(page.locator('[data-circle-row="3"]')).toBeFocused()
 
       await aCardCountsAsDebt(page)
     } finally {
@@ -251,11 +262,12 @@ test.describe('The seven circles, compared', () => {
     await aSpaceOnly(page)
     await aYearInSolidGround(page)
 
-    await page.locator('[data-circle-row="4"] a').click()
+    await page.locator('[data-circle-row="4"]').click()
     const compare = page.getByTestId('circle-view').getByTestId('circle-compare')
-    await expect(compare.getByRole('heading', { level: 3 })).toHaveText('How you compare', {
+    await expect(compare.locator('summary').first()).toContainText('How you compare', {
       timeout: 30_000,
     })
+    await compare.locator('summary').first().click()
     const cushion = compare.locator('[data-card="cushion"]')
     await expect(cushion.getByTestId('benchmark-title')).toHaveText(
       'Your cash covers 2 months of essentials'
@@ -280,7 +292,9 @@ test.describe('The seven circles, compared', () => {
       window.location.hash = 'progress/2'
     })
     const paying = page.getByTestId('circle-view')
-    await expect(paying.getByRole('heading', { level: 2 })).toHaveText('Paying your way')
+    await expect(paying.getByTestId('circle-view-title')).toHaveText('Paying your way')
+    // Another circle's folds start closed.
+    await paying.getByTestId('circle-compare').locator('summary').first().click()
     const housing = paying.locator('[data-card="housing"]')
     await expect(housing.getByTestId('benchmark-title')).toHaveText(
       'Housing takes 33.3% of your take-home pay',

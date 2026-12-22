@@ -2,8 +2,9 @@ import { render } from 'solid-js/web'
 import { afterEach, describe, expect, it } from 'vitest'
 import { ACHIEVEMENTS } from '../../core/achievements/definitions'
 import { BADGE_GLYPHS, GLYPH_OFFSET } from '../badgeGlyphs'
-import BadgeMedallion, { medallionSvg } from '../BadgeMedallion'
+import BadgeMedallion from '../BadgeMedallion'
 import type { JSX } from 'solid-js'
+import type { AchievementId } from '../../core/achievements/definitions'
 
 let host: HTMLDivElement
 let dispose: (() => void) | undefined
@@ -32,12 +33,14 @@ describe('BadgeMedallion', () => {
     // and the medallion has to push it down. The number comes from scripts/measure-badge-glyphs.
     const [dx, dy] = GLYPH_OFFSET['half-a-year']!
     expect(dy).toBeGreaterThan(1)
-    expect(medallionSvg('half-a-year', 'mastery', 220)).toContain(
-      `translate(${dx - 24} ${dy - 24})`
-    )
+    const markup = (id: AchievementId) =>
+      mount(() => <BadgeMedallion id={id} band="mastery" face="plain" />).innerHTML
+    expect(markup('half-a-year')).toContain(`translate(${dx - 24} ${dy - 24})`)
+    dispose?.()
+    host.remove()
     // A glyph with no entry is drawn on the box centre, unshifted.
     expect(GLYPH_OFFSET['two-years']).toBeUndefined()
-    expect(medallionSvg('two-years', 'mastery', 220)).toContain('translate(-24 -24)')
+    expect(markup('two-years')).toContain('translate(-24 -24)')
   })
   it('draws one, two or three rings by band and marks unlit', () => {
     const c = mount(() => (
@@ -63,12 +66,5 @@ describe('BadgeMedallion', () => {
     const c2 = mount(() => <BadgeMedallion id="a-year" band="mastery" face="plain" />)
     expect(c2.querySelector('img')).toBeNull()
     expect(c2.querySelectorAll('[data-ring]')).toHaveLength(3)
-  })
-
-  it('renders a static SVG string for the share card with no raster', () => {
-    const svg = medallionSvg('a-year', 'mastery', 400)
-    expect(svg.startsWith('<svg')).toBe(true)
-    expect(svg).not.toMatch(/<image/)
-    expect(svg).toContain('data-ring')
   })
 })

@@ -34,34 +34,20 @@ const COUNT = [
   'Eleven',
 ]
 
-/**
- * The Prints divider's info: what a print is, how to read one and what it leaves out. It was the
- * divider's meta and two lines beside the seal (the legend and the shape line).
- */
+/** Behind the (i) beside a print: what a print is, how to read one and what it leaves out. */
 export const PRINTS_INFO =
   'One print for every twelve months in a row. Read it like a clock, from the top: one petal for each month, longer the more that month spent. The woven band swells where a month kept money and turns copper where it spent more than came in. Only the shape of your year is on a print.'
-export const FIRST_EYEBROW = 'Your first print'
+export const FIRST_HEADING = 'Your first print'
+/** Under a plate with nothing on it yet. */
 export const EMPTY_LINE =
   'It fills in here, one petal for each month you track. A month counts once it holds three entries.'
 export const NEXT_HEADING = 'Next print'
-export const EVERY_HEADING = 'Every print'
-export const READOUT_IDLE = 'Choose a petal to see its month.'
 export const SHARE_LABEL = 'Share'
 export const SHARE_TEXT = 'Twelve months of my money, drawn as a seal by Token Circles.'
 export const shareTitle = (first: boolean): string => (first ? 'My first print' : 'My print')
 export const PRINT_SAVED = 'Print saved as a PNG.'
 export const SHARE_FAILED = 'Could not draw the print as an image.'
 export const MONTHS_HEADING = 'Month by month'
-
-/** The eyebrow over a finished print: the first one by name, the rest by number. */
-export const printEyebrow = (k: number): string => (k === 1 ? FIRST_EYEBROW : `Print ${k}`)
-
-/** "October 2025 to September 2026": a print's twelve months. */
-export const periodOf = (print: Pick<PrintView, 'from'>): string =>
-  `${monthName(print.from)} to ${monthName(addMonths(print.from, 11))}`
-
-export const thumbLabel = (print: Pick<PrintView, 'from'>): string =>
-  `Show the print for ${periodOf(print)}`
 
 /** "6 of 12 months", and where a run that stopped got to. */
 export function plateTitle(plate: PrintView, view: ShelfView): string {
