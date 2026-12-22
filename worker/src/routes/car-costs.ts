@@ -8,7 +8,7 @@ import { localToday } from '../local-date';
 import { checkCarCosts, savedCarCosts } from '../../../shared/carCosts/plan';
 
 /**
- * What a person typed about their car, for the Car costs calculator (shared/carCosts). The figures
+ * What a person typed about their car, for the Car Costs calculator (shared/carCosts). The figures
  * themselves are worked out in the page, by the module local-first runs too.
  *
  * Kept as the profile's `car_costs` setting (shared/profileSettings.ts), so it goes into a backup

@@ -19,7 +19,7 @@ const PATH = '/api/calculator/car-costs';
 const OWNER = { id: 9721, profile: 97210 };
 const MEMBER = { id: 9722, profile: 97220 };
 const HOUSEHOLD = 97200;
-const CAR = { ...emptyCarPlan(), name: 'Hatchback', worth: 9500 };
+const CAR = { ...emptyCarPlan(), name: 'Hatchback', worth: 9500, worthOn: '2026-06-01' };
 
 let owner = '';
 let member = '';

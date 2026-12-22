@@ -1,5 +1,5 @@
 /**
- * The typical figures of the Car costs calculator, and what they add up to at registration.
+ * The typical figures of the Car Costs calculator, and what they add up to at registration.
  *
  * They stand in for what a person has not typed and the app cannot read from their entries. All of
  * them are in `typical.json`, each with its source, the day it is valid from and the day it was
@@ -111,13 +111,18 @@ function timesOf(steps: readonly Step[], value: number): number {
 /** Euros to whole cents, reading 15 digits so that 0.145 × 100 is 14.5 and not 14.499…. */
 const euroCents = (euros: number): number => Math.round(Number((euros * 100).toPrecision(15)));
 
+/** Whether the environment charge of this car goes by its CO2, and not by its emission class. */
+export const goesByCo2 = (car: Pick<RegisteredCar, 'power' | 'registeredYear'>): boolean =>
+  (car.power === 'petrol' || car.power === 'diesel') &&
+  car.registeredYear >= data.registration.environment.co2FromYear;
+
 /** The environment fund's charge, in cents: base × distance × engine, by the regulation. */
 function environmentCents(car: RegisteredCar): number {
   const e = data.registration.environment;
   const engine = (): number => {
     if (car.power === 'electric') return e.electricTimes;
     if (car.power === 'hybrid') return e.hybridTimes;
-    if (car.co2 !== null && car.registeredYear >= e.co2FromYear) return timesOf(e.co2, car.co2);
+    if (car.co2 !== null && goesByCo2(car)) return timesOf(e.co2, car.co2);
     const byClass = e.emissionClass.find(
       (c) => c.fromYear === null || car.registeredYear >= c.fromYear
     );

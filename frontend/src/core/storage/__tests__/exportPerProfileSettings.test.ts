@@ -221,9 +221,13 @@ describe('the guidance answers, kept per profile like the plan and the badges', 
   })
 })
 
-describe('the cars of the Car costs page, kept per profile like the plan', () => {
-  const MINE = { cars: [{ ...emptyCarPlan(), name: 'Hatchback', worth: 9500 }] }
-  const THEIRS = { cars: [{ ...emptyCarPlan(), name: 'Estate', worth: 21000 }] }
+describe('the cars of the Car Costs page, kept per profile like the plan', () => {
+  const MINE = {
+    cars: [{ ...emptyCarPlan(), name: 'Hatchback', worth: 9500, worthOn: '2026-06-01' }],
+  }
+  const THEIRS = {
+    cars: [{ ...emptyCarPlan(), name: 'Estate', worth: 21000, worthOn: '2026-06-01' }],
+  }
 
   const carsOf = (settings: Record<string, unknown>, profile: number | undefined) =>
     savedCarCosts(settings[`car_costs:${profile}`], '2026-12-22')

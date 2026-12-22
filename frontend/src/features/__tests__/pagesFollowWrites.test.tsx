@@ -127,6 +127,8 @@ function respond(url: string): unknown {
       return { settings: {}, filled: [], missing: [] }
     case '/api/calculator/emergency-fund':
       return { avgMonthlyExpenses: 100, totalEmergencyFund: 300, monthsWithData: 3, coverage: [] }
+    case '/api/calculator/car-costs':
+      return { cars: [] }
     case '/api/savings-goals':
       return [
         {
@@ -382,6 +384,8 @@ const PAGES: PageCase[] = [
     reads: '/api/calculator/emergency-fund',
     follows: ['transactions', 'accounts'],
   },
+  // The saved car, which another tab or a restored backup can change under the page.
+  { page: 'carCosts', reads: '/api/calculator/car-costs', follows: ['calculator', 'settings'] },
 ]
 
 describe.each(PAGES)(

@@ -443,6 +443,7 @@ test('at rest, no page holds a dialog that says it is open or that an update wai
     'progress',
     'rentBuy',
     'grossNet',
+    'carCosts',
     'compound',
     'emergency',
     'import',

@@ -43,6 +43,7 @@ export type PageName =
   | 'emergency'
   | 'rentBuy'
   | 'grossNet'
+  | 'carCosts'
   | 'counterparties'
   | 'people'
   | 'portfolio'

@@ -74,6 +74,7 @@ Detailed EARS (Exactly As Required Specification) documents for all features:
 | Import            | [specs/frontend/import.md](specs/frontend/import.md)                       |
 | Settings          | [specs/frontend/settings.md](specs/frontend/settings.md)                   |
 | Rent vs Buy       | [specs/frontend/rent-buy.md](specs/frontend/rent-buy.md)                   |
+| Car Costs         | [specs/frontend/car-costs.md](specs/frontend/car-costs.md)                 |
 
 ### Backend
 

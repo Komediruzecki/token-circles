@@ -1,0 +1,817 @@
+/*
+ * Car Costs, drawn in the patina palette (styles/themes/patina.css): copper is what is paid, an open
+ * copper mark is what is lost without a payment, verdigris is what the person keeps. Hairlines and
+ * space part the sections: no cards. An underline belongs to a page's own tabs and to links alone.
+ */
+
+.page {
+  box-sizing: border-box;
+  max-width: 1132px;
+  margin-inline: auto;
+  padding-bottom: 32px;
+  font-size: 15px;
+  line-height: 22px;
+  font-variant-numeric: tabular-nums;
+}
+
+.page :is(h2, h3, p, ul, dl, dd, figure) {
+  margin: 0;
+  padding: 0;
+}
+
+.page ul {
+  list-style: none;
+}
+
+.page small {
+  display: block;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 18px;
+  color: var(--pt-soft);
+}
+
+/* On a phone the page gives back what the app leaves beside it and keeps the palette's own gutter,
+   the same on every page that wears it. */
+@media (max-width: 768px) {
+  /* The shell's page is 100% wide, which a negative margin would only shift to the left. */
+  .page[data-palette] {
+    width: auto;
+    margin-inline: calc(-1 * var(--main-gutter, 16px));
+    padding-inline: var(--pt-gutter);
+  }
+
+  .page > header {
+    margin-bottom: 0;
+  }
+}
+
+.loading {
+  min-height: 480px;
+}
+
+.columns {
+  display: flex;
+  flex-direction: column;
+  gap: 44px;
+}
+
+.columns > * {
+  min-width: 0;
+}
+
+.section {
+  min-width: 0;
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+}
+
+.head h2 {
+  font-family: var(--font-display);
+  word-spacing: var(--font-display-word-spacing);
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 26px;
+  scroll-margin-top: calc(var(--top-strip-h, 44px) + 64px);
+  overflow-wrap: anywhere;
+}
+
+.head h2:focus {
+  outline: none;
+}
+
+.headEnd {
+  flex: none;
+  margin-left: auto;
+  padding-left: 16px;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--pt-soft);
+}
+
+/* ── The figure ───────────────────────────────────────────────────────────── */
+
+.which {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 44px;
+  color: var(--pt-soft);
+}
+
+.which .link {
+  text-align: right;
+}
+
+.which span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.soFar {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  font-family: var(--font-display);
+  word-spacing: var(--font-display-word-spacing);
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 26px;
+}
+
+.month {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 9px;
+  font-size: 17px;
+}
+
+.month strong {
+  font-family: var(--font-display);
+  word-spacing: var(--font-display-word-spacing);
+  font-size: clamp(40px, 13.4vw, 52px);
+  font-weight: 600;
+  line-height: 1.08;
+  letter-spacing: -0.02em;
+}
+
+.others {
+  display: flex;
+  flex-wrap: wrap;
+  margin-top: 4px;
+  /* Each figure has a hairline before it. The first of every line has its own cut off here, so a
+     line that wraps does not start with one. */
+  margin-left: -11px;
+  clip-path: inset(0 0 0 11px);
+  color: var(--pt-soft);
+}
+
+.page .others {
+  margin-left: -11px;
+}
+
+.others span {
+  padding: 0 10px;
+  white-space: nowrap;
+  background: linear-gradient(var(--pt-soft), var(--pt-soft)) 0 50% / 1px 11px no-repeat;
+}
+
+/* ── The road ─────────────────────────────────────────────────────────────── */
+
+.roadBox {
+  min-width: 0;
+  overflow: hidden;
+}
+
+.road {
+  display: block;
+  max-width: 100%;
+  overflow: visible;
+}
+
+.tar {
+  fill: none;
+  stroke: color-mix(in oklab, var(--pt-soft) 12%, var(--pt-ground));
+  stroke-width: 26;
+}
+
+.cut {
+  stroke: var(--pt-ground);
+  stroke-width: 1.5;
+}
+
+.dashPaid {
+  fill: var(--pt-spent);
+}
+
+.dashLost {
+  fill: none;
+  stroke: var(--pt-spent);
+  stroke-width: 1.2;
+}
+
+.road rect,
+.road text {
+  transition: opacity 0.12s;
+}
+
+.road text {
+  font-size: 13px;
+  fill: var(--pt-ink);
+}
+
+.road tspan {
+  fill: var(--pt-soft);
+}
+
+.key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 18px;
+  margin-top: 6px;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--pt-soft);
+}
+
+.key span {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.keyEnd {
+  margin-left: auto;
+}
+
+.markPaid,
+.markLost,
+.markKept {
+  flex: none;
+  box-sizing: border-box;
+  width: 12px;
+  height: 6px;
+  border-radius: 1px;
+}
+
+.markPaid {
+  background: var(--pt-spent);
+}
+
+.markLost {
+  border: 1.2px solid var(--pt-spent);
+}
+
+.markKept {
+  background: var(--pt-kept);
+}
+
+/* ── Two ways to read the year ────────────────────────────────────────────── */
+
+.readings {
+  margin-top: 4px;
+}
+
+.reading {
+  display: flex;
+  min-width: 0;
+}
+
+.reading strong {
+  font-family: var(--font-display);
+  word-spacing: var(--font-display-word-spacing);
+  font-size: 26px;
+  font-weight: 600;
+  line-height: 32px;
+  letter-spacing: -0.01em;
+}
+
+.reading:first-child {
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 8px;
+}
+
+.readingWords {
+  display: flex;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 8px;
+  min-width: 0;
+}
+
+.shove {
+  flex: 0 100000 auto;
+  min-width: 0;
+}
+
+.bracketTop,
+.bracketBottom {
+  box-sizing: border-box;
+  height: 7px;
+  border: 1px solid var(--pt-soft);
+}
+
+.bracketTop {
+  margin-top: 6px;
+  border-bottom: 0;
+}
+
+.bracketBottom {
+  margin: 6px 0 4px auto;
+  border-top: 0;
+}
+
+.yearBar {
+  display: flex;
+  gap: 2px;
+  height: 14px;
+  margin-top: 6px;
+}
+
+.yearBar i {
+  box-sizing: border-box;
+  flex: 1 1 0;
+  min-width: 3px;
+}
+
+.barKept {
+  background: var(--pt-kept);
+}
+
+.barPaid {
+  background: var(--pt-spent);
+}
+
+.barLost {
+  border: 1.2px solid var(--pt-spent);
+}
+
+.readingKey {
+  display: grid;
+  gap: 6px;
+  margin-top: 12px;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--pt-soft);
+}
+
+.page .readingKey {
+  margin-top: 12px;
+}
+
+.readingKey li {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+
+/* ── The parts ────────────────────────────────────────────────────────────── */
+
+.group {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 14px 0 9px;
+  color: var(--pt-soft);
+}
+
+.rows + .group {
+  margin-top: 12px;
+}
+
+.group h3 {
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 20px;
+}
+
+.group b {
+  margin-left: auto;
+  font-weight: 500;
+  color: var(--pt-ink);
+}
+
+/* The amounts stand over the rows' own, left of the chevron's column. */
+.parts .headEnd,
+.group b,
+div.row {
+  padding-right: 26px;
+}
+
+.rows > li {
+  border-top: 1px solid var(--pt-line);
+}
+
+.rows > li:last-child {
+  border-bottom: 1px solid var(--pt-line);
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 58px;
+  padding: 9px 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: var(--pt-ink);
+  text-align: left;
+}
+
+button.row,
+.fold {
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.row svg,
+.fold svg,
+.pick svg {
+  flex: none;
+  color: var(--pt-soft);
+}
+
+.row svg,
+.fold svg {
+  transition: transform 0.15s;
+}
+
+.row[aria-expanded='true'] svg,
+.fold[aria-expanded='true'] svg {
+  transform: rotate(180deg);
+}
+
+.rowName {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.rowAmount {
+  flex: none;
+  max-width: 60%;
+  text-align: right;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.rowAdd {
+  flex: none;
+  font-weight: 500;
+}
+
+.editor {
+  padding: 0 0 14px;
+}
+
+.typical {
+  display: flex;
+  align-items: center;
+  min-height: 32px;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--pt-soft);
+}
+
+.charges {
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--pt-soft);
+}
+
+.charges > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 32px;
+}
+
+.charges dt {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.charges dd {
+  flex: none;
+}
+
+/* ── The fields ───────────────────────────────────────────────────────────── */
+
+.fields > * {
+  border-top: 1px solid var(--pt-line);
+}
+
+.fields > :last-child {
+  border-bottom: 1px solid var(--pt-line);
+}
+
+.field {
+  padding: 2px 0;
+}
+
+.fieldHead {
+  display: flex;
+  align-items: center;
+  min-height: 52px;
+}
+
+.fieldName {
+  flex: none;
+  max-width: 60%;
+}
+
+/* Read out, not drawn. */
+.unseen {
+  position: absolute;
+  overflow: hidden;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.fieldValue {
+  display: flex;
+  flex: 1 1 0;
+  justify-content: flex-end;
+  min-width: 0;
+  margin-left: 12px;
+}
+
+/* 16px: below it iOS zooms the page when the field takes focus. */
+.number,
+.pick select {
+  box-sizing: border-box;
+  height: 44px;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  font: inherit;
+  font-size: 16px;
+  font-weight: 500;
+  color: var(--pt-ink);
+  text-align: right;
+}
+
+.number {
+  width: 100%;
+  min-width: 0;
+  padding: 0;
+  border-bottom: 1px solid transparent;
+}
+
+.number::placeholder {
+  font-weight: 400;
+  color: var(--pt-soft);
+  opacity: 1;
+}
+
+@media (hover: hover) {
+  .number:hover {
+    border-bottom-color: var(--pt-soft);
+  }
+}
+
+.number:focus {
+  outline: none;
+  border-bottom-color: var(--pt-ink);
+}
+
+.number[aria-invalid='true'] {
+  border-bottom-color: var(--pt-danger);
+}
+
+.pick {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.pick select {
+  appearance: none;
+  max-width: 100%;
+  padding: 0 24px 0 12px;
+  text-align-last: right;
+  cursor: pointer;
+}
+
+.pick select[data-usual] {
+  font-weight: 400;
+  color: var(--pt-soft);
+}
+
+.pick select option {
+  background: var(--pt-float);
+  color: var(--pt-ink);
+}
+
+.pick svg {
+  position: absolute;
+  right: 0;
+  pointer-events: none;
+}
+
+.pick select:focus-visible,
+.row:focus-visible,
+.fold:focus-visible,
+.link:focus-visible {
+  outline: 2px solid var(--pt-ink);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+.error {
+  display: flex;
+  gap: 6px;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--pt-danger);
+}
+
+.page .error {
+  padding-bottom: 10px;
+}
+
+.error svg {
+  flex: none;
+  margin-top: 2px;
+}
+
+.within {
+  padding-left: 16px;
+}
+
+.within[hidden] {
+  display: none;
+}
+
+.within > * + * {
+  border-top: 1px solid var(--pt-line);
+}
+
+.within .fieldHead {
+  min-height: 48px;
+}
+
+.fold {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 52px;
+  padding: 0;
+  border-inline: 0;
+  border-bottom: 0;
+  background: none;
+  font: inherit;
+  color: var(--pt-ink);
+  text-align: left;
+}
+
+.fold svg {
+  margin-left: auto;
+}
+
+.failed {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 12px;
+  color: var(--pt-danger);
+}
+
+.link {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-weight: 500;
+  color: var(--pt-ink);
+  text-decoration: underline;
+  text-decoration-color: var(--pt-soft);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
+  cursor: pointer;
+}
+
+.tipLink {
+  color: var(--pt-ink);
+  text-decoration: underline;
+  text-decoration-color: var(--pt-soft);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
+}
+
+/* ── The slider: one line, ink up to the thumb ────────────────────────────── */
+
+.slider input {
+  appearance: none;
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  height: 44px;
+  margin: -10px 0 0;
+  padding: 0;
+  background: none;
+  cursor: pointer;
+  /* A drag along it moves the thumb; one up or down still scrolls the page. */
+  touch-action: pan-y;
+}
+
+.slider input::-webkit-slider-runnable-track {
+  height: 2px;
+  background: linear-gradient(90deg, var(--pt-ink) var(--along), var(--pt-soft) var(--along));
+}
+
+.slider input::-moz-range-track {
+  height: 2px;
+  background: var(--pt-soft);
+}
+
+.slider input::-moz-range-progress {
+  height: 2px;
+  background: var(--pt-ink);
+}
+
+.slider input::-webkit-slider-thumb {
+  appearance: none;
+  width: 26px;
+  height: 26px;
+  margin-top: -12px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--pt-ink);
+}
+
+.slider input::-moz-range-thumb {
+  width: 26px;
+  height: 26px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--pt-ink);
+}
+
+.slider input:focus-visible {
+  outline: none;
+}
+
+.slider input:focus-visible::-webkit-slider-thumb {
+  box-shadow:
+    0 0 0 3px var(--pt-ground),
+    0 0 0 5px var(--pt-ink);
+}
+
+.slider input:focus-visible::-moz-range-thumb {
+  box-shadow:
+    0 0 0 3px var(--pt-ground),
+    0 0 0 5px var(--pt-ink);
+}
+
+/* ── Wide: the figure at the left, and it stays while the answers change ──── */
+
+.lead {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.lead > .section {
+  margin-top: 24px;
+}
+
+@media (min-width: 1024px) {
+  .columns {
+    display: grid;
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+    column-gap: clamp(40px, 6vw, 76px);
+    row-gap: 40px;
+    align-items: start;
+  }
+
+  .lead {
+    grid-row: 1 / span 2;
+    grid-column: 1;
+  }
+
+  .columns > .section {
+    grid-column: 2;
+  }
+
+  .month strong {
+    font-size: 60px;
+  }
+
+  /* The open row's dashes stand out, where the road is beside the row. */
+  .road [data-dim] {
+    opacity: 0.25;
+  }
+}
+
+@media (min-width: 1024px) and (min-height: 760px) {
+  .lead {
+    position: sticky;
+    top: 24px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .page * {
+    transition: none;
+  }
+}
