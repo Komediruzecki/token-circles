@@ -91,6 +91,31 @@ export function hrPayRules(year: number): PayRules {
   return rulesOf(known, YEARS[known]);
 }
 
+/** What an employer may add to a salary without tax or contributions, up to a limit. */
+export interface UntaxedExtra {
+  id: string;
+  limit: Cents;
+  /** What the limit is for: the whole year, each month paid, or each child up to 15. */
+  per: 'year' | 'month' | 'child';
+}
+
+/**
+ * The untaxed extras with a limit of their own (income tax rulebook, article 7: NN 143/23 and
+ * 16/25). One-off payments and costs paid back against a receipt are not here. No new amounts were
+ * published for 2027; the rulebook follows the changed act within 90 days, so look again then.
+ */
+export const HR_UNTAXED_EXTRAS: readonly UntaxedExtra[] = [
+  { id: 'award', limit: 120000, per: 'year' },
+  { id: 'bonus', limit: 70000, per: 'year' },
+  { id: 'meals', limit: 120000, per: 'year' },
+  { id: 'holiday', limit: 40000, per: 'year' },
+  { id: 'home', limit: 7000, per: 'month' },
+  { id: 'gift', limit: 14000, per: 'child' },
+];
+
+/** What a dependant may earn in a year and still count as one (Income Tax Act, article 17). */
+export const HR_DEPENDANT_INCOME: Cents = 360000;
+
 /** The highest monthly base pension contributions are charged on. */
 export function pensionCap(rules: PayRules): Cents {
   return rules.kinds.salary.withheld.both[0].cap ?? Infinity;
