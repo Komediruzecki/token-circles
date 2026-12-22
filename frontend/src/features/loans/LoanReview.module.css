@@ -447,7 +447,10 @@
   color: var(--success-text);
 }
 
+/* It holds its hidden words: without a place of their own they stay put while the table scrolls
+   sideways, and end up under another column's button. */
 .open {
+  position: relative;
   color: var(--text-secondary);
 }
 
