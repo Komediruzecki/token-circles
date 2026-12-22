@@ -229,7 +229,9 @@ export function carEntries(input: CarEntriesInput): CarEntries {
     const payee = payeeKey(name);
     const amount = cents(entry.amount_local ?? entry.amount);
     const texts = [name, entry.description ?? ''];
-    const said = whatItPays(texts[0]) ?? whatItPays(texts[1]);
+    const paid = whatItPays(name, { payee: Boolean(entry.beneficiary?.trim()) });
+    // A station named in the description settles who "Ina" is.
+    const said = paid === null || paid === 'station' ? (whatItPays(texts[1]) ?? paid) : paid;
     const seen =
       category !== null && aboutCars.has(category) ? buysOrRuns(said, texts, amount) : said;
     const key = JSON.stringify([category, payee, bill, seen]);
@@ -329,7 +331,7 @@ export interface FoundRow {
   part: PickPart;
   tick: boolean;
   /** What to ask when the name could mean two things. A `lease` has no car loan on record. */
-  doubt: 'gas' | 'garage' | 'transit' | 'installment' | 'lease' | 'price' | null;
+  doubt: 'gas' | 'garage' | 'station' | 'transit' | 'installment' | 'lease' | 'price' | null;
 }
 
 const RUNS_ALL_YEAR: readonly PickPart[] = ['energy', 'parking', 'tolls'];
@@ -404,13 +406,15 @@ export function foundRows(found: CarEntries, picks: readonly CarPick[]): FoundRo
     if (seen === 'price') return { part: 'service', tick: false, doubt: 'price' };
     if (seen === 'gas') return { part: 'energy', tick: false, doubt: 'gas' };
     if (seen === 'garage') return { part: 'parking', tick: false, doubt: 'garage' };
+    if (seen === 'station') return { part: 'energy', tick: false, doubt: 'station' };
     if (seen === 'transit') return { part: null, tick: false, doubt: 'transit' };
     return { part: seen, tick: seen !== null, doubt: null };
   };
 
   for (const bill of found.bills) {
     const seen =
-      whatItPays(bill.name, aboutCars(bill.category)) ?? whatItPays(nameOf(bill.category));
+      whatItPays(bill.name, { aboutCars: aboutCars(bill.category), payee: true }) ??
+      whatItPays(nameOf(bill.category));
     if (seen === null && !added.has(keyOf('bill', bill.id))) continue;
     row('bill', bill.id, {
       name: bill.name,

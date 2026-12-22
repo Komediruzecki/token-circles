@@ -4,14 +4,14 @@
  *
  * English and Croatian, the languages people's categories and statements come in here. A word that
  * can mean something else needs a car beside it ("Insurance" does not, "Car insurance" does), and a
- * word that is one of two things is asked about: gas heats a home or drives a car, and a garage
- * parks one or repairs it.
+ * word that is one of two things is asked about: gas heats a home or drives a car, a garage parks
+ * one or repairs it, and Ina is an oil company and a first name.
  */
 import { normalizeMerchantText } from '../payeeText';
 import type { RunningPart } from './model';
 
 /** Asked about, as the word alone does not say. */
-export type Doubt = 'gas' | 'garage';
+export type Doubt = 'gas' | 'garage' | 'station';
 
 /** Getting around without the person's own car: it is offered to a comparison, not to the car. */
 export type NotTheCar = 'transit';
@@ -30,6 +30,9 @@ const CAR =
 // Rides first: "Uber" is a ride and "Uber Eats" is dinner, and "Transport pass" is no category word.
 const TRANSIT =
   /\b(zet|hzpp|hz putnicki|(javni|putnicki) prijevoz|public transport\w*|transit|(transport|travel|bus|train|tram|city|monthly) pass|bus|buses|autobus\w*|tram|tramvaj\w*|metro|subway|trains?|railways?|vlak\w*|taxi|taksi|flix ?bus|flixtrain)\b/;
+/** City buses here whose names say neither. Libertas, Promet and Liburnija need their city. */
+const CITY_BUSES =
+  /\b(autotrolej|pulapromet|gpp|libertas (d ?o ?o )?dubrovnik|promet (d ?o ?o )?split|liburnija (d ?o ?o )?zadar)\b/;
 /** Somebody else's car, whatever else its name says. */
 const RENTED =
   /\b(rent ?a ?car|(car|vehicle|auto) (rental|hire|sharing)|(rental|hire) cars?|najam (auta|automobila|vozila))\b/;
@@ -38,9 +41,10 @@ const RIDES = /\b(uber|bolt|lyft)\b(?! (eats|food|market))/;
 const ENERGY =
   /\b(fuel|petrol|gasoline|diesel|benzin\w*|goriv\w*|autoplin|(car|ev|vehicle) charging|punionic\w*|(gas|petrol|filling|service) station)\b/;
 /** Petrol stations by name, as a statement writes them. */
-const STATIONS = /^ina\b|\b(ina bp|ina benz\w*|lukoil|crodux|tifon|shell|omv|esso|aral|circle k)\b/;
+const STATIONS = /\b(lukoil|crodux|tifon|shell|omv|esso|aral|circle k)\b/;
 const PARKING = /\b(parking|zagrebparking|parkiral\w*|car park)\b/;
-const TOLLS = /\b(tolls?|cestarin\w*|autocest\w*|enc|vinjet\w*|vignettes?|motorways?|bina istra)\b/;
+const TOLLS =
+  /\b(tolls?|cestarin\w*|autocest\w*|enc|vinjet\w*|vignettes?|motorways?|bina istra|hac)\b/;
 const TYRES = /\b(tyres?|car tires?|vulkanizer\w*|autogum\w*|(ljetne|zimske|auto) gume)\b/;
 const SERVICE =
   /\b(autoservis\w*|automehanic\w*|mehanicar\w*|(car|auto) (mechanic|repairs?|service|servis|wash|parts|dijelovi)|autodijelov\w*|autopraonic\w*)\b/;
@@ -56,13 +60,38 @@ const LOAN = /\b(loan|kredit\w*|leasing|lease|zajam)\b/;
 /** What a policy or a set of tyres can be paid in as well, so it speaks last. */
 const INSTALLMENT = /\b(rat[au]|otplat\w*|instal?lments?)\b/;
 
-/**
- * What `name` pays for, when it says so. `aboutCars` is for a name whose category is about cars, so
- * that "Insurance" in the category Car is the car's.
- */
-export function whatItPays(name: string, aboutCars = false): Seen | null {
+/** What stands after INA when it is the oil company: a station, or the firm's own words. */
+const INA_STATION = /\bina (bp|benz\w*|crpk\w*|postaj\w*|gorivo|plin|d ?d)\b/;
+/** A station's number, in a statement's capitals. "Ina 500" is owed to a person, and 2025 is a year. */
+const INA_NUMBER = /\bINA\W+(?!(?:19|20)\d\d\b)\d{3,}\b/;
+/** Most surnames here end in -ić. */
+const SURNAME = /ic$/;
+
+/** A petrol station, a person, or either: the oil company's name is a first name as well. */
+function whoseIna(name: string, text: string, payee: boolean): 'energy' | 'station' | null {
+  if (INA_STATION.test(text) || INA_NUMBER.test(name)) return 'energy';
+  const [first, second, ...more] = text.split(' ');
+  if (first !== 'ina') return null;
+  // As the company writes it, and as a statement writes everybody.
+  const capitals = /^\W*INA\b/.test(name);
+  if (second === undefined) return payee && capitals ? 'energy' : 'station';
+  if (!payee) return capitals ? 'station' : null;
+  if (SURNAME.test(second)) return more.length === 0 ? null : 'station';
+  return capitals && more.length > 0 ? 'energy' : 'station';
+}
+
+/** Where a name stands. */
+export interface NameOf {
+  /** Its category is about cars, so that "Insurance" in the category Car is the car's. */
+  aboutCars?: boolean;
+  /** It says who was paid. A description says anything. */
+  payee?: boolean;
+}
+
+/** What `name` pays for, when it says so. */
+export function whatItPays(name: string, { aboutCars, payee }: NameOf = {}): Seen | null {
   const text = normalizeMerchantText(name);
-  const car = aboutCars || CAR.test(text);
+  const car = aboutCars === true || CAR.test(text);
   if (LOAN.test(text)) return null;
   if (RENTED.test(text)) return 'transit';
   if (CAR_INSURANCE.test(text) || (car && INSURANCE.test(text))) return 'insurance';
@@ -72,8 +101,10 @@ export function whatItPays(name: string, aboutCars = false): Seen | null {
   if (PARKING.test(text)) return 'parking';
   if (SERVICE.test(text) || (car && REPAIR.test(text))) return 'service';
   if (ENERGY.test(text) || STATIONS.test(text) || (car && GAS.test(text))) return 'energy';
-  if (TRANSIT.test(text) || RIDES.test(text)) return 'transit';
+  if (TRANSIT.test(text) || CITY_BUSES.test(text) || RIDES.test(text)) return 'transit';
   if (GARAGE.test(text)) return 'garage';
+  const ina = whoseIna(name, text, payee === true);
+  if (ina !== null) return ina;
   // "Gas" by itself. "City Gas Supply" is a utility, and a payee who sells gas to homes.
   return GAS.test(text) && text.split(' ').length <= 2 ? 'gas' : null;
 }

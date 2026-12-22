@@ -16,15 +16,22 @@ describe('a name that says what it pays', () => {
     ['BENZINSKA POSTAJA 0042', 'energy'],
     ['Autoplin', 'energy'],
     ['Diesel', 'energy'],
-    ['INA', 'energy'],
+    ['INA d.d.', 'energy'],
     ['INA d.d. Example', 'energy'],
+    ['INA BP 0512', 'energy'],
+    ['INA 0512 EXAMPLE', 'energy'],
+    ['INA benzinska', 'energy'],
     ['INA PLIN Example', 'energy'],
+    ['Kupovina INA BP Example', 'energy'],
+    ['Kupovina INA-0512', 'energy'],
     ['EV charging', 'energy'],
     ['Parking', 'parking'],
     ['Parkiralište Example', 'parking'],
     ['Cestarina', 'tolls'],
     ['Autocesta Example d.o.o.', 'tolls'],
     ['ENC nadoplata', 'tolls'],
+    ['HAC', 'tolls'],
+    ['HAC ONC', 'tolls'],
     ['BINA ISTRA', 'tolls'],
     ['Vulkanizer Example', 'tyres'],
     ['Zimske gume', 'tyres'],
@@ -53,6 +60,15 @@ describe('a name that says what it pays', () => {
     ['Agencija Example'],
     ['Trgovina Ina Example'],
     ['Inara Example'],
+    ['Ina, birthday present'],
+    ['Ina 30. birthday'],
+    ['Ina 2025, birthday'],
+    ['Ina 500 back'],
+    ['Ina Example'],
+    ['Libertas Example'],
+    ['Promet Example'],
+    ['Liburnija Example'],
+    ['Chac Example'],
     ['Car Loan'],
     ['Auto kredit'],
     ['Carpets Example'],
@@ -64,9 +80,10 @@ describe('a name that says what it pays', () => {
   })
 
   it('takes the car from the category it stands in', () => {
-    expect(whatItPays('Insurance', true)).toBe('insurance')
-    expect(whatItPays('Repairs', true)).toBe('service')
-    expect(whatItPays('Groceries', true)).toBeNull()
+    const aboutCars = { aboutCars: true }
+    expect(whatItPays('Insurance', aboutCars)).toBe('insurance')
+    expect(whatItPays('Repairs', aboutCars)).toBe('service')
+    expect(whatItPays('Groceries', aboutCars)).toBeNull()
   })
 
   it.each([
@@ -94,8 +111,50 @@ describe('a name that says what it pays', () => {
     ['Car rental'],
     ['Example Car Hire'],
     ['Autobusni kolodvor Example'],
+    ['Autotrolej'],
+    ['KD Autotrolej d.o.o.'],
+    ['Libertas Dubrovnik'],
+    ['Libertas d.o.o. Dubrovnik'],
+    ['Promet Split'],
+    ['PROMET d.o.o. SPLIT'],
+    ['Liburnija Zadar'],
+    ['GPP Osijek'],
+    ['Pulapromet'],
   ])('%s is getting around without the car', (name) => {
     expect(whatItPays(name)).toBe('transit')
+  })
+})
+
+// A first name as well as the oil company's.
+describe('Ina', () => {
+  it.each([
+    ['INA', 'energy'],
+    ['INA EXAMPLE SJEVER', 'energy'],
+    ['INA BP 0512', 'energy'],
+    // One word more can be a town or a surname, and "Ina" alone is how a person is written.
+    ['Ina', 'station'],
+    ['ina', 'station'],
+    ['INA EXAMPLE', 'station'],
+    ['Ina Example Sjever', 'station'],
+    ['INA PRIMJERIĆ GRAD', 'station'],
+    // A surname as most are here, and nothing else.
+    ['Ina Primjerić', null],
+    ['INA PRIMJERIC', null],
+    ['Inara', null],
+  ])('as a payee, %s is %s', (name, seen) => {
+    expect(whatItPays(name, { payee: true })).toBe(seen)
+  })
+
+  it.each([
+    ['INA', 'station'],
+    ['Ina', 'station'],
+    // Some banks write who was paid here, in capitals.
+    ['INA EXAMPLE SJEVER', 'station'],
+    ['INA 12', 'station'],
+    ['INA 2025', 'station'],
+    ['Ina i ja, večera', null],
+  ])('in a description, %s is %s', (name, seen) => {
+    expect(whatItPays(name)).toBe(seen)
   })
 })
 

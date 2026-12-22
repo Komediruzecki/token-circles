@@ -374,6 +374,35 @@ describe('a loan', () => {
   })
 })
 
+describe('an entry that names Ina', () => {
+  const rowsOf = (more: Record<string, unknown>) =>
+    foundRows(read({ entries: [...tracked(YEAR), spent('2026-10-05', 40, more)] }), [])
+
+  it('is asked about when a payee alone does not tell a station from a person', () => {
+    const [asked, ...others] = rowsOf({ beneficiary: 'Ina' })
+    expect(asked).toMatchObject({ id: 'station', part: 'energy', tick: false, doubt: 'station' })
+    expect(others).toEqual([])
+    const picks: CarPick[] = [{ from: 'seen', id: 'station', part: 'energy' }]
+    expect(checkCarCosts({ cars: [{ picks }] }, TODAY)).toMatchObject({
+      ok: true,
+      value: { cars: [{ picks }] },
+    })
+  })
+
+  it('is fuel when its description names the station', () => {
+    const [row] = rowsOf({ beneficiary: 'Ina', description: 'INA BP 0512' })
+    expect(row).toMatchObject({ part: 'energy', tick: true, doubt: null })
+  })
+
+  it('is no payee when the name stands in the description, or in a gift', () => {
+    expect(rowsOf({ description: 'Ina, birthday present' })).toEqual([])
+    expect(rowsOf({ description: 'INA EXAMPLE SJEVER' })[0].tick).toBe(false)
+    expect(rowsOf({ beneficiary: 'Example Toys', description: 'Ina, birthday present' })).toEqual(
+      []
+    )
+  })
+})
+
 describe('an entry under Car that may be no running cost', () => {
   const LOAN = {
     id: 4,
