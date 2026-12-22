@@ -43,8 +43,15 @@ export function normalizeCategory<T>(cat: T): T {
 }
 
 export function normalizeAccount<T>(acct: T): T {
-  // A row stored before migration 0037 has no limit or rate: none, as the Worker answers.
-  const a: Row = { notes: '', credit_limit: null, credit_rate: null, ...(acct as Row) }
+  // A row stored before migration 0037 has no limit or rate: none, as the Worker answers. One
+  // stored before 0075 counts in net worth, as the Worker's column default has it.
+  const a: Row = {
+    notes: '',
+    credit_limit: null,
+    credit_rate: null,
+    in_net_worth: 1,
+    ...(acct as Row),
+  }
   // A type v4 renamed reads as the one that replaced it; any other is kept as it is, one this
   // build does not have included (the pages show it as a plain account).
   a.type = storedAccountType(a.type)
@@ -86,7 +93,7 @@ export function normalizeSavingsGoal<T>(goal: T): T {
 
 /**
  * A loan as the Worker answers it: every column there. The bank's terms (migration 0066) are empty
- * on a loan saved before them. An extra payment saved without a day has no `paid_on` here, where
+ * on a loan saved before them, and so are its net worth answer and property (migration 0075). An extra payment saved without a day has no `paid_on` here, where
  * the Worker's row has it empty: both read as none.
  */
 export function normalizeLoan<T>(loan: T): T {
@@ -98,6 +105,9 @@ export function normalizeLoan<T>(loan: T): T {
     bank_rounding: null,
     payout_date: null,
     interest_only_months: null,
+    // Migration 0075: a loan saved before it is not answered yet, and names no property.
+    in_net_worth: null,
+    property_account_id: null,
     ...(loan as Row),
   } as T
 }

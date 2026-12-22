@@ -41,8 +41,17 @@ import type { Checked, FieldErrors } from './refusal';
  * type that is not on it and show it as a plain account (frontend/src/core/accountTypes.ts), so a
  * type a later build adds does not empty this build's account list.
  */
-export const ACCOUNT_TYPES = ['giro', 'savings', 'ib', 'cash', 'credit'] as const;
+export const ACCOUNT_TYPES = ['giro', 'savings', 'ib', 'cash', 'credit', 'property'] as const;
 export type AccountType = (typeof ACCOUNT_TYPES)[number];
+
+/**
+ * The types money moves through: every type but `property` (migration 0075), a home or a car whose
+ * balance is its value. The pickers that take a transaction, a transfer, a bill or an import offer
+ * these; only the Accounts page makes a property.
+ */
+export const MONEY_ACCOUNT_TYPES = ACCOUNT_TYPES.filter(
+  (type): type is Exclude<AccountType, 'property'> => type !== 'property'
+);
 
 /**
  * The types that can owe money up to a limit, at a rate: a credit card, and a Giro account with
@@ -86,6 +95,7 @@ export const ACCOUNT_TYPE_WORDS: Readonly<Record<AccountType, string>> = {
   ib: 'an investment account',
   cash: 'cash',
   credit: 'a credit card',
+  property: 'a home, a car or another thing you own, its balance what it is worth today',
 };
 
 /** Whether `value` is one of the types the app has, exactly as it stores them. */
@@ -111,7 +121,7 @@ export function readAccountType(raw: unknown): AccountType | null {
 export const ACCOUNT_MESSAGES = {
   name: 'Give the account a name.',
   nameLength: `Keep the name to ${ACCOUNT_NAME_MAX} characters or fewer.`,
-  type: 'Choose Giro, Savings, Investment, Cash or Credit Card.',
+  type: 'Choose Giro, Savings, Investment, Cash, Credit Card or Property.',
   balance: 'Enter the balance as a number, like 1250.50.',
   startingBalance: 'Enter the starting balance as a number, like 1250.50.',
   startingDate: 'Enter a real date, written like 2026-03-31, or leave it blank.',
@@ -122,6 +132,7 @@ export const ACCOUNT_MESSAGES = {
   creditRate: 'Enter the rate as a percentage from 0 to 100, like 15.9, or leave it blank.',
   creditLimitType: 'Only a credit card or a Giro account has a limit.',
   creditRateType: 'Only a credit card or a Giro account has an interest rate.',
+  inNetWorth: 'Say yes or no to counting it in net worth.',
   /** The 409 for deleting an account that rows still use, in both runtimes. */
   inUse: 'This account has transactions. Move them to another account or delete them first.',
 } as const;
@@ -152,6 +163,11 @@ export interface AccountInput {
    * Null for none given.
    */
   credit_rate: number | null;
+  /**
+   * 1 counts the account in net worth, 0 leaves it out (migration 0075). Read for a property only:
+   * a property left out takes the loans that name it out with it (shared/netWorth.ts).
+   */
+  in_net_worth: number;
 }
 
 type Read<T> = { value: T } | { error: string };
@@ -223,6 +239,12 @@ const READERS: { [K in Field]: (raw: unknown) => Read<AccountInput[K] | null> } 
   notes: textReader(M.notes),
   credit_limit: rangeReader(M.creditLimit, 0, Number.MAX_SAFE_INTEGER),
   credit_rate: rangeReader(M.creditRate, 0, 100),
+  in_net_worth: (raw) => {
+    if (isBlank(raw)) return { value: null };
+    if (raw === true || raw === 1 || raw === '1' || raw === 'true') return { value: 1 };
+    if (raw === false || raw === 0 || raw === '0' || raw === 'false') return { value: 0 };
+    return { error: M.inNetWorth };
+  },
 };
 
 const CREDIT_LINE_FIELDS = [
@@ -269,7 +291,12 @@ export function checkAccountCreate(body: unknown): Checked<AccountInput> {
   const start = (value.starting_balance as number | null) ?? (value.balance as number | null) ?? 0;
   return {
     ok: true,
-    value: { ...(value as AccountInput), starting_balance: start, balance: start },
+    value: {
+      ...(value as AccountInput),
+      starting_balance: start,
+      balance: start,
+      in_net_worth: (value.in_net_worth as number | null) ?? 1,
+    },
   };
 }
 
@@ -295,6 +322,8 @@ export function checkAccountEdit(body: unknown, stored: object): Checked<Partial
   // A blank balance means "work it out" on a create. On an edit there is nothing to work it from.
   if (value.balance === null) fields.balance = M.balance;
   if (value.starting_balance === null) fields.starting_balance = M.startingBalance;
+  // A blank switch asks for nothing: the account keeps counting as it does.
+  if (value.in_net_worth === null) delete value.in_net_worth;
   // A limit and a rate belong to a credit card or a Giro account. An edit that gives the account
   // another type takes away the ones it holds; one that sets either on another type is refused.
   if (!fields.type && !takesCreditLine(value.type ?? row.type)) {

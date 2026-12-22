@@ -555,8 +555,8 @@ export default function RetirementRedesign() {
               <h2 class={shell.cardTitle}>Plan assumptions</h2>
             </div>
             <p class={shell.cardDesc}>
-              Derived from {wholeMoney(plan().netWorth)} net worth and{' '}
-              {wholeMoney(plan().monthlyContribution)} monthly savings.
+              Derived from {wholeMoney(plan().netWorth)} in your accounts and{' '}
+              {wholeMoney(plan().monthlyContribution)} in monthly savings.
             </p>
             <div
               id="retirement-assumptions-panel"
@@ -759,7 +759,7 @@ export default function RetirementRedesign() {
                       <Field
                         form={form}
                         name="netWorth"
-                        label="Current net worth"
+                        label="Savings and investments today"
                         id="ret-in-nw"
                         class={styles.numBox}
                       >

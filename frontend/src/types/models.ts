@@ -282,6 +282,8 @@ export interface Account {
   credit_limit?: number | null
   /** The yearly percentage charged on money owed on the account. Null for none given. */
   credit_rate?: number | null
+  /** A property's switch (migration 0075): 0 leaves it, and the loans that name it, out of net worth. */
+  in_net_worth?: number | null
 }
 
 // ============ BUDGETS ============
@@ -377,6 +379,10 @@ export interface Loan {
   /** Present on GET /loans/:id, absent from the list route. */
   rate_periods?: Array<{ rate: number; start_month: number; end_month: number | null }>
   prepayments?: Array<{ month: number; amount: number }>
+  /** 1 counts what it owes in net worth, 0 leaves it out, null is not answered yet (0075). */
+  in_net_worth?: number | null
+  /** The property account it paid for, or none. */
+  property_account_id?: number | null
 }
 
 export interface LoanRatePeriod {
@@ -519,7 +525,10 @@ export interface PaginatedResponse<T> {
 export interface DashboardMetrics {
   totalIncome: number
   totalExpenses: number
+  /** Net worth today: money + property - what the counted loans owe (shared/netWorth.ts). */
   balance: number
+  /** Its parts, and the loans not answered yet with what each owes. */
+  netWorth?: NetWorthParts & { unanswered: { id: number; name: string; owed: number }[] }
   incomeByCategory: CategoryBalance[]
   expenseByCategory: CategoryBalance[]
   recentTransactions: Transaction[]
@@ -572,9 +581,43 @@ export interface DashboardChartsResponse {
   dataScope?: DataScopeSummary
 }
 
-export interface NetWorthResponse {
+/** Net worth's parts (shared/netWorth.ts): `total = money + property - loans`. */
+export interface NetWorthParts {
+  money: number
+  property: number
+  /** What the counted loans owe, as a positive sum. */
+  loans: number
+  /** What the loans left out or not answered yet owe. */
+  leftOut: number
+}
+
+/** A property's line behind the figure: its value, and what its counted loans owe. */
+export interface NetWorthPropertyLine {
+  id: number
+  name: string
+  value: number
+  counts: boolean
+  owed: number
+  /** Its value less what its counted loans owe; null without such a loan. */
+  yours: number | null
+}
+
+/** A loan's line behind the figure. */
+export interface NetWorthLoanLine {
+  id: number
+  name: string
+  owed: number
+  status: 'counted' | 'left_out' | 'unanswered'
+  property_account_id: number | null
+}
+
+export interface NetWorthResponse extends Partial<NetWorthParts> {
   totalNetWorth: number
   timeline: { month: string; balance: number; netChange: number }[]
+  propertyLines?: NetWorthPropertyLine[]
+  loanLines?: NetWorthLoanLine[]
+  /** A housing loan counts and there is no property: the Property part asks for the home. */
+  asksForHome?: boolean
   peopleLoans?: {
     owedToYou: number
     youOwe: number

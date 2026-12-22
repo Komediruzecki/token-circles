@@ -277,6 +277,48 @@ export const backup = [
     }
   ),
 
+  scenario(
+    "a backup keeps a loan's net worth answer and its home, the link moved to the home's new id",
+    async (api, expect) => {
+      const home = await added(api, expect, '/api/accounts', {
+        name: 'Example flat',
+        type: 'property',
+        balance: 200000,
+        starting_date: '2020-01-01',
+        in_net_worth: 1,
+      });
+      await added(api, expect, '/api/loans', {
+        ...BANK_LOAN,
+        name: 'Example home loan',
+        property_account_id: home,
+      });
+      const unanswered = await added(api, expect, '/api/loans', {
+        ...BANK_LOAN,
+        name: 'Example old loan',
+      });
+      expectOk(
+        expect,
+        await api.put(`/api/loans/${unanswered}`, { in_net_worth: null }),
+        'PUT the loan back to not answered'
+      );
+
+      const back = await restoredAsIs(api, expect);
+      const flat = ((await back.get('/api/accounts')).body as Json[]).find(
+        (a) => a.name === 'Example flat'
+      );
+      expect(flat).toMatchObject({ type: 'property', in_net_worth: 1, balance: 200000 });
+      const loans = (await back.get('/api/loans')).body as Json[];
+      expect(loans.find((l) => l.name === 'Example home loan')).toMatchObject({
+        in_net_worth: 1,
+        property_account_id: flat.id,
+      });
+      expect(loans.find((l) => l.name === 'Example old loan')).toMatchObject({
+        in_net_worth: null,
+        property_account_id: null,
+      });
+    }
+  ),
+
   scenario("a backup keeps a loan's insurance policies and fees", async (api, expect) => {
     const id = await added(api, expect, '/api/loans', BANK_LOAN);
     await added(api, expect, `/api/loans/${id}/insurances`, {

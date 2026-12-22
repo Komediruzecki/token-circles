@@ -3681,12 +3681,17 @@ export class IndexedDBAdapter implements StorageAdapter {
       throw new AccountInUseError()
     }
     const history = await db.getAllFromIndex('balanceHistory', 'by_account', id)
-    const t = db.transaction(['accounts', 'balanceHistory', ANCHORS_STORE], 'readwrite')
+    const t = db.transaction(['accounts', 'balanceHistory', ANCHORS_STORE, 'loans'], 'readwrite')
     for (const h of history) await t.objectStore('balanceHistory').delete(h.id as number)
     // Its anchors go with it, as the Worker's cascade takes them (migration 0048).
     const anchors = t.objectStore(ANCHORS_STORE)
     for (const anchor of await anchors.index('by_account').getAll(id)) {
       await anchors.delete((anchor as { id: number }).id)
+    }
+    // It is no loan's property any more, as the Worker's trigger clears it (migration 0075).
+    const loans = t.objectStore('loans')
+    for (const loan of (await loans.getAll()) as Record<string, unknown>[]) {
+      if (loan.property_account_id === id) await loans.put({ ...loan, property_account_id: null })
     }
     await t.objectStore('accounts').delete(id)
     await t.done
@@ -5786,8 +5791,18 @@ async function writeExamplePlan(
   for (const goal of plan.goals) {
     write(t.objectStore('goals').add({ ...goal, profile_id: profileId, created_at: seededAt }))
   }
+  // An example's loans count in net worth from the start (migration 0075): a visitor on example
+  // data has nothing to decide.
   for (const loan of plan.loans) {
-    write(t.objectStore('loans').add({ ...loan, profile_id: profileId, created_at: seededAt }))
+    write(
+      t.objectStore('loans').add({
+        ...loan,
+        in_net_worth: 1,
+        property_account_id: null,
+        profile_id: profileId,
+        created_at: seededAt,
+      })
+    )
   }
   for (const holding of plan.holdings) {
     write(t.objectStore('portfolioHoldings').add({ ...holding, profile_id: profileId }))

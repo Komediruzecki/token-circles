@@ -3,7 +3,9 @@ import { defineTool, guardSize, MAX_ROWS, NO_PROFILE } from './registry';
 import { HttpError } from '../http';
 import { signCapability, CAPABILITY_TTL_SECONDS } from '../signed-url';
 import * as db from '../db';
-import { localMonth, localToday } from '../local-date';
+import { localMonth, localToday, requestTimeZone } from '../local-date';
+import { loadNetWorth } from '../net-worth';
+import { moneyToday } from '../../../shared/netWorth';
 import { excludeCategorySql, queryDataScopeSummary } from '../category-exclusion';
 import { dueWithin, type ScheduledBill } from '../../../shared/billSchedule';
 import { addCalendarMonths } from '../../../shared/calendarMonths';
@@ -285,7 +287,7 @@ defineTool({
   name: 'get_overview',
   title: 'Account overview',
   description:
-    'A one-call orientation: every account with its balance, total net worth, and income, expense and net for a month. Start here before drilling into transactions.',
+    'A one-call orientation: every account with its balance, total net worth and its parts (money accounts, property, what the counted loans still owe, and what the loans left out owe), and income, expense and net for a month. Start here before drilling into transactions.',
   scope: 'read',
   input: z
     .object({
@@ -301,11 +303,20 @@ defineTool({
     const month = args.month ?? localMonth(c);
     const includeExcluded = Boolean(args.includeExcluded);
     const exclSql = excludeCategorySql(includeExcluded, 'c');
-    const accounts = await db.all<{ id: number; name: string; currency: string; balance: number }>(
+    const accounts = await db.all<{
+      id: number;
+      name: string;
+      type: string;
+      currency: string;
+      balance: number;
+    }>(
       c.env.DB,
-      'SELECT id, name, currency, balance FROM accounts WHERE profile_id = ? ORDER BY name',
+      'SELECT id, name, type, currency, balance FROM accounts WHERE profile_id = ? ORDER BY name',
       profileId
     );
+    // Net worth as the Dashboard figures it (shared/netWorth.ts): money + property - loans.
+    const worth = await loadNetWorth(c.env.DB, [profileId], requestTimeZone(c));
+    const parts = worth.book.on(localToday(c), moneyToday(accounts));
     const totals = await db.all<{ type: string; total: number }>(
       c.env.DB,
       `SELECT t.type, SUM(COALESCE(t.amount_local, t.amount)) AS total
@@ -346,7 +357,13 @@ defineTool({
     return guardSize({
       monthKey: month,
       accounts,
-      netWorth: accounts.reduce((sum, a) => sum + (a.balance ?? 0), 0),
+      netWorth: parts.total,
+      netWorthParts: {
+        money: parts.money,
+        property: parts.property,
+        loans: parts.loans,
+        loansLeftOut: parts.leftOut,
+      },
       month: { income: of('income'), expense: of('expense'), net: of('income') + of('expense') },
       upcomingBills,
       ...(dataScope ? { dataScope } : {}),

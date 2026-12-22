@@ -15,6 +15,7 @@ import {
 import { checkRetirementPlan } from '../../../shared/retirementPlanSchema';
 import { buildFacts, deriveSettings, settingsToInput } from '../../../shared/retirementSettings';
 import { addCalendarMonths } from '../../../shared/calendarMonths';
+import { PROPERTY_ACCOUNT_TYPE } from '../../../shared/netWorth';
 import type { CashflowRow, RetirementSettings } from '../../../shared/retirementSettings';
 
 // Port of the retirement-GOALS CRUD from backend/routes/retirement.js +
@@ -69,10 +70,13 @@ async function loadFacts(c: Context<AppEnv>) {
   const sinceStr = addCalendarMonths(localToday(c), -FACT_WINDOW_MONTHS);
 
   const [accounts, cashflow, goal] = await Promise.all([
+    // Savings and investments: every account money moves through, never a home or a car
+    // (shared/netWorth.ts). Loans are not in it either: retirement starts from what can grow.
     db.all<{ balance: number }>(
       c.env.DB,
-      `SELECT balance FROM accounts WHERE profile_id ${inClause.sql}`,
-      inClause.param
+      `SELECT balance FROM accounts WHERE profile_id ${inClause.sql} AND COALESCE(type, '') != ?`,
+      inClause.param,
+      PROPERTY_ACCOUNT_TYPE
     ),
     db.all<CashflowRow>(
       c.env.DB,

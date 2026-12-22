@@ -7,6 +7,7 @@ import { excludeInternalTransferPairs } from '../../../../../shared/crossProfile
 import { monthsSpanned } from '../../../../../shared/dateWindow'
 import { EXPORT_MESSAGES, exportFile, isExportKind } from '../../../../../shared/exportColumns'
 import { toCents } from '../../../../../shared/money'
+import { isMoneyAccount, moneyToday, monthPointDay } from '../../../../../shared/netWorth'
 import { periodComparison } from '../../../../../shared/periodComparison'
 import { localToday } from '../../../utils/period'
 import { ANCHORS_STORE, anchorsOfAccount, localEffects } from '../anchorStore'
@@ -37,6 +38,7 @@ import {
   refuse,
   targetProfileIdsFromHeaders,
 } from './helpers'
+import { loadLocalNetWorth } from './netWorth'
 import { computeLocalPeopleLoansNetWorth } from './people'
 import { filterTransactionsByTag, tagIdFromQuery } from './tagFilter'
 import type { RowEffect } from '../../../../../shared/balanceAnchors'
@@ -428,9 +430,13 @@ export async function dashboardMain(query: URLSearchParams): Promise<Response> {
     }
     const expenseByCategory = Object.values(expenseByCat).sort((a, b) => b.total - a.total)
 
-    // Account balances
-    const accts = await adapter.listAccounts()
-    const balance = accts.reduce((s, a) => s + (a.balance || 0), 0)
+    // Net worth (shared/netWorth.ts), as the Worker figures it: the money accounts' balances, plus
+    // property, less what the counted loans owe today.
+    const today = localToday()
+    const worth = await loadLocalNetWorth({ history: true })
+    const accts = (await adapter.listAccounts()).filter((a) => isMoneyAccount(a.type))
+    const parts = worth.book.on(today, moneyToday(accts))
+    const balance = parts.total
 
     // The change under Net Worth: how far the balances it sums moved in the month, by the same
     // rule that computes each account's balance (shared/balanceAnchors.ts periodBalanceChange):
@@ -469,6 +475,11 @@ export async function dashboardMain(query: URLSearchParams): Promise<Response> {
         }
         momBalanceDelta = toCents(balanceMoved)
       }
+      // Property and loans by their own value on each end, the month's end today while it runs.
+      const endDay = endDate > today ? today : endDate
+      momBalanceDelta = toCents(
+        momBalanceDelta + worth.book.beyondMoney(endDay) - worth.book.beyondMoney(prevEnd)
+      )
     }
 
     const upcomingBills = await dashboardUpcomingBills()
@@ -478,10 +489,22 @@ export async function dashboardMain(query: URLSearchParams): Promise<Response> {
       cats: cats as unknown as Record<string, unknown>[],
     })
 
+    const unanswered = worth.book
+      .lines(today)
+      .loans.filter((line) => line.status === 'unanswered')
+      .map(({ id, name, owed }) => ({ id, name, owed }))
+
     return json({
       totalIncome: currentIncome,
       totalExpenses: currentExpense,
       balance,
+      netWorth: {
+        money: parts.money,
+        property: parts.property,
+        loans: parts.loans,
+        leftOut: parts.leftOut,
+        unanswered,
+      },
       incomeByCategory: [],
       expenseByCategory,
       recentTransactions: recent,
@@ -685,8 +708,13 @@ export async function dashboardNetWorth(query: URLSearchParams): Promise<Respons
     return json({ error: 'months must be a number of months' }, 400)
   }
   try {
+    // Net worth and its parts (shared/netWorth.ts), as the Worker answers them.
+    const today = localToday()
+    const worth = await loadLocalNetWorth({ history: true })
     const accts = await adapter.listAccounts()
-    const totalNetWorth = accts.reduce((s, a) => s + (a.balance || 0), 0)
+    const money = moneyToday(accts)
+    const parts = worth.book.on(today, money)
+    const lines = worth.book.lines(today)
 
     // Monthly net flow from all transactions
     const rawProfileTxns = await adapter.listTransactions()
@@ -702,14 +730,17 @@ export async function dashboardNetWorth(query: URLSearchParams): Promise<Respons
 
     const sortedMonths = Object.keys(monthlyMap).sort()
     const totalNet = Object.values(monthlyMap).reduce((s, m) => s + m.net, 0)
-    const opening = totalNetWorth - totalNet
+    // Only money is walked back through the entries; property and loans add their own value at
+    // each month's end.
+    const opening = money - totalNet
 
     let balance = opening
     const timeline = sortedMonths.map((mo) => {
       balance += monthlyMap[mo].net
+      const beyond = worth.book.beyondMoney(monthPointDay(mo, today))
       return {
         month: mo,
-        balance: Math.round(balance * 100) / 100,
+        balance: Math.round((balance + beyond) * 100) / 100,
         netChange: Math.round(monthlyMap[mo].net * 100) / 100,
       }
     })
@@ -719,8 +750,15 @@ export async function dashboardNetWorth(query: URLSearchParams): Promise<Respons
     })
 
     return json({
-      totalNetWorth: Math.round(totalNetWorth * 100) / 100,
+      totalNetWorth: parts.total,
+      money: parts.money,
+      property: parts.property,
+      loans: parts.loans,
+      leftOut: parts.leftOut,
       accounts: accts,
+      propertyLines: lines.properties,
+      loanLines: lines.loans,
+      asksForHome: lines.asksForHome,
       timeline: months === null ? timeline : timeline.slice(-months),
       ...(peopleLoans ? { peopleLoans } : {}),
     })

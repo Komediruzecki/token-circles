@@ -50,7 +50,7 @@ const contributionSlider = (page: Page): Locator =>
 /** The plan's monthly contribution, as the assumptions card's sentence states it. */
 async function contribution(page: Page): Promise<number> {
   const text = await page.getByTestId('retirement-assumptions').locator('p').first().innerText()
-  const match = /and (\S+) monthly savings/.exec(text)
+  const match = /and (\S+) in monthly savings/.exec(text)
   if (!match) throw new Error(`no monthly savings in "${text}"`)
   return amount(match[1]!)
 }
