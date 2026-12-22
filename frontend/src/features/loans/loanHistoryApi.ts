@@ -5,12 +5,13 @@
  *
  * The page holds one read per loan (createLoanHistory): the payment panel and the review on Month
  * by month share it. It reads again when transactions, bills or loans change, its own writes
- * included (a write to /api/loans/… bumps `loans`); while it reads, the last answer stays on the
- * screen. Each answer says when its read began (`began`: the `loans` counter then), so a press can
+ * included (a write to /api/loans/… bumps `loans`); while it reads, the loan's last answer stays on
+ * the screen, and before its first the page stays without one (core/answered.ts). Each answer says when its read began (`began`: the `loans` counter then), so a press can
  * tell an answer that knows its write, read after the write bumped the counter, from one read
  * before it.
  */
 import { createResource, createSignal, untrack } from 'solid-js'
+import { answered } from '../../core/answered'
 import { apiDelete, apiGet, apiPost } from '../../core/api'
 import { entityVersion } from '../../core/dataVersions'
 import type {
@@ -98,11 +99,18 @@ function isProposal(value: unknown): value is LoanHistoryProposal {
   )
 }
 
-/** One answer, and the `loans` counter as its read began. */
+/**
+ * One answer: the loan it is about, and the `loans` counter as its read began. The page lives on
+ * when the address moves from one loan to the next, so an answer counts only for its own loan:
+ * a press on the first loan's payments would link them to the second.
+ */
 interface Answer {
-  proposal: LoanHistoryProposal
+  of: string
+  proposal: LoanHistoryProposal | null
   began: number
 }
+
+const keyOf = (loan: HistoryLoan) => `${String(loan.profile_id)}|${String(loan.id)}`
 
 /** The loan page's one read of the history. */
 export function createLoanHistory(loan: () => HistoryLoan | undefined): LoanHistory {
@@ -124,26 +132,31 @@ export function createLoanHistory(loan: () => HistoryLoan | undefined): LoanHist
     async (): Promise<Answer | null> => {
       const l = loan()
       if (!l) return null
+      const of = keyOf(l)
       const began = loansCounter()
       try {
         const answer = await readHistory(l)
         // An answer of another shape (an old server) is no history: nothing shows for it.
         if (!isProposal(answer)) throw new Error('The history answered in another shape')
         setFailed(false)
-        return { proposal: answer, began }
+        return { of, proposal: answer, began }
       } catch (err) {
         console.error('Failed to read the payment history of loan', l.id, err)
         setFailed(true)
-        return proposal.latest ?? null
+        const last = answered(proposal)
+        return last?.of === of ? last : { of, proposal: null, began: 0 }
       }
     }
   )
+  /** The last answer about the loan on the page. */
+  const own = (): Answer | undefined => {
+    const l = loan()
+    const answer = answered(proposal)
+    return l && answer?.of === keyOf(l) ? answer : undefined
+  }
   return {
-    latest: () => {
-      const answer = proposal.latest
-      return answer === undefined ? undefined : (answer?.proposal ?? null)
-    },
-    began: () => proposal.latest?.began ?? 0,
+    latest: () => own()?.proposal,
+    began: () => own()?.began ?? 0,
     loading: () => proposal.loading,
     failed,
     reload: () => {

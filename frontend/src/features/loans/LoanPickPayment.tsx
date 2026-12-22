@@ -9,6 +9,7 @@ import { createMemo, createResource, createSignal, For, Match, Show, Switch } fr
 import { Portal } from 'solid-js/web'
 import { dayNumber } from '../../../../shared/calendarMonths'
 import { formatDate } from '../../../../shared/dateFormat'
+import { answered } from '../../core/answered'
 import { apiGet, listRows } from '../../core/api'
 import { useSheetViewport } from '../../core/visualViewport'
 import { dialogFocus } from '../../utils/dialogFocus'
@@ -71,9 +72,11 @@ export function LoanPickPayment(props: Props) {
       }
     }
   )
+  /** The payments read, null when they could not be; undefined until then (core/answered.ts). */
+  const read = () => answered(charges)
   const nearest = createMemo(() => {
     const at = dayNumber(props.dueDate)
-    return (charges.latest ?? [])
+    return (read() ?? [])
       .filter((c) => (c.type === 'expense' || c.type === 'transfer') && !props.exclude.has(c.id))
       .sort(
         (a, b) =>
@@ -130,12 +133,12 @@ export function LoanPickPayment(props: Props) {
             </button>
           </div>
           <Switch>
-            <Match when={charges.loading && !charges.latest}>
+            <Match when={charges.loading && !read()}>
               <p class={styles.note} aria-busy="true">
                 Reading the payments near {formatDate(props.dueDate)}…
               </p>
             </Match>
-            <Match when={charges.latest === null && !charges.loading}>
+            <Match when={read() === null && !charges.loading}>
               <p class={styles.failed} role="alert" data-test-id="loan-pick-failed">
                 The payments near {formatDate(props.dueDate)} didn't load.{' '}
                 <button

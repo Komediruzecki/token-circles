@@ -14,6 +14,7 @@
  */
 import { createEffect, createMemo, createResource, createSignal, For, Show } from 'solid-js'
 import { formatDate } from '../../../../shared/dateFormat'
+import { answered } from '../../core/answered'
 import { apiGet, listRows } from '../../core/api'
 import { keyedRows } from './keyedRows'
 import { foldsAround, landing, nextRowButton } from './landing'
@@ -120,12 +121,12 @@ export function createNames(loan: () => HistoryLoan, formats: () => Formats): Re
     account: (id) => {
       if (id === null) return null
       want()
-      return accounts.latest?.get(id) ?? null
+      return answered(accounts)?.get(id) ?? null
     },
     category: (id) => {
       if (id === null) return null
       want()
-      return categories.latest?.get(id) ?? null
+      return answered(categories)?.get(id) ?? null
     },
   }
 }
