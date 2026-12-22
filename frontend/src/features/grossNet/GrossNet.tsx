@@ -144,6 +144,7 @@ export default function GrossNet() {
         const now = payOwner()
         if (now === owner) return
         owner = now
+        setOpenAt(null)
         clearTimeout(settling)
         setTyping(false)
         setSaid('')
@@ -324,17 +325,22 @@ export default function GrossNet() {
 
           <div class={styles.row}>
             <span id="gross-net-children-name">Children</span>
-            <Stepper
-              labelledBy="gross-net-children-name"
-              value={settings().children}
-              max={MAX_CHILDREN}
-              less="Fewer children"
-              more="More children"
-              testId="gross-net-children"
-              onPick={(children) => {
-                pick({ children }, false)
-              }}
-            />
+            <Show
+              when={settings().kind === 'salary'}
+              fallback={<span class={styles.aside}>Not counted</span>}
+            >
+              <Stepper
+                labelledBy="gross-net-children-name"
+                value={settings().children}
+                max={MAX_CHILDREN}
+                less="Fewer children"
+                more="More children"
+                testId="gross-net-children"
+                onPick={(children) => {
+                  pick({ children }, false)
+                }}
+              />
+            </Show>
           </div>
           <Show when={counted()}>
             {(what) => (

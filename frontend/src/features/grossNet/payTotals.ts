@@ -122,6 +122,8 @@ export function countedFromAdvanced(
   )
   const first = counted[0]
   if (!first || now === plain) return null
-  const text = counted.map((choice) => choice.words(settings)).join(', ')
+  const named = counted.slice(0, 2).map((choice) => choice.words(settings))
+  const more = counted.length - named.length
+  const text = named.join(', ') + (more > 0 ? ` and ${more} more` : '')
   return { text: text.charAt(0).toUpperCase() + text.slice(1), group: first.group }
 }

@@ -479,6 +479,32 @@ describe('Simple and Advanced', () => {
     expect(find('gross-net-settlement')).not.toBeNull()
   })
 
+  it('says the children do not count for a contract, in both, and has them again after', () => {
+    open('2026-12-22T12:00:00', { mode: 'advanced', children: 2 })
+    const row = () =>
+      document.querySelector('#gross-net-children-name')?.closest('div')?.textContent
+    press('gross-net-paid-as-contract')
+    expect(find('gross-net-children-more')).toBeNull()
+    expect(row()).toBe('ChildrenNot counted')
+    tab('simple').click()
+    expect(row()).toBe('ChildrenNot counted')
+    expect(text('gross-net-counted')).toBe('From AdvancedContract for work')
+    press('gross-net-counted')
+    press('gross-net-paid-as-salary')
+    expect(text('gross-net-children')).toBe('2')
+  })
+
+  it('opens no row for a profile that comes later', () => {
+    localStorage.setItem(`${SETTINGS_PREFIX}local:2`, JSON.stringify({ mode: 'simple' }))
+    localStorage.setItem(`${SETTINGS_PREFIX}local:3`, JSON.stringify({ mode: 'advanced' }))
+    open('2026-12-22T12:00:00', { firstJob: true })
+    press('gross-net-counted')
+    expect((at('gross-net-kind') as HTMLDetailsElement).open).toBe(true)
+    switchProfile(2)
+    switchProfile(3)
+    expect((at('gross-net-kind') as HTMLDetailsElement).open).toBe(false)
+  })
+
   it('halves the tax of a salary in Vukovar, and not of a contract', () => {
     open('2026-12-22T12:00:00', { mode: 'advanced', town: 5185 })
     const name = () => at('gross-net-tax').querySelector('dt')?.textContent

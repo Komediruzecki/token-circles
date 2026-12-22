@@ -35,6 +35,30 @@ All notable changes to Token Circles are documented here. The format is based on
 - Tests: `payForm.test.ts`, `GrossNet.test.tsx`, and `tests/gross-net.spec.ts` in a browser: 320 to
   1440 px, both themes, up to 1,000,000 a month, 44 px targets, 12 px text, axe, a clock at UTC+14.
 
+### Gross to net: Simple and Advanced
+
+- **Two tabs over one page and one set of answers** (`mode` in the kept settings). Advanced adds four
+  `<details>` rows (`AdvancedRows.tsx`): kind of pay, untaxed allowance, untaxed extras, yearly
+  settlement. Each is closed and shows the value it counts with.
+- **`payAdvanced.ts`** holds the fields, their defaults (the engine's `DEFAULT_PERSON`), what is read
+  back from the device (each field by itself, the default for a spoiled one) and `personOf()`, the
+  only way from settings to the engine. A contract for work gets the defaults plus its kind and
+  pillars, so a salary's choices are kept and not counted.
+- **`payTotals.ts`**: `yearTotals()` adds the second job, the settlement and the extras;
+  `countedFromAdvanced()` finds what Simple has to name. A choice is named when it changes a number
+  Simple shows by itself, or when taking it away does.
+- **`HR_UNTAXED_EXTRAS`** and `HR_DEPENDANT_INCOME` in `shared/pay/hr.ts`, with their articles.
+- **The answer stays in sight**: a bar at the foot of a one-column screen while the answer is below
+  it, a sticky column beside the questions when there are two.
+- `Toggle` takes `--toggle-knob-on`: its knob is white, and on a page whose primary is its ink the
+  dark theme's track is near white too. Unset, nothing changes.
+- The tax line says "halved" only where the kind of pay is (a contract for work is not), and the line
+  under the field no longer measures a contract against the minimum wage.
+- `englishOnlyCopy.test.ts` leaves out `payTerms.ts`, the payslip's own terms.
+- Tests: `payAdvanced.test.ts` holds Advanced untouched to Simple over the 44 cases, reaches the 44
+  through Advanced's own fields with the official settlements, and walks 4,000 people to see that
+  Simple never differs from its own answer without naming why.
+
 ### Croatian pay: the sum behind gross to net
 
 - **`shared/pay/`: an engine that names no country, and Croatia as dated data.** `engine.ts` turns a
