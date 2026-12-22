@@ -294,7 +294,8 @@ export interface SignIn extends Bound {
  * account's token_version is no longer the one the sign-in read: then nothing was written.
  *
  * The `auth_sessions` row's id goes in the token, which is what makes one device revocable
- * without touching the others.
+ * without touching the others. A sign-in is a proof of who it is, so the row starts with one
+ * (`proved_at`, reauth.ts).
  */
 export async function issueSessionCookie(
   env: Env,
@@ -325,8 +326,8 @@ export async function issueSession(
   const sid = crypto.randomUUID();
   const endKey = newSessionEndKey();
   const written = await env.DB.prepare(
-    `INSERT INTO auth_sessions (id, user_id, provider, user_agent, ip, end_key)
-     SELECT ?, ?, ?, ?, ?, ? WHERE ${SAME_TOKEN_VERSION}`
+    `INSERT INTO auth_sessions (id, user_id, provider, user_agent, ip, end_key, proved_at)
+     SELECT ?, ?, ?, ?, ?, ?, datetime('now') WHERE ${SAME_TOKEN_VERSION}`
   )
     .bind(
       sid,

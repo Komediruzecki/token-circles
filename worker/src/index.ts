@@ -5,6 +5,7 @@ import { authRoutes } from './routes/auth';
 import { twofaRoutes } from './routes/twofa';
 import { emailCodeRoutes } from './routes/email-code';
 import { passkeyRoutes } from './routes/passkeys';
+import { reauthRoutes } from './routes/reauth';
 import { profilesRoutes } from './routes/profiles';
 import { householdsRoutes, sweepExpiredHouseholdInvites } from './routes/households';
 import { transfersRoutes } from './routes/transfers';
@@ -220,6 +221,7 @@ app.route('/', authRoutes);
 app.route('/', twofaRoutes);
 app.route('/', emailCodeRoutes);
 app.route('/', passkeyRoutes);
+app.route('/', reauthRoutes);
 
 // ── Data route modules (each applies requireAuth + profile scoping) ───────────
 // Ported from backend/routes/*.js. The remaining 501 stubs (see the modules) only

@@ -70,6 +70,7 @@ describe('the mail catalogue', () => {
         "password-reset": "Reset your Token Circles password",
         "payment-action-required": "Your bank needs you to confirm a Token Circles payment",
         "payment-failed": "Your Token Circles payment didn't go through",
+        "proof-code": "123456 is your Token Circles code to confirm it's you",
         "spending-report": "Your spending report for October 2026, first half",
         "subscription-ended": "Your Token Circles Basic plan has ended",
         "support-ack": "We got your message (TC-SAMPLE)",

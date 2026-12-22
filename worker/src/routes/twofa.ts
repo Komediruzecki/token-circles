@@ -6,23 +6,22 @@
  * session. /api/auth/2fa/verify swaps a valid code (TOTP or recovery) for the real session.
  */
 import { Hono } from 'hono';
-import type { Context } from 'hono';
 import type { AppEnv } from '../index';
 import { boundTo, issueSession, readCookies, requireAuth, sendSession, TRY_AGAIN } from '../auth';
 import type { SignIn } from '../auth';
 import { logAuthEvent } from '../authlog';
 import { clearRateLimit, clientIp, enforce } from '../ratelimit';
+import { requireProof } from '../reauth';
 import { generateTotpSecret, otpauthUri, verifyTotp } from '../totp';
 import {
   TWOFA_COOKIE,
   clearedTwofaCookie,
-  consumeRecoveryCode,
   disableTotp,
   enrollTotp,
   generateRecoveryCodes,
   getPendingTotpSecret,
-  getTotpForLogin,
   markTotpStepUsed,
+  matchSecondFactor,
   totpStatus,
   turnOnTotp,
   verifyTwofaChallenge,
@@ -33,14 +32,18 @@ import { SIGN_IN_MESSAGES } from '../../../shared/signInSchema';
 const TOTP_ISSUER = 'Token Circles';
 
 /**
- * A code that does not match, where an authenticator code or a recovery code would do (signing
- * in, turning two-factor off): at the code field, in the words the form uses.
+ * A code that does not match, signing in, where an authenticator code or a recovery code would
+ * do: at the code field, in the words the form uses.
  */
 const SECOND_FACTOR_REFUSED = refusalOf({ code: SIGN_IN_MESSAGES.secondFactorRefused });
 
-/** Attempt budget per user: enough for fat fingers, useless for guessing 1e6 codes. */
-const VERIFY_LIMIT = 10;
-const VERIFY_WINDOW_SEC = 900;
+/**
+ * Attempt budget per user: enough for fat fingers, useless for guessing 1e6 codes. One bucket for
+ * signing in and for proving who you are (routes/reauth.ts).
+ */
+export const VERIFY_LIMIT = 10;
+export const VERIFY_WINDOW_SEC = 900;
+export const secondFactorBucket = (userId: number) => `2fa:${userId}`;
 
 export const twofaRoutes = new Hono<AppEnv>();
 
@@ -48,7 +51,8 @@ twofaRoutes.get('/api/auth/2fa/status', requireAuth, async (c) => {
   return c.json(await totpStatus(c.env, c.get('userId')));
 });
 
-twofaRoutes.post('/api/auth/2fa/setup', requireAuth, async (c) => {
+// Setting two-step up, turning it on and turning it off need a fresh proof (reauth.ts).
+twofaRoutes.post('/api/auth/2fa/setup', requireAuth, requireProof, async (c) => {
   const userId = c.get('userId');
   if ((await totpStatus(c.env, userId)).enabled) {
     return c.json({ error: 'Two-factor authentication is already enabled' }, 409);
@@ -66,7 +70,7 @@ twofaRoutes.post('/api/auth/2fa/setup', requireAuth, async (c) => {
   });
 });
 
-twofaRoutes.post('/api/auth/2fa/enable', requireAuth, async (c) => {
+twofaRoutes.post('/api/auth/2fa/enable', requireAuth, requireProof, async (c) => {
   const userId = c.get('userId');
   const { code } = (await c.req.json().catch(() => ({}))) as { code?: string };
   const secret = await getPendingTotpSecret(c.env, userId);
@@ -97,50 +101,12 @@ twofaRoutes.post('/api/auth/2fa/enable', requireAuth, async (c) => {
   return c.json({ recoveryCodes });
 });
 
-/**
- * Accepts either factor-proof a signed-in user can present: the current TOTP code, or one
- * recovery code (spent by the check even when used here — a code shown to a shoulder-surfer
- * during a disable attempt must not remain valid for a login).
- *
- * Exported for the passkey routes: adding a passkey from a stale session demands the same proof.
- */
-export async function verifySecondFactor(
-  c: Context<AppEnv>,
-  userId: number,
-  code: string
-): Promise<boolean> {
-  const cred = await getTotpForLogin(c.env, userId);
-  if (!cred) return false;
-  if (/^\d{6}$/.test(code)) {
-    if (!cred.secret) return false; // undecryptable secret: only recovery codes work
-    const minStep = cred.lastUsedStep === null ? undefined : cred.lastUsedStep + 1;
-    const matched = await verifyTotp(cred.secret, code, { minStep });
-    if (matched === null) return false;
-    await markTotpStepUsed(c.env, userId, matched);
-    return true;
-  }
-  return consumeRecoveryCode(c.env, userId, code);
-}
-
-twofaRoutes.post('/api/auth/2fa/disable', requireAuth, async (c) => {
+// No code here: the proof asked for the second factor, or was a passkey (routes/reauth.ts).
+twofaRoutes.post('/api/auth/2fa/disable', requireAuth, requireProof, async (c) => {
   const userId = c.get('userId');
   if (!(await totpStatus(c.env, userId)).enabled) {
     return c.json({ error: 'Two-factor authentication is not enabled' }, 400);
   }
-  // Same bucket as /2fa/verify: this route accepts the same factors, so an attacker must not
-  // get a fresh guessing budget just by attacking the disable path instead of the challenge.
-  const bucket = `2fa:${userId}`;
-  const rl = await enforce(c, bucket, VERIFY_LIMIT, VERIFY_WINDOW_SEC);
-  if (rl) {
-    logAuthEvent(c, { event: 'twofa', outcome: 'denied', reason: 'rate_limited', userId });
-    return rl;
-  }
-  const { code } = (await c.req.json().catch(() => ({}))) as { code?: string };
-  if (!(await verifySecondFactor(c, userId, code ?? ''))) {
-    logAuthEvent(c, { event: 'twofa', outcome: 'denied', reason: 'disable_bad_code', userId });
-    return c.json(SECOND_FACTOR_REFUSED, 401);
-  }
-  await clearRateLimit(c.env, bucket);
   await disableTotp(c.env, userId);
   logAuthEvent(c, { event: 'twofa', outcome: 'ok', reason: 'disabled', userId });
   return c.json({ ok: true });
@@ -162,14 +128,15 @@ twofaRoutes.post('/api/auth/2fa/verify', async (c) => {
     return c.json({ error: 'Sign-in expired — enter your password again' }, 401);
   }
   const { userId } = challenge;
-  const bucket = `2fa:${userId}`;
+  const bucket = secondFactorBucket(userId);
   const rl = await enforce(c, bucket, VERIFY_LIMIT, VERIFY_WINDOW_SEC);
   if (rl) {
     logAuthEvent(c, { event: 'twofa', outcome: 'denied', reason: 'rate_limited', userId });
     return rl;
   }
   const { code } = (await c.req.json().catch(() => ({}))) as { code?: string };
-  if (!(await verifySecondFactor(c, userId, code ?? ''))) {
+  const factor = await matchSecondFactor(c.env, userId, code ?? '');
+  if (!(await factor?.spend())) {
     logAuthEvent(c, { event: 'twofa', outcome: 'denied', reason: 'bad_code', userId });
     return c.json(SECOND_FACTOR_REFUSED, 401);
   }

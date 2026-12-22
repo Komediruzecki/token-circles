@@ -31,12 +31,11 @@ import {
   requireAuth,
   SAME_TOKEN_VERSION,
   TRY_AGAIN,
-  verifyPassword,
 } from '../auth';
-import { verifySecondFactor } from './twofa';
 import { logAuthEvent } from '../authlog';
 import { derivedHmacKey } from '../derived-key';
 import { clientIp, enforce } from '../ratelimit';
+import { requireProof } from '../reauth';
 
 const RP_NAME = 'Token Circles';
 export const WEBAUTHN_COOKIE = 'fm_webauthn';
@@ -47,7 +46,7 @@ const CHALLENGE_TTL_SECONDS = 300;
  * means no passkeys: falling back to the request URL would mint credentials bound to
  * api.<domain>, which every login from the app origin would then fail against, silently.
  */
-function rpConfig(env: Env): { origin: string; id: string } | null {
+export function rpConfig(env: Env): { origin: string; id: string } | null {
   const origin = env.CORS_ORIGIN || env.APP_ORIGINS?.split(',')[0];
   if (!origin) return null;
   try {
@@ -118,66 +117,89 @@ export async function readCeremony(
   return null;
 }
 
-interface CredentialRow {
+/** What checking a passkey's answer needs of its stored credential. */
+export interface CredentialRow {
   id: string;
-  user_id: number;
   public_key: string;
   counter: number;
   transports: string | null;
-  /** The owner's users.token_version, read with the credential: the session is bound to it. */
-  token_version: number;
 }
+
+/** How a stored credential's authenticator can be reached, for the browser. */
+export const transportsOf = (row: Pick<CredentialRow, 'transports'>) =>
+  row.transports ? (JSON.parse(row.transports) as never) : undefined;
+
+/** A passkey's answer that holds, with its new signature counter, or why it does not. */
+type Checked =
+  | { ok: true; counter: number }
+  | { ok: false; why: 'passkey_failed' | 'passkey_counter_regression' };
+
+/**
+ * Check a passkey's answer against its stored credential, for signing in and for proving who you
+ * are (routes/reauth.ts). `challenge` is the one it had to sign, or tells whether it is. Nothing is
+ * written: the caller keeps the use (keepUse) once the rest of its own checks pass.
+ */
+export async function checkAssertion(
+  rp: { origin: string; id: string },
+  row: CredentialRow,
+  response: AuthenticationResponseJSON,
+  challenge: string | ((signed: string) => Promise<boolean>)
+): Promise<Checked> {
+  try {
+    const verification = await verifyAuthenticationResponse({
+      response,
+      expectedChallenge: challenge,
+      expectedOrigin: rp.origin,
+      expectedRPID: rp.id,
+      credential: {
+        id: row.id,
+        publicKey: new Uint8Array(b64urlDecode(row.public_key)),
+        counter: row.counter,
+        transports: transportsOf(row),
+      },
+      requireUserVerification: true,
+    });
+    if (!verification.verified) return { ok: false, why: 'passkey_failed' };
+    return { ok: true, counter: verification.authenticationInfo.newCounter };
+  } catch (err) {
+    // A signature counter that runs backwards is the one signal that a credential may have
+    // been CLONED — it must be distinguishable in auth_logs from an ordinary bad signature.
+    const regressed = String(err).toLowerCase().includes('counter');
+    return { ok: false, why: regressed ? 'passkey_counter_regression' : 'passkey_failed' };
+  }
+}
+
+/** Keep that a passkey was used now, and its new signature counter. */
+export async function keepUse(env: Env, id: string, counter: number): Promise<void> {
+  await env.DB.prepare(
+    "UPDATE webauthn_credentials SET counter = ?, last_used_at = datetime('now') WHERE id = ?"
+  )
+    .bind(counter, id)
+    .run();
+}
+
+/**
+ * The limits on asking for a challenge and on answering one, each per network address and shared
+ * by signing in and proving who you are. The first is roomier: conditional UI fires one options
+ * call per login-screen load, so an office behind one IP burns these without anyone clicking
+ * anything.
+ */
+export const passkeyOptionsLimit = (c: Context<AppEnv>) =>
+  enforce(c, `passkey-options-ip:${clientIp(c)}`, 60, 900);
+export const passkeyVerifyLimit = (c: Context<AppEnv>) =>
+  enforce(c, `passkey-verify-ip:${clientIp(c)}`, 30, 900);
 
 export const passkeyRoutes = new Hono<AppEnv>();
 
-/** How recently a session must have been minted to add a passkey without re-proving identity. */
-const FRESH_SESSION_MINUTES = 10;
 const MAX_PASSKEYS_PER_USER = 10;
 
-/**
- * Adding a passkey mints a credential that skips the TOTP challenge and survives password
- * resets and "sign out everywhere" — stronger than anything a bare session cookie proves. A
- * session fresh off a login (the post-login nudge) may add one directly; anything older must
- * re-present the password or a 2FA code, GitHub's sudo-mode rule.
- */
-async function registrationAllowed(
-  c: Context<AppEnv>,
-  userId: number,
-  reauth: string | undefined
-): Promise<boolean> {
-  const sessionId = c.get('sessionId');
-  if (sessionId) {
-    const fresh = await c.env.DB.prepare(
-      `SELECT 1 AS ok FROM auth_sessions
-       WHERE id = ? AND user_id = ? AND created_at > datetime('now', '-${FRESH_SESSION_MINUTES} minutes')`
-    )
-      .bind(sessionId, userId)
-      .first<{ ok: number }>();
-    if (fresh) return true;
-  }
-  if (!reauth) return false;
-  const user = await c.env.DB.prepare('SELECT password_hash FROM users WHERE id = ?')
-    .bind(userId)
-    .first<{ password_hash: string | null }>();
-  if (user?.password_hash && (await verifyPassword(reauth, user.password_hash))) return true;
-  // Google-only accounts have no password; a TOTP or recovery code proves the same thing.
-  return verifySecondFactor(c, userId, reauth);
-}
-
-passkeyRoutes.post('/api/auth/passkeys/register/options', requireAuth, async (c) => {
+// Adding a passkey, and removing one, need a fresh proof (reauth.ts): a passkey signs in on its own.
+passkeyRoutes.post('/api/auth/passkeys/register/options', requireAuth, requireProof, async (c) => {
   const userId = c.get('userId');
   const rp = rpConfig(c.env);
   if (!rp) return c.json({ error: 'Auth not configured' }, 500);
   const rl = await enforce(c, `passkey-reg:${userId}`, 20, 3600);
   if (rl) return rl;
-  const body = (await c.req.json().catch(() => ({}))) as { reauth?: string };
-  if (!(await registrationAllowed(c, userId, body.reauth?.trim() || undefined))) {
-    logAuthEvent(c, { event: 'twofa', outcome: 'denied', reason: 'passkey_reg_reauth', userId });
-    return c.json(
-      { error: 'Confirm your password (or a 2FA code) to add a passkey', reauth: true },
-      401
-    );
-  }
   const user = await c.env.DB.prepare('SELECT email, username FROM users WHERE id = ?')
     .bind(userId)
     .first<{ email: string | null; username: string | null }>();
@@ -200,7 +222,7 @@ passkeyRoutes.post('/api/auth/passkeys/register/options', requireAuth, async (c)
     attestationType: 'none',
     excludeCredentials: existing.results.map((row) => ({
       id: row.id,
-      transports: row.transports ? (JSON.parse(row.transports) as never) : undefined,
+      transports: transportsOf(row),
     })),
     authenticatorSelection: {
       // Discoverable, so the login button works with no username typed first. UV required to
@@ -216,7 +238,7 @@ passkeyRoutes.post('/api/auth/passkeys/register/options', requireAuth, async (c)
   return c.json(options);
 });
 
-passkeyRoutes.post('/api/auth/passkeys/register/verify', requireAuth, async (c) => {
+passkeyRoutes.post('/api/auth/passkeys/register/verify', requireAuth, requireProof, async (c) => {
   const userId = c.get('userId');
   const ceremony = await readCeremony(c.req.raw, c.env, 'reg');
   if (!ceremony || ceremony.userId !== userId) {
@@ -288,7 +310,7 @@ passkeyRoutes.get('/api/auth/passkeys', requireAuth, async (c) => {
   return c.json({ passkeys: rows.results });
 });
 
-passkeyRoutes.delete('/api/auth/passkeys/:id', requireAuth, async (c) => {
+passkeyRoutes.delete('/api/auth/passkeys/:id', requireAuth, requireProof, async (c) => {
   const res = await c.env.DB.prepare(
     'DELETE FROM webauthn_credentials WHERE id = ? AND user_id = ?'
   )
@@ -301,9 +323,7 @@ passkeyRoutes.delete('/api/auth/passkeys/:id', requireAuth, async (c) => {
 // ── Login (no session yet) ────────────────────────────────────────────────────
 
 passkeyRoutes.post('/api/auth/passkeys/login/options', async (c) => {
-  // Roomier than the verify bucket: conditional UI fires one options call per login-screen
-  // load, so an office behind one IP burns these without anyone clicking anything.
-  const rl = await enforce(c, `passkey-options-ip:${clientIp(c)}`, 60, 900);
+  const rl = await passkeyOptionsLimit(c);
   if (rl) return rl;
   if (!c.env.JWT_SECRET) return c.json({ error: 'Auth not configured' }, 500);
   const rp = rpConfig(c.env);
@@ -323,7 +343,7 @@ passkeyRoutes.post('/api/auth/passkeys/login/options', async (c) => {
 passkeyRoutes.post('/api/auth/passkeys/login/verify', async (c) => {
   // It names the session (its id and end key) or the account: no cache keeps it.
   c.header('Cache-Control', 'no-store');
-  const rl = await enforce(c, `passkey-verify-ip:${clientIp(c)}`, 30, 900);
+  const rl = await passkeyVerifyLimit(c);
   if (rl) return rl;
   if (!c.env.JWT_SECRET) return c.json({ error: 'Auth not configured' }, 500);
   const ceremony = await readCeremony(c.req.raw, c.env, 'auth');
@@ -334,54 +354,30 @@ passkeyRoutes.post('/api/auth/passkeys/login/verify', async (c) => {
   const body = (await c.req.json().catch(() => ({}))) as { response?: AuthenticationResponseJSON };
   if (!body.response?.rawId) return c.json({ error: 'Missing response' }, 400);
 
+  // token_version is read with the credential: the session is bound to it.
   const row = await c.env.DB.prepare(
     `SELECT c.id, c.user_id, c.public_key, c.counter, c.transports, u.token_version
      FROM webauthn_credentials c JOIN users u ON u.id = c.user_id WHERE c.id = ?`
   )
     .bind(body.response.rawId)
-    .first<CredentialRow>();
+    .first<CredentialRow & { user_id: number; token_version: number }>();
   if (!row) {
     logAuthEvent(c, { event: 'login', outcome: 'denied', reason: 'passkey_unknown' });
     return c.json({ error: 'That passkey is not registered here' }, 401);
   }
   const rp = rpConfig(c.env);
   if (!rp) return c.json({ error: 'Auth not configured' }, 500);
-  let verification;
-  let counterRegressed = false;
-  try {
-    verification = await verifyAuthenticationResponse({
-      response: body.response,
-      expectedChallenge: ceremony.challenge,
-      expectedOrigin: rp.origin,
-      expectedRPID: rp.id,
-      credential: {
-        id: row.id,
-        publicKey: new Uint8Array(b64urlDecode(row.public_key)),
-        counter: row.counter,
-        transports: row.transports ? (JSON.parse(row.transports) as never) : undefined,
-      },
-      requireUserVerification: true,
-    });
-  } catch (err) {
-    // A signature counter that runs backwards is the one signal that a credential may have
-    // been CLONED — it must be distinguishable in auth_logs from an ordinary bad signature.
-    counterRegressed = String(err).toLowerCase().includes('counter');
-    verification = null;
-  }
-  if (!verification?.verified) {
+  const checked = await checkAssertion(rp, row, body.response, ceremony.challenge);
+  if (!checked.ok) {
     logAuthEvent(c, {
       event: 'login',
       outcome: 'denied',
-      reason: counterRegressed ? 'passkey_counter_regression' : 'passkey_failed',
+      reason: checked.why,
       userId: row.user_id,
     });
     return c.json({ error: 'That passkey could not be verified' }, 401);
   }
-  await c.env.DB.prepare(
-    "UPDATE webauthn_credentials SET counter = ?, last_used_at = datetime('now') WHERE id = ?"
-  )
-    .bind(verification.authenticationInfo.newCounter, row.id)
-    .run();
+  await keepUse(c.env, row.id, checked.counter);
   const user = await c.env.DB.prepare('SELECT id, email FROM users WHERE id = ?')
     .bind(row.user_id)
     .first<{ id: number; email: string | null }>();

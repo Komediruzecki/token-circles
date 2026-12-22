@@ -20,6 +20,7 @@ import {
   renderHouseholdInvite,
   renderHouseholdJoined,
   renderLoginCode,
+  renderProofCode,
   renderPasswordReset,
   renderPaymentActionRequired,
   renderPaymentFailed,
@@ -132,6 +133,11 @@ export function mailSamples(opts: SampleOptions = {}): MailSample[] {
       name: 'login-code',
       template: 'renderLoginCode',
       render: () => renderLoginCode({ code: '123456', ttlMinutes: 10, ...origins }),
+    },
+    {
+      name: 'proof-code',
+      template: 'renderProofCode',
+      render: () => renderProofCode({ code: '123456', ttlMinutes: 10, ...origins }),
     },
     {
       name: 'household-invite',
