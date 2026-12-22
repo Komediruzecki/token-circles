@@ -96,6 +96,49 @@
   font-size: 14px;
 }
 
+/* Simple and Advanced */
+
+.tabs {
+  display: flex;
+  gap: 24px;
+  border-bottom: 1px solid var(--pt-line);
+}
+
+.tabs button,
+.pick button {
+  position: relative;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--pt-soft);
+  font: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.tabs button::after,
+.pick button::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 -1px;
+  height: 2px;
+  background: var(--pt-ink);
+  opacity: 0;
+}
+
+.tabs [aria-selected='true'],
+.pick [aria-checked='true'] {
+  color: var(--pt-ink);
+  font-weight: 500;
+}
+
+.tabs [aria-selected='true']::after,
+.pick [aria-checked='true']::after {
+  opacity: 1;
+}
+
 /* What is asked */
 
 .amountHead {
@@ -252,6 +295,170 @@
   min-width: 28px;
   font-weight: 500;
   text-align: center;
+}
+
+/* One of a few, side by side */
+
+.pick {
+  display: flex;
+  flex: none;
+  gap: 12px;
+}
+
+.pick button {
+  font-size: 14px;
+}
+
+.pick button::after {
+  bottom: 9px;
+  height: 1.5px;
+}
+
+/* Advanced: each row closed, showing what it counts with */
+
+.group {
+  border-bottom: 1px solid var(--pt-line);
+}
+
+.opens {
+  border-bottom: 0;
+  list-style: none;
+  cursor: pointer;
+}
+
+.opens::-webkit-details-marker {
+  display: none;
+}
+
+.opens .icon {
+  transition: rotate var(--motion-fast) var(--ease-standard);
+}
+
+.group[open] > .opens .icon {
+  rotate: 90deg;
+}
+
+.inside {
+  padding: 0 0 12px 16px;
+}
+
+.inside .row {
+  min-height: 48px;
+  font-size: 14px;
+}
+
+.inside .row .what,
+.inside .name {
+  font-size: 14px;
+}
+
+.inside .row:last-child {
+  border-bottom: 0;
+}
+
+.field {
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: baseline;
+  width: 104px;
+  font-size: 16px;
+}
+
+/* Its own line, clear of the row's below it. */
+.field::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 7px;
+  height: 1px;
+  background: var(--pt-faint);
+}
+
+.field:focus-within::after {
+  height: 2px;
+  background: var(--pt-ink);
+}
+
+.field input {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: end;
+}
+
+.field input::placeholder {
+  color: var(--pt-soft);
+  opacity: 1;
+}
+
+.switch {
+  --toggle-knob-on: var(--pt-ground);
+
+  display: flex;
+  flex: none;
+}
+
+.switch button {
+  min-height: 44px;
+}
+
+.what .bad {
+  color: var(--pt-danger);
+}
+
+.sum {
+  font-weight: 500;
+}
+
+.row .kept {
+  color: var(--pt-kept-ink);
+}
+
+/* The answer at the foot of a phone's screen, beside the add button, while the real one is below. */
+
+.barAt {
+  position: sticky;
+  bottom: 0;
+  z-index: 5;
+  height: 0;
+}
+
+.bar {
+  position: absolute;
+  bottom: 0;
+  left: calc(-1 * var(--pt-gutter));
+  right: calc(-1 * var(--pt-gutter));
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  box-sizing: border-box;
+  min-height: calc(64px + env(safe-area-inset-bottom, 0px));
+  padding: 6px 92px calc(6px + env(safe-area-inset-bottom, 0px)) var(--pt-gutter);
+  border-top: 1px solid var(--pt-line);
+  background: var(--pt-raised);
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--pt-soft);
+  visibility: hidden;
+}
+
+.barOn {
+  visibility: visible;
+}
+
+.bar b {
+  color: var(--pt-ink);
+  font-family: var(--font-display);
+  word-spacing: var(--font-display-word-spacing);
+  font-size: 22px;
+  font-weight: 600;
+  line-height: 28px;
 }
 
 /* The answer */
@@ -456,6 +663,8 @@
 .year select:focus-visible,
 .turn:focus-visible,
 .row:focus-visible,
+.tabs button:focus-visible,
+.pick button:focus-visible,
 .stepper button:focus-visible,
 .foot button:focus-visible,
 .close:focus-visible,
@@ -693,7 +902,10 @@
     padding-top: 16px;
   }
 
+  /* However long the questions get, the answer stays beside them. */
   .result {
+    position: sticky;
+    top: 16px;
     padding-top: 12px;
   }
 
@@ -703,17 +915,18 @@
   }
 
   .aside,
-  .what {
+  .result .what {
     font-size: 16px;
   }
 
-  .what {
+  /* Room for the payslip's word beside the name; the questions keep it below. */
+  .result .what {
     display: flex;
     align-items: baseline;
     gap: 8px;
   }
 
-  .what small {
+  .result .what small {
     font-size: 14px;
     line-height: 24px;
     white-space: nowrap;
@@ -743,6 +956,10 @@
 
   .paidIn {
     display: inline;
+  }
+
+  .barAt {
+    display: none;
   }
 
   .actions {
@@ -779,7 +996,8 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .coins {
+  .coins,
+  .opens .icon {
     transition: none;
   }
 
