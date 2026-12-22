@@ -1527,6 +1527,111 @@ describe('source records', () => {
     })
   })
 
+  describe('a statement whose rows are in another account already', () => {
+    const FILE: Partial<ImportPlanOptions> = {
+      source: { kind: 'csv', ref: null, statement: true },
+    }
+    /** What Checking has: the sheet's words for the bookings its statement lists. */
+    const checking = (count: number) =>
+      Array.from({ length: count }, (_, i) =>
+        stored(10 + i, {
+          description: `From the sheet ${i}`,
+          amount: 10 + i,
+          date: `2026-05-${String(10 + i).padStart(2, '0')}`,
+          means_of_payment: 'Checking',
+        })
+      )
+    /** The same bookings as the bank lists them, read into the Jar. */
+    const intoJar = (count: number) =>
+      Array.from({ length: count }, (_, i) =>
+        line(`2026-05-${String(10 + i).padStart(2, '0')}`, `POS 44${i}`, `-${10 + i}.00`, {
+          means_of_payment: 'Jar',
+        })
+      )
+    const elsewhere = (result: ReturnType<typeof run>) =>
+      result.issues.filter((i) => i.kind === 'other_account')
+
+    it('names that account, before the import and after it', () => {
+      const rows = [
+        ...intoJar(3),
+        line('2026-05-28', 'POS 999', '-1.00', { means_of_payment: 'Jar' }),
+      ]
+      const before = run(rows, checking(3), [], FILE)
+      expect(before.rows.map((r) => r.index)).toEqual([0, 1, 2, 3])
+      expect(elsewhere(before)).toEqual([
+        {
+          kind: 'other_account',
+          group: 'notes',
+          rows: [0, 1, 2],
+          names: ['Checking', 'Jar'],
+          message:
+            '3 of the 4 rows for Jar are in Checking already, with the same dates and amounts. If the statement belongs to Checking, import it there instead.',
+        },
+      ])
+      const after = run(rows, checking(3), [], { ...FILE, preview: false })
+      expect(elsewhere(after).map((i) => i.message)).toEqual([
+        '3 of the 4 rows for Jar were in Checking already, with the same dates and amounts. If the statement belongs to Checking, delete this import under Recent Imports and import it there.',
+      ])
+    })
+
+    it('says nothing for one or two rows, or for less than half of the statement', () => {
+      // A bank takes one monthly fee from each of a person's accounts.
+      expect(elsewhere(run(intoJar(2), checking(2), [], FILE))).toEqual([])
+      const others = Array.from({ length: 4 }, (_, i) =>
+        line(`2026-05-2${i}`, `POS 9${i}`, '-1.00', { means_of_payment: 'Jar' })
+      )
+      expect(elsewhere(run([...intoJar(3), ...others], checking(3), [], FILE))).toEqual([])
+      expect(
+        elsewhere(run([...intoJar(3), ...others.slice(1)], checking(3), [], FILE))
+      ).toHaveLength(1)
+    })
+
+    it('needs the same day, direction, amount and currency, once for each stored one', () => {
+      for (const other of [
+        { date: '2026-05-30' },
+        { type: 'income' as const },
+        { amount: 99 },
+        { currency: 'USD' },
+      ]) {
+        const [first, ...rest] = checking(3)
+        const result = run(intoJar(3), [{ ...first, ...other }, ...rest], [], FILE)
+        expect(elsewhere(result)).toEqual([])
+      }
+      // Three equal lines, and one such booking in Checking.
+      const equal = Array.from({ length: 3 }, () => intoJar(1)[0])
+      expect(elsewhere(run(equal, checking(1), [], FILE))).toEqual([])
+    })
+
+    it('leaves out the rows the picked account has as well', () => {
+      const jars = checking(3).map((row, i) => ({
+        ...row,
+        id: 20 + i,
+        account_id: JAR,
+        means_of_payment: 'Jar',
+        description: `POS 44${i}`,
+      }))
+      const result = run(intoJar(3), [...checking(3), ...jars], [], FILE)
+      expect(result.duplicates).toEqual([0, 1, 2])
+      expect(elsewhere(result)).toEqual([])
+    })
+
+    it("reads the statement's own side of a transfer", () => {
+      // Checking has moves into its own jar; the file lists their other side, which is the Jar's.
+      const moves = checking(3).map((row) => ({
+        ...row,
+        type: 'transfer' as const,
+        transfer_account_id: JAR,
+      }))
+      const came = intoJar(3).map((row) => ({ ...row, amount: String(row.amount).slice(1) }))
+      expect(elsewhere(run(came, moves, [], FILE))).toEqual([])
+    })
+
+    it('is about a statement, never a sheet', () => {
+      const sheet = run(intoJar(3), checking(3), [], { source: { kind: 'sheet', ref: '4' } })
+      expect(elsewhere(sheet)).toEqual([])
+    })
+  })
+
   it('keeps a row whose transaction was deleted out, and says why', () => {
     const result = run([line('2026-05-10', 'Hotel', '-80')], [], [source(1, null)])
     expect(result.duplicates).toEqual([0])

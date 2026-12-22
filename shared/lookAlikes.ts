@@ -41,22 +41,29 @@ export interface StoredLedgerRow<T> extends LedgerRow {
 }
 
 /** One account's side of a row: the way the money moved there. */
-interface Side {
+export interface LedgerSide {
   way: 'out' | 'in';
-  key: string;
+  account: number;
 }
 
-function sidesOf(row: LedgerRow): Side[] {
-  const cents = Math.round(Math.abs(row.amount) * 100);
-  const side = (way: Side['way'], account: number | null): Side[] =>
-    account === null ? [] : [{ way, key: [way, account, row.currency, cents].join('\x00') }];
+export function sidesOf(row: LedgerRow): LedgerSide[] {
+  const side = (way: LedgerSide['way'], account: number | null): LedgerSide[] =>
+    account === null ? [] : [{ way, account }];
   if (row.type === 'income') return side('in', row.account);
   if (row.type === 'expense') return side('out', row.account);
   return [...side('out', row.account), ...side('in', row.transferAccount)];
 }
 
+/** What moved, in cents, so that two readings of one amount are equal. */
+export const moneyOf = (row: Pick<LedgerRow, 'currency' | 'amount'>): string =>
+  `${row.currency}\x00${Math.round(Math.abs(row.amount) * 100)}`;
+
+/** A row's sides with their keys: the same money, moved the same way on the same account. */
+const keyedSides = (row: LedgerRow) =>
+  sidesOf(row).map(({ way, account }) => ({ way, key: [way, account, moneyOf(row)].join('\x00') }));
+
 /** Whether a source of the import's own kind, or one of unknown kind, listed that side already. */
-function listedBy(nature: SourceNature, way: Side['way'], stored: StoredLedgerRow<unknown>) {
+function listedBy(nature: SourceNature, way: LedgerSide['way'], stored: StoredLedgerRow<unknown>) {
   return stored.sources.some(({ kind, side }) => {
     if (kind === 'backfill') return true;
     return nature === 'ledger' ? side === 'both' : side === (way === 'out' ? 'from' : 'to');
@@ -69,12 +76,14 @@ export function lookAlikes<T>(
   stored: readonly StoredLedgerRow<T>[],
   nature: SourceNature
 ): Map<number, T> {
-  const wanted = new Set(rows.flatMap((row) => sidesOf(row).map(({ key }) => key)));
+  const wanted = new Set(rows.flatMap((row) => keyedSides(row).map(({ key }) => key)));
   const bySide = new Map<string, { day: number; item: T; used: boolean }[]>();
   for (const entry of stored) {
-    const sides = sidesOf(entry).filter(({ key }) => wanted.has(key));
+    const sides = keyedSides(entry).filter(({ key }) => wanted.has(key));
     if (sides.length === 0) continue;
-    const recognised = new Set(entry.recognised.flatMap((row) => sidesOf(row).map((s) => s.key)));
+    const recognised = new Set(
+      entry.recognised.flatMap((row) => keyedSides(row).map((s) => s.key))
+    );
     const day = dayNumber(entry.date);
     for (const { way, key } of sides) {
       if (recognised.has(key) || listedBy(nature, way, entry)) continue;
@@ -85,7 +94,7 @@ export function lookAlikes<T>(
   }
   const pairs = rows.flatMap((row, index) => {
     const day = dayNumber(row.date);
-    return sidesOf(row)
+    return keyedSides(row)
       .flatMap(({ key }) => bySide.get(key) ?? [])
       .map((slot) => ({ index, slot, gap: Math.abs(slot.day - day) }))
       .filter(({ gap }) => gap <= LOOK_ALIKE_DAYS);

@@ -537,6 +537,16 @@ export function waitingAtCheckLine(rows: number, asOfDate: string, account: stri
   return `${what} at your ${checkDayLabel(asOfDate)} check${where}.`;
 }
 
+/** Before an import: "3 rows will wait at your 14 Oct 2026 check on Everyday, for you to import or skip." */
+export function willWaitAtCheckLine(
+  check: { rows: number; as_of_date: string; account: string | null },
+  [one, many]: readonly [string, string] = ['row', 'rows']
+): string {
+  const what = `${check.rows} ${check.rows === 1 ? one : many}`;
+  const where = check.account ? ` on ${check.account}` : '';
+  return `${what} will wait at your ${checkDayLabel(check.as_of_date)} check${where}, for you to import or skip.`;
+}
+
 /** One waiting row as the lists show it. */
 export interface CheckedPeriodItemView {
   id: number;

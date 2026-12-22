@@ -8,6 +8,7 @@
  * Every choice here changes only the preview and the import that follows it.
  */
 import { createSignal, For, Show } from 'solid-js'
+import { willWaitAtCheckLine } from '../../../../shared/checkedPeriod'
 import { formatDate } from '../../../../shared/dateFormat'
 import InfoTip from '../../components/InfoTip'
 import styles from '../Import.module.css'
@@ -92,8 +93,11 @@ export function ImportFindings(props: { flow: ImportFlow }) {
   const toCreate = () => newCategoryCount() + flow.newAccounts().length
 
   const readDifferentlyRows = () => new Set(readDifferently().flatMap((issue) => issue.rows)).size
+  // The rows the import will leave at a balance check: its count of new rows leaves them out.
+  const willWait = () => flow.rowsThatWait()?.checks ?? []
   const noteCount = () =>
     (existing() > 0 ? 1 : 0) +
+    willWait().length +
     (repeats() > 0 ? 1 : 0) +
     issueNotes().length +
     importNotes().length +
@@ -307,6 +311,13 @@ export function ImportFindings(props: { flow: ImportFlow }) {
                 </p>
               </div>
             </Show>
+            <For each={willWait()}>
+              {(check) => (
+                <div class={styles.finding} data-test-id="import-will-wait">
+                  <p class={styles.findingText}>{willWaitAtCheckLine(check)}</p>
+                </div>
+              )}
+            </For>
             <Show when={repeats() > 0}>
               <div class={styles.finding} data-test-id="import-repeats">
                 <p class={styles.findingText}>

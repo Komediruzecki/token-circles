@@ -18,6 +18,8 @@ export function BankImportSummary(props: {
   flow: ImportFlow
   /** The import went in: the page says so above, and starts over a moment later. */
   imported: () => boolean
+  /** Reads the statement again, into the account that has its rows already. */
+  onOtherAccount: () => void
   onCheckColumns: () => void
   onCancel: () => void
 }) {
@@ -33,6 +35,8 @@ export function BankImportSummary(props: {
       newCategories: [...flow.newCategories(), ...flow.pickedCategories().map(({ name }) => name)],
       // The New count the button shows (#829): null until it is in.
       newRows: flow.newRowCount() === null ? null : flow.newRowIndices(),
+      rowsThatWait: flow.rowsThatWait(),
+      otherAccount: flow.otherAccount(),
       lookAlike: flow.lookAlike() && { ...flow.lookAlike()!, out: flow.lookAlikesOut() },
     })
   /** The file's name, or how many statements were read together. */
@@ -52,6 +56,29 @@ export function BankImportSummary(props: {
         <p class={styles.line} data-test-id="import-summary-line">
           {summary().line}
         </p>
+        <Show when={!props.imported() && summary().otherAccount}>
+          {(text) => (
+            <div
+              class={`${pageStyles.finding} ${pageStyles.findingWarn} ${styles.otherAccount}`}
+              data-test-id="import-summary-other-account"
+            >
+              <p class={pageStyles.findingText}>{text()}</p>
+              <Show when={(flow.otherAccount()?.files.length ?? 0) > 0}>
+                <button
+                  type="button"
+                  class={`${pageStyles.btn} ${pageStyles.btnSm} ${pageStyles.btnSecondary} ${styles.action} ${styles.named}`}
+                  data-test-id="import-summary-switch-account"
+                  disabled={flow.loading()}
+                  onClick={() => {
+                    props.onOtherAccount()
+                  }}
+                >
+                  Switch to {flow.otherAccount()?.name}
+                </button>
+              </Show>
+            </div>
+          )}
+        </Show>
         <For each={summary().notes}>
           {(note) => (
             <p class={styles.note} data-test-id="import-summary-note">

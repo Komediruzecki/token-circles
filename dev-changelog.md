@@ -9,6 +9,32 @@ All notable changes to Token Circles are documented here. The format is based on
 
 ## [Unreleased]
 
+### An import notices a statement in the wrong account, and says beforehand what will wait
+
+**The wrong account.** A bank file a browser has not read before does not say which account it is of,
+so the person picks one. A rehearsal with the wrong one picked imported the file there without a word,
+although another account had 16 of its 17 rows: the raw match rightly skips a line of another
+account's statement (a bank takes the same monthly fee from each), and nothing looked further.
+
+`otherAccounts` (`shared/otherAccount.ts`) counts, for the rows a statement would add to its account or
+leave waiting there, how many another account has already: the same amount, moved the same way, on the
+same day, in the same currency, each stored one standing for one row. From 3 rows and half of the
+statement on, `planImport` puts the note `other_account` first among its issues. The rows stay as they
+are, since two savings accounts can hold the same standing orders. The summary a bank file opens on
+asks whether the statement belongs there, with a button that sets that account and reads the file
+again (`takeOtherAccount` in `importFlow.ts`, `processBank` in `Import.tsx`). The findings, Recent
+Imports and the API's and MCP's `issues` carry the note in words.
+
+**What will wait.** The dry run has counted the rows that wait at a balance check since L4a
+(`waiting_at_checks`), and the page only used it to enable the button. A file of 17 rows read "1 entry"
+with the other 15 unmentioned until after the import, and a file whose rows all wait read "every entry
+in it is here already". `rowsThatWait` in `importFlow.ts` keeps the count, and the summary and the
+findings say it, along with the rows that wait already from an earlier import.
+
+Tests: `importPlan.test.ts` ("a statement whose rows are in another account already"), a contract
+scenario both runtimes run (`transferLinks.ts`), `bankSummary.test.ts`, and the page itself with the
+real local-first router (`features/__tests__/importStatementAccount.test.tsx`).
+
 ### An import names the rows that look like a transaction already here
 
 An import knows a stored row by the line it came from, or by its date, text, amount and account. A
@@ -29,12 +55,11 @@ shows in the review before an import, under Recent Imports after a Sync, and in 
 Import button, before any findings, so the summary names them too (`bankSummary.ts`), and both places
 have one button that leaves the rows out and brings them in again (`LookAlikeToggle.tsx`,
 `leaveOutLookAlikes` in `importFlow.ts`). A Sync has no preview, so the card after it says it, under
-Possible duplicates. Recognising such a pair as one payment, as the
-transfer matcher does for two imported rows, is a later step: a row added in the app has no source to
-name in a pair key.
+Possible duplicates. Recognising such a pair as one payment, as the transfer matcher does for two
+imported rows, is a later step: a row added in the app has no source to name in a pair key.
 
 Tests: `importPlan.test.ts` ("rows that look like a transaction already here"), a contract scenario
-both runtimes run (`transferLinks.ts`), and the real flow behind both screens
+both runtimes run (`transferLinks.ts`), the real flow behind both screens
 (`features/import/__tests__/lookAlikes.test.tsx`), and the card after a Sync
 (`importAfterLookAlike.test.tsx`).
 
