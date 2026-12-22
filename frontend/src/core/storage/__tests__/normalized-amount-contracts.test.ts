@@ -45,8 +45,8 @@ beforeEach(async () => {
   await db.add('transactions', {
     profile_id: 1,
     description: 'Toll',
-    amount: 19,
-    amount_local: 2.47,
+    amount: 18,
+    amount_local: 2.39,
     currency: 'HRK',
     type: 'expense',
     date: '2026-03-10',
@@ -59,8 +59,8 @@ beforeEach(async () => {
   await db.add('transactions', {
     profile_id: 1,
     description: 'Paycheck',
-    amount: 9329,
-    amount_local: 1212.77,
+    amount: 9000,
+    amount_local: 1194.51,
     currency: 'HRK',
     type: 'income',
     date: '2026-03-01',
@@ -75,15 +75,15 @@ beforeEach(async () => {
 describe('local base-currency aggregate contracts', () => {
   it('normalizes transaction and reconciliation summaries', async () => {
     const summary = await (await transactionsSummary()).json()
-    expect(summary.totalIncome).toBeCloseTo(1212.77, 2)
-    expect(summary.totalExpenses).toBeCloseTo(2.47, 2)
+    expect(summary.totalIncome).toBeCloseTo(1194.51, 2)
+    expect(summary.totalExpenses).toBeCloseTo(2.39, 2)
 
     const reconciliation = await (await reconcileSummary()).json()
-    expect(reconciliation.reconciled_total).toBeCloseTo(1212.77, 2)
-    expect(reconciliation.unreconciled_total).toBeCloseTo(2.47, 2)
+    expect(reconciliation.reconciled_total).toBeCloseTo(1194.51, 2)
+    expect(reconciliation.unreconciled_total).toBeCloseTo(2.39, 2)
 
     const account = await (await accountsReconciliationSummary({ p1: '1' })).json()
-    expect(account.unreconciled_total).toBeCloseTo(2.47, 2)
+    expect(account.unreconciled_total).toBeCloseTo(2.39, 2)
   })
 
   it('normalizes incoming and outgoing counterparty totals', async () => {
@@ -92,8 +92,8 @@ describe('local base-currency aggregate contracts', () => {
       incoming: number
       outgoing: number
     }>
-    expect(counterparties.find((row) => row.name === 'Road Co')?.outgoing).toBeCloseTo(2.47, 2)
-    expect(counterparties.find((row) => row.name === 'Employer')?.incoming).toBeCloseTo(1212.77, 2)
+    expect(counterparties.find((row) => row.name === 'Road Co')?.outgoing).toBeCloseTo(2.39, 2)
+    expect(counterparties.find((row) => row.name === 'Employer')?.incoming).toBeCloseTo(1194.51, 2)
   })
 
   it('normalizes tax and profit/loss reports', async () => {
@@ -103,8 +103,8 @@ describe('local base-currency aggregate contracts', () => {
         query: new URLSearchParams({ year: '2026' }),
       })
     ).json()
-    expect(tax.taxDeductibleTotal).toBeCloseTo(2.47, 2)
-    expect(tax.totalExpenses).toBeCloseTo(2.47, 2)
+    expect(tax.taxDeductibleTotal).toBeCloseTo(2.39, 2)
+    expect(tax.totalExpenses).toBeCloseTo(2.39, 2)
 
     const profitLoss = await (
       await reportHandler({
@@ -112,18 +112,18 @@ describe('local base-currency aggregate contracts', () => {
         query: new URLSearchParams({ year: '2026' }),
       })
     ).json()
-    expect(profitLoss.income.total).toBeCloseTo(1212.77, 2)
-    expect(profitLoss.expenses.total).toBeCloseTo(2.47, 2)
+    expect(profitLoss.income.total).toBeCloseTo(1194.51, 2)
+    expect(profitLoss.expenses.total).toBeCloseTo(2.39, 2)
   })
 
   it('joins category names and normalized amounts in custom reports', async () => {
     const report = await (
       await reportsCustom({ date_from: '2026-01-01', date_to: '2026-12-31' })
     ).json()
-    expect(report.summary.totalIncome).toBeCloseTo(1212.77, 2)
-    expect(report.summary.totalExpenses).toBeCloseTo(2.47, 2)
-    expect(report.byCategory.Travel.total).toBeCloseTo(2.47, 2)
-    expect(report.byCategory.Salary.total).toBeCloseTo(1212.77, 2)
+    expect(report.summary.totalIncome).toBeCloseTo(1194.51, 2)
+    expect(report.summary.totalExpenses).toBeCloseTo(2.39, 2)
+    expect(report.byCategory.Travel.total).toBeCloseTo(2.39, 2)
+    expect(report.byCategory.Salary.total).toBeCloseTo(1194.51, 2)
     expect(report.byCategory.Uncategorized).toBeUndefined()
   })
 })

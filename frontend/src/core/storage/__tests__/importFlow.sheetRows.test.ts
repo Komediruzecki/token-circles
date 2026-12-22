@@ -1,11 +1,11 @@
 /**
- * Regression cover for a real Google Sheet that lost 291 rows on import.
+ * Regression cover for a Google Sheet that lost its blank-description rows on import.
  *
- * The rows here are verbatim shapes from that sheet, fetched through the Google Visualization
- * API — which is the frontend's primary strategy, and which delivers dates as `Date(2026,1,7)`
- * rather than a formatted string. Both defects below were reported from the running app:
+ * The rows are made up. Their shape is what the Google Visualization API delivers, the frontend's
+ * primary strategy: dates come as `Date(2026,1,3)` rather than a formatted string. Both defects
+ * below were reported from the running app:
  *
- *   Row 661 (Date(2026,): Could not read description — check the number format
+ *   Row 12 (Date(2026,): Could not read description — check the number format
  *
  * — a row rejected for having no description (a rule the Worker never had, so the same sheet
  * imported clean in the cloud), labelled with a date cut mid-token.
@@ -40,22 +40,22 @@ beforeEach(async () => {
   await db.add('profiles', { id: 1, name: 'Main', created_at: '2026-01-01' })
 })
 
-describe('import of a real Google Sheet row set', () => {
+describe('import of a Google Sheet row set', () => {
   it('imports a row whose description is blank', async () => {
-    // Row 661 of the reported sheet, verbatim: no description, but a date, an amount, a category
-    // and an account — everything needed to be a transaction.
+    // No description, but a date, an amount, a category and an account: everything needed to be a
+    // transaction.
     const response = await importExecute({
       rows: [
         [
           '',
-          '1',
-          'Date(2026,1,7)',
-          'robit:viki',
-          'robit:viki',
+          '4',
+          'Date(2026,1,3)',
+          'sam:alex',
+          'sam:alex',
           'Restaurant',
           'EUR',
-          '1',
-          'Revolut Joint',
+          '4',
+          'Shared Revolut',
           '',
           'Expense',
         ],
@@ -71,8 +71,8 @@ describe('import of a real Google Sheet row set', () => {
     const rows = await db.getAll('transactions')
     expect(rows).toHaveLength(1)
     expect(rows[0].description).toBe('')
-    expect(rows[0].date).toBe('2026-02-07') // gviz months are 0-indexed
-    expect(rows[0].amount).toBeCloseTo(1, 2)
+    expect(rows[0].date).toBe('2026-02-03') // gviz months are 0-indexed
+    expect(rows[0].amount).toBeCloseTo(4, 2)
   })
 
   it('imports blank-description rows alongside described ones', async () => {
@@ -80,39 +80,39 @@ describe('import of a real Google Sheet row set', () => {
       rows: [
         [
           'Konzum',
-          '135.93',
-          'Date(2026,6,23)',
+          '64.35',
+          'Date(2026,6,10)',
           'Konzum',
-          'robit:viki',
+          'sam:alex',
           'Groceries',
           'EUR',
-          '135.93',
-          'Revolut Joint',
+          '64.35',
+          'Shared Revolut',
           '1',
           'Expense',
         ],
         [
           '',
-          '570',
-          'Date(2026,1,5)',
-          'robit',
-          'robit',
+          '450',
+          'Date(2026,1,9)',
+          'sam',
+          'sam',
           'Apartment',
           'EUR',
-          '570',
+          '450',
           'Erste Current',
           '',
           'Expense',
         ],
         [
           '',
-          '3.5',
-          'Date(2026,0,17)',
-          'robit',
-          'robit',
+          '6.5',
+          'Date(2026,0,12)',
+          'sam',
+          'sam',
           'Fun',
           'EUR',
-          '3.5',
+          '6.5',
           'Erste Current',
           '',
           'Expense',
@@ -131,9 +131,9 @@ describe('import of a real Google Sheet row set', () => {
     const response = await importExecute({
       rows: [
         [
-          'Tele2 bon',
+          'Phone top-up',
           'not-a-number',
-          'Date(2026,1,7)',
+          'Date(2026,1,3)',
           '',
           '',
           'Fun',
@@ -149,7 +149,7 @@ describe('import of a real Google Sheet row set', () => {
     })
     const body = await response.json()
     expect(body.skipped_items).toHaveLength(1)
-    expect(body.skipped_items[0].label).toBe('2026-02-07 · Tele2 bon')
+    expect(body.skipped_items[0].label).toBe('2026-02-03 · Phone top-up')
     expect(body.skipped_items[0].label).not.toContain('Date(')
     expect(body.skipped_items[0].reason).toBe(
       'Could not read amount, amount_local — check the number format'
@@ -193,14 +193,14 @@ describe('import of a real Google Sheet row set', () => {
     const response = await importExecute({
       rows: [
         [
-          'BoostIO 11 month pay',
-          '5802.4',
-          'Date(2021,11,24)',
+          'Example project pay',
+          '4120.5',
+          'Date(2021,10,15)',
           '',
           '',
           'Passive Income',
           'HRK',
-          '754.312',
+          '546.882',
           'Erste Current',
           '',
           'Income',
@@ -212,11 +212,11 @@ describe('import of a real Google Sheet row set', () => {
     const body = await response.json()
     expect(body.skipped_items ?? []).toEqual([])
     expect(body.imported).toBe(1)
-    expect(body.warnings.map((w: { reason: string }) => w.reason).join(' ')).toContain('754.312')
+    expect(body.warnings.map((w: { reason: string }) => w.reason).join(' ')).toContain('546.882')
 
     const db = await getDB()
     const rows = await db.getAll('transactions')
-    expect(rows[0].amount_local).toBeCloseTo(754.31, 2)
+    expect(rows[0].amount_local).toBeCloseTo(546.88, 2)
   })
 
   it('does not re-import a dateless row on a second sync', async () => {
@@ -251,7 +251,7 @@ describe('import of a real Google Sheet row set', () => {
   it('writes nothing for a rejected row', async () => {
     await importExecute({
       rows: [
-        ['Bad', 'nope', 'Date(2026,1,7)', '', '', 'Fun', 'EUR', '', 'Erste Current', '', 'Expense'],
+        ['Bad', 'nope', 'Date(2026,1,3)', '', '', 'Fun', 'EUR', '', 'Erste Current', '', 'Expense'],
       ],
       mapping: MAPPING,
       dry_run: false,

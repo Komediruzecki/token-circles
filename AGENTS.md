@@ -77,6 +77,14 @@ SVG icon — reuse one from the file you are editing, or add a new icon componen
 
 **Commits have one author: the repository owner.** Never add a `Co-Authored-By` trailer.
 
+**Example data is made up.** Nothing from anyone's account goes into this repository, the
+maintainer's included. That covers tests, fixtures, seeds, comments, docs, both changelogs, commit
+messages, PR texts and pictures. It covers amounts, balances, budgets, salaries, loan terms, payees,
+employers, people, account and card numbers, and statement or spreadsheet lines, also when only the
+amount or only the name is left of one. A bug found in someone's data gets a test with invented rows
+of the same shape: round or plainly invented amounts, "Example Shop" or a shop anyone knows, and
+account numbers that fail their checksum (`exampleData.test.ts` checks those).
+
 ## Running it
 
 ```bash

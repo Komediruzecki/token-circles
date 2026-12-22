@@ -139,7 +139,7 @@ const expected: Record<string, string | null> = {
   // Tax
   Tax: 'tax',
   // Loans
-  MG18Loan: 'loan',
+  FlatLoan: 'loan',
   Loan: 'loan',
   'Credit Card': 'loan',
   Debt: 'loan',
@@ -159,12 +159,12 @@ const expected: Record<string, string | null> = {
   Miscellaneous: 'other',
   Uncategorized: 'other',
   // Explicit nulls — these should NOT match any pattern
-  IB: null,
+  XB: null,
   Revolut: null,
-  WGiro: null,
-  WRev: null,
+  XGiro: null,
+  XRev: null,
   'Erste Current': null,
-  'Revolut Joint': null,
+  'Shared Revolut': null,
 }
 
 describe('findIcon pattern matching', () => {
