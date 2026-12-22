@@ -15,8 +15,8 @@ All notable changes to Token Circles are documented here. The format is based on
   first, the plan second, as approved in the 6.0.1 audit (section 6) and reworked after the review
   of #937. The payee is learned from the loan's linked payments (`loan_payments` rows and its
   bill's `bill_payments`): the marks a strict majority of them share and some other charge carries
-  too, month names and dates left out (`identity.ts`), or the bill's payee words when none is
-  linked. Due dates are the plan's up to today, plus the months on the loan's day the payee's
+  too, month names and dates left out (`identity.ts`), and the bill's payee words until a linked
+  payment carries them. Due dates are the plan's up to today, plus the months on the loan's day the payee's
   charges reach before or after it, so a loan entered from today's balance keeps its history.
   Passes, each charge and due date taken once: A (full identity, the plan's amount within 15 days,
   an expense, on the linked payments' account: found), D (the plan's extra payments, fees, interim
@@ -108,7 +108,10 @@ All notable changes to Token Circles are documented here. The format is based on
   in the bill's payee words, or, for a loan with no bill, when three or more other charges in its
   words fit the plan (`identity.ts` `LONE_TEACHES_AFTER`). Answering "3 payments to" another text
   first used to turn 11 found payments into questions and drop the extra payment, the fee and the
-  late payment. A lone link in other words still teaches nothing.
+  late payment. A lone link in other words still teaches nothing. The bill's payee words count
+  beside what is learned until a linked payment carries them (`identity.ts` `billOnly`): for a bill
+  that had linked no payment yet, answering about another text first, or picking one payment by
+  hand, made the matcher forget them, and nothing was found any more.
 - **A fee or an extra payment the plan doesn't have**, in only some of the payee's words, needs two
   of its distinctive marks or one like a contract number (a digit in it, or parts joined by a
   hyphen or a slash: `match.ts` `namesTheLoan`). One shared word made a grocery row a fee.
