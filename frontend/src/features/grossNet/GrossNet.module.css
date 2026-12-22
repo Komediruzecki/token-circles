@@ -673,6 +673,11 @@
   .header h1 {
     font-size: 20px;
   }
+
+  /* The dearest job there is keeps its name, its i and its amount on one line. */
+  .row .what {
+    font-size: 15px;
+  }
 }
 
 /* Wide enough for the questions beside the answer. */

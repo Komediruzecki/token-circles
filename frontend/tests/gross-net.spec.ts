@@ -70,6 +70,13 @@ async function faults(page: Page): Promise<string[]> {
         if (!beside && !amount.includes('€0.00')) out.push(`coins over the words of ${amount}`)
       }
     }
+    const cost = root.querySelector('[data-test-id="gross-net-cost"]')!.closest('div')!
+    const name = document.createRange()
+    name.selectNodeContents(
+      [...cost.querySelectorAll('*')].find((el) => el.firstChild?.nodeValue?.startsWith('Costs'))!
+        .firstChild!
+    )
+    if (name.getClientRects().length > 1) out.push('"Costs your employer" breaks in two')
     const ends = [...root.querySelectorAll('dd > span')].map((el) => el.getBoundingClientRect())
     if (ends.some((box) => Math.abs(box.right - ends[0]!.right) > 0.5)) {
       out.push('the amounts do not line up')
