@@ -23,6 +23,7 @@ import {
 } from 'solid-js'
 import { cashFlowSides } from '../../../../shared/cashFlow'
 import ChartFrame from '../../components/charts/ChartFrame'
+import { keyedRows } from '../../core/keyedRows'
 import styles from './CashFlowChart.module.css'
 import { cashFlowLayout, FLOW_MIN_WIDTH } from './cashFlowLayout'
 import type { CashFlowReply, FlowItem } from '../../../../shared/cashFlow'
@@ -186,62 +187,73 @@ export default function CashFlowChart(props: CashFlowChartProps) {
         fallback={
           <div class={styles.lists} data-test-id="analytics-flow-lists">
             <For each={['left', 'right'] as const}>
-              {(side) => (
-                <section class={styles.list} aria-labelledby={`${uid}-${side}`}>
-                  <h3 id={`${uid}-${side}`} class={styles.listTitle}>
-                    {SIDE_TITLE[side]}
-                  </h3>
-                  <ul class={styles.rows} aria-labelledby={`${uid}-${side}`}>
-                    <For each={side === 'left' ? sides().left : sides().right}>
-                      {(item) => (
-                        <li>
-                          <button
-                            type="button"
-                            class={`${styles.row} ${rowClass(item)}`}
-                            aria-label={spoken(item)}
-                            aria-expanded={item.kind === 'more' ? false : undefined}
-                            data-flow-side={side}
-                            data-flow-key={item.key}
-                            data-test-id={`analytics-flow-row-${side}-${item.key}`}
-                            onClick={() => {
-                              press(item, side)
-                            }}
-                          >
-                            <span class={styles.rowHead}>
-                              <span class={styles.rowName}>{item.name}</span>
-                              <span class={styles.rowAmount}>
-                                {props.money(item.cents)}
-                                <Show when={item.kind === 'more'}>
-                                  <Chevron />
-                                </Show>
-                              </span>
-                            </span>
-                            <span class={styles.track} aria-hidden="true">
-                              <span
-                                class={styles.fill}
-                                style={{ width: `${Math.max(1, item.share * 100).toFixed(1)}%` }}
-                              />
-                            </span>
-                          </button>
-                        </li>
-                      )}
-                    </For>
-                  </ul>
-                  <Show when={isOpen(side)}>
-                    <button
-                      type="button"
-                      class={styles.fewer}
-                      aria-expanded="true"
-                      data-test-id={`analytics-flow-fewer-${side}`}
-                      onClick={() => {
-                        fold(side)
-                      }}
-                    >
-                      {FEWER[side]}
-                    </button>
-                  </Show>
-                </section>
-              )}
+              {(side) => {
+                const rows = keyedRows(
+                  () => sides()[side],
+                  (item) => item.key
+                )
+                return (
+                  <section class={styles.list} aria-labelledby={`${uid}-${side}`}>
+                    <h3 id={`${uid}-${side}`} class={styles.listTitle}>
+                      {SIDE_TITLE[side]}
+                    </h3>
+                    <ul class={styles.rows} aria-labelledby={`${uid}-${side}`}>
+                      <For each={rows.keys()}>
+                        {(key) => {
+                          const item = rows.row(key)
+                          return (
+                            <li>
+                              <button
+                                type="button"
+                                class={`${styles.row} ${rowClass(item())}`}
+                                aria-label={spoken(item())}
+                                aria-expanded={item().kind === 'more' ? false : undefined}
+                                data-flow-side={side}
+                                data-flow-key={item().key}
+                                data-test-id={`analytics-flow-row-${side}-${item().key}`}
+                                onClick={() => {
+                                  press(item(), side)
+                                }}
+                              >
+                                <span class={styles.rowHead}>
+                                  <span class={styles.rowName}>{item().name}</span>
+                                  <span class={styles.rowAmount}>
+                                    {props.money(item().cents)}
+                                    <Show when={item().kind === 'more'}>
+                                      <Chevron />
+                                    </Show>
+                                  </span>
+                                </span>
+                                <span class={styles.track} aria-hidden="true">
+                                  <span
+                                    class={styles.fill}
+                                    style={{
+                                      width: `${Math.max(1, item().share * 100).toFixed(1)}%`,
+                                    }}
+                                  />
+                                </span>
+                              </button>
+                            </li>
+                          )
+                        }}
+                      </For>
+                    </ul>
+                    <Show when={isOpen(side)}>
+                      <button
+                        type="button"
+                        class={styles.fewer}
+                        aria-expanded="true"
+                        data-test-id={`analytics-flow-fewer-${side}`}
+                        onClick={() => {
+                          fold(side)
+                        }}
+                      >
+                        {FEWER[side]}
+                      </button>
+                    </Show>
+                  </section>
+                )
+              }}
             </For>
           </div>
         }
@@ -257,61 +269,70 @@ export default function CashFlowChart(props: CashFlowChartProps) {
                 data-test-id="analytics-flow-drawing"
               >
                 <For each={['left', 'right'] as const}>
-                  {(side) => (
-                    <g role="list" aria-label={SIDE_TITLE[side]}>
-                      <For each={l().nodes.filter((n) => n.side === side)}>
-                        {(node) => (
-                          <g role="listitem">
-                            <g
-                              role="button"
-                              tabIndex={0}
-                              class={`${styles.item} ${rowClass(node.item)}`}
-                              aria-label={spoken(node.item)}
-                              aria-expanded={node.item.kind === 'more' ? 'false' : undefined}
-                              data-flow-side={side}
-                              data-flow-key={node.item.key}
-                              data-test-id={`analytics-flow-node-${side}-${node.item.key}`}
-                              onClick={() => {
-                                press(node.item, side)
-                              }}
-                              onKeyDown={(e) => {
-                                if (e.key === 'Enter' || e.key === ' ') {
-                                  e.preventDefault()
-                                  press(node.item, side)
-                                }
-                              }}
-                            >
-                              <path d={node.ribbon} class={styles.ribbon} />
-                              <rect
-                                x={node.x}
-                                y={node.y}
-                                width={l().nodeW}
-                                height={node.h}
-                                rx={3}
-                                class={styles.node}
-                              />
-                              <text
-                                x={node.labelX}
-                                y={node.nameY}
-                                text-anchor={node.anchor}
-                                class={styles.name}
-                              >
-                                {node.label}
-                              </text>
-                              <text
-                                x={node.labelX}
-                                y={node.amountY}
-                                text-anchor={node.anchor}
-                                class={styles.amount}
-                              >
-                                {node.amountText}
-                              </text>
-                            </g>
-                          </g>
-                        )}
-                      </For>
-                    </g>
-                  )}
+                  {(side) => {
+                    const nodes = keyedRows(
+                      () => l().nodes.filter((n) => n.side === side),
+                      (node) => node.item.key
+                    )
+                    return (
+                      <g role="list" aria-label={SIDE_TITLE[side]}>
+                        <For each={nodes.keys()}>
+                          {(key) => {
+                            const node = nodes.row(key)
+                            return (
+                              <g role="listitem">
+                                <g
+                                  role="button"
+                                  tabIndex={0}
+                                  class={`${styles.item} ${rowClass(node().item)}`}
+                                  aria-label={spoken(node().item)}
+                                  aria-expanded={node().item.kind === 'more' ? 'false' : undefined}
+                                  data-flow-side={side}
+                                  data-flow-key={node().item.key}
+                                  data-test-id={`analytics-flow-node-${side}-${node().item.key}`}
+                                  onClick={() => {
+                                    press(node().item, side)
+                                  }}
+                                  onKeyDown={(e) => {
+                                    if (e.key === 'Enter' || e.key === ' ') {
+                                      e.preventDefault()
+                                      press(node().item, side)
+                                    }
+                                  }}
+                                >
+                                  <path d={node().ribbon} class={styles.ribbon} />
+                                  <rect
+                                    x={node().x}
+                                    y={node().y}
+                                    width={l().nodeW}
+                                    height={node().h}
+                                    rx={3}
+                                    class={styles.node}
+                                  />
+                                  <text
+                                    x={node().labelX}
+                                    y={node().nameY}
+                                    text-anchor={node().anchor}
+                                    class={styles.name}
+                                  >
+                                    {node().label}
+                                  </text>
+                                  <text
+                                    x={node().labelX}
+                                    y={node().amountY}
+                                    text-anchor={node().anchor}
+                                    class={styles.amount}
+                                  >
+                                    {node().amountText}
+                                  </text>
+                                </g>
+                              </g>
+                            )
+                          }}
+                        </For>
+                      </g>
+                    )
+                  }}
                 </For>
                 <g aria-hidden="true">
                   <rect
