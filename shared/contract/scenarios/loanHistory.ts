@@ -429,4 +429,40 @@ export const loanHistory = [
       ).toBe(0);
     }
   ),
+  scenario(
+    'a backup that marks one month of a loan as paid another way twice is refused whole',
+    async (api, expect) => {
+      const fixture = auditLoan(today());
+      const loan = await exactLoan(api, expect, fixture);
+      const month = fixture.due[3]!;
+      expectOk(
+        expect,
+        await api.post(`/api/loans/${loan}/payments`, {
+          links: [{ transaction_id: null, due_date: month.date, role: 'installment', amount: 300 }],
+        }),
+        'POST paid another way'
+      );
+      const file = (await api.unscoped.get('/api/export')).body;
+      const twice = structuredClone(file);
+      const row = twice.loanPayments.find((r: Json) => r.loan_id === loan)!;
+      twice.loanPayments.push({ ...row, id: Number(row.id) + 1000, run_id: 'another-run' });
+      // Refused before anything is replaced, naming the row, as the other unique keys are.
+      // (The Worker answers 422, local-first 500, as for every file its check refuses.)
+      const refused = await api.unscoped.post('/api/import', twice);
+      if (api.runtime === 'worker') {
+        expect(refused.status).toBe(422);
+        expect(
+          /^loanPayments\[\d+\] marks \d{4}-\d{2}-\d{2} of loan \d+ as paid another way twice$/.test(
+            String(refused.body?.error)
+          ),
+          String(refused.body?.error)
+        ).toBe(true);
+      } else {
+        expect(refused.status).toBeGreaterThanOrEqual(400);
+      }
+      const kept = await history(api, expect, loan);
+      expect(kept.linked.filter((l: Json) => l.transaction_id === null)).toHaveLength(1);
+      expect((await api.stored(api.profile))['loan payments']).toBe(1);
+    }
+  ),
 ];
