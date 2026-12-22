@@ -371,6 +371,108 @@ export const analytics = [
     });
   }),
 
+  scenario(
+    'the cash flow of a period, by category, adding up to its totals',
+    async (api, expect) => {
+      // March 2025 of the year above: Rent, Food on three days, 20 with no category, the pay.
+      await year2025(api, expect);
+      const groceries = await category(api, expect, 'Groceries', '#43a047');
+      const lent = await added(api, expect, '/api/categories', {
+        name: 'Lent out',
+        type: 'expense',
+        color: '#f59e0b',
+        icon: 'tag',
+        exclude_from_totals: true,
+      });
+      // An expense filed under an income category still counts as spending, under its own name.
+      const bonus = await category(api, expect, 'Bonus', '#00897b', 'income');
+      await addTransaction(api, expect, {
+        description: 'Lent to a friend',
+        amount: 300,
+        date: '2025-03-12',
+        category_id: lent,
+      });
+      await addTransaction(api, expect, {
+        description: 'Odd one',
+        amount: 0.1,
+        date: '2025-03-30',
+        category_id: bonus,
+      });
+      await addTransaction(api, expect, {
+        description: 'Odd two',
+        amount: 0.2,
+        date: '2025-03-31',
+        category_id: bonus,
+      });
+      // The other profile's Groceries: one row with this profile's when both are selected.
+      const theirGroceries = await category(api.other, expect, 'Groceries', '#43a047');
+      await addTransaction(api.other, expect, {
+        description: 'Their market',
+        amount: 19.5,
+        date: '2025-03-20',
+        category_id: theirGroceries,
+      });
+      await addTransaction(api, expect, {
+        description: 'Market',
+        amount: 10.5,
+        date: '2025-03-21',
+        category_id: groceries,
+      });
+
+      const march = '/api/analytics/cash-flow?from=2025-03-01&to=2025-03-31';
+      expect(await read(api, expect, march)).toEqual({
+        income: 2500,
+        expense: 911.3,
+        incomeCategories: [{ name: 'Salary', amount: 2500 }],
+        expenseCategories: [
+          { name: 'Rent', amount: 800 },
+          { name: 'Food', amount: 80.5 },
+          { name: 'Uncategorized', amount: 20, uncategorised: true },
+          { name: 'Groceries', amount: 10.5 },
+          { name: 'Bonus', amount: 0.3 },
+        ],
+      });
+      // The same days as the monthly figures count, to the cent.
+      const stats = (await read(
+        api,
+        expect,
+        '/api/stats/monthly?from=2025-03-01&to=2025-03-31'
+      )) as Json[];
+      expect(stats.find((r) => r.month === '2025-03')).toMatchObject({ income: 2500 });
+      expect(Number(stats.find((r) => r.month === '2025-03')!.expense.toFixed(2))).toBe(911.3);
+
+      // Excluded from totals, unless asked for.
+      const withExcluded = await read(api, expect, `${march}&include_excluded=1`);
+      expect(withExcluded.expense).toBe(1211.3);
+      expect(withExcluded.expenseCategories[1]).toEqual({ name: 'Lent out', amount: 300 });
+
+      // Both profiles: one Groceries, and the other profile's Fuel.
+      const both = await read(api.household, expect, march);
+      expect(both.expense).toBe(990.8);
+      expect(both.expenseCategories).toContainEqual({ name: 'Groceries', amount: 30 });
+      expect(both.expenseCategories).toContainEqual({ name: 'Fuel', amount: 60 });
+      expect(both.expenseCategories.filter((c: Json) => c.name === 'Groceries')).toHaveLength(1);
+
+      // A range's days, and nothing on the days around them.
+      expect(
+        (await read(api, expect, '/api/analytics/cash-flow?from=2025-03-22&to=2025-07-04'))
+          .expenseCategories
+      ).toEqual([
+        { name: 'Food', amount: 47 },
+        { name: 'Bonus', amount: 0.3 },
+      ]);
+      expect(
+        await read(api, expect, '/api/analytics/cash-flow?from=2024-03-01&to=2024-03-31')
+      ).toEqual({ income: 0, expense: 0, incomeCategories: [], expenseCategories: [] });
+
+      // No days asked for: refused, not guessed.
+      const bare = await api.get('/api/analytics/cash-flow');
+      expect(bare.status).toBe(400);
+      const reversed = await api.get('/api/analytics/cash-flow?from=2025-03-31&to=2025-03-01');
+      expect(reversed.status).toBe(400);
+    }
+  ),
+
   scenario('income and expense, month by month', async (api, expect) => {
     const lastMonth = monthStart(-1).slice(0, 7);
     const thisMonth = monthStart(0).slice(0, 7);

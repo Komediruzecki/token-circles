@@ -198,7 +198,7 @@ test.describe('Smart Guided Tours', () => {
     expect(seenTitles).toHaveLength(57)
     expect(seenTitles).toContain('transactions:Smart filters')
     expect(seenTitles).toContain('transactions:Transaction table')
-    expect(seenTitles).toContain('analytics:Budget flow diagram')
+    expect(seenTitles).toContain('analytics:Cash flow')
     expect(seenTitles).toContain('settings:Currency')
     expect(seenTitles).toContain('settings:Theme')
     expect(seenTitles).toContain('settings:Storage mode')

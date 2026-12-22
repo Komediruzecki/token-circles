@@ -28,7 +28,7 @@ import type { FailureMode } from './dashboardFixtures'
 const YEAR = new Date().getFullYear() - 1
 const DAY = `${YEAR}-09-03`
 
-function analyticsAnswer(path: string, query: URLSearchParams): unknown {
+function analyticsAnswer(path: string, _query: URLSearchParams): unknown {
   switch (path) {
     case '/api/stats/monthly':
       return [
@@ -36,9 +36,17 @@ function analyticsAnswer(path: string, query: URLSearchParams): unknown {
         { month: `${YEAR}-09`, income: 4500, expense: 1200 },
       ]
     case '/api/analytics/category-trends':
-      return query.get('type') === 'income'
-        ? { labels: ['Aug', 'Sep'], datasets: [{ category: 'Sample Salary', data: [4000, 4500] }] }
-        : { labels: ['Aug', 'Sep'], datasets: [{ category: 'Sample Groceries', data: [500, 400] }] }
+      return {
+        labels: ['Aug', 'Sep'],
+        datasets: [{ category: 'Sample Groceries', data: [500, 400] }],
+      }
+    case '/api/analytics/cash-flow':
+      return {
+        income: 8500,
+        expense: 2700,
+        incomeCategories: [{ name: 'Sample Salary', amount: 8500 }],
+        expenseCategories: [{ name: 'Sample Groceries', amount: 2700 }],
+      }
     case '/api/analytics/daily-heatmap':
       return { dates: { [DAY]: 40 } }
     case '/api/analytics/distinct-years':
@@ -86,19 +94,18 @@ const READS: AnalyticsRead[] = [
       'analytics-net-kept',
       'analytics-qrate',
       'analytics-quarters',
-      'analytics-flow',
     ],
   },
   {
     name: 'the spending by category (/api/analytics/category-trends?type=expense)',
     path: '/api/analytics/category-trends',
     query: '?type=expense',
-    cards: ['analytics-by-category', 'analytics-flow'],
+    cards: ['analytics-by-category'],
   },
   {
-    name: 'the income by category (/api/analytics/category-trends?type=income)',
-    path: '/api/analytics/category-trends',
-    query: '?type=income',
+    // The cash flow's own read: sources and categories with the totals they add up to.
+    name: '/api/analytics/cash-flow',
+    path: '/api/analytics/cash-flow',
     cards: ['analytics-flow'],
   },
   {

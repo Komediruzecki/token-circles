@@ -61,8 +61,7 @@ vi.mock('../../core/api', async (importOriginal) => {
 })
 
 /**
- * One counter per reader on the page. Spending and income by category share a path; they differ
- * in their `type`.
+ * One counter per reader on the page.
  */
 const READERS = [
   {
@@ -82,8 +81,8 @@ const READERS = [
     follows: ['analytics'],
   },
   {
-    reader: 'the income by category',
-    reads: () => count((u) => u.startsWith('/api/analytics/category-trends?type=income')),
+    reader: 'the cash flow',
+    reads: () => count((u) => pathOf(u) === '/api/analytics/cash-flow'),
     follows: ['analytics'],
   },
   {
