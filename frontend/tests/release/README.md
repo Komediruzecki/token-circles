@@ -48,6 +48,14 @@ blocked and every other request aborted. Per tab, not per context: an old tab th
 new build went live would otherwise get the new `index.html`, reload onto the new build, and close the
 connection whose blocking the case is about.
 
+## An older build's data in the candidate (section 18)
+
+`s18-v6-local-upgrade.spec.ts` writes a profile with the old build's own code, loads the candidate on it, and
+compares every row. It covers two jumps, each skipped without its folder in `RELEASE_BUILDS_DIR`: `v5176`
+(v5.17.6, for somebody who comes back after a long time) and `previous` (the last release, the jump everybody
+makes). The builds are made as above. When a release raises the browser database's version, add what the new
+version creates to `addedSince13`, and to `changes` of `previous` any field it may change on a row that exists.
+
 ## The benchmarks gate in production (circles part 2)
 
 `s17-benchmarks-gate.spec.ts` reads the candidate's production build, `<builds>/rc` as above, and is skipped
