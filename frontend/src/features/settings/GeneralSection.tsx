@@ -117,7 +117,7 @@ export function GeneralSection(props: { state: SettingsState }) {
       </div>
 
       <div class={styles.card} data-tour="settings-currency">
-        <CardHead icon={<IconCoin />} title="Base Currency" />
+        <CardHead icon={<IconCoin />} title="Base currency" />
         <form class={styles.currencyForm} {...currencyForm.attrs}>
           <FormNotice form={currencyForm} />
           <Field

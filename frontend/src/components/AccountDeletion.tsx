@@ -72,9 +72,9 @@ export default function AccountDeletion() {
         <div>
           <div class={styles['danger-zone-item-title']}>Delete your account</div>
           <div class={styles['danger-zone-item-desc']}>
-            Permanently deletes your account and every profile's data — transactions, accounts,
-            budgets, bills, goals, receipts, everything — and cancels your subscription. This cannot
-            be undone.
+            Permanently deletes your account and every profile's data: transactions, accounts,
+            budgets, bills, goals, receipts, everything. It cancels your subscription too. This
+            cannot be undone.
           </div>
         </div>
         <Show when={!confirming()}>

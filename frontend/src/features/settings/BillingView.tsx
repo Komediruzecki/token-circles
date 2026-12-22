@@ -62,13 +62,14 @@ export function BillingView(props: { state: SettingsState }) {
             style="margin: 0 0 16px; font-size: 13px; color: var(--text-secondary);"
             data-testid="billing-verify-email-notice"
           >
-            Confirm your email address before subscribing — receipts, renewal notices and the way
+            Confirm your email address before subscribing. Receipts, renewal notices and the way
             back into your account all go there.{' '}
             <ResendVerification variant="inline" data-testid="billing-resend-verification" />
           </p>
         </Show>
         <BillingPlans
           currentPlan={() => billing()?.plan ?? 'free'}
+          manageElsewhere={canManageBilling()}
           configured={() => billing()?.configured ?? false}
           availablePlans={() => billing()?.availablePlans ?? []}
           comped={() => billing()?.status === 'comped'}

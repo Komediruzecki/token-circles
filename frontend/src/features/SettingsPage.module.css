@@ -605,6 +605,23 @@ select.form-control:disabled {
   color: var(--text);
 }
 
+/* ── 44 px targets on a touch screen ──
+   Every button, select and button-like link in a section, the components' own included (two-step
+   verification, passkeys, devices, the household list, the billing portal link): several were 20
+   to 36 px tall on a phone. Switches keep their own size; inline text links are not boxes. */
+@media (pointer: coarse) {
+  .content :is(button, select):not([role='switch']) {
+    min-height: 44px;
+  }
+
+  /* A link drawn as a button (Open Who owes whom). */
+  .content a[class*='btn'] {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+}
+
 /* ── Responsive ── */
 @media (max-width: 720px) {
   .layout {

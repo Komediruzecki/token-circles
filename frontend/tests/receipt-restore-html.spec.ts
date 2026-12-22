@@ -117,7 +117,7 @@ async function restoreLocallyWith(page: Page, file: ReceiptFile): Promise<void> 
   await gotoServerless(page, 'settings', 'settings-header')
   await page.getByTestId('settings-tab-data').click()
   const downloading = page.waitForEvent('download')
-  await page.getByRole('button', { name: 'Export Full Backup (JSON)' }).click()
+  await page.getByRole('button', { name: 'Export full backup (JSON)' }).click()
   const backup = JSON.parse(await readFile((await (await downloading).path())!, 'utf8')) as Backup
   // The newest transaction, which the list shows first.
   const newest = [...backup.transactions].sort((a, b) =>

@@ -270,7 +270,7 @@ export default function DangerZone(props: DangerZoneProps) {
       <div class={styles['danger-zone-selector-card']}>
         <div class={styles['danger-zone-selector-header']}>
           <label class={styles['danger-zone-selector-label']} for="danger-profile-select">
-            Target Profile for Destructive Actions:
+            Profile
           </label>
         </div>
         <div class={styles['select-wrapper']}>

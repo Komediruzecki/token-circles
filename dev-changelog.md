@@ -35,7 +35,9 @@ and Delete account under Billing.
   address (`#settings?view=billing|api`, a history entry), so Back returns; the subview's
   `SubviewHead` has a back control naming its section and an `h2` that takes focus. Closing puts
   focus on the row. A subview opened from a link closes to its section with `replaceState`.
-- **Old links keep working** (`resolveSettingsRequest`): `tab=billing` opens Plan & billing,
+- **Old links keep working** (`resolveSettingsRequest`, which reads `OLD_NAMES` with `Object.hasOwn`:
+  `tab in OLD_NAMES` was true for `constructor` and `toString`, and opened Settings with no
+  section): `tab=billing` opens Plan & billing,
   `tab=api` opens API access, `tab=exports` opens Household (with `&household=<id>` read by
   `HouseholdManager` as before). The household invite and join mails (`emailTemplates.ts`) and
   their Activity rows (`activityStore.ts`) now say `tab=household`; `ActivityPanel` hands any name
@@ -49,7 +51,14 @@ and Delete account under Billing.
   notice). A plan without email alerts could not save the address before, as the two were one
   form behind the plan lock; now it can. Email reminders says which address the mails go to, with
   Change, which opens Account. The pending block, Send again and Cancel change moved with it.
-- **Signs in with**: "Email and password" or "Google", from `/api/auth/me`'s `auth_provider`.
+- **Signs in with**: "Email and password", "Google", or "Google or password". Linking Google to an
+  account with a password sets `auth_provider` to 'google' and keeps `password_hash`
+  (`worker/src/auth.ts`), and `/api/auth/login` reads only the hash, so `auth_provider` alone named
+  such an account Google. `/api/auth/me` now also answers `has_password` (`password_hash IS NOT
+NULL`), which `features/settings/signInMethod.ts` reads; a Worker without it falls back to
+  `auth_provider`. The row shows nothing until `/api/auth/me` has answered, where it said "Email
+  and password" to everyone meanwhile. With no password the reset button reads "Send a link to
+  set a password".
   **Set a new password**: there is no change-password endpoint. Account sends the reset link the
   sign-in screen's Forgot password sends (`POST /api/auth/forgot-password`, behind the same
   Turnstile check, `CaptchaCheck` with `CAPTCHA_ACTIONS.signIn`) to the account's address.
@@ -80,6 +89,25 @@ and Delete account under Billing.
   a card of its own, three boxes deep). Email reminders said "Requires a paid plan." on every plan
   that has email alerts (the `Show`'s fallback was the wrong way round); it now says nothing
   there.
+- **Polish** (its own commit; sizes, headings and words only, nothing moves):
+  - Every button and select in a section, the moved components' own included, is at least 44 px
+    tall on a touch screen (`SettingsPage.module.css`, `@media (pointer: coarse)`, switches
+    excepted): the devices' Sign out, Enable two-factor, Add a passkey, the profile list's Edit
+    (now 13 px text at full opacity, where it was 11 px at 0.6), Select all, Clear and Manage or
+    cancel your subscription were 20 to 37 px. `settings-sections.spec.ts` holds them at 44 px
+    on a touch phone at 390 px (37 px for the Security buttons without the rule).
+  - Who owes whom and Multi-user households & sharing take Settings' `CardHead` (an icon tile and
+    the same title), from `HouseholdManager`.
+  - Plan & billing: a tier with no price says "Coming soon" as words, not as a primary button
+    that cannot be pressed; the current plan's card offers no second Manage subscription when
+    the link under the status line is there (`BillingPlans`' new `manageElsewhere`); the Free card
+    shows its price as EUR 0 under its name, where it said Free twice.
+  - No em dashes in what Settings shows: the plan status lines and the billing, test-mail,
+    two-step and passkey toasts, the confirm-email notice, the update line under the version,
+    Delete account's text, and two lines of the plans. Each is short sentences now, meaning kept;
+    the dash that stands for "none" in the plans' limits stays.
+  - Sentence case: Base currency, Export full backup (JSON), Restore backup, Select all, and the
+    Danger zone's picker is labelled "Profile" (it said "Target Profile for Destructive Actions:").
 - **Words that named the old places**: the cross-profile transfer refusal in both runtimes ("Who
   owes whom in Settings, Household"), `localOnly.ts` ("under Data, in the Danger Zone"), the
   Settings tour (`spotlightStore.ts`: the header and tabs steps, and storage "In Data"), whose

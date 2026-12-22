@@ -46,14 +46,14 @@ export function HouseholdSection(props: { state: SettingsState }) {
           <div style="margin-bottom: 12px; display: flex; gap: 8px;">
             <button
               class={styles.btnSecondary}
-              style="padding: 4px 12px; font-size: 12px;"
+              style="padding: 4px 12px; font-size: 13px;"
               onclick={selectAllHousehold}
             >
-              Select All
+              Select all
             </button>
             <button
               class={styles.btnSecondary}
-              style="padding: 4px 12px; font-size: 12px;"
+              style="padding: 4px 12px; font-size: 13px;"
               onclick={clearHousehold}
             >
               Clear
@@ -117,7 +117,7 @@ export function HouseholdSection(props: { state: SettingsState }) {
                             renameForm.open(profile)
                           }}
                           title="Rename profile"
-                          style="margin-left: auto; padding: 2px 6px; font-size: 11px; opacity: 0.6;"
+                          style="margin-left: auto; padding: 2px 10px; font-size: 13px;"
                         >
                           Edit
                         </button>

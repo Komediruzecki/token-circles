@@ -90,8 +90,7 @@ export function AboutSection(props: { state: SettingsState }) {
           <p style="margin-top: 8px; color: var(--text-secondary); font-size: 11px; font-family: monospace;">
             v{displayVersion()} {__GIT_SHA__ !== 'unknown' ? `(${__GIT_SHA__})` : ''}
             <Show when={updateAvailable() && serverVersion()}>
-              {' '}
-              — v{serverVersion()} available, loads on your next navigation
+              {'. '}v{serverVersion()} is available and loads on your next navigation.
             </Show>
           </p>
           <div style="margin-top: 12px;">

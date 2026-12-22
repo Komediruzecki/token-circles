@@ -283,19 +283,19 @@ export function createSettingsState() {
     if (b.status === 'comped')
       return {
         color: 'var(--text-secondary)',
-        text: `You're on the ${name} plan, granted — no payment method attached${
-          b.renews_at ? `, until ${fmtBillingDate(b.renews_at)}` : ''
-        }.`,
+        text: `You're on the ${name} plan, granted${
+          b.renews_at ? ` until ${fmtBillingDate(b.renews_at)}` : ''
+        }. No payment method is attached.`,
       }
     if (b.cancel_at_period_end)
       return {
         color: 'var(--warning-text)',
-        text: `Your ${name} plan is canceled — you keep access until ${fmtBillingDate(b.renews_at)}, then move to Free.`,
+        text: `Your ${name} plan is canceled. You keep access until ${fmtBillingDate(b.renews_at)}, then move to Free.`,
       }
     if (b.status === 'past_due')
       return {
         color: 'var(--danger-text)',
-        text: `Your ${name} plan payment is past due — update your card to keep access.`,
+        text: `Your ${name} plan payment is past due. Update your card to keep access.`,
       }
     // Which interval, now that the status route returns it. Worth saying: monthly and annual are
     // the same tier at different prices, so "the Basic plan" alone left the one number a person
@@ -309,7 +309,7 @@ export function createSettingsState() {
           : ''
     return {
       color: 'var(--text-secondary)',
-      text: `You're on the ${name} plan${billed}${b.renews_at ? ` — renews ${fmtBillingDate(b.renews_at)}` : ''}.`,
+      text: `You're on the ${name} plan${billed}.${b.renews_at ? ` It renews on ${fmtBillingDate(b.renews_at)}.` : ''}`,
     }
   }
   /** See hasManageableSubscription — a comped plan has no Stripe subscription to manage. */
@@ -437,9 +437,9 @@ export function createSettingsState() {
         // saying out loud -- it is the thing they would otherwise reload the page to check.
         done: (name) =>
           data.resumed
-            ? `Back on the ${name} plan — it will renew, not end.`
+            ? `Back on the ${name} plan. It will renew, not end.`
             : `Switched to the ${name} plan.`,
-        slow: 'Plan changed. It will show here once Stripe confirms it — reload if it does not.',
+        slow: 'Plan changed. It will show here once Stripe confirms it. Reload if it does not.',
       })
     } catch (e) {
       toast(plainMessage(e, CHECKOUT_FAILED), 'error')
@@ -596,12 +596,12 @@ export function createSettingsState() {
         data.skipped
           ? 'Email is not configured on the server yet (no-op in dev).'
           : type === 'spending'
-            ? 'Spending-report preview sent — check your inbox.'
+            ? 'Spending-report preview sent. Check your inbox.'
             : type === 'budget'
-              ? 'Budget-alert preview sent — check your inbox.'
+              ? 'Budget-alert preview sent. Check your inbox.'
               : type === 'bills'
-                ? 'Bills-reminder preview sent — check your inbox.'
-                : 'Test email sent — check your inbox.',
+                ? 'Bills-reminder preview sent. Check your inbox.'
+                : 'Test email sent. Check your inbox.',
         data.skipped ? 'info' : 'success'
       )
     } catch (e) {
@@ -672,7 +672,7 @@ export function createSettingsState() {
           expectedInterval: billingParams.get('interval'),
           pending: 'Confirming your subscription with Stripe…',
           done: (name) => `${name} plan activated.`,
-          slow: 'Payment received. Your plan will appear here once Stripe confirms it — reload if it does not.',
+          slow: 'Payment received. Your plan will appear here once Stripe confirms it. Reload if it does not.',
         })
       else toast('Checkout canceled.', 'info')
       window.history.replaceState({}, '', window.location.pathname + window.location.hash)
@@ -843,7 +843,7 @@ export function createSettingsState() {
 
     const confirmed = await showConfirm(
       'Restore this backup? Every profile and all financial data in the current storage location will be replaced. Existing data remains unchanged if validation or restore fails.',
-      { confirmText: 'Restore Backup', danger: true }
+      { confirmText: 'Restore backup', danger: true }
     )
     if (!confirmed) return
 
