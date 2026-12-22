@@ -77,6 +77,10 @@ Worker itself with migrations applied.
 New behaviour needs a test that fails without the change. A guard needs a test that fails when the
 guard is removed — it is worth deleting the guard once to check that it does.
 
+Example data is made up, everywhere: tests, fixtures, docs, changelogs, PR texts and screenshots. To
+cover a row from your own bank or sheet, keep its shape and invent the rest (amounts, dates, payees,
+names), and use account numbers that fail their checksum. [AGENTS.md](AGENTS.md) has the full rule.
+
 The Playwright suite is the exception — it drives the real built app against a real Worker:
 
 ```bash

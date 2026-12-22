@@ -63,7 +63,7 @@ describe('matchCategory (longest match)', () => {
   ]
   it('prefers the longer (more specific) keyword regardless of rule order', () => {
     // "spar" (Groceries) is listed first, but the longer "spar food & fuel" wins.
-    expect(matchCategory('SPAR Food & Fuel Zapresic', rules)).toBe('Fuel')
+    expect(matchCategory('SPAR Food & Fuel Example', rules)).toBe('Fuel')
     // A plain SPAR line still matches the short keyword.
     expect(matchCategory('SPAR supermarket', rules)).toBe('Groceries')
   })
@@ -97,11 +97,11 @@ describe('resolveCounterpart (longest signature wins)', () => {
 // ---------------------------------------------------------------------------
 describe('parse utils', () => {
   it('parses number conventions', () => {
-    expect(parseDotNumber('-169.80')).toBeCloseTo(-169.8)
+    expect(parseDotNumber('-128.40')).toBeCloseTo(-128.4)
     expect(parseDotNumber('1,234.56')).toBeCloseTo(1234.56)
     expect(parseEuropeanNumber('2.468,13')).toBeCloseTo(2468.13)
     expect(parseEuropeanNumber('100,00')).toBeCloseTo(100)
-    expect(parseEuropeanNumber('-1,59')).toBeCloseTo(-1.59)
+    expect(parseEuropeanNumber('-2,25')).toBeCloseTo(-2.25)
     expect(parseFlexibleNumber('-60')).toBeCloseTo(-60)
     expect(parseFlexibleNumber('1.234,56')).toBeCloseTo(1234.56)
     expect(parseFlexibleNumber('1,234.56')).toBeCloseTo(1234.56)
@@ -157,9 +157,9 @@ describe('parse utils', () => {
 describe('revolut adapter', () => {
   const csv = [
     'Type,Product,Started Date,Completed Date,Description,Amount,Fee,Currency,State,Balance',
-    'Card Payment,Current,2026-04-30 16:00:26,2026-05-01 12:58:02,Kaufland,-15.69,0.00,EUR,COMPLETED,175.45',
-    'Topup,Current,2026-05-15 19:21:32,2026-05-15 19:21:34,Top-up by *1111,50.00,0.00,EUR,COMPLETED,212.10',
-    'Card Payment,Current,2026-04-09 14:19:06,,Kaufland,-20.34,0.00,EUR,PENDING,',
+    'Card Payment,Current,2026-05-31 10:00:00,2026-06-01 10:00:00,Kaufland,-25.40,0.00,EUR,COMPLETED,474.60',
+    'Topup,Current,2026-06-10 09:00:00,2026-06-10 09:00:02,Top-up by *1111,50.00,0.00,EUR,COMPLETED,524.60',
+    'Card Payment,Current,2026-06-12 10:00:00,,Kaufland,-30.00,0.00,EUR,PENDING,',
   ].join('\n')
 
   it('detects, skips PENDING, classifies by sign', async () => {
@@ -172,11 +172,11 @@ describe('revolut adapter', () => {
     expect(txns).toHaveLength(2) // PENDING dropped
     const kauf = txns[0]
     expect(kauf).toMatchObject({
-      date: '2026-05-01',
+      date: '2026-06-01',
       type: 'Expense',
       meansOfPayment: 'Revolut',
       category: 'Groceries',
-      amount: 15.69,
+      amount: 25.4,
       currency: 'EUR',
     })
   })
@@ -252,9 +252,9 @@ function makePbzXls(lines?: unknown[][]): Uint8Array {
     ['', '01.01.2026', '02.04.2026', '', '', ''],
     ['DATUM', 'VRSTA TRANSAKCIJE', 'OPIS PLACANJA', 'IZNOS', 'VALUTA', ''],
     ...(lines ?? [
-      [new Date(2026, 2, 31), 'Naplacene naknade', 'PRIPIS KAMATE placeholder', -1.59, ' EUR ', ''],
+      [new Date(2026, 2, 31), 'Naplacene naknade', 'PRIPIS KAMATE placeholder', -2.25, ' EUR ', ''],
       [new Date(2026, 2, 30), 'POS placanje', 'POS Revolut**4444* Dublin', -60, ' EUR ', ''],
-      [new Date(2026, 3, 1), 'Pripisane kamate', 'PRIPIS KAMATE', 0.08, ' EUR ', ''],
+      [new Date(2026, 3, 1), 'Pripisane kamate', 'PRIPIS KAMATE', 0.05, ' EUR ', ''],
     ]),
   ]
   const ws = XLSX.utils.aoa_to_sheet(aoa, { cellDates: true })
@@ -296,7 +296,7 @@ describe('pbz adapter', () => {
     expect(interest).toMatchObject({
       type: 'Income',
       category: 'Bank Fees',
-      amount: 0.08,
+      amount: 0.05,
       currency: 'EUR',
     })
   })
@@ -361,8 +361,8 @@ describe('duplicate detection', () => {
     // Same day, same amount, same description → identical CANONICAL rows, but the
     // raw rows differ (times + balance), so they must not be treated as duplicates.
     const csv = mk([
-      'Card Payment,Current,2026-06-11 10:00:00,2026-06-11 11:00:00,CLAUDE,-12.5,0.00,EUR,COMPLETED,100.00',
-      'Card Payment,Current,2026-06-11 14:30:05,2026-06-11 15:00:00,CLAUDE,-12.5,0.00,EUR,COMPLETED,87.50',
+      'Card Payment,Current,2026-06-03 10:00:00,2026-06-03 11:00:00,TESTSHOP,-8.5,0.00,EUR,COMPLETED,100.00',
+      'Card Payment,Current,2026-06-03 14:30:05,2026-06-03 15:00:00,TESTSHOP,-8.5,0.00,EUR,COMPLETED,91.50',
     ])
     const result = await processFiles([{ filename: 'r.csv', bytes: csv, targetAccount: 'Revolut' }])
     expect(result.rows).toHaveLength(2)
@@ -372,7 +372,7 @@ describe('duplicate detection', () => {
 
   it('flags a true duplicate (identical raw statement row twice)', async () => {
     const line =
-      'Card Payment,Current,2026-06-11 10:00:00,2026-06-11 11:00:00,CLAUDE,-12.5,0.00,EUR,COMPLETED,100.00'
+      'Card Payment,Current,2026-06-03 10:00:00,2026-06-03 11:00:00,TESTSHOP,-8.5,0.00,EUR,COMPLETED,100.00'
     const result = await processFiles([
       { filename: 'r.csv', bytes: mk([line, line]), targetAccount: 'Revolut' },
     ])

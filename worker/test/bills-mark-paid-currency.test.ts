@@ -40,7 +40,7 @@ function request(path: string, method: 'GET' | 'POST', body?: unknown) {
 async function createBill(): Promise<number> {
   const res = await request('/api/bills', 'POST', {
     name: 'Rent',
-    amount: 918.81,
+    amount: 640.25,
     frequency: 'monthly',
     dueDate: '2026-08-01',
   });

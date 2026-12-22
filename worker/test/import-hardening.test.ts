@@ -170,7 +170,7 @@ describe('import rejection messages are actionable', () => {
   // assertions in frontend/src/core/storage/__tests__/importFlow.transferResolution.test.ts.
   it('labels a row by date and description, without repeating the row number', async () => {
     const res = await execute({
-      rows: [['2026-05-04', 'Vendite Ecommerce', '45.05', '1,2,3', '1.00']],
+      rows: [['2026-05-06', 'Online shop sale', '38.20', '1,2,3', '1.00']],
       mapping: { date: 0, description: 1, amount: 2, amount_local: 3, exchange_rate: 4 },
       dry_run: true,
     });
@@ -178,7 +178,7 @@ describe('import rejection messages are actionable', () => {
       skipped_items: Array<{ index: number; reason: string; label?: string }>;
     }>();
     expect(body.skipped_items).toHaveLength(1);
-    expect(body.skipped_items[0].label).toBe('2026-05-04 · Vendite Ecommerce');
+    expect(body.skipped_items[0].label).toBe('2026-05-06 · Online shop sale');
     expect(body.skipped_items[0].reason).toContain('Could not read amount_local');
     // The UI already prints the row number; the reason must not repeat it.
     expect(body.skipped_items[0].reason).not.toContain('on row');

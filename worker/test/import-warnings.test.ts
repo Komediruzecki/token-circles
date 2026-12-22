@@ -2,7 +2,7 @@
  * Warnings: rows that import but carry something the user should look at.
  *
  * Parity matters here. The IndexedDB path once rejected rows the Worker accepted, and the same
- * sheet imported clean in the cloud while silently losing 291 rows locally. Both runtimes now run
+ * sheet imported clean in the cloud while silently losing rows locally. Both runtimes now run
  * the same shared checks, and both report the same warnings.
  */
 import { env, SELF } from 'cloudflare:test';
@@ -56,10 +56,10 @@ describe('Worker import warnings', () => {
     const response = await execute({
       rows: [
         {
-          date: '24/12/2021',
-          description: 'BoostIO 11 month pay',
-          amount: '5802.4',
-          amount_local: '754.312',
+          date: '15/11/2021',
+          description: 'Example project pay',
+          amount: '4120.5',
+          amount_local: '546.882',
           category: 'Passive Income',
         },
       ],
@@ -75,13 +75,13 @@ describe('Worker import warnings', () => {
     expect(body.skipped_items ?? []).toEqual([]);
     expect(body.imported).toBe(1);
     expect(body.warnings).toHaveLength(1);
-    expect(body.warnings[0]!.reason).toContain('754.312');
-    expect(body.warnings[0]!.label).toContain('BoostIO 11 month pay');
+    expect(body.warnings[0]!.reason).toContain('546.882');
+    expect(body.warnings[0]!.label).toContain('Example project pay');
 
     const stored = await env.DB.prepare(
       'SELECT amount_local FROM transactions WHERE profile_id = 980'
     ).all();
-    expect(stored.results[0]!.amount_local).toBeCloseTo(754.31, 2);
+    expect(stored.results[0]!.amount_local).toBeCloseTo(546.88, 2);
   });
 
   it("imports a dateless row as today's date rather than dropping it", async () => {
@@ -107,9 +107,7 @@ describe('Worker import warnings', () => {
 
   it('stays quiet for a clean row', async () => {
     const response = await execute({
-      rows: [
-        { date: '2026-01-05', description: 'Konzum', amount: '135.93', category: 'Groceries' },
-      ],
+      rows: [{ date: '2026-01-08', description: 'Konzum', amount: '64.35', category: 'Groceries' }],
       mapping: MAPPING,
       dry_run: false,
     });

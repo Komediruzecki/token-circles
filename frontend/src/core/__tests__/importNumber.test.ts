@@ -51,7 +51,7 @@ describe('separator rules', () => {
 
 describe('rounding to cents', () => {
   it.each([
-    ['754.312', 754.31],
+    ['546.882', 546.88],
     ['1.2345', 1.23],
     ['3.9039', 3.9],
     ['3.575', 3.58], // half rounds up
@@ -61,7 +61,7 @@ describe('rounding to cents', () => {
   })
 
   it('rounds a numeric cell too', () => {
-    expect(parseImportNumber(754.312)).toBeCloseTo(754.31, 8)
+    expect(parseImportNumber(546.882)).toBeCloseTo(546.88, 8)
   })
 })
 
@@ -78,7 +78,7 @@ describe('flags', () => {
   })
 
   it('flags a value that rounding actually moved', () => {
-    expect(parseImportNumberDetailed('754.312').flags).toContain('rounded')
+    expect(parseImportNumberDetailed('546.882').flags).toContain('rounded')
   })
 
   // A sheet that multiplies to convert a currency stores binary-float residue in hundreds of

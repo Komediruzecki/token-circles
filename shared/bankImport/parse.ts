@@ -199,7 +199,7 @@ export function decodeTextSniffed(bytes: Uint8Array, legacyEncoding = 'windows-1
 
 /**
  * Parse a US/JS-formatted number: dot decimal, optional comma thousands.
- * Used for Revolut ("-169.80", "1,234.56").
+ * Used for Revolut ("-128.40", "1,234.56").
  */
 export function parseDotNumber(value: string): number {
   const cleaned = value.replace(/\s/g, '').replace(/,/g, '');

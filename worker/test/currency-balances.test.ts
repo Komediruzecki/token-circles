@@ -38,8 +38,8 @@ describe('account balances use the base-currency value', () => {
       headers: { Cookie: cookie, 'Content-Type': 'application/json', 'X-Profile-Id': '400' },
       body: JSON.stringify({
         description: 'Toll',
-        amount: 19,
-        amount_local: 2.47,
+        amount: 18,
+        amount_local: 2.39,
         currency: 'HRK',
         type: 'expense',
         date: '2026-03-10',
@@ -47,8 +47,8 @@ describe('account balances use the base-currency value', () => {
       }),
     });
     expect(res.status).toBe(200);
-    // 100 EUR − 2.47 EUR = 97.53 (NOT 100 − 19 = 81)
-    expect(await balance()).toBeCloseTo(97.53, 2);
+    // 100 EUR − 2.39 EUR = 97.61 (NOT 100 − 18 = 82)
+    expect(await balance()).toBeCloseTo(97.61, 2);
   });
 
   it('deleting the foreign expense restores the balance exactly', async () => {
@@ -57,8 +57,8 @@ describe('account balances use the base-currency value', () => {
       headers: { Cookie: cookie, 'Content-Type': 'application/json', 'X-Profile-Id': '400' },
       body: JSON.stringify({
         description: 'Toll',
-        amount: 19,
-        amount_local: 2.47,
+        amount: 18,
+        amount_local: 2.39,
         currency: 'HRK',
         type: 'expense',
         date: '2026-03-10',
@@ -66,7 +66,7 @@ describe('account balances use the base-currency value', () => {
       }),
     });
     const { id } = (await created.json()) as { id: number };
-    expect(await balance()).toBeCloseTo(97.53, 2);
+    expect(await balance()).toBeCloseTo(97.61, 2);
 
     const del = await SELF.fetch(`https://example.com/api/transactions/${id}`, {
       method: 'DELETE',
@@ -82,7 +82,7 @@ describe('account balances use the base-currency value', () => {
       headers: { Cookie: cookie, 'Content-Type': 'application/json', 'X-Profile-Id': '400' },
       body: JSON.stringify({
         description: 'Toll',
-        amount: 19,
+        amount: 18,
         amount_local: amountLocal,
         currency: 'HRK',
         type: 'expense',
@@ -94,7 +94,7 @@ describe('account balances use the base-currency value', () => {
   }
 
   it('editing an unrelated field on a foreign row leaves the balance unchanged', async () => {
-    await createFxExpense(2.47); // balance 97.53
+    await createFxExpense(2.39); // balance 97.61
     const id = await env.DB.prepare('SELECT id FROM transactions LIMIT 1').first<{ id: number }>();
     const res = await SELF.fetch(`https://example.com/api/transactions/${id!.id}`, {
       method: 'PUT',
@@ -103,20 +103,20 @@ describe('account balances use the base-currency value', () => {
     });
     expect(res.status).toBe(200);
     // The PUT reverses the old row and re-applies it; because it reverses using
-    // amount_local (baseAmount), not the raw 19 HRK, the net change is zero.
-    expect(await balance()).toBeCloseTo(97.53, 2);
+    // amount_local (baseAmount), not the raw 18 HRK, the net change is zero.
+    expect(await balance()).toBeCloseTo(97.61, 2);
   });
 
   it('changing amount_local on a foreign row re-bases the balance exactly', async () => {
-    const id = await createFxExpense(2.47); // balance 97.53
+    const id = await createFxExpense(2.39); // balance 97.61
     const res = await SELF.fetch(`https://example.com/api/transactions/${id}`, {
       method: 'PUT',
       headers: { Cookie: cookie, 'Content-Type': 'application/json', 'X-Profile-Id': '400' },
-      body: JSON.stringify({ amount: 19, amount_local: 3.53, currency: 'HRK' }),
+      body: JSON.stringify({ amount: 18, amount_local: 3.53, currency: 'HRK' }),
     });
     expect(res.status).toBe(200);
-    // Reverse old base (2.47) then apply new base (3.53): 100 − 3.53 = 96.47.
-    // The pre-fix bug reversed the raw 19 HRK and would leave 100 − 19 − 3.53.
+    // Reverse old base (2.39) then apply new base (3.53): 100 − 3.53 = 96.47.
+    // The pre-fix bug reversed the raw 18 HRK and would leave 100 − 18 − 3.53.
     expect(await balance()).toBeCloseTo(96.47, 2);
   });
 });
