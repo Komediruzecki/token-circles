@@ -430,6 +430,64 @@
   color: var(--pt-kept-ink);
 }
 
+/* Into the app: the pay that arrived, whose line breaks in two on a narrow phone, and the plan's
+   income under its button, beside it where there is room. */
+
+.salary {
+  padding-block: 5px;
+}
+
+.salary small {
+  text-wrap: balance;
+}
+
+.use {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  padding-top: 20px;
+}
+
+.use small {
+  color: var(--pt-soft);
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.action {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 48px;
+  padding: 8px 12px;
+  border: 1px solid var(--pt-ink);
+  border-radius: var(--control-radius);
+  background: var(--pt-ink);
+  color: var(--pt-ground);
+  font: inherit;
+  font-size: 16px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+/* The second look: an offer beside an empty answer, and a net the plan already has. */
+.line {
+  border-color: var(--pt-faint);
+  background: none;
+  color: var(--pt-ink);
+}
+
+.answer ~ .line {
+  margin-top: 20px;
+}
+
+.action[aria-disabled='true'] {
+  cursor: default;
+}
+
 /* The answer at the foot of the screen, beside the add button, while the real one is below. */
 
 .barAt {
@@ -673,6 +731,7 @@
 .year select:focus-visible,
 .turn:focus-visible,
 .row:focus-visible,
+.action:focus-visible,
 .tabs button:focus-visible,
 .pick button:focus-visible,
 .stepper button:focus-visible,
@@ -901,6 +960,11 @@
 
 /* Wide enough for the questions beside the answer. */
 @container (width >= 820px) {
+  .action {
+    width: auto;
+    padding: 8px 24px;
+  }
+
   .columns {
     --roll: 48px;
 

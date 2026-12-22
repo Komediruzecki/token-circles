@@ -11,7 +11,8 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Added
 
 - **Gross to Net, for Croatia.** A new calculator, first in Calculators, turns a bruto into a neto, or finds the bruto for a neto, right to the cent. Pick your town and children and see what goes to your pension and to tax, and what the job costs your employer, by the rules of 2026 or 2027. Every number links to its law.
-- **Gross to Net, Advanced.** Add a second job, a contract for work, shared children, dependants, a disability or the untaxed extras, and see what comes back after the year, the under-30 tax return included. What you set there counts in Simple too, and Simple says so
+- **Gross to Net, Advanced.** Add a second job, a contract for work, shared children, dependants, a disability or the untaxed extras, and see what comes back after the year, the under-30 tax return included. What you set there counts in Simple too, and Simple says so.
+- **Gross to Net beside your own pay.** The last salary on record stands under the net with the difference between them, an empty calculator can start from it, and one press puts the net in your retirement plan as its monthly income, with Undo.
 
 ### Changed
 

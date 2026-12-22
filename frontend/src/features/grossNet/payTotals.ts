@@ -21,6 +21,18 @@ export interface YearTotals {
   } | null
 }
 
+/** A month of the second job: the allowance is used at the first, the relief looks at both. */
+function secondMonth(settings: PaySettings, answer: PayAnswer): PayMonth | null {
+  const { month, person, rules } = answer
+  if (!month || person.kind === 'contract' || settings.other <= 0) return null
+  return payMonth(
+    rules,
+    townRates(answer.town, answer.year),
+    { ...person, otherGross: month.gross, allowanceElsewhere: true },
+    settings.other
+  )
+}
+
 export function yearTotals(settings: PaySettings, answer: PayAnswer): YearTotals {
   const { month, person, rules } = answer
   const months = monthsPaid(settings)
@@ -28,16 +40,7 @@ export function yearTotals(settings: PaySettings, answer: PayAnswer): YearTotals
   if (!month) return { months, second: null, settled: { back: 0, extras: 0, reaches: 0 } }
 
   const rates = townRates(answer.town, answer.year)
-  // The allowance is used at the first job; the low-pay relief looks at both.
-  const second =
-    settings.other > 0
-      ? payMonth(
-          rules,
-          rates,
-          { ...person, otherGross: month.gross, allowanceElsewhere: true },
-          settings.other
-        )
-      : null
+  const second = secondMonth(settings, answer)
   const slips = second ? [month, second] : [month]
   const paid = slips.flatMap((slip) => Array<PayMonth>(months).fill(slip))
   const { back } = settleYear(rules, rates, person, paid)
@@ -89,7 +92,8 @@ const CHOICES: Choice[] = [
 
 /** Every number Simple shows, as one text to compare. */
 function shownInSimple(settings: PaySettings, year: number): string {
-  const { month } = payAnswer(settings, year)
+  const answer = payAnswer(settings, year)
+  const { month } = answer
   if (!month) return ''
   const { gross, withheld, tax, net, cost } = month
   return [
@@ -99,6 +103,8 @@ function shownInSimple(settings: PaySettings, year: number): string {
     net,
     cost,
     monthsPaid(settings),
+    // Both nets stand beside the salary that arrived, and go into Retirement.
+    secondMonth(settings, answer)?.net,
   ].join()
 }
 

@@ -19,7 +19,7 @@ All notable changes to Token Circles are documented here. The format is based on
   image. Each part is the whole roll cut with `clip-path`, so it falls to its line from where it lay.
   Only `transform` and `clip-path` move: four moves of 320 ms one after another, none under reduced
   motion. When words would touch coins, every line puts its coins below (`fit` in `PaySlip.tsx`).
-- **The year** follows the person's calendar (`localYear.ts`: at their midnight, and when a sleeping
+- **The year** follows the person's calendar (`localDay.ts`: at their midnight, and when a sleeping
   device wakes) until they pick one. Rules or town rates older than the year asked for are named on
   screen (`olderYearNote`).
 - **Kept per profile**, as `grossNetCalculatorSettings:local:<id>` or `:account:<id>`: a pay typed
@@ -58,6 +58,37 @@ All notable changes to Token Circles are documented here. The format is based on
 - Tests: `payAdvanced.test.ts` holds Advanced untouched to Simple over the 44 cases, reaches the 44
   through Advanced's own fields with the official settlements, and walks 4,000 people to see that
   Simple never differs from its own answer without naming why.
+
+### Gross to net: the salary that arrived, and Retirement
+
+- **Which entries are pay** is `shared/salary.ts`, and only there: income in an income category named
+  one of `SALARY_NAMES` (accents, capitals and spaces aside) or anywhere under one. A category out of
+  totals does not count, nor does what is under it, nor one under a parent that is out. This month's
+  up to today on the person's calendar, else last month's, nothing older. Several are added up and
+  counted on screen ("2 payments, ..."), never sorted into salary and bonus.
+- **Read with the routes there were**: `GET /api/categories`, then `GET /api/transactions` with
+  those `category_ids` (`inApp.ts`), as the active profile and nobody else's. No request for entries
+  without such a category, none at all for a profile shared as Totals only. The dashboard's
+  `incomeByCategory` is always empty on the Worker, so it could not serve this.
+- **Euro only, and no rate guessed.** The app keeps what an entry was worth in its own currency, not
+  exchange rates. With euro as the app's currency that figure counts; with another, only entries in
+  euro do, and one that is not leaves the row out. The plan is in the app's currency, so there the
+  button is not offered either.
+- **`PATCH /api/retirement/settings`**, in both runtimes: changes the figures it names, checked as the
+  whole plan is (`checkPlanChange`), null puts one back to "not set", and `before` in the answer sent
+  back undoes it exactly. The page's PUT stores every figure, so using it from here would have fixed
+  the ones that follow the person's entries, and an Undo could not have loosened them again. Undo
+  goes to the profile it was pressed for.
+- **Retirement follows a plan changed elsewhere** (`entityVersion('retirement')`), not its own save.
+  With unsaved edits on screen it takes over only the income, so saving them does not undo it.
+- The plan's Simple does not count a monthly income, its Advanced does: the button and its notice say
+  which has it, and the mode is not changed.
+- A second job is now always named in Simple's line: its net is in the comparison and in what goes to
+  Retirement, both shown in Simple.
+- `IncomeStep.monthlyAmount` said gross; the plan takes spending from it, so it is the net.
+- Tests: `salary.test.ts`, `InApp.test.tsx` over the real local store (New Year's midnight at UTC+14,
+  UTC-11 and in Zagreb), two contract scenarios on both runtimes, the refusals for shared profiles in
+  `households-view-only.test.ts`, and the whole way in a browser in both modes.
 
 ### Croatian pay: the sum behind gross to net
 

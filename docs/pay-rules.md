@@ -37,7 +37,7 @@ A town can also change its rates during a year (it happened in March 2025), so r
 
 - It counts in euro whatever currency the app is set to, and every amount carries its sign.
 - The year is the one on the person's calendar until they pick another. A picked year stays picked.
-- What is asked stays on the device, in `localStorage`, one set for each profile. Nothing is sent anywhere.
+- What is asked stays on the device, in `localStorage`, one set for each profile. Only the net leaves the page, and only when it is put in Retirement.
 - The answer is read out once typing stops. The falling coins are hidden from a screen reader; the lines beside them say the same in words.
 
 ### Simple and Advanced
@@ -45,12 +45,18 @@ A town can also change its rates during a year (it happened in March 2025), so r
 Both are one page, one set of answers and one sum. Advanced adds four rows: kind of pay, untaxed allowance, untaxed extras, yearly settlement (`payAdvanced.ts`).
 
 - **Untouched, Advanced is Simple.** Every value it asks for starts where Simple counts, and a test holds the two together to the cent over the 44 cases.
-- **What Advanced changes, Simple shows.** The two never give one person two answers. When a choice changes a number Simple shows, a line there names it ("Second job, 1 child shared") and leads to its row. A choice that only changes the end of the year (age, moving back, the extras) is not named there, because no number on Simple is another for it.
+- **What Advanced changes, Simple shows.** The two never give one person two answers. When a choice changes a number Simple shows, a line there names it ("Second job, 1 child shared") and leads to its row. A choice that only changes the end of the year (age, moving back, the extras) is not named there, because no number on Simple is another for it. A second job always is: its net is in the two rows below.
 - **A year** is the month times the months paid. "Reaches you in the year" adds the second job's net, the settlement and the extras.
 - **The settlement** is only shown when it is money. Every payslip rounds its tax by itself, so twelve of them can be a few cents from the year's tax; up to a cent for each payslip counts as nothing.
 - **A second job** is counted at the same employer rules, with the allowance used at the first job.
 - **A contract for work** has no allowance, no extras and no settlement here. What was set for a salary is kept for when they switch back, and not counted meanwhile.
 - **An extra over its limit** is pay from there on. The page says how much is over and leaves that part out of the sum.
+
+### In the app
+
+- **Your salary in November** is the income that month in a category named salary, wages, plaća and the like, or under one (`shared/salary.ts`). This month's up to today, else last month's. It is set beside the net and never called wrong: meal money, deductions and advances make real differences.
+- **Use this net in Retirement** puts the net, both of them with a second job, in the plan as its monthly income. Nothing else in the plan changes, and Undo puts back what was there.
+- Both are the active profile's own. A profile shared as Totals only shows neither, one shared as View only has no button, and an app in another currency has no button and compares entries in euro only.
 
 ## The order of the sum
 
