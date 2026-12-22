@@ -141,6 +141,7 @@ export const CONTRACT_ROUTES: readonly RouteKey[] = [
   'PUT /api/loans/:id/fees/:rowId',
   'GET /api/loans/:id/history',
   'POST /api/loans/:id/payments',
+  'DELETE /api/loans/:id/payments',
   'DELETE /api/loans/:id/payments/runs/:runId',
   'POST /api/loans/:id/not-this-loan',
   'DELETE /api/loans/:id/not-this-loan',

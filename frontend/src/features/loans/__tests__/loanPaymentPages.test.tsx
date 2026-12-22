@@ -4,9 +4,10 @@
  *
  * - Bills: a bill naming a loan is listed under "Loan payments", with a Loan badge in place of its
  *   kind, below the other bills.
- * - Loans: the card says "Paid this month · 10 Dec" or "Not seen yet"; the loan's page lists the
- *   payments seen, says when the bank's amount or day is not the schedule's, and "Use the 10th"
- *   moves only the day of the schedule's first payment.
+ * - Loans: the card says "Paid this month · 10 Dec" or "Not seen yet"; the loan's page counts the
+ *   payments linked in one line that opens Month by month, offers to review the ones the matcher
+ *   found, says when the bank's amount or day is not the schedule's, and "Use the 10th" moves only
+ *   the day of the schedule's first payment.
  *
  * Invented names and amounts. Today is 18 December 2026.
  */
@@ -173,19 +174,17 @@ describe('the Loans page', () => {
     expect(squash(q('loan-payment-status')?.textContent)).toBe('Not seen yet')
   })
 
-  it("lists the payments seen, says what differs from the schedule, and moves the schedule's day", async () => {
+  it("counts the payments linked, says what differs from the schedule, and moves the schedule's day", async () => {
     const { loanId } = await seedLoanPayment({ paidThisMonth: true })
     await mountLoans(`#loans/${String(loanId)}`)
     await vi.waitFor(() => {
-      expect(q('loan-payment-panel')).not.toBeNull()
+      expect(q('loan-payment-history-toggle')).not.toBeNull()
     })
 
     expect(squash(q('loan-payment-status')?.textContent)).toBe('Paid this month · 10 Dec')
-    q('loan-payment-history-toggle')!.click()
-    expect(all('loan-payment-history-row').map((r) => squash(r.textContent))).toEqual([
-      expect.stringContaining('640.00'),
-      expect.stringContaining('640.00'),
-    ])
+    expect(squash(q('loan-payment-history-toggle')?.textContent)).toBe(
+      `2 of 10 payments linked · last on ${formatDate('2026-12-10')}`
+    )
     // What the schedule expects next, as the page works it out.
     const stored = await apiGet<Parameters<typeof loanStatus>[0]>(
       `/api/loans/${String(loanId)}`,
@@ -219,48 +218,60 @@ describe('the Loans page', () => {
   })
 })
 
-describe('the payments seen', () => {
-  // The list sat open in the middle of the loan's page, in the way of What if, and stopped at 12
-  // without saying so (LoanPaymentPanel.tsx).
-  it('is one line with the real count and the last date, and opens in place to every payment', async () => {
-    const dates = Array.from({ length: 14 }, (_, i) => {
-      const month = 11 + i // 2025-11 to 2026-12
-      const year = 2025 + Math.floor((month - 1) / 12)
-      return `${String(year)}-${String(((month - 1) % 12) + 1).padStart(2, '0')}-10`
-    })
-    const { loanId } = await seedLoanPayment({ paidThisMonth: true, dates })
+describe("the loan's history on its page", () => {
+  // The list sat open in the middle of the loan's page, in the way of What if (LoanPaymentPanel).
+  // Now one line opens Month by month, where the Paid column and the review are.
+  it('is one line with the count linked and the last date, and opens Month by month', async () => {
+    const { loanId } = await seedLoanPayment({ paidThisMonth: true })
     await mountLoans(`#loans/${String(loanId)}`)
     await vi.waitFor(() => {
       expect(q('loan-payment-history-toggle')).not.toBeNull()
     })
-    const toggle = q('loan-payment-history-toggle')!
-    expect(squash(toggle.textContent)).toBe(
-      `14 payments seen · last on ${formatDate('2026-12-10')}`
-    )
-    expect(toggle.getAttribute('aria-expanded')).toBe('false')
     expect(all('loan-payment-history-row')).toHaveLength(0)
-
-    toggle.click()
-    expect(toggle.getAttribute('aria-expanded')).toBe('true')
-    expect(all('loan-payment-history-row')).toHaveLength(14)
-    // Newest first.
-    expect(squash(all('loan-payment-history-row')[0].textContent)).toContain(
-      formatDate('2026-12-10')
+    expect(q('loan-payment-review')).toBeNull()
+    q('loan-payment-history-toggle')!.click()
+    await vi.waitFor(() => {
+      expect(q('loans-schedule-table')).not.toBeNull()
+    })
+    expect(window.location.hash).toBe(`#loans/${String(loanId)}/schedule`)
+    // Nothing to answer: no review card, and the Paid column has both payments.
+    expect(q('loan-review-card')).toBeNull()
+    const paid = all('loans-schedule-paid').map(
+      (c) => c.querySelector('[data-paid]')?.getAttribute('data-paid') ?? ''
     )
-
-    toggle.click()
-    expect(all('loan-payment-history-row')).toHaveLength(0)
+    expect(paid.filter((kind) => kind === 'paid')).toHaveLength(2)
   })
 
-  it('says one payment in the singular', async () => {
-    const { loanId } = await seedLoanPayment({ paidThisMonth: true, dates: ['2026-12-10'] })
+  it('offers to review the payments the matcher found, and opens Month by month at the review', async () => {
+    const { loanId } = await seedLoanPayment({ paidThisMonth: true })
+    // One more of the bank's payments, on the schedule's amount, that nothing links yet.
+    const stored = await apiGet<Parameters<typeof loanStatus>[0]>(
+      `/api/loans/${String(loanId)}`,
+      'active',
+      PROFILE
+    )
+    const { monthly_payment } = loanStatus(stored, '2026-12-18')
+    await apiPost(
+      '/api/transactions',
+      {
+        description: 'NORTHWIND BANK LOAN 0091',
+        amount: Math.round(monthly_payment * 100) / 100,
+        type: 'expense',
+        date: '2026-10-06',
+      },
+      PROFILE
+    )
     await mountLoans(`#loans/${String(loanId)}`)
     await vi.waitFor(() => {
-      expect(q('loan-payment-history-toggle')).not.toBeNull()
+      expect(q('loan-payment-review')).not.toBeNull()
     })
-    expect(squash(q('loan-payment-history-toggle')!.textContent)).toBe(
-      `1 payment seen · last on ${formatDate('2026-12-10')}`
-    )
+    expect(squash(q('loan-payment-review')?.textContent)).toBe('Review 1 payment')
+    q('loan-payment-review')!.click()
+    await vi.waitFor(() => {
+      expect(q('loan-review-card')).not.toBeNull()
+    })
+    expect(document.activeElement?.id).toBe('loan-review-head')
+    expect(window.location.hash).toBe(`#loans/${String(loanId)}/schedule`)
   })
 })
 
@@ -279,8 +290,11 @@ describe('in a household', () => {
       expect(q('loan-payment-panel')).not.toBeNull()
     })
     expect(squash(q('loan-payment-status')?.textContent)).toBe('Paid this month · 10 Dec')
-    q('loan-payment-history-toggle')!.click()
-    expect(all('loan-payment-history-row')).toHaveLength(2)
+    await vi.waitFor(() => {
+      expect(squash(q('loan-payment-history-toggle')?.textContent)).toContain(
+        '2 of 10 payments linked'
+      )
+    })
 
     // The page changes only the active profile's loans, so the note is said and the button is not.
     expect(q('loan-payment-day-note')).not.toBeNull()

@@ -15,9 +15,11 @@ import { createSignal, For, Match, onMount, Show, Switch } from 'solid-js'
 import { Portal } from 'solid-js/web'
 import { showToast } from '../../core/api'
 import { plainMessage } from '../../core/apiError'
+import { hasToastOnChannel } from '../../core/toastStore'
 import { dialogFocus } from '../../utils/dialogFocus'
 import LoanForm from './LoanForm'
 import pageStyles from './LoanForm.module.css'
+import { readHistory } from './loanHistoryApi'
 import { LoanIcon } from './LoanIcon'
 import styles from './LoanPayment.module.css'
 import { chargesSource, loansOf, paymentBillNames } from './loanPaymentBinding'
@@ -31,8 +33,13 @@ import {
   LOANS_FAILED,
   WHICH_LOAN,
 } from './loanPaymentCopy'
+import { reviewCount, reviewLabel } from './loanReview'
+import { loanReviewHash } from './loanRoute'
 import type { BindResult, LoanPaymentSource, PickedLoan } from './loanPaymentBinding'
 import type { ChargesPick } from './loanPaymentCharges'
+
+/** The toast after a loan is linked to its bill: the second one, with Review, takes its place. */
+const BOUND_CHANNEL = 'loan-bound'
 
 export { LoanIcon } from './LoanIcon'
 
@@ -72,11 +79,29 @@ export function LoanPaymentPicker(props: LoanPaymentPickerProps) {
   }
   onMount(() => void load())
 
+  // Once the loan has its bill, the toast says so at once. When the history answers with older
+  // payments to review and the toast is still there, the same toast comes again with "Review 21
+  // payments", which opens the review; a failed read or one after the toast went changes nothing.
   const bound = (loan: PickedLoan, result: BindResult) => {
     const said = boundToast(loan.name, result)
-    showToast(said.message, said.kind)
     props.onBound?.(loan, result)
     props.onClose()
+    showToast(said.message, said.kind, { channel: BOUND_CHANNEL })
+    void readHistory(loan)
+      .then((p) => reviewCount(p))
+      .catch(() => 0)
+      .then((n) => {
+        if (n === 0 || !hasToastOnChannel(BOUND_CHANNEL)) return
+        showToast(said.message, said.kind, {
+          channel: BOUND_CHANNEL,
+          action: {
+            label: reviewLabel(n),
+            onClick: () => {
+              window.location.hash = loanReviewHash(loan.id)
+            },
+          },
+        })
+      })
   }
 
   const pick = async (loan: PickedLoan) => {
