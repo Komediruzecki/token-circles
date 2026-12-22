@@ -4,85 +4,68 @@ import coffeeDark from './plates/coffee-dark.webp'
 import coffeeLight from './plates/coffee-light.webp'
 import cookiesDark from './plates/cookies-dark.webp'
 import cookiesLight from './plates/cookies-light.webp'
-import customDark from './plates/custom-dark.webp'
-import customLight from './plates/custom-light.webp'
 import groceriesDark from './plates/groceries-dark.webp'
 import groceriesLight from './plates/groceries-light.webp'
 import milkDark from './plates/milk-dark.webp'
 import milkLight from './plates/milk-light.webp'
+import plateMeta from './plates/plates.json'
 import rentDark from './plates/rent-dark.webp'
 import rentLight from './plates/rent-light.webp'
 import type { ThemePolarity } from '../../whereItWent/model'
-import type { GoodId } from '../model'
+import type { BuiltinGoodId, GoodId } from '../model'
 
 export interface ScalePlateSpec {
   id: GoodId
-  /** Natural rendered pixel dimensions of the baked WebP plate. */
+  /** Natural rendered pixel dimensions of the photographic WebP plate (or 3D custom bitmap). */
   width: number
   height: number
-  /** Visual scale relative to the object slot width (bread = 1.0, tall milk/bag scaled cleanly). */
+  /** Exact Y pixel row in the plate image that rests on the tabletop (`stage.footY`). */
+  footRow: number
+  /** Visual scale relative to the object slot width (bread = 1.06, tall milk = 0.78). */
   widthFactor: number
   /** Fractional offset from bottom of image to the object's ground contact line. */
   footTrim: number
-  urls: Record<ThemePolarity, string>
+  /** Photographic plate URLs (null for `custom`, which renders live 3D geometry in `customCoin.ts`). */
+  urls: Record<ThemePolarity, string> | null
+}
+
+const URLS: Record<BuiltinGoodId, Record<ThemePolarity, string>> = {
+  bread: { dark: breadDark, light: breadLight },
+  cookies: { dark: cookiesDark, light: cookiesLight },
+  milk: { dark: milkDark, light: milkLight },
+  coffee: { dark: coffeeDark, light: coffeeLight },
+  groceries: { dark: groceriesDark, light: groceriesLight },
+  rent: { dark: rentDark, light: rentLight },
+}
+
+function buildBuiltinSpec(id: BuiltinGoodId): ScalePlateSpec {
+  const m = plateMeta[id]
+  return {
+    id,
+    width: m.width,
+    height: m.height,
+    footRow: m.footRow,
+    widthFactor: m.widthFactor,
+    footTrim: m.footTrim,
+    urls: URLS[id],
+  }
 }
 
 export const SCALE_PLATES: Readonly<Record<GoodId, ScalePlateSpec>> = {
-  bread: {
-    id: 'bread',
-    width: 640,
-    height: 420,
-    widthFactor: 1.08,
-    footTrim: 0.16,
-    urls: { dark: breadDark, light: breadLight },
-  },
-  cookies: {
-    id: 'cookies',
-    width: 640,
-    height: 420,
-    widthFactor: 0.94,
-    footTrim: 0.16,
-    urls: { dark: cookiesDark, light: cookiesLight },
-  },
-  milk: {
-    id: 'milk',
-    width: 640,
-    height: 560,
-    widthFactor: 0.82,
-    footTrim: 0.08,
-    urls: { dark: milkDark, light: milkLight },
-  },
-  coffee: {
-    id: 'coffee',
-    width: 640,
-    height: 460,
-    widthFactor: 0.9,
-    footTrim: 0.16,
-    urls: { dark: coffeeDark, light: coffeeLight },
-  },
-  groceries: {
-    id: 'groceries',
-    width: 640,
-    height: 560,
-    widthFactor: 0.86,
-    footTrim: 0.08,
-    urls: { dark: groceriesDark, light: groceriesLight },
-  },
-  rent: {
-    id: 'rent',
-    width: 640,
-    height: 340,
-    widthFactor: 0.96,
-    footTrim: 0.24,
-    urls: { dark: rentDark, light: rentLight },
-  },
+  bread: buildBuiltinSpec('bread'),
+  cookies: buildBuiltinSpec('cookies'),
+  milk: buildBuiltinSpec('milk'),
+  coffee: buildBuiltinSpec('coffee'),
+  groceries: buildBuiltinSpec('groceries'),
+  rent: buildBuiltinSpec('rent'),
   custom: {
     id: 'custom',
     width: 640,
-    height: 520,
-    widthFactor: 0.72,
-    footTrim: 0.11,
-    urls: { dark: customDark, light: customLight },
+    height: 512,
+    footRow: 458,
+    widthFactor: 1.37,
+    footTrim: 0.1055,
+    urls: null,
   },
 }
 
@@ -90,22 +73,25 @@ const imageCache = new Map<string, HTMLImageElement>()
 const pendingCache = new Map<string, Promise<HTMLImageElement | null>>()
 
 export function getLoadedScalePlate(id: GoodId, theme: ThemePolarity): HTMLImageElement | null {
-  const url = SCALE_PLATES[id].urls[theme]
+  const urls = SCALE_PLATES[id].urls
+  if (!urls) return null
+  const url = urls[theme]
   const img = imageCache.get(url)
   return img && img.complete && img.naturalWidth > 0 ? img : null
 }
 
 /**
- * Load a baked WebP scale plate on demand with a bounded timeout (default 5 s) so exports never
- * hang if an image stalls or fails.
+ * Load a photographic WebP scale plate on demand with a bounded timeout (default 5 s) so exports
+ * never hang if an image stalls or fails. Returns `null` immediately for `custom` (rendered live).
  */
 export function loadScalePlate(
   id: GoodId,
   theme: ThemePolarity,
   timeoutMs = 5000
 ): Promise<HTMLImageElement | null> {
-  if (typeof Image === 'undefined') return Promise.resolve(null)
-  const url = SCALE_PLATES[id].urls[theme]
+  const urls = SCALE_PLATES[id].urls
+  if (!urls || typeof Image === 'undefined') return Promise.resolve(null)
+  const url = urls[theme]
   const cached = getLoadedScalePlate(id, theme)
   if (cached) return Promise.resolve(cached)
 

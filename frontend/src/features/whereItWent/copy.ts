@@ -121,35 +121,42 @@ export function keptDayLabel(input: CardInput, layout: CardLayoutModel): string 
 export function rowRightStrings(
   row: CardRow,
   input: CardInput,
-  layout: CardLayoutModel
+  layout: CardLayoutModel,
+  progress = 1
 ): { primary: string; secondary: string | null } {
+  const p = Math.max(0, Math.min(1, progress))
   if (input.display === 'shares') {
+    const liveTokens = p >= 0.999 ? row.tokens : Math.round(row.tokens * p)
     const shareText =
-      row.tokens === 0 && row.money[layout.lead] > 0 ? '<1 of 100' : `${row.tokens} of 100`
+      liveTokens === 0 && row.money[layout.lead] > 0 && p >= 0.999
+        ? '<1 of 100'
+        : `${liveTokens} of 100`
     return { primary: shareText, secondary: null }
   }
   const c = input.currency
+  const moCents = p >= 0.999 ? row.money.month : Math.round(row.money.month * p)
+  const yrCents = p >= 0.999 ? row.money.year : Math.round(row.money.year * p)
   if (input.period === 'month') {
-    return { primary: formatMoneyWhole(row.money.month, c), secondary: null }
+    return { primary: formatMoneyWhole(moCents, c), secondary: null }
   }
   if (input.period === 'year') {
-    return { primary: formatMoneyWhole(row.money.year, c), secondary: null }
+    return { primary: formatMoneyWhole(yrCents, c), secondary: null }
   }
   // Combined Month + Year
   if (layout.lead === 'year') {
     const yrLabel = input.realPeriod
-      ? `${formatMoneyWhole(row.money.month, c)} in ${formatMonthShort(input.realPeriod.month)}`
-      : `${formatMoneyWhole(row.money.month, c)} a month`
+      ? `${formatMoneyWhole(moCents, c)} in ${formatMonthShort(input.realPeriod.month)}`
+      : `${formatMoneyWhole(moCents, c)} a month`
     return {
-      primary: formatMoneyWhole(row.money.year, c),
+      primary: formatMoneyWhole(yrCents, c),
       secondary: yrLabel,
     }
   }
   const yearSuffix = input.realPeriod
-    ? `${formatMoneyWhole(row.money.year, c)} ${formatYearPhrase(input.realPeriod)}`
-    : `${formatMoneyWhole(row.money.year, c)} a year`
+    ? `${formatMoneyWhole(yrCents, c)} ${formatYearPhrase(input.realPeriod)}`
+    : `${formatMoneyWhole(yrCents, c)} a year`
   return {
-    primary: formatMoneyWhole(row.money.month, c),
+    primary: formatMoneyWhole(moCents, c),
     secondary: yearSuffix,
   }
 }
@@ -261,7 +268,7 @@ export function cardCopy(input: CardInput, layout: CardLayoutModel): CardText {
       }
     }
   } else {
-    rightHeadline = `${layout.keptTokens} of 100 kept`
+    rightHeadline = `${layout.keptTokens} still standing`
     rightTone = 'kept'
     if (!isShares) {
       if (input.period === 'both') {
@@ -326,7 +333,7 @@ export function phoneCopy(input: CardInput, layout: CardLayoutModel, isExample =
     claim = `${layout.spentTokens} of 100 spent`
     tone = 'short'
   } else {
-    claim = `${layout.keptTokens} of 100 kept`
+    claim = `${layout.keptTokens} still standing`
     tone = 'kept'
   }
 

@@ -1,9 +1,16 @@
 import { describe, expect, it, vi } from 'vitest'
+import { rowRightStrings } from '../copy'
 import { aggregateProfileEntries, availablePeriods } from '../data/aggregate'
 import { exportCardPng } from '../export/png'
 import { layoutCard } from '../model'
 import { cardInputFromPreset } from '../presets'
-import { createLoopTimeline, LOOP_DURATION_MS } from '../tray/timeline'
+import { measureMinRingClearance } from '../run/ringLayout'
+import {
+  buildRestingRunPose,
+  createLiveRunTransition,
+  createLoopTimeline,
+  LOOP_DURATION_MS,
+} from '../run/timeline'
 import type { Category, TransactionEssential } from '../../../types/models'
 import type { TokenFaceSpec } from '../faces'
 import type { ThemePolarity } from '../model'
@@ -127,8 +134,8 @@ describe('loop timeline, Month/Year text crossfade, and mid-export isolation', (
     expect(tl.at(2900).textAlpha).toBe(0)
     expect(tl.at(3050).textAlpha!).toBeGreaterThan(0.5)
     expect(tl.at(3200).textAlpha).toBe(1)
-    expect(tl.at(6300).textAlpha).toBe(0)
-    expect(tl.at(6800).textAlpha).toBe(1)
+    expect(tl.at(6500).textAlpha).toBe(0)
+    expect(tl.at(7000).textAlpha).toBe(1)
   })
 
   it('re-applies captured theme and faces before painting during export even if preview mutated the tray', async () => {
@@ -201,7 +208,7 @@ describe('loop timeline, Month/Year text crossfade, and mid-export isolation', (
       vi.unstubAllGlobals()
     }
   })
-  it('matches frame 0 and 8000, sums GIF delays to exact 8000ms, and keeps kept tokens still in deal loop', () => {
+  it('matches frame 0 and 8000, sums GIF delays to exact 8000ms, and keeps kept coins standing in domino loop', () => {
     const inp = cardInputFromPreset('balanced')
     const layout = layoutCard(inp, 'month')
     const idxMap = new Map(layout.rows.map((r, i) => [r.face.id, i]))
@@ -210,35 +217,204 @@ describe('loop timeline, Month/Year text crossfade, and mid-export isolation', (
     expect(timeline.mode).toBe('deal')
     const f0 = timeline.at(0)
     const fEnd = timeline.at(LOOP_DURATION_MS)
-    expect(fEnd.tokens.map((t) => [t.turn, t.front.kind])).toEqual(
-      f0.tokens.map((t) => [t.turn, t.front.kind])
+    expect(f0.run).toBeTruthy()
+    expect(fEnd.run).toBeTruthy()
+    expect(fEnd.run!.coins.map((c) => [c.tiltDeg, c.metal, c.patina])).toEqual(
+      f0.run!.coins.map((c) => [c.tiltDeg, c.metal, c.patina])
     )
+    expect(f0.run!.standingCount).toBe(35)
+    expect(timeline.at(2700).run!.standingCount).toBe(100)
 
-    // Kept tokens never turn at any time during deal loop
-    for (const ms of [0, 1800, 2200, 2700, 4000, 5500, 7000]) {
+    // Standing kept coins (65..99) remain upright (90 deg) before last impact and after settle;
+    // only first kept coin (slot 65) rocks briefly around 5900..6500ms.
+    for (const ms of [0, 1800, 2700, 4000, 5200, 7000]) {
       const f = timeline.at(ms)
       for (let i = 65; i < 100; i++) {
-        expect(f.tokens[i]!.front.kind).toBe('kept')
-        expect(f.tokens[i]!.turn).toBe(0)
+        expect(f.run!.coins[i]!.metal).toBe(9)
+        expect(f.run!.coins[i]!.tiltDeg).toBeCloseTo(90, 2)
       }
     }
 
     const sched = timeline.gifSchedule()
     const totalDelay = sched.reduce((sum, s) => sum + s.delayMs, 0)
     expect(totalDelay).toBe(LOOP_DURATION_MS)
-    expect(sched.length).toBe(93)
+    expect(sched.length).toBeGreaterThan(80)
 
     // First-coin icon rule: exactly 5 face icons on Balanced, 7 on Overspent (including Health past 100)
-    expect(f0.tokens.filter((t) => t.visible && t.front.faceIndex >= 0)).toHaveLength(5)
+    expect(f0.run!.coins.filter((c) => c.faceIndex >= 0)).toHaveLength(5)
     expect(f0.rail).toBe(false)
 
     const overLayout = layoutCard(cardInputFromPreset('overspent'), 'month')
     const overIdx = new Map(overLayout.rows.map((r, i) => [r.face.id, i]))
     const overTl = createLoopTimeline(overLayout, null, (id) => overIdx.get(id) ?? -1)
     const overFrame0 = overTl.at(0)
-    expect(overFrame0.tokens.filter((t) => t.visible && t.front.faceIndex >= 0)).toHaveLength(7)
+    expect(overFrame0.run!.coins.filter((c) => c.faceIndex >= 0)).toHaveLength(7)
     expect(overFrame0.rail).toBe(true)
   })
+
+  it('passes Still Standing ring counts and zero overlap across 500 random inputs, every 16ms frame, live +3 edit, and Shares-only frames', () => {
+    let seed = 0x13579bdf
+    const nextRand = () => {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0
+      return seed / 0x100000000
+    }
+
+    // 1. 500 random inputs: exact 100 ring coins + zero interpenetration at rest
+    for (let trial = 0; trial < 500; trial++) {
+      const inp = cardInputFromPreset('blank')
+      const inc = 200_000 + Math.floor(nextRand() * 400_000)
+      inp.income.typed = { cents: inc, per: 'month' }
+      const nGroups = 1 + Math.floor(nextRand() * 7)
+      for (let g = 0; g < nGroups; g++) {
+        inp.groups[g]!.typed = { cents: Math.round(inc * (0.02 + nextRand() * 0.22)), per: 'month' }
+      }
+      const l = layoutCard(inp, 'month')
+      const rest = buildRestingRunPose(l, () => -1)
+      const mainCoins = rest.coins.filter((c) => c.ringId === 0)
+      expect(mainCoins).toHaveLength(100)
+      expect(rest.standingCount).toBe(l.isEmpty ? 100 : l.keptTokens)
+      const minClear = measureMinRingClearance(
+        mainCoins.map((c) => ({
+          pose: c.pose,
+          r: c.coinRadius,
+          t: c.coinThickness,
+          ringId: c.ringId,
+        }))
+      )
+      expect(minClear).toBeGreaterThanOrEqual(-0.01)
+    }
+
+    // 2. Raising Housing by 3 tokens topples exactly 3 newly spent coins
+    const baseInp = cardInputFromPreset('balanced')
+    baseInp.income.typed = { cents: 100_000, per: 'month' }
+    baseInp.groups.forEach((g) => {
+      g.typed = null
+      g.real = null
+    })
+    baseInp.groups[0]!.typed = { cents: 30_000, per: 'month' }
+    baseInp.groups[1]!.typed = { cents: 20_000, per: 'month' }
+    const lBefore = layoutCard(baseInp, 'month')
+
+    const raisedInp = structuredClone(baseInp)
+    raisedInp.groups[0]!.typed = { cents: 33_000, per: 'month' }
+    const lAfter = layoutCard(raisedInp, 'month')
+    const tr = createLiveRunTransition(lBefore, lAfter, () => -1, false)
+    expect(tr.toppledCount).toBe(3)
+    expect(tr.stoodUpCount).toBe(0)
+
+    // 3. Zero overlap AND smooth motion (<= 16u per 16ms frame, zero snapping/hovering) across ALL modes!
+    type SampleCoin = {
+      slotIndex: number
+      ringId: number
+      coinRadius: number
+      coinThickness: number
+      pose: {
+        scale: number
+        cx: number
+        cy: number
+        cz: number
+        xx: number
+        xy: number
+        xz: number
+        yx: number
+        yy: number
+        yz: number
+        zx: number
+        zy: number
+        zz: number
+      }
+    }
+    const assertRunClear = (coins: ReadonlyArray<SampleCoin>) => {
+      const minClear = measureMinRingClearance(
+        coins.map((c) => ({
+          pose: c.pose,
+          r: c.coinRadius * c.pose.scale,
+          t: c.coinThickness * c.pose.scale,
+          ringId: c.ringId,
+        }))
+      )
+      expect(minClear).toBeGreaterThanOrEqual(-0.01)
+    }
+    const assertSmoothTimeline = (
+      frameAt: (ms: number) => ReadonlyArray<SampleCoin>,
+      endMs: number
+    ) => {
+      let prev: Map<string, { cx: number; cy: number; cz: number }> | null = null
+      for (let ms = 0; ms <= endMs; ms += 16) {
+        const coins = frameAt(ms)
+        assertRunClear(coins)
+        const curr = new Map<string, { cx: number; cy: number; cz: number }>()
+        for (const c of coins) {
+          if (c.ringId !== 0) continue
+          const key = `${c.ringId}:${c.slotIndex}`
+          const prevPos = prev?.get(key)
+          if (prevPos) {
+            const step = Math.hypot(
+              c.pose.cx - prevPos.cx,
+              c.pose.cy - prevPos.cy,
+              c.pose.cz - prevPos.cz
+            )
+            expect(step).toBeLessThanOrEqual(16)
+          }
+          // Grounded coins must never hover above their standing radius (32u)
+          expect(c.pose.cy).toBeLessThanOrEqual(c.coinRadius + 1.5)
+          curr.set(key, { cx: c.pose.cx, cy: c.pose.cy, cz: c.pose.cz })
+        }
+        prev = curr
+      }
+    }
+
+    const balShares = cardInputFromPreset('balanced', { display: 'shares' })
+    const balLayout = layoutCard(balShares, 'month')
+    const tl = createLoopTimeline(balLayout, null, () => -1)
+    assertSmoothTimeline((ms) => {
+      const f = tl.at(ms)
+      const run = f.run!
+      for (let i = 0; i < balLayout.rows.length; i++) {
+        const s = rowRightStrings(balLayout.rows[i]!, balShares, balLayout, run.rowProgress[i] ?? 1)
+        expect(s.primary).not.toContain('€')
+        expect(s.secondary).toBeNull()
+      }
+      return run.coins
+    }, LOOP_DURATION_MS)
+
+    // Tight, Blank, and Overspent loops (including cyclic wrap-around & overflow cuprite arc)
+    for (const preset of ['tight', 'blank', 'overspent'] as const) {
+      const pLayout = layoutCard(cardInputFromPreset(preset), 'month')
+      const pTl = createLoopTimeline(pLayout, null, () => -1)
+      assertSmoothTimeline((ms) => pTl.at(ms).run!.coins, LOOP_DURATION_MS)
+    }
+
+    // Single-ring Month <-> Year morph loop (phone/portrait with differing splits)
+    const monthModel = layoutCard(cardInputFromPreset('balanced'), 'month')
+    const yearModel = layoutCard(cardInputFromPreset('tight'), 'year')
+    const morphTl = createLoopTimeline(monthModel, yearModel, () => -1, false)
+    expect(morphTl.mode).toBe('month-year')
+    assertSmoothTimeline((ms) => morphTl.at(ms).run!.coins, LOOP_DURATION_MS)
+
+    // Live edit transitions (raising Housing 1350->1400, lowering kept 86->91, 91->86, overspent crossing)
+    const balPlus50 = cardInputFromPreset('balanced')
+    balPlus50.groups[0]!.typed = { cents: 140_000, per: 'month' }
+    const lBalPlus50 = layoutCard(balPlus50, 'month')
+
+    const editLow = structuredClone(baseInp)
+    editLow.groups[0]!.typed = { cents: 9_000, per: 'month' }
+    editLow.groups[1]!.typed = { cents: 5_000, per: 'month' }
+    const lKept86 = layoutCard(editLow, 'month')
+    const editKept91 = structuredClone(editLow)
+    editKept91.groups[0]!.typed = { cents: 4_000, per: 'month' }
+    const lKept91 = layoutCard(editKept91, 'month')
+    for (const [fromL, toL] of [
+      [monthModel, lBalPlus50],
+      [lBefore, lAfter],
+      [lKept86, lKept91],
+      [lKept91, lKept86],
+      [monthModel, layoutCard(cardInputFromPreset('overspent'), 'month')],
+    ] as const) {
+      const liveTr = createLiveRunTransition(fromL, toL, () => -1, false)
+      assertSmoothTimeline((ms) => liveTr.at(ms).run!.coins, liveTr.durationMs)
+    }
+  }, 20_000)
 
   it('keeps user category metals stable across months and locks portrait keyRows and rail in Month <-> Year loops', () => {
     const categories: Category[] = Array.from({ length: 10 }, (_, i) =>

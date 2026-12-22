@@ -25,7 +25,7 @@ import { JarStage } from '../stage/JarStage'
 import type { CardRoute, PublicCardShellContext } from '../../publicCards/types'
 import type { CardShape } from '../../whereItWent/card/shape'
 import type { JarStore } from '../createJar'
-import type { JarStageHandle } from '../stage/JarStage'
+import type { JarFrameReadout, JarStageHandle } from '../stage/JarStage'
 
 type ActiveSheet = 'edit' | 'goods' | 'options' | 'share' | null
 
@@ -61,6 +61,7 @@ export function JarMobileView(props: {
   const [goodsSlot, setGoodsSlot] = createSignal<0 | 1>(0)
   const [shareShape, setShareShape] = createSignal<CardShape>('portrait')
   const [shiftY, setShiftY] = createSignal<number>(0)
+  const [liveReadout, setLiveReadout] = createSignal<JarFrameReadout | null>(null)
 
   let stageHandle: JarStageHandle | undefined
   let columnEl: HTMLDivElement | undefined
@@ -89,6 +90,7 @@ export function JarMobileView(props: {
   const exporter = useJarExport({
     store: props.store,
     getRenderer: () => stageHandle!.getRenderer(),
+    ensureReady: () => stageHandle!.ensureReady(),
     shape: shareShape,
   })
 
@@ -281,9 +283,10 @@ export function JarMobileView(props: {
             <p
               class={wiw.mobileClaim}
               classList={{ [wiw.mobileClaimCompact]: copy().headline.length > 15 }}
+              style={{ 'font-variant-numeric': 'tabular-nums' }}
               data-test-id="jar-headline"
             >
-              {copy().headline}
+              {liveReadout()?.headline ?? copy().headline}
             </p>
             <div class={styles.sublineWrap}>
               <span class={styles.sublineRule} aria-hidden="true" />
@@ -303,6 +306,7 @@ export function JarMobileView(props: {
             setPlaying={props.setPlaying}
             reducedMotion={props.reducedMotion}
             litLayerIndex={litLayerIndex()}
+            onFrame={setLiveReadout}
             onPickLayer={(visibleIdx) => {
               const target = layout().layers[visibleIdx]
               if (!target) return
@@ -313,11 +317,19 @@ export function JarMobileView(props: {
             }}
           />
 
-          <Show when={copy().pageRows.length > 0}>
+          <Show
+            when={
+              copy().pageRows.length > 0 ||
+              (!inp().singleMode &&
+                inp().realSource === null &&
+                inp().layers.length < MAX_JAR_LAYERS)
+            }
+          >
             <div class={styles.goodsList} role="group" aria-label="Purchasing power">
               <For each={copy().pageRows}>
-                {(row) => {
+                {(row, rowIdx) => {
                   const editable = () => inp().display === 'amounts'
+                  const rightText = () => liveReadout()?.rowRights[rowIdx()] ?? row.right
                   return (
                     <button
                       type="button"
@@ -334,7 +346,7 @@ export function JarMobileView(props: {
                       }}
                     >
                       <span class={styles.goodsLeft}>{row.left}</span>
-                      <span class={styles.goodsRight}>{row.right}</span>
+                      <span class={styles.goodsRight}>{rightText()}</span>
                     </button>
                   )
                 }}

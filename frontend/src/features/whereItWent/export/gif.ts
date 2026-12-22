@@ -7,7 +7,7 @@ import type { RgbColor } from 'gifenc'
 import type { CardShape } from '../card/shape'
 import type { TokenFaceSpec } from '../faces'
 import type { CardInput, CardLayoutModel } from '../model'
-import type { LoopTimeline } from '../tray/timeline'
+import type { LoopTimeline } from '../run/timeline'
 import type { TrayRenderer } from '../tray/types'
 
 function toRgb(hex: string): RgbColor {
@@ -54,7 +54,7 @@ export async function exportCardGif(
       : `${cardCopy(input, layout).leftHeadline} ${cardCopy(input, layout).rightHeadline} ${layout.rows.map((r) => r.label).join(' ')}`
   await ensureCardFonts(sample)
 
-  const sampleTimes = timeline.mode === 'month-year' ? [0, 2900, 4200] : [0, 2700, 4500]
+  const sampleTimes = timeline.mode === 'month-year' ? [0, 2900, 4200] : [0, 2700, 4400]
 
   return await encodeLoopGif(
     {

@@ -37,6 +37,7 @@ export function paintJarLandscape(
     isExample?: boolean
     eurRegion?: 'EUR' | 'EUR_DE' | 'EUR_HR'
     plateImage?: HTMLImageElement | null
+    customCoinBitmap?: HTMLCanvasElement | null
     highlightLayerIndex?: number | null
   }
 ): void {
@@ -46,7 +47,7 @@ export function paintJarLandscape(
   const isExample = opts?.isExample ?? false
   const eurRegion = opts?.eurRegion ?? 'EUR'
 
-  // Interpolated total during loop pour (when amounts are visible)
+  // Live-synced headline and goods rows in step with the pour (zero amounts leaked when hidden)
   const displayTotal =
     input.display === 'amounts' && frame.displayTotalCents !== frame.layout.totalCents
       ? frame.displayTotalCents
@@ -57,13 +58,12 @@ export function paintJarLandscape(
       ? formatMoneyWhole(displayTotal, input.currency)
       : baseCopy.headline
 
-  // Goods counts tick up cleanly during 6300..6800ms
-  const tickLayout =
-    frame.countProgress < 0.999 && !frame.layout.isEmpty
-      ? { ...frame.layout, totalCents: Math.round(frame.layout.totalCents * frame.countProgress) }
+  const liveLayout =
+    input.display === 'amounts' && displayTotal !== frame.layout.totalCents && !frame.layout.isEmpty
+      ? { ...frame.layout, totalCents: displayTotal }
       : frame.layout
   const rowsCopy =
-    tickLayout === frame.layout ? baseCopy : jarCopy(input, tickLayout, isExample, eurRegion)
+    liveLayout === frame.layout ? baseCopy : jarCopy(input, liveLayout, isExample, eurRegion)
 
   ctx.save()
   ctx.setTransform(scale, 0, 0, scale, 0, 0)
@@ -75,6 +75,7 @@ export function paintJarLandscape(
   // 2. Column, scale object, and aligned layer amounts on the left/center
   paintColumnStage(ctx, input, frame, baseCopy, LANDSCAPE_STAGE, renderer, scale, {
     plateImage: opts?.plateImage ?? null,
+    customCoinBitmap: opts?.customCoinBitmap ?? null,
     highlightLayerIndex: opts?.highlightLayerIndex ?? null,
     drawAmounts: true,
     customInitial: input.customGood.name.trim() || 'I',
@@ -115,7 +116,7 @@ export function paintJarLandscape(
   for (let i = 0; i < rows.length; i++) {
     const row = rows[i]!
     const spec = rowSpecs[i]!
-    const rowAlpha = frame.countProgress > 0.02 || input.display === 'shares' ? 1 : 0.15
+    const rowAlpha = 1
 
     ctx.save()
     ctx.strokeStyle = hairline

@@ -221,7 +221,7 @@ describe('copy, phoneCopy, Shares only privacy, and Kept Day', () => {
     const balMonth = cardInputFromPreset('balanced', { period: 'month' })
     const balLayout = layoutCard(balMonth, 'month')
     expect(phoneCopy(balMonth, balLayout, false)).toEqual({
-      claim: '35 of 100 kept',
+      claim: '35 still standing',
       sub: '€1,590 of €4,600 a month',
       tone: 'kept',
     })
@@ -234,7 +234,7 @@ describe('copy, phoneCopy, Shares only privacy, and Kept Day', () => {
 
     const balShares = cardInputFromPreset('balanced', { period: 'month', display: 'shares' })
     expect(phoneCopy(balShares, layoutCard(balShares, 'month'), false)).toEqual({
-      claim: '35 of 100 kept',
+      claim: '35 still standing',
       sub: 'One month in 100 tokens',
       tone: 'kept',
     })

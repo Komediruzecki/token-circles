@@ -1,7 +1,7 @@
 import { ensureCardFonts } from '../card/fonts'
 import { CARD_SHAPES } from '../card/shape'
 import { cardCopy, phoneCopy } from '../copy'
-import { restingFrame } from '../tray/timeline'
+import { restingFrame } from '../run/timeline'
 import type { CardShape } from '../card/shape'
 import type { TokenFaceSpec } from '../faces'
 import type { CardInput, CardLayoutModel } from '../model'
@@ -27,7 +27,8 @@ export async function exportCardPng(
   tray: TrayRenderer,
   faces: readonly TokenFaceSpec[],
   faceIndexOf: (id: string) => number,
-  shape: CardShape = 'landscape'
+  shape: CardShape = 'landscape',
+  secondaryLayout: CardLayoutModel | null = null
 ): Promise<Blob> {
   const spec = CARD_SHAPES[shape]
   await ensureCardFonts(fontSampleText(input, layout, shape))
@@ -37,7 +38,13 @@ export async function exportCardPng(
   const ctx = canvas.getContext('2d')
   if (!ctx) throw new Error('Could not open canvas for PNG export.')
 
-  const frame = restingFrame(layout, faceIndexOf)
+  const frame = restingFrame(
+    layout,
+    faceIndexOf,
+    undefined,
+    undefined,
+    shape === 'landscape' ? secondaryLayout : null
+  )
   tray.setTheme(input.theme)
   tray.setFaces(faces)
   spec.paint(ctx, input, frame, tray, spec.pngScale)

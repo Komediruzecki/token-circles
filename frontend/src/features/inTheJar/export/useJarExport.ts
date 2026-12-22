@@ -7,8 +7,16 @@ import type { JarStore } from '../createJar'
 export function useJarExport(opts: {
   store: JarStore
   getRenderer: () => ColumnRenderer
+  ensureReady?: () => Promise<ColumnRenderer>
   shape: () => CardShape
 }) {
+  const resolveRenderer = async (): Promise<ColumnRenderer> => {
+    if (opts.ensureReady) return await opts.ensureReady()
+    const r = opts.getRenderer()
+    await r.waitReady?.()
+    return r
+  }
+
   return useExportJobs({
     invalidationKey: () => [
       opts.store.primaryLayout(),
@@ -27,7 +35,7 @@ export function useJarExport(opts: {
     renderPng: async () =>
       await exportJarPng(
         opts.store.input(),
-        opts.getRenderer(),
+        await resolveRenderer(),
         opts.shape(),
         opts.store.isExample(),
         opts.store.eurRegion
@@ -35,7 +43,7 @@ export function useJarExport(opts: {
     renderGif: async (onProgress, signal) =>
       await exportJarGif(
         opts.store.input(),
-        opts.getRenderer(),
+        await resolveRenderer(),
         opts.shape(),
         opts.store.isExample(),
         opts.store.eurRegion,
@@ -45,7 +53,7 @@ export function useJarExport(opts: {
     renderVideo: async (fmt, onProgress, signal) =>
       await exportJarVideo(
         opts.store.input(),
-        opts.getRenderer(),
+        await resolveRenderer(),
         opts.shape(),
         opts.store.isExample(),
         opts.store.eurRegion,

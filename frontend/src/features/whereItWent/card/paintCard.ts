@@ -1,4 +1,5 @@
-import { cardCopy, rowRightStrings } from '../copy'
+import { cardCopy, formatMoneyWhole, rowRightStrings } from '../copy'
+import { buildRingProjection, projectWorldPoint } from '../run/pick'
 import { CARD_PALETTES, METAL_SHORT } from '../tones'
 import { paintCoin } from '../tray/coin2d'
 import {
@@ -9,13 +10,12 @@ import {
   FOOTER_Y,
   HEADLINE_Y,
   LANDSCAPE,
-  landscapeCellCenter,
   LIST_RIGHT,
-  LIST_X_NORMAL,
   LIST_X_OVERFLOW,
   SUBLINE_Y,
   TRAY_SIZE,
   TRAY_Y,
+  trayWindow,
 } from './geometry'
 import { paintBrandMark } from './paintMark'
 import type { CardInput } from '../model'
@@ -38,7 +38,7 @@ function fitTextEllipsis(ctx: CanvasRenderingContext2D, text: string, maxWidth: 
 }
 
 /**
- * Paint the complete 1200 x 900 logical-unit landscape card onto `ctx` at `scale`
+ * Paint the complete 1200 x 900 logical-unit landscape Still Standing card onto `ctx` at `scale`
  * (e.g. `scale = 2` for 2400 x 1800 PNG export, `scale = 0.8` for 960 x 720 GIF).
  */
 export function paintCard(
@@ -51,24 +51,48 @@ export function paintCard(
   const layout = frame.activeModel
   const pal = CARD_PALETTES[input.theme]
   const copy = cardCopy(input, layout)
+  const hairline = input.theme === 'dark' ? '#2A2824' : '#D9D6CE'
+
+  // Live headline & subhead during domino cascade count standing coins in sync with center figure
+  let rightHeadline = copy.rightHeadline
+  let rightSub = copy.rightSub
+  if (copy.rightTone === 'kept' && frame.run && frame.run.standingCount !== layout.keptTokens) {
+    rightHeadline = `${frame.run.standingCount} still standing`
+    if (input.display === 'amounts' && rightSub) {
+      const ratio = frame.run.standingCount / 100
+      const liveMonth = Math.round(layout.income.month * ratio)
+      const liveYear = Math.round(layout.income.year * ratio)
+      if (input.period === 'both') {
+        rightSub = `${formatMoneyWhole(liveMonth, input.currency)} a month, ${formatMoneyWhole(liveYear, input.currency)} a year`
+      } else if (input.period === 'year') {
+        rightSub = `${formatMoneyWhole(liveYear, input.currency)} a year`
+      } else {
+        rightSub = `${formatMoneyWhole(liveMonth, input.currency)} a month`
+      }
+    }
+  }
 
   ctx.save()
   ctx.setTransform(scale, 0, 0, scale, 0, 0)
 
-  // 1. Flat ground
+  // 1. Flat ground (#100F0D dark / #F0EFEB light)
   ctx.fillStyle = pal.ground
   ctx.fillRect(0, 0, CARD_W, CARD_H)
 
-  // 2. Stamp tray synchronously 1:1 in pixel space (always column axis on landscape)
+  // 2. Stamp Still Standing sculpture synchronously 1:1 in pixel space (x: 40..680, y: 184..784)
   const traySource = tray.draw(frame, LANDSCAPE.k * scale, 'column')
   ctx.save()
   ctx.setTransform(1, 0, 0, 1, 0, 0)
   ctx.drawImage(traySource, Math.round(LANDSCAPE.x * scale), Math.round(LANDSCAPE.y * scale))
   ctx.restore()
 
-  // 2b. "+N" plain text in the tenth overflow slot when spentTokens > 110 (cap 99+)
-  if (layout.overflowMore > 0 && frame.claimAlpha > 0.02) {
-    const slotPt = landscapeCellCenter(10, 0)
+  // 2b. "+N" plain text at end of outer cuprite overflow arc when spentTokens > 110 (cap 99+)
+  if (layout.overflowMore > 0 && frame.run?.moreAnchor && frame.claimAlpha > 0.02) {
+    const win = trayWindow('column')
+    const cam = buildRingProjection(win.w / win.h, 'column', true)
+    const pt = projectWorldPoint(cam, frame.run.moreAnchor)
+    const sx = LANDSCAPE.x + pt.u * win.w * LANDSCAPE.k
+    const sy = LANDSCAPE.y + pt.v * win.h * LANDSCAPE.k
     const label = layout.overflowMore > 99 ? '99+' : `+${layout.overflowMore}`
     ctx.save()
     ctx.globalAlpha = frame.claimAlpha
@@ -76,7 +100,7 @@ export function paintCard(
     ctx.font = `600 18px ${UI_FONT}`
     ctx.textAlign = 'center'
     ctx.textBaseline = 'middle'
-    ctx.fillText(label, slotPt.x, slotPt.y + 1)
+    ctx.fillText(label, sx, sy)
     ctx.restore()
   }
 
@@ -87,8 +111,8 @@ export function paintCard(
   while (headlineSize > 44) {
     ctx.font = `600 ${headlineSize}px ${DISPLAY_FONT}`
     const leftW = ctx.measureText(copy.leftHeadline).width
-    const rightW = copy.rightHeadline ? ctx.measureText(copy.rightHeadline).width : 0
-    const gap = copy.rightHeadline ? 96 : 0
+    const rightW = rightHeadline ? ctx.measureText(rightHeadline).width : 0
+    const gap = rightHeadline ? 96 : 0
     if (leftW + rightW + gap <= contentWidth) break
     headlineSize -= 2
   }
@@ -96,8 +120,8 @@ export function paintCard(
   ctx.font = `600 ${headlineSize}px ${DISPLAY_FONT}`
   ctx.textBaseline = 'alphabetic'
   ctx.textAlign = 'left'
-  const leftMaxW = copy.rightHeadline
-    ? contentWidth - ctx.measureText(copy.rightHeadline).width - 96
+  const leftMaxW = rightHeadline
+    ? contentWidth - ctx.measureText(rightHeadline).width - 96
     : contentWidth
   if (textAlpha > 0.01) {
     ctx.save()
@@ -111,7 +135,7 @@ export function paintCard(
     ctx.restore()
   }
 
-  if (copy.rightHeadline && frame.claimAlpha > 0.01) {
+  if (rightHeadline && frame.claimAlpha > 0.01) {
     ctx.save()
     ctx.globalAlpha = frame.claimAlpha
     ctx.textAlign = 'right'
@@ -121,7 +145,7 @@ export function paintCard(
         : copy.rightTone === 'short'
           ? pal.shortHeadline
           : pal.ink
-    ctx.fillText(copy.rightHeadline, LIST_RIGHT, HEADLINE_Y)
+    ctx.fillText(rightHeadline, LIST_RIGHT, HEADLINE_Y)
     ctx.restore()
   }
 
@@ -135,41 +159,45 @@ export function paintCard(
     ctx.fillText(copy.leftSub, CARD_MARGIN, SUBLINE_Y)
     ctx.restore()
   }
-  if (copy.rightSub && frame.claimAlpha > 0.01) {
+  if (rightSub && frame.claimAlpha > 0.01) {
     ctx.save()
     ctx.globalAlpha = frame.claimAlpha
     ctx.textAlign = 'right'
-    ctx.fillText(copy.rightSub, LIST_RIGHT, SUBLINE_Y)
+    ctx.fillText(rightSub, LIST_RIGHT, SUBLINE_Y)
     ctx.restore()
   }
 
-  // 4. Right-hand breakdown list
+  // 4. Right-hand breakdown list (fixed at LIST_X_OVERFLOW = 752 with hairline row dividers)
   const hasOverflow = frame.rail ?? (layout.overflow.length > 0 || layout.overflowMore > 0)
-  const listX = hasOverflow ? LIST_X_OVERFLOW : LIST_X_NORMAL
+  const listX = LIST_X_OVERFLOW
   const listW = LIST_RIGHT - listX
   const rows = layout.rows
 
   if (rows.length > 0) {
     const base = baseListMetrics(rows.length, hasOverflow)
-    const rowStrings = rows.map((row) => rowRightStrings(row, input, layout))
+    // Measure font size against full resting strings so font size never jumps while counting live
+    const fullStrings = rows.map((row) => rowRightStrings(row, input, layout, 1))
+    const liveStrings = rows.map((row, i) =>
+      rowRightStrings(row, input, layout, frame.run?.rowProgress[i] ?? 1)
+    )
 
     let nameSize = base.nameSize
     let yearSize = base.yearSize
     const chipSize = base.chipSize
-    const chipGap = 18
-    const midGap = 20
+    const chipGap = 16
+    const midGap = 16
 
-    while (nameSize > 26) {
+    while (nameSize > 24) {
       let fitsAll = true
       for (let i = 0; i < rows.length; i++) {
         ctx.font = `400 ${nameSize}px ${UI_FONT}`
         const nameW = ctx.measureText(rows[i]!.label).width
         ctx.font = `500 ${nameSize}px ${UI_FONT}`
-        const primaryW = ctx.measureText(rowStrings[i]!.primary).width
+        const primaryW = ctx.measureText(fullStrings[i]!.primary).width
         let secondaryW = 0
-        if (rowStrings[i]!.secondary) {
+        if (fullStrings[i]!.secondary) {
           ctx.font = `400 ${yearSize}px ${UI_FONT}`
-          secondaryW = ctx.measureText(rowStrings[i]!.secondary!).width
+          secondaryW = ctx.measureText(fullStrings[i]!.secondary!).width
         }
         const rightColW = Math.max(primaryW, secondaryW)
         if (chipSize + chipGap + nameW + midGap + rightColW > listW) {
@@ -179,7 +207,7 @@ export function paintCard(
       }
       if (fitsAll) break
       nameSize -= 2
-      yearSize = Math.max(18, Math.round(nameSize * 0.64))
+      yearSize = Math.max(17, Math.round(nameSize * 0.64))
     }
 
     const totalH = base.rowPitch * rows.length
@@ -190,23 +218,23 @@ export function paintCard(
       if (alpha <= 0.01) continue
 
       const row = rows[i]!
-      const right = rowStrings[i]!
+      const right = liveStrings[i]!
       const rowMidY = startY + base.rowPitch * (i + 0.5)
       const metal = row.inTray === 0 && row.tokens > 0 ? METAL_SHORT : row.tone
 
       ctx.save()
       ctx.globalAlpha = alpha
 
-      // Miniature struck metal coin matching the tray alloy + icon
+      // Miniature struck metal coin matching the ring alloy + icon
       const chipCx = listX + chipSize / 2
       paintCoin(ctx, chipCx, rowMidY, chipSize / 2, metal, input.theme, row.face)
 
       ctx.font = `500 ${nameSize}px ${UI_FONT}`
-      const primaryW = ctx.measureText(right.primary).width
+      const primaryW = ctx.measureText(fullStrings[i]!.primary).width
       let secondaryW = 0
-      if (right.secondary) {
+      if (fullStrings[i]!.secondary) {
         ctx.font = `400 ${yearSize}px ${UI_FONT}`
-        secondaryW = ctx.measureText(right.secondary).width
+        secondaryW = ctx.measureText(fullStrings[i]!.secondary!).width
       }
       const rightColW = Math.max(primaryW, secondaryW)
 
@@ -215,7 +243,7 @@ export function paintCard(
       ctx.textAlign = 'left'
       ctx.textBaseline = 'middle'
       const nameX = listX + chipSize + chipGap
-      const nameMaxW = Math.max(80, listW - chipSize - chipGap - rightColW - 16)
+      const nameMaxW = Math.max(72, listW - chipSize - chipGap - rightColW - 14)
       ctx.fillText(fitTextEllipsis(ctx, row.label, nameMaxW), nameX, rowMidY)
 
       ctx.textAlign = 'right'
@@ -233,6 +261,17 @@ export function paintCard(
         ctx.font = `500 ${nameSize}px ${UI_FONT}`
         ctx.fillStyle = pal.ink
         ctx.fillText(right.primary, LIST_RIGHT, rowMidY)
+      }
+
+      // Subtle hairline divider between category rows
+      if (i < rows.length - 1) {
+        const lineY = Math.round(startY + base.rowPitch * (i + 1)) + 0.5
+        ctx.strokeStyle = hairline
+        ctx.lineWidth = 1
+        ctx.beginPath()
+        ctx.moveTo(listX, lineY)
+        ctx.lineTo(LIST_RIGHT, lineY)
+        ctx.stroke()
       }
 
       ctx.restore()

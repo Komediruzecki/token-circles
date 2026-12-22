@@ -8,9 +8,9 @@ import { BottomSheet } from '../builder/BottomSheet'
 import { GroupEditor } from '../builder/GroupEditor'
 import { IncomeRow } from '../builder/IncomeRow'
 import { useGroupEditing } from '../builder/useGroupEditing'
-import { trayWindow } from '../card/geometry'
 import { formatMoneyWhole, phoneCopy } from '../copy'
 import { PatinaMark } from '../PatinaMark'
+import { measureGroupBottomV } from '../run/pick'
 import { Stage } from '../stage/Stage'
 import styles from '../WhereItWent.module.css'
 import { buildKeptHandoff } from '../WhereItWentPage'
@@ -21,7 +21,7 @@ import { ShareSheet } from './ShareSheet'
 import type { PublicCardShellContext } from '../../publicCards/types'
 import type { CardStore } from '../createCard'
 import type { CardLayoutModel, TrayCell } from '../model'
-import type { LitTarget, StageHandle } from '../stage/Stage'
+import type { LitTarget, StageHandle, StageLiveReadout } from '../stage/Stage'
 
 type ActiveSheet = 'edit' | 'add' | 'options' | 'share' | null
 
@@ -51,6 +51,7 @@ export function MobileView(props: {
   const [editPage, setEditPage] = createSignal<number>(0) // 0 = Income, 1..N = group index + 1
   const [toggleLit, setToggleLit] = createSignal<'kept' | 'short' | null>(null)
   const [shownLayout, setShownLayout] = createSignal<CardLayoutModel>(props.store.primaryLayout())
+  const [liveReadout, setLiveReadout] = createSignal<StageLiveReadout | null>(null)
   const [shiftY, setShiftY] = createSignal<number>(0)
 
   let stageHandle: StageHandle | undefined
@@ -192,17 +193,6 @@ export function MobileView(props: {
       return
     }
 
-    let maxRow = -1
-    let inOverflow = false
-    for (const c of l.cells) {
-      if (c.kind === 'spent' && c.rowIndex === rowIdx && c.row > maxRow) {
-        maxRow = c.row
-      }
-    }
-    for (const o of l.overflow) {
-      if (o.rowIndex === rowIdx) inOverflow = true
-    }
-
     const measure = () => {
       if (sheet() !== 'edit') return
       const canvas = stageHandle?.getCanvas()
@@ -211,16 +201,14 @@ export function MobileView(props: {
       const panelRect = editPanelEl.getBoundingClientRect()
       if (canvasRect.height <= 0 || panelRect.height <= 0) return
 
-      const sec = props.store.secondaryLayout()
-      const hasRail =
-        l.overflow.length > 0 ||
-        l.overflowMore > 0 ||
-        (sec !== null && (sec.overflow.length > 0 || sec.overflowMore > 0))
-      const winH = trayWindow(hasRail ? 'row' : 'none').h
-      const lastBottomUnits = inOverflow ? 627 : 56 * maxRow + 51
+      const bottomV = measureGroupBottomV(l, rowIdx, canvasRect.width / canvasRect.height, 'none')
+      if (bottomV === null) {
+        setShiftY(0)
+        return
+      }
       const live = readLiveTranslateY(columnEl, shiftY())
       const unshiftedTop = canvasRect.top - live
-      const rowBottom = unshiftedTop + (lastBottomUnits / winH) * canvasRect.height
+      const rowBottom = unshiftedTop + bottomV * canvasRect.height
       const ceiling = panelRect.top - 12
       const nextShift = rowBottom > ceiling ? Math.round(ceiling - rowBottom) : 0
       setShiftY(nextShift)
@@ -243,7 +231,14 @@ export function MobileView(props: {
     })
   })
 
-  const copy = createMemo(() => phoneCopy(props.store.input(), layout(), props.store.isExample()))
+  const copy = createMemo(() => {
+    const base = phoneCopy(props.store.input(), layout(), props.store.isExample())
+    const ro = liveReadout()
+    if (ro && props.playing && base.tone === 'kept') {
+      return { ...base, claim: `${ro.standingCount} still standing` }
+    }
+    return base
+  })
   const compactClaim = () => copy().claim.length > 17
 
   const editTitle = () => {
@@ -322,6 +317,7 @@ export function MobileView(props: {
               class={styles.mobileClaim}
               classList={{
                 [styles.mobileClaimCompact]: compactClaim(),
+                [styles.mobileClaimKept]: copy().tone === 'kept',
                 [styles.mobileClaimShort]: copy().tone === 'short',
               }}
               data-test-id="wiw-claim"
@@ -341,6 +337,7 @@ export function MobileView(props: {
                 lit={lit()}
                 onPickCell={handlePickCell}
                 onShownLayout={(l) => setShownLayout(l)}
+                onFrameReadout={(ro) => setLiveReadout(ro)}
                 playing={props.playing}
                 setPlaying={props.setPlaying}
                 reducedMotion={props.reducedMotion}
@@ -354,6 +351,7 @@ export function MobileView(props: {
             <KeyGrid
               store={props.store}
               layout={layout()}
+              liveReadout={props.playing ? liveReadout() : null}
               toggleLit={toggleLit()}
               activeGroupKey={activeGroupKey()}
               onEditGroup={(idx, key) => {
@@ -546,7 +544,11 @@ export function MobileView(props: {
       >
         <Show when={stageHandle}>
           {(handle) => (
-            <ShareSheet store={props.store} getRenderer={() => handle().getRenderer()} />
+            <ShareSheet
+              store={props.store}
+              getRenderer={() => handle().getRenderer()}
+              ensureReady={() => handle().ensureReady()}
+            />
           )}
         </Show>
       </BottomSheet>

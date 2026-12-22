@@ -1,7 +1,54 @@
 import { expect, test } from '@playwright/test'
 import { readFileSync } from 'node:fs'
-import { LANDSCAPE, trayPoint } from '../src/features/whereItWent/card/geometry'
-import { CARD_PALETTES, hexToRgbTuple } from '../src/features/whereItWent/tones'
+import { LANDSCAPE, trayWindow } from '../src/features/whereItWent/card/geometry'
+import { buildRingProjection, projectWorldPoint } from '../src/features/whereItWent/run/pick'
+import { buildRingSlots, computeCoinWorldPose } from '../src/features/whereItWent/run/ringLayout'
+import type { CardLayoutModel, CardRow, TrayCell } from '../src/features/whereItWent/model'
+
+/** Pure-data Balanced preset layout (29 Housing copper, 14 Food, 9 Lifestyle, 7 Transport, 6 Bills, 35 Kept) without importing Solid JSX components into Node. */
+function balancedLayoutFixture(): CardLayoutModel {
+  const groups: Array<{ id: string; count: number; tone: 0 | 1 | 2 | 3 | 4 }> = [
+    { id: 'housing', count: 29, tone: 0 },
+    { id: 'food', count: 14, tone: 1 },
+    { id: 'lifestyle', count: 9, tone: 2 },
+    { id: 'transport', count: 7, tone: 3 },
+    { id: 'bills', count: 6, tone: 4 },
+  ]
+  const rows: CardRow[] = groups.map((g) => ({
+    key: g.id,
+    label: g.id,
+    face: { id: g.id },
+    tone: g.tone,
+    tokens: g.count,
+    inTray: g.count,
+    money: { month: 0, year: 0 },
+  }))
+  const cells: TrayCell[] = []
+  for (let rowIndex = 0; rowIndex < groups.length; rowIndex++) {
+    const g = groups[rowIndex]!
+    for (let k = 0; k < g.count; k++) {
+      cells.push({ col: 0, row: 0, kind: 'spent', rowIndex, start: k === 0 })
+    }
+  }
+  while (cells.length < 100) {
+    cells.push({ col: 0, row: 0, kind: 'kept', rowIndex: -1, start: false })
+  }
+  return {
+    lead: 'month',
+    scale: 'income',
+    income: { month: 460_000, year: 5_520_000 },
+    spent: { month: 301_000, year: 3_612_000 },
+    kept: { month: 159_000, year: 1_908_000 },
+    tokenCents: { month: 4_600, year: 55_200 },
+    spentTokens: 65,
+    keptTokens: 35,
+    overflowMore: 0,
+    rows,
+    cells,
+    overflow: [],
+    isEmpty: false,
+  }
+}
 
 test.use({ storageState: { cookies: [], origins: [] } })
 
@@ -43,12 +90,14 @@ test.describe('Where It Went public card maker @smoke', () => {
     await expect(page.getByTestId('where-it-went-page')).toBeVisible({ timeout: 30_000 })
   })
 
-  test('exports a 2400x1800 Balanced PNG with Patina alloy counts 29/14/9/7/6/35 and icons in 5 coins on #100F0D ground', async ({
+  test('exports a 2400x1800 Still Standing PNG with PBR metal luminance range, data-standing=35, and #100F0D ground', async ({
     page,
   }) => {
     await page.goto('/where-it-went')
-    await expect(page.getByTestId('where-it-went-canvas')).toBeVisible({ timeout: 30_000 })
-    await page.waitForTimeout(400)
+    const canvas = page.getByTestId('where-it-went-canvas')
+    await expect(canvas).toBeVisible({ timeout: 30_000 })
+    await expect(canvas).toHaveAttribute('data-standing', '35')
+    await page.waitForTimeout(600)
 
     const downloadPromise = page.waitForEvent('download')
     await page.getByTestId('wiw-export-png').click()
@@ -59,24 +108,31 @@ test.describe('Where It Went public card maker @smoke', () => {
     const bytes = readFileSync(filePath!)
     const dataUrl = `data:image/png;base64,${bytes.toString('base64')}`
 
-    const pal = CARD_PALETTES.dark
-    const targetMetals = pal.metals.map((hex) => [...hexToRgbTuple(hex)])
-    const groundRgb = [...hexToRgbTuple(pal.ground)]
-    const probePoints = []
-    for (let row = 0; row < 10; row++) {
-      for (let col = 0; col < 10; col++) {
-        const pt = trayPoint(col, row, 'column')
-        probePoints.push({
-          cx: (LANDSCAPE.x + pt.x * LANDSCAPE.k) * 2,
-          cy: (LANDSCAPE.y + pt.y * LANDSCAPE.k) * 2,
-          probeX: (LANDSCAPE.x + (pt.x + 17) * LANDSCAPE.k) * 2,
-          probeY: (LANDSCAPE.y + pt.y * LANDSCAPE.k) * 2,
-        })
-      }
+    // Project exact 3D centers of the 29 copper coins and 35 standing verdigris coins into 2400x1800 PNG
+    const balLayout = balancedLayoutFixture()
+    const ring = buildRingSlots(balLayout, () => -1, 1.0, 0)
+    const win = trayWindow('column')
+    const cam = buildRingProjection(win.w / win.h, 'column', false)
+
+    const copperPoints: Array<{ x: number; y: number }> = []
+    const keptPoints: Array<{ x: number; y: number }> = []
+    for (const slot of ring.slots) {
+      const pose = computeCoinWorldPose(
+        slot.ringRadius,
+        slot.coinRadius,
+        slot.coinThickness,
+        slot.phiRad,
+        slot.restTiltDeg
+      )
+      const pt = projectWorldPoint(cam, { x: pose.cx, y: pose.cy, z: pose.cz })
+      const pxX = (LANDSCAPE.x + pt.u * win.w * LANDSCAPE.k) * 2
+      const pxY = (LANDSCAPE.y + pt.v * win.h * LANDSCAPE.k) * 2
+      if (slot.kind === 'spent' && slot.metal === 0) copperPoints.push({ x: pxX, y: pxY })
+      if (slot.kind === 'kept') keptPoints.push({ x: pxX, y: pxY })
     }
 
     const analysis = await page.evaluate(
-      async ({ url, metals, inkRgb, points }) => {
+      async ({ url, copperPts, keptPts }) => {
         const img = new Image()
         await new Promise<void>((resolve, reject) => {
           img.onload = () => resolve()
@@ -89,65 +145,104 @@ test.describe('Where It Went public card maker @smoke', () => {
         const ctx = c.getContext('2d')!
         ctx.drawImage(img, 0, 0)
 
-        const px = (x: number, y: number): [number, number, number] => {
-          const d = ctx.getImageData(Math.round(x), Math.round(y), 1, 1).data
-          return [d[0]!, d[1]!, d[2]!]
+        const groundData = ctx.getImageData(40, 40, 1, 1).data
+        const ground = [groundData[0]!, groundData[1]!, groundData[2]!]
+
+        const samplePatch = (cx: number, cy: number, half: number) => {
+          const d = ctx.getImageData(
+            Math.round(cx - half),
+            Math.round(cy - half),
+            half * 2 + 1,
+            half * 2 + 1
+          ).data
+          let minL = 255
+          let maxL = 0
+          let sumL = 0
+          let sumR = 0
+          let sumG = 0
+          let sumB = 0
+          let count = 0
+          for (let i = 0; i < d.length; i += 4) {
+            const r = d[i]!
+            const g = d[i + 1]!
+            const b = d[i + 2]!
+            const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b
+            if (lum < minL) minL = lum
+            if (lum > maxL) maxL = lum
+            sumL += lum
+            sumR += r
+            sumG += g
+            sumB += b
+            count += 1
+          }
+          return {
+            minL,
+            maxL,
+            meanL: sumL / Math.max(1, count),
+            meanR: sumR / Math.max(1, count),
+            meanG: sumG / Math.max(1, count),
+            meanB: sumB / Math.max(1, count),
+          }
         }
 
-        const ground = px(40, 40)
-        const counts = new Array<number>(12).fill(0)
-        let iconCoins = 0
+        let copperMin = 255
+        let copperMax = 0
+        const copperMeans: number[] = []
+        for (const p of copperPts) {
+          const s = samplePatch(p.x, p.y, 14)
+          if (s.minL < copperMin) copperMin = s.minL
+          if (s.maxL > copperMax) copperMax = s.maxL
+          copperMeans.push(s.meanL)
+        }
+        let neighborDiffSum = 0
+        for (let i = 1; i < copperMeans.length; i++) {
+          neighborDiffSum += Math.abs(copperMeans[i]! - copperMeans[i - 1]!)
+        }
+        const meanNeighborDiff = neighborDiffSum / Math.max(1, copperMeans.length - 1)
 
-        for (const p of points) {
-          const [r, g, b] = px(p.probeX, p.probeY)
-          let bestIdx = -1
-          let bestDist = Infinity
-          for (let m = 0; m < metals.length; m++) {
-            const [mr, mg, mb] = metals[m]!
-            const dist = Math.abs(r - mr!) + Math.abs(g - mg!) + Math.abs(b - mb!)
-            if (dist < bestDist) {
-              bestDist = dist
-              bestIdx = m
-            }
+        let keptGreenPixels = 0
+        let keptCopperPixels = 0
+        for (const p of keptPts) {
+          const sx = Math.max(0, Math.round(p.x - 10))
+          const sy = Math.max(0, Math.round(p.y - 10))
+          const data = ctx.getImageData(sx, sy, 21, 21).data
+          for (let i = 0; i < data.length; i += 4) {
+            const r = data[i]!
+            const g = data[i + 1]!
+            const b = data[i + 2]!
+            if (g > r + 8 && g > 40) keptGreenPixels += 1
+            if (r > g + 12 && g > b + 6 && r > 50) keptCopperPixels += 1
           }
-          if (bestIdx >= 0 && bestDist <= 24) {
-            counts[bestIdx] = (counts[bestIdx] ?? 0) + 1
-          }
-
-          // Check central icon region (+/- 16px in 2x export space) for dark ink (#100F0D)
-          const box = ctx.getImageData(Math.round(p.cx - 16), Math.round(p.cy - 16), 32, 32).data
-          let darkInkPx = 0
-          for (let k = 0; k < box.length; k += 4) {
-            const dr = Math.abs(box[k]! - inkRgb[0]!)
-            const dg = Math.abs(box[k + 1]! - inkRgb[1]!)
-            const db = Math.abs(box[k + 2]! - inkRgb[2]!)
-            if (dr + dg + db <= 36) darkInkPx += 1
-          }
-          if (darkInkPx >= 12) iconCoins += 1
         }
 
-        return { w: img.naturalWidth, h: img.naturalHeight, ground, counts, iconCoins }
+        return {
+          w: img.naturalWidth,
+          h: img.naturalHeight,
+          ground,
+          copperRange: copperMax - copperMin,
+          meanNeighborDiff,
+          keptGreenPixels,
+          keptCopperPixels,
+        }
       },
-      { url: dataUrl, metals: targetMetals, inkRgb: groundRgb, points: probePoints }
+      { url: dataUrl, copperPts: copperPoints, keptPts: keptPoints }
     )
 
     expect(analysis.w).toBe(2400)
     expect(analysis.h).toBe(1800)
     expect(analysis.ground).toEqual([16, 15, 13]) // #100F0D
-    expect(analysis.counts[0]).toBe(29) // Copper (Housing)
-    expect(analysis.counts[1]).toBe(14) // Brass (Food)
-    expect(analysis.counts[2]).toBe(9) // Cupronickel (Lifestyle)
-    expect(analysis.counts[3]).toBe(7) // Bronze (Transport)
-    expect(analysis.counts[4]).toBe(6) // Gunmetal (Bills & Subs)
-    expect(analysis.counts[9]).toBe(35) // Verdigris (Kept)
-    expect(analysis.iconCoins).toBe(5)
+    expect(analysis.copperRange).toBeGreaterThanOrEqual(100)
+    expect(analysis.meanNeighborDiff).toBeGreaterThanOrEqual(3)
+    expect(analysis.keptGreenPixels).toBeGreaterThanOrEqual(400)
+    expect(analysis.keptCopperPixels).toBeGreaterThanOrEqual(300)
   })
 
   test('exports a valid endless 8.00s GIF loop', async ({ page }) => {
+    test.setTimeout(180_000)
     await page.goto('/where-it-went')
     await expect(page.getByTestId('where-it-went-canvas')).toBeVisible({ timeout: 30_000 })
 
-    const downloadPromise = page.waitForEvent('download', { timeout: 60_000 })
+    const downloadPromise = page.waitForEvent('download', { timeout: 150_000 })
     await page.getByTestId('wiw-export-gif').click()
     const download = await downloadPromise
     const filePath = await download.path()

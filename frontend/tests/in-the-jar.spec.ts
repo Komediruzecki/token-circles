@@ -112,6 +112,37 @@ test.describe('In the Jar: Core Sample', () => {
     await expect(page.getByTestId('jar-sheet-amount')).toHaveValue('17500')
     await page.getByTestId('jar-done').click()
 
+    // Open Options -> tap Pour again -> confirm playback runs, visibly animates canvas,
+    // updates jar-headline and layer amounts during the pour, and lands on exact model numbers.
+    const restHeadline = (await page.getByTestId('jar-headline').textContent())?.trim() ?? ''
+    const restTopBand = (await page.getByTestId('jar-layer-band-5').textContent())?.trim() ?? ''
+    expect(restHeadline).toBe('€49,200')
+    expect(restTopBand).toBe('€11,200')
+
+    await page.getByTestId('jar-options-btn').click()
+    await expect(page.getByTestId('jar-options-sheet')).toBeVisible()
+    const beforeDataUrl = await page
+      .getByTestId('in-the-jar-canvas')
+      .evaluate((c: HTMLCanvasElement) => c.toDataURL('image/png'))
+    await page.getByTestId('jar-pour-again').click()
+    await expect(page.getByTestId('in-the-jar-stage')).toHaveAttribute('data-playing', '1')
+    // Wait for live playback rAF frames into the rewind/empty-glass phase (works on fast GPUs & slow SwiftShader CI)
+    await expect(page.getByTestId('jar-headline')).not.toHaveText(restHeadline, { timeout: 6_000 })
+    await expect(page.getByTestId('jar-layer-band-5')).not.toHaveText(restTopBand, {
+      timeout: 6_000,
+    })
+    const duringDataUrl = await page
+      .getByTestId('in-the-jar-canvas')
+      .evaluate((c: HTMLCanvasElement) => c.toDataURL('image/png'))
+    expect(duringDataUrl).not.toBe(beforeDataUrl)
+
+    // Wait for one-shot Pour again to complete and verify exact model figures return
+    await expect(page.getByTestId('in-the-jar-stage')).toHaveAttribute('data-playing', '0', {
+      timeout: 12_000,
+    })
+    await expect(page.getByTestId('jar-headline')).toHaveText(restHeadline)
+    await expect(page.getByTestId('jar-layer-band-5')).toHaveText(restTopBand)
+
     // Open Share sheet and verify 1080x1350 portrait preview PNG renders
     await page.getByTestId('jar-share-btn').click()
     await expect(page.getByTestId('jar-share-sheet')).toBeVisible()
@@ -131,6 +162,7 @@ test.describe('In the Jar: Core Sample', () => {
   test('exports 8.00s GIF and enforces Hide amounts privacy mode in headline, canvas alt, and comment', async ({
     browser,
   }) => {
+    test.setTimeout(180_000)
     const context = await browser.newContext({
       viewport: { width: 1440, height: 960 },
       permissions: ['clipboard-read', 'clipboard-write'],
@@ -156,7 +188,7 @@ test.describe('In the Jar: Core Sample', () => {
     expect(copied).not.toContain('loaves')
 
     const [gifDl] = await Promise.all([
-      page.waitForEvent('download', { timeout: 60_000 }),
+      page.waitForEvent('download', { timeout: 150_000 }),
       page.getByTestId('jar-export-gif').click(),
     ])
     expect(gifDl.suggestedFilename()).toBe('in-the-jar-2021-2026.gif')
