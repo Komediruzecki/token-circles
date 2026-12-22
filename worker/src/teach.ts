@@ -1,7 +1,7 @@
 // What an import's review teaches (shared/filing/teach.ts), written after the import's rows: the
 // words and payees, and the stored rows a taught word moves from the catch-all. One D1 batch, so
-// all of it is written or none. Undo puts each entry back as it was and the moved rows back under
-// the catch-all, where nobody has touched them since.
+// all of it is written or none. Undo puts each entry back as it was, while it is still as the import
+// wrote it, and the moved rows back under the catch-all, where nobody has touched them since.
 import * as db from './db';
 import type { EntryBefore, Taught, TeachBody, UntaughtBody } from '../../shared/rememberedSchema';
 
@@ -98,30 +98,37 @@ export async function writeTeaching(DB: D1Database, pid: number, body: TeachBody
  * goes back under its catch-all while it is still as the move left it.
  */
 export async function undoTeaching(DB: D1Database, pid: number, body: UntaughtBody): Promise<void> {
-  const statements: D1PreparedStatement[] = body.entries.map(({ id, before }) =>
-    before === null
-      ? DB.prepare(
-          `DELETE FROM category_mappings
-            WHERE id = ? AND profile_id = ? AND match IN ('word', 'payee')`
-        ).bind(id, pid)
-      : DB.prepare(
-          `UPDATE category_mappings
+  // Only while it is as the import wrote it: one the person has given another category or Ask me
+  // since stays. A stop since is no change of the person's, and is taken back with it.
+  const statements: D1PreparedStatement[] = body.entries.map(
+    ({ id, before, category_id, action }) =>
+      before === null
+        ? DB.prepare(
+            `DELETE FROM category_mappings
+            WHERE id = ? AND profile_id = ? AND match IN ('word', 'payee')
+              AND category_id IS ? AND action = ?`
+          ).bind(id, pid, category_id, action)
+        : DB.prepare(
+            `UPDATE category_mappings
               SET category_id = ?, action = ?, stopped_at = ?, stopped_by = ?,
                   stopped_category_id = ?
             WHERE id = ? AND profile_id = ? AND match IN ('word', 'payee')
+              AND category_id IS ? AND action = ?
               AND (? IS NULL OR EXISTS (SELECT 1 FROM categories WHERE id = ? AND profile_id = ?))`
-        ).bind(
-          before.category_id,
-          before.action,
-          before.stopped_at,
-          before.stopped_by,
-          before.stopped_category_id,
-          id,
-          pid,
-          before.category_id,
-          before.category_id,
-          pid
-        )
+          ).bind(
+            before.category_id,
+            before.action,
+            before.stopped_at,
+            before.stopped_by,
+            before.stopped_category_id,
+            id,
+            pid,
+            category_id,
+            action,
+            before.category_id,
+            before.category_id,
+            pid
+          )
   );
   if (body.moved) {
     const byFrom = new Map<number, number[]>();

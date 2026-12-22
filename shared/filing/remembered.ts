@@ -123,6 +123,25 @@ function standsIn(side: readonly string[], words: readonly string[]): boolean {
   return false;
 }
 
+/**
+ * Of the words a row holds, the one that files it: the longest. Two of one length that name
+ * different categories file nothing: the row is left to the person. The import's review picks the
+ * words it has just taught by this too (shared/filing/teach.ts), so the two never disagree.
+ */
+export function wordThatFiles<T extends { pattern: string; category: CategoryKey | null }>(
+  held: readonly T[]
+): T | null {
+  const size = (entry: T) => entry.pattern.split(' ').length;
+  let first: T | null = null;
+  for (const entry of held) if (first === null || size(entry) > size(first)) first = entry;
+  const found = first;
+  if (found === null) return null;
+  const most = size(found);
+  return held.every((entry) => size(entry) !== most || entry.category === found.category)
+    ? found
+    : null;
+}
+
 /** What the remembered entries say about one row. */
 export interface RememberedAnswer {
   payee: Remembered | null;
@@ -174,17 +193,9 @@ export class RememberedIndex {
     return found.sort((a, b) => b.size - a.size).map(({ entry }) => entry);
   }
 
-  /**
-   * The word that files the row: the longest it holds that still files. Two of one length that
-   * name different categories file nothing: the row is left to the person.
-   */
+  /** The word that files the row, of those it holds that still file (`wordThatFiles`). */
   wordOf(row: ReadRow): Remembered | null {
-    const live = this.wordsIn(row).filter((entry) => !entry.stopped);
-    const first = live[0];
-    if (!first) return null;
-    const size = first.pattern.split(' ').length;
-    const tied = live.filter((entry) => entry.pattern.split(' ').length === size);
-    return tied.every((entry) => entry.category === first.category) ? first : null;
+    return wordThatFiles(this.wordsIn(row).filter((entry) => !entry.stopped));
   }
 
   answer(row: ReadRow): RememberedAnswer | null {

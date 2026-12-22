@@ -126,7 +126,9 @@ export function PayeePanel(props: {
           </Show>
         </div>
         <Show when={props.review}>
-          {(review) => <NextTime review={review()} payee={props.payee} />}
+          {(review) => (
+            <NextTime review={review()} payee={props.payee} categories={props.categories} />
+          )}
         </Show>
       </div>
     </>

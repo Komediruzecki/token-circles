@@ -8,10 +8,14 @@
  *   next rows that hold it (remembered.ts).
  * - **Rows moved from the catch-all**: the stored rows under the person's "Other" that hold a
  *   taught word, when the person switches it on. The app's own `accepted` filing, one `filed_at`.
- * - **Ask me** for a payee whose rows are under several categories.
- * - **A payee's category**, stored only when the next import would file the payee elsewhere without
- *   it: a mixed payee, a changed category, or a word that names another one. Otherwise filing the
- *   rows teaches it already, and nothing is stored.
+ * - **Always** and **Ask me** on a payee whose earlier rows are under another category than the
+ *   one it has now: it goes to that category next time, or its rows stay open.
+ * - **The exceptions of a word** taught in this import (`payeeEntries`): each payee of the import
+ *   that holds the word and is written under another category is stored under that one, since the
+ *   word would take it next time. One the person took back from the word and left open is Ask me.
+ *
+ * Nothing else is stored: a pick alone, however the next import would answer, teaches only by the
+ * row it files. A payee remembered itself is that payee's: no taught word files it or moves its rows.
  *
  * The counts come from the rows planFiling reads anyway: the person's rows (the app's untouched
  * filings never count) and the sheet's own categories. Rows under a catch-all or none count for
@@ -20,17 +24,19 @@
 import {
   payeeOf,
   payeeText,
-  readRemembered,
   rememberedPattern,
   RememberedIndex,
+  wordThatFiles,
 } from './remembered';
 import type { CategoryKey, Direction, FilingRow, ReadRow } from './history';
-import type { Remembered, RememberedAction, RememberedMatch, StoredRemembered } from './remembered';
+import type { Remembered, RememberedAction, RememberedMatch } from './remembered';
 
 /** "Every “konoba”" needs this many earlier rows under the category... */
 export const WORD_ROWS = 5;
 /** ...in this many different texts: one shop seen often is a payee, not a word. */
 export const WORD_TEXTS = 3;
+/** The panel lists this many words of a payee's text at most. */
+export const LISTED_WORDS = 5;
 
 export interface WordCount {
   rows: number;
@@ -44,17 +50,29 @@ export interface WordEvidence {
   direction: Direction;
   /** The rows that hold it, by category (`#12`, or `=name` for one the import makes). */
   under: Record<CategoryKey, WordCount>;
-  /** Stored rows under the person's catch-all categories that hold it: what can be moved. */
-  catchAll: { id: number; name: string; rows: number }[];
+  /**
+   * Stored rows under the person's catch-all categories that hold it: what can be moved. A payee
+   * remembered itself keeps its rows. `payees` counts those of this preview's payees, which an
+   * entry from this import keeps too.
+   */
+  catchAll: { id: number; name: string; rows: number; payees: Record<string, number> }[];
   /** Remembered already in this direction: not offered again. */
   remembered: boolean;
 }
 
-/** One open payee of the review: the words of its text, and whether its rows disagree. */
+/** One payee of the review: the words of its text, what it holds, and its earlier rows. */
 export interface PayeeWords {
+  /** The words of its text that a word can be remembered by. */
   words: string[];
-  /** Its earlier rows are under more than one category: Ask me is offered. */
-  mixed: boolean;
+  /**
+   * Of the words this preview's payees offer, those every row of this one holds on its description
+   * or its payee column: the words a word taught here files it by, as the engine reads a row.
+   */
+  holds: string[];
+  /** Its earlier rows, by category. */
+  under: Record<CategoryKey, number>;
+  /** Remembered itself, to go to a category or Ask me: no word taught here files it. */
+  own: boolean;
 }
 
 /** What the review needs to offer words: each payee's words, and each word's rows. */
@@ -63,6 +81,8 @@ export interface TeachFacts {
   payees: Record<string, PayeeWords>;
   /** By `wordKey`. */
   words: Record<string, WordEvidence>;
+  /** The profile's categories whose rows say nothing: a catch-all, None and their like. */
+  silent: CategoryKey[];
 }
 
 export const wordKey = (direction: Direction, word: string): string => `${direction}|${word}`;
@@ -117,6 +137,54 @@ export function offeredWord(
   return best;
 }
 
+/**
+ * The words of a payee's text the panel lists for `category`: those with the most earlier rows under
+ * it first, none with more rows elsewhere than under it, none remembered already, LISTED_WORDS at most.
+ */
+export function listedWords(
+  facts: TeachFacts | undefined,
+  payeeKey: string,
+  category: CategoryKey | null
+): string[] {
+  const payee = facts?.payees[payeeKey];
+  if (!facts || !payee) return [];
+  const direction = directionOf(payeeKey);
+  return payee.words
+    .flatMap((word, at) => {
+      const evidence = facts.words[wordKey(direction, word)];
+      if (evidence?.remembered) return [];
+      const count = wordCounts(evidence, category);
+      return count.elsewhere > count.under ? [] : [{ word, at, under: count.under }];
+    })
+    .sort((a, b) => b.under - a.under || a.at - b.at)
+    .slice(0, LISTED_WORDS)
+    .map(({ word }) => word);
+}
+
+/** Whether some earlier row of the payee is under another category than `category`. */
+export function earlierElsewhere(
+  facts: TeachFacts | undefined,
+  payeeKey: string,
+  category: CategoryKey | null
+): boolean {
+  return Object.keys(facts?.payees[payeeKey]?.under ?? {}).some((key) => key !== category);
+}
+
+/**
+ * The one other category every earlier row of the payee is under, when it has one: "Always Health"
+ * beside "20 rows under Sport". Null for a payee whose rows are under several, or under `category`.
+ */
+export function changedFrom(
+  facts: TeachFacts | undefined,
+  payeeKey: string,
+  category: CategoryKey | null
+): { category: CategoryKey; rows: number } | null {
+  const under = Object.entries(facts?.payees[payeeKey]?.under ?? {});
+  if (category === null || under.length !== 1) return null;
+  const [was, rows] = under[0]!;
+  return was === category ? null : { category: was as CategoryKey, rows };
+}
+
 /** The words of a payee's text that a word can be remembered by, each once, in order. */
 export function wordsOf(row: ReadRow): string[] {
   const words: string[] = [];
@@ -139,20 +207,31 @@ export interface CatchAllRow {
   categoryName: string;
 }
 
-/** The review's facts for the open payees, from the rows the import reads anyway. */
+const payeeKeyOf = (row: ReadRow): string => `${row.direction}|${payeeText(row)}`;
+
+/** The review's facts for the payees of a preview, from the rows the import reads anyway. */
 export function teachFacts(args: {
+  /** Every row of the review, each with its payee's key. */
   open: readonly { payeeKey: string; row: ReadRow }[];
   evidence: readonly { row: ReadRow; category: CategoryKey }[];
   catchAll: readonly CatchAllRow[];
   remembered: readonly Remembered[];
+  silent: readonly CategoryKey[];
 }): TeachFacts {
+  const index = new RememberedIndex(args.remembered);
   const payees: Record<string, PayeeWords> = {};
+  const rowsOf = new Map<string, ReadRow[]>();
   const wanted = new Map<string, WordEvidence>();
   const texts = new Map<string, Map<CategoryKey, Set<string>>>();
   for (const { payeeKey, row } of args.open) {
-    if (payees[payeeKey]) continue;
+    const rows = rowsOf.get(payeeKey);
+    if (rows) {
+      rows.push(row);
+      continue;
+    }
+    rowsOf.set(payeeKey, [row]);
     const words = wordsOf(row);
-    payees[payeeKey] = { words, mixed: false };
+    payees[payeeKey] = { words, holds: [], under: {}, own: index.payeeOf(row) !== null };
     for (const word of words) {
       const key = wordKey(row.direction, word);
       if (wanted.has(key)) continue;
@@ -166,21 +245,32 @@ export function teachFacts(args: {
       texts.set(key, new Map());
     }
   }
-  if (wanted.size === 0) return { payees, words: {} };
-  for (const entry of args.remembered) {
-    if (entry.match !== 'word') continue;
-    const found = wanted.get(wordKey(entry.direction, entry.pattern));
-    if (found) found.remembered = true;
+  const silent = [...args.silent];
+  if (wanted.size > 0) {
+    for (const [payeeKey, rows] of rowsOf) {
+      const direction = directionOf(payeeKey);
+      let held: string[] | null = null;
+      for (const row of rows) {
+        const here = new Set<string>();
+        for (const side of [row.desc, row.party]) {
+          for (const word of side) if (wanted.has(wordKey(direction, word))) here.add(word);
+        }
+        held = held === null ? [...here] : held.filter((word) => here.has(word));
+        if (held.length === 0) break;
+      }
+      payees[payeeKey]!.holds = held ?? [];
+    }
+    for (const entry of args.remembered) {
+      if (entry.match !== 'word') continue;
+      const found = wanted.get(wordKey(entry.direction, entry.pattern));
+      if (found) found.remembered = true;
+    }
   }
-  const seenUnder = new Map<string, Set<CategoryKey>>();
   for (const { row, category } of args.evidence) {
     const text = payeeText(row);
-    const payeeKey = `${row.direction}|${text}`;
-    if (payees[payeeKey]) {
-      const seen = seenUnder.get(payeeKey) ?? new Set<CategoryKey>();
-      seen.add(category);
-      seenUnder.set(payeeKey, seen);
-    }
+    const payee = payees[`${row.direction}|${text}`];
+    if (payee) payee.under[category] = (payee.under[category] ?? 0) + 1;
+    if (wanted.size === 0) continue;
     for (const word of new Set([...row.desc, ...row.party])) {
       const key = wordKey(row.direction, word);
       const evidence = wanted.get(key);
@@ -194,35 +284,112 @@ export function teachFacts(args: {
       count.texts = set.size;
     }
   }
-  for (const [key, seen] of seenUnder) payees[key]!.mixed = seen.size > 1;
+  if (wanted.size === 0) return { payees, words: {}, silent };
   for (const { row, categoryId, categoryName } of args.catchAll) {
+    // A payee remembered itself is that payee's: no word moves its rows.
+    if (index.payeeOf(row)) continue;
+    const payeeKey = payeeKeyOf(row);
+    const ours = payees[payeeKey] !== undefined;
     for (const word of new Set([...row.desc, ...row.party])) {
       const evidence = wanted.get(wordKey(row.direction, word));
       if (!evidence) continue;
-      const one = evidence.catchAll.find((held) => held.id === categoryId);
-      if (one) one.rows++;
-      else evidence.catchAll.push({ id: categoryId, name: categoryName, rows: 1 });
+      let one = evidence.catchAll.find((held) => held.id === categoryId);
+      if (!one) {
+        one = { id: categoryId, name: categoryName, rows: 0, payees: {} };
+        evidence.catchAll.push(one);
+      }
+      one.rows++;
+      if (ours) one.payees[payeeKey] = (one.payees[payeeKey] ?? 0) + 1;
     }
   }
-  return { payees, words: Object.fromEntries(wanted) };
+  return { payees, words: Object.fromEntries(wanted), silent };
+}
+
+/** What a payee is stored as by this import: a category to go to, or Ask me. */
+export type PayeeEntry = { action: 'file'; category: CategoryKey } | { action: 'ask' };
+
+/** One payee of an import, as its rows are written. */
+export interface WrittenPayee {
+  payeeKey: string;
+  /** The words taught here that every row of it holds. */
+  holds: readonly string[];
+  /**
+   * Its rows' category: null when all are left open (none, or a catch-all), `several` when they
+   * are not all under one.
+   */
+  category: CategoryKey | null | 'several';
+  /** Remembered itself already. */
+  own: boolean;
+}
+
+/**
+ * The payees an import stores, the same in the review and in the plan: Always and Ask me where the
+ * person pressed them; else, for a payee that a word taught here would take next time and that is
+ * written under another category, that category; and Ask me for one the person took back from the
+ * word and left open. A payee remembered itself, one whose rows are under several categories, and
+ * one left open that nobody took back get nothing.
+ */
+export function payeeEntries(args: {
+  payees: Iterable<WrittenPayee>;
+  words: readonly { word: string; direction: Direction; category: CategoryKey }[];
+  always: ReadonlySet<string>;
+  asks: ReadonlySet<string>;
+  takenBack: ReadonlySet<string>;
+}): Map<string, PayeeEntry> {
+  const entries = new Map<string, PayeeEntry>();
+  for (const { payeeKey, holds: held, category, own } of args.payees) {
+    if (args.asks.has(payeeKey)) {
+      entries.set(payeeKey, { action: 'ask' });
+      continue;
+    }
+    if (args.always.has(payeeKey)) {
+      if (category !== null && category !== 'several') {
+        entries.set(payeeKey, { action: 'file', category });
+      }
+      continue;
+    }
+    if (own || held.length === 0) continue;
+    const direction = directionOf(payeeKey);
+    const word = wordThatFiles(
+      args.words.flatMap((one) =>
+        one.direction === direction && held.includes(one.word)
+          ? [{ pattern: one.word, category: one.category }]
+          : []
+      )
+    );
+    if (word === null || category === 'several' || category === word.category) continue;
+    if (category !== null) entries.set(payeeKey, { action: 'file', category });
+    else if (args.takenBack.has(payeeKey)) entries.set(payeeKey, { action: 'ask' });
+  }
+  return entries;
 }
 
 /** What an import request asks to teach, beside the categories it picked. */
 export interface TeachRequest {
   /** A word, by the payee it was taught on: it takes that payee's category, whatever it is now. */
   words: { word: string; payeeKey: string; move: boolean }[];
+  /** Payees to go to the category they have now, by key. */
+  always: string[];
   /** Payees to ask about next time, by key. */
   asks: string[];
+  /** Payees the person took back from a word taught here and left open: Ask me, if still open. */
+  takenBack: string[];
 }
 
 const TEACH_MAX = 200;
+/** The longest payee key a request reads: far past any bank's text, so none is dropped. */
+export const PAYEE_KEY_MAX = 4_000;
 
 /** A request's `remember`, or null when it asks nothing that reads. */
 export function readTeachRequest(value: unknown): TeachRequest | null {
   if (value === null || typeof value !== 'object' || Array.isArray(value)) return null;
   const given = value as Record<string, unknown>;
   const key = (raw: unknown): string | null =>
-    typeof raw === 'string' && /^(expense|income)\|./.test(raw) && raw.length <= 240 ? raw : null;
+    typeof raw === 'string' && /^(expense|income)\|./.test(raw) && raw.length <= PAYEE_KEY_MAX
+      ? raw
+      : null;
+  const keys = (raw: unknown): string[] =>
+    (Array.isArray(raw) ? raw.slice(0, TEACH_MAX) : []).flatMap((one) => key(one) ?? []);
   const words: TeachRequest['words'] = [];
   for (const raw of Array.isArray(given.words) ? given.words.slice(0, TEACH_MAX) : []) {
     if (raw === null || typeof raw !== 'object') continue;
@@ -231,10 +398,13 @@ export function readTeachRequest(value: unknown): TeachRequest | null {
     if (typeof one.word !== 'string' || payeeKey === null) continue;
     words.push({ word: one.word, payeeKey, move: one.move === true });
   }
-  const asks = (Array.isArray(given.asks) ? given.asks.slice(0, TEACH_MAX) : []).flatMap(
-    (raw) => key(raw) ?? []
-  );
-  return words.length + asks.length > 0 ? { words, asks } : null;
+  const request = {
+    words,
+    always: keys(given.always),
+    asks: keys(given.asks),
+    takenBack: keys(given.takenBack),
+  };
+  return words.length + request.always.length + request.asks.length > 0 ? request : null;
 }
 
 /** An entry the import writes after its rows. */
@@ -273,29 +443,23 @@ export interface TaughtRow {
   category: CategoryKey | null;
   /** Whether a category teaches anything: not a catch-all, none, or a held sub-account's. */
   teaches: boolean;
-  /** The person picked it alone: the payee's category is theirs. */
-  picked: boolean;
-  /** Filed with others by one button. */
-  accepted: boolean;
 }
 
 /**
- * The entries and moves an import's request teaches. `learn` adds a row to the engine's history
- * and `nextTime` asks what the next import would file a row under with these entries: the payee
- * choices are stored only where it would be another category.
+ * The entries and moves an import's request teaches: the words, the payees `payeeEntries` gives,
+ * and the rows under the catch-all a word moves, never those of a payee with an entry of its own.
+ * No request: nothing, whatever was picked.
  */
 export function planTeaching(args: {
   request: TeachRequest | null;
   rows: readonly TaughtRow[];
   read: (row: FilingRow) => ReadRow;
-  stored: readonly StoredRemembered[];
+  /** The profile's words and payees (remembered.ts). */
+  remembered: readonly Remembered[];
   catchAll: readonly CatchAllRow[];
-  learn: (row: FilingRow, category: CategoryKey, press: string | null) => void;
-  nextTime: (index: number, entries: RememberedIndex) => CategoryKey | null;
 }): PlannedTeaching {
-  const none: PlannedTeaching = { entries: [], moves: [] };
-  const picked = args.rows.filter((one) => one.picked && one.teaches && one.category !== null);
-  if (args.request === null && picked.length === 0) return none;
+  const request = args.request;
+  if (request === null) return { entries: [], moves: [] };
   const byPayee = new Map<string, TaughtRow[]>();
   for (const one of args.rows) {
     const list = byPayee.get(one.payeeKey) ?? [];
@@ -307,10 +471,14 @@ export function planTeaching(args: {
 
   // Words: the later of two for one word wins.
   const words = new Map<string, TeachRequest['words'][number]>();
-  for (const one of args.request?.words ?? []) {
-    words.set(wordKey(directionOf(one.payeeKey), one.word), one);
-  }
-  const taught: Remembered[] = [];
+  for (const one of request.words) words.set(wordKey(directionOf(one.payeeKey), one.word), one);
+  const taught: {
+    word: string;
+    direction: Direction;
+    category: CategoryKey;
+    categoryOf: number;
+    move: boolean;
+  }[] = [];
   for (const { word, payeeKey, move } of words.values()) {
     const rows = byPayee.get(payeeKey);
     const source = rows?.find((one) => one.category !== null && one.teaches);
@@ -325,84 +493,61 @@ export function planTeaching(args: {
       categoryOf: source.index,
       text: word,
     });
-    taught.push({
-      id: -1 - taught.length,
-      match: 'word',
-      pattern: word,
-      direction,
-      action: 'file',
-      category: source.category,
-      stopped: false,
-    });
-    if (!move) continue;
-    const moved = args.catchAll.flatMap((held) =>
-      held.id !== null && held.row.direction === direction && holds(held.row, word)
-        ? [{ id: held.id, from: held.categoryId }]
-        : []
-    );
-    if (moved.length > 0) moves.push({ word, categoryOf: source.index, rows: moved });
+    taught.push({ word, direction, category: source.category!, categoryOf: source.index, move });
   }
 
-  // Ask me: only for a payee of this import.
-  const asks = new Set((args.request?.asks ?? []).filter((key) => byPayee.has(key)));
-  for (const payeeKey of asks) {
-    const first = byPayee.get(payeeKey)![0]!;
-    const one = args.read(first.row);
+  // Payees: Always, Ask me and the words' exceptions.
+  const index = new RememberedIndex(args.remembered);
+  const written: WrittenPayee[] = [];
+  for (const [payeeKey, rows] of byPayee) {
+    const read = rows.map((one) => args.read(one.row));
+    const direction = directionOf(payeeKey);
+    const categories = new Set(rows.map((one) => (one.teaches ? one.category : null)));
+    written.push({
+      payeeKey,
+      holds: taught.flatMap((one) =>
+        one.direction === direction && read.every((row) => holds(row, one.word)) ? [one.word] : []
+      ),
+      category: categories.size === 1 ? [...categories][0]! : 'several',
+      own: index.payeeOf(read[0]!) !== null,
+    });
+  }
+  const payees = payeeEntries({
+    payees: written,
+    words: taught,
+    always: new Set(request.always),
+    asks: new Set(request.asks),
+    takenBack: new Set(request.takenBack),
+  });
+  for (const [payeeKey, entry] of payees) {
+    const rows = byPayee.get(payeeKey)!;
+    const one = args.read(rows[0]!.row);
     entries.push({
       match: 'payee',
       pattern: payeeText(one),
       direction: one.direction,
-      action: 'ask',
-      categoryOf: null,
+      action: entry.action,
+      categoryOf:
+        entry.action === 'ask'
+          ? null
+          : rows.find((row) => row.teaches && row.category === entry.category)!.index,
       text: payeeOf(one),
-    });
-    taught.push({
-      id: -1 - taught.length,
-      match: 'payee',
-      pattern: payeeText(one),
-      direction: one.direction,
-      action: 'ask',
-      category: null,
-      stopped: false,
     });
   }
 
-  // A payee's category, where the next import would say another one. The rows of this import go
-  // in as though stored, the oldest first, and the rows moved as one press of the button.
-  const candidates = [...byPayee].filter(
-    ([key, rows]) =>
-      !asks.has(key) &&
-      rows.every((one) => one.picked && one.teaches && one.category === rows[0]!.category)
-  );
-  if (candidates.length > 0) {
-    const learnt = args.rows
-      .filter((one) => (one.picked || one.accepted) && one.teaches && one.category !== null)
-      .sort((a, b) => (a.row.date < b.row.date ? -1 : a.row.date > b.row.date ? 1 : 0));
-    for (const one of learnt) args.learn(one.row, one.category!, one.accepted ? 'press' : null);
-    for (const move of moves) {
-      const category = args.rows.find((one) => one.index === move.categoryOf)!.category!;
-      const ids = new Set(move.rows.map(({ id }) => id));
-      for (const held of args.catchAll) {
-        if (held.id !== null && ids.has(held.id)) args.learn(held.row, category, 'moved');
-      }
-    }
-    const entriesNow = new RememberedIndex([
-      ...args.stored.flatMap((row) => readRemembered(row) ?? []),
-      ...taught,
-    ]);
-    for (const [, rows] of candidates) {
-      const newest = [...rows].sort((a, b) => (a.row.date < b.row.date ? 1 : -1))[0]!;
-      if (args.nextTime(newest.index, entriesNow) === newest.category) continue;
-      const one = args.read(newest.row);
-      entries.push({
-        match: 'payee',
-        pattern: payeeText(one),
-        direction: one.direction,
-        action: 'file',
-        categoryOf: newest.index,
-        text: payeeOf(one),
-      });
-    }
+  // Rows moved from the catch-all: never those of a payee with an entry of its own.
+  for (const one of taught) {
+    if (!one.move) continue;
+    const moved = args.catchAll.flatMap((held) =>
+      held.id !== null &&
+      held.row.direction === one.direction &&
+      holds(held.row, one.word) &&
+      !index.payeeOf(held.row) &&
+      !payees.has(payeeKeyOf(held.row))
+        ? [{ id: held.id, from: held.categoryId }]
+        : []
+    );
+    if (moved.length > 0) moves.push({ word: one.word, categoryOf: one.categoryOf, rows: moved });
   }
   return { entries, moves };
 }

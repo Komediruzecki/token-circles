@@ -413,6 +413,14 @@ function ReviewSection(props: CategoryReviewProps) {
                     {(payee) => (
                       <FiledPayee
                         payee={payee}
+                        word={
+                          <WordOffer
+                            review={review}
+                            payee={payee}
+                            categories={props.categories}
+                            announce={setSaid}
+                          />
+                        }
                         option={(() => {
                           const choice = review.pickOf(payee)
                           return choice
@@ -673,6 +681,8 @@ function DonePayee(
 function FiledPayee(props: {
   payee: ReviewPayee
   option: Pick<PickOption, 'name' | 'icon'>
+  /** What the person can teach once they changed its category: "Always Health" and the like. */
+  word: JSX.Element
   onOpen: () => void
 }) {
   return (
@@ -694,6 +704,7 @@ function FiledPayee(props: {
           <Glyph name="chevron" size={14} />
         </span>
       </button>
+      <div class={styles.filedWord}>{props.word}</div>
     </li>
   )
 }

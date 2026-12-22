@@ -272,9 +272,18 @@ export function checkTeachBody(body: unknown): Checked<TeachBody> {
   return done(fields, () => ({ entries, moves }));
 }
 
-/** What Undo on an import's result sends: the entries it wrote, or the rows it moved. */
+/**
+ * What Undo on an import's result sends: the entries it wrote, each with what it wrote and what was
+ * there before, or the rows it moved. An entry the person has changed since stays as it is.
+ */
 export interface UntaughtBody {
-  entries: { id: number; before: EntryBefore | null }[];
+  entries: {
+    id: number;
+    before: EntryBefore | null;
+    /** What the import wrote: Undo takes back only that. */
+    category_id: number | null;
+    action: RememberedAction;
+  }[];
   moved: { filed_at: string; rows: { id: number; from: number }[] } | null;
 }
 
@@ -301,11 +310,13 @@ export function checkUntaughtBody(body: unknown): Checked<UntaughtBody> {
   for (const one of (Array.isArray(raw.entries) ? raw.entries : []).slice(0, TEACH_ENTRIES_MAX)) {
     const entry = asRecord(one);
     const before = readBefore(entry.before);
-    if (!isId(entry.id) || before === undefined) {
+    const action: RememberedAction = entry.action === 'ask' ? 'ask' : 'file';
+    const categoryId = isId(entry.category_id) ? entry.category_id : null;
+    if (!isId(entry.id) || before === undefined || (action === 'file') !== (categoryId !== null)) {
       fields.entries = M.teach;
       continue;
     }
-    entries.push({ id: entry.id, before });
+    entries.push({ id: entry.id, before, category_id: categoryId, action });
   }
   let moved: UntaughtBody['moved'] = null;
   if (raw.moved !== undefined && raw.moved !== null) {

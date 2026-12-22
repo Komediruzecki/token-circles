@@ -7,15 +7,16 @@ import { FALLBACK_CATEGORY } from '../bankImport/categoryRules';
 import { filedMarkOf } from '../filedBy';
 import { sourceCounterparty } from '../transactionSources';
 import { isCatchAllName, saysNoCategory } from './catchAll';
-import { filingEngine } from './fileRows';
+import { answerRows } from './fileRows';
 import { categoryKeyOf } from './keywords';
 import { NEW_LEDGER_ROWS, UNMATCHED_CATEGORY, USUAL_CATEGORIES } from './policy';
+import { rowReader } from './history';
 import { readRemembered } from './remembered';
 import { planTeaching, readTeachRequest, teachFacts } from './teach';
 import type { CategoryRuleSet } from '../bankImport/types';
 import type { FiledBy } from '../filedBy';
 import type { FilingReason } from './decide';
-import type { FiledRow, RowAnswer, RowToFile } from './fileRows';
+import type { FiledRow, RowAnswer } from './fileRows';
 import type { CategoryKey, Direction, FilingRow } from './history';
 import type { FilingCategory } from './keywords';
 import type { StoredRemembered } from './remembered';
@@ -169,7 +170,7 @@ export function planFiling(args: {
   remembered?: readonly StoredRemembered[];
   /** What the request teaches beside its picks (teach.ts `readTeachRequest`). */
   teach?: unknown;
-  /** A dry run: the answer carries the review's facts, and nothing is taught. */
+  /** A dry run: the answer carries the review's facts (teach.ts), and nothing is taught. */
   preview?: boolean;
 }): { byIndex: Map<number, PlannedFiling>; filing: ImportFiling; teaching: PlannedTeaching } {
   const { categories } = args;
@@ -228,9 +229,12 @@ export function planFiling(args: {
     const chosen = choiceOf(row, type);
     if (chosen) byIndex.set(row.index, chosen);
   }
-  const teaching: PlannedTeaching = { entries: [], moves: [] };
-  if (open.length === 0) return { byIndex, filing, teaching };
+  const nothing: PlannedTeaching = { entries: [], moves: [] };
+  if (open.length === 0) return { byIndex, filing, teaching: nothing };
 
+  const request = args.preview ? null : readTeachRequest(args.teach);
+  // Only a preview, or an import that teaches, reads more than the rows' own answers need.
+  const teaching = args.preview === true || request !== null;
   const filed: FiledRow[] = [];
   // What a category's name says about its rows holds for the stored rows and the import's own.
   const teaches = (name: string) =>
@@ -246,7 +250,7 @@ export function planFiling(args: {
   const heldUnder: { id: number | null; row: FilingRow; categoryId: number; name: string }[] = [];
   for (const row of args.stored) {
     if (row.type !== 'expense' && row.type !== 'income') continue;
-    if (typeof row.category_id === 'number' && catchAllNames.has(row.category_id)) {
+    if (teaching && typeof row.category_id === 'number' && catchAllNames.has(row.category_id)) {
       heldUnder.push({
         id: typeof row.id === 'number' ? row.id : null,
         row: {
@@ -312,19 +316,19 @@ export function planFiling(args: {
     const category = byId.get(Number(entry.category.slice(1)));
     return category && !args.isAppCategory(category.name) ? [entry] : [];
   });
-  const engine = filingEngine(filed, args.rules, categories, rememberedNow);
-  const toFile = new Map<number, RowToFile>();
-  const answers = new Map<number, RowAnswer>();
-  for (const { row, type, guess } of open) {
-    const one: RowToFile = {
+  const readRow = rowReader();
+  const { answers, usual } = answerRows(
+    open.map(({ row, type, guess }) => ({
       index: row.index,
       row: read(row, type),
       ...(guess === undefined ? {} : { guess }),
-    };
-    toFile.set(row.index, one);
-    answers.set(row.index, engine.answer(one));
-  }
-  const usual = engine.usual();
+    })),
+    filed,
+    args.rules,
+    categories,
+    rememberedNow,
+    readRow
+  );
   for (const type of ['expense', 'income'] as const) {
     filing.usual[type] = usual[type]
       .filter((key) => !isLoan(key))
@@ -379,26 +383,29 @@ export function planFiling(args: {
     }
   }
 
+  if (!teaching) return { byIndex, filing, teaching: nothing };
   const catchAll = (): CatchAllRow[] =>
     heldUnder.map(({ id, row, categoryId, name }) => ({
       id,
-      row: engine.read(row),
+      row: readRow(row),
       categoryId,
       categoryName: name,
     }));
   if (args.preview) {
     filing.teach = teachFacts({
-      open: open.map(({ row }) => ({
+      open: open.map(({ row, type }) => ({
         payeeKey: answers.get(row.index)!.payeeKey,
-        row: engine.read(toFile.get(row.index)!.row),
+        row: readRow(read(row, type)),
       })),
-      evidence: filed.map(({ row, category }) => ({ row: engine.read(row), category })),
+      evidence: filed.map(({ row, category }) => ({ row: readRow(row), category })),
       catchAll: catchAll(),
       remembered: rememberedNow,
+      silent: categories.flatMap((category) =>
+        teaches(category.name) ? [] : [`#${category.id}` as CategoryKey]
+      ),
     });
-    return { byIndex, filing, teaching };
+    return { byIndex, filing, teaching: nothing };
   }
-  const request = readTeachRequest(args.teach);
   const taught: TaughtRow[] = open.map(({ row, type, given: word }) => {
     // A catch-all the sheet gives, and kept, is what the row is written under.
     const planned = byIndex.get(row.index) ?? {
@@ -419,20 +426,19 @@ export function planFiling(args: {
             ? `#${planned.id}`
             : categoryKeyOf(categories, name, type),
       teaches: name !== '' && teaches(name),
-      picked: planned.chosen && planned.by === null,
-      accepted: planned.by === 'accepted',
     };
   });
-  const planned = planTeaching({
-    request,
-    rows: taught,
-    read: engine.read,
-    stored: args.remembered ?? [],
-    catchAll: request?.words.some(({ move }) => move) ? catchAll() : [],
-    learn: engine.learn,
-    nextTime: (index, entries) => engine.answer(toFile.get(index)!, entries).file?.category ?? null,
-  });
-  return { byIndex, filing, teaching: planned };
+  return {
+    byIndex,
+    filing,
+    teaching: planTeaching({
+      request,
+      rows: taught,
+      read: readRow,
+      remembered: rememberedNow,
+      catchAll: request!.words.some(({ move }) => move) ? catchAll() : [],
+    }),
+  };
 }
 
 /** What a row filed for this reason is recorded as (shared/filedBy.ts). */
