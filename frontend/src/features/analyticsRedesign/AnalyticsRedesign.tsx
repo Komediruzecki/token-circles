@@ -58,6 +58,7 @@ import InfoTip, { InfoTipRow } from '../../components/InfoTip'
 import PageTitle from '../../components/PageTitle'
 import TraceDrawer from '../../components/TraceDrawer'
 import { TotalsOnlyNote, WidgetBoundary } from '../../components/WidgetBoundary'
+import { answered } from '../../core/answered'
 import { api, apiHouseholdGet, formatCurrency, getLocalCurrency, listRows } from '../../core/api'
 import { householdProfileIds } from '../../core/apiProfileScope'
 import { getProfileVersion, setPage, useAppState } from '../../core/appStore'
@@ -408,8 +409,7 @@ export default function AnalyticsRedesign() {
     monthlyRes.state === 'errored' || monthlyRes.error ? [] : (monthlyRes.latest ?? [])
   const expenseCatsData = (): CategoryTrendsResponse | undefined =>
     expenseCatsRes.state === 'errored' || expenseCatsRes.error ? undefined : expenseCatsRes.latest
-  const cashFlowData = (): CashFlowReply | undefined =>
-    cashFlowRes.state === 'errored' || cashFlowRes.error ? undefined : cashFlowRes.latest
+  const cashFlowData = (): CashFlowReply | undefined => answered(cashFlowRes)
   const heatmapData = (): HeatmapResponse | undefined =>
     heatmapRes.state === 'errored' || heatmapRes.error ? undefined : heatmapRes.latest
   const hasVisibleError = () =>

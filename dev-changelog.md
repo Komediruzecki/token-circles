@@ -46,6 +46,10 @@ All notable changes to Token Circles are documented here. The format is based on
 - Removed `incomeSourceList`, `buildFlowSinks` and `buildFlowLayout` from `analyticsMath.ts`, and the
   income `category-trends` read that only the chart used. The flow card's failure now follows only
   its own read. The tour step for the chart is "Cash flow" and no longer says the selected year.
+- The rows stay when the period is read again, after every write (`core/keyedRows.ts`: `<For>` goes
+  over their keys), so the focus has its row to go back to when the entries opened from it close.
+  While the first read is under way the card says "Loading the cash flow." and the page stays
+  (`core/answered.ts`).
 - Tests: `core/__tests__/cashFlow.test.ts`, `analyticsRedesign/__tests__/cashFlowLayout.test.ts`,
   `analyticsRedesign/__tests__/CashFlowChart.test.tsx`, and the Playwright spec
   `tests/redesign/analytics-cash-flow.spec.ts`: one, three and twenty sources, one dominating, no
