@@ -36,8 +36,8 @@ function leave() {
 }
 const field = () => at('gross-net-amount') as HTMLInputElement
 const year = () => at('gross-net-year') as HTMLSelectElement
-const saved = (profile = 1) =>
-  JSON.parse(localStorage.getItem(`${SETTINGS_PREFIX}${profile}`) ?? '{}') as Record<
+const saved = (profile = 1, where = 'local') =>
+  JSON.parse(localStorage.getItem(`${SETTINGS_PREFIX}${where}:${profile}`) ?? '{}') as Record<
     string,
     unknown
   >
@@ -49,7 +49,7 @@ function switchProfile(id: number) {
 
 function open(now: string, settings?: Record<string, unknown>) {
   vi.setSystemTime(new Date(now))
-  if (settings) localStorage.setItem(`${SETTINGS_PREFIX}1`, JSON.stringify(settings))
+  if (settings) localStorage.setItem(`${SETTINGS_PREFIX}local:1`, JSON.stringify(settings))
   setPage('grossNet')
   const root = document.body.appendChild(document.createElement('div'))
   close = render(() => <GrossNet />, root)
@@ -59,6 +59,7 @@ beforeEach(() => {
   // jsdom lays nothing out, so it has nowhere to scroll to.
   Element.prototype.scrollIntoView = () => {}
   vi.useFakeTimers()
+  localStorage.setItem('finance_storage_mode', 'serverless')
 })
 afterEach(() => {
   leave()
@@ -313,6 +314,20 @@ describe('whose pay it is', () => {
     expect(at('gross-net-children').textContent).toBe('1')
     expect(saved(1)).toMatchObject({ amount: 350000, children: 1 })
     expect(saved(2)).toMatchObject({ amount: 180000, children: 0 })
+  })
+
+  it("does not show an account's pay to a local profile with the same id", () => {
+    localStorage.setItem('currentProfileId', '2')
+    localStorage.setItem('finance_storage_mode', 'self-hosted')
+    open('2026-12-22T12:00:00')
+    type(field(), '3500')
+    field().blur()
+    // Signed out: the next person has no account, and their profile is a 2 as well.
+    localStorage.setItem('finance_storage_mode', 'serverless')
+    bumpProfileVersion()
+    expect(field().value).toBe('2,000')
+    expect(saved(2, 'account')).toMatchObject({ amount: 350000 })
+    expect(saved(2)).not.toMatchObject({ amount: 350000 })
   })
 
   it('says nothing of the last profile once it has been left', () => {

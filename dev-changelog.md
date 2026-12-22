@@ -22,8 +22,10 @@ All notable changes to Token Circles are documented here. The format is based on
 - **The year** follows the person's calendar (`localYear.ts`: at their midnight, and when a sleeping
   device wakes) until they pick one. Rules or town rates older than the year asked for are named on
   screen (`olderYearNote`).
-- **Kept per profile** (`grossNetCalculatorSettings:<id>`, in `PROFILE_LOCAL_KEY_PREFIXES`): a pay
-  typed under one profile is not on screen under the next, on the same device or after a sign-out.
+- **Kept per profile**, as `grossNetCalculatorSettings:local:<id>` or `:account:<id>`: a pay typed
+  under one is not on screen under the next, nor after a sign-out for somebody with no account, whose
+  profile can have the same number. An example profile's goes with its reset
+  (`PROFILE_LOCAL_KEY_PREFIXES`).
 - **Always euro**, also when the app's currency is another one: `euro()` names the currency itself.
 - **Said once.** The answer goes to one `role="status"` line 900 ms after the last key, and the line
   under the field judges an amount only then: "3" on the way to 3,500 is not a pay under the minimum.

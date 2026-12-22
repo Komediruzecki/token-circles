@@ -6,6 +6,8 @@ import { DEFAULT_PERSON, grossForNet, payMonth } from '../../../../shared/pay/en
 import { HR_PAY_YEARS, hrPayRules, pensionCap } from '../../../../shared/pay/hr'
 import { townByCode, townRates, ZAGREB } from '../../../../shared/pay/hrTowns'
 import { formatCurrency } from '../../core/api'
+import { activeProfileId } from '../../core/apiProfileScope'
+import { getStorageMode } from '../../core/storage/storageFactory'
 import type { PayTown } from '../../../../shared/pay/hrTowns'
 import type { Cents, PayMonth, PayPerson, PayRules } from '../../../../shared/pay/types'
 
@@ -23,6 +25,13 @@ export interface PaySettings {
 
 /** One entry per profile: a pay is nobody else's to read (PROFILE_LOCAL_KEY_PREFIXES has it too). */
 export const SETTINGS_PREFIX = 'grossNetCalculatorSettings:'
+
+/**
+ * Whose pay it is: a profile on this device or one of an account. Both count their ids from one, so
+ * without the word a person with no account would read the pay of the account signed out before.
+ */
+export const payOwner = (): string =>
+  `${getStorageMode() === 'serverless' ? 'local' : 'account'}:${activeProfileId()}`
 export const MAX_AMOUNT: Cents = 1_000_000_00
 export const MAX_CHILDREN = 9
 
@@ -67,10 +76,10 @@ const isCount = (value: unknown, max: number): value is number =>
 export const roundEuro = (cents: Cents): string => euro(cents).replace(/\.00$/, '')
 
 /** The settings this device kept for a profile, each checked by itself: one spoiled value loses only itself. */
-export function readSettings(profile: number): PaySettings {
+export function readSettings(owner: string): PaySettings {
   let saved: Partial<Record<keyof PaySettings, unknown>> = {}
   try {
-    const parsed: unknown = JSON.parse(localStorage.getItem(`${SETTINGS_PREFIX}${profile}`) ?? '{}')
+    const parsed: unknown = JSON.parse(localStorage.getItem(`${SETTINGS_PREFIX}${owner}`) ?? '{}')
     if (parsed !== null && typeof parsed === 'object') saved = parsed
   } catch {
     /* unreadable, or storage is off: the page starts fresh */
@@ -85,9 +94,9 @@ export function readSettings(profile: number): PaySettings {
   }
 }
 
-export function saveSettings(profile: number, settings: PaySettings): void {
+export function saveSettings(owner: string, settings: PaySettings): void {
   try {
-    localStorage.setItem(`${SETTINGS_PREFIX}${profile}`, JSON.stringify(settings))
+    localStorage.setItem(`${SETTINGS_PREFIX}${owner}`, JSON.stringify(settings))
   } catch {
     /* storage off or full: the page still works, it only forgets */
   }

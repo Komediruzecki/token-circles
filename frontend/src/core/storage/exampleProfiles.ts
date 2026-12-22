@@ -118,7 +118,7 @@ export const PROFILE_LOCAL_KEY_PREFIXES: readonly string[] = [
   'bankImportTransferRules:',
   'bankImportRuleGroup:',
   'bankImportLegacyDismissed:',
-  'grossNetCalculatorSettings:',
+  'grossNetCalculatorSettings:local:',
 ]
 
 /** Removes the localStorage keys of the profiles `ids`. */

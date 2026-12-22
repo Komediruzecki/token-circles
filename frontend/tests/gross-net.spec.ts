@@ -12,7 +12,7 @@ import type { Page } from '@playwright/test'
 
 const PAGE = '[data-test-id="gross-net-page"]'
 /** Kept per profile: the example profiles are the first three. */
-const SETTINGS = [1, 2, 3].map((id) => `grossNetCalculatorSettings:${id}`)
+const SETTINGS = [1, 2, 3].map((id) => `grossNetCalculatorSettings:local:${id}`)
 const byId = (page: Page, id: string) => page.getByTestId(`gross-net-${id}`)
 
 async function open(page: Page, settings: object = {}, theme: 'light' | 'dark' = 'light') {

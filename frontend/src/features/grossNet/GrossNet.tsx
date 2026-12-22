@@ -10,7 +10,6 @@ import { townRates } from '../../../../shared/pay/hrTowns'
 import { GlobalHeaderActions } from '../../components/GlobalUtility/GlobalHeaderActions'
 import InfoTip from '../../components/InfoTip'
 import PageTitle from '../../components/PageTitle'
-import { activeProfileId } from '../../core/apiProfileScope'
 import { useAppState } from '../../core/appStore'
 import { signalPageReady } from '../../core/pageTransition'
 import { usePageActive } from '../../core/pageVisibility'
@@ -25,6 +24,7 @@ import {
   olderYearNote,
   parseAmount,
   payAnswer,
+  payOwner,
   readSettings,
   saveSettings,
   shownAmount,
@@ -45,8 +45,8 @@ export default function GrossNet() {
   const thisYear = useLocalYear(active)
   const state = useAppState()
   /** Whose pay is on screen. Saved under this one, also while another profile is being opened. */
-  let profile = activeProfileId()
-  const [settings, setSettings] = createSignal<PaySettings>(readSettings(profile))
+  let owner = payOwner()
+  const [settings, setSettings] = createSignal<PaySettings>(readSettings(owner))
   const [sheet, setSheet] = createSignal<'towns' | 'sources' | null>(null)
   const [fall, setFall] = createSignal(0)
   let input!: HTMLInputElement
@@ -89,7 +89,7 @@ export default function GrossNet() {
   }
 
   createEffect(() => {
-    saveSettings(profile, settings())
+    saveSettings(owner, settings())
   })
 
   // The sheets are drawn at the end of the document, so leaving the page has to shut them.
@@ -111,9 +111,9 @@ export default function GrossNet() {
     on(
       () => [state.profileVersion, active()],
       () => {
-        const now = activeProfileId()
-        if (now === profile) return
-        profile = now
+        const now = payOwner()
+        if (now === owner) return
+        owner = now
         clearTimeout(settling)
         setTyping(false)
         setSaid('')

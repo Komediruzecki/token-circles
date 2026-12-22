@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { HR_PAY_YEARS } from '../../../../../shared/pay/hr'
 import { HR_TOWNS, townByCode, ZAGREB } from '../../../../../shared/pay/hrTowns'
-import { PROFILE_LOCAL_KEY_PREFIXES } from '../../../core/storage/exampleProfiles'
+import { forgetProfileLocalKeys } from '../../../core/storage/exampleProfiles'
 import {
   amountNote,
   DEFAULT_SETTINGS,
@@ -11,6 +11,7 @@ import {
   olderYearNote,
   parseAmount,
   payAnswer,
+  payOwner,
   payYear,
   readSettings,
   saveSettings,
@@ -70,28 +71,28 @@ describe('an amount as people write it', () => {
 describe('what the device keeps', () => {
   it('gives back what was saved', () => {
     const settings = ask({ from: 'net', amount: 150000, year: 2027, town: 3735, children: 2 })
-    saveSettings(7, settings)
-    expect(readSettings(7)).toEqual(settings)
+    saveSettings('local:7', settings)
+    expect(readSettings('local:7')).toEqual(settings)
   })
 
   it('keeps an emptied field empty', () => {
-    saveSettings(7, ask({ amount: null }))
-    expect(readSettings(7).amount).toBeNull()
+    saveSettings('local:7', ask({ amount: null }))
+    expect(readSettings('local:7').amount).toBeNull()
   })
 
   it('loses only the value that is spoiled', () => {
     localStorage.setItem(
-      `${SETTINGS_PREFIX}7`,
+      `${SETTINGS_PREFIX}local:7`,
       JSON.stringify({ from: 'up', amount: -5, year: 1999, town: 1, children: 2.5 })
     )
-    expect(readSettings(7)).toEqual(DEFAULT_SETTINGS)
-    localStorage.setItem(`${SETTINGS_PREFIX}7`, JSON.stringify({ amount: '7', children: 3 }))
-    expect(readSettings(7)).toEqual(ask({ children: 3 }))
+    expect(readSettings('local:7')).toEqual(DEFAULT_SETTINGS)
+    localStorage.setItem(`${SETTINGS_PREFIX}local:7`, JSON.stringify({ amount: '7', children: 3 }))
+    expect(readSettings('local:7')).toEqual(ask({ children: 3 }))
   })
 
   it.each(['{', 'null', '[]', '7'])('starts fresh from %s', (text) => {
-    localStorage.setItem(`${SETTINGS_PREFIX}7`, text)
-    expect(readSettings(7)).toEqual(DEFAULT_SETTINGS)
+    localStorage.setItem(`${SETTINGS_PREFIX}local:7`, text)
+    expect(readSettings('local:7')).toEqual(DEFAULT_SETTINGS)
   })
 
   it('works with storage switched off', () => {
@@ -101,22 +102,36 @@ describe('what the device keeps', () => {
     vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
       throw new Error('off')
     })
-    expect(readSettings(7)).toEqual(DEFAULT_SETTINGS)
+    expect(readSettings('local:7')).toEqual(DEFAULT_SETTINGS)
     expect(() => {
-      saveSettings(7, DEFAULT_SETTINGS)
+      saveSettings('local:7', DEFAULT_SETTINGS)
     }).not.toThrow()
   })
 })
 
 describe('whose it is', () => {
   it('keeps one profile out of the other', () => {
-    saveSettings(1, ask({ amount: 350000 }))
-    expect(readSettings(2)).toEqual(DEFAULT_SETTINGS)
-    expect(readSettings(1).amount).toBe(350000)
+    saveSettings('local:1', ask({ amount: 350000 }))
+    expect(readSettings('local:2')).toEqual(DEFAULT_SETTINGS)
+    expect(readSettings('local:1').amount).toBe(350000)
   })
 
-  it('goes when the example profiles start over', () => {
-    expect(PROFILE_LOCAL_KEY_PREFIXES).toContain(SETTINGS_PREFIX)
+  it("keeps a local profile out of an account's with the same id", () => {
+    localStorage.setItem('currentProfileId', '2')
+    localStorage.setItem('finance_storage_mode', 'self-hosted')
+    const account = payOwner()
+    saveSettings(account, ask({ amount: 350000 }))
+    localStorage.setItem('finance_storage_mode', 'serverless')
+    expect(payOwner()).not.toBe(account)
+    expect(readSettings(payOwner())).toEqual(DEFAULT_SETTINGS)
+  })
+
+  it('goes when the example profiles start over, which are local', () => {
+    localStorage.setItem('currentProfileId', '7')
+    localStorage.setItem('finance_storage_mode', 'serverless')
+    saveSettings(payOwner(), ask({ amount: 350000 }))
+    forgetProfileLocalKeys([7])
+    expect(readSettings(payOwner())).toEqual(DEFAULT_SETTINGS)
   })
 })
 
