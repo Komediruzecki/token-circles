@@ -10,6 +10,7 @@ import { toCents } from '../../../../../shared/money'
 import { periodComparison } from '../../../../../shared/periodComparison'
 import { localToday } from '../../../utils/period'
 import { ANCHORS_STORE, anchorsOfAccount, localEffects } from '../anchorStore'
+import { validateBackupForLocalRestore } from '../backup'
 import {
   ExampleResetBusyError,
   ExampleResetReleasedError,
@@ -230,6 +231,14 @@ function restoreSummary(data: Record<string, unknown>) {
 
 export async function importData(body: unknown): Promise<Response> {
   if (!body || typeof body !== 'object') return json({ error: 'Invalid import data' }, 400)
+  // A file the restore would refuse is refused before anything is staged, naming the problem, as
+  // the Worker answers it (422), not as a failure of the app (500).
+  try {
+    const file: unknown = body
+    validateBackupForLocalRestore(file)
+  } catch (error) {
+    return json({ error: (error as Error).message }, 422)
+  }
   const outcome = await adapter.importData(body as Parameters<typeof adapter.importData>[0])
   return json({ ...restoreSummary(body as Record<string, unknown>), ...outcome })
 }

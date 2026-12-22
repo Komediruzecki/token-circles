@@ -94,7 +94,7 @@
 
 .line {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
   justify-content: space-between;
   gap: 8px 12px;
@@ -109,21 +109,25 @@
 
 .text {
   display: grid;
-  flex: 1 1 160px;
+  flex: 1 1 auto;
   gap: 2px;
   min-width: 0;
 }
 
 .name {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
+  display: block;
   min-width: 0;
+  overflow: hidden;
   color: var(--text-primary, var(--text));
   font-weight: 600;
   font-size: 15px;
-  overflow-wrap: anywhere;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.name > * {
+  margin-left: 6px;
+  vertical-align: middle;
 }
 
 .detail {
@@ -138,7 +142,7 @@
 
 .actions {
   display: flex;
-  flex: 0 1 auto;
+  flex: 0 0 auto;
   align-items: center;
   gap: 4px;
   min-width: 0;
@@ -209,12 +213,6 @@
   background: transparent;
   color: var(--text-secondary);
   cursor: pointer;
-}
-
-/* A line nothing can be forgotten from keeps the column, so every chip ends at one edge. */
-.iconSpace {
-  flex-shrink: 0;
-  width: 44px;
 }
 
 .iconButton:hover:not(:disabled) {
@@ -365,7 +363,67 @@
     margin-left: 0;
   }
 
-  .actions {
-    margin-left: auto;
+  /* The name and its line on the left, the category on the right, on one line at 390 px. */
+  .chip {
+    width: 136px;
+    padding: 0 10px;
   }
+}
+
+.sectionHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+}
+
+.sectionHead h2 {
+  margin: 0;
+}
+
+/* A folded part's head: the whole title is the button. */
+.fold {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  margin: -6px 0;
+  padding: 0 4px 0 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.fold:focus-visible,
+.headLink:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.chevron {
+  display: inline-flex;
+  color: var(--text-secondary);
+  transition: transform var(--motion-fast, 120ms) var(--ease-standard, ease);
+}
+
+.chevronOpen {
+  transform: rotate(90deg);
+}
+
+.headLink {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 4px;
+  color: var(--primary-text, var(--primary));
+  font-weight: 600;
+  font-size: 14px;
+  text-decoration: none;
+}
+
+.headLink:hover {
+  text-decoration: underline;
 }

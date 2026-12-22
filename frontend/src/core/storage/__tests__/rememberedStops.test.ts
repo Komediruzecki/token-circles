@@ -3,9 +3,9 @@
  * the first contradiction, whichever finishes writing second (handlers/remembered.ts recordStops).
  * The Worker's twin is worker/test/remembered-stops.test.ts. Invented names only.
  */
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { chosenRow } from '../../../../../shared/filing/remembered'
-import { recordStops } from '../handlers/remembered'
+import { recordStops, stopWordsSoftly, stopWriter } from '../handlers/remembered'
 import { getDB } from '../idb'
 
 const PROFILE = 1
@@ -45,5 +45,24 @@ describe('a word two writes contradict at once', () => {
     ])
     const db = await getDB()
     expect(await db.get('categoryMappings', 70)).toMatchObject({ stopped_by: 'Konoba Vino' })
+  })
+})
+
+describe('a save on a profile that remembers no live word', () => {
+  it('reads the profile’s entries and nothing more', async () => {
+    const db = await getDB()
+    await db.put('categoryMappings', {
+      ...(await db.get('categoryMappings', 70)),
+      stopped_at: '2026-11-01T00:00:00.000Z',
+    })
+    const reads = vi.spyOn(db, 'getAllFromIndex')
+    const writes = vi.spyOn(stopWriter, 'recordStops')
+    await stopWordsSoftly(PROFILE, [
+      { before: null, row: { ...tx('KONOBA VINO'), category_id: 5 } },
+    ])
+    expect(reads.mock.calls.map(([store]) => store)).toEqual(['categoryMappings'])
+    expect(writes).not.toHaveBeenCalled()
+    reads.mockRestore()
+    writes.mockRestore()
   })
 })

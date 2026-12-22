@@ -611,7 +611,7 @@ const routes: RouteDef[] = [
     pattern: /^\/remembered$/,
     methods: ['GET', 'POST'],
     handler: dispatch({
-      GET: () => h.rememberedListAll(),
+      GET: (ctx) => h.rememberedListAll(ctx.query),
       POST: (ctx) => h.rememberedCreate(ctx.body, ctx.headers),
     }),
   },

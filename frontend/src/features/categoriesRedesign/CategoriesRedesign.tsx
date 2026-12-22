@@ -15,7 +15,7 @@
  *   (ProfileOwnerBadge), its actions follow that profile's share (rowIsReadOnly), and a change to
  *   it goes to that profile, never the active one (categoryForm.ts).
  */
-import { createMemo, createSignal, For, lazy, Show, Suspense } from 'solid-js'
+import { createEffect, createMemo, createSignal, For, lazy, Show, Suspense } from 'solid-js'
 import {
   categoryLookup,
   effectiveKind,
@@ -53,6 +53,7 @@ import { signalPageReady } from '../../core/pageTransition'
 import { refetchOnActive } from '../../core/pageVisibility'
 import { usePeriod } from '../../core/periodStore'
 import { activeIsReadOnly, rowIsReadOnly } from '../../core/profileAccess'
+import { spotlightActive, spotlightStep, tourSteps } from '../../core/spotlightStore'
 import { stickyPeriodBar } from '../../core/uiPrefs'
 import { useSheetViewport } from '../../core/visualViewport'
 import { dialogFocus } from '../../utils/dialogFocus'
@@ -124,6 +125,13 @@ export default function CategoriesRedesign() {
   const [view, setView] = createSignal<CategoryView>(
     takeHashParam('categories', 'view') === 'remembered' ? 'remembered' : 'categories'
   )
+  // The Categories tour points at the list and its buttons: it brings the Categories view back,
+  // as Budgets brings back its allocations.
+  createEffect(() => {
+    if (!spotlightActive() || view() === 'categories') return
+    const step = tourSteps()[spotlightStep()]
+    if (step?.targetSelector?.includes('data-tour="categories-')) setView('categories')
+  })
   let headerRef: HTMLElement | undefined
   const stuck = useStickyHeader(() => headerRef, stickyPeriodBar)
   const tabRefs: Partial<Record<CategoryFilter, HTMLButtonElement>> = {}

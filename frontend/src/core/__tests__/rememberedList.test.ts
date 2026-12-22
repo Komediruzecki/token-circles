@@ -5,7 +5,11 @@
  * are in shared/contract/scenarios/remembered.ts.
  */
 import { describe, expect, it } from 'vitest'
-import { rememberedList, wordPreview } from '../../../../shared/filing/rememberedList'
+import {
+  breakerChoice,
+  rememberedList,
+  wordPreview,
+} from '../../../../shared/filing/rememberedList'
 import type { CategoryRuleSet } from '../../../../shared/bankImport/types'
 import type { ListedTransaction } from '../../../../shared/filing/rememberedList'
 
@@ -44,9 +48,11 @@ const list = (transactions: ListedTransaction[], rules: CategoryRuleSet = [], ma
 
 describe('from your rows', () => {
   it('a payee whose newest rows agree, from the rows the person filed', () => {
-    const rows = list([tx('MARKET LIPA', 2), tx('MARKET LIPA 0042 ZAGREB', 2)]).filter(
-      (line) => line.section === 'rows'
-    )
+    const rows = list([
+      tx('MARKET LIPA', 2),
+      tx('MARKET LIPA', 2),
+      tx('MARKET LIPA 0042 ZAGREB', 2),
+    ]).filter((line) => line.section === 'rows')
     expect(rows).toEqual([
       expect.objectContaining({
         id: null,
@@ -54,7 +60,7 @@ describe('from your rows', () => {
         text: 'Market Lipa',
         pattern: 'market lipa',
         category_id: 2,
-        rows: 2,
+        rows: 3,
         last_date: expect.stringMatching(/^2026-11-/),
       }),
     ])
@@ -69,6 +75,32 @@ describe('from your rows', () => {
       tx('MESNICA DVA', 1),
     ]).filter((line) => line.section === 'rows')
     expect(rows).toEqual([])
+  })
+
+  it('from three rows on; Find brings up fewer, at most forty, and only what it names', () => {
+    const few = [tx('MARKET LIPA', 2), tx('MARKET LIPA', 2), tx('PEKARA DVA', 1)]
+    expect(list(few).filter((line) => line.section === 'rows')).toEqual([])
+    const found = rememberedList({
+      profileId: 9,
+      mappings: [],
+      transactions: few,
+      categories: CATEGORIES,
+      rules: [],
+      find: 'lipa',
+    })
+    expect(found.map((line) => [line.section, line.text])).toEqual([['rows', 'Market Lipa']])
+    const many = Array.from({ length: 45 }, (_, i) =>
+      tx(`MARKET ${'ABCDEFGHIJKLMNOPQRSTUVWXYZ'[i % 26]}${'XY'[Math.floor(i / 26)]}OLA`, 2)
+    )
+    const byFind = rememberedList({
+      profileId: 9,
+      mappings: [],
+      transactions: many,
+      categories: CATEGORIES,
+      rules: [],
+      find: 'market',
+    })
+    expect(byFind).toHaveLength(40)
   })
 
   it('nine in ten of its newest rows are enough', () => {
@@ -148,5 +180,46 @@ describe('Add a word', () => {
       examples: [{ payee: 'Konoba Trio', category_id: 2 }],
       taken: null,
     })
+  })
+})
+
+describe('the payee that broke a word, once its stop is cleared', () => {
+  const choice = (transactions: ListedTransaction[], more: Record<string, unknown> = {}) =>
+    breakerChoice({
+      direction: 'expense',
+      categoryId: 1,
+      stoppedBy: 'Konoba Rent',
+      mappings: [],
+      transactions,
+      categories: CATEGORIES,
+      ...more,
+    })
+
+  it('goes where the newest of its rows the person filed went', () => {
+    expect(choice([tx('KONOBA RENT 0042', 1), tx('KONOBA RENT 0043', 2)])).toEqual({
+      pattern: 'konoba rent',
+      direction: 'expense',
+      category_id: 2,
+      text: 'Konoba Rent',
+    })
+  })
+
+  it('reads past a row under Other, and past one the app filed by itself', () => {
+    const rows = [tx('KONOBA RENT', 2), tx('KONOBA RENT', 3), appFiled('KONOBA RENT', 1)]
+    expect(choice(rows)?.category_id).toBe(2)
+  })
+
+  it('keeps nothing when its rows are under the word’s category by now, or gone', () => {
+    expect(choice([tx('KONOBA RENT', 2), tx('KONOBA RENT', 1)])).toBeNull()
+    expect(choice([])).toBeNull()
+    expect(choice([tx('KONOBA RENT', 2, { type: 'income' })])).toBeNull()
+  })
+
+  it('keeps nothing for a payee the person remembered already, or a stop with no payee', () => {
+    const taken = [
+      { id: 3, match: 'payee', pattern: 'konoba rent', direction: 'expense', action: 'ask' },
+    ]
+    expect(choice([tx('KONOBA RENT', 2)], { mappings: taken })).toBeNull()
+    expect(choice([tx('KONOBA RENT', 2)], { stoppedBy: null })).toBeNull()
   })
 })

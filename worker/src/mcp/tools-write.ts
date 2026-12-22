@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { hasLiveWord, stopWordsSoftly } from '../remembered';
 import { defaultDriftCheck } from '../../../shared/balanceAnchors';
 import { defineTool } from './registry';
 import { executeImport } from '../routes/imports';
@@ -272,6 +273,18 @@ defineTool({
     const placeholders = db.inList(args.transactionIds);
     let updated = 0;
     if (args.categoryId !== undefined) {
+      // The tool files for the person (shared/filedBy.ts), so a row it moves against a remembered
+      // word stops that word, as a hand edit does. Read only when the profile has a live word, and
+      // soft: the categories are what this call is for.
+      const before = await (async () => {
+        if (!(await hasLiveWord(c.env.DB, profileId))) return [];
+        return db.all<{ id: number; category_id: number | null }>(
+          c.env.DB,
+          `SELECT id, category_id FROM transactions WHERE profile_id = ? AND id ${placeholders.sql}`,
+          profileId,
+          placeholders.param
+        );
+      })().catch(() => []);
       const sql = targetCatHoldsLoans
         ? `UPDATE transactions SET category_id = ?, ${CLEAR_FILED}
             WHERE profile_id = ? AND id ${placeholders.sql}`
@@ -284,6 +297,11 @@ defineTool({
       // change, and skipping it here would leave goals stale in a way nothing surfaces.
       // Argument order is (db, categoryId, profileIds) -- easy to get backwards.
       await recalcGoalsByCategory(c.env.DB, args.categoryId, [profileId]);
+      await stopWordsSoftly(
+        c.env.DB,
+        profileId,
+        before.map((row) => [row.id, row.category_id] as const)
+      );
     }
 
     let tagged = 0;

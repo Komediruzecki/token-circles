@@ -4,9 +4,9 @@
  * local-first twin is frontend/src/core/storage/__tests__/rememberedStops.test.ts. Invented names.
  */
 import { env } from 'cloudflare:test';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { chosenRow } from '../../shared/filing/remembered';
-import { recordStops } from '../src/remembered';
+import { recordStops, stopWordsSoftly } from '../src/remembered';
 
 const PROFILE_ID = 7401;
 const CATEGORY_ID = 7402;
@@ -45,5 +45,18 @@ describe('a word two writes contradict at once', () => {
       'SELECT stopped_by FROM category_mappings WHERE id = 7403'
     ).first();
     expect(row).toEqual({ stopped_by: 'Konoba Vino' });
+  });
+});
+
+describe('a save on a profile that remembers no live word', () => {
+  it('asks one indexed question and reads nothing more', async () => {
+    const prepared = vi.spyOn(env.DB, 'prepare');
+    await stopWordsSoftly(env.DB, 7499, [[1, null]]);
+    expect(prepared.mock.calls.map(([sql]) => sql.replace(/\s+/g, ' ').trim())).toEqual([
+      expect.stringMatching(
+        /^SELECT 1 AS ok FROM category_mappings WHERE profile_id = \? .* LIMIT 1$/
+      ),
+    ]);
+    prepared.mockRestore();
   });
 });

@@ -27,6 +27,7 @@ export const REMEMBERED_MESSAGES = {
   action: 'Choose a category, or Ask me for a payee.',
   askWord: 'Ask me is for a payee. A word always names a category.',
   edit: 'Send a category, Ask me or Use again.',
+  stopped: 'Send the stop as it was listed, or leave it out.',
 } as const;
 
 const M = REMEMBERED_MESSAGES;
@@ -41,6 +42,11 @@ export interface RememberedInput {
   action: RememberedAction;
   /** Null for Ask me. */
   category_id: number | null;
+  /**
+   * A word put back as it was, stop and all: what Undo after Forget sends. Null for a new choice,
+   * which files at once.
+   */
+  stopped: { at: string; payee: string; category_id: number | null } | null;
 }
 
 export interface RememberedEdit {
@@ -89,13 +95,29 @@ export function checkRememberedCreate(
           : 'expense';
   }
   if (direction === null) fields.direction = M.direction;
+  const stopped = readStopped(raw.stopped);
+  if (stopped === undefined) fields.stopped = M.stopped;
   return done(fields, () => ({
     match: match!,
     pattern: pattern!,
     direction: direction!,
     action: asks ? 'ask' : 'file',
     category_id: categoryId,
+    stopped: match === 'word' && stopped ? stopped : null,
   }));
+}
+
+/** A stop sent back by Undo: null for none, undefined for one that does not read. */
+function readStopped(value: unknown): RememberedInput['stopped'] | undefined {
+  if (value === undefined || value === null) return null;
+  const raw = asRecord(value);
+  if (typeof raw.at !== 'string' || Number.isNaN(Date.parse(raw.at))) return undefined;
+  const payee = typeof raw.payee === 'string' ? raw.payee.slice(0, REMEMBERED_TEXT_MAX) : '';
+  const categoryId =
+    raw.category_id === null || raw.category_id === undefined ? null : asId(raw.category_id);
+  if (categoryId === null && raw.category_id !== null && raw.category_id !== undefined)
+    return undefined;
+  return { at: new Date(raw.at).toISOString(), payee, category_id: categoryId };
 }
 
 /** A change to a stored entry, or why not. */

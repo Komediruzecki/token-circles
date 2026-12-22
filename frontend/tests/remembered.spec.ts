@@ -29,6 +29,8 @@ async function seed(page: Page): Promise<void> {
               type: 'expense',
               icon: null,
               color: '#225588',
+              parent_id: null,
+              created_at: '2026-11-01T09:00:00.000Z',
               profile_id: profile,
             })
           )
@@ -39,6 +41,8 @@ async function seed(page: Page): Promise<void> {
             ['PEKARA PLUMBUS', 912, '2026-11-03'],
             ['MARKET QUIMBY', 912, '2026-11-04'],
             ['MARKET QUIMBY', 912, '2026-11-14'],
+            ['MARKET QUIMBY', 912, '2026-11-16'],
+            ['QUIMBY GAZORP', 911, '2026-11-17'],
             ['BAZAR GAZORP', 912, '2026-11-05'],
             ['BAZAR GAZORP', 913, '2026-11-15'],
           ]
@@ -165,15 +169,25 @@ test('the three parts fit every size in both themes @smoke', async ({ page }) =>
   await openRemembered(page)
   const lines = page.getByTestId('remembered-line')
   await expect(page.getByTestId('remembered-choices').getByTestId('remembered-line')).toHaveCount(3)
-  await expect(page.getByTestId('remembered-rows')).toContainText('Market Quimby')
   await expect(lines.filter({ hasText: '“konoba”' })).toContainText(
     'Stopped 12\u00a0Nov: Konoba Vino went to Example Outings With A Long Name'
   )
   await expect(lines.filter({ hasText: 'Bazar Gazorp' })).toContainText('2 rows, 2 categories')
+  // From your rows starts folded, with its count; a payee seen once or twice is not listed.
+  const fold = page.getByTestId('remembered-rows-fold')
+  await expect(fold).toHaveAttribute('aria-expanded', 'false')
+  await expect(fold).toContainText('From your rows1')
+  await fold.click()
+  await expect(page.getByTestId('remembered-rows')).toContainText('Market Quimby')
+  await expect(page.getByTestId('remembered-rows')).not.toContainText('Quimby Gazorp')
+  // A usual line keeps its name and category on one line.
+  const pekara = lines.filter({ hasText: '“pekara”' })
+  expect((await pekara.boundingBox())!.height).toBeLessThanOrEqual(72)
   for (const theme of ['light', 'dark'] as const) {
     // A phone's width before the reload: shrinking a desktop page leaves its menu mid-change.
     await page.setViewportSize({ width: 390, height: 844 })
     await inTheme(page, theme)
+    await page.getByTestId('remembered-rows-fold').click()
     for (const size of SIZES) {
       await page.setViewportSize({ width: size.width, height: size.height })
       await measure(page)
@@ -187,30 +201,54 @@ test('the three parts fit every size in both themes @smoke', async ({ page }) =>
   }
 })
 
-test('Use again files a stopped word again, and Add a word shows its earlier rows', async ({
-  page,
-}) => {
+test('Find opens what it names, payees of one row included', async ({ page }) => {
+  test.setTimeout(120_000)
+  await page.setViewportSize({ width: 390, height: 844 })
+  await openRemembered(page)
+  await page.getByTestId('remembered-find').fill('gazorp')
+  const rows = page.getByTestId('remembered-rows')
+  await expect(rows).toContainText('Quimby Gazorp')
+  await expect(page.getByTestId('remembered-rows-fold')).toHaveAttribute('aria-expanded', 'true')
+  await expect(page.getByTestId('remembered-choices')).toContainText('Bazar Gazorp')
+  await expect(page.getByTestId('remembered-choices')).not.toContainText('pekara')
+})
+
+test('Use again, Forget with Undo, and Add a word with its earlier rows', async ({ page }) => {
   test.setTimeout(120_000)
   await page.setViewportSize({ width: 390, height: 844 })
   await openRemembered(page)
   const konoba = page.getByTestId('remembered-line').filter({ hasText: '“konoba”' })
   await konoba.getByTestId('remembered-use-again').click()
+  // The payee that broke it stays where the person put it.
+  await expect(page.getByText('Using “konoba” again, except Konoba Vino')).toBeVisible()
   await expect(konoba).toContainText('2 rows, last 9\u00a0Nov')
   await expect(konoba.getByTestId('remembered-category')).toHaveValue('911')
+  await expect(page.getByTestId('remembered-choices')).toContainText('Konoba Vino')
+
+  const pekara = page.getByTestId('remembered-line').filter({ hasText: '“pekara”' })
+  await pekara.getByTestId('remembered-remove').click()
+  await expect(pekara).toHaveCount(0)
+  await page.getByRole('button', { name: 'Undo' }).click()
+  await expect(pekara).toContainText('1 row, last 3\u00a0Nov')
 
   await page.getByTestId('remembered-add').click()
   const dialog = page.getByTestId('remembered-add-dialog')
+  const save = dialog.getByTestId('remembered-save')
+  await expect(save).toBeDisabled()
   await dialog.getByTestId('remembered-word').fill('Market')
-  await dialog.getByTestId('remembered-word-category').selectOption({ label: 'Example Lunch' })
+  // It starts with the category most of the rows that hold the word are under.
+  await expect(dialog.getByTestId('remembered-word-category')).toHaveValue('912')
   const preview = dialog.getByTestId('remembered-preview')
+  await expect(preview).toContainText('Earlier rows under Example Bread3')
+  await dialog.getByTestId('remembered-word-category').selectOption({ label: 'Example Lunch' })
   await expect(preview).toContainText('Earlier rows under Example Lunch0')
-  await expect(preview).toContainText('Elsewhere2')
+  await expect(preview).toContainText('Elsewhere3')
   await expect(preview).toContainText('Market Quimby')
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
   ).toBeLessThanOrEqual(0)
   if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'remembered-add-phone-390.png') })
-  await dialog.getByTestId('remembered-save').click()
+  await save.click()
   await expect(dialog).toHaveCount(0)
   await expect(
     page
@@ -218,4 +256,14 @@ test('Use again files a stopped word again, and Add a word shows its earlier row
       .getByTestId('remembered-line')
       .filter({ hasText: '“market”' })
   ).toContainText('No rows yet')
+})
+
+test('the address Edit rules links to opens the bank rules editor', async ({ page }) => {
+  test.setTimeout(120_000)
+  await page.setViewportSize({ width: 1280, height: 900 })
+  await openRemembered(page)
+  await page.evaluate(() => {
+    window.location.hash = 'import/bank?rules=open'
+  })
+  await expect(page.getByTestId('bank-rules-form')).toBeVisible({ timeout: 30_000 })
 })

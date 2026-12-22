@@ -508,6 +508,16 @@ function categoryReferenceStatements(
       'UPDATE category_mappings SET stopped_category_id = ? WHERE profile_id = ? AND stopped_category_id = ?'
     ).bind(replacementId, profileId, categoryId)
   );
+  // A fold that brings a stopped word and the category its contradiction went to together settles
+  // the contradiction: the word files again.
+  if (replacementId !== null) {
+    statements.push(
+      DB.prepare(
+        `UPDATE category_mappings SET stopped_at = NULL, stopped_by = NULL, stopped_category_id = NULL
+          WHERE profile_id = ? AND match = 'word' AND stopped_category_id = category_id`
+      ).bind(profileId)
+    );
+  }
   return statements;
 }
 

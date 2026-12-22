@@ -1,4 +1,4 @@
-import { addCategory, addTransaction } from '../helpers';
+import { addCategory, addTransaction, balanceOf, transactionForm } from '../helpers';
 import { REMEMBERED_MESSAGES } from '../../rememberedSchema';
 import { added, expectOk, scenario } from '../types';
 import type { ContractApi, Expect, Json } from '../types';
@@ -65,6 +65,58 @@ const stoppedOf = (line: Json | undefined) =>
         name: line.stopped.category_name,
       }
     : null;
+
+/**
+ * One import with a transfer the import links, and a row the person files against a word; then a
+ * hand edit, a bulk edit and a typed-in row. What each answers, and how the accounts moved.
+ */
+async function savesOf(
+  api: ContractApi,
+  expect: Expect,
+  tag: string,
+  day: number,
+  ids: { checking: number; jar: number; fun: number }
+) {
+  const date = `2026-11-${String(day).padStart(2, '0')}`;
+  const before = [
+    await balanceOf(api, expect, ids.checking),
+    await balanceOf(api, expect, ids.jar),
+  ];
+  const imported = await api.post('/api/import/execute', {
+    rows: [
+      [date, `KONOBA VINO ${tag}`, '-12.40', 'Fun', 'Checking', 'Expense'],
+      [date, `KONOBA LUNA ${tag}`, '-8.20', '', 'Checking', 'Expense'],
+      [date, `KONOBA RIVA ${tag}`, '-6.10', '', 'Checking', 'Expense'],
+      [date, 'Top up', '-40.00', 'Jar', 'Checking', 'Expense'],
+      [date, 'Top up', '40.00', 'Checking', 'Jar', 'Income'],
+    ],
+    mapping: MAPPING,
+    categoryTypes: { Checking: 'account', Jar: 'account' },
+    defaultCurrency: 'EUR',
+    source: SHEET,
+  });
+  const luna = await named(api, expect, `KONOBA LUNA ${tag}`);
+  const riva = await named(api, expect, `KONOBA RIVA ${tag}`);
+  const edited = await api.put(`/api/transactions/${luna.id}`, { category_id: ids.fun });
+  const bulk = await api.put('/api/transactions/bulk', {
+    ids: [riva.id],
+    action: 'update',
+    data: { category_id: ids.fun },
+  });
+  const typed = await api.post(
+    '/api/transactions',
+    transactionForm({ description: `Konoba Sol ${tag}`, category_id: ids.fun, date })
+  );
+  const after = [await balanceOf(api, expect, ids.checking), await balanceOf(api, expect, ids.jar)];
+  const body = imported.body as Json;
+  return {
+    import: [imported.status, body.imported, body.linked, body.duplicates, body.skipped],
+    edit: [edited.status, edited.body],
+    bulk: [bulk.status, bulk.body],
+    typed: [typed.status, typed.body?.category_id === ids.fun, typeof typed.body?.id],
+    moved: after.map((balance, at) => Math.round((balance - before[at]!) * 100)),
+  };
+}
 
 export const remembered = [
   scenario(
@@ -153,6 +205,114 @@ export const remembered = [
         await remember(api, expect, { match: 'word', text: 'konoba', category_id: eating })
       ).toBe(word);
       expect(stoppedOf(await choice(api, expect, 'konoba'))).toBeNull();
+    }
+  ),
+
+  scenario(
+    'a stop that cannot be written changes no answer: the import and every save go through',
+    async (api, expect) => {
+      const checking = await account(api, expect, 'Checking', 1000);
+      const jar = await account(api, expect, 'Jar', 0);
+      const eating = await addCategory(api, expect, 'Eating out');
+      const fun = await addCategory(api, expect, 'Fun');
+      await remember(api, expect, { match: 'word', text: 'konoba', category_id: eating });
+      const ids = { checking, jar, fun };
+      let broken;
+      try {
+        api.breakStops!(true);
+        broken = await savesOf(api, expect, 'ALPHA', 2, ids);
+      } finally {
+        api.breakStops!(false);
+      }
+      // Nothing could be written: the word still files.
+      expect(stoppedOf(await choice(api, expect, 'konoba'))).toBeNull();
+      const working = await savesOf(api, expect, 'BETA', 3, ids);
+      expect(stoppedOf(await choice(api, expect, 'konoba'))?.payee).toBe('Konoba Vino Beta');
+      expect(broken).toEqual(working);
+      expect(working).toMatchObject({
+        import: [200, 4, 1, 0, 0],
+        edit: [200, { ok: true }],
+        bulk: [200, { ok: true, updated: 1 }],
+        moved: [-6670, 4000],
+      });
+    }
+  ),
+
+  scenario(
+    'Use again keeps the payee that broke the word where the person put it',
+    async (api, expect) => {
+      await account(api, expect, 'Everyday', 1000);
+      const restaurants = await addCategory(api, expect, 'Restaurants');
+      const equipment = await addCategory(api, expect, 'Equipment');
+      const word = await remember(api, expect, {
+        match: 'word',
+        text: 'konoba',
+        category_id: restaurants,
+      });
+      await run(api, expect, [
+        spent(1, 'KONOBA RENT 0042', 'Equipment'),
+        spent(8, 'KONOBA RENT 0043', 'Equipment'),
+        spent(15, 'KONOBA RENT 0044', 'Equipment'),
+      ]);
+      expect(stoppedOf(await choice(api, expect, 'konoba'))?.payee).toBe('Konoba Rent');
+
+      const again = await api.patch(`/api/remembered/${word}`, { use_again: true });
+      expectOk(expect, again, 'PATCH use_again');
+      expect(again.body.kept).toMatchObject({ text: 'Konoba Rent', category_id: equipment });
+      expect(await choice(api, expect, 'Konoba Rent')).toMatchObject({
+        match: 'payee',
+        action: 'file',
+        category_id: equipment,
+        rows: 3,
+      });
+      // The fourth goes where the person put the first three; the word files the rest.
+      await run(api, expect, [spent(22, 'KONOBA RENT 0045'), spent(23, 'KONOBA MORE')]);
+      expect(await filing(api, expect, 'KONOBA RENT 0045')).toEqual({
+        category_id: equipment,
+        filed_by: 'payee',
+      });
+      expect(await filing(api, expect, 'KONOBA MORE')).toEqual({
+        category_id: restaurants,
+        filed_by: 'word',
+      });
+      expect(stoppedOf(await choice(api, expect, 'konoba'))).toBeNull();
+
+      // A payee the person has since moved to the word's category keeps nothing.
+      await run(api, expect, [spent(24, 'KONOBA VINO', 'Equipment')]);
+      expect(stoppedOf(await choice(api, expect, 'konoba'))?.payee).toBe('Konoba Vino');
+      const vino = await named(api, expect, 'KONOBA VINO');
+      expectOk(
+        expect,
+        await api.put(`/api/transactions/${vino.id}`, { category_id: restaurants }),
+        'PUT'
+      );
+      // Saving the word again clears the stop as Use again does.
+      const saved = await api.post('/api/remembered', {
+        match: 'word',
+        text: 'konoba',
+        category_id: restaurants,
+      });
+      expectOk(expect, saved, 'POST /api/remembered');
+      expect(saved.body).toMatchObject({ id: word, kept: null });
+      expect(await choice(api, expect, 'Konoba Vino')).toBeUndefined();
+
+      // Forget, then Undo: the same word comes back, its stop with it.
+      await run(api, expect, [spent(25, 'KONOBA SOLA', 'Equipment')]);
+      const stopped = (await choice(api, expect, 'konoba'))!;
+      expect(stoppedOf(stopped)?.payee).toBe('Konoba Sola');
+      expectOk(expect, await api.delete(`/api/remembered/${word}`), 'DELETE');
+      expectOk(
+        expect,
+        await api.post('/api/remembered', {
+          match: 'word',
+          text: stopped.pattern,
+          direction: stopped.direction,
+          category_id: stopped.category_id,
+          stopped: stopped.stopped,
+        }),
+        'POST (undo)'
+      );
+      expect(stoppedOf(await choice(api, expect, 'konoba'))).toEqual(stoppedOf(stopped));
     }
   ),
 
@@ -359,8 +519,15 @@ export const remembered = [
       expect(await choice(api, expect, 'party')).toMatchObject({ category_name: 'Outings' });
       expect(stoppedOf(await choice(api, expect, 'market'))?.name).toBe('Outings');
 
+      // A word for Food that a row under the person's own Groceries stopped.
+      await remember(api, expect, { match: 'word', text: 'mesnica', category_id: food });
+      await addTransaction(api, expect, { description: 'Mesnica Dva', category_id: own });
+      expect(stoppedOf(await choice(api, expect, 'mesnica'))?.category_id).toBe(own);
+
       // Resetting the categories folds the person's own Groceries into Food, which becomes it.
       expectOk(expect, await api.delete('/api/categories'), 'DELETE /api/categories');
+      // The fold brings the word and where its contradiction went together: it files again.
+      expect(stoppedOf(await choice(api, expect, 'mesnica'))).toBeNull();
       expect(await choice(api, expect, 'market')).toMatchObject({
         id: market,
         category_id: food,
@@ -501,6 +668,14 @@ export const remembered = [
       });
       expect(foreign.body.fields).toEqual({ category_id: REMEMBERED_MESSAGES.category });
 
+      // Saved twice at the same moment, as two devices would, it is one word, and both land.
+      const both = await Promise.all([
+        api.post('/api/remembered', { match: 'word', text: 'plumbus', category_id: eating }),
+        api.post('/api/remembered', { match: 'word', text: 'Plumbus', category_id: eating }),
+      ]);
+      expect(both.map((reply) => reply.status)).toEqual([200, 200]);
+      expect(both[0]!.body.id).toBe(both[1]!.body.id);
+
       // Saved twice, it is one word: the second save takes the new category.
       const first = await remember(api, expect, {
         match: 'word',
@@ -530,6 +705,30 @@ export const remembered = [
       expect((await api.delete(`/api/categories/mappings/${first}`)).status).toBe(404);
       expect((await api.delete(`/api/categories/mappings/${ask}`)).status).toBe(404);
       expect(await choice(api, expect, 'konoba')).toBeDefined();
+    }
+  ),
+
+  scenario(
+    'a backup that names a word twice, or an action the app does not know, is refused whole',
+    async (api, expect) => {
+      const eating = await addCategory(api, expect, 'Eating out');
+      await remember(api, expect, { match: 'word', text: 'konoba', category_id: eating });
+      const taken = await api.unscoped.get('/api/export');
+      expectOk(expect, taken, 'GET /api/export');
+      const file = taken.body as Json;
+      const [word] = (file.categoryMappings as Json[]).filter((row) => row.match === 'word');
+      const refusals: [string, Json[]][] = [
+        ['twice', [...file.categoryMappings, { ...word, id: Number(word.id) + 1000 }]],
+        ['action', [{ ...word, action: 'sometimes' }]],
+      ];
+      for (const [what, categoryMappings] of refusals) {
+        const reply = await api.unscoped.post('/api/import', { ...file, categoryMappings });
+        expect(reply.status, what).toBe(422);
+        expect(JSON.stringify(reply.body), what).toContain('categoryMappings[');
+      }
+      // Nothing was restored: the word is there once, as it was.
+      const words = (await lines(api, expect)).filter((line) => line.section === 'choices');
+      expect(words.map((line) => line.text)).toEqual(['konoba']);
     }
   ),
 

@@ -9,7 +9,7 @@ import { getProfileId, getProfileIds } from '../profile';
 import { accept, HttpError, refuse } from '../http';
 import * as db from '../db';
 import { loadProfileBankImportRules } from '../bank-import-rules';
-import { rememberedList, wordPreview } from '../../../shared/filing/rememberedList';
+import { breakerChoice, rememberedList, wordPreview } from '../../../shared/filing/rememberedList';
 import {
   checkRememberedCreate,
   checkRememberedEdit,
@@ -55,6 +55,8 @@ async function profileRows(DB: D1Database, pid: number) {
 // Each profile's own lines, for every profile the view holds.
 rememberedRoutes.get('/api/remembered', requireAuth, async (c) => {
   const pids = await getProfileIds(c);
+  // Find: only what matches, and "From your rows" past its usual cut (rememberedList).
+  const find = (c.req.query('find') ?? '').slice(0, 120);
   const lines: RememberedEntry[] = [];
   for (const pid of pids) {
     const [rows, rules] = await Promise.all([
@@ -62,7 +64,7 @@ rememberedRoutes.get('/api/remembered', requireAuth, async (c) => {
       loadProfileBankImportRules(c.env.DB, pid),
     ]);
     lines.push(
-      ...rememberedList({ profileId: pid, ...rows, rules: rules.effective.categoryRules })
+      ...rememberedList({ profileId: pid, ...rows, rules: rules.effective.categoryRules, find })
     );
   }
   return c.json(lines);
@@ -91,8 +93,47 @@ rememberedRoutes.post('/api/remembered/preview', requireAuth, async (c) => {
   );
 });
 
+/**
+ * When a word's stop is cleared, the payee that broke it stays where the person put it
+ * (shared/filing/rememberedList.ts breakerChoice). Answers that payee's entry, or null.
+ */
+async function keepBreaker(
+  DB: D1Database,
+  pid: number,
+  word: { direction: string; stopped_by: string | null },
+  categoryId: number | null
+) {
+  if (!word.stopped_by || (word.direction !== 'expense' && word.direction !== 'income'))
+    return null;
+  const rows = await profileRows(DB, pid);
+  const choice = breakerChoice({
+    direction: word.direction,
+    categoryId,
+    stoppedBy: word.stopped_by,
+    ...rows,
+  });
+  if (!choice) return null;
+  const kept = await db.first<{ id: number }>(
+    DB,
+    `INSERT INTO category_mappings (profile_id, pattern, category_id, confidence, use_count, match,
+       direction, action, created_at)
+     VALUES (?, ?, ?, 1, 1, 'payee', ?, 'file', ?)
+     ON CONFLICT (profile_id, match, direction, pattern) WHERE match IN ('word', 'payee') DO NOTHING
+     RETURNING id`,
+    pid,
+    choice.pattern,
+    choice.category_id,
+    choice.direction,
+    new Date().toISOString()
+  );
+  return kept ? { id: kept.id, text: choice.text, category_id: choice.category_id } : null;
+}
+
+const STOP_COLUMNS = 'stopped_at, stopped_by';
+
 // A word or payee saved again in the same direction is that entry: it takes the new category or
-// Ask me, and a stopped word files again.
+// Ask me, and a stopped word files again, keeping the payee that broke it where the person put
+// it. One upsert, so two devices saving one word at once both land on that entry.
 rememberedRoutes.post('/api/remembered', requireAuth, async (c) => {
   const pid = await getProfileId(c);
   const body = await c.req.json().catch(() => null);
@@ -106,48 +147,62 @@ rememberedRoutes.post('/api/remembered', requireAuth, async (c) => {
   if (input.category_id !== null && !types.has(input.category_id)) {
     throw refuse({ category_id: REMEMBERED_MESSAGES.category });
   }
-  const existing = await db.first<{ id: number }>(
+  const before = await db.first<{ stopped_at: string | null; stopped_by: string | null }>(
     c.env.DB,
-    'SELECT id FROM category_mappings WHERE profile_id = ? AND match = ? AND direction = ? AND pattern = ?',
+    `SELECT ${STOP_COLUMNS} FROM category_mappings
+      WHERE profile_id = ? AND match = ? AND direction = ? AND pattern = ?`,
     pid,
     input.match,
     input.direction,
     input.pattern
   );
-  if (existing) {
-    await db.run(
-      c.env.DB,
-      `UPDATE category_mappings
-          SET category_id = ?, action = ?, stopped_at = NULL, stopped_by = NULL,
-              stopped_category_id = NULL
-        WHERE id = ? AND profile_id = ?`,
-      input.category_id,
-      input.action,
-      existing.id,
-      pid
-    );
-    return c.json({ ok: true, id: existing.id });
-  }
-  const res = await db.run(
+  const stopped = input.stopped;
+  const stoppedCategory =
+    stopped?.category_id != null && types.has(stopped.category_id) ? stopped.category_id : null;
+  const saved = await db.first<{ id: number }>(
     c.env.DB,
     `INSERT INTO category_mappings (profile_id, pattern, category_id, confidence, use_count, match,
-       direction, action, created_at)
-     VALUES (?, ?, ?, 1, 1, ?, ?, ?, ?)`,
+       direction, action, created_at, stopped_at, stopped_by, stopped_category_id)
+     VALUES (?, ?, ?, 1, 1, ?, ?, ?, ?, ?, ?, ?)
+     ON CONFLICT (profile_id, match, direction, pattern) WHERE match IN ('word', 'payee')
+     DO UPDATE SET category_id = excluded.category_id, action = excluded.action,
+       stopped_at = excluded.stopped_at, stopped_by = excluded.stopped_by,
+       stopped_category_id = excluded.stopped_category_id
+     RETURNING id`,
     pid,
     input.pattern,
     input.category_id,
     input.match,
     input.direction,
     input.action,
-    new Date().toISOString()
+    new Date().toISOString(),
+    stopped?.at ?? null,
+    stopped ? stopped.payee : null,
+    stoppedCategory
   );
-  return c.json({ ok: true, id: Number(res.meta.last_row_id) });
+  const kept =
+    before?.stopped_at && !stopped
+      ? await keepBreaker(
+          c.env.DB,
+          pid,
+          { direction: input.direction, ...before },
+          input.category_id
+        )
+      : null;
+  return c.json({ ok: true, id: saved!.id, kept });
 });
 
 async function entryOf(DB: D1Database, pid: number, id: string) {
-  const entry = await db.first<{ id: number; match: string }>(
+  const entry = await db.first<{
+    id: number;
+    match: string;
+    direction: string;
+    category_id: number | null;
+    stopped_at: string | null;
+    stopped_by: string | null;
+  }>(
     DB,
-    `SELECT id, match FROM category_mappings
+    `SELECT id, match, direction, category_id, ${STOP_COLUMNS} FROM category_mappings
       WHERE id = ? AND profile_id = ? AND match IN ('word', 'payee')`,
     id,
     pid
@@ -161,6 +216,7 @@ rememberedRoutes.patch('/api/remembered/:id', requireAuth, async (c) => {
   const edit = accept(checkRememberedEdit(await c.req.json().catch(() => null)));
   const entry = await entryOf(c.env.DB, pid, c.req.param('id'));
   const unstop = 'stopped_at = NULL, stopped_by = NULL, stopped_category_id = NULL';
+  let categoryId = entry.category_id;
   if (edit.use_again) {
     await db.run(
       c.env.DB,
@@ -181,6 +237,7 @@ rememberedRoutes.patch('/api/remembered/:id', requireAuth, async (c) => {
     if (!(await categoryOf(c.env.DB, pid, edit.category_id!))) {
       throw refuse({ category_id: REMEMBERED_MESSAGES.category });
     }
+    categoryId = edit.category_id!;
     // Another category is a new choice: a stopped word files again under it.
     await db.run(
       c.env.DB,
@@ -191,7 +248,8 @@ rememberedRoutes.patch('/api/remembered/:id', requireAuth, async (c) => {
       pid
     );
   }
-  return c.json({ ok: true });
+  const kept = entry.stopped_at ? await keepBreaker(c.env.DB, pid, entry, categoryId) : null;
+  return c.json({ ok: true, kept });
 });
 
 // Forgetting an entry leaves every row it filed as it is.
