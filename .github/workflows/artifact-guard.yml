@@ -11,14 +11,20 @@ name: Artifact Guard
 #
 # The list below names every workflow that can upload an artifact, including the names used in the
 # repository's history (git log --all -- .github/workflows: CI, Deploy Frontend, Deploy API Worker,
-# E2E Tests, Release Production). When release-prod.yml calls the deploy workflows, their jobs run
-# inside the Release Production run. Add a workflow here when you add one.
+# E2E Tests, Release Production, Free Alternatives Check). When release-prod.yml calls the deploy
+# workflows, their jobs run inside the Release Production run. Add a workflow here when you add one.
 #
 # Run it by hand from your machine: node scripts/artifact-guard.mjs (lists), --delete (deletes).
 
 on:
   workflow_run:
-    workflows: [CI, Deploy Frontend, Deploy API Worker, E2E Tests, Release Production]
+    workflows:
+      - CI
+      - Deploy Frontend
+      - Deploy API Worker
+      - E2E Tests
+      - Release Production
+      - Free Alternatives Check
     types: [completed]
   schedule:
     - cron: '17 5 * * *'
