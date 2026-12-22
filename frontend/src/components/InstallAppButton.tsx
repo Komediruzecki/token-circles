@@ -10,6 +10,13 @@
  *
  * `canOfferInstall()` is exported so a container can decide whether its whole section is worth
  * drawing.
+ *
+ * With `onBackup` (local-first: the data is only in this browser), the iOS hint becomes three
+ * steps: back up, add to the Home Screen, restore the backup there. A Home Screen app has its own
+ * storage, not the Safari tab's ("separate cookies and storage from the browser", Apple, WWDC23
+ * session 10120; "isolated entities without shared state with the browser", WebKit bug 181849), so
+ * without the backup it would open empty. The Home Screen notice opens these steps
+ * (HomeScreenNotice.tsx).
  */
 import { canInstall, needsAndroidInstallHint, needsIosInstallHint, promptInstall } from '@pwa-kit'
 import { createSignal, Match, Show, Switch } from 'solid-js'
@@ -79,7 +86,12 @@ function ShareIcon() {
   )
 }
 
-export const InstallAppButton: Component = () => {
+export interface InstallAppButtonProps {
+  /** Saves a full backup. Given in local-first, where the Home Screen app starts without the data. */
+  readonly onBackup?: () => void
+}
+
+export const InstallAppButton: Component<InstallAppButtonProps> = (props) => {
   const [busy, setBusy] = createSignal(false)
 
   const install = (): void => {
@@ -117,6 +129,49 @@ export const InstallAppButton: Component = () => {
               <InstallIcon />
               {busy() ? 'Opening...' : 'Install'}
             </button>
+          </Match>
+          <Match when={needsIosInstallHint() && props.onBackup}>
+            {(backup) => (
+              <ol class={styles.steps} data-testid="install-app-ios-steps">
+                <li class={styles.step}>
+                  <span class={styles.stepNumber} aria-hidden="true">
+                    1
+                  </span>
+                  <span class={styles.stepText}>Back up your data.</span>
+                  <button
+                    type="button"
+                    class={`${styles.button} ${styles.stepButton}`}
+                    onClick={() => {
+                      backup()()
+                    }}
+                    data-testid="install-app-ios-backup"
+                  >
+                    Back up
+                  </button>
+                </li>
+                <li class={styles.step}>
+                  <span class={styles.stepNumber} aria-hidden="true">
+                    2
+                  </span>
+                  <span class={styles.stepText}>
+                    Open the Share menu{' '}
+                    <span class={styles.inlineIcon}>
+                      <ShareIcon />
+                    </span>{' '}
+                    and choose <strong>Add to Home Screen</strong>.
+                  </span>
+                </li>
+                <li class={styles.step}>
+                  <span class={styles.stepNumber} aria-hidden="true">
+                    3
+                  </span>
+                  <span class={styles.stepText}>
+                    Open Token Circles from the Home Screen and restore the backup in{' '}
+                    <strong>Settings, Data</strong>.
+                  </span>
+                </li>
+              </ol>
+            )}
           </Match>
           <Match when={needsIosInstallHint()}>
             <p class={styles.hint} data-testid="install-app-ios-hint">

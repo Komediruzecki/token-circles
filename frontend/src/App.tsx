@@ -102,6 +102,7 @@ import {
   provideQuickEntry,
   setOrbitAddFailed,
 } from './core/orbitAdd'
+import { homeScreenNoticeWanted, watchOwnEntries } from './core/ownEntries'
 import { PAGE_ADDS } from './core/pageAdds'
 import { pagePalette } from './core/palette'
 import { signOut } from './core/pendingSignOut'
@@ -225,6 +226,8 @@ const CommandBar = lazy(() => import('./components/CommandBar'))
 const ExampleDataBanner = lazy(() =>
   import('./components/ExampleDataBanner').then((m) => ({ default: m.ExampleDataBanner }))
 )
+// The Home Screen notice, in a Safari tab on an iPhone or iPad only (core/ownEntries.ts).
+const HomeScreenNotice = lazy(() => import('./components/HomeScreenNotice'))
 const VerifyEmailBanner = lazy(() =>
   import('./components/VerifyEmailBanner').then((m) => ({ default: m.VerifyEmailBanner }))
 )
@@ -280,6 +283,16 @@ export function App() {
   createEffect(() => {
     if (onboardingOpen()) onCleanup(lockDocumentScroll())
   })
+  // The person's first entry of their own in local-first: the browser is asked to keep the data,
+  // and an iPhone's Safari tab hears about the Home Screen (core/ownEntries.ts).
+  onCleanup(
+    watchOwnEntries({
+      localFirst: !serverMode,
+      ownProfileOpen: () =>
+        Boolean(state.currentProfile && !isExampleProfileName(state.currentProfile.name)),
+      page: activePage,
+    })
+  )
   preloadPageTransition(activePage())
   // The quick-entry sheets mount once their chunk is in, or on their first open, whichever comes
   // first, and stay: mounted shut, a sheet fades in on its first open as on every other.
@@ -1695,6 +1708,12 @@ export function App() {
               </Show>
 
               <PasskeyNudge />
+
+              <Show when={homeScreenNoticeWanted()}>
+                <OnDemand optional>
+                  <HomeScreenNotice />
+                </OnDemand>
+              </Show>
             </div>
 
             <Show when={onboardingOpen()}>

@@ -18,10 +18,13 @@ import { confirmBillingActivation, hasManageableSubscription } from '../../core/
 import { setCurrentPlan } from '../../core/billingStore'
 import { showConfirm } from '../../core/confirmStore'
 import { entityVersion } from '../../core/dataVersions'
+import { isExampleProfileName } from '../../core/demoMode'
 import { entryQueueWrites } from '../../core/entryQueue'
 import { eraseEverything } from '../../core/eraseEverything'
 import { takeHashParam } from '../../core/hashRoute'
+import { backupDateIn, forgetLastBackup, recordBackup } from '../../core/lastBackup'
 import { isTotalsOnlyRefusal, TOTALS_ONLY_REASON } from '../../core/loadFailure'
+import { forgetOwnData, markOwnData } from '../../core/ownEntries'
 import { keepRestoreNotice, takeRestoreNotice } from '../../core/restoreNotice'
 import {
   isTabVisible,
@@ -783,6 +786,15 @@ export function createSettingsState() {
       a.download = `finance-backup-all-profiles-${localToday()}.json`
       a.click()
       URL.revokeObjectURL(url)
+      // Settings, Data says when the data here was last backed up: the file's own date, which a
+      // restore of it sets again (core/lastBackup.ts). An account's data is on the server.
+      if (getStorageMode() === 'serverless') {
+        const head = await blob
+          .slice(0, 512)
+          .text()
+          .catch(() => '')
+        recordBackup(backupDateIn(head) ?? new Date().toISOString())
+      }
 
       // A receipt whose stored file has gone missing no longer fails the whole export — but the
       // user has to be told, because the one thing a backup must never do is look complete when
@@ -849,6 +861,13 @@ export function createSettingsState() {
       // without its file: say so once the page is back (restoreNotice.ts), since the reload clears
       // any toast shown now.
       keepRestoreNotice(outcome.profiles_made_private, outcome.receipts_without_file.length)
+      if (getStorageMode() === 'serverless') {
+        // The data here is now that backup's: its date is the last backup's, and a profile of the
+        // person's own in it is data of their own (core/ownEntries.ts, which asks to keep it).
+        recordBackup(data.export_date)
+        if ((data.profiles ?? []).some((profile) => !isExampleProfileName(profile.name)))
+          markOwnData()
+      }
       toast('Backup restored successfully.', 'success')
       window.location.reload()
     } catch (error) {
@@ -870,6 +889,9 @@ export function createSettingsState() {
   const handleReset = async () => {
     // This device's waiting entries go with it (core/eraseEverything.ts).
     await eraseEverything()
+    // No backup holds what comes next, and nothing of the person's own is left here.
+    forgetLastBackup()
+    forgetOwnData()
     window.location.reload()
   }
 
