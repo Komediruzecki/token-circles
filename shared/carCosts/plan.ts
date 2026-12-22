@@ -23,10 +23,12 @@ import { convertWithStaticRates } from '../transactionPageRequest';
 import { PICK_KINDS } from './entries';
 import { RUNNING_PARTS } from './model';
 import { CAR_POWERS, energyOf, registrationCents, typical, USUAL_CAR } from './typical';
+import { MOST, readWhatIf } from './whatIfPlan';
 import type { Checked, FieldErrors } from '../refusal';
 import type { CarPick, FoundCosts, PickPart } from './entries';
 import type { Car, DebtMonth, PartSource, RunningPart } from './model';
 import type { CarPower, RegisteredCar } from './typical';
+import type { WhatIfPlan, WhatIfRules } from './whatIfPlan';
 
 /** An amount a person pays each month or each year. */
 export interface TypedAmount {
@@ -71,6 +73,8 @@ export interface CarPlan {
   costs: Partial<Record<RunningPart, TypedAmount>>;
   /** What the person decided about their own entries, bills and loans (./entries.ts). */
   picks: CarPick[];
+  /** What they typed on What if and Afford (./whatIfPlan.ts). */
+  whatIf: WhatIfPlan;
 }
 
 export interface CarCosts {
@@ -107,13 +111,19 @@ export const CAR_COSTS_MESSAGES = {
   cost: 'Enter the amount as a number of zero or more, like 40.',
   per: 'Choose a month or a year.',
   picks: `Send a list of up to ${MAX_PICKS} choices, each with what it is and what it pays for.`,
+  price: 'Enter what it costs to buy, more than zero, like 12000.',
+  down: 'Enter what you would pay at once, like 2400, or 0.',
+  loanYears: 'Choose a loan of 1 to 10 years.',
+  times: 'Enter a whole number, like 2.',
+  passCity: 'Choose Zagreb, Split or Rijeka, or enter a price.',
+  pay: 'Enter your net pay a month, more than zero, like 1345.',
   cents: 'Use at most two decimal places, like 2.75.',
   day: 'Enter the day as year, month and day, like 2026-12-22.',
 } as const;
 
 const M = CAR_COSTS_MESSAGES;
 
-interface NumberRule {
+export interface NumberRule {
   min: number;
   max: number;
   /** Above `min`, not at it. */
@@ -145,6 +155,41 @@ const OWED_RATE: NumberRule = { min: 0, max: 50, message: M.owedRate };
 const OWED_MONTHS: NumberRule = { min: 1, max: 600, decimals: 0, message: M.owedMonths };
 const LATER_YEARS: NumberRule = { min: 1, max: 20, decimals: 0, message: M.laterYears };
 const COST: NumberRule = { min: 0, max: MOST_MONEY, message: M.cost };
+
+const yearRule = (today: string): NumberRule => ({
+  min: 1900,
+  max: yearOf(today),
+  decimals: 0,
+  message: M.registeredYear,
+});
+
+const upTo = (max: number): NumberRule => ({ min: 0, max, decimals: 0, message: M.times });
+
+const whatIfRules = (today: string): WhatIfRules => ({
+  numbers: {
+    passes: upTo(MOST.passes),
+    passPrice: COST,
+    taxiKm: upTo(MOST.taxiKm),
+    taxiPrice: COST,
+    taxiStart: COST,
+    rentDays: upTo(MOST.rentDays),
+    rentPrice: COST,
+    lessKm: KM,
+    pay: { min: 0, max: MOST_MONEY, aboveMin: true, message: M.pay },
+  },
+  car: {
+    price: { min: 0, max: MOST_MONEY, aboveMin: true, message: M.price },
+    registeredYear: yearRule(today),
+    kmPerYear: KM,
+    insurance: COST,
+    use: USE,
+    energyPrice: PRICE,
+    down: { min: 0, max: MOST_MONEY, message: M.down },
+    loanYears: { min: 1, max: 10, decimals: 0, message: M.loanYears },
+    loanRate: OWED_RATE,
+  },
+  city: M.passCity,
+});
 
 const cents = (amount: number): number => Math.round(roundToCent(amount) * 100);
 
@@ -314,12 +359,7 @@ function readPlan(
     name: nameFits ? name : '',
     worth,
     worthOn: worth === null ? null : day('worthOn', body.worthOn),
-    registeredYear: number('registeredYear', body.registeredYear, {
-      min: 1900,
-      max: yearOf(today),
-      decimals: 0,
-      message: M.registeredYear,
-    }),
+    registeredYear: number('registeredYear', body.registeredYear, yearRule(today)),
     kmPerYear: number('kmPerYear', body.kmPerYear, KM),
     power,
     owed,
@@ -332,6 +372,7 @@ function readPlan(
     depositRate: number('depositRate', body.depositRate, DEPOSIT),
     costs,
     picks,
+    whatIf: readWhatIf(body.whatIf, whatIfRules(today), number, mark),
   };
 }
 

@@ -37,7 +37,12 @@ const stored = (car: Record<string, unknown>) => {
 describe('a car that fits', () => {
   it('keeps what was typed and leaves the rest unset', () => {
     expect(stored({})).toEqual(emptyCarPlan())
-    expect(Object.values(emptyCarPlan()).filter((value) => value !== null)).toEqual(['', {}, []])
+    const { whatIf, ...car } = emptyCarPlan()
+    expect(Object.values(car).filter((value) => value !== null)).toEqual(['', {}, []])
+    const { cheaper, electric, another, ...rest } = whatIf
+    for (const typed of [rest, cheaper, electric, another]) {
+      expect(new Set(Object.values(typed))).toEqual(new Set([null]))
+    }
     expect(stored({ worth: '9500.50', kmPerYear: '12000', name: '  Hatchback ' })).toEqual({
       ...emptyCarPlan(),
       worth: 9500.5,
@@ -142,6 +147,66 @@ describe('a car that does not', () => {
       expect(checkCarCosts(body, TODAY)).toEqual({ ok: false, fields: { cars: M.cars } })
     }
     expect(checkCarCosts({ cars: Array(MAX_CARS).fill({}) }, TODAY).ok).toBe(true)
+  })
+})
+
+describe('what is typed on What if and Afford', () => {
+  /** `{ cheaper: { price: 1 } }` for "cheaper.price" and 1. */
+  const typed = (path: string, value: unknown) => {
+    const [key, inner] = path.split('.')
+    return { whatIf: { [key]: inner ? { [inner]: value } : value } }
+  }
+
+  it.each([
+    ['passes', 0],
+    ['passes', 10],
+    ['passCity', 'rijeka'],
+    ['passPrice', 0],
+    ['taxiKm', 2000],
+    ['taxiStart', 0],
+    ['rentDays', 31],
+    ['lessKm', 100],
+    ['pay', 0.01],
+    ['cheaper.price', 0.01],
+    ['cheaper.registeredYear', 2026],
+    ['electric.use', 100],
+    ['electric.energyPrice', 0.1816],
+    ['another.down', 0],
+    ['another.loanYears', 1],
+    ['another.loanYears', 10],
+    ['another.loanRate', 0],
+    ['another.insurance', 0],
+  ])('takes %s at %s', (path, value) => {
+    expect(refusals(typed(path, value))).toEqual({})
+    const [key, inner] = path.split('.') as ['passes', string | undefined]
+    const { whatIf } = stored(typed(path, value))
+    expect(inner ? (whatIf[key] as unknown as Record<string, unknown>)[inner] : whatIf[key]).toBe(
+      value
+    )
+  })
+
+  it.each([
+    ['passes', 11, M.times],
+    ['passes', 0.5, M.times],
+    ['passCity', 'atlantis', M.passCity],
+    ['passPrice', -1, M.cost],
+    ['taxiKm', 2001, M.times],
+    ['rentDays', 32, M.times],
+    ['lessKm', 99, M.kmPerYear],
+    ['pay', 0, M.pay],
+    ['cheaper.price', 0, M.price],
+    ['cheaper.registeredYear', 2027, M.registeredYear],
+    ['electric.use', 0, M.use],
+    ['electric.energyPrice', 1.55555, M.energyPrice],
+    ['another.kmPerYear', 99, M.kmPerYear],
+    ['another.down', -1, M.down],
+    ['another.loanYears', 0, M.loanYears],
+    ['another.loanYears', 11, M.loanYears],
+    ['another.loanYears', 1.5, M.loanYears],
+    ['another.loanRate', 51, M.owedRate],
+    ['another.insurance', -1, M.cost],
+  ])('refuses %s at %s, at its own field', (path, value, words) => {
+    expect(refusals(typed(path, value))).toEqual({ [`whatIf.${path}`]: words })
   })
 })
 

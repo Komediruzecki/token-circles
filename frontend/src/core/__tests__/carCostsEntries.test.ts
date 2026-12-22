@@ -21,6 +21,7 @@ import {
   emptyCarPlan,
   withPicksMoved,
 } from '../../../../shared/carCosts/plan'
+import { flowsPerMonth } from '../../../../shared/guidance/facts'
 import type { CarEntriesInput, CarPick, FoundRow } from '../../../../shared/carCosts/entries'
 
 const TODAY = '2026-12-22'
@@ -90,6 +91,45 @@ const brief = (rows: readonly FoundRow[]) =>
   rows.map((row) => [row.from, row.id, row.name, rowYear(row), row.part, row.tick])
 const ticked = (rows: readonly FoundRow[]): CarPick[] =>
   rows.map(({ from, id, part, tick }) => ({ from, id, part: tick ? part : null }))
+
+describe('a month’s pay', () => {
+  const months = YEAR.slice(-3)
+  const paid = (date: string, amount: number, more: Record<string, unknown> = {}) =>
+    spent(date, amount, { type: 'income', ...more })
+
+  it('is what came in over the tracked months, and what of it was kept', () => {
+    const { pay } = read({
+      entries: [
+        ...tracked(months),
+        paid('2026-09-01', 2400),
+        paid('2026-10-01', 2400),
+        paid('2026-11-01', 2500.01, { amount: 1, amount_local: 2500.01 }),
+        // This month is not over; money lent and a transfer are neither pay nor spending.
+        paid('2026-12-01', 9999),
+        paid('2026-10-09', 80, { category_id: LENT }),
+        spent('2026-10-09', 75, { category_id: LENT }),
+        spent('2026-10-20', 600, { type: 'transfer' }),
+      ],
+    })
+    expect(pay).toEqual({ income: 243334, kept: 228334 })
+  })
+
+  it('can be less than what goes out', () => {
+    const entries = [...tracked(months), paid('2026-10-01', 300)]
+    expect(read({ entries }).pay).toEqual({ income: 10000, kept: -5000 })
+  })
+
+  it('is not there without income, or without enough months', () => {
+    expect(read({ entries: tracked(months) }).pay).toBeNull()
+    expect(flowsPerMonth({ transactions: [], categories: [] }, [])).toEqual({
+      income: 0,
+      spending: 0,
+    })
+    expect(
+      read({ entries: [...tracked(months.slice(1)), paid('2026-10-01', 2400)] }).pay
+    ).toBeNull()
+  })
+})
 
 describe('the window', () => {
   it('is the twelve months before this one, and only the tracked of them', () => {

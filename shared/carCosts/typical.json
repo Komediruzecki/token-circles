@@ -119,6 +119,75 @@
       "source": "informator.hr, the central bank's averages for October 2026",
       "url": "https://informator.hr/vijesti/10372",
       "note": "Household loans without a set purpose, not car loans."
+    },
+    "zagrebPass": {
+      "value": 47.78,
+      "unit": "EUR a month",
+      "from": "2026-09-10",
+      "checked": "2026-12-22",
+      "basis": "published",
+      "source": "zet.hr, the ticket prices",
+      "url": "https://www.zet.hr/cijene-prodaja-i-placanje/cijene-karata-grad-zagreb/400",
+      "note": "461.88 when paid for a year."
+    },
+    "splitPass": {
+      "value": 35,
+      "unit": "EUR a month",
+      "from": "2026-06-01",
+      "checked": "2026-12-22",
+      "basis": "published",
+      "source": "promet-split.hr, the price list",
+      "url": "https://www.promet-split.hr/cjenik/cjenik-putnih-karata",
+      "note": "Inside the city. 45 to 100 beyond it."
+    },
+    "rijekaPass": {
+      "value": 48,
+      "unit": "EUR a month",
+      "from": null,
+      "checked": "2026-12-22",
+      "basis": "published",
+      "source": "autotrolej.hr, the ticket prices",
+      "url": "https://www.autotrolej.hr/en/?p=11006",
+      "note": "Zone 1. The page has no date."
+    },
+    "taxiKm": {
+      "value": 1.25,
+      "unit": "EUR a km",
+      "from": "2026-07-30",
+      "checked": "2026-12-22",
+      "basis": "secondHand",
+      "source": "total-croatia-news.com, quoting prices people sent to Numbeo",
+      "url": "https://total-croatia-news.com/news/taxi-fares-croatia/",
+      "note": "Zagreb."
+    },
+    "taxiStart": {
+      "value": 2,
+      "unit": "EUR a ride",
+      "from": "2026-07-30",
+      "checked": "2026-12-22",
+      "basis": "secondHand",
+      "source": "total-croatia-news.com, quoting prices people sent to Numbeo",
+      "url": "https://total-croatia-news.com/news/taxi-fares-croatia/",
+      "note": "Zagreb."
+    },
+    "rentDay": {
+      "value": 45,
+      "unit": "EUR a day",
+      "from": null,
+      "checked": "2026-12-22",
+      "basis": "chosen",
+      "source": null,
+      "url": null
+    },
+    "medianNetPay": {
+      "value": 1345,
+      "unit": "EUR a month",
+      "from": "2026-06-01",
+      "checked": "2026-12-22",
+      "basis": "published",
+      "source": "the Croatian Bureau of Statistics, for June 2026",
+      "url": "https://podaci.dzs.hr/media/v4pkjwnm/rad-2026-1-1_6-prosje%C4%8Dne-mjese%C4%8Dne-neto-i-bruto-pla%C4%87e-zaposlenih-u-2026.pdf",
+      "note": "The median net pay: half of the people employed get less, half more. The average is 1,555."
     }
   },
   "usualCar": {
@@ -129,6 +198,45 @@
     "engineCc": 1500,
     "powerKw": 77,
     "electricPowerKw": 100
+  },
+  "usualMix": {
+    "about": "Getting around without a car, before anything is typed. Chosen: a pass, ten rides of 6 km and one weekend with a rented car a month.",
+    "passes": 1,
+    "city": "zagreb",
+    "taxiKm": 60,
+    "kmPerRide": 6,
+    "rentDays": 2,
+    "kmPerRentDay": 150
+  },
+  "usualOthers": {
+    "about": "What the cars of What if and Afford start from. Chosen: a cheaper car is half the price and five years older.",
+    "cheaper": { "priceShare": 0.5, "older": 5 },
+    "electric": { "price": 16000, "years": 4 },
+    "another": { "price": 12000, "years": 5 },
+    "leastPrice": 1000,
+    "loanYears": 4
+  },
+  "usedCarFee": {
+    "from": null,
+    "checked": "2026-12-22",
+    "basis": "published",
+    "source": "Tax Administration, the fee on a used car bought in Croatia",
+    "url": "https://porezna-uprava.gov.hr/hr/kupac-u-tuzemstvu-rabljenog-motornog-vozila/4468",
+    "note": "Euros a kW, by this year less the year it was made. None is due on a car a dealer sells with VAT in its price. The page says nothing of electric cars, and has no date.",
+    "steps": [
+      { "upTo": 1, "perKw": 6.64 },
+      { "upTo": 2, "perKw": 5.97 },
+      { "upTo": 3, "perKw": 5.31 },
+      { "upTo": 4, "perKw": 4.65 },
+      { "upTo": 5, "perKw": 3.98 },
+      { "upTo": 6, "perKw": 3.32 },
+      { "upTo": 7, "perKw": 2.65 },
+      { "upTo": 10, "perKw": 1.99 },
+      { "upTo": 14, "perKw": 1.33 },
+      { "upTo": 18, "perKw": 0.66 },
+      { "upTo": 20, "perKw": 0.4 },
+      { "upTo": 30, "perKw": 0.13 }
+    ]
   },
   "valueLost": {
     "from": "2022-03-31",

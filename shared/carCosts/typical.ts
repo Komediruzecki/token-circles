@@ -51,6 +51,25 @@ export function typical(id: TypicalId): TypicalFigure {
 /** What the five questions start from before anything is typed. */
 export const USUAL_CAR = data.usualCar;
 
+/** The cities whose monthly pass has a published price here. */
+export const CITIES = ['zagreb', 'split', 'rijeka'] as const;
+export type City = (typeof CITIES)[number];
+
+/** How someone without a car gets around in a month, before they say so themselves. */
+export const USUAL_MIX = { ...data.usualMix, city: data.usualMix.city as City };
+
+/** What the cars a person compares theirs with start from. */
+export const USUAL_OTHERS = data.usualOthers;
+
+/** Where the fee on buying a used car comes from. */
+export const USED_CAR_FEE: Source = data.usedCarFee as Source;
+
+/** The fee on buying a used car from a person, in euros. `age` is this year less the car's own. */
+export function usedCarFee(powerKw: number, age: number): number {
+  const step = data.usedCarFee.steps.find((s) => age <= s.upTo);
+  return powerKw * (step?.perKw ?? 0);
+}
+
 /** Where the share of its value a car loses each year comes from. */
 export const VALUE_LOST: Source = data.valueLost as Source;
 

@@ -179,7 +179,7 @@ describe('what a shared profile’s entries say about a car', () => {
   });
 
   it('is not told to someone who sees totals only, or who shares nothing', async () => {
-    const nothing = { months: [], groups: [], categories: [], bills: [], loans: [] };
+    const nothing = { months: [], groups: [], categories: [], bills: [], loans: [], pay: null };
     // Private: the id is dropped, and the person reads their own.
     expect(await (await read(MEMBER.profile, both)).json()).toEqual(nothing);
     await share('household_summary');

@@ -19,7 +19,7 @@ import { registrationCents, typical, valueLostPercent } from '../../../../shared
 import data from '../../../../shared/carCosts/typical.json'
 import type { Car, CarPartKey } from '../../../../shared/carCosts/model'
 import type { CarPlan } from '../../../../shared/carCosts/plan'
-import type { RegisteredCar } from '../../../../shared/carCosts/typical'
+import type { RegisteredCar, Source } from '../../../../shared/carCosts/typical'
 
 const TODAY = '2026-12-22'
 const yearly = (amount: number) => ({ amount, per: 'year' as const })
@@ -405,6 +405,7 @@ describe('the typical figures', () => {
   const sources = [
     ...Object.entries(data.figures),
     ['valueLost', data.valueLost] as const,
+    ['usedCarFee', data.usedCarFee] as const,
     ...Object.entries(data.registration),
   ]
 
@@ -417,7 +418,9 @@ describe('the typical figures', () => {
       } else {
         expect(figure.source).toBeTruthy()
         expect(figure.url).toMatch(/^https:\/\//)
-        expect(figure.from).toMatch(/^20\d\d-\d\d-\d\d$/)
+        // A page without a date says so in the note.
+        if (figure.from === null) expect((figure as Source).note).toMatch(/has no date/)
+        else expect(figure.from).toMatch(/^20\d\d-\d\d-\d\d$/)
         expect((figure.from ?? '') <= figure.checked).toBe(true)
       }
     }

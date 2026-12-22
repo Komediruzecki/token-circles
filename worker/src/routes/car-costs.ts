@@ -68,7 +68,8 @@ carCostsRoutes.get('/api/calculator/car-costs/entries', requireAuth, async (c) =
     ),
     db.all<CarEntriesInput['categories'][number]>(
       c.env.DB,
-      `SELECT id, name, type, exclude_from_totals, profile_id FROM categories WHERE profile_id ${sql}`,
+      `SELECT id, name, type, parent_id, exclude_from_totals, profile_id
+         FROM categories WHERE profile_id ${sql}`,
       param
     ),
     db.all<CarEntriesInput['bills'][number]>(
