@@ -12,6 +12,7 @@ import {
   checkRollover,
 } from '../../../../../shared/budgetSchema'
 import { formatDate } from '../../../../../shared/dateFormat'
+import { inAlertOrder } from '../../../../../shared/householdOrder'
 import { toCents } from '../../../../../shared/money'
 import { localMonth } from '../../../utils/period'
 import { getDB } from '../idb'
@@ -39,6 +40,7 @@ import {
 import { normalizeBudget } from './normalize'
 import type { RolloverBudget } from '../../../../../shared/budgetRollover'
 import type { BudgetDefaults } from '../../../../../shared/budgetSchema'
+import type { AlertRow } from '../../../../../shared/householdOrder'
 
 export async function budgetsList(): Promise<Response> {
   const budgets = await adapter.listBudgets()
@@ -180,30 +182,28 @@ export async function budgetsAlerts(query: URLSearchParams): Promise<Response> {
     const catMap: Record<number, Record<string, unknown>> = {}
     for (const c of allCats) catMap[c.id as number] = c
 
-    const alerts = budgets
-      .map((b: Record<string, unknown>) => {
-        const s = spentMap[b.category_id as number] || 0
-        const amount = (b.amount as number) || 0
-        const pct = amount > 0 ? (s / amount) * 100 : 0
-        const rem = amount - s
-        const cat = catMap[b.category_id as number]
-        return {
-          categoryId: b.category_id,
-          categoryName: cat?.name,
-          categoryColor: cat?.color,
-          categoryIcon: cat?.icon,
-          budgetAmount: amount,
-          spent: s,
-          remaining: rem,
-          percentage: Math.round(pct),
-          status: pct > 100 ? 'over' : pct >= threshold ? 'warning' : 'ok',
-        }
-      })
-      .filter((b: Record<string, unknown>) => (b.percentage as number) >= threshold)
-      .sort(
-        (a: Record<string, unknown>, b: Record<string, unknown>) =>
-          (b.percentage as number) - (a.percentage as number)
-      )
+    const alerts = inAlertOrder(
+      budgets
+        .map((b: Record<string, unknown>) => {
+          const s = spentMap[b.category_id as number] || 0
+          const amount = (b.amount as number) || 0
+          const pct = amount > 0 ? (s / amount) * 100 : 0
+          const rem = amount - s
+          const cat = catMap[b.category_id as number]
+          return {
+            categoryId: b.category_id,
+            categoryName: cat?.name,
+            categoryColor: cat?.color,
+            categoryIcon: cat?.icon,
+            budgetAmount: amount,
+            spent: s,
+            remaining: rem,
+            percentage: Math.round(pct),
+            status: pct > 100 ? 'over' : pct >= threshold ? 'warning' : 'ok',
+          }
+        })
+        .filter((b) => b.percentage >= threshold) as AlertRow[]
+    )
 
     return json({ alerts, threshold, startDate, endDate })
   } catch (err) {

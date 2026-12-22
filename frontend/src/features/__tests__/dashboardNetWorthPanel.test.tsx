@@ -15,11 +15,17 @@ const ACCOUNTS = [
   { id: 3, name: 'Sample Card', type: 'credit', currency: 'EUR', balance: -300, profile_id: 2 },
 ]
 
+/** What GET /api/accounts answers next: the accounts, or a failure. */
+const accountsRead = vi.hoisted(() => ({ fail: false, balance: 8900.5 }))
+
 vi.mock('../../core/api', async (importOriginal) => {
   const original = await importOriginal<Record<string, unknown>>()
   const empty = async (url: string) => {
     const path = url.split('?')[0]
-    if (path === '/api/accounts') return ACCOUNTS
+    if (path === '/api/accounts') {
+      if (accountsRead.fail) throw new Error('offline')
+      return ACCOUNTS
+    }
     if (path === '/api/analytics/daily-heatmap') return { dates: {} }
     if (path === '/api/budgets/alerts') return { alerts: [] }
     return []
@@ -28,7 +34,7 @@ vi.mock('../../core/api', async (importOriginal) => {
     getDashboard: async () => ({
       totalIncome: 3000,
       totalExpenses: 120,
-      balance: 8900.5,
+      balance: accountsRead.balance,
       incomeByCategory: [],
       expenseByCategory: [],
       recentTransactions: [],
@@ -87,6 +93,9 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  accountsRead.fail = false
+  accountsRead.balance = 8900.5
+  localStorage.removeItem('selectedProfileIds')
   dispose?.()
   dispose = undefined
   host?.remove()
@@ -131,5 +140,43 @@ describe("Net worth's info panel", () => {
       /Calculation trace|Formula|Inputs|Top contributing/
     )
     expect(drawer.querySelector('[data-test-id="trace-drawer-contributors"]')).toBeNull()
+  })
+
+  async function openPanel(): Promise<HTMLElement> {
+    localStorage.setItem('dashboard_focus', 'overview')
+    setPage('dashboard')
+    const { default: Dashboard } = await import('../dashboardRedesign/DashboardRedesign')
+    dispose = render(() => <Dashboard />, host)
+    await settle()
+    host.querySelector<HTMLButtonElement>('[data-test-id="dashboard-trace-networth"]')!.click()
+    await settle()
+    return document.querySelector<HTMLElement>('[data-test-id="trace-drawer"]')!
+  }
+
+  it('adds one row for the profiles shared as Totals only, so the rows add up to the total', async () => {
+    // Robin's profile is shared as Totals only: 2,000.00 of the total, and no account listed.
+    setProfiles([
+      { id: 2, name: 'Me' },
+      { id: 5, name: 'Robin Sample', visibility: 'household_summary', is_owner: false },
+    ] as never)
+    localStorage.setItem('selectedProfileIds', JSON.stringify([2, 5]))
+    accountsRead.balance = 10900.5
+    const drawer = await openPanel()
+    await vi.waitFor(() => {
+      expect(drawer.querySelector('[data-test-id="trace-drawer-breakdown"]')).not.toBeNull()
+    })
+    const rows = Array.from(
+      drawer.querySelectorAll('[data-test-id="trace-drawer-breakdown"] > div > *')
+    ).map((r) => squash(r.textContent))
+    expect(rows.at(-1)).toBe('Robin Sample · Totals only€2,000.00')
+  })
+
+  it('says so in one line when the accounts cannot be read', async () => {
+    accountsRead.fail = true
+    const drawer = await openPanel()
+    await vi.waitFor(() => {
+      expect(squash(drawer.textContent)).toContain("Couldn't load the accounts.")
+    })
+    expect(drawer.querySelector('[data-test-id="trace-drawer-breakdown"]')).toBeNull()
   })
 })

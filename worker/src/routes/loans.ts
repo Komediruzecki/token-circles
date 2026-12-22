@@ -16,7 +16,7 @@ import {
   checkInsuranceEdit,
 } from '../../../shared/loanCostSchema';
 import { requireAuth } from '../auth';
-import { getProfileId } from '../profile';
+import { getProfileId, getProfileIds } from '../profile';
 import { accept, HttpError } from '../http';
 import * as db from '../db';
 import { localToday } from '../local-date';
@@ -70,30 +70,33 @@ function byLoan<T extends { loan_id: number }>(rows: T[]): Map<number, T[]> {
 // total to the cent, 0 for a loan without any (shared/loanSchema.ts), as local-first answers it;
 // a SUM in SQL answered null there. "Today" is the person's date (local-date.ts), as it is in the
 // local-first list.
+// With several profiles selected (X-Profile-Ids), each one's loans, newest first, as local-first
+// answers: it read the active profile's alone. A profile shared Totals only lists none.
 loansRoutes.get('/api/loans', requireAuth, async (c) => {
-  const pid = await getProfileId(c);
+  const pids = await getProfileIds(c);
+  const inClause = db.inList(pids);
   const [rows, ratePeriods, prepayments] = await Promise.all([
     db.all<Record<string, any>>(
       c.env.DB,
       `SELECT l.*
         FROM loans l
-        WHERE l.profile_id = ?
+        WHERE l.profile_id ${inClause.sql}
         ORDER BY l.created_at DESC, l.id DESC`,
-      pid
+      inClause.param
     ),
     db.all<LoanRatePeriod & { loan_id: number }>(
       c.env.DB,
       `SELECT loan_id, rate, start_month, end_month FROM loan_rate_periods
-        WHERE loan_id IN (SELECT id FROM loans WHERE profile_id = ?)
+        WHERE loan_id IN (SELECT id FROM loans WHERE profile_id ${inClause.sql})
         ORDER BY start_month, id`,
-      pid
+      inClause.param
     ),
     db.all<LoanPrepayment & { loan_id: number }>(
       c.env.DB,
       `SELECT loan_id, month, amount, note, paid_on FROM loan_prepayments
-        WHERE loan_id IN (SELECT id FROM loans WHERE profile_id = ?)
+        WHERE loan_id IN (SELECT id FROM loans WHERE profile_id ${inClause.sql})
         ORDER BY month, id`,
-      pid
+      inClause.param
     ),
   ]);
   const periodsOf = byLoan(ratePeriods);

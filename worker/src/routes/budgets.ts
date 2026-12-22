@@ -15,6 +15,7 @@ import { requireAuth } from '../auth';
 import { canAccessProfile, getProfileId, getProfileIds } from '../profile';
 import { accept, HttpError, refuse } from '../http';
 import * as db from '../db';
+import { inAlertOrder } from '../../../shared/householdOrder';
 import { localMonth, localNow } from '../local-date';
 import { formatDate } from '../../../shared/dateFormat';
 
@@ -311,8 +312,9 @@ budgetsRoutes.get('/api/budgets/improvements', requireAuth, async (c) => {
 // totals, and the budget rows stay with the owner. One who may read its records (View only, View
 // and edit) gets the alerts as the owner does.
 budgetsRoutes.get('/api/budgets/alerts', requireAuth, async (c) => {
-  const pid = await getProfileId(c, 'summary');
-  const totalsOnly = !(await canAccessProfile(c.env.DB, c.get('userId'), pid, 'read'));
+  // Every selected profile (X-Profile-Ids), as local-first answers: it read the active one alone.
+  // Each Totals only profile adds to `totals` and gives no alert, as one alone always has.
+  const pids = await getProfileIds(c, 'summary');
   const threshold = c.req.query('threshold') ?? 80;
   const year = c.req.query('year');
   const month = c.req.query('month');
@@ -335,69 +337,78 @@ budgetsRoutes.get('/api/budgets/alerts', requireAuth, async (c) => {
     endDate = `${nextY}-${String(nextM).padStart(2, '0')}-01`;
   }
 
-  // The month's budgets: the rows that start in it, as GET /api/budgets reads them (D13). It took
-  // every row without an end date, so each earlier month's budget for a category, and each later
-  // one, was measured against this month's spending, and one category raised an alert per month.
-  const budgets = await db.all<BudgetRow>(
-    c.env.DB,
-    `SELECT b.*, c.name as category_name, c.color as category_color, c.icon as category_icon
-     FROM budgets b
-     JOIN categories c ON b.category_id = c.id AND c.profile_id = b.profile_id
-     WHERE b.profile_id = ? AND b.start_date >= ? AND b.start_date < ?`,
-    pid,
-    startDate,
-    endDate
-  );
-
-  const spent = await db.all<{ category_id: number; total: number }>(
-    c.env.DB,
-    `SELECT t.category_id, SUM(COALESCE(t.amount_local, t.amount)) as total
-       FROM transactions t
-       JOIN categories c ON t.category_id = c.id AND c.profile_id = t.profile_id
-       WHERE t.profile_id = ? AND t.date >= ? AND t.date < ? AND t.type = 'expense'
-         AND t.category_id IS NOT NULL AND COALESCE(c.exclude_from_totals, 0) = 0
-       GROUP BY t.category_id`,
-    pid,
-    startDate,
-    endDate
-  );
-
-  const spentMap: Record<number, number> = {};
-  for (const s of spent) spentMap[s.category_id] = Math.abs(s.total);
-
-  if (totalsOnly) {
-    const totals = budgets.reduce(
-      (sum, b) => ({
-        budget: sum.budget + b.amount,
-        spent: sum.spent + (spentMap[b.category_id] || 0),
-      }),
-      { budget: 0, spent: 0 }
+  const alerts: Array<ReturnType<typeof alertOf>> = [];
+  const totals = { budget: 0, spent: 0 };
+  let anyTotalsOnly = false;
+  for (const pid of pids) {
+    const totalsOnly = !(await canAccessProfile(c.env.DB, c.get('userId'), pid, 'read'));
+    // The month's budgets: the rows that start in it, as GET /api/budgets reads them (D13). It took
+    // every row without an end date, so each earlier month's budget for a category, and each later
+    // one, was measured against this month's spending, and one category raised an alert per month.
+    const budgets = await db.all<BudgetRow>(
+      c.env.DB,
+      `SELECT b.*, c.name as category_name, c.color as category_color, c.icon as category_icon
+       FROM budgets b
+       JOIN categories c ON b.category_id = c.id AND c.profile_id = b.profile_id
+       WHERE b.profile_id = ? AND b.start_date >= ? AND b.start_date < ?`,
+      pid,
+      startDate,
+      endDate
     );
-    return c.json({ alerts: [], totals, threshold: alertThreshold, startDate, endDate });
+
+    const spent = await db.all<{ category_id: number; total: number }>(
+      c.env.DB,
+      `SELECT t.category_id, SUM(COALESCE(t.amount_local, t.amount)) as total
+         FROM transactions t
+         JOIN categories c ON t.category_id = c.id AND c.profile_id = t.profile_id
+         WHERE t.profile_id = ? AND t.date >= ? AND t.date < ? AND t.type = 'expense'
+           AND t.category_id IS NOT NULL AND COALESCE(c.exclude_from_totals, 0) = 0
+         GROUP BY t.category_id`,
+      pid,
+      startDate,
+      endDate
+    );
+
+    const spentMap: Record<number, number> = {};
+    for (const s of spent) spentMap[s.category_id] = Math.abs(s.total);
+    if (totalsOnly) {
+      anyTotalsOnly = true;
+      for (const b of budgets) {
+        totals.budget += b.amount;
+        totals.spent += spentMap[b.category_id] || 0;
+      }
+      continue;
+    }
+    for (const b of budgets) {
+      const alert = alertOf(b, spentMap[b.category_id] || 0, alertThreshold);
+      if (alert.percentage >= alertThreshold) alerts.push(alert);
+    }
   }
 
-  const alerts = budgets
-    .map((b) => {
-      const s = spentMap[b.category_id] || 0;
-      const pct = b.amount > 0 ? (s / b.amount) * 100 : 0;
-      const remaining = b.amount - s;
-      return {
-        categoryId: b.category_id,
-        categoryName: b.category_name,
-        categoryColor: b.category_color,
-        categoryIcon: b.category_icon,
-        budgetAmount: b.amount,
-        spent: s,
-        remaining,
-        percentage: Math.round(pct),
-        status: pct > 100 ? 'over' : pct >= alertThreshold ? 'warning' : 'ok',
-      };
-    })
-    .filter((b) => b.percentage >= alertThreshold)
-    .sort((a, b) => b.percentage - a.percentage);
-
-  return c.json({ alerts, threshold: alertThreshold, startDate, endDate });
+  return c.json({
+    alerts: inAlertOrder(alerts),
+    ...(anyTotalsOnly ? { totals } : {}),
+    threshold: alertThreshold,
+    startDate,
+    endDate,
+  });
 });
+
+/** One budget's alert row: what it allows, what was spent, and how far it is used. */
+function alertOf(b: BudgetRow, s: number, alertThreshold: number) {
+  const pct = b.amount > 0 ? (s / b.amount) * 100 : 0;
+  return {
+    categoryId: b.category_id,
+    categoryName: b.category_name,
+    categoryColor: b.category_color,
+    categoryIcon: b.category_icon,
+    budgetAmount: b.amount,
+    spent: s,
+    remaining: b.amount - s,
+    percentage: Math.round(pct),
+    status: pct > 100 ? 'over' : pct >= alertThreshold ? 'warning' : 'ok',
+  };
+}
 
 // GET /api/budgets/zero-based/summary — allocations vs spend vs income for a month.
 // Registered before /api/budgets/zero-based so the longer static path resolves first.

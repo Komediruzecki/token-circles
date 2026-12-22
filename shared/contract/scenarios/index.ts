@@ -17,6 +17,7 @@ import { dashboard } from './dashboard';
 import { filedBy } from './filedBy';
 import { goalScenarios } from './goals';
 import { householdCreates } from './householdCreates';
+import { householdReads } from './householdReads';
 import { housing } from './housing';
 import { importChoices } from './importChoices';
 import { imports } from './imports';
@@ -64,6 +65,7 @@ export const SCENARIOS: Readonly<Record<string, readonly Scenario[]>> = {
   filedBy,
   goals: goalScenarios,
   householdCreates,
+  householdReads,
   housing,
   importChoices,
   imports,

@@ -261,10 +261,11 @@ describe('a statement from a bank the app reads', () => {
 
     // The newest account is in dollars; the statement is in euros.
     expect(options().find((o) => o.selected)?.text).toBe('New euros')
+    // Listed by name, as both runtimes list accounts (shared/householdOrder.ts).
     expect(options().map((o) => o.text)).toEqual([
-      'Old euros',
-      'New euros',
       'Dollars',
+      'New euros',
+      'Old euros',
       expect.stringMatching(/^New account: Revolut/),
     ])
   })
