@@ -110,10 +110,15 @@ describe('Tier-1 non-Dashboard redesigned pages', () => {
           ],
         }
       }
-      if (url.includes('type=income') && url.includes('category-trends')) {
+      if (url.startsWith('/api/analytics/cash-flow')) {
         return {
-          labels: ['Jan', 'Dec'],
-          datasets: [{ category: 'Salary', category_name: 'Salary', data: [5400, 5600] }],
+          income: 11000,
+          expense: 4020,
+          incomeCategories: [{ name: 'Salary', amount: 11000 }],
+          expenseCategories: [
+            { name: 'Housing', amount: 2800 },
+            { name: 'Groceries', amount: 1220 },
+          ],
         }
       }
       if (url.includes('daily-heatmap')) {

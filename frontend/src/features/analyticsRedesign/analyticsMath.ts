@@ -1,7 +1,8 @@
 /**
  * The Analytics redesign page's figures, as pure functions: year totals, kept, savings rate, the
- * change against the previous year, ranked categories and their share, quarters, income sources,
- * heatmap days, the cash-flow diagram's sinks and layout, and the request shapes the page builds.
+ * change against the previous year, ranked categories and their share, quarters,
+ * heatmap days, and the request shapes the page builds. The cash flow chart's figures are in
+ * shared/cashFlow.ts and its drawing in cashFlowLayout.ts.
  *
  * No Solid, no API, no DOM: AnalyticsRedesign.tsx wraps each in a createMemo, and the unit tests in
  * __tests__/analyticsMath.test.ts pin the numbers.
@@ -177,20 +178,6 @@ export function categoryShareOfExpensesPct(
   return Math.min(100, Math.round((sum / totalExpenses) * 100))
 }
 
-/**
- * Up to four income sources for the cash-flow diagram. With no positive income category it falls
- * back to one "Total income" source, and to none when income is not positive either.
- */
-export function incomeSourceList(
-  datasets: readonly CategoryTrendsRow[],
-  totalIncome: number
-): RankedAmount[] {
-  const rows = rankCategoryTotals(datasets, 'Income')
-  if (rows.length > 0) return rows.slice(0, 4)
-  if (totalIncome > 0) return [{ name: 'Total income', amount: totalIncome }]
-  return []
-}
-
 /** Whether the selected year has anything to show at all. */
 export function hasAnyYearData(input: {
   totalIncome: number
@@ -228,137 +215,6 @@ export function buildQuarters(months: readonly YearMonthPoint[], year: number): 
  */
 export function quarterBarWidthPct(ratePct: number): number {
   return Math.max(2, Math.min(100, (Math.max(0, ratePct) / 40) * 100))
-}
-
-export interface FlowSink {
-  name: string
-  amount: number
-  kept: boolean
-}
-
-/**
- * The cash-flow diagram's right column: the top categories, then "Other spending" (expenses the
- * top categories do not cover), then "Kept (savings)". Other and kept are left out at zero or below,
- * so a deficit year shows no kept sink.
- */
-export function buildFlowSinks(
-  topCategories: readonly RankedAmount[],
-  totalExpenses: number,
-  totalKept: number
-): FlowSink[] {
-  const topExpSum = topCategories.reduce((s, c) => s + c.amount, 0)
-  const otherExp = Math.max(0, totalExpenses - topExpSum)
-  const kept = Math.max(0, totalKept)
-  return [
-    ...topCategories.map((c) => ({ name: c.name, amount: c.amount, kept: false })),
-    ...(otherExp > 0 ? [{ name: 'Other spending', amount: otherExp, kept: false }] : []),
-    ...(kept > 0 ? [{ name: 'Kept (savings)', amount: kept, kept: true }] : []),
-  ]
-}
-
-export interface FlowLayout {
-  W: number
-  H: number
-  leftX: number
-  midX: number
-  rightX: number
-  nodeW: number
-  midY: number
-  midH: number
-  srcNodes: (RankedAmount & { y: number; h: number })[]
-  sinkNodes: (FlowSink & { y: number; h: number })[]
-  leftLinks: (RankedAmount & { y: number; h: number; d: string; xPct: number; yPct: number })[]
-  rightLinks: (FlowSink & { y: number; h: number; d: string; xPct: number; yPct: number })[]
-}
-
-/** The three-column SVG cash-flow diagram: source nodes, sink nodes and the ribbons between. */
-export function buildFlowLayout(input: {
-  totalIncome: number
-  incomeSources: readonly RankedAmount[]
-  sinks: readonly FlowSink[]
-}): FlowLayout {
-  const W = 920
-  const H = 264
-  const leftX = 160
-  const midX = 400
-  const rightX = 660
-  const nodeW = 14
-  const topPad = 24
-  const usableH = H - 42
-  const gap = 8
-
-  const total = Math.max(1, input.totalIncome)
-  const srcs = input.incomeSources
-  const sinks = input.sinks
-  const sinkTotal = Math.max(
-    1,
-    sinks.reduce((s, x) => s + x.amount, 0)
-  )
-  const srcAvail = Math.max(24, usableH - gap * Math.max(0, srcs.length - 1))
-  const sinkAvail = Math.max(24, usableH - gap * Math.max(0, sinks.length - 1))
-
-  let sy = topPad
-  const srcNodes = srcs.map((s) => {
-    const h = Math.max(16, (s.amount / total) * srcAvail)
-    const node = { ...s, y: sy, h }
-    sy += h + gap
-    return node
-  })
-
-  let ky = topPad
-  const sinkNodes = sinks.map((s) => {
-    const h = Math.max(14, (s.amount / sinkTotal) * sinkAvail)
-    const node = { ...s, y: ky, h }
-    ky += h + gap
-    return node
-  })
-
-  const midH = Math.min(
-    usableH,
-    Math.max(
-      24,
-      sinkNodes.reduce((s, n) => s + n.h, 0)
-    )
-  )
-  const midY = topPad + (usableH - midH) / 2
-
-  const ribbon = (x0: number, y0: number, h0: number, x1: number, y1: number, h1: number) => {
-    const mx = (x0 + x1) / 2
-    return `M${x0} ${y0.toFixed(1)} C${mx} ${y0.toFixed(1)} ${mx} ${y1.toFixed(1)} ${x1} ${y1.toFixed(1)} L${x1} ${(y1 + h1).toFixed(1)} C${mx} ${(y1 + h1).toFixed(1)} ${mx} ${(y0 + h0).toFixed(1)} ${x0} ${(y0 + h0).toFixed(1)} Z`
-  }
-
-  let inY = midY
-  const leftLinks = srcNodes.map((s) => {
-    const mh = (s.amount / total) * midH
-    const d = ribbon(leftX + nodeW, s.y, s.h, midX, inY, mh)
-    const cy = (s.y + s.h / 2 + inY + mh / 2) / 2
-    inY += mh
-    return { ...s, d, xPct: ((leftX + midX) / 2 / W) * 100, yPct: (cy / H) * 100 }
-  })
-
-  let outY = midY
-  const rightLinks = sinkNodes.map((s) => {
-    const mh = (s.amount / sinkTotal) * midH
-    const d = ribbon(midX + nodeW, outY, mh, rightX, s.y, s.h)
-    const cy = (s.y + s.h / 2 + outY + mh / 2) / 2
-    outY += mh
-    return { ...s, d, xPct: ((midX + rightX) / 2 / W) * 100, yPct: (cy / H) * 100 }
-  })
-
-  return {
-    W,
-    H,
-    leftX,
-    midX,
-    rightX,
-    nodeW,
-    midY,
-    midH,
-    srcNodes,
-    sinkNodes,
-    leftLinks,
-    rightLinks,
-  }
 }
 
 export type DayDrillDownPlan = { kind: 'totals-only' } | { kind: 'fetch'; path: string }

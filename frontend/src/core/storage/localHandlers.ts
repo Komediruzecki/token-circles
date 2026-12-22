@@ -181,6 +181,7 @@ export {
 
 // Analytics
 export {
+  analyticsCashFlow,
   analyticsCategoryTrends,
   analyticsDailyHeatmap,
   analyticsDistinctYears,
