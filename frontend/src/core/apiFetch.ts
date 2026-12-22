@@ -3,12 +3,14 @@
  * Routes API calls to either the real backend (self-hosted) or IndexedDB (serverless)
  */
 import { CLIENT_KEY_REUSED } from '../../../shared/clientKey'
+import { ONCE_HEADER, REPLAYED_HEADER } from '../../../shared/once'
 import { REAUTH_REQUIRED } from '../../../shared/reauth'
 import { networkError, RequestTimeoutError, WriteUnconfirmedError } from './apiError'
 import { noteAnswer, noteNoAnswer } from './connectivity'
 import { announceDataChanged } from './dataChangedEvent'
 import { invalidateForRequest } from './dataVersions'
 import { withinTime } from './loadFailure'
+import { COUNTED_ONCE, onceKeyFor } from './onceKeys'
 import { pageIsLeaving } from './pageLeaving'
 import { isReadSentAsPost } from './readsSentAsPost'
 import { askWhoItIs, cancelledByPerson } from './reauth'
@@ -503,8 +505,9 @@ async function readAnswer(
 }
 
 /** A write its caller stopped waiting for, which went through after all. */
-export const LATE_SAVED =
-  "A change Token Circles hadn't confirmed went through. If you made it again, check for a copy."
+const LATE_SAVED = "A change Token Circles hadn't confirmed went through."
+/** The same for a write that a second press adds again (core/onceKeys.ts has the others). */
+const LATE_SAVED_MAYBE_TWICE = `${LATE_SAVED} If you made it again, check for a copy.`
 
 /** A write its caller stopped waiting for, which Token Circles then refused or failed. */
 export const LATE_REFUSED =
@@ -534,14 +537,19 @@ async function writeAnswer(
 ): Promise<Response> {
   const sentOnline = window.navigator.onLine
   const dataChange = !apiPath.startsWith('/api/auth/')
-  const outcome = await writeInTime(target, request, apiPath, deadlineFor(apiPath, init), {
+  const once = onceKeyFor(apiPath, init)
+  const headers = new Headers(request.headers)
+  if (once !== null) headers.set(ONCE_HEADER, once.key)
+  const sent = { ...request, headers }
+  const outcome = await writeInTime(target, sent, apiPath, deadlineFor(apiPath, init), {
     answered: (answer) => {
       noteAnswer()
       if (!dataChange) return
       // Its caller was told it may still go through: how it ended is said, and what it touches is
       // read again either way.
       announceWrite(apiPath, init, true)
-      if (answer.ok) addToast(LATE_SAVED, 'info', { durationMs: 12_000 })
+      const saved = once === null ? LATE_SAVED_MAYBE_TWICE : LATE_SAVED
+      if (answer.ok) addToast(saved, 'info', { durationMs: 12_000 })
       else if (answer.status === 401) window.dispatchEvent(new Event('auth:required'))
       else void lateRefusal(answer)
     },
@@ -550,7 +558,13 @@ async function writeAnswer(
       if (dataChange) announceWrite(apiPath, init, true)
     },
   })
-  if ('answer' in outcome) return outcome.answer
+  if ('answer' in outcome) {
+    once?.heard(outcome.answer)
+    // A browser can send a request twice by itself: that one is nobody's second press.
+    if (once?.again && outcome.answer.headers.has(REPLAYED_HEADER)) addToast(COUNTED_ONCE, 'info')
+    return outcome.answer
+  }
+  once?.lost()
   const error = 'failure' in outcome ? outcome.failure : undefined
   if (pageIsLeaving()) throw cancelledBy(error)
   if ('failure' in outcome && !(error instanceof TypeError)) throw error
@@ -558,7 +572,7 @@ async function writeAnswer(
   if (!sentOnline) throw networkError(error)
   // Whatever it changed may have changed: what shows it is read again.
   announceWrite(apiPath, init, true)
-  throw new WriteUnconfirmedError(error)
+  throw new WriteUnconfirmedError(error, once !== null)
 }
 
 /**

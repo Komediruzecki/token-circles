@@ -133,7 +133,7 @@ describe('a write that gets no answer', () => {
     const { apiFetch, describeFailure } = await load(worker.fetchImpl)
     const { writesStillSaving, writesInFlight } = await import('../writesInFlight')
     const standing = follow(
-      apiFetch('/api/bills', { method: 'POST', body: JSON.stringify({ name: 'Sample Water' }) })
+      apiFetch('/api/budgets', { method: 'POST', body: JSON.stringify({ amount: 400 }) })
     )
 
     await vi.advanceTimersByTimeAsync(29_999)

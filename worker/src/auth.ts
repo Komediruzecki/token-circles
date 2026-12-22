@@ -22,6 +22,7 @@ import { defaultCategoryInserts } from './profileData';
 import { sha256Hex } from './email-verification';
 import { appOrigins } from './request-origin';
 import { fallBackToStoredZone } from './local-date';
+import { once } from './once';
 import { derivedHmacKey } from './derived-key';
 
 const encoder = new TextEncoder();
@@ -579,7 +580,8 @@ function sessionCheck(unconfirmedToo: boolean): MiddlewareHandler<AppEnv> {
     if (auth.user.sessionId !== undefined) c.set('sessionId', auth.user.sessionId);
     if (auth.held) c.set('heldSession', auth.held);
     fallBackToStoredZone(c, auth.user.timeZone);
-    await next();
+    // A create that carries a key counts once, however often it is sent (once.ts).
+    return once(c, next);
   };
 }
 

@@ -99,14 +99,18 @@ export class RequestTimeoutError extends ApiError {
  * A write whose answer did not come: past its wait (core/apiFetch.ts, WRITE_CAP_MS), or lost on a
  * connection that dropped after it was sent. It was never cut off, so it may still land, or have
  * landed already: nothing here can say. Its words say so and ask to check before trying again, as
- * a second send of a write with no key saves it twice. The affected data is read again at once,
- * and again when the write lands. Status 0, so the quick entry's queue resends its keyed entries.
+ * a second send of a write with no key saves it twice. One that counts once (`countsOnce`,
+ * core/onceKeys.ts) can be sent again as it is, and its words say that. The affected data is read
+ * again at once, and again when the write lands. Status 0, so the quick entry's queue resends its
+ * keyed entries.
  */
 export class WriteUnconfirmedError extends ApiError {
-  constructor(cause?: unknown) {
+  constructor(cause?: unknown, countsOnce = false) {
     super(
       0,
-      "Token Circles hasn't confirmed this change. It may still go through, so check before you try it again.",
+      countsOnce
+        ? "Token Circles hasn't confirmed this. Try again without changing anything: it counts only once."
+        : "Token Circles hasn't confirmed this change. It may still go through, so check before you try it again.",
       {},
       cause
     )
