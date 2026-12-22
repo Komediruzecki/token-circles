@@ -156,6 +156,11 @@ const routes: RouteDef[] = [
 
   // ── Analytics (LS8) ──
   {
+    pattern: /^\/analytics\/cash-flow$/,
+    methods: ['GET'],
+    handler: dispatch({ GET: (ctx) => h.analyticsCashFlow(ctx.query) }),
+  },
+  {
     pattern: /^\/analytics\/category-trends$/,
     methods: ['GET'],
     handler: dispatch({ GET: (ctx) => h.analyticsCategoryTrends(ctx.query) }),

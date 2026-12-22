@@ -1,0 +1,227 @@
+/* The cash flow chart (CashFlowChart.tsx): the drawing on wide cards, two ranked lists on narrow. */
+
+.root {
+  width: 100%;
+  min-width: 0;
+}
+
+/* ── The drawing ─────────────────────────────────────────────────────────── */
+
+.svg {
+  display: block;
+  max-width: 100%;
+  overflow: visible;
+}
+
+.item {
+  cursor: pointer;
+  outline: none;
+}
+
+.ribbon {
+  fill: var(--primary);
+  fill-opacity: 0.18;
+  transition: fill-opacity 120ms ease;
+}
+
+.node {
+  fill: var(--primary);
+}
+
+.item:hover .ribbon,
+.item:focus-visible .ribbon {
+  fill-opacity: 0.36;
+}
+
+.item:focus-visible .node {
+  stroke: var(--text-primary);
+  stroke-width: 2;
+}
+
+.item:focus-visible .name {
+  text-decoration: underline;
+}
+
+.kept .ribbon,
+.kept .node {
+  fill: var(--income);
+}
+
+.savings .ribbon,
+.savings .node {
+  fill: var(--expense);
+}
+
+.more .ribbon,
+.more .node {
+  fill: var(--text-secondary);
+}
+
+.name {
+  fill: var(--text-primary);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.amount {
+  fill: var(--text-primary);
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.middle {
+  fill: var(--primary);
+}
+
+.middleLabel {
+  fill: var(--text-primary);
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.fewerRow {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+/* ── The lists ───────────────────────────────────────────────────────────── */
+
+.lists {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.list {
+  min-width: 0;
+}
+
+.listTitle {
+  margin: 0 0 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.row {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 5px;
+  width: calc(100% + 12px);
+  min-height: 44px;
+  margin: 0 -6px;
+  padding: 6px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.row:hover {
+  background: var(--surface-hover);
+}
+
+.row:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.rowHead {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+  font-size: 13px;
+}
+
+.rowName {
+  /* A long name wraps instead of being cut: the amount beside it keeps its width. */
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-weight: 500;
+  color: var(--text-primary);
+}
+
+.rowAmount {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-primary);
+}
+
+.chevron {
+  color: var(--text-secondary);
+}
+
+.track {
+  display: block;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--border);
+  overflow: hidden;
+}
+
+.fill {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  background: var(--primary);
+}
+
+.kept .fill {
+  background: var(--income);
+}
+
+.savings .fill {
+  background: var(--expense);
+}
+
+.more .fill {
+  background: var(--text-secondary);
+}
+
+.fewer {
+  min-height: 44px;
+  margin-top: 2px;
+  padding: 0 10px;
+  margin-left: -10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--primary-text, var(--primary));
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.fewer:hover {
+  background: var(--surface-hover);
+}
+
+.fewer:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}

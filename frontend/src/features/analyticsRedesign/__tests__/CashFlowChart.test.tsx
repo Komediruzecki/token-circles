@@ -1,0 +1,152 @@
+/**
+ * CashFlowChart: two ranked lists on a phone, the drawing on a wide card; a press opens a row's
+ * entries, "N more" opens the rows it folds, and the drawing's rows are buttons a keyboard reaches.
+ */
+import { render } from 'solid-js/web'
+import { afterEach, describe, expect, it } from 'vitest'
+import { cashFlowReply } from '../../../../../shared/cashFlow'
+import CashFlowChart from '../CashFlowChart'
+import type { CashFlowGroup, CashFlowReply, FlowItem } from '../../../../../shared/cashFlow'
+import type { FlowSide } from '../CashFlowChart'
+
+const money = (cents: number) => `€${(cents / 100).toFixed(2)}`
+
+let dispose: (() => void) | undefined
+let host: HTMLDivElement
+
+afterEach(() => {
+  dispose?.()
+  dispose = undefined
+  host.remove()
+})
+
+function mount(reply: CashFlowReply, width: number) {
+  const opened: [FlowItem, FlowSide][] = []
+  host = document.createElement('div')
+  document.body.append(host)
+  dispose = render(
+    () => (
+      <CashFlowChart
+        reply={reply}
+        periodText="November 2026"
+        money={money}
+        middleLabel="Income"
+        fallbackWidth={width}
+        onOpen={(item, side) => opened.push([item, side])}
+      />
+    ),
+    host
+  )
+  return opened
+}
+
+const groups = (n: number, type: CashFlowGroup['type'], base = 1000): CashFlowGroup[] =>
+  Array.from({ length: n }, (_, i) => ({ type, name: `${type} ${i + 1}`, cents: base * 100 - i }))
+
+const flush = () => new Promise((r) => setTimeout(r, 0))
+
+describe('CashFlowChart on a phone', () => {
+  it('shows two lists, with From savings when spending is higher', () => {
+    mount(
+      cashFlowReply([
+        { type: 'income', name: 'Salary', cents: 100000 },
+        { type: 'expense', name: 'Rent', cents: 300000 },
+      ]),
+      360
+    )
+    expect(host.querySelector('[data-test-id="analytics-flow-drawing"]')).toBeNull()
+    const lists = [...host.querySelectorAll('ul')]
+    expect(lists).toHaveLength(2)
+    const named = lists.map((ul) => document.getElementById(ul.getAttribute('aria-labelledby')!)!)
+    expect(named.map((h) => h.textContent)).toEqual(['Where it came from', 'Where it went'])
+    expect(
+      [...lists[0]!.querySelectorAll('button')].map((b) => b.getAttribute('aria-label'))
+    ).toEqual(['Salary, €1000.00, 33%', 'From savings, €2000.00, 67%'])
+  })
+
+  it('a press opens the row’s entries, with its side', () => {
+    const opened = mount(
+      cashFlowReply([
+        { type: 'income', name: 'Salary', cents: 100000 },
+        { type: 'expense', name: null, cents: 2000 },
+      ]),
+      360
+    )
+    host
+      .querySelector<HTMLButtonElement>('[data-test-id="analytics-flow-row-right-uncategorised"]')!
+      .click()
+    host
+      .querySelector<HTMLButtonElement>('[data-test-id="analytics-flow-row-left-category:Salary"]')!
+      .click()
+    expect(opened.map(([item, side]) => [item.kind, item.name, side])).toEqual([
+      ['uncategorised', 'Uncategorized', 'right'],
+      ['category', 'Salary', 'left'],
+    ])
+  })
+
+  it('"N more" opens what it folds, and Show fewer folds it again, without opening entries', async () => {
+    const opened = mount(
+      cashFlowReply([...groups(20, 'income'), ...groups(1, 'expense', 500)]),
+      360
+    )
+    const rows = () => host.querySelectorAll('ul')[0]!.querySelectorAll('li')
+    expect(rows()).toHaveLength(7)
+    const more = host.querySelector<HTMLButtonElement>(
+      '[data-test-id="analytics-flow-row-left-more"]'
+    )!
+    expect(more.textContent).toContain('14 more')
+    expect(more.getAttribute('aria-expanded')).toBe('false')
+    more.click()
+    await flush()
+    expect(rows()).toHaveLength(20)
+    // Focus moves to the first row that was folded.
+    expect(document.activeElement?.getAttribute('data-flow-key')).toBe('category:income 7')
+    host.querySelector<HTMLButtonElement>('[data-test-id="analytics-flow-fewer-left"]')!.click()
+    await flush()
+    expect(rows()).toHaveLength(7)
+    expect(document.activeElement?.getAttribute('data-flow-key')).toBe('more')
+    expect(opened).toEqual([])
+  })
+})
+
+describe('CashFlowChart on a wide card', () => {
+  it('draws, with each row a button in one of two lists, and Enter opens it', () => {
+    const opened = mount(
+      cashFlowReply([
+        { type: 'income', name: 'Salary', cents: 400000 },
+        { type: 'expense', name: 'Rent', cents: 310000 },
+      ]),
+      1000
+    )
+    const svg = host.querySelector('[data-test-id="analytics-flow-drawing"]')!
+    expect(svg.getAttribute('width')).toBe('1000')
+    const lists = [...svg.querySelectorAll('[role="list"]')]
+    expect(lists.map((l) => l.getAttribute('aria-label'))).toEqual([
+      'Where it came from',
+      'Where it went',
+    ])
+    const buttons = [...svg.querySelectorAll('[role="button"]')]
+    expect(buttons.map((b) => b.getAttribute('aria-label'))).toEqual([
+      'Salary, €4000.00, 100%',
+      'Rent, €3100.00, 78%',
+      'Kept, €900.00, 23%',
+    ])
+    expect(buttons.every((b) => b.getAttribute('tabindex') === '0')).toBe(true)
+    buttons[1]!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+    expect(opened.map(([item, side]) => [item.name, side])).toEqual([['Rent', 'right']])
+  })
+
+  it('a long name is cut in the drawing and whole in its accessible name', () => {
+    const long = 'A category with a very long name that someone typed in full'
+    mount(
+      cashFlowReply([
+        { type: 'income', name: 'Salary', cents: 400000 },
+        { type: 'expense', name: long, cents: 310000 },
+      ]),
+      600
+    )
+    const node = host.querySelector(`[data-test-id="analytics-flow-node-right-category:${long}"]`)!
+    expect(node.querySelector('text')!.textContent!.endsWith('…')).toBe(true)
+    expect(node.getAttribute('aria-label')).toContain(long)
+  })
+})

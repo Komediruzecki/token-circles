@@ -15,6 +15,7 @@ import { tagFilterClause, tagIdFromRequest } from '../tag-filter';
 import { internalTransferNettingSql } from '../cross-profile-netting';
 import { daysOfWeek, weekLabel, weeksAsked, weeksOfMonth } from '../../../shared/calendarWeeks';
 import { dateWindow, monthsSpanned } from '../../../shared/dateWindow';
+import { cashFlowReply } from '../../../shared/cashFlow';
 
 // Port of backend/routes/analytics.js — read-only stats/analytics aggregations.
 // All response objects are built by hand with their exact key casing (labels,
@@ -342,6 +343,39 @@ analyticsRoutes.get('/api/analytics/category-trends', requireAuth, async (c) => 
   );
 
   return c.json({ labels, datasets, numDays, ...(dataScope ? { dataScope } : {}) });
+});
+
+// ── GET /api/analytics/cash-flow ──────────────────────────────────────────────
+// The cash flow chart's figures (shared/cashFlow.ts): income and spending by category name for the
+// days asked, under the WHERE that /api/stats/monthly counts, so the categories add up to Income
+// and Expenses beside them. The LEFT JOIN keeps entries with no category, or with one no longer
+// there, as Uncategorized; grouping by name makes two profiles' Groceries one.
+analyticsRoutes.get('/api/analytics/cash-flow', requireAuth, async (c) => {
+  const window = dateWindow(c.req.query('from'), c.req.query('to'));
+  if (!window) throw new HttpError(400, 'from and to are required, as YYYY-MM-DD');
+  const pids = await getSummaryProfileIds(c);
+  const inClause = db.inList(pids);
+  const exclSql = excludeCategorySql(includeExcludedFromRequest(c), 'c');
+  const tagFilter = tagFilterClause(tagIdFromRequest(c), pids, 't');
+  const netT = internalTransferNettingSql('t', pids);
+  const groups = await db.all<{ type: 'income' | 'expense'; name: string | null; cents: number }>(
+    c.env.DB,
+    `
+      SELECT t.type, c.name,
+        SUM(CAST(ROUND(COALESCE(t.amount_local, t.amount) * 100) AS INTEGER)) as cents
+      FROM transactions t
+      LEFT JOIN categories c ON t.category_id = c.id AND c.profile_id = t.profile_id
+      WHERE t.profile_id ${inClause.sql}
+        AND t.date >= ? AND t.date <= ? AND t.type IN ('income', 'expense')${exclSql}${tagFilter.sql}${netT.clause}
+      GROUP BY t.type, c.name
+    `,
+    inClause.param,
+    window.from,
+    window.to,
+    ...tagFilter.params,
+    ...netT.params
+  );
+  return c.json(cashFlowReply(groups.map((g) => ({ ...g, cents: Number(g.cents) || 0 }))));
 });
 
 // ── GET /api/analytics/sankey (Budget vs Actual) ──────────────────────────────

@@ -89,15 +89,12 @@ import { useStickyHeader } from '../redesignShell/useStickyHeader'
 import {
   analyticsQuerySuffix,
   availableYearList,
-  buildFlowLayout,
-  buildFlowSinks,
   buildWindowMonths,
   buildWindowQuarters,
   categoryShareOfExpensesPct,
   countedWindow,
   hasAnyYearData,
   heatDaysFromDates,
-  incomeSourceList,
   keptVsPreviousYear,
   meetsSavingsTarget,
   monthlyFetchWindow,
@@ -110,12 +107,15 @@ import {
   yearTotals,
 } from './analyticsMath'
 import styles from './AnalyticsRedesign.module.css'
+import CashFlowChart from './CashFlowChart'
+import type { CashFlowReply, FlowItem } from '../../../../shared/cashFlow'
 import type { DataScopeSummary } from '../../../../shared/dataScope'
 import type { TransactionFilterParams } from '../../../../shared/transactionFilterUrl'
-import type { HeatDay, RankedBarItem, TooltipEntry } from '../../components/charts'
+import type { HeatDay, RankedBarItem } from '../../components/charts'
 import type { CalcTrace } from '../../components/TraceDrawer'
 import type { Transaction } from '../../types/models'
 import type { CategoryTrendsRow, MonthlyStatsRow, YearMonthPoint } from './analyticsMath'
+import type { FlowSide } from './CashFlowChart'
 
 type AnalyticsTab = 'overview' | 'trends' | 'flow'
 
@@ -211,12 +211,6 @@ export default function AnalyticsRedesign() {
   const [selectedTagId, setSelectedTagId] = createSignal<number | null>(readHashTagId())
   const [trace, setTrace] = createSignal<CalcTrace | null>(null)
   const [lineHover, setLineHover] = createSignal<number | null>(null)
-  const [flowHover, setFlowHover] = createSignal<{
-    title: string
-    entries: TooltipEntry[]
-    xPercent: number
-    yPercent: number
-  } | null>(null)
 
   // Heatmap day drill-down modal state
   const [dayModalDate, setDayModalDate] = createSignal<string | null>(null)
@@ -242,7 +236,6 @@ export default function AnalyticsRedesign() {
     void chartText()
     void tab()
     setLineHover(null)
-    setFlowHover(null)
   })
 
   // Sync tag filter with URL hash (#analytics?period=...&tag=...) preserving sibling params
@@ -373,7 +366,9 @@ export default function AnalyticsRedesign() {
     }
   )
 
-  const [incomeCatsRes, { refetch: refetchIncomeCats }] = createResource(
+  // The cash flow chart's sources and categories, for the days the figures count, so they add up
+  // to Income and Expenses above it (shared/cashFlow.ts).
+  const [cashFlowRes, { refetch: refetchCashFlow }] = createResource(
     gatedSource('analytics', () => ({
       pv: state.profileVersion,
       v: entityVersion('analytics'),
@@ -384,8 +379,8 @@ export default function AnalyticsRedesign() {
     async ({ window, inc, tagId }) => {
       const suffix = analyticsQuerySuffix(inc, tagId)
       return withinTime(
-        apiHouseholdGet<CategoryTrendsResponse>(
-          `/api/analytics/category-trends?type=income&from=${window.from}&to=${window.to}${suffix}`
+        apiHouseholdGet<CashFlowReply>(
+          `/api/analytics/cash-flow?from=${window.from}&to=${window.to}${suffix}`
         )
       )
     }
@@ -413,8 +408,8 @@ export default function AnalyticsRedesign() {
     monthlyRes.state === 'errored' || monthlyRes.error ? [] : (monthlyRes.latest ?? [])
   const expenseCatsData = (): CategoryTrendsResponse | undefined =>
     expenseCatsRes.state === 'errored' || expenseCatsRes.error ? undefined : expenseCatsRes.latest
-  const incomeCatsData = (): CategoryTrendsResponse | undefined =>
-    incomeCatsRes.state === 'errored' || incomeCatsRes.error ? undefined : incomeCatsRes.latest
+  const cashFlowData = (): CashFlowReply | undefined =>
+    cashFlowRes.state === 'errored' || cashFlowRes.error ? undefined : cashFlowRes.latest
   const heatmapData = (): HeatmapResponse | undefined =>
     heatmapRes.state === 'errored' || heatmapRes.error ? undefined : heatmapRes.latest
   const hasVisibleError = () =>
@@ -422,7 +417,7 @@ export default function AnalyticsRedesign() {
       monthlyRes.error ||
       expenseCatsRes.error ||
       heatmapRes.error ||
-      (tab() === 'flow' && incomeCatsRes.error)
+      (tab() === 'flow' && cashFlowRes.error)
     )
 
   createEffect(() => {
@@ -528,10 +523,6 @@ export default function AnalyticsRedesign() {
   const heatDays = createMemo<HeatDay[]>(() => heatDaysFromDates(heatmapData()?.dates))
 
   const quarters = createMemo(() => buildWindowQuarters(yearMonths()))
-
-  const incomeSources = createMemo(() =>
-    incomeSourceList(incomeCatsData()?.datasets ?? [], totalIncome())
-  )
 
   const dataScope = createMemo(
     () => expenseCatsData()?.dataScope ?? heatmapData()?.dataScope ?? undefined
@@ -808,14 +799,53 @@ export default function AnalyticsRedesign() {
     tabRefs[nextTab]?.focus()
   }
 
-  // Tokenized 3-column SVG Cash Flow layout
-  const flowModel = createMemo(() =>
-    buildFlowLayout({
-      totalIncome: totalIncome(),
-      incomeSources: incomeSources(),
-      sinks: buildFlowSinks(topFiveCategories(), totalExpenses(), totalKept()),
+  // The cash flow chart writes every amount to the cent, so its rows add up to its totals as shown.
+  const flowMoney = (cents: number) =>
+    stripZeroCents(formatCurrency(cents / 100, getLocalCurrency()))
+  const flowSummary = (reply: CashFlowReply): string => {
+    const income = Math.round(reply.income * 100)
+    const expense = Math.round(reply.expense * 100)
+    if (income === 0 && expense === 0) return ''
+    if (income === 0)
+      return `No income in ${periodText()}. ${flowMoney(expense)} out, from savings.`
+    if (expense > income) {
+      return `${flowMoney(income)} in, ${flowMoney(expense)} out, ${flowMoney(expense - income)} from savings.`
+    }
+    return `${flowMoney(income)} in, ${flowMoney(expense)} out, ${flowMoney(income - expense)} kept.`
+  }
+  const flowMiddleLabel = (reply: CashFlowReply): string => {
+    const income = Math.round(reply.income * 100)
+    const expense = Math.round(reply.expense * 100)
+    return expense > income ? `Spending ${flowMoney(expense)}` : `Income ${flowMoney(income)}`
+  }
+  /** A source or a category opens its entries for the days the figures count; Kept and From
+   * savings, which are income minus spending, open that sum. */
+  const openFlowTrace = (item: FlowItem, side: FlowSide) => {
+    if (item.kind === 'kept' || item.kind === 'savings') {
+      openMetricTrace('kept')
+      return
+    }
+    const { from, to } = counted()
+    const when = periodText()
+    const income = side === 'left'
+    const amount = formatCurrency(item.amount, getLocalCurrency())
+    setTrace({
+      title: `${item.name} (${when})`,
+      subtitle: amount,
+      formula: income
+        ? `Sum of income in this category in ${when}`
+        : `Sum of expenses in this category in ${when}`,
+      inputs: [{ label: 'Category total', value: amount }],
+      scope: countedScope(),
+      filter: {
+        type: income ? 'income' : 'expense',
+        ...(item.kind === 'uncategorised' ? { uncategorised: true } : { category: item.name }),
+        from,
+        to,
+        tagIds: selectedTagId() !== null ? [selectedTagId()!] : undefined,
+      },
     })
-  )
+  }
 
   return (
     <div class={shell.page} data-test-id="analytics-page">
@@ -1663,12 +1693,10 @@ export default function AnalyticsRedesign() {
                   <WidgetBoundary
                     id="analytics-flow"
                     title="Cash flow"
-                    error={monthlyRes.error ?? expenseCatsRes.error ?? incomeCatsRes.error}
+                    error={cashFlowRes.error}
                     class={`${shell.c12} ${styles.gridFailure}`}
                     onRetry={() => {
-                      if (monthlyRes.error) void refetchMonthly()
-                      if (expenseCatsRes.error) void refetchExpenseCats()
-                      if (incomeCatsRes.error) void refetchIncomeCats()
+                      void refetchCashFlow()
                     }}
                   >
                     <section
@@ -1679,208 +1707,36 @@ export default function AnalyticsRedesign() {
                       <div class={shell.cardHead}>
                         <h2 class={shell.cardTitle}>Cash flow, {periodText()}</h2>
                       </div>
-                      <p class={shell.cardDesc}>
-                        {wholeMoney(totalIncome())} in income flowed into{' '}
-                        {wholeMoney(totalExpenses())} of spending and{' '}
-                        {wholeMoney(Math.max(0, totalKept()))} kept.
-                      </p>
-                      <div class={`${shell.cardBody} ${shell.scrollXWrap}`}>
-                        <Show
-                          when={totalIncome() > 0 || totalExpenses() > 0}
-                          fallback={
-                            <p class={shell.cardDesc}>No cash-flow activity in {periodText()}.</p>
-                          }
-                        >
-                          <div class={styles.flowFrameWrap}>
-                            <ChartFrame
-                              sentence={`Cash flow for ${periodText()} from income into spending categories and savings`}
-                              testId="analytics-flow-svg"
-                            >
-                              <svg
-                                class={styles.flowSvg}
-                                viewBox={`0 0 ${flowModel().W} ${flowModel().H}`}
-                                role="img"
-                                aria-label={`Cash flow for ${periodText()}`}
-                                onMouseLeave={() => {
-                                  setFlowHover(null)
-                                }}
+                      <Show
+                        when={cashFlowData()}
+                        fallback={<p class={shell.cardDesc}>Loading the cash flow.</p>}
+                      >
+                        {(reply) => (
+                          <>
+                            <p class={shell.cardDesc} data-test-id="analytics-flow-summary">
+                              {flowSummary(reply())}
+                            </p>
+                            <div class={shell.cardBody}>
+                              <Show
+                                when={reply().income > 0 || reply().expense > 0}
+                                fallback={
+                                  <p class={shell.cardDesc}>
+                                    No cash-flow activity in {periodText()}.
+                                  </p>
+                                }
                               >
-                                <For each={flowModel().leftLinks}>
-                                  {(link) => (
-                                    <path
-                                      d={link.d}
-                                      class={styles.flowRibbonPrimary}
-                                      tabIndex={0}
-                                      aria-label={`${link.name}: ${wholeMoney(link.amount)}`}
-                                      onMouseEnter={() => {
-                                        setFlowHover({
-                                          title: link.name,
-                                          entries: [
-                                            {
-                                              label: 'Annual inflow',
-                                              value: wholeMoney(link.amount),
-                                              tone: 'positive',
-                                            },
-                                          ],
-                                          xPercent: link.xPct,
-                                          yPercent: link.yPct,
-                                        })
-                                      }}
-                                      onFocus={() => {
-                                        setFlowHover({
-                                          title: link.name,
-                                          entries: [
-                                            {
-                                              label: 'Annual inflow',
-                                              value: wholeMoney(link.amount),
-                                              tone: 'positive',
-                                            },
-                                          ],
-                                          xPercent: link.xPct,
-                                          yPercent: link.yPct,
-                                        })
-                                      }}
-                                      onBlur={() => {
-                                        setFlowHover(null)
-                                      }}
-                                    />
-                                  )}
-                                </For>
-
-                                <For each={flowModel().rightLinks}>
-                                  {(link) => (
-                                    <path
-                                      d={link.d}
-                                      class={
-                                        link.kept ? styles.flowRibbonKept : styles.flowRibbonPrimary
-                                      }
-                                      tabIndex={0}
-                                      aria-label={`${link.name}: ${wholeMoney(link.amount)}`}
-                                      onMouseEnter={() => {
-                                        setFlowHover({
-                                          title: link.name,
-                                          entries: [
-                                            {
-                                              label: link.kept ? 'Net kept' : 'Annual outflow',
-                                              value: wholeMoney(link.amount),
-                                              tone: link.kept ? 'positive' : 'default',
-                                            },
-                                          ],
-                                          xPercent: link.xPct,
-                                          yPercent: link.yPct,
-                                        })
-                                      }}
-                                      onFocus={() => {
-                                        setFlowHover({
-                                          title: link.name,
-                                          entries: [
-                                            {
-                                              label: link.kept ? 'Net kept' : 'Annual outflow',
-                                              value: wholeMoney(link.amount),
-                                              tone: link.kept ? 'positive' : 'default',
-                                            },
-                                          ],
-                                          xPercent: link.xPct,
-                                          yPercent: link.yPct,
-                                        })
-                                      }}
-                                      onBlur={() => {
-                                        setFlowHover(null)
-                                      }}
-                                    />
-                                  )}
-                                </For>
-
-                                <For each={flowModel().srcNodes}>
-                                  {(node) => (
-                                    <>
-                                      <rect
-                                        x={flowModel().leftX}
-                                        y={node.y}
-                                        width={flowModel().nodeW}
-                                        height={node.h}
-                                        rx={3}
-                                        class={styles.flowNodePrimary}
-                                      />
-                                      <text
-                                        x={flowModel().leftX - 10}
-                                        y={node.y + node.h / 2 - 2}
-                                        text-anchor="end"
-                                        class={styles.flowLabel}
-                                      >
-                                        {node.name}
-                                      </text>
-                                      <text
-                                        x={flowModel().leftX - 10}
-                                        y={node.y + node.h / 2 + 13}
-                                        text-anchor="end"
-                                        class={styles.flowLabelMuted}
-                                      >
-                                        {wholeMoney(node.amount)}
-                                      </text>
-                                    </>
-                                  )}
-                                </For>
-
-                                <rect
-                                  x={flowModel().midX}
-                                  y={flowModel().midY}
-                                  width={flowModel().nodeW}
-                                  height={flowModel().midH}
-                                  rx={3}
-                                  class={styles.flowNodePrimary}
+                                <CashFlowChart
+                                  reply={reply()}
+                                  periodText={periodText()}
+                                  money={flowMoney}
+                                  middleLabel={flowMiddleLabel(reply())}
+                                  onOpen={openFlowTrace}
                                 />
-                                <text
-                                  x={flowModel().midX + flowModel().nodeW / 2}
-                                  y={flowModel().midY - 8}
-                                  text-anchor="middle"
-                                  class={styles.flowLabelStrong}
-                                >
-                                  Income {wholeMoney(totalIncome())}
-                                </text>
-
-                                <For each={flowModel().sinkNodes}>
-                                  {(node) => (
-                                    <>
-                                      <rect
-                                        x={flowModel().rightX}
-                                        y={node.y}
-                                        width={flowModel().nodeW}
-                                        height={node.h}
-                                        rx={3}
-                                        class={
-                                          node.kept ? styles.flowNodeKept : styles.flowNodePrimary
-                                        }
-                                      />
-                                      <text
-                                        x={flowModel().rightX + flowModel().nodeW + 10}
-                                        y={node.y + node.h / 2 + 4}
-                                        class={
-                                          node.kept ? styles.flowLabelStrong : styles.flowLabel
-                                        }
-                                      >
-                                        {node.name} · {wholeMoney(node.amount)}
-                                      </text>
-                                    </>
-                                  )}
-                                </For>
-                              </svg>
-
-                              <Show when={flowHover()}>
-                                {(tip) => (
-                                  <ChartTooltip
-                                    visible={true}
-                                    xPercent={tip().xPercent}
-                                    yPercent={tip().yPercent}
-                                    title={tip().title}
-                                    entries={tip().entries}
-                                  />
-                                )}
                               </Show>
-                            </ChartFrame>
-                          </div>
-                        </Show>
-                      </div>
+                            </div>
+                          </>
+                        )}
+                      </Show>
                     </section>
                   </WidgetBoundary>
 
