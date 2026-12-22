@@ -9,6 +9,7 @@ import { createMemo, createSignal, createUniqueId, For, onMount, Show } from 'so
 import { answersFor } from '../../../../shared/freeAlternatives'
 import index from '../../../../shared/freeAlternatives.json'
 import { formatDate } from '../../core/api'
+import { browserTimeZone } from '../../core/apiFetch'
 import { matchBrand } from '../subscriptionBrands'
 import { FREE_ALTERNATIVES_TITLE } from './createFreeAlternatives'
 import styles from './FreeAlternatives.module.css'
@@ -26,7 +27,7 @@ export function freeAlternativesFor(name: string, today: string): AlternativeAns
   return answersFor(index as FreeAlternatives, name, {
     brandOf: (text) => matchBrand(text).displayName,
     today,
-    timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    timeZone: browserTimeZone(),
   })
 }
 

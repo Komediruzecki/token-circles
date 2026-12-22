@@ -901,7 +901,7 @@
       "name": "PocketBase",
       "what": "Database, sign-in and files in one small program.",
       "link": "https://pocketbase.io/",
-      "source": "https://github.com/pocketbase/pocketbase",
+      "source": "https://ganigeorgiev.com/pocketbase/pocketbase",
       "licence": "MIT",
       "openSource": true,
       "server": "yes",
