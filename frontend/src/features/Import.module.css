@@ -1152,6 +1152,8 @@
   border: 1px solid var(--border);
   border-radius: 8px;
   font-size: 13px;
+  /* A bank's file name has no space to wrap at, and would widen the grid past a phone's edge. */
+  overflow-wrap: anywhere;
 }
 
 /* Rows held back: nothing imports for them until the sheet is fixed. */
