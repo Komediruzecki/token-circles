@@ -1,0 +1,103 @@
+/* Read with a finger over all of it. Up and down still scrolls the page. */
+.years {
+  position: relative;
+  margin-top: 10px;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: pan-y;
+}
+
+.years::before {
+  content: '';
+  position: absolute;
+  inset: -4px 0;
+}
+
+.years svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+  fill: none;
+  stroke: var(--pt-kept);
+  stroke-linejoin: round;
+}
+
+.years .under {
+  stroke: var(--pt-spent);
+}
+
+.years .zero {
+  stroke: var(--pt-faint);
+  stroke-width: 1;
+}
+
+.years input {
+  position: absolute;
+  inset: -4px 0;
+  width: 100%;
+  height: calc(100% + 8px);
+  margin: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.years:has(input:focus-visible) {
+  outline: 2px solid var(--pt-ink);
+  outline-offset: 6px;
+  border-radius: 4px;
+}
+
+/* The year being read: a line from its point to zero, and a ring on the point. */
+.cursor {
+  position: absolute;
+  top: var(--y);
+  left: var(--x);
+  height: var(--stem);
+  border-left: 1px solid var(--pt-ink);
+  transform: translateX(-0.5px);
+  pointer-events: none;
+}
+
+.cursor::before {
+  content: '';
+  position: absolute;
+  top: -4px;
+  left: -4.5px;
+  box-sizing: border-box;
+  width: 8px;
+  height: 8px;
+  border: 1.5px solid var(--pt-ink);
+  border-radius: 50%;
+  background: var(--pt-ground);
+}
+
+.years[data-under] .cursor::before {
+  top: auto;
+  bottom: -4px;
+}
+
+.axis {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 5px;
+  color: var(--pt-soft);
+  font-size: 13px;
+  line-height: 18px;
+  font-variant-numeric: tabular-nums;
+}
+
+.streak {
+  min-width: 0;
+  color: var(--pt-soft);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+@media (max-width: 359px) {
+  .streak {
+    font-size: 12px;
+  }
+}

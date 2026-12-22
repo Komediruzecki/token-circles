@@ -109,7 +109,8 @@ const NOT_FLOATING: Record<string, string> = {
   'components/GlobalUtility/GlobalUtilityHost.module.css .dialog':
     'the app-wide search and activity dialog: dialogEdges.test.ts checks its edge',
   'styles/index.css body::before': 'the strip under the phone status bar, painted in --bg',
-  'components/BadgeTimeline.module.css .dot::after': "a badge's dot on the timeline",
+  'features/progress/Years.module.css .cursor::before':
+    'the ring on the year being read, on the line of years',
   'components/OrbitalToggle.module.css .knob': "the toggle's knob",
   'components/PeriodOrbit.module.css .monthBtn': "a month's button on the period orbit",
   'components/PeriodOrbit.module.css .core': "the period orbit's centre disc",

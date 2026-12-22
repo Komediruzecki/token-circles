@@ -6,7 +6,7 @@
  */
 import { describe, expect, it } from 'vitest'
 import { SAMPLE_FROM, SAMPLE_SHA256, SAMPLE_SLOTS } from '../../../../shared/fixtures/sealSample'
-import { monthLine, sealSummary } from '../../../../shared/prints/describe'
+import { sealSummary } from '../../../../shared/prints/describe'
 import { drawSeal, PAPER, sealSector, THEME } from '../../../../shared/prints/seal'
 import { sealShares } from '../../../../shared/prints/shares'
 import { addMonths, monthReaching } from '../achievements/months'
@@ -27,12 +27,50 @@ const words = {
     }),
 }
 
+/** The point halfway along each curve of a path written as `x y` `c` and one run of `s`. */
+function halfway(d: string): [number, number][] {
+  const [start, first, rest] = d.split(/[cs]/)
+  const numbers = (text: string) => (text.match(/-?(?:\d+\.?\d*|\.\d+)/g) ?? []).map(Number)
+  let [x, y] = numbers(start)
+  const all = numbers(first)
+  const values = numbers(rest)
+  const out: [number, number][] = []
+  let [ox, oy] = [all[0], all[1]]
+  for (let i = -4; i < values.length; i += 4) {
+    const [bx, by, nx, ny] = i < 0 ? all.slice(2) : values.slice(i, i + 4)
+    out.push([x + (3 * ox + 3 * bx + nx) / 8, y + (3 * oy + 3 * by + ny) / 8])
+    ;[ox, oy] = [nx - bx, ny - by]
+    ;[x, y] = [x + nx, y + ny]
+  }
+  return out
+}
+
 describe('drawSeal', () => {
   it('draws the same text for the same months, every time and in each detail', async () => {
     for (const detail of ['print', 'screen', 'thumb'] as const) {
       const a = drawSeal(SAMPLE_SLOTS, { palette: PAPER, detail })
       expect(drawSeal(SAMPLE_SLOTS, { palette: PAPER, detail })).toBe(a)
       expect(await sha256(a)).toBe(SAMPLE_SHA256[detail])
+    }
+  })
+
+  it("draws the page's own detail in curves, at a tenth of a print's weight", () => {
+    const plate = drawSeal(SAMPLE_SLOTS, { palette: THEME, detail: 'plate', engraveFrom: 0 })
+    expect(drawSeal(SAMPLE_SLOTS, { palette: THEME, detail: 'plate', engraveFrom: 0 })).toBe(plate)
+    expect(plate.length).toBeLessThan(60_000)
+    expect(drawSeal(SAMPLE_SLOTS, { palette: THEME }).length).toBeGreaterThan(plate.length * 8)
+    expect(/NaN|undefined|\de-\d/.test(plate)).toBe(false)
+
+    // The fine ring is 318 + 5 sin(48 a) from the centre: halfway along each curve too.
+    const empty = drawSeal(Array(12).fill(null), { palette: THEME, detail: 'plate' })
+    const rings = [...empty.matchAll(/ d="M([^"]+)Z"/g)].map((m) => m[1])
+    const points = halfway(rings[1])
+    expect(points).toHaveLength(48 * 4)
+    for (const [x, y] of points) {
+      const a = Math.atan2(y - 600, x - 600)
+      expect(Math.abs(Math.hypot(x - 600, y - 600) - (318 + 5 * Math.sin(48 * a)))).toBeLessThan(
+        0.6
+      )
     }
   })
 
@@ -88,7 +126,6 @@ describe('no amount reaches the seal or its words', () => {
         drawSeal(slots, { palette: PAPER, detail, engraveFrom: 0 })
       ),
       sealSummary(slots, '2025-10', words),
-      ...slots.map((_, i) => monthLine(slots, '2025-10', i, words)),
     ]
     for (const text of texts) {
       expect(text).not.toMatch(/\d{5,}/)
@@ -118,12 +155,6 @@ describe('sealShares', () => {
 
 describe('the words', () => {
   it('names the months by how they compare and whether they kept money', () => {
-    expect(monthLine(SAMPLE_SLOTS, SAMPLE_FROM, 10, words)).toBe(
-      'August 2026 spent the most of these 12 months, and more than came in.'
-    )
-    expect(monthLine(SAMPLE_SLOTS, SAMPLE_FROM, 0, words)).toBe(
-      'October 2025 spent the least of these 12 months, and kept money.'
-    )
     expect(sealSummary(SAMPLE_SLOTS, SAMPLE_FROM, words)).toBe(
       'A seal of twelve petals in a woven band, October 2025 to September 2026. August 2026 spent the most, October 2025 the least. The band turns copper for March 2026 and August 2026, which each spent more than came in.'
     )
@@ -138,12 +169,6 @@ describe('the words', () => {
     expect(sealSummary(alike(3, 100), '2026-01', words)).toBe(
       'A seal with 3 of its 12 petals so far, January 2026 to March 2026. Every month spent about the same. Every month kept money or came out about even.'
     )
-    expect(monthLine(alike(3, 100), '2026-01', 1, words)).toBe(
-      'February 2026 spent about the same as the other 2 months, and kept money.'
-    )
-    expect(monthLine(alike(2, 100), '2026-01', 0, words)).toBe(
-      'January 2026 spent about the same as the other month, and kept money.'
-    )
     // A flat year: one sentence, not every month listed twice.
     expect(sealSummary(alike(12, 100), '2026-01', words)).toBe(
       'A seal of twelve petals in a woven band, January 2026 to December 2026. Every month spent about the same. Every month kept money or came out about even.'
@@ -155,12 +180,6 @@ describe('the words', () => {
     const nothing = alike(3, 0, (i) => (i === 0 ? 0 : 50))
     expect(sealSummary(nothing, '2026-01', words)).toBe(
       'A seal with 3 of its 12 petals so far, January 2026 to March 2026. None of these months spent anything. Every month kept money or came out about even.'
-    )
-    expect(monthLine(nothing, '2026-01', 0, words)).toBe(
-      'January 2026 spent nothing, and came out about even.'
-    )
-    expect(monthLine(nothing, '2026-01', 2, words)).toBe(
-      'March 2026 spent nothing, and kept money.'
     )
   })
 
@@ -174,53 +193,11 @@ describe('the words', () => {
     expect(sealSummary(slots, '2026-01', words)).toContain(
       'January and February 2026 spent the most, March 2026 the least.'
     )
-    // Review M17: each of the two said it spent the most, which read as a contradiction.
-    expect(monthLine(slots, '2026-01', 0, words)).toBe(
-      'January and February 2026 tied for the most spent. January 2026 kept money.'
-    )
-    expect(monthLine(slots, '2026-01', 1, words)).toBe(
-      'January and February 2026 tied for the most spent. February 2026 kept money.'
-    )
   })
 
-  it('names a tie across a year end with both years, and what the tapped month kept', () => {
-    const slots: SealSlot[] = [
-      { spent: 80, kept: 10 },
-      { spent: 20, kept: -5 },
-      { spent: 20, kept: 0 },
-      ...Array<SealSlot>(9).fill(null),
-    ]
-    expect(monthLine(slots, '2025-11', 1, words)).toBe(
-      'December 2025 and January 2026 tied for the least spent. December 2025 spent more than came in.'
-    )
-    expect(monthLine(slots, '2025-11', 2, words)).toBe(
-      'December 2025 and January 2026 tied for the least spent. January 2026 came out about even.'
-    )
-  })
-
-  it('counts every month that spent more, tied months included, when it ranks a month', () => {
-    // Two months tie at 90 and two at 60: eight months spent more than September's 40, so it
-    // spent the ninth most, not the seventh. The two at 20 both spent the least.
+  it('names every month tied for the least', () => {
     const spent = [100, 90, 90, 80, 70, 60, 60, 50, 40, 30, 20, 20]
     const slots: SealSlot[] = spent.map((s) => ({ spent: s, kept: 10 }))
-    const line = (i: number) => monthLine(slots, '2026-01', i, words)
-    // A tie is said as one: "October and November 2025 tied for the least spent." (review M17).
-    expect(line(1)).toBe(
-      'February and March 2026 tied for the second most spent. February 2026 kept money.'
-    )
-    expect(line(2)).toBe(
-      'February and March 2026 tied for the second most spent. March 2026 kept money.'
-    )
-    expect(line(3)).toBe('April 2026 spent the fourth most of these 12 months, and kept money.')
-    expect(line(5)).toBe('June and July 2026 tied for the sixth most spent. June 2026 kept money.')
-    expect(line(8)).toBe('September 2026 spent the ninth most of these 12 months, and kept money.')
-    expect(line(9)).toBe('October 2026 spent the tenth most of these 12 months, and kept money.')
-    expect(line(10)).toBe(
-      'November and December 2026 tied for the least spent. November 2026 kept money.'
-    )
-    expect(line(11)).toBe(
-      'November and December 2026 tied for the least spent. December 2026 kept money.'
-    )
     expect(sealSummary(slots, '2026-01', words)).toContain(
       'January 2026 spent the most, November and December 2026 the least.'
     )

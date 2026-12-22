@@ -8,8 +8,12 @@ vi.mock('../../core/appStore', async (importOriginal) => {
   const actual = await importOriginal<typeof AppStoreModule>()
   return { ...actual, setPage: vi.fn() }
 })
-// The circles have tests of their own (progressCircles.test.tsx); here they are not worked out yet.
-vi.mock('../../core/guidance', () => ({ useGuidance: () => () => null, takeAnswers: vi.fn() }))
+// The circles have tests of their own (progressCircles.test.tsx); here they stand still.
+vi.mock('../../core/guidance', async () => {
+  const { facts, viewOf } = await import('../../core/__tests__/guidanceFixtures')
+  const view = viewOf(facts())
+  return { useGuidance: () => () => view, takeAnswers: vi.fn() }
+})
 const thisMonth = new Date().toISOString().slice(0, 7)
 const today = new Date().toISOString().slice(0, 10)
 const month = (m: string, n = 3, over: Record<string, unknown> = {}) =>
@@ -71,15 +75,13 @@ vi.mock('../../core/achievementsStore', () => ({
 }
 
 import { ACHIEVEMENTS } from '../../core/achievements/definitions'
-import { addMonths } from '../../core/achievements/months'
 import { dismissAdvice } from '../../core/achievementsStore'
 import { setCurrentProfile, setPage } from '../../core/appStore'
 import Progress from '../Progress'
 
 let host: HTMLDivElement
 beforeEach(() => {
-  // jsdom has no matchMedia, and the OrbitalDivider between sections asks it about
-  // prefers-reduced-motion the moment it mounts.
+  // jsdom has no matchMedia, and the header asks it how wide the window is.
   vi.stubGlobal('matchMedia', (query: string) => ({
     matches: false,
     media: query,
@@ -97,50 +99,47 @@ afterEach(() => {
   host?.remove()
   setCurrentProfile(null)
 })
-const mount = (el: () => JSX.Element): HTMLDivElement => {
+/** The page once all of it is drawn, which takes a few tasks. */
+const mount = async (el: () => JSX.Element): Promise<HTMLDivElement> => {
   host = document.createElement('div')
   document.body.appendChild(host)
   dispose = render(el, host)
+  await vi.waitFor(() => {
+    expect(host.querySelector('[data-test-id="badges-all"]')).not.toBeNull()
+  })
   return host
 }
 
 describe('Progress page', () => {
-  it('shows the record over twelve months, the badges and the year in review', () => {
-    const c = mount(() => <Progress />)
+  it('shows the year so far, the newest badges and the way to all of them', async () => {
+    const c = await mount(() => <Progress />)
     expect(c.querySelector('[data-test-id="progress-streak"]')!.textContent).toBe(
       '2 months in a row'
     )
-    expect(c.querySelectorAll('[data-month-cell]')).toHaveLength(12)
-    expect(c.querySelectorAll('[data-month-cell][data-tracked="true"]')).toHaveLength(1)
-    // Every badge in the set, however many that is: the gallery renders all four bands. Scoped
-    // past the timeline, which draws a medallion of its own for each badge already earned.
-    const gallery = c.querySelector('[aria-label="Every badge"]')!
-    expect(gallery.querySelectorAll('[data-band]')).toHaveLength(ACHIEVEMENTS.length)
-    expect(gallery.querySelectorAll('[data-lit="true"]')).toHaveLength(1)
-    // The one earned badge appears on the timeline too, dated to the month it was earned.
-    const timeline = c.querySelector('[data-test-id="badge-timeline"]')!
-    expect(timeline.querySelectorAll('[data-timeline-stop]')).toHaveLength(1)
-    // The five section headings are the brand's orbit dividers, not plain rules, in page order.
+    const badges = c.querySelector('[data-test-id="progress-badges"]')!
     expect(
-      [...c.querySelectorAll('[data-test-id^="progress-divider-"]')].map((d) =>
-        d.getAttribute('data-test-id')
-      )
+      [...badges.querySelectorAll<HTMLAnchorElement>('[data-badge]')].map((a) => [
+        a.textContent,
+        a.getAttribute('aria-label'),
+        a.getAttribute('href'),
+      ])
     ).toEqual([
-      'progress-divider-circles',
-      'progress-divider-advice',
-      'progress-divider-prints',
-      'progress-divider-earned',
-      'progress-divider-badges',
+      ['1First entry2026', 'First entry, earned July 2026', '#progress/badges/first-entry'],
     ])
-    expect(c.textContent).toContain('Year in review')
-    expect(c.textContent).toContain('Nothing leaves it')
+    const all = badges.querySelector('[data-test-id="badges-all"]')!
+    expect(all.textContent).toBe(`1 of ${ACHIEVEMENTS.length} earned`)
+    expect(all.getAttribute('href')).toBe('#progress/badges')
+    // What a badge is made from is behind the (i).
+    expect(c.textContent).not.toContain('Nothing leaves it')
+    badges.querySelector<HTMLElement>('[data-test-id="badges-info"]')!.click()
+    expect(document.querySelector('[role="tooltip"]')!.textContent).toContain('Nothing leaves it')
   })
 
-  it('says what the badge rail says when no streak is running', () => {
+  it('says what the badge rail says when no streak is running', async () => {
     const snap = (globalThis as never as { __snap: { streak?: number } }).__snap
     snap.streak = 0
     try {
-      const c = mount(() => <Progress />)
+      const c = await mount(() => <Progress />)
       expect(c.querySelector('[data-test-id="progress-streak"]')!.textContent).toBe(
         'Start a streak'
       )
@@ -149,53 +148,24 @@ describe('Progress page', () => {
     }
   })
 
-  it('ends the strip last month while this one is not tracked, so the run it counts is lit', () => {
-    // Twelve full months and nothing tracked this month: "12 months in a row" over 12 lit tiles.
-    const snap = (globalThis as never as { __snap: Record<string, unknown> }).__snap
-    const before = { ...snap }
-    const year = Array.from({ length: 12 }, (_, i) => addMonths(thisMonth, -1 - i))
-    Object.assign(snap, { tracked: year, streak: 12 })
-    try {
-      const c = mount(() => <Progress />)
-      expect(c.querySelector('[data-test-id="progress-streak"]')!.textContent).toBe(
-        '12 months in a row'
-      )
-      const cells = [...c.querySelectorAll('[data-month-cell]')]
-      expect(cells).toHaveLength(12)
-      expect(c.querySelectorAll('[data-month-cell][data-tracked="true"]')).toHaveLength(12)
-      expect(cells.at(-1)!.getAttribute('data-month')).toBe(addMonths(thisMonth, -1))
-    } finally {
-      for (const key of Object.keys(snap)) delete snap[key]
-      Object.assign(snap, before)
-    }
-  })
-
-  it('ends the strip this month once this month is tracked', () => {
-    const c = mount(() => <Progress />)
-    const cells = [...c.querySelectorAll('[data-month-cell]')]
-    expect(cells.at(-1)!.getAttribute('data-month')).toBe(thisMonth)
-  })
-
-  it('builds advice from the snapshot and can dismiss a card', () => {
-    const c = mount(() => <Progress />)
+  it('builds advice from the snapshot and can dismiss a card', async () => {
+    const c = await mount(() => <Progress />)
     const cards = [...c.querySelectorAll('[data-advice-card]')]
     expect(cards.length).toBeGreaterThan(0)
     expect(c.textContent).toContain('Food')
-    ;(cards[0].querySelector('.dismiss, [aria-label^="Dismiss"]') as HTMLButtonElement).click()
+    ;(cards[0].querySelector('[aria-label^="Dismiss"]') as HTMLButtonElement).click()
     expect(vi.mocked(dismissAdvice)).toHaveBeenCalled()
   })
 
-  it('shows advice money in the base currency', () => {
+  it('shows advice money in whole units of the base currency', async () => {
     localStorage.setItem('localCurrency', 'EUR')
-    const c = mount(() => <Progress />)
-    const food = [...c.querySelectorAll('[data-advice-card]')].find((li) =>
-      li.textContent!.includes('Food is over budget')
-    )!
+    const c = await mount(() => <Progress />)
+    const food = c.querySelector('[data-advice^="budget-drift"]')!
     // Three entries of 60 against Food's budget of 100.
-    expect(food.textContent).toContain('€180.00 of €100.00')
+    expect(food.querySelector('summary')!.textContent).toBe('Food€180 of €100 €80 over')
   })
 
-  it('shows three cards of advice and keeps the rest behind a button', () => {
+  it('shows three cards of advice and keeps the rest behind a button', async () => {
     const snap = (globalThis as never as { __snap: { transactions: unknown[] } }).__snap
     const before = snap.transactions
     const d = new Date(`${thisMonth}-15T00:00:00Z`)
@@ -209,12 +179,25 @@ describe('Progress page', () => {
       { date: `${thisMonth}-20`, type: 'expense', amount: 40, category_id: 2 },
     ]
     try {
-      const c = mount(() => <Progress />)
+      const c = await mount(() => <Progress />)
       expect(c.querySelectorAll('[data-advice-card]')).toHaveLength(3)
       const toggle = c.querySelector('[data-test-id="advice-toggle"]') as HTMLButtonElement
       expect(toggle.textContent).toBe('Show 1 more')
       toggle.click()
       expect(c.querySelectorAll('[data-advice-card]')).toHaveLength(4)
+    } finally {
+      snap.transactions = before
+    }
+  })
+
+  it('says nothing about the month before there is an entry to look at', async () => {
+    const snap = (globalThis as never as { __snap: { transactions: unknown[] } }).__snap
+    const before = snap.transactions
+    snap.transactions = []
+    try {
+      const c = await mount(() => <Progress />)
+      expect(c.textContent).not.toContain('Nothing needs your attention')
+      expect(c.querySelector('[data-test-id="advice"]')).toBeNull()
     } finally {
       snap.transactions = before
     }
@@ -229,7 +212,7 @@ describe('Progress page', () => {
     g.__dismissed = dismissed
     g.__dismiss = (id) => setDismissed((d) => [...d, id])
     try {
-      const c = mount(() => <Progress />)
+      const c = await mount(() => <Progress />)
       let button: HTMLButtonElement | null
       while ((button = c.querySelector('[data-advice-card] [aria-label^="Dismiss"]'))) {
         button.focus()
@@ -244,8 +227,8 @@ describe('Progress page', () => {
     }
   })
 
-  it('sends a card link to the page it names', () => {
-    const c = mount(() => <Progress />)
+  it('sends a card link to the page it names', async () => {
+    const c = await mount(() => <Progress />)
     const link = [...c.querySelectorAll('[data-advice-card] button')].find(
       (b) => b.textContent === 'Budgets'
     ) as HTMLButtonElement
@@ -253,7 +236,7 @@ describe('Progress page', () => {
     expect(vi.mocked(setPage)).toHaveBeenCalledWith('budgets')
   })
 
-  it('hides streak nudges, write-actionable advice, and dismiss/restore controls on View only', () => {
+  it('hides streak nudges, write-actionable advice, and dismiss/restore controls on View only', async () => {
     const g = globalThis as never as {
       __snap: Record<string, unknown>
       __dismissed?: () => string[]
@@ -269,18 +252,18 @@ describe('Progress page', () => {
       is_owner: false,
     })
     try {
-      const c = mount(() => <Progress />)
+      const c = await mount(() => <Progress />)
       expect(c.querySelector('[data-test-id="progress-next-step"]')).toBeNull()
       expect(c.querySelector('[data-test-id="next-step-card"]')).toBeNull()
       expect(c.querySelector('a[href="#import"]')).toBeNull()
       expect(c.querySelector('[data-test-id="progress-streak"]')!.textContent).toBe('No streak yet')
       expect(c.textContent).not.toContain('Start a streak')
-      expect(c.textContent).not.toContain('One entry has no category')
+      expect(c.querySelector('[data-advice^="uncategorised"]')).toBeNull()
       expect(c.textContent).not.toContain('Restore dismissed')
       expect(c.querySelectorAll('[data-dismiss]')).toHaveLength(0)
-      // Observational advice like over-budget and the circles ledger still render cleanly.
-      expect(c.textContent).toContain('Food is over budget')
-      expect(c.querySelector('[data-test-id="circles-ledger"]')).not.toBeNull()
+      // Advice that only observes, like a budget past its limit, and the circles are still there.
+      expect(c.querySelector('[data-advice^="budget-drift"]')!.textContent).toContain('Food')
+      expect(c.querySelector('[data-test-id="progress-circles"]')).not.toBeNull()
     } finally {
       for (const key of Object.keys(g.__snap)) delete g.__snap[key]
       Object.assign(g.__snap, before)
@@ -308,18 +291,23 @@ describe('#progress/prints', () => {
     window.location.hash = '#progress/prints'
     // The address's own hashchange fires a task later; let it pass before the page mounts.
     await new Promise((resolve) => setTimeout(resolve, 0))
-    vi.useFakeTimers()
-    mount(() => <Progress />)
+    await mount(() => <Progress />)
+    // At once, and again when what is over them stands and they are drawn.
     expect(scrolled).toEqual(['progress-sec-prints'])
+    await vi.waitFor(() => {
+      expect(scrolled).toHaveLength(2)
+    })
+    vi.useFakeTimers()
+    scrolled = []
     // Asked again from a toast while there: the page is told again and scrolls back.
     vi.advanceTimersByTime(5000)
     window.dispatchEvent(new HashChangeEvent('hashchange'))
-    expect(scrolled).toEqual(['progress-sec-prints', 'progress-sec-prints'])
+    expect(scrolled).toEqual(['progress-sec-prints'])
   })
 
-  it('leaves the page where it is on its plain address', () => {
+  it('leaves the page where it is on its plain address', async () => {
     window.location.hash = '#progress'
-    mount(() => <Progress />)
+    await mount(() => <Progress />)
     expect(scrolled).toEqual([])
   })
 })

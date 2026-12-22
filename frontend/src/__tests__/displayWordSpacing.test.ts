@@ -159,9 +159,9 @@ describe('the display face word spacing', () => {
         }
       }
     }
-    // Progress's "Your next step" is an h2 in Inter: the walk has to find it.
+    // The Transactions strip's "Recurring" is an h2 in Inter: the walk has to find it.
     expect(moved).toContain(
-      `${join('components', 'guidance', 'NextStepCard.tsx')}: styles.eyebrow (inherit)`
+      `${join('features', 'transactionsRedesign', 'RecurringStrip.tsx')}: styles.recurringHeading (inherit)`
     )
     expect(kept).toEqual([])
   })

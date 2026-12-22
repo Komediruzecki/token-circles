@@ -131,7 +131,7 @@ export const SPOTLIGHT_TOURS: SpotlightTour[] = [
         'progress-header',
         'progress',
         'Progress',
-        'Your seven circles, your record and your badges, all worked out from your own entries.'
+        'Your seven circles, your years and your badges, all worked out from your own entries.'
       ),
       step(
         'progress-next-step',
@@ -143,7 +143,7 @@ export const SPOTLIGHT_TOURS: SpotlightTour[] = [
         'progress-circles',
         'progress',
         'Your seven circles',
-        'From Clear picture to More than enough, each row shows your own figure. Open a circle to see what it checks.',
+        'From Clear picture out to More than enough, each with your own figure. Open one to see what it checks.',
         'top'
       ),
       step(

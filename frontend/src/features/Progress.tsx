@@ -1,77 +1,69 @@
 /**
- * Progress — the page the circles, the badges, the record and the advice share. Everything on it
- * is worked out from the profile's own data, on this device: the achievements store already holds
- * the arrays, and the circles' store (core/guidance.ts) adds the profile's settings and holdings.
+ * Progress: how far along the seven circles a person is, the step that moves them on, what the
+ * month asks for, and what their years kept. Everything on it is worked out from the profile's own
+ * data, on this device (progress/progressData.ts).
  *
- * `#progress/<n>` opens circle n in place of everything under the header (design.md 1.8, circles
- * part 2); the list stays mounted under it, hidden, so going back puts focus on that circle's row.
+ * What opens over the page has an address of its own (core/progressRoute.ts): a circle, a print, a
+ * year in review, all badges, one badge. So Back closes it, a reload keeps it, and a link from
+ * elsewhere opens it. The page stays drawn under it.
  */
-import { createEffect, createMemo, createSignal, For, onCleanup, onMount, Show } from 'solid-js'
-import { formatDate, monthName } from '../../../shared/dateFormat'
-import BadgeMedallion from '../components/BadgeMedallion'
-import { streakLabel } from '../components/BadgeRail'
-import BadgeTimeline from '../components/BadgeTimeline'
-import CircleLedger from '../components/guidance/CircleLedger'
-import CircleView from '../components/guidance/CircleView'
+import '@fontsource/jost/latin-ext-400.css'
+import '@fontsource/jost/latin-ext-500.css'
+import '@fontsource/jost/latin-400.css'
+import '@fontsource/jost/latin-500.css'
+import { createEffect, createSignal, Match, on, onCleanup, onMount, Show, Switch } from 'solid-js'
+import { CIRCLE_NAMES } from '../../../shared/guidance/circles'
+import { GlobalHeaderActions } from '../components/GlobalUtility/GlobalHeaderActions'
 import { ExploreLevelsBanner } from '../components/guidance/ExploreLevelsBanner'
-import NextStepCard, { NextStepPending } from '../components/guidance/NextStepCard'
-import InfoTip from '../components/InfoTip'
-import OrbitalDivider, { OrbitalAction } from '../components/OrbitalDivider'
-import { buildAdvice } from '../core/achievements/advice'
-import { ACHIEVEMENTS, BANDS } from '../core/achievements/definitions'
-import { monthsTo } from '../core/achievements/evaluate'
-import { monthOf, streakStrip } from '../core/achievements/months'
-import { buildYearReview } from '../core/achievements/review'
-import { shareBadge } from '../core/achievements/shareCard'
-import {
-  dismissAdvice,
-  dismissedAdvice,
-  restoreAdvice,
-  snapshot,
-  streak,
-  unlocks,
-} from '../core/achievementsStore'
-import { formatCurrency } from '../core/api'
+import { ACHIEVEMENTS } from '../core/achievements/definitions'
+import { dismissAdvice, dismissedAdvice, restoreAdvice } from '../core/achievementsStore'
 import { setPage } from '../core/appStore'
-import { useGuidance } from '../core/guidance'
+import { applyExploreAnswers, applyExploreEssentials } from '../core/guidanceExplore'
+import { usePagePalette } from '../core/palette'
+import { FIRST_HEADING, NEXT_HEADING } from '../core/prints/copy'
+import { yearTitle } from '../core/prints/money'
 import {
-  applyExploreAnswers,
-  applyExploreEssentials,
-  buildExploreView,
-  exploreAllLevels,
-} from '../core/guidanceExplore'
-import { PRINTS_INFO } from '../core/prints/copy'
-import { activeIsReadOnly } from '../core/profileAccess'
-import {
-  circleFromHash,
-  circleHash,
   isProgressHash,
+  NEXT_PRINT,
   printsAsked,
   sectionFromHash,
+  sheetFromHash,
+  sheetHash,
 } from '../core/progressRoute'
 import { scrollAndHold } from '../core/scrollAndHold'
 import { spotlightActive, spotlightStep, tourSteps } from '../core/spotlightStore'
-import { addToast } from '../core/toastStore'
-import { localToday } from '../utils/period'
-import PrintsShelf from './PrintsShelf'
-import AdviceList from './ProgressAdvice'
-import styles from './ProgressPage.module.css'
+import BadgeSheet, { AlbumSheet } from './progress/BadgeSheet'
+import BadgesPart from './progress/BadgesPart'
+import CircleSheet from './progress/CircleSheet'
+import Growth from './progress/Growth'
+import Look from './progress/Look'
+import NextStepPart from './progress/NextStepPart'
+import PrintSheet, { YearSheet } from './progress/PrintSheet'
+import styles from './progress/Progress.module.css'
+import { createProgressData } from './progress/progressData'
+import ProgressSheet from './progress/ProgressSheet'
+import ReachedRow from './progress/ReachedRow'
+import { Laces } from './progress/Rosette'
+import YearPart from './progress/YearPart'
+import YearsPart from './progress/YearsPart'
 import type { JSX } from 'solid-js'
-import type { AdviceCard } from '../core/achievements/advice'
-import type { AchievementDef, AchievementId, Band } from '../core/achievements/definitions'
+import type { AnswerChanges } from '../../../shared/guidance/answers'
+import type { SheetView } from '../core/progressRoute'
 import type { PageName } from '../types/models'
 
-const STREAK_TARGET: Partial<Record<AchievementId, number>> = {
-  'one-month': 1,
-  'a-quarter': 3,
-  'half-a-year': 6,
-  'a-year': 12,
-  'two-years': 24,
-}
+/** From this much room on, the circles and the words stand side by side. */
+const WIDE = 940
+/** The circles' own column, narrow and wide, in px. */
+const COLUMN = 480
+const DRAWING = 636
+/** How long the circles take to be drawn, the first time the page opens. */
+const GROW_MS = 1600
 
-const monthLabel = (ym: string): string => formatDate(ym, 'monthLong')
+/** Whether the circles have been drawn growing since the app was opened. */
+let grown = false
 
-const monthInitial = (ym: string): string => monthName(ym).charAt(0)
+/** The mark on a history entry a sheet was opened into: from this page, or from elsewhere. */
+const FROM = 'tcProgressFrom'
 
 /** The `#...` part of a URL a hashchange names; empty when there is none to read. */
 const hashOf = (url: string): string => {
@@ -82,435 +74,428 @@ const hashOf = (url: string): string => {
   }
 }
 
+const stateOf = (): Record<string, unknown> =>
+  typeof history.state === 'object' && history.state !== null
+    ? (history.state as Record<string, unknown>)
+    : {}
+
+/** Says where the entry on screen was opened from, once: coming back to it changes nothing. */
+function markEntry(from: 'page' | 'elsewhere'): void {
+  const state = stateOf()
+  if (state[FROM] !== undefined) return
+  history.replaceState({ ...state, [FROM]: from }, '')
+}
+
+/** What the address opens. A badge there is no such one of opens all of them. */
+function sheetAt(hash: string): SheetView | null {
+  const view = sheetFromHash(hash)
+  if (view?.kind === 'badge' && !ACHIEVEMENTS.some((a) => a.id === view.id)) {
+    return { kind: 'badges' }
+  }
+  return view
+}
+
 export default function Progress(): JSX.Element {
-  const snap = () => snapshot()
-  const guidance = useGuidance('progress')
-  const exploreActive = () =>
-    import.meta.env.MODE !== 'production' && !activeIsReadOnly() && exploreAllLevels()
-  const shownGuidance = createMemo(() => {
-    const view = guidance()
-    if (!view) return null
-    return import.meta.env.MODE !== 'production' && exploreActive() ? buildExploreView(view) : view
+  const palette = usePagePalette('progress')
+  /** The page's own width: the rail opens and folds, so the window's says little. */
+  const [width, setWidth] = createSignal(0)
+  const data = createProgressData(() => width() > 0)
+
+  const [sheet, setSheet] = createSignal(sheetAt(window.location.hash), {
+    equals: (a, b) => sheetHash(a) === sheetHash(b),
+  })
+  const sheetOf = <K extends SheetView['kind']>(kind: K) => {
+    const view = sheet()
+    return view?.kind === kind ? (view as Extract<SheetView, { kind: K }>) : null
+  }
+  let sheetEl: HTMLElement | undefined
+  /** The sheet that was open last, for where focus goes once it is shut. */
+  let last: SheetView | null = null
+  createEffect(() => {
+    last = sheet() ?? last
   })
 
-  /** The circle open in place of the page, from the address. */
-  const [opened, setOpened] = createSignal(circleFromHash(window.location.hash))
-  let root: HTMLDivElement | undefined
-  /** `#progress/prints`: the page at its Prints section, held there while the page fills in. */
+  const size = () => (width() >= WIDE ? 'wide' : 'phone')
+  /** --pt-gutter (styles/themes/patina.css), for the line of years, which is drawn to its width. */
+  const gutter = () => (width() < 360 ? 16 : 20)
+  let root!: HTMLDivElement
+  let ruler!: HTMLDivElement
+  onMount(() => {
+    // Hidden, the page has no width: what it had last still holds.
+    const measured = (now: number) => setWidth((was) => now || was || 390)
+    if (typeof ResizeObserver === 'undefined') {
+      measured(root.clientWidth)
+      return
+    }
+    // The width comes with the layout the browser makes anyway: asking for it here would have it
+    // make one more. The page grows taller as it is drawn wider, so what is watched is as wide as
+    // the page and has no height: watching the page itself would report a change made while
+    // reporting one. The first drawing waits a task for the same reason, as it can bring the
+    // scrollbar in.
+    let first = 0
+    const watch = new ResizeObserver((entries) => {
+      const now = Math.round(entries[entries.length - 1].contentRect.width)
+      if (width() > 0) {
+        measured(now)
+        return
+      }
+      clearTimeout(first)
+      first = window.setTimeout(() => {
+        measured(now)
+      }, 0)
+    })
+    watch.observe(ruler)
+    onCleanup(() => {
+      clearTimeout(first)
+      watch.disconnect()
+    })
+  })
+
+  const [grow, setGrow] = createSignal(!grown)
+  createEffect(() => {
+    if (!grow() || !data.circles()) return
+    grown = true
+    // A page left and come back to is drawn again by the browser: by then it stands still.
+    const done = setTimeout(() => setGrow(false), GROW_MS)
+    onCleanup(() => {
+      clearTimeout(done)
+    })
+  })
+
+  /** `#progress/prints`: the page at its prints, and held there once they are drawn. */
   let release: (() => void) | undefined
   const toPrints = () => {
     release?.()
-    release = scrollAndHold(() => document.getElementById('progress-sec-prints'))
+    const prints = () => document.getElementById('progress-sec-prints')
+    if (!data.partIsIn('print')) prints()?.scrollIntoView({ block: 'start' })
+    release = scrollAndHold(() => (data.partIsIn('print') ? prints() : null))
   }
   onCleanup(() => release?.())
+
+  /** Whether shutting a sheet gives focus back: not on the way to another page, or to the prints. */
+  let givesBack = true
+  /** Set from asking history to go back until it has. */
+  let leaving = false
   onMount(() => {
     // Mounting opens the page at the prints whenever the address names them, asked or not.
     printsAsked()
+    if (sheet()) markEntry('elsewhere')
     if (sectionFromHash(window.location.hash) === 'prints') toPrints()
     const onHashChange = (event: HashChangeEvent) => {
-      // Another page's address closes the circle: the address decides what opens when Progress is
-      // next on screen, #progress/<n> that circle and #progress the list.
-      if (!isProgressHash(window.location.hash)) {
-        setOpened(null)
+      leaving = false
+      const here = window.location.hash
+      // Another page's address shuts what is open: the address decides what opens when Progress is
+      // next on screen.
+      if (!isProgressHash(here)) {
+        shut(false)
         return
       }
-      const next = circleFromHash(window.location.hash)
-      setOpened(next)
+      const before = hashOf(event.oldURL)
+      const next = sheetAt(here)
       const asked = printsAsked()
-      // Back on the list from a circle's own view: focus that circle's row, and no scroll to the
-      // prints even where the list's address names them, as the person is back where they were.
-      // Only from the view, so coming back from another page moves nothing; not when See my print
-      // asked for the prints from inside the view; and no focus under a tour, where the row's link
-      // would take Enter from the tour and open the circle again.
-      const was = circleFromHash(hashOf(event.oldURL))
-      if (was !== null && next === null && !asked) {
+      if (next) {
+        markEntry(isProgressHash(before) ? 'page' : 'elsewhere')
+        setSheet(next)
+      } else shut(!asked)
+      if (sheetFromHash(before) && !next && !asked) {
+        // Back on the page from what was open over it: the person is where they were, so no scroll
+        // to the prints even where the address names them.
         release?.()
-        if (spotlightActive()) return
-        queueMicrotask(() => {
-          root
-            ?.querySelector<HTMLAnchorElement>(`[data-circle-row="${was}"] a`)
-            ?.focus({ preventScroll: false })
-        })
         return
       }
-      if (sectionFromHash(window.location.hash) === 'prints') toPrints()
+      if (sectionFromHash(here) === 'prints') toPrints()
     }
     window.addEventListener('hashchange', onHashChange)
     onCleanup(() => {
       window.removeEventListener('hashchange', onHashChange)
     })
   })
-  const closeCircle = () => {
-    window.location.hash = circleHash(null)
+
+  /**
+   * Shuts what is open. Focus goes back to what opened it (ProgressSheet), but not under a tour,
+   * where a circle's link would take Enter from the tour and open the circle again.
+   */
+  const shut = (back: boolean) => {
+    if (!sheet()) return
+    givesBack = back && !spotlightActive()
+    setSheet(null)
+    const active = document.activeElement
+    if (!givesBack && active instanceof HTMLElement && root.contains(active)) active.blur()
   }
-  // A tour of this page points at the list: take it there from a circle's view.
+  /** Another one in the same sheet: the address follows, and Back still leaves the sheet. */
+  const step = (view: SheetView) => {
+    history.replaceState(history.state, '', sheetHash(view))
+    setSheet(view)
+  }
+  /** Back to where it was opened from; opened by its own address, to the page. */
+  const close = () => {
+    if (leaving || !sheet()) return
+    if (stateOf()[FROM] === 'page') {
+      leaving = true
+      history.back()
+      return
+    }
+    const { [FROM]: _, ...state } = stateOf()
+    history.replaceState(state, '', sheetHash(null))
+    shut(true)
+  }
+
+  /** The link on the page that opens a sheet, for focus to go to when nothing else opened it. */
+  const opener = (view: SheetView): HTMLElement | null => {
+    const find = (query: string) => root.querySelector<HTMLElement>(query)
+    switch (view.kind) {
+      case 'circle':
+        return find(`[data-circle-row="${view.circle}"]`)
+      case 'print':
+        return find('[data-test-id="prints-seal"]')
+      case 'year':
+        return find('[data-test-id="progress-review"]')
+      case 'badge':
+        return find(`[data-badge="${view.id}"]`) ?? find('[data-test-id="badges-all"]')
+      case 'badges':
+        return find('[data-test-id="badges-all"]')
+    }
+  }
+  const label = (view: SheetView): string => {
+    switch (view.kind) {
+      case 'circle':
+        return CIRCLE_NAMES[view.circle]
+      case 'print':
+        if (view.from !== NEXT_PRINT) return yearTitle(view.from)
+        return data.shelf()?.prints.length ? NEXT_HEADING : FIRST_HEADING
+      case 'year':
+        return `${view.year} in review`
+      case 'badge':
+        return ACHIEVEMENTS.find((a) => a.id === view.id)?.name ?? 'Badge'
+      case 'badges':
+        return 'Badges'
+    }
+  }
+
+  // The album and a badge out of it share the sheet, which stays: what had focus is gone, so it
+  // goes to the sheet, and back in the album to the badge that was looked at.
+  createEffect(
+    on(
+      sheet,
+      (now, was) => {
+        if (!now || !was || now.kind === was.kind || !sheetEl) return
+        const back =
+          now.kind === 'badges' && was.kind === 'badge'
+            ? sheetEl.querySelector<HTMLElement>(`[data-badge="${was.id}"]`)
+            : null
+        if (back) {
+          back.focus({ preventScroll: true })
+          back.scrollIntoView({ block: 'center' })
+          return
+        }
+        sheetEl.scrollTop = 0
+        sheetEl.focus({ preventScroll: true })
+      },
+      { defer: true }
+    )
+  )
+
+  // A tour of this page points at the page: what is open over it shuts.
   createEffect(() => {
     if (!spotlightActive()) return
-    const step = tourSteps()[spotlightStep()]
-    if (step?.requiredPage === 'progress' && opened() !== null) closeCircle()
-  })
-  const tracked = createMemo(() => new Set(snap()?.evaluation.trackedMonths ?? []))
-  const earned = createMemo(() => new Map(unlocks().map((u) => [u.id, u])))
-
-  /**
-   * Twelve months, oldest first, each with the entries it holds: ending this month once it is
-   * tracked, else last month, where the streak counts from (`streakStrip`).
-   */
-  const strip = createMemo(() => {
-    const today = snap()?.today ?? localToday()
-    const counts = new Map<string, number>()
-    for (const t of snap()?.transactions ?? []) {
-      const m = monthOf(t.date)
-      counts.set(m, (counts.get(m) ?? 0) + 1)
-    }
-    return streakStrip(tracked(), monthOf(today)).map((month) => ({
-      month,
-      entries: counts.get(month) ?? 0,
-      tracked: tracked().has(month),
-    }))
+    if (tourSteps()[spotlightStep()]?.requiredPage === 'progress' && sheet()) close()
   })
 
-  const advice = createMemo<AdviceCard[]>(() => {
-    const s = snap()
-    if (!s) return []
-    return buildAdvice(
-      {
-        transactions: s.transactions,
-        budgets: s.budgets,
-        goals: s.goals,
-        importLogs: s.importLogs,
-        loans: s.loans,
-        categories: s.categories,
-        bills: s.bills,
-        selfHosted: false,
-        today: s.today,
-        dismissed: dismissedAdvice(),
-        money: (n) => formatCurrency(n),
-        readOnly: activeIsReadOnly(),
-      },
-      streak()
-    )
-  })
-
-  const review = createMemo(() => {
-    const s = snap()
-    return s
-      ? buildYearReview({ transactions: s.transactions, today: s.today, categories: s.categories })
-      : null
-  })
-
-  const nextIn = (band: Band): AchievementDef | undefined =>
-    ACHIEVEMENTS.find((a) => a.band === band && !earned().has(a.id))
-
-  /**
-   * Earned first inside each band, definition order otherwise. With thirty-four badges a mixed
-   * grid buries the lit ones among the dim; this keeps what a person has done at the top of the
-   * band they did it in, and leaves the rest below as the thing to aim at.
-   */
-  const inBand = (band: Band): AchievementDef[] => {
-    const held = earned()
-    const all = ACHIEVEMENTS.filter((a) => a.band === band)
-    return [...all.filter((a) => held.has(a.id)), ...all.filter((a) => !held.has(a.id))]
-  }
-
-  const nextCopy = (next: AchievementDef): string => {
-    const target = STREAK_TARGET[next.id]
-    if (target === undefined) return `Next: ${next.name}`
-    const left = monthsTo(streak(), target)
-    if (left === 0) return `Next: ${next.name}`
-    return `Next: ${next.name}, ${left} more tracked ${left === 1 ? 'month' : 'months'}`
-  }
-
-  const share = async (a: AchievementDef): Promise<void> => {
-    try {
-      const how = await shareBadge(a.id)
-      if (how === 'downloaded') {
-        addToast('Share card saved as a PNG.', 'success', { channel: 'achievements' })
-      }
-    } catch {
-      addToast('Could not build the share card.', 'error', { channel: 'achievements' })
-    }
-  }
-
-  /** Where focus goes when the last card of advice is dismissed. */
-  let empty: HTMLParagraphElement | undefined
-
-  const categoryName = (id: number): string =>
-    snap()?.categories.find((c) => c.id === id)?.name ?? 'Uncategorised'
+  /** The levels preview (development only) takes answers without writing them. */
+  const previewing = () => import.meta.env.MODE !== 'production' && data.explore()
+  const onPreviewAnswer = () =>
+    previewing()
+      ? (changes: AnswerChanges) => {
+          const view = data.view()
+          if (view) applyExploreAnswers(view.profileId, changes)
+        }
+      : undefined
+  const onPreviewEssentials = () =>
+    previewing()
+      ? (overrides: Readonly<Record<number, boolean>>) => {
+          const view = data.view()
+          if (view) applyExploreEssentials(view.profileId, overrides)
+        }
+      : undefined
+  /** Advice is saved in the profile's settings: not on a shared profile, nor in the preview. */
+  const mayWrite = () => !data.readOnly() && !data.explore()
 
   return (
-    <div class={styles.page} ref={root}>
-      <div class={styles.pageHeader}>
-        <h1 data-test-id="progress-header" data-tour="progress-header">
-          Progress
-        </h1>
-      </div>
-
-      {import.meta.env.MODE !== 'production' ? (
-        <Show when={exploreActive()}>
-          <ExploreLevelsBanner />
-        </Show>
-      ) : null}
-
-      <Show when={opened()} keyed>
-        {(circle) => (
-          <CircleView
-            circle={circle}
-            view={shownGuidance()}
-            onClose={closeCircle}
-            readOnly={activeIsReadOnly()}
-            explore={exploreActive()}
-            onPreviewAnswer={
-              import.meta.env.MODE !== 'production' && exploreActive()
-                ? (changes) => {
-                    const view = shownGuidance()
-                    if (view) applyExploreAnswers(view.profileId, changes)
-                  }
-                : undefined
-            }
-            onPreviewEssentials={
-              import.meta.env.MODE !== 'production' && exploreActive()
-                ? (overrides) => {
-                    const view = shownGuidance()
-                    if (view) applyExploreEssentials(view.profileId, overrides)
-                  }
-                : undefined
-            }
-          />
-        )}
+    <div
+      class={styles.page}
+      ref={root}
+      data-palette={palette}
+      data-size={size()}
+      data-test-id="progress-page"
+    >
+      <Show when={data.partIsIn('laces') || sheet() !== null}>
+        <Laces />
       </Show>
+      <div ref={ruler} aria-hidden="true" />
+      {/* A frame goes by before the width is known, and with it which of its two shapes this is. */}
+      <div class={styles.column} data-waiting={width() > 0 ? undefined : ''}>
+        <header class={styles.top}>
+          <h1 data-test-id="progress-header" data-tour="progress-header">
+            Progress
+          </h1>
+          <GlobalHeaderActions page="progress" />
+        </header>
 
-      <div hidden={opened() !== null} data-test-id="progress-list">
-        <Show when={!activeIsReadOnly()}>
+        {import.meta.env.MODE !== 'production' ? (
+          <Show when={previewing()}>
+            <ExploreLevelsBanner />
+          </Show>
+        ) : null}
+
+        <div class={styles.lead} data-test-id="progress-list">
           <div
-            class={styles.nextStep}
-            data-tour="progress-next-step"
-            data-test-id="progress-next-step"
+            class={styles.path}
+            role="group"
+            aria-label={['Your seven circles.', data.view()?.status.line].filter(Boolean).join(' ')}
+            data-tour="progress-circles"
+            data-test-id="progress-circles"
           >
-            <Show when={shownGuidance()} fallback={<NextStepPending />}>
-              {(view) => (
-                <NextStepCard
-                  step={view().next}
-                  view={view()}
-                  onPreviewAnswer={
-                    import.meta.env.MODE !== 'production' && exploreActive()
-                      ? (changes) => {
-                          applyExploreAnswers(view().profileId, changes)
-                        }
-                      : undefined
-                  }
+            <Show
+              when={width() > 0 ? data.circles() : null}
+              fallback={
+                <div class={styles.pathPending} aria-busy="true">
+                  <p>Working it out from your numbers.</p>
+                </div>
+              }
+            >
+              {(circles) => (
+                <Growth
+                  circles={circles()}
+                  size={size()}
+                  width={size() === 'wide' ? DRAWING : Math.min(COLUMN, width())}
+                  grow={grow()}
                 />
               )}
             </Show>
           </div>
-        </Show>
-
-        <CircleLedger view={shownGuidance()} />
-
-        <section class={styles.card} aria-labelledby="record-title">
-          <div class={styles.recordHead}>
-            <div class={styles.streakRow}>
-              <h2 id="record-title" class={styles.streak} data-test-id="progress-streak">
-                {streakLabel(streak(), activeIsReadOnly())}
-              </h2>
-              <InfoTip
-                overhang
-                label="About the streak"
-                testId="progress-streak-help"
-                text="A month counts once it holds three entries. The current one may still be in progress."
-              />
-            </div>
-          </div>
-          <ol class={styles.strip} aria-label="The last twelve months">
-            <For each={strip()}>
-              {(cell) => (
-                <li
-                  class={styles.cell}
-                  data-month-cell
-                  data-month={cell.month}
-                  data-tracked={cell.tracked ? 'true' : 'false'}
-                  title={`${monthLabel(cell.month)}: ${cell.entries} ${cell.entries === 1 ? 'entry' : 'entries'}`}
-                >
-                  <span class={styles.cellMark} aria-hidden="true" />
-                  <span class={styles.cellLabel}>{monthInitial(cell.month)}</span>
-                </li>
-              )}
-            </For>
-          </ol>
-        </section>
-
-        <section class={styles.section} aria-label="Worth a look">
-          <OrbitalDivider
-            id="progress-sec-advice"
-            testId="progress-divider-advice"
-            label="Worth a look"
-            actions={
-              !activeIsReadOnly() && !exploreActive() && dismissedAdvice().length > 0 ? (
-                <OrbitalAction
-                  onClick={() => {
-                    void restoreAdvice()
-                  }}
-                >
-                  Restore dismissed
-                </OrbitalAction>
-              ) : undefined
-            }
-          />
-          <Show
-            when={advice().length > 0}
-            fallback={
-              <p class={styles.empty} data-test-id="advice-empty" ref={empty} tabIndex={-1}>
-                Nothing needs your attention this month.
-              </p>
-            }
+          {/* Beside the drawing it stands in the middle, so there it waits for its last part. */}
+          <div
+            class={styles.leadText}
+            data-waiting={data.partIsIn(size() === 'wide' ? 'look' : 'reached') ? undefined : ''}
           >
-            <AdviceList
-              cards={advice()}
-              onOpen={(page) => {
-                setPage(page as PageName)
-              }}
-              onDismiss={
-                // The preview never writes: dismissing advice saves to settings, so it waits.
-                activeIsReadOnly() || exploreActive()
-                  ? undefined
-                  : (id) => {
-                      void dismissAdvice(id)
-                    }
-              }
-              onEmpty={() => empty?.focus()}
-            />
-          </Show>
-        </section>
-
-        {/* Prints (first week, phase 4): in every state, from an empty plate to every print. */}
-        <section class={styles.section} aria-label="Prints">
-          <OrbitalDivider
-            id="progress-sec-prints"
-            testId="progress-divider-prints"
-            label="Prints"
-            info={PRINTS_INFO}
-          />
-          <PrintsShelf />
-        </section>
-
-        <section class={styles.section} aria-label="What you have earned">
-          <OrbitalDivider
-            id="progress-sec-earned"
-            testId="progress-divider-earned"
-            label="What you have earned"
-            meta={`${unlocks().length} of ${ACHIEVEMENTS.length}`}
-          />
-          <BadgeTimeline />
-        </section>
-
-        <section class={styles.section} aria-label="Every badge">
-          <OrbitalDivider
-            id="progress-sec-badges"
-            testId="progress-divider-badges"
-            label="Every badge"
-          />
-          <For each={Object.keys(BANDS) as Band[]}>
-            {(band) => (
-              <div class={styles.band}>
-                <div class={styles.bandHead}>
-                  <h3>{BANDS[band].label}</h3>
-                  <span class={styles.bandRule} aria-hidden="true" />
-                  <Show when={nextIn(band)}>
-                    {(next) => <span class={styles.next}>{nextCopy(next())}</span>}
-                  </Show>
-                </div>
-                <ul class={styles.grid}>
-                  <For each={inBand(band)}>
-                    {(a) => {
-                      const rec = () => earned().get(a.id)
-                      return (
-                        <li class={styles.badge}>
-                          <BadgeMedallion
-                            id={a.id}
-                            band={a.band}
-                            size={104}
-                            lit={rec() !== undefined}
-                            interactive={rec() !== undefined}
-                            label={`${a.name}: ${a.rule}`}
-                          />
-                          <div class={styles.badgeName}>{a.name}</div>
-                          <p class={styles.badgeRule}>
-                            {rec() ? `Earned ${monthLabel(rec()!.earnedOn.slice(0, 7))}` : a.rule}
-                          </p>
-                          <Show when={rec()}>
-                            <button
-                              type="button"
-                              class={styles.ghost}
-                              onClick={() => {
-                                void share(a)
-                              }}
-                            >
-                              Share
-                            </button>
-                          </Show>
-                        </li>
-                      )
-                    }}
-                  </For>
-                </ul>
-              </div>
-            )}
-          </For>
-          <p class={styles.privacy}>
-            Badges are worked out from this profile's data, on this device. Nothing leaves it unless
-            you tap Share.
-          </p>
-        </section>
-
-        <Show when={review()}>
-          {(r) => (
-            <section class={styles.card} aria-labelledby="review-title">
-              <div class={styles.sectionHead}>
-                <h2 id="review-title">Year in review</h2>
-                <span class={styles.hint}>{r().year}</span>
-              </div>
-              <dl class={styles.review}>
-                <div>
-                  <dt>Tracked months</dt>
-                  <dd>{r().trackedMonths}</dd>
-                </div>
-                <div>
-                  <dt>Entries</dt>
-                  <dd>{r().entries}</dd>
-                </div>
-                <div>
-                  <dt>In</dt>
-                  <dd>{formatCurrency(r().income)}</dd>
-                </div>
-                <div>
-                  <dt>Out</dt>
-                  <dd>{formatCurrency(r().expenses)}</dd>
-                </div>
-                <div>
-                  <dt>Kept</dt>
-                  <dd data-test-id="review-saved">{formatCurrency(r().saved)}</dd>
-                </div>
-                <Show when={r().bestMonth}>
-                  {(best) => (
-                    <div>
-                      <dt>Best month</dt>
-                      <dd>{monthLabel(best().month)}</dd>
-                    </div>
+            <Show when={!data.readOnly()}>
+              <div data-tour="progress-next-step" data-test-id="progress-next-step">
+                <Show
+                  when={data.view()}
+                  fallback={<div class={styles.nextPending} aria-busy="true" />}
+                >
+                  {(view) => (
+                    <NextStepPart
+                      step={view().next}
+                      view={view()}
+                      onPreviewAnswer={onPreviewAnswer()}
+                    />
                   )}
                 </Show>
-                <Show when={r().topCategory}>
-                  {(top) => (
-                    <div>
-                      <dt>Biggest category</dt>
-                      <dd>{categoryName(top().id)}</dd>
-                    </div>
-                  )}
-                </Show>
-              </dl>
-            </section>
-          )}
+              </div>
+            </Show>
+            <Show when={data.partIsIn('reached') ? data.circles() : null}>
+              {(circles) => <ReachedRow circles={circles()} rows={data.view()?.rows ?? []} />}
+            </Show>
+            <Show when={data.partIsIn('look') && data.mayLook()}>
+              <div class={styles.look}>
+                <Look
+                  cards={data.advice()}
+                  onOpen={(page) => {
+                    setPage(page as PageName)
+                  }}
+                  onDismiss={
+                    mayWrite()
+                      ? (card) => {
+                          void dismissAdvice(card.id)
+                        }
+                      : undefined
+                  }
+                  onRestore={
+                    mayWrite() && dismissedAdvice().length > 0
+                      ? () => {
+                          void restoreAdvice()
+                        }
+                      : undefined
+                  }
+                />
+              </div>
+            </Show>
+          </div>
+        </div>
+
+        <div
+          id="progress-sec-prints"
+          class={styles.anchor}
+          data-waiting={data.partIsIn('print') ? undefined : ''}
+        >
+          <YearPart data={data} narrow={width() < 430} />
+        </div>
+        <YearsPart
+          data={data}
+          width={(size() === 'wide' ? width() : Math.min(COLUMN, width() || COLUMN)) - 2 * gutter()}
+          tall={size() === 'wide' ? 150 : 88}
+        />
+        <Show when={data.partIsIn('badges')}>
+          <BadgesPart data={data} shown={size() === 'wide' ? 8 : 4} />
         </Show>
       </div>
+
+      <Show when={sheet() !== null}>
+        <ProgressSheet
+          kind={sheet()?.kind ?? 'circle'}
+          label={sheet() ? label(sheet()!) : ''}
+          onClose={close}
+          returnTo={() => (last && givesBack ? opener(last) : null)}
+          ref={(el) => {
+            sheetEl = el
+          }}
+        >
+          <Switch>
+            <Match when={sheetOf('circle')}>
+              {(view) => (
+                <CircleSheet
+                  circle={view().circle}
+                  data={data}
+                  onStep={(circle) => {
+                    step({ kind: 'circle', circle })
+                  }}
+                  onPreviewAnswer={onPreviewAnswer()}
+                  onPreviewEssentials={onPreviewEssentials()}
+                />
+              )}
+            </Match>
+            <Match when={sheetOf('print')}>
+              {(view) => (
+                <PrintSheet
+                  from={view().from}
+                  data={data}
+                  onStep={(from) => {
+                    step({ kind: 'print', from })
+                  }}
+                />
+              )}
+            </Match>
+            <Match when={sheetOf('year')}>
+              {(view) => <YearSheet year={view().year} data={data} />}
+            </Match>
+            <Match when={sheetOf('badges')}>
+              <AlbumSheet data={data} wide={width() > 720} />
+            </Match>
+            <Match when={sheetOf('badge')}>
+              {(view) => (
+                <BadgeSheet
+                  id={view().id}
+                  data={data}
+                  onStep={(id) => {
+                    step({ kind: 'badge', id })
+                  }}
+                />
+              )}
+            </Match>
+          </Switch>
+        </ProgressSheet>
+      </Show>
     </div>
   )
 }

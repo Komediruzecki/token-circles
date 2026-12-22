@@ -247,7 +247,7 @@ const ICONS = [
   'components/onboarding/Onboarding.module.css:.pickGlyph',
   'features/SettingsPage.module.css:.halo',
   'features/import/ConnectedSources.module.css:.glyph',
-  "components/guidance/CircleView.module.css:.check[data-state='met'] .mark",
+  "components/guidance/CircleDetails.module.css:.check[data-state='met'] .mark",
   'features/import/ImportNotices.module.css:.afterIcon',
   'features/loans/Loans.module.css:.card:hover .card-handle',
   'features/people/PeoplePage.module.css:.row:hover .rowHandle',

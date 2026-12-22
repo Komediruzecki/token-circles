@@ -1,11 +1,12 @@
 /**
  * Prints on Progress (first week, phase 4): every twelve tracked months in a row make a print, the
- * year drawn as a seal. In both storage modes: local-first on the example profiles or on a new
+ * year drawn as a seal, large in its sheet at `#progress/prints/<month>`. In both storage modes: local-first on the example profiles or on a new
  * space, signed in on a new profile of the fixture account. Round invented values, and five-digit
  * ones where a test looks for an amount that leaked.
  */
 import { readFile } from 'node:fs/promises'
 import { expect, test } from '@playwright/test'
+import { addCalendarMonths } from '../../shared/calendarMonths'
 import { aSpaceOnly, go } from './circles-fixture'
 import { caseStamp, MODES, sweepProfiles, viaApp } from './form-errors-helpers'
 import {
@@ -43,9 +44,15 @@ async function signedIn(page: Page): Promise<void> {
 /** A year of entries, from twelve months ago to last month; the shops spend more each month. */
 const aYear = () => monthsBack(12).flatMap((m, i) => aMonth(m, 4, 3000, 1000, 150 + 10 * i))
 
+/** Opens the print or plate on the page in its sheet. */
+async function openPrint(page: Page): Promise<void> {
+  await page.getByTestId('prints-seal').click()
+  await expect(page.getByTestId('prints-figure')).toBeVisible()
+}
+
 /** Taps the petal in slot `m` where a finger would: halfway out along its sector. */
 async function tapPetal(page: Page, m: number): Promise<void> {
-  const box = (await page.getByTestId('prints-seal').boundingBox())!
+  const box = (await page.getByTestId('prints-figure').boundingBox())!
   const angle = -Math.PI / 2 + ((m + 0.5) * Math.PI) / 6
   const r = box.width * 0.3
   await page.mouse.click(
@@ -54,13 +61,19 @@ async function tapPetal(page: Page, m: number): Promise<void> {
   )
 }
 
+/** "2025", or "October 2025 to September 2026": how the page names a print from `from` on. */
+const yearName = (from: string): string =>
+  from.endsWith('-01')
+    ? from.slice(0, 4)
+    : `${monthName(from)} to ${monthName(addCalendarMonths(`${from}-01`, 11).slice(0, 7))}`
+
 const thisMonthCount = () => {
   const now = new Date()
   return (now.getFullYear() - 2000) * 12 + now.getMonth() + 1
 }
 
 test.describe('Prints @smoke', () => {
-  test('local-first: the example profile shows its newest print, its earlier prints and the next plate', async ({
+  test('local-first: the example profile shows its newest print, every year it kept, and the next plate', async ({
     page,
   }) => {
     test.setTimeout(120_000)
@@ -69,19 +82,27 @@ test.describe('Prints @smoke', () => {
     const months = thisMonthCount()
     const prints = Math.floor(months / 12)
     const plate = months % 12
-    await expect(page.getByTestId('prints-eyebrow')).toHaveText(`Print ${prints}`, {
-      timeout: 60_000,
-    })
+    const newest = `${1999 + prints}`
+    await expect(page.getByTestId('prints-title')).toHaveText(newest, { timeout: 60_000 })
     await expect(page.getByTestId('prints-seal')).toHaveAttribute('data-kind', 'print')
-    const every = page.getByTestId('prints-every').getByRole('button')
-    await expect(every).toHaveCount(prints)
-    await expect(every.first()).toHaveAttribute('aria-pressed', 'true')
-    await expect(page.getByTestId('prints-next-status')).toHaveText(
+    // One year under the finger at a time, on the line of all of them.
+    const range = page.getByTestId('progress-year-range')
+    await expect(range).toHaveAttribute('max', String(prints - 1))
+    await range.focus()
+    await page.keyboard.press('Home')
+    await expect(page.getByTestId('progress-year-row')).toContainText('2000')
+    await page.getByTestId('progress-year-row').click()
+    await expect(page.getByRole('dialog', { name: '2000' })).toBeVisible()
+    await expect(page.getByTestId('sheet-previous')).toBeDisabled()
+    await page.goBack()
+    await expect(page.getByTestId('progress-sheet')).toHaveCount(0)
+    // Past the newest print, the next one's plate.
+    await openPrint(page)
+    await page.getByTestId('sheet-next').click()
+    await expect(page.getByRole('dialog', { name: 'Next print' })).toBeVisible()
+    await expect(page.getByTestId('prints-readout')).toContainText(
       plate > 0 ? `${plate} of 12 months` : `Starts with ${monthName(monthsAgo(-1))}.`
     )
-    // The prints near the screen are drawn as images.
-    await page.getByTestId('prints-every').scrollIntoViewIfNeeded()
-    await expect(page.getByTestId('prints-every').locator('img').first()).toBeVisible()
   })
 
   test('signed in: a year of entries makes the first print, named in the A year toast', async ({
@@ -105,10 +126,7 @@ test.describe('Prints @smoke', () => {
     await expect(page.getByTestId('dashboard-header')).toBeVisible()
     await toast.getByRole('button', { name: 'See my print' }).click()
     await expect(page).toHaveURL(/#progress\/prints(\?|$)/)
-    await expect(page.getByTestId('prints-eyebrow')).toHaveText('Your first print')
-    await expect(page.getByTestId('prints-title')).toHaveText(
-      `${monthName(year[0])} to ${monthName(year[11])}`
-    )
+    await expect(page.getByTestId('prints-title')).toHaveText(yearName(year[0]))
   })
 })
 
@@ -119,11 +137,14 @@ test.describe('Prints', () => {
     await aSpaceOnly(page)
     await toPrints(page)
     await expect(page.getByTestId('prints-seal')).toHaveAttribute('data-kind', 'empty')
-    await expect(page.getByTestId('prints-eyebrow')).toHaveText('Your first print')
-    await expect(page.getByTestId('progress-prints')).toContainText(
+    await expect(page.getByTestId('progress-prints').first()).toContainText('Your first print')
+    await openPrint(page)
+    await expect(page.getByTestId('prints-readout')).toHaveText(
       'It fills in here, one petal for each month you track. A month counts once it holds three entries.'
     )
-    await expect(page.getByTestId('prints-readout')).toHaveCount(0)
+    // Nothing on it to read or to share.
+    await expect(page.getByTestId('prints-wedge')).toHaveCount(0)
+    await expect(page.getByTestId('print-share')).toHaveCount(0)
   })
 
   test('local-first: six months make a plate at 6 of 12, and a missing month is named with its entries', async ({
@@ -136,37 +157,45 @@ test.describe('Prints', () => {
       `6 of 12 months, up to ${monthName(monthsAgo(2))}`,
       { timeout: 30_000 }
     )
-    await expect(page.getByTestId('prints-plate-line')).toHaveText(
+    await openPrint(page)
+    await expect(page.getByTestId('prints-readout')).toContainText(
       `${monthName(monthsAgo(1))} has 2 entries; a month counts once it holds three.`
     )
-    await expect(page.getByTestId('prints-seal')).toHaveAttribute('data-months', '6')
+    await expect(page.getByTestId('prints-figure')).toHaveAttribute('data-months', '6')
   })
 
-  test('signed in: tapping a petal names its month in the readout, as the month list does', async ({
-    page,
-  }) => {
+  test('signed in: tapping a petal reads its month, as the month list does', async ({ page }) => {
     test.setTimeout(120_000)
     await signedIn(page)
-    await write(page, aYear().slice(24))
+    await write(page, aYear())
     await toPrints(page)
-    await expect(page.getByTestId('prints-seal')).toHaveAttribute('data-months', '6', {
+    await expect(page.getByTestId('prints-seal')).toHaveAttribute('data-kind', 'print', {
       timeout: 30_000,
     })
+    await openPrint(page)
     const readout = page.getByTestId('prints-readout')
-    await expect(readout).toHaveText('Choose a petal to see its month.')
-    const list = page.getByTestId('prints-months')
-    await list.locator('summary').click()
-    const lines = await list.locator('li').allTextContents()
-    expect(lines).toHaveLength(6)
+    // The shops spend 10 more each month, so the first kept the most and the last spent the most.
+    const [first, last] = [monthsAgo(12), monthsAgo(1)].map((m) =>
+      // The year is said where the print's months are in two of them.
+      monthsAgo(12).endsWith('-01') ? monthName(m).split(' ')[0] : monthName(m)
+    )
+    await expect(readout).toHaveText(`Most kept in ${first}, most spent in ${last}.`)
     await tapPetal(page, 2)
-    await expect(readout).toHaveText(lines[2])
-    expect(lines[2]).toMatch(new RegExp(`^${monthName(monthsAgo(4))} spent `))
+    await expect(readout).toHaveText(
+      `${monthName(monthsAgo(10))}: €3,000 in, €1,340 spent, €1,660 kept`
+    )
     // Tapped again, it lets go, though the mouse is still on it.
     await tapPetal(page, 2)
-    await expect(readout).toHaveText('Choose a petal to see its month.')
+    await expect(readout).toHaveText(`Most kept in ${first}, most spent in ${last}.`)
+    const list = page.getByTestId('prints-months')
+    await list.locator('summary').click()
+    await expect(list.locator('tbody tr')).toHaveCount(12)
+    await expect(list.locator('tbody tr').nth(2)).toContainText('€1,660')
   })
 
-  test('signed in: an earlier print takes the newest one’s place when tapped', async ({ page }) => {
+  test('signed in: an earlier print is a page back in the sheet, and Back leaves it', async ({
+    page,
+  }) => {
     test.setTimeout(150_000)
     await signedIn(page)
     const years = monthsBack(24)
@@ -175,19 +204,22 @@ test.describe('Prints', () => {
       years.flatMap((m) => aMonth(m))
     )
     await toPrints(page)
-    await expect(page.getByTestId('prints-eyebrow')).toHaveText('Print 2', { timeout: 30_000 })
-    const first = page.getByRole('button', {
-      name: `Show the print for ${monthName(years[0])} to ${monthName(years[11])}`,
+    await expect(page.getByTestId('prints-title')).toHaveText(yearName(years[12]), {
+      timeout: 30_000,
     })
-    await first.click()
-    await expect(page.getByTestId('prints-eyebrow')).toHaveText('Your first print')
-    await expect(page.getByTestId('prints-title')).toHaveText(
-      `${monthName(years[0])} to ${monthName(years[11])}`
-    )
-    await expect(first).toHaveAttribute('aria-pressed', 'true')
+    await openPrint(page)
+    await page.getByTestId('sheet-previous').click()
+    await expect(page.getByTestId('print-title')).toHaveText(yearName(years[0]))
+    await expect(page).toHaveURL(new RegExp(`#progress/prints/${years[0]}`))
+    await page.reload({ waitUntil: 'domcontentloaded' })
+    await expect(page.getByTestId('print-title')).toHaveText(yearName(years[0]), {
+      timeout: 30_000,
+    })
+    await page.getByTestId('progress-sheet-close').click()
+    await expect(page.getByTestId('progress-sheet')).toHaveCount(0)
   })
 
-  test('local-first: no amount from the statement appears in the print, its label, its readout or its list', async ({
+  test('local-first: no amount from the statement appears in the drawing or its label', async ({
     page,
   }) => {
     test.setTimeout(120_000)
@@ -201,27 +233,16 @@ test.describe('Prints', () => {
     await expect(page.getByTestId('prints-seal')).toHaveAttribute('data-kind', 'print', {
       timeout: 30_000,
     })
-    await tapPetal(page, 5)
-    await expect(page.getByTestId('prints-readout')).not.toHaveText(
-      'Choose a petal to see its month.'
-    )
-    await page.getByTestId('prints-months').locator('summary').click()
-
-    const shelf = page.getByTestId('progress-prints')
-    const words = await shelf.evaluate((el) =>
-      [
-        (el as HTMLElement).innerText,
-        ...[...el.querySelectorAll('[aria-label]')].map((e) => e.getAttribute('aria-label')),
-      ].join('\n')
-    )
+    await openPrint(page)
+    const figure = page.getByTestId('prints-figure')
     // Five-digit amounts: any run of five digits, or a thousands group, would be one of them.
-    expect(words).not.toMatch(/\d{5}|\d[,.]\d{3}|€|\$/)
-    const drawings = await shelf.evaluate((el) => [
-      ...[...el.querySelectorAll('svg')].map((s) => s.outerHTML),
-      ...[...el.querySelectorAll('img')].map((i) =>
-        decodeURIComponent(i.getAttribute('src')!.replace(/^data:image\/svg\+xml;utf8,/, ''))
-      ),
-    ])
+    expect(await figure.getAttribute('aria-label')).not.toMatch(/\d{5}|\d[,.]\d{3}|€|\$/)
+    const drawings = await page.evaluate(() =>
+      ['prints-seal', 'prints-figure'].flatMap((id) =>
+        [...document.querySelectorAll(`[data-test-id="${id}"] svg`)].map((s) => s.outerHTML)
+      )
+    )
+    expect(drawings.length).toBeGreaterThanOrEqual(2)
     const digits = new Set(
       entries.flatMap((e) => [String(Math.trunc(e.amount)), String(e.amount).replace('.', '')])
     )
@@ -243,7 +264,7 @@ test.describe('Prints', () => {
         timeout: 30_000,
       })
       await expect
-        .poll(async () => (await page.getByTestId('progress-divider-prints').boundingBox())?.y, {
+        .poll(async () => (await page.getByTestId('prints-title').boundingBox())?.y, {
           timeout: 10_000,
         })
         .toBeLessThan(120)
@@ -265,10 +286,7 @@ test.describe('Prints', () => {
     await expect(page.getByTestId('prints-seal')).toHaveAttribute('data-kind', 'print', {
       timeout: 30_000,
     })
-    const aYearBadge = page
-      .locator('li')
-      .filter({ has: page.getByText('A year', { exact: true }) })
-      .filter({ hasText: /Earned / })
+    const aYearBadge = page.getByRole('link', { name: /^A year, earned / })
     await expect(aYearBadge).toBeVisible({ timeout: 30_000 })
 
     const gone = monthsAgo(6)

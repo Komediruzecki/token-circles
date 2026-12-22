@@ -171,7 +171,7 @@ test.describe('the first week of a new account', () => {
         day7: 'not yet: due from day 7',
       })
       await open(page, 'progress', 'progress-header')
-      await expect(page.getByTestId('progress-streak')).toBeVisible()
+      await expect(page.getByTestId('prints-title')).toHaveText('0 of 12 months')
       await open(page, 'settings', 'settings-week-one')
 
       // Day 1: nothing is due.
@@ -253,30 +253,31 @@ test.describe('the first week of a new account', () => {
     await gotoServerlessZeroState(page, 'dashboard', 'onboarding-wizard')
     await setUpWithoutStatement(page)
 
-    const firstImport = () =>
-      page
-        .getByTestId('progress-list')
-        .locator('li:not([data-timeline-stop])', { hasText: 'First import' })
-    const lastMonthShown = () => page.locator('[data-month-cell]').last()
+    /** The first import's badge in its sheet, as its address opens it. */
+    const firstImport = async () => {
+      await open(page, 'progress/badges/first-import', 'badge-view')
+      return page.getByTestId('badge-earned')
+    }
+    const months = page.getByTestId('prints-title')
 
-    // Day 0, 29 October: nothing tracked, so the strip ends with September.
+    // Day 0, 29 October: nothing tracked.
     await open(page, 'progress', 'progress-header')
-    await expect(lastMonthShown()).toHaveAttribute('data-month', '2026-09')
-    await expect(firstImport()).toContainText('One completed import.')
+    await expect(months).toHaveText('0 of 12 months')
+    await expect(await firstImport()).toHaveText('Not earned yet')
+    await expect(page.getByTestId('badge-view')).toContainText('One completed import.')
 
     // Day 2, 31 October: a statement of three October entries.
     await page.clock.setSystemTime(day(2))
     await importStatement(page, STATEMENT(['2026-10-27', '2026-10-28', '2026-10-29']))
     await open(page, 'progress', 'progress-header')
-    await expect(lastMonthShown()).toHaveAttribute('data-month', '2026-10')
-    await expect(lastMonthShown()).toHaveAttribute('data-tracked', 'true')
-    await expect(firstImport()).toContainText('Earned October 2026')
+    await expect(months).toHaveText('1 of 12 months')
+    await expect(await firstImport()).toHaveText('Earned in October 2026')
 
-    // Day 7, 5 November: the import stays an October one, stamped by the clock it was made on.
+    // Day 7, 5 November: the import stays an October one, stamped by the clock it was made on,
+    // and November, with nothing in it yet, neither counts nor ends the run.
     await page.clock.setSystemTime(day(7))
     await open(page, 'progress', 'progress-header')
-    await expect(firstImport()).toContainText('Earned October 2026')
-    await expect(page.locator('[data-month-cell][data-month="2026-11"]')).toHaveCount(0)
-    await expect(lastMonthShown()).toHaveAttribute('data-month', '2026-10')
+    await expect(months).toHaveText('1 of 12 months')
+    await expect(await firstImport()).toHaveText('Earned in October 2026')
   })
 })

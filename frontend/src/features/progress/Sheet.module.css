@@ -1,0 +1,502 @@
+/* What opens over Progress. One sheet: from the bottom on a phone, in the middle on a wide window. */
+.overlay {
+  --old: #226b56;
+  --new: #3a8a72;
+  --here: var(--pt-raised);
+
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  height: var(--vvh, 100dvh);
+  background: var(--modal-overlay, rgba(4, 6, 14, 0.72));
+  font-size: 15px;
+  line-height: 22px;
+}
+
+:global([data-theme='dark']) .overlay {
+  --old: #5a9d88;
+  --new: #7dbca6;
+}
+
+.sheet {
+  position: relative;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 480px;
+  max-height: calc(100% - max(28px, var(--sheet-top-gap)));
+  padding: 10px var(--pt-gutter) calc(28px + env(safe-area-inset-bottom, 0px));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 0.5px solid var(--border-dialog);
+  border-bottom: 0;
+  border-radius: 20px 20px 0 0;
+  outline: none;
+  background: var(--pt-raised);
+  color: var(--pt-ink);
+  text-align: center;
+}
+
+@media (min-width: 769px) {
+  .overlay {
+    align-items: center;
+  }
+
+  .sheet {
+    padding-bottom: 32px;
+    border-bottom: 0.5px solid var(--border-dialog);
+    border-radius: 20px;
+  }
+
+  .sheet[data-kind='badges'] {
+    max-width: 720px;
+  }
+}
+
+.sheet[data-kind='badges'] {
+  padding-top: 24px;
+  text-align: left;
+}
+
+:where(.sheet) :is(h2, h3, p, ul, dl, dd) {
+  margin: 0;
+  padding: 0;
+}
+
+:where(.sheet) ul {
+  list-style: none;
+}
+
+.sheet h2 {
+  font: 500 28px/34px var(--font-display);
+  word-spacing: var(--font-display-word-spacing);
+  letter-spacing: -0.01em;
+  text-wrap: balance;
+}
+
+.sheet :is(a, button, summary):focus-visible {
+  outline: 2px solid var(--pt-ink);
+  outline-offset: 3px;
+  border-radius: 4px;
+}
+
+.shut {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--pt-ink);
+  cursor: pointer;
+}
+
+.sheet .shut:focus-visible {
+  outline-offset: -4px;
+}
+
+.state {
+  color: var(--pt-soft);
+  font-size: 14px;
+}
+
+.means {
+  margin-top: 6px;
+  color: var(--pt-soft);
+  text-wrap: pretty;
+}
+
+.has {
+  margin-top: 14px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.detail {
+  color: var(--pt-soft);
+  font-variant-numeric: tabular-nums;
+  text-wrap: balance;
+}
+
+.solid {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 136px;
+  height: 48px;
+  margin-top: 20px;
+  padding: 0 22px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--pt-ink);
+  color: var(--pt-raised);
+  font: inherit;
+  font-size: 16px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.sheet .solid:focus-visible {
+  border-radius: 10px;
+}
+
+.link {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  margin-top: 8px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--pt-ink);
+  font: inherit;
+  font-weight: 500;
+  text-decoration: underline;
+  text-decoration-color: var(--pt-faint);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
+  cursor: pointer;
+}
+
+.stepper {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 48px;
+  color: var(--pt-soft);
+  font-size: 14px;
+}
+
+.stepper span {
+  min-width: 116px;
+}
+
+.stepper button {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--pt-ink);
+  cursor: pointer;
+}
+
+.stepper button:disabled {
+  color: var(--pt-faint);
+  cursor: default;
+}
+
+/* ---- A circle ---- */
+.leaves {
+  display: grid;
+  padding-top: 34px;
+}
+
+.leaf {
+  grid-area: 1 / 1;
+  min-width: 0;
+}
+
+.leaf[inert] {
+  visibility: hidden;
+}
+
+.leaf .means {
+  text-wrap: balance;
+}
+
+.level {
+  margin-top: 20px;
+}
+
+.sum {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: center;
+  column-gap: 9px;
+}
+
+.sum strong {
+  font: 500 28px/34px var(--font-display);
+  word-spacing: var(--font-display-word-spacing);
+  letter-spacing: -0.02em;
+}
+
+.sum span {
+  color: var(--pt-soft);
+  font-variant-numeric: tabular-nums;
+}
+
+.sum[data-under] strong,
+.two [data-under] strong {
+  color: var(--pt-spent-ink);
+}
+
+.bar {
+  position: relative;
+  display: block;
+  height: 3px;
+  margin: 10px 0 12px;
+  background: var(--pt-line);
+}
+
+.bar i {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: var(--pt-spent);
+}
+
+.inline-tip {
+  display: inline-grid;
+  margin: -11px -18px -11px 0;
+  vertical-align: middle;
+}
+
+.pager {
+  position: relative;
+  width: 332px;
+  max-width: 100%;
+  margin: 26px auto 0;
+}
+
+.pager svg {
+  width: 100%;
+  height: auto;
+}
+
+.pager > div {
+  position: absolute;
+  inset: 0 2.5%;
+  display: flex;
+}
+
+.pager a {
+  flex: 1;
+}
+
+/* Seven in a row on a narrow phone: each as wide as the row allows. */
+@media (max-width: 379px) {
+  .pager > div {
+    inset: 0;
+  }
+}
+
+/* ---- A badge ---- */
+.stage {
+  display: grid;
+  place-items: center;
+  height: 262px;
+}
+
+/* ---- A print ---- */
+.print {
+  position: relative;
+  max-width: 380px;
+  margin: 4px auto 14px;
+}
+
+.print > div {
+  aspect-ratio: 1;
+}
+
+.print > div svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.print-pending {
+  min-height: 420px;
+}
+
+.wedges {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.wedges path {
+  fill: transparent;
+  cursor: pointer;
+}
+
+.print :global([data-slot]) {
+  transition: opacity 0.2s;
+}
+
+.print :global([data-dim]) {
+  opacity: 0.22;
+}
+
+/* Side by side, or one under the other where a long currency leaves no room for two. */
+.two {
+  display: flex;
+  flex-wrap: wrap;
+  row-gap: 10px;
+  margin-top: 18px;
+}
+
+.two p {
+  flex: 1 0 50%;
+}
+
+.two strong {
+  display: block;
+  font: 500 24px/30px var(--font-display);
+  word-spacing: var(--font-display-word-spacing);
+  letter-spacing: -0.01em;
+}
+
+.two span {
+  color: var(--pt-soft);
+  font-size: 14px;
+}
+
+.months {
+  margin-top: 14px;
+  border-top: 0.5px solid var(--pt-line);
+  border-bottom: 0.5px solid var(--pt-line);
+  text-align: left;
+}
+
+.months summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 48px;
+  cursor: pointer;
+  list-style: none;
+}
+
+.months summary::-webkit-details-marker {
+  display: none;
+}
+
+.months summary svg {
+  color: var(--pt-soft);
+  transition: transform 0.2s;
+}
+
+.months[open] summary svg {
+  transform: rotate(180deg);
+}
+
+.months table {
+  width: 100%;
+  margin-bottom: 8px;
+  border-collapse: collapse;
+  font-size: 14px;
+  line-height: 20px;
+  font-variant-numeric: tabular-nums;
+}
+
+.months :is(th, td) {
+  padding: 8px 0 8px 6px;
+  border-top: 0.5px solid var(--pt-line);
+  font-weight: 400;
+  text-align: right;
+}
+
+.months th:first-child {
+  padding-left: 0;
+  text-align: left;
+}
+
+.months thead th {
+  color: var(--pt-soft);
+  font-size: 13px;
+}
+
+.months [data-under] {
+  color: var(--pt-spent-ink);
+}
+
+/* A month with too few entries to count stands back. */
+.months [data-tracked='false'] :is(th, td) {
+  color: var(--pt-soft);
+}
+
+/* ---- A year ---- */
+.review {
+  padding-top: 34px;
+}
+
+.review .sum {
+  margin-top: 14px;
+}
+
+.review dl {
+  margin-top: 16px;
+  text-align: left;
+}
+
+/* The line over it is the ledger's last. */
+.review .months {
+  margin-top: 0;
+  border-top: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .overlay {
+    animation: veil 0.2s;
+  }
+
+  .sheet {
+    animation: rise 0.32s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+
+  [data-opening] .print :global(.seal-petal path) {
+    stroke-dasharray: 1;
+    animation: draw 0.5s ease-out both;
+    animation-delay: calc(var(--i) * 45ms);
+  }
+
+  [data-opening] .print :global(.seal-band) {
+    animation: veil 0.35s ease-out both;
+    animation-delay: calc(260ms + var(--i) * 35ms);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .months summary svg,
+  .print :global([data-slot]) {
+    transition: none;
+  }
+}
+
+@keyframes veil {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes rise {
+  from {
+    transform: translateY(48px);
+    opacity: 0;
+  }
+}
+
+@keyframes draw {
+  from {
+    fill-opacity: 0;
+    stroke-dashoffset: 1;
+  }
+
+  to {
+    stroke-dashoffset: 0;
+  }
+}

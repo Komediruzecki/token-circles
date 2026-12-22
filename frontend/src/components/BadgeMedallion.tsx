@@ -50,9 +50,6 @@ const defs = (uid: string): string => `<defs>
 
 function baseMarkup(uid: string, band: Band): string {
   const paint = `url(#${uid}-${band === 'mastery' || band === 'legacy' ? band : 'azure'})`
-  // `data-ring` carries its index rather than standing bare: this same string is parsed as XML
-  // when the share card is rasterised, and XML has no valueless attributes — one of them killed
-  // the whole document and every share ended in "Could not build the share card".
   const rings = RINGS[band]
     .map(
       (r, i) =>
@@ -75,12 +72,6 @@ const glyphMarkup = (id: AchievementId): string => {
 const orbsMarkup = (band: Band): string =>
   `<g class="${styles.orbit}">${[0, 120, 240].map((a) => orbAt(93, a, 3.2, ORB[band])).join('')}</g><g class="${styles.orbit} ${styles.ccw}">${[60, 240].map((a) => orbAt(104, a, 2, ORB[band])).join('')}</g>`
 
-/** One static SVG (base + glyph) as a string, for the share card. */
-export function medallionSvg(id: AchievementId, band: Band, size: number, uid = 'm'): string {
-  const color = band === 'legacy' ? '#f5c777' : band === 'mastery' ? '#f0a860' : '#e8edff'
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 220 220" width="${size}" height="${size}" color="${color}">${baseMarkup(uid, band)}${glyphMarkup(id)}</svg>`
-}
-
 /**
  * The face behind the glyph. 'art' is the shipped one: a generated aurora-glass face per band
  * (public/badges/face-<band>.webp, about 20 KB), drawn once and shared by every badge in that
@@ -99,7 +90,7 @@ const FACE_SRC: Record<Band, string> = {
 export interface BadgeMedallionProps {
   id: AchievementId
   band: Band
-  /** Pixels. The chip uses 22, a toast 40, the panel 104, the share card 400. */
+  /** Pixels. The chip uses 22, a toast 40, the panel 104. */
   size?: number
   /** Unlit renders desaturated and dim. */
   lit?: boolean

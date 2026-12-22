@@ -122,7 +122,8 @@ for (const [pass, test] of both) {
       // Right after a switch, Progress can show the previous profile's badges for a moment
       // (section 9, Known), so this waits for the new profile's own count.
       await expect.poll(() => progressEarnedCount(page), { timeout: 15_000 }).toBe(env.length)
-      if (env.length === 0) await expect(page.getByTestId('timeline-empty')).toBeVisible()
+      if (env.length === 0)
+        await expect(page.getByTestId('progress-badges').getByTestId('badge')).toHaveCount(0)
       expect(await storedBadgeIds(m, created.id)).toEqual(env)
 
       await switchTo(page, m.a)

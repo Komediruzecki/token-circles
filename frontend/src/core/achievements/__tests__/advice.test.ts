@@ -597,3 +597,77 @@ describe('buildAdvice: a budget with bills', () => {
     expect(cards.map((c) => c.title)).toEqual(['Utilities is running hot'])
   })
 })
+
+describe("the same advice as Progress's row", () => {
+  const row = (over: Record<string, unknown>, streak = 0) =>
+    buildAdvice(make({ whole: (n: number) => `€${Math.round(n)}`, ...over }), streak)[0]?.row
+
+  it('says a budget heading over its limit, and what is left of it', () => {
+    // 60 by the 7th of a 30-day month, at a pace of about 257.
+    const hot = row({
+      budgets: [{ ...MONTHLY, amount: 200 }],
+      transactions: month('2026-09', 3, { amount: 20 }),
+    })
+    expect(hot).toMatchObject({
+      name: 'Food',
+      amount: '€60',
+      of: 'of €200',
+      say: 'On course for €257,',
+      over: '€57 over',
+      more: '€140 left for 23 days.',
+      gauge: { spent: 60, limit: 200 },
+    })
+    expect(hot!.gauge!.ahead).toBeCloseTo(257.14, 1)
+  })
+
+  it('says how far past a budget is, never by 0', () => {
+    const transactions = [...month('2026-09', 2, { amount: 50 }), tx('2026-09-03', { amount: 0.2 })]
+    expect(row({ budgets: [MONTHLY], transactions })).toEqual({
+      name: 'Food',
+      amount: '€100',
+      of: 'of €100',
+      over: '€1 over',
+      more: '23 days of September to go.',
+      gauge: { spent: 100.2, limit: 100, ahead: null },
+    })
+  })
+
+  it('has one for every kind of advice', () => {
+    const goals = [
+      {
+        name: 'New bike',
+        target_amount: 1200,
+        current_amount: 200,
+        deadline: '2026-12-31',
+        created_at: '2026-01-01T00:00:00Z',
+      },
+    ]
+    expect(row({ goals })).toMatchObject({
+      name: 'New bike',
+      amount: '€25',
+      of: 'of €334 a month',
+      over: 'Set to miss December 2026',
+      more: '€1000 to go in 3 months.',
+    })
+    expect(row({ transactions: month('2026-08', 3, { amount: 60 }) })).toMatchObject({
+      name: 'August 2026',
+      amount: '€180',
+      of: 'more out than in',
+    })
+    expect(
+      row({ transactions: month('2026-09', 3, { amount: 60, category_id: null }) })
+    ).toMatchObject({ name: 'No category', amount: '3 entries', say: 'September 2026' })
+    expect(row({ transactions: month('2026-09', 3, { amount: 60 }) })).toMatchObject({
+      name: 'Food',
+      amount: '€180',
+      say: 'No budget yet',
+      more: 'Your biggest spending without a budget.',
+    })
+    expect(row({ today: '2026-09-30', transactions: [] }, 14)).toMatchObject({
+      name: '14 months in a row',
+      amount: '3 entries',
+      of: 'to go',
+      say: 'Last day of the month',
+    })
+  })
+})

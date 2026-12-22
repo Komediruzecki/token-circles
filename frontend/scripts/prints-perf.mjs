@@ -1,18 +1,15 @@
 // ============================================================
-// prints-perf: what Progress's Prints section costs on a slow phone, in the built app.
+// prints-perf: what Progress costs on a slow phone with 26 years of entries, in the built app.
 //
 // Opens the app local-first on the example profiles (every month from 2000-01, so 26 prints and a
 // plate) at 390x844 and DPR 3, throttles the CPU through CDP, opens Progress and records the main
-// thread's long tasks in two windows:
+// thread's long tasks in two windows, and the page's markup:
 //
-//   open    from asking for Progress until its Prints divider is on the page: the page's first
-//           render (circles, advice, badges). The shelf waits for the task after it, so this is
-//           reported, not judged.
-//   prints  from then until every print's image is in: the shelf worked out and drawn, then the
-//           strip of prints scrolled to its end, since an image is drawn only once it comes near
-//           the screen.
+//   open    from asking for Progress until its circles, newest print, years and badges are on the
+//           page and its opening motion has run.
+//   sheet   from pressing the newest print until it is large in its sheet and paged one back.
 //
-// Budget (phase 4 design, section 7): no task over 50 ms in the prints window at 4x.
+// Budget: no task over 50 ms in either window at 4x, and under 150 kB of markup.
 //
 // Run it by hand before a release, not in CI, where load invents timings. Against a production
 // build in dist/, on a port of your own. vite.config.ts writes the export pages and version.json to
@@ -36,7 +33,7 @@ const RATES = (process.env.CPU || '1,4,6').split(',').map(Number)
 const RUNS = Number(process.env.RUNS || 5)
 const BUDGET_MS = 50
 const BUDGET_RATE = 4
-const PRINTS = 26
+const MARKUP_BUDGET = 150_000
 
 // The app's test ids, as playwright.config.ts names the attribute.
 selectors.setTestIdAttribute('data-test-id')
@@ -83,36 +80,54 @@ async function oneRun(browser, rate) {
           }, 0)
         })
     )
-    await page.getByTestId('progress-divider-prints').waitFor({ timeout: 60_000 })
-    const t1 = await page.evaluate(() => performance.now())
-    await page.getByTestId('prints-seal').waitFor({ timeout: 60_000 })
-    await page.getByTestId('progress-prints').scrollIntoViewIfNeeded()
-    const strip = page.getByTestId('prints-every')
-    await strip.waitFor({ timeout: 30_000 })
-    const deadline = Date.now() + 60_000
-    let images = 0
-    while (Date.now() < deadline) {
-      images = await strip.locator('img').count()
-      if (images >= PRINTS) break
-      // Along the strip a little at a time, as a thumb would.
-      await strip.evaluate((el) => el.scrollBy({ left: 300 }))
-      await page.waitForTimeout(150)
-    }
-    await page.waitForTimeout(500)
+    // Looked for once a frame by the page itself: Playwright's own waiting searches the document
+    // on the main thread, and would be measured along with the page.
+    const t1 = await page.evaluate(
+      () =>
+        new Promise((resolve, reject) => {
+          const until = performance.now() + 60_000
+          const look = () => {
+            const there = ['prints-seal', 'progress-years', 'badges-all'].every((id) =>
+              document.querySelector(`[data-test-id="${id}"]`)
+            )
+            if (there) resolve(performance.now())
+            else if (performance.now() > until) reject(new Error('Progress was not drawn in 60 s'))
+            else requestAnimationFrame(look)
+          }
+          look()
+        })
+    )
+    await page.waitForTimeout(2500)
     const t2 = await page.evaluate(() => performance.now())
+    const markup = await page
+      .getByTestId('progress-page')
+      .evaluate((el) => new TextEncoder().encode(el.outerHTML).length)
+
+    await page.getByTestId('prints-seal').scrollIntoViewIfNeeded()
+    await page.waitForTimeout(500)
+    const press = (id) =>
+      page.evaluate((testId) => {
+        setTimeout(() => document.querySelector(`[data-test-id="${testId}"]`).click(), 0)
+      }, id)
+    const t3 = await page.evaluate(() => performance.now())
+    await press('prints-seal')
+    await page.waitForTimeout(1500)
+    await press('sheet-previous')
+    await page.waitForTimeout(1500)
+    const t4 = await page.evaluate(() => performance.now())
+    await page.getByTestId('prints-figure').waitFor({ timeout: 30_000 })
     const tasks = await page.evaluate(() => window.__longTasks)
     await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 })
 
     const within = (from, to) => tasks.filter((t) => t.start >= from && t.start < to)
-    const open = within(t0, t1)
-    const prints = within(t1, t2)
+    const longest = (list) => Math.max(0, ...list.map((t) => t.ms))
+    const [open, sheet] = [within(t0, t2), within(t3, t4)]
     return {
       openMs: t1 - t0,
-      openLongest: Math.max(0, ...open.map((t) => t.ms)),
-      printsMs: t2 - t1,
-      printsLongest: Math.max(0, ...prints.map((t) => t.ms)),
-      printsOver: prints.filter((t) => t.ms > BUDGET_MS).length,
-      images,
+      openLongest: longest(open),
+      sheetLongest: longest(sheet),
+      over: [...open, ...sheet].filter((t) => t.ms > BUDGET_MS).length,
+      markup,
     }
   } finally {
     await context.close()
@@ -135,20 +150,17 @@ try {
   for (const rate of RATES) {
     const runs = []
     for (let i = 0; i < RUNS; i++) runs.push(await oneRun(browser, rate))
-    const short = runs.filter((r) => r.images < PRINTS)
-    if (short.length > 0) {
-      console.error(`${rate}x: only ${Math.min(...short.map((r) => r.images))} of ${PRINTS} images`)
-      process.exitCode = 2
-    }
-    const worst = Math.max(...runs.map((r) => r.printsLongest))
+    const worst = Math.max(...runs.map((r) => Math.max(r.openLongest, r.sheetLongest)))
+    const markup = Math.max(...runs.map((r) => r.markup))
     console.log(
       `${rate}x  open ${median(runs.map((r) => r.openMs)).toFixed(0)} ms, longest task ` +
-        `${median(runs.map((r) => r.openLongest)).toFixed(0)} ms (the page before the shelf)  |  prints ` +
-        `${median(runs.map((r) => r.printsMs)).toFixed(0)} ms, longest task ` +
-        `${median(runs.map((r) => r.printsLongest)).toFixed(0)} ms, worst run ${worst.toFixed(0)} ms, ` +
-        `${runs.reduce((n, r) => n + r.printsOver, 0)} over ${BUDGET_MS} ms in all runs`
+        `${median(runs.map((r) => r.openLongest)).toFixed(0)} ms  |  sheet, longest task ` +
+        `${median(runs.map((r) => r.sheetLongest)).toFixed(0)} ms  |  worst run ${worst.toFixed(0)} ms, ` +
+        `${runs.reduce((n, r) => n + r.over, 0)} over ${BUDGET_MS} ms in all runs  |  ` +
+        `${(markup / 1000).toFixed(0)} kB of markup`
     )
     if (rate === BUDGET_RATE && worst > BUDGET_MS) over = true
+    if (markup > MARKUP_BUDGET) over = true
   }
 } catch (e) {
   console.error(`Could not measure: ${e.message}`)
@@ -157,6 +169,6 @@ try {
   await browser.close()
 }
 if (process.exitCode !== 2) {
-  console.log(over ? `OVER BUDGET at ${BUDGET_RATE}x` : `Within budget at ${BUDGET_RATE}x`)
+  console.log(over ? 'OVER BUDGET' : 'Within budget')
   process.exitCode = over ? 1 : 0
 }
