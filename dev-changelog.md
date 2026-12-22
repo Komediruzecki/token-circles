@@ -83,6 +83,9 @@ All notable changes to Token Circles are documented here. The format is based on
   account: on 19 to 23 of 23 pages at 1024, 1280 and 1440 px. They stand beside the add button (right 92 px, the lane's
   edge), on the free strip a page ends with; at the top right while a dialog or the add fan is open (the phone's rule, moved
   out of its media query). Over Transactions' Back to top below 1,100 px (`data-back-to-top`). Tests at 800, 1024 and 1280.
+- **A toast's action was lost while the add button's fan was open**: the fan shut on `pointerdown`, the toast went back
+  to the foot of the screen with it, and the click ended beside it. Phones had this already in 6.0.x. The fan shuts on
+  the click now, after the action has run (`OrbitAdd.tsx`), tested with a mouse and with a tap.
 - **People.** The household chip ran under the amount at 390 px and less. A row's chips have a line of their own on a
   phone and end in an ellipsis when too long, and a person linked to the profile of the same name reads "Household".
 - **Goals at 320 px.** The ring is 72 px instead of 88, so "Emergency" no longer breaks in the middle.
