@@ -438,6 +438,29 @@ export function proposeLoanHistory(input: ProposeInput): LoanHistoryProposal {
     // Two rows on one stored date (a split) move together.
     placedOn.set(row.due_date, due?.due_date ?? row.due_date);
   }
+  // A linked transaction answers as it stands: its own amount and date, read now, so an edit since
+  // shows. A share of one charge for two installments keeps the share that was linked.
+  const chargeById = new Map(input.charges.map((charge) => [charge.id, charge]));
+  const rowsOf = new Map<number, number>();
+  for (const row of input.loanPayments) {
+    if (row.transaction_id != null)
+      rowsOf.set(row.transaction_id, (rowsOf.get(row.transaction_id) ?? 0) + 1);
+  }
+  const live = (transactionId: number | null | undefined, stored: number) => {
+    const charge = transactionId == null ? undefined : chargeById.get(Number(transactionId));
+    if (!charge) return { amount: Number(stored), charge: null };
+    const shared = (rowsOf.get(charge.id) ?? 0) > 1;
+    return {
+      amount: shared ? Number(stored) : chargeAmountOf(charge),
+      charge: {
+        date: charge.date.slice(0, 10),
+        amount: chargeAmountOf(charge),
+        text: bankTextOf(charge),
+        type: charge.type,
+        account_id: charge.account_id ?? null,
+      },
+    };
+  };
   for (const row of input.loanPayments) {
     const placed =
       row.role === 'installment' ? (placedOn.get(row.due_date) ?? row.due_date) : row.due_date;
@@ -448,7 +471,7 @@ export function proposeLoanHistory(input: ProposeInput): LoanHistoryProposal {
       due_date: placed,
       stored_due_date: row.due_date,
       role: row.role,
-      amount: Number(row.amount),
+      ...live(row.transaction_id, Number(row.amount)),
       run_id: row.run_id ?? null,
     });
   }
@@ -464,7 +487,7 @@ export function proposeLoanHistory(input: ProposeInput): LoanHistoryProposal {
       due_date: best?.due_date ?? payment.occurrence.slice(0, 10),
       stored_due_date: payment.occurrence.slice(0, 10),
       role: 'installment',
-      amount: Number(payment.amount),
+      ...live(payment.transaction_id, Number(payment.amount)),
       run_id: null,
     });
   }

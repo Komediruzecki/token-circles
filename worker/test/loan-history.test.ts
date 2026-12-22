@@ -290,6 +290,13 @@ describe('loan history on the Worker', () => {
         .bind(PROFILE, loan, b)
         .run()
     ).rejects.toThrow(/pays a bill/);
+    // Paid another way once per date and role, whichever device writes it.
+    const outside = DB().prepare(
+      `INSERT INTO loan_payments (profile_id, loan_id, transaction_id, due_date, role, amount, found_by, run_id)
+       VALUES (?, ?, NULL, '2016-03-10', 'installment', 404.14, 'person', ?)`
+    );
+    await outside.bind(PROFILE, loan, 'r4').run();
+    await expect(outside.bind(PROFILE, loan, 'r5').run()).rejects.toThrow(/UNIQUE/);
     // The routes say so in words.
     const linked = await send('POST', `/api/loans/${loan}/payments`, {
       links: [{ transaction_id: b, due_date: '2016-02-10', role: 'installment', amount: 404.14 }],

@@ -12,24 +12,33 @@ All notable changes to Token Circles are documented here. The format is based on
 ### Loan history, part 1: the matcher, its two tables and the routes (6.1.0)
 
 - **The matcher** (`shared/loanHistory/match.ts` `proposeLoanHistory`, pure, both runtimes): payee
-  first, the plan second, as approved in the 6.0.1 audit (section 6). The payee is learned from the
-  loan's linked payments (`loan_payments` rows and its bill's `bill_payments`): the marks most of
-  them share and some other charge carries too (`identity.ts`), or the bill's payee words when none
-  is linked. Full identity is every core mark; partial is a distinctive one (a core mark at least
-  three quarters of whose charges have full identity, such as a contract number). Due dates are
-  the plan's up to today, plus the months on the loan's day that the payee's charges reach before
-  the plan's first date or after its last, so a loan entered from today's balance still has its
-  history. Passes, each charge and due date taken once: A (full identity, the plan's amount within
-  15 days, an expense, on the linked payments' account: found), D (the plan's extra payments, fees,
-  interim interest, premiums and payout), two charges for one installment, one charge for two, B
-  (the payee at another amount: three or more in a row at one amount are one question), C (the
-  plan's amount within 10 days from a payee that is not one of its own in three or more months),
-  then what is left of the payee (an extra payment, a fee or a payout to add to the plan, or a
-  payment near its nearest due date). Amounts: cents for a loan that follows its bank, 1% for any
-  other, 3% for a kuna charge before 2023-01-01, converted at 7.53450. Answers `due`, `linked`,
-  `found`, `questions` and `not_found` with counts. Reads only.
+  first, the plan second, as approved in the 6.0.1 audit (section 6) and reworked after the review
+  of #937. The payee is learned from the loan's linked payments (`loan_payments` rows and its
+  bill's `bill_payments`): the marks a strict majority of them share and some other charge carries
+  too, month names and dates left out (`identity.ts`), or the bill's payee words when none is
+  linked. Due dates are the plan's up to today, plus the months on the loan's day the payee's
+  charges reach before or after it, so a loan entered from today's balance keeps its history.
+  Passes, each charge and due date taken once: A (full identity, the plan's amount within 15 days,
+  an expense, on the linked payments' account: found), D (the plan's extra payments, fees, interim
+  interest, premiums and payout), B the payee's splits, doubles and other amounts (more than 1.5
+  times or under a quarter of an installment is none; a transfer, another account or part of the
+  words is C), C another text that fits the plan within 10 days (asked once per text; one that
+  fits three months or more is asked about at its other amounts, splits and doubles too), C two or
+  three charges that together are an installment (to the cent from one day, one payee or the
+  category; or the category's parts repeating three months in a row within 10%), C the category
+  four in five of three or more linked payments share (not a catch-all), then what is left of the
+  payee (an extra payment, a fee or a payout to add to the plan, or a payment offered for the
+  nearest unpaid due date before it, up to 62 days back). Every kind but a split, a double and a
+  role is one question per group (due dates in a row of one kind and one text, with
+  `amount_min`, `amount_max`, `months`, `texts`). Amounts: cents for a loan that follows its bank,
+  1% for any other, 3% for a kuna charge before 2023-01-01, converted at 7.53450. Answers `due`,
+  `linked`, `found`, `questions` and `not_found` with counts. Reads only.
+- **Linked payments answer as they stand**: a row whose date is no due date any more (the loan's
+  day moved) pays the nearest one within 15 days and keeps its `stored_due_date`; a linked
+  transaction's amount and date are read live, except a share of one charge for two.
 - **Migration 0070 and IndexedDB v26**: `loan_payments` (loan, transaction or none for paid another
   way, due date, role, amount, found_by, run_id) and `loan_match_decisions` ("Not this loan").
+  One "paid another way" per date and role (a partial unique index; IndexedDB's `by_outside`).
   Rowid ids without AUTOINCREMENT, so taking a run back leaves `sqlite_sequence` as it was.
   Triggers refuse a transaction for two loans or for a loan and a bill on every write path, delete
   a transaction's or a loan's rows with it, and move the bill matcher's inputs on
@@ -48,8 +57,8 @@ All notable changes to Token Circles are documented here. The format is based on
   same checks (a loan the file has, a transaction once per date and role, never a bill's too);
   profile clear and delete, the example data reset and the time machine know both tables. The AI
   tools' `get_budgets_and_goals` answers each loan's `payments_linked` (both tables).
-- Speed: 6,000 transactions and a 30-year loan answer in a median of 37 to 54 ms on miniflare's
-  local D1 (`worker/test/loan-history.test.ts`, budget 100 ms).
+- Speed: 6,000 transactions and a 30-year loan answer within the 100 ms budget on miniflare's
+  local D1 (`worker/test/loan-history.test.ts`).
 
 ### The loan card's arrow is back, and what comparing every page with 6.0.0 found
 

@@ -14,7 +14,13 @@ import {
 import { bankDayOf } from '../../../../../shared/loanPayments'
 import { bankTermsOf } from '../../../../../shared/loanSchedule'
 import { localToday } from '../../../utils/period'
-import { getDB, LOAN_DECISIONS_STORE, LOAN_PAYMENTS_STORE, PAYMENTS_STORE } from '../idb'
+import {
+  getDB,
+  LOAN_DECISIONS_STORE,
+  LOAN_PAYMENTS_STORE,
+  loanOutsideKey,
+  PAYMENTS_STORE,
+} from '../idb'
 import {
   currentProfileRecord,
   idParam,
@@ -238,16 +244,34 @@ export async function loanPaymentsLink(
   }
   const runId = runIdOf()
   const createdAt = new Date().toISOString()
-  for (const link of links) {
-    await loanPayments.add({
-      profile_id: loan.profile_id,
-      loan_id: loan.id,
-      ...link,
-      run_id: runId,
-      created_at: createdAt,
-    })
+  try {
+    for (const link of links) {
+      await loanPayments.add({
+        profile_id: loan.profile_id,
+        loan_id: loan.id,
+        ...link,
+        ...(link.transaction_id === null
+          ? { outside_key: loanOutsideKey(loan.id, link.due_date, link.role) }
+          : {}),
+        run_id: runId,
+        created_at: createdAt,
+      })
+    }
+    await tx.done
+  } catch (error) {
+    // Another tab linked the same charge for the date, or marked it paid another way, meanwhile.
+    if ((error as { name?: string })?.name !== 'ConstraintError') throw error
+    await tx.done.catch(() => undefined)
+    const outside = links.some((l) => l.transaction_id === null)
+    return json(
+      {
+        error: outside
+          ? LOAN_HISTORY_MESSAGES.outsideAlready
+          : LOAN_HISTORY_MESSAGES.chargeTakenByLoan,
+      },
+      409
+    )
   }
-  await tx.done
   return json({ run_id: runId, linked: links.length }, 201)
 }
 

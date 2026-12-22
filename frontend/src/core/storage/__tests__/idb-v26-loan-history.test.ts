@@ -58,6 +58,7 @@ describe('loan history in IndexedDB', () => {
     const tx = opened.transaction(['loan_payments', 'loan_match_decisions'])
     expect([...tx.objectStore('loan_payments').indexNames].sort()).toEqual([
       'by_loan',
+      'by_outside',
       'by_payment',
       'by_profile',
       'by_transaction',
@@ -93,5 +94,15 @@ describe('loan history in IndexedDB', () => {
     await opened.add('loan_payments', { ...row, transaction_id: null, due_date: '2026-10-05' })
     await opened.add('loan_payments', { ...row, transaction_id: null, due_date: '2026-09-05' })
     expect(await opened.count('loan_payments')).toBe(4)
+    // Paid another way once per date and role: the key only such a row carries.
+    const outside = {
+      ...row,
+      transaction_id: null,
+      due_date: '2026-08-05',
+      outside_key: '3|2026-08-05|installment',
+    }
+    await opened.add('loan_payments', outside)
+    await expect(opened.add('loan_payments', { ...outside, run_id: 'r3' })).rejects.toThrow()
+    expect(await opened.count('loan_payments')).toBe(5)
   })
 })

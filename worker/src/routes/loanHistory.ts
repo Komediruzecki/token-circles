@@ -172,6 +172,9 @@ loanHistoryRoutes.get('/api/loans/:id/history', requireAuth, async (c) => {
 function refusalOf(err: unknown): string | null {
   const message = err instanceof Error ? `${err.message} ${String(err.cause ?? '')}` : String(err);
   if (/pays a bill/.test(message)) return LOAN_HISTORY_MESSAGES.chargeTakenByBill;
+  if (/UNIQUE constraint failed: loan_payments\.loan_id/i.test(message)) {
+    return LOAN_HISTORY_MESSAGES.outsideAlready;
+  }
   if (/pays another loan|UNIQUE constraint failed: loan_payments/i.test(message)) {
     return LOAN_HISTORY_MESSAGES.chargeTakenByLoan;
   }
