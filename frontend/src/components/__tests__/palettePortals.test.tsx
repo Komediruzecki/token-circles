@@ -4,16 +4,23 @@
  * Out there they have left the page's root, so without it they were drawn in the theme's colours.
  */
 import { render } from 'solid-js/web'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { setPage } from '../../core/appStore'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished } from 'vitest'
+import { setCurrentProfile, setPage } from '../../core/appStore'
 import { showConfirm } from '../../core/confirmStore'
+import { registerPageAdds } from '../../core/pageAddsRegistry'
 import { usePagePalette } from '../../core/palette'
 import ConfirmDialog from '../ConfirmDialog'
+import { GuidedOrbit } from '../GuidedOrbit'
 import InfoTip from '../InfoTip'
 import MultiSelectDropdown from '../MultiSelectDropdown'
+import { OrbitAdd } from '../OrbitAdd/OrbitAdd'
 import { RailStrip } from '../OrbitRail/RailDrawer'
 import OverflowMenu from '../OverflowMenu'
+import ToastContainer from '../ToastContainer'
+import { ViewOnlyBanner } from '../WriteGate'
 import type { JSX } from 'solid-js'
+import type { QuickEntryList } from '../../core/quickEntryLists'
+import type { Profile } from '../../types/models'
 
 let host: HTMLElement
 let dispose: () => void = () => {}
@@ -48,6 +55,14 @@ const openers: [string, () => JSX.Element, string][] = [
   ],
 ]
 
+const list = <T,>(): QuickEntryList<T> => ({
+  items: () => [],
+  status: () => 'ready',
+  profileId: () => 1,
+  isCurrent: () => true,
+  reload: () => {},
+})
+
 const byId = (id: string) => document.querySelector<HTMLElement>(`[data-test-id="${id}"]`)
 
 describe('what opens over a page that wears a palette', () => {
@@ -57,6 +72,7 @@ describe('what opens over a page that wears a palette', () => {
   afterEach(() => {
     dispose()
     host.remove()
+    setCurrentProfile(null)
     setPage('dashboard')
   })
 
@@ -73,25 +89,54 @@ describe('what opens over a page that wears a palette', () => {
     expect(byId(opened)!.closest('[data-palette]')).toBeNull()
   })
 
-  it("a dialog of the app's and the phone's strip wear the palette of the page on screen", () => {
+  it('what the app draws round a page wears the palette of the page on screen', () => {
     const Page = () => <div data-palette={usePagePalette('progress')} />
+    onTestFinished(registerPageAdds('accounts', { account: () => {} }))
+    setCurrentProfile({
+      id: 2,
+      name: 'Shared',
+      created_at: '2026-01-01T00:00:00.000Z',
+      is_owner: false,
+      visibility: 'household_view',
+    } satisfies Profile)
     dispose = render(
       () => (
         <>
           <RailStrip name={() => 'Progress'} page={() => 'progress'} />
+          <ViewOnlyBanner />
           <Page />
+          <OrbitAdd page={() => 'accounts'} onAddTransaction={() => {}} />
+          <GuidedOrbit
+            isOpen={() => true}
+            onClose={() => {}}
+            categories={list()}
+            accounts={list()}
+            onSave={() => {}}
+          />
           <ConfirmDialog />
+          <ToastContainer />
         </>
       ),
       host
     )
     void showConfirm('It goes for good.')
-    const dialog = host.querySelector('[role="alertdialog"], [role="dialog"]')!
-    const strip = host.querySelector('[data-rail-strip]')!
-    expect(dialog.closest('[data-palette]')).toBeNull()
-    expect(strip.closest('[data-palette]')).toBeNull()
+    const around = {
+      'the confirm dialog': '[role="alertdialog"]',
+      "the phone's strip": '[data-rail-strip]',
+      'the view-only notice': '[data-test-id="view-only-banner"]',
+      'the add button': '[data-test-id="orbit-add-btn"]',
+      'its fan': '[data-test-id="orbit-add-fan"]',
+      'the add form': '[role="dialog"][aria-label="Add transaction"]',
+      'the toasts': '[data-toast-container]',
+    }
+    const worn = () =>
+      Object.entries(around).map(([what, selector]) => {
+        const element = host.querySelector(selector)
+        expect(element, what).not.toBeNull()
+        return [what, element!.closest('[data-palette]')?.getAttribute('data-palette')]
+      })
+    expect(worn()).toEqual(Object.keys(around).map((what) => [what, undefined]))
     setPage('progress')
-    expect(dialog.closest('[data-palette="patina"]')).not.toBeNull()
-    expect(strip.closest('[data-palette="patina"]')).not.toBeNull()
+    expect(worn()).toEqual(Object.keys(around).map((what) => [what, 'patina']))
   })
 })

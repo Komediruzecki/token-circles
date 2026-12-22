@@ -162,6 +162,13 @@
   --circle-now-bg: color-mix(in oklab, var(--pt-spent) 18%, var(--pt-raised));
   --circle-now-line: transparent;
 
+  /* Choices and buttons are squared off, not pills. */
+  --control-radius: 10px;
+
+  /* From the edge of a phone's screen to the page's words, its title among them, on every page
+     that wears the palette. The page takes back the app's own gutter (--main-gutter) first. */
+  --pt-gutter: 20px;
+
   /* Built from the tokens above at :root, where they are still the theme's: built again here. */
   --skeleton-base: color-mix(in oklab, var(--pt-ink) 7%, transparent);
   --skeleton-shine: color-mix(in oklab, var(--pt-ink) 14%, transparent);
@@ -171,6 +178,12 @@
   --btn-primary-shadow: none;
   --btn-primary-bg-hover: color-mix(in oklab, var(--primary) 16%, transparent);
   --btn-primary-border-hover: var(--primary);
+}
+
+@media (max-width: 359px) {
+  [data-palette='patina'] {
+    --pt-gutter: 16px;
+  }
 }
 
 /* Inherited text took its colour from the document, so the scope sets it again; :where() lets any

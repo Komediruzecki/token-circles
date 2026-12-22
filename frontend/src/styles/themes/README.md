@@ -29,11 +29,18 @@ themes. The page's component calls `const palette = usePagePalette('progress')`
 - Under `[data-palette='patina']` the theme's tokens point at those, so a shared
   control needs nothing of its own.
 - While the page is on screen the document, the status bar and the phone's top strip
-  take its ground. The rail, the add button, tours and toasts stay in the theme.
+  take its ground. The rail and the tours stay in the theme.
+- On a phone the page's words stand `--pt-gutter` from the screen's edge, title included
+  (20 px, 16 under 360 px wide): the page takes back the app's gutter with
+  `margin-inline: calc(-1 * var(--main-gutter))` and pads with this one.
+- The add button is the page's ink there, and its fan the page's surfaces:
+  `OrbitAdd.module.css` points the rail's names it is drawn from (`--sidebar-*`) at the
+  palette for itself alone. The add form it opens wears the palette as a dialog does.
 - What opens in a `<Portal>` has left the page's root and has to carry the palette: a
   sheet or a dialog sets `data-palette={pagePalette()}`, a tip or a menu
   `data-palette={paletteOf(button)}`. `InfoTip`, `OverflowMenu`, `MultiSelectDropdown`,
-  `ConfirmDialog` and the period picker do.
+  `ConfirmDialog` and the period picker do. So do the toasts, and the notices over the page:
+  example data, view only.
 
 `src/__tests__/patinaPalette.test.ts` measures it, and fails when a new theme colour is
 not pointed at the palette.
