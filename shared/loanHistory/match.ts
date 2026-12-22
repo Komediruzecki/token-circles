@@ -97,6 +97,11 @@ export interface ProposeInput {
    * loan entered on 28 February for the 31st still has its months off the plan on the 31st.
    */
   billDay?: number | null;
+  /**
+   * The profile's catch-all categories ("Other", "Misc"): a category shared by the linked payments
+   * says nothing when it is one of these.
+   */
+  catchAllCategories?: readonly number[];
 }
 
 interface Due extends DueInstallment {

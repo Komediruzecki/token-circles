@@ -4,9 +4,9 @@
  *
  * - A charge's marks are the words of its bank text (beneficiary and description; the payor too
  *   for money coming in), lower case, accents off, punctuation trimmed from each end. A mark joined
- *   by a hyphen or a slash ("TEST-A", "0091/22") also gives its parts. Days, months, years and
- *   dates are left out ("03/2024", "2025", "05"): they change every month.
- * - The loan's core is the marks most of its linked payments share (all of them for one or two),
+ *   by a hyphen or a slash ("TEST-A", "0091/22") also gives its parts. Days, months, years,
+ *   dates and month names are left out ("03/2024", "2025", "05", "studeni"): they change.
+ * - The loan's core is the marks a strict majority of its linked payments share (both of two),
  *   and that some other charge carries too, so a reference number that changes every month is not
  *   part of it. With no linked payment, the bill's payee words are the core.
  * - Full identity: the charge carries every core mark. Partial: it carries a distinctive one, a
@@ -31,7 +31,77 @@ const CHANGES_EVERY_TIME = [
   /^\d+[.,]\d{2}$/,
 ];
 
-const changes = (mark: string) => CHANGES_EVERY_TIME.some((pattern) => pattern.test(mark));
+/**
+ * Month names, folded, in Croatian (nominative and genitive), English and German, long and short:
+ * a bank that writes the month ("RATA KREDITA studeni") changes a word every payment.
+ */
+const MONTH_NAMES = new Set([
+  'sijecanj',
+  'sijecnja',
+  'veljaca',
+  'veljace',
+  'ozujak',
+  'ozujka',
+  'travanj',
+  'travnja',
+  'svibanj',
+  'svibnja',
+  'lipanj',
+  'lipnja',
+  'srpanj',
+  'srpnja',
+  'kolovoz',
+  'kolovoza',
+  'rujan',
+  'rujna',
+  'listopad',
+  'listopada',
+  'studeni',
+  'studenoga',
+  'studenog',
+  'prosinac',
+  'prosinca',
+  'january',
+  'february',
+  'march',
+  'april',
+  'may',
+  'june',
+  'july',
+  'august',
+  'september',
+  'october',
+  'november',
+  'december',
+  'jan',
+  'feb',
+  'mar',
+  'apr',
+  'jun',
+  'jul',
+  'aug',
+  'sep',
+  'sept',
+  'oct',
+  'nov',
+  'dec',
+  'januar',
+  'janner',
+  'februar',
+  'marz',
+  'maerz',
+  'mrz',
+  'mai',
+  'juni',
+  'juli',
+  'oktober',
+  'dezember',
+  'okt',
+  'dez',
+]);
+
+const changes = (mark: string) =>
+  MONTH_NAMES.has(mark) || CHANGES_EVERY_TIME.some((pattern) => pattern.test(mark));
 
 /** Lower case and accents off, for a whole text at once. */
 function fold(text: string): string {
@@ -120,7 +190,8 @@ export function learnIdentity(
     for (const marks of seedMarks) {
       for (const mark of marks) tally.set(mark, (tally.get(mark) ?? 0) + 1);
     }
-    const most = Math.max(1, Math.ceil(seedMarks.length / 2));
+    // A strict majority: both of two, two of three.
+    const most = Math.floor(seedMarks.length / 2) + 1;
     for (const [mark, n] of tally) {
       // In most of the seeds, and on some other charge too: a one-off reference is not the payee.
       if (n >= most && (counts.get(mark) ?? 0) > 1) core.add(mark);
