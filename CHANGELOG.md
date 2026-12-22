@@ -19,6 +19,7 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **Accounts shows what you own and what you owe.** With a home or a counted loan, net worth comes first, then cash, savings, your property and what's owed, which add up to it.
 - **Retirement starts from your savings and investments.** A home or a car isn't money a plan can grow, so it stays out, and the field says "Savings and investments today".
 - **Cash flow adds up, whatever the period.** The chart on Analytics follows the month, year or range you pick, and shows what you kept or took from savings. On a phone it lists where the money came from and where it went.
 
