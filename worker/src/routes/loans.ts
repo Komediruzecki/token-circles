@@ -21,6 +21,7 @@ import { accept, HttpError } from '../http';
 import * as db from '../db';
 import { localToday } from '../local-date';
 import { bankTermsOf, calculateLoan, loanStatus } from '../../../shared/loanSchedule';
+import { checkLoanProperty, followLoanWithProperty } from '../net-worth';
 import type { LoanInput, LoanPrepayment, LoanRatePeriod } from '../../../shared/loanSchedule';
 
 // Port of backend/routes/loans.js + backend/repositories/loansRepo.js.
@@ -120,8 +121,12 @@ loansRoutes.get('/api/loans', requireAuth, async (c) => {
 loansRoutes.post('/api/loans', requireAuth, async (c) => {
   const pid = await getProfileId(c);
   const { rate_periods: ratePeriods, ...loan } = accept(checkLoanCreate(await c.req.json()));
+  // The property it paid for is one of this profile's (migration 0075).
+  await checkLoanProperty(c.env.DB, pid, loan.property_account_id);
   const res = await db.insert(c.env.DB, 'loans', { ...loan, profile_id: pid });
   const loanId = res.meta.last_row_id;
+  // A home and its loan count together: the property's switch takes the loan's answer.
+  await followLoanWithProperty(c.env.DB, pid, loan, loan);
 
   // Only the periods sent. The loan's own interest_rate is the engine's base rate for every month
   // no period covers (shared/loanSchedule.ts); a period copying it from month 1 used to be added
@@ -189,8 +194,12 @@ loansRoutes.put('/api/loans/:id', requireAuth, async (c) => {
   );
   const body = await c.req.json();
   const { rate_periods: ratePeriods, ...edit } = accept(checkLoanEdit(body, existing));
+  if (edit.property_account_id !== undefined) {
+    await checkLoanProperty(c.env.DB, pid, edit.property_account_id);
+  }
   if (Object.keys(edit).length > 0) {
     await db.update(c.env.DB, 'loans', edit, 'id = ? AND profile_id = ?', id, pid);
+    await followLoanWithProperty(c.env.DB, pid, edit, { ...existing, ...edit });
   }
 
   if (ratePeriods !== undefined) {

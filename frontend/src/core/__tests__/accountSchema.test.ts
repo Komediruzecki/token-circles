@@ -35,6 +35,7 @@ describe('a new account', () => {
         notes: '',
         credit_limit: null,
         credit_rate: null,
+        in_net_worth: 1,
       },
     })
   })
@@ -66,6 +67,7 @@ describe('a new account', () => {
         notes: 'For the summer',
         credit_limit: null,
         credit_rate: null,
+        in_net_worth: 1,
       },
     })
   })
@@ -266,7 +268,7 @@ describe('a credit card and an overdraft', () => {
     expect(ACCOUNT_TYPES).toContain('credit')
     expect(readAccountType(' Credit ')).toBe('credit')
     expect(ACCOUNT_TYPE_WORDS.credit).toBe('a credit card')
-    expect(M.type).toBe('Choose Giro, Savings, Investment, Cash or Credit Card.')
+    expect(M.type).toBe('Choose Giro, Savings, Investment, Cash, Credit Card or Property.')
   })
 
   it('takes a limit and a rate on a credit card or a Giro account, and on no other type', () => {

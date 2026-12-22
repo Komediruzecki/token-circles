@@ -6,7 +6,7 @@ import type { AppEnv } from '../index';
 import { requireAuth } from '../auth';
 import { getDetailProfileIds, getSummaryProfileIds } from '../profile';
 import * as db from '../db';
-import { localMonthsBack, localNow, localToday } from '../local-date';
+import { localMonthsBack, localNow, localToday, requestTimeZone } from '../local-date';
 import {
   excludeCategorySql,
   includeExcludedFromRequest,
@@ -27,6 +27,8 @@ import {
   type RowEffect,
 } from '../../../shared/balanceAnchors';
 import { toCents } from '../../../shared/money';
+import { isMoneyAccount, moneyToday, monthPointDay } from '../../../shared/netWorth';
+import { loadNetWorth } from '../net-worth';
 
 // Port of backend/routes/dashboard.js — read-only aggregations over
 // transactions / accounts / budgets / bills. Every response object is built by
@@ -207,14 +209,13 @@ dashboardRoutes.get('/api/dashboard', requireAuth, async (c) => {
     ...netT.params
   );
 
-  // Account balances.
-  const accounts = await db.all<AccountRow>(
-    c.env.DB,
-    `SELECT id, name, type, currency, balance, starting_balance, starting_date
-       FROM accounts WHERE profile_id ${inClause.sql}`,
-    inClause.param
-  );
-  const balance = accounts.reduce((sum, a) => sum + (a.balance || 0), 0);
+  // Net worth (shared/netWorth.ts): the money accounts' balances, plus property, less what the
+  // counted loans owe today. Without property or a counted loan it is the sum of the balances, as
+  // it always was.
+  const worth = await loadNetWorth(c.env.DB, pids, requestTimeZone(c), { history: true });
+  const accounts: AccountRow[] = worth.accounts.filter((a) => isMoneyAccount(a.type));
+  const parts = worth.book.on(today, moneyToday(accounts));
+  const balance = parts.total;
 
   // The change under Net Worth: how far the balances it sums moved in the month, by the same rule
   // that computes each account's balance (shared/balanceAnchors.ts periodBalanceChange): anchors
@@ -286,6 +287,12 @@ dashboardRoutes.get('/api/dashboard', requireAuth, async (c) => {
       }
       momBalanceDelta = toCents(sum);
     }
+    // Property and loans by their own value on each end: an installment moves net worth by its
+    // interest. The month's end is today while it runs, so a payment due later is not yet made.
+    const endDay = endDate > today ? today : endDate;
+    momBalanceDelta = toCents(
+      momBalanceDelta + worth.book.beyondMoney(endDay) - worth.book.beyondMoney(prevEndDate)
+    );
   }
 
   // Upcoming bills: the active ones that fall due from today through the next 30 days, by the one
@@ -310,11 +317,27 @@ dashboardRoutes.get('/api/dashboard', requireAuth, async (c) => {
     includeExcluded
   );
   const peopleLoans = await computeProfilesPeopleLoansNetWorth(c.env.DB, c.get('userId'), pids);
+  // The loans not answered yet, each with what it owes, for the profiles whose rows the caller
+  // reads: a Totals only profile's count in the sums alone.
+  const detailSet = new Set(detailPids);
+  const unanswered = worth.book
+    .lines(today)
+    .loans.filter(
+      (line, i) => line.status === 'unanswered' && detailSet.has(worth.loans[i]!.profile_id)
+    )
+    .map(({ id, name, owed }) => ({ id, name, owed }));
 
   return c.json({
     totalIncome: summary.income,
     totalExpenses: summary.expense,
     balance,
+    netWorth: {
+      money: parts.money,
+      property: parts.property,
+      loans: parts.loans,
+      leftOut: parts.leftOut,
+      unanswered,
+    },
     incomeByCategory: [],
     expenseByCategory,
     recentTransactions: recent,
@@ -587,16 +610,26 @@ dashboardRoutes.get('/api/dashboard/net-worth', requireAuth, async (c) => {
   const inClause = db.inList(pids);
   const detailSet = new Set(detailPids);
 
-  // Account balances: sum across summaryPids for totalNetWorth, expose individual rows only for detailPids.
-  const allAccounts = await db.all<AccountRow & { profile_id: number }>(
-    c.env.DB,
-    `SELECT id, name, type, currency, balance, profile_id FROM accounts WHERE profile_id ${inClause.sql}`,
-    inClause.param
-  );
-  const totalNetWorth = allAccounts.reduce((sum, a) => sum + (a.balance || 0), 0);
-  const accounts: AccountRow[] = allAccounts
+  // Net worth and its parts (shared/netWorth.ts) across summaryPids; individual rows, accounts,
+  // properties and loans alike, only for detailPids.
+  const today = localToday(c);
+  const worth = await loadNetWorth(c.env.DB, pids, requestTimeZone(c), { history: true });
+  const money = moneyToday(worth.accounts);
+  const parts = worth.book.on(today, money);
+  const accounts = worth.accounts
     .filter((a) => detailSet.has(a.profile_id))
-    .map(({ id, name, type, currency, balance }) => ({ id, name, type, currency, balance }));
+    .map(({ id, name, type, currency, balance, in_net_worth }) => ({
+      id,
+      name,
+      type,
+      currency,
+      balance,
+      in_net_worth,
+    }));
+  const lines = worth.book.lines(today);
+  const detailAccounts = new Set(accounts.map((a) => a.id));
+  const propertyLines = lines.properties.filter((line) => detailAccounts.has(line.id));
+  const loanLines = lines.loans.filter((_, i) => detailSet.has(worth.loans[i]!.profile_id));
 
   // Monthly net flow (income - expense) across all transactions.
   const net = internalTransferNettingSql('', pids);
@@ -625,15 +658,17 @@ dashboardRoutes.get('/api/dashboard/net-worth', requireAuth, async (c) => {
   const sortedMonths = Object.keys(monthlyMap).sort();
   if (sortedMonths.length > 0) {
     const totalNet = Object.values(monthlyMap).reduce((s, mm) => s + mm.net, 0);
-    // Opening balance = current net worth - total net accumulated.
-    const opening = totalNetWorth - totalNet;
+    // Only money is walked back through the entries: opening = the money accounts now - the net
+    // accumulated. Property and loans add their own value at each month's end.
+    const opening = money - totalNet;
 
     let balance = opening;
     for (const mm of sortedMonths) {
       balance += monthlyMap[mm]!.net;
+      const beyond = worth.book.beyondMoney(monthPointDay(mm, today));
       timeline.push({
         month: mm,
-        balance: Math.round(balance * 100) / 100,
+        balance: Math.round((balance + beyond) * 100) / 100,
         netChange: Math.round(monthlyMap[mm]!.net * 100) / 100,
       });
     }
@@ -642,8 +677,15 @@ dashboardRoutes.get('/api/dashboard/net-worth', requireAuth, async (c) => {
   const peopleLoans = await computeProfilesPeopleLoansNetWorth(c.env.DB, c.get('userId'), pids);
 
   return c.json({
-    totalNetWorth: Math.round(totalNetWorth * 100) / 100,
+    totalNetWorth: parts.total,
+    money: parts.money,
+    property: parts.property,
+    loans: parts.loans,
+    leftOut: parts.leftOut,
     accounts,
+    propertyLines,
+    loanLines,
+    asksForHome: lines.asksForHome,
     timeline,
     ...(peopleLoans ? { peopleLoans } : {}),
   });

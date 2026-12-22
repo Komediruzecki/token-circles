@@ -9,6 +9,50 @@ All notable changes to Token Circles are documented here. The format is based on
 
 ## [Unreleased]
 
+### Net worth subtracts what the loans owe, and adds property (part 1: the rule, the columns, the API)
+
+**The rule** (`shared/netWorth.ts`, both runtimes, every day it is asked about): money accounts +
+property - what each counted loan owes that day. A loan owes nothing before its payout (without a
+`payout_date`, before a month ahead of the first payment), its principal until the first payment, then
+`balance` after the last due date on or before the day, from its own schedule (`amortize`); nothing
+once paid off. A property (account type `property`) counts from its first value on (its starting
+date, its first balance check, or the day it was made) at `balanceAsOf`, or at its stored balance
+less later rows while it has no check. `netWorthBook(accounts, loans)` reads a scope once and answers
+`on(day, money)`, `beyondMoney(day)` and `lines(day)` (each property with what its counted loans owe
+and `yours`, each loan with `owed` and `status`, and `asksForHome` when a housing loan counts with no
+property at all; loans carry no kind, so `isHousingLoanName` reads the name, English and Croatian).
+
+**Migration 0075.** `loans.in_net_worth` (1 counts, 0 left out, NULL not answered; every loan saved
+before it is NULL and counts for nothing until answered, so no figure drops overnight),
+`loans.property_account_id` (cleared by the trigger `loans_property_when_account_deleted`, and by
+`deleteAccount` in local-first), `accounts.in_net_worth` (NOT NULL DEFAULT 1, read for a property
+only). No new store: IndexedDB stays at 26; `normalizeLoan` and `normalizeAccount` give the defaults.
+
+**Writes.** `checkLoanCreate` gives a new loan `in_net_worth: 1` and no property unless the body
+says otherwise; `checkLoanEdit` takes 0, 1 or empty (back to not answered). Both runtimes refuse a
+`property_account_id` that is not a property of the loan's own profile, at the field. A loan's write
+that sets its answer or its property sets its property's switch to the loan's answer
+(`propertySwitchAfterLoanWrite`), and a property left out leaves every loan that names it out, so a
+home and its loan count together. `ACCOUNT_TYPES` gains `property` (`MONEY_ACCOUNT_TYPES` is the
+rest); every chooser offers `MONEY_ACCOUNT_TYPES` for now, and the Accounts form offers Property in
+part 3. A Worker restore moves `property_account_id` to the account's new id, or clears it.
+
+**Reads.** `/api/dashboard`: `balance` is net worth, `momBalanceDelta` adds property and loans at
+each end (the month's end is today while it runs), and `netWorth` holds `money`, `property`,
+`loans`, `leftOut` and the loans not answered yet (`unanswered`, the caller's detail profiles only).
+`/api/dashboard/net-worth`: `totalNetWorth` and the same parts, `propertyLines`, `loanLines`,
+`asksForHome`; its timeline walks money back through the entries and adds property and loans at
+each month's end. The MCP `get_overview` answers `netWorthParts`. Retirement's facts and local-first's
+leave property out; the field is "Savings and investments today". The emergency fund and the
+guidance facts pick accounts by type already and read no property. A Totals only profile is in every
+sum and in no list (`worker/test/net-worth-household.test.ts`).
+
+**Tests.** `frontend/src/core/__tests__/netWorth.test.ts` (the payout, the 31st, the owner's example
+of 150,000 owed on a home worth 200,000, an installment moving net worth by its interest alone, a
+home sold), the contract scenarios in `shared/contract/scenarios/netWorth.ts` and a backup scenario.
+The audit's example holds too: accounts of 45,756.40 less 2,333.73 owed are 43,422.67, both parts
+shown.
+
 ### Creates that count once: a second press after a lost answer adds nothing
 
 - **A create whose answer never came was added again by a second press**: money put into a goal, an extra payment, a

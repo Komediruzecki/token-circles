@@ -1449,9 +1449,15 @@ export async function restoreBackup(
       ...withProfile(row, `accounts[${index}]`),
       drift_check: row.drift_check ?? defaultDriftCheck(row.type),
     }));
-    const loanMap = await insertMappedRows('loans', data.loans, (row, index) =>
-      withProfile(row, `loans[${index}]`)
-    );
+    // A loan's property (migration 0075) is one of the restored accounts; a link to one the file
+    // does not carry is cleared, as deleting the account clears it.
+    const loanMap = await insertMappedRows('loans', data.loans, (row, index) => ({
+      ...withProfile(row, `loans[${index}]`),
+      property_account_id:
+        row.property_account_id === null || row.property_account_id === undefined
+          ? row.property_account_id
+          : (accountMap.get(Number(row.property_account_id)) ?? null),
+    }));
     const tagMap = await insertMappedRows('tags', data.tags, (row, index) =>
       withProfile(row, `tags[${index}]`)
     );

@@ -51,6 +51,14 @@
  * residual against the amount borrowed and the type, the payout against the first payment, the
  * interest-only months against the term.
  *
+ * Net worth (migration 0075, shared/netWorth.ts):
+ *
+ * - `in_net_worth` is yes or no, stored as 1 or 0, or empty (not answered yet). A new loan the
+ *   body says nothing about counts: 1. An edit that sends it empty takes the answer back.
+ * - `property_account_id` names the property account the loan paid for, or nothing. Which
+ *   accounts it may name is up to the runtime: a property in the loan's own profile
+ *   (`LOAN_MESSAGES.propertyAccount`).
+ *
  * A refusal of a rate period in a loan's list is said at `rate_periods.<index>.<field>`, the
  * period's place in the list sent, so a form can mark the field in that row.
  */
@@ -111,6 +119,8 @@ export const LOAN_MESSAGES = {
   interestOnlyTerm: 'Keep the interest-only months below the term.',
   paidOnReal: 'Enter a real date, written like 2026-03-15, or leave it empty.',
   paidOnUnknown: "This loan's first payment date cannot be read, so there is no day to count from.",
+  inNetWorth: 'Say yes or no to counting the loan in net worth.',
+  propertyAccount: 'Choose one of your property accounts, or none.',
 } as const;
 
 const M = LOAN_MESSAGES;
@@ -167,6 +177,10 @@ export interface LoanFields extends BankTermFields {
   term_months: number;
   start_date: string;
   rate_periods: RatePeriodFields[];
+  /** 1 counts what it owes in net worth, 0 leaves it out, null is not answered yet. */
+  in_net_worth: number | null;
+  /** The property account it paid for; null for none. */
+  property_account_id: number | null;
 }
 
 /** What an edit changes: any of a loan's fields, the rate periods as the whole new list. */
@@ -280,7 +294,24 @@ const READERS: { [K in Scalar]: (raw: unknown) => Read<LoanFields[K]> } = {
     const months = wholeWithin(raw, 1, MAX_TERM_MONTHS);
     return months === null ? { error: M.interestOnly } : { value: months };
   },
+  in_net_worth: (raw) => {
+    if (isBlank(raw)) return { value: null };
+    const read = readFlag(raw, M.inNetWorth, false);
+    return 'error' in read ? read : { value: read.value ? 1 : 0 };
+  },
+  property_account_id: (raw) => {
+    if (isBlank(raw) || raw === 0 || raw === '0') return { value: null };
+    const id = asNumber(raw);
+    return id !== null && Number.isSafeInteger(id) && id > 0
+      ? { value: id }
+      : { error: M.propertyAccount };
+  },
 };
+
+/** The net worth fields, which a new loan's body may leave out: it then counts, with no property. */
+const NET_WORTH_DEFAULTS = { in_net_worth: 1, property_account_id: null } as const;
+const isNetWorthField = (field: string): field is keyof typeof NET_WORTH_DEFAULTS =>
+  field in NET_WORTH_DEFAULTS;
 
 const SCALARS = Object.keys(READERS) as Scalar[];
 
@@ -437,6 +468,10 @@ export function checkLoanCreate(body: unknown): Checked<LoanFields> {
   const fields: FieldErrors = {};
   for (const field of SCALARS) {
     if (isBankTerm(field) && record[field] === undefined) continue;
+    if (isNetWorthField(field) && isBlank(record[field])) {
+      (value as Record<string, unknown>)[field] = NET_WORTH_DEFAULTS[field];
+      continue;
+    }
     const read = READERS[field](record[field]);
     if ('error' in read) fields[field] = read.error;
     else (value as Record<string, unknown>)[field] = read.value;

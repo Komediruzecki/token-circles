@@ -339,7 +339,11 @@ export function deriveSettings(
 
   if (!isSet('netWorth') && facts.netWorth !== null && facts.netWorth !== 0) {
     settings.netWorth = facts.netWorth;
-    filled.push({ field: 'netWorth', value: facts.netWorth, source: 'Total of your accounts' });
+    filled.push({
+      field: 'netWorth',
+      value: facts.netWorth,
+      source: 'Your savings and investment accounts',
+    });
   } else if (facts.netWorth === null) {
     missing.push('netWorth');
   }

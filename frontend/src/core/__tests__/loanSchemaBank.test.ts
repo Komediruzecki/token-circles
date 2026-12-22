@@ -45,6 +45,8 @@ describe("a loan's bank terms", () => {
         bank_rounding: 1,
         payout_date: '2027-01-08',
         interest_only_months: 6,
+        in_net_worth: 1,
+        property_account_id: null,
       },
     })
   })

@@ -27,6 +27,7 @@ import { importRuleTypes } from './importRuleTypes';
 import { importSources } from './importSources';
 import { loanHistory } from './loanHistory';
 import { loanPayments } from './loanPayments';
+import { netWorth } from './netWorth';
 import { payeeWords } from './payeeWords';
 import { loanCostScenarios, loanScenarios } from './loans';
 import { people } from './people';
@@ -81,6 +82,7 @@ export const SCENARIOS: Readonly<Record<string, readonly Scenario[]>> = {
   loanCosts: loanCostScenarios,
   loanPayments,
   loanHistory,
+  netWorth,
   people,
   remembered,
   teach,
