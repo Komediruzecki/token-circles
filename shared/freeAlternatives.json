@@ -24,6 +24,7 @@
       "what": "The national and local channels in HD, over the air, for more than 97% of people in Croatia.",
       "link": "https://gledajbezbrige.oiv.hr/",
       "runsOn": ["TV"],
+      "onlyIn": ["Europe/Zagreb"],
       "checkedOn": "2026-12-22"
     },
     "navidrome": {
@@ -1408,7 +1409,7 @@
       "freePlans": [
         {
           "service": "Todoist",
-          "what": "The main features, without custom reminders.",
+          "what": "Five projects, without custom reminders.",
           "link": "https://www.todoist.com/pricing"
         }
       ],
@@ -1506,7 +1507,7 @@
       "programs": [
         {
           "tool": "jitsi",
-          "giveUp": "Large meetings. The free service ends at 25 connected devices a month.",
+          "giveUp": "Long and large meetings. The free site ends a meeting after 95 minutes, and its terms allow 25 devices a month.",
           "move": "easy",
           "how": "Open a link in the browser and send it on."
         },
@@ -2003,7 +2004,7 @@
         {
           "service": "Hevy",
           "names": ["Hevy"],
-          "what": "Routines, progress and friends.",
+          "what": "Free, without ads. Unlimited routines and your whole history are in Pro.",
           "link": "https://www.hevyapp.com/"
         }
       ],

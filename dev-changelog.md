@@ -20,8 +20,8 @@ All notable changes to Token Circles are documented here. The format is based on
 - **Which entry a bill gets** (`entryFor`). The entry's name has to stand in the bill's name as whole
   words, the longest name wins, and `matchBrand`, the app's own reading, has to see one brand in both.
   Names that are ordinary words (Calm, Linear, Render, Zoom) count only with a plan's words beside
-  them. So a gym called "Strong" gets nothing. A program can be for some countries only: it is told
-  by the device's time zone, on the device.
+  them. So a gym called "Strong" gets nothing. A program can be for one country only (TV by antenna
+  and Zagreb's libraries are): it is told by the device's time zone, on the device.
 - **Twelve months.** An entry, a program or a free plan checked more than 12 calendar months ago is
   not shown, by the person's own date.
 - **The sheet** (`features/freeAlternatives/`). One row under the figures in Bills' drawer, and in the
@@ -36,7 +36,9 @@ All notable changes to Token Circles are documented here. The format is based on
   fetch it. When it can't load there is no row, and `holdChunkReload` keeps the failure from
   reloading the page under a half-typed form.
 - **Bills' drawer is keyed on the bill's id** (`BillsRedesign.tsx`), not on its row object: a re-read
-  of the list, such as on coming back to the tab from a link, made the whole drawer again.
+  of the list, such as on coming back to the tab from a link, made the whole drawer again. As the
+  drawer now stays when its bill turns paid, Mark paid gives focus to it on leaving
+  (`keepFocusFrom`), where focus went to the page.
 - **The Dashboard's focused views** (`DashboardRedesign.module.css`, `.focusFade`): the fade kept its
   last frame (`both`), which leaves the view a stacking context, so the bill editor opened in it lay
   under the page's header and add button. It has no fill mode now.

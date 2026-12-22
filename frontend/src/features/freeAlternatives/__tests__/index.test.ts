@@ -303,12 +303,39 @@ describe('what a bill’s sheet gets', () => {
   })
 
   it('has something to show for every name', () => {
-    for (const entry of entries)
+    for (const entry of entries.filter((e) => e.id !== 'pay-tv'))
       for (const name of [...entry.names, ...(entry.exactNames ?? [])])
         for (const timeZone of ['Europe/Zagreb', 'America/Los_Angeles', undefined])
           expect(answersFor(index, name, { ...HERE, timeZone })?.count ?? 0, name).toBeGreaterThan(
             0
           )
+  })
+
+  it('has the antenna answer, which is about Croatia, only there', () => {
+    // EON TV, A1 TV and Telemach are sold in other countries too, where nothing in the entry holds.
+    for (const name of ['MAXtv', 'EON TV', 'A1 TV', 'Telemach TV']) {
+      const at = (timeZone: string | undefined) => answersFor(index, name, { ...HERE, timeZone })
+      expect(at('Europe/Zagreb')?.programs.map((p) => p.tool.name)).toEqual(['TV by antenna'])
+      for (const zone of ['Europe/Ljubljana', 'Europe/Belgrade', 'Europe/Sarajevo', undefined])
+        expect(at(zone), `${name} in ${zone}`).toBeNull()
+    }
+  })
+
+  it('says nothing about Croatia anywhere else', () => {
+    const local = /Croat|Zagreb|\.hr\//
+    const elsewhere = [
+      ...Object.values(index.tools)
+        .filter((tool) => !tool.onlyIn)
+        .map((tool) => [tool.name, tool.what, tool.link]),
+      ...entries.flatMap((entry) => [
+        [entry.id, entry.why],
+        ...entry.freePlans.map((plan) => [entry.id, plan.what, plan.link]),
+        ...entry.programs
+          .filter((program) => !index.tools[program.tool]?.onlyIn)
+          .map((program) => [entry.id, program.giveUp, program.how]),
+      ]),
+    ]
+    expect(elsewhere.filter((texts) => local.test(texts.join(' ')))).toEqual([])
   })
 
   it('offers a city library only where it is', () => {
