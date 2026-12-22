@@ -291,6 +291,8 @@
 
 .tagCardActions {
   display: flex;
+  /* Five buttons are wider than the card on a 320 px phone, which cut the first one off. */
+  flex-wrap: wrap;
   gap: 6px;
   padding: 0 12px 12px;
   justify-content: flex-end;
