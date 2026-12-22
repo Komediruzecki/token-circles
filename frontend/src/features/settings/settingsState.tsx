@@ -22,9 +22,9 @@ import { isExampleProfileName } from '../../core/demoMode'
 import { entryQueueWrites } from '../../core/entryQueue'
 import { eraseEverything } from '../../core/eraseEverything'
 import { takeHashParam } from '../../core/hashRoute'
+import { askAfterOwnEntry } from '../../core/keptInBrowser'
 import { backupDateIn, forgetLastBackup, recordBackup } from '../../core/lastBackup'
 import { isTotalsOnlyRefusal, TOTALS_ONLY_REASON } from '../../core/loadFailure'
-import { forgetOwnData, markOwnData } from '../../core/ownEntries'
 import { keepRestoreNotice, takeRestoreNotice } from '../../core/restoreNotice'
 import {
   isTabVisible,
@@ -45,6 +45,7 @@ import {
 import { theme } from '../../core/theme'
 import { loadChartExportSettings } from '../../utils/chartExportSettings'
 import { localToday } from '../../utils/period'
+import { saveFile } from '../../utils/saveFile'
 import { createBaseCurrencyForm } from '../baseCurrencyForm'
 import {
   createAccountEmailForm,
@@ -67,6 +68,9 @@ import type { SettingsTab, SettingsView } from '../../core/settingsStore'
 import type { ExportData } from '../../types/storage'
 import type { ChartExportSettings } from '../../utils/chartExportSettings'
 import type { WeekOneSettings } from '../WeekOneMails'
+
+/** How long the reload after a restore waits for the browser's answer to "keep this data". */
+const RESTORE_ASK_WAIT_MS = 2_000
 
 export function createSettingsState() {
   const currencyForm = createBaseCurrencyForm({
@@ -780,12 +784,7 @@ export function createSettingsState() {
       if (!response.ok) throw new Error('Export failed')
 
       const blob = await response.blob()
-      const url = URL.createObjectURL(blob)
-      const a = document.createElement('a')
-      a.href = url
-      a.download = `finance-backup-all-profiles-${localToday()}.json`
-      a.click()
-      URL.revokeObjectURL(url)
+      saveFile(blob, `finance-backup-all-profiles-${localToday()}.json`)
       // Settings, Data says when the data here was last backed up: the file's own date, which a
       // restore of it sets again (core/lastBackup.ts). An account's data is on the server.
       if (getStorageMode() === 'serverless') {
@@ -823,12 +822,7 @@ export function createSettingsState() {
       })
       if (!response.ok) throw await apiErrorFrom(response)
       const blob = await response.blob()
-      const url = URL.createObjectURL(blob)
-      const a = document.createElement('a')
-      a.href = url
-      a.download = `${type}-${profileFileLabel()}-${localToday()}.${fmt}`
-      a.click()
-      URL.revokeObjectURL(url)
+      saveFile(blob, `${type}-${profileFileLabel()}-${localToday()}.${fmt}`)
     } catch (error) {
       // A selection that takes in a profile shared as totals only: say why, not just that it failed.
       if (isTotalsOnlyRefusal(error)) toast(TOTALS_ONLY_REASON, 'info')
@@ -862,11 +856,17 @@ export function createSettingsState() {
       // any toast shown now.
       keepRestoreNotice(outcome.profiles_made_private, outcome.receipts_without_file.length)
       if (getStorageMode() === 'serverless') {
-        // The data here is now that backup's: its date is the last backup's, and a profile of the
-        // person's own in it is data of their own (core/ownEntries.ts, which asks to keep it).
+        // The data here is now that backup's: its date is the last backup's. With a profile of the
+        // person's own in it, the browser is asked to keep it now, before the reload: in a fresh
+        // Home Screen app this is the moment that matters most (core/keptInBrowser.ts). The reload
+        // waits for the answer a short while at most.
         recordBackup(data.export_date)
-        if ((data.profiles ?? []).some((profile) => !isExampleProfileName(profile.name)))
-          markOwnData()
+        if ((data.profiles ?? []).some((profile) => !isExampleProfileName(profile.name))) {
+          await Promise.race([
+            askAfterOwnEntry(undefined, { soon: true }).catch(() => false),
+            new Promise((resolve) => setTimeout(resolve, RESTORE_ASK_WAIT_MS)),
+          ])
+        }
       }
       toast('Backup restored successfully.', 'success')
       window.location.reload()
@@ -889,9 +889,8 @@ export function createSettingsState() {
   const handleReset = async () => {
     // This device's waiting entries go with it (core/eraseEverything.ts).
     await eraseEverything()
-    // No backup holds what comes next, and nothing of the person's own is left here.
+    // No backup holds what comes next.
     forgetLastBackup()
-    forgetOwnData()
     window.location.reload()
   }
 
