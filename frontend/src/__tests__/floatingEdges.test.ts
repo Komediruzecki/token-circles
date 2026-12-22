@@ -424,20 +424,37 @@ function contrast(a: string, b: string): number {
 }
 
 const themeRules = cssFiles(join(SRC, 'styles/themes')).flatMap(rules)
-const block = (selector: string) => themeRules.find((r) => r.selector === selector)?.decls
+const block = (selector: string) => {
+  const found = themeRules.filter((r) => r.selector === selector)
+  return found.length > 0 ? new Map(found.flatMap((r) => [...r.decls])) : undefined
+}
 
 // A block that sets --card-bg re-grounds the page: a theme, or a variant such as
 // .instrument-deck. Each must set its own pair, or it inherits one painted for other grounds.
 // `:root` repeats the light theme's block as the no-JS fallback; it is checked as that block.
 const grounded = themeRules.filter((r) => r.decls.has('--card-bg') && r.selector !== ':root')
-const cases = grounded.map((r) => {
+// A palette ([data-palette='patina']) names no theme: its page wears it in both, so it is a case
+// in each.
+const cases = grounded.flatMap((r) => {
   const id = /\[data-theme='([\w-]+)'\]/.exec(r.selector)?.[1]
-  return [r.selector, id] as const
+  const ids =
+    id === undefined && r.selector.includes('[data-palette=') ? THEMES.map((t) => t.id) : [id]
+  return ids.map((theme) => [r.selector, theme] as const)
 })
 
-/** A block's tokens: a variant only overrides some, and the rest are its theme's. */
-const tokensOf = (selector: string, id: string | undefined) =>
-  new Map([...(block(`[data-theme='${id}']`) ?? []), ...(block(selector) ?? [])])
+/**
+ * A block's tokens: a variant only overrides some, and the rest are its theme's. One that points at
+ * another (a palette's do) gives that one's value.
+ */
+const tokensOf = (selector: string, id: string | undefined) => {
+  const all = new Map([...(block(`[data-theme='${id}']`) ?? []), ...(block(selector) ?? [])])
+  return new Map(
+    [...all].map(([name, value]) => [
+      name,
+      all.get(/^var\((--[\w-]+)\)$/.exec(value)?.[1] ?? '') ?? value,
+    ])
+  )
+}
 
 describe("each theme's floating pair meets UI-28's numbers on its own grounds", () => {
   it('names every variant that re-grounds a theme in THEME_SCOPES, which portals carry along', () => {
@@ -460,8 +477,10 @@ describe("each theme's floating pair meets UI-28's numbers on its own grounds", 
     const theme = THEMES.find((t) => t.id === id)
     expect(theme, `${selector} names no theme in THEMES`).toBeDefined()
     const decls = tokensOf(selector, id)
-    const surface = block(selector)?.get('--surface-floating')
-    const edge = block(selector)?.get('--border-floating')
+    // Its own pair, never one it was left to inherit.
+    const own = (name: string) => (block(selector)?.has(name) ? decls.get(name) : undefined)
+    const surface = own('--surface-floating')
+    const edge = own('--border-floating')
     expect(surface).toMatch(/^#[0-9a-f]{6}$/i)
     expect(edge).toMatch(/^#[0-9a-f]{6}$/i)
     const min = MIN_EDGE[theme!.scheme]

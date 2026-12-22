@@ -245,11 +245,25 @@ describe("every dialog's edge is measured, in every theme", () => {
   const grounded = [...blocks].filter(([selector, d]) => d.has('--card-bg') && selector !== ':root')
   const themeOf = (selector: string) =>
     THEMES.find((t) => t.id === /\[data-theme='([\w-]+)'\]/.exec(selector)?.[1])
-  const merged = (selector: string) =>
-    new Map([
-      ...(blocks.get(`[data-theme='${themeOf(selector)?.id}']`) ?? []),
+  // A palette ([data-palette='patina']) names no theme: its page wears it in both, so it is
+  // measured in each. A token that points at another (a palette's do) gives that one's value.
+  const cases = grounded.flatMap(([selector]) => {
+    const theme = themeOf(selector)
+    const themes = !theme && selector.includes('[data-palette=') ? THEMES : [theme]
+    return themes.map((t) => [selector, t?.id] as const)
+  })
+  const merged = (selector: string, id: string | undefined) => {
+    const all = new Map([
+      ...(blocks.get(`[data-theme='${id}']`) ?? []),
       ...(blocks.get(selector) ?? []),
     ])
+    return new Map(
+      [...all].map(([name, value]) => [
+        name,
+        all.get(/^var\((--[\w-]+)\)$/.exec(value)?.[1] ?? '') ?? value,
+      ])
+    )
+  }
 
   it('takes every dialog edge from --border-dialog', () => {
     const off = painted
@@ -276,14 +290,16 @@ describe("every dialog's edge is measured, in every theme", () => {
     expect(grounded.length).toBeGreaterThan(THEMES.length)
   })
 
-  it.each(grounded.map(([selector]) => [selector]))(
-    '%s sets --border-dialog, 3:1 (dark) or 2:1 (light) beside every dialog',
-    (selector) => {
-      const theme = themeOf(selector)
+  it.each(cases)(
+    '%s (%s) sets --border-dialog, 3:1 (dark) or 2:1 (light) beside every dialog',
+    (selector, id) => {
+      const theme = THEMES.find((t) => t.id === id)
       expect(theme, `${selector} names no theme in THEMES`).toBeDefined()
-      const edge = blocks.get(selector)?.get('--border-dialog')
+      const decls = merged(selector, id)
+      const edge = blocks.get(selector)?.has('--border-dialog')
+        ? decls.get('--border-dialog')
+        : undefined
       expect(edge, `${selector} sets no --border-dialog of its own`).toMatch(/^#[0-9a-f]{6}$/i)
-      const decls = merged(selector)
       const scheme = theme!.scheme
       const weak = GROUNDS.flatMap((ground) =>
         backdrops().map((b) => {

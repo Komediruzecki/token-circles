@@ -16,7 +16,8 @@
  * Dashboard's metric cards, which blur what is behind them, the panel opened about 430 px
  * below its icon, off the bottom of the window, and was clipped by the card. At the end of
  * the page no ancestor can move or clip it. It carries the theme scope its icon sits in
- * (THEME_SCOPES), so a tip in the Analytics deck still paints the deck's colours.
+ * (THEME_SCOPES), so a tip in the Analytics deck still paints the deck's colours, and the palette
+ * its page wears (core/palette.ts).
  *
  * Out there it also outlives its page unless it is told. Every visited page stays mounted and is
  * hidden with display: none, so a tip pinned open and then left without a press (Back, a link, a
@@ -35,6 +36,7 @@
  */
 import { createEffect, createSignal, createUniqueId, onCleanup, Show } from 'solid-js'
 import { Portal } from 'solid-js/web'
+import { paletteOf } from '../core/palette'
 import { THEME_SCOPES } from '../core/theme'
 import styles from './InfoTip.module.css'
 import type { JSX } from 'solid-js'
@@ -346,7 +348,11 @@ export default function InfoTip(props: InfoTipProps) {
       <Show when={open()}>
         <Portal>
           {/* Carries the scope's tokens only: `display: contents` draws no box of its own. */}
-          <div class={scope() || undefined} style={{ display: 'contents' }}>
+          <div
+            class={scope() || undefined}
+            data-palette={paletteOf(trigger)}
+            style={{ display: 'contents' }}
+          >
             <div
               ref={panel}
               id={panelId}
