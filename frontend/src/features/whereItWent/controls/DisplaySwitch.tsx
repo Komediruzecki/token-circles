@@ -1,9 +1,19 @@
 import deck from '../../../components/deck/Deck.module.css'
 import { onRadioGroupKey } from '../../../components/deck/DeckParts'
-import type { CardStore } from '../createCard'
+import type { DisplayMode } from '../model'
 
-export function DisplaySwitch(props: { store: CardStore }) {
+export interface DisplayStoreLike {
+  input: () => { display: DisplayMode }
+  setDisplay: (next: DisplayMode) => void
+}
+
+export function DisplaySwitch(props: {
+  store: DisplayStoreLike
+  testIdPrefix?: string
+  sharesLabel?: string
+}) {
   const inp = () => props.store.input()
+  const prefix = () => props.testIdPrefix ?? 'wiw'
 
   return (
     <div
@@ -22,7 +32,7 @@ export function DisplaySwitch(props: { store: CardStore }) {
         type="button"
         role="radio"
         aria-checked={inp().display === 'amounts'}
-        data-test-id="wiw-display-amounts"
+        data-test-id={`${prefix()}-display-amounts`}
         class={deck.chip}
         classList={{ [deck.chipOn]: inp().display === 'amounts' }}
         onClick={() => {
@@ -35,14 +45,14 @@ export function DisplaySwitch(props: { store: CardStore }) {
         type="button"
         role="radio"
         aria-checked={inp().display === 'shares'}
-        data-test-id="wiw-display-shares"
+        data-test-id={`${prefix()}-display-shares`}
         class={deck.chip}
         classList={{ [deck.chipOn]: inp().display === 'shares' }}
         onClick={() => {
           props.store.setDisplay('shares')
         }}
       >
-        Shares only
+        {props.sharesLabel ?? 'Shares only'}
       </button>
     </div>
   )

@@ -46,6 +46,7 @@ import { getPage, getProfileVersion } from './appStore'
 import { __forgetSharedReadForTest, entityVersion } from './dataVersions'
 import { answersIn } from './guidanceAnswers'
 import { benchmarksShown } from './guidanceGate'
+import { holdingsOf } from './holdingsOf'
 import { orientationFactsOnce } from './orientationOnce'
 import { refetchOnActive } from './pageVisibility'
 import { HOLDINGS_PATH, householdHoldings } from './portfolioHoldings'
@@ -123,23 +124,7 @@ export function withdrawalRateIn(settings: Record<string, unknown>, profileId: n
   return normalizeSettings(plan ?? {}).safeWithdrawalRatePct
 }
 
-interface HoldingRow {
-  profile_id?: unknown
-  marketValue?: unknown
-}
-
-/** The profile's holdings at what was paid for them, added up. The list covers the household. */
-export function holdingsOf(rows: unknown, profileId: number): number | null {
-  if (!Array.isArray(rows)) return null
-  let sum = 0
-  for (const row of rows as HoldingRow[]) {
-    const owner = row.profile_id
-    if (owner !== undefined && owner !== null && Number(owner) !== profileId) continue
-    const value = Number(row.marketValue)
-    if (Number.isFinite(value)) sum += value
-  }
-  return sum
-}
+export { holdingsOf } from './holdingsOf'
 
 /** Bumped per load, so a slower earlier read never lands over a later one. */
 let loads = 0

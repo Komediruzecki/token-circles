@@ -44,8 +44,10 @@ export function hashRouteName(rawHash: string): string {
  */
 export const FORGOT_PASSWORD = 'forgot-password'
 
-/** Public shareable card maker route, reachable as `/where-it-went` or `#where-it-went`. */
+/** Public shareable card maker routes, reachable as `/where-it-went` or `/in-the-jar` (or `#...`). */
 export const WHERE_IT_WENT = 'where-it-went'
+export const IN_THE_JAR = 'in-the-jar'
+export type CardRoute = typeof WHERE_IT_WENT | typeof IN_THE_JAR
 
 /**
  * Fragments handled outside the page router entirely, so the active page must be left alone and
@@ -53,17 +55,27 @@ export const WHERE_IT_WENT = 'where-it-went'
  * route before the shell mounts; `forgot-password` is read by the sign-in screen, and a signed-in
  * app just stays where it is.
  */
-const NON_PAGE_ROUTES = new Set(['reset-password', FORGOT_PASSWORD, WHERE_IT_WENT])
+const NON_PAGE_ROUTES = new Set(['reset-password', FORGOT_PASSWORD, WHERE_IT_WENT, IN_THE_JAR])
 
 /** Whether a route is one of the fragments above, which name no page. */
 export function isNonPageRoute(name: string): boolean {
   return NON_PAGE_ROUTES.has(name)
 }
 
+/** Which public card route the address names (hash wins over path), or `null` for the main app. */
+export function cardRouteOf(
+  at: Pick<Location, 'pathname' | 'hash'> = window.location
+): CardRoute | null {
+  const hash = hashRouteName(at.hash)
+  if (hash === WHERE_IT_WENT || hash === IN_THE_JAR) return hash
+  const last = at.pathname.split('/').filter(Boolean).at(-1)
+  if (last === WHERE_IT_WENT || last === IN_THE_JAR) return last
+  return null
+}
+
 /** The public card maker: its own path, or the same name as a fragment. */
 export function isCardRoute(at: Pick<Location, 'pathname' | 'hash'> = window.location): boolean {
-  const last = at.pathname.split('/').filter(Boolean).at(-1)
-  return last === WHERE_IT_WENT || hashRouteName(at.hash) === WHERE_IT_WENT
+  return cardRouteOf(at) !== null
 }
 
 /** The page name a hash fragment selects, or `null` to leave the active page unchanged. */
