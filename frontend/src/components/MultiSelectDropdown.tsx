@@ -17,6 +17,7 @@ import {
   Show,
 } from 'solid-js'
 import { Portal } from 'solid-js/web'
+import { paletteOf } from '../core/palette'
 import styles from './MultiSelectDropdown.module.css'
 import type { JSX } from 'solid-js'
 
@@ -434,6 +435,7 @@ export default function MultiSelectDropdown(props: MultiSelectDropdownProps) {
           <div
             ref={popoverEl}
             class={styles.popover}
+            data-palette={paletteOf(triggerEl)}
             data-test-id={`${props.testId}-popover`}
             style={{
               top: anchor().top === undefined ? undefined : `${anchor().top}px`,

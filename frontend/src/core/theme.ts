@@ -44,11 +44,13 @@ export type Theme = string
  * has to change it in one place. public/theme-init.js carries the same two values as literals for
  * the pre-paint stamp, because no stylesheet has loaded that early; a test pins them together.
  */
-function syncStatusBarColor(): void {
+export function syncStatusBarColor(): void {
   if (typeof window === 'undefined' || typeof document === 'undefined') return
   const meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')
   if (!meta) return
-  const bg = window.getComputedStyle(document.documentElement).getPropertyValue('--bg').trim()
+  const root = window.getComputedStyle(document.documentElement)
+  // A page with a palette of its own runs its ground up to the status bar (core/palette.ts).
+  const bg = root.getPropertyValue('--page-ground').trim() || root.getPropertyValue('--bg').trim()
   if (bg) meta.setAttribute('content', bg)
 }
 

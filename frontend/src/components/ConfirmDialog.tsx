@@ -5,6 +5,7 @@ import {
   confirmRequests,
   resolveConfirm,
 } from '../core/confirmStore'
+import { pagePalette } from '../core/palette'
 import { useSheetViewport } from '../core/visualViewport'
 import { dialogFocus } from '../utils/dialogFocus'
 import styles from './ConfirmDialog.module.css'
@@ -34,6 +35,7 @@ export default function ConfirmDialog() {
         return (
           <div
             class={styles.overlay}
+            data-palette={pagePalette()}
             onClick={() => {
               resolveConfirm(req().id, false)
             }}
