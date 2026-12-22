@@ -221,6 +221,11 @@ export const DECISIONS_STORE = 'bill_match_decisions'
  */
 export const LOAN_PAYMENTS_STORE = 'loan_payments'
 
+/** A "paid another way" row's key in LOAN_PAYMENTS_STORE's unique by_outside index. */
+export function loanOutsideKey(loanId: number, dueDate: string, role: string): string {
+  return `${loanId}|${dueDate}|${role}`
+}
+
 /** The store of transactions a person said are not a loan's ("Not this loan"), the Worker's loan_match_decisions. */
 export const LOAN_DECISIONS_STORE = 'loan_match_decisions'
 
@@ -908,6 +913,13 @@ export async function upgradeSchema(
   // v25: the keys of deleted transactions (mirrors worker migration 0064, shared/clientKey.ts), so a
   // resend of an entry deleted since is refused. Gated on the store, not the version alone: a
   // database another build moved past 25 still gets it. Created above the first `await`.
+  if (!db.objectStoreNames.contains(KEY_TOMBSTONES_STORE)) {
+    const tombstones = db.createObjectStore(KEY_TOMBSTONES_STORE, {
+      keyPath: ['profile_id', 'client_key'],
+    })
+    tombstones.createIndex('by_profile', 'profile_id')
+  }
+
   // v26: a loan's linked payments and "Not this loan" decisions (mirrors worker migration 0070,
   // shared/loanHistory). Gated on the stores, not the version alone (dbVersion.ts). One row per
   // transaction, due date and role, as the Worker's unique index; the rules that a transaction pays
@@ -921,6 +933,9 @@ export async function upgradeSchema(
     loanPayments.createIndex('by_loan', 'loan_id')
     loanPayments.createIndex('by_transaction', 'transaction_id')
     loanPayments.createIndex('by_payment', ['transaction_id', 'due_date', 'role'], { unique: true })
+    // One "paid another way" per date and role (the Worker's partial unique index): only such a
+    // row has an outside_key, `${loan_id}|${due_date}|${role}` (loanOutsideKey).
+    loanPayments.createIndex('by_outside', 'outside_key', { unique: true })
   }
   if (!db.objectStoreNames.contains(LOAN_DECISIONS_STORE)) {
     const loanDecisions = db.createObjectStore(LOAN_DECISIONS_STORE, {
@@ -931,13 +946,6 @@ export async function upgradeSchema(
     loanDecisions.createIndex('by_loan', 'loan_id')
     loanDecisions.createIndex('by_transaction', 'transaction_id')
     loanDecisions.createIndex('by_pair', ['loan_id', 'transaction_id'], { unique: true })
-  }
-
-  if (!db.objectStoreNames.contains(KEY_TOMBSTONES_STORE)) {
-    const tombstones = db.createObjectStore(KEY_TOMBSTONES_STORE, {
-      keyPath: ['profile_id', 'client_key'],
-    })
-    tombstones.createIndex('by_profile', 'profile_id')
   }
 
   // v10: unify the account starting-date field name (audit D7). The same concept was
@@ -4097,7 +4105,8 @@ export class IndexedDBAdapter implements StorageAdapter {
       accountAnchors: filterByProfile(accountAnchors),
       billPayments: filterByProfile(billPayments),
       billMatchDecisions: filterByProfile(billMatchDecisions),
-      loanPayments: filterByProfile(loanPayments),
+      // The outside key is this browser's index, not the row's: the file carries what the Worker's does.
+      loanPayments: filterByProfile(loanPayments).map(({ outside_key: _key, ...row }) => row),
       loanMatchDecisions: filterByProfile(loanMatchDecisions),
       bankImportRules,
       budgetsZeroBased: filterExtensionByProfile(extensions.budgetsZeroBased),
@@ -4504,6 +4513,9 @@ export class IndexedDBAdapter implements StorageAdapter {
               ...remap(restored),
               loan_id: loanId,
               transaction_id: transactionId,
+              ...(store === LOAN_PAYMENTS_STORE && transactionId === null
+                ? { outside_key: loanOutsideKey(loanId, String(row.due_date), String(row.role)) }
+                : {}),
               created_at:
                 typeof row.created_at === 'string' ? row.created_at : new Date().toISOString(),
             })
