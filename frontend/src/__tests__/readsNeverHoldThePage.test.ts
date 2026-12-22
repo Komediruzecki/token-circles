@@ -36,7 +36,6 @@ const OPENS_THE_PAGE: Record<string, readonly string[]> = {
     'monthlyRes',
     'previousRes',
     'expenseCatsRes',
-    'incomeCatsRes',
     'heatmapRes',
   ],
   'features/billsRedesign/BillsRedesign.tsx': ['billsResource'],

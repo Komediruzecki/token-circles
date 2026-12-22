@@ -2,6 +2,7 @@
  * CashFlowChart: two ranked lists on a phone, the drawing on a wide card; a press opens a row's
  * entries, "N more" opens the rows it folds, and the drawing's rows are buttons a keyboard reaches.
  */
+import { createSignal } from 'solid-js'
 import { render } from 'solid-js/web'
 import { afterEach, describe, expect, it } from 'vitest'
 import { cashFlowReply } from '../../../../../shared/cashFlow'
@@ -148,5 +149,63 @@ describe('CashFlowChart on a wide card', () => {
     const node = host.querySelector(`[data-test-id="analytics-flow-node-right-category:${long}"]`)!
     expect(node.querySelector('text')!.textContent!.endsWith('…')).toBe(true)
     expect(node.getAttribute('aria-label')).toContain(long)
+  })
+})
+
+// Every write reads the period again, and each answer is made of new objects. The entries open
+// over the chart, so what is edited there sends the focus back to the row that opened them.
+describe('CashFlowChart, read again', () => {
+  const answer = (rent: number, more: CashFlowGroup[] = []) =>
+    cashFlowReply([
+      { type: 'income', name: 'Salary', cents: 400000 },
+      { type: 'expense', name: 'Rent', cents: rent },
+      { type: 'expense', name: 'Groceries', cents: 60000 },
+      ...more,
+    ])
+
+  function mountRead(width: number) {
+    const [reply, setReply] = createSignal(answer(310000))
+    host = document.createElement('div')
+    document.body.append(host)
+    dispose = render(
+      () => (
+        <CashFlowChart
+          reply={reply()}
+          periodText="November 2026"
+          money={money}
+          middleLabel="Income"
+          fallbackWidth={width}
+          onOpen={() => {}}
+        />
+      ),
+      host
+    )
+    return setReply
+  }
+
+  it.each([
+    ['a phone', 360, 'analytics-flow-row-right-category:Groceries'],
+    ['a wide card', 1000, 'analytics-flow-node-right-category:Groceries'],
+  ])('keeps its rows and the focus on %s, with the new figures', (_, width, id) => {
+    const setReply = mountRead(width)
+    const row = () => host.querySelector<HTMLElement | SVGElement>(`[data-test-id="${id}"]`)!
+    const before = row()
+    before.focus()
+
+    setReply(answer(310000, [{ type: 'expense', name: 'Groceries', cents: 1500 }]))
+    expect(row()).toBe(before)
+    expect(document.activeElement).toBe(before)
+    expect(before.getAttribute('aria-label')).toBe('Groceries, €615.00, 15%')
+    expect(before.textContent).toContain('€615.00')
+
+    // One more category is one more row, in its place, and nothing else is drawn again.
+    setReply(answer(310000, [{ type: 'expense', name: 'Fuel', cents: 200000 }]))
+    expect(row()).toBe(before)
+    const order = [...host.querySelectorAll('[data-flow-side="right"]')]
+    expect(order.map((el) => el.getAttribute('data-flow-key'))).toEqual([
+      'category:Rent',
+      'category:Fuel',
+      'category:Groceries',
+    ])
   })
 })
