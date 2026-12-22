@@ -751,12 +751,29 @@ function validateBackup(data: NormalizedBackup): Map<number, Uint8Array> {
     }
     paidBy.add(transactionId);
   });
-  // A transaction pays one loan, once per date and role, and never a loan and a bill (migration
-  // 0070's index and triggers); a "Not this loan" is once per pair.
+  // A transaction pays one loan, once per date and role, and never a loan and a bill; a loan is
+  // paid another way once per date and role (migration 0070's indexes and triggers); a "Not this
+  // loan" is once per pair.
   const loanOf = new Map<number, number>();
   const loanKeys = new Set<string>();
+  const outsideKeys = new Set<string>();
   data.loanPayments.forEach((row, index) => {
-    if (row.transaction_id === null || row.transaction_id === undefined) return;
+    if (row.transaction_id === null || row.transaction_id === undefined) {
+      // One "paid another way" per loan, date and role (idx_loan_payments_outside).
+      const key = JSON.stringify([
+        Number(row.loan_id),
+        String(row.due_date ?? ''),
+        String(row.role ?? ''),
+      ]);
+      if (outsideKeys.has(key)) {
+        throw new HttpError(
+          422,
+          `loanPayments[${index}] marks ${row.due_date} of loan ${row.loan_id} as paid another way twice`
+        );
+      }
+      outsideKeys.add(key);
+      return;
+    }
     const transactionId = Number(row.transaction_id);
     if (paidBy.has(transactionId)) {
       throw new HttpError(

@@ -41,6 +41,9 @@ CREATE TABLE IF NOT EXISTS loan_payments (
 );
 CREATE UNIQUE INDEX IF NOT EXISTS idx_loan_payments_transaction
   ON loan_payments(transaction_id, due_date, role) WHERE transaction_id IS NOT NULL;
+-- One "paid another way" per date and role: two devices answering at once count it once.
+CREATE UNIQUE INDEX IF NOT EXISTS idx_loan_payments_outside
+  ON loan_payments(loan_id, due_date, role) WHERE transaction_id IS NULL;
 CREATE INDEX IF NOT EXISTS idx_loan_payments_loan ON loan_payments(loan_id, due_date);
 CREATE INDEX IF NOT EXISTS idx_loan_payments_run ON loan_payments(loan_id, run_id);
 CREATE INDEX IF NOT EXISTS idx_loan_payments_profile ON loan_payments(profile_id);

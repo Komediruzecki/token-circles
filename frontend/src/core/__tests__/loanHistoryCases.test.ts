@@ -366,3 +366,48 @@ describe('what is not an installment, and when', () => {
     expect(wrongAsked).toEqual([])
   })
 })
+
+describe('a linked transaction edited later', () => {
+  it('answers its amount and date as they stand, and a share of one charge for two as linked', () => {
+    const latest = base.find((c) => months(c).includes(43))!
+    const double = base.find((c) => months(c).length === 2)!
+    const rows = [
+      {
+        id: 1,
+        transaction_id: latest.id,
+        due_date: byMonth.get(43)!.date,
+        role: 'installment' as const,
+        amount: latest.amount,
+        run_id: 'r1',
+      },
+      {
+        id: 2,
+        transaction_id: double.id,
+        due_date: byMonth.get(20)!.date,
+        role: 'installment' as const,
+        amount: 317.78,
+        run_id: 'r1',
+      },
+      {
+        id: 3,
+        transaction_id: double.id,
+        due_date: byMonth.get(21)!.date,
+        role: 'installment' as const,
+        amount: 317.78,
+        run_id: 'r1',
+      },
+    ]
+    const edited = base.map((c) =>
+      c.id === latest.id
+        ? { ...c, amount: 300.01, date: addDays(c.date, 2) }
+        : c.id === double.id
+          ? { ...c, amount: 700 }
+          : c
+    )
+    const { p } = run({ charges: edited, loanPayments: rows })
+    const one = p.linked.find((l) => l.id === 1)!
+    expect(Math.round(one.amount * 100)).toBe(30001)
+    expect(one.charge).toMatchObject({ amount: 300.01, date: addDays(latest.date, 2) })
+    expect(p.linked.filter((l) => l.id !== 1).map((l) => l.amount)).toEqual([317.78, 317.78])
+  })
+})

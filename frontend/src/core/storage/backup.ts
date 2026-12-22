@@ -438,13 +438,15 @@ export function validateBackupForLocalRestore(value: unknown): asserts value is 
   })
 
   // A loan payment names a loan the file carries, and the transaction that paid it unless it was
-  // paid another way; a transaction pays one loan, once per date and role, and never a bill too. A
-  // "Not this loan" names both, once per pair (worker migration 0070, worker/src/backup.ts).
+  // paid another way; a transaction pays one loan, once per date and role, and never a bill too, and
+  // a loan is paid another way once per date and role. A "Not this loan" names both, once per pair
+  // (worker migration 0070, worker/src/backup.ts).
   const loanIds = new Set(
     ((data.loans ?? []) as unknown[]).map((value) => Number(objectRow(value, 'loan').id))
   )
   const loanOf = new Map<number, number>()
   const loanKeys = new Set<string>()
+  const outsideKeys = new Set<string>()
   ;((data.loanPayments ?? []) as unknown[]).forEach((value, index) => {
     const row = objectRow(value, `loanPayments[${index}]`)
     const loanId = positiveId(row.loan_id, `loanPayments[${index}].loan_id`)
@@ -454,7 +456,17 @@ export function validateBackupForLocalRestore(value: unknown): asserts value is 
     if (!LOAN_PAYMENT_ROLES.includes(row.role as LoanPaymentRole)) {
       throw new Error(`loanPayments[${index}].role must be one of ${LOAN_PAYMENT_ROLES.join(', ')}`)
     }
-    if (row.transaction_id === null || row.transaction_id === undefined) return
+    if (row.transaction_id === null || row.transaction_id === undefined) {
+      // One "paid another way" per loan, date and role (the Worker's idx_loan_payments_outside).
+      const key = JSON.stringify([loanId, keyPart(row.due_date), keyPart(row.role)])
+      if (outsideKeys.has(key)) {
+        throw new Error(
+          `loanPayments[${index}] marks ${String(row.due_date)} of loan ${loanId} as paid another way twice`
+        )
+      }
+      outsideKeys.add(key)
+      return
+    }
     const transactionId = positiveId(row.transaction_id, `loanPayments[${index}].transaction_id`)
     if (!transactionIds.has(transactionId)) {
       throw new Error(

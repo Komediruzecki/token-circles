@@ -95,7 +95,13 @@ export interface LinkedPayment {
   /** The date the row was linked for (a bill payment's occurrence), as stored. */
   stored_due_date: string;
   role: LoanPaymentRole;
+  /**
+   * What counts: the transaction's own amount as it stands now (an edit since shows), its share
+   * when one charge pays two installments, and the stored amount when it was paid another way.
+   */
   amount: number;
+  /** The transaction as it stands now; null when it was paid another way. */
+  charge: ProposedLink['charge'] | null;
   /** The loan_payments run it was linked in; null for a bill payment. */
   run_id: string | null;
 }
