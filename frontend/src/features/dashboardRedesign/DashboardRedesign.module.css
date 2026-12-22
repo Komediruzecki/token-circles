@@ -108,7 +108,13 @@
 }
 
 .heroCard {
-  min-height: 336px;
+  /* The Summary with net worth's line of parts asks for 20 px more (SummaryCard.module.css). */
+  min-height: calc(336px + var(--summary-parts-extra, 0px));
+}
+
+/* The ask about loans, above the Summary: the Summary's column from tablet width on. */
+.netWorthAsk {
+  min-width: 0;
 }
 
 .metricIncome {

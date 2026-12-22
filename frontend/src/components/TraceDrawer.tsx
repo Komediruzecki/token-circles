@@ -35,6 +35,16 @@ export interface TraceBreakdownItem {
   share?: string
   dotColor?: string
   filter?: TransactionFilterParams
+  /** A short second line under the label that carries a value ("€50,000 of it yours"). */
+  detail?: string
+}
+
+/** One list of a breakdown in parts (net worth's money, property and loans), with its sum. */
+export interface TraceGroup {
+  title: string
+  total: string
+  items: TraceBreakdownItem[]
+  testId?: string
 }
 
 export interface CalcTrace {
@@ -46,6 +56,8 @@ export interface CalcTrace {
   scope?: string[]
   /** Breakdown rows (by category, account, or profile), optionally clickable. */
   breakdown?: TraceBreakdownItem[]
+  /** A breakdown in parts, each list under its own heading and sum, after the formula. */
+  groups?: TraceGroup[]
   /** Tabular breakdown rows (e.g., month-by-month figures). */
   rows?: { columns: string[]; data: Array<Array<string | number>> }
   /** Standardized transaction filter backing top contributors & Open in Transactions. */
@@ -125,6 +137,55 @@ function needsClientNarrowing(filter: TransactionFilterParams): boolean {
   return Boolean(
     (filter.category && filter.categoryId === undefined) ||
     (filter.accountIds && filter.accountIds.length > 1)
+  )
+}
+
+/** A breakdown's rows: a row with a filter opens its entries, one without is plain. */
+function BreakdownItems(props: {
+  items: readonly TraceBreakdownItem[]
+  onOpen: (item: TraceBreakdownItem, filter: TransactionFilterParams) => void
+}) {
+  const inner = (item: TraceBreakdownItem) => (
+    <>
+      <span class={styles.breakdownLeft}>
+        <Show when={item.dotColor}>
+          <span class={styles.breakdownDot} style={{ background: item.dotColor }} />
+        </Show>
+        <span class={styles.breakdownText}>
+          <span class={styles.breakdownName}>{item.label}</span>
+          <Show when={item.detail}>
+            <span class={styles.breakdownDetail} data-test-id="trace-drawer-detail">
+              {item.detail}
+            </span>
+          </Show>
+        </span>
+      </span>
+      <span class={styles.breakdownRight}>
+        <Show when={item.share}>
+          <span class={styles.breakdownShare}>{item.share}</span>
+        </Show>
+        <span class={styles.breakdownValue}>{item.value}</span>
+      </span>
+    </>
+  )
+  return (
+    <For each={props.items}>
+      {(item) => (
+        <Show when={item.filter} fallback={<div class={styles.breakdownRow}>{inner(item)}</div>}>
+          {(itemFilter) => (
+            <button
+              type="button"
+              class={`${styles.breakdownRow} ${styles.breakdownClickable}`}
+              onClick={() => {
+                props.onOpen(item, itemFilter())
+              }}
+            >
+              {inner(item)}
+            </button>
+          )}
+        </Show>
+      )}
+    </For>
   )
 }
 
@@ -238,6 +299,12 @@ export default function TraceDrawer(props: TraceDrawerProps) {
     window.location.hash = hash
   }
 
+  /** A breakdown row opened: its entries in Transactions, named after the figure and the row. */
+  const openItem = (item: TraceBreakdownItem, filter: TransactionFilterParams) => {
+    const shown = props.trace
+    openFilteredTransactions(filter, `${shown?.title ?? ''}: ${item.label}`)
+  }
+
   const ctaLabel = createMemo(() => {
     const count = totalEntries()
     if (count === null) return 'Open in Transactions'
@@ -340,66 +407,32 @@ export default function TraceDrawer(props: TraceDrawerProps) {
                 </div>
               </Show>
 
+              {/* Breakdown in parts, each list with its sum */}
+              <For each={trace().groups ?? []}>
+                {(group) => (
+                  <div
+                    class={styles.section}
+                    data-test-id={`trace-drawer-group${group.testId ? `-${group.testId}` : ''}`}
+                  >
+                    <div class={styles.groupHead}>
+                      <h3 class={styles.sectionTitle}>{group.title}</h3>
+                      <span class={styles.groupTotal}>{group.total}</span>
+                    </div>
+                    <Show when={group.items.length > 0}>
+                      <div class={styles.breakdownList}>
+                        <BreakdownItems items={group.items} onOpen={openItem} />
+                      </div>
+                    </Show>
+                  </div>
+                )}
+              </For>
+
               {/* Breakdown by category / account / profile */}
               <Show when={(trace().breakdown?.length ?? 0) > 0}>
                 <div class={styles.section} data-test-id="trace-drawer-breakdown">
                   <h3 class={styles.sectionTitle}>Breakdown</h3>
                   <div class={styles.breakdownList}>
-                    <For each={trace().breakdown}>
-                      {(item) => (
-                        <Show
-                          when={item.filter}
-                          fallback={
-                            <div class={styles.breakdownRow}>
-                              <span class={styles.breakdownLeft}>
-                                <Show when={item.dotColor}>
-                                  <span
-                                    class={styles.breakdownDot}
-                                    style={{ background: item.dotColor }}
-                                  />
-                                </Show>
-                                <span class={styles.breakdownName}>{item.label}</span>
-                              </span>
-                              <span class={styles.breakdownRight}>
-                                <Show when={item.share}>
-                                  <span class={styles.breakdownShare}>{item.share}</span>
-                                </Show>
-                                <span class={styles.breakdownValue}>{item.value}</span>
-                              </span>
-                            </div>
-                          }
-                        >
-                          {(itemFilter) => (
-                            <button
-                              type="button"
-                              class={`${styles.breakdownRow} ${styles.breakdownClickable}`}
-                              onClick={() => {
-                                openFilteredTransactions(
-                                  itemFilter(),
-                                  `${trace().title}: ${item.label}`
-                                )
-                              }}
-                            >
-                              <span class={styles.breakdownLeft}>
-                                <Show when={item.dotColor}>
-                                  <span
-                                    class={styles.breakdownDot}
-                                    style={{ background: item.dotColor }}
-                                  />
-                                </Show>
-                                <span class={styles.breakdownName}>{item.label}</span>
-                              </span>
-                              <span class={styles.breakdownRight}>
-                                <Show when={item.share}>
-                                  <span class={styles.breakdownShare}>{item.share}</span>
-                                </Show>
-                                <span class={styles.breakdownValue}>{item.value}</span>
-                              </span>
-                            </button>
-                          )}
-                        </Show>
-                      )}
-                    </For>
+                    <BreakdownItems items={trace().breakdown ?? []} onOpen={openItem} />
                   </div>
                 </div>
               </Show>

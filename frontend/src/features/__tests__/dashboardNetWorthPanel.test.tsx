@@ -15,8 +15,16 @@ const ACCOUNTS = [
   { id: 3, name: 'Sample Card', type: 'credit', currency: 'EUR', balance: -300, profile_id: 2 },
 ]
 
-/** What GET /api/accounts answers next: the accounts, or a failure. */
-const accountsRead = vi.hoisted(() => ({ fail: false, balance: 8900.5 }))
+/**
+ * What GET /api/dashboard/net-worth answers next: the accounts and the parts, or a failure. The
+ * panel reads its rows there, beside the parts they add up to.
+ */
+const accountsRead = vi.hoisted(() => ({
+  fail: false,
+  balance: 8900.5,
+  extra: {} as Record<string, unknown>,
+  dashboardParts: undefined as unknown,
+}))
 
 vi.mock('../../core/api', async (importOriginal) => {
   const original = await importOriginal<Record<string, unknown>>()
@@ -35,6 +43,7 @@ vi.mock('../../core/api', async (importOriginal) => {
       totalIncome: 3000,
       totalExpenses: 120,
       balance: accountsRead.balance,
+      ...(accountsRead.dashboardParts ? { netWorth: accountsRead.dashboardParts } : {}),
       incomeByCategory: [],
       expenseByCategory: [],
       recentTransactions: [],
@@ -46,7 +55,15 @@ vi.mock('../../core/api', async (importOriginal) => {
       cashFlow: [],
       currency: 'EUR',
     }),
-    getNetWorth: async () => ({ totalNetWorth: 8900.5, timeline: [] }),
+    getNetWorth: async () => {
+      if (accountsRead.fail) throw new Error('offline')
+      return {
+        totalNetWorth: accountsRead.balance,
+        timeline: [],
+        accounts: ACCOUNTS,
+        ...accountsRead.extra,
+      }
+    },
   }
   return {
     ...original,
@@ -95,6 +112,8 @@ beforeEach(() => {
 afterEach(() => {
   accountsRead.fail = false
   accountsRead.balance = 8900.5
+  accountsRead.extra = {}
+  accountsRead.dashboardParts = undefined
   localStorage.removeItem('selectedProfileIds')
   dispose?.()
   dispose = undefined
@@ -178,5 +197,96 @@ describe("Net worth's info panel", () => {
       expect(squash(drawer.textContent)).toContain("Couldn't load the accounts.")
     })
     expect(drawer.querySelector('[data-test-id="trace-drawer-breakdown"]')).toBeNull()
+  })
+
+  it('lists money, property and loans with their sums when the figure holds more than money', async () => {
+    // 8,900.50 of money, a flat worth 200,000 with 150,000 still owed on it, a car loan of 2,333.73.
+    accountsRead.balance = 56566.77
+    accountsRead.dashboardParts = {
+      money: 8900.5,
+      property: 200000,
+      loans: 152333.73,
+      leftOut: 0,
+      unanswered: [],
+    }
+    accountsRead.extra = {
+      money: 8900.5,
+      property: 200000,
+      loans: 152333.73,
+      leftOut: 0,
+      accounts: [
+        ...ACCOUNTS,
+        { id: 9, name: 'Sample Flat', type: 'property', currency: 'EUR', balance: 200000 },
+      ],
+      propertyLines: [
+        { id: 9, name: 'Sample Flat', value: 200000, counts: true, owed: 150000, yours: 50000 },
+      ],
+      loanLines: [
+        {
+          id: 1,
+          name: 'Sample Home Loan',
+          owed: 150000,
+          status: 'counted',
+          property_account_id: 9,
+        },
+        {
+          id: 2,
+          name: 'Sample Car Loan',
+          owed: 2333.73,
+          status: 'counted',
+          property_account_id: null,
+        },
+      ],
+      asksForHome: false,
+    }
+    const drawer = await openPanel()
+    await vi.waitFor(() => {
+      expect(drawer.querySelector('[data-test-id="trace-drawer-group-loans"]')).not.toBeNull()
+    })
+    expect(squash(drawer.querySelector('[data-test-id="trace-drawer-title"]')?.textContent)).toBe(
+      'Net worth'
+    )
+    expect(squash(drawer.querySelector('[data-test-id="trace-drawer-formula"]')?.textContent)).toBe(
+      'Money + property - loans = €56,566.77'
+    )
+    const text = (name: string) =>
+      squash(drawer.querySelector(`[data-test-id="trace-drawer-group-${name}"]`)?.textContent)
+    expect(text('money')).toBe(
+      'Money€8,900.50Sample Savings€8,000.00Sample Current€1,200.50Sample Card-€300.00'
+    )
+    expect(text('property')).toBe('Property€200,000.00Sample Flat€50,000.00 of it yours€200,000.00')
+    expect(text('loans')).toBe(
+      'Loans\u2212€152,333.73Sample Home Loan\u2212€150,000.00Sample Car Loan\u2212€2,333.73'
+    )
+    // No list of plain accounts beside the parts.
+    expect(drawer.querySelector('[data-test-id="trace-drawer-breakdown"]')).toBeNull()
+  })
+
+  it("names a Totals only profile's part in each list it is in, so each adds up", async () => {
+    setProfiles([
+      { id: 2, name: 'Me' },
+      { id: 5, name: 'Robin Sample', visibility: 'household_summary', is_owner: false },
+    ] as never)
+    localStorage.setItem('selectedProfileIds', JSON.stringify([2, 5]))
+    // Robin's 1,000 of money and 90,000 of property, less the 60,000 Robin's loan owes.
+    accountsRead.balance = 39900.5
+    accountsRead.extra = {
+      money: 9900.5,
+      property: 90000,
+      loans: 60000,
+      leftOut: 0,
+      propertyLines: [],
+      loanLines: [],
+      asksForHome: false,
+    }
+    const drawer = await openPanel()
+    await vi.waitFor(() => {
+      expect(drawer.querySelector('[data-test-id="trace-drawer-group-loans"]')).not.toBeNull()
+    })
+    const text = (name: string) =>
+      squash(drawer.querySelector(`[data-test-id="trace-drawer-group-${name}"]`)?.textContent)
+    expect(text('money')).toContain('Robin Sample · Totals only€1,000.00')
+    expect(text('property')).toBe('Property€90,000.00Robin Sample · Totals only€90,000.00')
+    expect(text('loans')).toBe('Loans\u2212€60,000.00Robin Sample · Totals only\u2212€60,000.00')
   })
 })

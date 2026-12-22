@@ -528,7 +528,9 @@ export interface DashboardMetrics {
   /** Net worth today: money + property - what the counted loans owe (shared/netWorth.ts). */
   balance: number
   /** Its parts, and the loans not answered yet with what each owes. */
-  netWorth?: NetWorthParts & { unanswered: { id: number; name: string; owed: number }[] }
+  netWorth?: NetWorthParts & {
+    unanswered: { id: number; name: string; owed: number; profile_id: number }[]
+  }
   incomeByCategory: CategoryBalance[]
   expenseByCategory: CategoryBalance[]
   recentTransactions: Transaction[]
@@ -613,6 +615,11 @@ export interface NetWorthLoanLine {
 
 export interface NetWorthResponse extends Partial<NetWorthParts> {
   totalNetWorth: number
+  /** The accounts of the profiles whose rows the caller reads, property included. */
+  accounts?: Array<
+    Pick<Account, 'id' | 'name' | 'type' | 'currency' | 'balance'> &
+      Partial<Pick<Account, 'profile_id' | 'in_net_worth'>>
+  >
   timeline: { month: string; balance: number; netChange: number }[]
   propertyLines?: NetWorthPropertyLine[]
   loanLines?: NetWorthLoanLine[]

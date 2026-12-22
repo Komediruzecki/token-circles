@@ -9,6 +9,35 @@ All notable changes to Token Circles are documented here. The format is based on
 
 ## [Unreleased]
 
+### Net worth on the Dashboard: the line, the question, the drawer (part 2)
+
+- **The line** under Net worth's change (`netWorthParts.ts` `netWorthLine`): "Property €230,000 ·
+  Loans −€172,343", "Loans −€X", or "Loans of €X not counted" while a loan is left out, in whole
+  euros; what is left out is said beside what counts. None for a figure that is money alone, so
+  that Summary is drawn as before. It sits in the Net worth row's third grid row, from the label's
+  column to the figure's, 12 px. The list gets a 20 px track that only Net worth's row spans
+  (`listWithParts`) and the card asks for 20 px more (`--summary-parts-extra`): on a phone the
+  other three rows keep their height to the pixel. Beside the hero at 1280 px the hero sets the
+  row's height, so the three rows give the line 20 px between them (70.7 to 67.3 px each).
+- **The question** (`NetWorthAsk.tsx`), above the Summary when `/api/dashboard` names loans not
+  answered yet: each loan with what it owes, "Count them" (a `PUT /api/loans/:id
+{ in_net_worth: 1 }` in the loan's own profile), and a close that leaves them out and is kept per
+  set of profiles on the device (`dashboard_net_worth_ask_closed`). The line asks again. Never on an
+  example profile or a read-only one. "Add your home's value" comes with the property form (part 3).
+- **The drawer** is "Net worth" (it read "Net Worth"). With property, a counted loan or a loan left
+  out, it lists money, property and loans with their sums under "Money + property - loans"; a
+  property its counted loans name says "€X of it yours"; a Totals only profile's part of each sum is
+  a row of its own. Otherwise it lists the accounts as before. Its rows come from
+  `/api/dashboard/net-worth` (which now names each account's `profile_id`). `TraceDrawer` takes
+  `groups` and a row's `detail`.
+- **Wealth** ranks the money accounts and says what property and loans add beside their total.
+- Both runtimes list loans largest first (`largestOwedFirst`): the Worker read them newest first,
+  local-first by id. `/api/dashboard`'s `unanswered` names each loan's `profile_id`.
+- Tests: `netWorthParts.test.ts`, `dashboardNetWorthAsk.test.tsx`, the panel test with parts and
+  Totals only, a contract scenario for the order, and `tests/net-worth-dashboard.spec.ts` (no loans,
+  not answered, counted, a home and its loan, a negative total; 44 px targets, no sideways scroll at
+  320 and 390 px, the other rows' heights).
+
 ### Net worth subtracts what the loans owe, and adds property (part 1: the rule, the columns, the API)
 
 **The rule** (`shared/netWorth.ts`, both runtimes, every day it is asked about): money accounts +

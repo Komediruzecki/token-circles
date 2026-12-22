@@ -1,4 +1,5 @@
 import { createMemo, createResource, For, Show } from 'solid-js'
+import { isMoneyAccount } from '../../../../shared/netWorth'
 import { LineChart, RankedBars } from '../../components/charts'
 import SavingsGauge from '../../components/Dashboard/SavingsGauge'
 import { TotalsOnlyNote, WidgetBoundary } from '../../components/WidgetBoundary'
@@ -11,6 +12,7 @@ import { gatedSource } from '../../core/pageVisibility'
 import { householdHoldings } from '../../core/portfolioHoldings'
 import { activeIsTotalsOnly } from '../../core/profileAccess'
 import DashboardCard from './DashboardCard'
+import { holdsMoreThanMoney, netWorthLine } from './netWorthParts'
 import { shortMonthTick } from './OverviewHero'
 import styles from './WealthView.module.css'
 import type { RankedBarItem } from '../../components/charts'
@@ -29,6 +31,8 @@ export interface WealthViewProps {
   periodLabel: string
   netWorth: number
   netWorthDelta?: MonthChange | null
+  /** Net worth's parts: the accounts card says what property and loans add to its money. */
+  netWorthParts?: Models.DashboardMetrics['netWorth']
   peopleLoans?: Models.DashboardMetrics['peopleLoans']
   monthlyData: Models.DashboardChartData | null
   loadingCharts: boolean
@@ -127,9 +131,15 @@ export default function WealthView(props: WealthViewProps) {
   const accountsLatest = () => answered(accountsResource)
   const holdingsLatest = () => answered(holdingsResource)
 
+  // The accounts money moves through: a home or a car is said beside their total, not ranked as
+  // one of them.
   const rankedAccounts = createMemo(() =>
-    [...(accountsLatest() ?? [])].sort((a, b) => b.balance - a.balance)
+    [...(accountsLatest() ?? [])]
+      .filter((a) => isMoneyAccount(a.type))
+      .sort((a, b) => b.balance - a.balance)
   )
+  const partsLine = () =>
+    holdsMoreThanMoney(props.netWorthParts) ? netWorthLine(props.netWorthParts) : null
 
   const accountsTotal = createMemo(() =>
     rankedAccounts().reduce((sum, acc) => sum + (acc.balance || 0), 0)
@@ -231,6 +241,13 @@ export default function WealthView(props: WealthViewProps) {
           <div class={styles.totalBand}>
             <span class={styles.totalLabel}>Total across {rankedAccounts().length} accounts</span>
             <span class={styles.totalValue}>{money(accountsTotal())}</span>
+            <Show when={partsLine()}>
+              {(line) => (
+                <span class={styles.totalParts} data-test-id="wealth-networth-parts">
+                  {line().text}
+                </span>
+              )}
+            </Show>
           </div>
           <div class={styles.listRows}>
             <For each={rankedAccounts().slice(0, 6)}>

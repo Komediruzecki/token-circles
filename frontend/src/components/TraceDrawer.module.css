@@ -216,6 +216,35 @@
   white-space: nowrap;
 }
 
+/* The label and, under it, a line that carries a value ("€50,000 of it yours"). */
+.breakdownText {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.breakdownDetail {
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--text-secondary);
+}
+
+/* A list's heading and its sum, on one line. */
+.groupHead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.groupTotal {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
 .breakdownRight {
   display: flex;
   align-items: center;
