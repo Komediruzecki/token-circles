@@ -7,6 +7,8 @@
  *
  * - wrangler's output never reaches the log: `d1 export` prints a download link to the dump, valid
  *   for an hour, and a failed import can quote the SQL it failed on;
+ * - the export's tables are put ahead of its rows, or the import would refuse a row that points at a
+ *   table made further down (scripts/d1-tables-first.mjs);
  * - the dump is deleted as soon as the import returns, before verification;
  * - nothing of it is left in RUNNER_TEMP on any way out, a cancelled job included, and a cancel
  *   stops the wrangler call that was running;
@@ -22,6 +24,7 @@ import {
   readdirSync,
   readFileSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -91,7 +94,7 @@ function alive(pid: number): boolean {
 }
 
 async function runStep(options: {
-  fail?: 'export' | 'import' | 'verify'
+  fail?: 'export' | 'order' | 'import' | 'verify'
   cancelWith?: NodeJS.Signals
   liveDbId?: string
 }): Promise<Result> {
@@ -100,7 +103,10 @@ async function runStep(options: {
   const bin = join(dir, 'bin')
   const state = join(dir, 'state')
   const runnerTemp = join(dir, 'runner-temp')
-  for (const folder of [bin, state, runnerTemp]) mkdirSync(folder)
+  // The step runs in worker/ and reaches the repository's scripts from there.
+  const worker = join(dir, 'worker')
+  for (const folder of [bin, state, runnerTemp, worker]) mkdirSync(folder)
+  symlinkSync(join(ROOT, 'scripts'), join(dir, 'scripts'))
   copyFileSync(FAKE_PNPM, join(bin, 'pnpm'))
   chmodSync(join(bin, 'pnpm'), 0o755)
   const summary = join(dir, 'summary.md')
@@ -134,7 +140,7 @@ async function runStep(options: {
   // eslint-disable-next-line sonarjs/no-os-command-from-path -- the test controls PATH: a fake pnpm first, then the system's bash and tools
   const child = spawn('bash', ['--noprofile', '--norc', '-eo', 'pipefail', script], {
     env,
-    cwd: dir,
+    cwd: worker,
   })
   let output = ''
   child.stdout.on('data', (chunk: Buffer) => (output += chunk.toString()))
@@ -197,6 +203,15 @@ describe('deploy-worker.yml standby clone step', () => {
     expect(result.output).toContain('The export of finance-manager failed')
     expect(result.read('calls.log')).not.toContain('d1 create')
     expect(result.read('deleted')).toBe('')
+    expectNothingLeft(result)
+  })
+
+  it('stops before creating anything when the export is cut off, and prints none of it', async () => {
+    const result = await runStep({ fail: 'order' })
+
+    expect(result.code).toBe(1)
+    expect(result.output).toContain("Could not put the export's tables ahead of its rows")
+    expect(result.read('calls.log')).not.toContain('d1 create')
     expectNothingLeft(result)
   })
 

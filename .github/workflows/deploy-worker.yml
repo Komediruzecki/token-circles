@@ -297,6 +297,11 @@ jobs:
             exit 1
           fi
           echo "Exported $(wc -c < "$dump") bytes."
+          # A row that points at a table the export makes further down is refused on import.
+          if ! node ../scripts/d1-tables-first.mjs "$dump"; then
+            echo "Could not put the export's tables ahead of its rows. Aborting before migrations." >&2
+            exit 1
+          fi
 
           echo "== Creating standby D1 database ${backup_name} =="
           pnpm exec wrangler d1 create "${backup_name}" --location eeur --no-update-config

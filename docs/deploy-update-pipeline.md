@@ -246,6 +246,19 @@ prod` command, Time Travel and exports included, to the standby.
 3. Everything written after the clone was taken is lost. The old database stays in Cloudflare
    under the name `finance-manager` until you delete it by hand, once you are sure.
 
+### Loading an export by hand
+
+`wrangler d1 export` writes each table followed by its rows, in the order the tables were made. A
+column added later can point at a younger table (`transactions.person_id` at `people`), and D1 then
+refuses the file with "no such table: main.people". Put the tables first; the standby step of the
+deploy does the same:
+
+```sh
+node scripts/d1-tables-first.mjs <dump.sql>
+cd worker
+pnpm exec wrangler d1 execute <empty database> --remote --file <dump.sql>
+```
+
 ## Invariants to preserve when touching any of this
 
 - One build = one identity: `define`s and `version.json` must come from the same constants.
