@@ -1100,8 +1100,9 @@ authRoutes.get('/api/auth/me', requireAuthEvenUnconfirmed, async (c) => {
     console.error('[auth] keeping the time zone failed:', (e as Error).message);
   }
   // has_password: whether a password signs in too. Linking Google keeps the password and sets
-  // auth_provider to 'google' (src/auth.ts, where a Google sign-in links an account), and /api/auth/login reads only password_hash,
-  // so auth_provider alone cannot say how the account signs in (Settings, Account).
+  // auth_provider to 'google' (src/auth.ts, where a Google sign-in links an account), and
+  // /api/auth/login reads only password_hash, so auth_provider alone cannot say how the account
+  // signs in (Settings, Account).
   const user = await c.env.DB.prepare(
     `SELECT id, username, email, auth_provider, email_verified,
             stripe_customer_id IS NOT NULL AS billing_account,
