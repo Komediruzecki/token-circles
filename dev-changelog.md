@@ -9,6 +9,518 @@ All notable changes to Token Circles are documented here. The format is based on
 
 ## [Unreleased]
 
+### Where the parts of 6.1.0 meet
+
+- **Car Costs and a loan's linked payments.** `carEntries` (`shared/carCosts/entries.ts`) takes
+  `loanPayments` as well as `payments`: an entry linked on Loans is the loan's whatever its category
+  or amount, so it's no row that asks, and it counts in the loan's `spent` and so in what the person
+  would keep without the car.
+- **A loan's change reaches net worth.** `ALSO_INVALIDATES.loans` (`core/dataVersions.ts`) is
+  `accounts` and `dashboard`: what a loan owes is in the figure on Dashboard, Accounts and
+  Retirement, and its answer switches its property. The Dashboard's answer for several loans, and
+  the loans tied to a new property, are one write each (`asOneWrite`), so a page reads once.
+- **A new property's loans** are the open profile's only. In a household view the list named another
+  profile's too, whose property has to be that profile's own, so tying one was refused.
+- The rail holds 23 pages and the full tour 59 steps.
+
+### Net worth on Accounts, in Add account and on a loan's form (part 3)
+
+- **Accounts**, for someone with a property or a counted loan, once `/api/dashboard/net-worth?parts=1`
+  has answered for these profiles: "Net worth" first across the full width, then Cash & checking
+  (unknown types with it), Savings & invest, Property and Owed (cards less the counted loans), which
+  add up to it. A "Property" group ("Value from 30 Jun 2025", the year when it is not this year,
+  and "· not counted" for a home left out) and a "Loans" group (what each owes, its next payment
+  with its year when not this year, on a line that wraps; a press opens the loan). The circles hold
+  money accounts and their middle reads "Money": what they add up to. A read that fails keeps the
+  last answer for the same profiles; without one, the strip is the one without parts, over the
+  money accounts, and no part is ever shown as €0. Everyone else keeps the page as it was, to the
+  pixel.
+- **A property's values never drift** (`checksDrift` in shared/balanceAnchors.ts, by its type, so
+  one made by an import, a restore or the API is covered): no flag, no difference, no check to look
+  at, in either runtime. `defaultDriftCheck` is 0 for a property.
+- **Update value** (`PropertyValue.tsx`): its own dialog, "Worth now", a form with Worth and On
+  (today, or an earlier day), and "Values" newest first with the change from the one before; a value
+  can be changed or deleted. The property's sheet says "Worth" and has no "Recent transactions"
+  while it has none.
+- **Add account** offers Property: Name ("e.g., Home, Car"), Type, Worth (required: "Enter what
+  it's worth, like 230000.", also refused by `checkAccountCreate`) and On. A profile's housing loans
+  with no property are tick rows, "Loan on this property": ticked when the dialog came from "Add
+  your home's value", not when Property was picked by hand. Saving ties the ticked ones to it and
+  counts them, then counts the other loans the question named; a tie that fails says so in a toast
+  with what to do.
+- **The loan's form**: "Property" and the switch "Counts in net worth" above "Match my bank to the
+  cent", one hairline between them. The switch shows whether the loan counts now (its answer and its
+  property's switch) and is sent only once moved; choosing a property for a loan not answered yet
+  turns it on. It names every loan that moves with it (its property's loans answered yes). Both
+  runtimes follow an answer the body sends also when the loan already holds it
+  (`netWorthFieldsSent`), so a loan out with its home comes back with it.
+- **`/api/dashboard/net-worth?parts=1`** in both runtimes: the parts and the rows, no timeline, no
+  property history and no transaction read. Accounts and the loan's form read it. Each loan line
+  names its `profile_id` and its own `answer`.
+- **"Add your home's value"** on the question and in the drawer's Property part (there only for a
+  loan of the active profile that the person may change) opens Add account on Property.
+- **Pickers offer money accounts only** (`moneyAccounts`, keeping a row's own account on an edit):
+  the transaction form, recurring entries, quick entry, people, the statement import, setup and the
+  subscription scan's names. Only the Accounts dialog offers Property.
+- **Examples**: the High profile owns "Home" and "Rental flat", tied to the Home Mortgage and the
+  Investment Property Loan, each worth a little more than was borrowed.
+- Tests: `tests/net-worth-accounts.spec.ts` (12 cases), `accountsNetWorthRead.test.tsx`,
+  `netWorthPartsRead.test.ts`, the Worker's parts read touching no transaction, and contract
+  scenarios for a home's values flagging nothing and the round trip of a loan out with its home.
+
+### Net worth on the Dashboard: the line, the question, the drawer (part 2)
+
+- **The line** under Net worth's change (`netWorthParts.ts` `netWorthLine`): "Property €230,000 ·
+  Loans −€172,343", "Loans −€X", or "Loans of €X not counted" while a loan is left out, in whole
+  euros; what is left out is said beside what counts ("Loans of" unless a "Loans" piece stands
+  before it). Weight 400; the line that asks again is underlined in the border colour. A line
+  that wraps grows its own track (`minmax(20px, auto)`). None for a figure that is money alone, so
+  that Summary is drawn as before. It sits in the Net worth row's third grid row, from the label's
+  column to the figure's, 12 px. The list gets a 20 px track that only Net worth's row spans
+  (`listWithParts`) and the card asks for 20 px more (`--summary-parts-extra`): on a phone the
+  other three rows keep their height to the pixel. Beside the hero at 1280 px the hero sets the
+  row's height, so the three rows give the line 20 px between them (70.7 to 67.3 px each).
+- **The question** (`NetWorthAsk.tsx`), above the Summary when `/api/dashboard` names loans not
+  answered yet that this person may change (`rowIsReadOnly` of each loan's profile: a view-only
+  profile's loans are not asked about, and one's own are whichever profile is active). Each loan
+  with what it owes, its rows within 420 px; "Count them" (a `PUT /api/loans/:id
+{ in_net_worth: 1 }` in the loan's own profile), or "Count your loan in net worth?" and "Count
+  it" for one; a close that leaves them out and is kept per set of profiles on the device
+  (`dashboard_net_worth_ask_closed`). Counting that stops halfway reads the figure again and keeps
+  the card on the loans still open, with the reason. The line asks again. Never on an example
+  profile. "Add your home's value" comes with the property form (part 3).
+- **The drawer** is "Net worth" (it read "Net Worth"). With property, a counted loan or a loan left
+  out, it lists money, property and loans with their sums under a formula that names only the
+  parts there, "Money + property − loans" (a part
+  with no row and nothing to its sum is left out, and nothing owed is "€0.00", never "−€0.00"); a
+  property its counted loans name says "€X of it yours"; a Totals only profile's part of each sum is
+  a row of its own. Otherwise it lists the accounts as before. What it read is kept with the
+  profiles it was read for, and is not shown after a switch. Its rows come from
+  `/api/dashboard/net-worth` (which now names each account's `profile_id`). `TraceDrawer` takes
+  `groups` and a row's `detail`.
+- **Wealth** ranks the money accounts and says what property and loans add beside their total.
+- Both runtimes list loans largest first (`largestOwedFirst`): the Worker read them newest first,
+  local-first by id. `/api/dashboard`'s `unanswered` names each loan's `profile_id`.
+- Tests: `netWorthParts.test.ts`, `dashboardNetWorthAsk.test.tsx`, the panel test with parts and
+  Totals only, a contract scenario for the order, and `tests/net-worth-dashboard.spec.ts` (no loans,
+  not answered, counted, a home and its loan, a negative total; 44 px targets, no sideways scroll at
+  320 and 390 px, the other rows' heights).
+
+### Net worth subtracts what the loans owe, and adds property (part 1: the rule, the columns, the API)
+
+**The rule** (`shared/netWorth.ts`, both runtimes, every day it is asked about): money accounts +
+property - what each counted loan owes that day. A loan owes nothing before its payout (without a
+`payout_date`, before a month ahead of the first payment), its principal until the first payment, then
+`balance` after the last due date on or before the day, from its own schedule (`amortize`); nothing
+once paid off. A property (account type `property`) counts from its first value on (its starting
+date, its first balance check, or the day it was made) at `balanceAsOf`, or at its stored balance
+less later rows while it has no check. `netWorthBook(accounts, loans)` reads a scope once and answers
+`on(day, money)`, `beyondMoney(day)` and `lines(day)` (each property with what its counted loans owe
+and `yours`, each loan with `owed` and `status`, and `asksForHome` when a housing loan counts with no
+property at all; loans carry no kind, so `isHousingLoanName` reads the name, English and Croatian).
+
+**Migration 0075.** `loans.in_net_worth` (1 counts, 0 left out, NULL not answered; every loan saved
+before it is NULL and counts for nothing until answered, so no figure drops overnight),
+`loans.property_account_id` (cleared by the trigger `loans_property_when_account_deleted`, and by
+`deleteAccount` in local-first), `accounts.in_net_worth` (NOT NULL DEFAULT 1, read for a property
+only). No new store: IndexedDB stays at 26; `normalizeLoan` and `normalizeAccount` give the defaults.
+
+**Writes.** `checkLoanCreate` gives a new loan `in_net_worth: 1` and no property unless the body
+says otherwise; `checkLoanEdit` takes 0, 1 or empty (back to not answered). Both runtimes refuse a
+`property_account_id` that is not a property of the loan's own profile, at the field. A loan's write
+that sets its answer or its property sets its property's switch to the loan's answer
+(`propertySwitchAfterLoanWrite`), and a property left out leaves every loan that names it out, so a
+home and its loan count together. `ACCOUNT_TYPES` gains `property` (`MONEY_ACCOUNT_TYPES` is the
+rest); every chooser offers `MONEY_ACCOUNT_TYPES` for now, and the Accounts form offers Property in
+part 3. A Worker restore moves `property_account_id` to the account's new id, or clears it.
+
+**Reads.** `/api/dashboard`: `balance` is net worth, `momBalanceDelta` adds property and loans at
+each end (the month's end is today while it runs), and `netWorth` holds `money`, `property`,
+`loans`, `leftOut` and the loans not answered yet (`unanswered`, the caller's detail profiles only).
+`/api/dashboard/net-worth`: `totalNetWorth` and the same parts, `propertyLines`, `loanLines`,
+`asksForHome`; its timeline walks money back through the entries and adds property and loans at
+each month's end. The MCP `get_overview` answers `netWorthParts`. Retirement's facts and local-first's
+leave property out; the field is "Savings and investments today", its source "Total of your money
+accounts". The example profiles' loans are seeded with `in_net_worth: 1`. The emergency fund and the
+guidance facts pick accounts by type already and read no property. A Totals only profile is in every
+sum and in no list (`worker/test/net-worth-household.test.ts`).
+
+**Tests.** `frontend/src/core/__tests__/netWorth.test.ts` (the payout, the 31st, the owner's example
+of 150,000 owed on a home worth 200,000, an installment moving net worth by its interest alone, a
+home sold), the contract scenarios in `shared/contract/scenarios/netWorth.ts` and a backup scenario.
+The audit's example holds too: accounts of 45,756.40 less 2,333.73 owed are 43,422.67, both parts
+shown.
+
+### Progress, rebuilt from the "Growth" design
+
+- **The page** (`features/Progress.tsx`, `features/progress/`). One drawing of the seven circles
+  that share a starting point (`growthShape.ts`, `Growth.tsx`), Your next step beside it, how many
+  are reached (`ReachedRow.tsx`), what to look at this month (`Look.tsx`), the newest print with its
+  twelve months in money (`YearPart.tsx`), a line of what every year kept (`YearsPart.tsx`) and the
+  newest badges (`BadgesPart.tsx`). Before a first print, its plate and the months on it so far.
+- **What opens over it** has an address: `#progress/<n>`, `#progress/prints/<YYYY-MM>`,
+  `#progress/prints/next`, `#progress/year/<YYYY>`, `#progress/badges`, `#progress/badges/<id>`
+  (`core/progressRoute.ts`). One sheet draws all of them (`ProgressSheet.tsx`), from the bottom on a
+  phone and in the middle on a wide window. Back closes it, and paging inside it replaces the
+  address, so Back still leaves in one go. A sheet opened from the page goes back in history when it
+  closes; one opened by its address closes to `#progress`. `#progress/prints` still lands on the
+  prints.
+- **Where the old parts went.** The ledger is the drawing and each circle's sheet
+  (`CircleView` is `CircleDetails`, with its checks, numbers and comparison folded, and open where a
+  question waits). The twelve-month strip is each print's month table. The record's streak stands
+  over the years, or in the first print's figures while there is one print or none. The badge
+  timeline is the newest badges and the album. The strip of prints is the line of years and the
+  pager in a print's sheet. Year in review is the print's figures, and a sheet for the year still
+  running where the print covers other months. The step's meter is the drawing. Advice folds: what it
+  is about and the figure in the row, the reason and the button under it.
+- **Data** (`shared/guidance/path.ts`, `core/prints/money.ts`, `features/progress/progressData.ts`).
+  Everything is worked out on the device from the badges' snapshot, as before: nothing new is stored
+  or read. The pace to the next circle is what the last twelve finished months kept, and is said
+  only for a circle measured in money. A share is rounded down, so none reads 100% early. No date is
+  given for when a circle was reached, as the app has none.
+- **Its own palette** (`styles/themes/patina.css`, `core/palette.ts`), both themes, on this page
+  only: `data-palette="patina"` on the page's root, `usePagePalette(page)` in its component. The
+  document, the phone's top strip and the status bar take its ground while it is on screen, and what
+  a page draws at the end of the document (tips, menus, dialogs) carries the palette along. So do the
+  toasts, the notices over the page and the round add button with its fan and its form, which are the
+  page's ink there. The rail keeps its colours. `--pt-gutter` is every such page's gutter on a phone,
+  and `--control-radius` lets shared question controls follow the palette's corners.
+- **Shared parts.** The answer to a step's question moved out of `NextStepCard` into
+  `guidance/stepAnswer.ts`, which Dashboard's card and Progress both use. The seal has a `plate`
+  detail between the full print and the thumbnail. `monthLine` and `streakStrip`, which only the old
+  page read, are gone.
+- **Shared images** (`core/achievements/shareCard.ts`, `core/prints/share.ts`). A badge's card is its
+  own engraving with its name and line, and a print is the page's drawing, both in the palette's
+  light colours in either theme (`SHARED`, held to patina.css by a test). An SVG drawn as an image
+  loads no fonts, so a badge's words are set in Jost on the canvas once `document.fonts.load` has it.
+  `PAPER` is only the mail's now. `rosetteLace.ts` moved to `core/achievements`, and
+  `medallionSvg`, which only the old card drew, is gone.
+- **Weight.** 105 kB of markup with 26 prints (the budget is 150 kB). What is under the circles is
+  worked out and drawn a part to a task (`PARTS` in `progressData.ts`), and a print in its sheet a
+  task after the sheet. On the page a month's woven strands are one path, so a print there is 106
+  elements instead of 250; its lines are the same.
+- **Nothing drawn moves again.** The parts come from the top down, each once what is over it stands
+  still (`data-waiting` keeps the place of one not drawn yet), so the page's layout shift is under
+  0.05 on a load. `#progress/prints` is held at the prints from when they are drawn.
+- **Tests.** `features/progress/__tests__/` covers the drawings, advice, prints, years, badges and
+  album; `progressCircles.test.tsx` the circles' sheet and history; `guidancePath` and `printsMoney`
+  the words and sums. In the browser, `circles-layout.spec.ts` holds the seven names apart from 320
+  to 1440 px and the page's ground in both themes, `circles-phone.spec.ts` 44 px targets and 12 px
+  text in every sheet, `prints-layout.spec.ts` the markup under 150 kB, the opening motion once a
+  visit and none under reduced motion. `scripts/prints-perf.mjs` measures the whole page now.
+
+### Gross to net: the page
+
+- **`#grossNet`, "Gross to Net (Croatia)"**, first in Calculators
+  (`frontend/src/features/grossNet/`). Amount, town and children in, net or gross out, on the engine
+  of the block below. It wears patina (`usePagePalette`).
+- **The roll.** The gross is a hundred coin edges drawn on a canvas once per width and theme
+  (`coinRoll.ts`) and copied onto one canvas per slice, so the content policy needs no new kind of
+  image. Each part is the whole roll cut with `clip-path`, so it falls to its line from where it lay.
+  Only `transform` and `clip-path` move: four moves of 320 ms one after another, none under reduced
+  motion. When words would touch coins, every line puts its coins below (`fit` in `PaySlip.tsx`).
+- **The year** follows the person's calendar (`localDay.ts`: at their midnight, and when a sleeping
+  device wakes) until they pick one. Rules or town rates older than the year asked for are named on
+  screen (`olderYearNote`).
+- **Kept per profile**, as `grossNetCalculatorSettings:local:<id>` or `:account:<id>`: a pay typed
+  under one is not on screen under the next, nor after a sign-out for somebody with no account, whose
+  profile can have the same number. An example profile's goes with its reset
+  (`PROFILE_LOCAL_KEY_PREFIXES`).
+- **Always euro**, also when the app's currency is another one: `euro()` names the currency itself.
+- **Said once.** The answer goes to one `role="status"` line 900 ms after the last key, and the line
+  under the field judges an amount only then: "3" on the way to 3,500 is not a pay under the minimum.
+- **556 towns** in a sheet with a combobox: accents optional, arrows and Enter from the search field.
+- The rail's dots sit 18 degrees apart, not 20: Calculators grows to five pages beside Planning's
+  four, and 18 is the widest step that keeps the two groups the 1.6 steps apart DESIGN.md asks for.
+- Tests: `payForm.test.ts`, `GrossNet.test.tsx`, and `tests/gross-net.spec.ts` in a browser: 320 to
+  1440 px, both themes, up to 1,000,000 a month, 44 px targets, 12 px text, axe, a clock at UTC+14.
+
+### Gross to net: Simple and Advanced
+
+- **Two tabs over one page and one set of answers** (`mode` in the kept settings). Advanced adds four
+  `<details>` rows (`AdvancedRows.tsx`): kind of pay, untaxed allowance, untaxed extras, yearly
+  settlement. Each is closed and shows the value it counts with.
+- **`payAdvanced.ts`** holds the fields, their defaults (the engine's `DEFAULT_PERSON`), what is read
+  back from the device (each field by itself, the default for a spoiled one) and `personOf()`, the
+  only way from settings to the engine. A contract for work gets the defaults plus its kind and
+  pillars, so a salary's choices are kept and not counted.
+- **`payTotals.ts`**: `yearTotals()` adds the second job, the settlement and the extras;
+  `countedFromAdvanced()` finds what Simple has to name. A choice is named when it changes a number
+  Simple shows by itself, or when taking it away does.
+- **`HR_UNTAXED_EXTRAS`** and `HR_DEPENDANT_INCOME` in `shared/pay/hr.ts`, with their articles.
+- **The answer stays in sight**: a bar at the foot of a one-column screen while the answer is below
+  it, a sticky column beside the questions when there are two.
+- `Toggle` takes `--toggle-knob-on`: its knob is white, and on a page whose primary is its ink the
+  dark theme's track is near white too. Unset, nothing changes.
+- The tax line says "halved" only where the kind of pay is (a contract for work is not), and the line
+  under the field no longer measures a contract against the minimum wage.
+- `englishOnlyCopy.test.ts` leaves out `payTerms.ts`, the payslip's own terms.
+- Tests: `payAdvanced.test.ts` holds Advanced untouched to Simple over the 44 cases, reaches the 44
+  through Advanced's own fields with the official settlements, and walks 4,000 people to see that
+  Simple never differs from its own answer without naming why.
+
+### Gross to net: the salary that arrived, and Retirement
+
+- **Which entries are pay** is `shared/salary.ts`, and only there: income in an income category named
+  one of `SALARY_NAMES` (accents, capitals and spaces aside) or anywhere under one. A category out of
+  totals does not count, nor does what is under it, nor one under a parent that is out. This month's
+  up to today on the person's calendar, else last month's, nothing older. Several are added up and
+  counted on screen ("2 payments, ..."), never sorted into salary and bonus.
+- **Read with the routes there were**: `GET /api/categories`, then `GET /api/transactions` with
+  those `category_ids` (`inApp.ts`), as the active profile and nobody else's. No request for entries
+  without such a category, none at all for a profile shared as Totals only. The dashboard's
+  `incomeByCategory` is always empty on the Worker, so it could not serve this.
+- **Euro only, and no rate guessed.** The app keeps what an entry was worth in its own currency, not
+  exchange rates. With euro as the app's currency that figure counts; with another, only entries in
+  euro do, and one that is not leaves the row out. The plan is in the app's currency, so there the
+  button is not offered either.
+- **`PATCH /api/retirement/settings`**, in both runtimes: changes the figures it names, checked as the
+  whole plan is (`checkPlanChange`), null puts one back to "not set", and `before` in the answer sent
+  back undoes it exactly. The page's PUT stores every figure, so using it from here would have fixed
+  the ones that follow the person's entries, and an Undo could not have loosened them again. Undo
+  goes to the profile it was pressed for.
+- **Retirement follows a plan changed elsewhere** (`entityVersion('retirement')`), not its own save.
+  With unsaved edits on screen it takes over only the income, so saving them does not undo it.
+- The plan's Simple does not count a monthly income, its Advanced does: the button and its notice say
+  which has it, and the mode is not changed.
+- A second job is now always named in Simple's line: its net is in the comparison and in what goes to
+  Retirement, both shown in Simple.
+- `IncomeStep.monthlyAmount` said gross; the plan takes spending from it, so it is the net.
+- Tests: `salary.test.ts`, `InApp.test.tsx` over the real local store (New Year's midnight at UTC+14,
+  UTC-11 and in Zagreb), two contract scenarios on both runtimes, the refusals for shared profiles in
+  `households-view-only.test.ts`, and the whole way in a browser in both modes.
+
+### Croatian pay: the sum behind gross to net
+
+- **`shared/pay/`: an engine that names no country, and Croatia as dated data.** `engine.ts` turns a
+  gross into a net and a net into the exact gross, settles a year, and knows a salary, a second job
+  and a contract for work. It counts in whole cents and basis points and rounds each line by itself,
+  half a cent up, as the tax administration's brochure does. `hr.ts` holds 2026 and 2027. The highest
+  pension base for 2027 (12,996.00) is worked out from the published average pay, its order not being
+  out: `capIsDerived` says so.
+- **Every town's rates** (`hrTownRows.ts`, 556 rows, 8 kB gzipped): code, name, county, both years
+  and the decision behind each. Names that occur twice (Otok, Privlaka, Sveta Nedelja) are told apart
+  by county. `findTowns` puts the name typed whole first, then the county seats (NN 86/06), then the
+  rest: "zag" is Zagreb before Zagorska Sela, and Enter takes the first. Kutina's 2027 rates come from
+  NN 148/26, printed after the tax administration's table.
+  A year the rules or the towns do not have is answered with the last one they do, under its own
+  number, so a page can say it.
+- **`scripts/pay-towns.mjs`** writes a year from the tax administration's workbook, leaves its payment
+  accounts out, prints what changed, and lists the gazette's rate decisions of a year against the file.
+- **Proof:** the nine payslips of the official brochure, the official yearly example and wedge tables,
+  44 worked salaries (40 confirmed by the official yearly calculator, four marked as resting on the
+  act alone), and every whole net from 1 to 9,000 in nine rule sets has a gross that gives exactly it.
+- `englishOnlyCopy.test.ts` lets `hrTownRows.ts` and `hrTowns.ts` keep their Croatian: the names of towns and counties.
+- **[docs/pay-rules.md](docs/pay-rules.md)**: the numbers, their laws, what is not confirmed, and the
+  steps for next December. Nothing on screen reads any of this yet.
+
+### Car Costs, a calculator for what a car really costs
+
+- **The model** (`shared/carCosts/model.ts`). A year's parts, each paid or lost: fuel or charging,
+  insurance, registration, service, tyres, parking, tolls and loan interest are paid; the value the
+  car loses and the interest the person's own money in it does not earn are lost. A loan payment's
+  principal is no cost. Rounding is by largest remainder at every level, so the parts on screen add
+  up to their groups, the groups to the total, and the dashes on the road to the cents a kilometre.
+- **Registration by the fees in force**: station fees and papers with VAT, the road fee, the
+  environment fund's charge (by engine size or power, age and emission class) and the yearly vehicle
+  tax. The test holds it against a total published for one car.
+- **Typical figures in one dated file** (`shared/carCosts/typical.json`): each has its value, its
+  day, the day it was checked and its source, or says it is a round figure with none. The page says
+  so behind the i. `EUR_PER_UNIT` turns them into the profile's currency; CZK has no rate there, so
+  its typical parts read "Not in yet".
+- **What is typed** (`shared/carCosts/plan.ts`) is saved per profile under a new setting,
+  `car_costs`, with no migration: `GET` and `PUT /api/calculator/car-costs`, in the Worker
+  (`worker/src/routes/car-costs.ts`) and local-first (`handlers/carCosts.ts`). `PUT /api/settings`
+  refuses the key. It goes into a backup and comes back out of it under the profile's new id.
+- **The page** (`features/carCosts/`), in the patina palette (`core/palette.ts`): the figure, the road
+  (`road.ts`: one dash per cent up to 60, then 2, 5, 10...), two readings of the year, the parts as
+  rows that open in place, and the car's fields. It saves by itself, on the profile it was typed on,
+  and says when it could not. A profile without a car opens on the questions.
+- **What ages carries its day.** `owed.on` and `worthOn` are the days a debt and a worth were typed.
+  `plan.ts` runs the debt from its day and reads it as it stands today: the payments since are behind
+  it, and once the last one is, nothing is owed. The worth keeps its number, and from six months on
+  its day stands under the label. A day ahead of today, or none, is today.
+- **An answer is saved when its field is left**, picked from a list, or when the page is hidden, and
+  otherwise 600 ms after the last key. The request is `keepalive`. A page that goes before its save is
+  through leaves the car in `sessionStorage` (`unsavedCar.ts`), and the next page in the same tab
+  saves it, within a minute.
+- **"Typical, 2018" is an option of its own** at the top of First registered and Runs on, so 2018 can
+  be picked and no new year moves it. CO2 is asked for only where the registration goes by it (petrol
+  and diesel from 2010, `goesByCo2`), and "N typed" beside Advanced counts only fields that are there.
+- **From the person's own entries** (`shared/carCosts/entries.ts`, `words.ts`). `GET
+/api/calculator/car-costs/entries` answers with sums, never rows: the twelve calendar months before
+  this one, of those the tracked ones, by category, payee and bill, plus the active bills and the loans
+  still being repaid, for the profiles in view. `foundRows` makes the rows of the list and what each
+  name suggests, in English and Croatian; a plain match is ticked beforehand, "Gas" and "Garage" ask,
+  and a car has one loan, the one with the most left. An entry counts once, a loan's installments
+  never. Fewer than three tracked months make no average, so then only bills and loans are found.
+- **What bought the car is asked about.** Under a category about cars, an entry whose words name a
+  loan, a lease or an installment, or that is a payment of a loan on record to within 1%, gets a row
+  of its own ("Already in the loan?", or "Loan or leasing?" without a car loan). So does one entry of
+  €2,000 or more in the base currency ("The car itself, or a repair?"). Neither is ticked beforehand,
+  nor inside a category added whole. A rented car is set aside with public transport.
+- **Nothing counts until it is ticked.** The decisions are `picks` in the plan (`carPlanState.ts`,
+  up to 300), kept for a profile out of view too. A typed figure stands in front of an entry, and
+  taking it away goes back to the entry. A restore on the Worker gives them the new ids
+  (`withPicksMoved`). The list (`FoundSheet.tsx`) also finds a category, payee or bill by its name.
+- **What if** (`shared/carCosts/whatIf.ts`, `WhatIf.tsx`): the car beside selling it, a cheaper one, an
+  electric one and driving less, over 1, 3, 5 or 10 years. Both sides are counted by `model.ts` and
+  count the same three things: what is paid, the value lost, and a deposit's interest on the money in
+  the car at the start of each year. Selling it leaves passes, taxis and rented days, and "When owning
+  costs less" says the distance a month from which the car is the cheaper way. A used car bought from
+  a person has the Tax Administration's fee, by kilowatts and age.
+- **Afford** (`Afford.tsx`): the car's share of net pay on a ruler, another car's beside it, and the
+  dearest car 20/4/10, 15% and 20% of net pay allow. Net pay is the typed one, else the tracked
+  months' average (`flowsPerMonth`, the same count as the circles', new in the entries route's answer
+  as `pay`), else the median the Croatian Bureau of Statistics gives for June 2026. "You would keep"
+  adds back what the entries hold for this car (`FoundCosts.held`): for a bill or a loan, only the
+  entries that paid it. The route's groups and loans carry `spent` for it, and an installment `loan`.
+- **Each tab has an address**: `#carCosts`, `#carCosts/what-if`, `#carCosts/afford` (`carRoute.ts`).
+  What is typed on them is `whatIf` in the plan, with nulls for what nobody typed, and makes no car for
+  someone without one. Until then the car is called a typical one on both.
+- **While a price is missing, no side wins.** In a currency the typical figures have no rate for (CZK)
+  both tabs say what they wait for (`needsOf` in `whatIf.ts`) in place of every figure that needs it.
+- **Ina is a first name too** (`words.ts`). It is fuel where a station word, a station's number or the
+  company's own words follow, or as a payee in capitals; a payee "Ina" with a surname is a person; any
+  other is asked about. HAC is a toll, and six city buses whose names say neither bus nor tram are
+  getting around without the car.
+- **What the entries say about the fields**: Still owed lists the loans, and the distance the ticked
+  fuel buys is offered where it is 5% or more from the one on the page.
+- **`MobileVerdictBar`** takes `away`: the bar also shows while the figures are still below the
+  screen. The other calculators don't set it. On a page with a palette it is a strip under the header,
+  from edge to edge, instead of a floating card.
+- **The rail's satellites** stand 18 degrees apart instead of 20 (`orbitGeometry.ts`). Calculators
+  has four pages now, as Planning above it, and their dots read as one string: 1.57 times the step
+  between the groups, under the 1.6 its test asks. The outermost dots move 1.5 px.
+- **Tests.** `carCostsModel` and `carCostsPlan` (the published article's car worked through line by
+  line, every rounding, every field's limits), `road`, `typedNumber`, `carWords`, `carCostsPage`, a
+  contract scenario on both runtimes, `worker/test/car-costs.test.ts` (shares, the person's year, a
+  restored backup) and `tests/redesign/car-costs.spec.ts` (320 to 1280 px, nine-digit amounts, the
+  dashes 3:1 on the tarmac). For the entries: `carCostsWords`, `carCostsEntries`, `carFound` (from the
+  entries to the figure), and three more contract scenarios: what the entries say, what bought the
+  car, and the size of a large payment in the base currency. For the other two tabs:
+  `carCostsWhatIf` (each comparison against a count of its own), `whatIfDraw`, `whatIfPage`, and their
+  fields and `pay` in the contract scenarios.
+
+### Example data: Mid's getting around, told apart
+
+- For the last 24 months Example Mid Income's one "Transport pass" a month is a pass (40, every
+  month), fuel, and train tickets or, in a dear month, the garage (`gettingAround` in
+  `exampleSeed.ts`). They fall on its day, in its category, and add up to it to the cent. Every other
+  row, budget and balance of the three profiles is what it was. The payees are invented.
+- `EXAMPLE_SEED_VERSION` is 3, so a browser with the older example is offered "Refresh example data".
+
+### Free alternatives to a subscription
+
+- **The index** (`shared/freeAlternatives.json`, read by `shared/freeAlternatives.ts`): 44 entries, 99
+  programs, 30 free plans the services have themselves. An entry has a verdict (`replaces`, `part`,
+  `none`), why, and per program what is given up, how hard the move is (`easy`, `evening`,
+  `project`), how to switch and one https link without parameters. No prices, and no referral links.
+  Programs that work against a service's terms are left out (alternative YouTube clients, ad
+  blockers, third-party game launchers).
+- **Which entry a bill gets** (`entryFor`). The entry's name has to stand in the bill's name as whole
+  words, the longest name wins, and `matchBrand`, the app's own reading, has to see one brand in both.
+  Names that are ordinary words (Calm, Linear, Render, Zoom) count only with a plan's words beside
+  them. So a gym called "Strong" gets nothing. A program can be for one country only (TV by antenna
+  and Zagreb's libraries are): it is told by the device's time zone, on the device.
+- **Twelve months.** An entry, a program or a free plan checked more than 12 calendar months ago is
+  not shown, by the person's own date.
+- **The sheet** (`features/freeAlternatives/`). One row under the figures in Bills' drawer, and in the
+  editor the Dashboard opens (`billEditorLauncher.tsx`); both for `type: 'subscription'` only. The list
+  is drawn in the same sheet: its own content stays mounted and hidden, so a form keeps what was typed;
+  Back and the first Escape return to the row and the scroll place, and the dialog is labelled by the
+  list's title while it shows. A paused subscription shows no sum. `yearlyCost`
+  (`shared/subscriptionMath.ts`) is the bill's own amount for a yearly one, and the drawer's "Annual
+  total" for the rest.
+- **Loading.** The list and the index are one chunk (about 18 kB gzip), fetched when a subscription is
+  opened, and the same file for every subscription. It is not in `SHELL_CHUNKS`, so an install does not
+  fetch it. When it can't load there is no row, and `holdChunkReload` keeps the failure from
+  reloading the page under a half-typed form.
+- **Bills' drawer is keyed on the bill's id** (`BillsRedesign.tsx`), not on its row object: a re-read
+  of the list, such as on coming back to the tab from a link, made the whole drawer again. As the
+  drawer now stays when its bill turns paid, Mark paid gives focus to it on leaving
+  (`keepFocusFrom`), where focus went to the page.
+- **The Dashboard's focused views** (`DashboardRedesign.module.css`, `.focusFade`): the fade kept its
+  last frame (`both`), which leaves the view a stacking context, so the bill editor opened in it lay
+  under the page's header and add button. It has no fill mode now.
+- **Tests.** `freeAlternatives/__tests__/index.test.ts` (the index's shape, wording and links, the 62
+  catalogue names, 41 near misses, time zones, the clock), `sheets.test.tsx` (both sheets on the real
+  pages), `missingChunk.test.ts`, `yearlyCost` in `subscriptionMath.test.ts`, and
+  `tests/free-alternatives.spec.ts` at 390, 360 and 1280 px in both themes: nothing over the sheet,
+  no sideways scroll, 44 px controls, 12 px text, axe, Tab and focus.
+- **The households guide** said an invite is a token to send by hand. 6.0.0 already emails
+  invites, without one; the guide says what happens now, with mail off too.
+
+### A monthly look at the free alternatives' links and projects
+
+- **`scripts/check-free-alternatives.mjs`**, run by `.github/workflows/free-alternatives.yml` on the
+  2nd of each month and by hand. It asks for every address in `shared/freeAlternatives.json`, and
+  asks GitHub, GitLab, Codeberg and Gitea about every project. It reports a page that is gone (404, 410
+  or no such site, asked twice), one that leads to another site or drops a deep link on the front
+  page, a project that is archived, renamed or under another licence, and what the app stops
+  showing within 62 days because nobody has checked it for twelve months.
+- **A refusal is not a dead link.** Sites turn GitHub's addresses away, so a 403, a 429, a server
+  error or a timeout is written in the run's log only.
+- **One issue at most.** It rewrites the open issue it opened itself, found by its author and a
+  marker in its text, and opens none when there is nothing to say. When nothing is left the issue
+  says so, for a person to close. Text that comes from a site is written as code, so it can mention
+  nobody. The workflow's own token is all it has: `contents: read`, `issues: write`.
+- **An issue form**, `free_alternative.yml`: a missing alternative, a correction, or a subscription
+  the app has nothing for.
+- **Tests.** `freeAlternativesCheck.test.ts`: what each answer means, the forges, licences, the dates,
+  the issue's three cases, and the workflow's schedule and rights. The artifact guard watches the
+  new workflow, as it does every other.
+
+### Data that lives only in this browser: kept, dated, and the iPhone told
+
+- **Why.** In local-first everything is in the browser's storage, which browsers keep on a best effort basis
+  (https://webkit.org/blog/14403/updates-to-storage-policy/), and Safari deletes all of a site's script-writable storage
+  after seven days of Safari use without a visit, unless it is a Home Screen app
+  (https://webkit.org/blog/10218/full-third-party-cookie-blocking-and-more/). `navigator.storage` was used nowhere.
+- **`core/keptInBrowser.ts`.** `askAfterOwnEntry()` calls `navigator.storage.persist()` after an entry of the
+  person's own, and again at most once in 24 hours (time, not a calendar date) while `persisted()` is false:
+  Chromium decides from how well it knows the site, so the first answer is often a silent no, and a denied request
+  "can be requested again later and will be evaluated using the same heuristics"
+  (https://web.dev/articles/persistent-storage). Never on a page load. `finance_keep_asked` holds the last ask's
+  moment, written before the ask. A restore asks at once, before its reload (waiting 2 s at most), whatever the time
+  since the last ask: in a fresh Home Screen app it is the moment that matters most. Never in Firefox, which prompts
+  the person: there only the Protect button in Settings asks (`askToKeep()`). `readKept()` always reads
+  `persisted()`; the button shows while not kept and the `persistent-storage` permission is not `denied`. No API, or
+  an API that throws (some private windows): "The browser may clear it", no button, nothing thrown.
+- **`core/ownEntries.ts`.** An entry of the person's own: any write `announceDataChanged` reports
+  (`tc:data-changed`) while the open profile is not an example (`isExampleProfileName`, the example strip's rule),
+  except `/api/profiles`. Each one calls `askAfterOwnEntry()`, which decides whether it is time. Not wired at all in
+  account mode.
+- **Settings > Data, local-first only (`settings/KeptHere.tsx`).** Two rows above the Backup buttons: Kept in this
+  browser (Protected / The browser may clear it, with Protect) and Last backup (date or None yet). The Backup card's
+  info glyph holds the explanation.
+- **`core/lastBackup.ts`.** `finance_last_backup` holds the backup file's own `export_date`: the full backup writes it
+  from the file's first 512 bytes, and a restore writes the restored file's, so after a restore it is the date of that
+  backup. A one-kind export (CSV or JSON of transactions, accounts and so on) writes nothing: it cannot restore the
+  data. Erase everything forgets it. Kept out of IndexedDB so the next backup cannot carry the
+  previous one's date.
+- **`utils/saveFile.ts`, every download.** The file's object URL is revoked a minute after the click, not at once.
+  The download starts after the click returns, and Safari has lost downloads whose URL was already gone (FileSaver.js
+  waits 40 s); the iPhone's steps depend on the backup's file. Used by the full backup, the one-kind exports, the
+  two-factor recovery codes (`TwofaSettings`, a file nobody can make again), the PDF reports (`Reports`), a loan's
+  schedule, the sample template, the bank rules, the app logs and a print's picture. A guard in
+  `utils/__tests__/saveFile.test.ts` fails when another file sets `.download` itself.
+- **The Home Screen notice (`components/HomeScreenNotice.tsx`, lazy).** Only where `needsIosInstallHint()` holds (iOS or
+  iPadOS Safari, a tab, not standalone), in local-first, after the first own entry or as the import page opens on an
+  own profile. It waits while `[aria-modal="true"]`, an open `<dialog>`, a tour, the tour picker, the setup wizard or
+  the add fan is on screen, and it first appears only once no message is up (`[data-toast-container]` holds none):
+  the quick entry's "Entry added" and the first badge's message, a second later, sit where it does on a phone. A
+  message after that may lie on it. Either button closes it for good (`finance_home_screen_notice`). Add to Home
+  Screen opens Settings > General.
+- **The install steps (`InstallAppButton`, `onBackup`).** In local-first on iOS the hint is three steps: back up (a
+  button), Share > Add to Home Screen, restore the backup in the Home Screen app. A Home Screen web app has "separate
+  cookies and storage from the browser" (Apple, WWDC23 session 10120) and is created "as isolated entities without
+  shared state with the browser" (WebKit bug 181849, comment 3): without the backup it opens empty.
+- Tests: `keptInBrowser` (no, the same day, 25 h later, granted, a restore), `lastBackup` (New York and Kiritimati,
+  the 31st and the 1st), `ownEntries`, `HomeScreenNotice` (messages), `InstallAppButton`, `saveFile` (fake timers),
+  `settingsKeptHere` unit tests; `tests/keep-local-data.spec.ts` at 320, 390 and 1280 px, one entry made through the
+  quick entry sheet.
+
 ### Every control on a phone takes a fingertip
 
 - Measured on every page, in the sheets their buttons open and in the add forms, at 390 px: where a
