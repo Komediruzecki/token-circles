@@ -1,21 +1,24 @@
 import { CAR_COSTS_MESSAGES as M, emptyCarPlan } from '../../carCosts/plan';
 import { SETTINGS_MESSAGES } from '../../settingsSchema';
+import { addCalendarMonths } from '../../calendarMonths';
+import { personDay } from '../helpers';
 import { expectOk, scenario } from '../types';
 import type { ContractApi, Expect, Json } from '../types';
 
 const PATH = '/api/calculator/car-costs';
 
-/** The body the Car costs page saves: one car, everything typed. */
+/** The body the Car Costs page saves: one car, everything typed. */
 export function carForm(fields: Record<string, unknown> = {}) {
   return {
     cars: [
       {
         name: 'Hatchback',
         worth: 9500.5,
+        worthOn: '2026-06-01',
         registeredYear: 2018,
         kmPerYear: 12000,
         power: 'petrol',
-        owed: { amount: 2333.63, rate: 4.9, months: 7 },
+        owed: { amount: 2333.63, rate: 4.9, months: 7, on: personDay() },
         use: 6.5,
         energyPrice: 1.559,
         engineCc: 1498,
@@ -51,11 +54,33 @@ export const carCosts = [
 
     // What is left out was not typed: it is saved as null, so the page keeps using typical figures.
     expectOk(expect, await api.put(PATH, { cars: [{ worth: '4000' }] }), 'PUT a car of one field');
-    expect(await carsOf(api, expect)).toEqual([{ ...emptyCarPlan(), worth: 4000 }]);
+    expect(await carsOf(api, expect)).toEqual([
+      { ...emptyCarPlan(), worth: 4000, worthOn: personDay() },
+    ]);
 
     expectOk(expect, await api.put(PATH, { cars: [] }), 'PUT no cars');
     expect(await carsOf(api, expect)).toEqual([]);
   }),
+
+  scenario(
+    'a typed debt is read as it stands today, and gone once it is repaid',
+    async (api, expect) => {
+      // Typed three months ago: €700 in seven payments, at no interest.
+      const owedOn = (months: number) => ({
+        amount: 700,
+        rate: 0,
+        months: 7,
+        on: addCalendarMonths(personDay(), -months),
+      });
+      expectOk(expect, await api.put(PATH, carForm({ owed: owedOn(3) })), 'PUT a debt of then');
+      const [car] = await carsOf(api, expect);
+      expect(car.owed).toMatchObject({ amount: 400, rate: 0, months: 4 });
+      expect(car).toMatchObject({ worth: 9500.5, worthOn: '2026-06-01' });
+
+      expectOk(expect, await api.put(PATH, carForm({ owed: owedOn(8) })), 'PUT a repaid debt');
+      expect((await carsOf(api, expect))[0].owed).toBeNull();
+    }
+  ),
 
   scenario('each profile keeps its own cars', async (api, expect) => {
     expectOk(expect, await api.put(PATH, carForm({ name: 'Mine' })), 'PUT mine');

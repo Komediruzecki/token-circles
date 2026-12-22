@@ -38,6 +38,7 @@ specs/
 | Onboarding        | [onboarding.md](frontend/onboarding.md)               | ✅ Active      |
 | Settings          | [settings.md](frontend/settings.md)                   | 🔄 In Progress |
 | Rent vs Buy       | [rent-buy.md](frontend/rent-buy.md)                   | 🔄 In Progress |
+| Car Costs         | [car-costs.md](frontend/car-costs.md)                 | Active         |
 
 ## Backend API Modules
 

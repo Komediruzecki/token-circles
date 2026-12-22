@@ -613,6 +613,12 @@ export const SPOTLIGHT_TOURS: SpotlightTour[] = [
         'What reaches your account from a Croatian gross pay, or the gross a net takes.'
       ),
       step(
+        'calc-car',
+        'carCosts',
+        'Car Costs',
+        'What your car costs you by the month, the kilometre and the year, with the value it loses.'
+      ),
+      step(
         'calc-housing',
         'housing',
         'Housing',

@@ -30,7 +30,7 @@ export const RAIL_GROUPS: readonly RailGroup[] = [
   {
     id: 'calculators',
     label: 'Calculators',
-    pages: ['grossNet', 'compound', 'emergency', 'rentBuy'],
+    pages: ['grossNet', 'compound', 'emergency', 'rentBuy', 'carCosts'],
   },
   { id: 'reports', label: 'Reports', pages: ['analytics', 'portfolio', 'tags'] },
   { id: 'tools', label: 'Tools', pages: ['housing', 'counterparties', 'people', 'import'] },

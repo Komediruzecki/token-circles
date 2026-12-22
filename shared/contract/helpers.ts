@@ -35,6 +35,11 @@ export function personMonth(now = new Date()): string {
   return String(now.getMonth() + 1).padStart(2, '0');
 }
 
+/** Today as `YYYY-MM-DD` on the person's calendar, as `personMonth` reads the month. */
+export function personDay(now = new Date()): string {
+  return `${now.getFullYear()}-${personMonth(now)}-${String(now.getDate()).padStart(2, '0')}`;
+}
+
 /** Money compared to the cent, whether the runtime answered a number or a numeric string. */
 export function expectMoney(expect: Expect, actual: unknown, cents: number, what = 'amount'): void {
   expect(Number(actual), `${what} was ${JSON.stringify(actual)}`).toBeCloseTo(cents, 2);

@@ -1244,6 +1244,7 @@ export function App() {
     { name: 'rentBuy' as PageName, label: 'Rent vs Buy' },
     { name: 'compound' as PageName, label: 'Compound Interest' },
     { name: 'emergency' as PageName, label: 'Emergency Fund' },
+    { name: 'carCosts' as PageName, label: 'Car Costs' },
     { name: 'import' as PageName, label: 'Import' },
     { name: 'accounts' as PageName, label: 'Accounts' },
     { name: 'counterparties' as PageName, label: 'Counterparties' },

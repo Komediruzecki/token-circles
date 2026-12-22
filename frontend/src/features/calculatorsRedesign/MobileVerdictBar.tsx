@@ -1,6 +1,7 @@
 /**
  * Compact sticky 2-metric summary bar shown only on <= 768px phones once the top KPI strip
- * scrolls above the fold, giving live feedback while dragging sliders further down the page.
+ * scrolls above the fold, giving live feedback while dragging sliders further down the page. With
+ * `away` it also shows while the strip is still below it.
  */
 import { createEffect, createSignal, onCleanup, onMount } from 'solid-js'
 import styles from './CalculatorsRedesign.module.css'
@@ -14,6 +15,11 @@ export interface MobileVerdictBarProps {
   rightLabel: string
   rightValue: string
   rightPositive?: boolean
+  /**
+   * Show the bar whenever the strip is off the screen, below it as well as above: for a page that
+   * opens on its questions, with the figures further down.
+   */
+  away?: boolean
   testId?: string
 }
 
@@ -36,7 +42,8 @@ export default function MobileVerdictBar(props: MobileVerdictBarProps) {
         return
       }
       const rect = el.getBoundingClientRect()
-      setVisible(rect.bottom < 54 && rect.height > 0)
+      const below = props.away === true && rect.top > window.innerHeight
+      setVisible((rect.bottom < 54 || below) && rect.height > 0)
     }
 
     syncFromRect()

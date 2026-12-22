@@ -249,6 +249,14 @@ const CALCULATORS = [
       },
     ],
   },
+  {
+    route: 'carCosts',
+    ready: 'car-worth-slider',
+    rows: [
+      { slider: 'car-worth-slider', field: 'car-worth', home: 0, next: 250, end: 60000 },
+      { slider: 'car-km-slider', field: 'car-km', home: 1000, next: 1500, end: 50000 },
+    ],
+  },
 ]
 
 for (const { name, viewport, touch } of VIEWPORTS) {
@@ -342,10 +350,15 @@ for (const { name, viewport, touch } of VIEWPORTS) {
       for (const c of CALCULATORS) {
         await gotoServerless(page, c.route, c.ready)
         for (const row of c.rows) {
-          await drag(page, page.getByTestId(row.slider), 0.1, 0.85, touch)
-          expect
-            .soft(await fieldValue(page, row.field), `${row.slider} after a drag to 85%`)
-            .toBeLessThanOrEqual(row.end)
+          const slider = page.getByTestId(row.slider)
+          // A page still arriving takes no finger, so drag until the value follows it.
+          await expect(async () => {
+            await press(slider, 'Home')
+            await drag(page, slider, 0.1, 0.85, touch)
+            const value = await fieldValue(page, row.field)
+            expect(value, `${row.slider} after a drag to 85%`).toBeGreaterThan(row.next)
+            expect(value, `${row.slider} after a drag to 85%`).toBeLessThanOrEqual(row.end)
+          }).toPass({ timeout: 20_000 })
         }
       }
     })
@@ -373,6 +386,7 @@ for (const { name, viewport, touch } of VIEWPORTS) {
           ['compound', 'compound-monthly-slider'],
           ['emergency', 'emergency-spend-slider'],
           ['rentBuy', 'home-price-slider'],
+          ['carCosts', 'car-worth-slider'],
         ] as const) {
           await gotoServerless(page, route, ready)
           if (route === 'retirement') await page.getByTestId('retirement-mode-simple').click()

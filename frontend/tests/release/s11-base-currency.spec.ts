@@ -192,6 +192,24 @@ for (const [pass, test] of both) {
       if (await chart.isVisible()) expect(await chart.innerText()).not.toMatch(/[€$]/)
     })
 
+    test('11.3b every Car Costs figure shows pounds @release', async ({ m }) => {
+      const { page } = m
+      await emptyBooksIn(m, 'GBP')
+      await goPage(page, 'carCosts', 'car-figure')
+      for (const id of ['car-figure', 'car-parts', 'car-fields']) {
+        const part = page.getByTestId(id)
+        await expect(part, id).toBeVisible({ timeout: 20_000 })
+        expect(await part.innerText(), id).not.toMatch(/[€$]/)
+      }
+      await expect(page.getByTestId('car-month')).toHaveText(/^£\d+$/)
+      await expect(page.getByTestId('car-km-cost')).toHaveText(/^\d+ pence a kilometre$/)
+      // Nobody typed the worth, so it is a round figure in pounds too.
+      await expect(page.getByTestId('car-worth')).toHaveAttribute('placeholder', '£6,800')
+      await page.getByTestId('car-worth').fill('7250')
+      await page.getByTestId('car-worth').blur()
+      await expect(page.getByTestId('car-worth')).toHaveValue('£7,250')
+    })
+
     test('11.4 the subscription catalog prices in the base currency, and follows it to CHF @release', async ({
       m,
     }) => {

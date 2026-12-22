@@ -8,19 +8,23 @@
  * The plan is a setting of one profile, `car_costs` (./../profileSettings.ts), in the person's base
  * currency. It holds a list, so that a second car needs no other shape, though the page shows one.
  *
+ * What moves with time carries the day it was typed. A debt is read as it stands today, with the
+ * payments since that day behind it, and one that is repaid is nothing owed. What the car is worth
+ * keeps its number, with its day beside it, for the person to type again.
+ *
  * Saving checks every value and refuses what does not fit at its field, in words. Reading a stored
  * plan uses the same rules and leaves a field that does not fit unset, so that a row another version
  * wrote still opens. Both run in the Worker and in the browser.
  */
 import { addCalendarMonths } from '../calendarMonths';
-import { asNumber, asRecord, isBlank, MONEY_MAX } from '../fieldReaders';
+import { asNumber, asRecord, isBlank, MONEY_MAX, readDate } from '../fieldReaders';
 import { amortizeLoan, roundToCent } from '../loanSchedule';
 import { convertWithStaticRates } from '../transactionPageRequest';
 import { RUNNING_PARTS } from './model';
 import { CAR_POWERS, energyOf, registrationCents, typical, USUAL_CAR } from './typical';
 import type { Checked, FieldErrors } from '../refusal';
 import type { Car, DebtMonth, PartSource, RunningPart } from './model';
-import type { CarPower } from './typical';
+import type { CarPower, RegisteredCar } from './typical';
 
 /** An amount a person pays each month or each year. */
 export interface TypedAmount {
@@ -35,12 +39,16 @@ export interface TypedDebt {
   rate: number;
   /** Payments left. */
   months: number;
+  /** The day the three stood like this: the next payment is a month after it. */
+  on: string;
 }
 
 export interface CarPlan {
   /** Empty for a car without a name. */
   name: string;
   worth: number | null;
+  /** The day `worth` was typed; null when it was not. */
+  worthOn: string | null;
   registeredYear: number | null;
   kmPerYear: number | null;
   power: CarPower | null;
@@ -91,6 +99,7 @@ export const CAR_COSTS_MESSAGES = {
   cost: 'Enter the amount as a number of zero or more, like 40.',
   per: 'Choose a month or a year.',
   cents: 'Use at most two decimal places, like 2.75.',
+  day: 'Enter the day as year, month and day, like 2026-12-22.',
 } as const;
 
 const M = CAR_COSTS_MESSAGES;
@@ -128,10 +137,51 @@ const OWED_MONTHS: NumberRule = { min: 1, max: 600, decimals: 0, message: M.owed
 const LATER_YEARS: NumberRule = { min: 1, max: 20, decimals: 0, message: M.laterYears };
 const COST: NumberRule = { min: 0, max: MOST_MONEY, message: M.cost };
 
+const cents = (amount: number): number => Math.round(roundToCent(amount) * 100);
+
+/**
+ * The payments of a typed debt that are still ahead of `today`, and what is owed before them: an
+ * annuity to the cent from the day it was typed, as a bank's plan has it.
+ */
+function debtAhead(
+  debt: TypedDebt,
+  today: string
+): { owed: number; on: string; months: DebtMonth[] } {
+  const { rows } = amortizeLoan({
+    principal: debt.amount,
+    interest_rate: debt.rate,
+    start_date: addCalendarMonths(debt.on, 1),
+    term_months: debt.months,
+    bank_rounding: true,
+  });
+  const next = rows.findIndex((row) => row.date > today);
+  const behind = next === -1 ? rows.length : next;
+  const last = behind === 0 ? null : rows[behind - 1];
+  return {
+    owed: last ? cents(last.balance) : cents(debt.amount),
+    on: last ? last.date : debt.on,
+    months: rows.slice(behind).map((row) => ({
+      interest: cents(row.interest),
+      principal: cents(row.principal),
+      left: cents(row.balance),
+    })),
+  };
+}
+
+/** A typed debt as it stands on `today`, or null once it is repaid. */
+function debtOn(debt: TypedDebt, today: string): TypedDebt | null {
+  const { owed, on, months } = debtAhead(debt, today);
+  return months.length > 0 && owed > 0
+    ? { amount: owed / 100, rate: debt.rate, months: months.length, on }
+    : null;
+}
+
+const yearOf = (today: string): number => Number(today.slice(0, 4));
+
 /** Reads one plan, marking each field that does not fit. A marked field is left unset. */
 function readPlan(
   raw: unknown,
-  thisYear: number,
+  today: string,
   mark: (field: string, message: string) => void
 ): CarPlan {
   const body = asRecord(raw);
@@ -157,6 +207,12 @@ function readPlan(
     mark(field, rule.message);
     return null;
   };
+  /** The day something was typed. One that has not come yet, or none, is today. */
+  const day = (field: string, value: unknown): string => {
+    const read = readDate(value, M.day);
+    if ('error' in read) mark(field, read.error);
+    return 'error' in read || read.value === null || read.value > today ? today : read.value;
+  };
 
   const text = body.name;
   const name = typeof text === 'string' ? text.trim() : '';
@@ -176,7 +232,10 @@ function readPlan(
     const amount = needed('owed.amount', debt.amount, OWED);
     const rate = needed('owed.rate', debt.rate, OWED_RATE);
     const months = needed('owed.months', debt.months, OWED_MONTHS);
-    if (amount !== null && rate !== null && months !== null) owed = { amount, rate, months };
+    const on = day('owed.on', debt.on);
+    if (amount !== null && rate !== null && months !== null) {
+      owed = debtOn({ amount, rate, months, on }, today);
+    }
   }
 
   let later: CarPlan['later'] = null;
@@ -208,9 +267,10 @@ function readPlan(
   return {
     name: nameFits ? name : '',
     worth,
+    worthOn: worth === null ? null : day('worthOn', body.worthOn),
     registeredYear: number('registeredYear', body.registeredYear, {
       min: 1900,
-      max: thisYear,
+      max: yearOf(today),
       decimals: 0,
       message: M.registeredYear,
     }),
@@ -228,10 +288,8 @@ function readPlan(
   };
 }
 
-const yearOf = (today: string): number => Number(today.slice(0, 4));
-
 /** A car nobody has typed anything about. */
-export const emptyCarPlan = (): CarPlan => readPlan({}, 9999, () => undefined);
+export const emptyCarPlan = (): CarPlan => readPlan({}, '9999-12-31', () => undefined);
 
 /**
  * Cars to save, or why not, field by field: `cars.0.worth`. `today` is the person's date: a car is
@@ -242,7 +300,7 @@ export function checkCarCosts(body: unknown, today: string): Checked<CarCosts> {
   if (!Array.isArray(raw) || raw.length > MAX_CARS) return { ok: false, fields: { cars: M.cars } };
   const fields: FieldErrors = {};
   const cars = raw.map((car, index) =>
-    readPlan(car, yearOf(today), (field, message) => {
+    readPlan(car, today, (field, message) => {
       fields[`cars.${index}.${field}`] = message;
     })
   );
@@ -265,25 +323,29 @@ export function savedCarCosts(value: unknown, today: string): CarCosts {
   const raw = asRecord(stored).cars;
   if (!Array.isArray(raw)) return { cars: [] };
   return {
-    cars: raw.slice(0, MAX_CARS).map((car) => readPlan(car, yearOf(today), () => undefined)),
+    cars: raw.slice(0, MAX_CARS).map((car) => readPlan(car, today, () => undefined)),
   };
 }
 
-const cents = (amount: number): number => Math.round(roundToCent(amount) * 100);
+/** A round figure for one nobody typed: two digits of it, "$8,700" and not "$8,696". */
+const rounded = (amount: number): number => Number(amount.toPrecision(2));
 
-/** The months that repay a typed debt: an annuity to the cent, as a bank's plan has it. */
-function debtMonths(debt: TypedDebt, today: string): DebtMonth[] {
-  return amortizeLoan({
-    principal: debt.amount,
-    interest_rate: debt.rate,
-    start_date: addCalendarMonths(today, 1),
-    term_months: debt.months,
-    bank_rounding: true,
-  }).rows.map((row) => ({
-    interest: cents(row.interest),
-    principal: cents(row.principal),
-    left: cents(row.balance),
-  }));
+/**
+ * What the car's registration depends on, with the usual car standing in for what was not typed.
+ * `today` is the person's date.
+ */
+export function registeredCar(plan: CarPlan, today: string): RegisteredCar {
+  const power = plan.power ?? 'petrol';
+  const registeredYear = plan.registeredYear ?? yearOf(today) - USUAL_CAR.ageYears;
+  return {
+    power,
+    engineCc: plan.engineCc ?? USUAL_CAR.engineCc,
+    powerKw: plan.powerKw ?? (power === 'electric' ? USUAL_CAR.electricPowerKw : USUAL_CAR.powerKw),
+    co2: plan.co2,
+    registeredYear,
+    age: Math.max(0, yearOf(today) - registeredYear),
+    kmPerYear: plan.kmPerYear ?? USUAL_CAR.kmPerYear,
+  };
 }
 
 /** Years of registration worked out ahead: past the last age the vehicle tax changes at. */
@@ -295,10 +357,8 @@ const YEARS_AHEAD = 11;
  * app's approximate rates. For a currency those lack, a part nobody typed is missing.
  */
 export function carFromPlan(plan: CarPlan, today: string, currency: string): Car {
-  const power = plan.power ?? 'petrol';
-  const kmPerYear = plan.kmPerYear ?? USUAL_CAR.kmPerYear;
-  const registeredYear = plan.registeredYear ?? yearOf(today) - USUAL_CAR.ageYears;
-  const age = Math.max(0, yearOf(today) - registeredYear);
+  const registered = registeredCar(plan, today);
+  const { power, kmPerYear, age } = registered;
   const perEuro = convertWithStaticRates(1, 'EUR', currency);
   const fromEuro = (euroCents: number): number | null =>
     perEuro === null ? null : Math.round(euroCents * perEuro);
@@ -307,16 +367,7 @@ export function carFromPlan(plan: CarPlan, today: string, currency: string): Car
   const price = plan.energyPrice ?? (perEuro === null ? null : energy.price.value * perEuro);
   const use = plan.use ?? energy.use.value;
   const registration = Array.from({ length: YEARS_AHEAD }, (_, year) => {
-    const charges = registrationCents({
-      power,
-      engineCc: plan.engineCc ?? USUAL_CAR.engineCc,
-      powerKw:
-        plan.powerKw ?? (power === 'electric' ? USUAL_CAR.electricPowerKw : USUAL_CAR.powerKw),
-      co2: plan.co2,
-      registeredYear,
-      age: age + year,
-      kmPerYear,
-    });
+    const charges = registrationCents({ ...registered, age: age + year });
     return fromEuro(Object.values(charges).reduce((sum, charge) => sum + charge, 0));
   });
 
@@ -345,7 +396,8 @@ export function carFromPlan(plan: CarPlan, today: string, currency: string): Car
     })
   ) as Record<RunningPart, { cents: number; source: PartSource }>;
 
-  const worth = plan.worth !== null ? cents(plan.worth) : (fromEuro(USUAL_CAR.worth * 100) ?? 0);
+  const worth = cents(plan.worth ?? rounded(USUAL_CAR.worth * (perEuro ?? 0)));
+  const debt = plan.owed ? debtAhead(plan.owed, today) : null;
   return {
     worth,
     age,
@@ -357,7 +409,7 @@ export function carFromPlan(plan: CarPlan, today: string, currency: string): Car
       plan.later && worth > 0 ? { worth: cents(plan.later.worth), years: plan.later.years } : null,
     depositPercent: plan.depositRate ?? typical('depositRate').value,
     depositTyped: plan.depositRate !== null,
-    owed: plan.owed ? cents(plan.owed.amount) : 0,
-    debt: plan.owed ? debtMonths(plan.owed, today) : [],
+    owed: debt?.owed ?? 0,
+    debt: debt?.months ?? [],
   };
 }
