@@ -18,7 +18,7 @@ let android = false
 let outcome: 'accepted' | 'dismissed' | 'unavailable' = 'accepted'
 let prompts = 0
 
-async function mount() {
+async function mount(props: { onBackup?: () => void } = {}) {
   vi.resetModules()
   vi.doMock('@pwa-kit', () => ({
     canInstall: () => installable,
@@ -35,7 +35,7 @@ async function mount() {
   const { InstallAppButton } = await import('../InstallAppButton')
   host = document.createElement('div')
   document.body.appendChild(host)
-  dispose = render(() => <InstallAppButton />, host)
+  dispose = render(() => <InstallAppButton {...props} />, host)
 }
 
 const block = () => host.querySelector('[data-testid="install-app"]')
@@ -136,6 +136,40 @@ describe('on iOS, where there is no install API', () => {
 
     expect(button()).toBeNull()
     expect(iosHint()?.textContent).toContain('Add to Home Screen')
+  })
+})
+
+describe('on iOS in local-first, where the Home Screen app starts with storage of its own', () => {
+  const steps = () => host.querySelector('[data-testid="install-app-ios-steps"]')
+
+  it('takes a backup along: back up, add to the Home Screen, restore there', async () => {
+    ios = true
+    const onBackup = vi.fn()
+    await mount({ onBackup })
+
+    expect(iosHint()).toBeNull()
+    const items = [...(steps()?.querySelectorAll('li') ?? [])].map((li) => li.textContent ?? '')
+    expect(items).toHaveLength(3)
+    expect(items[0]).toContain('Back up')
+    expect(items[1]).toContain('Add to Home Screen')
+    expect(items[2]).toContain('restore the backup')
+    host.querySelector<HTMLButtonElement>('[data-testid="install-app-ios-backup"]')!.click()
+    expect(onBackup).toHaveBeenCalledTimes(1)
+  })
+
+  it('signed in, the one line stays: the data is on the server', async () => {
+    ios = true
+    await mount()
+
+    expect(steps()).toBeNull()
+    expect(iosHint()).not.toBeNull()
+  })
+
+  it('anywhere but iOS, no steps', async () => {
+    await mount({ onBackup: () => {} })
+
+    expect(steps()).toBeNull()
+    expect(block()).toBeNull()
   })
 })
 

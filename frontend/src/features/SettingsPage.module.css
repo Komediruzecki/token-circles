@@ -320,6 +320,44 @@
   font-size: 14px;
 }
 
+/* Settings, Data, local-first: Kept in this browser and Last backup (settings/KeptHere.tsx), above
+   the Backup card's buttons. Each row's name over its value, a button on the right, and the rows no
+   wider than reading distance on a wide window. */
+.kept-rows {
+  max-width: 440px;
+  margin-bottom: 12px;
+}
+
+.kept-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  padding: 6px 0;
+}
+
+.kept-row + .kept-row {
+  border-top: 1px solid color-mix(in oklab, var(--border) 60%, transparent);
+}
+
+.kept-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.kept-ask {
+  min-height: 44px;
+}
+
+.kept-value {
+  font-size: 13px;
+  line-height: 1.35;
+  color: var(--text-secondary);
+}
+
 /* A row's label with its info tip after it, the toggle staying on the row's far side. */
 .row-label-info {
   display: flex;
