@@ -28,6 +28,12 @@ All notable changes to Token Circles are documented here. The format is based on
   `global-search-activity.spec.ts` holds the strip's name between the dot and the icons at 390 and
   360 px. `rail-strip.spec.ts` allows the part of a pixel a page can't scroll by.
 
+### The commit hook formats last
+
+- `.githooks/pre-commit` ran Prettier and then `eslint --fix`, whose fixes (braces around a one-line
+  callback) Prettier writes differently, so a commit could pass both hooks and fail CI's
+  `format:check`. Prettier runs last now. `pre-push` said CI has no format check; it has.
+
 ### A payee's card stays put when the import's preview is read again
 
 - The preview is read twice: every row, then, a moment later and with every tick, exactly the rows

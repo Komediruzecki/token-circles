@@ -3,9 +3,9 @@
 # can't fail CI only after it reaches GitHub (issue #30: keep local and CI in
 # lockstep). Tests and build stay in CI to keep pushes fast.
 #
-# No format check here: CI (.github/workflows/node.js.yml) doesn't run Prettier,
-# and the pre-commit hook already formats staged files — so a fmt check would be
-# redundant work that can't fail CI anyway.
+# No format check here: the pre-commit hook formats every staged file as its last
+# step. CI does run Prettier ("Lint Frontend", format:check), so a commit made with
+# --no-verify can still fail there.
 #
 # Installed automatically via the root package.json "prepare" script
 # (git config core.hooksPath .githooks). Bypass in a pinch with: git push --no-verify
