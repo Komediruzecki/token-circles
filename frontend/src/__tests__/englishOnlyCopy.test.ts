@@ -28,6 +28,7 @@ const READS_STATEMENTS = [
   /transactionPage\.ts$/,
   /loanSchedule\.ts$/,
   /contract\/scenarios\//,
+  /shared\/filing\//,
 ]
 
 /** Letters only Croatian uses here. */
