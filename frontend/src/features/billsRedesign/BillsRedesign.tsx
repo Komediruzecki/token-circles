@@ -363,6 +363,12 @@ export default function BillsRedesign() {
     return bills().find((b) => b.id === id) ?? null
   })
 
+  // The drawer's item, kept for the moment between the row leaving the list and the drawer shutting.
+  const drawerItem = createMemo<RecurringRecord | null>(
+    (last) => selectedDrawerItem() ?? last,
+    null
+  )
+
   // With rows from more than one profile, each says whose it is.
   const multiProfile = createMemo(() => spansProfiles(bills()))
 
@@ -1121,10 +1127,13 @@ export default function BillsRedesign() {
       </div>
 
       {/* Item Detail Slide-Over / Bottom Sheet Drawer */}
-      <Show when={selectedDrawerItem()} keyed>
-        {(item) => (
+      {/* Keyed on the id, not the row: a list reload while it is open keeps the sheet as it is, and
+          the free alternatives read in it. A tap on one of their links leaves the app, and coming
+          back reads the list again. */}
+      <Show when={selectedDrawerItem()?.id} keyed>
+        {(_id) => (
           <RecurringDetailDrawer
-            item={item}
+            item={drawerItem()!}
             showOwner={multiProfile()}
             markingPaid={markingPaid}
             onClose={() => setDrawerItemId(null)}

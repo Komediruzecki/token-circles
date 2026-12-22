@@ -6,6 +6,7 @@
  * effectively "/mo" regardless of frequency.
  */
 import { describe, expect, it } from 'vitest'
+import { yearlyCost } from '../../../../shared/subscriptionMath'
 import { frequencySuffix, monthlyEquivalent } from '../subscriptionMath'
 
 describe('monthlyEquivalent', () => {
@@ -72,5 +73,22 @@ describe('frequencySuffix', () => {
     expect(frequencySuffix('whatever')).toBe('mo')
     expect(frequencySuffix(undefined)).toBe('mo')
     expect(frequencySuffix(null)).toBe('mo')
+  })
+})
+
+// Read as text: the figure is exact to the cent, with no 143.88000000000002 to be rounded later.
+describe('yearlyCost', () => {
+  const written = (amount: number, frequency?: string) => String(yearlyCost(amount, frequency))
+
+  it('is the amount itself for a yearly bill, to the cent', () => {
+    for (const amount of [0.07, 89.9, 119.88, 143.88, 1234.56])
+      expect(written(amount, 'yearly')).toBe(String(amount))
+  })
+
+  it('is twelve monthly bills, 52 weekly ones or 26 biweekly ones', () => {
+    expect(written(11.99, 'monthly')).toBe('143.88')
+    expect(written(4.99, 'weekly')).toBe('259.48')
+    expect(written(4.99, 'biweekly')).toBe('129.74')
+    expect(written(11.99)).toBe('143.88')
   })
 })

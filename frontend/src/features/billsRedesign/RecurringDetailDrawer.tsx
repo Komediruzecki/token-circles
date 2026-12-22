@@ -20,6 +20,9 @@ import { useSheetViewport } from '../../core/visualViewport'
 import { dialogFocus } from '../../utils/dialogFocus'
 import { daysToDue, dueDateLabel, dueInWords, nextDue } from '../billDue'
 import { paymentLine } from '../billPayment'
+import { createFreeAlternatives } from '../freeAlternatives/createFreeAlternatives'
+import FreeAlternativesInSheet from '../freeAlternatives/FreeAlternativesInSheet'
+import FreeAlternativesRow from '../freeAlternatives/FreeAlternativesRow'
 import shell from '../redesignShell/RedesignShell.module.css'
 import styles from './BillsRedesign.module.css'
 import {
@@ -83,6 +86,19 @@ export default function RecurringDetailDrawer(props: RecurringDetailDrawerProps)
     return dueInWords(dueDays())
   })
 
+  // Only for a subscription: a bill's row is a rent or a loan, and has no free plan.
+  const alternatives = createFreeAlternatives(() =>
+    kind() === 'subscription'
+      ? {
+          id: props.item.id,
+          name: props.item.name,
+          amount: props.item.amount,
+          frequency: props.item.frequency,
+          paused: !active(),
+        }
+      : null
+  )
+
   const money = (amount: number) => formatCurrency(amount, getLocalCurrency())
 
   return (
@@ -95,152 +111,166 @@ export default function RecurringDetailDrawer(props: RecurringDetailDrawerProps)
     >
       <div
         ref={(el) => {
-          dialogFocus(el, { onEscape: props.onClose })
+          alternatives.holdSheet(el)
+          dialogFocus(el, {
+            onEscape: () => {
+              if (alternatives.shown()) alternatives.back()
+              else props.onClose()
+            },
+          })
         }}
         class={styles.sheet}
         role="dialog"
         aria-modal="true"
-        aria-labelledby="recurring-drawer-title"
+        aria-labelledby={alternatives.labelledBy('recurring-drawer-title')}
         onClick={(e) => {
           e.stopPropagation()
         }}
       >
         <div class={styles.sheetHandle} aria-hidden="true" />
-        <div class={styles.drawerHead}>
-          <div class={styles.drawerHeadLeft}>
-            <RecurringIconTile item={props.item} size="lg" paid={props.item.paid} />
-            <div class={styles.drawerIdentity}>
-              <h2 id="recurring-drawer-title" class={styles.drawerTitle}>
-                {props.item.name}
-              </h2>
-              <div class={styles.drawerSub} data-test-id="recurring-drawer-meta">
-                <Show when={props.showOwner}>
-                  <ProfileOwnerBadge
-                    profileId={props.item.profile_id}
-                    class={styles.rowOwner}
-                    testId="recurring-drawer-owner"
-                  />{' '}
-                </Show>
-                {recurringCategoryLabel(props.item)} ·{' '}
-                {kind() === 'bill' ? 'Regular bill' : 'Subscription'}
+        <FreeAlternativesInSheet
+          alternatives={alternatives}
+          name={props.item.name}
+          onClose={props.onClose}
+        >
+          <div class={styles.drawerHead}>
+            <div class={styles.drawerHeadLeft}>
+              <RecurringIconTile item={props.item} size="lg" paid={props.item.paid} />
+              <div class={styles.drawerIdentity}>
+                <h2 id="recurring-drawer-title" class={styles.drawerTitle}>
+                  {props.item.name}
+                </h2>
+                <div class={styles.drawerSub} data-test-id="recurring-drawer-meta">
+                  <Show when={props.showOwner}>
+                    <ProfileOwnerBadge
+                      profileId={props.item.profile_id}
+                      class={styles.rowOwner}
+                      testId="recurring-drawer-owner"
+                    />{' '}
+                  </Show>
+                  {recurringCategoryLabel(props.item)} ·{' '}
+                  {kind() === 'bill' ? 'Regular bill' : 'Subscription'}
+                </div>
               </div>
             </div>
-          </div>
-          <button
-            type="button"
-            class={styles.drawerClose}
-            data-read-only-ok="true"
-            data-test-id="recurring-drawer-close"
-            aria-label="Close item details"
-            onClick={() => {
-              props.onClose()
-            }}
-          >
-            <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
-              <path
-                d="M6 6l12 12M18 6L6 18"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2"
-                stroke-linecap="round"
-              />
-            </svg>
-          </button>
-        </div>
-
-        <div class={styles.drawerHero}>
-          <div>
-            <div class={shell.kpiLabel}>Scheduled charge</div>
-            <div class={styles.drawerHeroValue} data-test-id="recurring-drawer-amount">
-              {money(props.item.amount)}
-              <span class={styles.drawerHeroFreq}>/{frequencySuffix(props.item.frequency)}</span>
-            </div>
-          </div>
-          <div class={styles.drawerHeroMeta}>
-            <div
-              data-test-id="recurring-drawer-due"
-              classList={{
-                [styles.toneWarn]: active() && !props.item.paid && dueDays() <= 3,
-                [styles.tonePaid]: active() && props.item.paid,
+            <button
+              type="button"
+              class={styles.drawerClose}
+              data-read-only-ok="true"
+              data-test-id="recurring-drawer-close"
+              aria-label="Close item details"
+              onClick={() => {
+                props.onClose()
               }}
             >
-              {dueSummary()}
+              <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+                <path
+                  d="M6 6l12 12M18 6L6 18"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                />
+              </svg>
+            </button>
+          </div>
+
+          <div class={styles.drawerHero}>
+            <div>
+              <div class={shell.kpiLabel}>Scheduled charge</div>
+              <div class={styles.drawerHeroValue} data-test-id="recurring-drawer-amount">
+                {money(props.item.amount)}
+                <span class={styles.drawerHeroFreq}>/{frequencySuffix(props.item.frequency)}</span>
+              </div>
             </div>
-            <div>{dueDateLabel(nextDue(props.item))}</div>
+            <div class={styles.drawerHeroMeta}>
+              <div
+                data-test-id="recurring-drawer-due"
+                classList={{
+                  [styles.toneWarn]: active() && !props.item.paid && dueDays() <= 3,
+                  [styles.tonePaid]: active() && props.item.paid,
+                }}
+              >
+                {dueSummary()}
+              </div>
+              <div>{dueDateLabel(nextDue(props.item))}</div>
+            </div>
           </div>
-        </div>
 
-        <div class={styles.drawerMetaGrid}>
-          <div class={styles.drawerStat}>
-            <div class={styles.drawerStatLabel}>Monthly equivalent</div>
-            <div class={styles.drawerStatValue}>{money(monthly())}/mo</div>
+          <div class={styles.drawerMetaGrid}>
+            <div class={styles.drawerStat}>
+              <div class={styles.drawerStatLabel}>Monthly equivalent</div>
+              <div class={styles.drawerStatValue}>{money(monthly())}/mo</div>
+            </div>
+            <div class={styles.drawerStat}>
+              <div class={styles.drawerStatLabel}>Annual total</div>
+              <div class={styles.drawerStatValue}>{money(monthly() * 12)}/yr</div>
+            </div>
+            <div class={styles.drawerStat}>
+              <div class={styles.drawerStatLabel}>Autopay</div>
+              <div class={styles.drawerStatValue}>{props.item.autopay ? 'Enabled' : 'Manual'}</div>
+            </div>
+            <div class={styles.drawerStat}>
+              <div class={styles.drawerStatLabel}>Status</div>
+              <div class={styles.drawerStatValue}>{statusText()}</div>
+            </div>
           </div>
-          <div class={styles.drawerStat}>
-            <div class={styles.drawerStatLabel}>Annual total</div>
-            <div class={styles.drawerStatValue}>{money(monthly() * 12)}/yr</div>
-          </div>
-          <div class={styles.drawerStat}>
-            <div class={styles.drawerStatLabel}>Autopay</div>
-            <div class={styles.drawerStatValue}>{props.item.autopay ? 'Enabled' : 'Manual'}</div>
-          </div>
-          <div class={styles.drawerStat}>
-            <div class={styles.drawerStatLabel}>Status</div>
-            <div class={styles.drawerStatValue}>{statusText()}</div>
-          </div>
-        </div>
 
-        <Writable profileId={props.item.profile_id}>
-          <div class={styles.drawerActions}>
-            <Show when={active() && !props.item.paid}>
+          <FreeAlternativesRow alternatives={alternatives} />
+
+          <Writable profileId={props.item.profile_id}>
+            <div class={styles.drawerActions}>
+              <Show when={active() && !props.item.paid}>
+                <button
+                  type="button"
+                  class={`${shell.btnPrimary} ${styles.drawerActionPrimary}`}
+                  data-test-id="drawer-mark-paid-btn"
+                  disabled={isPaying()}
+                  onClick={() => void props.onMarkPaid(props.item.id)}
+                >
+                  {isPaying() ? 'Paying...' : 'Mark paid'}
+                </button>
+              </Show>
               <button
                 type="button"
-                class={`${shell.btnPrimary} ${styles.drawerActionPrimary}`}
-                data-test-id="drawer-mark-paid-btn"
-                disabled={isPaying()}
-                onClick={() => void props.onMarkPaid(props.item.id)}
+                class={`${shell.ctrlBtn} ${styles.drawerActionBtn}`}
+                data-test-id="drawer-edit-btn"
+                onClick={() => {
+                  props.onEdit(props.item)
+                }}
               >
-                {isPaying() ? 'Paying...' : 'Mark paid'}
+                Edit
               </button>
-            </Show>
-            <button
-              type="button"
-              class={`${shell.ctrlBtn} ${styles.drawerActionBtn}`}
-              data-test-id="drawer-edit-btn"
-              onClick={() => {
-                props.onEdit(props.item)
-              }}
-            >
-              Edit
-            </button>
-            <button
-              type="button"
-              class={`${shell.ctrlBtn} ${styles.drawerActionBtn}`}
-              data-test-id="drawer-pause-btn"
-              onClick={() => void props.onTogglePause(props.item.id)}
-            >
-              {active() ? 'Pause' : 'Resume'}
-            </button>
-          </div>
-        </Writable>
-
-        <Writable profileId={props.item.profile_id}>
-          <div class={styles.drawerDangerFooter}>
-            <div class={styles.drawerDangerCopy}>
-              <span class={styles.drawerDangerTitle}>
-                Delete {kind() === 'bill' ? 'bill' : 'subscription'}
-              </span>
+              <button
+                type="button"
+                class={`${shell.ctrlBtn} ${styles.drawerActionBtn}`}
+                data-test-id="drawer-pause-btn"
+                onClick={() => void props.onTogglePause(props.item.id)}
+              >
+                {active() ? 'Pause' : 'Resume'}
+              </button>
             </div>
-            <ConfirmButton
-              class={styles.dangerBtn}
-              data-test-id="drawer-delete-btn"
-              aria-label={`Delete ${props.item.name}`}
-              title={`Delete ${props.item.name}?`}
-              message={`Delete this ${kind() === 'bill' ? 'bill' : 'subscription'}? This cannot be undone.`}
-              label="Delete"
-              onConfirm={() => props.onDelete(props.item.id)}
-            />
-          </div>
-        </Writable>
+          </Writable>
+
+          <Writable profileId={props.item.profile_id}>
+            <div class={styles.drawerDangerFooter}>
+              <div class={styles.drawerDangerCopy}>
+                <span class={styles.drawerDangerTitle}>
+                  Delete {kind() === 'bill' ? 'bill' : 'subscription'}
+                </span>
+              </div>
+              <ConfirmButton
+                class={styles.dangerBtn}
+                data-test-id="drawer-delete-btn"
+                aria-label={`Delete ${props.item.name}`}
+                title={`Delete ${props.item.name}?`}
+                message={`Delete this ${kind() === 'bill' ? 'bill' : 'subscription'}? This cannot be undone.`}
+                label="Delete"
+                onConfirm={() => props.onDelete(props.item.id)}
+              />
+            </div>
+          </Writable>
+        </FreeAlternativesInSheet>
       </div>
     </div>
   )
