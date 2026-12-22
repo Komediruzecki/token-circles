@@ -1014,6 +1014,14 @@ const routes: RouteDef[] = [
     methods: ['GET'],
     handler: dispatch({ GET: () => h.emergencyFund() }),
   },
+  {
+    pattern: /^\/calculator\/car-costs$/,
+    methods: ['GET', 'PUT'],
+    handler: dispatch({
+      GET: () => h.carCostsGet(),
+      PUT: (ctx) => h.carCostsSave(ctx.body),
+    }),
+  },
 
   // Reports
   {

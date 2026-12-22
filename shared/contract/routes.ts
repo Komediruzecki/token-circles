@@ -70,6 +70,8 @@ export const CONTRACT_ROUTES: readonly RouteKey[] = [
   'GET /api/budgets/zero-based',
   'GET /api/budgets/zero-based/summary',
   'POST /api/calculator/compound-interest',
+  'GET /api/calculator/car-costs',
+  'PUT /api/calculator/car-costs',
   'GET /api/calculator/emergency-fund',
   'POST /api/calculator/retire',
   'DELETE /api/categories',

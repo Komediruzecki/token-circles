@@ -14,7 +14,8 @@
  *
  * - The body is an object of setting names and values.
  * - A key another route owns is refused, in words that name that route: the retirement plan
- *   (`retirement_settings`, and local-first's `retirement_settings:<profile id>`), the email
+ *   (`retirement_settings`, and local-first's `retirement_settings:<profile id>`), the cars
+ *   (`car_costs`, and `car_costs:<profile id>`, `PUT /api/calculator/car-costs`), the email
  *   settings (`email_*`, `PUT /api/notifications/settings`), and what the app keeps for itself
  *   (`__backup_v3_extensions__`, `__cache__*`).
  * - The base currency, and the older `local_currency` and `primary_currency`, are three-letter
@@ -43,6 +44,7 @@ export const SETTINGS_MESSAGES = {
   onboarding: 'Use completed or skipped.',
   value: 'Send this setting as text, a number, or true or false.',
   retirementPlan: 'Save a retirement plan through PUT /api/retirement/settings, which checks it.',
+  carCosts: 'Save cars through PUT /api/calculator/car-costs, which checks them.',
   emailSettings: 'Save email settings through PUT /api/notifications/settings.',
   appOwned: 'The app keeps this setting itself. Leave it out.',
   mode: "Choose 'serverless' (this browser) or 'self-hosted' (the cloud).",
@@ -63,6 +65,7 @@ export function ownedSettingMessage(key: string): string | null {
   if (key === 'retirement_settings' || key.startsWith('retirement_settings:')) {
     return SETTINGS_MESSAGES.retirementPlan;
   }
+  if (key === 'car_costs' || key.startsWith('car_costs:')) return SETTINGS_MESSAGES.carCosts;
   if (key.startsWith('email_')) return SETTINGS_MESSAGES.emailSettings;
   if (key === '__backup_v3_extensions__' || key.startsWith('__cache__')) {
     return SETTINGS_MESSAGES.appOwned;
