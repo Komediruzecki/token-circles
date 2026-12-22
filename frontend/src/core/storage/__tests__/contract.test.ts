@@ -6,6 +6,7 @@ import { outbound } from '../../../../../shared/contract/outbound'
 import { CONTRACT_ROUTES, LOCAL_ONLY, UNCOVERED } from '../../../../../shared/contract/routes'
 import { SCENARIOS } from '../../../../../shared/contract/scenarios'
 import { readUploadedSheet } from '../../../../../shared/importUpload'
+import { recordStops, stopWriter } from '../handlers/remembered'
 import { bankImportRulesKey, getDB } from '../idb.js'
 import { localRoutes, routeApiRequest } from '../localApiRouter.js'
 import type { Hit, RouteKey } from '../../../../../shared/contract/guard'
@@ -154,6 +155,11 @@ function apiFor(
     },
     rowOf: (id) => apiFor(profile, partner, 'active', id),
     stored,
+    breakStops: (broken) => {
+      stopWriter.recordStops = broken
+        ? () => Promise.reject(new Error('a stop that cannot be written'))
+        : recordStops
+    },
   }
   return api
 }

@@ -66,6 +66,37 @@ rows it would match before it saves. Checked at 390, 360 and 1280 px in both the
 **Speed.** `planImport` of 6,000 rows against 6,000 stored, 15 interleaved runs: main 504 ms median,
 this branch 490 ms with nothing remembered and 498 ms with 200 words that file every row.
 
+**After review.**
+
+- Recording a stop never breaks the save it follows. The import records them last, after its links,
+  reviews, balances and held rows, and every save records them softly: a failure is logged and the
+  answer is the one without it (`recordStopsSoftly`, `stopWordsSoftly`, both runtimes). A contract
+  scenario makes the writer fail (`ContractApi.breakStops`) and compares every answer and balance.
+- A save on a profile with no live word asks one indexed question (`hasLiveWord`) and reads nothing
+  more. The import reads the entries with its sources and reviews, and its stops reuse them.
+- Clearing a stop (Use again, the word saved again, another category) keeps the payee that broke it
+  where the person put it: a payee choice under the category its newest person-filed rows have now,
+  unless those are under the word's category by now, or gone (`breakerChoice`). The answer names it
+  (`kept`) and the message says "Using “konoba” again, except Konoba Rent". Without it the word
+  overruled that payee at every import.
+- `POST /api/remembered` is one upsert on the unique index, so two devices saving one word at once
+  both land on it. It takes `stopped` back, so Undo after Forget restores the same entry, stop and all.
+- The list: "From your rows" lists payees with 3 or more rows (`ROWS_LISTED_FROM`); `?find=` answers
+  only what matches, payees of fewer rows included, at most 40 of them. On a ledger shaped like the
+  reviewed one (5,500 rows, 2,404 payees of one row): 296 lines, 76 kB, 76 ms.
+- The tab: Bank rules and From your rows are folded, each with its count, and Find opens what
+  matches. A line keeps its name on the left and the category on the right. Lines are kept by key
+  across loads. A failed first load shows the error alone. Add a word starts with no category, then
+  the one most matching rows are under, with Remember off until one is picked. Forget offers Undo.
+  The Categories tour brings the Categories view back. Bank rules link to their editor
+  (`#import/bank?rules=open`).
+- The AI tool `categorize_transactions` stops a word as a hand edit does, softly.
+- A fold that brings a stopped word and its contradiction's category together clears the stop.
+- Restore refuses, before anything is staged, a file the table would refuse partway: a word or payee
+  twice in one direction, an unknown match, action or direction, Ask me on a word
+  (`mappingsBackupProblem`, 422 in both runtimes; local-first used to answer every refused restore
+  with 500).
+
 ### The loan card's arrow is back, and what comparing every page with 6.0.0 found
 
 - Every page and its panels in 6.0.0 and on main were photographed side by side with the same

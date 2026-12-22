@@ -61,7 +61,7 @@ import {
 } from './helpers'
 import { normalizeTransaction } from './normalize'
 import { findOrCreateLocalPerson, loadLocalPersonExistingLoanRows } from './people'
-import { stopWordsFor } from './remembered'
+import { stopWordsSoftly } from './remembered'
 import { autoApplyTagRules } from './tagRules'
 import { ensureLoanCategoryLocal } from './transfers'
 import type { CheckChangeRefusal, RowEffect } from '../../../../../shared/balanceAnchors'
@@ -585,7 +585,7 @@ export async function transactionsCreate(body: unknown, headers?: HeadersInit): 
   const autoTags = await autoApplyTagRules(id, profileId)
   await recalcGoalsByCategory(toCat(tx.category_id))
   // A row typed in under another category than a remembered word it holds stops that word.
-  await stopWordsFor(profileId, [{ before: null, row: tx }])
+  await stopWordsSoftly(profileId, [{ before: null, row: tx }])
   // Normalize like the list endpoint: the client validates this response against the
   // full TransactionSchema.
   return json(
@@ -743,7 +743,7 @@ export async function transactionsUpdate(
   if (newCat !== oldCat) {
     await recalcGoalsByCategory(newCat)
     // Moved by the person: a remembered word it holds that says otherwise stops.
-    await stopWordsFor(profileId, [{ before: oldCat, row: { ...before, ...patch } }])
+    await stopWordsSoftly(profileId, [{ before: oldCat, row: { ...before, ...patch } }])
   }
   return ok()
 }
@@ -1058,7 +1058,7 @@ export async function transactionsBulk(body: unknown, headers?: HeadersInit): Pr
         updated++
       }
       // Rows the person moved stop a remembered word that says otherwise, as on the Worker.
-      await stopWordsFor(
+      await stopWordsSoftly(
         pid,
         staged
           .filter(({ patch }) => 'category_id' in patch)

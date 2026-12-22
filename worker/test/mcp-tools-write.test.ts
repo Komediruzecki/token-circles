@@ -245,6 +245,29 @@ describe('write tools', () => {
     expect(coffee?.category_id).toBeNull();
   });
 
+  it('categorize_transactions stops a remembered word it files a row against', async () => {
+    await env.DB.batch([
+      env.DB.prepare(
+        "INSERT OR IGNORE INTO categories (id, name, type, profile_id) VALUES (96030, 'Eating out', 'expense', ?)"
+      ).bind(PROFILE_ID),
+      env.DB.prepare(
+        "INSERT OR IGNORE INTO categories (id, name, type, profile_id) VALUES (96031, 'Fun', 'expense', ?)"
+      ).bind(PROFILE_ID),
+      env.DB.prepare(
+        `INSERT INTO category_mappings (id, profile_id, pattern, category_id, confidence, match, direction)
+         VALUES (96032, ?, 'konoba', 96030, 1, 'word', 'expense')`
+      ).bind(PROFILE_ID),
+      env.DB.prepare(
+        "INSERT INTO transactions (id, date, description, amount, type, currency, profile_id, category_id) VALUES (96033, '2026-03-03', 'KONOBA VINO', -9.5, 'expense', 'EUR', ?, 96030)"
+      ).bind(PROFILE_ID),
+    ]);
+    unwrap(await call('categorize_transactions', { transactionIds: [96033], categoryId: 96031 }));
+    const word = await env.DB.prepare(
+      'SELECT stopped_by, stopped_category_id FROM category_mappings WHERE id = 96032'
+    ).first();
+    expect(word).toEqual({ stopped_by: 'Konoba Vino', stopped_category_id: 96031 });
+  });
+
   it('categorize_transactions refuses a category from another profile', async () => {
     await env.DB.prepare(
       "INSERT OR IGNORE INTO users (id, email, password_hash, auth_provider, email_verified, token_version, plan) VALUES (9699, 'o@example.com', 'pbkdf2$100000$x$y', 'password', 1, 1, 'advanced')"

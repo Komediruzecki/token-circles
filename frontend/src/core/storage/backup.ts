@@ -1,3 +1,4 @@
+import { mappingsBackupProblem } from '../../../../shared/filing/remembered'
 import { personNameKey, readLoanRole } from '../../../../shared/peopleLedger'
 import type { ExportData, ExportReceiptFile } from '../../types/storage'
 
@@ -402,6 +403,15 @@ export function validateBackupForLocalRestore(value: unknown): asserts value is 
     }
     paidBy.add(transactionId)
   })
+
+  // A word or payee once per direction, and only the matches and actions the store knows, as the
+  // Worker's table keeps them (worker migration 0073).
+  const mappingProblem = mappingsBackupProblem(
+    ((data.categoryMappings ?? []) as unknown[]).map((value, index) =>
+      objectRow(value, `categoryMappings[${index}]`)
+    )
+  )
+  if (mappingProblem) throw new Error(mappingProblem)
 
   // A "Not this one" names a bill and a transaction the file carries, once for each pair, as the
   // store's unique index and the Worker's keep it.

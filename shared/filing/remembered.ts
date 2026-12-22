@@ -268,3 +268,36 @@ export function stopsOf(
   }
   return [...stops.values()];
 }
+
+/**
+ * What a backup's categoryMappings say that the table would refuse partway through a restore
+ * (migration 0073): an unknown match, action or direction, a word or payee with no direction, Ask
+ * me on anything but a payee, or one word or payee twice in one direction for one profile. Null when
+ * every entry restores. A file from before 0073 has none of the new fields: every row is joined.
+ */
+export function mappingsBackupProblem(rows: readonly Record<string, unknown>[]): string | null {
+  const seen = new Set<string>();
+  for (let index = 0; index < rows.length; index++) {
+    const row = rows[index]!;
+    const at = `categoryMappings[${index}]`;
+    const blank = (value: unknown) => value === undefined || value === null;
+    if (!blank(row.match) && !['joined', 'word', 'payee'].includes(row.match as string)) {
+      return `${at}.match must be joined, word or payee`;
+    }
+    if (!blank(row.action) && row.action !== 'file' && row.action !== 'ask') {
+      return `${at}.action must be file or ask`;
+    }
+    if (!blank(row.direction) && row.direction !== 'expense' && row.direction !== 'income') {
+      return `${at}.direction must be expense or income`;
+    }
+    if (row.action === 'ask' && row.match !== 'payee') return `${at}: Ask me is a payee's alone`;
+    if (row.match !== 'word' && row.match !== 'payee') continue;
+    if (blank(row.direction)) return `${at}.direction is required for a ${row.match as string}`;
+    const key = JSON.stringify([row.profile_id, row.match, row.direction, row.pattern]);
+    if (seen.has(key)) {
+      return `${at} names the ${row.match as string} "${String(row.pattern)}" twice`;
+    }
+    seen.add(key);
+  }
+  return null;
+}

@@ -10,7 +10,7 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
-- **Remembered, on Categories.** It lists the words and payees an import files by, your bank rules, and the payees your own rows already settle. Add a word to file every row that holds it, and see first which earlier rows it would match. Change where one goes, set a mixed payee to Ask me, or forget one: the rows it filed stay as they are. A word stops the first time you file one of its rows somewhere else, and Use again turns it back on.
+- **Remembered, on Categories.** It lists the words and payees an import files by, and you can add, change or forget them. A word stops the first time you file one of its rows elsewhere, and Use again turns it back on.
 
 ### Changed
 

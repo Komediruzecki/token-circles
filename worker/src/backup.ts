@@ -78,7 +78,7 @@ function remapReviewDetail(
 import { specFromRow, type BankImportRulesRow } from './bank-import-rules';
 import { unlinkTransferHalvesOutside } from './profileData';
 import { restoredFiled } from '../../shared/filedBy';
-import { mappingNeedsCategory } from '../../shared/filing/remembered';
+import { mappingNeedsCategory, mappingsBackupProblem } from '../../shared/filing/remembered';
 import { writeOpeningAnchors } from './anchors';
 
 export const BACKUP_VERSION = '3.0.0';
@@ -631,6 +631,9 @@ function validateBackup(data: NormalizedBackup): Map<number, Uint8Array> {
       );
     }
   });
+  // What the table would refuse partway through the restore is refused here, naming the entry.
+  const mappingProblem = mappingsBackupProblem(data.categoryMappings);
+  if (mappingProblem) throw new HttpError(422, mappingProblem);
   // Ask me for a payee has no category; every other entry names one (migration 0073).
   data.categoryMappings.forEach((row, index) =>
     requireReference(

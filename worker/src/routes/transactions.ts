@@ -30,7 +30,7 @@ import { requireAuth } from '../auth';
 import { canAccessProfile, getProfileId, getProfileIds, ownsProfile } from '../profile';
 import { accept, HttpError, refuse } from '../http';
 import { CLEAR_FILED } from '../filed-by';
-import { changedCategoryRows, recordStops } from '../remembered';
+import { stopWordsSoftly } from '../remembered';
 import { recalcGoalsByCategory } from '../recalc-goals';
 import { reversibleTransferGroups, unlinkTransferGroups } from '../transfer-halves';
 import { normalizedTransactionAmountSql } from '../transaction-amount';
@@ -620,56 +620,6 @@ transactionsRoutes.get('/api/transactions/summary', requireAuth, async (c) => {
 
 // ── PUT /api/transactions/bulk — bulk update/delete across many ids ───────────
 // Registered before /api/transactions/:id so it isn't shadowed.
-/**
- * Stops the remembered words that rows the person just filed contradict (shared/filing/remembered.ts):
- * each row as it is now, against its category before the edit.
- */
-async function stopWordsFor(
-  DB: D1Database,
-  pid: number,
-  before: readonly (readonly [number, number | null])[]
-): Promise<void> {
-  const changes = [];
-  for (const chunk of chunkIds(
-    before.map(([id]) => id),
-    90
-  )) {
-    const placeholders = db.inList(chunk);
-    const rows = await db.all<{
-      id: number;
-      type: string;
-      date: string;
-      description: string | null;
-      beneficiary: string | null;
-      payor: string | null;
-      amount: number;
-      category_id: number | null;
-    }>(
-      DB,
-      `SELECT id, type, date, description, beneficiary, payor, amount, category_id
-         FROM transactions WHERE profile_id = ? AND id ${placeholders.sql}`,
-      pid,
-      placeholders.param
-    );
-    const was = new Map(before);
-    for (const row of rows) changes.push({ before: was.get(row.id) ?? null, row });
-  }
-  await recordStops(DB, pid, await changedCategoryRows(DB, pid, changes));
-}
-
-/** `stopWordsFor` after a single row is saved: a failure is logged, never the row's answer. */
-async function stopWordsSoftly(
-  DB: D1Database,
-  pid: number,
-  before: readonly (readonly [number, number | null])[]
-): Promise<void> {
-  try {
-    await stopWordsFor(DB, pid, before);
-  } catch (error) {
-    console.error('Recording a remembered word’s stop failed', error);
-  }
-}
-
 transactionsRoutes.put('/api/transactions/bulk', requireAuth, async (c) => {
   const pid = await getProfileId(c);
   const pids = [pid];
@@ -964,7 +914,7 @@ transactionsRoutes.put('/api/transactions/bulk', requireAuth, async (c) => {
           ? null
           : parseInt(data.category_id, 10);
       if (newCat) affectedCategories.add(newCat);
-      if (newCat) await stopWordsFor(c.env.DB, pid, [...categoryBefore]);
+      if (newCat) await stopWordsSoftly(c.env.DB, pid, [...categoryBefore]);
     }
     for (const cat of affectedCategories) await recalcGoalsByCategory(c.env.DB, cat, pids);
 

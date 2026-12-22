@@ -1964,6 +1964,15 @@ export class IndexedDBAdapter implements StorageAdapter {
           } else if (row.stopped_category_id !== categoryId) continue
           // Where a stopped word's contradiction went follows the category (worker migration 0073).
           if (row.stopped_category_id === categoryId) row.stopped_category_id = replacementId
+          // A fold that brings the word and that category together settles the contradiction.
+          if (
+            replacementId !== null &&
+            row.match === 'word' &&
+            row.stopped_category_id !== null &&
+            row.stopped_category_id === row.category_id
+          ) {
+            Object.assign(row, { stopped_at: null, stopped_by: null, stopped_category_id: null })
+          }
           await store.put(row)
         }
       }

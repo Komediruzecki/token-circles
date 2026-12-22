@@ -15,12 +15,14 @@ import { filedMarkOf } from '../filedBy';
 import { rowReader } from './history';
 import { categoryKeyOf, keywordMatcher } from './keywords';
 import { AGREEMENT, NEWEST_ROWS } from './policy';
+import { foldText } from './words';
 import {
   chosenRow,
   payeeOf,
   payeeText,
   readRemembered,
   RememberedIndex,
+  rememberedPattern,
   teachesCategory,
 } from './remembered';
 import type { CategoryRuleSet } from '../bankImport/types';
@@ -133,8 +135,41 @@ const written = (pattern: string): string =>
     .map((word) => (word ? word[0]!.toUpperCase() + word.slice(1) : word))
     .join(' ');
 
-/** The Remembered tab's lines for one profile. */
+/**
+ * "From your rows" lists a payee from this many rows on. A ledger of a few thousand rows has
+ * thousands of payees seen once or twice; those come up only when Find names them.
+ */
+export const ROWS_LISTED_FROM = 3;
+
+/** The most lines of "From your rows" a Find answers. */
+export const FIND_ROWS_MAX = 40;
+
+/** Whether a line is one Find asks for: its text or its category's name holds the words. */
+const finds = (needle: string, line: RememberedEntry): boolean =>
+  foldText(`${line.text} ${line.category_name ?? ''}`).includes(needle);
+
+/**
+ * The Remembered tab's lines for one profile. With `find`, only the lines whose text or category
+ * holds it, "From your rows" with payees of fewer rows too, at most FIND_ROWS_MAX of them.
+ */
 export function rememberedList(args: {
+  profileId: number;
+  mappings: readonly StoredRememberedRow[];
+  transactions: readonly ListedTransaction[];
+  categories: readonly FilingCategory[];
+  rules: CategoryRuleSet;
+  find?: string;
+}): RememberedEntry[] {
+  const needle = foldText(args.find ?? '').trim();
+  const lines = allLines(args).filter((line) =>
+    needle === '' ? line.section !== 'rows' || line.rows >= ROWS_LISTED_FROM : finds(needle, line)
+  );
+  if (needle === '') return lines;
+  let rows = 0;
+  return lines.filter((line) => line.section !== 'rows' || rows++ < FIND_ROWS_MAX);
+}
+
+function allLines(args: {
   profileId: number;
   mappings: readonly StoredRememberedRow[];
   transactions: readonly ListedTransaction[];
@@ -389,4 +424,54 @@ export function wordPreview(args: {
       ? { id: same.id, category_id: same.category === null ? null : Number(same.category.slice(1)) }
       : null,
   };
+}
+
+/** The payee a cleared stop keeps as the person's own choice (`breakerChoice`). */
+export interface BreakerChoice {
+  pattern: string;
+  direction: Direction;
+  category_id: number;
+  /** As the stop named it, for the message: "Using “konoba” again, except Konoba Rent". */
+  text: string;
+}
+
+/**
+ * When a word's stop is cleared (Use again, the word saved again, another category), the payee that
+ * broke it stays where the person put it: a payee choice under the category its newest rows the
+ * person filed have now. None when those rows are under the word's category by now, or gone, or
+ * when the payee is remembered already. Without it the word would overrule that payee again at the
+ * next import, the person would correct it, the word would stop, and so on.
+ */
+export function breakerChoice(args: {
+  /** The word's direction, and its category once the stop is cleared. */
+  direction: Direction;
+  categoryId: number | null;
+  /** The stored stop's payee. */
+  stoppedBy: unknown;
+  mappings: readonly StoredRemembered[];
+  transactions: readonly ListedTransaction[];
+  categories: readonly FilingCategory[];
+}): BreakerChoice | null {
+  const { direction, categoryId } = args;
+  const written = typeof args.stoppedBy === 'string' ? args.stoppedBy.trim() : '';
+  const pattern = written === '' ? null : rememberedPattern('payee', written);
+  if (pattern === null) return null;
+  const taken = args.mappings
+    .flatMap((row) => readRemembered(row) ?? [])
+    .some(
+      (entry) =>
+        entry.match === 'payee' && entry.direction === direction && entry.pattern === pattern
+    );
+  if (taken) return null;
+  const byId = new Map(args.categories.map((category) => [category.id, category]));
+  let newest: Read | null = null;
+  for (const one of readAll(args.transactions)) {
+    if (!one.evidence || one.row.direction !== direction || payeeText(one.row) !== pattern)
+      continue;
+    const category = byId.get(one.categoryId!);
+    if (!category || !teachesCategory(category.name)) continue;
+    if (newest === null || one.date >= newest.date) newest = one;
+  }
+  if (newest === null || newest.categoryId === categoryId) return null;
+  return { pattern, direction, category_id: newest.categoryId!, text: written };
 }

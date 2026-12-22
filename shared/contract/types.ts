@@ -63,6 +63,12 @@ export interface ContractApi {
    * back); one whose loan, account or transaction is gone is: it was left behind.
    */
   stored(profile: number, owned?: Owned): Promise<Record<StoredKind, number>>;
+  /**
+   * A test's switch, below the API: while on, recording a remembered word's stop fails in this
+   * runtime (worker/src/remembered.ts, handlers/remembered.ts `stopWriter`), so a scenario can show
+   * that no save answers differently for it.
+   */
+  breakStops?(broken: boolean): void;
 }
 
 /** The kinds of row `ContractApi.stored` counts. */

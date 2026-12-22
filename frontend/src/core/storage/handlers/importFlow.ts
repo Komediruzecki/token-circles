@@ -59,7 +59,7 @@ import { BaseCurrencyConflictError, ensureBaseCurrency } from '../baseCurrency'
 import { datedBalanceDeltas, getDB, PEOPLE_STORE, REVIEWS_STORE, SOURCES_STORE } from '../idb'
 import { adapter, json, refuse } from './helpers'
 import { localBankImportRules } from './importRules'
-import { recordStops, rememberedRows } from './remembered'
+import { recordStopsSoftly, rememberedRows } from './remembered'
 import { readUploadWithin, uploadReader } from './uploadRead'
 import type { LedgerRow } from '../../../../../shared/balanceAnchors'
 import type {
@@ -469,6 +469,8 @@ export async function importExecute(body: unknown, release?: ReleaseHeld): Promi
       handling: data.handling,
     })
 
+    // The words and payees it remembers file rows before the history does (shared/filing).
+    const remembered = await rememberedRows(profileId)
     const plan = planImport(
       rows as ImportRowFields[],
       {
@@ -526,7 +528,7 @@ export async function importExecute(body: unknown, release?: ReleaseHeld): Promi
           })),
         reviews: existingReviews as unknown as ExistingTransferReview[],
         // The words and payees it remembers file rows before the history does (shared/filing).
-        remembered: await rememberedRows(profileId),
+        remembered,
       },
       {
         checks,
@@ -1228,13 +1230,14 @@ export async function importExecute(body: unknown, release?: ReleaseHeld): Promi
         // A row whose category the person or their sheet gave, and that a remembered word would
         // have put elsewhere, stops that word, as on the Worker. The app's own filings say nothing.
         const categoryNames = new Map(categories.map((c) => [c.id as number, toStr(c.name)]))
-        await recordStops(
+        await recordStopsSoftly(
           profileId,
           plan.rows.map((r) => {
             if (r.filedBy !== null || r.category === null) return null
             const name = 'id' in r.category ? categoryNames.get(r.category.id) : r.category.make
             return name === undefined ? null : chosenRow(r, { id: categoryIdOf(r.category), name })
-          })
+          }),
+          remembered
         )
       }
     }
