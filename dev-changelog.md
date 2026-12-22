@@ -19,6 +19,9 @@ All notable changes to Token Circles are documented here. The format is based on
 - `s18-v6-local-upgrade.spec.ts` covers two jumps into the candidate: 5.17.6 (database 13) and the release before
   (`previous`, database 25). Every row is compared for both, also with an old tab open, an upgrade cut short and a tab
   killed during it; the release before is also opened once more on the upgraded data.
+- The long scroll test (`transactions-infinite-scroll.spec.ts`, 10,000 entries) scrolls to entry 800 instead of for 16 s,
+  and judges the page's own work a frame (scripts, styles and layout, from the browser's counters: under 10 ms) instead
+  of the time between frames. On a slow runner the old bounds failed three times out of three for painting alone.
 - The Dashboard's page tests no longer work the circles out: that read went on after a test had ended and failed the run
   now and then with "storage.getItem is not a function".
 
