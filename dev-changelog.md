@@ -59,11 +59,11 @@ All notable changes to Token Circles are documented here. The format is based on
   taking it away goes back to the entry. A restore on the Worker gives them the new ids
   (`withPicksMoved`). The list (`FoundSheet.tsx`) also finds a category, payee or bill by its name.
 - **What if** (`shared/carCosts/whatIf.ts`, `WhatIf.tsx`): the car beside selling it, a cheaper one, an
-  electric one and driving less, over 1, 3, 5 or 10 years. Both sides are counted by `model.ts`, so the
-  gap is the gap between two people's money after those years; a test counts it that way, to the
-  cent. Selling it leaves passes, taxis and rented days, and "When owning costs less" says the distance
-  a month from which the car is the cheaper way. A used car bought from a person has the Tax
-  Administration's fee, by kilowatts and age.
+  electric one and driving less, over 1, 3, 5 or 10 years. Both sides are counted by `model.ts` and
+  count the same three things: what is paid, the value lost, and a deposit's interest on the money in
+  the car at the start of each year. Selling it leaves passes, taxis and rented days, and "When owning
+  costs less" says the distance a month from which the car is the cheaper way. A used car bought from
+  a person has the Tax Administration's fee, by kilowatts and age.
 - **Afford** (`Afford.tsx`): the car's share of net pay on a ruler, another car's beside it, and the
   dearest car 20/4/10, 15% and 20% of net pay allow. Net pay is the typed one, else the tracked
   months' average (`flowsPerMonth`, the same count as the circles', new in the entries route's answer

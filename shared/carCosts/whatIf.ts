@@ -2,10 +2,9 @@
  * What if: the person's car beside selling it, a cheaper one, an electric one and driving less. And
  * what another car would take of their pay.
  *
- * Both sides of a comparison are counted as the car itself is (./model.ts): what is paid, the value
- * lost, and what the money in the car would have earned, over the same years and in today's money.
- * So the gap between keeping and selling is the gap between two people's money after those years,
- * and a test counts it that way, to the cent.
+ * Both sides count the same three things, as the car itself does (./model.ts), over the same years
+ * and in today's money: what is paid, the value lost, and a deposit's interest on the money in the
+ * car at the start of each year. What becomes of the money a change saves is not counted.
  *
  * Another car is the person's own with something changed. Fuel, service, tyres and tolls stay theirs,
  * moved with the distance, and so does the parking, as it is; the registration is worked out again

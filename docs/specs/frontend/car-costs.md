@@ -54,7 +54,7 @@ and driving less. Afford sets it, and another car, beside a month's net pay.
 | CAR-018 | The page works when the entries can't be read, says so, and asks again on a press                                           | Must |
 | CAR-019 | An installment or a payment of €2,000 or more under a category about cars is asked about, never ticked beforehand           | Must |
 | CAR-020 | The list shuts when the page is left                                                                                        | Must |
-| CAR-021 | The gap between keeping and changing is the gap between two people's money after those years, to the cent                   | Must |
+| CAR-021 | Both sides of a comparison count what is paid, the value lost, and a deposit's interest on the money in the car             | Must |
 | CAR-022 | On What if every gap is the difference of the two figures shown beside it                                                   | Must |
 | CAR-023 | Everything a comparison takes for granted opens where it stands and can be changed                                          | Must |
 | CAR-024 | Only the page's own tabs are underlined; each has an address, which reload and Back keep                                    | Must |
@@ -81,12 +81,13 @@ another part that isn't a repair. Both get a row that asks.
 
 ## 5. How a comparison counts
 
-Both sides are counted as the car itself is: what is paid, the value lost, and what the money in the
-car would have earned, over the same years and in today's money. Another car keeps the person's own
-fuel, service, tyres and tolls, moved with the distance, and their parking as it is. Its registration
-is worked out again from its age, and its value falls as is typical for that age. A cheaper car has
-only the insurance the law asks for. Each is bought used from a person, with the fee that takes; a
-dealer who sells with VAT in the price has none, and the i says so.
+Both sides count the same three things, over the same years and in today's money: what is paid, the
+value lost, and a deposit's interest on the money in the car at the start of each year. What becomes
+of the money a change saves is not counted. Another car keeps the person's own fuel, service, tyres
+and tolls, moved with the distance, and their parking as it is. Its registration is worked out again
+from its age, and its value falls as is typical for that age. A cheaper car has only the insurance
+the law asks for. Each is bought used from a person, with the fee that takes; a dealer who sells
+with VAT in the price has none, and the i says so.
 
 In a currency the typical figures have no rate for, a side without a price would win for costing
 nothing. So the comparison names what it waits for instead (`needsOf`), until each price that counts
