@@ -9,6 +9,7 @@
  */
 import { For, Match, Show, Switch } from 'solid-js'
 import { getSidebarCollapsed } from '../core/appStore'
+import { pagePalette } from '../core/palette'
 import { removeToast, toasts } from '../core/toastStore'
 import styles from './Toast.module.css'
 import type { Component } from 'solid-js'
@@ -80,6 +81,7 @@ export default function ToastContainer() {
   return (
     <div
       data-toast-container=""
+      data-palette={pagePalette()}
       class={styles.toastContainer}
       classList={{ [styles.underDrawer]: !getSidebarCollapsed() }}
       role="region"

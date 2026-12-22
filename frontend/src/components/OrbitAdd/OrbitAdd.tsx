@@ -29,6 +29,7 @@ import {
 } from '../../core/orbitAdd'
 import { ADD_TRANSACTION } from '../../core/pageAdds'
 import { pageAdds } from '../../core/pageAddsRegistry'
+import { pagePalette } from '../../core/palette'
 import { lockDocumentScroll } from '../../core/scrollLock'
 import { singleKey } from '../../core/singleKeys'
 import { singleKeyShortcuts } from '../../core/singleKeySwitch'
@@ -339,7 +340,7 @@ export function OrbitAdd(props: OrbitAddProps) {
   const hasKey = (chip: PageAdd) => chip.testId === ADD_TRANSACTION.testId && singleKeyShortcuts()
 
   return (
-    <div class={styles.root} on:keydown={onKeyDown}>
+    <div class={styles.root} data-palette={pagePalette()} on:keydown={onKeyDown}>
       <button
         ref={button}
         id={ORBIT_ADD_BUTTON_ID}

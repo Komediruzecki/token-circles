@@ -15,6 +15,7 @@
  */
 import { Show, splitProps } from 'solid-js'
 import { useAppState } from '../core/appStore'
+import { pagePalette } from '../core/palette'
 import {
   activeIsReadOnly,
   activeIsViewOnly,
@@ -81,7 +82,12 @@ export function WriteForm(props: JSX.FormHTMLAttributes<HTMLFormElement>): JSX.E
 export function ViewOnlyBanner(): JSX.Element {
   return (
     <Show when={activeIsViewOnly()}>
-      <section class={styles.banner} role="note" data-test-id="view-only-banner">
+      <section
+        class={styles.banner}
+        role="note"
+        data-palette={pagePalette()}
+        data-test-id="view-only-banner"
+      >
         <p class={styles.reason}>{VIEW_ONLY_REASON}</p>
         <SwitchToOwnProfile class={styles.switch} testId="view-only-switch" />
       </section>

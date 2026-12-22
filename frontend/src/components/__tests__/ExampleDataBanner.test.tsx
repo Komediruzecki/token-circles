@@ -4,8 +4,9 @@
  */
 import { render } from 'solid-js/web'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { setCurrentProfile } from '../../core/appStore'
+import { setCurrentProfile, setPage } from '../../core/appStore'
 import { EXAMPLE_PROFILE_NAMES } from '../../core/demoMode'
+import { usePagePalette } from '../../core/palette'
 import { ExampleDataBanner } from '../ExampleDataBanner'
 import bannerCss from '../ExampleDataBanner.module.css?raw'
 import type { Profile } from '../../types/models'
@@ -51,6 +52,20 @@ afterEach(() => {
 })
 
 describe('ExampleDataBanner visibility and action', () => {
+  it("is drawn in the page's palette over a page that has its own", () => {
+    setCurrentProfile(profile(1, EXAMPLE_PROFILE_NAMES[0]))
+    mount(false)
+    const banner = () => host.querySelector('[data-test-id="example-data-banner"]')!
+    expect(banner().getAttribute('data-palette')).toBeNull()
+    const page = document.createElement('div')
+    const leave = render(() => <div data-palette={usePagePalette('progress')} />, page)
+    setPage('progress')
+    expect(banner().getAttribute('data-palette')).toBe('patina')
+    leave()
+    setPage('dashboard')
+    expect(banner().getAttribute('data-palette')).toBeNull()
+  })
+
   it.each(EXAMPLE_PROFILE_NAMES)(
     'shows for %s in local-first mode with a single Create account pill CTA and no demo copy',
     (name) => {
