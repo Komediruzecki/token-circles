@@ -70,7 +70,11 @@ All notable changes to Token Circles are documented here. The format is based on
   - The category's parts that repeat decide: every group of two or three within 10% of the plan
     or of what was paid either side is listed per open due date, the texts that repeat over the
     most months in a row win (three or more; a month already paid is no gap), and where one due
-    date has two groups of those texts the one on the run's usual days is taken. A small entry of
+    date has two groups of those texts the one on the run's usual days is taken. Parts are looked
+    for from 15 days before a due date to the day before the next one (at least 30 days after it),
+    so entries on the 5th and at the end of a month are that month's; a part more than 15 days
+    after the due date makes a pairing of its own, and the run after which the most due months
+    have all their parts wins, the nearer days on a tie. A small entry of
     the category or a repeat 13 days late no longer takes a month's half. A charge short of an
     installment that another of the category completes within 10% is asked about with it, never
     alone.

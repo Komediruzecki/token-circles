@@ -33,7 +33,6 @@ const base: Charge[] = L.charges.map((c, i) => ({
   truth: c.truth,
 }))
 const byMonth = new Map(L.due.map((r) => [r.month, r]))
-const dueMonth = new Map(L.due.map((r) => [r.date, r.month]))
 const later = base.filter((c) => !months(c).length || months(c).every((m) => m > N))
 
 let nextId = 5000
@@ -101,8 +100,10 @@ function propose(
   const p = proposeLoanHistory(input)
   const byId = new Map(charges.map((c) => [c.id, c]))
   const links = p.questions.flatMap((q) => q.links).filter((l) => l.role === 'installment')
+  // Judged by the plan's own month numbers: a plan due on another day has other dates.
+  const planMonth = new Map(p.due.map((d) => [d.due_date, d.month]))
   const wrong = links.filter(
-    (l) => !months(byId.get(l.transaction_id)!).includes(dueMonth.get(l.due_date) ?? -1)
+    (l) => !months(byId.get(l.transaction_id)!).includes(planMonth.get(l.due_date) ?? -1)
   )
   const leftOut = charges.filter(
     (c) => c.id >= 5000 && months(c).length && !links.some((l) => l.transaction_id === c.id)
@@ -240,6 +241,41 @@ describe('the parts that repeat decide', () => {
     ])
     expect([wrong, leftOut]).toEqual([[], []])
     expect(p.questions.some((q) => q.kind === 'category')).toBe(false)
+  })
+
+  /** Two entries in each month up to `upTo`: on the due date and 25 days after it. */
+  const within = (upTo: number) =>
+    L.due
+      .filter((r) => r.month <= upTo)
+      .flatMap((r) => [
+        entry(r.date, 'Kuca dio 2', r.payment * 0.44, r.month),
+        entry(addDays(r.date, 25), 'Kuca dio 1', r.payment * 0.538, r.month),
+      ])
+
+  it('pairs entries on the due date and at the end of its month with that month', () => {
+    const { p, wrong, leftOut } = propose([...later, ...within(N)])
+    expect([wrong, leftOut]).toEqual([[], []])
+    expect(p.questions.filter((q) => q.kind === 'sum').map((q) => q.months)).toEqual([N])
+  })
+
+  it('pairs them so when the month after the run is in other parts', () => {
+    const { wrong, leftOut } = propose([
+      ...later,
+      ...within(N - 1),
+      entry(on(N), 'Kuca ostatak', planOf(N) * 0.587, N),
+      entry(on(N), 'Kuca razlika', planOf(N) * 0.39, N),
+    ])
+    expect([wrong, leftOut]).toEqual([[], []])
+  })
+
+  it('pairs them so when the plan is due on the 1st, February included', () => {
+    const start = `${L.entered.exact.start_date.slice(0, 8)}01`
+    const { p, wrong, leftOut } = propose([...later, ...within(N)], {
+      loan: { start_date: start },
+    })
+    // Its due dates are on the 1st, the entries 4 and 29 days after.
+    expect(p.due.some((d) => d.due_date === start)).toBe(true)
+    expect([wrong, leftOut]).toEqual([[], []])
   })
 
   it('pairs a sheet of three entries a month', () => {
