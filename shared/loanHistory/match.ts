@@ -28,17 +28,18 @@
  *      sheet kept before the bank import is one question ("31 payments to Rata za auto"). A text
  *      that fits in RUN_LENGTH months or more is asked about at its other amounts, splits and
  *      doubles too.
- *   C  two or three charges that are one installment together: to the cent of the plan from one
- *      day, one payee or the category; or the category's parts that repeat, within 10% of the plan
- *      or of what was paid either side: the texts that repeat over the most months in a row win
- *      (RUN_LENGTH or more, a month already paid is no gap), on the run's usual days.
+ *   C  two or three charges that are one installment together, all months weighed at once
+ *      (pairing.ts): the category's within CATEGORY_PARTS_SHARE of the plan or of what was paid
+ *      either side, then each text's own to the cent. Then, a month at a time, what is left to
+ *      the cent of the plan from one day, one payee or the category.
  *   C  the category four in five of three or more linked payments share (not a catch-all), near
  *      a due date; a charge short of an installment that another of the category completes within
  *      10% is asked about with it, never alone.
  *   D  what is left of the payee: much more than an installment is an extra payment, much less a
- *      fee (of the payee's full words, or of some from the loan's start on), money in a payout,
- *      each with "Add it to the plan?"; the rest is offered for the nearest unpaid due date before
- *      it, up to LATE_DAYS back (a late payment), else after it.
+ *      fee (of the payee's full words, or, from the loan's start on, of two distinctive ones or
+ *      one like a contract number: namesTheLoan), money in a payout, each with "Add it to the
+ *      plan?"; the rest is offered for the nearest unpaid due date before it, up to LATE_DAYS back
+ *      (a late payment), else after it.
  *
  * Every kind but a split, a double and a role is one question per group: due dates in a row of one
  * kind and one text, whatever the amounts, with no unpaid due date between them. Categories and
@@ -53,6 +54,7 @@ import { insurancePremiums } from '../loanCosts';
 import { amortizeLoan, followsBank, roundToCent } from '../loanSchedule';
 import { payeeKey, payeeText } from '../payeeText';
 import { bankTextOf, learnIdentity, marksOf } from './identity';
+import { partsByMonth } from './pairing';
 import type { InsurancePolicy, LoanCostFee } from '../loanCosts';
 import type { LoanInput } from '../loanSchedule';
 import type { Identity } from './identity';
@@ -81,8 +83,8 @@ export const SCHEDULE_WINDOW_DAYS = 10;
 export const RUN_LENGTH = 3;
 /** How late a payment of the loan's payee can be for an open due date before it. */
 export const LATE_DAYS = 62;
-/** How far after a due date a part of it in the category can be (the end of its month). */
-export const PART_DAYS = 30;
+/** How far the category's parts of one installment can be from the plan: a sheet a little under. */
+export const CATEGORY_PARTS_SHARE = 0.1;
 /** How long before the loan's payout date a charge can still be the loan's (a fee paid ahead). */
 export const PAYOUT_LEAD_DAYS = 5;
 /** How far from the plan's extra payment, fee, interim interest or payout another text can pay it. */
@@ -275,6 +277,54 @@ function linkOf(
   };
 }
 
+/** A mark like a contract number: a digit in it, or parts joined by a hyphen or a slash. */
+const CONTRACT_LIKE = /[^a-z]/;
+
+/**
+ * Whether a charge in only some of the payee's words names this loan well enough to be offered as
+ * a fee or an extra payment the plan does not have: two of the payee's distinctive marks, or one
+ * like a contract number. One shared word ("weekly" in the bank's text and in a grocery row's) is
+ * not enough.
+ */
+export function namesTheLoan(
+  marks: ReadonlySet<string> | undefined,
+  distinctive: ReadonlySet<string>
+): boolean {
+  let named = 0;
+  for (const mark of marks ?? []) {
+    if (!distinctive.has(mark)) continue;
+    if (CONTRACT_LIKE.test(mark)) return true;
+    named += 1;
+  }
+  return named >= 2;
+}
+
+/**
+ * Whether a charge is at the plan's installment for a due date within PAYEE_WINDOW_DAYS of it, by
+ * id: for a loan with no bill, three of them in a lone linked payment's words show it is the bank's
+ * text (identity.ts).
+ */
+function fitsPlanOf(
+  charges: readonly HistoryCharge[],
+  rows: readonly { date: string; payment: number }[],
+  bank: boolean
+): (id: number) => boolean {
+  const rowDays = rows.map((row) => dayNumber(row.date));
+  const byId = new Map(charges.map((charge) => [charge.id, charge]));
+  return (id) => {
+    const charge = byId.get(id);
+    if (!charge || typeof charge.date !== 'string') return false;
+    const day = dayNumber(charge.date.slice(0, 10));
+    const kuna = String(charge.currency ?? '').toUpperCase() === 'HRK';
+    const amount = chargeAmountOf(charge, kuna);
+    return rows.some(
+      (row, at) =>
+        Math.abs(rowDays[at]! - day) <= PAYEE_WINDOW_DAYS &&
+        amountFits(amount, row.payment, row.date, { bank, kuna })
+    );
+  };
+}
+
 /** The proposal for `input.loan` on `input.today` (module comment). */
 export function proposeLoanHistory(input: ProposeInput): LoanHistoryProposal {
   const { loan, today } = input;
@@ -313,7 +363,12 @@ export function proposeLoanHistory(input: ProposeInput): LoanHistoryProposal {
   for (const row of input.billPayments)
     if (row.transaction_id != null) installmentIds.add(Number(row.transaction_id));
   const seeds = input.charges.filter((charge) => installmentIds.has(charge.id));
-  const identity = learnIdentity(seeds, marksById, input.payeePattern);
+  const identity = learnIdentity(
+    seeds,
+    marksById,
+    input.payeePattern,
+    fitsPlanOf(input.charges, rows, bank)
+  );
   const linkedAccounts = new Set(
     seeds
       .map((seed) => seed.account_id)
@@ -930,146 +985,31 @@ export function proposeLoanHistory(input: ProposeInput): LoanHistoryProposal {
   }
 
   /**
-   * The category's parts that repeat. For each open due date, every group of two or three of the
-   * category's charges near it that comes within 10% of the plan or of what was paid either side.
-   * The texts that repeat over the most months in a row win (RUN_LENGTH or more; a month already
-   * paid does not break a run), then the next; where one due date has two groups of those texts, the
-   * one whose days from the due date are the run's usual ones. A month beside a run whose parts
-   * carry other texts is left to the category pass, which asks about its parts together.
+   * The parts of `members` that pay each open due date, all months weighed together (pairing.ts),
+   * each sum within `tolerance` of the plan or of what was paid either side.
    */
-  const repeatingParts = (
+  const partsOfMonths = (
     members: readonly Candidate[],
+    tolerance: number,
     commit: (due: Due, group: readonly Candidate[]) => void
   ) => {
-    interface Group {
-      parts: Candidate[];
-      sig: string;
-      off: number;
-    }
-    const groupsOf = new Map<Due, Group[]>();
-    for (const due of open()) {
-      const refs = beside(due);
-      if (refs.length === 0) continue;
-      // From PAYEE_WINDOW_DAYS before the due date to the day before the next one, and at least
-      // PART_DAYS after it: a person's entries on the 5th and at the end of the month are one
-      // month's, February's end in March included.
-      const next = dues[due.index + 1];
-      const last = Math.max(due.day + PART_DAYS, next ? next.day - 1 : 0);
-      const from = due.day - PAYEE_WINDOW_DAYS;
-      const options = near(members, (from + last) / 2, (last - from) / 2)
-        .filter((c) => !c.used && c.day >= from && c.day <= last)
-        .slice(0, 40);
-      const list: Group[] = [];
-      // In cents, whole numbers: a sum of cents needs no rounding.
-      const refCents = refs.map(cents);
-      const consider = (parts: Candidate[]) => {
-        let sum = 0;
-        for (const c of parts) sum += cents(c.amount);
-        let off = Infinity;
-        for (const ref of refCents) off = Math.min(off, Math.abs(sum - ref) / ref);
-        if (off > 0.1) return;
-        // Its parts in the order of their texts, then their days: the run's usual days line up.
-        const sorted = [...parts].sort((a, b) => a.key.localeCompare(b.key) || a.day - b.day);
-        // A part around the due date and one more than PAYEE_WINDOW_DAYS after it are two ways
-        // of pairing the same texts: each is a run of its own.
-        const sig = sorted
-          .map((c) => (c.day - due.day > PAYEE_WINDOW_DAYS ? `${c.key} (late)` : c.key))
-          .join(' + ');
-        list.push({ parts: sorted, sig, off });
-      };
-      // Smallest first, so a sum past the largest reference ends its loop.
-      const bySize = [...options].sort((a, b) => a.amount - b.amount || a.id - b.id);
-      const most = Math.max(...refs) * 1.1;
-      for (let i = 0; i < bySize.length; i++) {
-        for (let j = i + 1; j < bySize.length; j++) {
-          const two = bySize[i]!.amount + bySize[j]!.amount;
-          if (two > most) break;
-          consider([bySize[i]!, bySize[j]!]);
-          for (let k = j + 1; k < bySize.length; k++) {
-            if (two + bySize[k]!.amount > most) break;
-            consider([bySize[i]!, bySize[j]!, bySize[k]!]);
-          }
-        }
-      }
-      if (list.length > 0) groupsOf.set(due, list);
-    }
-    const live = (due: Due, sig?: string) =>
-      due.taken
-        ? []
-        : (groupsOf.get(due) ?? []).filter(
-            (g) => (sig === undefined || g.sig === sig) && g.parts.every((c) => !c.used)
-          );
-    // The longest run of due dates in a row that have a group of `sig`; paid ones between are no gap.
-    const longestRun = (sig: string): Due[] => {
-      let best: Due[] = [];
-      let run: Due[] = [];
-      for (const due of dues) {
-        if (live(due, sig).length > 0) run.push(due);
-        else if (!due.taken) {
-          if (run.length > best.length) best = run;
-          run = [];
-        }
-      }
-      return run.length > best.length ? run : best;
-    };
-    /** The groups a run of `sig` takes: on each due date, the one on the run's usual days. */
-    const chosen = (sig: string, run: readonly Due[]): { due: Due; group: Group }[] => {
-      // The run's usual days from the due date, part by part: the most common, the nearest on a tie.
-      const usual = sig.split(' + ').map((_, at) => {
-        const tally = new Map<number, number>();
-        for (const due of run)
-          for (const g of live(due, sig)) {
-            const off = g.parts[at]!.day - due.day;
-            tally.set(off, (tally.get(off) ?? 0) + 1);
-          }
-        let mode = 0;
-        let most = -1;
-        for (const [off, n] of tally) {
-          if (n > most || (n === most && Math.abs(off) < Math.abs(mode))) [mode, most] = [off, n];
-        }
-        return mode;
-      });
-      const distance = (g: Group, due: Due) =>
-        g.parts.reduce((n, c, at) => n + Math.abs(c.day - due.day - usual[at]!), 0);
-      const picked: { due: Due; group: Group }[] = [];
-      const taken = new Set<Candidate>();
-      for (const due of run) {
-        const group = live(due, sig)
-          .filter((g) => g.parts.every((c) => !taken.has(c)))
-          .sort((a, b) => distance(a, due) - distance(b, due) || a.off - b.off)[0];
-        if (!group) continue;
-        for (const c of group.parts) taken.add(c);
-        picked.push({ due, group });
-      }
-      return picked;
-    };
-    for (;;) {
-      const sigs = new Set<string>();
-      for (const due of groupsOf.keys()) for (const g of live(due)) sigs.add(g.sig);
-      // The run after which the most due months have all their parts: its own, and the other open
-      // months that still find a whole group without its charges. On a tie, the nearer days.
-      let pick: { picked: { due: Due; group: Group }[]; score: number; apart: number } | null =
-        null;
-      for (const sig of [...sigs].sort()) {
-        const run = longestRun(sig);
-        if (run.length < RUN_LENGTH) continue;
-        const picked = chosen(sig, run);
-        const inRun = new Set(picked.map((p) => p.due));
-        const charges = new Set(picked.flatMap((p) => p.group.parts));
-        let score = picked.length;
-        for (const due of groupsOf.keys()) {
-          if (inRun.has(due) || due.taken) continue;
-          if (live(due).some((g) => g.parts.every((c) => !charges.has(c)))) score += 1;
-        }
-        let apart = 0;
-        for (const { due, group } of picked)
-          for (const c of group.parts) apart += Math.abs(c.day - due.day);
-        if (pick === null || score > pick.score || (score === pick.score && apart < pick.apart)) {
-          pick = { picked, score, apart };
-        }
-      }
-      if (pick === null) break;
-      for (const { due, group } of pick.picked) commit(due, group.parts);
+    const partDues = open()
+      .map((due) => ({
+        due,
+        index: due.index,
+        day: due.day,
+        nextDay: dues[due.index + 1]?.day ?? null,
+        references: beside(due),
+      }))
+      .filter((due) => due.references.length > 0);
+    const free = members.filter((c) => !c.used);
+    for (const { due: month, parts } of partsByMonth(partDues, free, tolerance, RUN_LENGTH)) {
+      // Each part is one month's (pairing.ts); this keeps it so whatever the search did.
+      if (parts.some((c) => c.used)) continue;
+      commit(
+        month.due,
+        [...parts].sort((a, b) => a.key.localeCompare(b.key) || a.day - b.day)
+      );
     }
   };
 
@@ -1096,6 +1036,15 @@ export function proposeLoanHistory(input: ProposeInput): LoanHistoryProposal {
         `sum:${signature(group)}`
       );
     };
+    // The category's parts within 10% of the plan (a sheet a little under it), then each text's own
+    // parts to the cent: two entries a month that only their text ties together. A text needs two
+    // entries a month for RUN_LENGTH months to be looked at.
+    if (category !== null) partsOfMonths(parts.filter(inCategory), CATEGORY_PARTS_SHARE, commit);
+    const byText = new Map<string, Candidate[]>();
+    for (const c of parts)
+      if (!c.used && c.key !== '') byText.set(c.key, [...(byText.get(c.key) ?? []), c]);
+    for (const list of byText.values())
+      if (list.length >= 2 * RUN_LENGTH) partsOfMonths(list, 0, commit);
     // To the cent of the plan, from any payee on one day, or from one payee or the category on
     // any days near the due date.
     const together = (group: readonly Candidate[]) =>
@@ -1150,9 +1099,6 @@ export function proposeLoanHistory(input: ProposeInput): LoanHistoryProposal {
       }
       if (best !== null) commit(due, best);
     }
-    // The category's parts that repeat (repeatingParts): the texts that repeat over the most months
-    // in a row decide, not the total closest to the plan.
-    if (category !== null) repeatingParts(parts.filter(inCategory), commit);
   }
 
   // ── C: the linked payments' category near a due date ──
@@ -1251,9 +1197,14 @@ export function proposeLoanHistory(input: ProposeInput): LoanHistoryProposal {
     }
     const installment = nearest ? reference(nearest) : null;
     if (installment === null) continue;
-    // An extra payment or a fee the plan does not have: of the payee's full words, or of a
-    // distinctive one from the loan's start on (another loan at the same bank paid before it).
-    const oneOff = c.identity === 'full' || (loanStartDay !== null && c.day >= loanStartDay);
+    // An extra payment or a fee the plan does not have: of the payee's full words, or of enough
+    // of its distinctive ones (namesTheLoan) from the loan's start on (another loan at the same
+    // bank paid before it).
+    const oneOff =
+      c.identity === 'full' ||
+      (namesTheLoan(marksById.get(c.id), identity.distinctive) &&
+        loanStartDay !== null &&
+        c.day >= loanStartDay);
     if (c.amount > installment * 1.5) {
       if (!oneOff) continue;
       c.used = true;

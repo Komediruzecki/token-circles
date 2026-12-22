@@ -90,6 +90,28 @@ All notable changes to Token Circles are documented here. The format is based on
   - Restore refuses a file with two "paid another way" rows for one loan, date and role before
     anything is replaced, naming the row, in both runtimes (it hit `idx_loan_payments_outside`
     halfway through on the Worker).
+- **A sheet's two entries a month, all months weighed together** (`shared/loanHistory/pairing.ts`
+  `partsByMonth`, tests in `frontend/src/core/__tests__/loanHistoryPairing.test.ts`): the longest
+  run of alike pairs, one run after another, and the to-the-cent pass a month at a time both let a
+  month borrow a part from the month beside it. Now every month's groups of one to three entries
+  are scored together, one best state per last group: parts that recur in two of the three months
+  either side count most, one day's entries nearly as much, a month like the one before costs
+  nothing and a change of habit a little. A chain of three alike months, or a pair whose parts are
+  each a quarter of the installment or more, is asked about as `sum`; a group of one only keeps
+  its entry from another month. It runs before the to-the-cent pass: on the loan's category within
+  10% (`CATEGORY_PARTS_SHARE`), then on each text's own entries to the cent (a text with six or
+  more). The to-the-cent pass keeps what is left. On random sheets with a fixed seed, 97.5 to 100%
+  of months get exactly their own entries in every habit (31 to 96% before), and parts with no
+  category that add up to the cent 100% (60 to 100% before). Propose takes 22 to 46 ms median on
+  5,800 to 12,000 rows (9 to 16 before).
+- **The order of answers no longer matters**: a lone linked installment teaches the payee when it is
+  in the bill's payee words, or, for a loan with no bill, when three or more other charges in its
+  words fit the plan (`identity.ts` `LONE_TEACHES_AFTER`). Answering "3 payments to" another text
+  first used to turn 11 found payments into questions and drop the extra payment, the fee and the
+  late payment. A lone link in other words still teaches nothing.
+- **A fee or an extra payment the plan doesn't have**, in only some of the payee's words, needs two
+  of its distinctive marks or one like a contract number (a digit in it, or parts joined by a
+  hyphen or a slash: `match.ts` `namesTheLoan`). One shared word made a grocery row a fee.
 
 ### The loan card's arrow is back, and what comparing every page with 6.0.0 found
 

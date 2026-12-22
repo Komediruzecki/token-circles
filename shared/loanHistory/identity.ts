@@ -9,12 +9,15 @@
  *   dates and month names are left out ("03/2024", "2025", "05", "studeni"): they change.
  * - The linked payments fall into groups by their words: two that share more than half of their
  *   marks are of one group, so the bank's text and a sheet's own words ("Kuca dio 1") are two.
- *   Each group of two or more has its core: the marks a strict majority of its payments share
+ *   Each group that teaches has its core: the marks a strict majority of its payments share
  *   (both of two), and that some other charge carries too, so a reference number that changes
- *   every month is not part of it. A lone payment in other words beside them (one the person
- *   picked) teaches nothing; with no group of two, the core is what most of them share. A group that outnumbers another never outvotes it: what is found does not depend
- *   on which question the person answered first. With no linked payment, the bill's payee words
- *   are the core.
+ *   every month is not part of it. A group that outnumbers another never outvotes it: what is
+ *   found does not depend on which question the person answered first.
+ * - A group of two or more teaches. A lone linked payment teaches when it is in the bill's payee
+ *   words (the bill's own link, the usual first one), or, for a loan with no bill, when
+ *   LONE_TEACHES_AFTER other charges in its words fit the plan. Any other lone payment (one the
+ *   person picked in other words) teaches nothing; with no group that teaches, the core is what
+ *   most of the linked payments share. With no linked payment, the bill's payee words are the core.
  * - Full identity: the charge carries every mark of one core. Partial: it carries a distinctive
  *   one, a core mark of two or more characters at least three quarters of whose charges have full
  *   identity. A contract number is distinctive; the bank's name, shared with another loan at the
@@ -172,10 +175,11 @@ function shareMost(a: ReadonlySet<string>, b: ReadonlySet<string>): boolean {
 }
 
 /**
- * The linked payments' marks in groups (module comment): two that share most of their words are of
- * one group, and so is a third that shares most with either. Order does not matter.
+ * The linked payments in groups, as indexes into `seedMarks` (module comment): two that share most
+ * of their words are of one group, and so is a third that shares most with either. Order does not
+ * matter.
  */
-function groupsOf(seedMarks: readonly ReadonlySet<string>[]): ReadonlySet<string>[][] {
+function groupsOf(seedMarks: readonly ReadonlySet<string>[]): number[][] {
   const parent = seedMarks.map((_, i) => i);
   const root = (i: number): number => {
     while (parent[i] !== i) i = parent[i] = parent[parent[i]!]!;
@@ -197,13 +201,16 @@ function groupsOf(seedMarks: readonly ReadonlySet<string>[]): ReadonlySet<string
       if (root(i) !== root(j) && shareMost(seedMarks[i]!, seedMarks[j]!)) parent[root(j)] = root(i);
     }
   }
-  const groups = new Map<number, ReadonlySet<string>[]>();
-  seedMarks.forEach((marks, i) => {
+  const groups = new Map<number, number[]>();
+  seedMarks.forEach((_, i) => {
     const r = root(i);
-    groups.set(r, [...(groups.get(r) ?? []), marks]);
+    groups.set(r, [...(groups.get(r) ?? []), i]);
   });
   return [...groups.values()];
 }
+
+/** How many charges in a lone linked payment's words must fit the plan for it to teach, with no bill. */
+export const LONE_TEACHES_AFTER = 3;
 
 /** What the matcher knows about the loan's payee. */
 export interface LoanIdentity {
@@ -226,7 +233,8 @@ export interface LoanIdentity {
 export function learnIdentity(
   seeds: readonly HistoryCharge[],
   marksById: ReadonlyMap<number, ReadonlySet<string>>,
-  pattern: string | null | undefined
+  pattern: string | null | undefined,
+  fitsPlan: (id: number) => boolean = () => false
 ): LoanIdentity {
   const counts = new Map<string, number>();
   for (const marks of marksById.values()) {
@@ -234,12 +242,31 @@ export function learnIdentity(
   }
   const seedMarks = seeds.map((seed) => marksById.get(seed.id) ?? marksOf(seed));
   const cores: Set<string>[] = [];
-  // A group of one linked payment beside groups of more (a payment the person picked in other
-  // words) teaches nothing: its words could be anyone's. With no group of two or more, the payee is
-  // what most of them share, as with one or two linked payments.
+  const words = typeof pattern === 'string' && pattern.trim() !== '' ? pattern.trim() : null;
+  const seedIds = new Set(seeds.map((seed) => seed.id));
+  // Whether a group of linked payments teaches the payee (module comment). A lone one does when it
+  // is in the bill's payee words, or, with no bill, when LONE_TEACHES_AFTER charges in its words
+  // fit the plan: the bank's text, not one the person picked.
+  const teaches = (group: readonly number[]): boolean => {
+    if (group.length > 1) return true;
+    const lone = group[0]!;
+    if (words !== null) return matchesPayeePattern(words, seeds[lone]!);
+    let fitting = 0;
+    for (const [id, marks] of marksById) {
+      if (seedIds.has(id) || !shareMost(seedMarks[lone]!, marks) || !fitsPlan(id)) continue;
+      fitting += 1;
+      if (fitting >= LONE_TEACHES_AFTER) return true;
+    }
+    return false;
+  };
   const groups = groupsOf(seedMarks);
-  const many = groups.filter((group) => group.length > 1);
-  for (const group of many.length > 0 ? many : seedMarks.length > 0 ? [seedMarks] : []) {
+  const teaching = groups.filter(teaches);
+  // With no group that teaches, the payee is what most of the linked payments share, as with one
+  // or two of them.
+  const learnFrom =
+    teaching.length > 0 ? teaching : seeds.length > 0 ? [seeds.map((_, i) => i)] : [];
+  for (const indexes of learnFrom) {
+    const group = indexes.map((i) => seedMarks[i]!);
     const tally = new Map<string, number>();
     for (const marks of group) {
       for (const mark of marks) tally.set(mark, (tally.get(mark) ?? 0) + 1);
@@ -257,7 +284,6 @@ export function learnIdentity(
     }
   }
   const core = new Set(cores.flatMap((one) => [...one]));
-  const words = typeof pattern === 'string' && pattern.trim() !== '' ? pattern.trim() : null;
   const coreLists = cores.map((one) => [...one]);
   const hasFull = (marks: ReadonlySet<string>) =>
     coreLists.some((list) => list.every((mark) => marks.has(mark)));
