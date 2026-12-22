@@ -250,11 +250,13 @@ prod` command, Time Travel and exports included, to the standby.
 
 `wrangler d1 export` writes each table followed by its rows, in the order the tables were made. A
 column added later can point at a younger table (`transactions.person_id` at `people`), and D1 then
-refuses the file with "no such table: main.people". Put the tables first; the standby step of the
-deploy does the same:
+refuses the file with "no such table: main.people". With the tables first it still refuses it, with
+"FOREIGN KEY constraint failed": a large file is imported in batches of a few thousand statements,
+and a row whose parent comes in a later batch is an error at the end of its own. Put the file in
+order first; the standby step of the deploy does the same:
 
 ```sh
-node scripts/d1-tables-first.mjs <dump.sql>
+node scripts/d1-import-order.mjs <dump.sql>
 cd worker
 pnpm exec wrangler d1 execute <empty database> --remote --file <dump.sql>
 ```

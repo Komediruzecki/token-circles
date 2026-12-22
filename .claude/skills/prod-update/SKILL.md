@@ -52,14 +52,14 @@ gh run list --branch main --limit 5   # the head commit must be green
       SP=$(mktemp -d)
       pnpm exec wrangler d1 export finance-manager --remote \
         --config worker/wrangler.jsonc --env prod --output "$SP/prod.sql"
-      node scripts/d1-tables-first.mjs "$SP/prod.sql"   # or the load stops at "no such table"
+      node scripts/d1-import-order.mjs "$SP/prod.sql"   # or the load stops at "no such table"
       pnpm exec wrangler d1 execute finance-manager --local --persist-to "$SP/d1" \
         --config worker/wrangler.jsonc --env prod --file "$SP/prod.sql"
       pnpm exec wrangler d1 migrations apply finance-manager --local --persist-to "$SP/d1" \
         --config worker/wrangler.jsonc --env prod
       ```
 
-      Five things that make this a real rehearsal rather than a ritual:
+      Six things that make this a real rehearsal rather than a ritual:
 
       - **`--persist-to` a throwaway dir.** Without it the dump lands in the repo's `.wrangler`
         state — real customer data inside your dev environment, and your local test data gone.
@@ -70,6 +70,11 @@ gh run list --branch main --limit 5   # the head commit must be green
       - **Check that the copy loaded:** the `execute` exits 0 and `users` has rows. Migrations
         applied to an empty database always pass (23 December 2026: the load had failed, and every
         line after it still read as a success).
+      - **A local load is one transaction, D1's own import is not.** It commits every few thousand
+        statements, so a file that loads locally can still be refused at the standby step ("FOREIGN
+        KEY constraint failed", v6.0.1). `d1ImportOrder.test.ts` holds every migration to an order
+        D1 takes; to see it for yourself, import the ordered copy into an empty D1 database of your
+        own (`d1 create`, `d1 execute --remote --file`) and delete that database at once.
       - **Count rows before and after.** `ALTER TABLE ADD COLUMN` should not move them; assert
         it rather than assume it. Then run the routes' actual SQL against the migrated copy —
         migrating cleanly and the code still working are two different claims.

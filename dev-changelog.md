@@ -9,6 +9,28 @@ All notable changes to Token Circles are documented here. The format is based on
 
 ## [Unreleased]
 
+## [6.0.2] — 2026-12-23
+
+### 6.0.1 as it was meant to go out
+
+- The app is 6.0.1's, line for line: that tag never went live. Its release stopped at the standby
+  copy of the database, before a migration or a deploy, so CHANGELOG.md lists everything below under
+  6.0.2.
+
+### The standby copy puts parents' rows before the rows that point at them
+
+- With the tables first (6.0.1), D1 refused the export for the next reason: "FOREIGN KEY constraint
+  failed". It imports a large file in batches of a few thousand statements, and
+  `PRAGMA defer_foreign_keys` waits only until the end of a batch, while entries point at people
+  whose rows come in a later one. A local load is one transaction, so the rehearsal passed.
+- `scripts/d1-import-order.mjs` (was `d1-tables-first.mjs`) also orders the rows by table, each after
+  the tables it points at, and reads a trigger with its own statements as one. On a copy of prod, in
+  a throwaway D1 database, the old order was refused and the new one loaded all 59 tables, 96 indexes
+  and every row; both databases were deleted at once.
+- `d1ImportOrder.test.ts` commits after every statement, which is stricter than D1, and runs every
+  migration to check that no table points at itself and no two at each other: a schema like that
+  could not be copied this way.
+
 ## [6.0.1] — 2026-12-23
 
 ### The deploy's standby copy loads an export whose rows come before a table

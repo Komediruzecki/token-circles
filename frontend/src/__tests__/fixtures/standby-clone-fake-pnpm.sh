@@ -3,7 +3,7 @@
 # clone step against it. It answers the five wrangler calls the step makes and records them in
 # $FAKE_STATE. Like the real wrangler, `d1 export` prints a download link to the dump and a failed
 # import quotes SQL, so the test can prove neither reaches the job log. Like the real D1, it refuses a
-# dump whose rows stand before a table. Every value is invented.
+# dump whose rows stand before a table, or before the row they point at. Every value is invented.
 set -u
 if [ "${1:-}" != "exec" ] || [ "${2:-}" != "wrangler" ]; then
   echo "unexpected pnpm call: $*" >&2
@@ -30,7 +30,7 @@ case "${1:-} ${2:-}" in
       printf '%s' "${SQL_CANARY%??}" > "$out"
     else
       printf '%s\n' 'CREATE TABLE users (id, password_hash, household_id REFERENCES households(id));' \
-        "$SQL_CANARY" 'CREATE TABLE households (id);' > "$out"
+        "$SQL_CANARY" 'CREATE TABLE households (id);' 'INSERT INTO households VALUES(1);' > "$out"
     fi
     echo "Downloaded the export to ${out}"
     ;;
@@ -60,6 +60,10 @@ case "${1:-} ${2:-}" in
       echo "Executing: ${SQL_CANARY}"
       if sed '1,/^INSERT/d' "$file" | grep -q '^CREATE TABLE'; then
         echo "Error: no such table: main.households, near \"${SQL_CANARY}\"" >&2
+        exit 1
+      fi
+      if sed '1,/^INSERT INTO users/d' "$file" | grep -q '^INSERT INTO households'; then
+        echo "Error: FOREIGN KEY constraint failed, near \"${SQL_CANARY}\"" >&2
         exit 1
       fi
       if [ "${FAKE_FAIL:-}" = "import" ]; then

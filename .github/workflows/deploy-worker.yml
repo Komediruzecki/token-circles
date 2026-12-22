@@ -297,9 +297,9 @@ jobs:
             exit 1
           fi
           echo "Exported $(wc -c < "$dump") bytes."
-          # A row that points at a table the export makes further down is refused on import.
-          if ! node ../scripts/d1-tables-first.mjs "$dump"; then
-            echo "Could not put the export's tables ahead of its rows. Aborting before migrations." >&2
+          # D1 imports in batches and refuses a row that points at one it has not read yet.
+          if ! node ../scripts/d1-import-order.mjs "$dump"; then
+            echo "Could not put the export in an order D1 imports. Aborting before migrations." >&2
             exit 1
           fi
 
