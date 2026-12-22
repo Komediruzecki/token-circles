@@ -615,7 +615,11 @@ export default function AccountsRedesign() {
   const owedWhole = (amount: number) => `\u2212${wholeMoney(amount)}`
   /** A payment's day: "1 Jan" this year, with its year in another ("1 Jan 2028"). */
   const nextDay = (day: string) =>
-    day.slice(0, 4) === localToday().slice(0, 4) ? formatDate(day, 'dayMonth') : formatDate(day)
+    // A date never breaks across lines: "1 Jan 2090" stays one piece when the line wraps.
+    (day.slice(0, 4) === localToday().slice(0, 4)
+      ? formatDate(day, 'dayMonth')
+      : formatDate(day)
+    ).replace(/ /g, '\u00a0')
 
   /** A property's line under its name: the day its value is from ("Value from 22 Dec"). */
   const valueFrom = (account: RedesignedAccount): string => {
@@ -1205,7 +1209,12 @@ export default function AccountsRedesign() {
                                       </span>
                                     </Show>
                                   </div>
-                                  <span class={styles.acctLast}>
+                                  <span
+                                    class={styles.acctLast}
+                                    classList={{
+                                      [styles.acctLastWrap]: isPropertyAccount(account.type),
+                                    }}
+                                  >
                                     {isPropertyAccount(account.type)
                                       ? valueFrom(account)
                                       : latestActivityCue(account)}

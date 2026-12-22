@@ -465,7 +465,14 @@ export default function AccountDetailDrawer(props: AccountDetailDrawerProps) {
         </Show>
 
         <Writable>
-          <div class={styles.drawerDangerFooter}>
+          <div
+            class={styles.drawerDangerFooter}
+            classList={{
+              // The row above ends in a hairline of its own when no transactions sit between.
+              [styles.drawerDangerFooterFlush]:
+                isPropertyAccount(props.account.type) && recentTransactions().length === 0,
+            }}
+          >
             <div class={styles.drawerDangerCopy}>
               <span class={styles.drawerDangerTitle}>Delete account</span>
             </div>

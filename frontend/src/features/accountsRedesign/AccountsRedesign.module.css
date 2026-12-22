@@ -705,6 +705,10 @@
   background: var(--bg-secondary);
 }
 
+.drawerDangerFooter.drawerDangerFooterFlush {
+  border-top: 0;
+}
+
 .drawerDangerFooter {
   display: flex;
   align-items: center;
@@ -1106,14 +1110,12 @@
   border-left: 1px solid var(--border);
 }
 
-/* A loan in the list: its name in the account name's type, not a button. */
+/* A loan in the list: its name in the account name's type, not a button; a long one wraps. */
 .acctLoanName {
   font-size: 14px;
   font-weight: 600;
   color: var(--text-primary);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 a.accountRow {
