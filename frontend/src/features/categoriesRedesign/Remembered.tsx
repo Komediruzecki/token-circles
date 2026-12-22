@@ -23,8 +23,10 @@ import { rowIsReadOnly } from '../../core/profileAccess'
 import { useSheetViewport } from '../../core/visualViewport'
 import { dayText } from '../../utils/dayText'
 import { dialogFocus } from '../../utils/dialogFocus'
+import { brandInk } from '../brandInk'
 import shell from '../redesignShell/RedesignShell.module.css'
 import styles from './Remembered.module.css'
+import type { JSX } from 'solid-js'
 import type { RememberedEntry, WordPreview } from '../../../../shared/filing/rememberedList'
 import type { ToastOptions } from '../../core/toastStore'
 
@@ -98,6 +100,16 @@ export function lineDetail(line: RememberedEntry): string {
   }
   if (line.rows === 0) return `${income}No rows yet`
   return `${income}${plural(line.rows, 'row')}, last ${dayText(line.last_date!)}`
+}
+
+/**
+ * A category's own colour for its icon, per theme, moved in lightness where it would not read on
+ * the card (brandInk.ts): a dark blue vanished on the dark theme.
+ */
+function iconInk(color: string | null | undefined): JSX.CSSProperties {
+  const hex = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(color ?? '') ? color! : null
+  if (hex === null) return {}
+  return { '--ink-dark': brandInk(hex, 'dark'), '--ink-light': brandInk(hex, 'light') }
 }
 
 const lineKey = (line: RememberedEntry) =>
@@ -343,15 +355,24 @@ export default function Remembered(props: { categories: readonly RememberedCateg
     const working = () => busy() === lineKey(line())
     const category = () => categoryOf(line())
     return (
-      <li class={styles.line} data-test-id="remembered-line" data-section={line().section}>
+      <li
+        class={styles.line}
+        classList={{ [styles.lineStopped]: line().stopped !== null }}
+        data-test-id="remembered-line"
+        data-section={line().section}
+      >
         <div class={styles.text}>
-          <span class={styles.name}>
+          <span class={styles.name} data-test-id="remembered-name">
             {nameOf(line())}
             <Show when={multiProfile()}>
               <ProfileOwnerBadge profileId={line().profile_id} />
             </Show>
           </span>
-          <span class={styles.detail} classList={{ [styles.stopped]: line().stopped !== null }}>
+          <span
+            class={styles.detail}
+            classList={{ [styles.stopped]: line().stopped !== null }}
+            data-test-id="remembered-detail"
+          >
             {lineDetail(line())}
           </span>
         </div>
@@ -362,7 +383,7 @@ export default function Remembered(props: { categories: readonly RememberedCateg
               <span class={styles.chip} data-test-id="remembered-category">
                 <Show when={category()}>
                   {(held) => (
-                    <span class={styles.chipIcon} style={{ color: held().color }}>
+                    <span class={styles.chipIcon} style={iconInk(held().color)}>
                       {getCategorySvg(held().name, 14, held().icon)}
                     </span>
                   )}
@@ -392,7 +413,7 @@ export default function Remembered(props: { categories: readonly RememberedCateg
                 <span class={styles.visuallyHidden}>Category for {nameOf(line())}</span>
                 <Show when={category()}>
                   {(held) => (
-                    <span class={styles.chipIcon} style={{ color: held().color }}>
+                    <span class={styles.chipIcon} style={iconInk(held().color)}>
                       {getCategorySvg(held().name, 14, held().icon)}
                     </span>
                   )}

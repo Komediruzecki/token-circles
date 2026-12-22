@@ -96,6 +96,13 @@ this branch 490 ms with nothing remembered and 498 ms with 200 words that file e
   twice in one direction, an unknown match, action or direction, Ask me on a word
   (`mappingsBackupProblem`, 422 in both runtimes; local-first used to answer every refused restore
   with 500).
+- A stopped word's line puts its name and buttons on the first row and the reason under them across
+  the whole line: on a phone the reason sat in a column of 140 px at 390 and 74 px at 320, and the
+  line grew to 139 and 237 px. Measured with a long category name: a usual line 61 px at 390, a
+  stopped one 96 px at 390 and 320, a long name cut by an ellipsis with the chip's width unchanged.
+- Category icons on the tab take their colour per theme through `brandInk`: a dark blue category
+  read 2.17:1 on the dark card. `tests/remembered.spec.ts` measures every text, select and icon of
+  the tab against the painted ground in both themes (`paintedContrast` takes a `root` and `marks`).
 
 ### The loan card's arrow is back, and what comparing every page with 6.0.0 found
 

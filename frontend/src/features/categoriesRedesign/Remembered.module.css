@@ -92,12 +92,19 @@
   list-style: none;
 }
 
+/*
+ * The name above its rows and last date, the category and Forget beside both. A stopped word's
+ * reason is longer: it runs under the buttons across the whole line, so a phone does not stack it
+ * in a column a third of the screen wide.
+ */
 .line {
-  display: flex;
-  flex-wrap: nowrap;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    'name actions'
+    'detail actions';
   align-items: center;
-  justify-content: space-between;
-  gap: 8px 12px;
+  gap: 2px 12px;
   min-width: 0;
   padding: 8px 0;
   border-top: 1px solid var(--border);
@@ -107,15 +114,21 @@
   border-top: 0;
 }
 
+.lineStopped {
+  grid-template-areas:
+    'name actions'
+    'detail detail';
+  row-gap: 0;
+}
+
 .text {
-  display: grid;
-  flex: 1 1 auto;
-  gap: 2px;
-  min-width: 0;
+  display: contents;
 }
 
 .name {
   display: block;
+  grid-area: name;
+  align-self: end;
   min-width: 0;
   overflow: hidden;
   color: var(--text-primary, var(--text));
@@ -125,14 +138,22 @@
   text-overflow: ellipsis;
 }
 
+.lineStopped .name {
+  align-self: center;
+}
+
 .name > * {
   margin-left: 6px;
   vertical-align: middle;
 }
 
 .detail {
+  grid-area: detail;
+  align-self: start;
+  min-width: 0;
   color: var(--text-secondary);
   font-size: 13px;
+  line-height: 18px;
   overflow-wrap: anywhere;
 }
 
@@ -142,7 +163,7 @@
 
 .actions {
   display: flex;
-  flex: 0 0 auto;
+  grid-area: actions;
   align-items: center;
   gap: 4px;
   min-width: 0;
@@ -183,6 +204,11 @@
 .chipIcon {
   display: inline-flex;
   flex-shrink: 0;
+  color: var(--ink-light, currentColor);
+}
+
+:global([data-theme='dark']) .chipIcon {
+  color: var(--ink-dark, currentColor);
 }
 
 .chipSelect {
