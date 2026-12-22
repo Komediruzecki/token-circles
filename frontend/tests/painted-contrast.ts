@@ -24,7 +24,7 @@ export interface PaintedLine {
   field: number
 }
 
-const PANEL = '[data-test-id="onboarding-panel"]'
+const ONBOARDING_PANEL = '[data-test-id="onboarding-panel"]'
 const FIELD = '[data-test-id="onboarding-backdrop"]'
 const HIDE_TEXT = 'painted-contrast-hide-text'
 const HIDE_FIELD = 'painted-contrast-hide-field'
@@ -35,12 +35,19 @@ const HIDE_FIELD = 'painted-contrast-hide-field'
  * it is measured where it shows whole. Text in a disabled control is left out, as WCAG does.
  *
  * `fade` is the height, in px, of the middle's faded edges (its data-more-above and
- * data-more-below cues).
+ * data-more-below cues). `root` measures another part of the page the same way. `marks` adds what
+ * holds no text node: each icon, at the 3:1 WCAG asks of a graphic, and each select's chosen option.
  */
 export async function paintedContrast(
   page: Page,
-  { phases = 6, fade = 20 }: { phases?: number; fade?: number } = {}
+  {
+    phases = 6,
+    fade = 20,
+    root = ONBOARDING_PANEL,
+    marks = false,
+  }: { phases?: number; fade?: number; root?: string; marks?: boolean } = {}
 ): Promise<PaintedLine[]> {
+  const PANEL = root
   // Settle what is still arriving: the panel's rise, the progress arc, a step's entrance.
   await page.locator(PANEL).evaluate(async (panel) => {
     await Promise.all(
@@ -52,7 +59,7 @@ export async function paintedContrast(
   })
 
   const count = await page.evaluate(
-    ({ PANEL, fade }) => {
+    ({ PANEL, fade, marks }) => {
       const panel = document.querySelector<HTMLElement>(PANEL)!
       const ctx = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!
       /** A CSS colour as [r, g, b, alpha], read back from a canvas pixel. */
@@ -117,10 +124,51 @@ export async function paintedContrast(
           lines.push({ what: what.slice(0, 48), color, need: large ? 3 : 4.5, rects })
         }
       }
+      if (marks) {
+        const shows = (el: Element) => {
+          const box = el.getBoundingClientRect()
+          return (
+            box.width >= 2 &&
+            box.height >= 2 &&
+            window.getComputedStyle(el).visibility === 'visible'
+          )
+        }
+        const rectOf = (el: Element, inset: number) => {
+          const box = el.getBoundingClientRect()
+          return [
+            Math.ceil(box.left + inset),
+            Math.ceil(box.top + inset),
+            Math.floor(box.right - inset),
+            Math.floor(box.bottom - inset),
+          ]
+        }
+        for (const svg of Array.from(panel.querySelectorAll('svg'))) {
+          if (svg.parentElement?.closest('svg') || !shows(svg)) continue
+          if (svg.closest('button:disabled, [aria-disabled="true"]')) continue
+          const style = window.getComputedStyle(svg.querySelector('path, circle, rect') ?? svg)
+          const paint = style.stroke !== 'none' ? style.stroke : style.fill
+          if (!paint || paint === 'none' || paint.startsWith('url(')) continue
+          const color = rgba(paint)
+          if (color[3] === 0) continue
+          const label = svg.closest('[aria-label]')?.getAttribute('aria-label') ?? ''
+          lines.push({
+            what: `icon ${label}`.slice(0, 48),
+            color,
+            need: 3,
+            rects: [rectOf(svg, 0)],
+          })
+        }
+        for (const select of Array.from(panel.querySelectorAll('select'))) {
+          if (select.disabled || !shows(select)) continue
+          const what = select.selectedOptions[0]?.textContent?.trim() ?? ''
+          const color = rgba(window.getComputedStyle(select).color)
+          lines.push({ what: what.slice(0, 48), color, need: 4.5, rects: [rectOf(select, 4)] })
+        }
+      }
       ;(window as unknown as { __painted: unknown }).__painted = { lines, base: null }
       return lines.length
     },
-    { PANEL, fade }
+    { PANEL, fade, marks }
   )
   if (count === 0) return []
 
@@ -219,7 +267,7 @@ export async function paintedContrast(
       -webkit-text-fill-color: transparent !important;
       text-shadow: none !important;
       caret-color: transparent !important;
-    }`
+    }${marks ? `\n${PANEL} svg, ${PANEL} svg * { stroke: transparent !important; fill: transparent !important; }` : ''}`
   )
   try {
     // The ground with no orbit field at all, for the field's share of each line's ground.

@@ -6,12 +6,16 @@
  */
 import path from 'node:path'
 import { expect, test } from '@playwright/test'
+import { paintedContrast } from './painted-contrast'
 import { gotoServerlessZeroState } from './test-helpers'
 import type { Page } from '@playwright/test'
 
 const SHOTS = process.env.REMEMBERED_SHOTS ?? ''
 
-/** Three categories, rows at four payees, two words (one a contradiction stopped) and Ask me. */
+/**
+ * Three categories, rows at four payees, two words (one a contradiction stopped), a payee with a
+ * long name and Ask me.
+ */
 async function seed(page: Page): Promise<void> {
   await page.evaluate(
     () =>
@@ -72,6 +76,14 @@ async function seed(page: Page): Promise<void> {
             stopped_category_id: 913,
           })
           mappings.add({ ...word, id: 932, pattern: 'pekara', category_id: 912, confidence: 1 })
+          mappings.add({
+            ...word,
+            id: 934,
+            match: 'payee',
+            pattern: 'gostiona zlatni plumbus kod starog mosta',
+            category_id: 912,
+            confidence: 1,
+          })
           mappings.add({
             ...word,
             id: 933,
@@ -168,7 +180,7 @@ test('the three parts fit every size in both themes @smoke', async ({ page }) =>
   await page.setViewportSize({ width: 390, height: 844 })
   await openRemembered(page)
   const lines = page.getByTestId('remembered-line')
-  await expect(page.getByTestId('remembered-choices').getByTestId('remembered-line')).toHaveCount(3)
+  await expect(page.getByTestId('remembered-choices').getByTestId('remembered-line')).toHaveCount(4)
   await expect(lines.filter({ hasText: '“konoba”' })).toContainText(
     'Stopped 12\u00a0Nov: Konoba Vino went to Example Outings With A Long Name'
   )
@@ -198,6 +210,75 @@ test('the three parts fit every size in both themes @smoke', async ({ page }) =>
         })
       }
     }
+  }
+})
+
+/** A line's height, and whether its name and category show whole. */
+async function lineShape(page: Page, text: string) {
+  const line = page.getByTestId('remembered-line').filter({ hasText: text })
+  return line.evaluate((li) => {
+    const name = li.querySelector<HTMLElement>('[data-test-id="remembered-name"]')!
+    const chip = li.querySelector<HTMLElement>(
+      '[data-test-id="remembered-category"], [data-test-id="remembered-use-again"]'
+    )!
+    const holder = chip.closest('label') ?? chip
+    const detail = li.querySelector<HTMLElement>('[data-test-id="remembered-detail"]')!
+    const box = (el: Element) => el.getBoundingClientRect()
+    return {
+      height: box(li).height,
+      nameCut: name.scrollWidth > name.clientWidth + 1,
+      ellipsis: getComputedStyle(name).textOverflow,
+      chipWidth: box(holder).width,
+      /** The chip's text fits it: a select's chosen option, or a button's label. */
+      chipCut: chip.scrollWidth > chip.clientWidth + 1,
+      /** The detail starts under the name and the buttons, at the line's left edge. */
+      detailBelow: box(detail).top >= box(holder).bottom - 1,
+      detailWidth: box(detail).width / box(li).width,
+    }
+  })
+}
+
+test('a stopped word puts its detail under the buttons, and a long name is cut', async ({
+  page,
+}) => {
+  test.setTimeout(180_000)
+  await page.setViewportSize({ width: 390, height: 844 })
+  await openRemembered(page)
+  const usual = await lineShape(page, '“pekara”')
+  expect(usual.height).toBeLessThanOrEqual(72)
+  const stopped = await lineShape(page, '“konoba”')
+  expect(stopped.height).toBeLessThanOrEqual(96)
+  expect(stopped.detailBelow).toBe(true)
+  expect(stopped.detailWidth).toBeGreaterThan(0.95)
+  const long = await lineShape(page, 'Gostiona Zlatni Plumbus')
+  expect(long.height).toBeLessThanOrEqual(72)
+  expect(long).toMatchObject({ nameCut: true, ellipsis: 'ellipsis', chipCut: false })
+
+  await page.setViewportSize({ width: 320, height: 700 })
+  expect((await lineShape(page, '“konoba”')).height).toBeLessThanOrEqual(116)
+  const narrow = await lineShape(page, 'Gostiona Zlatni Plumbus')
+  expect(narrow).toMatchObject({ nameCut: true, chipCut: false })
+  expect(narrow.chipWidth).toBe(long.chipWidth)
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
+  ).toBeLessThanOrEqual(0)
+})
+
+test('the tab reads at 4.5:1 in both themes, its icons at 3:1', async ({ page }) => {
+  test.setTimeout(180_000)
+  await page.setViewportSize({ width: 390, height: 844 })
+  await openRemembered(page)
+  for (const theme of ['light', 'dark'] as const) {
+    await inTheme(page, theme)
+    for (const fold of ['remembered-rows-fold', 'remembered-rules-fold']) {
+      if ((await page.getByTestId(fold).count()) > 0) await page.getByTestId(fold).click()
+    }
+    const low = (
+      await paintedContrast(page, { root: '[data-test-id="remembered-view"]', marks: true })
+    )
+      .filter((line) => line.ratio < line.need)
+      .map((line) => `${theme}: ${line.what} ${line.ratio}`)
+    expect(low).toEqual([])
   }
 })
 
