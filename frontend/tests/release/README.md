@@ -29,15 +29,19 @@ calls (`m.api(path, init)`), so its body does not care which mode it is in.
 
 ## The two-tab upgrade (section 15)
 
-`s15-two-tab-upgrade.spec.ts` needs production builds of three versions and is skipped without them:
+`s15-two-tab-upgrade.spec.ts` needs production builds of four versions and is skipped without them:
 
 ```bash
-# once per version, in a throwaway worktree at that commit (v5.15.1, the 5.16.0 release commit, the candidate)
+# once per version, in a throwaway worktree at that commit: v5.15.1, the 5.16.0 release commit, the
+# release before the candidate, the candidate
 VITE_API_URL=http://127.0.0.1:9 pnpm exec vite build    # a dead port: these builds never reach an API
-cp -r dist <builds>/v5151                               # likewise <builds>/v5160 and <builds>/rc
+cp -r dist <builds>/v5151                               # likewise v5160, previous and rc
 
 RELEASE_BUILDS_DIR=<builds> pnpm run test:e2e:release tests/release/s15-two-tab-upgrade.spec.ts
 ```
+
+The upgrade is checked against the database version the candidate's own `version.json` names. The case of two
+tabs that share a database runs when `previous` and `rc` have the same version, and is skipped otherwise.
 
 Each tab is served from its own folder by a Playwright page route on a made-up origin, with service workers
 blocked and every other request aborted. Per tab, not per context: an old tab that lazy-loads a chunk after the
