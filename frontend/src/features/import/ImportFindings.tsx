@@ -12,6 +12,7 @@ import { formatDate } from '../../../../shared/dateFormat'
 import InfoTip from '../../components/InfoTip'
 import styles from '../Import.module.css'
 import { sourceRowNumber } from './importFlow'
+import { LookAlikeToggle } from './LookAlikeToggle'
 import type { ImportIssue, ImportMirrorPair } from '../../../../shared/importPlan'
 import type { ImportFlow } from './importFlow'
 
@@ -322,6 +323,11 @@ export function ImportFindings(props: { flow: ImportFlow }) {
                 <div class={styles.finding} data-test-id="import-issue-notes">
                   <p class={styles.findingText}>{issue.message}</p>
                   <RowChips rows={issue.rows} />
+                  <Show when={issue.kind === 'look_alike'}>
+                    <div class={styles.findingActions}>
+                      <LookAlikeToggle flow={flow} />
+                    </div>
+                  </Show>
                   {/* A category the rows file under as Excluded from totals still counts: the
                       switch is one tap away, and the preview reads again after it. */}
                   <Show when={issue.action}>

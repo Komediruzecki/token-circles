@@ -45,11 +45,15 @@ export interface BankSummaryInput {
    * newRowIndices). Null while that count is on its way or could not be had.
    */
   newRows?: readonly number[] | null
+  /** The rows that look like a transaction already here, with its text, and whether they stay out. */
+  lookAlike?: { rows: readonly number[]; names: readonly string[]; out: boolean } | null
 }
 
 export interface BankSummary {
   line: string
   notes: string[]
+  /** The rows that look like a transaction already here, which a button leaves out. */
+  lookAlike: string | null
 }
 
 const entries = (n: number) => counted(n, 'entry', 'entries')
@@ -61,10 +65,22 @@ function someOf(names: readonly string[]): string {
   return listed(more > 0 ? [...shown, `${more} more`] : shown)
 }
 
+function lookAlikeText(found: BankSummaryInput['lookAlike']): string | null {
+  if (!found || found.rows.length === 0) return null
+  const one = found.rows.length === 1
+  const like = one ? 'a transaction you already have' : 'transactions you already have'
+  const named = found.names.length > 0 ? `${like} (${someOf(found.names)})` : like
+  if (found.out) {
+    return `${entries(found.rows.length)} that ${one ? 'looks' : 'look'} like ${named} ${one ? 'stays' : 'stay'} out.`
+  }
+  return `${entries(found.rows.length)} ${one ? 'looks' : 'look'} like ${named}. ${one ? 'Leave it out if it is the same payment.' : 'Leave them out if they are the same payments.'}`
+}
+
 export function bankSummary(
   input: BankSummaryInput,
   thisYear = new Date().getFullYear()
 ): BankSummary {
+  const lookAlike = lookAlikeText(input.lookAlike)
   const banks = [...new Set(input.files.map((f) => bankLabel(f.bankId)).filter(Boolean))]
   const recognised = `${listed(banks)} ${input.files.length === 1 ? 'file' : 'files'} recognised`
 
@@ -96,11 +112,15 @@ export function bankSummary(
               ? `${recognised}: all ${entries(here.size)} in it are here already.`
               : `${recognised}: every entry in it is here already.`,
           notes: [],
+          lookAlike,
         }
-      : {
-          line: `${recognised}, but none of its rows can be imported as they are.`,
-          notes: ['Check the columns to see why.'],
-        }
+      : input.lookAlike?.out === true && input.lookAlike.rows.length > 0
+        ? { line: `${recognised}: nothing new to import.`, notes: [], lookAlike }
+        : {
+            line: `${recognised}, but none of its rows can be imported as they are.`,
+            notes: ['Check the columns to see why.'],
+            lookAlike,
+          }
   }
 
   const dates = from ? `, ${dateRangeText(from, to, thisYear)}` : ''
@@ -125,5 +145,6 @@ export function bankSummary(
   return {
     line: `${recognised}: ${entries(count)}${dates}.`,
     notes,
+    lookAlike,
   }
 }

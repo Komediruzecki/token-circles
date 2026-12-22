@@ -2643,6 +2643,21 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
   // Row counts per filter, for the filter selector's buttons.
   const filterCounts = () => filterCountsPure(currentRows().length, previewRowSets())
 
+  // The rows that look like a transaction already here (shared/lookAlikes.ts). They start ticked,
+  // as the app can't tell; one button leaves them all out, or brings them in again.
+  const lookAlike = createMemo(
+    () => previewIssues().find((issue) => issue.kind === 'look_alike') ?? null
+  )
+  const lookAlikesOut = () => !lookAlike()?.rows.some((index) => selectedRows().has(index))
+  const leaveOutLookAlikes = (out: boolean) => {
+    const selected = new Set(selectedRows())
+    for (const index of lookAlike()?.rows ?? []) {
+      if (out || invalidRowSet().has(index)) selected.delete(index)
+      else selected.add(index)
+    }
+    setSelectedRows(selected)
+  }
+
   // A bank statement's repeat of an earlier row is a copy from an overlapping statement, so it
   // starts unticked (goToPreview). Any other source lists real repeats that way (two card fees on
   // one day), so they all import, and stored copies are skipped one for one.
@@ -3166,6 +3181,9 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
     mirroredMoves,
     setMirroredMovesAndPreview,
     runPreviewAction,
+    lookAlike,
+    lookAlikesOut,
+    leaveOutLookAlikes,
     repeatsAreCopies,
     previewRowSets,
     newRowIndices,
