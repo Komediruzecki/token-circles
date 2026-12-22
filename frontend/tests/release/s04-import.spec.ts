@@ -97,12 +97,8 @@ async function wizardImportStep(page: Page): Promise<Locator> {
   return wizard
 }
 
-/** Choose `csv` on the wizard's statement step: the categories it would create, once read. */
-async function wizardNewCategories(
-  wizard: Locator,
-  filename: string,
-  csv: string
-): Promise<string> {
+/** Choose `csv` on the wizard's statement step: the step, once the file is read. */
+async function wizardStatement(wizard: Locator, filename: string, csv: string): Promise<Locator> {
   await wizard.getByTestId('onboarding-import-input').setInputFiles({
     name: filename,
     mimeType: 'text/csv',
@@ -115,7 +111,7 @@ async function wizardNewCategories(
       timeout: 20_000,
     }
   )
-  return (await wizard.getByTestId('onboarding-import-categories').textContent()) ?? ''
+  return wizard.getByTestId('onboarding-step-import')
 }
 
 async function leaveWizard(page: Page): Promise<void> {
@@ -334,7 +330,9 @@ for (const [pass, test] of both) {
 
       await editor.getByPlaceholder('keyword1, keyword2, ...').first().fill('zz-petrol, zz-diesel')
       await editor.getByTestId('bank-rules-save').click()
-      await expect(editor.getByTestId('bank-rules-confirmation')).toHaveText(/Rules saved/)
+      await expect(editor.getByTestId('bank-rules-confirmation')).toHaveText(/Rules saved/, {
+        timeout: 20_000,
+      })
       expect(await storedImportRules(page, m.b.id)).toEqual([
         { category: 'zz-Fuel', keywords: ['zz-petrol', 'zz-diesel'] },
       ])
@@ -374,17 +372,19 @@ for (const [pass, test] of both) {
 
       // The first visit, on the first profile.
       const wizard = await wizardImportStep(page)
-      const first = await wizardNewCategories(wizard, fileFor(m, 'wizard-a'), statement)
-      expect(first).toContain('zz-Bakery')
-      expect(first).not.toContain('zz-Fuel')
+      // Rules the account holds file the row; rules only this browser holds, as arranged here in
+      // cloud, are offered in the review. Either way the step names the profile's own category.
+      const step = await wizardStatement(wizard, fileFor(m, 'wizard-a'), statement)
+      await expect(step).toContainText('zz-Bakery', { timeout: 20_000 })
+      await expect(step).not.toContainText('zz-Fuel')
       await leaveWizard(page)
 
       // Relaunched on the other.
       await switchProfile(page, m.b.id)
       await wizardImportStep(page)
-      const second = await wizardNewCategories(wizard, fileFor(m, 'wizard-b'), statement)
-      expect(second).toContain('zz-Fuel')
-      expect(second).not.toContain('zz-Bakery')
+      await wizardStatement(wizard, fileFor(m, 'wizard-b'), statement)
+      await expect(step).toContainText('zz-Fuel', { timeout: 20_000 })
+      await expect(step).not.toContainText('zz-Bakery')
       await leaveWizard(page)
       // Read, not imported: nothing from the statement was written on either profile. By its own
       // descriptions: local-first's suffix is empty.

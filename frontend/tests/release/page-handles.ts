@@ -131,6 +131,9 @@ export function dotAbove(name: Locator): Locator {
   return name.locator('xpath=../preceding-sibling::span[1]')
 }
 
+/** What a quick add ends with: it is in, at once or after an answer that took over 3 s. */
+export const ENTRY_IS_IN = /Entry added|The entry that was waiting is in your account now/
+
 /**
  * Quick add through the command bar (Ctrl+K): the entry typed as "<description> <amount>" and
  * the category picked from its Category chip. Returns once the save's toast is up: the bar closes
@@ -148,7 +151,7 @@ export async function commandBarExpense(page: Page, text: string, category: stri
     page
       .getByRole('region', { name: 'Notifications' })
       .getByRole('status')
-      .filter({ hasText: 'Entry added' })
+      .filter({ hasText: ENTRY_IS_IN })
   ).toBeVisible({ timeout: 15_000 })
 }
 
