@@ -25,6 +25,7 @@ try { parent.__receiptScriptRan = true; parent.document.title = '${MARK}' } catc
 const DESCRIPTION = 'LANTERN HARDWARE 0042'
 
 interface Backup {
+  profiles: Array<{ id: number }>
   transactions: Array<Record<string, unknown>>
   receipts?: Array<Record<string, unknown>>
   receiptFiles?: Array<Record<string, unknown>>
@@ -111,7 +112,7 @@ async function openTheReceiptAndCheck(page: Page): Promise<void> {
   await expect(modal.locator('iframe, object, embed')).toHaveCount(0)
 }
 
-/** Local-first: exports this browser's backup, attaches `file` to its newest transaction, and restores it. */
+/** Local-first: exports this browser's backup, attaches `file` to a transaction, and restores it. */
 async function restoreLocallyWith(page: Page, file: ReceiptFile): Promise<void> {
   await leaveOnboarding(page)
   await gotoServerless(page, 'settings', 'settings-header')
@@ -119,10 +120,11 @@ async function restoreLocallyWith(page: Page, file: ReceiptFile): Promise<void> 
   const downloading = page.waitForEvent('download')
   await page.getByRole('button', { name: 'Export Full Backup (JSON)' }).click()
   const backup = JSON.parse(await readFile((await (await downloading).path())!, 'utf8')) as Backup
-  // The newest transaction, which the list shows first.
-  const newest = [...backup.transactions].sort((a, b) =>
-    String(b.date).localeCompare(String(a.date))
-  )[0]!
+  // The newest transaction of the first profile: a restore opens on that profile, and its list
+  // shows the row first. The newest of all three is another profile's on some days.
+  const newest = backup.transactions
+    .filter((t) => t.profile_id === backup.profiles[0]!.id)
+    .sort((a, b) => String(b.date).localeCompare(String(a.date)))[0]!
   withReceipt(backup, newest, file)
 
   const restored = page.waitForEvent('load')
