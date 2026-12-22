@@ -607,6 +607,12 @@ export const SPOTLIGHT_TOURS: SpotlightTour[] = [
         'Compare renting against buying a home with detailed financial projections.'
       ),
       step(
+        'calc-grossnet',
+        'grossNet',
+        'Gross to Net',
+        'What reaches your account from a Croatian gross pay, or the gross a net takes.'
+      ),
+      step(
         'calc-housing',
         'housing',
         'Housing',

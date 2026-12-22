@@ -1,0 +1,789 @@
+/* Gross to net. The page wears patina (styles/themes/patina.css): copper is what leaves the gross,
+   verdigris what is kept. Hairlines and type carry the layout; there are no cards. Its widths are
+   the page's own (container queries), because the rail beside it can be 76 or 248 px. */
+
+.page {
+  container-type: inline-size;
+  padding-bottom: 32px;
+  color: var(--pt-ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.icon {
+  display: block;
+  flex: none;
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.soft {
+  color: var(--pt-soft);
+}
+
+/* Header */
+
+.header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 12px;
+  min-height: 48px;
+}
+
+.header h1 {
+  margin: 0;
+  font-size: 24px;
+  line-height: 1.2;
+}
+
+.when {
+  display: flex;
+  align-items: center;
+  margin-left: auto;
+  color: var(--pt-soft);
+}
+
+.paidIn {
+  display: none;
+}
+
+.year {
+  position: relative;
+  display: flex;
+  align-items: center;
+  color: var(--pt-ink);
+}
+
+.year select {
+  appearance: none;
+  height: 44px;
+  padding: 0 20px 0 6px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 16px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.year option {
+  background: var(--pt-float);
+  color: var(--pt-ink);
+}
+
+.year .icon {
+  position: absolute;
+  right: 0;
+  width: 16px;
+  height: 16px;
+  pointer-events: none;
+}
+
+.actions {
+  display: none;
+}
+
+.older {
+  margin: 0;
+  padding: 8px 0;
+  border-block: 1px solid var(--pt-line);
+  font-size: 14px;
+}
+
+/* What is asked */
+
+.amountHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 14px;
+}
+
+.amountHead label {
+  margin: 0;
+  color: var(--pt-soft);
+}
+
+.turn {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--pt-ink);
+  font: inherit;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.money {
+  display: flex;
+  align-items: baseline;
+  border-bottom: 1px solid var(--pt-faint);
+  font-family: var(--font-display);
+  word-spacing: var(--font-display-word-spacing);
+  font-size: 40px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.money:focus-within {
+  border-color: var(--pt-ink);
+  box-shadow: 0 1px 0 var(--pt-ink);
+}
+
+.money input {
+  width: 100%;
+  min-width: 0;
+  padding: 0 0 4px 2px;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+}
+
+.money input::placeholder {
+  color: var(--pt-faint);
+  opacity: 1;
+}
+
+.note {
+  margin: 0;
+  padding-top: 6px;
+  color: var(--pt-soft);
+  font-size: 14px;
+}
+
+.note:empty {
+  display: none;
+}
+
+.bad {
+  color: var(--pt-danger);
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-height: 52px;
+  padding: 0;
+  border: 0;
+  border-bottom: 1px solid var(--pt-line);
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 16px;
+  text-align: start;
+}
+
+.row .what {
+  font-size: 16px;
+}
+
+.row b {
+  font-weight: 500;
+}
+
+.townRow {
+  cursor: pointer;
+}
+
+.townRow > span:first-child {
+  flex: none;
+}
+
+.value {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  text-align: end;
+}
+
+.value .soft {
+  font-size: 14px;
+  white-space: nowrap;
+}
+
+.value .icon {
+  width: 16px;
+  height: 16px;
+  color: var(--pt-soft);
+}
+
+.stepper {
+  display: flex;
+  align-items: center;
+  margin-right: -8px;
+}
+
+.stepper button {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+
+.stepper button:disabled {
+  color: var(--pt-faint);
+  cursor: default;
+}
+
+.count {
+  min-width: 28px;
+  font-weight: 500;
+  text-align: center;
+}
+
+/* The answer */
+
+.result {
+  min-width: 0;
+  padding-top: 16px;
+}
+
+.answer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0 16px;
+}
+
+.answer h2 {
+  width: 100%;
+  margin: 0;
+  color: var(--pt-soft);
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 20px;
+}
+
+.big {
+  margin: 0;
+  font-family: var(--font-display);
+  word-spacing: var(--font-display-word-spacing);
+  font-size: 40px;
+  font-weight: 600;
+  line-height: 1.15;
+}
+
+.kept {
+  color: var(--pt-kept-ink);
+}
+
+.aside {
+  margin: 0;
+  color: var(--pt-soft);
+  font-size: 14px;
+}
+
+.aloud {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* The roll and the parts that leave it */
+
+.slip {
+  position: relative;
+  isolation: isolate;
+  margin-top: 12px;
+}
+
+.roll {
+  position: relative;
+  height: var(--roll);
+}
+
+.coins {
+  position: absolute;
+  left: 0;
+  width: 100%;
+  height: var(--roll);
+  pointer-events: none;
+  transition: clip-path var(--motion-base) var(--ease-standard);
+}
+
+/* The whole gross, faint, so the empty end of the roll shows what has left it. */
+.ghost {
+  opacity: 0.18;
+  filter: grayscale(0.55);
+}
+
+:global([data-theme='light']) .ghost {
+  mix-blend-mode: multiply;
+}
+
+.parts {
+  margin: 0;
+}
+
+.part {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: calc(var(--roll) + 16px);
+  border-bottom: 1px solid var(--pt-line);
+}
+
+.part dt,
+.part dd {
+  margin: 0;
+  font-weight: 400;
+}
+
+/* Read name first, shown figure first. */
+.part dd {
+  order: -1;
+}
+
+.part .coins {
+  top: 8px;
+}
+
+.fig {
+  position: relative;
+  display: block;
+  color: var(--pt-spent-ink);
+  font-weight: 500;
+  text-align: end;
+}
+
+/* The longest of the amounts, unseen, gives every line its width: the points line up. */
+.fig::after {
+  content: attr(data-widest);
+  display: block;
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
+}
+
+.what {
+  position: relative;
+  min-width: 0;
+  font-size: 14px;
+}
+
+.what small {
+  display: block;
+  color: var(--pt-soft);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.name {
+  display: flex;
+  align-items: center;
+  min-height: 24px;
+}
+
+.name .tip {
+  margin-right: -24px;
+}
+
+.share {
+  display: none;
+}
+
+/* No room beside the coins: every line keeps its words above them. */
+.stack .part {
+  align-items: flex-start;
+  min-height: calc(var(--roll) + 64px);
+  padding-top: 8px;
+}
+
+.stack .part .coins {
+  top: auto;
+  bottom: 8px;
+}
+
+.stack .fig {
+  line-height: 24px;
+}
+
+.foot {
+  margin: 0;
+  padding-top: 12px;
+  color: var(--pt-soft);
+  font-size: 14px;
+}
+
+.foot button {
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--pt-ink);
+  font: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--pt-faint);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
+  cursor: pointer;
+}
+
+.columns {
+  --roll: 36px;
+}
+
+.year select:focus-visible,
+.turn:focus-visible,
+.row:focus-visible,
+.stepper button:focus-visible,
+.foot button:focus-visible,
+.close:focus-visible,
+.sources a:focus-visible {
+  outline: 2px solid var(--pt-ink);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+/* Sheets */
+
+.veil {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding-bottom: var(--vvb, 0);
+  background: var(--pt-veil);
+}
+
+.sheet {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: 100%;
+  height: min(760px, calc(var(--vvh, 100dvh) - 32px));
+  border: 1px solid var(--border-dialog);
+  border-bottom: 0;
+  border-radius: 16px 16px 0 0;
+  background: var(--pt-raised);
+  color: var(--pt-ink);
+  font-variant-numeric: tabular-nums;
+  outline: 0;
+  overflow: hidden;
+  animation: sheetIn var(--motion-base) var(--ease-standard);
+}
+
+@keyframes sheetIn {
+  from {
+    opacity: 0;
+    transform: translateY(24px);
+  }
+}
+
+.sheetHead {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 8px 0 16px;
+}
+
+.sheetHead h2 {
+  margin: 0;
+  font-size: 20px;
+  line-height: 1.3;
+}
+
+.close {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+
+.find {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 10px;
+  margin: 4px 16px 0;
+  border-bottom: 1px solid var(--pt-faint);
+}
+
+.find:focus-within {
+  border-color: var(--pt-ink);
+  box-shadow: 0 1px 0 var(--pt-ink);
+}
+
+.find input {
+  appearance: none;
+  width: 100%;
+  min-width: 0;
+  height: 48px;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 16px;
+}
+
+.find input::placeholder {
+  color: var(--pt-soft);
+  opacity: 1;
+}
+
+.find input::-webkit-search-cancel-button {
+  display: none;
+}
+
+.none {
+  margin: 0;
+  padding: 16px 16px 0;
+  color: var(--pt-soft);
+  font-size: 14px;
+}
+
+.none:empty {
+  display: none;
+}
+
+.towns,
+.sources {
+  flex: 1;
+  margin: 0;
+  padding: 0 0 max(16px, env(safe-area-inset-bottom));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  list-style: none;
+}
+
+.town {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 52px;
+  margin: 0 16px;
+  border-bottom: 1px solid var(--pt-line);
+  cursor: pointer;
+  content-visibility: auto;
+  contain-intrinsic-height: auto 52px;
+}
+
+.townAt {
+  margin: 0;
+  padding: 0 16px;
+  background: var(--pt-float);
+}
+
+.townName {
+  flex: 1;
+  min-width: 0;
+}
+
+.townName small {
+  display: block;
+  color: var(--pt-soft);
+  font-size: 12px;
+}
+
+.townRate {
+  color: var(--pt-soft);
+  font-size: 14px;
+  white-space: nowrap;
+}
+
+.sources li {
+  margin: 0 16px;
+  padding: 12px 0 4px;
+  border-bottom: 1px solid var(--pt-line);
+  font-size: 14px;
+}
+
+.sources li:last-child {
+  padding: 16px 0;
+  border: 0;
+}
+
+.sourceHead,
+.sourceFrom {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.sourceHead {
+  font-weight: 500;
+}
+
+.sourceHead span:last-child {
+  text-align: end;
+}
+
+.sourceFrom {
+  color: var(--pt-soft);
+}
+
+.sources a {
+  display: flex;
+  flex: none;
+  align-items: center;
+  min-height: 44px;
+  color: var(--pt-ink);
+  text-decoration: underline;
+  text-decoration-color: var(--pt-faint);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
+}
+
+@container (width < 320px) {
+  .header {
+    column-gap: 4px;
+  }
+
+  .header h1 {
+    font-size: 20px;
+  }
+
+  /* The dearest job there is keeps its name, its i and its amount on one line. */
+  .row .what {
+    font-size: 15px;
+  }
+}
+
+/* Wide enough for the questions beside the answer. */
+@container (width >= 820px) {
+  .columns {
+    --roll: 48px;
+
+    display: grid;
+    grid-template-columns: minmax(320px, 4fr) minmax(0, 8fr);
+    column-gap: clamp(40px, 6cqi, 72px);
+    align-items: start;
+    max-width: 1360px;
+    padding-top: 16px;
+  }
+
+  .result {
+    padding-top: 12px;
+  }
+
+  .answer h2 {
+    font-size: 16px;
+    line-height: 24px;
+  }
+
+  .aside,
+  .what {
+    font-size: 16px;
+  }
+
+  .what {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+  }
+
+  .what small {
+    font-size: 14px;
+    line-height: 24px;
+    white-space: nowrap;
+  }
+
+  .share {
+    display: inline;
+  }
+}
+
+/* One gutter for every page in patina: the app's own is taken back first. */
+@media (width <= 768px) {
+  .page {
+    margin-inline: calc(-1 * var(--main-gutter, 16px));
+    padding-inline: var(--pt-gutter);
+  }
+}
+
+@media (width > 768px) {
+  .header {
+    column-gap: 24px;
+  }
+
+  .when {
+    margin-left: 0;
+  }
+
+  .paidIn {
+    display: inline;
+  }
+
+  .actions {
+    display: block;
+    margin-left: auto;
+  }
+
+  .veil {
+    align-items: center;
+    padding-bottom: 0;
+  }
+
+  .sheet {
+    width: 460px;
+    height: min(640px, 80dvh);
+    border-bottom: 1px solid var(--border-dialog);
+    border-radius: 16px;
+  }
+}
+
+@media (hover: hover) {
+  .town:hover {
+    margin: 0;
+    padding: 0 16px;
+    background: var(--pt-float);
+  }
+
+  .turn:hover,
+  .foot button:hover,
+  .sources a:hover,
+  .close:hover {
+    color: var(--pt-soft);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .coins {
+    transition: none;
+  }
+
+  .sheet {
+    animation: none;
+  }
+}

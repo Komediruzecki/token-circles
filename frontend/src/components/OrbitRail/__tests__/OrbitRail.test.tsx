@@ -31,6 +31,7 @@ const LABELS: Record<string, string> = {
   compound: 'Compound Interest',
   emergency: 'Emergency Fund',
   rentBuy: 'Rent vs Buy',
+  grossNet: 'Gross to Net (Croatia)',
   analytics: 'Analytics',
   portfolio: 'Portfolio',
   tags: 'Tags',
