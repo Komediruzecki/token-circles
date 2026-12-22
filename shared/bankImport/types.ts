@@ -54,6 +54,12 @@ export interface CanonicalTxn {
    */
   dedupKey?: string;
   /**
+   * The line carries something no two bookings share: a running balance, an id or a time to the
+   * second. The same line twice in one file is then one booking listed twice. Without it, two equal
+   * lines are two payments, since a bank lists each booking once (process.ts copiesIn).
+   */
+  uniqueLine?: boolean;
+  /**
    * The statement's own line the row was read from, cell by cell, as the adapter read it. The
    * row's source record keeps it (raw_row) and fingerprints it (shared/transactionSources.ts
    * rawFingerprint), so a statement read again is matched by its own lines, whatever the canonical

@@ -1040,7 +1040,9 @@ export function importIssueMessage(
     case 'swapped_columns':
       return `${rows} Expense ${one ? 'row' : 'rows'} ${has} a category in Means of Payment (${list}) and an account in Category, so ${imports} as ${one ? 'an expense' : 'expenses'} from that account, in that category.`;
     case 'resolution_changed':
-      return `${n} ${one ? 'was' : 'were'} imported before and booked the way the importer used to read ${one ? 'it' : 'them'}, so ${one ? 'it is' : 'they are'} skipped as already imported. To book ${one ? 'it' : 'them'} as this import reads ${one ? 'it' : 'them'}, delete that import under Recent imports and import again.`;
+      // Edited by the person since, or read another way by an older importer. Deleting the import it
+      // came from would undo every other row of it, so the way to change one is to edit it.
+      return `${n} ${one ? 'is' : 'are'} here already under another type or account than this import reads, and ${one ? 'stays as it is' : 'stay as they are'}. To change ${one ? 'it, edit it' : 'them, edit them'} in Transactions.`;
     case 'deleted_before':
       // Deleted one at a time or with a selection: the sources stay, marked deleted, and Import
       // again on the Import page (restore_deleted_sources on the MCP server) is the way back that
@@ -1176,6 +1178,7 @@ interface ResolvedRow extends ReadableRow {
 }
 
 interface Entry {
+  stored: ExistingImportTransaction;
   amount: number;
   used: boolean;
 }
@@ -1855,10 +1858,19 @@ export function planImport(
     entry.externalId === null ||
     entry.connection !== ownConnection ||
     entry.externalId === row.externalId;
+  // Whether a stored transaction is what the row reads as. A transfer is one transaction that two
+  // statements list, each its own side: money out of the one account, money into the other.
+  const readsAs = (stored: ExistingImportTransaction, row: ResolvedRow): boolean => {
+    const type = text(stored.type);
+    const from = stored.account_id ?? null;
+    if (type === row.type && from === row.accountId) return true;
+    if (type !== 'transfer' || row.accountId === null) return false;
+    return row.type === 'expense'
+      ? row.accountId === from
+      : row.type === 'income' && row.accountId === (stored.transfer_account_id ?? null);
+  };
   const readsAsStored = (entry: SourceEntry, row: ResolvedRow) =>
-    entry.transaction !== null &&
-    (entry.transaction.account_id ?? null) === row.accountId &&
-    text(entry.transaction.type) === row.type;
+    entry.transaction !== null && readsAs(entry.transaction, row);
   // Identical lines differ only by their occurrence, so a row the raw match left unpaired with a
   // source of its own line is one more such line than were stored: a new row, not that source.
   const sameLine = (entry: SourceEntry, row: ResolvedRow) =>
@@ -2039,7 +2051,7 @@ export function planImport(
   const bySource = new Map<string, Entry[]>();
   for (const stored of catalog.transactions) {
     if (typeof stored.id === 'number' && sourced.has(stored.id)) continue;
-    const entry: Entry = { amount: Math.abs(Number(stored.amount)), used: false };
+    const entry: Entry = { stored, amount: Math.abs(Number(stored.amount)), used: false };
     const date = readImportDate(stored.date) || text(stored.date);
     const description = keyOf(stored.description);
     const currency = currencyOf(stored.currency, defaultCurrency);
@@ -2071,11 +2083,11 @@ export function planImport(
       );
     }
   }
-  const take = (bucket: Entry[] | undefined, amount: number): boolean => {
+  const take = (bucket: Entry[] | undefined, amount: number): Entry | null => {
     const entry = bucket?.find((e) => !e.used && sourceAmountsMatch(e.amount, amount));
-    if (!entry) return false;
+    if (!entry) return null;
     entry.used = true;
-    return true;
+    return entry;
   };
   const unmatched: ResolvedRow[] = [];
   for (const row of resolved) {
@@ -2102,11 +2114,11 @@ export function planImport(
   const survivors: ResolvedRow[] = [];
   for (const row of unmatched) {
     const found =
-      take(bySource.get(rowKey(row, row.mopRaw)), row.amount) ||
-      (row.mop !== '' && take(bySource.get(rowKey(row, '')), row.amount));
+      take(bySource.get(rowKey(row, row.mopRaw)), row.amount) ??
+      (row.mop === '' ? null : take(bySource.get(rowKey(row, '')), row.amount));
     if (found) {
       duplicates.push(row.index);
-      resolutionChanged.push(row.index);
+      if (!readsAs(found.stored, row)) resolutionChanged.push(row.index);
     } else {
       survivors.push(row);
     }

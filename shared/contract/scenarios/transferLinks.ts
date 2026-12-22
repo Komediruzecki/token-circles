@@ -163,16 +163,55 @@ export const transferLinks = [
       expectMoney(expect, await balanceOf(api, expect, ids.Jar), 40, 'Jar');
       expect(await sourcesOf(api)).toBe(2);
 
-      // Edge case 6: the same file again adds no row, no link and nothing to check.
+      // Edge case 6: the same file again adds no row, no link and nothing to check. Each row is one
+      // side of the stored transfer, which is no other reading of it: there is nothing to say.
       expect(await run(api, expect, TOP_UP, { importId: 'links-top-up-again' })).toMatchObject({
         imported: 0,
         duplicates: 2,
         linked: 0,
         to_check: 0,
+        issues: [],
       });
       expect(await listTransactions(api, expect)).toHaveLength(1);
       expect(await sourcesOf(api)).toBe(2);
       expect((await toCheck(api, expect)).items).toEqual([]);
+    }
+  ),
+
+  scenario(
+    "each account's own statement finds its side of a linked move, and says nothing about it",
+    async (api, expect) => {
+      const ids = await accountsFor(api, expect, ['Checking', 'Jar']);
+      // A sheet with both sides, each under its own account: one transfer.
+      expect(
+        await run(
+          api,
+          expect,
+          [
+            ['2026-03-01', 'Top up', '-40.00', 'Jar', 'Checking', 'Expense', ''],
+            ['2026-03-01', 'Top up', '40.00', 'Checking', 'Jar', 'Income', ''],
+          ],
+          { importId: 'links-sides' }
+        )
+      ).toMatchObject({ imported: 1, linked: 1 });
+
+      // Then each statement, which names no other account: the money went out, or came in. The
+      // stored transfer is that row, not another reading of it.
+      for (const [name, row] of [
+        ['Checking', ['2026-03-01', 'Top up', '-40.00', '', 'Checking', 'Expense', '']],
+        ['Jar', ['2026-03-01', 'Top up', '40.00', '', 'Jar', 'Income', '']],
+      ] as const) {
+        const own = await run(api, expect, [[...row]], { importId: `links-sides-${name}` });
+        expect(own, `${name}'s own statement`).toMatchObject({
+          imported: 0,
+          duplicates: 1,
+          to_check: 0,
+          issues: [],
+        });
+      }
+      await only(api, expect);
+      expectMoney(expect, await balanceOf(api, expect, ids.Checking), 960, 'Checking');
+      expectMoney(expect, await balanceOf(api, expect, ids.Jar), 40, 'Jar');
     }
   ),
 

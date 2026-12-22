@@ -68,7 +68,7 @@ export interface ProcessResult {
   rows: string[][];
   perFile: FileResult[];
   warnings: string[];
-  /** Indices of `rows` that duplicate an earlier row (by per-transaction dedup key). */
+  /** Indices of `rows` that are copies of an earlier one: the same booking, given twice. */
   duplicateIndices: number[];
   /**
    * The statement line each row of `rows` was read from (CanonicalTxn.sourceLine), or the row
@@ -110,15 +110,33 @@ function rowKey(row: string[]): string {
   return row.map((c) => (c ?? '').trim()).join('\x01');
 }
 
-/** Indices whose key already appeared earlier (first occurrence kept). */
-function duplicatesFromKeys(keys: string[]): number[] {
-  const seen = new Set<string>();
-  const dups: number[] = [];
-  for (let i = 0; i < keys.length; i++) {
-    if (seen.has(keys[i])) dups.push(i);
-    else seen.add(keys[i]);
+/** A row's dedup key, and whether no two bookings can share it (CanonicalTxn.uniqueLine). */
+interface LineKey {
+  key: string;
+  unique: boolean;
+}
+
+/**
+ * The rows that are copies, over the files in order. Two exports of one account that overlap both
+ * give the shared days, so a line is a copy as many times as an earlier file gave it, and what a
+ * later file has more of is kept. Inside one file a bank lists each booking once: the same line
+ * twice is two payments (two tram tickets on one day), unless no two bookings can share that line.
+ */
+function copiesIn(files: LineKey[][]): number[] {
+  const given = new Map<string, number>();
+  const copies: number[] = [];
+  let index = 0;
+  for (const lines of files) {
+    const here = new Map<string, number>();
+    for (const { key, unique } of lines) {
+      const times = (here.get(key) ?? 0) + 1;
+      here.set(key, times);
+      if (times <= (given.get(key) ?? 0) || (unique && times > 1)) copies.push(index);
+      index++;
+    }
+    for (const [key, times] of here) given.set(key, Math.max(times, given.get(key) ?? 0));
   }
-  return dups;
+  return copies;
 }
 
 /**
@@ -143,7 +161,7 @@ export async function processFiles(
   const knownAccounts = options.knownAccounts ?? [];
 
   const allRows: string[][] = [];
-  const allKeys: string[] = []; // per-row dedup key, aligned with allRows
+  const keysByFile: LineKey[][] = []; // per-row dedup keys, file by file, in allRows' order
   const allLines: string[][] = []; // the statement line of each row, aligned with allRows
   const allOccurrences: (number | null)[] = [];
   const allStatementAccounts: string[] = [];
@@ -218,10 +236,14 @@ export async function processFiles(
       const table = txnsToTable(txns);
       headers = table.headers;
       allRows.push(...table.rows);
-      // Per-row dedup key: the adapter's raw-row signature (keeps timestamps /
-      // balance so distinct same-day transactions aren't confused), or the
-      // canonical row as a fallback.
-      allKeys.push(...txns.map((t, i) => t.dedupKey ?? rowKey(table.rows[i])));
+      // Per-row dedup key: the adapter's raw-row signature (keeps timestamps and
+      // balance), or the canonical row as a fallback.
+      keysByFile.push(
+        txns.map((t, i) => ({
+          key: t.dedupKey ?? rowKey(table.rows[i]),
+          unique: t.uniqueLine === true,
+        }))
+      );
       const lines = txns.map((t, i) => t.sourceLine ?? table.rows[i]);
       allLines.push(...lines);
       allOccurrences.push(...rawOccurrencesOf(lines));
@@ -258,7 +280,7 @@ export async function processFiles(
     rows: allRows,
     perFile,
     warnings,
-    duplicateIndices: duplicatesFromKeys(allKeys),
+    duplicateIndices: copiesIn(keysByFile),
     sourceRows: allLines,
     occurrences: allOccurrences,
     statementAccounts: allStatementAccounts,

@@ -162,9 +162,8 @@ export const ynabAdapter: BankAdapter = {
         currency: '',
         description: row.memo || row.payee,
         counterparty: row.payee,
-        // The format carries no time/balance/reference, so two genuinely
-        // distinct same-day/payee/amount rows collide — the preview flags
-        // them as duplicates (deselected) for the user to re-check.
+        // The format carries no time, balance or reference: two equal lines of one
+        // file are two payments (CanonicalTxn.uniqueLine).
         dedupKey: row.cells.join('\x01'),
         sourceLine: row.cells,
       };

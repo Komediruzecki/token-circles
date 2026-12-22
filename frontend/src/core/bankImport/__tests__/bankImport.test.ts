@@ -31,6 +31,7 @@ import { detectBank } from '../../../../../shared/bankImport/registry'
 import { resolveCounterpart } from '../../../../../shared/bankImport/transferRules'
 import { autoDetectMapping, FIELD_NAMES } from '../../importMapping'
 import type {
+  BankId,
   CategoryRuleSet,
   TransferRuleSet,
   TransformContext,
@@ -243,16 +244,18 @@ describe('erste adapter', () => {
 // ---------------------------------------------------------------------------
 // PBZ (synthetic .xls built in-memory — no personal data in the repo)
 // ---------------------------------------------------------------------------
-function makePbzXls(): Uint8Array {
+function makePbzXls(lines?: unknown[][]): Uint8Array {
   const aoa: unknown[][] = [
     ['', 'TRANSAKCIJSKI RACUN:', '', '', '', ''],
     ['', 'HR9876543210987654321', '', '', '', ''],
     ['', 'OD:', 'DO:', '', '', ''],
     ['', '01.01.2026', '02.04.2026', '', '', ''],
     ['DATUM', 'VRSTA TRANSAKCIJE', 'OPIS PLACANJA', 'IZNOS', 'VALUTA', ''],
-    [new Date(2026, 2, 31), 'Naplacene naknade', 'PRIPIS KAMATE placeholder', -1.59, ' EUR ', ''],
-    [new Date(2026, 2, 30), 'POS placanje', 'POS Revolut**4444* Dublin', -60, ' EUR ', ''],
-    [new Date(2026, 3, 1), 'Pripisane kamate', 'PRIPIS KAMATE', 0.08, ' EUR ', ''],
+    ...(lines ?? [
+      [new Date(2026, 2, 31), 'Naplacene naknade', 'PRIPIS KAMATE placeholder', -1.59, ' EUR ', ''],
+      [new Date(2026, 2, 30), 'POS placanje', 'POS Revolut**4444* Dublin', -60, ' EUR ', ''],
+      [new Date(2026, 3, 1), 'Pripisane kamate', 'PRIPIS KAMATE', 0.08, ' EUR ', ''],
+    ]),
   ]
   const ws = XLSX.utils.aoa_to_sheet(aoa, { cellDates: true })
   const wb = XLSX.utils.book_new()
@@ -375,6 +378,160 @@ describe('duplicate detection', () => {
     ])
     expect(result.rows).toHaveLength(2)
     expect(result.duplicateIndices).toEqual([1]) // the second copy is the duplicate
+  })
+
+  // N26 gives a card payment's day, shop and amount, and nothing that tells two of them apart. A
+  // bank lists each booking once, so the line twice in its file is two payments: two tram tickets.
+  const n26 = (...lines: string[]) =>
+    enc(
+      [
+        '"Booking Date","Value Date","Partner Name","Partner Iban",Type,"Payment Reference","Account Name","Amount (EUR)","Original Amount","Original Currency","Exchange Rate"',
+        ...lines,
+      ].join('\n')
+    )
+  const ticket =
+    '2026-06-12,2026-06-12,"Zorblatt Trams",,Presentment,,"Main Account",-1.50,1.50,EUR,1'
+  const bread =
+    '2026-06-12,2026-06-12,"Quimby Bakery",,Presentment,,"Main Account",-4.85,4.85,EUR,1'
+
+  it('keeps two equal lines of one file where the bank gives nothing to tell them apart', async () => {
+    const result = await processFiles([
+      { filename: 'n26.csv', bytes: n26(ticket, bread, ticket), targetAccount: 'N26' },
+    ])
+    expect(result.rows).toHaveLength(3)
+    expect(result.duplicateIndices).toEqual([])
+    expect(result.occurrences).toEqual([1, 1, 2])
+  })
+
+  it('leaves out what an earlier file holds, line for line, and keeps what it has more of', async () => {
+    const result = await processFiles([
+      { filename: 'june.csv', bytes: n26(ticket, ticket, bread), targetAccount: 'N26' },
+      { filename: 'summer.csv', bytes: n26(ticket, ticket, ticket, bread), targetAccount: 'N26' },
+      { filename: 'june-again.csv', bytes: n26(ticket, ticket, ticket), targetAccount: 'N26' },
+    ])
+    // Summer's third ticket is one June has not got; the third file has nothing new.
+    expect(result.duplicateIndices).toEqual([3, 4, 6, 7, 8, 9])
+  })
+
+  it('keeps the same line of two accounts', async () => {
+    const result = await processFiles([
+      { filename: 'mine.csv', bytes: n26(ticket), targetAccount: 'N26' },
+      { filename: 'shared.csv', bytes: n26(ticket), targetAccount: 'N26 shared' },
+    ])
+    expect(result.duplicateIndices).toEqual([])
+  })
+
+  // One line, twice in one file. A running balance, an id or a time to the second is one booking's
+  // own, so the second line is a copy; a day, a text and an amount are not, so it is a payment.
+  const twice: [string, BankId, boolean, string[]][] = [
+    [
+      'Revolut',
+      'revolut',
+      true,
+      [
+        'Type,Product,Started Date,Completed Date,Description,Amount,Fee,Currency,State,Balance',
+        'Card Payment,Current,2026-06-12 08:00:00,2026-06-12 08:01:00,Zorblatt Trams,-1.50,0.00,EUR,COMPLETED,60.00',
+      ],
+    ],
+    [
+      'Wise',
+      'wise',
+      true,
+      [
+        '"TransferWise ID",Date,"Date Time",Amount,Currency,Description,"Payment Reference","Running Balance"',
+        'CARD-1,12-06-2026,"12-06-2026 09:00:00.000",-1.50,EUR,"Zorblatt Trams",,60.00',
+      ],
+    ],
+    [
+      'Erste, with its balance',
+      'erste',
+      true,
+      [
+        'Izvod prometa po racunu za period od 01.06.2026. do 30.06.2026. Valuta EUR',
+        'Redni broj;Datum valute;Datum izvrsenja;Opis placanja;Broj racuna;Isplate;Uplate;Stanje;PNB pl;PNB pr;Platitelj/Primatelj;Mjesto;Referenca',
+        '7;12.06.2026;12.06.2026;Zorblatt Trams;;1,50;;60,00;;;ZORBLATT;;',
+      ],
+    ],
+    [
+      'Erste, its balance left empty',
+      'erste',
+      false,
+      [
+        'Izvod prometa po racunu za period od 01.06.2026. do 30.06.2026. Valuta EUR',
+        'Redni broj;Datum valute;Datum izvrsenja;Opis placanja;Broj racuna;Isplate;Uplate;Stanje;PNB pl;PNB pr;Platitelj/Primatelj;Mjesto;Referenca',
+        '7;12.06.2026;12.06.2026;Zorblatt Trams;;1,50;;;;;ZORBLATT;;',
+      ],
+    ],
+    [
+      'ING, with its balance',
+      'ing',
+      true,
+      [
+        '"Datum";"Naam / Omschrijving";"Rekening";"Tegenrekening";"Code";"Af Bij";"Bedrag (EUR)";"Mutatiesoort";"Mededelingen";"Saldo na mutatie";"Tag"',
+        '"20260612";"Zorblatt Trams";"";"";"BA";"Af";"1,50";"Betaalautomaat";"";"60,00";""',
+      ],
+    ],
+    [
+      'ING before 2020, without one',
+      'ing',
+      false,
+      [
+        '"Datum";"Naam / Omschrijving";"Rekening";"Tegenrekening";"Code";"Af Bij";"Bedrag (EUR)";"MutatieSoort";"Mededelingen"',
+        '"20190612";"Zorblatt Trams";"";"";"BA";"Af";"1,50";"Betaalautomaat";""',
+      ],
+    ],
+    [
+      'Sparkasse',
+      'sparkasse',
+      false,
+      [
+        '"Auftragskonto";"Buchungstag";"Valutadatum";"Buchungstext";"Verwendungszweck";"Beguenstigter/Zahlungspflichtiger";"Betrag";"Waehrung";"Info"',
+        '"";"12.06.26";"12.06.26";"KARTENZAHLUNG";"";"Zorblatt Trams";"-1,50";"EUR";"Umsatz gebucht"',
+      ],
+    ],
+    [
+      'DKB',
+      'dkb',
+      false,
+      [
+        '"Buchungsdatum";"Wertstellung";"Status";"Zahlungspflichtige*r";"Zahlungsempfänger*in";"Verwendungszweck";"Umsatztyp";"IBAN";"Betrag (€)"',
+        '"12.06.26";"12.06.26";"Gebucht";"Test Person";"Zorblatt Trams";"";"Ausgang";"";"-1,50 €"',
+      ],
+    ],
+    [
+      'a file in YNAB’s shape',
+      'ynab',
+      false,
+      ['Date,Payee,Memo,Outflow,Inflow', '2026-06-12,Zorblatt Trams,,1.50,'],
+    ],
+  ]
+  it.each(twice)('reads a line %s lists twice', async (_name, bankId, copy, lines) => {
+    const bytes = enc([...lines, lines[lines.length - 1]].join('\n'))
+    const result = await processFiles([
+      { filename: 'statement.csv', bytes, bankId, targetAccount: 'Current' },
+    ])
+    expect(result.warnings).toEqual([])
+    expect(result.rows).toHaveLength(2)
+    expect(result.duplicateIndices).toEqual(copy ? [1] : [])
+  })
+
+  it('reads a line PBZ lists twice as two payments', async () => {
+    const line = [new Date(2026, 5, 12), 'POS placanje', 'POS Zorblatt Trams', -1.5, ' EUR ', '']
+    const other = [new Date(2026, 5, 12), 'POS placanje', 'POS Quimby Bakery', -4.85, ' EUR ', '']
+    const result = await processFiles(
+      [
+        {
+          filename: 'Izvjesce.xls',
+          bytes: makePbzXls([line, other, line]),
+          bankId: 'pbz',
+          targetAccount: 'Current',
+        },
+      ],
+      { xlsx: async () => XLSX }
+    )
+    expect(result.rows).toHaveLength(3)
+    expect(result.duplicateIndices).toEqual([])
+    expect(result.occurrences).toEqual([1, 1, 2])
   })
 })
 

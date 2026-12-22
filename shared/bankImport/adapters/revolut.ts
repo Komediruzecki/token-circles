@@ -72,9 +72,10 @@ export const revolutAdapter: BankAdapter = {
         description: r[COL.description] || '',
         counterparty: r[COL.description] || '',
         forceTransfer: kind.includes('topup') || kind.includes('transfer'),
-        // Full raw row (incl. Started/Completed timestamps + Balance) → distinct
-        // same-day transactions aren't treated as duplicates of each other.
+        // Full raw row, Started/Completed timestamps and Balance included: no two
+        // transactions share it.
         dedupKey: r.join('\x01'),
+        uniqueLine: true,
         sourceLine: r,
       };
       out.push(buildTxn(raw, ctx));

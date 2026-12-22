@@ -86,9 +86,8 @@ export const sparkasseAdapter: BankAdapter = {
         counterparty: payee,
         beneficiary: amount < 0 ? payee : undefined,
         payor: amount > 0 ? payee : undefined,
-        // Kundenreferenz is often empty, so two genuinely distinct same-day/
-        // payee/amount rows can collide — the preview flags them as duplicates
-        // (deselected) for the user to re-check.
+        // Kundenreferenz is often empty: two equal lines of one file are two payments
+        // (CanonicalTxn.uniqueLine).
         dedupKey: r.join('\x01'),
         sourceLine: r,
       };

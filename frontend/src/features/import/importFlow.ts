@@ -1199,9 +1199,10 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
     setResultMessage(null)
     forgetNewRows()
     setActiveStep('preview')
-    // Bank imports precompute duplicates from the RAW statement rows (per-second
-    // timestamps / balance intact), so two distinct same-day transactions aren't
-    // flagged; other sources fall back to a full canonical-row hash.
+    // Bank imports precompute the copies from the RAW statement rows (shared/bankImport/
+    // process.ts copiesIn): a line an earlier file of the batch gave already, or one booking
+    // listed twice in its own file. Two equal payments of one day are not flagged. Other sources
+    // fall back to a full canonical-row hash.
     const isBank = bankFiles().length > 0
     const dupPairs: RowDuplicate[] = isBank
       ? (uploadResult()?.duplicateIndices ?? []).map((i) => ({ index: i, matchIndex: -1 }))
@@ -1209,9 +1210,8 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
     setDuplicateIndices(dupPairs.map((d) => d.index))
     setDuplicateMatches(new Map(dupPairs.map((d) => [d.index, d.matchIndex])))
     const dupSet = new Set(dupPairs.map((d) => d.index))
-    // Bank uploads dedupe on a per-second timestamp, so a flagged row is almost certainly a
-    // real re-export of the same charge from an overlapping statement — leave it DESELECTED.
-    // Other sources only have date granularity, so an identical-looking row may be a genuine
+    // So a flagged bank row is the same charge again, from an overlapping statement: leave it
+    // DESELECTED. Other sources have a date and no more, so an identical-looking row may be a genuine
     // repeat (e.g. two same-day bank fees, repeated top-ups); flag it as a POTENTIAL duplicate
     // but keep it SELECTED so it isn't silently dropped — the execute-side dedup only skips
     // rows that already exist in the data, and the user can deselect a true copy on review.
