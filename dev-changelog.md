@@ -9,6 +9,28 @@ All notable changes to Token Circles are documented here. The format is based on
 
 ## [Unreleased]
 
+### Croatian pay: the sum behind gross to net
+
+- **`shared/pay/`: an engine that names no country, and Croatia as dated data.** `engine.ts` turns a
+  gross into a net and a net into the exact gross, settles a year, and knows a salary, a second job
+  and a contract for work. It counts in whole cents and basis points and rounds each line by itself,
+  half a cent up, as the tax administration's brochure does. `hr.ts` holds 2026 and 2027. The highest
+  pension base for 2027 (12,996.00) is worked out from the published average pay, its order not being
+  out: `capIsDerived` says so.
+- **Every town's rates** (`hrTownRows.ts`, 556 rows, 8 kB gzipped): code, name, county, both years
+  and the decision behind each. Names that occur twice (Otok, Privlaka, Sveta Nedelja) are told apart
+  by county. Kutina's 2027 rates come from NN 148/26, printed after the tax administration's table.
+  A year the rules or the towns do not have is answered with the last one they do, under its own
+  number, so a page can say it.
+- **`scripts/pay-towns.mjs`** writes a year from the tax administration's workbook, leaves its payment
+  accounts out, prints what changed, and lists the gazette's rate decisions of a year against the file.
+- **Proof:** the nine payslips of the official brochure, the official yearly example and wedge tables,
+  44 worked salaries (40 confirmed by the official yearly calculator, four marked as resting on the
+  act alone), and every whole net from 1 to 9,000 in nine rule sets has a gross that gives exactly it.
+- `englishOnlyCopy.test.ts` lets `hrTownRows.ts` keep its Croatian: the names of towns and counties.
+- **[docs/pay-rules.md](docs/pay-rules.md)**: the numbers, their laws, what is not confirmed, and the
+  steps for next December. Nothing on screen reads any of this yet.
+
 ### Example data is made up, by rule
 
 - `AGENTS.md`, `CONTRIBUTING.md` and the PR checklist say it: tests, docs, changelogs, PR texts and
