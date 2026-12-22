@@ -73,6 +73,7 @@ const read = (over: Partial<CarEntriesInput>) =>
     categories: CATEGORIES,
     bills: [],
     payments: [],
+    loanPayments: [],
     loans: [],
     ...over,
   })
@@ -650,6 +651,28 @@ describe('what the ledger holds of what is ticked', () => {
     expect(held(other, [{ ...LOAN_PICK, id: 5 }], [])).toEqual({ month: 0, loan: 5 })
     const theirs = { ...other, bills: [bill(8, 'Personal loan', 250, { loan_id: 5 })] }
     expect(held(theirs, [LOAN_PICK], [])).toEqual({ month: 0, loan: 4 })
+  })
+
+  it('is what was linked to the loan on Loans, under any category and of any amount', () => {
+    // An installment, one the bank took with a fee, and an extra payment on the last of the days.
+    const [first, second, third] = each(250, { beneficiary: 'Example Bank' })
+    const entries = [
+      first,
+      { ...second, amount: 262 },
+      { ...third, amount: 1000, category_id: CAR },
+    ]
+    const linked = entries.map((entry) => ({ loan_id: 4, transaction_id: entry.id }))
+    const over = { entries, loanPayments: linked }
+    expect(held(over, [LOAN_PICK], entries)).toEqual({ month: Math.round(151200 / 3), loan: 4 })
+    // And none of it is a row that asks: the person has said what it is.
+    expect(ledger(over).groups.filter((group) => group.category !== FOOD)).toEqual([])
+    // One entry can stand for an installment and an extra payment of the same loan: counted once.
+    const twice = { ...over, loanPayments: [...linked, linked[2]] }
+    expect(held(twice, [LOAN_PICK], entries).month).toBe(Math.round(151200 / 3))
+    // Another loan's stays out of the car's.
+    const theirs = linked.map((one) => ({ ...one, loan_id: 5 }))
+    const other = { entries, loanPayments: theirs, loans: [CAR_LOAN, loan(5, 'Personal loan')] }
+    expect(held(other, [LOAN_PICK], [])).toEqual({ month: 0, loan: 4 })
   })
 
   it('is the installments under a category about cars, to within one percent of the payment', () => {

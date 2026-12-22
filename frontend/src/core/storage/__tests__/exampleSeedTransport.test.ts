@@ -69,6 +69,7 @@ it('gives Car Costs its fuel and its garage, and offers the pass and the trains 
     categories: [{ id: 1, name: 'Transportation', type: 'expense', profile_id: 1 }],
     bills: [],
     payments: [],
+    loanPayments: [],
     loans: [],
   })
   const rows = foundRows(found, [])
