@@ -22,6 +22,7 @@ const READINESS_PAGES: ReadonlySet<string> = new Set([
   'compound',
   'emergency',
   'rentBuy',
+  'grossNet',
   'loans',
 ])
 

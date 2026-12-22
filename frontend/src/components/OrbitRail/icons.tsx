@@ -118,6 +118,14 @@ export const PAGE_ICONS: Record<RailPage, Glyph> = {
       <path d="M18.2 11.3l1.6-1.6" />
     </>
   ),
+  /** A roll of coins on its side, and the slice that left it. */
+  grossNet: () => (
+    <>
+      <rect x="3.5" y="5" width="12" height="6.5" rx="1.5" />
+      <path d="M7.5 5v6.5M11.5 5v6.5" />
+      <rect x="16.5" y="13" width="4" height="6.5" rx="1.5" />
+    </>
+  ),
   compound: () => (
     <>
       <circle cx="5.75" cy="17.75" r="1.75" />

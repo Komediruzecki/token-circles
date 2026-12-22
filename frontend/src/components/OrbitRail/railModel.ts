@@ -27,7 +27,11 @@ export const EVERYDAY_PAGES: readonly RailPage[] = [
 
 export const RAIL_GROUPS: readonly RailGroup[] = [
   { id: 'planning', label: 'Planning', pages: ['budgets', 'goals', 'loans', 'retirement'] },
-  { id: 'calculators', label: 'Calculators', pages: ['compound', 'emergency', 'rentBuy'] },
+  {
+    id: 'calculators',
+    label: 'Calculators',
+    pages: ['grossNet', 'compound', 'emergency', 'rentBuy'],
+  },
   { id: 'reports', label: 'Reports', pages: ['analytics', 'portfolio', 'tags'] },
   { id: 'tools', label: 'Tools', pages: ['housing', 'counterparties', 'people', 'import'] },
 ]
