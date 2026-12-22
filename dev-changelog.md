@@ -43,7 +43,8 @@ each end (the month's end is today while it runs), and `netWorth` holds `money`,
 `/api/dashboard/net-worth`: `totalNetWorth` and the same parts, `propertyLines`, `loanLines`,
 `asksForHome`; its timeline walks money back through the entries and adds property and loans at
 each month's end. The MCP `get_overview` answers `netWorthParts`. Retirement's facts and local-first's
-leave property out; the field is "Savings and investments today". The emergency fund and the
+leave property out; the field is "Savings and investments today", its source "Total of your money
+accounts". The example profiles' loans are seeded with `in_net_worth: 1`. The emergency fund and the
 guidance facts pick accounts by type already and read no property. A Totals only profile is in every
 sum and in no list (`worker/test/net-worth-household.test.ts`).
 

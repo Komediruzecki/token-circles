@@ -547,8 +547,8 @@ export default function RetirementRedesign() {
               <h2 class={shell.cardTitle}>Plan assumptions</h2>
             </div>
             <p class={shell.cardDesc}>
-              Derived from {wholeMoney(plan().netWorth)} in savings and investments and{' '}
-              {wholeMoney(plan().monthlyContribution)} monthly savings.
+              Derived from {wholeMoney(plan().netWorth)} in your accounts and{' '}
+              {wholeMoney(plan().monthlyContribution)} in monthly savings.
             </p>
             <div
               id="retirement-assumptions-panel"

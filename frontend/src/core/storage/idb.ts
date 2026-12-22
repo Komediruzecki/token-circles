@@ -5791,8 +5791,18 @@ async function writeExamplePlan(
   for (const goal of plan.goals) {
     write(t.objectStore('goals').add({ ...goal, profile_id: profileId, created_at: seededAt }))
   }
+  // An example's loans count in net worth from the start (migration 0075): a visitor on example
+  // data has nothing to decide.
   for (const loan of plan.loans) {
-    write(t.objectStore('loans').add({ ...loan, profile_id: profileId, created_at: seededAt }))
+    write(
+      t.objectStore('loans').add({
+        ...loan,
+        in_net_worth: 1,
+        property_account_id: null,
+        profile_id: profileId,
+        created_at: seededAt,
+      })
+    )
   }
   for (const holding of plan.holdings) {
     write(t.objectStore('portfolioHoldings').add({ ...holding, profile_id: profileId }))

@@ -198,6 +198,14 @@ describe('the believability slips', () => {
     expect(rows.some((r) => /auto|car/i.test(r.description))).toBe(false)
   })
 
+  it('counts every example loan in net worth, so the Dashboard has nothing to ask', async () => {
+    for (const name of ['Example Mid Income', 'Example High Income']) {
+      const loans = await rowsOf('loans', profileIds.get(name)!)
+      expect(loans.length).toBeGreaterThan(0)
+      expect(loans.map((loan) => loan.in_net_worth)).toEqual(loans.map(() => 1))
+    }
+  })
+
   it('net worth reads right for each tier', async () => {
     const total = async (name: string) =>
       (await rowsOf('accounts', profileIds.get(name)!)).reduce((s, a) => s + a.balance, 0)
