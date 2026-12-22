@@ -8,6 +8,14 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- **Free alternatives to a subscription.** Open one in Bills or from the Dashboard to see what's free instead, what you'd give up and how long the move takes, next to what it costs you a year. The list is in the app: nobody is told what you pay for, and no link earns anyone money.
+
+### Fixed
+
+- **A bill opened from the Dashboard's Subscriptions view covers the page.** On a phone, the top strip and the + button used to lie over it.
+
 ### Changed
 
 - **Change lines compare like with like.** While a month runs, the Dashboard compares it with the same days of the month before ("vs 1–14 Oct"), and Analytics does the same for a month or a year.

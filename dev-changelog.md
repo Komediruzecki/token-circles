@@ -9,6 +9,45 @@ All notable changes to Token Circles are documented here. The format is based on
 
 ## [Unreleased]
 
+### Free alternatives to a subscription
+
+- **The index** (`shared/freeAlternatives.json`, read by `shared/freeAlternatives.ts`): 44 entries, 99
+  programs, 30 free plans the services have themselves. An entry has a verdict (`replaces`, `part`,
+  `none`), why, and per program what is given up, how hard the move is (`easy`, `evening`,
+  `project`), how to switch and one https link without parameters. No prices, and no referral links.
+  Programs that work against a service's terms are left out (alternative YouTube clients, ad
+  blockers, third-party game launchers).
+- **Which entry a bill gets** (`entryFor`). The entry's name has to stand in the bill's name as whole
+  words, the longest name wins, and `matchBrand`, the app's own reading, has to see one brand in both.
+  Names that are ordinary words (Calm, Linear, Render, Zoom) count only with a plan's words beside
+  them. So a gym called "Strong" gets nothing. A program can be for some countries only: it is told
+  by the device's time zone, on the device.
+- **Twelve months.** An entry, a program or a free plan checked more than 12 calendar months ago is
+  not shown, by the person's own date.
+- **The sheet** (`features/freeAlternatives/`). One row under the figures in Bills' drawer, and in the
+  editor the Dashboard opens (`billEditorLauncher.tsx`); both for `type: 'subscription'` only. The list
+  is drawn in the same sheet: its own content stays mounted and hidden, so a form keeps what was typed;
+  Back and the first Escape return to the row and the scroll place, and the dialog is labelled by the
+  list's title while it shows. A paused subscription shows no sum. `yearlyCost`
+  (`shared/subscriptionMath.ts`) is the bill's own amount for a yearly one, and the drawer's "Annual
+  total" for the rest.
+- **Loading.** The list and the index are one chunk (about 18 kB gzip), fetched when a subscription is
+  opened, and the same file for every subscription. It is not in `SHELL_CHUNKS`, so an install does not
+  fetch it. When it can't load there is no row, and `holdChunkReload` keeps the failure from
+  reloading the page under a half-typed form.
+- **Bills' drawer is keyed on the bill's id** (`BillsRedesign.tsx`), not on its row object: a re-read
+  of the list, such as on coming back to the tab from a link, made the whole drawer again.
+- **The Dashboard's focused views** (`DashboardRedesign.module.css`, `.focusFade`): the fade kept its
+  last frame (`both`), which leaves the view a stacking context, so the bill editor opened in it lay
+  under the page's header and add button. It has no fill mode now.
+- **Tests.** `freeAlternatives/__tests__/index.test.ts` (the index's shape, wording and links, the 62
+  catalogue names, 41 near misses, time zones, the clock), `sheets.test.tsx` (both sheets on the real
+  pages), `missingChunk.test.ts`, `yearlyCost` in `subscriptionMath.test.ts`, and
+  `tests/free-alternatives.spec.ts` at 390, 360 and 1280 px in both themes: nothing over the sheet,
+  no sideways scroll, 44 px controls, 12 px text, axe, Tab and focus.
+- **The households guide** said an invite is a token to send by hand. 6.0.0 already emails
+  invites, without one; the guide says what happens now, with mail off too.
+
 ### Example data is made up, by rule
 
 - `AGENTS.md`, `CONTRIBUTING.md` and the PR checklist say it: tests, docs, changelogs, PR texts and

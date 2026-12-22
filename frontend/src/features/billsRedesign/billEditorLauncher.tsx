@@ -29,6 +29,8 @@ export type OpenableBill = Pick<
   Models.Bill,
   'id' | 'name' | 'amount' | 'due_date' | 'category_id' | 'frequency' | 'type' | 'autopay'
 > & {
+  /** Off for a paused bill. */
+  is_active?: Models.Bill['is_active']
   /** The profile that owns the bill: where it opens, and where its changes go. */
   profile_id?: number | null
 }
@@ -105,6 +107,19 @@ export function createBillEditorLauncher(): BillEditorLauncher {
     setCategoryDialogOpen(true)
   }
 
+  /** The open bill as saved, when it is a subscription: its free alternatives are for that. */
+  const subscription = createMemo(() => {
+    const bill = editingBill()
+    if (!bill || billKindOf(bill) !== 'subscription') return null
+    return {
+      id: bill.id,
+      name: bill.name,
+      amount: bill.amount,
+      frequency: bill.frequency,
+      paused: bill.is_active === 0 || bill.is_active === false,
+    }
+  })
+
   const Dialog = () => (
     <BillEditorDialog
       open={editingBill() !== null}
@@ -119,6 +134,7 @@ export function createBillEditorLauncher(): BillEditorLauncher {
       categoryOpen={categoryDialogOpen()}
       onAddCategory={openCategoryDialog}
       onCloseCategory={() => setCategoryDialogOpen(false)}
+      subscription={subscription()}
     />
   )
 

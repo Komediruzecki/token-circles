@@ -27,3 +27,11 @@ export function monthlyEquivalent(amount: number, frequency?: string | null): nu
   const factor = PER_MONTH_FACTORS[(frequency ?? 'monthly').toLowerCase()] ?? 1;
   return amount * factor;
 }
+
+/**
+ * What a bill costs a year, in cents that add up: a yearly bill is its own amount, and every other
+ * one is its monthly equivalent twelve times, so the figure is the Bills sheet's "Annual total".
+ */
+export function yearlyCost(amount: number, frequency?: string | null): number {
+  return Math.round(monthlyEquivalent(amount, frequency) * MONTHS_PER_YEAR * 100) / 100;
+}
