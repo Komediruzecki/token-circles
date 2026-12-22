@@ -2,6 +2,7 @@ import { render } from 'solid-js/web'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as AchievementsStoreModule from '../../../core/achievementsStore'
 import type * as ApiModule from '../../../core/api'
+import type * as GuidanceModule from '../../../core/guidance'
 import type { Profile } from '../../../types/models'
 
 const mockUnlocks = vi.fn<() => ReturnType<typeof AchievementsStoreModule.unlocks>>(() => [])
@@ -18,6 +19,11 @@ vi.mock('../../../core/achievementsStore', async (importOriginal) => {
 
 vi.mock('../../../components/guidance/DashboardNextStep', () => ({
   default: () => <div data-test-id="next-step" />,
+}))
+// The circles are not what these tests look at, and working them out reads on after a test has ended.
+vi.mock('../../../core/guidance', async (importOriginal) => ({
+  ...(await importOriginal<typeof GuidanceModule>()),
+  useGuidance: () => () => null,
 }))
 
 vi.mock('../../../core/api', async (importOriginal) => {

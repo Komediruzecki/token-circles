@@ -12,6 +12,7 @@ import { render } from 'solid-js/web'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { localToday } from '../../../utils/period'
 import type * as ApiModule from '../../../core/api'
+import type * as GuidanceModule from '../../../core/guidance'
 
 vi.mock('../../../components/BadgeRail', () => ({
   default: () => <div data-test-id="badge-rail" />,
@@ -19,6 +20,11 @@ vi.mock('../../../components/BadgeRail', () => ({
 }))
 vi.mock('../../../components/guidance/DashboardNextStep', () => ({
   default: () => <div data-test-id="next-step" />,
+}))
+// The circles are not what these tests look at, and working them out reads on after a test has ended.
+vi.mock('../../../core/guidance', async (importOriginal) => ({
+  ...(await importOriginal<typeof GuidanceModule>()),
+  useGuidance: () => () => null,
 }))
 vi.mock('../../../components/Dashboard/SavingsGauge', () => ({
   default: () => <div data-test-id="savings-gauge" />,
