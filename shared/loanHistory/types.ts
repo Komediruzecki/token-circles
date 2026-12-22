@@ -89,7 +89,10 @@ export interface LinkedPayment {
   /** The row's id in its own table. */
   id: number;
   transaction_id: number | null;
+  /** The plan's due date it pays: its own, or the nearest one when the plan's day moved since. */
   due_date: string;
+  /** The date the row was linked for (a bill payment's occurrence), as stored. */
+  stored_due_date: string;
   role: LoanPaymentRole;
   amount: number;
   /** The loan_payments run it was linked in; null for a bill payment. */
