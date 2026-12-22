@@ -75,6 +75,7 @@ import { localToday, monthIn, shift, stepLabel, toYYYYMM } from '../../utils/per
 import { createBudgetForm } from '../budgetForm'
 import { fromSpendingToast } from '../budgetToasts'
 import { copyLastMonthToast } from '../copyLastMonth'
+import { dashboardBills } from '../dashboardRedesign/dashboardBills'
 import shell from '../redesignShell/RedesignShell.module.css'
 import { useStickyHeader } from '../redesignShell/useStickyHeader'
 import {
@@ -240,8 +241,9 @@ export default function BudgetsRedesign() {
     gatedSource('budgets', () =>
       [state.profileVersion, entityVersion('bills'), entityVersion('transactions')].join('|')
     ),
-    async () => {
-      const rows = await apiHouseholdGet<DueBill[]>('/api/bills')
+    async (): Promise<DueBill[]> => {
+      // The Activity feeds list the bills too: one request for both.
+      const rows = await dashboardBills(0)
       return Array.isArray(rows) ? rows : []
     }
   )

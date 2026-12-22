@@ -9,6 +9,21 @@ All notable changes to Token Circles are documented here. The format is based on
 
 ## [Unreleased]
 
+### One read of the bills for Budgets and the Activity bell, and the release suite on 6.0's pages
+
+- **Budgets** reads `GET /api/bills` for its month-end forecast since the forecast counts each bill
+  once. The Activity feeds read the same list on the same bump, so a reconnect or a profile switch
+  with Budgets on screen sent the request twice. Both go through `dashboardBills(0)` now
+  (`sharedRead`, core/dataVersions.ts), as the Dashboard's two readers already do. A write to bills,
+  categories or transactions, a resume and a profile switch ask again. Opening the Activity panel
+  still reads afresh.
+- **The release suite** (`frontend/tests/release`, run by hand) failed on what 6.0 and 6.0.1 changed
+  on purpose, not on the app: the Transactions list is read a page at a time (`?keyset=1`), and a
+  bulk edit looks up the selected rows by `ids` besides reloading the list once; the wizard's
+  statement step shows the category review where it listed the categories it would make; and a quick
+  add whose answer takes over 3 s ends with "The entry that was waiting is in your account now." A
+  rules save gets 20 s, as the dev server's six connections can hold it behind ten slow reads.
+
 ### Analytics counts a running period's days up to today in every figure (#929)
 
 - `AnalyticsRedesign.tsx`: the totals and Kept's comparison already stopped at today
@@ -346,6 +361,7 @@ and Delete account under Billing.
   390 and 1280 (five sections fit, a subview from its row with Back and focus, the links, Manage
   Account from the rail and the phone panel, contrast in both themes), and the specs that opened
   the old tabs moved to the new ones.
+
 ### Loans: the payments seen fold away, the card opens the loan, nothing under the add button, English copy
 
 - **Payments seen** (`LoanPaymentPanel.tsx`). The list sat open in the middle of a loan's page,

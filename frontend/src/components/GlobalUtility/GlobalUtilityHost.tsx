@@ -26,6 +26,7 @@ import {
   refreshActivityFeeds,
   resetActivityStore,
 } from '../../features/dashboardRedesign/activityStore'
+import { dashboardBills } from '../../features/dashboardRedesign/dashboardBills'
 import SearchPanel from '../../features/dashboardRedesign/SearchPanel'
 import { railMode } from '../OrbitRail/railState'
 import styles from './GlobalUtilityHost.module.css'
@@ -203,10 +204,11 @@ export function GlobalUtilityHost(props: GlobalUtilityHostProps) {
 
   // Hydrate activity feeds once and whenever the active profile or household state changes
   // (including background-tab resume via invalidateAllEntities) so the bell dot stays accurate
-  // on every page without waiting for a Dashboard visit.
+  // on every page without waiting for a Dashboard visit. A page that lists the bills reads them on
+  // the same bump (Budgets): one request for both.
   createEffect(
     on([() => state.profileVersion, () => entityVersion('households')], () => {
-      void refreshActivityFeeds()
+      void refreshActivityFeeds({ bills: () => dashboardBills(0) })
     })
   )
 
