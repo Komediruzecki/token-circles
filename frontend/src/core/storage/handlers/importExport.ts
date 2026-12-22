@@ -677,7 +677,13 @@ export async function dashboardCharts(query: URLSearchParams): Promise<Response>
   }
 }
 
-export async function dashboardNetWorth(): Promise<Response> {
+export async function dashboardNetWorth(query: URLSearchParams): Promise<Response> {
+  // How many of the timeline's months to answer, counted back from the latest: the Worker's rule.
+  const asked = query.get('months')
+  const months = asked === null ? null : Number(asked)
+  if (months !== null && (!Number.isInteger(months) || months < 1)) {
+    return json({ error: 'months must be a number of months' }, 400)
+  }
   try {
     const accts = await adapter.listAccounts()
     const totalNetWorth = accts.reduce((s, a) => s + (a.balance || 0), 0)
@@ -715,7 +721,7 @@ export async function dashboardNetWorth(): Promise<Response> {
     return json({
       totalNetWorth: Math.round(totalNetWorth * 100) / 100,
       accounts: accts,
-      timeline,
+      timeline: months === null ? timeline : timeline.slice(-months),
       ...(peopleLoans ? { peopleLoans } : {}),
     })
   } catch (err) {

@@ -492,10 +492,10 @@ export class ApiClient {
   // ============ PROFILES ============
 
   /**
-   * Get all profiles
+   * Get all profiles, without how much each one holds: counting that reads every entry.
    */
   async getProfiles(): Promise<Models.Profile[]> {
-    return this.request<Models.Profile[]>('/profiles', 'profiles')
+    return this.request<Models.Profile[]>('/profiles?counts=0', 'profiles')
   }
 
   /**
@@ -1133,10 +1133,10 @@ export class ApiClient {
   }
 
   /**
-   * Get net worth timeline data
+   * Get net worth with the last twelve months of its timeline, which is what the Dashboard draws
    */
   async getNetWorth(): Promise<Models.NetWorthResponse> {
-    return this.request<Models.NetWorthResponse>('/dashboard/net-worth', undefined, {
+    return this.request<Models.NetWorthResponse>('/dashboard/net-worth?months=12', undefined, {
       profileScope: 'household',
     })
   }

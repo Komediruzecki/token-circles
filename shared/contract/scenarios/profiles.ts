@@ -239,11 +239,20 @@ export const profiles = [
       const holiday = api.as(id);
       const owned = await fillProfile(holiday, expect);
       const mine = await fillProfile(api, expect);
-      expect((await profileList(api, expect)).find((p) => p.id === id)).toMatchObject({
+      const counted = await profileList(api, expect);
+      expect(counted.find((p) => p.id === id)).toMatchObject({
         transaction_count: 1,
         account_count: 1,
         budget_count: 1,
       });
+      // The app's own list, read at each start, asks without the counts: the same but for them.
+      const bare = await api.get('/api/profiles?counts=0');
+      expectOk(expect, bare, 'GET /api/profiles?counts=0');
+      expect(bare.body).toEqual(
+        counted.map((p) =>
+          Object.fromEntries(Object.entries(p).filter(([key]) => !key.endsWith('_count')))
+        )
+      );
 
       // Renamed by either verb; Settings sends PUT.
       const renamed = await api.put(`/api/profiles/${id}`, { name: 'Beach house' });

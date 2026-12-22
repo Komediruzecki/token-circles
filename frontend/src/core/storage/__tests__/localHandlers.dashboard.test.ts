@@ -158,7 +158,7 @@ describe('localHandlers - dashboard', () => {
   })
 
   it('gets net worth', async () => {
-    const res = await dashboardNetWorth()
+    const res = await dashboardNetWorth(new URLSearchParams())
     expect(res.status).toBe(200)
     const data = await res.json()
     expect(data.totalNetWorth).toBeDefined()

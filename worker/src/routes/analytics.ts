@@ -101,11 +101,12 @@ analyticsRoutes.get('/api/analytics/daily-heatmap', requireAuth, async (c) => {
        FROM transactions t
        LEFT JOIN categories c ON t.category_id = c.id AND c.profile_id = t.profile_id
        WHERE t.profile_id ${inClause.sql}
-         AND substr(t.date, 1, 4) = ?
+         AND t.date >= ? AND t.date < ?
          AND t.type = ?${exclSql}${tagFilter.sql}${netT.clause}
        GROUP BY t.date`,
     inClause.param,
-    String(year),
+    `${year}-01-01`,
+    `${year + 1}-01-01`,
     type,
     ...tagFilter.params,
     ...netT.params

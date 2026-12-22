@@ -54,9 +54,16 @@ const MAGNITUDE_SQL = 'ABS(COALESCE(t.amount_local, t.amount))';
 const ESTIMATE_SQL =
   "CASE WHEN t.amount_local IS NOT NULL OR t.currency IS NULL OR t.currency = '' OR t.currency = ? THEN '' ELSE t.currency END";
 
-/** Uncategorised, as shared/uncategorised.ts and worker/src/weekOne.ts read it. Takes a profile. */
-const UNCATEGORISED_SQL =
-  "t.profile_id = ? AND t.type != 'transfer' AND (t.category_id IS NULL OR NOT EXISTS (SELECT 1 FROM categories uc WHERE uc.id = t.category_id AND uc.profile_id = t.profile_id))";
+/**
+ * Uncategorised in one profile, as shared/uncategorised.ts and worker/src/weekOne.ts read it. The
+ * profile's categories are listed once, not looked up again for every entry.
+ */
+function uncategorisedSql(pid: number): Clause {
+  return {
+    sql: "t.profile_id = ? AND t.type != 'transfer' AND (t.category_id IS NULL OR t.category_id NOT IN (SELECT id FROM categories WHERE profile_id = ?))",
+    params: [pid, pid],
+  };
+}
 
 const FROM_SQL = `FROM transactions t
     LEFT JOIN categories c ON t.category_id = c.id AND c.profile_id = t.profile_id`;
@@ -76,8 +83,9 @@ export function pageFilterSql(
   pids: readonly number[],
   activePid: number
 ): Clause {
-  const where = [`t.profile_id IN (${pids.map(() => '?').join(',')})`];
-  const params: unknown[] = [...pids];
+  const inScope = db.inListOrOne(pids);
+  const where = [`t.profile_id ${inScope.sql}`];
+  const params: unknown[] = [inScope.param];
   if (query.from) {
     where.push('t.date >= ?');
     params.push(query.from);
@@ -91,8 +99,9 @@ export function pageFilterSql(
     params.push(query.type);
   }
   if (query.uncategorised) {
-    where.push(UNCATEGORISED_SQL);
-    params.push(activePid);
+    const uncategorised = uncategorisedSql(activePid);
+    where.push(uncategorised.sql);
+    params.push(...uncategorised.params);
   }
   if (query.categoryIds) where.push(`t.category_id IN (${idList(query.categoryIds)})`);
   if (query.accountIds) {
@@ -194,6 +203,8 @@ async function summaryOf(
   const inRange = range.length
     ? `SUM(CASE WHEN ${range.join(' AND ')} THEN 1 ELSE 0 END)`
     : 'COUNT(*)';
+  const without = uncategorisedSql(activePid);
+  const inScope = db.inListOrOne(pids);
   const [totals, uncategorised, scope] = await Promise.all([
     db.all<TotalsRow>(
       c.env.DB,
@@ -211,15 +222,15 @@ async function summaryOf(
     ),
     db.first<{ all_n: number | null; in_range: number | null }>(
       c.env.DB,
-      `SELECT COUNT(*) AS all_n, ${inRange} AS in_range FROM transactions t WHERE ${UNCATEGORISED_SQL}`,
+      `SELECT COUNT(*) AS all_n, ${inRange} AS in_range FROM transactions t WHERE ${without.sql}`,
       ...rangeParams,
-      activePid
+      ...without.params
     ),
     db.first<{ n: number | null; reconciled: number | null }>(
       c.env.DB,
       `SELECT COUNT(*) AS n, SUM(CASE WHEN t.reconciled = 1 THEN 1 ELSE 0 END) AS reconciled
-         FROM transactions t WHERE t.profile_id IN (${pids.map(() => '?').join(',')})`,
-      ...pids
+         FROM transactions t WHERE t.profile_id ${inScope.sql}`,
+      inScope.param
     ),
   ]);
   const summary: PageSummary = {
@@ -291,10 +302,14 @@ interface PageRow extends Record<string, unknown> {
 }
 
 /** Tags and source counts for these rows only, as the full list attaches them for every row. */
-async function enrich(c: Context<AppEnv>, rows: PageRow[], pids: readonly number[]) {
+export async function enrich(
+  c: Context<AppEnv>,
+  rows: { id: number; tags?: unknown; source_count?: unknown }[],
+  pids: readonly number[]
+): Promise<void> {
   if (rows.length === 0) return;
   const ids = idList(rows.map((row) => Number(row.id)));
-  const profiles = pids.map(() => '?').join(',');
+  const inScope = db.inListOrOne(pids);
   const [tagRows, sourceRows] = await Promise.all([
     db.all<{ transaction_id: number; id: number; name: string; color: string | null }>(
       c.env.DB,
@@ -302,17 +317,17 @@ async function enrich(c: Context<AppEnv>, rows: PageRow[], pids: readonly number
          FROM transaction_tags tt
          JOIN tags tg ON tg.id = tt.tag_id
          JOIN transactions tx ON tx.id = tt.transaction_id
-        WHERE tt.transaction_id IN (${ids}) AND tx.profile_id IN (${profiles})
+        WHERE tt.transaction_id IN (${ids}) AND tx.profile_id ${inScope.sql}
         ORDER BY tg.name`,
-      ...pids
+      inScope.param
     ),
     db.all<{ transaction_id: number; n: number }>(
       c.env.DB,
       `SELECT transaction_id, COUNT(*) AS n
          FROM transaction_sources
-        WHERE transaction_id IN (${ids}) AND profile_id IN (${profiles}) AND status = 'active'
+        WHERE transaction_id IN (${ids}) AND profile_id ${inScope.sql} AND status = 'active'
         GROUP BY transaction_id`,
-      ...pids
+      inScope.param
     ),
   ]);
   const tagsByRow = new Map<number, Array<{ id: number; name: string; color: string | null }>>();

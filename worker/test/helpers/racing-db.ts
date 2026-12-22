@@ -93,6 +93,66 @@ export function dbThatNotes(db: D1Database): { db: D1Database; statements: strin
   return { db: noting, statements };
 }
 
+/** One statement as D1 counted it. */
+export interface CountedStatement {
+  sql: string;
+  rowsRead: number;
+  rowsWritten: number;
+}
+
+/** `db`, which notes each statement it runs, alone or in a batch, with the rows D1 counts for it. */
+export function dbThatCounts(db: D1Database): { db: D1Database; noted: CountedStatement[] } {
+  const noted: CountedStatement[] = [];
+  const raw = new WeakMap<object, D1PreparedStatement>();
+  const sqlOf = new WeakMap<object, string>();
+  const note = (sql: string, result: unknown) => {
+    const meta = (result as { meta?: { rows_read?: number; rows_written?: number } } | null)?.meta;
+    noted.push({ sql, rowsRead: meta?.rows_read ?? 0, rowsWritten: meta?.rows_written ?? 0 });
+  };
+  const wrap = (statement: D1PreparedStatement, sql: string): D1PreparedStatement => {
+    const proxy = new Proxy(statement, {
+      get(target, prop) {
+        if (prop === 'bind') return (...values: unknown[]) => wrap(target.bind(...values), sql);
+        if (prop === 'all' || prop === 'run') {
+          return async () => {
+            const result = await target[prop]();
+            note(sql, result);
+            return result;
+          };
+        }
+        if (prop === 'first' || prop === 'raw') {
+          // No meta comes back from these: run it as .all() for the count, then answer as asked.
+          return async (...args: unknown[]) => {
+            note(sql, await target.all());
+            const method = target[prop] as (...a: unknown[]) => Promise<unknown>;
+            return method.apply(target, args);
+          };
+        }
+        const value: unknown = Reflect.get(target, prop, target);
+        return typeof value === 'function' ? (value as Function).bind(target) : value;
+      },
+    });
+    raw.set(proxy, statement);
+    sqlOf.set(proxy, sql);
+    return proxy;
+  };
+  const proxied = new Proxy(db, {
+    get(target, prop) {
+      if (prop === 'prepare') return (sql: string) => wrap(target.prepare(sql), sql);
+      if (prop === 'batch') {
+        return async (statements: D1PreparedStatement[]) => {
+          const results = await target.batch(statements.map((s) => raw.get(s) ?? s));
+          statements.forEach((s, i) => note(sqlOf.get(s) ?? '', results[i]));
+          return results;
+        };
+      }
+      const value: unknown = Reflect.get(target, prop, target);
+      return typeof value === 'function' ? (value as Function).bind(target) : value;
+    },
+  });
+  return { db: proxied, noted };
+}
+
 /**
  * `db`, which refuses the first `times` statements whose SQL matches `matching`, before they run:
  * a statement alone throws, and a batch that holds one throws whole, as a failed transaction

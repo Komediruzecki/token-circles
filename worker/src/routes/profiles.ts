@@ -43,19 +43,24 @@ async function ownProfiles(c: Context<AppEnv>): Promise<{ id: number; name: stri
   );
 }
 
-// GET — the user's owned profiles plus household-shared profiles accessible to them,
-// with per-profile counts (Settings household view reads the counts).
+// GET — the user's owned profiles plus household-shared profiles accessible to them, with
+// per-profile counts (Settings household view and setup read them). Counting reads every
+// transaction there is, so the app's own list, read at each start, asks without: `counts=0`.
 profilesRoutes.get('/api/profiles', requireAuth, async (c) => {
   const userId = c.get('userId');
   await ensureProfile(c); // never return an empty list — old/profile-less accounts get a default
+  const counts =
+    c.req.query('counts') === '0'
+      ? ''
+      : `(SELECT COUNT(*) FROM transactions t WHERE t.profile_id = p.id) AS transaction_count,
+       (SELECT COUNT(*) FROM accounts a WHERE a.profile_id = p.id) AS account_count,
+       (SELECT COUNT(*) FROM budgets b WHERE b.profile_id = p.id) AS budget_count,`;
   const rows = await db.all<{ currency: string | null }>(
     c.env.DB,
     `SELECT p.id, p.name, p.user_id, p.created_at, p.household_id, p.visibility,
        CASE WHEN p.user_id = ? THEN 1 ELSE 0 END AS is_owner,
        h.name AS household_name,
-       (SELECT COUNT(*) FROM transactions t WHERE t.profile_id = p.id) AS transaction_count,
-       (SELECT COUNT(*) FROM accounts a WHERE a.profile_id = p.id) AS account_count,
-       (SELECT COUNT(*) FROM budgets b WHERE b.profile_id = p.id) AS budget_count,
+       ${counts}
        (SELECT s.value FROM settings s WHERE s.key = 'currency' AND s.profile_id = p.id) AS currency
      FROM profiles p
      LEFT JOIN households h ON h.id = p.household_id

@@ -106,6 +106,26 @@ const LEDGER_COLUMNS = `t.id, t.date, t.description, t.type, t.amount, t.amount_
               t.transfer_group_id, t.transfer_role, t.forgives_person_id`;
 
 /**
+ * The transactions whose ids `picked` selects, as ledger rows, oldest first.
+ *
+ * Every ledger is a few rows out of thousands, so its rows are found first, each by an index, and
+ * then read. CROSS JOIN keeps SQLite to that order: with a plain join it walked every entry of the
+ * profile by date instead, to save itself the sort. The Dashboard runs this on every load.
+ */
+const ledgerRowsSql = (picked: string) => `SELECT ${LEDGER_COLUMNS}
+         FROM (${picked}) picked
+         CROSS JOIN transactions t ON t.id = picked.id
+         LEFT JOIN categories c ON t.category_id = c.id AND c.profile_id = t.profile_id
+         LEFT JOIN accounts a ON t.account_id = a.id AND a.profile_id = t.profile_id
+        WHERE t.profile_id = ?1 AND t.transfer_group_id IS NULL
+        ORDER BY t.date ASC, t.id ASC`;
+
+/** The rows in a loan category of profile ?1. */
+const IN_LOAN_CATEGORY_SQL = `SELECT l.id
+           FROM categories h CROSS JOIN transactions l ON l.category_id = h.id
+          WHERE h.profile_id = ?1 AND h.holds_loans = 1`;
+
+/**
  * Load accessible cross-profile loan legs touching `profileId`, plus profile names.
  *
  * `ownProfileNamesOnly` keeps the names of other people's profiles out: the MCP server and API
@@ -177,14 +197,9 @@ export async function loadProfilePeopleSummary(
     // Loan rows (in a loan category) and forgive rows (naming a person in forgives_person_id).
     db.all<DbLoanRow>(
       d1,
-      `SELECT ${LEDGER_COLUMNS}
-         FROM transactions t
-         LEFT JOIN categories c ON t.category_id = c.id AND c.profile_id = t.profile_id
-         LEFT JOIN accounts a ON t.account_id = a.id AND a.profile_id = t.profile_id
-        WHERE t.profile_id = ?
-          AND (COALESCE(c.holds_loans, 0) = 1 OR t.forgives_person_id IS NOT NULL)
-          AND t.transfer_group_id IS NULL
-        ORDER BY t.date ASC, t.id ASC`,
+      ledgerRowsSql(`${IN_LOAN_CATEGORY_SQL}
+          UNION
+         SELECT id FROM transactions WHERE profile_id = ?1 AND forgives_person_id > 0`),
       profileId
     ),
     loadHouseholdContext(
@@ -252,19 +267,11 @@ export async function loadPersonLedger(
     // Their loan rows, and the rows that forgive what they owed (a forgive row is theirs only).
     db.all<DbLoanRow>(
       d1,
-      `SELECT ${LEDGER_COLUMNS}
-         FROM transactions t
-         LEFT JOIN categories c ON t.category_id = c.id AND c.profile_id = t.profile_id
-         LEFT JOIN accounts a ON t.account_id = a.id AND a.profile_id = t.profile_id
-        WHERE t.profile_id = ?
-          AND t.transfer_group_id IS NULL
-          AND (
-            (t.person_id = ? AND COALESCE(c.holds_loans, 0) = 1 AND t.forgives_person_id IS NULL)
-            OR t.forgives_person_id = ?
-          )
-        ORDER BY t.date ASC, t.id ASC`,
+      ledgerRowsSql(`${IN_LOAN_CATEGORY_SQL}
+            AND l.person_id = ?2 AND l.forgives_person_id IS NULL
+          UNION
+         SELECT id FROM transactions WHERE profile_id = ?1 AND forgives_person_id = ?2`),
       profileId,
-      personId,
       personId
     ),
     person.linked_profile_id != null
@@ -334,16 +341,8 @@ export async function loadUnnamedLoanRows(d1: D1Database, profileId: number) {
   const defaultCurrency = (await configuredBaseCurrency(d1, profileId)) ?? 'EUR';
   const rows = await db.all<DbLoanRow>(
     d1,
-    `SELECT ${LEDGER_COLUMNS}
-       FROM transactions t
-       JOIN categories c ON t.category_id = c.id AND c.profile_id = t.profile_id
-       LEFT JOIN accounts a ON t.account_id = a.id AND a.profile_id = t.profile_id
-      WHERE t.profile_id = ?
-        AND COALESCE(c.holds_loans, 0) = 1
-        AND t.person_id IS NULL
-        AND t.forgives_person_id IS NULL
-        AND t.transfer_group_id IS NULL
-      ORDER BY t.date ASC, t.id ASC`,
+    ledgerRowsSql(`${IN_LOAN_CATEGORY_SQL}
+            AND l.person_id IS NULL AND l.forgives_person_id IS NULL`),
     profileId
   );
   const ledger = computePersonRowLedger(

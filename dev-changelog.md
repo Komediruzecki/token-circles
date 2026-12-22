@@ -9,6 +9,35 @@ All notable changes to Token Circles are documented here. The format is based on
 
 ## [Unreleased]
 
+### A Dashboard load reads 16,000 rows of D1, not 73,000
+
+Measured on an invented profile of 5,700 entries over five years: one signed-in load read 73,563 rows, every entry about
+thirteen times. It reads 16,057 now, and a third of those are the badges' one pass over the entries.
+
+- **People loans** (`worker/src/routes/people.ts`, run by `/api/dashboard` and `/api/dashboard/net-worth`): the rows are
+  found first, by category and by `forgives_person_id`, and then read. `CROSS JOIN` keeps SQLite to that order; with a
+  plain join it walked the profile by date to save itself the sort. 11,120 rows to 40, twice a load.
+- **The month's change in net worth**: `date … OR transfer_date …` is two reads now, each by its own index
+  (migration 0077, `idx_transactions_transfer_date`), and the second leaves out what the first has. 5,702 to 88.
+- **Money lent between a household's profiles**: a partial index on `transfer_role` (migration 0077). 5,426 to 3, twice.
+- **The net worth line**: `GET /api/dashboard/net-worth?months=12` answers the last twelve months that have entries, which
+  is what the Dashboard draws. The balance is walked back from today's, so the older months change nothing in it.
+  `firstOfLastMonths` finds the first of them a month at a time by the index. Without `months` the whole history comes back,
+  as before. Local-first answers the same. 10,963 to 2,137.
+- **The heatmap** asks for a range of dates, not for `substr(date, 1, 4)`. 7,367 to 3,018.
+- **The profile list**: `GET /api/profiles?counts=0` leaves out how much each profile holds, which counted every entry at
+  each start. Settings and setup, which show or need the counts, ask as before. 5,721 to 8.
+- **Lists of entries**: with one profile in view `inListOrOne` (`worker/src/db.ts`) writes `profile_id = ?`, so SQLite reads
+  the date index in order and stops at the page; with a list it sorted every entry first. A window of the list reads its
+  own rows' tags and import sources, not the profile's. Accounts' and Search's newest 500: 28,254 to 8,183. A month on
+  Transactions: 17,401 to 12,021, where the uncategorised count lists the categories once instead of looking one up for
+  every entry.
+- Transactions answered 500 with more than about 95 profiles in view: its paged list bound one parameter per profile, and
+  D1 takes 100. It binds one list now.
+- Tests: `worker/test/dashboard-load.test.ts` caps the rows of each call of a load, `many-profiles-id-lists.test.ts` pages
+  over 150 profiles, and the contract holds `months` and `counts=0` in both runtimes. Old and new answers were compared on
+  70 random ledgers in three profiles (2,700 requests): no difference.
+
 ### The birth month is two menus
 
 - `<input type="month">` is a bare text box in Firefox and in Safari on a Mac: "May 1985" was refused on Save with

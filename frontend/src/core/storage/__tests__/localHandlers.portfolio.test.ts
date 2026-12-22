@@ -54,7 +54,7 @@ describe('localHandlers - profiles', () => {
   })
 
   it('lists profiles', async () => {
-    const res = await profilesList()
+    const res = await profilesList(new URLSearchParams())
     expect(res.status).toBe(200)
     const data = await res.json()
     expect(data).toBeInstanceOf(Array)

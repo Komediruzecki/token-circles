@@ -382,6 +382,26 @@ export const dashboard = [
       { month: month(-1), balance: 1160, netChange: -520 },
       { month: month(0), balance: 1000, netChange: -160 },
     ]);
+
+    // The Dashboard asks for the months it draws, counted over the months that have entries: the
+    // same balances, without the older ones.
+    for (const [months, shown] of [
+      [1, 1],
+      [3, 3],
+      [4, 4],
+      [12, 4],
+    ] as const) {
+      const lately = await read(api, expect, `/api/dashboard/net-worth?months=${months}`);
+      expect(lately).toEqual({ ...worth, timeline: worth.timeline.slice(-shown) });
+    }
+    for (const wrong of ['0', '-1', '1.5', 'some']) {
+      const reply = await api.get(`/api/dashboard/net-worth?months=${wrong}`);
+      expect([wrong, reply.status, reply.body]).toEqual([
+        wrong,
+        400,
+        { error: 'months must be a number of months' },
+      ]);
+    }
   }),
 
   scenario('the summary of a month and of a year', async (api, expect) => {

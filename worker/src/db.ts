@@ -107,6 +107,15 @@ export function inList(values: readonly unknown[]): { sql: string; param: string
 }
 
 /**
+ * `inList` for a list that mostly holds one value, such as the profiles in view. One value is an
+ * equality: SQLite then reads an index in its own order and stops at a LIMIT, where a list makes
+ * it fetch and sort every match first. Not for `NOT IN`.
+ */
+export function inListOrOne(values: readonly unknown[]): { sql: string; param: unknown } {
+  return values.length === 1 ? { sql: '= ?', param: values[0] } : inList(values);
+}
+
+/**
  * True when the given account id exists and belongs to `profileId`. Used to
  * reject client-supplied account_id / transfer_account_id values that reference
  * another user's account (IDOR guard). Rejects non-integer / non-positive ids
