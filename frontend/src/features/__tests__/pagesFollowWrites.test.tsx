@@ -129,6 +129,8 @@ function respond(url: string): unknown {
       return { avgMonthlyExpenses: 100, totalEmergencyFund: 300, monthsWithData: 3, coverage: [] }
     case '/api/calculator/car-costs':
       return { cars: [] }
+    case '/api/calculator/car-costs/entries':
+      return { months: [], groups: [], categories: [], bills: [], loans: [] }
     case '/api/savings-goals':
       return [
         {
@@ -386,6 +388,12 @@ const PAGES: PageCase[] = [
   },
   // The saved car, which another tab or a restored backup can change under the page.
   { page: 'carCosts', reads: '/api/calculator/car-costs', follows: ['calculator', 'settings'] },
+  // What pays for it: the entries under their categories, the bills and the loans.
+  {
+    page: 'carCosts',
+    reads: '/api/calculator/car-costs/entries',
+    follows: ['transactions', 'bills', 'loans', 'categories'],
+  },
 ]
 
 describe.each(PAGES)(
