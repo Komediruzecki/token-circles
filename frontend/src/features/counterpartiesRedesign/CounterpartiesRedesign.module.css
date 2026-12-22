@@ -1180,12 +1180,11 @@
 
 /* Breakpoints: Tablet <= 1024px, Phone <= 768px, Small Phone <= 375px */
 @media (max-width: 1024px) {
-  .meridianCard {
-    grid-column: span 12;
-  }
-
+  /* 1 / -1, not span 12: on a phone the grid is one column, and a span added eleven more whose gaps
+     took 132 px from the note and the strip above. */
+  .meridianCard,
   .dirCard {
-    grid-column: span 12;
+    grid-column: 1 / -1;
   }
 
   .groupMixFooter {
@@ -1261,7 +1260,7 @@
   }
 
   .cpKpiCell {
-    padding: 10px 12px;
+    padding-block: 10px;
     gap: 2px;
   }
 

@@ -145,6 +145,8 @@ beforeEach(() => {
       name: 'Home Mortgage',
       principal: 250000,
       interest_rate: 3.5,
+      current_rate: 4.9,
+      remaining_balance: 172000,
       start_date: '2021-03-01',
       term_months: 240,
       created_at: '2021-03-01T00:00:00Z',
@@ -269,7 +271,12 @@ describe('SearchPanel (PR 8)', () => {
     ;(host.querySelector('[data-test-id="search-scope-loans"]') as HTMLButtonElement).click()
     input.value = 'mortgage'
     input.dispatchEvent(new Event('input', { bubbles: true }))
-    expect(host.querySelector('[data-test-id="search-result-loan:30"]')).not.toBeNull()
+    const loanRow = host.querySelector('[data-test-id="search-result-loan:30"]')
+    expect(loanRow).not.toBeNull()
+    // Where the loan stands today: it named the first rate and the amount once borrowed.
+    expect(loanRow?.textContent).toContain('Loan at 4.9%')
+    expect(loanRow?.textContent).toContain('172,000')
+    expect(loanRow?.textContent).not.toMatch(/3\.5%|250,000/)
     expect(host.querySelector('[data-test-id="search-result-bill:10"]')).toBeNull()
 
     // Switch back to Transactions and jump via Enter -> deep-links with ?q=

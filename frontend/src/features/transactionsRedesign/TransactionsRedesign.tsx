@@ -3874,6 +3874,7 @@ export default function TransactionsRedesign() {
                 : undefined,
           }}
           data-test-id="transactions-back-to-top"
+          data-back-to-top=""
           onClick={backToTop}
         >
           <svg

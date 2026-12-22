@@ -19,6 +19,8 @@ export interface DashboardCardProps {
   /** The popover trigger's name, such as "About Streak". Defaults to "About" plus the title. */
   infoLabel?: string
   infoTestId?: string
+  /** An "i" of the caller's own after the title, instead of `info` (DataScopeInfo's). */
+  titleInfo?: JSX.Element
   headerAction?: JSX.Element
   loading?: boolean
   /** Reserved body height in px while loading, so boxes do not shift when data lands. */
@@ -115,6 +117,7 @@ function CardFrame(props: DashboardCardProps) {
                 />
               )}
             </Show>
+            {props.titleInfo}
           </InfoTipRow>
           {/* Not above a failure: a sentence worked out from data that did not load says what is
               not so ("No recurring charges due"). */}

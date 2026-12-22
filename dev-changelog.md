@@ -49,6 +49,28 @@ All notable changes to Token Circles are documented here. The format is based on
   profiles; all three fail before), `worker/test/profile-currency.test.ts`, `shownCurrency.test.ts`,
   `onboardingOverExamples.test.tsx`.
 
+### Phone strips on one edge, Counterparties at full width, and toasts beside the add button
+
+- **Eleven empty columns.** `.pageGrid` is one column up to 768 px, and `grid-column: span 12` in it makes eleven more,
+  whose gaps take 132 px: Counterparties' note and figures were 212 of 344 px wide at 360. `1 / -1` there, and on Bills and
+  Portfolio, where the same rule did no visible harm. `mobile.spec.ts` checks the width of every card on nine pages.
+- **Figure strips.** Their words started 9, 11, 13 or 15 px in, page by page, and the cards under them at 17. The shell's
+  `.kpiCell` has 16 px at its start on a phone and the pages change `padding-block` alone. Categories and Emergency Fund had
+  a three-cell strip each: `.cols3` is the shell's now, its columns as wide as their words need ("Emergency cash" was cut at
+  320 px), and Categories gets its second divider back. Budgets' line under Remaining was taken away by the tablet rule.
+- **Toasts from 769 px** stood at the top right, over Search, Tours, a page's filters or the example banner's Create
+  account: on 19 to 23 of 23 pages at 1024, 1280 and 1440 px. They stand beside the add button (right 92 px, the lane's
+  edge), on the free strip a page ends with; at the top right while a dialog or the add fan is open (the phone's rule, moved
+  out of its media query). Over Transactions' Back to top below 1,100 px (`data-back-to-top`). Tests at 800, 1024 and 1280.
+- **People.** The household chip ran under the amount at 390 px and less. A row's chips have a line of their own on a
+  phone and end in an ellipsis when too long, and a person linked to the profile of the same name reads "Household".
+- **Goals at 320 px.** The ring is 72 px instead of 88, so "Emergency" no longer breaks in the middle.
+- **Analytics.** The change line of a running month names no year ("vs 1–22 Nov"): it was cut at 360 px.
+- **Transfers to check** offered "Check existing transactions" twice on an empty page. The header keeps it.
+- **Search.** A loan reads "Loan at 4.9%" and what is left of it (`current_rate` and `remaining_balance`, which the list
+  route answers in both runtimes) instead of `interest_rate` and `principal`.
+- **Spending by day's "i"** stands after the title like every other (`titleInfo` on DashboardCard).
+
 ### A backup taken after a restore holds today's settings, and a restore opens the profile that was open
 
 - **What was wrong.** The cloud keeps a currency, the mail choices and whether setup is done for each profile, and a

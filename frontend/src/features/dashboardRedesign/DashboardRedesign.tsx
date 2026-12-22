@@ -1224,8 +1224,9 @@ export default function DashboardRedesign() {
             minBodyHeight={144}
             error={heatmapError()}
             onRetry={() => void refetchHeatmap()}
-            headerAction={
+            titleInfo={
               <DataScopeInfo
+                overhang
                 text={`Daily spending across ${shownMonth().year}`}
                 metricKind="expense"
                 scope={heatmapData()?.dataScope ?? null}

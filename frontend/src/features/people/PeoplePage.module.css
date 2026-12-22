@@ -211,6 +211,20 @@
   min-width: 0;
 }
 
+/* The household and the notes to check, after the name on its line. Never wider than the name's
+   column: a long profile name ends in an ellipsis instead of running under the amount. */
+.rowChips {
+  display: contents;
+}
+
+.rowChips .badge {
+  display: inline-block;
+  max-width: 100%;
+  box-sizing: border-box;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .rowName {
   margin: 0;
   min-width: 0;
@@ -844,6 +858,31 @@
       'who who amount handle'
       'meta actions actions actions';
     row-gap: 6px;
+  }
+
+  /* A row with chips gives them a line of their own, the row's width: beside the amount there was
+     room for "Household" and little more. */
+  .row.rowWithChips {
+    grid-template-areas:
+      'who who amount handle'
+      'chips chips chips chips'
+      'meta actions actions actions';
+  }
+
+  .rowWithChips .rowWho {
+    display: contents;
+  }
+
+  .rowWithChips .rowName {
+    grid-area: who;
+  }
+
+  .rowWithChips .rowChips {
+    grid-area: chips;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 8px;
+    min-width: 0;
   }
 
   /* "Not named yet" has no actions on its row: its count and date take the whole line. */

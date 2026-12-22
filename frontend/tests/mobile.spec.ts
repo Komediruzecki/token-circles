@@ -38,6 +38,48 @@ test('keyboard shortcuts modal opens with "?" and lists the command bar', async 
   await expect(modal).toBeHidden({ timeout: 5000 })
 })
 
+// Every card of a page is as wide as the page on a phone. `grid-column: span 12` in the one-column
+// grid made eleven empty columns more, whose gaps took 132 px from Counterparties' note and figures.
+test('every card takes the whole width of its page on mobile', async ({ page }) => {
+  test.setTimeout(120_000)
+  await page.goto(`${E2E_BASE}/#dashboard`, { waitUntil: 'domcontentloaded', timeout: 30000 })
+  await expect(page.getByTestId('dashboard-header')).toBeVisible({ timeout: 60000 })
+  const PAGES = [
+    'accounts',
+    'analytics',
+    'bills',
+    'budgets',
+    'categories',
+    'counterparties',
+    'emergency',
+    'goals',
+    'portfolio',
+  ]
+  for (const hash of PAGES) {
+    await page.evaluate((to) => {
+      window.location.hash = to
+    }, hash)
+    await expect(page.getByTestId(`${hash}-header`)).toBeVisible({ timeout: 30000 })
+    // Each of these pages opens with its strip of figures, once its first read has answered.
+    await expect(
+      page.locator('[class*="kpiStrip"]:visible').first(),
+      `the figures of #${hash}`
+    ).toBeVisible({ timeout: 30000 })
+    const narrow = await page.evaluate(() =>
+      Array.from(document.querySelectorAll('[class*="pageGrid"]')).flatMap((grid) =>
+        Array.from(grid.children)
+          .map((card) => ({
+            name: String(card.getAttribute('data-test-id') ?? card.className),
+            width: Math.round(card.getBoundingClientRect().width),
+          }))
+          .filter(({ width }) => width > 0 && width < grid.clientWidth - 1)
+          .map(({ name, width }) => `${name}: ${width} of ${grid.clientWidth} px`)
+      )
+    )
+    expect(narrow, `cards narrower than #${hash}`).toEqual([])
+  }
+})
+
 // The core pages must never push the document wider than the mobile viewport.
 for (const page_ of ['dashboard', 'transactions', 'accounts', 'analytics', 'import', 'settings']) {
   test(`#${page_} has no horizontal page overflow on mobile`, async ({ page }) => {

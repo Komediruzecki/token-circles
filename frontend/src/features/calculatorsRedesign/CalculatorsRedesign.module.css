@@ -11,11 +11,6 @@
   margin: -6px 0 14px;
 }
 
-/* 3-cell KPI strip (Emergency Fund) */
-.cols3 {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-}
-
 .kpiValueInline {
   display: inline-flex;
   align-items: center;
@@ -1024,24 +1019,7 @@
     gap: 10px;
   }
 
-  /* Compact 3-across KPI strip on phones for Emergency Fund */
-  .cols3 {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-
-  .cols3 > div {
-    padding: 10px 8px;
-    border-bottom: 0;
-  }
-
-  .cols3 > div:nth-child(odd)::before {
-    display: block;
-  }
-
-  .cols3 > div:first-child::before {
-    display: none;
-  }
-
+  /* Emergency Fund's three across (the shell's .cols3) */
   .cols3Value {
     font-size: 16px;
   }

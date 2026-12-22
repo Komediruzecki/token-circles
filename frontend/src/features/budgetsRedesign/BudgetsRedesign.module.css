@@ -1099,9 +1099,15 @@
   }
 
   .budgetKpiStrip .kpiCellCompact {
-    padding: 9px 10px;
+    padding: 9px 6px 9px 10px;
     gap: 2px;
     border-bottom: 1px solid var(--border);
+  }
+
+  /* The first cell of each row starts its words where the cards below start theirs. */
+  .budgetKpiStrip .kpiCellCompact.kpiAllocated,
+  .budgetKpiStrip .kpiCellCompact.kpiIncomeCell {
+    padding-inline-start: 16px;
   }
 
   .budgetKpiStrip .kpiCellCompact::before {
@@ -1130,6 +1136,8 @@
   .budgetKpiStrip .kpiCellCompact.kpiRemaining {
     grid-column: 5 / span 2;
     grid-row: 1;
+    /* In the first row here: the tablet rule above takes the line from the strip's last two. */
+    border-bottom: 1px solid var(--border);
   }
 
   .budgetKpiStrip .kpiCellCompact.kpiIncomeCell {
@@ -1221,7 +1229,7 @@
   }
 
   .budgetKpiStrip .kpiCellCompact {
-    padding: 8px 8px;
+    padding-block: 8px;
   }
 }
 

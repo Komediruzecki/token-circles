@@ -25,6 +25,8 @@ export interface DataScopeInfoProps {
   profiles?: string[]
   /** Active tag filter name (if any). */
   tagName?: string | null
+  /** Forwarded to InfoTip: beside a card's title, whose line keeps its own height. */
+  overhang?: boolean
   /** One-click toggle handler to switch `?include_excluded=1` in this view. */
   onToggleIncludeExcluded?: () => void
   /**
@@ -109,6 +111,7 @@ export default function DataScopeInfo(props: DataScopeInfoProps) {
         testId={props.testId}
         active={hasActiveScope()}
         interactive={isInteractive()}
+        overhang={props.overhang}
       >
         <Show
           when={

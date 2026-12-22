@@ -1276,8 +1276,9 @@
    Responsive Breakpoints (1120px Split Collapse / 768px & 360px Mobile)
    ===================================================================== */
 @media (max-width: 1120px) {
+  /* 1 / -1, not span 12: on a phone the grid is one column, and a span would add eleven. */
   .billsSplitGrid > :global(*) {
-    grid-column: span 12;
+    grid-column: 1 / -1;
   }
 }
 
@@ -1305,7 +1306,7 @@
   }
 
   .billsKpiCell {
-    padding: 10px 12px;
+    padding-block: 10px;
     gap: 2px;
   }
 
