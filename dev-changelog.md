@@ -9,6 +9,504 @@ All notable changes to Token Circles are documented here. The format is based on
 
 ## [Unreleased]
 
+### A change to the account asks who it is
+
+**What it protects.** How an account is reached (its address, its passkeys, two-step, its API tokens),
+all its sessions at once, and the account itself. Changing any of them now needs a proof of who is
+asking that is at most ten minutes old. Reading never asks, and neither does what only takes a way in
+away: revoking a token, ending one session, signing out, cancelling an address change.
+
+**The rule** (`worker/src/reauth.ts`, migration 0074). `auth_sessions.proved_at` is when a session last
+proved who it is. Every sign-in stamps it (`issueSession`), and so does `POST /api/auth/reauth`. It
+counts for that session alone. Without a fresh one these answer `403 { code: "REAUTH_REQUIRED" }`
+before they change anything: `PUT /api/notifications/settings` when the address differs, and only
+then; `DELETE /api/account`, after its typed word; `POST /api/account/api-tokens`, after the plan's own
+answers; `POST /api/auth/2fa/setup`, `/enable` and `/disable`; `POST /api/auth/passkeys/register/options`
+and `/verify`; `DELETE /api/auth/passkeys/:id`; `POST /api/auth/logout-all`. A reset password clears the
+proof on every session, and signing out everywhere ends the sessions. An API token reaches none of
+these routes, as before; a test per route holds it. A session from before the migration has no proof,
+so it is asked the first time.
+
+**The proof** (`worker/src/routes/reauth.ts`), by `method`:
+
+- `passkey`: `POST /api/auth/reauth/options` lists the account's own passkeys and a challenge that
+  carries its own check, signed with a key of its own for this session, good for five minutes and once.
+  Nothing is stored for it and no cookie is set, so two tabs can each have one.
+- `password`, with the authenticator's code or a recovery code beside it when two-step is on. Both are
+  always checked, the code is spent only when both are right, and a refusal names both.
+- `email`, only for an account with no password and no passkey: `POST /api/auth/reauth/email-code`
+  mails six digits to the address the account has (`renderProofCode`), after its answer.
+  `login_codes.session_id` ties the code to the session; a sign-in code has a handle instead, so
+  neither is ever found as the other. Each of a session's last three codes works, so a mail that comes
+  late still does.
+
+The limits are the sign-in's, in the sign-in's buckets. A proof that did not hold is `403
+REAUTH_REFUSED`: 401 stays the session's own. `auth_logs` has the event `reauth` with the reason.
+
+**Gone with it.** `reauth` in the body of `/passkeys/register/options`, which had this rule for itself,
+and `code` in the body of `/2fa/disable`: the proof asks for it. An app from before this shows the
+Worker's sentence, "Sign in again to do this."
+
+**The app.** `apiFetch` answers `REAUTH_REQUIRED` for every request, so no screen asks for itself:
+`core/reauth.ts` reads what the account can prove itself with (`has_password`, and now `has_passkey`
+and `has_two_factor`, on `/api/auth/me`), App draws `ReauthDialog`, and the same request goes out once
+more. Two requests at once share one question. Cancelled, the request rejects as a cancelled one
+(`isCancelled`): the form kit steps back as for `NOT_SENT`, and the screens that send for themselves
+say nothing and keep what was typed. When there is nothing to ask with, the screen gets the Worker's
+answer. A session that ends with the question open takes the question and its request with it. The
+dialog is a chunk of its own, in `SHELL_CHUNKS`. "Disable…" under two-step asks its question in the
+confirm dialog, in place of the code field it had; the passkey card lost its inline password field.
+Local-first has no session, and nothing changes there.
+
+**Tests.** `worker/test/ask-again.test.ts`: each route without a proof, with one of ten minutes and a
+second, with a fresh one, with another session's and with an API token; what never asks; each way to
+prove it and each way it is refused. `reauth.test.ts`, `ReauthDialog.test.tsx`,
+`reauthCancelled.test.tsx` and `reauthSessionEnds.test.tsx` hold the app's half, and
+`tests/ask-again.spec.ts` changes an address with a password, a passkey (virtual authenticator) and a
+mailed code.
+
+### Loan history, part 2: the review on Month by month (6.1.0)
+
+- **The review** (`frontend/src/features/loans/LoanReview.tsx`, `loanReview.ts`,
+  `loanReviewActions.ts`, `loanHistoryApi.ts`): above the schedule, for someone who may change
+  the loan, while the proposal has questions or found payments. Head "Payments so far" with
+  "10 of 31 linked"; one block per question in date order (title by kind: "20 months in two
+  parts", "31 payments to Rata za auto", "12 payments of €348.00", "14 payments from Old account",
+  "3 payments kept as transfers", "2 payments in Housing", "One payment for two months", "Paid 25
+  days late", or the role; one facts line with the plan's amount only where it differs; the bank's
+  text on one line; "Link 40 payments" or "Link it", and "Not this loan"; a chevron opens the
+  payments); "26 more payments match the plan" with one Link; then "No payment found" (Paid
+  another way, Pick a payment; months before the first transaction in one row) and "Linked" (one
+  row per run with Take back), folded. Every press writes at once (`POST /payments`,
+  `POST|DELETE /not-this-loan`, `DELETE /payments/runs/:id`), hides what it answered until the
+  proposal is read again, and its toast offers Undo; a linked extra payment or fee the plan lacks
+  offers "Add to the plan" instead, which opens Extra payments or Costs with the day and amount in
+  the form. A 409 says the server's sentence and reads again. Focus moves to the next question's
+  title and the result is announced in a polite live region. Lists of more than 12 open a year at
+  a time.
+- **Pick a payment** (`LoanPickPayment.tsx`): the profile's expenses and transfers from a month
+  before the due date to a month after, nearest first, 12 at a time; a press links one.
+- **The schedule's Paid column** (`LoanSchedule.tsx`): after Due, each past row shows a check and
+  the day paid (both amounts when paid in parts), "Another way" or an open circle; rows to come
+  stay empty. A cell opens the payment (`LoanPaidSheet.tsx`): day, amount, text, account, Open
+  transaction, and Take back for a run (named with its size); a bill payment is taken back on the
+  bill. The CSV gets Paid and Paid on as its last two columns.
+- **The payment panel** (`LoanPaymentPanel.tsx`): the list that unfolded in the middle of the
+  page is gone. One line, "30 of 31 payments linked · last on 5 Dec 2026", opens Month by month;
+  "Review 21 payments" opens it at the review (`#loans/:id/schedule?review=1`), also for a loan
+  with no bill. The history is read on the loan's page only, never on the overview.
+- **The bill-link toast** (`LoanPaymentPicker.tsx`) has "Review N payments" when the matcher has
+  some for the loan.
+- `GET /api/loans/:id/history`: each linked row answers `created_at` (the run's date), and each
+  charge its `category_id`, in both runtimes. `apiDelete` takes a body.
+- **Second round, after walking the review press by press:**
+  - Rows stay when the history is read again: every list goes over its rows' keys (the question's
+    key; the charge, due date and role; the month; the run; the payment's number in the schedule)
+    and each row reads its item by key (`keyedRows.ts`), so focus and an open year survive a read.
+  - Focus always has a place (`landing.ts`): after an answer, the next question's title, else the
+    found line, else the first folded line, else the schedule's table; after a press in a list, the
+    next row's same button, else the list's fold button; after the Paid sheet, the cell it came from.
+    It is put there again after each answer if it fell to the page. Busy buttons are
+    `aria-disabled`, so they still take focus.
+  - One press, one read: a write to `/api/loans/…` bumps `loans`, which reads the history again;
+    `reload()` is only for a refused or failed write. What a press hid stays hidden until an answer
+    arrives whose read began after the write bumped the counter (`LoanHistory.began`), so an
+    answered question no longer comes back while the next press is written.
+  - `DELETE /api/loans/:id/payments` with `{ payment_ids }`, all or none in one statement, in both
+    runtimes (contract scenario "one month's links go back together"). The Paid sheet has one Take
+    back: that due date's links, both parts, and both months of one payment for two
+    (`loanReview.ts monthLinks`); the toast says "Aug 2025 taken back." with Undo.
+  - Linked says what each run holds ("Aug–Oct 2024 · 3 payments", "Apr 2026", "Extra payment, 17
+    Feb 2026", "Jun–Jul 2024, paid another way") over "Linked 22 Dec 2026", and a run of one extra
+    payment or fee the plan does not have offers "Add to the plan". `LinkedPayment.add_to_plan` is
+    worked out in `match.ts` beside the questions': no plan item of that role within 15 days.
+  - The bill-link toast comes at once; when the count arrives and it is still there, the same toast
+    comes again with "Review 21 payments" (channel `loan-bound`).
+  - Pick a payment: "Payment for Dec 2025" over "Due 6 Dec 2025 · €412.00", and Try again when the
+    list fails. The Paid column shows a payment linked to a due date still to come, says "No
+    payment linked" for an open circle, and the interim interest's row shows its payment.
+  - Said once: the card's live region is gone (toasts are `role="status"`), and Undo says what is
+    back in a toast of its own. `/api/accounts` and `/api/categories` are read the first time a name
+    is needed. Take back keeps the page in its place: the place focus goes to is measured before the
+    press and after each change for a second, and the window scrolls by the difference.
+  - The reads never take the page away: the history, the names and Pick a payment's list go through
+    `answered()` (`core/answered.ts`). Opening the review asked for the first account name, which put
+    "Loading..." in the page's place, dropped the focus and left the card 421 px down.
+  - An answer counts only for its own loan (`Answer.of` in `loanHistoryApi.ts`). The loan's page lives
+    on when the address moves from one loan to the next, so until the second loan's history arrived
+    the first one's stood there, and a press on Link would have filed its payments under the second.
+    `loanHistoryReads.test.tsx` holds both.
+  - On a loan with its bill the panel's line about the history has its place from the start, so
+    nothing under it moves when the first read answers.
+
+### Loan history, part 1: the matcher, its two tables and the routes (6.1.0)
+
+- **The matcher** (`shared/loanHistory/match.ts` `proposeLoanHistory`, pure, both runtimes): payee
+  first, the plan second, as approved in the 6.0.1 audit (section 6) and reworked after the review
+  of #937. The payee is learned from the loan's linked payments (`loan_payments` rows and its
+  bill's `bill_payments`): the marks a strict majority of them share and some other charge carries
+  too, month names and dates left out (`identity.ts`), and the bill's payee words until a linked
+  payment carries them. Due dates are the plan's up to today, plus the months on the loan's day the payee's
+  charges reach before or after it, so a loan entered from today's balance keeps its history.
+  Passes, each charge and due date taken once: A (full identity, the plan's amount within 15 days,
+  an expense, on the linked payments' account: found), D (the plan's extra payments, fees, interim
+  interest, premiums and payout), B the payee's splits, doubles and other amounts (more than 1.5
+  times or under a quarter of an installment is none; a transfer, another account or part of the
+  words is C), C another text that fits the plan within 10 days (asked once per text; one that
+  fits three months or more is asked about at its other amounts, splits and doubles too), C two or
+  three charges that together are an installment (to the cent from one day, one payee or the
+  category; or the category's parts repeating three months in a row within 10%), C the category
+  four in five of three or more linked payments share (not a catch-all), then what is left of the
+  payee (an extra payment, a fee or a payout to add to the plan, or a payment offered for the
+  nearest unpaid due date before it, up to 62 days back). Every kind but a split, a double and a
+  role is one question per group (due dates in a row of one kind and one text, with
+  `amount_min`, `amount_max`, `months`, `texts`). Amounts: cents for a loan that follows its bank,
+  1% for any other, 3% for a kuna charge before 2023-01-01, converted at 7.53450. Answers `due`,
+  `linked`, `found`, `questions` and `not_found` with counts. Reads only.
+- **Linked payments answer as they stand**: a row whose date is no due date any more (the loan's
+  day moved) pays the nearest one within 15 days and keeps its `stored_due_date`; a linked
+  transaction's amount and date are read live, except a share of one charge for two.
+- **Migration 0070 and IndexedDB v26**: `loan_payments` (loan, transaction or none for paid another
+  way, due date, role, amount, found_by, run_id) and `loan_match_decisions` ("Not this loan").
+  One "paid another way" per date and role (a partial unique index; IndexedDB's `by_outside`).
+  Rowid ids without AUTOINCREMENT, so taking a run back leaves `sqlite_sequence` as it was.
+  Triggers refuse a transaction for two loans or for a loan and a bill on every write path, delete
+  a transaction's or a loan's rows with it, and move the bill matcher's inputs on
+  (`bill_matcher_runs`). Unique per transaction, due date and role, so one charge for two
+  installments is two rows.
+- **Routes, both runtimes** (`worker/src/routes/loanHistory.ts`,
+  `frontend/src/core/storage/handlers/loanHistory.ts`, contract scenario `loanHistory`):
+  `GET /api/loans/:id/history`, `POST /api/loans/:id/payments` (a run, all or none, link rows
+  only), `DELETE /api/loans/:id/payments/runs/:runId`, `POST /api/loans/:id/not-this-loan` (also
+  takes back that transaction's link to the loan). Bodies checked by `shared/loanHistory/schema.ts`.
+- **A charge pays a loan or a bill, never both**: the bill matcher (`MATCH_CHARGES_SQL` and its
+  write guard; local `checkBillPayments`) leaves a loan's charges out, Mark paid refuses one
+  ("That charge is already linked to a loan.", `BILL_PAYMENT_MESSAGES.chargeTakenByLoan`), and the
+  Mark paid picker no longer lists them.
+- **Backup and restore** carry `loanPayments` and `loanMatchDecisions` in both runtimes, with the
+  same checks (a loan the file has, a transaction once per date and role, never a bill's too);
+  profile clear and delete, the example data reset and the time machine know both tables. The AI
+  tools' `get_budgets_and_goals` answers each loan's `payments_linked` (both tables).
+- Speed: 6,000 transactions and a 30-year loan answer within the 100 ms budget on miniflare's
+  local D1 (`worker/test/loan-history.test.ts`).
+- **Five fixes after the review on a sheet kept before the bank import**
+  (`frontend/src/core/__tests__/loanHistorySheet.test.ts`):
+  - The payee is learned per text: linked installments that share more than half of their marks
+    are one group, each group has its core, and a charge that carries every mark of one core has
+    full identity (`identity.ts` `cores`; a mark is distinctive by the share of its own charges with
+    full identity). Linking a sheet's 34 entries no longer outvotes ten bank payments, so what was
+    found or asked stays so whatever is answered first. Only installments teach the payee, its
+    account and its category: an extra payment or a fee linked in other words does not, and nor
+    does a lone installment in other words beside a group of two or more (a payment the person
+    picked); with no group of two, the core is what most linked payments share, as before.
+  - The category's parts that repeat decide: every group of two or three within 10% of the plan
+    or of what was paid either side is listed per open due date, the texts that repeat over the
+    most months in a row win (three or more; a month already paid is no gap), and where one due
+    date has two groups of those texts the one on the run's usual days is taken. Parts are looked
+    for from 15 days before a due date to the day before the next one (at least 30 days after it),
+    so entries on the 5th and at the end of a month are that month's; a part more than 15 days
+    after the due date makes a pairing of its own, and the run after which the most due months
+    have all their parts wins, the nearer days on a tie. A small entry of
+    the category or a repeat 13 days late no longer takes a month's half. A charge short of an
+    installment that another of the category completes within 10% is asked about with it, never
+    alone.
+  - Nothing from before the loan: with a `payout_date`, no charge from more than 5 days before it
+    is the loan's and no due date goes before the plan's first. A leftover extra payment or fee in
+    only some of the payee's words is asked about only from the loan's start on (the payout date,
+    else a month before the first payment).
+  - The plan's extra payment, fee, interim interest, premium or payout that no charge of the payee
+    pays is offered the only charge of any payee at its amount to the cent within 5 days (a premium
+    from 60 days before it renews to 15 after). Tier D, never ticked.
+  - Restore refuses a file with two "paid another way" rows for one loan, date and role before
+    anything is replaced, naming the row, in both runtimes (it hit `idx_loan_payments_outside`
+    halfway through on the Worker).
+- **A sheet's two entries a month, all months weighed together** (`shared/loanHistory/pairing.ts`
+  `partsByMonth`, tests in `frontend/src/core/__tests__/loanHistoryPairing.test.ts`): the longest
+  run of alike pairs, one run after another, and the to-the-cent pass a month at a time both let a
+  month borrow a part from the month beside it. Now every month's groups of one to three entries
+  are scored together, one best state per last group: parts that recur in two of the three months
+  either side count most, one day's entries nearly as much, a month like the one before costs
+  nothing and a change of habit a little. A chain of three alike months, or a pair whose parts are
+  each a quarter of the installment or more, is asked about as `sum`; a group of one only keeps
+  its entry from another month. It runs before the to-the-cent pass: on the loan's category within
+  10% (`CATEGORY_PARTS_SHARE`), then on each text's own entries to the cent (a text with six or
+  more). The to-the-cent pass keeps what is left. On random sheets with a fixed seed, 97.5 to 100%
+  of months get exactly their own entries in every habit (31 to 96% before), and parts with no
+  category that add up to the cent 100% (60 to 100% before). Propose takes 22 to 46 ms median on
+  5,800 to 12,000 rows (9 to 16 before).
+- **The order of answers no longer matters**: a lone linked installment teaches the payee when it is
+  in the bill's payee words, or, for a loan with no bill, when three or more other charges in its
+  words fit the plan (`identity.ts` `LONE_TEACHES_AFTER`). Answering "3 payments to" another text
+  first used to turn 11 found payments into questions and drop the extra payment, the fee and the
+  late payment. A lone link in other words still teaches nothing. The bill's payee words count
+  beside what is learned until a linked payment carries them (`identity.ts` `billOnly`): for a bill
+  that had linked no payment yet, answering about another text first, or picking one payment by
+  hand, made the matcher forget them, and nothing was found any more.
+- **A fee or an extra payment the plan doesn't have**, in only some of the payee's words, needs two
+  of its distinctive marks or one like a contract number (a digit in it, or parts joined by a
+  hyphen or a slash: `match.ts` `namesTheLoan`). One shared word made a grocery row a fee.
+
+### Remembered words and payees: storage, the two sources, and the Remembered tab (6.1.0, PR 1)
+
+**Storage (migration 0073).** `category_mappings` is made again, with the same ids, so `category_id`
+can be null for Ask me; SQLite cannot drop a NOT NULL in place. New columns: `match` (`joined` for
+every earlier row, `word`, `payee`), `direction`, `action` (`file`, `ask`), `stopped_at`, `stopped_by`
+(the payee that broke a word), `stopped_category_id` (where the person put it; no foreign key, kept in
+step by category delete and the reset's fold, as `filed_category_id` is). A CHECK lets only a payee's
+Ask me go without a category, and a partial unique index holds one entry per word or payee and
+direction, so a category fold never makes two. A row whose profile or category is gone is not carried
+over: it matched nothing and would fail the new foreign keys. No IndexedDB version: the store takes
+the new fields as they are. The Auto-categorize dialog's routes (`/api/categories/mappings`,
+`auto-map`, `apply-mappings`) read and write only `joined` rows in both runtimes
+(`isJoinedMapping`), and GET lists the columns it always had.
+
+**The engine (`shared/filing/remembered.ts`).** `decide` takes the remembered answer as a fifth,
+optional argument: a payee (the row's cleaned text, `payeeText`, in its direction) first, then a word,
+before the history. A word matches whole words of `readName`, on the description or the payee
+column, in order, never part of one, and only in its own direction. The longest word wins; two of one
+length that name different categories file nothing. Ask me leaves the row open and not `ready`,
+whatever else is sure. Filed rows record `payee` or `word` (`shared/filedBy.ts`). `planImport` takes
+`catalog.remembered`, loaded by both runtimes; with none, `answerRows` and `decide` run exactly as
+before, and the existing filing tests are unchanged. An entry whose category the profile no longer
+has, or that only the import files by, is ignored. A sheet's Other still stays, with the remembered
+category offered first.
+
+**Stops.** A word stops at its first contradiction: a row that holds it, in its direction, whose
+category the person chose and is another one that says something (not Other, not none), and whose
+payee is not remembered itself. It is recorded when the row is written (`stopsOf`, `recordStops` in
+`worker/src/remembered.ts` and `handlers/remembered.ts`), not worked out from timestamps later, so it
+reads the same in both runtimes, after a restore and on every device: an import's rows the person or
+their sheet filed (never one the app filed, `accepted` included), a hand edit or bulk edit that
+changes a row's category, and a row typed in with a category. The first contradiction is kept, also
+against a second write at the same moment. Use again, a new category, or saving the word again clear
+it. Not yet recorded from: mark-as-loan, the Auto-categorize dialog's apply, and the MCP
+`categorize_transactions` tool.
+
+**Routes, both runtimes.** `GET /api/remembered` (each selected profile's own lines),
+`POST /api/remembered` (a word, a payee, or Ask me; the same one saved again is that entry),
+`POST /api/remembered/preview` (what a word would match: rows under the category, elsewhere, without
+one, five examples), `PATCH /api/remembered/:id` (`category_id`, `action: 'ask'`, `use_again`), and
+`DELETE /api/remembered/:id`, which leaves every filed row as it is. Checks in
+`shared/rememberedSchema.ts`; a word has to name someone (`rememberedPattern`). The list
+(`shared/filing/rememberedList.ts`) has three parts: the person's choices; bank rule keywords that
+hold on their rows plus every keyword they added (read only, the saved set is not rewritten); and
+payees the history files, nine in ten of their newest person-filed rows agreeing. Backups carry Ask me
+without a category and a word's stop, its category id moved to the restored one. The time machine
+moves `stopped_at`. The preview is a read sent as POST.
+
+**The tab.** Categories has a Categories / Remembered switch (`#categories?view=remembered`); the tab
+loads as its own chunk. Find, All / Words / Payees / Ask me, a category chip per line (with Ask me for
+a payee), Use again for a stopped word, and Forget for the person's own. Add a word shows the earlier
+rows it would match before it saves. Checked at 390, 360 and 1280 px in both themes
+(`tests/remembered.spec.ts`).
+
+**Speed.** `planImport` of 6,000 rows against 6,000 stored, 15 interleaved runs: main 504 ms median,
+this branch 490 ms with nothing remembered and 498 ms with 200 words that file every row.
+
+**After review.**
+
+- Recording a stop never breaks the save it follows. The import records them last, after its links,
+  reviews, balances and held rows, and every save records them softly: a failure is logged and the
+  answer is the one without it (`recordStopsSoftly`, `stopWordsSoftly`, both runtimes). A contract
+  scenario makes the writer fail (`ContractApi.breakStops`) and compares every answer and balance.
+- A save on a profile with no live word asks one indexed question (`hasLiveWord`) and reads nothing
+  more. The import reads the entries with its sources and reviews, and its stops reuse them.
+- Clearing a stop (Use again, the word saved again, another category) keeps the payee that broke it
+  where the person put it: a payee choice under the category its newest person-filed rows have now,
+  unless those are under the word's category by now, or gone (`breakerChoice`). The answer names it
+  (`kept`) and the message says "Using “konoba” again, except Konoba Rent". Without it the word
+  overruled that payee at every import.
+- `POST /api/remembered` is one upsert on the unique index, so two devices saving one word at once
+  both land on it. It takes `stopped` back, so Undo after Forget restores the same entry, stop and all.
+- The list: "From your rows" lists payees with 3 or more rows (`ROWS_LISTED_FROM`); `?find=` answers
+  only what matches, payees of fewer rows included, at most 40 of them. On a ledger shaped like the
+  reviewed one (5,500 rows, 2,404 payees of one row): 296 lines, 76 kB, 76 ms.
+- The tab: Bank rules and From your rows are folded, each with its count, and Find opens what
+  matches. A line keeps its name on the left and the category on the right. Lines are kept by key
+  across loads. A failed first load shows the error alone. Add a word starts with no category, then
+  the one most matching rows are under, with Remember off until one is picked. Forget offers Undo.
+  The Categories tour brings the Categories view back. Bank rules link to their editor
+  (`#import/bank?rules=open`).
+- The AI tool `categorize_transactions` stops a word as a hand edit does, softly.
+- A fold that brings a stopped word and its contradiction's category together clears the stop.
+- Restore refuses, before anything is staged, a file the table would refuse partway: a word or payee
+  twice in one direction, an unknown match, action or direction, Ask me on a word
+  (`mappingsBackupProblem`, 422 in both runtimes; local-first used to answer every refused restore
+  with 500).
+- A stopped word's line puts its name and buttons on the first row and the reason under them across
+  the whole line: on a phone the reason sat in a column of 140 px at 390 and 74 px at 320, and the
+  line grew to 139 and 237 px. Measured with a long category name: a usual line 61 px at 390, a
+  stopped one 96 px at 390 and 320, a long name cut by an ellipsis with the chip's width unchanged.
+- Category icons on the tab take their colour per theme through `brandInk`: a dark blue category
+  read 2.17:1 on the dark card. `tests/remembered.spec.ts` measures every text, select and icon of
+  the tab against the painted ground in both themes (`paintedContrast` takes a `root` and `marks`).
+
+### Words from the import preview: Every “konoba”, Always, Ask me, Move from Other (6.1.0, PR 2)
+
+**Nothing is remembered without a press.** A pick alone never stores anything, however the next
+import would answer: filing the row teaches it. An import's entries come from three things only
+(`shared/filing/teach.ts`, `payeeEntries`, the same function in the review and in the plan):
+**Always** on a payee (it goes to the category its rows have now), **Ask me** on a payee, and **the
+exceptions of a word** taught in this import: each payee of the import that holds the word and is
+written under another category (the person's pick, or the app's own filing left alone) is stored
+under that category, since the word would take it next time. A payee the person took back from the
+word ("By “konoba”", Undo) and left open, or put under the catch-all, is stored as Ask me (request
+field `takenBack`). A payee whose rows are under several categories, one with a row left under the
+catch-all or none, and one with an entry of its own get nothing. Always and Ask me win over an
+exception. **What is offered is what is stored:** the review works out where a payee's rows are
+written (`written`), over both its cards when the app files some by their amount, and offers Always
+and a word only for one category that is not the catch-all; `planTeaching` refuses the rest by the
+same rule. An import without
+`remember` reads, answers and writes as on #940: `answerRows` is back (it takes the caller's row
+reader), and `filingEngine`, `learn` and `nextTime` are gone.
+
+**What the dry run tells the review (`teachFacts`).** A preview's `filing.teach` holds, for each
+payee: the words of its text a word can be remembered by (`words`); the words some payee of this
+preview offers that every row of it holds on the description or the payee column (`holds`, the
+engine's own match); its earlier rows by category (`under`); and whether it is remembered itself
+(`own`). For each word: its rows by category with their texts, the stored rows under the person's
+catch-all (`catchAll`, without the rows of a payee remembered itself, and with `payees` counting
+those of this preview's payees), and whether it is remembered already. `silent` lists the profile's
+categories whose rows say nothing. The counts come from the rows planFiling learns from anyway:
+the person's rows and the sheet's own categories, never the app's untouched filings.
+
+**The review (`review.ts`, `Teach.tsx`).** The chip under a payee the person filed is "Always
+Health" with "20 rows under Sport" when every earlier row is under one other category
+(`changedFrom`), else "Every “konoba”" with "6 of 6 earlier rows" (`offeredWord`: 5 or more rows in
+3 or more texts under the category, none elsewhere, not remembered yet). Never both. A payee the
+app filed and the person changed shows it in the Filed list too. Pressed, either turns into what it
+remembers with Undo. A taught word files every open payee nobody picked whose rows all hold it, as
+the engine reads a row, except one remembered itself; two taught words that name different
+categories file neither (`wordThatFiles`, which `RememberedIndex.wordOf` uses too). Those go to the
+import as `accepted`. The panel's Next time is one group, at most one pressed, pressed again to
+clear: Always and Ask me (only when some earlier row is under another category than now, or when
+pressed), then the words (`listedWords`: at most five, the most rows under the category first, none
+with more rows elsewhere than under it, the taught word kept), with "Move N rows from Other" under a
+pressed word. Move counts the catch-all's rows less those of payees this import stores an entry
+for, as the plan leaves them. No category, back to open, or "Undo all" clears the payee's choice, so
+the next pick starts with nothing pressed. Ask me shows "Ask me next time" with Undo on the payee's
+line, as a word and Always do, and Next time says what is remembered for the payee already.
+
+**The import (`planTeaching`, request field `remember`).** `{ words: [{ word, payeeKey, move }],
+always, asks, takenBack }`. A word takes the category its payee's rows are written with. Moved rows
+are the stored rows under a catch-all that hold the word, in its direction, never those of a payee
+with an entry of its own, old or from this import. A payee key is read up to 4,000 characters
+(`PAYEE_KEY_MAX`; it was 240, and a long bank text without words is its own key). Up to 1,000 words
+and payees are taught by one import (`TEACH_MAX`). Undo and Try again take up to 20,000 entries
+(`TEACH_ENTRIES_MAX`) and refuse a longer body whole: at 500, cut off without a word, one word with
+600 exceptions left 101 of them behind after Undo.
+
+**The write (`worker/src/teach.ts`, `handlers/teach.ts`).** After the rows and their stops, so a
+word taught here is never stopped by its own import: one D1 batch (1,000 entries a statement,
+`inParts`), or one IndexedDB transaction, of upserts on the unique index and the moves, which take
+only rows still under that catch-all, as
+`accepted` with one `filed_at`. Locally the transaction is aborted and settled when a write throws
+partway (`inTransaction` in `handlers/helpers.ts`), so nothing is half-written and no rejected
+`tx.done` reaches the crash screen; the Remembered tab's own writes and the stops go through it too.
+A failure is logged and the import answers `teach_failed` (the body Try again sends to `POST
+/api/remembered/teach`). `POST /api/remembered/teach/undo` takes each entry back only while it is
+as the import wrote it (`category_id` and `action`, now in the body): one the person has given
+another category or Ask me since stays; one stopped since is still taken back. A moved row goes
+back while it is still `accepted` at that `filed_at`.
+
+**The card.** "Moved 2 rows from Other" and "Remembered “konoba”, Konoba Rent and 1 more", each
+with Undo; "“konoba” wasn’t remembered" with Try again when the write failed. Its buttons are 44 px
+up to 768 px wide (`.fingertip`), as on a phone.
+
+**Speed.** `planImport` of 6,000 rows against 6,000 stored, 71 interleaved runs against #940's
+head, lower quartile: a preview 550 to 565 ms (+2.7%), an import 490 to 496 ms (+1.2%), an import with
+a pick on every row and a word with Move 533 to 548 ms (+2.8%).
+
+**Tests.** Contract scenarios for both runtimes (`shared/contract/scenarios/teach.ts`): the offer's
+counts and the word with Move, Move off and a row moved by hand before Try again, a pick alone on a
+mixed and on a changed payee, Always and Ask me, the three kinds of exception and the payees that
+get none, an Ask me payee a taught word leaves alone in the preview and in Move, Undo after a later
+change and after a stop, a 600-character payee key, the later word winning, a failed write with Try
+again, 600 exceptions undone in one press, a payee whose rows are in two parts, a payee taken back
+and put under Other, and two profiles. Unit tests: `src/core/__tests__/teach.test.ts`,
+`features/categoryReview/__tests__/teach.test.ts` (the choice group, the list of words, the chip,
+Move's count) and `core/storage/__tests__/teachPartway.test.ts` (a write that fails partway, in
+the teach, the tab and the stops). Playwright: `tests/remember-from-review.spec.ts` (a statement,
+local-first, 390, 360, 768 and 1280 px in both themes) and `tests/remember-from-review-server.spec.ts`
+(a pasted sheet against the Worker), each with the changed payee's chip and its Undo, one choice
+at a time, and the next import filing by Always.
+
+### The cash flow chart on Analytics: both sides add up, its height follows its rows, two lists on a phone
+
+- **New read, both runtimes:** `GET /api/analytics/cash-flow?from&to` (Worker
+  `worker/src/routes/analytics.ts`, local-first `analyticsCashFlow` in
+  `core/storage/handlers/analytics.ts`). Income and spending by category name for the days asked,
+  under the same filters as `GET /api/stats/monthly` (excluded categories unless `include_excluded=1`,
+  `tagId`, transfers between the selected profiles netted), so the categories add up to Income and
+  Expenses. Summed in cents (`SUM(CAST(ROUND(amount * 100) AS INTEGER))`, `Math.round` locally).
+  Entries with no category, or with one their profile no longer has, are one `Uncategorized` row
+  with `uncategorised: true`, kept apart from a category someone named Uncategorized. Two profiles'
+  categories of one name are one row. No window, or a reversed one, answers 400. On
+  `CONTRACT_ROUTES`, with the scenario "the cash flow of a period, by category, adding up to its
+  totals" (`shared/contract/scenarios/analytics.ts`).
+- **`shared/cashFlow.ts`:** `cashFlowReply(groups)` builds that answer; `cashFlowSides(reply)` makes
+  the chart's two sides, each adding up to the larger of income and spending. Spending above income
+  adds "From savings" on the left (all of it when there is no income); income above spending adds
+  "Kept" on the right. A side with more than 7 rows, or with two or more under 3% of the total, folds
+  them into "N more"; one small row alone never folds. `openLeft`/`openRight` list every row.
+- **The chart** (`features/analyticsRedesign/CashFlowChart.tsx`, `cashFlowLayout.ts`): it reads the
+  page's counted window (`countedWindow`), so a month, a year or a range, and a running period to
+  today. At 600 px of card and up it draws at the card's width, one unit per pixel, with 12 px
+  labels; each row is at least two label lines tall, so the drawing is as tall as its rows (it was
+  264 high whatever it held: with three sources and one large, the last bar ended at 273). Names
+  too long for their column end in an ellipsis and stay whole in the row's accessible name. Under
+  600 px it shows two ranked lists with bars ("Where it came from", "Where it went"), 44 px rows and
+  13 px text, names wrapping instead of being cut; it used to be a 920-unit drawing in a 336 px card
+  with 8.6 px text. Each row is a button: a source or a category opens the trace drawer for its
+  entries on the counted days (an uncategorised row filters `uncategorised=1`), Kept and From
+  savings open Kept's trace, "N more" opens the rows it folds and moves focus to the first of them,
+  and "Show fewer" folds them again. The drawing's rows sit in two `role="list"` groups of
+  `role="button"` items with Enter and Space. Amounts show to the cent, so the rows add up to the
+  line above them as written: with cents on every amount of the card, or on none when every
+  category's sum is whole (`cashFlowHasCents`). The line reads "€4,000 in, €3,100 out, €900 kept.", "… €2,000 from
+  savings." or "No income in November 2026. €3,000 out, from savings."; "Annual inflow" and "Annual
+  outflow" are gone with the tooltip.
+- Removed `incomeSourceList`, `buildFlowSinks` and `buildFlowLayout` from `analyticsMath.ts`, and the
+  income `category-trends` read that only the chart used. The flow card's failure now follows only
+  its own read. The tour step for the chart is "Cash flow" and no longer says the selected year.
+- The rows stay when the period is read again, after every write (`core/keyedRows.ts`: `<For>` goes
+  over their keys), so the focus has its row to go back to when the entries opened from it close.
+  While the first read is under way the card says "Loading the cash flow." and the page stays
+  (`core/answered.ts`).
+- Tests: `core/__tests__/cashFlow.test.ts`, `analyticsRedesign/__tests__/cashFlowLayout.test.ts`,
+  `analyticsRedesign/__tests__/CashFlowChart.test.tsx`, and the Playwright spec
+  `tests/redesign/analytics-cash-flow.spec.ts`: one, three and twenty sources, one dominating, no
+  income, overspent, two profiles, excluded categories off and on, a year, a range and next month
+  with rows entered, at 390, 360 and 1280 px in both themes. It checks both sides add up to the cent
+  and to Income and Expenses, text 12 px or more inside the card, 4.5:1 contrast, no sideways
+  scroll, 44 px rows on a phone, no label over another, and the keyboard and list reading.
+
+### CI: the browser tests in ten shards, without Ubuntu's fonts
+
+- **Ten shards, not six** (`.github/workflows/e2e.yml`). Shard 2 of 6 took 22 to 25 minutes on four
+  branches, and on #942 the 25-minute bound cut it twice, once with all 238 of its tests passed
+  (GitHub calls that cancelled). The slow specs are neighbours in the list, and Playwright cuts it by
+  count: from that run's own times the slowest shard takes 20 minutes at eight or nine shards and 14
+  at ten.
+- **No packages from Ubuntu's archive.** `playwright install --with-deps` found every library
+  Chromium needs on the runner already, and fetched 22 MB of fonts for scripts no spec draws. That
+  took 3 to 6 minutes on two shards of the same run. The browser alone is installed now.
+
+### Transactions: the rows on screen stay put when something above the list grows
+
+- **What moved them.** `virtualWindow.ts` corrects the scroll when the list's place on the page
+  changes (a banner, a second line in the toolbar). Only one of its readings did, the one after the
+  body's height changed. A scroll, or a row that arrived in the same update, read the new place
+  first and took it as known, and the rows then stood lower on the screen by the whole difference.
+  Ten shards put the spec that checks this in another order, and it failed there each time, by 46 px.
+  Every reading corrects now.
+- **The place is measured from the page's root**, not as the list's box plus `scrollY`. WebKit gives
+  `scrollY` in whole pixels and boxes in fractions, so on an iPhone that sum changed by up to a pixel
+  while nothing on the page did, and a correction for it can stop a fling.
+- `virtualWindow.test.ts` has both, and the case where the list starts below the screen's top.
+- `transactions.spec.ts` waits for the longer list before it scrolls to the end: a scroll made on the
+  month's own rows was undone when the new list came in.
+
 ## [6.0.2] — 2026-12-23
 
 ### 6.0.1 as it was meant to go out
