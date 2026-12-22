@@ -81,6 +81,8 @@ export const SCHEDULE_WINDOW_DAYS = 10;
 export const RUN_LENGTH = 3;
 /** How late a payment of the loan's payee can be for an open due date before it. */
 export const LATE_DAYS = 62;
+/** How far after a due date a part of it in the category can be (the end of its month). */
+export const PART_DAYS = 30;
 /** How long before the loan's payout date a charge can still be the loan's (a fee paid ahead). */
 export const PAYOUT_LEAD_DAYS = 5;
 /** How far from the plan's extra payment, fee, interim interest or payout another text can pay it. */
@@ -948,24 +950,45 @@ export function proposeLoanHistory(input: ProposeInput): LoanHistoryProposal {
     for (const due of open()) {
       const refs = beside(due);
       if (refs.length === 0) continue;
-      const options = near(members, due.day, PAYEE_WINDOW_DAYS)
-        .filter((c) => !c.used)
+      // From PAYEE_WINDOW_DAYS before the due date to the day before the next one, and at least
+      // PART_DAYS after it: a person's entries on the 5th and at the end of the month are one
+      // month's, February's end in March included.
+      const next = dues[due.index + 1];
+      const last = Math.max(due.day + PART_DAYS, next ? next.day - 1 : 0);
+      const from = due.day - PAYEE_WINDOW_DAYS;
+      const options = near(members, (from + last) / 2, (last - from) / 2)
+        .filter((c) => !c.used && c.day >= from && c.day <= last)
         .slice(0, 40);
       const list: Group[] = [];
+      // In cents, whole numbers: a sum of cents needs no rounding.
+      const refCents = refs.map(cents);
       const consider = (parts: Candidate[]) => {
-        const sum = roundToCent(parts.reduce((n, c) => n + c.amount, 0));
+        let sum = 0;
+        for (const c of parts) sum += cents(c.amount);
         let off = Infinity;
-        for (const ref of refs) off = Math.min(off, Math.abs(sum - ref) / ref);
+        for (const ref of refCents) off = Math.min(off, Math.abs(sum - ref) / ref);
         if (off > 0.1) return;
         // Its parts in the order of their texts, then their days: the run's usual days line up.
         const sorted = [...parts].sort((a, b) => a.key.localeCompare(b.key) || a.day - b.day);
-        list.push({ parts: sorted, sig: sorted.map((c) => c.key).join(' + '), off });
+        // A part around the due date and one more than PAYEE_WINDOW_DAYS after it are two ways
+        // of pairing the same texts: each is a run of its own.
+        const sig = sorted
+          .map((c) => (c.day - due.day > PAYEE_WINDOW_DAYS ? `${c.key} (late)` : c.key))
+          .join(' + ');
+        list.push({ parts: sorted, sig, off });
       };
-      for (let i = 0; i < options.length; i++) {
-        for (let j = i + 1; j < options.length; j++) {
-          consider([options[i]!, options[j]!]);
-          for (let k = j + 1; k < options.length; k++)
-            consider([options[i]!, options[j]!, options[k]!]);
+      // Smallest first, so a sum past the largest reference ends its loop.
+      const bySize = [...options].sort((a, b) => a.amount - b.amount || a.id - b.id);
+      const most = Math.max(...refs) * 1.1;
+      for (let i = 0; i < bySize.length; i++) {
+        for (let j = i + 1; j < bySize.length; j++) {
+          const two = bySize[i]!.amount + bySize[j]!.amount;
+          if (two > most) break;
+          consider([bySize[i]!, bySize[j]!]);
+          for (let k = j + 1; k < bySize.length; k++) {
+            if (two + bySize[k]!.amount > most) break;
+            consider([bySize[i]!, bySize[j]!, bySize[k]!]);
+          }
         }
       }
       if (list.length > 0) groupsOf.set(due, list);
@@ -989,18 +1012,8 @@ export function proposeLoanHistory(input: ProposeInput): LoanHistoryProposal {
       }
       return run.length > best.length ? run : best;
     };
-    for (;;) {
-      const sigs = new Set<string>();
-      for (const due of groupsOf.keys()) for (const g of live(due)) sigs.add(g.sig);
-      let pick: { sig: string; run: Due[] } | null = null;
-      for (const sig of [...sigs].sort()) {
-        const run = longestRun(sig);
-        if (run.length >= RUN_LENGTH && (pick === null || run.length > pick.run.length)) {
-          pick = { sig, run };
-        }
-      }
-      if (pick === null) break;
-      const { sig, run } = pick;
+    /** The groups a run of `sig` takes: on each due date, the one on the run's usual days. */
+    const chosen = (sig: string, run: readonly Due[]): { due: Due; group: Group }[] => {
       // The run's usual days from the due date, part by part: the most common, the nearest on a tie.
       const usual = sig.split(' + ').map((_, at) => {
         const tally = new Map<number, number>();
@@ -1018,14 +1031,45 @@ export function proposeLoanHistory(input: ProposeInput): LoanHistoryProposal {
       });
       const distance = (g: Group, due: Due) =>
         g.parts.reduce((n, c, at) => n + Math.abs(c.day - due.day - usual[at]!), 0);
+      const picked: { due: Due; group: Group }[] = [];
+      const taken = new Set<Candidate>();
       for (const due of run) {
-        const options = live(due, sig).sort(
-          (a, b) => distance(a, due) - distance(b, due) || a.off - b.off
-        );
-        const group = options[0];
+        const group = live(due, sig)
+          .filter((g) => g.parts.every((c) => !taken.has(c)))
+          .sort((a, b) => distance(a, due) - distance(b, due) || a.off - b.off)[0];
         if (!group) continue;
-        commit(due, group.parts);
+        for (const c of group.parts) taken.add(c);
+        picked.push({ due, group });
       }
+      return picked;
+    };
+    for (;;) {
+      const sigs = new Set<string>();
+      for (const due of groupsOf.keys()) for (const g of live(due)) sigs.add(g.sig);
+      // The run after which the most due months have all their parts: its own, and the other open
+      // months that still find a whole group without its charges. On a tie, the nearer days.
+      let pick: { picked: { due: Due; group: Group }[]; score: number; apart: number } | null =
+        null;
+      for (const sig of [...sigs].sort()) {
+        const run = longestRun(sig);
+        if (run.length < RUN_LENGTH) continue;
+        const picked = chosen(sig, run);
+        const inRun = new Set(picked.map((p) => p.due));
+        const charges = new Set(picked.flatMap((p) => p.group.parts));
+        let score = picked.length;
+        for (const due of groupsOf.keys()) {
+          if (inRun.has(due) || due.taken) continue;
+          if (live(due).some((g) => g.parts.every((c) => !charges.has(c)))) score += 1;
+        }
+        let apart = 0;
+        for (const { due, group } of picked)
+          for (const c of group.parts) apart += Math.abs(c.day - due.day);
+        if (pick === null || score > pick.score || (score === pick.score && apart < pick.apart)) {
+          pick = { picked, score, apart };
+        }
+      }
+      if (pick === null) break;
+      for (const { due, group } of pick.picked) commit(due, group.parts);
     }
   };
 
@@ -1092,7 +1136,12 @@ export function proposeLoanHistory(input: ProposeInput): LoanHistoryProposal {
             for (let j = i + 1; j < group.length && best === null; j++) {
               for (let k = j + 1; k < group.length && best === null; k++) {
                 const three = [group[i]!, group[j]!, group[k]!];
-                if (cents(sumOf(three)) === target && together(three)) best = three;
+                if (
+                  cents(three[0]!.amount) + cents(three[1]!.amount) + cents(three[2]!.amount) ===
+                    target &&
+                  together(three)
+                )
+                  best = three;
               }
             }
           }
@@ -1128,8 +1177,8 @@ export function proposeLoanHistory(input: ProposeInput): LoanHistoryProposal {
         let partner: { other: Candidate; off: number } | null = null;
         for (const other of near(members, due.day, PAYEE_WINDOW_DAYS)) {
           if (other === c || other.used) continue;
-          const sum = roundToCent(c.amount + other.amount);
-          const off = Math.min(...refs.map((ref) => Math.abs(sum - ref) / ref));
+          const sum = cents(c.amount) + cents(other.amount);
+          const off = Math.min(...refs.map((ref) => Math.abs(sum - cents(ref)) / cents(ref)));
           if (off <= 0.1 && (partner === null || off < partner.off)) partner = { other, off };
         }
         if (partner !== null) {
