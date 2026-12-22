@@ -712,29 +712,7 @@ test.describe('the add fan and the quick entry, one at a time', () => {
   test("a press on a toast's action with the fan open runs the action and shuts the fan", async ({
     page,
   }) => {
-    await openGate(page)
-    await waitForApp(page, 'bills')
-    await noToasts(page)
-    await orbitAdd(page).click()
-    await expect(fan(page)).toBeVisible()
-    await fanSettled(page)
-    await page.evaluate(async (path) => {
-      type Store = { addToast: (message: string, type: string, opts: object) => void }
-      const store = (await import(/* @vite-ignore */ path)) as Store
-      store.addToast('Bill deleted', 'success', {
-        durationMs: 60_000,
-        action: {
-          label: 'Undo',
-          onClick: () => {
-            Object.assign(window, { undone: true })
-          },
-        },
-      })
-    }, '/src/core/toastStore.ts')
-    await page.getByRole('button', { name: 'Undo' }).click()
-    await expect.poll(() => page.evaluate(() => 'undone' in window)).toBe(true)
-    await expect(orbitAdd(page)).toHaveAttribute('aria-expanded', 'false')
-    await expect(fan(page)).toHaveCount(0)
+    await pressToastOverFan(page, () => page.getByRole('button', { name: 'Undo' }).click())
     // Escape and T after it act on nothing left open behind: T opens the quick entry alone.
     await page.keyboard.press('Escape')
     await restFocus(page)
@@ -743,3 +721,42 @@ test.describe('the add fan and the quick entry, one at a time', () => {
     await expect(fan(page)).toHaveCount(0)
   })
 })
+
+// The toast stands at the top while the fan is open, and goes back to the foot as the fan shuts. A
+// fan that shut as the finger came down moved the toast from under it, and Undo was never pressed.
+test.describe('the add fan and a toast on a phone', () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
+
+  test("a tap on a toast's action with the fan open runs the action and shuts the fan", async ({
+    page,
+  }) => {
+    await pressToastOverFan(page, () => page.getByRole('button', { name: 'Undo' }).tap())
+  })
+})
+
+/** Opens the fan, raises a toast with Undo, presses Undo as `press` does: it ran, the fan is shut. */
+async function pressToastOverFan(page: Page, press: () => Promise<void>) {
+  await openGate(page)
+  await waitForApp(page, 'bills')
+  await noToasts(page)
+  await orbitAdd(page).click()
+  await expect(fan(page)).toBeVisible()
+  await fanSettled(page)
+  await page.evaluate(async (path) => {
+    type Store = { addToast: (message: string, type: string, opts: object) => void }
+    const store = (await import(/* @vite-ignore */ path)) as Store
+    store.addToast('Bill deleted', 'success', {
+      durationMs: 60_000,
+      action: {
+        label: 'Undo',
+        onClick: () => {
+          Object.assign(window, { undone: true })
+        },
+      },
+    })
+  }, '/src/core/toastStore.ts')
+  await press()
+  await expect.poll(() => page.evaluate(() => 'undone' in window)).toBe(true)
+  await expect(orbitAdd(page)).toHaveAttribute('aria-expanded', 'false')
+  await expect(fan(page)).toHaveCount(0)
+}
