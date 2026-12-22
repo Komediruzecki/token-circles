@@ -33,6 +33,7 @@
 @import './themes/dawn-light.css';
 @import './themes/orbit-dark.css';
 @import './themes/instrument-deck.css';
+@import './themes/patina.css';
 
 /* Primary-button skin, defined once. Every page's own .btn-primary rule consumes these;
    before this the recipe was pasted into thirteen stylesheets and, in twelve of them,
