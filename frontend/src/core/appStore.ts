@@ -82,6 +82,11 @@ export function setProfiles(profiles: Profile[]) {
   setState('profiles', profiles)
 }
 
+/** The base currency just saved for the open profile, or for every one of this browser's own. */
+export function setProfileCurrency(currency: string, every: boolean) {
+  setState('profiles', (p) => every || p.id === state.currentProfile?.id, 'currency', currency)
+}
+
 export function getCurrentProfile() {
   return state.currentProfile
 }

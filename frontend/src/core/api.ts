@@ -8,7 +8,6 @@ import { transactionPageParams } from '../../../shared/transactionPageRequest'
 import { ApiError, apiErrorFrom, isAnswerLost, lostAnswer } from './apiError'
 import { apiFetch } from './apiFetch'
 import { profileRequestHeaders, rowProfileHeaders, rowProfileId } from './apiProfileScope'
-import { normalizeCurrencyCode } from './currencies'
 import { logger } from './logger.js'
 import {
   beforeSignIn,
@@ -21,6 +20,7 @@ import {
   trustedSinceSignOut,
 } from './pendingSignOut'
 import { isReadSentAsPost } from './readsSentAsPost'
+import { getLocalCurrency } from './shownCurrency'
 import type { ClearedKind } from '../../../shared/accessCleared'
 import type {
   CurrencyOpenBalance,
@@ -1612,13 +1612,7 @@ export class ApiClient {
 export const api = new ApiClient()
 
 // Export utility functions
-export const getLocalCurrency = (): string => {
-  try {
-    return normalizeCurrencyCode(localStorage.getItem('localCurrency'), 'EUR')
-  } catch {
-    return 'EUR'
-  }
-}
+export { getLocalCurrency }
 
 // Default currency follows the user's base-currency setting (localStorage), so every
 // aggregate that omits an explicit currency renders in the base currency symbol and

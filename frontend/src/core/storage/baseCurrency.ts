@@ -10,7 +10,8 @@ export class BaseCurrencyConflictError extends Error {
   }
 }
 
-async function configuredBaseCurrency(): Promise<string | null> {
+/** The base currency this browser keeps for its profiles, or null while none was chosen. */
+export async function configuredBaseCurrency(): Promise<string | null> {
   const db = await getDB()
   const row = await db.get('settings', 'currency')
   if (!row?.value) return null

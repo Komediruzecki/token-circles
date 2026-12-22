@@ -119,6 +119,7 @@ import { reauthQuestion } from './core/reauth'
 import { applyScreenTheme, screenOnRecord } from './core/screenTheme'
 import { lockDocumentScroll } from './core/scrollLock'
 import { setShowShortcuts, showShortcuts } from './core/shortcutsStore'
+import { openProfileCurrency, showCurrency } from './core/shownCurrency'
 import { SIGN_OUT_REQUEST_EVENT } from './core/signOutRequest'
 import { singleKey } from './core/singleKeys'
 import { singleKeyShortcuts } from './core/singleKeySwitch'
@@ -321,6 +322,11 @@ export function App() {
   const setCurrentProfile = (p: Profile | null) => {
     setCurrentProfileStore(p)
   }
+  // Every device shows a profile's amounts in the profile's own base currency.
+  createEffect(() => {
+    const currency = openProfileCurrency()
+    if (currency) showCurrency(currency)
+  })
   const isAuthenticated = () => state.isAuthenticated
   const setIsAuthenticated = (v: boolean) => {
     setIsAuthenticatedStore(v)

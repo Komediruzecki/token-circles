@@ -3,7 +3,7 @@
  */
 import { createEffect, createMemo, createSignal, on, onCleanup, onMount } from 'solid-js'
 import { formatMoment } from '../../../../shared/dateFormat'
-import { apiGet, apiPut, getLocalCurrency, toast } from '../../core/api.js'
+import { apiPut, getLocalCurrency, toast } from '../../core/api.js'
 import { ApiError, apiErrorFrom, plainMessage } from '../../core/apiError'
 import { apiFetch } from '../../core/apiFetch'
 import { activeProfileId } from '../../core/apiProfileScope'
@@ -29,6 +29,7 @@ import {
   setSettingsTab,
   settingsTab,
 } from '../../core/settingsStore'
+import { noteBaseCurrency, openProfileCurrency } from '../../core/shownCurrency'
 import { spotlightActive, spotlightStep, tourSteps } from '../../core/spotlightStore'
 import {
   getStorageAdapter,
@@ -63,12 +64,13 @@ import type { ChartExportSettings } from '../../utils/chartExportSettings'
 import type { WeekOneSettings } from '../WeekOneMails'
 
 export function createSettingsState() {
-  // Initialize from the saved setting (default EUR) so the dropdown reflects reality,
-  // not a hardcoded USD that mismatches how amounts actually render.
-  const [localCurrency, setLocalCurrency] = createSignal(getLocalCurrency())
   const currencyForm = createBaseCurrencyForm({
-    stored: localCurrency,
-    onChanged: setLocalCurrency,
+    stored: getLocalCurrency,
+    onChanged: noteBaseCurrency,
+  })
+  // The select says what amounts are shown in, after a switch to another profile too.
+  createEffect(() => {
+    currencyForm.reset({ currency: getLocalCurrency() })
   })
   const [darkMode, setDarkMode] = createSignal(false)
   const [chartExportSettings, setChartExportSettings] =
@@ -613,23 +615,18 @@ export function createSettingsState() {
 
   // Load saved settings
   onMount(() => {
-    const savedCurrency = getLocalCurrency()
-    setLocalCurrency(savedCurrency)
-    currencyForm.reset({ currency: savedCurrency })
-    // localStorage was the historical source of truth. Establish that value in the
-    // active storage engine once; if the profile already has a locked base currency,
-    // use the persisted value instead of silently relabelling historical amounts.
-    void apiPut('/api/settings', { currency: savedCurrency }).catch(async () => {
-      try {
-        const settings = await apiGet<{ currency?: string }>('/api/settings')
-        if (settings.currency) {
-          setLocalCurrency(settings.currency)
-          currencyForm.reset({ currency: settings.currency })
-        }
-      } catch {
-        // Keep the local value when settings are temporarily unavailable.
-      }
-    })
+    // A profile with no base currency stored takes the one this browser shows it in. One that has
+    // its own keeps it: this used to write a new device's euros over an empty profile's dollars.
+    if (openProfileCurrency() === null) {
+      const shown = getLocalCurrency()
+      apiPut('/api/settings', { currency: shown })
+        .then(() => {
+          noteBaseCurrency(shown)
+        })
+        .catch(() => {
+          // Tried again the next time Settings opens; until then it is shown as it was.
+        })
+    }
 
     const isDark = theme.isDark()
     setDarkMode(isDark)
@@ -685,11 +682,6 @@ export function createSettingsState() {
     onCleanup(() => {
       window.removeEventListener('pageshow', clearBillingBusy)
     })
-  })
-
-  // Sync local currency changes
-  createEffect(() => {
-    localStorage.setItem('localCurrency', localCurrency())
   })
 
   // Handle storage type change
@@ -1069,8 +1061,6 @@ export function createSettingsState() {
     closeView,
     pickTab,
     apiTokenCountWords,
-    localCurrency,
-    setLocalCurrency,
     currencyForm,
     darkMode,
     setDarkMode,
