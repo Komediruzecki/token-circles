@@ -2,6 +2,7 @@
  * The category review on a phone's layout: the list, its sheet and Go through over one state. The
  * wide layout's panel and keys are in tests/category-review.spec.ts, which can measure a page.
  */
+import { createSignal } from 'solid-js'
 import { render } from 'solid-js/web'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { CategoryReview } from '../CategoryReview'
@@ -49,10 +50,15 @@ let dispose: () => void
 let review: CategoryReviewState
 const run = vi.fn()
 
+/** Another answer about the rows, as the preview gets one with every tick. */
+let answerAgain: (rows: RowFiling[]) => void
+
 function show(rows: RowFiling[] = ROWS, first = false) {
   host = document.body.appendChild(document.createElement('div'))
   dispose = render(() => {
-    review = createCategoryReview(() => rows)
+    const [given, setGiven] = createSignal(rows)
+    answerAgain = setGiven
+    review = createCategoryReview(given)
     return (
       <CategoryReview
         review={review}
@@ -89,6 +95,20 @@ const payee = (name: string) =>
 const inPayee = (name: string, id: string) =>
   payee(name).querySelector<HTMLElement>(`[data-test-id="category-${id}"]`)!
 const picks = () => Object.fromEntries(review.byRow())
+it('keeps every card, and the focus in it, when the preview is read again', () => {
+  show()
+  const cards = [...all('review-likely'), ...all('review-payee')]
+  expect(cards.length).toBeGreaterThan(2)
+  const button = cards[1]!.querySelector('button')!
+  button.focus()
+  answerAgain(structuredClone(ROWS))
+  expect([...all('review-likely'), ...all('review-payee')]).toEqual(cards)
+  cards.forEach((card) => {
+    expect(card.isConnected).toBe(true)
+  })
+  expect(document.activeElement).toBe(button)
+})
+
 const find = (value: string) => {
   const field = one('find') as HTMLInputElement
   field.value = value

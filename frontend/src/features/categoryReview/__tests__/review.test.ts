@@ -58,6 +58,37 @@ describe('the payees', () => {
     expect(filed.map((payee) => payee.payee)).toEqual(['Plumbus'])
   })
 
+  // The preview is read again a moment after it shows, and with every tick. The list is keyed by
+  // these objects: a new one would replace the card under a finger, and drop the focus in it.
+  it('keep their object when read again, all but the one that changed', () => {
+    const rows = [
+      row('Zorblatt', { offers: [offer(EATING)], ready: true }),
+      row('Plumbus', { offers: [offer(SHOPPING)], ready: true }),
+      row('Gazorp'),
+      row('Gazorp', { amount: 7 }),
+      row('Known', { filed: offer(SHOPPING), offers: [offer(SHOPPING)] }),
+    ]
+    const { review, setGiven, dispose } = reviewOf(rows)
+    const all = () => [...review.open(), ...review.filed()]
+    const before = all()
+    setGiven(structuredClone(rows))
+    expect(all().length).toBe(4)
+    all().forEach((payee, i) => {
+      expect(payee, payee.payee).toBe(before[i])
+    })
+
+    // One row of Gazorp's is unticked: its card is new, the others stay.
+    setGiven(structuredClone(rows.filter(({ amount }) => amount !== 7)))
+    for (const payee of all()) {
+      const was = before.find(({ key }) => key === payee.key)
+      if (payee.payee === 'Gazorp') {
+        expect(payee).not.toBe(was)
+        expect(payee.rows).toHaveLength(1)
+      } else expect(payee, payee.payee).toBe(was)
+    }
+    dispose()
+  })
+
   it('are ready only where each row leads with the same offer', () => {
     const { open } = payeesOf([
       row('Zorblatt', { offers: [offer(EATING)], ready: true }),
