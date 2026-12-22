@@ -18,7 +18,8 @@ import AdvancedRows from './AdvancedRows'
 import { AnswerBar, YearRows } from './AnswerParts'
 import { Chevron, Pick, Stepper, stepTo } from './controls'
 import styles from './GrossNet.module.css'
-import { useLocalYear } from './localYear'
+import InApp from './InApp'
+import { useLocalDay } from './localDay'
 import { MAX_AMOUNT, monthsPaid } from './payAdvanced'
 import {
   amountNote,
@@ -28,6 +29,7 @@ import {
   parseAmount,
   payAnswer,
   payOwner,
+  payYear,
   readSettings,
   saveSettings,
   shownAmount,
@@ -38,6 +40,7 @@ import { countedFromAdvanced, yearTotals } from './payTotals'
 import { costTip, ratePair, townName, YEAR_TIP } from './payWords'
 import SourcesSheet from './SourcesSheet'
 import TownPicker from './TownPicker'
+import type { Cents } from '../../../../shared/pay/types'
 import type { PaySettings } from './payForm'
 import type { AdvancedGroup } from './payTotals'
 
@@ -52,8 +55,11 @@ const MODES = [
 export default function GrossNet() {
   const palette = usePagePalette('grossNet')
   const active = usePageActive('grossNet')
-  const thisYear = useLocalYear(active)
+  const today = useLocalDay(active)
+  const thisYear = createMemo(() => payYear(today()))
   const state = useAppState()
+  /** Whose page it is now; `owner` follows it once the last one's pay is put away. */
+  const whose = createMemo(on(() => [state.profileVersion, active()], payOwner))
   /** Whose pay is on screen. Saved under this one, also while another profile is being opened. */
   let owner = payOwner()
   const [settings, setSettings] = createSignal<PaySettings>(readSettings(owner))
@@ -167,6 +173,23 @@ export default function GrossNet() {
     )
     finished = settings().amount
     fill()
+  }
+
+  /** A pay that arrived, taken as the net to find the gross for. */
+  const startFrom = (amount: Cents, withKey: boolean) => {
+    pick({ from: 'net', amount })
+    finished = amount
+    fill()
+    if (withKey) input.focus()
+  }
+  /** What arrives in a month, both jobs together, and how the page calls it. */
+  const monthNet = () => {
+    const m = month()
+    return m && m.net + (totals().second?.net ?? 0)
+  }
+  const netName = () => {
+    if (totals().second) return forYear() ? 'both monthly nets' : 'both nets'
+    return forYear() ? 'the monthly net' : 'this net'
   }
 
   const older = () => olderYearNote(year(), answer().rules.year, answer().townYear)
@@ -430,6 +453,14 @@ export default function GrossNet() {
           <Show when={advanced()}>
             <YearRows totals={totals()} times={times()} />
           </Show>
+          <InApp
+            owner={whose()}
+            today={today()}
+            net={monthNet()}
+            netName={netName()}
+            salaried={settings().kind === 'salary'}
+            onStart={startFrom}
+          />
 
           <p class={styles.foot}>
             Rates for {townName(answer().town)}, {answer().townYear}. For information, not tax

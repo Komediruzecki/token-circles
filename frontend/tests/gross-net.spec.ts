@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test'
 import axe from 'axe-core'
+import { caseStamp, MODES, sweepProfiles, toasts, viaApp } from './form-errors-helpers'
 import { phoneFloors } from './phone-floors'
 import { gotoServerless } from './test-helpers'
 import type { Page } from '@playwright/test'
@@ -470,3 +471,92 @@ test.describe('the year on the person’s calendar', () => {
     await expect(byId(page, 'year')).toHaveValue('2026', { timeout: 30_000 })
   })
 })
+
+/** A day of last month on this machine's calendar. */
+function lastMonth(day: string): string {
+  const d = new Date()
+  d.setDate(1)
+  d.setMonth(d.getMonth() - 1)
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${day}`
+}
+
+interface Category {
+  id: number
+  name: string
+  type: string
+}
+
+for (const mode of MODES) {
+  test.describe(`in the app, ${mode.name}`, () => {
+    let stamp = ''
+    test.afterEach(async ({ page }) => {
+      await sweepProfiles(page, mode, stamp)
+    })
+
+    test('starts from the salary that arrived, and puts the net in Retirement and back', async ({
+      page,
+    }) => {
+      stamp = caseStamp()
+      const goTo = (route: string) =>
+        page.evaluate((hash) => {
+          window.location.hash = hash
+        }, route)
+      const income = page.getByTestId('retirement-input-income')
+      await mode.open(
+        page,
+        'retirement',
+        (p) => p.getByTestId('retirement-mode-advanced'),
+        `Pay ${stamp}`
+      )
+      // The example data has pay of its own: out of totals, it does not count.
+      for (const old of await viaApp<Category[]>(page, 'GET', '/api/categories')) {
+        if (old.type !== 'income') continue
+        await viaApp(page, 'PUT', `/api/categories/${old.id}`, {
+          ...old,
+          exclude_from_totals: true,
+        })
+      }
+      const { id } = await viaApp<Category>(page, 'POST', '/api/categories', {
+        name: 'Pla\u0107a',
+        type: 'income',
+        color: '#2f855a',
+        icon: 'wallet',
+      })
+      for (const [day, amount] of [
+        ['10', 1000],
+        ['24', 370],
+      ] as const) {
+        await viaApp(page, 'POST', '/api/transactions', {
+          type: 'income',
+          description: 'Pay',
+          category_id: id,
+          date: lastMonth(day),
+          amount,
+          currency: 'EUR',
+        })
+      }
+
+      await goTo('grossNet')
+      await byId(page, 'amount').fill('')
+      await expect(byId(page, 'start')).toHaveText(/^Start from [A-Z][a-z]+'s salary, €1,370\.00$/)
+      await byId(page, 'start').press('Enter')
+      await expect(byId(page, 'amount')).toBeFocused()
+      await expect(byId(page, 'amount')).toHaveValue('1,370')
+      await expect(byId(page, 'salary')).toContainText('2 payments, equal to this net')
+
+      const use = byId(page, 'use')
+      await use.click()
+      await expect(use).toHaveText(/has this net$/)
+      await toasts(page).getByRole('button', { name: 'Undo' }).click()
+      await expect(use).toHaveText('Use this net in Retirement')
+      await expect(toasts(page)).toContainText('is back to €')
+      await use.click()
+      await expect(use).toHaveText(/has this net$/)
+
+      // The page that was open all along has it too.
+      await goTo('retirement')
+      await page.getByTestId('retirement-mode-advanced').click()
+      await expect(income).toHaveValue(/^1,?370$/)
+    })
+  })
+}
