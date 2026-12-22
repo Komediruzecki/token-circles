@@ -69,7 +69,7 @@ const CASES: {
       ['Sample market', 'Groceries', 'expense', 420.35],
       ['Sample bus', 'Transport', 'expense', 96.4],
     ],
-    summary: '€3,200 in, €1,616.75 out, €1,583.25 kept.',
+    summary: '€3,200.00 in, €1,616.75 out, €1,583.25 kept.',
     left: ['Salary'],
     right: ['Rent', 'Groceries', 'Transport', 'Kept'],
   },
@@ -83,7 +83,7 @@ const CASES: {
       ['Sample rent', 'Rent', 'expense', 1100],
       ['Sample market', 'Groceries', 'expense', 380],
     ],
-    summary: '€3,453.25 in, €1,480 out, €1,973.25 kept.',
+    summary: '€3,453.25 in, €1,480.00 out, €1,973.25 kept.',
     left: ['Salary', 'Side work', 'Interest'],
     right: ['Rent', 'Groceries', 'Kept'],
   },
@@ -97,7 +97,7 @@ const CASES: {
       ['Sample refund', 'Refund', 'income', 40],
       ['Sample rent', 'Rent', 'expense', 1200],
     ],
-    summary: '€9,755.50 in, €1,200 out, €8,555.50 kept.',
+    summary: '€9,755.50 in, €1,200.00 out, €8,555.50 kept.',
     left: ['Salary', '3 more'],
     right: ['Rent', 'Kept'],
   },
@@ -193,7 +193,7 @@ const CASES: {
     period: '2015-05',
     hash: 'from=2015-05-01&to=2015-06-30',
     rows: [],
-    summary: '€1,000 in, €4,110.60 out, €3,110.60 from savings.',
+    summary: '€1,000.00 in, €4,110.60 out, €3,110.60 from savings.',
     left: ['Salary', 'From savings'],
     right: ['Rent', 'Groceries'],
   },
@@ -354,6 +354,10 @@ async function measure(page: Page) {
           const amount = (/€([\d,.]+)/.exec(label)?.[1] ?? '0').replace(/[,.]$/, '')
           return { name, cents: Math.round(Number(amount.replace(/,/g, '')) * 100) }
         })
+    // Every amount as written in the card: with its cents, or all of them without.
+    const written = new Set(
+      ((card.textContent ?? '').match(/€[\d,]+(?:\.\d\d)?/g) ?? []).map((a) => a.includes('.'))
+    )
     const targets = rows
       .filter((r) => r instanceof HTMLElement)
       .map((r) => Math.round(r.getBoundingClientRect().height))
@@ -369,6 +373,7 @@ async function measure(page: Page) {
       cut: texts.filter((t) => t.cut).map((t) => t.text),
       outOfCard: texts.filter((t) => t.out).map((t) => t.text),
       minTarget: targets.length ? Math.min(...targets) : null,
+      forms: written.size,
       left: side('left'),
       right: side('right'),
       sideways: document.documentElement.scrollWidth - window.innerWidth,
@@ -482,6 +487,7 @@ test.describe('the cash flow chart', () => {
             whole(sum(m.left) - savings),
             whole(sum(m.right) - kept),
           ])
+          expect(m.forms, `${c.name}: amounts with and without cents in one card`).toBe(1)
           expect(m.minFont, `${c.name}: text under 12 px`).toBeGreaterThanOrEqual(12)
           expect(m.lowContrast, `${c.name}: text under 4.5:1`).toEqual([])
           expect(m.cut, `${c.name}: cut text`).toEqual([])
