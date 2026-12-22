@@ -124,6 +124,9 @@ const ALSO_INVALIDATES: Record<string, readonly string[]> = {
   bills: ['transactions', 'dashboard'],
   // Renaming or deleting a category re-labels transactions and re-buckets every derived view.
   categories: ['dashboard', 'analytics', 'budgets', 'reports', 'people'],
+  // What a loan owes counts in net worth, on the Dashboard, on Accounts and as Retirement's start;
+  // and a loan's answer switches its property with it.
+  loans: ['accounts', 'dashboard'],
   // Budget allocation changes what the dashboard's budget card reports.
   budgets: ['dashboard'],
   // People changes (renaming, merging, linking a household profile) move transactions and net worth.

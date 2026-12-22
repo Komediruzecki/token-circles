@@ -45,7 +45,7 @@ import {
   saveWidgetPrefs,
   widgetsAtDefaults,
 } from '../../core/dashboardWidgets'
-import { entityVersion } from '../../core/dataVersions'
+import { asOneWrite, entityVersion } from '../../core/dataVersions'
 import { isExampleProfileName } from '../../core/demoMode'
 import { gettingStartedKnown, gettingStartedRecord } from '../../core/gettingStarted'
 import {
@@ -535,6 +535,8 @@ export default function DashboardRedesign() {
     await Promise.all([metricsPromise, chartsPromise])
   }
 
+  /** The page's latest read, for an action here that waits for what it changed. */
+  let lastRead: Promise<void> = Promise.resolve()
   refetchOnActive(
     'dashboard',
     () => [
@@ -546,7 +548,7 @@ export default function DashboardRedesign() {
       selectedTagId(),
     ],
     () => {
-      void refreshDashboard()
+      lastRead = refreshDashboard()
     }
   )
 
@@ -731,22 +733,21 @@ export default function DashboardRedesign() {
   const countLoans = async () => {
     setAskBusy(true)
     setAskError(null)
-    let saved = 0
     try {
-      for (const loan of askLoans()) {
-        await apiPut(`/api/loans/${loan.id}`, { in_net_worth: 1 }, { profileId: loan.profile_id })
-        saved++
-      }
+      // However many loans, the pages that show net worth read it again once, this one too.
+      await asOneWrite(async () => {
+        for (const loan of askLoans()) {
+          await apiPut(`/api/loans/${loan.id}`, { in_net_worth: 1 }, { profileId: loan.profile_id })
+        }
+      })
       setAskAgain(false)
-      await refreshDashboard()
     } catch (error) {
       // What was counted shows in the figure, and the card stays on the loans still open.
       setAskError(cardFailure(error))
       setAskAgain(true)
-      if (saved > 0) await refreshDashboard()
-    } finally {
-      setAskBusy(false)
     }
+    await lastRead
+    setAskBusy(false)
   }
   const netWorthLineShown = () => {
     const line = netWorthLine(metrics()?.netWorth)

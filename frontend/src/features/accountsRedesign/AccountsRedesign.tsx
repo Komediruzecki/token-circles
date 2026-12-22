@@ -45,7 +45,7 @@ import { plainMessage } from '../../core/apiError'
 import { activeProfileId } from '../../core/apiProfileScope'
 import { useAppState } from '../../core/appStore'
 import { listWaiting } from '../../core/checkedPeriod'
-import { entityVersion } from '../../core/dataVersions'
+import { asOneWrite, entityVersion } from '../../core/dataVersions'
 import { headerAddsShown } from '../../core/orbitAdd'
 import { usePageAdds } from '../../core/pageAddsRegistry'
 import { signalPageReady } from '../../core/pageTransition'
@@ -238,12 +238,16 @@ export default function AccountsRedesign() {
   }
 
   // A new property's housing loans, ticked under its fields: saved, each ticked one is tied to it
-  // and counted. Ticked from the start when the dialog came from "Add your home's value".
+  // and counted. Ticked from the start when the dialog came from "Add your home's value". Only the
+  // open profile's: the property is added to it, and a loan's property is of the loan's profile.
   const [ticksByDefault, setTicksByDefault] = createSignal(false)
   const [toggledLoans, setToggledLoans] = createSignal<ReadonlySet<number>>(new Set())
   const homeLoans = createMemo(() =>
     (worth()?.loanLines ?? []).filter(
-      (line) => line.property_account_id === null && isHousingLoanName(line.name)
+      (line) =>
+        line.property_account_id === null &&
+        isHousingLoanName(line.name) &&
+        (line.profile_id ?? activeProfileId()) === activeProfileId()
     )
   )
   const loanTicked = (id: number) => ticksByDefault() !== toggledLoans().has(id)
@@ -258,20 +262,23 @@ export default function AccountsRedesign() {
   const tieHomeLoans = async (homeId: number | null, homeName: string, fromQuestion: boolean) => {
     const ticked = homeLoans().filter((loan) => loanTicked(loan.id))
     const failed: string[] = []
-    if (homeId !== null) {
-      for (const loan of ticked) {
-        try {
-          await apiPut(`/api/loans/${loan.id}`, { property_account_id: homeId, in_net_worth: 1 })
-        } catch {
-          failed.push(loan.name)
+    // One write for the pages that show net worth, this one among them, however many loans.
+    await asOneWrite(async () => {
+      if (homeId !== null) {
+        for (const loan of ticked) {
+          try {
+            await apiPut(`/api/loans/${loan.id}`, { property_account_id: homeId, in_net_worth: 1 })
+          } catch {
+            failed.push(loan.name)
+          }
         }
+      } else {
+        failed.push(...ticked.map((loan) => loan.name))
       }
-    } else {
-      failed.push(...ticked.map((loan) => loan.name))
-    }
-    // The loans "Add your home's value" named: counted once the home is in.
-    if (fromQuestion) await countLoansAfterHome()
-    else forgetHomeLoans()
+      // The loans "Add your home's value" named: counted once the home is in.
+      if (fromQuestion) await countLoansAfterHome()
+      else forgetHomeLoans()
+    })
     if (failed.length > 0) {
       const names = failed.join(' and ')
       showToast(
@@ -279,7 +286,6 @@ export default function AccountsRedesign() {
         'error'
       )
     }
-    await loadAccounts()
   }
 
   const accountForm = createAccountForm({
@@ -289,7 +295,7 @@ export default function AccountsRedesign() {
         const fromQuestion = homeWanted
         homeWanted = false
         setModalMode(null)
-        // Each write tells the pages that read loans; the list here reads again.
+        // The list here follows the loans' writes, as the other pages do.
         void tieHomeLoans(accountForm.createdId(), accountForm.values.name.trim(), fromQuestion)
       } else {
         closeModal()
