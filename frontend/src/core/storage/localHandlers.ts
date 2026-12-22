@@ -18,6 +18,9 @@ export {
   profilesUpdate,
 } from './handlers/profiles'
 
+// Car costs
+export { carCostsGet, carCostsSave } from './handlers/carCosts'
+
 // Settings
 export { settingsGet, settingsUpdate, storageModeGet, storageModeSet } from './handlers/settings'
 

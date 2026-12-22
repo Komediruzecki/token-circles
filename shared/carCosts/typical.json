@@ -1,0 +1,249 @@
+{
+  "schemaVersion": 1,
+  "country": "HR",
+  "currency": "EUR",
+  "about": "Typical figures for the Car costs calculator: what a part of a car's cost is taken to be until the person types theirs or their entries show it. Every figure names its source, the day it is valid from and the day it was read there. basis: published = read on that page; secondHand = that page quotes someone else; workedOut = our arithmetic from the figures its note names; chosen = no source was found, so it is a round figure we picked. Amounts are in euros.",
+  "figures": {
+    "petrolPrice": {
+      "value": 1.56,
+      "unit": "EUR a litre",
+      "from": "2026-12-15",
+      "checked": "2026-12-22",
+      "basis": "published",
+      "source": "nafta.hr, the regulated prices",
+      "url": "https://nafta.hr/sr/zvanicne-nove-cene-goriva-u-hrvatskoj-od-15-decembra-2026/"
+    },
+    "dieselPrice": {
+      "value": 1.7,
+      "unit": "EUR a litre",
+      "from": "2026-12-15",
+      "checked": "2026-12-22",
+      "basis": "published",
+      "source": "nafta.hr, the regulated prices",
+      "url": "https://nafta.hr/sr/zvanicne-nove-cene-goriva-u-hrvatskoj-od-15-decembra-2026/"
+    },
+    "electricityPrice": {
+      "value": 0.18,
+      "unit": "EUR a kWh",
+      "from": "2026-01-01",
+      "checked": "2026-12-22",
+      "basis": "secondHand",
+      "source": "euenergyprices.eu, quoting Eurostat for the first half of 2026",
+      "url": "https://www.euenergyprices.eu/en/electricity/hr",
+      "note": "Charging at home, taxes included. Public chargers cost two to four times as much."
+    },
+    "petrolUse": {
+      "value": 6.5,
+      "unit": "litres per 100 km",
+      "from": "2024-03-01",
+      "checked": "2026-12-22",
+      "basis": "secondHand",
+      "source": "tonivitali.com, a worked example",
+      "url": "https://tonivitali.com/stvaran-trosak-posjedovanja-auta/",
+      "note": "No average for Croatia was found. Cars in Germany average 7.4 litres, petrol and diesel together."
+    },
+    "dieselUse": {
+      "value": 5.8,
+      "unit": "litres per 100 km",
+      "from": null,
+      "checked": "2026-12-22",
+      "basis": "chosen",
+      "source": null,
+      "url": null
+    },
+    "hybridUse": {
+      "value": 5,
+      "unit": "litres per 100 km",
+      "from": null,
+      "checked": "2026-12-22",
+      "basis": "chosen",
+      "source": null,
+      "url": null
+    },
+    "electricUse": {
+      "value": 18,
+      "unit": "kWh per 100 km",
+      "from": "2026-11-05",
+      "checked": "2026-12-22",
+      "basis": "workedOut",
+      "source": "ADAC's consumption tests",
+      "url": "https://www.adac.de/rund-ums-fahrzeug/tests/elektromobilitaet/stromverbrauch-elektroautos-adac-test/",
+      "note": "16.5 to 17.4 for compact cars and 19.2 across 30 newer models, charging losses included."
+    },
+    "compulsoryInsurance": {
+      "value": 163,
+      "unit": "EUR a year",
+      "from": "2024-01-01",
+      "checked": "2026-12-11",
+      "basis": "secondHand",
+      "source": "top7.hr, quoting the Croatian Insurance Bureau for 2024",
+      "url": "https://top7.hr/en/finance/cheapest-car-insurance",
+      "note": "Compulsory insurance only."
+    },
+    "service": {
+      "value": 0.04,
+      "unit": "EUR a km",
+      "from": "2024-03-01",
+      "checked": "2026-12-22",
+      "basis": "workedOut",
+      "source": "tonivitali.com, a worked example",
+      "url": "https://tonivitali.com/stvaran-trosak-posjedovanja-auta/",
+      "note": "€600 a year at 15,000 km."
+    },
+    "tyres": {
+      "value": 0.01,
+      "unit": "EUR a km",
+      "from": "2026-12-01",
+      "checked": "2026-12-22",
+      "basis": "workedOut",
+      "source": "shop prices on jeftinije.hr",
+      "url": "https://www.jeftinije.hr/L3/928",
+      "note": "Two sets of about €300 over 60,000 km."
+    },
+    "depositRate": {
+      "value": 1.55,
+      "unit": "percent a year",
+      "from": "2026-10-01",
+      "checked": "2026-12-22",
+      "basis": "published",
+      "source": "informator.hr, the central bank's averages for October 2026",
+      "url": "https://informator.hr/vijesti/10372",
+      "note": "New household term deposits of up to a year."
+    },
+    "loanRate": {
+      "value": 5.37,
+      "unit": "percent a year",
+      "from": "2026-10-01",
+      "checked": "2026-12-22",
+      "basis": "published",
+      "source": "informator.hr, the central bank's averages for October 2026",
+      "url": "https://informator.hr/vijesti/10372",
+      "note": "Household loans without a set purpose, not car loans."
+    }
+  },
+  "usualCar": {
+    "about": "What the five questions start from. Chosen, not averages: the distance is near the 13,000 km a year that national traffic and registration figures give.",
+    "worth": 8000,
+    "ageYears": 8,
+    "kmPerYear": 12000,
+    "engineCc": 1500,
+    "powerKw": 77,
+    "electricPowerKw": 100
+  },
+  "valueLost": {
+    "from": "2022-03-31",
+    "checked": "2026-12-22",
+    "basis": "workedOut",
+    "source": "US Bureau of Labor Statistics, cars sold from 1996 to 2022",
+    "url": "https://www.bls.gov/opub/mlr/2024/highcharts/data/autos-chart-1.stm",
+    "note": "Within 1.4 points of the published curve in each of the first ten years. No curve for Croatia was found.",
+    "steps": [
+      { "belowAge": 1, "percent": 24 },
+      { "belowAge": 7, "percent": 12 },
+      { "belowAge": null, "percent": 9 }
+    ]
+  },
+  "registration": {
+    "station": {
+      "from": "2024-09-17",
+      "checked": "2026-12-22",
+      "basis": "published",
+      "source": "Narodne novine 105/2024 and 155/2022, fees at inspection stations",
+      "url": "https://narodne-novine.nn.hr/clanci/sluzbeni/full/2024_09_105_1812.html",
+      "note": "Before VAT, which is added. Collecting is charged once for each charge collected, but not for the vehicle tax.",
+      "vatPercent": 25,
+      "inspection": 23.36,
+      "emissions": { "petrol": 15.25, "hybrid": 15.25, "diesel": 15.71, "electric": 0 },
+      "documents": 7.06,
+      "collectingEach": 2.64,
+      "certifying": 7.06,
+      "forms": 1.43
+    },
+    "roadFee": {
+      "from": "2026-01-01",
+      "until": "2027-02-28",
+      "checked": "2026-12-22",
+      "basis": "published",
+      "source": "Narodne novine 155/2025, the yearly fee for public roads",
+      "url": "https://narodne-novine.nn.hr/clanci/sluzbeni/full/2025_12_155_2333.html",
+      "note": "Follows inflation from 1 March 2027.",
+      "electric": 38.4,
+      "steps": [
+        { "upToCc": 1000, "amount": 38.4 },
+        { "upToCc": 1600, "amount": 79.6 },
+        { "upToCc": 2000, "amount": 95.6 },
+        { "upToCc": 2500, "amount": 159.2 },
+        { "upToCc": null, "amount": 254.8 }
+      ]
+    },
+    "environment": {
+      "from": "2021-01-16",
+      "checked": "2026-12-22",
+      "basis": "published",
+      "source": "Narodne novine 114/2014, 147/2014 and 2/2021, the environment fund's charge",
+      "url": "https://narodne-novine.nn.hr/clanci/sluzbeni/2021_01_2_26.html",
+      "note": "In kuna, at the fixed 7.5345 for a euro. Without a CO2 figure the engine, the fuel and the emission class decide, as the regulation says; the class is taken from the year of first registration.",
+      "baseKuna": 33.25,
+      "kunaPerEuro": 7.5345,
+      "distance": [
+        { "below": 10000, "times": 1 },
+        { "upTo": 20000, "times": 1.5 },
+        { "upTo": null, "times": 2 }
+      ],
+      "hybridTimes": 0.5,
+      "electricTimes": 0,
+      "co2FromYear": 2010,
+      "co2": [
+        { "upTo": 90, "times": 0.5 },
+        { "upTo": 100, "times": 0.7 },
+        { "upTo": 110, "times": 0.9 },
+        { "upTo": 120, "times": 1 },
+        { "upTo": 130, "times": 1.1 },
+        { "upTo": 140, "times": 1.3 },
+        { "upTo": 160, "times": 1.6 },
+        { "upTo": 180, "times": 2 },
+        { "upTo": 200, "times": 2.5 },
+        { "upTo": 225, "times": 3.5 },
+        { "upTo": 250, "times": 5 },
+        { "upTo": 300, "times": 8 },
+        { "upTo": null, "times": 15 }
+      ],
+      "emissionClass": [
+        { "fromYear": 2011, "times": 1 },
+        { "fromYear": 2006, "times": 1.2 },
+        { "fromYear": 2001, "times": 1.5 },
+        { "fromYear": 1997, "times": 1.9 },
+        { "fromYear": null, "times": 2.4 }
+      ],
+      "engine": {
+        "petrol": [
+          { "below": 1600, "times": 1 },
+          { "upTo": 2200, "times": 1.3 },
+          { "upTo": null, "times": 1.8 }
+        ],
+        "diesel": [
+          { "below": 2000, "times": 1 },
+          { "upTo": 2500, "times": 1.3 },
+          { "upTo": null, "times": 1.8 }
+        ]
+      },
+      "fuel": { "petrol": 1, "diesel": 1.2 }
+    },
+    "vehicleTax": {
+      "from": "2017-01-01",
+      "checked": "2026-12-22",
+      "basis": "published",
+      "source": "Tax Administration, the yearly tax on road vehicles",
+      "url": "https://porezna-uprava.gov.hr/en/vlasnik-osobnog-automobila/4444",
+      "note": "By engine power and age. Nothing from ten years on.",
+      "ages": [2, 5, 10],
+      "steps": [
+        { "upToKw": 55, "amounts": [40, 33, 27] },
+        { "upToKw": 70, "amounts": [53, 46, 33] },
+        { "upToKw": 100, "amounts": [80, 66, 53] },
+        { "upToKw": 130, "amounts": [119, 93, 80] },
+        { "upToKw": null, "amounts": [199, 159, 133] }
+      ]
+    }
+  }
+}
