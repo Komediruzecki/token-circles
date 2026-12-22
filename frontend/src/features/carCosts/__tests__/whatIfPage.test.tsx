@@ -342,7 +342,10 @@ describe('Afford', () => {
       body: JSON.stringify(body),
     })
     expect(reply.ok).toBe(true)
+    return ((await reply.json()) as { id: number }).id
   }
+  /** An amount without the share of net pay under it. */
+  const amount = (id: string) => units(at(id)!.firstChild!.textContent ?? '')
 
   /** Three months of pay and rent. */
   async function months() {
@@ -388,13 +391,8 @@ describe('Afford', () => {
     expect(text('car-pay')).toContain('Average of 3 months')
     expect(text('car-kept')).toBe('€1,200')
     // Nothing is ticked, so nothing in the entries would go with this car.
-    const leaves =
-      units(
-        text('car-another-leaves')
-          .split('.')[0]
-          .replace(/\d+$/, (n) => n)
-      ) || 0
-    expect(leaves).toBeGreaterThan(0)
+    expect(amount('car-another-leaves')).toBeGreaterThan(0)
+    expect(amount('car-would-keep')).toBe(1200 - amount('car-another-leaves'))
     type('car-net-pay', '3000')
     expect(text('car-pay')).not.toContain('Average of')
     expect(text('car-kept')).toBe('€1,800')
@@ -402,6 +400,46 @@ describe('Afford', () => {
       expect(text('car-tab-status')).toBe('Saved')
     })
     expect((await stored()).whatIf.pay).toBe(3000)
+  })
+
+  it('adds back what the entries hold for this car, and no loan or bill they never paid', async () => {
+    await months()
+    const car = await add('/api/categories', { name: 'Fuel', type: 'expense' })
+    for (const month of ['09', '10', '11']) {
+      await add('/api/transactions', {
+        date: `2026-${month}-14`,
+        type: 'expense',
+        amount: 100,
+        category_id: car,
+        description: '',
+      })
+    }
+    const loan = await add('/api/loans', {
+      name: 'Car Loan',
+      principal: 12000,
+      interest_rate: 5,
+      start_date: '2025-07-01',
+      term_months: 48,
+    })
+    const insurance = await add('/api/bills', {
+      name: 'Car Insurance',
+      amount: 120,
+      frequency: 'monthly',
+      due_date: '2026-12-28',
+    })
+    await put({
+      worth: 9000,
+      picks: [
+        { from: 'category', id: car, part: 'energy' },
+        { from: 'loan', id: loan, part: 'loan' },
+        { from: 'bill', id: insurance, part: 'insurance' },
+      ],
+    })
+    await open('afford')
+    await waitFor(() => {
+      expect(text('car-kept')).toBe('€1,100')
+    })
+    expect(amount('car-would-keep')).toBe(1200 - amount('car-another-leaves'))
   })
 
   it('opens the line under the other car’s price into its terms', async () => {

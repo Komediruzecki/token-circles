@@ -61,8 +61,10 @@ const group = (category: number | null, name: string, seen: string | null, cents
   name,
   bill: null,
   seen,
+  loan: null,
   entries: 1240,
   cents: YEAR.map(() => cents),
+  spent: 12 * cents,
 })
 const FOUND = {
   months: YEAR,
@@ -97,6 +99,7 @@ const FOUND = {
       profile: 1,
       owed: 9650000000,
       payment: 168200000,
+      spent: 0,
       debt: Array.from({ length: 72 }, (_, i) => ({
         interest: 1000,
         principal: 134027777,

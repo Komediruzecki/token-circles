@@ -495,7 +495,7 @@ export function carFromPlan(
   plan: CarPlan,
   today: string,
   currency: string,
-  found?: FoundCosts
+  found?: Pick<FoundCosts, 'running' | 'loan'>
 ): Car {
   const registered = registeredCar(plan, today);
   const { power, kmPerYear, age } = registered;

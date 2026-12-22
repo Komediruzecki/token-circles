@@ -257,7 +257,16 @@ describe('a cheaper car', () => {
         insurance: { cents: 90000, source: 'bill' },
         registration: { cents: 40000, source: 'bill' },
       },
-      loan: { id: 4, name: 'Car Loan', profile: 1, owed: 100000, payment: 10000, debt: [] },
+      loan: {
+        id: 4,
+        name: 'Car Loan',
+        profile: 1,
+        owed: 100000,
+        payment: 10000,
+        debt: [],
+        spent: 0,
+      },
+      held: 0,
     }
     const { car } = otherCar('cheaper', ask({}, {}, { found }))
     expect(car.running.energy).toEqual({ cents: 150000, source: 'entries' })
@@ -322,6 +331,7 @@ describe('driving less', () => {
     const found: FoundCosts = {
       running: { energy: { cents: 150000, source: 'entries' } },
       loan: null,
+      held: 0,
     }
     expect(drivenLess(ask({}, { lessKm: 8000 }, { found })).running.energy.cents).toBe(100000)
     const own = ask({ use: 6, energyPrice: 1.5 }, { lessKm: 8000 })
