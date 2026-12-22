@@ -190,6 +190,10 @@
   text-align: start;
 }
 
+.row .what {
+  font-size: 16px;
+}
+
 .row b {
   font-weight: 500;
 }
@@ -322,7 +326,6 @@
   left: 0;
   width: 100%;
   height: var(--roll);
-  background: var(--copper-coins, none) 0 0 / 100% 100% no-repeat;
   pointer-events: none;
   transition: clip-path var(--motion-base) var(--ease-standard);
 }
@@ -335,10 +338,6 @@
 
 :global([data-theme='light']) .ghost {
   mix-blend-mode: multiply;
-}
-
-.green {
-  background-image: var(--green-coins, none);
 }
 
 .parts {
@@ -764,12 +763,5 @@
 
   .sheet {
     animation: none;
-  }
-}
-
-/* The coins are the drawing itself, not a decoration of the text: forced colours keep them. */
-@media (forced-colors: active) {
-  .coins {
-    forced-color-adjust: none;
   }
 }

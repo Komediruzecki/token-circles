@@ -43,7 +43,7 @@ const cut = (from: number, to: number) =>
 export default function PaySlip(props: Props) {
   let slip!: HTMLDivElement
   let roll!: HTMLDivElement
-  let green!: HTMLElement
+  let green!: HTMLCanvasElement
   const rows: Partial<Record<Line['id'], HTMLDivElement>> = {}
   const [drawn, setDrawn] = createSignal(false)
 
@@ -140,62 +140,47 @@ export default function PaySlip(props: Props) {
     )
   }
 
-  // The metals, drawn for this width and theme. A short blob address: a data address this long is
-  // copied on every style pass, which made typing three times slower.
-  const urls = new Map<string, string>()
-  let round = 0
-  const draw = async () => {
+  // The metals, drawn once for this width and theme, then copied onto every slice. Canvases and not
+  // CSS pictures: those need an address, and the content policy allows no blob images.
+  const draw = () => {
     const { width, height } = roll.getBoundingClientRect()
-    const now = ++round
     const dark = theme.isDark()
-    const drawings = [
-      ['--copper-coins', drawRoll(width, height, 'copper', dark)],
-      ['--green-coins', drawRoll(width, height, 'verdigris', dark)],
-    ] as const
-    for (const [name, canvas] of drawings) {
-      if (!canvas) return
-      const blob = await new Promise<Blob | null>((done) => {
-        canvas.toBlob(done)
-      })
-      if (!blob || now !== round) return
-      const old = urls.get(name)
-      const url = URL.createObjectURL(blob)
-      urls.set(name, url)
-      slip.style.setProperty(name, `url(${url})`)
-      if (old)
-        setTimeout(() => {
-          URL.revokeObjectURL(old)
-        }, 1000)
+    const copper = drawRoll(width, height, 'copper', dark)
+    const verdigris = drawRoll(width, height, 'verdigris', dark)
+    if (!copper || !verdigris) return
+    for (const canvas of slip.querySelectorAll('canvas')) {
+      canvas.width = copper.width
+      canvas.height = copper.height
+      canvas.getContext('2d')?.drawImage(canvas === green ? verdigris : copper, 0, 0)
     }
     setDrawn(true)
   }
 
   onMount(() => {
     if (typeof ResizeObserver === 'undefined') return
-    let width = 0
+    let last = ''
     let later: ReturnType<typeof setTimeout> | undefined
-    const sized = new ResizeObserver(([entry]) => {
-      const next = Math.round(entry?.contentRect.width ?? 0)
-      // Zero is the page being hidden; the old drawing still fits when it is back.
-      if (next === 0 || next === width) return
-      const first = width === 0
-      width = next
+    const look = () => {
+      const width = Math.round(roll.getBoundingClientRect().width)
+      // Zero is the page being hidden. Back on screen it is looked at again: the theme may have
+      // changed meanwhile.
+      const next = `${width} ${theme.isDark()}`
+      if (width === 0 || next === last) return
+      const first = last === ''
+      last = next
       fit()
       clearTimeout(later)
-      later = setTimeout(() => void draw(), first ? 0 : 150)
-    })
+      later = setTimeout(draw, first ? 0 : 150)
+    }
+    const sized = new ResizeObserver(look)
     sized.observe(roll)
-    const themed = new MutationObserver(() => {
-      if (width > 0) void draw()
-    })
+    const themed = new MutationObserver(look)
     themed.observe(document.documentElement, { attributeFilter: ['data-theme'] })
     onCleanup(() => {
       clearTimeout(later)
       sized.disconnect()
       themed.disconnect()
-      round++
       settle()
-      for (const url of urls.values()) URL.revokeObjectURL(url)
     })
   })
 
@@ -227,7 +212,7 @@ export default function PaySlip(props: Props) {
         </small>
       </dt>
       <dd>
-        <i
+        <canvas
           class={styles.coins}
           data-coins=""
           aria-hidden="true"
@@ -243,13 +228,9 @@ export default function PaySlip(props: Props) {
   return (
     <div ref={slip} class={styles.slip}>
       <div ref={roll} class={styles.roll} aria-hidden="true" data-test-id="gross-net-roll">
-        <i class={`${styles.coins} ${styles.ghost}`} />
-        <i class={styles.coins} style={{ 'clip-path': cut(0, kept()) }} />
-        <i
-          ref={green}
-          class={`${styles.coins} ${styles.green}`}
-          style={{ 'clip-path': cut(0, kept()) }}
-        />
+        <canvas class={`${styles.coins} ${styles.ghost}`} />
+        <canvas class={styles.coins} style={{ 'clip-path': cut(0, kept()) }} />
+        <canvas ref={green} class={styles.coins} style={{ 'clip-path': cut(0, kept()) }} />
       </div>
       <dl class={styles.parts}>
         <Row id="pillar1" />

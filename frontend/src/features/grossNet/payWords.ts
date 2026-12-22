@@ -105,7 +105,7 @@ export function paySources(answer: PayAnswer): PaySource[] {
       ...CONTRIBUTIONS,
     },
     {
-      name: `Lower first-pillar base, gross under ${wholeEuro(relief?.to ?? 0)}`,
+      name: `Low-pay relief, gross under ${wholeEuro(relief?.to ?? 0)}`,
       value: `up to ${wholeEuro(relief?.full ?? 0)} less`,
       from: 'Contributions Act, article 21.a',
       href: `${GAZETTE}2023_10_114_1611.html`,

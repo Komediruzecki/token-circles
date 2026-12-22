@@ -177,8 +177,15 @@ describe('the year', () => {
       "No 2031 rules or town rates here yet. Counted with 2027's."
     )
     expect(at('gross-net-page').textContent).toContain('Rates for Zagreb, 2027.')
+    press('gross-net-town')
+    expect(at('gross-net-towns-older').textContent).toBe(
+      "No 2031 town rates here yet. Counted with 2027's."
+    )
+    key(at('gross-net-town-search'), 'Escape')
     choose(year(), '2027')
     expect(find('gross-net-older')).toBeNull()
+    press('gross-net-town')
+    expect(find('gross-net-towns-older')).toBeNull()
   })
 })
 

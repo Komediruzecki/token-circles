@@ -11,13 +11,14 @@ All notable changes to Token Circles are documented here. The format is based on
 
 ### Gross to net: the page
 
-- **`#grossNet`, "Gross to net (Croatia)"**, first in Calculators (`frontend/src/features/grossNet/`). Amount, town and
-  children in, net or gross out, on the engine of the block below. It wears patina (`usePagePalette`).
+- **`#grossNet`, "Gross to net (Croatia)"**, first in Calculators
+  (`frontend/src/features/grossNet/`). Amount, town and children in, net or gross out, on the engine
+  of the block below. It wears patina (`usePagePalette`).
 - **The roll.** The gross is a hundred coin edges drawn on a canvas once per width and theme
-  (`coinRoll.ts`), handed to CSS as two blob addresses. Each part is the whole roll cut with
-  `clip-path`, so it falls to its line from where it lay; only `transform` and `clip-path` move, four
-  moves of 320 ms one after another, none under reduced motion. When words would touch coins, every line
-  puts its coins below (`fit` in `PaySlip.tsx`).
+  (`coinRoll.ts`) and copied onto one canvas per slice, so the content policy needs no new kind of
+  image. Each part is the whole roll cut with `clip-path`, so it falls to its line from where it lay.
+  Only `transform` and `clip-path` move: four moves of 320 ms one after another, none under reduced
+  motion. When words would touch coins, every line puts its coins below (`fit` in `PaySlip.tsx`).
 - **The year** follows the person's calendar (`localYear.ts`: at their midnight, and when a sleeping
   device wakes) until they pick one. Rules or town rates older than the year asked for are named on
   screen (`olderYearNote`).

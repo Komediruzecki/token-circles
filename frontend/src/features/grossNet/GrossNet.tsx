@@ -121,6 +121,7 @@ export default function GrossNet() {
       <header class={styles.header} data-test-id="gross-net-header">
         <PageTitle data-tour="calc-grossnet">Gross to net</PageTitle>
         <div class={styles.when}>
+          <InfoTip text={YEAR_TIP} leading testId="gross-net-year-tip" />
           <span>
             Croatia<span class={styles.paidIn}>, paid in</span>
           </span>
@@ -143,7 +144,6 @@ export default function GrossNet() {
               <path d="M5 9l7 7 7-7" />
             </svg>
           </span>
-          <InfoTip text={YEAR_TIP} leading testId="gross-net-year-tip" />
         </div>
         <div class={styles.actions}>
           <GlobalHeaderActions page="grossNet" />

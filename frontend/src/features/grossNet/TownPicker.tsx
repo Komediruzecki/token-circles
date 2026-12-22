@@ -6,6 +6,7 @@
 import { createEffect, createMemo, createSignal, For, on, onMount, Show } from 'solid-js'
 import { findTowns, townRates } from '../../../../shared/pay/hrTowns'
 import styles from './GrossNet.module.css'
+import { olderYearNote } from './payForm'
 import PaySheet from './PaySheet'
 import { ratePair } from './payWords'
 import type { PayTown } from '../../../../shared/pay/hrTowns'
@@ -26,6 +27,11 @@ export default function TownPicker(props: Props) {
   const [text, setText] = createSignal('')
   const found = createMemo(() => findTowns(text()))
   const [at, setAt] = createSignal(-1)
+  /** The rates in the list, when they are not the year's own. */
+  const older = () => {
+    const first = found()[0]
+    return first ? olderYearNote(props.year, props.year, townRates(first, props.year).year) : ''
+  }
   const optionId = (code: number) => `gross-net-town-${code}`
 
   onMount(() => {
@@ -90,6 +96,11 @@ export default function TownPicker(props: Props) {
           onKeyDown={onKeyDown}
         />
       </div>
+      <Show when={older()}>
+        <p class={styles.none} data-test-id="gross-net-towns-older">
+          {older()}
+        </p>
+      </Show>
       <p class={styles.none} role="status">
         <Show when={found().length === 0}>No town called "{text().trim()}".</Show>
       </p>
