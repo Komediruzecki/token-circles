@@ -121,6 +121,7 @@ the 14th, 14 days against all 30 or 31 of the month before (`worker/src/routes/d
   and no Set-Cookie with a Domain except the line clearing the old cookie.
 ### The import files a row only where the person's own rows back it (#0000)
 ### Sorting an import by payee before it goes in (#0000)
+### Sorting an import by payee before it goes in (#930)
 
 Last of three: #919 records who filed a row, #924 decides, and this shows the open rows on the
 preview. The owner picked direction A (a list by payee) from a mockup round on 21 December 2026,
