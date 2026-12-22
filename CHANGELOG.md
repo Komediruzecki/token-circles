@@ -39,6 +39,7 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **A plan you cancelled no longer comes back ticked in the scan.** A subscription that stopped charging months before your latest statement is still listed, unticked, and Getting started leaves it out.
 - **Bills, Budgets and Emergency Fund count what is really due.** Remaining this month on Bills is what's left to pay by the month's end, a yearly bill in full in its month, and a budget's forecast counts each bill once, so rent paid at its budget no longer reads as running hot. Emergency Fund averages your full months, as Progress does, and Housing counts a yearly subscription as a twelfth a month.
 - **Net worth shows the accounts it adds up, and every calendar starts its week on the same day.** Its info panel lists each account and its balance, and Bills, the Dashboard and the period picker start the week on Monday, or on Sunday for the United States.
+- **The page stays put when you open something on it.** Opening a loan, a bill's editor, Mark paid or an account's checks used to blank the whole page to "Loading..." first.
 - **Bills, Loans and Net worth show every profile you pick.** Signed in with several profiles selected, Bills and its calendar, Loans, Net worth's accounts and the budget alerts held only the active profile's rows; they now hold each one's, at the level it is shared with you.
 
 ## [6.0.0] — 2026-12-21

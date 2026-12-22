@@ -4,6 +4,7 @@
  * words pay it. A wrong one (review finding 1: "Netflix" taught 'example cloud') had nothing to
  * undo it once the scan's toast was gone. The editor says what the bill goes by and forgets it.
  */
+import { Suspense } from 'solid-js'
 import { render } from 'solid-js/web'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createBillForm } from '../../billForm'
@@ -47,19 +48,22 @@ function mountEditor() {
   })
   dispose = render(
     () => (
-      <BillEditorDialog
-        open
-        form={form}
-        editing
-        billId={7}
-        profileId={1}
-        categories={[]}
-        onClose={() => {}}
-        categoryForm={createCategoryForm({ color: '#2266aa', onSaved: () => {} })}
-        categoryOpen={false}
-        onAddCategory={() => {}}
-        onCloseCategory={() => {}}
-      />
+      <Suspense fallback={<p data-test-id="page-loader">Loading...</p>}>
+        <p data-test-id="page-behind">Recurring</p>
+        <BillEditorDialog
+          open
+          form={form}
+          editing
+          billId={7}
+          profileId={1}
+          categories={[]}
+          onClose={() => {}}
+          categoryForm={createCategoryForm({ color: '#2266aa', onSaved: () => {} })}
+          categoryOpen={false}
+          onAddCategory={() => {}}
+          onCloseCategory={() => {}}
+        />
+      </Suspense>
     ),
     host
   )
@@ -100,5 +104,15 @@ describe('the payee words a bill goes by', () => {
       expect(apiMocks.apiGet).toHaveBeenCalled()
     })
     expect(payee()).toBeNull()
+  })
+})
+
+describe('the editor, while the saved bill is read', () => {
+  it('opens over its page, which stays on screen behind it', () => {
+    apiMocks.apiGet.mockReturnValue(new Promise(() => {}))
+    mountEditor()
+    expect(host.querySelector('[data-test-id="page-loader"]')).toBeNull()
+    expect(host.querySelector('[data-test-id="page-behind"]')).not.toBeNull()
+    expect(host.querySelector<HTMLInputElement>('input[value="Rent"], input')).not.toBeNull()
   })
 })

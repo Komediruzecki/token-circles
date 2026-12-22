@@ -11,6 +11,7 @@
  * categories, and the bills write it makes refreshes every reader of the bills version.
  */
 import { createMemo, createResource, createSignal } from 'solid-js'
+import { answered } from '../../core/answered'
 import { apiHouseholdGet } from '../../core/api'
 import { activeProfileId, householdProfileIds } from '../../core/apiProfileScope'
 import { useAppState } from '../../core/appStore'
@@ -91,7 +92,7 @@ export function createBillEditorLauncher(): BillEditorLauncher {
   )
   const billCategoryOptions = createMemo<BillEditorCategory[]>(() => {
     const profile = editingBill()?.profile_id ?? activeProfileId()
-    const list = (editorCategories.latest ?? []).filter(
+    const list = (answered(editorCategories) ?? []).filter(
       (c) => c.profile_id === undefined || c.profile_id === null || c.profile_id === profile
     )
     const id = editingBill()?.category_id

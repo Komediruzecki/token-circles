@@ -27,6 +27,7 @@ import { checkDayLabel, dayBefore, overTolerance } from '../../../shared/balance
 import { addDays } from '../../../shared/calendarMonths'
 import { dayOfMoment } from '../../../shared/dateFormat'
 import { Writable } from '../components/WriteGate'
+import { answered } from '../core/answered'
 import { apiGet, apiPost, formatCurrency, toast } from '../core/api'
 import { plainMessage } from '../core/apiError'
 import { listWaiting } from '../core/checkedPeriod'
@@ -466,7 +467,11 @@ export function BalanceCheckDialog(props: {
       ),
     () => listWaiting(props.account.id).catch((): CheckedPeriodList | null => null)
   )
-  const newestFirst = () => [...(report.latest?.anchors ?? [])].reverse()
+  // Read without suspending (core/answered.ts): opening the checks used to put "Loading..." in the
+  // page's place, and a first read that failed took the page with it, not this dialog's line.
+  const checks = () => answered(report)
+  const waitingRows = () => answered(waiting)
+  const newestFirst = () => [...(checks()?.anchors ?? [])].reverse()
   const latest = () => newestFirst()[0] as AnchorView | undefined
 
   const accept = async (anchor: AnchorView) => {
@@ -531,7 +536,7 @@ export function BalanceCheckDialog(props: {
         </div>
 
         <Show
-          when={report.latest}
+          when={checks()}
           fallback={
             <p class={styles.sub} role={report.error ? 'alert' : undefined}>
               {report.error
@@ -585,7 +590,7 @@ export function BalanceCheckDialog(props: {
                 </p>
               </Show>
 
-              <Show when={(waiting.latest?.total ?? 0) > 0 ? waiting.latest : null} keyed>
+              <Show when={(waitingRows()?.total ?? 0) > 0 ? waitingRows() : null} keyed>
                 {(list) => (
                   <section
                     class={styles.waiting}

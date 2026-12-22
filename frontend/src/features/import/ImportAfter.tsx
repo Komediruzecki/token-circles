@@ -14,6 +14,7 @@ import { createMemo, createResource, createSignal, createUniqueId, For, Show } f
 import { waitingAtCheckLine } from '../../../../shared/checkedPeriod'
 import { Field, FormNotice, SubmitButton } from '../../components/form'
 import InfoTip from '../../components/InfoTip'
+import { answered } from '../../core/answered'
 import { toast } from '../../core/api'
 import { plainMessage } from '../../core/apiError'
 import { listImportSources } from '../../core/importSources'
@@ -384,7 +385,7 @@ function SheetRow(props: { sheet: SheetToKeep; leftOut: number }) {
       return null
     }
   })
-  const savedAs = () => savedNow() ?? stored()
+  const savedAs = () => savedNow() ?? answered(stored)
   const form = createKeepSheetForm({
     sheet: props.sheet,
     onSaved: (source) => setSavedNow(source.label),

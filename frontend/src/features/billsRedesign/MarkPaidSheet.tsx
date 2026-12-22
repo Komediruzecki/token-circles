@@ -10,6 +10,7 @@
  */
 import { createMemo, createResource, createSignal, For, Match, Show, Switch } from 'solid-js'
 import { formatDate } from '../../../../shared/dateFormat'
+import { answered } from '../../core/answered'
 import { apiGet, errorStatus, formatCurrency, getLocalCurrency } from '../../core/api'
 import { useSheetViewport } from '../../core/visualViewport'
 import { dialogFocus } from '../../utils/dialogFocus'
@@ -64,9 +65,11 @@ export default function MarkPaidSheet(props: MarkPaidSheetProps) {
       }
     }
   )
+  /** The answer so far, without suspending the page behind the sheet (core/answered.ts). */
+  const reply = () => answered(answer)
   const sorted = createMemo(() => {
-    const reply = answer.latest
-    return reply ? chargesForBill(props.bill, reply.charges) : { named: [], others: [] }
+    const read = reply()
+    return read ? chargesForBill(props.bill, read.charges) : { named: [], others: [] }
   })
   const [showOthers, setShowOthers] = createSignal(false)
   const listed = createMemo(() =>
@@ -81,13 +84,13 @@ export default function MarkPaidSheet(props: MarkPaidSheetProps) {
   /** Undefined until the person touches it: then the profile's default no longer applies. */
   const [addExpense, setAddExpense] = createSignal<boolean | undefined>(undefined)
   // The expense Mark paid adds is dated today, for the date due now: not for a missed one.
-  const offersExpense = () => !props.occurrence && answer.latest?.imports === false
+  const offersExpense = () => !props.occurrence && reply()?.imports === false
   const addsExpense = () => offersExpense() && (addExpense() ?? true)
   /** Whether the bill can be paid from here: its charges read (or not readable), and not paid. */
   const open = () => {
     if (answer.loading) return false
-    const reply = answer.latest
-    return failed() || (reply !== null && reply !== undefined && reply.occurrence !== null)
+    const read = reply()
+    return failed() || (read !== null && read !== undefined && read.occurrence !== null)
   }
   const othersLabel = () => {
     const count = sorted().others.length
@@ -149,7 +152,7 @@ export default function MarkPaidSheet(props: MarkPaidSheetProps) {
           <span class={styles.payName}>{props.bill.name}</span>
           <span>
             {formatCurrency(props.bill.amount, getLocalCurrency())}
-            <Show when={answer.latest?.occurrence}>
+            <Show when={reply()?.occurrence}>
               {(due) => <> due {formatDate(due(), 'dayMonth')}</>}
             </Show>
           </span>
@@ -166,12 +169,12 @@ export default function MarkPaidSheet(props: MarkPaidSheetProps) {
               Couldn't load the charges near its date. You can still mark it paid outside the app.
             </p>
           </Match>
-          <Match when={answer.latest?.occurrence === null}>
+          <Match when={reply()?.occurrence === null}>
             <p class={styles.payNote} data-test-id="mark-paid-already">
               Already paid for this period.
             </p>
           </Match>
-          <Match when={answer.latest}>
+          <Match when={reply()}>
             <Show
               when={listed().length > 0}
               fallback={
