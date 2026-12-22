@@ -1,9 +1,12 @@
 import { CAR_COSTS_MESSAGES as M, emptyCarPlan } from '../../carCosts/plan';
 import { SETTINGS_MESSAGES } from '../../settingsSchema';
 import { addCalendarMonths } from '../../calendarMonths';
-import { personDay } from '../helpers';
-import { expectOk, scenario } from '../types';
+import { addCategory, addTransaction, dayOf, monthStart, personDay } from '../helpers';
+import { added, expectOk, scenario } from '../types';
+import type { CarEntries } from '../../carCosts/entries';
 import type { ContractApi, Expect, Json } from '../types';
+import { billForm } from './bills';
+import { loanForm } from './loans';
 
 const PATH = '/api/calculator/car-costs';
 
@@ -30,6 +33,11 @@ export function carForm(fields: Record<string, unknown> = {}) {
           insurance: { amount: 120, per: 'month' },
           parking: { amount: 0, per: 'year' },
         },
+        picks: [
+          { from: 'category', id: 12, part: 'energy' },
+          { from: 'payee', id: 'example parking', part: null },
+          { from: 'loan', id: 4, part: 'loan' },
+        ],
         ...fields,
       },
     ],
@@ -104,6 +112,7 @@ export const carCosts = [
             power: 'steam',
             owed: { amount: 1000 },
             costs: { service: { amount: 'a lot', per: 'week' } },
+            picks: [{ from: 'loan', id: 4, part: 'energy' }],
           },
         ],
       });
@@ -117,6 +126,7 @@ export const carCosts = [
         'cars.1.owed.months': M.owedMonths,
         'cars.1.costs.service.amount': M.cost,
         'cars.1.costs.service.per': M.per,
+        'cars.1.picks': M.picks,
       });
       expect(refused.body.error).toBe(Object.values(refused.body.fields).join(' '));
 
@@ -129,6 +139,136 @@ export const carCosts = [
       const around = await api.put('/api/settings', { car_costs: '{}' });
       expect(around.status).toBe(400);
       expect(around.body.fields).toEqual({ car_costs: SETTINGS_MESSAGES.carCosts });
+    }
+  ),
+
+  scenario(
+    'a year of entries, bills and loans is summed over the profiles in view',
+    async (api, expect) => {
+      const read = async (who: ContractApi): Promise<CarEntries> => {
+        const reply = await who.get(`${PATH}/entries`);
+        expectOk(expect, reply, `GET ${PATH}/entries`);
+        return reply.body as CarEntries;
+      };
+      // Nothing yet: no months to average, and no bill or loan.
+      expect(await read(api)).toEqual({
+        months: [],
+        groups: [],
+        categories: [],
+        bills: [],
+        loans: [],
+      });
+
+      const fuel = await addCategory(api, expect, 'Fuel');
+      const parking = await addCategory(api.other, expect, 'Parking');
+      const months = [-3, -2, -1].map((offset) => monthStart(offset).slice(0, 7));
+      for (const offset of [-3, -2, -1]) {
+        for (const [day, amount] of [
+          [4, 60.4],
+          [14, 20],
+          [24, 0.05],
+        ]) {
+          await addTransaction(api, expect, {
+            date: dayOf(offset, day),
+            amount,
+            category_id: fuel,
+            beneficiary: 'Tidemark Petrol',
+          });
+        }
+      }
+      // This month is not over, so it is not in the sums; income and another profile's are apart.
+      await addTransaction(api, expect, { date: dayOf(0, 1), amount: 500, category_id: fuel });
+      await addTransaction(api, expect, { date: dayOf(-1, 5), amount: 700, type: 'income' });
+      await addTransaction(api.other, expect, {
+        date: dayOf(-2, 9),
+        amount: 12.5,
+        category_id: parking,
+        beneficiary: 'Example Car Park',
+      });
+
+      const loan = await added(
+        api,
+        expect,
+        '/api/loans',
+        loanForm({
+          name: 'Car Loan',
+          start_date: monthStart(-6),
+          interest_rate: 0,
+          term_months: 30,
+        })
+      );
+      const insurance = await added(
+        api,
+        expect,
+        '/api/bills',
+        billForm({ name: 'Car Insurance', amount: 310, frequency: 'yearly', category_id: fuel })
+      );
+      const installment = await added(
+        api,
+        expect,
+        '/api/bills',
+        billForm({ name: 'Car Loan', amount: 500, loan_id: loan, dueDate: dayOf(-1, 2) })
+      );
+      // What repaid the loan is no running cost: it is in none of the sums.
+      const repaid = await addTransaction(api, expect, { date: dayOf(-1, 2), amount: 500 });
+      expectOk(
+        expect,
+        await api.post(`/api/bills/${installment}/mark-paid`, { transactionId: repaid }),
+        'POST mark-paid'
+      );
+
+      const both = await read(api.household);
+      expect(both.months).toEqual(months);
+      expect(both.groups).toEqual([
+        {
+          category: fuel,
+          payee: 'tidemark petrol',
+          name: 'Tidemark Petrol',
+          bill: null,
+          seen: 'energy',
+          entries: 9,
+          cents: [8045, 8045, 8045],
+        },
+        {
+          category: parking,
+          payee: 'example car park',
+          name: 'Example Car Park',
+          bill: null,
+          seen: 'parking',
+          entries: 1,
+          cents: [0, 1250, 0],
+        },
+      ]);
+      expect(both.categories).toEqual([
+        { id: fuel, name: 'Fuel', profile: api.profile },
+        { id: parking, name: 'Parking', profile: api.other.profile },
+      ]);
+      expect(both.bills).toEqual([
+        {
+          id: insurance,
+          name: 'Car Insurance',
+          profile: api.profile,
+          category: fuel,
+          frequency: 'yearly',
+          cents: 31000,
+        },
+      ]);
+      // 15,000 at no interest over 30 months.
+      const [owed] = both.loans;
+      expect(both.loans).toHaveLength(1);
+      expect(owed).toMatchObject({
+        id: loan,
+        name: 'Car Loan',
+        profile: api.profile,
+        payment: 50000,
+      });
+      expect(owed.debt).toHaveLength(owed.owed / 50000);
+      expect(owed.debt.at(-1)).toEqual({ interest: 0, principal: 50000, left: 0 });
+
+      // One profile in view reads its own alone.
+      expect((await read(api)).groups.map((group) => group.name)).toEqual(['Tidemark Petrol']);
+      const theirs = await read(api.other);
+      expect([theirs.months, theirs.groups, theirs.bills, theirs.loans]).toEqual([[], [], [], []]);
     }
   ),
 ];

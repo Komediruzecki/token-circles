@@ -10,6 +10,7 @@ import {
 } from '../../shared/importSourceSchema';
 import { IMPORT_CHOICE_FIELDS, storedImportChoices } from '../../shared/importChoices';
 import { distinctProfileNames, sameProfileName } from '../../shared/profileSchema';
+import { withPicksMoved } from '../../shared/carCosts/plan';
 import { withSupportCategoriesMoved } from '../../shared/guidance/answers';
 import { splitLocalProfileSettingKey } from '../../shared/profileSettings';
 import {
@@ -1900,12 +1901,16 @@ export async function restoreBackup(
       });
     });
     await insertRows('import_choices', [...choicesByTab.values()], (row) => row);
-    // The guidance answers name support categories by id, and the categories have new ones.
+    // The guidance answers name support categories by id, and a car what pays for it: categories,
+    // bills and loans. All of them have new ones.
+    const movedSetting = (row: Row): unknown => {
+      if (row.key === 'guidance') return withSupportCategoriesMoved(row.value, categoryMap);
+      if (row.key !== 'car_costs') return row.value;
+      return withPicksMoved(row.value, { category: categoryMap, bill: billMap, loan: loanMap });
+    };
     await insertRows('settings', data.settingsRows, (row, index) => ({
       ...withProfile(row, `settingsRows[${index}]`),
-      value: settingValue(
-        row.key === 'guidance' ? withSupportCategoriesMoved(row.value, categoryMap) : row.value
-      ),
+      value: settingValue(movedSetting(row)),
     }));
 
     const receiptRows: Row[] = [];

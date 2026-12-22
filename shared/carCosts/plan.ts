@@ -20,9 +20,11 @@ import { addCalendarMonths } from '../calendarMonths';
 import { asNumber, asRecord, isBlank, MONEY_MAX, readDate } from '../fieldReaders';
 import { amortizeLoan, roundToCent } from '../loanSchedule';
 import { convertWithStaticRates } from '../transactionPageRequest';
+import { PICK_KINDS } from './entries';
 import { RUNNING_PARTS } from './model';
 import { CAR_POWERS, energyOf, registrationCents, typical, USUAL_CAR } from './typical';
 import type { Checked, FieldErrors } from '../refusal';
+import type { CarPick, FoundCosts, PickPart } from './entries';
 import type { Car, DebtMonth, PartSource, RunningPart } from './model';
 import type { CarPower, RegisteredCar } from './typical';
 
@@ -67,6 +69,8 @@ export interface CarPlan {
   depositRate: number | null;
   /** The parts whose cost was typed. */
   costs: Partial<Record<RunningPart, TypedAmount>>;
+  /** What the person decided about their own entries, bills and loans (./entries.ts). */
+  picks: CarPick[];
 }
 
 export interface CarCosts {
@@ -76,6 +80,10 @@ export interface CarCosts {
 /** The most cars one profile keeps. */
 export const MAX_CARS = 10;
 export const MAX_NAME = 40;
+/** The most entries, bills and loans one car keeps a decision about. */
+export const MAX_PICKS = 300;
+/** The longest payee key a pick names. */
+const MAX_KEY = 200;
 
 /** The words for each refusal. A form shows them under the field; a summary joins them. */
 export const CAR_COSTS_MESSAGES = {
@@ -98,6 +106,7 @@ export const CAR_COSTS_MESSAGES = {
   depositRate: 'Enter the yearly interest from 0 to 50 percent, like 1.55.',
   cost: 'Enter the amount as a number of zero or more, like 40.',
   per: 'Choose a month or a year.',
+  picks: `Send a list of up to ${MAX_PICKS} choices, each with what it is and what it pays for.`,
   cents: 'Use at most two decimal places, like 2.75.',
   day: 'Enter the day as year, month and day, like 2026-12-22.',
 } as const;
@@ -177,6 +186,32 @@ function debtOn(debt: TypedDebt, today: string): TypedDebt | null {
 }
 
 const yearOf = (today: string): number => Number(today.slice(0, 4));
+
+const SEEN = [...RUNNING_PARTS, 'gas', 'garage', 'transit'] as const;
+
+/** One decision about an entry, a bill or a loan; null for one that says nothing. */
+function readPick(raw: unknown): CarPick | null {
+  const { from, id, part } = asRecord(raw);
+  const kind = PICK_KINDS.find((known) => known === from);
+  const pays: PickPart | undefined =
+    part === null || part === undefined
+      ? null
+      : part === 'loan'
+        ? 'loan'
+        : RUNNING_PARTS.find((known) => known === part);
+  if (kind === undefined || pays === undefined) return null;
+  // A loan is the car's loan or not the car's, and nothing else is a loan.
+  if (pays !== null && (pays === 'loan') !== (kind === 'loan')) return null;
+  if (kind === 'payee' || kind === 'seen') {
+    const known = kind === 'payee' || SEEN.some((word) => word === id);
+    return typeof id === 'string' && id !== '' && id.length <= MAX_KEY && known
+      ? { from: kind, id, part: pays }
+      : null;
+  }
+  return typeof id === 'number' && Number.isSafeInteger(id) && id > 0
+    ? { from: kind, id, part: pays }
+    : null;
+}
 
 /** Reads one plan, marking each field that does not fit. A marked field is left unset. */
 function readPlan(
@@ -264,6 +299,17 @@ function readPlan(
     if (amount !== null && per !== null) costs[part] = { amount, per };
   }
 
+  const picks: CarPick[] = [];
+  if (!isBlank(body.picks)) {
+    const list = Array.isArray(body.picks) ? (body.picks as unknown[]) : null;
+    if (list === null || list.length > MAX_PICKS) mark('picks', M.picks);
+    for (const one of (list ?? []).slice(0, MAX_PICKS)) {
+      const pick = readPick(one);
+      if (pick === null) mark('picks', M.picks);
+      else if (!picks.some((had) => had.from === pick.from && had.id === pick.id)) picks.push(pick);
+    }
+  }
+
   return {
     name: nameFits ? name : '',
     worth,
@@ -285,6 +331,7 @@ function readPlan(
     later,
     depositRate: number('depositRate', body.depositRate, DEPOSIT),
     costs,
+    picks,
   };
 }
 
@@ -331,6 +378,44 @@ export function savedCarCosts(value: unknown, today: string): CarCosts {
 const rounded = (amount: number): number => Number(amount.toPrecision(2));
 
 /**
+ * A stored `car_costs` value with its categories, bills and loans under the ids `moved` gives them
+ * (old id to new), for a restore that gives them new ones, as the Worker's does. A decision about
+ * one the backup does not carry is left out. A value that cannot be read comes back as it was.
+ */
+export function withPicksMoved(
+  stored: unknown,
+  moved: Record<'category' | 'bill' | 'loan', ReadonlyMap<number, number>>
+): unknown {
+  let value = stored;
+  if (typeof stored === 'string') {
+    try {
+      value = JSON.parse(stored) as unknown;
+    } catch {
+      return stored;
+    }
+  }
+  const { cars } = asRecord(value);
+  if (!Array.isArray(cars)) return stored;
+  const next = {
+    ...asRecord(value),
+    cars: cars.map((car: unknown) => {
+      const plan = asRecord(car);
+      if (!Array.isArray(plan.picks)) return car;
+      const picks = plan.picks.flatMap((raw: unknown) => {
+        const pick = readPick(raw);
+        if (pick === null) return [];
+        if (pick.from === 'payee' || pick.from === 'seen') return [pick];
+        const map = moved[pick.from === 'rest' ? 'category' : pick.from];
+        const id = map.get(Number(pick.id));
+        return id === undefined ? [] : [{ ...pick, id }];
+      });
+      return { ...plan, picks };
+    }),
+  };
+  return typeof stored === 'string' ? JSON.stringify(next) : next;
+}
+
+/**
  * What the car's registration depends on, with the usual car standing in for what was not typed.
  * `today` is the person's date.
  */
@@ -352,11 +437,17 @@ export function registeredCar(plan: CarPlan, today: string): RegisteredCar {
 const YEARS_AHEAD = 11;
 
 /**
- * The car the model works with: what was typed, and the typical figure for the rest. `today` is the
- * person's date and `currency` their base currency; the typical figures are euros, converted at the
- * app's approximate rates. For a currency those lack, a part nobody typed is missing.
+ * The car the model works with: what was typed, then what the person's own entries, bills and loan
+ * came to (`found`, ./entries.ts), and the typical figure for the rest. `today` is the person's date
+ * and `currency` their base currency; the typical figures are euros, converted at the app's
+ * approximate rates. For a currency those lack, a part with neither is missing.
  */
-export function carFromPlan(plan: CarPlan, today: string, currency: string): Car {
+export function carFromPlan(
+  plan: CarPlan,
+  today: string,
+  currency: string,
+  found?: FoundCosts
+): Car {
   const registered = registeredCar(plan, today);
   const { power, kmPerYear, age } = registered;
   const perEuro = convertWithStaticRates(1, 'EUR', currency);
@@ -388,11 +479,13 @@ export function carFromPlan(plan: CarPlan, today: string, currency: string): Car
         const year = cents(cost.amount) * (cost.per === 'month' ? 12 : 1);
         return [part, { cents: year, source: 'typed' }];
       }
+      const own = found?.running[part];
+      if (own) return [part, own];
       const year = usual[part];
       if (year === null) return [part, { cents: 0, source: 'missing' }];
       // The car's own use at a typed price is the person's figure, not a typical one.
-      const own = part === 'energy' && plan.use !== null && plan.energyPrice !== null;
-      return [part, { cents: year, source: own ? 'typed' : 'typical' }];
+      const typed = part === 'energy' && plan.use !== null && plan.energyPrice !== null;
+      return [part, { cents: year, source: typed ? 'typed' : 'typical' }];
     })
   ) as Record<RunningPart, { cents: number; source: PartSource }>;
 
@@ -409,7 +502,8 @@ export function carFromPlan(plan: CarPlan, today: string, currency: string): Car
       plan.later && worth > 0 ? { worth: cents(plan.later.worth), years: plan.later.years } : null,
     depositPercent: plan.depositRate ?? typical('depositRate').value,
     depositTyped: plan.depositRate !== null,
-    owed: debt?.owed ?? 0,
-    debt: debt?.months ?? [],
+    // A typed debt wins over a loan ticked in the list.
+    owed: debt ? debt.owed : (found?.loan?.owed ?? 0),
+    debt: debt ? debt.months : (found?.loan?.debt ?? []),
   };
 }

@@ -37,10 +37,11 @@ export type RunningPart = (typeof RUNNING_PARTS)[number];
 export type CarPartKey = RunningPart | 'interest' | 'value' | 'tied';
 
 /**
- * Where a part's figure comes from. 'missing' is a part with nothing behind it: nobody typed it and
+ * Where a part's figure comes from: the person typed it, their entries or bills hold it, or it is
+ * the typical one. 'missing' is a part with nothing behind it: nobody typed it and
  * there is no typical figure for it, so it counts as nothing and the page says so.
  */
-export type PartSource = 'typed' | 'typical' | 'missing';
+export type PartSource = 'typed' | 'entries' | 'bill' | 'typical' | 'missing';
 
 export interface CarPart {
   key: CarPartKey;
