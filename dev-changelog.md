@@ -9,6 +9,19 @@ All notable changes to Token Circles are documented here. The format is based on
 
 ## [Unreleased]
 
+### An old tab says once that it is old, and the upgrade from the last release has a test
+
+- A tab whose database a newer build upgraded showed the page "A newer Token Circles is open in another tab" and a
+  notice with the same words and a second Reload beside it. `STORAGE_RELEASED_EVENT` is cancelable now: `ReleasedNotice`
+  cancels it, and `idb.ts` raises the notice only when nobody covered the app.
+- An old build opened on upgraded data offered Try again first, which cannot help. `describeFailure` answers `retry: false`
+  for a `StorageBlockedError` with the reason `released`, and the start page then shows Reload alone.
+- `s18-v6-local-upgrade.spec.ts` covers two jumps into the candidate: 5.17.6 (database 13) and the release before
+  (`previous`, database 25). Every row is compared for both, also with an old tab open, an upgrade cut short and a tab
+  killed during it; the release before is also opened once more on the upgraded data.
+- The Dashboard's page tests no longer work the circles out: that read went on after a test had ended and failed the run
+  now and then with "storage.getItem is not a function".
+
 ### A change to the account asks who it is
 
 **What it protects.** How an account is reached (its address, its passkeys, two-step, its API tokens),

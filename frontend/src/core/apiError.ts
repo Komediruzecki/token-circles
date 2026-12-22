@@ -136,7 +136,8 @@ export const STORAGE_UPGRADING_EVENT = 'tc:storage-upgrading'
  * Dispatched on window when this tab gives its local database connection up to another tab: a
  * newer build upgrading it (`detail: 'upgrade'`) or a reset deleting it (`'reset'`). This build can
  * read nothing more, so a notice covers the app and asks for a reload (components/OrbitSpinner.tsx,
- * ReleasedNotice) instead of pages showing failed reads as empty lists.
+ * ReleasedNotice) instead of pages showing failed reads as empty lists. Cancelable: who covers the
+ * app cancels it, and without that the tab raises a notice of its own (storage/connectionNotices.ts).
  */
 export const STORAGE_RELEASED_EVENT = 'tc:storage-released'
 
