@@ -22,14 +22,22 @@ export interface NetWorthAskProps {
 export default function NetWorthAsk(props: NetWorthAskProps) {
   return (
     <DashboardCard
-      title="Count your loans in net worth?"
+      title={
+        props.loans.length === 1
+          ? 'Count your loan in net worth?'
+          : 'Count your loans in net worth?'
+      }
       testId="net-worth-ask"
       class={props.class}
       headerAction={
         <button
           type="button"
           class={styles.close}
-          aria-label="Close, and leave the loans out"
+          aria-label={
+            props.loans.length === 1
+              ? 'Close, and leave the loan out'
+              : 'Close, and leave the loans out'
+          }
           data-test-id="net-worth-ask-close"
           onClick={() => {
             props.onClose()
@@ -68,7 +76,7 @@ export default function NetWorthAsk(props: NetWorthAskProps) {
             props.onCount()
           }}
         >
-          Count them
+          {props.loans.length === 1 ? 'Count it' : 'Count them'}
         </button>
       </div>
       <Show when={props.error}>

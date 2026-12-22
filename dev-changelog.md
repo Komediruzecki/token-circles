@@ -13,22 +13,30 @@ All notable changes to Token Circles are documented here. The format is based on
 
 - **The line** under Net worth's change (`netWorthParts.ts` `netWorthLine`): "Property €230,000 ·
   Loans −€172,343", "Loans −€X", or "Loans of €X not counted" while a loan is left out, in whole
-  euros; what is left out is said beside what counts. None for a figure that is money alone, so
+  euros; what is left out is said beside what counts ("Loans of" unless a "Loans" piece stands
+  before it). Weight 400; the line that asks again is underlined in the border colour. A line
+  that wraps grows its own track (`minmax(20px, auto)`). None for a figure that is money alone, so
   that Summary is drawn as before. It sits in the Net worth row's third grid row, from the label's
   column to the figure's, 12 px. The list gets a 20 px track that only Net worth's row spans
   (`listWithParts`) and the card asks for 20 px more (`--summary-parts-extra`): on a phone the
   other three rows keep their height to the pixel. Beside the hero at 1280 px the hero sets the
   row's height, so the three rows give the line 20 px between them (70.7 to 67.3 px each).
 - **The question** (`NetWorthAsk.tsx`), above the Summary when `/api/dashboard` names loans not
-  answered yet: each loan with what it owes, "Count them" (a `PUT /api/loans/:id
-{ in_net_worth: 1 }` in the loan's own profile), and a close that leaves them out and is kept per
-  set of profiles on the device (`dashboard_net_worth_ask_closed`). The line asks again. Never on an
-  example profile or a read-only one. "Add your home's value" comes with the property form (part 3).
+  answered yet that this person may change (`rowIsReadOnly` of each loan's profile: a view-only
+  profile's loans are not asked about, and one's own are whichever profile is active). Each loan
+  with what it owes, its rows within 420 px; "Count them" (a `PUT /api/loans/:id
+{ in_net_worth: 1 }` in the loan's own profile), or "Count your loan in net worth?" and "Count
+  it" for one; a close that leaves them out and is kept per set of profiles on the device
+  (`dashboard_net_worth_ask_closed`). Counting that stops halfway reads the figure again and keeps
+  the card on the loans still open, with the reason. The line asks again. Never on an example
+  profile. "Add your home's value" comes with the property form (part 3).
 - **The drawer** is "Net worth" (it read "Net Worth"). With property, a counted loan or a loan left
-  out, it lists money, property and loans with their sums under "Money + property - loans" (a part
+  out, it lists money, property and loans with their sums under a formula that names only the
+  parts there, "Money + property − loans" (a part
   with no row and nothing to its sum is left out, and nothing owed is "€0.00", never "−€0.00"); a
   property its counted loans name says "€X of it yours"; a Totals only profile's part of each sum is
-  a row of its own. Otherwise it lists the accounts as before. Its rows come from
+  a row of its own. Otherwise it lists the accounts as before. What it read is kept with the
+  profiles it was read for, and is not shown after a switch. Its rows come from
   `/api/dashboard/net-worth` (which now names each account's `profile_id`). `TraceDrawer` takes
   `groups` and a row's `detail`.
 - **Wealth** ranks the money accounts and says what property and loans add beside their total.

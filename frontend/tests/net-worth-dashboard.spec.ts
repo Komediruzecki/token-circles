@@ -218,7 +218,7 @@ test.describe('net worth with loans and a home on the Dashboard', () => {
       await page.getByTestId('dashboard-trace-networth').click()
       await expect(page.getByTestId('trace-drawer-title')).toHaveText('Net worth')
       await expect(page.getByTestId('trace-drawer-formula')).toHaveText(
-        /Money \+ property - loans\s*= €103,412\.92/
+        /Money \+ property − loans\s*= €103,412\.92/
       )
       await expect(page.getByTestId('trace-drawer-group-property')).toContainText(
         '€59,990.25 of it yours'
@@ -277,5 +277,53 @@ test.describe('net worth with loans and a home on the Dashboard', () => {
       await expect(page.getByTestId('summary-networth-parts')).toHaveText('Loans −€172,343')
     }
     await photograph(page, 'negative')
+  })
+
+  test('the longest line stays clear of the divider at every phone width', async ({ page }) => {
+    // A home, its loan counted with it, and a second six-figure loan left out on purpose.
+    await seed(page, 'none')
+    const home = (
+      await viaApp<{ id: number }>(page, 'POST', '/api/accounts', {
+        name: 'Sample Home',
+        type: 'property',
+        balance: 230000,
+        starting_date: '2020-01-01',
+      })
+    ).id
+    await viaApp(
+      page,
+      'POST',
+      '/api/loans',
+      owing('Sample Home Loan', 170009.75, { property_account_id: home })
+    )
+    const second = (
+      await viaApp<{ id: number }>(page, 'POST', '/api/loans', owing('Sample Second Loan', 105000))
+    ).id
+    await viaApp(page, 'PUT', `/api/loans/${second}`, { in_net_worth: 0 })
+    await openDashboard(page)
+    if (BEFORE) return
+    await expect(page.getByTestId('summary-networth-parts')).toHaveText(
+      'Property €230,000 · Loans −€170,010 · €105,000 not counted'
+    )
+    for (const theme of ['light', 'dark'] as const) {
+      for (const width of [320, 360, 390]) {
+        await page.setViewportSize({ width, height: 800 })
+        if (SHOTS) await inTheme(page, theme)
+        expect(await sideways(page), `${width} px`).toBe(0)
+        const line = (await page.getByTestId('summary-networth-parts').boundingBox())!
+        const row = (await page.getByTestId('dashboard-metric-networth').boundingBox())!
+        // A piece is never split: "€105,000 not counted" stays on one line.
+        const pieces = page.getByTestId('summary-networth-parts').locator('span')
+        for (const piece of await pieces.all()) {
+          const box = (await piece.boundingBox())!
+          expect(box.height, `${width} px`).toBeLessThanOrEqual(17)
+        }
+        // Inside its own row, above the hairline at the row's foot.
+        expect(line.y + line.height, `${width} px`).toBeLessThanOrEqual(row.y + row.height - 4)
+        if (SHOTS) {
+          await page.screenshot({ path: `${SHOTS}/longest-${width}-${theme}-after.png` })
+        }
+      }
+    }
   })
 })

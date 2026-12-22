@@ -57,7 +57,12 @@ import { cardFailure, withinTime } from '../../core/loadFailure'
 import { signalPageReady } from '../../core/pageTransition'
 import { gatedSource, refetchOnActive } from '../../core/pageVisibility'
 import { usePeriod } from '../../core/periodStore'
-import { activeIsReadOnly, activeIsTotalsOnly, isTotalsOnly } from '../../core/profileAccess'
+import {
+  activeIsReadOnly,
+  activeIsTotalsOnly,
+  isTotalsOnly,
+  rowIsReadOnly,
+} from '../../core/profileAccess'
 import { adoptBrowserGoal } from '../../core/savingsGoal'
 import { spotlightActive, spotlightStep, tourSteps } from '../../core/spotlightStore'
 import {
@@ -198,8 +203,22 @@ export default function DashboardRedesign() {
   const widgetsAreDefault = () => widgetsAtDefaults(visibleWidgets(), collapsedWidgets())
 
   const [metrics, setMetrics] = createSignal<Models.DashboardMetrics | null>(null)
-  /** Net worth's parts and rows (/api/dashboard/net-worth), for the lists behind the figure. */
-  const [worth, setWorth] = createSignal<Models.NetWorthResponse | null>(null)
+  /**
+   * Net worth's parts and rows (/api/dashboard/net-worth), for the lists behind the figure, with
+   * the profiles they were read for: after a switch they are another view's and are not shown.
+   */
+  const [worthRead, setWorthRead] = createSignal<{
+    for: string
+    read: Models.NetWorthResponse
+  } | null>(null)
+  const worthScopeNow = () => JSON.stringify([state.profileVersion, householdProfileIds()])
+  const worth = () => {
+    const held = worthRead()
+    return held && held.for === worthScopeNow() ? held.read : null
+  }
+  const setWorth = (read: Models.NetWorthResponse, scope = worthScopeNow()) => {
+    setWorthRead({ for: scope, read })
+  }
   const [monthlyData, setMonthlyData] = createSignal<Models.DashboardChartData | null>(null)
   // The dates the monthly bars cover (chartWindow): what a tapped bar's drawer is kept inside.
   const [chartsWindow, setChartsWindow] = createSignal<{ from: string; to: string } | null>(null)
@@ -467,6 +486,7 @@ export default function DashboardRedesign() {
     // The bars show the period picked: a year's twelve months, a range, or the twelve months up to
     // the month picked. They used to be the last twelve months whatever the period.
     const window = chartWindow(p)
+    const worthScope = worthScopeNow()
     const chartsPromise = Promise.allSettled([
       withinTime(api.getDashboardCharts(12, includeExcluded(), selectedTagId(), window)),
       withinTime(api.getNetWorth()),
@@ -506,7 +526,7 @@ export default function DashboardRedesign() {
         markStale('charts', false)
         setChartsError(chartsData ? null : chartsFailure)
         setNetWorthError(nwData ? null : nwFailure)
-        if (nwData) setWorth(nwData)
+        if (nwData) setWorth(nwData, worthScope)
         setLoadingCharts(false)
       })
     })
@@ -689,13 +709,12 @@ export default function DashboardRedesign() {
   const [askAgain, setAskAgain] = createSignal(false)
   const [askBusy, setAskBusy] = createSignal(false)
   const [askError, setAskError] = createSignal<string | null>(null)
-  const askLoans = () => metrics()?.netWorth?.unanswered ?? []
+  // Only the loans this person may change: each is answered in its own profile.
+  const askLoans = () =>
+    (metrics()?.netWorth?.unanswered ?? []).filter((loan) => !rowIsReadOnly(loan.profile_id))
   const onExample = () => isExampleProfileName(state.currentProfile?.name)
   const showAsk = () =>
-    askLoans().length > 0 &&
-    !onExample() &&
-    !activeIsReadOnly() &&
-    (askAgain() || !askClosedFor().has(askKey()))
+    askLoans().length > 0 && !onExample() && (askAgain() || !askClosedFor().has(askKey()))
   const closeAsk = () => {
     const closed = new Set(askClosedFor())
     closed.add(askKey())
@@ -707,22 +726,27 @@ export default function DashboardRedesign() {
   const countLoans = async () => {
     setAskBusy(true)
     setAskError(null)
+    let saved = 0
     try {
       for (const loan of askLoans()) {
         await apiPut(`/api/loans/${loan.id}`, { in_net_worth: 1 }, { profileId: loan.profile_id })
+        saved++
       }
       setAskAgain(false)
       await refreshDashboard()
     } catch (error) {
+      // What was counted shows in the figure, and the card stays on the loans still open.
       setAskError(cardFailure(error))
+      setAskAgain(true)
+      if (saved > 0) await refreshDashboard()
     } finally {
       setAskBusy(false)
     }
   }
   const netWorthLineShown = () => {
     const line = netWorthLine(metrics()?.netWorth)
-    // A press asks again only where the question can be asked.
-    return line && line.asks && (onExample() || activeIsReadOnly())
+    // A press asks again only where the question can be asked: a loan this person may answer.
+    return line && line.asks && (onExample() || askLoans().length === 0)
       ? { ...line, asks: false }
       : line
   }
@@ -735,12 +759,15 @@ export default function DashboardRedesign() {
       // The accounts it sums, or its money, property and loans, each with what it holds or owes.
       // It listed the largest transactions of all time, which for most people were five salaries.
       const seq = ++netWorthLoads
+      // Only what was read for these profiles: after a switch the last read is another view's.
       const shown = worth()
+      const scope = worthScopeNow()
       setTrace(shown ? netWorthPanel(m.balance, shown) : netWorthTrace(m.balance, null))
       void withinTime(api.getNetWorth())
         .then((read) => {
+          if (scope !== worthScopeNow()) return
+          setWorth(read, scope)
           if (seq !== netWorthLoads || trace()?.title !== NET_WORTH_TITLE) return
-          setWorth(read)
           setTrace(netWorthPanel(m.balance, read))
         })
         .catch(() => {

@@ -6,7 +6,7 @@
  */
 import { render } from 'solid-js/web'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { setCurrentProfile, setPage, setProfiles } from '../../core/appStore'
+import { bumpProfileVersion, setCurrentProfile, setPage, setProfiles } from '../../core/appStore'
 import { setPeriod } from '../../core/periodStore'
 
 const ACCOUNTS = [
@@ -247,7 +247,7 @@ describe("Net worth's info panel", () => {
       'Net worth'
     )
     expect(squash(drawer.querySelector('[data-test-id="trace-drawer-formula"]')?.textContent)).toBe(
-      'Money + property - loans = €56,566.77'
+      'Money + property \u2212 loans = €56,566.77'
     )
     const text = (name: string) =>
       squash(drawer.querySelector(`[data-test-id="trace-drawer-group-${name}"]`)?.textContent)
@@ -288,5 +288,43 @@ describe("Net worth's info panel", () => {
     expect(text('money')).toContain('Robin Sample · Totals only€1,000.00')
     expect(text('property')).toBe('Property€90,000.00Robin Sample · Totals only€90,000.00')
     expect(text('loans')).toBe('Loans\u2212€60,000.00Robin Sample · Totals only\u2212€60,000.00')
+  })
+
+  it("never shows another profile's rows after a switch whose read fails", async () => {
+    accountsRead.balance = 56566.77
+    accountsRead.extra = {
+      money: 8900.5,
+      property: 200000,
+      loans: 152333.73,
+      leftOut: 0,
+      propertyLines: [
+        { id: 9, name: 'Sample Flat', value: 200000, counts: true, owed: 150000, yours: 50000 },
+      ],
+      loanLines: [],
+      asksForHome: false,
+    }
+    localStorage.setItem('dashboard_focus', 'overview')
+    setPage('dashboard')
+    const { default: Dashboard } = await import('../dashboardRedesign/DashboardRedesign')
+    dispose = render(() => <Dashboard />, host)
+    await settle()
+    // Another profile, whose net worth cannot be read.
+    accountsRead.fail = true
+    setProfiles([
+      { id: 2, name: 'Me' },
+      { id: 3, name: 'Sample Other' },
+    ] as never)
+    setCurrentProfile({ id: 3, name: 'Sample Other' } as never)
+    localStorage.setItem('currentProfileId', '3')
+    bumpProfileVersion()
+    await settle()
+    host.querySelector<HTMLButtonElement>('[data-test-id="dashboard-trace-networth"]')!.click()
+    await settle()
+    const drawer = document.querySelector<HTMLElement>('[data-test-id="trace-drawer"]')!
+    await vi.waitFor(() => {
+      expect(squash(drawer.textContent)).toContain("Couldn't load the accounts.")
+    })
+    expect(squash(drawer.textContent)).not.toContain('Sample Flat')
+    expect(squash(drawer.textContent)).not.toContain('Sample Savings')
   })
 })

@@ -67,7 +67,7 @@ export interface SummaryCardProps {
    * The line under net worth's change: its property and loans, or the loans it leaves out
    * (netWorthParts.ts). None for a figure that is money alone.
    */
-  netWorthLine?: { text: string; asks: boolean } | null
+  netWorthLine?: { text: string; pieces?: readonly string[]; asks: boolean } | null
   /** A press on a line that asks: the loans not answered yet are asked about again. */
   onNetWorthLine?: () => void
   /** The net worth "i": what the figure sums. */
@@ -123,6 +123,30 @@ function changeLine(change: MonthChange | null, invert = false): ChangeLine | nu
   const tone: Tone =
     change.direction === 'level' ? 'neutral' : (invert ? !up : up) ? 'positive' : 'negative'
   return { arrow: ARROWS[change.direction], text: `${amount} ${against}`, tone }
+}
+
+/**
+ * The line's pieces, each kept whole ("€105,000 not counted" never splits): a line too long for
+ * its row breaks after a separator, and the separator stays with the piece before it.
+ */
+function PartsText(props: { line: { text: string; pieces?: readonly string[] } }) {
+  return (
+    <Show when={props.line.pieces} fallback={props.line.text}>
+      {(pieces) => (
+        <For each={pieces()}>
+          {(piece, i) => (
+            <>
+              <span class={styles.partsPiece}>
+                {piece}
+                {i() < pieces().length - 1 ? ' \u00b7' : ''}
+              </span>
+              {i() < pieces().length - 1 ? ' ' : ''}
+            </>
+          )}
+        </For>
+      )}
+    </Show>
+  )
 }
 
 /** Where a press on the row is the control's own, not a choice of the row. */
@@ -506,7 +530,7 @@ export default function SummaryCard(props: SummaryCardProps) {
                         when={line().asks}
                         fallback={
                           <span class={styles.parts} data-test-id="summary-networth-parts">
-                            {line().text}
+                            <PartsText line={line()} />
                           </span>
                         }
                       >
@@ -519,7 +543,7 @@ export default function SummaryCard(props: SummaryCardProps) {
                             props.onNetWorthLine?.()
                           }}
                         >
-                          {line().text}
+                          <PartsText line={line()} />
                         </button>
                       </Show>
                     )}

@@ -18,6 +18,8 @@ const exact = (amount: number) => formatCurrency(amount, getLocalCurrency())
 /** The line under net worth's change, and whether a press on it asks about the loans again. */
 export interface NetWorthLine {
   text: string
+  /** The pieces `text` joins: each is kept whole, and a long line breaks only between them. */
+  pieces: string[]
   asks: boolean
 }
 
@@ -32,14 +34,15 @@ export function netWorthLine(parts: DashboardNetWorth | null | undefined): NetWo
   if (parts.property > 0) pieces.push(`Property ${whole(parts.property)}`)
   if (parts.loans > 0) pieces.push(`Loans ${MINUS}${whole(parts.loans)}`)
   if (parts.leftOut > 0) {
+    // "Loans of" unless a "Loans" piece already stands before it.
     pieces.push(
-      pieces.length === 0
-        ? `Loans of ${whole(parts.leftOut)} not counted`
-        : `${whole(parts.leftOut)} not counted`
+      parts.loans > 0
+        ? `${whole(parts.leftOut)} not counted`
+        : `Loans of ${whole(parts.leftOut)} not counted`
     )
   }
   if (pieces.length === 0) return null
-  return { text: pieces.join(' \u00b7 '), asks: parts.unanswered.length > 0 }
+  return { text: pieces.join(' \u00b7 '), pieces, asks: parts.unanswered.length > 0 }
 }
 
 /** An amount owed, as the card and the lists write it: "−€170,010". */
@@ -119,17 +122,25 @@ export function netWorthGroupsTrace(input: NetWorthTraceInput): CalcTrace {
   }
 
   const leftOut = worth.leftOut ?? 0
+  // A part with nothing in it and nothing to its sum is left out: no heading over an empty list,
+  // and the formula names only the parts that are there, with the minus the amounts carry.
+  const groups = [
+    { title: 'Money', total: exact(money), items: moneyItems, testId: 'money' },
+    { title: 'Property', total: exact(property), items: propertyItems, testId: 'property' },
+    { title: 'Loans', total: owedText(loans, true), items: loanItems, testId: 'loans' },
+  ].filter((group) => group.testId === 'money' || group.items.length > 0)
+  const named = (id: string) => groups.some((group) => group.testId === id)
+  const formula = [
+    'Money',
+    ...(named('property') ? ['+ property'] : []),
+    ...(named('loans') ? [`${MINUS} loans`] : []),
+  ].join(' ')
   return {
     title: NET_WORTH_TITLE,
     subtitle: 'What you have and what you owe, today',
-    formula: `Money + property - loans\n= ${exact(input.total)}`,
+    formula: `${formula}\n= ${exact(input.total)}`,
     inputs: [],
-    // A part with nothing in it and nothing to its sum is left out: no heading over an empty list.
-    groups: [
-      { title: 'Money', total: exact(money), items: moneyItems, testId: 'money' },
-      { title: 'Property', total: exact(property), items: propertyItems, testId: 'property' },
-      { title: 'Loans', total: owedText(loans, true), items: loanItems, testId: 'loans' },
-    ].filter((group) => group.testId === 'money' || group.items.length > 0),
+    groups,
     ...(leftOut > 0 ? { note: `Loans of ${exact(leftOut)} not counted.` } : {}),
   }
 }

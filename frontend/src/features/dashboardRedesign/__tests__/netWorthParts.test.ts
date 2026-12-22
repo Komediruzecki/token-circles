@@ -29,11 +29,11 @@ describe("net worth's line", () => {
       netWorthLine(
         parts({ leftOut: 172343.48, unanswered: [{ id: 1, name: 'A', owed: 1, profile_id: 1 }] })
       )
-    ).toEqual({ text: 'Loans of €172,343 not counted', asks: true })
+    ).toMatchObject({ text: 'Loans of €172,343 not counted', asks: true })
   })
 
   it('says a loan left out on purpose without asking', () => {
-    expect(netWorthLine(parts({ leftOut: 2333.73 }))).toEqual({
+    expect(netWorthLine(parts({ leftOut: 2333.73 }))).toMatchObject({
       text: 'Loans of €2,334 not counted',
       asks: false,
     })
@@ -45,6 +45,18 @@ describe("net worth's line", () => {
     )
     expect(netWorthLine(parts({ loans: 172343.48 }))?.text).toBe('Loans \u2212€172,343')
     expect(netWorthLine(parts({ property: 230000 }))?.text).toBe('Property €230,000')
+  })
+
+  it('says "Loans of" whenever no loan piece stands before what is left out', () => {
+    expect(netWorthLine(parts({ property: 230000, leftOut: 172343.48 }))?.text).toBe(
+      'Property €230,000 \u00b7 Loans of €172,343 not counted'
+    )
+  })
+
+  it('keeps each piece whole, for a long line to break between them', () => {
+    expect(
+      netWorthLine(parts({ property: 230000, loans: 170009.75, leftOut: 105000 }))?.pieces
+    ).toEqual(['Property €230,000', 'Loans \u2212€170,010', '€105,000 not counted'])
   })
 
   it('keeps saying what is left out beside what counts', () => {

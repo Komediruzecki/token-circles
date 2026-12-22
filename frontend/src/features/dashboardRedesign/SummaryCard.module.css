@@ -17,7 +17,8 @@
    that net worth's row alone spans. The card grows by those 20 px, so the other three rows keep
    the height they have without the line, at every width. */
 .listWithParts {
-  grid-template-rows: 1fr 20px;
+  /* 20 px, or what a line that wraps takes: the extra goes to that track, never to the others. */
+  grid-template-rows: 1fr minmax(20px, auto);
 }
 
 .listWithParts > .row:first-child {
@@ -38,16 +39,26 @@
   font: inherit;
   font-size: 12px;
   line-height: 16px;
-  font-weight: 500;
+  font-weight: 400;
   color: var(--text-secondary);
   font-variant-numeric: tabular-nums;
   text-align: right;
+}
+
+/* One piece of the line, kept whole. */
+.partsPiece {
+  white-space: nowrap;
 }
 
 /* A line that asks again: the same words, a 44 px target that takes no room of its own. */
 .partsAsk {
   position: relative;
   cursor: pointer;
+  /* The line that asks again reads as one that can be pressed. */
+  text-decoration: underline;
+  text-decoration-color: var(--border);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
 }
 
 .partsAsk::before {

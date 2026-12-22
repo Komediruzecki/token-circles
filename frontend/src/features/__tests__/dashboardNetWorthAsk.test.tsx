@@ -26,6 +26,8 @@ const accountsRead = vi.hoisted(() => ({
   extra: {} as Record<string, unknown>,
   dashboardParts: undefined as unknown,
   puts: [] as { url: string; body: unknown; profileId?: number }[],
+  failPutAfter: null as number | null,
+  dashboardReads: 0,
 }))
 
 vi.mock('../../core/api', async (importOriginal) => {
@@ -41,16 +43,19 @@ vi.mock('../../core/api', async (importOriginal) => {
     return []
   }
   const typed: Record<string, () => Promise<unknown>> = {
-    getDashboard: async () => ({
-      totalIncome: 3000,
-      totalExpenses: 120,
-      balance: accountsRead.balance,
-      ...(accountsRead.dashboardParts ? { netWorth: accountsRead.dashboardParts } : {}),
-      incomeByCategory: [],
-      expenseByCategory: [],
-      recentTransactions: [],
-      upcomingBills: [],
-    }),
+    getDashboard: async () => (
+      accountsRead.dashboardReads++,
+      {
+        totalIncome: 3000,
+        totalExpenses: 120,
+        balance: accountsRead.balance,
+        ...(accountsRead.dashboardParts ? { netWorth: accountsRead.dashboardParts } : {}),
+        incomeByCategory: [],
+        expenseByCategory: [],
+        recentTransactions: [],
+        upcomingBills: [],
+      }
+    ),
     getDashboardCharts: async () => ({
       byCategory: [],
       monthly: [],
@@ -72,8 +77,18 @@ vi.mock('../../core/api', async (importOriginal) => {
     apiGet: vi.fn(empty),
     apiHouseholdGet: vi.fn(empty),
     apiPut: vi.fn(async (url: string, body: unknown, row?: { profileId?: number }) => {
+      if (
+        accountsRead.failPutAfter !== null &&
+        accountsRead.puts.length >= accountsRead.failPutAfter
+      ) {
+        throw new Error('offline')
+      }
       accountsRead.puts.push({ url, body, profileId: row?.profileId })
-      accountsRead.dashboardParts = { ...(accountsRead.dashboardParts as object), unanswered: [] }
+      const parts = accountsRead.dashboardParts as { unanswered: { id: number }[] }
+      accountsRead.dashboardParts = {
+        ...parts,
+        unanswered: parts.unanswered.filter((loan) => `/api/loans/${loan.id}` !== url),
+      }
       return { ok: true }
     }),
     showToast: vi.fn(),
@@ -122,6 +137,8 @@ afterEach(() => {
   accountsRead.extra = {}
   accountsRead.dashboardParts = undefined
   accountsRead.puts = []
+  accountsRead.failPutAfter = null
+  accountsRead.dashboardReads = 0
   localStorage.removeItem('dashboard_net_worth_ask_closed')
   localStorage.removeItem('selectedProfileIds')
   dispose?.()
@@ -221,5 +238,88 @@ describe('the question about loans', () => {
     await openDashboard()
     expect(ask()).toBeNull()
     expect(line()).toBeNull()
+  })
+})
+
+describe('the question, by who may answer each loan', () => {
+  const twoProfiles = {
+    ...UNANSWERED,
+    unanswered: [
+      { id: 11, name: 'Sample Home Loan', owed: 170009.75, profile_id: 2 },
+      { id: 21, name: 'Sample Van Loan', owed: 9000, profile_id: 5 },
+    ],
+  }
+
+  it('asks only about the loans of a profile this person may change', async () => {
+    setProfiles([
+      { id: 2, name: 'Me' },
+      { id: 5, name: 'Robin Sample', visibility: 'household_view', is_owner: false },
+    ] as never)
+    localStorage.setItem('selectedProfileIds', JSON.stringify([2, 5]))
+    accountsRead.dashboardParts = twoProfiles
+    await openDashboard()
+    expect(
+      Array.from(host.querySelectorAll('[data-test-id="net-worth-ask-loan"]')).map((li) =>
+        squash(li.textContent)
+      )
+    ).toEqual(['Sample Home Loan\u2212€170,010'])
+    expect(squash(ask()?.textContent)).toContain('Count your loan in net worth?')
+    host.querySelector<HTMLButtonElement>('[data-test-id="net-worth-ask-count"]')!.click()
+    await settle()
+    expect(accountsRead.puts.map((put) => put.url)).toEqual(['/api/loans/11'])
+  })
+
+  it("asks about one's own loans while a view-only profile is the active one", async () => {
+    setProfiles([
+      { id: 5, name: 'Robin Sample', visibility: 'household_view', is_owner: false },
+      { id: 2, name: 'Me' },
+    ] as never)
+    setCurrentProfile({
+      id: 5,
+      name: 'Robin Sample',
+      visibility: 'household_view',
+      is_owner: false,
+    } as never)
+    localStorage.setItem('currentProfileId', '5')
+    localStorage.setItem('selectedProfileIds', JSON.stringify([5, 2]))
+    accountsRead.dashboardParts = twoProfiles
+    await openDashboard()
+    expect(
+      Array.from(host.querySelectorAll('[data-test-id="net-worth-ask-loan"]')).map((li) =>
+        squash(li.textContent)
+      )
+    ).toEqual(['Sample Home Loan\u2212€170,010'])
+  })
+
+  it('cannot be asked again by a press when no loan left is one this person may answer', async () => {
+    setProfiles([
+      { id: 2, name: 'Me' },
+      { id: 5, name: 'Robin Sample', visibility: 'household_view', is_owner: false },
+    ] as never)
+    localStorage.setItem('selectedProfileIds', JSON.stringify([2, 5]))
+    accountsRead.dashboardParts = { ...twoProfiles, unanswered: [twoProfiles.unanswered[1]] }
+    await openDashboard()
+    expect(ask()).toBeNull()
+    expect(line()?.tagName).toBe('SPAN')
+  })
+
+  it('reads the figure again when counting stops halfway, and keeps the loans still open', async () => {
+    accountsRead.dashboardParts = UNANSWERED
+    accountsRead.failPutAfter = 1
+    await openDashboard()
+    const before = accountsRead.dashboardReads
+    host.querySelector<HTMLButtonElement>('[data-test-id="net-worth-ask-count"]')!.click()
+    await settle()
+    expect(accountsRead.puts.map((put) => put.url)).toEqual(['/api/loans/11'])
+    expect(accountsRead.dashboardReads).toBeGreaterThan(before)
+    expect(host.querySelector('[data-test-id="net-worth-ask-error"]')).not.toBeNull()
+    expect(
+      Array.from(host.querySelectorAll('[data-test-id="net-worth-ask-loan"]')).map((li) =>
+        squash(li.textContent)
+      )
+    ).toEqual(['Sample Car Loan\u2212€2,334'])
+    expect(squash(host.querySelector('[data-test-id="net-worth-ask-count"]')?.textContent)).toBe(
+      'Count it'
+    )
   })
 })

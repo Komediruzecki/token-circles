@@ -29,6 +29,8 @@
 .loans {
   display: grid;
   gap: 4px;
+  /* Names and amounts stay within reach of each other on a wide card. */
+  max-width: 420px;
   margin: 0;
   padding: 0;
   list-style: none;
