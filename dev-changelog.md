@@ -21,7 +21,8 @@ All notable changes to Token Circles are documented here. The format is based on
   the name stood at 60 px, under the example pill's dot (60 to 104 px): "Tr•sactions". Its width
   already left room for the dot; its position did not. It starts at 104 px now. 6.0.0 had it too.
 - **The orbit's core ring** (`RecurringOrbit.tsx`): a name of 13 or 14 letters ("SUBSCRIPTIONS")
-  touched the ring on both sides, at every width. Its letters stand closer (`.orbitCoreLabelLong`).
+  touched the ring on both sides, at every width, and "MONTHLY PACE" stood 2 px from it. Letters of
+  a label that long stand closer (`.orbitCoreLabelLong`): 8 to 10 px clear.
 - **Tests.** `loan-chart.spec.ts` holds the arrow's look at 390, 320 and 1280 px (a wordless 22 px
   disc on the middle of the card's edge, 44 px to press, not over the next card);
   `recurringOrbitNarrow.test.tsx` holds the names' room for one to five clusters;

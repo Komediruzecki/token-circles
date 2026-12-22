@@ -890,7 +890,7 @@ export default function RecurringOrbit(props: RecurringOrbitProps) {
               y={ORBIT_CY + 12}
               text-anchor="middle"
               class={styles.orbitCoreLabel}
-              classList={{ [styles.orbitCoreLabelLong]: coreReadout().mid.length > 12 }}
+              classList={{ [styles.orbitCoreLabelLong]: coreReadout().mid.length > 11 }}
               data-test-id="orbit-core-label"
             >
               {coreReadout().mid}
