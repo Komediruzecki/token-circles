@@ -17,6 +17,7 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **Analytics' categories count the same days as its totals.** While a month or a year runs, spending by category and the transactions it opens stop at today, as the totals beside them do.
 - **Card payments no longer land under Salary.** A Croatian card payment ("POS PLAĆANJE ...") with no rule of its own matched the Salary keyword and became an expense under a second Salary category; it now gets your fallback category, because keyword rules no longer guess an income category for an expense. Short built-in keywords like ZET, HEP and Spar no longer match inside longer words like Emmezeta or Sparkasse, and a keyword in [brackets] in your own rules matches only the whole word.
 - **Auto-categorize reads whole words.** "Rent" inside Current or Parent no longer suggests Housing, and an expense no longer gets an income category as a suggestion.
 - **No rules question after an update.** A device that never edited its import rules takes the updated built-in keywords without asking you to settle a conflict.

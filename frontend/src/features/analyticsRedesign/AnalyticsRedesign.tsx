@@ -94,6 +94,7 @@ import {
   buildWindowMonths,
   buildWindowQuarters,
   categoryShareOfExpensesPct,
+  countedWindow,
   hasAnyYearData,
   heatDaysFromDates,
   incomeSourceList,
@@ -171,6 +172,13 @@ export default function AnalyticsRedesign() {
   // The period's days, for the figures; the months the monthly charts draw (chartWindow, as the
   // Dashboard's Overview bars); the year the heatmap draws and the year stepper steps from.
   const figuresWindow = createMemo(() => toRange(period()))
+  /** The days the figures count: to today while the period runs (countedWindow). */
+  const counted = createMemo(() => countedWindow(figuresWindow(), localToday()))
+  /** The info panels' scope: the period, and the day it is counted to while it runs. */
+  const countedScope = (): string[] =>
+    counted().to === figuresWindow().to
+      ? [periodText()]
+      : [periodText(), `Up to ${formatDate(counted().to)}`]
   const chartMonths = createMemo(() => chartWindow(period()))
   const isYear = () => period().mode === 'year'
   const periodText = () => periodLabel(period())
@@ -351,7 +359,7 @@ export default function AnalyticsRedesign() {
     gatedSource('analytics', () => ({
       pv: state.profileVersion,
       v: entityVersion('analytics'),
-      window: figuresWindow(),
+      window: counted(),
       inc: includeExcluded(),
       tagId: selectedTagId(),
     })),
@@ -369,7 +377,7 @@ export default function AnalyticsRedesign() {
     gatedSource('analytics', () => ({
       pv: state.profileVersion,
       v: entityVersion('analytics'),
-      window: figuresWindow(),
+      window: counted(),
       inc: includeExcluded(),
       tagId: selectedTagId(),
     })),
@@ -531,7 +539,7 @@ export default function AnalyticsRedesign() {
 
   // Trace drawer helpers
   const openMetricTrace = (metric: 'income' | 'expense' | 'kept' | 'rate') => {
-    const { from, to } = figuresWindow()
+    const { from, to } = counted()
     const when = periodText()
     const yearly = isYear()
     const inc = totalIncome()
@@ -555,7 +563,7 @@ export default function AnalyticsRedesign() {
           },
           ...average(inc),
         ],
-        scope: [when],
+        scope: countedScope(),
         breakdown: figureMonths()
           .filter((m) => m.income > 0)
           .map((m) => ({ label: m.title ?? m.label, value: wholeMoney(m.income) })),
@@ -574,7 +582,7 @@ export default function AnalyticsRedesign() {
           },
           ...average(exp),
         ],
-        scope: [when],
+        scope: countedScope(),
         breakdown: topCategories()
           .slice(0, 8)
           .map((c) => ({ label: c.name, value: wholeMoney(c.amount) })),
@@ -588,7 +596,7 @@ export default function AnalyticsRedesign() {
           { label: 'Income', value: wholeMoney(inc) },
           { label: 'Expenses', value: wholeMoney(exp) },
         ],
-        scope: [when],
+        scope: countedScope(),
         breakdown: [
           { label: 'Income', value: wholeMoney(inc) },
           { label: 'Expenses', value: `-${wholeMoney(exp)}` },
@@ -605,7 +613,7 @@ export default function AnalyticsRedesign() {
           { label: 'Kept', value: wholeMoney(kept) },
           { label: 'Income', value: wholeMoney(inc) },
         ],
-        scope: [when],
+        scope: countedScope(),
         filter: { from, to, tagIds: tagId !== null ? [tagId] : undefined },
       },
     }
@@ -613,7 +621,7 @@ export default function AnalyticsRedesign() {
   }
 
   const openCategoryTrace = (item: RankedBarItem) => {
-    const { from, to } = figuresWindow()
+    const { from, to } = counted()
     const when = periodText()
     setTrace({
       title: `${item.label} (${when})`,
@@ -622,7 +630,7 @@ export default function AnalyticsRedesign() {
         ? 'Sum of expenses in this category for the selected year'
         : `Sum of expenses in this category in ${when}`,
       inputs: [{ label: 'Category total', value: formatCurrency(item.amount, getLocalCurrency()) }],
-      scope: [when],
+      scope: countedScope(),
       filter: {
         type: 'expense',
         category: item.label,
@@ -976,7 +984,7 @@ export default function AnalyticsRedesign() {
                 class={shell.inlineLink}
                 data-test-id="analytics-tag-transactions-link"
                 onClick={() => {
-                  const { from, to } = figuresWindow()
+                  const { from, to } = counted()
                   window.location.hash = buildTransactionFilterHash({
                     tagIds: [tag().id],
                     from,
