@@ -102,6 +102,26 @@ describe('another tab opening a newer build', () => {
   })
 })
 
+describe('a page that covers the app and says so itself', () => {
+  it('stands alone: no notice beside it, also when something asks for the data later', async () => {
+    const covers = (event: Event) => {
+      event.preventDefault()
+    }
+    window.addEventListener('tc:storage-released', covers)
+    try {
+      const tab = await loadTab()
+      opened.push(await tab.getDB())
+      expect(await within(openInAnotherTab(DB_VERSION + 1))).toBe('settled')
+      expect(tab.notice(UPDATE_CHANNEL)).toBeUndefined()
+
+      void tab.getDB()
+      expect(tab.notice(UPDATE_CHANNEL)).toBeUndefined()
+    } finally {
+      window.removeEventListener('tc:storage-released', covers)
+    }
+  })
+})
+
 describe('a reset deleting the database', () => {
   it('is not held up by this tab, which asks to be reloaded', async () => {
     const tab = await loadTab()
