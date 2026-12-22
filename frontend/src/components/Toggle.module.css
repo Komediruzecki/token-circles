@@ -19,6 +19,18 @@
   font: inherit;
   text-align: left;
   flex: 0 0 auto;
+  position: relative;
+}
+
+/* Takes the press of a whole fingertip around the switch, and draws nothing. */
+.toggle::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: max(100%, 44px);
+  height: max(100%, 44px);
+  transform: translate(-50%, -50%);
 }
 
 .pill {

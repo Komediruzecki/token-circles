@@ -606,6 +606,11 @@
   background: var(--card-bg);
 }
 
+/* Under the sample table. */
+.sheetsTemplate {
+  margin-top: 12px;
+}
+
 .sheetsUrlInput:focus {
   outline: none;
   border-color: var(--primary);
@@ -1223,7 +1228,10 @@
    fingertip, as the rules editor's controls are. */
 @media (pointer: coarse), (max-width: 768px) {
   .findingActions .btn,
-  .createItem {
+  .createItem,
+  .sheetsUrlInput,
+  .sheetsFetch,
+  .sheetsTemplate {
     min-height: 44px;
   }
 }

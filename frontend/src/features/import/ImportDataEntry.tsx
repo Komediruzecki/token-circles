@@ -487,8 +487,7 @@ export function ImportDataEntry(props: {
                   below" pointed at nothing from this tab. */}
               <button
                 type="button"
-                class={`${styles.btn} ${styles.btnOutline} ${styles.btnSm}`}
-                style={{ 'margin-top': '12px' }}
+                class={`${styles.btn} ${styles.btnOutline} ${styles.btnSm} ${styles.sheetsTemplate}`}
                 data-test-id="import-sheet-template"
                 onClick={downloadSampleTemplate}
               >

@@ -526,6 +526,16 @@
   outline-offset: 2px;
 }
 
+@media (max-width: 768px) {
+  .groupMixRows {
+    gap: 0;
+  }
+
+  .groupMixBtn {
+    min-height: 44px;
+  }
+}
+
 .groupMixDot {
   width: 7px;
   height: 7px;
@@ -1036,6 +1046,7 @@
 }
 
 .groupPickBtn {
+  position: relative;
   height: 32px;
   border: 0;
   border-radius: 7px;
@@ -1045,6 +1056,13 @@
   font-size: 12.5px;
   font-weight: 500;
   cursor: pointer;
+}
+
+/* A press on the bar's edge above or below a choice is a press on the choice. */
+.groupPickBtn::after {
+  position: absolute;
+  inset: -4px 0;
+  content: '';
 }
 
 .groupPickBtn:hover:not(:disabled) {
@@ -1156,6 +1174,7 @@
 }
 
 .allEntriesLink {
+  position: relative;
   display: inline-flex;
   align-items: center;
   gap: 3px;
@@ -1167,6 +1186,13 @@
   padding: 2px 4px;
   margin-right: -4px;
   white-space: nowrap;
+}
+
+/* A fingertip: more of it above the link than below, where the first entry starts. */
+.allEntriesLink::after {
+  position: absolute;
+  inset: -15px -6px -6px;
+  content: '';
 }
 
 .allEntriesLink:hover {

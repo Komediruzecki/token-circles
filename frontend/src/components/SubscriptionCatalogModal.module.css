@@ -135,10 +135,10 @@
   }
 }
 
+/* The padding is the row's own, so a press anywhere on the card is a press on the row. */
 .tok {
   display: flex;
   flex-direction: column;
-  padding: 9px 12px;
   border: 1px solid var(--border);
   border-radius: 12px;
   background: var(--budget-bar-bg, rgba(255, 255, 255, 0.03));
@@ -160,6 +160,7 @@
   display: flex;
   align-items: center;
   gap: 11px;
+  padding: 9px 12px;
   cursor: pointer;
   min-width: 0;
 }
@@ -169,8 +170,8 @@
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
-  margin-top: 9px;
-  padding-top: 9px;
+  margin: 0 12px;
+  padding: 9px 0;
   border-top: 1px dashed color-mix(in oklab, var(--tc) 22%, var(--border));
 }
 .pill {
@@ -268,7 +269,7 @@
   font-variant-numeric: tabular-nums;
 }
 .priceError {
-  margin: 6px 31px 0 43px;
+  margin: -3px 43px 9px 55px;
   color: var(--danger-text);
   font-size: 11px;
   line-height: 1.35;
@@ -432,6 +433,35 @@
   .search {
     font-size: max(16px, 1rem);
     min-height: 44px;
+  }
+
+  /* 32 px tall, each with a 44 px fingertip that ends where the next line's begins. */
+  .plans {
+    gap: 12px 6px;
+    padding-block: 12px;
+  }
+
+  .pill {
+    position: relative;
+    min-height: 32px;
+    padding: 3px 11px;
+    font-size: 12px;
+  }
+
+  .pill::after {
+    position: absolute;
+    inset: -7px -3px;
+    content: '';
+  }
+
+  .check {
+    position: relative;
+  }
+
+  .check::after {
+    position: absolute;
+    inset: -12px -12px -12px -11px;
+    content: '';
   }
 
   .priceInput {

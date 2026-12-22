@@ -77,14 +77,7 @@ export function HouseholdSection(props: { state: SettingsState }) {
                     'border-bottom': '1px solid var(--border)',
                   }}
                 >
-                  <label
-                    style={{
-                      display: 'flex',
-                      'align-items': 'center',
-                      gap: '10px',
-                      cursor: profile.id === lockedProfileId() ? 'default' : 'pointer',
-                    }}
-                  >
+                  <label class={styles.householdPick}>
                     <input
                       type="checkbox"
                       class={styles.checkbox}

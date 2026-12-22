@@ -9,6 +9,21 @@ All notable changes to Token Circles are documented here. The format is based on
 
 ## [Unreleased]
 
+### Every control on a phone takes a fingertip
+
+- Measured on every page, in the sheets their buttons open and in the add forms, at 390 px: where a
+  press lands (`elementFromPoint`), not how large the box is. 29 kinds of control were under 44 px.
+  The month picker's year arrows were 18 px wide, a message's × 24 px, Settings' email switches
+  26 px tall, Household's profile rows 22 px.
+- Most keep their look: a transparent `::after`, a taller label or a row without a gap takes the
+  press around them. What grew to 44 px: the kinds under Counterparties' orbit, and on Import the
+  sheet address with its Fetch, Add a sheet and the sample template. The other pages are the same
+  picture as before at 390 and 1280 px.
+- The month arrows on Budgets stand above the month's name (`z-index`), or its area takes theirs.
+- `tests/phone-fingertips.spec.ts` holds every page to it at 390 px, and Settings signed in as well.
+  Not held to it: the marks of a chart, the heatmap's days, links in a sentence, and the name in a
+  row that opens on a press anywhere, where the row is measured instead. It fails on the old styles.
+
 ### A Dashboard load reads 16,000 rows of D1, not 73,000
 
 Measured on an invented profile of 5,700 entries over five years: one signed-in load read 73,563 rows, every entry about
