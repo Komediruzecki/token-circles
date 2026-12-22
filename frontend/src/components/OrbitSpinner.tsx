@@ -130,6 +130,8 @@ export function OrbitBootScreen(props: { label?: string; waiting?: string; now?:
 export function ReleasedNotice() {
   const [released, setReleased] = createSignal<string | null>(null)
   const onReleased = (event: Event) => {
+    // It says so itself: idb.ts then raises no notice beside it.
+    event.preventDefault()
     setReleased((event as CustomEvent<unknown>).detail === 'reset' ? 'reset' : 'upgrade')
   }
   window.addEventListener(STORAGE_RELEASED_EVENT, onReleased)
@@ -221,6 +223,8 @@ export function BootFailure(props: {
       window.removeEventListener(STORAGE_OPENED_EVENT, opened)
     })
   }
+  /** Not for data a newer build has moved on: this one cannot open it again. */
+  const canRetry = failure.kind !== 'storage' || failure.retry
   const words = () => {
     if (failure.kind !== 'rate-limited') return sentence || failure.message
     if (left() <= 0) return 'Trying again…'
@@ -249,19 +253,21 @@ export function BootFailure(props: {
           </p>
         </Show>
         <div class={styles.bootActions}>
+          <Show when={canRetry}>
+            <button
+              type="button"
+              class={styles.bootPrimary}
+              data-test-id="boot-failure-retry"
+              onClick={() => {
+                props.onRetry()
+              }}
+            >
+              Try again
+            </button>
+          </Show>
           <button
             type="button"
-            class={styles.bootPrimary}
-            data-test-id="boot-failure-retry"
-            onClick={() => {
-              props.onRetry()
-            }}
-          >
-            Try again
-          </button>
-          <button
-            type="button"
-            class={styles.bootSecondary}
+            class={canRetry ? styles.bootSecondary : styles.bootPrimary}
             data-test-id="boot-failure-reload"
             onClick={() => void reloadToLatest()}
           >

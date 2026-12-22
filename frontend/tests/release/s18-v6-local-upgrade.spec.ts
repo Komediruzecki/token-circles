@@ -777,7 +777,8 @@ interface Jump {
   added?: (before: Dump, after: Dump) => void
   /** The write that fails once, in the case of the upgrade cut short. */
   failing: 'first bill' | 'second change'
-  /** The old tab's Reload, once it gave its database up. */
+  /** What the old tab says once it gave its database up, and the Reload it offers. */
+  told: (tab: Page) => Locator
   reload: (tab: Page) => Locator
 }
 
@@ -788,6 +789,10 @@ const JUMPS: Jump[] = [
     changes: CHANGES_FROM_13,
     added: addedSince13,
     failing: 'first bill',
+    told: (tab) =>
+      tab.getByText(
+        'A newer Token Circles is open in another tab. Reload this tab to keep working.'
+      ),
     reload: (tab) => tab.getByRole('button', { name: 'Reload' }),
   },
   {
@@ -795,6 +800,8 @@ const JUMPS: Jump[] = [
     name: 'the release before',
     changes: {},
     failing: 'second change',
+    told: (tab) =>
+      tab.getByRole('heading', { name: 'A newer Token Circles is open in another tab' }),
     reload: (tab) => tab.getByTestId('storage-released-reload'),
   },
 ]
@@ -971,10 +978,7 @@ for (const jump of JUMPS) {
       ).toBeHidden()
 
       // The old tab is told, on screen, and offered the reload.
-      const notice = oldTab.getByText(
-        'A newer Token Circles is open in another tab. Reload this tab to keep working.'
-      )
-      await expect(notice).toBeVisible({ timeout: 30_000 })
+      await expect(jump.told(oldTab)).toBeVisible({ timeout: 30_000 })
       // A write in the old tab now waits instead of landing anywhere (its getDB).
       const stuck = await oldTab.evaluate(async (chunk) => {
         const mod = (await import(/* @vite-ignore */ chunk)) as {

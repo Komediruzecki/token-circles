@@ -10,6 +10,7 @@ import { render } from 'solid-js/web'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError } from '../../core/apiError'
 import * as spinner from '../OrbitSpinner'
+import styles from '../OrbitSpinner.module.css'
 import type { JSX } from 'solid-js'
 
 const reloadToLatest = vi.hoisted(() => vi.fn(async () => 'reloading' as const))
@@ -124,6 +125,20 @@ describe('when the load fails', () => {
     expect(reloadToLatest).toHaveBeenCalledTimes(1)
   })
 
+  it('offers Reload alone when a newer build moved the data on: the old one cannot open it again', () => {
+    showFailure(
+      Object.assign(new ApiError(0, 'A newer Token Circles updated the data on this device.'), {
+        name: 'StorageBlockedError',
+        reason: 'released',
+      })
+    )
+    expect(byTestId('boot-failure-retry')).toBeNull()
+    const reload = byTestId('boot-failure-reload')!
+    expect(reload.className).toBe(styles.bootPrimary)
+    reload.click()
+    expect(reloadToLatest).toHaveBeenCalledTimes(1)
+  })
+
   it('shows none of the raw answer', () => {
     showFailure(new ApiError(503, 'D1_ERROR: database is locked'))
     expect(text()).not.toContain('D1_ERROR')
@@ -201,7 +216,9 @@ describe('a tab whose local data another tab took over', () => {
     dispose = render(() => <Notice />, host)
     expect(byTestId('storage-released')).toBeNull()
 
-    window.dispatchEvent(new CustomEvent('tc:storage-released', { detail: 'upgrade' }))
+    // Refusing the event is how it says that it covers the app, so no notice repeats it.
+    const released = new CustomEvent('tc:storage-released', { detail: 'upgrade', cancelable: true })
+    expect(window.dispatchEvent(released), 'left for the notice').toBe(false)
     expect(byTestId('storage-released')?.querySelector('h1')?.textContent).toBe(
       'A newer Token Circles is open in another tab'
     )

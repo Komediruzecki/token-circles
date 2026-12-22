@@ -1261,6 +1261,8 @@ export async function upgradeSchema(
 let dbPromise: ReturnType<typeof openDB> | null = null
 /** Why this tab gave its connection up for another tab, once it has. */
 let releasedFor: 'upgrade' | 'reset' | null = null
+/** A page covers the app and says so (ReleasedNotice), so the notice would only repeat it. */
+let releaseCovered = false
 /** This tab's upgrade is waiting for another tab to close its connection. */
 let upgradeBlocked = false
 /** A request gave up waiting for the open (databaseOpen): say so on window once it opens. */
@@ -1337,7 +1339,7 @@ export function databaseOpen(): Promise<IDBPDatabase> {
  * a new one instead of failing on the dead handle.
  */
 export function getDB() {
-  if (releasedFor) announceConnectionReleased(releasedFor)
+  if (releasedFor && !releaseCovered) announceConnectionReleased(releasedFor)
   if (upgradeBlocked) announceUpgradeBlocked()
   if (!dbPromise) {
     let current: ReturnType<typeof openDB> | null = null
@@ -1374,8 +1376,10 @@ export function getDB() {
         })
         dbPromise = new Promise<never>(() => {})
         markReleased?.()
-        announceConnectionReleased(releasedFor, true)
-        window.dispatchEvent(new CustomEvent(STORAGE_RELEASED_EVENT, { detail: releasedFor }))
+        releaseCovered = !window.dispatchEvent(
+          new CustomEvent(STORAGE_RELEASED_EVENT, { detail: releasedFor, cancelable: true })
+        )
+        if (!releaseCovered) announceConnectionReleased(releasedFor, true)
       },
       terminated() {
         if (dbPromise === current) dbPromise = null
