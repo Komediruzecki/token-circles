@@ -5,11 +5,13 @@
  * the app's currency is, and says so with every amount. The year follows the person's calendar
  * until they pick one; a year counted with older rules or older town rates says it on screen.
  */
-import { createEffect, createMemo, createSignal, onCleanup, onMount, Show } from 'solid-js'
+import { createEffect, createMemo, createSignal, on, onCleanup, onMount, Show } from 'solid-js'
 import { townRates } from '../../../../shared/pay/hrTowns'
 import { GlobalHeaderActions } from '../../components/GlobalUtility/GlobalHeaderActions'
 import InfoTip from '../../components/InfoTip'
 import PageTitle from '../../components/PageTitle'
+import { activeProfileId } from '../../core/apiProfileScope'
+import { useAppState } from '../../core/appStore'
 import { signalPageReady } from '../../core/pageTransition'
 import { usePageActive } from '../../core/pageVisibility'
 import { usePagePalette } from '../../core/palette'
@@ -41,7 +43,10 @@ export default function GrossNet() {
   const palette = usePagePalette('grossNet')
   const active = usePageActive('grossNet')
   const thisYear = useLocalYear(active)
-  const [settings, setSettings] = createSignal<PaySettings>(readSettings())
+  const state = useAppState()
+  /** Whose pay is on screen. Saved under this one, also while another profile is being opened. */
+  let profile = activeProfileId()
+  const [settings, setSettings] = createSignal<PaySettings>(readSettings(profile))
   const [sheet, setSheet] = createSignal<'towns' | 'sources' | null>(null)
   const [fall, setFall] = createSignal(0)
   let input!: HTMLInputElement
@@ -84,7 +89,7 @@ export default function GrossNet() {
   }
 
   createEffect(() => {
-    saveSettings(settings())
+    saveSettings(profile, settings())
   })
 
   // The sheets are drawn at the end of the document, so leaving the page has to shut them.
@@ -100,6 +105,25 @@ export default function GrossNet() {
     input.value = shownAmount(settings().amount)
   }
   let finished = settings().amount
+
+  // Another profile opens with its own pay, never with the last one's.
+  createEffect(
+    on(
+      () => [state.profileVersion, active()],
+      () => {
+        const now = activeProfileId()
+        if (now === profile) return
+        profile = now
+        clearTimeout(settling)
+        setTyping(false)
+        setSaid('')
+        setSettings(readSettings(now))
+        finished = settings().amount
+        fill()
+      },
+      { defer: true }
+    )
+  )
 
   const turnRound = () => {
     const m = month()
@@ -119,7 +143,7 @@ export default function GrossNet() {
   return (
     <div class={styles.page} data-palette={palette} data-test-id="gross-net-page">
       <header class={styles.header} data-test-id="gross-net-header">
-        <PageTitle data-tour="calc-grossnet">Gross to net</PageTitle>
+        <PageTitle data-tour="calc-grossnet">Gross to Net</PageTitle>
         <div class={styles.when}>
           <InfoTip text={YEAR_TIP} leading testId="gross-net-year-tip" />
           <span>

@@ -11,14 +11,17 @@ import type { Page } from '@playwright/test'
  */
 
 const PAGE = '[data-test-id="gross-net-page"]'
-const SETTINGS = 'grossNetCalculatorSettings'
+/** Kept per profile: the example profiles are the first three. */
+const SETTINGS = [1, 2, 3].map((id) => `grossNetCalculatorSettings:${id}`)
 const byId = (page: Page, id: string) => page.getByTestId(`gross-net-${id}`)
 
 async function open(page: Page, settings: object = {}, theme: 'light' | 'dark' = 'light') {
   await page.addInitScript(
-    ([key, value, chosen]) => {
+    ([keys, value, chosen]) => {
       localStorage.setItem('finance-theme', chosen)
-      if (localStorage.getItem(key) === null) localStorage.setItem(key, value)
+      for (const key of keys) {
+        if (localStorage.getItem(key) === null) localStorage.setItem(key, value)
+      }
     },
     [SETTINGS, JSON.stringify(settings), theme] as const
   )
@@ -267,7 +270,7 @@ test('it is the first of the calculators in the menu, by its country', async ({ 
   await open(page)
   await page.locator('[aria-controls="rail-group-calculators"]').click()
   const links = page.locator('#rail-group-calculators [data-test-id^="nav-link-"]')
-  await expect(links.first()).toHaveText('Gross to net (Croatia)')
+  await expect(links.first()).toHaveText('Gross to Net (Croatia)')
   await expect(links.first()).toHaveAttribute('data-test-id', 'nav-link-grossNet')
 })
 

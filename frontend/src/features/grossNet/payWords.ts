@@ -1,6 +1,6 @@
 /** The words behind each i, and the laws every number comes from. Each amount is the answer's own. */
 import { pensionCap } from '../../../../shared/pay/hr'
-import { euro } from './payForm'
+import { euro, roundEuro } from './payForm'
 import type { PayTown } from '../../../../shared/pay/hrTowns'
 import type { BasisPoints, Cents, PayPart } from '../../../../shared/pay/types'
 import type { PayAnswer } from './payForm'
@@ -13,7 +13,6 @@ export const ratePair = (rates: readonly BasisPoints[]): string => rates.map(per
 /** "Rovinj" for "Rovinj – Rovigno": the list shows both names, a line of text the first. */
 export const townName = (town: PayTown): string => town.name.split(' – ')[0] ?? town.name
 
-const wholeEuro = (cents: Cents): string => euro(cents).replace(/\.00$/, '')
 const sentences = (...parts: (string | false)[]): string => parts.filter(Boolean).join(' ')
 
 export const YEAR_TIP =
@@ -31,7 +30,7 @@ export function pillarTip(answer: PayAnswer, part: PayPart | undefined): string 
   return sentences(
     `${percent(part.rate)} for the state pension (HZMO).`,
     part.relief > 0 &&
-      `Gross under ${wholeEuro(answer.rules.kinds.salary.withheld.both[0]?.relief?.to ?? 0)} is charged on less: ${euro(part.base)} instead of ${euro(gross)}.`,
+      `Gross under ${roundEuro(answer.rules.kinds.salary.withheld.both[0]?.relief?.to ?? 0)} is charged on less: ${euro(part.base)} instead of ${euro(gross)}.`,
     capped(part, gross)
   )
 }
@@ -105,15 +104,15 @@ export function paySources(answer: PayAnswer): PaySource[] {
       ...CONTRIBUTIONS,
     },
     {
-      name: `Low-pay relief, gross under ${wholeEuro(relief?.to ?? 0)}`,
-      value: `up to ${wholeEuro(relief?.full ?? 0)} less`,
+      name: `Low-pay relief, gross under ${roundEuro(relief?.to ?? 0)}`,
+      value: `up to ${roundEuro(relief?.full ?? 0)} less`,
       from: 'Contributions Act, article 21.a',
       href: `${GAZETTE}2023_10_114_1611.html`,
       link: 'NN 114/23',
     },
     {
       name: `Highest monthly pension base, ${rules.year}`,
-      value: wholeEuro(pensionCap(rules)),
+      value: roundEuro(pensionCap(rules)),
       from: rules.capIsDerived
         ? 'Six average pays, worked out: the order is due in January'
         : `Order on the bases for ${rules.year}`,
@@ -122,13 +121,13 @@ export function paySources(answer: PayAnswer): PaySource[] {
     },
     {
       name: 'Untaxed allowance',
-      value: `${wholeEuro(rules.allowance.month)} a month`,
+      value: `${roundEuro(rules.allowance.month)} a month`,
       from: 'Income Tax Act, article 14',
       ...act,
     },
     {
       name: 'Higher tax rate',
-      value: `over ${wholeEuro(rules.bands[0]?.month ?? 0)} a month`,
+      value: `over ${roundEuro(rules.bands[0]?.month ?? 0)} a month`,
       from: 'Income Tax Act, article 24',
       ...act,
     },
@@ -147,7 +146,7 @@ export function paySources(answer: PayAnswer): PaySource[] {
     },
     {
       name: `Minimum pay, full time, ${rules.year}`,
-      value: wholeEuro(rules.minimumWage),
+      value: roundEuro(rules.minimumWage),
       from: 'Government decree',
       href: own?.minimum[0] ?? '',
       link: own?.minimum[1] ?? '',

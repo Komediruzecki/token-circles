@@ -1,9 +1,9 @@
 /** The page: what it asks, answers, keeps, says aloud and says about the year. Invented amounts. */
 import { render } from 'solid-js/web'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { setPage } from '../../../core/appStore'
+import { bumpProfileVersion, setPage } from '../../../core/appStore'
 import GrossNet from '../GrossNet'
-import { STORAGE_KEY } from '../payForm'
+import { SETTINGS_PREFIX } from '../payForm'
 
 const find = (id: string) => document.querySelector<HTMLElement>(`[data-test-id="${id}"]`)
 
@@ -36,11 +36,20 @@ function leave() {
 }
 const field = () => at('gross-net-amount') as HTMLInputElement
 const year = () => at('gross-net-year') as HTMLSelectElement
-const saved = () => JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}') as Record<string, unknown>
+const saved = (profile = 1) =>
+  JSON.parse(localStorage.getItem(`${SETTINGS_PREFIX}${profile}`) ?? '{}') as Record<
+    string,
+    unknown
+  >
+
+function switchProfile(id: number) {
+  localStorage.setItem('currentProfileId', String(id))
+  bumpProfileVersion()
+}
 
 function open(now: string, settings?: Record<string, unknown>) {
   vi.setSystemTime(new Date(now))
-  if (settings) localStorage.setItem(STORAGE_KEY, JSON.stringify(settings))
+  if (settings) localStorage.setItem(`${SETTINGS_PREFIX}1`, JSON.stringify(settings))
   setPage('grossNet')
   const root = document.body.appendChild(document.createElement('div'))
   close = render(() => <GrossNet />, root)
@@ -222,7 +231,7 @@ describe('what is said aloud', () => {
     type(field(), '900')
     vi.advanceTimersByTime(900)
     expect(at('gross-net-note').textContent).toBe(
-      'Under the 2026 minimum for full-time work, €1,050.00 gross.'
+      'Under the 2026 minimum for full-time work, €1,050 gross.'
     )
   })
 
@@ -284,5 +293,54 @@ describe('the town', () => {
     expect(at('gross-net-towns').closest('[data-palette=patina]')).not.toBeNull()
     setPage('compound')
     expect(find('gross-net-towns')).toBeNull()
+  })
+})
+
+describe('whose pay it is', () => {
+  it('opens another profile with its own, and has the first one back after it', () => {
+    open('2026-12-22T12:00:00')
+    type(field(), '3500')
+    field().blur()
+    press('gross-net-children-more')
+
+    switchProfile(2)
+    expect(field().value).toBe('2,000')
+    expect(at('gross-net-children').textContent).toBe('0')
+    expect(at('gross-net-answer').textContent).toBe('€1,370.00')
+    expect(JSON.stringify(saved(2))).not.toContain('350000')
+    type(field(), '1800')
+
+    switchProfile(1)
+    expect(field().value).toBe('3,500')
+    expect(at('gross-net-children').textContent).toBe('1')
+    expect(saved(1)).toMatchObject({ amount: 350000, children: 1 })
+    expect(saved(2)).toMatchObject({ amount: 180000, children: 0 })
+  })
+
+  it('says nothing of the last profile once it has been left', () => {
+    open('2026-12-22T12:00:00')
+    type(field(), '900')
+    switchProfile(2)
+    vi.advanceTimersByTime(5000)
+    expect(at('gross-net-said').textContent).toBe('')
+    expect(at('gross-net-note').textContent).toBe('')
+  })
+
+  it('keeps what is typed when the same profile is only read again', () => {
+    open('2026-12-22T12:00:00')
+    field().focus()
+    type(field(), '3500.')
+    bumpProfileVersion()
+    expect(field().value).toBe('3500.')
+  })
+
+  it('notices on the way back in that the profile changed while another page was open', () => {
+    open('2026-12-22T12:00:00')
+    type(field(), '3500')
+    field().blur()
+    setPage('compound')
+    localStorage.setItem('currentProfileId', '2')
+    setPage('grossNet')
+    expect(field().value).toBe('2,000')
   })
 })

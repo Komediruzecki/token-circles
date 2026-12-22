@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { HR_PAY_YEARS } from '../../../../../shared/pay/hr'
 import { HR_TOWNS, townByCode, ZAGREB } from '../../../../../shared/pay/hrTowns'
+import { PROFILE_LOCAL_KEY_PREFIXES } from '../../../core/storage/exampleProfiles'
 import {
   amountNote,
   DEFAULT_SETTINGS,
@@ -13,8 +14,8 @@ import {
   payYear,
   readSettings,
   saveSettings,
+  SETTINGS_PREFIX,
   shownAmount,
-  STORAGE_KEY,
   yearChoices,
 } from '../payForm'
 import { costTip, paySources, pillarTip, ratePair, taxTip, townName } from '../payWords'
@@ -69,28 +70,28 @@ describe('an amount as people write it', () => {
 describe('what the device keeps', () => {
   it('gives back what was saved', () => {
     const settings = ask({ from: 'net', amount: 150000, year: 2027, town: 3735, children: 2 })
-    saveSettings(settings)
-    expect(readSettings()).toEqual(settings)
+    saveSettings(7, settings)
+    expect(readSettings(7)).toEqual(settings)
   })
 
   it('keeps an emptied field empty', () => {
-    saveSettings(ask({ amount: null }))
-    expect(readSettings().amount).toBeNull()
+    saveSettings(7, ask({ amount: null }))
+    expect(readSettings(7).amount).toBeNull()
   })
 
   it('loses only the value that is spoiled', () => {
     localStorage.setItem(
-      STORAGE_KEY,
+      `${SETTINGS_PREFIX}7`,
       JSON.stringify({ from: 'up', amount: -5, year: 1999, town: 1, children: 2.5 })
     )
-    expect(readSettings()).toEqual(DEFAULT_SETTINGS)
-    localStorage.setItem(STORAGE_KEY, JSON.stringify({ amount: '7', children: 3 }))
-    expect(readSettings()).toEqual(ask({ children: 3 }))
+    expect(readSettings(7)).toEqual(DEFAULT_SETTINGS)
+    localStorage.setItem(`${SETTINGS_PREFIX}7`, JSON.stringify({ amount: '7', children: 3 }))
+    expect(readSettings(7)).toEqual(ask({ children: 3 }))
   })
 
   it.each(['{', 'null', '[]', '7'])('starts fresh from %s', (text) => {
-    localStorage.setItem(STORAGE_KEY, text)
-    expect(readSettings()).toEqual(DEFAULT_SETTINGS)
+    localStorage.setItem(`${SETTINGS_PREFIX}7`, text)
+    expect(readSettings(7)).toEqual(DEFAULT_SETTINGS)
   })
 
   it('works with storage switched off', () => {
@@ -100,10 +101,22 @@ describe('what the device keeps', () => {
     vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
       throw new Error('off')
     })
-    expect(readSettings()).toEqual(DEFAULT_SETTINGS)
+    expect(readSettings(7)).toEqual(DEFAULT_SETTINGS)
     expect(() => {
-      saveSettings(DEFAULT_SETTINGS)
+      saveSettings(7, DEFAULT_SETTINGS)
     }).not.toThrow()
+  })
+})
+
+describe('whose it is', () => {
+  it('keeps one profile out of the other', () => {
+    saveSettings(1, ask({ amount: 350000 }))
+    expect(readSettings(2)).toEqual(DEFAULT_SETTINGS)
+    expect(readSettings(1).amount).toBe(350000)
+  })
+
+  it('goes when the example profiles start over', () => {
+    expect(PROFILE_LOCAL_KEY_PREFIXES).toContain(SETTINGS_PREFIX)
   })
 })
 
@@ -187,7 +200,7 @@ describe('the line under the amount', () => {
 
   it('names the minimum of the year', () => {
     expect(note({ amount: 104999 })).toBe(
-      'Under the 2026 minimum for full-time work, €1,050.00 gross.'
+      'Under the 2026 minimum for full-time work, €1,050 gross.'
     )
     expect(note({ amount: 105000 })).toBe('')
     expect(note({ amount: 105000 }, 2027)).toContain('2027 minimum')
@@ -195,7 +208,7 @@ describe('the line under the amount', () => {
 
   it('says a cap is worked out only where it decides the answer', () => {
     expect(note({ amount: 1299600 }, 2027)).toBe('')
-    expect(note({ amount: 1299601 }, 2027)).toContain('€12,996.00 follows from the average pay')
+    expect(note({ amount: 1299601 }, 2027)).toContain('€12,996 follows from the average pay')
     expect(note({ amount: 1299601 }, 2026)).toBe('')
   })
 })

@@ -11,7 +11,7 @@ All notable changes to Token Circles are documented here. The format is based on
 
 ### Gross to net: the page
 
-- **`#grossNet`, "Gross to net (Croatia)"**, first in Calculators
+- **`#grossNet`, "Gross to Net (Croatia)"**, first in Calculators
   (`frontend/src/features/grossNet/`). Amount, town and children in, net or gross out, on the engine
   of the block below. It wears patina (`usePagePalette`).
 - **The roll.** The gross is a hundred coin edges drawn on a canvas once per width and theme
@@ -22,12 +22,14 @@ All notable changes to Token Circles are documented here. The format is based on
 - **The year** follows the person's calendar (`localYear.ts`: at their midnight, and when a sleeping
   device wakes) until they pick one. Rules or town rates older than the year asked for are named on
   screen (`olderYearNote`).
+- **Kept per profile** (`grossNetCalculatorSettings:<id>`, in `PROFILE_LOCAL_KEY_PREFIXES`): a pay
+  typed under one profile is not on screen under the next, on the same device or after a sign-out.
 - **Always euro**, also when the app's currency is another one: `euro()` names the currency itself.
 - **Said once.** The answer goes to one `role="status"` line 900 ms after the last key, and the line
   under the field judges an amount only then: "3" on the way to 3,500 is not a pay under the minimum.
 - **556 towns** in a sheet with a combobox: accents optional, arrows and Enter from the search field.
-- The rail's dots sit 19 degrees apart, not 20: with four pages in Calculators, Planning's last dot
-  came nearer to Calculators' first than the 1.6 steps DESIGN.md asks for.
+- The rail's dots sit 18 degrees apart, not 20: Calculators grows to five pages beside Planning's
+  four, and 18 is the widest step that keeps the two groups the 1.6 steps apart DESIGN.md asks for.
 - Tests: `payForm.test.ts`, `GrossNet.test.tsx`, and `tests/gross-net.spec.ts` in a browser: 320 to
   1440 px, both themes, up to 1,000,000 a month, 44 px targets, 12 px text, axe, a clock at UTC+14.
 

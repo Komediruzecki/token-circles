@@ -609,7 +609,7 @@ export const SPOTLIGHT_TOURS: SpotlightTour[] = [
       step(
         'calc-grossnet',
         'grossNet',
-        'Gross to net',
+        'Gross to Net',
         'What reaches your account from a Croatian gross pay, or the gross a net takes.'
       ),
       step(

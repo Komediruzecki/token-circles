@@ -21,7 +21,8 @@ export interface PaySettings {
   children: number
 }
 
-export const STORAGE_KEY = 'grossNetCalculatorSettings'
+/** One entry per profile: a pay is nobody else's to read (PROFILE_LOCAL_KEY_PREFIXES has it too). */
+export const SETTINGS_PREFIX = 'grossNetCalculatorSettings:'
 export const MAX_AMOUNT: Cents = 1_000_000_00
 export const MAX_CHILDREN = 9
 
@@ -62,11 +63,14 @@ export const euro = (cents: Cents): string => formatCurrency(cents / 100, 'EUR')
 const isCount = (value: unknown, max: number): value is number =>
   typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= max
 
-/** The settings this device kept, each checked by itself: one spoiled value loses only itself. */
-export function readSettings(): PaySettings {
+/** An amount of the law's: "€1,050", its cents only when it has some. */
+export const roundEuro = (cents: Cents): string => euro(cents).replace(/\.00$/, '')
+
+/** The settings this device kept for a profile, each checked by itself: one spoiled value loses only itself. */
+export function readSettings(profile: number): PaySettings {
   let saved: Partial<Record<keyof PaySettings, unknown>> = {}
   try {
-    const parsed: unknown = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}')
+    const parsed: unknown = JSON.parse(localStorage.getItem(`${SETTINGS_PREFIX}${profile}`) ?? '{}')
     if (parsed !== null && typeof parsed === 'object') saved = parsed
   } catch {
     /* unreadable, or storage is off: the page starts fresh */
@@ -81,9 +85,9 @@ export function readSettings(): PaySettings {
   }
 }
 
-export function saveSettings(settings: PaySettings): void {
+export function saveSettings(profile: number, settings: PaySettings): void {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(settings))
+    localStorage.setItem(`${SETTINGS_PREFIX}${profile}`, JSON.stringify(settings))
   } catch {
     /* storage off or full: the page still works, it only forgets */
   }
@@ -138,15 +142,15 @@ export function olderYearNote(year: number, rulesYear: number, townYear: number)
 /** The line under the amount: too much, too little for full-time work, or a cap not yet out. */
 export function amountNote(settings: PaySettings, answer: PayAnswer): string {
   if (settings.amount !== null && settings.amount > MAX_AMOUNT) {
-    return `Up to ${euro(MAX_AMOUNT).replace('.00', '')} a month.`
+    return `Up to ${roundEuro(MAX_AMOUNT)} a month.`
   }
   const { month, rules } = answer
   if (!month) return ''
   if (month.gross < rules.minimumWage) {
-    return `Under the ${rules.year} minimum for full-time work, ${euro(rules.minimumWage)} gross.`
+    return `Under the ${rules.year} minimum for full-time work, ${roundEuro(rules.minimumWage)} gross.`
   }
   if (rules.capIsDerived && month.gross > pensionCap(rules)) {
-    return `The ${rules.year} pension cap isn't published yet. ${euro(pensionCap(rules))} follows from the average pay.`
+    return `The ${rules.year} pension cap isn't published yet. ${roundEuro(pensionCap(rules))} follows from the average pay.`
   }
   return ''
 }

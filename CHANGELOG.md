@@ -10,7 +10,7 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
-- **Gross to net, for Croatia.** A new calculator, first in Calculators, turns a bruto into a neto, or finds the bruto for a neto, right to the cent. Pick your town and children and see what goes to your pension and to tax, and what the job costs your employer, by the rules of 2026 or 2027. Every number links to its law.
+- **Gross to Net, for Croatia.** A new calculator, first in Calculators, turns a bruto into a neto, or finds the bruto for a neto, right to the cent. Pick your town and children and see what goes to your pension and to tax, and what the job costs your employer, by the rules of 2026 or 2027. Every number links to its law.
 
 ### Changed
 
