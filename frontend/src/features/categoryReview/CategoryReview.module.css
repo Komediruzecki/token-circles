@@ -447,10 +447,8 @@ button.chipOn:hover {
 
 .wordOption {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  gap: 2px 12px;
+  gap: 8px;
   min-height: 44px;
   padding: 8px 12px;
   border: 1px solid var(--border);
@@ -476,6 +474,22 @@ button.chipOn:hover {
 .wordOption:focus-visible {
   outline: 2px solid var(--primary);
   outline-offset: 2px;
+}
+
+.optionCheck {
+  display: inline-flex;
+  flex: none;
+  width: 16px;
+}
+
+.optionText {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 2px 12px;
+  min-width: 0;
 }
 
 .wordName {
@@ -505,6 +519,15 @@ button.chipOn:hover {
   gap: 8px 12px;
   min-height: 52px;
   padding: 6px 16px;
+}
+
+/* What the person can teach on a filed payee they changed. */
+.filedWord {
+  padding: 0 16px 10px;
+}
+
+.filedWord:empty {
+  display: none;
 }
 
 .filedText {

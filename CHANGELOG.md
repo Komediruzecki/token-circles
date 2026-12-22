@@ -11,7 +11,7 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Added
 
 - **Remembered, on Categories.** It lists the words and payees an import files by, and you can add, change or forget them. A word stops the first time you file one of its rows elsewhere, and Use again turns it back on.
-- **Teach a word from the import preview.** File a payee and it offers "Every “konoba”" when your earlier rows back it. One press files the other payees with that word, and the import's card can undo it. A payee's panel lists the words of its text with their rows, moves rows from Other when you switch it on, and has Ask me for a payee you split between categories.
+- **Teach a word from the import preview.** File a payee and it offers "Every “konoba”" when your earlier rows back it, or "Always Health" when its earlier rows were all under another category. One press files the other payees with that word, and the import's card can undo it. A payee's panel has Next time: Always, Ask me or one of its words, with Move from Other under the word. Nothing is remembered unless you press one of these.
 
 ### Changed
 

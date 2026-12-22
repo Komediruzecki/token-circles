@@ -1,7 +1,8 @@
 /**
  * Teaching a word from a statement's preview, local-first: "Every “konoba”" under a payee just
- * filed, the other payees it files at once, a change of mind, Move from Other, the import, the
- * card's two Undos, and the next import filing by the word. Measured at 390, 360, 768 and 1280 px
+ * filed, the other payees it files at once, a change of mind, Move from Other, "Always" on a payee
+ * whose earlier rows were all under another category, one Next time choice at a time, the import,
+ * the card's two Undos, and the next import filing by the word and by Always. Measured at 390, 360, 768 and 1280 px
  * in both themes. Made-up shops and amounts in the browser's store. Set REMEMBER_SHOTS to a folder
  * to keep a screenshot of each size and theme.
  */
@@ -21,7 +22,10 @@ const line = (day: number, description: string, amount: string) => {
 }
 const statement = (...lines: string[]) => [HEADER, ...lines].join('\n')
 
-/** An account, four categories, six "konoba" rows in three texts under lunch, two under Other. */
+/**
+ * An account, four categories, six "konoba" rows in three texts under lunch, two under Other, and
+ * three of one shop under home.
+ */
 async function seed(page: Page): Promise<void> {
   await page.evaluate(
     () =>
@@ -55,6 +59,9 @@ async function seed(page: Page): Promise<void> {
             ['Konoba More', 951],
             ['Konoba Quimby', 954],
             ['Konoba Gazorp', 954],
+            ['Fresh Zorbmarket', 953],
+            ['Fresh Zorbmarket', 953],
+            ['Fresh Zorbmarket', 953],
           ]
           rows.forEach(([description, category], i) =>
             tx.objectStore('transactions').add({
@@ -105,15 +112,26 @@ const open = (page: Page, name: string) =>
 const done = (page: Page, name: string) =>
   page.getByTestId('category-review-done').filter({ hasText: name })
 
-/** Opens a payee's sheet from its line, open or filed. */
+const filed = (page: Page, name: string) =>
+  page.getByTestId('category-review-filed-payee').filter({ hasText: name })
+
+/** Opens a payee's sheet from its line: open, picked, or in the Filed list. */
 async function sheetOf(page: Page, name: string) {
   const row = open(page, name)
   if ((await row.count()) > 0) await row.getByTestId('category-review-all').click()
-  else
+  else if ((await done(page, name).count()) > 0)
     await done(page, name)
       .getByRole('button', { name: new RegExp(name) })
       .first()
       .click()
+  else {
+    const fold = page.getByTestId('category-review-filed-toggle')
+    if ((await fold.getAttribute('aria-expanded')) !== 'true') await fold.click()
+    await filed(page, name)
+      .getByRole('button', { name: new RegExp(name) })
+      .first()
+      .click()
+  }
   const sheet = page.getByTestId('category-panel')
   await expect(sheet).toContainText(name)
   return sheet
@@ -203,7 +221,8 @@ for (const theme of ['light', 'dark'] as const) {
         line(2, 'Konoba Plava', '-14.20'),
         line(3, 'Konoba Rent', '-120.00'),
         line(4, 'Konoba Sunce', '-9.80'),
-        line(5, 'Quimby Hardware', '-31.00')
+        line(5, 'Quimby Hardware', '-31.00'),
+        line(6, 'Fresh Zorbmarket', '-22.00')
       ),
       'statement-2026-11.csv'
     )
@@ -249,9 +268,11 @@ for (const theme of ['light', 'dark'] as const) {
     await sheet.getByRole('button', { name: 'Example Home' }).click()
     await expect(done(page, 'Konoba Sunce')).toContainText('Example Home')
     sheet = await sheetOf(page, 'Konoba Plava')
-    await expect(sheet.getByTestId('category-next-word').first()).toContainText(
-      '0 earlier rows, 6 elsewhere'
-    )
+    // Under home its rows are elsewhere: not listed for home, but still the payee's choice.
+    const kept = sheet.getByTestId('category-next-word').filter({ hasText: 'konoba' })
+    await expect(kept).toContainText('0 earlier rows, 6 elsewhere')
+    await expect(kept).toHaveAttribute('aria-pressed', 'true')
+    await expect(sheet.getByTestId('category-next-word').first()).toContainText('“plava”')
     await sheet.getByRole('button', { name: 'Example Lunch' }).click()
     sheet = await sheetOf(page, 'Konoba Plava')
     const move = sheet.getByTestId('category-next-move')
@@ -274,6 +295,48 @@ for (const theme of ['light', 'dark'] as const) {
     )
       .getByRole('button', { name: 'Example Home' })
       .click()
+
+    // Filed by the app under home, as its three earlier rows are; changed, it offers Always.
+    await (
+      await sheetOf(page, 'Fresh Zorbmarket')
+    )
+      .getByRole('button', { name: 'Example Bread' })
+      .click()
+    const always = filed(page, 'Fresh Zorbmarket').getByTestId('category-review-always')
+    await expect(always).toHaveText('Always Example Bread3 rows under Example Home')
+    await always.click()
+    const pressed = filed(page, 'Fresh Zorbmarket').getByTestId('category-review-always-on')
+    await expect(pressed).toContainText('Always Example Bread')
+    await expect(page.getByTestId('category-review-said')).toHaveText(
+      'Fresh Zorbmarket remembered: always Example Bread'
+    )
+    await pressed.getByTestId('category-review-always-on-undo').click()
+    await expect(always).toBeVisible()
+    // The panel holds one choice at a time; pressed again, none.
+    sheet = await sheetOf(page, 'Fresh Zorbmarket')
+    const nextAlways = sheet.getByTestId('category-next-always')
+    const nextAsk = sheet.getByTestId('category-next-ask')
+    await expect(nextAlways).toContainText('3 rows under Example Home')
+    await expect(sheet.getByTestId('category-next-word')).toHaveCount(0)
+    const states = async () => [
+      await nextAlways.getAttribute('aria-pressed'),
+      await nextAsk.getAttribute('aria-pressed'),
+    ]
+    expect(await states()).toEqual(['false', 'false'])
+    await nextAlways.click()
+    expect(await states()).toEqual(['true', 'false'])
+    await nextAsk.click()
+    expect(await states()).toEqual(['false', 'true'])
+    await nextAsk.click()
+    expect(await states()).toEqual(['false', 'false'])
+    await nextAlways.click()
+    expect(await states()).toEqual(['true', 'false'])
+    if (SHOTS) {
+      await page.screenshot({ path: path.join(SHOTS, `remember-always-panel-390-${theme}.png`) })
+    }
+    await sheet.getByTestId('category-panel-close').click()
+    await expect(pressed).toBeVisible()
+
     for (const line of await paintedContrast(page, {
       root: '[data-test-id="category-review"]',
       marks: true,
@@ -286,17 +349,30 @@ for (const theme of ['light', 'dark'] as const) {
     const moved = page.getByTestId('import-after-moved')
     await expect(moved).toContainText('Moved 2 rows from Other', { timeout: 20_000 })
     const remembered = page.getByTestId('import-after-remembered')
-    await expect(remembered).toContainText('Remembered “konoba” and Konoba Rent')
+    await expect(remembered).toContainText('Remembered “konoba”, Konoba Rent and 1 more')
     await eachSize(page, theme, 'card')
     await moved.getByTestId('import-after-moved-undo').click()
     await expect(moved).toContainText('2 rows back under Other')
     await remembered.getByTestId('import-after-remembered-undo').click()
-    await expect(remembered).toContainText('Forgot “konoba” and Konoba Rent')
+    await expect(remembered).toContainText('Forgot “konoba”, Konoba Rent and 1 more')
 
     // Forgotten, the word can be taught again. Konoba Rent is under another category now, so it is
     // not offered under the payee, but the panel has it, with that row counted; the next import
-    // files by it.
-    await upload(page, statement(line(12, 'Konoba Zvijezda', '-8.00')), 'statement-2026-11b.csv')
+    // files by it. The shop's rows are under two categories now: Always is the panel's alone.
+    await upload(
+      page,
+      statement(line(12, 'Konoba Zvijezda', '-8.00'), line(13, 'Fresh Zorbmarket', '-19.00')),
+      'statement-2026-11b.csv'
+    )
+    let shop = await sheetOf(page, 'Fresh Zorbmarket')
+    await shop.getByRole('button', { name: 'Example Bread' }).click()
+    await expect(page.getByTestId('category-review-always')).toHaveCount(0)
+    shop = await sheetOf(page, 'Fresh Zorbmarket')
+    await expect(shop.getByTestId('category-next-always')).toContainText(
+      '4 earlier rows in 2 categories'
+    )
+    await shop.getByTestId('category-next-always').click()
+    await shop.getByTestId('category-panel-close').click()
     let panel = await sheetOf(page, 'Konoba Zvijezda')
     await panel.getByRole('button', { name: 'Example Lunch' }).click()
     await expect(done(page, 'Konoba Zvijezda').getByTestId('category-review-every')).toHaveCount(0)
@@ -310,10 +386,17 @@ for (const theme of ['light', 'dark'] as const) {
     await expect(page.getByTestId('import-after-remembered')).toContainText('Remembered “konoba”', {
       timeout: 20_000,
     })
-    await upload(page, statement(line(14, 'Konoba Lipa', '-6.40')), 'statement-2026-11c.csv')
+    await expect(page.getByTestId('import-after-remembered')).toContainText(
+      'Remembered “konoba” and Fresh Zorbmarket'
+    )
+    await upload(
+      page,
+      statement(line(14, 'Konoba Lipa', '-6.40'), line(15, 'Fresh Zorbmarket', '-21.00')),
+      'statement-2026-11c.csv'
+    )
     await page.getByTestId('category-review-filed-toggle').click()
-    await expect(
-      page.getByTestId('category-review-filed-payee').filter({ hasText: 'Konoba Lipa' })
-    ).toContainText('Your word “konoba”')
+    await expect(filed(page, 'Konoba Lipa')).toContainText('Your word “konoba”')
+    await expect(filed(page, 'Fresh Zorbmarket')).toContainText('Your choice for this payee')
+    await expect(filed(page, 'Fresh Zorbmarket')).toContainText('Example Bread')
   })
 }

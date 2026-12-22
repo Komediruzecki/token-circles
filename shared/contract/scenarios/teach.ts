@@ -1,4 +1,4 @@
-import { addCategory } from '../helpers';
+import { addCategory, listTransactions } from '../helpers';
 import { offeredWord, wordCounts } from '../../filing/teach';
 import { expectOk, scenario } from '../types';
 import type { ContractApi, Expect, Json } from '../types';
@@ -7,8 +7,8 @@ import { account } from './accounts';
 import { mark, named } from './filedBy';
 
 // What a person teaches on an import's review (shared/filing/teach.ts): a word with the rows under
-// Other it moves, Ask me, a payee's category only where the next import would say another, all of
-// it written after the rows, and taken back by Undo. Every name, amount and date is invented.
+// Other it moves and its exceptions, Always and Ask me, nothing for a pick alone, all of it written
+// after the rows, and taken back by Undo. Every name, amount and date is invented.
 
 const MAPPING = { date: 0, description: 1, amount: 2, category: 3, means_of_payment: 4, type: 5 };
 const SHEET = { kind: 'google_sheet', ref: 'ledger' };
@@ -89,15 +89,18 @@ export const teach = [
       const facts = preview.filing.teach as TeachFacts;
       expect(facts.payees['expense|konoba plava']).toEqual({
         words: ['konoba', 'plava'],
-        mixed: false,
+        holds: ['konoba', 'plava'],
+        under: {},
+        own: false,
       });
       expect(facts.words['expense|konoba']).toEqual({
         word: 'konoba',
         direction: 'expense',
         under: { [`#${eating}`]: { rows: 5, texts: 3 } },
-        catchAll: [{ id: other, name: 'Other', rows: 2 }],
+        catchAll: [{ id: other, name: 'Other', rows: 2, payees: {} }],
         remembered: false,
       });
+      expect(facts.silent).toContain(`#${other}`);
       expect(offeredWord(facts, 'expense|konoba plava', `#${eating}`)).toBe('konoba');
       // Under any other category the rows elsewhere rule it out.
       expect(offeredWord(facts, 'expense|konoba plava', '#999')).toBeNull();
@@ -173,33 +176,65 @@ export const teach = [
   ),
 
   scenario(
-    'a payee’s pick is stored only where the next import would file it elsewhere',
+    'a pick alone stores nothing, on a mixed payee or a changed one, and the next import answers as before',
     async (api, expect) => {
       const { eating, garden } = await ledger(api, expect);
       await run(api, expect, [
         spent(9, 'BAZAR GAZORP', 'Garden'),
         spent(9, 'BAZAR GAZORP', 'Eating out'),
       ]);
-      // The same category the history gives: nothing is stored.
-      const same = await run(api, expect, [spent(10, 'GARDEN SQUANCH')], {
-        categoryChoices: [{ id: garden }],
+      const ran = await run(api, expect, [spent(10, 'GARDEN SQUANCH'), spent(11, 'BAZAR GAZORP')], {
+        categoryChoices: [{ id: eating }, { id: garden }],
       });
-      expect(same.taught).toBeUndefined();
+      expect(ran.imported).toBe(2);
+      expect(ran.taught).toBeUndefined();
+      expect(ran.teach_failed).toBeUndefined();
       expect(await choices(api, expect)).toEqual([]);
-      // Another category than the history's: the payee goes there next time.
+      // The rows alone say where they go: nothing remembered answers.
+      expect((await nextTime(api, expect, 'GARDEN SQUANCH')).by).not.toBe('remembered');
+      expect((await nextTime(api, expect, 'BAZAR GAZORP')).by).not.toBe('remembered');
+      // A pick the button made with others, the same.
+      const pressed = await run(api, expect, [spent(13, 'GARDEN NEW PLACE')], {
+        categoryChoices: [{ id: eating, accepted: true }],
+      });
+      expect(pressed.taught).toBeUndefined();
+    }
+  ),
+
+  scenario(
+    'Always stores a payee under the category it has now, and Ask me leaves its next rows open',
+    async (api, expect) => {
+      const { eating, garden } = await ledger(api, expect);
+      const preview = await run(api, expect, [spent(11, 'GARDEN SQUANCH')], { dry_run: true });
+      expect(preview.filing.teach.payees['expense|garden squanch'].under).toEqual({
+        [`#${garden}`]: 1,
+      });
       const changed = await run(api, expect, [spent(11, 'GARDEN SQUANCH')], {
         categoryChoices: [{ id: eating }],
+        remember: { always: ['expense|garden squanch'] },
       });
       expect(changed.taught.entries).toMatchObject([
-        { match: 'payee', pattern: 'garden squanch', text: 'Garden Squanch', category_id: eating },
+        {
+          match: 'payee',
+          pattern: 'garden squanch',
+          text: 'Garden Squanch',
+          action: 'file',
+          category_id: eating,
+        },
       ]);
       expect(await nextTime(api, expect, 'GARDEN SQUANCH')).toMatchObject({
         id: eating,
         by: 'remembered',
       });
-      // A payee of two categories offers Ask me, and Ask me leaves its next rows open.
-      const preview = await run(api, expect, [spent(12, 'BAZAR GAZORP')], { dry_run: true });
-      expect(preview.filing.teach.payees['expense|bazar gazorp'].mixed).toBe(true);
+      await run(api, expect, [
+        spent(9, 'BAZAR GAZORP', 'Garden'),
+        spent(9, 'BAZAR GAZORP', 'Eating out'),
+      ]);
+      const mixed = await run(api, expect, [spent(12, 'BAZAR GAZORP')], { dry_run: true });
+      expect(mixed.filing.teach.payees['expense|bazar gazorp'].under).toEqual({
+        [`#${garden}`]: 1,
+        [`#${eating}`]: 1,
+      });
       const asked = await run(api, expect, [spent(12, 'BAZAR GAZORP')], {
         categoryChoices: [{ id: garden }],
         remember: { asks: ['expense|bazar gazorp'] },
@@ -212,16 +247,208 @@ export const teach = [
         by: null,
         ready: false,
       });
-      // A pick the button made with others is the app's offer accepted: never stored.
-      const pressed = await run(api, expect, [spent(13, 'GARDEN NEW PLACE')], {
-        categoryChoices: [{ id: eating, accepted: true }],
-      });
-      expect(pressed.taught).toBeUndefined();
     }
   ),
 
   scenario(
-    'a word taught is never stopped by its own import, and the payee it would misfile keeps its pick',
+    'a word’s exceptions: a pick, the app’s own filing and a payee taken back, and none for the rest',
+    async (api, expect) => {
+      const { eating, garden, other } = await ledger(api, expect);
+      await run(api, expect, [
+        spent(7, 'KONOBA SQUANCH', 'Garden'),
+        spent(8, 'KONOBA SQUANCH', 'Garden'),
+        spent(9, 'KONOBA SQUANCH', 'Garden'),
+        spent(9, 'KONOBA SKALA', 'Other'),
+      ]);
+      const asked = await api.post('/api/remembered', {
+        match: 'payee',
+        text: 'KONOBA QUIMBY',
+        direction: 'expense',
+        action: 'ask',
+      });
+      expectOk(expect, asked, 'POST /api/remembered');
+      const rows = [
+        spent(10, 'KONOBA PLAVA'),
+        spent(10, 'KONOBA RENT'),
+        spent(10, 'KONOBA SQUANCH'),
+        spent(10, 'KONOBA ZEPHYR'),
+        spent(10, 'KONOBA OPEN'),
+        spent(10, 'KONOBA MIX'),
+        spent(11, 'KONOBA MIX'),
+        spent(10, 'KONOBA QUIMBY'),
+        spent(10, 'KONOBA GAZORP'),
+      ];
+      const preview = await run(api, expect, rows, { dry_run: true });
+      // The app files Konoba Squanch under Garden by itself, and leaves Zephyr and Open to the person.
+      const filed = (at: number) => preview.filing.rows[at].filed?.category.id ?? null;
+      expect([filed(2), filed(3), filed(4)]).toEqual([garden, null, null]);
+      const ran = await run(api, expect, rows, {
+        categoryChoices: [
+          { id: eating },
+          { id: garden },
+          null,
+          null,
+          null,
+          { id: garden },
+          { id: eating },
+          { id: garden },
+          { id: garden },
+        ],
+        remember: {
+          words: [{ word: 'konoba', payeeKey: 'expense|konoba plava', move: true }],
+          takenBack: ['expense|konoba zephyr'],
+        },
+      });
+      expect(
+        ran.taught.entries.map((entry: Json) => [
+          entry.match,
+          entry.text,
+          entry.action,
+          entry.category_id,
+        ])
+      ).toEqual([
+        ['word', 'konoba', 'file', eating],
+        ['payee', 'Konoba Rent', 'file', garden],
+        ['payee', 'Konoba Squanch', 'file', garden],
+        ['payee', 'Konoba Zephyr', 'ask', null],
+        ['payee', 'Konoba Gazorp', 'file', garden],
+      ]);
+      // Konoba Quimby is remembered itself and Konoba Gazorp is an exception: their rows under
+      // Other stay there. Konoba Skala's moves.
+      expect(ran.taught.moved.rows).toEqual([
+        { id: (await named(api, expect, 'KONOBA SKALA')).id, from: other },
+      ]);
+      const gazorp = (await listTransactions(api, expect)).filter(
+        (row) => row.description === 'KONOBA GAZORP'
+      );
+      expect(gazorp.map((row) => row.category_id).sort()).toEqual([other, garden].sort());
+      expect(await nextTime(api, expect, 'KONOBA RENT')).toMatchObject({ id: garden });
+      expect(await nextTime(api, expect, 'KONOBA SQUANCH')).toMatchObject({ id: garden });
+      expect(await nextTime(api, expect, 'KONOBA ZEPHYR')).toMatchObject({ id: null, by: null });
+      expect(await nextTime(api, expect, 'KONOBA QUIMBY')).toMatchObject({ id: null, by: null });
+      expect(await nextTime(api, expect, 'KONOBA OPEN')).toMatchObject({
+        id: eating,
+        by: 'remembered',
+      });
+      expect(await nextTime(api, expect, 'KONOBA BRAND NEW')).toMatchObject({ id: eating });
+    }
+  ),
+
+  scenario(
+    'an Ask me payee is left alone by a taught word, in the preview and in Move',
+    async (api, expect) => {
+      const { eating, other } = await ledger(api, expect);
+      const asked = await api.post('/api/remembered', {
+        match: 'payee',
+        text: 'KONOBA QUIMBY',
+        direction: 'expense',
+        action: 'ask',
+      });
+      expectOk(expect, asked, 'POST /api/remembered');
+      const rows = [spent(10, 'KONOBA PLAVA'), spent(10, 'KONOBA QUIMBY')];
+      const preview = await run(api, expect, rows, { dry_run: true });
+      const facts = preview.filing.teach as TeachFacts;
+      expect(facts.payees['expense|konoba quimby']!.own).toBe(true);
+      expect(facts.payees['expense|konoba quimby']!.holds).toContain('konoba');
+      // Its row under Other is that payee's: Move counts Konoba Gazorp's alone.
+      expect(facts.words['expense|konoba']!.catchAll).toEqual([
+        { id: other, name: 'Other', rows: 1, payees: {} },
+      ]);
+      expect(preview.filing.rows[1].filed).toBeNull();
+      const ran = await run(api, expect, rows, {
+        categoryChoices: [{ id: eating }, null],
+        remember: { words: [{ word: 'konoba', payeeKey: 'expense|konoba plava', move: true }] },
+      });
+      expect(ran.taught.entries.map((entry: Json) => entry.match)).toEqual(['word']);
+      expect(ran.taught.moved.rows).toEqual([
+        { id: (await named(api, expect, 'KONOBA GAZORP')).id, from: other },
+      ]);
+      const quimby = (await listTransactions(api, expect)).filter(
+        (row) => row.description === 'KONOBA QUIMBY'
+      );
+      expect(quimby.map((row) => row.category_id ?? null).sort()).toEqual([other, null].sort());
+      expect(await nextTime(api, expect, 'KONOBA QUIMBY')).toMatchObject({ id: null, by: null });
+    }
+  ),
+
+  scenario(
+    'Undo takes back only what the import wrote, and a word stopped since all the same',
+    async (api, expect) => {
+      const { eating, garden } = await ledger(api, expect);
+      // Remembered before as Ask me: the import changes it, and Undo would put that back.
+      const asked = await api.post('/api/remembered', {
+        match: 'payee',
+        text: 'GARDEN SQUANCH',
+        direction: 'expense',
+        action: 'ask',
+      });
+      expectOk(expect, asked, 'POST /api/remembered');
+      const ran = await run(api, expect, [spent(10, 'KONOBA PLAVA'), spent(11, 'GARDEN SQUANCH')], {
+        categoryChoices: [{ id: eating }, { id: eating }],
+        remember: {
+          words: [{ word: 'konoba', payeeKey: 'expense|konoba plava', move: false }],
+          always: ['expense|garden squanch'],
+        },
+      });
+      const [word, payee] = ran.taught.entries as Json[];
+      const edit = async (id: number, body: Json) =>
+        expectOk(
+          expect,
+          await api.patch(`/api/remembered/${id}`, body),
+          'PATCH /api/remembered/:id'
+        );
+      expect(payee!.before).toMatchObject({ action: 'ask' });
+      await edit(word!.id, { category_id: garden });
+      await edit(payee!.id, { category_id: garden });
+      await undo(api, expect, { entries: ran.taught.entries });
+      const byMatch = (a: Json, b: Json) => (a.match < b.match ? 1 : -1);
+      expect((await choices(api, expect)).sort(byMatch)).toEqual([
+        { match: 'word', text: 'konoba', action: 'file', category_id: garden, stopped: null },
+        {
+          match: 'payee',
+          text: 'Garden Squanch',
+          action: 'file',
+          category_id: garden,
+          stopped: null,
+        },
+      ]);
+
+      // A word stopped since by a row filed elsewhere is no change of the person's to it.
+      const vino = await run(api, expect, [spent(12, 'VINO ZORB')], {
+        categoryChoices: [{ id: eating }],
+        remember: { words: [{ word: 'zorb', payeeKey: 'expense|vino zorb', move: false }] },
+      });
+      const row = await named(api, expect, 'VINO ZORB');
+      expectOk(
+        expect,
+        await api.put(`/api/transactions/${String(row.id)}`, { category_id: garden }),
+        'PUT /api/transactions/:id'
+      );
+      const zorb = (await choices(api, expect)).find((line) => line.text === 'zorb');
+      expect(zorb?.stopped ?? null).not.toBeNull();
+      await undo(api, expect, { entries: vino.taught.entries });
+      expect((await choices(api, expect)).map((line) => line.text)).not.toContain('zorb');
+    }
+  ),
+
+  scenario('a payee whose key is 600 characters long is remembered', async (api, expect) => {
+    const { eating } = await ledger(api, expect);
+    // A text with no word in it is its own payee, all of it.
+    const description = '4 '.repeat(300).trim();
+    const preview = await run(api, expect, [spent(10, description)], { dry_run: true });
+    const key = preview.filing.rows[0].payeeKey as string;
+    expect(key.length).toBeGreaterThan(600);
+    const ran = await run(api, expect, [spent(10, description)], {
+      categoryChoices: [{ id: eating }],
+      remember: { asks: [key] },
+    });
+    expect(ran.taught.entries).toMatchObject([{ match: 'payee', action: 'ask' }]);
+    expect(ran.taught.entries[0].pattern).toHaveLength(key.length - 'expense|'.length);
+    expect(await nextTime(api, expect, description)).toMatchObject({ id: null, by: null });
+  }),
+
+  scenario(
+    'a word taught is never stopped by its own import, and the payee it would misfile is its exception',
     async (api, expect) => {
       const { eating, garden } = await ledger(api, expect);
       const ran = await run(api, expect, [spent(10, 'KONOBA PLAVA'), spent(11, 'KONOBA RENT')], {

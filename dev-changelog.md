@@ -104,68 +104,85 @@ this branch 490 ms with nothing remembered and 498 ms with 200 words that file e
   read 2.17:1 on the dark card. `tests/remembered.spec.ts` measures every text, select and icon of
   the tab against the painted ground in both themes (`paintedContrast` takes a `root` and `marks`).
 
-### Words from the import preview: Every “konoba”, Move from Other, Ask me (6.1.0, PR 2)
+### Words from the import preview: Every “konoba”, Always, Ask me, Move from Other (6.1.0, PR 2)
 
-**What the dry run tells the review (`shared/filing/teach.ts`, `teachFacts`).** A preview's
-`filing.teach` holds, for each open payee, the words of its text that a word can be remembered by
-(`wordsOf`, the lead's words that `rememberedPattern` keeps) and whether its earlier rows are under
-more than one category (`mixed`); and for each of those words, its rows by category with how many
-different payee texts they are, the stored rows under the person's catch-all categories that hold
-it, and whether it is remembered already. The counts come from the rows planFiling learns from
-anyway: the person's rows and the sheet's own categories, never the app's untouched filings; rows
-under a catch-all or none count for nothing either way. Only a dry run computes them.
+**Nothing is remembered without a press.** A pick alone never stores anything, however the next
+import would answer: filing the row teaches it. An import's entries come from three things only
+(`shared/filing/teach.ts`, `payeeEntries`, the same function in the review and in the plan):
+**Always** on a payee (it goes to the category its rows have now), **Ask me** on a payee, and **the
+exceptions of a word** taught in this import: each payee of the import that holds the word and is
+written under another category (the person's pick, or the app's own filing left alone) is stored
+under that category, since the word would take it next time. A payee the person took back from the
+word ("By “konoba”", Undo) and left open is stored as Ask me (request field `takenBack`). A payee
+whose rows are under several categories, one with a row left under the catch-all or none, and one
+with an entry of its own get nothing. Always and Ask me win over an exception. An import without
+`remember` reads, answers and writes as on #940: `answerRows` is back (it takes the caller's row
+reader), and `filingEngine`, `learn` and `nextTime` are gone.
 
-**The offer (`offeredWord`).** On a payee the person filed in the review: a word of its text with
-5 or more rows in 3 or more texts under the payee's category and none under another, not
-remembered yet; of several, the one with the most rows. Counted in the payee's direction only.
+**What the dry run tells the review (`teachFacts`).** A preview's `filing.teach` holds, for each
+payee: the words of its text a word can be remembered by (`words`); the words some payee of this
+preview offers that every row of it holds on the description or the payee column (`holds`, the
+engine's own match); its earlier rows by category (`under`); and whether it is remembered itself
+(`own`). For each word: its rows by category with their texts, the stored rows under the person's
+catch-all (`catchAll`, without the rows of a payee remembered itself, and with `payees` counting
+those of this preview's payees), and whether it is remembered already. `silent` lists the profile's
+categories whose rows say nothing. The counts come from the rows planFiling learns from anyway:
+the person's rows and the sheet's own categories, never the app's untouched filings.
 
-**The review (`features/categoryReview/review.ts`, `Teach.tsx`).** The chip under a filed payee,
-"Every “konoba”" with "6 of 6 earlier rows", turns into "“konoba” remembered, 2 more payees filed"
-with Undo. A taught word files every open payee nobody picked whose text holds it, at once, and
-those say "By “konoba”"; they go to the import as `accepted`, so they never stand for the payee
-alone. The word goes where the payee it was taught on goes: another category moves it, Undo or No
-category takes it away. The same word taught on a second payee wins, and the first says where the
-word went. Undo on a payee the word filed leaves that one open. The panel's Next time lists the
-words with their rows under the category chosen now and elsewhere (recounted when the category
-changes, announced politely), Move N rows from Other (off, only when such rows exist, with the
-catch-all's own name) and Ask me next time for a mixed payee. Leaving the preview forgets it all.
+**The review (`review.ts`, `Teach.tsx`).** The chip under a payee the person filed is "Always
+Health" with "20 rows under Sport" when every earlier row is under one other category
+(`changedFrom`), else "Every “konoba”" with "6 of 6 earlier rows" (`offeredWord`: 5 or more rows in
+3 or more texts under the category, none elsewhere, not remembered yet). Never both. A payee the
+app filed and the person changed shows it in the Filed list too. Pressed, either turns into what it
+remembers with Undo. A taught word files every open payee nobody picked whose rows all hold it, as
+the engine reads a row, except one remembered itself; two taught words that name different
+categories file neither (`wordThatFiles`, which `RememberedIndex.wordOf` uses too). Those go to the
+import as `accepted`. The panel's Next time is one group, at most one pressed, pressed again to
+clear: Always and Ask me (only when some earlier row is under another category than now, or when
+pressed), then the words (`listedWords`: at most five, the most rows under the category first, none
+with more rows elsewhere than under it, the taught word kept), with "Move N rows from Other" under a
+pressed word. Move counts the catch-all's rows less those of payees this import stores an entry
+for, as the plan leaves them. No category, or back to open, clears the payee's choice.
 
-**The import (`planTeaching`, `planImport` `teach`, request field `remember`).** The request
-carries the words by the payee they were taught on, with Move, and the payees to ask about. The
-plan takes each word's category from that payee's rows as written, made by the import or not.
-A payee's own pick is stored as a payee choice only where the next import would file it elsewhere
-without one: the import's rows are added to the history as though stored (picks alone, presses as
-one press, moved rows as one press), the new words and Ask me join the remembered entries, and
-the payee's newest row is decided again. A pick the button made with others is never stored.
-Moved rows are the stored rows under a catch-all that hold the word, in its direction.
+**The import (`planTeaching`, request field `remember`).** `{ words: [{ word, payeeKey, move }],
+always, asks, takenBack }`. A word takes the category its payee's rows are written with. Moved rows
+are the stored rows under a catch-all that hold the word, in its direction, never those of a payee
+with an entry of its own, old or from this import. A payee key is read up to 4,000 characters
+(`PAYEE_KEY_MAX`; it was 240, and a long bank text without words is its own key).
 
 **The write (`worker/src/teach.ts`, `handlers/teach.ts`).** After the rows and their stops, so a
 word taught here is never stopped by its own import: one D1 batch, or one IndexedDB transaction,
-of upserts on the unique index (a word or payee saved again clears its stop) and the moves, which
-take only rows still under that catch-all, as `accepted` with one `filed_at`. A failure is logged
-and the import answers as it would have, with `teach_failed` (the body Try again sends to
-`POST /api/remembered/teach`); a success answers `taught`: each entry with what it was before, and
-the rows moved. `POST /api/remembered/teach/undo` deletes an entry it made, puts back one it
-changed, and moves a row back only while it is still `accepted` at that `filed_at` under that
-category. Profiles never cross: every statement names the profile. Contract scenarios
-(`shared/contract/scenarios/teach.ts`) cover the offer's counts, Move on and off, a row moved by
-hand in between, a payee stored only where needed, Ask me, the button's picks, the later word
-winning, no stop from its own import, a failed write with Try again (`ContractApi.breakTeach`) and
-two profiles.
+of upserts on the unique index and the moves, which take only rows still under that catch-all, as
+`accepted` with one `filed_at`. Locally the transaction is aborted and settled when a write throws
+partway (`inTransaction` in `handlers/helpers.ts`), so nothing is half-written and no rejected
+`tx.done` reaches the crash screen; the Remembered tab's own writes and the stops go through it too.
+A failure is logged and the import answers `teach_failed` (the body Try again sends to `POST
+/api/remembered/teach`). `POST /api/remembered/teach/undo` takes each entry back only while it is
+as the import wrote it (`category_id` and `action`, now in the body): one the person has given
+another category or Ask me since stays; one stopped since is still taken back. A moved row goes
+back while it is still `accepted` at that `filed_at`.
 
-**The card.** "Moved 2 rows from Other" and "Remembered “konoba” and Konoba Rent", each with Undo
-(44 px on a phone); "“konoba” wasn’t remembered" with Try again when the write failed.
+**The card.** "Moved 2 rows from Other" and "Remembered “konoba”, Konoba Rent and 1 more", each
+with Undo; "“konoba” wasn’t remembered" with Try again when the write failed. Its buttons are 44 px
+up to 768 px wide (`.fingertip`), as on a phone.
 
-**Speed.** `planImport` of 6,000 rows against 6,000 stored, 15 interleaved runs against this
-branch's base: a preview 434 to 435 ms median (456 to 464 in a second run), an import 440 to 434
-ms, and an import with a pick on every row and a word with Move 487 to 517 ms.
+**Speed.** `planImport` of 6,000 rows against 6,000 stored, 31 interleaved runs against #940's
+head, two runs: a preview 437 to 456 ms and 435 to 444 ms median (+4.3%, +2.1%), an import 413 to
+421 and 424 to 419 ms (+1.9%, -1.2%), an import with a pick on every row and a word with Move 422 to
+429 and 407 to 407 ms.
 
-**Tests.** `src/core/__tests__/teach.test.ts`, `features/categoryReview/__tests__/teach.test.ts`,
-and one Playwright spec per runtime: `tests/remember-from-review.spec.ts` (a statement,
-local-first, at 390, 360, 768 and 1280 px in both themes, contrast measured on the review and the
-panel) and `tests/remember-from-review-server.spec.ts` (a pasted sheet with blank and Other rows,
-against the Worker). `fileRows.ts` gives its engine to planFiling (`filingEngine`); `answerRows`
-answers as before.
+**Tests.** Contract scenarios for both runtimes (`shared/contract/scenarios/teach.ts`): the offer's
+counts and the word with Move, Move off and a row moved by hand before Try again, a pick alone on a
+mixed and on a changed payee, Always and Ask me, the three kinds of exception and the payees that
+get none, an Ask me payee a taught word leaves alone in the preview and in Move, Undo after a later
+change and after a stop, a 600-character payee key, the later word winning, a failed write with Try
+again, and two profiles. Unit tests: `src/core/__tests__/teach.test.ts`,
+`features/categoryReview/__tests__/teach.test.ts` (the choice group, the list of words, the chip,
+Move's count) and `core/storage/__tests__/teachPartway.test.ts` (a write that fails partway, in
+the teach, the tab and the stops). Playwright: `tests/remember-from-review.spec.ts` (a statement,
+local-first, 390, 360, 768 and 1280 px in both themes) and `tests/remember-from-review-server.spec.ts`
+(a pasted sheet against the Worker), each with the changed payee's chip and its Undo, one choice
+at a time, and the next import filing by Always.
 
 ### The loan card's arrow is back, and what comparing every page with 6.0.0 found
 
