@@ -3,7 +3,7 @@ import { addDays } from '../../../../shared/calendarMonths'
 import { auditLoan, LOAN_TEXT } from '../../../../shared/contract/loanHistoryFixture'
 import { learnIdentity, marksOf } from '../../../../shared/loanHistory/identity'
 import { proposeLoanHistory } from '../../../../shared/loanHistory/match'
-import { amortizeLoan } from '../../../../shared/loanSchedule'
+import { amortizeLoan, followsBank } from '../../../../shared/loanSchedule'
 import type { Truth } from '../../../../shared/contract/loanHistoryFixture'
 import type { HistoryCharge, LoanPaymentRecord } from '../../../../shared/loanHistory/types'
 import type { LoanInput } from '../../../../shared/loanSchedule'
@@ -215,6 +215,47 @@ describe('older payments in other words', () => {
       expect(p.found.some((l) => l.charge.text === 'Rata za auto')).toBe(false)
       expect([wrongFound, wrongAsked]).toEqual([[], []])
     }
+  })
+
+  // Entered without the bank's own rules, so an amount within 1% of the plan fits it.
+  const near: LoanInput = {
+    principal: 25000,
+    interest_rate: 3.9,
+    start_date: L.firstDue,
+    term_months: 84,
+  }
+  const dueOf = new Map(
+    amortizeLoan(near).rows.map((r) => [r.month, { date: r.date, amount: r.payment }] as const)
+  )
+  /** One entry in words of its own, on month `month`'s due date and `off` times its installment. */
+  const other = (id: number, month: number, off: number, description: string): Charge => ({
+    id,
+    date: dueOf.get(month)!.date,
+    type: 'expense',
+    description,
+    amount: Math.round(dueOf.get(month)!.amount * off * 100) / 100,
+    account_id: 7,
+    truth: { other: 'rent' },
+  })
+  const oneOff = (p: ReturnType<typeof run>['p']) =>
+    p.questions.filter((q) => q.kind === 'schedule-only').flatMap((q) => q.texts)
+
+  it('leaves a lone entry that only comes near the installment alone', () => {
+    expect(followsBank(near)).toBe(false)
+    const lone = [other(9001, 9, 1.009, 'Struja'), other(9002, 21, 0.992, 'Restoran')]
+    const { p } = run({ loan: near, charges: lone, linked: 0 })
+    expect(p.questions).toEqual([])
+    expect(p.counts.asked).toBe(0)
+    // Twice is still chance; three due dates are not.
+    const twice = [...lone, other(9003, 24, 1.008, 'Restoran')]
+    expect(oneOff(run({ loan: near, charges: twice, linked: 0 }).p)).toEqual([])
+    const often = [...twice, other(9004, 30, 0.995, 'Restoran')]
+    expect(oneOff(run({ loan: near, charges: often, linked: 0 }).p)).toContain('Restoran')
+  })
+
+  it('asks about a lone entry that is the installment to the cent', () => {
+    const lone = [other(9001, 9, 1, 'Uplata'), other(9002, 21, 0.992, 'Restoran')]
+    expect(oneOff(run({ loan: near, charges: lone, linked: 0 }).p)).toEqual(['Uplata'])
   })
 
   it("asks about the linked payments' category near a due date, never ticks it", () => {

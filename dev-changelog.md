@@ -166,8 +166,10 @@ mailed code.
   interest, premiums and payout), B the payee's splits, doubles and other amounts (more than 1.5
   times or under a quarter of an installment is none; a transfer, another account or part of the
   words is C), C another text that fits the plan within 10 days (asked once per text; one that
-  fits three months or more is asked about at its other amounts, splits and doubles too), C two or
-  three charges that together are an installment (to the cent from one day, one payee or the
+  fits three months or more is asked about at its other amounts, splits and doubles too; one that
+  comes near fewer is asked about only when it is the installment to the cent, or when three or
+  fewer due dates are unpaid, since over years something is always within 1%), C two or three
+  charges that together are an installment (to the cent from one day, one payee or the
   category; or the category's parts repeating three months in a row within 10%), C the category
   four in five of three or more linked payments share (not a catch-all), then what is left of the
   payee (an extra payment, a fee or a payout to add to the plan, or a payment offered for the
