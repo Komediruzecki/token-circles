@@ -6,6 +6,7 @@ import { mintApiToken, parseScopes, tokenExpired, type Scope } from '../apitoken
 import { apiTokenLimit, requireFeature } from '../plan';
 import * as db from '../db';
 import { enforce } from '../ratelimit';
+import { proofNeeded } from '../reauth';
 
 // Cookie-authed token management. Deliberately NOT reachable with a bearer token: a leaked
 // API token must not be able to mint itself more tokens, or wider scopes.
@@ -21,11 +22,6 @@ apiTokensRoutes.post('/api/account/api-tokens', requireAuth, async (c) => {
     'apiAccess',
     'API access is a paid feature. Upgrade to Basic or higher to create API tokens.'
   );
-  // A minted token is a long-lived credential that deliberately survives sign-out-everywhere,
-  // so minting is budgeted like the other credential-issuing routes.
-  const limited = await enforce(c, `api-token-mint:${c.get('userId')}`, 20, 3600);
-  if (limited) return limited;
-
   // Counted over live tokens only: a revoked or expired one is not occupying a slot, so
   // rotating a token never needs an upgrade first. Expired is decided by the rule that refuses
   // the token at sign-in (tokenExpired).
@@ -44,6 +40,15 @@ apiTokensRoutes.post('/api/account/api-tokens', requireAuth, async (c) => {
       );
     }
   }
+  // A minted token is a long-lived credential that deliberately survives sign-out-everywhere, so
+  // it needs a fresh proof of who asks (reauth.ts), and minting is budgeted like the other
+  // credential-issuing routes. The plan's own answers come first: nobody proves who they are to be
+  // told to upgrade.
+  const asked = await proofNeeded(c);
+  if (asked) return asked;
+  const limited = await enforce(c, `api-token-mint:${c.get('userId')}`, 20, 3600);
+  if (limited) return limited;
+
   const body = (await c.req.json().catch(() => ({}))) as {
     name?: unknown;
     scopes?: unknown;

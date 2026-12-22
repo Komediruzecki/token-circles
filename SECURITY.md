@@ -24,6 +24,9 @@ project ships.
 - **Authentication** is a stateless HS256 JWT in an `HttpOnly`, `SameSite=Lax`, `Secure` cookie.
   "Sign out everywhere" is supported by bumping a per-user token version, which invalidates all
   outstanding tokens.
+- **Changes to the account ask again who it is**: another email address, passkeys, two-step, API
+  tokens, signing out everywhere and deleting the account need a passkey, the password or a mailed
+  code from this session within the last ten minutes. Signing in counts.
 - **Parameterized SQL** everywhere (D1); table/column identifiers in the query helpers are
   validated against an allowlist regex to prevent injection.
 - **Per-request authorization**: every data query is scoped to the caller's profile/user; foreign

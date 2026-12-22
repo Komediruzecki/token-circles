@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import type { AppEnv } from '../index';
 import { requireAuth, endSession } from '../auth';
+import { proofNeeded } from '../reauth';
 import { HttpError } from '../http';
 import * as db from '../db';
 import { profileRowDeletes } from '../profileData';
@@ -37,8 +38,8 @@ async function deleteStripeCustomer(
 
 // DELETE /api/account — permanently delete the signed-in user's account and ALL of their data.
 // Confirm by sending { confirm } equal to the account email (case-insensitive) or the word "delete".
-// The typed confirmation is the final guard; this route must work in production so a user can
-// exercise their right to delete their account and financial data.
+// The typed confirmation comes first, then a fresh proof of who it is (reauth.ts); this route must
+// work in production so a user can exercise their right to delete their account and financial data.
 accountRoutes.delete('/api/account', requireAuth, async (c) => {
   const userId = c.get('userId');
   const body = (await c.req.json().catch(() => ({}))) as { confirm?: string };
@@ -57,6 +58,8 @@ accountRoutes.delete('/api/account', requireAuth, async (c) => {
   if (!matches) {
     throw new HttpError(400, 'Confirmation does not match. Type your account email or "delete".');
   }
+  const asked = await proofNeeded(c);
+  if (asked) return asked;
 
   // Cancel/remove billing first (outside the DB batch; best-effort, never blocks).
   await deleteStripeCustomer(c.env, user.stripe_customer_id);
