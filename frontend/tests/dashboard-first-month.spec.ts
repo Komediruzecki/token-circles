@@ -56,9 +56,9 @@ test('opens on the latest month with entries while Getting started shows (review
   test.setTimeout(90000)
   await gotoServerlessZeroState(page, 'dashboard', 'onboarding-wizard')
   await page.getByTestId('onboarding-next').click()
-  if (await page.getByTestId('onboarding-step-about').isVisible()) {
-    await page.getByTestId('onboarding-next').click()
-  }
+  // Next saves the currency first, so the step is there a moment after the press.
+  await expect(page.getByTestId('onboarding-step-about')).toBeVisible()
+  await page.getByTestId('onboarding-next').click()
   await expect(page.getByTestId('onboarding-step-account')).toBeVisible()
   await page.getByTestId('onboarding-account-name').fill('Main Checking')
   await page.getByTestId('onboarding-account-create').click()
@@ -132,9 +132,9 @@ test('waits for entries: setup skipped, a statement imported later opens its mon
   test.setTimeout(90000)
   await gotoServerlessZeroState(page, 'dashboard', 'onboarding-wizard')
   await page.getByTestId('onboarding-next').click()
-  if (await page.getByTestId('onboarding-step-about').isVisible()) {
-    await page.getByTestId('onboarding-next').click()
-  }
+  // Next saves the currency first, so the step is there a moment after the press.
+  await expect(page.getByTestId('onboarding-step-about')).toBeVisible()
+  await page.getByTestId('onboarding-next').click()
   await expect(page.getByTestId('onboarding-step-account')).toBeVisible()
   await page.getByTestId('onboarding-account-skip').click()
   await expect(page.getByTestId('onboarding-step-import')).toBeVisible()
