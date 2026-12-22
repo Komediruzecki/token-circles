@@ -135,6 +135,8 @@ export interface UploadResult {
   statementAccounts?: string[]
   /** A bank upload's bank whose adapter read each row's statement (processFiles). */
   statementBanks?: string[]
+  /** Which of a bank upload's files each row is from (processFiles). */
+  statementFiles?: number[]
   /** What the keyword rules made of each bank row's category (processFiles). */
   categoryGuesses?: (string | null)[]
 }
@@ -157,6 +159,7 @@ function withIdentities(identities: RowIdentities): {
   occurrences: (number | null)[]
   statementAccounts?: string[]
   statementBanks?: string[]
+  statementFiles?: (number | null)[]
   categoryGuesses?: (string | null)[]
 } {
   return {
@@ -164,6 +167,7 @@ function withIdentities(identities: RowIdentities): {
     occurrences: identities.occurrences,
     ...(identities.statementAccounts ? { statementAccounts: identities.statementAccounts } : {}),
     ...(identities.statementBanks ? { statementBanks: identities.statementBanks } : {}),
+    ...(identities.statementFiles ? { statementFiles: identities.statementFiles } : {}),
     ...(identities.categoryGuesses ? { categoryGuesses: identities.categoryGuesses } : {}),
   }
 }
@@ -174,6 +178,7 @@ interface RowIdentities {
   occurrences: (number | null)[]
   statementAccounts: string[] | null
   statementBanks: string[] | null
+  statementFiles: (number | null)[] | null
   categoryGuesses: (string | null)[] | null
 }
 
@@ -931,6 +936,8 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
           upload.statementAccounts?.length === rows.length ? upload.statementAccounts : null,
         statementBanks:
           upload.statementBanks?.length === rows.length ? upload.statementBanks : null,
+        statementFiles:
+          upload.statementFiles?.length === rows.length ? upload.statementFiles : null,
         categoryGuesses:
           upload.categoryGuesses?.length === rows.length ? upload.categoryGuesses : null,
       }
@@ -940,6 +947,7 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
       occurrences: rawOccurrencesOf(rows),
       statementAccounts: null,
       statementBanks: null,
+      statementFiles: null,
       categoryGuesses: null,
     }
   }
@@ -1829,6 +1837,7 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
       occurrences: (number | null)[]
       statementAccounts: string[]
       statementBanks: string[]
+      statementFiles: number[]
       categoryGuesses: (string | null)[]
     },
     filename: string
@@ -1846,6 +1855,7 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
     occurrences: result.occurrences,
     statementAccounts: result.statementAccounts,
     statementBanks: result.statementBanks,
+    statementFiles: result.statementFiles,
     categoryGuesses: result.categoryGuesses,
   })
 
@@ -2679,19 +2689,23 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
   // Row counts per filter, for the filter selector's buttons.
   const filterCounts = () => filterCountsPure(currentRows().length, previewRowSets())
 
-  // A statement whose rows another account has already (shared/otherAccount.ts): that account, how
-  // many, and the statements those rows came from.
+  // Statements whose rows another account has already (shared/otherAccount.ts): that account, how
+  // many rows, and the statements they came from. Each statement has its own note; the ones one
+  // account has are asked about together, and another account's are next once those are settled.
   const otherAccount = createMemo(() => {
-    const found = previewIssues().find((issue) => issue.kind === 'other_account')
-    if (!found) return null
-    const theirs = new Set(found.rows)
+    const found = previewIssues().filter((issue) => issue.kind === 'other_account')
+    if (found.length === 0) return null
+    const name = found[0].names[0]
+    const theirs = new Set(
+      found.filter((issue) => issue.names[0] === name).flatMap((issue) => issue.rows)
+    )
     const files = bankFileRows()
       .filter(({ start, count }) => {
         const rows = Array.from({ length: count }, (_, i) => start + i).filter((i) => theirs.has(i))
         return rows.length > 0 && rows.length * 2 >= count
       })
       .map(({ file }) => file)
-    return { name: found.names[0], rows: found.rows.length, files }
+    return { name, rows: theirs.size, files }
   })
   /** Points those statements at that account. They are read again after it (processBankFiles). */
   const takeOtherAccount = () => {
@@ -2805,6 +2819,8 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
           identities.statementAccounts && sent.map((i) => identities.statementAccounts![i] ?? ''),
         statementBanks:
           identities.statementBanks && sent.map((i) => identities.statementBanks![i] ?? ''),
+        statementFiles:
+          identities.statementFiles && sent.map((i) => identities.statementFiles![i] ?? null),
         categoryGuesses:
           identities.categoryGuesses && sent.map((i) => identities.categoryGuesses![i] ?? null),
       }),

@@ -365,6 +365,12 @@ export interface ImportPlanOptions {
    */
   statementBanks?: ReadonlyArray<unknown> | null;
   /**
+   * For bank statements read together: which of the files each row is from, by index
+   * (shared/bankImport/process.ts statementFiles). Each is judged on its own rows when one goes
+   * into the wrong account (shared/otherAccount.ts). Absent: one statement per account.
+   */
+  statementFiles?: ReadonlyArray<unknown> | null;
+  /**
    * For a bank statement's rows: the category the keyword rules gave each row, by index
    * (shared/bankImport/process.ts categoryGuesses). A row that still names that category has
    * none of its own: the import works one out or leaves it open (shared/filing/planFiling.ts).
@@ -1064,7 +1070,7 @@ export function importIssueMessage(
     }
     case 'other_account': {
       const [other, picked] = names;
-      const what = `${rows} of the ${of} rows for ${picked} ${preview ? 'are' : 'were'} in ${other} already, with the same dates and amounts. If the statement belongs to ${other},`;
+      const what = `${rows} of the ${of} rows in a statement for ${picked} ${preview ? 'are' : 'were'} in ${other} already, with the same dates and amounts. If it belongs to ${other},`;
       return preview
         ? `${what} import it there instead.`
         : `${what} delete this import under Recent Imports and import it there.`;
@@ -2936,10 +2942,15 @@ export function planImport(
   // (shared/otherAccount.ts). A row that waits at a balance check of the picked account is one of
   // them as much as a row that would be added there.
   const notHere = new Set([...plannedRows, ...checkedPeriod].map((row) => row.index));
+  const statementFileOf = (row: ResolvedRow): number | null => {
+    const file = options.statementFiles?.[row.index];
+    return typeof file === 'number' ? file : null;
+  };
   const elsewhere = connection.statement
     ? otherAccounts(
         resolved.map((row) => ({
           account: statementAccountOf(row),
+          file: statementFileOf(row),
           way: statementSideOf(row) === 'from' ? 'out' : 'in',
           currency: row.currency,
           amount: row.amount,

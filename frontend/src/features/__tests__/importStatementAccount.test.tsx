@@ -20,13 +20,43 @@ const BOOKINGS = [
   ['2026-06-08', 'Fennwick Books', 21.4],
   ['2026-06-20', 'Quimby Bakery', 5.1],
 ] as const
-const STATEMENT = [
-  N26_HEADER,
-  ...BOOKINGS.map(
-    ([day, partner, amount]) =>
-      `${day},${day},"${partner}",,Presentment,,"Main Account",-${amount},,,`
-  ),
-].join('\n')
+type Booking = readonly [day: string, partner: string, amount: number]
+const statementOf = (bookings: readonly Booking[]) =>
+  [
+    N26_HEADER,
+    ...bookings.map(
+      ([day, partner, amount]) =>
+        `${day},${day},"${partner}",,Presentment,,"Main Account",-${amount},,,`
+    ),
+  ].join('\n')
+const STATEMENT = statementOf(BOOKINGS)
+/** The Holiday pot's own June: longer than Everyday's, and after its check. */
+const HOLIDAY_BOOKINGS: readonly Booking[] = Array.from({ length: 10 }, (_, i) => [
+  `2026-06-${15 + i}`,
+  `Quimby Hostel ${i + 1}`,
+  30 + i,
+])
+
+/** Puts these bookings into the account, as transactions the app has already. */
+async function has(id: number, account: string, bookings: readonly Booking[]): Promise<void> {
+  const db = await getDB()
+  for (const [date, description, amount] of bookings) {
+    await db.add('transactions', {
+      profile_id: 1,
+      account_id: id,
+      type: 'expense',
+      description,
+      amount,
+      amount_local: amount,
+      exchange_rate: 1,
+      currency: 'EUR',
+      date,
+      category_id: null,
+      means_of_payment: account,
+      import_id: null,
+    } as never)
+  }
+}
 
 let host: HTMLDivElement
 let dispose: (() => void) | undefined
@@ -84,22 +114,7 @@ beforeEach(async () => {
     } as never)
   }
   // Everyday has the statement's first three bookings.
-  for (const [date, description, amount] of BOOKINGS.slice(0, 3)) {
-    await db.add('transactions', {
-      profile_id: 1,
-      account_id: 5,
-      type: 'expense',
-      description,
-      amount,
-      amount_local: amount,
-      exchange_rate: 1,
-      currency: 'EUR',
-      date,
-      category_id: null,
-      means_of_payment: 'Everyday',
-      import_id: null,
-    } as never)
-  }
+  await has(5, 'Everyday', BOOKINGS.slice(0, 3))
   takeHandedImportFile()
   host = document.createElement('div')
   document.body.appendChild(host)
@@ -116,26 +131,50 @@ afterEach(() => {
 
 const byTestId = (id: string): HTMLElement | null =>
   host.querySelector<HTMLElement>(`[data-test-id="${id}"]`)
-const picker = () => byTestId('bank-target-account') as HTMLSelectElement | null
+const pickers = () => [
+  ...host.querySelectorAll<HTMLSelectElement>('[data-test-id="bank-target-account"]'),
+]
 const textOf = (id: string) =>
   [...host.querySelectorAll<HTMLElement>(`[data-test-id="${id}"]`)].map((el) =>
     el.textContent?.replace(/\u00a0/g, ' ').trim()
   )
 
-/** The page with the statement read into the Holiday pot, once the import has counted its rows. */
-async function openInTheWrongAccount(): Promise<void> {
-  handFileToImport(new File([STATEMENT], 'june.csv', { type: 'text/csv' }), 'bank-imports')
+/** The page with each statement read into the account named beside it. */
+async function readInto(...statements: [name: string, text: string, account: string][]) {
+  const files = statements.map(([name, text]) => new File([text], name, { type: 'text/csv' }))
+  handFileToImport(files[0], 'bank-imports')
   setPage('import')
   const { default: Import } = await import('../Import')
   dispose = render(() => <Import />, host)
   await vi.waitFor(() => {
-    expect([...(picker()?.options ?? [])].map((o) => o.value)).toContain('Holiday pot')
+    expect(pickers()).toHaveLength(1)
   })
-  picker()!.value = 'Holiday pot'
-  picker()!.dispatchEvent(new Event('change', { bubbles: true }))
+  if (files.length > 1) {
+    const input = byTestId('bank-file-input') as HTMLInputElement
+    Object.defineProperty(input, 'files', { value: files.slice(1), configurable: true })
+    input.dispatchEvent(new Event('change', { bubbles: true }))
+  }
+  await vi.waitFor(() => {
+    expect(pickers()).toHaveLength(files.length)
+    for (const picker of pickers()) {
+      expect([...picker.options].map((o) => o.value)).toContain('Holiday pot')
+    }
+  })
+  for (const [index, [, , account]] of statements.entries()) {
+    pickers()[index].value = account
+    pickers()[index].dispatchEvent(new Event('change', { bubbles: true }))
+  }
   byTestId('bank-process-btn')!.click()
+}
+
+/** The statement read into the Holiday pot, once the import has counted its rows. */
+async function openInTheWrongAccount(): Promise<void> {
+  await readInto(['june.csv', STATEMENT, 'Holiday pot'])
   await counted('Import 1 new row')
 }
+
+const question = () =>
+  byTestId('import-summary-other-account')?.querySelector('p')?.textContent ?? null
 
 const counted = (label: string) =>
   vi.waitFor(() => {
@@ -146,7 +185,7 @@ const counted = (label: string) =>
 it('names the account that has its rows, and one press reads it into that account', async () => {
   await openInTheWrongAccount()
   expect(textOf('import-summary-line')).toEqual(['N26 file recognised: 1 entry, 20 Jun.'])
-  expect(byTestId('import-summary-other-account')!.querySelector('p')!.textContent).toBe(
+  expect(question()).toBe(
     '3 entries are in Everyday already, with the same dates and amounts. Does this statement belong there?'
   )
   expect(textOf('import-summary-switch-account')).toEqual(['Switch to Everyday'])
@@ -163,7 +202,7 @@ it('names the account that has its rows, and one press reads it into that accoun
     ])
   })
   await counted('Import 1 new row')
-  expect(byTestId('import-summary-other-account')).toBeNull()
+  expect(question()).toBeNull()
 
   byTestId('import-summary-import')!.click()
   await vi.waitFor(() => {
@@ -187,6 +226,38 @@ it('says both in the preview behind the columns too', async () => {
     ])
   })
   expect(textOf('import-issue-notes')[0]).toContain(
-    '3 of the 4 rows for Holiday pot are in Everyday already, with the same dates and amounts. If the statement belongs to Everyday, import it there instead.'
+    '3 of the 4 rows in a statement for Holiday pot are in Everyday already, with the same dates and amounts. If it belongs to Everyday, import it there instead.'
   )
 }, 20_000)
+
+it('asks about each of two statements that were swapped, the short one beside the long one too', async () => {
+  await has(6, 'Holiday pot', HOLIDAY_BOOKINGS.slice(0, 9))
+  await readInto(
+    ['holiday.csv', statementOf(HOLIDAY_BOOKINGS), 'Everyday'],
+    ['everyday.csv', STATEMENT, 'Holiday pot']
+  )
+  await vi.waitFor(() => {
+    expect(question()).toBe(
+      '9 entries are in Holiday pot already, with the same dates and amounts. Does holiday.csv belong there?'
+    )
+  })
+  byTestId('import-summary-switch-account')!.click()
+  // Both are read into the Holiday pot now, and Everyday has 3 of their 14 rows.
+  await vi.waitFor(() => {
+    expect(question()).toBe(
+      '3 entries are in Everyday already, with the same dates and amounts. Does everyday.csv belong there?'
+    )
+  })
+  byTestId('import-summary-switch-account')!.click()
+  await vi.waitFor(() => {
+    expect(question()).toBeNull()
+  })
+  await counted('Import 2 new rows')
+  byTestId('import-summary-import')!.click()
+  await vi.waitFor(() => {
+    expect(textOf('import-result')[0]).toContain('Imported 2 transactions')
+  })
+  const rows = await (await getDB()).getAll('transactions')
+  const perAccount = (id: number) => rows.filter((row) => row.account_id === id).length
+  expect([perAccount(5), perAccount(6)]).toEqual([4, 10])
+}, 30_000)

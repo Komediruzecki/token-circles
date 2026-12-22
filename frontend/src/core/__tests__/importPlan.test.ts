@@ -1565,12 +1565,12 @@ describe('source records', () => {
           rows: [0, 1, 2],
           names: ['Checking', 'Jar'],
           message:
-            '3 of the 4 rows for Jar are in Checking already, with the same dates and amounts. If the statement belongs to Checking, import it there instead.',
+            '3 of the 4 rows in a statement for Jar are in Checking already, with the same dates and amounts. If it belongs to Checking, import it there instead.',
         },
       ])
       const after = run(rows, checking(3), [], { ...FILE, preview: false })
       expect(elsewhere(after).map((i) => i.message)).toEqual([
-        '3 of the 4 rows for Jar were in Checking already, with the same dates and amounts. If the statement belongs to Checking, delete this import under Recent Imports and import it there.',
+        '3 of the 4 rows in a statement for Jar were in Checking already, with the same dates and amounts. If it belongs to Checking, delete this import under Recent Imports and import it there.',
       ])
     })
 
@@ -1584,6 +1584,32 @@ describe('source records', () => {
       expect(
         elsewhere(run([...intoJar(3), ...others.slice(1)], checking(3), [], FILE))
       ).toHaveLength(1)
+    })
+
+    it('judges each of the files read together on its own rows', () => {
+      // The Jar's own statement is the longer one, so Checking has only 3 of the 10 rows.
+      const own = Array.from({ length: 7 }, (_, i) =>
+        line(`2026-05-2${i}`, `POS 9${i}`, '-1.00', { means_of_payment: 'Jar' })
+      )
+      const rows = [...own, ...intoJar(3)]
+      const files = { ...FILE, statementFiles: rows.map((_, i) => (i < own.length ? 0 : 1)) }
+      expect(elsewhere(run(rows, checking(3), [], files))).toMatchObject([
+        { rows: [7, 8, 9], names: ['Checking', 'Jar'] },
+      ])
+      expect(elsewhere(run(rows, checking(3), [], files))[0].message).toMatch(
+        /^3 of the 3 rows in a statement for Jar /
+      )
+      // Read as one statement they say nothing, as above.
+      expect(elsewhere(run(rows, checking(3), [], FILE))).toEqual([])
+    })
+
+    it('has a note for each statement of one account that went into another', () => {
+      const both = [...intoJar(6)]
+      const files = { ...FILE, statementFiles: both.map((_, i) => (i < 3 ? 0 : 1)) }
+      expect(elsewhere(run(both, checking(6), [], files)).map((i) => i.rows)).toEqual([
+        [0, 1, 2],
+        [3, 4, 5],
+      ])
     })
 
     it('needs the same day, direction, amount and currency, once for each stored one', () => {

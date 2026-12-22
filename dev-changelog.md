@@ -20,7 +20,10 @@ account's statement (a bank takes the same monthly fee from each), and nothing l
 leave waiting there, how many another account has already: the same amount, moved the same way, on the
 same day, in the same currency, each stored one standing for one row. From 3 rows and half of the
 statement on, `planImport` puts the note `other_account` first among its issues. The rows stay as they
-are, since two savings accounts can hold the same standing orders. The summary a bank file opens on
+are, since two savings accounts can hold the same standing orders. Files read together are judged one
+by one: `processFiles` says which file each row is from (`statementFiles`, sent with the import like
+`statementBanks`). A short statement is never half of the rows its account gets beside a long one, so
+of two swapped files the second would have gone in without a word once the first was put right. The summary a bank file opens on
 asks whether the statement belongs there, with a button that sets that account and reads the file
 again (`takeOtherAccount` in `importFlow.ts`, `processBank` in `Import.tsx`). The findings, Recent
 Imports and the API's and MCP's `issues` carry the note in words.

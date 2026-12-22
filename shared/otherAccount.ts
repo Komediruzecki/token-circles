@@ -6,6 +6,9 @@
  * already: the same amounts, moved the same way, on the same days. When that goes for at least half
  * of the statement, the import says so (importPlan.ts `other_account`).
  *
+ * Statements read together are judged one by one: a short one would never be half of the rows its
+ * account gets when a long one goes into the same account.
+ *
  * One or two such rows say nothing: a bank takes one monthly fee from each of a person's accounts.
  */
 import { moneyOf, sidesOf } from './lookAlikes';
@@ -17,6 +20,8 @@ const FEWEST_ROWS = 3;
 export interface StatementRow {
   /** The account it is read into; null when it is not known. */
   account: number | null;
+  /** Which of the statements read together it is from; null when there is one per account. */
+  file: number | null;
   way: LedgerSide['way'];
   currency: string;
   amount: number;
@@ -33,23 +38,24 @@ export interface OtherAccount {
   other: number;
   /** Those rows, by their position. */
   rows: number[];
-  /** All of the statement's rows. */
+  /** How many rows that statement has. */
   of: number;
 }
 
 const bookingOf = (way: LedgerSide['way'], row: Pick<LedgerRow, 'currency' | 'amount' | 'date'>) =>
   [way, row.date, moneyOf(row)].join('\x00');
 
-/** For each account rows are read into, the one that has most of them already, if there is one. */
+/** For each statement, the account that has most of its rows already, when that isn't the picked one. */
 export function otherAccounts(
   rows: readonly StatementRow[],
   stored: readonly LedgerRow[]
 ): OtherAccount[] {
-  const statements = new Map<number, { of: number; open: Map<string, number[]> }>();
+  const statements = new Map<string, { picked: number; of: number; open: Map<string, number[]> }>();
   for (const [index, row] of rows.entries()) {
     if (row.account === null) continue;
-    const statement = statements.get(row.account) ?? { of: 0, open: new Map<string, number[]>() };
-    statements.set(row.account, statement);
+    const key = `${row.account}\x00${row.file ?? ''}`;
+    const statement = statements.get(key) ?? { picked: row.account, of: 0, open: new Map() };
+    statements.set(key, statement);
     statement.of++;
     if (row.here) continue;
     const booking = bookingOf(row.way, row);
@@ -68,7 +74,7 @@ export function otherAccounts(
     }
   }
   const found: OtherAccount[] = [];
-  for (const [picked, { of, open }] of statements) {
+  for (const { picked, of, open } of statements.values()) {
     let best: OtherAccount | null = null;
     for (const [other, bookings] of has) {
       if (other === picked) continue;
