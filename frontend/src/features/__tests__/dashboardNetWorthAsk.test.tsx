@@ -8,6 +8,7 @@
 import { render } from 'solid-js/web'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { setCurrentProfile, setPage, setProfiles } from '../../core/appStore'
+import { invalidateForRequest } from '../../core/dataVersions'
 import { setPeriod } from '../../core/periodStore'
 
 const ACCOUNTS = [
@@ -89,6 +90,8 @@ vi.mock('../../core/api', async (importOriginal) => {
         ...parts,
         unanswered: parts.unanswered.filter((loan) => `/api/loans/${loan.id}` !== url),
       }
+      // What apiFetch does with a write that went through: the pages that follow it read again.
+      invalidateForRequest(url, 'PUT', true, undefined, row?.profileId)
       return { ok: true }
     }),
     showToast: vi.fn(),
@@ -196,6 +199,7 @@ describe('the question about loans', () => {
   it('counts them in their own profile, and folds away', async () => {
     accountsRead.dashboardParts = UNANSWERED
     await openDashboard()
+    const before = accountsRead.dashboardReads
     host.querySelector<HTMLButtonElement>('[data-test-id="net-worth-ask-count"]')!.click()
     await settle()
     expect(accountsRead.puts).toEqual([
@@ -205,6 +209,8 @@ describe('the question about loans', () => {
     await vi.waitFor(() => {
       expect(ask()).toBeNull()
     })
+    // Two loans, one read of the Dashboard.
+    expect(accountsRead.dashboardReads).toBe(before + 1)
   })
 
   it('stays closed once closed, and the line under the figure asks again', async () => {
@@ -311,7 +317,7 @@ describe('the question, by who may answer each loan', () => {
     host.querySelector<HTMLButtonElement>('[data-test-id="net-worth-ask-count"]')!.click()
     await settle()
     expect(accountsRead.puts.map((put) => put.url)).toEqual(['/api/loans/11'])
-    expect(accountsRead.dashboardReads).toBeGreaterThan(before)
+    expect(accountsRead.dashboardReads).toBe(before + 1)
     expect(host.querySelector('[data-test-id="net-worth-ask-error"]')).not.toBeNull()
     expect(
       Array.from(host.querySelectorAll('[data-test-id="net-worth-ask-loan"]')).map((li) =>

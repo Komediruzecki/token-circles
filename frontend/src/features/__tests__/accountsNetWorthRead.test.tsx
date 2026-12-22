@@ -12,7 +12,7 @@ const accounts = [
   { id: 1, name: 'Sample Current', type: 'giro', balance: 2356.4, currency: 'EUR', profile_id: 1 },
   { id: 2, name: 'Sample Flat', type: 'property', balance: 230000, currency: 'EUR', profile_id: 1 },
 ]
-const worthRead = vi.hoisted(() => ({ fail: true }))
+const worthRead = vi.hoisted(() => ({ fail: true, loanLines: [] as unknown[] }))
 
 vi.mock('../../core/profileList', () => ({
   sharedProfileList: vi.fn(async () => Promise.resolve([{ id: 1, name: 'Me' }])),
@@ -35,7 +35,7 @@ vi.mock('../../core/api', async (importOriginal) => ({
         propertyLines: [
           { id: 2, name: 'Sample Flat', value: 230000, counts: true, owed: 0, yours: null },
         ],
-        loanLines: [],
+        loanLines: worthRead.loanLines,
         asksForHome: false,
         timeline: [],
       }
@@ -74,6 +74,8 @@ afterEach(() => {
   dispose = undefined
   host.remove()
   worthRead.fail = true
+  worthRead.loanLines = []
+  history.replaceState(null, '', '#')
   vi.unstubAllGlobals()
 })
 
@@ -100,5 +102,38 @@ describe('Accounts when net worth cannot be read', () => {
       expect(text('summary-net-worth')).toContain('€232,356')
     })
     expect(text('summary-property')).toContain('€230,000')
+  })
+})
+
+describe('a new property in a household view', () => {
+  const owing = (id: number, name: string, profile_id: number, property: number | null = null) => ({
+    id,
+    name,
+    owed: 90000,
+    status: 'counted',
+    property_account_id: property,
+    answer: 1,
+    profile_id,
+  })
+
+  it("offers the open profile's housing loans alone: another's can't be on this property", async () => {
+    worthRead.fail = false
+    worthRead.loanLines = [
+      owing(1, 'Sample Home Loan', 1),
+      owing(2, 'Robin Home Loan', 5),
+      owing(3, 'Sample Car Loan', 1),
+      owing(4, 'Sample Flat Loan', 1, 2),
+    ]
+    history.replaceState(null, '', '#accounts?add=property')
+    const { default: AccountsRedesign } = await import('../accountsRedesign/AccountsRedesign')
+    dispose = render(() => <AccountsRedesign />, host)
+    await vi.waitFor(() => {
+      expect(document.querySelector('[data-test-id="account-home-loan"]')).not.toBeNull()
+    })
+    expect(
+      Array.from(document.querySelectorAll('[data-test-id="account-home-loan"]')).map((row) =>
+        row.textContent?.replace(/\s+/g, ' ').trim()
+      )
+    ).toEqual(['Sample Home Loan\u2212€90,000'])
   })
 })

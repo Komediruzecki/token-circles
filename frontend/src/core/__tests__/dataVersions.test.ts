@@ -128,6 +128,13 @@ describe('tagsForPath', () => {
     )
   })
 
+  it('carries a loan into net worth: what it owes, and the property its answer switches', () => {
+    // An extra payment recorded on Loans left the Dashboard's net worth as it was until a reload.
+    for (const path of ['/api/loans', '/api/loans/5', '/api/loans/5/prepayments/2']) {
+      expect(tagsForPath(path)).toEqual(['loans', 'accounts', 'dashboard'])
+    }
+  })
+
   it('moves only the goal when money is put towards it', () => {
     // A contribution raises the goal's saved amount and nothing else, in the worker and in the
     // local handler alike: no transaction row, no account balance. The table used to claim both,
