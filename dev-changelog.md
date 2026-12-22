@@ -9,6 +9,18 @@ All notable changes to Token Circles are documented here. The format is based on
 
 ## [Unreleased]
 
+### The birth month is two menus
+
+- `<input type="month">` is a bare text box in Firefox and in Safari on a Mac: "May 1985" was refused on Save with
+  "Choose the month and year you were born, or leave it blank.", and nothing said that the box wants "1985-05".
+- `components/MonthMenus.tsx`: a month menu and a year menu in a `group` Field, with the same `YYYY-MM` value. While one
+  of them is blank the value is the half that is picked (`-05`, `1985-`), which `checkRetirementPlan` refuses in words and
+  the projection reads as no birth month (`bornIn`). A month of this year that has not come yet can't be picked.
+- Full dates (a loan's first payment, a payout) keep the device's own date field: it takes a typed date, and its picker
+  reaches any year. The solid-forms skill says both.
+- Tests: `MonthMenus.test.tsx`, the planner's birth month cases, and `retirement-birth-month-phone.spec.ts` at 320, 360
+  and 390 px.
+
 ### Creates that count once: a second press after a lost answer adds nothing
 
 - **A create whose answer never came was added again by a second press**: money put into a goal, an extra payment, a

@@ -62,11 +62,13 @@ describe('the retirement planner’s first month', () => {
     const host = document.createElement('div')
     document.body.append(host)
     dispose = render(() => <RetirementRedesign />, host)
-    const birth = await vi.waitFor(() => {
-      const input = host.querySelector<HTMLInputElement>('[data-test-id="retirement-input-birth"]')
-      expect(input).not.toBeNull()
-      return input!
+    const years = await vi.waitFor(() => {
+      const menu = host.querySelector<HTMLSelectElement>(
+        '[data-test-id="retirement-input-birth-year"]'
+      )
+      expect(menu).not.toBeNull()
+      return menu!
     })
-    expect(birth.max).toBe('2027-01')
+    expect(years.options[1]!.value).toBe('2027')
   })
 })

@@ -15,6 +15,7 @@
 import { createMemo, createSignal, For, Index, Show } from 'solid-js'
 import { formatDate } from '../../../../shared/dateFormat'
 import { fieldErrorsOf } from '../../../../shared/refusal'
+import { isMonth } from '../../../../shared/retirement'
 import { checkRetirementPlan } from '../../../../shared/retirementPlanSchema'
 import { DEFAULT_SETTINGS, normalizeSettings, round } from '../../../../shared/retirementSettings'
 import {
@@ -27,6 +28,7 @@ import {
 import ConfirmButton from '../../components/ConfirmButton'
 import { createForm, Field, FormNotice, SubmitButton } from '../../components/form'
 import { GlobalHeaderActions } from '../../components/GlobalUtility/GlobalHeaderActions'
+import MonthMenus from '../../components/MonthMenus'
 import NumberField from '../../components/NumberField'
 import PageTitle from '../../components/PageTitle'
 import ScaleRange from '../../components/ScaleRange'
@@ -255,6 +257,12 @@ export default function RetirementRedesign() {
   )
 
   const plan = () => form.values
+
+  /** The birth month once both its menus are picked: with one of them, the plan has none yet. */
+  const bornIn = () => {
+    const month = plan().birthMonth
+    return month !== null && isMonth(month) ? month : null
+  }
 
   const updatePlan = <K extends keyof RetirementSettings>(key: K, value: RetirementSettings[K]) => {
     if (activeIsReadOnly()) return
@@ -580,23 +588,20 @@ export default function RetirementRedesign() {
                     name="birthMonth"
                     label="Birth month"
                     id="ret-in-birth"
+                    group
                     class={styles.numBox}
+                    labelClass={styles.numBoxLabel}
                   >
                     {(control) => (
-                      <input
-                        {...control}
-                        type="month"
+                      <MonthMenus
+                        control={control}
                         class={styles.numInput}
-                        data-test-id="retirement-input-birth"
-                        min="1900-01"
+                        testId="retirement-input-birth"
                         max={startMonth()}
+                        yearsBack={110}
                         value={plan().birthMonth ?? ''}
-                        onInput={(e) => {
-                          const value = e.currentTarget.value
-                          updatePlan(
-                            'birthMonth',
-                            value === '' ? null : (value as RetirementSettings['birthMonth'])
-                          )
+                        onChange={(value) => {
+                          updatePlan('birthMonth', value || null)
                         }}
                       />
                     )}
@@ -692,7 +697,7 @@ export default function RetirementRedesign() {
                       labelClass={styles.sliderHead}
                       tip={
                         <span class={styles.sliderVal}>
-                          {plan().birthMonth
+                          {bornIn()
                             ? `Age ${plan().lifeExpectancyAge} (${horizonYears()} yrs)`
                             : 'Add your birth month'}
                         </span>
@@ -705,7 +710,7 @@ export default function RetirementRedesign() {
                           class={styles.rangeInput}
                           data-test-id="retirement-input-life"
                           aria-valuetext={`Age ${plan().lifeExpectancyAge}`}
-                          disabled={!plan().birthMonth}
+                          disabled={!bornIn()}
                           min={45}
                           max={100}
                           step={1}
@@ -872,9 +877,7 @@ export default function RetirementRedesign() {
                         label="Plan until age"
                         id="ret-in-life"
                         class={styles.numBox}
-                        hint={
-                          plan().birthMonth ? undefined : 'Add your birth month to plan to an age.'
-                        }
+                        hint={bornIn() ? undefined : 'Add your birth month to plan to an age.'}
                       >
                         {(control) => (
                           <NumberField
@@ -884,7 +887,7 @@ export default function RetirementRedesign() {
                             step="1"
                             class={styles.numInput}
                             testId="retirement-input-life"
-                            disabled={!plan().birthMonth}
+                            disabled={!bornIn()}
                             value={plan().lifeExpectancyAge}
                             onChange={(v) => {
                               updatePlan('lifeExpectancyAge', v)

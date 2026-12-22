@@ -136,7 +136,8 @@
   gap: 4px;
 }
 
-.numBox label {
+.numBox label,
+.numBoxLabel {
   font-size: 12px;
   color: var(--text-secondary);
 }
@@ -153,17 +154,6 @@
   font-size: 13.5px;
   font-weight: 500;
   font-variant-numeric: tabular-nums;
-}
-
-/* iOS draws a date or month input as a menu button. While its appearance is auto, WebKit forces
-   box-sizing: content-box and padding 0 0.5em on it (RenderThemeIOS.mm,
-   adjustInputElementButtonStyle), so width: 100% became the content width and the padding and
-   border went past the card: 18 px on a 390 px iPhone. With appearance: none it keeps the box
-   above, and a tap still opens the picker. */
-.numInput:is([type='month'], [type='date']) {
-  appearance: none;
-  min-width: 0;
-  max-width: 100%;
 }
 
 .numInput:focus-visible {

@@ -29,6 +29,7 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **A restore opens the profile you had open.** And the next backup from your browser holds your settings as they are now, not as they were in the file you restored.
 - **Pressed twice, counted once.** When the connection drops while you put money into a goal, pay extra on a loan or add an account, you can press again: it's never added twice.
 - **An API token keeps to its own profile.** Once its profile was deleted or restored, it read and wrote in your first one. It now follows its profile through a restore, and is refused when that profile is gone.
+- **Retirement asks for your birth month with two menus.** In Firefox and in Safari on a Mac it was an empty box that turned "May 1985" down.
 
 ## [6.0.2] — 2026-12-23
 
