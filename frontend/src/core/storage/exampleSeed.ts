@@ -428,6 +428,40 @@ function subscriptionCharges(
   return out
 }
 
+/** Mid's monthly pass: the same price every month. */
+const PASS = 40
+
+/** The share of a month's getting around that is fuel. */
+const FUEL_SHARE = 0.26
+
+/** A month that costs this much had the car at the garage. */
+const GARAGE_FROM = 600
+
+/**
+ * Mid has a car, so for as far back as the charges go a month's Transportation is told apart: the
+ * pass, the fuel, and train tickets or, in a dear month, the garage. They fall on the day of the row
+ * they stand in for and add up to it to the cent, so no total, budget or balance moves. Car Costs
+ * reads them (shared/carCosts/entries.ts).
+ */
+function gettingAround<T extends { category: string; description: string; amount: number }>(
+  row: T
+): Array<T & { payee?: string }> {
+  if (row.category !== 'Transportation' || 'payee' in row || row.amount <= PASS) return [row]
+  const fuel = cents((row.amount - PASS) * FUEL_SHARE)
+  const rest = cents(row.amount - PASS - fuel)
+  const garage = row.amount >= GARAGE_FROM
+  return [
+    { ...row, description: 'Monthly pass', payee: 'Lanternway Transit', amount: PASS },
+    { ...row, description: 'Fuel', payee: 'Tidemark Petrol', amount: fuel },
+    {
+      ...row,
+      description: garage ? 'Service and repairs' : 'Train tickets',
+      payee: garage ? 'Alderbrook Auto Service' : 'Windrose Rail',
+      amount: rest,
+    },
+  ]
+}
+
 /** A recurring bill as a tier lists it: its day of the month, or its date for a yearly one. */
 interface BillSpec {
   name: string
@@ -854,7 +888,7 @@ const TIERS: TierSpec[] = [
  * browser seeded by an earlier version, or by one from before the version was recorded, is offered
  * "Refresh example data" in the example data strip.
  */
-export const EXAMPLE_SEED_VERSION = 2
+export const EXAMPLE_SEED_VERSION = 3
 
 export const EXAMPLE_TIER_NAMES: readonly string[] = TIERS.map((t) => t.name)
 
@@ -1383,7 +1417,8 @@ export function planExampleProfile(
 
       let spent = planned.reduce((sum, r) => sum + r.amount, 0)
       transactions.push(...planned)
-      for (const row of spending) {
+      const drives = spec.tier === 'mid' && monthsBack < CHARGE_MONTHS
+      for (const row of drives ? spending.flatMap(gettingAround) : spending) {
         if (row.amount <= 0) continue
         spent += row.amount
         transactions.push({
