@@ -67,7 +67,9 @@ All notable changes to Token Circles are documented here. The format is based on
 - **Afford** (`Afford.tsx`): the car's share of net pay on a ruler, another car's beside it, and the
   dearest car 20/4/10, 15% and 20% of net pay allow. Net pay is the typed one, else the tracked
   months' average (`flowsPerMonth`, the same count as the circles', new in the entries route's answer
-  as `pay`), else the median the Croatian Bureau of Statistics gives for June 2026.
+  as `pay`), else the median the Croatian Bureau of Statistics gives for June 2026. "You would keep"
+  adds back what the entries hold for this car (`FoundCosts.held`): for a bill or a loan, only the
+  entries that paid it. The route's groups and loans carry `spent` for it, and an installment `loan`.
 - **Each tab has an address**: `#carCosts`, `#carCosts/what-if`, `#carCosts/afford` (`carRoute.ts`).
   What is typed on them is `whatIf` in the plan, with nulls for what nobody typed, and makes no car for
   someone without one. Until then the car is called a typical one on both.

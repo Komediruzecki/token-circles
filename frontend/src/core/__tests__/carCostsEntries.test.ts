@@ -538,7 +538,7 @@ describe('what is ticked', () => {
   })
 
   it('counts nothing until then', () => {
-    expect(foundCosts(found, [])).toEqual({ running: {}, loan: null })
+    expect(foundCosts(found, [])).toEqual({ running: {}, loan: null, held: 0 })
   })
 
   it('takes the place of the typical figure, and gives way to a typed one', () => {
@@ -567,6 +567,149 @@ describe('what is ticked', () => {
       { from: 'category', id: 99, part: 'energy' },
     ])
     expect(costs.running).toEqual({ insurance: { cents: 145500, source: 'entries' } })
+  })
+})
+
+describe('what the ledger holds of what is ticked', () => {
+  const months = YEAR.slice(-3)
+  const LOANS = 6
+  const MOVED = 7
+  const loan = (id: number, name: string, over: Record<string, unknown> = {}) => ({
+    id,
+    name,
+    profile_id: 1,
+    // 250 a month, without interest.
+    terms: {
+      principal: 12000,
+      interest_rate: 0,
+      start_date: '2025-07-01',
+      term_months: 48,
+      rate_periods: [],
+      prepayments: [],
+      ...over,
+    },
+  })
+  const CAR_LOAN = loan(4, 'Car Loan')
+  const PAY = months.map((month) => spent(`${month}-01`, 2400, { type: 'income' }))
+  const each = (amount: number, more: Record<string, unknown>) =>
+    months.map((month) => spent(`${month}-08`, amount, more))
+  const paidBy = (id: number, entries: readonly { id: number }[]) =>
+    entries.map((entry) => ({ bill_id: id, transaction_id: entry.id }))
+  const ledger = (over: Partial<CarEntriesInput>) =>
+    read({
+      loans: [CAR_LOAN],
+      categories: [
+        ...CATEGORIES,
+        { id: LOANS, name: 'Loan payments', profile_id: 1, exclude_from_totals: 1 },
+        { id: MOVED, name: 'Transfers', type: 'transfer', profile_id: 1 },
+      ],
+      ...over,
+      entries: [...tracked(months), ...PAY, ...(over.entries ?? [])],
+    })
+  const LOAN_PICK: CarPick = { from: 'loan', id: 4, part: 'loan' }
+  const FUEL_PICK: CarPick = { from: 'category', id: FUEL, part: 'energy' }
+  /**
+   * What is held a month, checked against the ledger without those entries: what is kept there is
+   * more by just that.
+   */
+  const held = (
+    over: Partial<CarEntriesInput>,
+    picks: readonly CarPick[],
+    gone: readonly { id: number }[]
+  ) => {
+    const found = ledger(over)
+    const { held: month, loan: owed } = foundCosts(found, picks)
+    const ids = new Set(gone.map((entry) => entry.id))
+    const without = ledger({
+      ...over,
+      entries: (over.entries ?? []).filter((entry) => !ids.has(entry.id)),
+    })
+    expect(month).toBe(without.pay!.kept - found.pay!.kept)
+    return { month, loan: owed?.id ?? null }
+  }
+
+  it('is nothing for a loan without an installment in it', () => {
+    const fuel = each(60, { category_id: FUEL })
+    expect(held({ entries: fuel }, [LOAN_PICK, FUEL_PICK], fuel)).toEqual({ month: 6000, loan: 4 })
+    expect(held({ entries: fuel }, [LOAN_PICK], [])).toEqual({ month: 0, loan: 4 })
+  })
+
+  it('is the installments that paid a bill naming the loan', () => {
+    // Two of the three months, one of them with a fee on top.
+    const [, second, third] = each(250, { beneficiary: 'Example Bank' })
+    const entries = [second, { ...third, amount: 262 }]
+    const over = {
+      entries,
+      bills: [bill(8, 'Car Loan', 250, { loan_id: 4 })],
+      payments: paidBy(8, entries),
+    }
+    expect(held(over, [LOAN_PICK], entries).month).toBe(Math.round(51200 / 3))
+    // Another loan's, or none ticked: nothing goes with this car.
+    expect(held(over, [], [])).toEqual({ month: 0, loan: null })
+    const other = { ...over, loans: [CAR_LOAN, loan(5, 'Personal loan')] }
+    expect(held(other, [{ ...LOAN_PICK, id: 5 }], [])).toEqual({ month: 0, loan: 5 })
+    const theirs = { ...other, bills: [bill(8, 'Personal loan', 250, { loan_id: 5 })] }
+    expect(held(theirs, [LOAN_PICK], [])).toEqual({ month: 0, loan: 4 })
+  })
+
+  it('is the installments under a category about cars, to within one percent of the payment', () => {
+    const near = each(252.5, { category_id: CAR, beneficiary: 'Example Bank' })
+    const far = each(190, { category_id: CAR, beneficiary: 'Leasing Example' })
+    const elsewhere = each(250, { category_id: FOOD, beneficiary: 'Example Bank' })
+    const over = { entries: [...near, ...far, ...elsewhere] }
+    expect(held(over, [LOAN_PICK], near)).toEqual({ month: 25250, loan: 4 })
+    // Of two loans with one payment, the one named after a car; else the closer one.
+    expect(held({ ...over, loans: [loan(3, 'Boat'), CAR_LOAN] }, [LOAN_PICK], near).month).toBe(
+      25250
+    )
+    const dearer = { ...over, loans: [loan(5, 'Boat', { principal: 12120 }), CAR_LOAN] }
+    expect(held(dearer, [LOAN_PICK], []).month).toBe(0)
+  })
+
+  it('is what paid a ticked bill, not what the bill says', () => {
+    const over = { bills: [bill(7, 'Car Insurance', 120)] }
+    const picks: CarPick[] = [{ from: 'bill', id: 7, part: 'insurance' }]
+    expect(held(over, picks, []).month).toBe(0)
+    const paid = each(118, { beneficiary: 'Example Insurer' }).slice(1)
+    const settled = { ...over, entries: paid, payments: paidBy(7, paid) }
+    expect(held(settled, picks, paid).month).toBe(Math.round(23600 / 3))
+    expect(held(settled, [{ ...picks[0], part: null }], []).month).toBe(0)
+  })
+
+  it('has each entry once, when the installments are ticked as a cost beside the loan', () => {
+    const entries = each(250, { category_id: CAR, beneficiary: 'Example Bank' })
+    const asCost: CarPick = { from: 'seen', id: 'installment', part: 'service' }
+    const payee: CarPick = { from: 'payee', id: 'example bank', part: 'service' }
+    for (const picks of [
+      [LOAN_PICK],
+      [asCost],
+      [LOAN_PICK, asCost],
+      [LOAN_PICK, payee],
+      [LOAN_PICK, { ...payee, part: null }],
+    ]) {
+      expect(held({ entries }, picks, entries).month).toBe(25000)
+    }
+  })
+
+  it('is nothing of what is no spending: a loan’s own category, or money only moved', () => {
+    for (const category_id of [LOANS, MOVED]) {
+      const paid = each(250, { category_id, beneficiary: 'Example Bank' })
+      const fuel = each(60, { category_id, beneficiary: 'Tidemark Petrol' })
+      const over = {
+        entries: [...paid, ...fuel],
+        bills: [bill(8, 'Car Loan', 250, { loan_id: 4 })],
+        payments: paidBy(8, paid),
+      }
+      const picks: CarPick[] = [LOAN_PICK, { from: 'seen', id: 'energy', part: 'energy' }]
+      expect(held(over, picks, [...paid, ...fuel]).month).toBe(0)
+    }
+  })
+
+  it('is an average of the months there are, without stretching them to a year', () => {
+    const once = each(90, { beneficiary: 'Example Parking' }).slice(2)
+    const picks: CarPick[] = [{ from: 'seen', id: 'parking', part: 'parking' }]
+    expect(held({ entries: once }, picks, once).month).toBe(3000)
+    expect(foundCosts(read({ loans: [CAR_LOAN] }), [LOAN_PICK]).held).toBe(0)
   })
 })
 
