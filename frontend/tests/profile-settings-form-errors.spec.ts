@@ -302,7 +302,18 @@ for (const mode of MODES) {
       await expect(row).toContainText(`${name}-renamed`)
       await expect(page.getByTestId('profile-dropdown-btn')).toContainText(`${name}-renamed`)
 
-      // Deleted from the Danger Zone, in Data, which reloads the app on another profile.
+      // Deleted from the Danger Zone, in Data, which reloads the app on another profile. What this
+      // device remembered of it goes as well, and the other profile's stays.
+      await page.evaluate(
+        ([gone, stays]) => {
+          for (const id of [gone, stays]) {
+            localStorage.setItem(`dashboard_recent_searches_v1:${id}`, '["Sample rent"]')
+            localStorage.setItem(`lastAccountId:${id}`, '1')
+            localStorage.setItem(`tc-quick-lists:sample:${id}:categories`, '[]')
+          }
+        },
+        [created.id, kept.id]
+      )
       await page.getByTestId('settings-tab-data').click()
       await page.locator('#danger-profile-select').selectOption(String(created.id))
       await page.getByRole('button', { name: 'Delete Profile', exact: true }).click()
@@ -315,6 +326,15 @@ for (const mode of MODES) {
         .not.toContain(created.id)
       await expect(page.getByTestId('profile-dropdown-btn')).toBeVisible({ timeout: 30_000 })
       await expect(page.getByTestId('profile-dropdown-btn')).not.toContainText(name)
+      const left = await page.evaluate(
+        ([gone, stays]) => {
+          const about = (id: number) =>
+            Object.keys(localStorage).filter((key) => key.split(':').slice(1).includes(String(id)))
+          return { gone: about(gone), stays: about(stays).includes(`lastAccountId:${stays}`) }
+        },
+        [created.id, kept.id]
+      )
+      expect(left).toEqual({ gone: [], stays: true })
       await expect(errorToasts(page)).toHaveCount(0)
       expect(errors).toEqual([])
     })

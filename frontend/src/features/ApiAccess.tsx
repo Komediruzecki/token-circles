@@ -96,8 +96,12 @@ export default function ApiAccess() {
   useSheetViewport(() => minted() !== null)
   const [copied, setCopied] = createSignal(false)
 
-  const profileName = (id: number | null): string =>
-    id === null ? 'First profile' : (profiles().find((p) => p.id === id)?.name ?? `Profile ${id}`)
+  /** Whose data a token acts on. Its profile may be deleted: its calls are refused then. */
+  const profileName = (id: number | null): string => {
+    if (id === null) return 'First profile'
+    const name = profiles().find((p) => p.id === id)?.name
+    return name ?? (profiles().length > 0 ? 'Its profile was deleted' : `Profile ${id}`)
+  }
 
   async function loadTokens(): Promise<void> {
     const res = await apiFetch('/api/account/api-tokens', { credentials: 'include' })

@@ -101,12 +101,14 @@ export function exampleProfilesAmong(profiles: readonly StoredProfile[]): Exampl
 }
 
 /**
- * The localStorage keys that belong to one profile, by the prefix its id follows. A reset deletes
- * them for the profiles it starts over, so the fresh copy does not open with the old one's recent
- * searches, read and dismissed activity, last account or bank import memory.
+ * The localStorage keys that belong to one profile, by the prefix its id follows. A reset of the
+ * example data deletes them for the profiles it starts over, so the fresh copy does not open with
+ * the old one's recent searches, read and dismissed activity, last account or bank import memory,
+ * and deleting a profile deletes its own, with or without an account.
  *
  * The quick-entry list copies and the waiting entries (core/entryQueue.ts) are kept for accounts
- * only and never written in local-first, which is the only place the example data lives.
+ * only and never written in local-first. Deleting a profile takes the lists out by itself
+ * (dropQuickListsOfProfile) and leaves the entries, which are the person's to save elsewhere.
  */
 export const PROFILE_LOCAL_KEY_PREFIXES: readonly string[] = [
   'dashboard_recent_searches_v1:',

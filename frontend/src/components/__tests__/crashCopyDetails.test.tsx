@@ -61,6 +61,39 @@ afterEach(() => {
   history.replaceState(null, '', '/')
 })
 
+describe('Copy details, the log', () => {
+  it('ends with the errors before the crash, with no query and no piece of an answer', async () => {
+    vi.resetModules()
+    const { ErrorBoundary } = await import('../ErrorBoundary')
+    const { createSignal } = await import('solid-js')
+    const [broken, setBroken] = createSignal(false)
+    host = document.createElement('div')
+    document.body.appendChild(host)
+    dispose = render(
+      () => <ErrorBoundary>{broken() ? <Overflow /> : <p>Fine</p>}</ErrorBoundary>,
+      host
+    )
+    // Neither takes over the screen: a request that failed, and an answer that was not JSON.
+    const { ApiError } = await import('../../core/apiError')
+    const say = (reason: unknown) => {
+      const event = new Event('unhandledrejection') as Event & { reason: unknown }
+      event.reason = reason
+      window.dispatchEvent(event)
+    }
+    say(new ApiError(500, 'No answer from /api/transactions?search=Sample%20rent'))
+    setBroken(true)
+    button('Copy details')!.click()
+    await vi.waitFor(() => {
+      expect(writeText).toHaveBeenCalledTimes(1)
+    })
+    const copied = writeText.mock.calls[0][0]
+    const log = copied.slice(copied.indexOf('Log:'))
+    expect(log).toMatch(/^Log:\n\[[^\]]+\] Unhandled: .*No answer from \/api\/transactions\n/)
+    expect(log).toContain('Render error: RangeError: Maximum call stack size exceeded')
+    expect(copied).not.toContain('Sample%20rent')
+  })
+})
+
 describe('Copy details', () => {
   it('copies the error, the stack, the version, the route without its query and the viewport', async () => {
     await crash()

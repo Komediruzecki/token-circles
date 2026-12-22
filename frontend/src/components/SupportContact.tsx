@@ -3,6 +3,7 @@ import { Portal } from 'solid-js/web'
 import { CAPTCHA_ACTIONS } from '../../../shared/captchaActions'
 import { supportProblems } from '../../../shared/signInSchema'
 import { apiErrorFrom, networkError } from '../core/apiError'
+import { withinTime } from '../core/loadFailure'
 import { useSheetViewport } from '../core/visualViewport'
 import { dialogFocus } from '../utils/dialogFocus'
 import CaptchaCheck from './CaptchaCheck'
@@ -82,15 +83,19 @@ export default function SupportContact(props: {
         turnstileToken = await captcha.next()
         let response: Response
         try {
-          response = await fetch(`${API}/api/support/contact`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              email: values.email.trim(),
-              message: values.message.trim(),
-              turnstileToken,
-            }),
-          })
+          // Outside apiFetch, whose deadlines it has no part in: on a line that never answers, Send
+          // stayed busy for good.
+          response = await withinTime(
+            fetch(`${API}/api/support/contact`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                email: values.email.trim(),
+                message: values.message.trim(),
+                turnstileToken,
+              }),
+            })
+          )
         } catch (cause) {
           throw networkError(cause)
         }

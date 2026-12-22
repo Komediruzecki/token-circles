@@ -9,6 +9,27 @@ All notable changes to Token Circles are documented here. The format is based on
 
 ## [Unreleased]
 
+### A token, a device and a crash report say the truth about a deleted profile
+
+- **An API token whose default profile was gone acted on the first profile**, writes included. `resolveProfile`
+  (`worker/src/mcp/rpc.ts`) fell through to `ensureProfile` when the default named no profile of the user's. It answers
+  409 now, with the profiles there are ("This token's default profile was deleted. Pass profileId: 3 (Home), 5 (Work).").
+  `whoami` still answers (`needsProfile: false` in the registry), with `activeProfileId: null`. A token made with no
+  default acts on the first profile, as before.
+- **A restore gives every profile a new id**, so it orphaned every token's default. The cutover (`worker/src/backup.ts`)
+  moves a default to the restored profile of the same name (`sameProfileName`), in the same batch as the rest. A token
+  whose profile the file lacks keeps the old id, which names nothing, and is refused until its calls name a profile.
+- The token list says "Its profile was deleted" where it said "Profile 7".
+- **Deleting a profile clears what the device remembered of it** in both modes: `forgetProfileLocalKeys` ran only on a
+  reset of the example data. The quick lists kept for an offline start go too (`dropQuickListsOfProfile`). Entries still
+  waiting to be sent stay, as the person may save them in another profile.
+- **Copy details ends with the log**: the errors since the page loaded that did not take over the screen. Each line goes
+  through `errorLine` (a JSON error quotes the answer it could not read) and `withoutQueries`, as the rest of the report.
+- **Two calls outside `apiFetch` had no deadline.** The contact form's send and the plans read are bounded by `withinTime`.
+  The plans card showed Monthly and Annual over nothing when its read failed; it says "The plans didn't load." with Try again.
+- Checked and fine: deleting a profile leaves no row behind in any of the Worker's 60 tables.
+  `destructive-data-integrity.test.ts` holds every table with a `profile_id` to that.
+
 ### An old tab says once that it is old, and the upgrade from the last release has a test
 
 - A tab whose database a newer build upgraded showed the page "A newer Token Circles is open in another tab" and a
