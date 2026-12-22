@@ -1,11 +1,13 @@
 /**
- * With several profiles selected, the Bills list, Upcoming and the calendar hold each one's bills,
- * at the level each is shared at, as local-first's do. Each read the active profile's alone on the
- * Worker, so a household's Bills page and calendar showed one profile signed in.
+ * With several profiles selected, the reads a household view makes hold each one's rows, at the
+ * level each is shared at, as local-first's do: the Bills list, Upcoming and the calendar, the
+ * accounts, the loans and the budget alerts. Each read the active profile's alone on the Worker,
+ * so signed in, a household's Bills page, calendar, Loans and Net worth's panel showed one profile.
  *
- * - A profile shared View only shows its bills, and reading them runs no matcher there: nothing is
- *   written to a profile the reader may not change, as the household reads already do.
- * - A profile shared Totals only shows none.
+ * - A profile shared View only shows its rows, and reading its bills runs no matcher there: nothing
+ *   is written to a profile the reader may not change, as the household reads already do.
+ * - A profile shared Totals only shows none; its budgets count in the alerts' totals alone, as a
+ *   Totals only profile's alerts always have.
  *
  * Every name, address and amount here is invented.
  */
@@ -130,6 +132,7 @@ beforeEach(async () => {
     'bill_payments',
     'transactions',
     'bills',
+    'loans',
     'budgets',
     'categories',
     'accounts',
@@ -219,5 +222,79 @@ describe("the household's bill reads", () => {
     const own = { profileId: MEMBER.profile };
     const list = await json<Row[]>(await req(h.memberCookie, 'GET', '/api/bills', own));
     expect(list.map((b) => b.id)).toEqual([MEMBER_BILL]);
+  });
+});
+
+/** A loan, a budget and its spending in each profile, for the other household reads. */
+async function seedTheRest() {
+  const stmts = [];
+  for (const [profile, category, name, spent, loan] of [
+    [OWNER.profile, 99671, 'Sample Fuel', 95, 99661],
+    [MEMBER.profile, 99672, 'Sample Fun', 90, 99662],
+  ] as const) {
+    stmts.push(
+      env.DB.prepare(
+        "INSERT INTO categories (id, profile_id, name, type, color) VALUES (?, ?, ?, 'expense', '#336699')"
+      ).bind(category, profile, name),
+      env.DB.prepare(
+        "INSERT INTO budgets (profile_id, category_id, amount, period, start_date) VALUES (?, ?, 100, 'monthly', '2026-12-01')"
+      ).bind(profile, category),
+      env.DB.prepare(
+        "INSERT INTO transactions (profile_id, description, amount, amount_local, currency, type, date, category_id) VALUES (?, 'Sample spend', ?, ?, 'EUR', 'expense', '2026-12-05', ?)"
+      ).bind(profile, spent, spent, category),
+      env.DB.prepare(
+        "INSERT INTO loans (id, profile_id, name, principal, interest_rate, start_date, term_months, created_at) VALUES (?, ?, ?, 9000, 3, '2026-01-15', 36, ?)"
+      ).bind(
+        loan,
+        profile,
+        `${name} loan`,
+        profile === OWNER.profile ? '2026-02-01 10:00:00' : '2026-03-01 10:00:00'
+      )
+    );
+  }
+  await env.DB.batch(stmts);
+}
+
+async function otherReads(h: Household) {
+  type Alerts = {
+    alerts: Array<{ categoryName: string }>;
+    totals?: { budget: number; spent: number };
+  };
+  const accounts = await json<Row[]>(await req(h.memberCookie, 'GET', '/api/accounts', BOTH));
+  const loans = await json<Row[]>(await req(h.memberCookie, 'GET', '/api/loans', BOTH));
+  const alerts = await json<Alerts>(
+    await req(h.memberCookie, 'GET', '/api/budgets/alerts?threshold=80&year=2026&month=12', BOTH)
+  );
+  return {
+    accounts: accounts.map((a) => a.id),
+    loans: loans.map((l) => l.id),
+    alerts: alerts.alerts.map((a) => a.categoryName),
+    totals: alerts.totals ?? null,
+  };
+}
+
+describe("the household's other reads: accounts, loans and budget alerts", () => {
+  it("hold a View only profile's rows", async () => {
+    await seedTheRest();
+    const h = await household();
+    await share(h, 'household_view');
+    expect(await otherReads(h)).toEqual({
+      accounts: [MEMBER_ACCOUNT, OWNER_ACCOUNT],
+      loans: [99662, 99661],
+      alerts: ['Sample Fuel', 'Sample Fun'],
+      totals: null,
+    });
+  });
+
+  it("hold none of a Totals only profile's rows, and count its budgets in the totals alone", async () => {
+    await seedTheRest();
+    const h = await household();
+    await share(h, 'household_summary');
+    expect(await otherReads(h)).toEqual({
+      accounts: [MEMBER_ACCOUNT],
+      loans: [99662],
+      alerts: ['Sample Fun'],
+      totals: { budget: 100, spent: 95 },
+    });
   });
 });

@@ -169,8 +169,29 @@ completely ... from that views settings panel".
     prompts and the Dashboard's Subscriptions card. The scan's Link to a bill, the loan's payment
     bill and onboarding ask with `apiGet` for one profile, unchanged.
   - Tests: the contract scenario "with both profiles selected, the bills list and the calendar
-    hold each one's bills" (failed on the Worker), and `bills-household-reads.test.ts` (a member
-    of a household reading a View only and a Totals only profile).
+    hold each one's bills" (failed on the Worker), and `household-reads.test.ts` (a member of a
+    household reading a View only and a Totals only profile).
+- **The household's other reads on the Worker**: GET /api/accounts (`routes/accounts.ts`), GET
+  /api/loans (`routes/loans.ts`) and GET /api/budgets/alerts (`routes/budgets.ts`) read the active
+  profile alone, local-first every selected one; signed in, Net worth's panel listed one profile's
+  accounts under the total of all of them. All three read `getProfileIds` now (alerts in
+  `'summary'` mode: a Totals only profile gives no alert and adds to `totals`, as one alone always
+  has). Accounts answer in `inProfileOrder` and alerts in `inAlertOrder` (`shared/householdOrder.ts`)
+  in both runtimes; loans keep newest first, the same in both. Writes are unchanged.
+  - Callers that now get other profiles' rows signed in, as in local-first: the Transactions page
+    (its form offers `rowsOfProfile(accounts(), formProfileId())`, its filters every one), Tags
+    (its rule editor keeps the active profile's accounts), Counterparties (names only), Search,
+    Wealth, the achievements snapshot (`ownRows`) and Loans (another profile's loan already reads
+    "Belongs to <name>" and offers no change). Quick entry, People and the Accounts page ask for the
+    active profile.
+  - Net worth's panel adds one row for the picked profiles shared as Totals only ("<name> · Totals
+    only"), the total less the accounts listed, so the rows add up; with every pick Totals only the
+    read is refused and that row is all. Accounts that cannot be read say "Couldn't load the
+    accounts."
+  - Tests: the contract scenario "with both profiles selected, accounts, loans and budget alerts
+    hold each one's rows" (failed on the Worker), the View only and Totals only cases in
+    `household-reads.test.ts`, and the Totals only row and the failure in
+    `dashboardNetWorthPanel.test.tsx`.
 - Tests: `dashboardNetWorthPanel.test.tsx`, `weekStart.test.ts`, the week cases in
   `billDueDates.test.tsx` and `charts.test.tsx`, `recurringOrbitNarrow.test.tsx`.
 

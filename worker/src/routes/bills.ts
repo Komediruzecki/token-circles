@@ -132,8 +132,6 @@ async function checkForRequest(c: Context<AppEnv>, pids: readonly number[], toda
 
 // Each reads the person's today (localToday), so the period is theirs.
 
-// Each read that says whether a bill is paid first lets the charges that came in pay their bills
-// (billMatching.ts), in the profiles the caller may change.
 /**
  * One profile's bills as GET /api/bills answers them: each with its next date, whether it is paid
  * up, and a missed or waiting date.
@@ -178,6 +176,9 @@ async function billsWithStatusOf(
   }));
 }
 
+// Each read that says whether a bill is paid first lets the charges that came in pay their bills
+// (billMatching.ts), in the profiles the caller may change.
+//
 // With several profiles selected (X-Profile-Ids), the list, Upcoming and the calendar hold each
 // one's bills, profile by profile in the order selected, as local-first's do and as the Bills page
 // lists them. Each read the active profile's alone, so signed in, a household's Bills page and

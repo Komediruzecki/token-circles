@@ -4,6 +4,7 @@ import { requireAuth } from '../auth';
 import { getProfileId, getProfileIds } from '../profile';
 import { accept, HttpError, refuse } from '../http';
 import * as db from '../db';
+import { inProfileOrder } from '../../../shared/householdOrder';
 import { resolveProfileBaseCurrency } from '../base-currency';
 import { recomputeBalancesForAccounts } from '../recompute-balances';
 import { normalizedTransactionAmountSql } from '../transaction-amount';
@@ -44,9 +45,14 @@ export const accountsRoutes = new Hono<AppEnv>();
 // the newest balance-history row or anchor the person saved, by day, an anchor winning its day,
 // falling back to starting_balance, then 0. Each account also names its latest anchor and how
 // many of its anchors wait in Balance checks (shared/balanceAnchors.ts accountAnchorSummary).
+// With several profiles selected (X-Profile-Ids), each one's accounts, profile by profile as
+// selected and then by name (shared/householdOrder.ts), as local-first answers: it read the active
+// profile's alone, so signed in, Net worth's panel listed one profile's accounts under a total of
+// every selected one's. A profile shared Totals only lists none.
 accountsRoutes.get('/api/accounts', requireAuth, async (c) => {
-  const pid = await getProfileId(c);
-  const [rows, anchors] = await Promise.all([
+  const pids = await getProfileIds(c);
+  const inClause = db.inList(pids);
+  const [unordered, anchors] = await Promise.all([
     db.all<Record<string, unknown> & { id: number; history_at: string | null }>(
       c.env.DB,
       `SELECT a.*,
@@ -54,15 +60,16 @@ accountsRoutes.get('/api/accounts', requireAuth, async (c) => {
                 ORDER BY bh.recorded_at DESC LIMIT 1) AS history_balance,
               (SELECT bh.recorded_at FROM account_balance_history bh WHERE bh.account_id = a.id
                 ORDER BY bh.recorded_at DESC LIMIT 1) AS history_at
-         FROM accounts a WHERE a.profile_id = ? ORDER BY a.name`,
-      pid
+         FROM accounts a WHERE a.profile_id ${inClause.sql} ORDER BY a.name`,
+      inClause.param
     ),
     db.all<StoredAnchor>(
       c.env.DB,
-      'SELECT * FROM account_anchors WHERE profile_id = ? ORDER BY as_of_date, id',
-      pid
+      `SELECT * FROM account_anchors WHERE profile_id ${inClause.sql} ORDER BY as_of_date, id`,
+      inClause.param
     ),
   ]);
+  const rows = inProfileOrder(unordered, pids);
   const zone = requestTimeZone(c);
   const byAccount = anchorsByAccount(anchors);
   return c.json(
