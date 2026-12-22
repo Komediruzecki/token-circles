@@ -157,9 +157,9 @@ describe('read tools', () => {
     try {
       const bills: [number, string, string, string | null, number][] = [
         // Paid for October: next due 5 November.
-        [94040, 'Rent', '2026-01-05', '2026-10-03', 1],
+        [94740, 'Rent', '2026-01-05', '2026-10-03', 1],
         // Paid for September: due on the 10th.
-        [94041, 'Water', '2026-01-10', '2026-09-10', 1],
+        [94741, 'Water', '2026-01-10', '2026-09-10', 1],
         // Overdue since the 3rd: the Bills page lists it as unpaid, not as upcoming.
         [94042, 'Power', '2026-01-03', '2026-09-03', 1],
         // Paused.
@@ -223,5 +223,37 @@ describe('read tools', () => {
     expect(budget.amount).toBe(150);
     expect(budget.spent).toBeCloseTo(100);
     expect(budget.remaining).toBeCloseTo(50);
+  });
+
+  // A loan answers the payments linked to it, its history's (migration 0070) and its bill's.
+  it('get_budgets_and_goals answers each loan with its linked payments', async () => {
+    const loan = Number(
+      (
+        await env.DB.prepare(
+          "INSERT INTO loans (name, principal, interest_rate, start_date, term_months, profile_id) VALUES ('Car loan', 9000, 4, '2026-01-05', 36, ?)"
+        )
+          .bind(PROFILE_ID)
+          .run()
+      ).meta.last_row_id
+    );
+    const bill = Number(
+      (
+        await env.DB.prepare(
+          "INSERT INTO bills (profile_id, name, amount, frequency, due_date, type, loan_id) VALUES (?, 'Car loan', 265.71, 'monthly', '2026-02-05', 'bill', ?)"
+        )
+          .bind(PROFILE_ID, loan)
+          .run()
+      ).meta.last_row_id
+    );
+    await env.DB.batch([
+      env.DB.prepare(
+        "INSERT INTO loan_payments (profile_id, loan_id, transaction_id, due_date, role, amount, found_by, run_id) VALUES (?, ?, NULL, '2026-01-05', 'installment', 265.71, 'person', 'r1')"
+      ).bind(PROFILE_ID, loan),
+      env.DB.prepare(
+        "INSERT INTO bill_payments (profile_id, bill_id, occurrence, transaction_id, kind, amount, paid_date) VALUES (?, ?, '2026-02-05', NULL, 'outside', 265.71, '2026-02-05')"
+      ).bind(PROFILE_ID, bill),
+    ]);
+    const result = await call('get_budgets_and_goals', { month: '2026-01' });
+    expect(result.loans.find((l: any) => l.id === loan)).toMatchObject({ payments_linked: 2 });
   });
 });

@@ -356,7 +356,7 @@ defineTool({
   name: 'get_budgets_and_goals',
   title: 'Budgets and goals',
   description:
-    'Budgets with what has been spent against them for a month, plus savings goals and loans. This is where to look before recommending a change to a budget.',
+    'Budgets with what has been spent against them for a month, plus savings goals and loans, each loan with payments_linked: the payments linked to it, from its history and its bill. This is where to look before recommending a change to a budget.',
   scope: 'read',
   input: z.object({ ...profileArg, month: z.string().regex(MONTH).optional() }).strict(),
   handler: async (c, args, profileId) => {
@@ -397,9 +397,14 @@ defineTool({
         'SELECT * FROM savings_goals WHERE profile_id = ? ORDER BY id',
         profileId
       ),
+      // Each loan with the payments linked to it: its history's (migration 0070) and its bill's.
       loans: await db.all(
         c.env.DB,
-        'SELECT * FROM loans WHERE profile_id = ? ORDER BY id',
+        `SELECT l.*,
+                (SELECT COUNT(*) FROM loan_payments lp WHERE lp.loan_id = l.id)
+              + (SELECT COUNT(*) FROM bill_payments bp JOIN bills b ON b.id = bp.bill_id
+                  WHERE b.loan_id = l.id) AS payments_linked
+           FROM loans l WHERE l.profile_id = ? ORDER BY l.id`,
         profileId
       ),
     });
