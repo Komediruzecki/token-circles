@@ -60,6 +60,7 @@ import { BalanceCheckDialog, BalanceChecksList } from '../BalanceCheck'
 import { LoanIcon } from '../loans/LoanIcon'
 import { loansHash } from '../loans/loanRoute'
 import { asksToAddHome, countLoansAfterHome, forgetHomeLoans } from '../netWorthHome'
+import { PropertyValueDialog } from '../PropertyValue'
 import shell from '../redesignShell/RedesignShell.module.css'
 import { useStickyHeader } from '../redesignShell/useStickyHeader'
 import AccountCircles, { wholeMoney } from './AccountCircles'
@@ -1259,13 +1260,27 @@ export default function AccountsRedesign() {
       {/* Balance Check Dialog */}
       <Show when={checking()} keyed>
         {(account) => (
-          <BalanceCheckDialog
-            account={{ id: account.id, name: account.name }}
-            opening={account.opening}
-            onClose={() => {
-              setChecking(null)
-            }}
-          />
+          <Show
+            when={isPropertyAccount(accounts().find((a) => a.id === account.id)?.type)}
+            fallback={
+              <BalanceCheckDialog
+                account={{ id: account.id, name: account.name }}
+                opening={account.opening}
+                onClose={() => {
+                  setChecking(null)
+                }}
+              />
+            }
+          >
+            {/* A home's or a car's worth: its own words, and never a drift to look at. */}
+            <PropertyValueDialog
+              account={{ id: account.id, name: account.name }}
+              onClose={() => {
+                setChecking(null)
+                void loadAccounts()
+              }}
+            />
+          </Show>
         )}
       </Show>
 

@@ -106,6 +106,8 @@ export interface LoanLine {
   owed: number;
   status: LoanInNetWorth;
   property_account_id: number | null;
+  /** The loan's own answer, 1, 0 or null: a loan answered 1 moves with its property's switch. */
+  answer: 1 | 0 | null;
 }
 
 /** Each property and each loan on one day, for the lists behind the figure. */
@@ -241,6 +243,22 @@ export function propertySwitchAfterLoanWrite(
 }
 
 /**
+ * The net worth fields a loan's body sends, whatever the loan already holds: a write that answers
+ * again, or names its property again, still takes the property's switch along with it
+ * (propertySwitchAfterLoanWrite). A loan whose own flag is already 1 and whose home was left out
+ * by the home's switch comes back in with it this way.
+ */
+export function netWorthFieldsSent(body: unknown): Record<string, unknown> {
+  const record = body !== null && typeof body === 'object' ? (body as Record<string, unknown>) : {};
+  const sent: Record<string, unknown> = {};
+  if (record.in_net_worth !== undefined) sent.in_net_worth = record.in_net_worth;
+  if (record.property_account_id !== undefined) {
+    sent.property_account_id = record.property_account_id;
+  }
+  return sent;
+}
+
+/**
  * Words in a loan's name that say it paid for a home: English, and the Croatian the app's people
  * write ("stambeni kredit", "stan"). Loans carry no kind, so the name decides.
  */
@@ -322,6 +340,7 @@ export function netWorthBook(
         owed: reader.owed(day),
         status: reader.status,
         property_account_id: reader.property ? reader.property.id : null,
+        answer: netWorthFlag(reader.loan.in_net_worth),
       }));
       const propertyLines: PropertyLine[] = properties.map((account) => {
         const counts = propertyCounts(account);

@@ -151,7 +151,7 @@ const routes: RouteDef[] = [
   {
     pattern: /^\/dashboard\/net-worth$/,
     methods: ['GET'],
-    handler: dispatch({ GET: () => h.dashboardNetWorth() }),
+    handler: dispatch({ GET: (ctx) => h.dashboardNetWorth(ctx.query) }),
   },
 
   // ── Analytics (LS8) ──

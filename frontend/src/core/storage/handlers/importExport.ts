@@ -709,15 +709,31 @@ export async function dashboardCharts(query: URLSearchParams): Promise<Response>
   }
 }
 
-export async function dashboardNetWorth(): Promise<Response> {
+export async function dashboardNetWorth(query?: URLSearchParams): Promise<Response> {
   try {
-    // Net worth and its parts (shared/netWorth.ts), as the Worker answers them.
+    // Net worth and its parts (shared/netWorth.ts), as the Worker answers them. `parts=1`: the
+    // parts and the rows alone, with no timeline and no transaction read, as on the Worker.
+    const partsOnly = query?.get('parts') === '1'
     const today = localToday()
-    const worth = await loadLocalNetWorth({ history: true })
+    const worth = await loadLocalNetWorth({ history: !partsOnly })
     const accts = await adapter.listAccounts()
     const money = moneyToday(accts)
     const parts = worth.book.on(today, money)
     const lines = worth.book.lines(today)
+    if (partsOnly) {
+      return json({
+        totalNetWorth: parts.total,
+        money: parts.money,
+        property: parts.property,
+        loans: parts.loans,
+        leftOut: parts.leftOut,
+        accounts: accts,
+        propertyLines: lines.properties,
+        loanLines: largestOwedFirst(lines.loans),
+        asksForHome: lines.asksForHome,
+        timeline: [],
+      })
+    }
 
     // Monthly net flow from all transactions
     const rawProfileTxns = await adapter.listTransactions()

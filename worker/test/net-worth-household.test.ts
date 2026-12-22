@@ -6,7 +6,7 @@
  * Every name, address and amount here is invented.
  */
 import { env, SELF } from 'cloudflare:test';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { hashPassword } from '../src/auth';
 
 const PASSWORD = 'correct horse battery staple';
@@ -133,5 +133,33 @@ describe('net worth with a Totals only profile', () => {
     expect(worth.accounts.map((a: { id: number }) => a.id)).toEqual([99781]);
     expect(worth.propertyLines).toEqual([]);
     expect(worth.loanLines).toEqual([]);
+  });
+});
+
+describe('the parts of net worth alone (parts=1)', () => {
+  it("answer the full read's figures and read no transaction", async () => {
+    const cookie = await signIn(OWNER.email);
+    const full = (await (await req(cookie, 'GET', '/api/dashboard/net-worth')).json()) as Record<
+      string,
+      any
+    >;
+    const prepare = vi.spyOn(env.DB, 'prepare');
+    const parts = (await (
+      await req(cookie, 'GET', '/api/dashboard/net-worth?parts=1')
+    ).json()) as Record<string, any>;
+    const sql = prepare.mock.calls.map(([text]) => String(text));
+    prepare.mockRestore();
+    expect(sql.length).toBeGreaterThan(0);
+    expect(sql.filter((text) => /\btransactions\b/.test(text))).toEqual([]);
+    expect(parts).toMatchObject({
+      totalNetWorth: full.totalNetWorth,
+      money: full.money,
+      property: full.property,
+      loans: full.loans,
+      leftOut: full.leftOut,
+      timeline: [],
+    });
+    expect(parts.loanLines).toEqual(full.loanLines);
+    expect(parts.propertyLines).toEqual(full.propertyLines);
   });
 });

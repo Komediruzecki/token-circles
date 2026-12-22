@@ -620,7 +620,10 @@ dashboardRoutes.get('/api/dashboard/net-worth', requireAuth, async (c) => {
   // Net worth and its parts (shared/netWorth.ts) across summaryPids; individual rows, accounts,
   // properties and loans alike, only for detailPids.
   const today = localToday(c);
-  const worth = await loadNetWorth(c.env.DB, pids, requestTimeZone(c), { history: true });
+  // `parts=1`: the parts and the rows alone, for Accounts and a loan's form. No timeline, no
+  // property history and no transaction is read; every figure is the full answer's.
+  const partsOnly = c.req.query('parts') === '1';
+  const worth = await loadNetWorth(c.env.DB, pids, requestTimeZone(c), { history: !partsOnly });
   const money = moneyToday(worth.accounts);
   const parts = worth.book.on(today, money);
   const accounts = worth.accounts
@@ -640,6 +643,18 @@ dashboardRoutes.get('/api/dashboard/net-worth', requireAuth, async (c) => {
   const loanLines = largestOwedFirst(
     lines.loans.filter((_, i) => detailSet.has(worth.loans[i]!.profile_id))
   );
+  const answer = {
+    totalNetWorth: parts.total,
+    money: parts.money,
+    property: parts.property,
+    loans: parts.loans,
+    leftOut: parts.leftOut,
+    accounts,
+    propertyLines,
+    loanLines,
+    asksForHome: lines.asksForHome,
+  };
+  if (partsOnly) return c.json({ ...answer, timeline: [] });
 
   // Monthly net flow (income - expense) across all transactions.
   const net = internalTransferNettingSql('', pids);
@@ -687,15 +702,7 @@ dashboardRoutes.get('/api/dashboard/net-worth', requireAuth, async (c) => {
   const peopleLoans = await computeProfilesPeopleLoansNetWorth(c.env.DB, c.get('userId'), pids);
 
   return c.json({
-    totalNetWorth: parts.total,
-    money: parts.money,
-    property: parts.property,
-    loans: parts.loans,
-    leftOut: parts.leftOut,
-    accounts,
-    propertyLines,
-    loanLines,
-    asksForHome: lines.asksForHome,
+    ...answer,
     timeline,
     ...(peopleLoans ? { peopleLoans } : {}),
   });
