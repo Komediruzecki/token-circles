@@ -165,13 +165,20 @@ for (const boot of BOOTS) {
     await getByTestId(page, 'twofa-submit').click()
     await expectSignedIn(page, 15_000)
 
-    // ── Disable demands a factor; a recovery code counts (a fresh TOTP step may not exist yet —
-    // the challenge sign-in above just consumed one inside the same 30s window) ─────────────────
+    // ── Turning it off, eleven minutes later, asks who it is: the password and a second factor. A
+    // recovery code counts (a fresh TOTP step may not exist yet: the challenge sign-in above just
+    // consumed one inside the same 30s window) ──────────────────────────────────────────────────
+    sql(
+      `UPDATE auth_sessions SET proved_at = datetime('now', '-11 minutes')
+       WHERE user_id = (SELECT id FROM users WHERE email = '${EMAIL}')`
+    )
     await page.goto(`${E2E_BASE}/#settings`)
     await getByTestId(page, 'settings-tab-account').click()
     await getByTestId(page, 'twofa-disable-btn').click()
-    await getByTestId(page, 'twofa-disable-code').fill(recoveryCodes[1])
-    await getByTestId(page, 'twofa-disable-confirm').click()
+    await getByTestId(page, 'confirm-accept').click()
+    await getByTestId(page, 'reauth-password').fill(PASSWORD)
+    await getByTestId(page, 'reauth-code').fill(recoveryCodes[1])
+    await getByTestId(page, 'reauth-confirm').click()
     await expect(getByTestId(page, 'twofa-enable-btn')).toBeVisible()
 
     // Password sign-in is challenge-free again.

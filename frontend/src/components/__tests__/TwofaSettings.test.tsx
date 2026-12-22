@@ -1,8 +1,9 @@
 /**
  * TwofaSettings — the Settings card: enroll (secret + confirm code -> recovery codes shown
- * exactly once), status display, and the disable flow that demands a code.
+ * exactly once), status display, and turning it off, which asks for no code of its own: the
+ * Worker's question about who it is does (core/reauth.ts).
  *
- * Both code steps are kit forms: a code left empty is marked and focused before anything is
+ * The code step is a kit form: a code left empty is marked and focused before anything is
  * sent, a code the Worker does not take is marked at the field in the Worker's words, and the rest
  * of what the Worker says is the form's notice, with the field unmarked.
  */
@@ -15,6 +16,9 @@ let host: HTMLDivElement
 let dispose: (() => void) | undefined
 const requests: { url: string; body: unknown }[] = []
 const toasts: { message: string; type: string }[] = []
+/** What the confirm dialog was asked, and what it answers. */
+const asked: string[] = []
+let confirmAnswer = true
 let statusResponse: () => Promise<Response> = () =>
   Promise.resolve(json({ enabled: false, recoveryCodesLeft: 0 }))
 let setupResponse: () => Promise<Response> = () =>
@@ -44,6 +48,12 @@ async function mount() {
       if (url === '/api/auth/2fa/enable') return enableResponse()
       if (url === '/api/auth/2fa/disable') return disableResponse()
       return Promise.resolve(json({ error: 'unexpected' }, 500))
+    },
+  }))
+  vi.doMock('../../core/confirmStore', () => ({
+    showConfirm: (message: string) => {
+      asked.push(message)
+      return Promise.resolve(confirmAnswer)
     },
   }))
   const { default: TwofaSettings } = await import('../TwofaSettings')
@@ -85,7 +95,7 @@ const labelOf = (el: HTMLElement) => host.querySelector(`label[for="${el.id}"]`)
 const ownBorder = (el: HTMLElement) =>
   Array.from(el.style).filter((p) => p.startsWith('border') && !p.endsWith('radius'))
 
-async function confirm(testId: 'twofa-enroll' | 'twofa-disable', code: string) {
+async function confirm(testId: 'twofa-enroll', code: string) {
   type(`[data-test-id="${testId}-code"]`, code)
   host.querySelector<HTMLButtonElement>(`[data-test-id="${testId}-confirm"]`)!.click()
   await flush()
@@ -100,6 +110,8 @@ async function startEnroll() {
 beforeEach(() => {
   requests.length = 0
   toasts.length = 0
+  asked.length = 0
+  confirmAnswer = true
   statusResponse = () => Promise.resolve(json({ enabled: false, recoveryCodesLeft: 0 }))
   setupResponse = () =>
     Promise.resolve(json({ secret: 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ', otpauthUri: 'otpauth://x' }))
@@ -247,75 +259,41 @@ describe('enabled state and disable', () => {
     expect(host.querySelector('[data-test-id="twofa-codes-low"]')).not.toBeNull()
   })
 
-  it('labels the code with what it is for', async () => {
-    await mount()
+  const pressDisable = async () => {
     host.querySelector<HTMLButtonElement>('[data-test-id="twofa-disable-btn"]')!.click()
     await flush()
+  }
 
-    expect(labelOf(field('twofa-disable-code'))).toBe(
-      'Enter a current authenticator code (or a recovery code) to turn two-factor authentication off.'
-    )
-  })
-
-  it('marks an empty code and sends nothing', async () => {
+  it('says what turning it off means first, and does nothing when that is cancelled', async () => {
+    confirmAnswer = false
     await mount()
-    host.querySelector<HTMLButtonElement>('[data-test-id="twofa-disable-btn"]')!.click()
-    await flush()
-    await confirm('twofa-disable', '')
+    await pressDisable()
 
-    expect(marked(field('twofa-disable-code'))).toBe(true)
-    expect(describedBy(field('twofa-disable-code'))).toContain(SAY.secondFactor)
+    expect(asked).toEqual([
+      'Signing in will no longer ask for a code, and your recovery codes stop working.',
+    ])
     expect(requests.map((r) => r.url)).not.toContain('/api/auth/2fa/disable')
+    expect(host.querySelector('[data-test-id="twofa-enabled-badge"]')).not.toBeNull()
   })
 
-  it('sets no border on the code field, so a marked code takes the form kit border', async () => {
+  it('turns it off with no code of its own, and returns to the disabled state', async () => {
     await mount()
-    host.querySelector<HTMLButtonElement>('[data-test-id="twofa-disable-btn"]')!.click()
-    await flush()
-    await confirm('twofa-disable', '')
-
-    expect(marked(field('twofa-disable-code'))).toBe(true)
-    expect(ownBorder(field('twofa-disable-code'))).toEqual([])
-  })
-
-  it('marks a code the Worker does not take, in its words, and stays on the step', async () => {
-    disableResponse = () => Promise.resolve(json(refusalOf({ code: SAY.secondFactorRefused }), 401))
-    await mount()
-    host.querySelector<HTMLButtonElement>('[data-test-id="twofa-disable-btn"]')!.click()
-    await flush()
-    await confirm('twofa-disable', '000000')
-
-    expect(marked(field('twofa-disable-code'))).toBe(true)
-    expect(describedBy(field('twofa-disable-code'))).toContain(SAY.secondFactorRefused)
-    expect(document.activeElement).toBe(field('twofa-disable-code'))
-    expect(host.querySelector('[data-test-id="twofa-enable-btn"]')).toBeNull()
-  })
-
-  it('says to wait when the limit is reached, and marks no field', async () => {
-    disableResponse = () =>
-      Promise.resolve(json({ error: 'Too many attempts. Please try again in 15 minutes.' }, 429))
-    await mount()
-    host.querySelector<HTMLButtonElement>('[data-test-id="twofa-disable-btn"]')!.click()
-    await flush()
-    await confirm('twofa-disable', '000000')
-
-    expect(notice()).toBe('Too many attempts. Please try again in 15 minutes.')
-    expect(marked(field('twofa-disable-code'))).toBe(false)
-  })
-
-  it('disable demands a code, posts it, and returns to the disabled state', async () => {
-    await mount()
-    host.querySelector<HTMLButtonElement>('[data-test-id="twofa-disable-btn"]')!.click()
-    await flush()
     statusResponse = () => Promise.resolve(json({ enabled: false, recoveryCodesLeft: 0 }))
-    type('[data-test-id="twofa-disable-code"]', '654321')
-    host.querySelector<HTMLButtonElement>('[data-test-id="twofa-disable-confirm"]')!.click()
-    await flush()
+    await pressDisable()
 
-    const disable = requests.find((r) => r.url === '/api/auth/2fa/disable')
-    expect(disable?.body).toEqual({ code: '654321' })
+    expect(requests.find((r) => r.url === '/api/auth/2fa/disable')?.body).toEqual({})
     await vi.waitFor(() => {
       expect(host.querySelector('[data-test-id="twofa-enable-btn"]')).not.toBeNull()
     })
+    expect(toasts).toEqual([{ message: 'Two-factor authentication disabled', type: 'success' }])
+  })
+
+  it('says why it could not, and stays on', async () => {
+    disableResponse = () => Promise.resolve(json({ error: 'Sign in again to do this.' }, 403))
+    await mount()
+    await pressDisable()
+
+    expect(toasts).toEqual([{ message: 'Sign in again to do this.', type: 'error' }])
+    expect(host.querySelector('[data-test-id="twofa-enabled-badge"]')).not.toBeNull()
   })
 })

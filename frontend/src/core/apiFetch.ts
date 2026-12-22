@@ -3,6 +3,7 @@
  * Routes API calls to either the real backend (self-hosted) or IndexedDB (serverless)
  */
 import { CLIENT_KEY_REUSED } from '../../../shared/clientKey'
+import { REAUTH_REQUIRED } from '../../../shared/reauth'
 import { networkError, RequestTimeoutError, WriteUnconfirmedError } from './apiError'
 import { noteAnswer, noteNoAnswer } from './connectivity'
 import { announceDataChanged } from './dataChangedEvent'
@@ -10,6 +11,7 @@ import { invalidateForRequest } from './dataVersions'
 import { withinTime } from './loadFailure'
 import { pageIsLeaving } from './pageLeaving'
 import { isReadSentAsPost } from './readsSentAsPost'
+import { askWhoItIs, cancelledByPerson } from './reauth'
 import { ranOutOfTime } from './requestTimeout'
 import { getStorageMode } from './storage/storageFactory'
 import { addToast } from './toastStore'
@@ -420,15 +422,37 @@ function withTimeZone(headers: HeadersInit | undefined): Headers {
  */
 export const EMAIL_UNCONFIRMED_EVENT = 'auth:email-unconfirmed'
 
-/** Say so when `response` is the Worker refusing an account whose address is not confirmed. */
-async function noteEmailUnconfirmed(response: Response): Promise<void> {
-  if (response.status !== 403) return
+/**
+ * The code of a 403 the whole app answers, wherever it was asked: EMAIL_UNCONFIRMED (above) or
+ * REAUTH_REQUIRED (core/reauth.ts). Undefined for any other answer. The caller still reads the body.
+ */
+async function refusalCode(response: Response): Promise<unknown> {
+  if (response.status !== 403) return undefined
   try {
-    const body = (await response.clone().json()) as { code?: unknown } | null
-    if (body?.code === 'EMAIL_UNCONFIRMED') window.dispatchEvent(new Event(EMAIL_UNCONFIRMED_EVENT))
+    return ((await response.clone().json()) as { code?: unknown } | null)?.code
   } catch {
-    // Not JSON, so not that refusal.
+    // Not JSON, so neither of them.
+    return undefined
   }
+}
+
+/** Where a proof is made (worker/src/routes/reauth.ts): an answer from there is the dialog's own. */
+const PROOF_PATH = /^\/api\/auth\/reauth(?:[/?]|$)/
+
+/**
+ * What `send` answers, once the account knows who is asking. The Worker refuses a change to the
+ * account without a fresh proof before it changes anything, so the same request can go again: the
+ * person proves who they are, and it does, once. Cancelled, it rejects (cancelledByPerson).
+ */
+async function sendProved(apiPath: string, send: () => Promise<Response>): Promise<Response> {
+  const response = await send()
+  if (PROOF_PATH.test(apiPath) || (await refusalCode(response)) !== REAUTH_REQUIRED.code) {
+    return response
+  }
+  noteAnswer()
+  const proof = await askWhoItIs(() => apiFetch('/api/auth/me'))
+  if (proof === 'cancelled') throw cancelledByPerson()
+  return proof === 'proved' ? send() : response
 }
 
 /**
@@ -564,14 +588,17 @@ export async function apiFetch(url: string, init?: RequestInit): Promise<Respons
         credentials: 'include',
       }
       const kind = requestKind(apiPath, init)
-      const response =
+      const response = await sendProved(apiPath, () =>
         kind === 'read' || kind === 'long-read'
-          ? await readAnswer(target, request, apiPath, init)
-          : await writeAnswer(target, request, apiPath, init)
+          ? readAnswer(target, request, apiPath, init)
+          : writeAnswer(target, request, apiPath, init)
+      )
       noteAnswer()
       announceWrite(apiPath, init, response.ok)
       // Only the Worker answers this; local-first has no account to confirm.
-      await noteEmailUnconfirmed(response)
+      if ((await refusalCode(response)) === 'EMAIL_UNCONFIRMED') {
+        window.dispatchEvent(new Event(EMAIL_UNCONFIRMED_EVENT))
+      }
       return response
     }
     return fetch(url, init)
