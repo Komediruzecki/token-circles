@@ -9,6 +9,25 @@ All notable changes to Token Circles are documented here. The format is based on
 
 ## [Unreleased]
 
+### The loan card's arrow is back, and what comparing every page with 6.0.0 found
+
+- Every page and its panels in 6.0.0 and on main were photographed side by side with the same
+  example data, phone and desktop. Of the changed screens, two had lost design: the loan card (its
+  arrow and its foot, see "Loans: the payments seen fold away") and the Recurring orbit on a phone
+  (the clusters' names, see "Net worth's panel, one week start, and chart labels a phone can read").
+  Goals, Retirement, the calculators, Portfolio, Tags, People and a loan's own page were the same to
+  the pixel. The loan list, a card's open chart and its menu are now too.
+- **The page's name in a phone's top strip, on example data** (`RailDrawer.module.css`). Scrolled,
+  the name stood at 60 px, under the example pill's dot (60 to 104 px): "Tr•sactions". Its width
+  already left room for the dot; its position did not. It starts at 104 px now. 6.0.0 had it too.
+- **The orbit's core ring** (`RecurringOrbit.tsx`): a name of 13 or 14 letters ("SUBSCRIPTIONS")
+  touched the ring on both sides, at every width. Its letters stand closer (`.orbitCoreLabelLong`).
+- **Tests.** `loan-chart.spec.ts` holds the arrow's look at 390, 320 and 1280 px (a wordless 22 px
+  disc on the middle of the card's edge, 44 px to press, not over the next card);
+  `recurringOrbitNarrow.test.tsx` holds the names' room for one to five clusters;
+  `global-search-activity.spec.ts` holds the strip's name between the dot and the icons at 390 and
+  360 px. `rail-strip.spec.ts` allows the part of a pixel a page can't scroll by.
+
 ### An import notices a statement in the wrong account, and says beforehand what will wait
 
 **The wrong account.** A bank file a browser has not read before does not say which account it is of,
@@ -451,7 +470,7 @@ and Delete account under Billing.
   Account from the rail and the phone panel, contrast in both themes), and the specs that opened
   the old tabs moved to the new ones.
 
-### Loans: the payments seen fold away, the card opens the loan, nothing under the add button, English copy
+### Loans: the payments seen fold away, the card opens the loan, English copy
 
 - **Payments seen** (`LoanPaymentPanel.tsx`). The list sat open in the middle of a loan's page,
   above What if, could not be folded, and stopped at 12 rows without saying so
@@ -464,21 +483,20 @@ and Delete account under Billing.
   over the whole card, and a press anywhere on it opened the loan's chart under the card; the
   ring did nothing of its own. Now the name opens the loan (`onOpen`, its Compare tab, as the
   route's default), and its overlay still covers the card, ring included, so the card is one
-  target and one tab stop. The chart has a button of its own in the card's foot
-  (`loans-item-chart-toggle`): the chart icon, "Show chart" or "Hide chart" and a chevron,
-  `aria-expanded`, `aria-controls`, and the loan's name in its accessible name ("Show chart: Home
-  loan"), 44 px tall. It carries `data-loan-toggle`, so Escape still gives it focus back.
+  target and one tab stop. The chart's button is the round pull on the card's bottom edge
+  (`loans-item-chart-toggle`, `.card-pull`), which was a drawing before: 44 px to press around the
+  same 22 px disc, `aria-expanded`, `aria-controls`, and "Show chart: Home loan" as its accessible
+  name. It carries `data-loan-toggle`, so Escape still gives it focus back.
   `loans-card-hint` (screen readers only, "Shows its payments on a chart") described the name and
-  is gone with that meaning. The card's pull handle went with it. What if stays the shortcut to
-  Compare. Back from a loan opened by its name returns to the scroll position it was opened from,
-  with focus on its name (`Loans.tsx`, `backTo`). The Loans tour's list step says "Open one to see
-  it in full, or Show chart for its payments"; its anchors are unchanged.
-- **The add button over What if** (the phone layout from #906). At 390x655 the floating add button
-  (322 to 374 px across, 587 to 639 down) covered the first card's What if (267 to 347, 584 to 620) by 25 x 33 px, as the card's buttons sat at its bottom-right corner. On a phone
-  (`max-width: 720px`) the card's foot is a column and its buttons start at its left: Show chart at
-  86 to 221 and What if at 225 to 305, clear of the button at 390x655, 390x844 and 360x800. The
-  Compare tab's own What if row was clear of the button at rest at all three sizes, so nothing
-  changed there.
+  is gone with that meaning. What if stays the shortcut to Compare. Back from a loan opened by its
+  name returns to the scroll position it was opened from, with focus on its name (`Loans.tsx`,
+  `backTo`). The Loans tour's list step says "Open one to see it in full. The arrow on its edge
+  shows its payments with today marked"; its anchors are unchanged.
+  - For one day (21 to 22 Dec, on dev only) a "Show chart" text button in the card's foot stood in
+    for the pull, with the foot as a column on a phone. The card was 26 px taller, its text centred
+    under a left-aligned head, and it had lost its look. Both are back as they were in 6.0.0.
+  - The floating add button covers part of the first card's What if at 390x655 until the page is
+    scrolled. The page has room to scroll it clear, which is what the test asks now.
 - **English only, until translations exist.** UI text named the Croatian terms of a bank's
   repayment plan and a pension pillar. Changed:
   - `LoanForm.tsx`: "(otplatni plan)" taken out of the bank-match line; the loan type's hint names
@@ -494,10 +512,10 @@ and Delete account under Billing.
 - **Tests.** `loanPaymentPages.test.tsx` (the line with the real count and the last date, opening
   to all 14, one payment in the singular); `loansPage.test.tsx` (the name opens the loan and not
   the chart, Back returns focus to it; the chart button names its loan); `englishOnlyCopy.test.ts`;
-  Playwright `loan-chart.spec.ts` (the chart cases through the new button, and the name opening
-  the loan with Back to the same scroll position and focus), `loan-phone.spec.ts` (at 390x655 and
-  360x800 the add button meets none of the first card's buttons; at 390x655 it fails with main's
-  stylesheet) and `loan-bank-exact.spec.ts` (the hints' English words).
+  Playwright `loan-chart.spec.ts` (the chart cases through the arrow, which is a 22 px disc on the
+  middle of the card's bottom edge with 44 px to press, and the name opening the loan with Back to
+  the same scroll position and focus), `loan-phone.spec.ts` (at the page's end the add button meets
+  none of the card's buttons, at 390x655 and 360x800) and `loan-bank-exact.spec.ts` (the hints' English words).
 
 ### The Summary card as one ledger list, and one info glyph for the whole app (#915)
 
@@ -1048,10 +1066,11 @@ paid the bill. Invented data only in every test (`shared/contract/holderProfile.
 - **Chart labels on a phone**: the Budgets adherence chart draws through `createChartBox`, one
   unit per pixel, where a 620-unit drawing scaled to 336 px drew 6.5 px labels: 12 px at 390, 360
   and 1280 px. The Recurring Orbit below `ORBIT_NARROW_BELOW` (460 px drawn) crops its viewBox to
-  the satellites' reach (336 units, about a pixel each) and leaves out the cluster names and
-  counts, the core's yearly line, and the satellites' labels and leaders: the chips under it and
-  the tray already name them in HTML. Measured at 390 px in Chromium: 7 labels, the smallest
-  12 px (11.07 px at 360), none overlapping; it was 18 labels at 5.93 px.
+  the satellites' reach (336 units, about a pixel each). Each cluster's name stands under its disc
+  (over it for the top one), placed by `narrowNameAt` inside the crop and off the core ring; the
+  counts and an open cluster's labels are left to the chips and the tray under it, which are HTML.
+  The core's third line is the year's cost alone on every width: with "11 active" in front of it,
+  it ran over the ring. It was 18 labels at 5.93 px.
   - Not changed: on a desktop card (581 px drawn at 1280) the orbit's labels are still 9.5 px.
 - **The household's bill reads on the Worker** (`routes/bills.ts`): GET /api/bills, /upcoming and
   /calendar read `getProfileId`, the active profile alone, where local-first and the Worker's own

@@ -215,6 +215,28 @@ for (const vp of [
         overflowX: 0,
       })
 
+      // Scrolled, the page's name joins the row. It stood on the pill's dot ("Tr•sactions").
+      await page.evaluate(() => {
+        window.location.hash = 'transactions'
+      })
+      const name = page.locator('[data-rail-strip] [class*="_strip-name_"]')
+      await expect(name).toHaveText('Transactions')
+      await expect(async () => {
+        await page.evaluate(() => {
+          window.scrollTo(0, 400)
+        })
+        await expect(name).toHaveAttribute('data-shown', '', { timeout: 1_000 })
+      }).toPass()
+      const row = await Promise.all(
+        [
+          page.getByTestId('example-data-toggle'),
+          name,
+          page.locator('[data-rail-strip] [data-test-id="page-tour-btn"]'),
+        ].map(async (part) => (await part.boundingBox())!)
+      )
+      expect(row[1].x, "after the pill's dot").toBeGreaterThanOrEqual(row[0].x + row[0].width - 1)
+      expect(row[1].x + row[1].width, 'before the icons').toBeLessThanOrEqual(row[2].x + 1)
+
       // Opening Profile in demo mode shows Example data status and Sign In action.
       await page.getByTestId('strip-profile-btn').click()
       const panel = page.getByTestId('dashboard-panel-profile')

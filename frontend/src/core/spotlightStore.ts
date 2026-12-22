@@ -367,7 +367,7 @@ export const SPOTLIGHT_TOURS: SpotlightTour[] = [
         'loans-list',
         'loans',
         'Your loans',
-        'Each card shows how much is repaid, what is still owed and when the loan is done. Open one to see it in full, or Show chart for its payments with today marked. Its three-dot menu adds an extra payment or lists every payment.',
+        'Each card shows how much is repaid, what is still owed and when the loan is done. Open one to see it in full. The arrow on its edge shows its payments with today marked, and its three-dot menu adds an extra payment or lists every payment.',
         'top',
         {
           emptyDescription:

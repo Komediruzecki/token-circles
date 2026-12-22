@@ -49,12 +49,16 @@ const MAX_VISIBLE_SATELLITES = 6
 
 /**
  * Below this drawn width the orbit is a phone's: the 680-unit drawing scaled to a 336 px card drew
- * its 12-unit labels at 5.9 px. A phone draws the ring alone, cropped to the satellites' reach, so a
- * unit is about a pixel, and leaves the names to the chips and the tray under it, which are HTML.
+ * its 12-unit labels at 5.9 px. A phone's is cropped to the satellites' reach, so a unit is about a
+ * pixel. Each cluster keeps its name, under its disc (`narrowNameAt`); an open cluster's items are
+ * named in the tray under the orbit, which is HTML.
  */
 export const ORBIT_NARROW_BELOW = 460
-const NARROW_HALF = ORBIT_SAT_R + ORBIT_SAT_DISC_R + 6
+export const NARROW_HALF = ORBIT_SAT_R + ORBIT_SAT_DISC_R + 6
 const NARROW_VIEW_BOX = `${ORBIT_CX - NARROW_HALF} ${ORBIT_CY - NARROW_HALF} ${NARROW_HALF * 2} ${NARROW_HALF * 2}`
+/** The longest name that fits between the core ring and the crop beside it, and a letter's width. */
+const NARROW_NAME_CHARS = 14
+const NARROW_NAME_CHAR_W = 6.4
 
 const LABEL_MARGIN_X = 10
 const LABEL_MIN_Y = 20
@@ -135,6 +139,29 @@ export function clusterPos(angleDeg: number): { x: number; y: number; rad: numbe
     y: ORBIT_CY + Math.sin(rad) * ORBIT_CLUSTER_R,
     rad,
   }
+}
+
+/**
+ * Where a phone writes a cluster's name: under its disc, or over it for the one at the top. A disc
+ * beside the core ring has 102 units there, so a long name moves outward, off the ring.
+ */
+export function narrowNameAt(
+  angleDeg: number,
+  r: number,
+  name: string
+): { x: number; y: number; half: number } {
+  const pos = clusterPos(angleDeg)
+  const y = Math.sin(pos.rad) < -0.9 ? pos.y - r - 12 : pos.y + r + 17
+  const half = (name.length * NARROW_NAME_CHAR_W) / 2
+  const side = Math.abs(Math.cos(pos.rad)) < 0.08 ? 0 : Math.sign(Math.cos(pos.rad))
+  if (side === 0) return { x: pos.x, y, half }
+  // How far the core ring reaches sideways at the height of the name (its letters are 10 tall).
+  const off = Math.max(0, Math.abs(y - 4 - ORBIT_CY) - 7)
+  const room = ORBIT_CORE_R + 5
+  const reach = off < room ? Math.sqrt(room * room - off * off) : 0
+  const from = Math.abs(pos.x - ORBIT_CX)
+  const clear = reach > 0 ? Math.max(from, reach + half) : from
+  return { x: ORBIT_CX + side * Math.min(clear, NARROW_HALF - 4 - half), y, half }
 }
 
 export function satelliteStepDeg(slotCount: number): number {
@@ -715,11 +742,10 @@ export default function RecurringOrbit(props: RecurringOrbitProps) {
     }
     if (expanded) {
       const top = `${wholeMoney(expanded.monthlyTotal)}/mo`
-      const itemWord = expanded.items.length === 1 ? 'item' : 'items'
       return {
         top,
         mid: truncateText(expanded.shortName, 14).toUpperCase(),
-        bot: `${expanded.items.length} ${itemWord} · ${expanded.sharePct}% share`,
+        bot: `${expanded.sharePct}% share`,
         fontSize: coreFontSize(top),
       }
     }
@@ -727,7 +753,8 @@ export default function RecurringOrbit(props: RecurringOrbitProps) {
     return {
       top,
       mid: 'MONTHLY PACE',
-      bot: `${props.model.activeItems.length} active · ${wholeMoney(props.model.totalYearly)}/yr`,
+      // The yearly figure alone: with the count in front of it the line ran over the ring.
+      bot: `${wholeMoney(props.model.totalYearly)}/yr`,
       fontSize: coreFontSize(top),
     }
   })
@@ -863,25 +890,50 @@ export default function RecurringOrbit(props: RecurringOrbitProps) {
               y={ORBIT_CY + 12}
               text-anchor="middle"
               class={styles.orbitCoreLabel}
+              classList={{ [styles.orbitCoreLabelLong]: coreReadout().mid.length > 12 }}
               data-test-id="orbit-core-label"
             >
               {coreReadout().mid}
             </text>
-            <Show when={!narrow()}>
-              <text
-                x={ORBIT_CX}
-                y={ORBIT_CY + 25}
-                text-anchor="middle"
-                class={styles.orbitCoreSub}
-                data-test-id="orbit-core-sub"
-              >
-                {coreReadout().bot}
-              </text>
-            </Show>
+            <text
+              x={ORBIT_CX}
+              y={ORBIT_CY + (narrow() ? 28 : 25)}
+              text-anchor="middle"
+              class={styles.orbitCoreSub}
+              data-test-id="orbit-core-sub"
+            >
+              {coreReadout().bot}
+            </text>
           </g>
 
-          {/* Resting outer cluster labels (sibling layer so cluster hit boxes stay circle-only).
-              Not on a phone: the chips under the orbit name each cluster and its amount. */}
+          {/* A phone's cluster names, under their discs. They step aside for an open cluster's
+              satellites, which the tray names. */}
+          <For each={narrow() ? props.model.clusters : []}>
+            {(c) => {
+              const name = () => truncateText(c.name, NARROW_NAME_CHARS)
+              const at = createMemo(() =>
+                narrowNameAt(
+                  c.angleDeg,
+                  clusterRadius(c.monthlyTotal, props.model.maxClusterMonthly),
+                  name()
+                )
+              )
+              return (
+                <g class={styles.clusterRestLabel} opacity={activeClusterId() === null ? 1 : 0}>
+                  <text
+                    x={at().x.toFixed(1)}
+                    y={at().y.toFixed(1)}
+                    text-anchor="middle"
+                    class={styles.clusterRestTitle}
+                  >
+                    {name()}
+                  </text>
+                </g>
+              )
+            }}
+          </For>
+
+          {/* Resting outer cluster labels (sibling layer so cluster hit boxes stay circle-only). */}
           <For each={narrow() ? [] : props.model.clusters}>
             {(c) => {
               const layout = createMemo(() => {
