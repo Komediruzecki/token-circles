@@ -53,15 +53,17 @@ and `has_two_factor`, on `/api/auth/me`), App draws `ReauthDialog`, and the same
 more. Two requests at once share one question. Cancelled, the request rejects as a cancelled one
 (`isCancelled`): the form kit steps back as for `NOT_SENT`, and the screens that send for themselves
 say nothing and keep what was typed. When there is nothing to ask with, the screen gets the Worker's
-answer. The dialog is a chunk of its own, in `SHELL_CHUNKS`. "Disable…" under two-step asks its
-question in the confirm dialog, in place of the code field it had; the passkey card lost its inline
-password field. Local-first has no session, and nothing changes there.
+answer. A session that ends with the question open takes the question and its request with it. The
+dialog is a chunk of its own, in `SHELL_CHUNKS`. "Disable…" under two-step asks its question in the
+confirm dialog, in place of the code field it had; the passkey card lost its inline password field.
+Local-first has no session, and nothing changes there.
 
 **Tests.** `worker/test/ask-again.test.ts`: each route without a proof, with one of ten minutes and a
 second, with a fresh one, with another session's and with an API token; what never asks; each way to
-prove it and each way it is refused. `reauth.test.ts`, `ReauthDialog.test.tsx` and
-`reauthCancelled.test.tsx` hold the app's half, and `tests/ask-again.spec.ts` changes an address with
-a password, a passkey (virtual authenticator) and a mailed code.
+prove it and each way it is refused. `reauth.test.ts`, `ReauthDialog.test.tsx`,
+`reauthCancelled.test.tsx` and `reauthSessionEnds.test.tsx` hold the app's half, and
+`tests/ask-again.spec.ts` changes an address with a password, a passkey (virtual authenticator) and a
+mailed code.
 
 ### The loan card's arrow is back, and what comparing every page with 6.0.0 found
 

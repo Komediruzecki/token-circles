@@ -2,8 +2,9 @@ import { createSignal, For, onMount, Show } from 'solid-js'
 import { renderSVG } from 'uqr'
 import { SIGN_IN_MESSAGES } from '../../../shared/signInSchema'
 import { toast } from '../core/api'
-import { apiErrorFrom } from '../core/apiError'
+import { apiErrorFrom, isCancelled } from '../core/apiError'
 import { apiFetch } from '../core/apiFetch'
+import { showConfirm } from '../core/confirmStore'
 import { codeInputProps, PasteCodeButton } from './codeEntry'
 import { createForm, Field, FormNotice, SubmitButton } from './form'
 import InfoTip from './InfoTip'
@@ -14,12 +15,13 @@ import type { FieldErrors } from '../../../shared/refusal'
 
 /**
  * Settings card for TOTP two-factor auth: enroll (shared secret + confirmation code), the
- * one-time recovery-codes reveal, and the disable flow — every state change demands a valid
- * code, so a walk-up attacker with an unlocked laptop cannot quietly switch 2FA off.
+ * one-time recovery-codes reveal, and turning it off. Setting it up and turning it off need a
+ * fresh proof of who it is, which "Is it you?" asks for (core/reauth.ts), the authenticator's code
+ * included; cancelled there, the card stays as it was and says nothing.
  *
- * The two code steps are kit forms: a code left empty is marked and focused before anything is
- * sent, and a code the Worker does not take is marked at the field, in its words. Anything else
- * the Worker says (no setup in progress, a limit reached) is the form's notice.
+ * The code step is a kit form: a code left empty is marked and focused before anything is sent,
+ * and a code the Worker does not take is marked at the field, in its words. Anything else the
+ * Worker says (no setup in progress, a limit reached) is the form's notice.
  */
 type Status = { enabled: boolean; recoveryCodesLeft: number }
 
@@ -55,7 +57,7 @@ const required = (code: string, words: string): FieldErrors =>
 
 export default function TwofaSettings() {
   const [status, setStatus] = createSignal<Status | null>(null)
-  const [view, setView] = createSignal<'idle' | 'enroll' | 'codes' | 'disable'>('idle')
+  const [view, setView] = createSignal<'idle' | 'enroll' | 'codes'>('idle')
   const [secret, setSecret] = createSignal('')
   const [otpauth, setOtpauth] = createSignal('')
   const [recoveryCodes, setRecoveryCodes] = createSignal<string[]>([])
@@ -97,30 +99,13 @@ export default function TwofaSettings() {
     failure: SIGN_IN_FAILED,
   })
 
-  const disableForm = createForm<{ code: string }>({
-    initial: { code: '' },
-    check: (values) => required(values.code, SIGN_IN_MESSAGES.secondFactor),
-    send: (values) => sendCode('/api/auth/2fa/disable', values.code.trim()),
-    saved: () => {
-      toast('Two-factor authentication disabled', 'success')
-      resetFlow()
-      void loadStatus()
-    },
-    failure: SIGN_IN_FAILED,
-  })
-
   let enrollInput: HTMLInputElement | undefined
-  let disableInput: HTMLInputElement | undefined
   const setEnrollCode = (value: string) => {
     enrollForm.set('code', value)
-  }
-  const setDisableCode = (value: string) => {
-    disableForm.set('code', value)
   }
 
   const resetFlow = () => {
     enrollForm.reset()
-    disableForm.reset()
     setView('idle')
   }
 
@@ -142,8 +127,30 @@ export default function TwofaSettings() {
       setOtpauth(d.otpauthUri)
       enrollForm.reset()
       setView('enroll')
-    } catch {
-      toast('Network problem. Try again.', 'error')
+    } catch (error) {
+      if (!isCancelled(error)) toast('Network problem. Try again.', 'error')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const disable = async () => {
+    const sure = await showConfirm(
+      'Signing in will no longer ask for a code, and your recovery codes stop working.',
+      { title: 'Turn off two-factor authentication?', confirmText: 'Turn off', danger: true }
+    )
+    if (!sure) return
+    setBusy(true)
+    try {
+      const { ok, data } = await postJson('/api/auth/2fa/disable')
+      if (!ok) {
+        toast(errorOf(data, "Couldn't turn two-factor authentication off. Try again."), 'error')
+        return
+      }
+      toast('Two-factor authentication disabled', 'success')
+      void loadStatus()
+    } catch (error) {
+      if (!isCancelled(error)) toast('Network problem. Try again.', 'error')
     } finally {
       setBusy(false)
     }
@@ -252,10 +259,8 @@ export default function TwofaSettings() {
         <button
           data-test-id="twofa-disable-btn"
           class={`${layoutStyles.btn} ${layoutStyles.btnSecondary}`}
-          onClick={() => {
-            disableForm.reset()
-            setView('disable')
-          }}
+          disabled={busy()}
+          onClick={() => void disable()}
         >
           Disable…
         </button>
@@ -402,58 +407,6 @@ export default function TwofaSettings() {
               I saved them
             </button>
           </div>
-        </div>
-      </Show>
-
-      {/* ── Disable: prove a factor first ── */}
-      <Show when={view() === 'disable'}>
-        <div style={{ margin: '8px 0 0', 'font-size': '13px' }}>
-          <FormNotice form={disableForm} testId="twofa-error" />
-          <form {...disableForm.attrs}>
-            <Field
-              form={disableForm}
-              name="code"
-              label="Enter a current authenticator code (or a recovery code) to turn two-factor authentication off."
-              labelClass={styles.disableLabel}
-            >
-              {(control) => (
-                <div style={codeRow}>
-                  <input
-                    {...control}
-                    {...codeInputProps(() => 'either', setDisableCode)}
-                    ref={(el) => {
-                      disableInput = el
-                    }}
-                    data-test-id="twofa-disable-code"
-                    placeholder="123456"
-                    value={disableForm.values.code}
-                    class={styles.codeInput}
-                  />
-                  <PasteCodeButton
-                    kind="either"
-                    set={setDisableCode}
-                    input={() => disableInput}
-                    testId="twofa-disable-paste"
-                  />
-                  <SubmitButton
-                    data-test-id="twofa-disable-confirm"
-                    busy={disableForm.submitting()}
-                    busyLabel="Turning off…"
-                    class={`${layoutStyles.btn} ${layoutStyles.btnDanger ?? layoutStyles.btnSecondary}`}
-                  >
-                    Disable
-                  </SubmitButton>
-                  <button
-                    type="button"
-                    class={`${layoutStyles.btn} ${layoutStyles.btnSecondary}`}
-                    onClick={resetFlow}
-                  >
-                    Cancel
-                  </button>
-                </div>
-              )}
-            </Field>
-          </form>
         </div>
       </Show>
     </div>

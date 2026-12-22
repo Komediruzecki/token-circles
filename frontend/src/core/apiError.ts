@@ -39,8 +39,9 @@ export class ApiError extends Error {
    */
   retryAfter?: number
   /**
-   * The browser cancelled the request because the page is going (a reload, a link away): not a
-   * failure, so nothing logs it (core/pageLeaving.ts).
+   * Not a failure, so nothing logs it and no screen says it (isCancelled): the browser cancelled
+   * the request because the page is going (a reload, a link away: core/pageLeaving.ts), or the
+   * person cancelled the question it met, "Is it you?" (core/reauth.ts).
    */
   cancelled?: boolean
   /** Logged or deliberately not logged already, so `request()` does not log it again. */
@@ -52,6 +53,14 @@ export class ApiError extends Error {
     this.status = status
     this.fields = fields
   }
+}
+
+/**
+ * Whether `error` is a request that was called off, by the page going or by the person. A screen
+ * that catches one steps back without a word: nothing changed, and what was typed stays.
+ */
+export function isCancelled(error: unknown): boolean {
+  return error instanceof ApiError && error.cancelled === true
 }
 
 /** What to say for an answer that brought no words of its own. */

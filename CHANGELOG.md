@@ -8,6 +8,10 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- **"Is it you?" before your account changes.** Another email address, a passkey, two-step sign-in, a new API token, signing out everywhere and deleting the account ask for your passkey or your password, or a code by email if you have neither. Signing in counts, and one answer lasts ten minutes.
+
 ### Changed
 
 - **Change lines compare like with like.** While a month runs, the Dashboard compares it with the same days of the month before ("vs 1–14 Oct"), and Analytics does the same for a month or a year.
