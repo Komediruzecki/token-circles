@@ -6,6 +6,7 @@
  */
 import { describe, expect, it } from 'vitest'
 import {
+  addable,
   carEntries,
   foundCosts,
   foundRows,
@@ -103,7 +104,7 @@ describe('the window', () => {
     expect(found.months).toEqual(YEAR.filter((month) => month !== '2026-04'))
     const fuel = found.groups.find((group) => group.category === FUEL)!
     expect(fuel.entries).toBe(1)
-    expect(fuel.cents.reduce((a, b) => a + b)).toBe(7000)
+    expect(fuel.cents.reduce((a, b) => a + b, 0)).toBe(7000)
   })
 
   it('makes no average of two months, and still finds the bills', () => {
@@ -323,7 +324,7 @@ describe('a loan', () => {
     expect(car.owed).toBe(found.loans[0].owed)
     expect(carReadings(car).kept).toBe(found.loans[0].owed)
     const typed = carFromPlan(
-      { ...plan, owed: { amount: 1000, rate: 5, months: 10 } },
+      { ...plan, owed: { amount: 1000, rate: 5, months: 10, on: TODAY } },
       TODAY,
       'EUR',
       costs
@@ -449,5 +450,41 @@ describe('a saved decision', () => {
     for (const other of ['{not json', null, { cars: 'one' }]) {
       expect(withPicksMoved(other, moved)).toBe(other)
     }
+  })
+})
+
+describe('what can be added', () => {
+  const found = read({
+    entries: [
+      ...tracked(YEAR),
+      ...YEAR.map((month) => spent(`${month}-05`, 60, { category_id: FUEL, beneficiary: 'Pump' })),
+      ...YEAR.map((month) => spent(`${month}-06`, 20, { beneficiary: 'Groceries' })),
+      ...YEAR.map((month) => spent(`${month}-07`, 30, { beneficiary: 'Bracken Yard' })),
+    ],
+    bills: [bill(7, 'Car Insurance', 30), bill(8, 'Rent', 700)],
+  })
+  const names = (picks: CarPick[]) => addable(found, picks).map((row) => [row.from, row.name])
+
+  it('is what has no row yet, dearest first, and no payee that is a category by another name', () => {
+    expect(foundRows(found, []).map((row) => row.name)).toEqual(['Fuel', 'Car Insurance'])
+    expect(names([])).toEqual([
+      ['bill', 'Rent'],
+      ['category', 'Groceries'],
+      ['payee', 'Example Market'],
+      ['payee', 'Pump'],
+      ['payee', 'Bracken Yard'],
+    ])
+  })
+
+  it('leaves out what was added', () => {
+    const picks: CarPick[] = [
+      { from: 'payee', id: 'bracken yard', part: 'service' },
+      { from: 'bill', id: 8, part: null },
+    ]
+    expect(names(picks)).toEqual([
+      ['category', 'Groceries'],
+      ['payee', 'Example Market'],
+      ['payee', 'Pump'],
+    ])
   })
 })

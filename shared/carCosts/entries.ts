@@ -409,6 +409,11 @@ export function foundRows(found: CarEntries, picks: readonly CarPick[]): FoundRo
     });
   }
 
+  // One car was bought with one loan: the one with the most left to repay.
+  const loans = [...rows.values()].filter((one) => one.tick && one.loan !== null);
+  loans.sort((a, b) => b.loan!.owed - a.loan!.owed);
+  for (const one of loans.slice(1)) one.tick = false;
+
   // Someone with one category "Car" and no petrol station in it: most of a car's entries are fuel.
   const energy = [...rows.values()].some((one) => one.part === 'energy' && one.tick);
   for (const one of rows.values()) {
@@ -440,6 +445,38 @@ export function foundRows(found: CarEntries, picks: readonly CarPick[]): FoundRo
         rowYear(b) - rowYear(a) ||
         (keyOf(a.from, a.id) < keyOf(b.from, b.id) ? -1 : 1)
     );
+}
+
+/**
+ * What can still be put on the list: every category, payee, bill and loan with no row of its own,
+ * each as the row it would become. Dearest first.
+ */
+export function addable(found: CarEntries, picks: readonly CarPick[]): FoundRow[] {
+  const listed = new Set(foundRows(found, picks).map((row) => keyOf(row.from, row.id)));
+  const as = (from: PickKind, ids: readonly (number | string)[]): FoundRow[] =>
+    foundRows(found, [...picks, ...ids.map((id) => ({ from, id, part: null }))]).filter(
+      (row) => row.from === from && !listed.has(keyOf(from, row.id))
+    );
+  // A payee named like a category is that category's entries over again.
+  const named = new Set(found.categories.map((category) => payeeKey(category.name)));
+  const payees = new Set(
+    found.groups.map((group) => group.payee).filter((payee) => payee !== '' && !named.has(payee))
+  );
+  return [
+    ...as(
+      'category',
+      found.categories.map((category) => category.id)
+    ),
+    ...as('payee', [...payees]),
+    ...as(
+      'bill',
+      found.bills.map((bill) => bill.id)
+    ),
+    ...as(
+      'loan',
+      found.loans.map((loan) => loan.id)
+    ),
+  ].sort((a, b) => rowYear(b) - rowYear(a) || (keyOf(a.from, a.id) < keyOf(b.from, b.id) ? -1 : 1));
 }
 
 /** What the ticked rows come to, for ./plan.ts. */

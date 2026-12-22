@@ -50,12 +50,64 @@ async function open(page: Page, cars: unknown[]) {
   await page.evaluate(() => document.fonts.ready)
 }
 
-/** What is wrong with the page's layout, in words. */
-const faults = (page: Page) =>
-  page.evaluate(() => {
+/** What the entries, bills and loans of a year say, with names and amounts as long as they get. */
+const YEAR = [
+  '2025-12',
+  ...Array.from({ length: 11 }, (_, i) => `2026-${String(i + 1).padStart(2, '0')}`),
+]
+const group = (category: number | null, name: string, seen: string | null, cents: number) => ({
+  category,
+  payee: name.toLowerCase(),
+  name,
+  bill: null,
+  seen,
+  entries: 1240,
+  cents: YEAR.map(() => cents),
+})
+const FOUND = {
+  months: YEAR,
+  groups: [
+    group(1, 'Example Petrol', null, 312345678),
+    group(null, 'Gas', 'gas', 6100),
+    group(null, 'The Long Lane Parking Garage and Car Wash', 'garage', 148500099),
+    group(null, 'Example Transit Pass', 'transit', 4800),
+    group(null, 'An Unusually Long Payee Name Without Any Car In It', null, 987654321),
+  ],
+  categories: [{ id: 1, name: 'Fuel for the long way to the coast and back', profile: 1 }],
+  bills: [
+    {
+      id: 7,
+      name: 'Car insurance for the estate, all of it',
+      profile: 1,
+      category: null,
+      frequency: 'semi-annually',
+      cents: 378000000,
+    },
+  ],
+  loans: [
+    {
+      id: 4,
+      name: 'Car loan at the bank on the corner',
+      profile: 1,
+      owed: 9650000000,
+      payment: 168200000,
+      debt: Array.from({ length: 72 }, (_, i) => ({
+        interest: 1000,
+        principal: 134027777,
+        left: 9650000000 - (i + 1) * 134027777,
+      })),
+    },
+  ],
+}
+const findEntries = (page: Page) =>
+  page.route('**/api/calculator/car-costs/entries', (route) => route.fulfill({ json: FOUND }))
+
+/** What is wrong with the layout of the page, or of the list over it, in words. */
+const faults = (page: Page, of = 'car-costs-page') =>
+  page.evaluate((id) => {
     const found: string[] = []
     const width = document.documentElement.clientWidth
-    const root = document.querySelector('[data-test-id="car-costs-page"]')!
+    const root = document.querySelector(`[data-test-id="${id}"]`)!
     const inHeader = (el: Element) => el.closest('header') !== null
     const shown = [...root.querySelectorAll<HTMLElement>('*')].filter((el) => {
       const box = el.getBoundingClientRect()
@@ -85,7 +137,7 @@ const faults = (page: Page) =>
       }
     })
     return found
-  })
+  }, of)
 
 const SIZES = [
   [320, 640],
@@ -114,6 +166,68 @@ for (const [label, cars, theme] of [
     }
   })
 }
+
+test('the list of what belongs to the car fits from 320 to 1280 px, and what it counts too', async ({
+  page,
+}) => {
+  await findEntries(page)
+  await openGate(page, { theme: 'light' })
+  await open(page, [])
+  for (const [width, height] of SIZES) {
+    await page.setViewportSize({ width, height })
+    await expect.poll(() => faults(page), { message: `offer, ${width} px` }).toEqual([])
+    await page.getByTestId('car-found-open').click()
+    const list = page.getByTestId('car-found-sheet')
+    await expect(list.locator('[data-row]')).toHaveCount(6)
+    await expect
+      .poll(() => faults(page, 'car-found-sheet'), { message: `list, ${width} px` })
+      .toEqual([])
+    // The button is there without scrolling, however long the list.
+    await expect(page.getByTestId('car-found-use')).toBeInViewport({ ratio: 1 })
+    await page.getByTestId('car-found-add').click()
+    await expect(page.getByTestId('car-found-search')).toBeFocused()
+    await expect(page.getByTestId('car-found-search')).toBeInViewport({ ratio: 1 })
+    await expect
+      .poll(() => faults(page, 'car-found-sheet'), { message: `search, ${width} px` })
+      .toEqual([])
+    await page.keyboard.press('Escape')
+    await expect(list).toBeHidden()
+    await expect(page.getByTestId('car-found-open')).toBeFocused()
+  }
+
+  await page.getByTestId('car-found-open').click()
+  await page.getByTestId('car-found-use').click()
+  await expect(page.getByTestId('car-status')).toHaveText('Saved')
+  for (const [width, height] of SIZES) {
+    await page.setViewportSize({ width, height })
+    await expect.poll(() => faults(page), { message: `counted, ${width} px` }).toEqual([])
+  }
+})
+
+test('the list works from the keyboard, and a press on a row ticks it', async ({ page }) => {
+  await findEntries(page)
+  await openGate(page)
+  await open(page, [])
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.getByTestId('car-found-open').press('Enter')
+  const list = page.getByTestId('car-found-sheet')
+  const gas = list.getByRole('checkbox', { name: /^Gas/ })
+  await expect(gas).not.toBeChecked()
+  await gas.focus()
+  await page.keyboard.press('Space')
+  await expect(gas).toBeChecked()
+  // The box covers its whole row: the middle of it is on the name.
+  const pass = list.getByRole('checkbox', { name: /^Example Transit Pass/ })
+  expect((await pass.boundingBox())!.width).toBeGreaterThan(150)
+  await pass.click()
+  await expect(pass).toBeChecked()
+  // Focus stays in the list, past its last button and round to its first.
+  await page.getByTestId('car-found-add').focus()
+  await page.keyboard.press('Tab')
+  await expect(list.getByRole('button', { name: 'Close' })).toBeFocused()
+  await page.keyboard.press('Shift+Tab')
+  await expect(page.getByTestId('car-found-add')).toBeFocused()
+})
 
 test('an answer changes the figure at once and is there after a reload', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })

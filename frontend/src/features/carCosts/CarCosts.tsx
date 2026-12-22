@@ -5,38 +5,89 @@
  * them. Until a profile has a car the questions come first; after that the figure does. The
  * arithmetic is shared/carCosts, which the tests of both runtimes run too; this page only shows it.
  */
-import { createMemo, createSignal, Match, Show, Switch } from 'solid-js'
+import { createMemo, createSignal, Match, onCleanup, Show, Switch } from 'solid-js'
+import { foundCosts, foundRows } from '../../../../shared/carCosts/entries'
 import { carFigures, carReadings, carYear } from '../../../../shared/carCosts/model'
 import { carFromPlan } from '../../../../shared/carCosts/plan'
 import { GlobalHeaderActions } from '../../components/GlobalUtility/GlobalHeaderActions'
 import InfoTip, { InfoTipRow } from '../../components/InfoTip'
 import PageFailure from '../../components/PageFailure'
 import PageTitle from '../../components/PageTitle'
+import { profileNameOf } from '../../components/ProfileOwnerBadge'
+import { householdProfileIds } from '../../core/apiProfileScope'
 import { usePagePalette } from '../../core/palette'
 import { localToday } from '../../utils/period'
 import { useBaseCurrency } from '../calculatorsRedesign/calcHelpers'
 import MobileVerdictBar from '../calculatorsRedesign/MobileVerdictBar'
 import shell from '../redesignShell/RedesignShell.module.css'
 import styles from './CarCosts.module.css'
+import { createCarEntries } from './carEntriesState'
 import CarFields from './CarFields'
 import { createCarPlan } from './carPlanState'
 import { carName, kmWords, whole } from './carWords'
+import FoundRow from './Found'
+import FoundSheet from './FoundSheet'
 import Parts from './Parts'
 import Road from './Road'
 import YearReadings from './YearReadings'
+import type { CarPick } from '../../../../shared/carCosts/entries'
 import type { CarPartKey } from '../../../../shared/carCosts/model'
+import type { Found } from './foundWords'
 
 const PAGE = 'carCosts'
+
+/** Two columns, as the stylesheet has them. */
+const WIDE = '(min-width: 1024px)'
+
+function createWide() {
+  const query = window.matchMedia(WIDE)
+  const [wide, setWide] = createSignal(query.matches)
+  const change = () => setWide(query.matches)
+  query.addEventListener('change', change)
+  onCleanup(() => {
+    query.removeEventListener('change', change)
+  })
+  return wide
+}
 
 export default function CarCosts() {
   const palette = usePagePalette(PAGE)
   const currency = useBaseCurrency(PAGE)
   const state = createCarPlan(PAGE)
+  const own = createCarEntries(PAGE)
+  const wide = createWide()
   const [lit, setLit] = createSignal<CarPartKey | null>(null)
+  const [listOpen, setListOpen] = createSignal(false)
   let figure: HTMLDivElement | undefined
   let heading: HTMLHeadingElement | undefined
 
-  const car = createMemo(() => carFromPlan(state.plan(), localToday(), currency()))
+  /** The picks alone, so that typing elsewhere does not go through the entries again. */
+  const picks = createMemo<readonly CarPick[]>(() => state.plan().picks, [], {
+    equals: (before, now) => JSON.stringify(before) === JSON.stringify(now),
+  })
+  const found = createMemo<Found | null>(() => {
+    const entries = own.found()
+    if (!entries) return null
+    return {
+      entries,
+      rows: foundRows(entries, picks()),
+      costs: foundCosts(entries, picks()),
+      whose: (profile) =>
+        profile !== null && householdProfileIds().length > 1 ? (profileNameOf(profile) ?? '') : '',
+      openList: () => setListOpen(true),
+    }
+  })
+  /**
+   * A figure made of entries waits for them, or it would stand there for a moment with typical
+   * costs in their place. Without any it waits only a moment, for what the page opens with.
+   */
+  const phase = () => {
+    if (state.phase() !== 'ready') return state.phase()
+    const counted = picks().some((pick) => pick.part !== null)
+    return own.settled() || (own.late() && !counted) ? 'ready' : 'loading'
+  }
+
+  const car = createMemo(() => carFromPlan(state.plan(), localToday(), currency(), found()?.costs))
   const figures = createMemo(() => carFigures(car()))
   const words = createMemo(() => kmWords(figures().km, currency()))
   /** Whole units, from the figures on the page, so that each reading is the sum of what it shows. */
@@ -95,6 +146,25 @@ export default function CarCosts() {
     </div>
   )
 
+  /** The way to the tick list, or why there is none. */
+  const Own = () => (
+    <>
+      <Show when={own.problem()}>
+        {(words) => (
+          <p class={styles.failed} role="alert" data-test-id="car-entries-failed">
+            <span>{words()}</span>
+            <button type="button" class={styles.link} data-read-only-ok="" onClick={own.reload}>
+              Try again
+            </button>
+          </p>
+        )}
+      </Show>
+      <Show when={found()}>
+        {(read) => <FoundRow found={read()} plan={state.plan()} currency={currency()} />}
+      </Show>
+    </>
+  )
+
   const Lead = () => (
     <div class={styles.lead}>
       <Figure />
@@ -109,6 +179,9 @@ export default function CarCosts() {
       <Show when={year().kept !== year().lost}>
         <YearReadings year={year()} currency={currency()} />
       </Show>
+      <Show when={wide()}>
+        <Own />
+      </Show>
     </div>
   )
   const Fields = () => (
@@ -116,6 +189,7 @@ export default function CarCosts() {
       state={state}
       car={car()}
       currency={currency()}
+      found={found()}
       headingRef={(el) => {
         heading = el
       }}
@@ -129,6 +203,7 @@ export default function CarCosts() {
       figures={figures()}
       words={words()}
       currency={currency()}
+      found={found()}
       onLight={setLit}
     />
   )
@@ -152,10 +227,10 @@ export default function CarCosts() {
         <Match when={state.phase() === 'failed'}>
           <PageFailure error={state.loadError()} onRetry={state.reload} />
         </Match>
-        <Match when={state.phase() === 'loading'}>
+        <Match when={phase() === 'loading'}>
           <div class={styles.loading} data-test-id="loading-state" aria-busy="true" />
         </Match>
-        <Match when={state.phase() === 'ready'}>
+        <Match when={phase() === 'ready'}>
           <MobileVerdictBar
             target={() => figure}
             away
@@ -172,15 +247,36 @@ export default function CarCosts() {
                 <>
                   <Lead />
                   <List />
+                  <Show when={!wide()}>
+                    <Own />
+                  </Show>
                   <Fields />
                 </>
               }
             >
+              <Show when={!wide()}>
+                <Own />
+              </Show>
               <Fields />
               <Lead />
               <List />
             </Show>
           </div>
+          <Show when={listOpen() && own.found()}>
+            {(entries) => (
+              <FoundSheet
+                found={entries()}
+                plan={state.plan()}
+                currency={currency()}
+                whose={(profile) => found()?.whose(profile) ?? ''}
+                onUse={(next) => {
+                  state.setPicks(next)
+                  setListOpen(false)
+                }}
+                onClose={() => setListOpen(false)}
+              />
+            )}
+          </Show>
         </Match>
       </Switch>
     </div>
