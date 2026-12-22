@@ -17,6 +17,27 @@ so adding a theme means adding one file here, importing it from
 (`.instrument-deck` on a page container, dark theme only) that re-grounds
 analytics/portfolio surfaces in graphite terminal colors.
 
+`patina.css` is **not a theme** either: it's a palette one page can wear, in both
+themes. The page's component calls `const palette = usePagePalette('progress')`
+(`src/core/palette.ts`) and puts it on its root, `data-palette={palette}`.
+
+- Its own names, by meaning, are there in both themes: `--pt-ground --pt-raised
+--pt-float` (the page, a sheet, what floats over either), `--pt-line --pt-faint`
+  (hairlines), `--pt-ink --pt-soft` (text), `--pt-spent --pt-spent-ink` (copper: a mark,
+  and text), `--pt-kept --pt-kept-ink` (verdigris, the same way), `--pt-danger`, `--pt-edge
+--pt-sheet-edge --pt-veil` (the edge of what floats, a sheet's edge, what lies behind a sheet).
+- Under `[data-palette='patina']` the theme's tokens point at those, so a shared
+  control needs nothing of its own.
+- While the page is on screen the document, the status bar and the phone's top strip
+  take its ground. The rail, the add button, tours and toasts stay in the theme.
+- What opens in a `<Portal>` has left the page's root and has to carry the palette: a
+  sheet or a dialog sets `data-palette={pagePalette()}`, a tip or a menu
+  `data-palette={paletteOf(button)}`. `InfoTip`, `OverflowMenu`, `MultiSelectDropdown`,
+  `ConfirmDialog` and the period picker do.
+
+`src/__tests__/patinaPalette.test.ts` measures it, and fails when a new theme colour is
+not pointed at the palette.
+
 **Signed out is dark.** The sign-in screens (sign-in, Confirm your email, the password-reset
 link) stay dark whatever the system theme (the brand's choice: keep it), unless this browser
 stored `finance-theme`; the app behind sign-in follows the system. One rule decides both,
