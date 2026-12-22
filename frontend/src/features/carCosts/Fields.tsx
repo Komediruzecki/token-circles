@@ -5,10 +5,13 @@
 import { createEffect, createUniqueId, Show, untrack } from 'solid-js'
 import ErrorGlyph from '../../components/form/ErrorGlyph'
 import InfoTip from '../../components/InfoTip'
+import ScaleRange from '../../components/ScaleRange'
+import { positionOf } from '../../utils/sliderScale'
 import styles from './CarCosts.module.css'
 import { Chevron } from './icons'
 import { readTyped } from './typedNumber'
 import type { JSX } from 'solid-js'
+import type { SliderScale } from '../../utils/sliderScale'
 import type { Typed } from './carPlanState'
 
 export interface Control {
@@ -90,6 +93,31 @@ export function SourceTip(props: {
         )}
       </Show>
     </InfoTip>
+  )
+}
+
+/** A slider under an amount, drawn as one line up to its thumb. */
+export function Slider(props: {
+  scale: SliderScale
+  value: number
+  label: string
+  valueText: (value: number) => string
+  onChange: (value: number) => void
+  testId: string
+}) {
+  const along = () => (positionOf(props.scale, props.value) / props.scale.last) * 100
+  return (
+    <div class={styles.slider} style={{ '--along': `${along().toFixed(2)}%` }}>
+      <ScaleRange
+        scale={props.scale}
+        value={props.value}
+        onChange={props.onChange}
+        valueText={props.valueText}
+        ariaLabel={props.label}
+        testId={props.testId}
+        readOnlyOk
+      />
+    </div>
   )
 }
 

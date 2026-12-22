@@ -73,6 +73,7 @@ const FOUND = {
     group(null, 'Example Transit Pass', 'transit', 4800),
     group(3, 'The Example Bank on the Corner of the Square', 'installment', 168200000),
     group(3, 'Example Motors, New and Used', 'price', 148500000),
+    group(null, 'INA EXAMPLE', 'station', 148500000),
     group(null, 'An Unusually Long Payee Name Without Any Car In It', null, 987654321),
   ],
   categories: [
@@ -113,6 +114,8 @@ const faults = (page: Page, of = 'car-costs-page') =>
     const found: string[] = []
     const width = document.documentElement.clientWidth
     const root = document.querySelector(`[data-test-id="${id}"]`)!
+    // The page's words end where the line under its tabs does.
+    const gutter = root.querySelector('[role="tablist"]')?.parentElement?.getBoundingClientRect()
     const inHeader = (el: Element) => el.closest('header') !== null
     const shown = [...root.querySelectorAll<HTMLElement>('*')].filter((el) => {
       const box = el.getBoundingClientRect()
@@ -128,9 +131,17 @@ const faults = (page: Page, of = 'car-costs-page') =>
       const own = [...el.childNodes].some((node) => node.nodeType === 3 && node.textContent?.trim())
       if (!own) continue
       if (parseFloat(window.getComputedStyle(el).fontSize) < 12) found.push(`${name}: under 12px`)
-      if (box.left < -0.5 || box.right > width + 0.5) found.push(`${name}: past the edge`)
+      const [from, to] = gutter ? [gutter.left, gutter.right] : [0, width]
+      const line = document.createRange()
+      line.selectNodeContents(el)
+      const text = line.getBoundingClientRect()
+      // A box of one pixel is for a screen reader alone.
+      if (box.width > 1 && (text.left < from - 1.5 || text.right > to + 1.5)) {
+        found.push(`${name}: past the edge`)
+      }
     }
-    const names = [...root.querySelectorAll('[data-test-id="car-road"] text')].map((el) => ({
+    const drawn = '[data-test-id="car-road"] text, [data-test-id="car-ruler"] text'
+    const names = [...root.querySelectorAll(drawn)].map((el) => ({
       name: el.textContent,
       box: el.getBoundingClientRect(),
     }))
@@ -172,6 +183,97 @@ for (const [label, cars, theme] of [
   })
 }
 
+/** Every line that opens, open. */
+async function openLines(page: Page) {
+  const shut = page.locator('[data-test-id$="-line"][aria-expanded="false"]')
+  while ((await shut.count()) > 0) await shut.first().click()
+}
+
+for (const [label, cars, theme, currency] of [
+  ['no car yet', [], 'light', 'EUR'],
+  ['a car with a loan', [CAR], 'dark', 'EUR'],
+  ['a dear car', [DEAR], 'light', 'EUR'],
+  ['a dear car in a currency written in letters', [DEAR], 'dark', 'CHF'],
+  ['a car worth nothing', [{ ...CAR, worth: 0, owed: null }], 'dark', 'EUR'],
+  ['40,000 km a year', [{ ...CAR, owed: null, kmPerYear: 40000 }], 'light', 'EUR'],
+] as const) {
+  test(`What if and Afford with ${label}: nothing overflows from 320 to 1280 px`, async ({
+    page,
+  }) => {
+    test.slow()
+    await openGate(page, { theme })
+    await page.addInitScript((code) => {
+      localStorage.setItem('localCurrency', code)
+    }, currency)
+    await open(page, [...cars])
+    for (const choice of ['sell', 'cheaper', 'electric', 'less', 'afford']) {
+      await page.getByTestId(choice === 'afford' ? 'car-tab-afford' : 'car-tab-what-if').click()
+      if (choice !== 'afford') await page.getByTestId(`car-choice-${choice}`).click()
+      else await expect(page.getByTestId('car-ruler')).toBeVisible()
+      await expect(page.getByTestId('car-costs-page')).toContainText(
+        currency === 'CHF' ? 'CHF' : '€'
+      )
+      await openLines(page)
+      for (const [width, height] of SIZES) {
+        await page.setViewportSize({ width, height })
+        await expect.poll(() => faults(page), { message: `${choice}, ${width} px` }).toEqual([])
+      }
+    }
+  })
+}
+
+test('the amounts under the choices make way for their names on a narrow phone', async ({
+  page,
+}) => {
+  await openGate(page)
+  await open(page, [DEAR])
+  await page.getByTestId('car-tab-what-if').click()
+  const small = page.getByTestId('car-choices').locator('small')
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await expect(small).toHaveCount(4)
+  await page.setViewportSize({ width: 320, height: 640 })
+  await expect(small).toHaveCount(0)
+  await expect(page.getByTestId('car-choices').getByRole('radio')).toHaveText([
+    'Sell it',
+    'Cheaper car',
+    'Electric',
+    'Drive less',
+  ])
+})
+
+test('What if by keyboard: the arrows choose, and the figures follow', async ({ page }) => {
+  await openGate(page)
+  await open(page, [CAR])
+  await page.getByTestId('car-tab-costs').focus()
+  await page.keyboard.press('ArrowRight')
+  await expect(page).toHaveURL(/#carCosts\/what-if/)
+  await expect(page.getByTestId('car-tab-what-if')).toBeFocused()
+  await page.keyboard.press('Tab')
+  await expect(page.getByTestId('car-choice-sell')).toBeFocused()
+  const saved = await page.getByTestId('car-saved').textContent()
+  await page.keyboard.press('ArrowRight')
+  await expect(page.getByTestId('car-choice-cheaper')).toBeFocused()
+  await expect(page.getByTestId('car-choice-cheaper')).toBeChecked()
+  await expect(page.getByTestId('car-saved')).not.toHaveText(saved ?? '')
+  await page.reload()
+  await expect(page.getByTestId('car-choices')).toBeVisible({ timeout: 30_000 })
+})
+
+test('what is typed on What if and Afford is there after a reload', async ({ page }) => {
+  await openGate(page)
+  await open(page, [CAR])
+  await page.getByTestId('car-tab-what-if').click()
+  await page.getByTestId('car-passes-more').click()
+  await page.getByTestId('car-tab-afford').click()
+  await page.getByTestId('car-net-pay').fill('2.150')
+  await page.getByTestId('car-net-pay').blur()
+  await expect(page.getByTestId('car-tab-status')).toHaveText('Saved')
+  await page.reload()
+  await expect(page.getByTestId('car-net-pay')).toHaveValue('€2,150', { timeout: 30_000 })
+  await page.getByTestId('car-tab-what-if').click()
+  await expect(page.getByTestId('car-passes')).toHaveText('2')
+})
+
 test('the list of what belongs to the car fits from 320 to 1280 px, and what it counts too', async ({
   page,
 }) => {
@@ -183,7 +285,7 @@ test('the list of what belongs to the car fits from 320 to 1280 px, and what it 
     await expect.poll(() => faults(page), { message: `offer, ${width} px` }).toEqual([])
     await page.getByTestId('car-found-open').click()
     const list = page.getByTestId('car-found-sheet')
-    await expect(list.locator('[data-row]')).toHaveCount(8)
+    await expect(list.locator('[data-row]')).toHaveCount(9)
     await expect
       .poll(() => faults(page, 'car-found-sheet'), { message: `list, ${width} px` })
       .toEqual([])
@@ -237,7 +339,7 @@ test('the list works from the keyboard, and a press on a row ticks it', async ({
   await expect(page.getByTestId('car-found-add')).toBeFocused()
 })
 
-test('the list does not lie over the page the person went on to', async ({ page }) => {
+test('the list does not lie over the page or the tab the person went on to', async ({ page }) => {
   await findEntries(page)
   await openGate(page)
   await open(page, [])
@@ -250,6 +352,15 @@ test('the list does not lie over the page the person went on to', async ({ page 
   await expect(page.getByTestId('car-found-sheet')).toHaveCount(0)
   await page.goBack()
   await expect(page.getByTestId('car-figure')).toBeVisible()
+  await expect(page.getByTestId('car-found-sheet')).toHaveCount(0)
+
+  // Nor over another tab of its own page.
+  await page.getByTestId('car-found-open').click()
+  await expect(page.getByTestId('car-found-sheet')).toBeVisible()
+  await page.evaluate(() => {
+    window.location.hash = '#carCosts/afford'
+  })
+  await expect(page.getByTestId('car-pay')).toBeVisible()
   await expect(page.getByTestId('car-found-sheet')).toHaveCount(0)
 })
 

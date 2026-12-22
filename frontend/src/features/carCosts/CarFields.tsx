@@ -7,10 +7,7 @@ import { addCalendarMonths } from '../../../../shared/calendarMonths'
 import { registeredCar } from '../../../../shared/carCosts/plan'
 import { CAR_POWERS, energyOf, goesByCo2, USUAL_CAR } from '../../../../shared/carCosts/typical'
 import { formatDate } from '../../../../shared/dateFormat'
-import ScaleRange from '../../components/ScaleRange'
-import { activeIsReadOnly, activeIsTotalsOnly } from '../../core/profileAccess'
 import { localToday } from '../../utils/period'
-import { positionOf } from '../../utils/sliderScale'
 import styles from './CarCosts.module.css'
 import {
   carName,
@@ -25,13 +22,13 @@ import {
   whole,
   worthScale,
 } from './carWords'
-import { FieldRow, Pick, TypedNumber } from './Fields'
+import { FieldRow, Pick, Slider, TypedNumber } from './Fields'
 import { boughtKm, loanWords } from './foundWords'
 import { Chevron } from './icons'
+import { SaveFailed, statusWords } from './SaveState'
 import { writeNumber } from './typedNumber'
 import type { Car } from '../../../../shared/carCosts/model'
 import type { CarPower, Source } from '../../../../shared/carCosts/typical'
-import type { SliderScale } from '../../utils/sliderScale'
 import type { CarPlanState, Typed } from './carPlanState'
 import type { Found } from './foundWords'
 
@@ -40,31 +37,6 @@ const OLDEST = 1970
 
 /** How long what a car is worth stands without its day. */
 const WORTH_KEEPS_MONTHS = 6
-
-/** A slider under an amount, drawn as one line up to its thumb. */
-function Slider(props: {
-  scale: SliderScale
-  value: number
-  label: string
-  valueText: (value: number) => string
-  onChange: (value: number) => void
-  testId: string
-}) {
-  const along = () => (positionOf(props.scale, props.value) / props.scale.last) * 100
-  return (
-    <div class={styles.slider} style={{ '--along': `${along().toFixed(2)}%` }}>
-      <ScaleRange
-        scale={props.scale}
-        value={props.value}
-        onChange={props.onChange}
-        valueText={props.valueText}
-        ariaLabel={props.label}
-        testId={props.testId}
-        readOnlyOk
-      />
-    </div>
-  )
-}
 
 export default function CarFields(props: {
   state: CarPlanState
@@ -122,13 +94,6 @@ export default function CarFields(props: {
   const owes = () => {
     if (draft().owed) return 'some'
     return loan() ? `loan:${loan()!.id}` : 'nothing'
-  }
-
-  const status = () => {
-    if (activeIsTotalsOnly()) return 'Totals only: nothing here is saved'
-    if (activeIsReadOnly()) return 'View only: nothing here is saved'
-    if (props.state.status() === 'saving') return 'Saving'
-    return props.state.status() === 'saved' ? 'Saved' : ''
   }
 
   /** A number field of the plan with the typical figure in its placeholder. */
@@ -203,23 +168,10 @@ export default function CarFields(props: {
           {carName(props.state.plan())}
         </h2>
         <span class={styles.headEnd} role="status" data-test-id="car-status">
-          {status()}
+          {statusWords(props.state)}
         </span>
       </div>
-      <Show when={props.state.status() === 'failed'}>
-        <p class={styles.failed} role="alert" data-test-id="car-save-failed">
-          <span>{props.state.problem()}</span>
-          <button
-            type="button"
-            class={styles.link}
-            onClick={() => {
-              props.state.saveNow()
-            }}
-          >
-            Try again
-          </button>
-        </p>
-      </Show>
+      <SaveFailed state={props.state} />
 
       <div class={styles.fields}>
         <FieldRow
