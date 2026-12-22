@@ -23,16 +23,11 @@ staged="$(git diff --cached --name-only --diff-filter=ACMR)"
 fmt_files="$(printf '%s\n' "$staged" | grep -Ei '\.(ts|tsx|js|jsx|cjs|mjs|css|json|jsonc|md|html)$' || true)"
 lint_files="$(printf '%s\n' "$staged" | grep -Ei '\.(ts|tsx|js|jsx|cjs|mjs)$' || true)"
 
-if [ -n "$fmt_files" ]; then
-  echo "pre-commit: prettier --write"
-  printf '%s\n' "$fmt_files" | xargs pnpm exec prettier --write --log-level warn
-fi
-
 # ESLint runs from inside frontend/ on its own paths, so frontend/eslint.config.js
 # applies - the same run as `pnpm lint` in pre-push and CI. No other package has an
 # ESLint config: a worker/, shared/ or packages/ path in the list made ESLint abort
 # with "couldn't find an eslint.config.* file" before fixing anything, frontend
-# files included. Those files are still formatted above, just never linted.
+# files included. Those files are still formatted below, just never linted.
 frontend_lint="$(printf '%s\n' "$lint_files" | sed -n 's|^frontend/||p')"
 
 if [ -n "$frontend_lint" ]; then
@@ -42,6 +37,13 @@ if [ -n "$frontend_lint" ]; then
   # is skipped silently, as `pnpm lint` skips it.
   printf '%s\n' "$frontend_lint" | xargs pnpm -C frontend exec eslint --fix --no-warn-ignored ||
     echo "pre-commit: eslint exited non-zero (output above) - not blocking; pre-push runs pnpm lint"
+fi
+
+# Prettier last: a fix of ESLint's can leave code Prettier would write differently (braces put
+# around a one-line callback), which CI's format:check then refused.
+if [ -n "$fmt_files" ]; then
+  echo "pre-commit: prettier --write"
+  printf '%s\n' "$fmt_files" | xargs pnpm exec prettier --write --log-level warn
 fi
 
 # Re-stage only the files we just touched (-r: skip git add when none matched,
