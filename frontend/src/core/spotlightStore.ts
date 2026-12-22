@@ -533,8 +533,8 @@ export const SPOTLIGHT_TOURS: SpotlightTour[] = [
       step(
         'analytics-sankey',
         'analytics',
-        'Budget flow diagram',
-        'A Sankey diagram showing how income flows into spending categories and savings for the selected year.',
+        'Cash flow',
+        'Where the money of the period you picked came from and where it went. Press a row for its entries.',
         'top',
         { skipIfUnavailable: true }
       ),

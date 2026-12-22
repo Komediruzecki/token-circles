@@ -8,6 +8,7 @@ import {
   weeksAsked,
   weeksOfMonth,
 } from '../../../../../shared/calendarWeeks'
+import { cashFlowReply } from '../../../../../shared/cashFlow'
 import { excludeInternalTransferPairs } from '../../../../../shared/crossProfileTransfer'
 import { dateWindow, monthsSpanned } from '../../../../../shared/dateWindow'
 import { seedDefaultCategories } from '../idb'
@@ -84,6 +85,53 @@ export async function analyticsDailyHeatmap(query: URLSearchParams): Promise<Res
     const dataScope = computeLocalDataScope(allCats, periodRows, includeExcluded, type)
 
     return json({ dates, year, type, ...(dataScope ? { dataScope } : {}) })
+  } catch (err) {
+    return json({ error: (err as Error).message }, 500)
+  }
+}
+
+/**
+ * The cash flow chart's figures (shared/cashFlow.ts): income and spending by category name for the
+ * days asked, with the rows the monthly totals count (excluded categories, the tag, transfers
+ * between the selected profiles), so the two add up alike. Entries with no category, or with one
+ * no longer there, are Uncategorized, as the Worker's LEFT JOIN reads them.
+ */
+export async function analyticsCashFlow(query: URLSearchParams): Promise<Response> {
+  try {
+    const window = dateWindow(query.get('from'), query.get('to'))
+    if (!window) return json({ error: 'from and to are required, as YYYY-MM-DD' }, 400)
+    const tagId = tagIdFromQuery(query)
+    const allTxns = await filterTransactionsByTag(
+      excludeInternalTransferPairs(
+        await adapter.listTransactions(),
+        adapter.getCurrentProfileIds()
+      ),
+      tagId
+    )
+    const allCats = await adapter.listCategories()
+    const names = new Map(allCats.map((c) => [c.id, c.name]))
+    const rows = filterExcludedTransactions(
+      allTxns.filter(
+        (t) =>
+          (t.type === 'income' || t.type === 'expense') &&
+          t.date >= window.from &&
+          t.date <= window.to
+      ),
+      excludedCategoryIds(allCats),
+      includeExcludedFromQuery(query)
+    )
+    return json(
+      cashFlowReply(
+        rows.map((t) => ({
+          type: t.type as 'income' | 'expense',
+          name:
+            (t.category_id !== null && t.category_id !== undefined
+              ? names.get(t.category_id)
+              : undefined) ?? null,
+          cents: Math.round(getAmount(t as unknown as Record<string, unknown>) * 100),
+        }))
+      )
+    )
   } catch (err) {
     return json({ error: (err as Error).message }, 500)
   }

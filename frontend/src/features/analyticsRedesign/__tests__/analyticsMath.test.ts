@@ -7,15 +7,12 @@ import { describe, expect, it } from 'vitest'
 import {
   analyticsQuerySuffix,
   availableYearList,
-  buildFlowLayout,
-  buildFlowSinks,
   buildQuarters,
   buildYearMonths,
   categoryShareOfExpensesPct,
   countedWindow,
   hasAnyYearData,
   heatDaysFromDates,
-  incomeSourceList,
   keptVsPreviousYear,
   meetsSavingsTarget,
   monthlyAverage,
@@ -239,32 +236,6 @@ describe('categories', () => {
   })
 })
 
-describe('incomeSourceList', () => {
-  const INCOME: CategoryTrendsRow[] = [
-    { category: 'salary', category_name: 'Salary', data: [5000, 5000] },
-    { category: 'freelance', category_name: 'Freelance', data: [2500] },
-    { category: 'interest', category_name: 'Interest', data: [12.5] },
-    { category: 'gifts', category_name: 'Gifts', data: [300] },
-    { category: 'resale', category_name: 'Resale', data: [40] },
-    { category: 'chargeback', category_name: 'Chargeback', data: [-90] },
-  ]
-
-  it('keeps the four largest positive sources', () => {
-    expect(incomeSourceList(INCOME, 12852.5)).toEqual([
-      { name: 'Salary', amount: 10000 },
-      { name: 'Freelance', amount: 2500 },
-      { name: 'Gifts', amount: 300 },
-      { name: 'Resale', amount: 40 },
-    ])
-  })
-
-  it('falls back to one Total income source, then to none', () => {
-    expect(incomeSourceList([], 12500)).toEqual([{ name: 'Total income', amount: 12500 }])
-    expect(incomeSourceList([{ category: 'x', data: [-5] }], 0)).toEqual([])
-    expect(incomeSourceList([], -20)).toEqual([])
-  })
-})
-
 describe('quarters', () => {
   it('splits the year into four quarters with their own rates', () => {
     const q = buildQuarters(buildYearMonths(ROWS, 2025), 2025)
@@ -325,73 +296,6 @@ describe('hasAnyYearData and heatDaysFromDates', () => {
     ])
     expect(heatDaysFromDates(undefined)).toEqual([])
     expect(heatDaysFromDates({})).toEqual([])
-  })
-})
-
-describe('cash flow', () => {
-  const top5 = topExpenseCategories(EXPENSE_CATS).slice(0, 5) // sums to 3730.5
-
-  it('adds other spending and kept after the top categories', () => {
-    const sinks = buildFlowSinks(top5, 5550, 6950)
-    expect(sinks.slice(5)).toEqual([
-      { name: 'Other spending', amount: 1819.5, kept: false }, // 5550 - 3730.5
-      { name: 'Kept (savings)', amount: 6950, kept: true },
-    ])
-    expect(sinks).toHaveLength(7)
-  })
-
-  it('shows no kept sink in a deficit year and no other sink when categories cover it all', () => {
-    expect(buildFlowSinks(top5, 3000, -500).map((s) => s.name)).toEqual([
-      'Rent',
-      'Travel',
-      'Groceries',
-      'Dining',
-      'Health',
-    ])
-  })
-
-  it('has no sinks for an empty profile', () => {
-    expect(buildFlowSinks([], 0, 0)).toEqual([])
-  })
-
-  it('lays out an empty profile without NaN', () => {
-    const layout = buildFlowLayout({ totalIncome: 0, incomeSources: [], sinks: [] })
-    expect(layout.midH).toBe(24)
-    expect(layout.midY).toBe(123) // 24 + (222 - 24) / 2
-    expect(layout.srcNodes).toEqual([])
-    expect(layout.rightLinks).toEqual([])
-  })
-
-  it('sizes sources by their share of income', () => {
-    const layout = buildFlowLayout({
-      totalIncome: 12500,
-      incomeSources: [
-        { name: 'Salary', amount: 10000 },
-        { name: 'Freelance', amount: 2500 },
-      ],
-      sinks: buildFlowSinks(top5, 5550, 6950),
-    })
-    // 222 usable minus one 8px gap = 214; 10000 / 12500 * 214 = 171.2; 2500 / 12500 * 214 = 42.8
-    expect(layout.srcNodes[0]!.y).toBe(24)
-    expect(layout.srcNodes[0]!.h).toBeCloseTo(171.2, 6)
-    expect(layout.srcNodes[1]!.y).toBeCloseTo(203.2, 6) // 24 + 171.2 + 8
-    expect(layout.srcNodes[1]!.h).toBeCloseTo(42.8, 6)
-    for (const link of [...layout.leftLinks, ...layout.rightLinks]) {
-      expect(link.d).not.toMatch(/NaN|Infinity/)
-    }
-    expect(layout.midH).toBeLessThanOrEqual(222)
-  })
-
-  it('lays out a deficit year without NaN', () => {
-    const layout = buildFlowLayout({
-      totalIncome: 1000,
-      incomeSources: [{ name: 'Total income', amount: 1000 }],
-      sinks: buildFlowSinks([{ name: 'Rent', amount: 1500 }], 1500, -500),
-    })
-    expect(layout.sinkNodes.map((s) => s.name)).toEqual(['Rent'])
-    for (const link of [...layout.leftLinks, ...layout.rightLinks]) {
-      expect(link.d).not.toMatch(/NaN|Infinity/)
-    }
   })
 })
 

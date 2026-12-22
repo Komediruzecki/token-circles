@@ -9,6 +9,51 @@ All notable changes to Token Circles are documented here. The format is based on
 
 ## [Unreleased]
 
+### The cash flow chart on Analytics: both sides add up, its height follows its rows, two lists on a phone
+
+- **New read, both runtimes:** `GET /api/analytics/cash-flow?from&to` (Worker
+  `worker/src/routes/analytics.ts`, local-first `analyticsCashFlow` in
+  `core/storage/handlers/analytics.ts`). Income and spending by category name for the days asked,
+  under the same filters as `GET /api/stats/monthly` (excluded categories unless `include_excluded=1`,
+  `tagId`, transfers between the selected profiles netted), so the categories add up to Income and
+  Expenses. Summed in cents (`SUM(CAST(ROUND(amount * 100) AS INTEGER))`, `Math.round` locally).
+  Entries with no category, or with one their profile no longer has, are one `Uncategorized` row
+  with `uncategorised: true`, kept apart from a category someone named Uncategorized. Two profiles'
+  categories of one name are one row. No window, or a reversed one, answers 400. On
+  `CONTRACT_ROUTES`, with the scenario "the cash flow of a period, by category, adding up to its
+  totals" (`shared/contract/scenarios/analytics.ts`).
+- **`shared/cashFlow.ts`:** `cashFlowReply(groups)` builds that answer; `cashFlowSides(reply)` makes
+  the chart's two sides, each adding up to the larger of income and spending. Spending above income
+  adds "From savings" on the left (all of it when there is no income); income above spending adds
+  "Kept" on the right. A side with more than 7 rows, or with two or more under 3% of the total, folds
+  them into "N more"; one small row alone never folds. `openLeft`/`openRight` list every row.
+- **The chart** (`features/analyticsRedesign/CashFlowChart.tsx`, `cashFlowLayout.ts`): it reads the
+  page's counted window (`countedWindow`), so a month, a year or a range, and a running period to
+  today. At 600 px of card and up it draws at the card's width, one unit per pixel, with 12 px
+  labels; each row is at least two label lines tall, so the drawing is as tall as its rows (it was
+  264 high whatever it held: with three sources and one large, the last bar ended at 273). Names
+  too long for their column end in an ellipsis and stay whole in the row's accessible name. Under
+  600 px it shows two ranked lists with bars ("Where it came from", "Where it went"), 44 px rows and
+  13 px text, names wrapping instead of being cut; it used to be a 920-unit drawing in a 336 px card
+  with 8.6 px text. Each row is a button: a source or a category opens the trace drawer for its
+  entries on the counted days (an uncategorised row filters `uncategorised=1`), Kept and From
+  savings open Kept's trace, "N more" opens the rows it folds and moves focus to the first of them,
+  and "Show fewer" folds them again. The drawing's rows sit in two `role="list"` groups of
+  `role="button"` items with Enter and Space. Amounts show to the cent, so the rows add up to the
+  line above them as written. The line reads "€4,000 in, €3,100 out, €900 kept.", "… €2,000 from
+  savings." or "No income in November 2026. €3,000 out, from savings."; "Annual inflow" and "Annual
+  outflow" are gone with the tooltip.
+- Removed `incomeSourceList`, `buildFlowSinks` and `buildFlowLayout` from `analyticsMath.ts`, and the
+  income `category-trends` read that only the chart used. The flow card's failure now follows only
+  its own read. The tour step for the chart is "Cash flow" and no longer says the selected year.
+- Tests: `core/__tests__/cashFlow.test.ts`, `analyticsRedesign/__tests__/cashFlowLayout.test.ts`,
+  `analyticsRedesign/__tests__/CashFlowChart.test.tsx`, and the Playwright spec
+  `tests/redesign/analytics-cash-flow.spec.ts`: one, three and twenty sources, one dominating, no
+  income, overspent, two profiles, excluded categories off and on, a year, a range and next month
+  with rows entered, at 390, 360 and 1280 px in both themes. It checks both sides add up to the cent
+  and to Income and Expenses, text 12 px or more inside the card, 4.5:1 contrast, no sideways
+  scroll, 44 px rows on a phone, no label over another, and the keyboard and list reading.
+
 ### The loan card's arrow is back, and what comparing every page with 6.0.0 found
 
 - Every page and its panels in 6.0.0 and on main were photographed side by side with the same

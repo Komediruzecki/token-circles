@@ -10,6 +10,7 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **Cash flow adds up, whatever the period.** The chart on Analytics follows the month, year or range you pick. Spend more than came in and its left side shows "From savings"; spend less and the right side shows "Kept". Small sources and categories fold into "8 more", and on a phone it lists where the money came from and where it went.
 - **Change lines compare like with like.** While a month runs, the Dashboard compares it with the same days of the month before ("vs 1–14 Oct"), and Analytics does the same for a month or a year.
 - **A month that hasn't started says when it starts.** Pick next month and the Summary shows the bills due in it with their total, and its budget if you set one. Its chart ends on it, and every month in a chart keeps its bar, an empty one included.
 - **Settings in five sections: General, Account, Household, Data and About.** Account has your email, how you sign in, two-step verification, passkeys, your devices, your plan, signing out and deleting the account. Manage Account opens it instead of asking you to sign in again.
