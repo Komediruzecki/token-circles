@@ -9,6 +9,30 @@ All notable changes to Token Circles are documented here. The format is based on
 
 ## [Unreleased]
 
+### Creates that count once: a second press after a lost answer adds nothing
+
+- **A create whose answer never came was added again by a second press**: money put into a goal, an extra payment, a
+  transfer between profiles, a loan, a bill, a holding, an account. Only transactions and recurring entries had a key
+  (`shared/clientKey.ts`, in the body).
+- **`shared/once.ts`** names the creates that take a key (`countsOnce`) and its header, `Idempotency-Key` (the IETF draft's
+  name, as at Stripe). It is a list, not every POST: an answer is kept for a day, and a new API token's or two-step
+  sign-in's must never be. The other creates refuse a double by themselves or may be repeated.
+- **The Worker (`worker/src/once.ts`, called by the session check).** `0076_once_keys.sql` holds user, key, profile, a
+  fingerprint of path + profile + body, and the answer. A key seen for the first time runs the route and keeps a 2xx
+  answer; any other answer lets go of the key. The key again gets that answer with `Idempotency-Replayed: true`, waits up
+  to 3 s for a first send still running and then answers 409 `STILL_SAVING`; with another body, 422. When the first send
+  ended without a word, nobody can say whether it saved: 409 `END_UNKNOWN` says so once, and the press after that counts.
+  A key that can't be written down fails the create before it runs, as the app has said that it counts once.
+- **The create and the keeping of its answer run in `waitUntil`.** Cloudflare may cancel a request's work once its client
+  disconnects, which is the case this is for: stopped between the two, the row would be saved and nobody could say so.
+- **The app (`core/onceKeys.ts`, used by `apiFetch`)** gives every such create a random key and remembers, in memory and
+  for ten minutes, the ones that ended unheard. The same create again (path, profile, values) goes with the same key; two
+  equal amounts that were both answered are two. `WriteUnconfirmedError` then says "Try again without changing anything:
+  it counts only once.", and a press that had already counted says so.
+- Kept answers go after a day (the daily job), with their profile, with the account and on Clear all data.
+- Tests: `worker/test/once-keys.test.ts`, `countsOnce.test.ts`, and `tests/counts-once.spec.ts` (Goals in a browser: the
+  first answer dropped on the way back, pressed again, counted once).
+
 ### A token, a device and a crash report say the truth about a deleted profile
 
 - **An API token whose default profile was gone acted on the first profile**, writes included. `resolveProfile`

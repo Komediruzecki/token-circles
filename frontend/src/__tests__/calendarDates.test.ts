@@ -98,6 +98,12 @@ interface Exemption {
 
 const INSTANTS: Exemption[] = [
   {
+    file: 'worker/src/once.ts',
+    rule: 'day-ms',
+    line: 'const KEPT_MS = 24 * 60 * 60 * 1000;',
+    why: 'how long the answer to a create can be given again, measured on sent_at, an instant',
+  },
+  {
     file: 'worker/src/weekOne.ts',
     rule: 'day-ms',
     line: 'const DAY_MS = 24 * 60 * 60 * 1000;',

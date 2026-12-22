@@ -162,6 +162,7 @@ export const KEPT: Readonly<Record<string, { columns: readonly string[]; why: st
   password_resets: { columns: ['created_at', 'expires_at', 'used_at'], why: 'a mailed link' },
   login_codes: { columns: ['created_at', 'expires_at', 'used_at'], why: 'a sign-in code' },
   rate_limits: { columns: ['reset_at'], why: 'a limit' },
+  once_keys: { columns: ['sent_at'], why: 'a create sent twice, for a day' },
   auth_logs: { columns: ['created_at'], why: 'the sign-in log, swept by age' },
   error_logs: { columns: ['created_at'], why: 'a log' },
   stripe_events: { columns: ['processed_at'], why: "Stripe's record, not the account's" },

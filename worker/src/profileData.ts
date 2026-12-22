@@ -175,6 +175,8 @@ export function defaultCategoryInserts(
 // below. Clearing a profile and deleting an account both delete from each one, through
 // profileRowDeletes.
 export const PROFILE_TABLES = [
+  // The answers kept for a day in case a create is sent again (once.ts) hold rows of the profile.
+  'once_keys',
   'receipts',
   'category_mappings',
   'budgets',

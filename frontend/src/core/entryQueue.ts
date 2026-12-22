@@ -37,6 +37,7 @@ import { api } from './api.js'
 import { ApiError } from './apiError'
 import { activeProfileId } from './apiProfileScope'
 import { connection, whenReachable } from './connectivity'
+import { newKey } from './newKey'
 import { withAnswerTimeout } from './requestTimeout'
 import type { TransactionCreateParams } from '../types/api'
 import type { Transaction } from '../types/models'
@@ -307,15 +308,10 @@ export function forgetEntryQueueOwner(): void {
 }
 
 /**
- * A key nobody else's entry has: a random UUID, or 128 random bits before iOS 15.4. The full
- * Transactions form sends one with every create too, so a second Save after an answer that never
- * came lands once (shared/clientKey.ts).
+ * A key nobody else's entry has. The full Transactions form sends one with every create too, so a
+ * second Save after an answer that never came lands once (shared/clientKey.ts).
  */
-export function newEntryKey(): string {
-  const cryptoApi = globalThis.crypto
-  if (typeof cryptoApi.randomUUID === 'function') return cryptoApi.randomUUID()
-  return [...cryptoApi.getRandomValues(new Uint32Array(4))].map((n) => n.toString(36)).join('-')
-}
+export const newEntryKey = newKey
 
 /**
  * An answer that never came (status 0), or Token Circles saying it can't take it right now (502,
