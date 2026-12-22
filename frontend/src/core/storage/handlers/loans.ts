@@ -20,7 +20,9 @@ import {
   checkRatePeriodCreate,
   checkRatePeriodEdit,
   extraPaymentTotals,
+  LOAN_MESSAGES,
 } from '../../../../../shared/loanSchema'
+import { isPropertyAccount, propertySwitchAfterLoanWrite } from '../../../../../shared/netWorth'
 import { localToday } from '../../../utils/period'
 import { getDB } from '../idb'
 import {
@@ -71,6 +73,10 @@ export async function loansCreate(body: unknown, headers?: HeadersInit): Promise
   if (!checked.ok) return refuse(checked.fields)
   const pid = await createProfileId(headers)
   if (pid === null) return profileGone()
+  // The property it paid for is one of this profile's (migration 0075).
+  if (!(await isPropertyOf(pid, checked.value.property_account_id))) {
+    return refuse({ property_account_id: LOAN_MESSAGES.propertyAccount })
+  }
   const loan: Record<string, unknown> = {
     ...checked.value,
     profile_id: pid,
@@ -78,6 +84,8 @@ export async function loansCreate(body: unknown, headers?: HeadersInit): Promise
   }
   giveIds(loan)
   const id = await adapter.createLoan(loan as unknown as Parameters<typeof adapter.createLoan>[0])
+  // A home and its loan count together: the property's switch takes the loan's answer.
+  await followLoanWithProperty(pid, loan, loan)
   return json({ id, ...loan }, 201)
 }
 
@@ -139,10 +147,42 @@ export async function loansUpdate(
   const checked = checkLoanEdit(body, loan)
   if (!checked.ok) return refuse(checked.fields)
   if (Object.keys(checked.value).length === 0) return ok()
+  if (!(await isPropertyOf(pid, checked.value.property_account_id))) {
+    return refuse({ property_account_id: LOAN_MESSAGES.propertyAccount })
+  }
   const edit: Record<string, unknown> = { ...checked.value }
   if (edit.rate_periods !== undefined) giveIds(edit)
   await adapter.updateLoan(id, edit)
+  await followLoanWithProperty(pid, edit, { ...loan, ...edit })
   return ok()
+}
+
+/** Whether `accountId` is none, or a property account of profile `pid`, as the Worker checks it. */
+async function isPropertyOf(pid: number, accountId: number | null | undefined): Promise<boolean> {
+  if (accountId === null || accountId === undefined) return true
+  const account = (await (await getDB()).get('accounts', accountId)) as
+    { profile_id?: number; type?: unknown } | undefined
+  return account !== undefined && account.profile_id === pid && isPropertyAccount(account.type)
+}
+
+/**
+ * After a loan's write, its property's switch follows the loan's answer
+ * (shared/netWorth.ts propertySwitchAfterLoanWrite), as the Worker's write does.
+ */
+async function followLoanWithProperty(
+  pid: number,
+  edit: Readonly<Record<string, unknown>>,
+  loanAfter: Readonly<Record<string, unknown>>
+): Promise<void> {
+  const change = propertySwitchAfterLoanWrite(edit, loanAfter)
+  if (!change) return
+  const db = await getDB()
+  const t = db.transaction('accounts', 'readwrite')
+  const account = (await t.store.get(change.account_id)) as Record<string, unknown> | undefined
+  if (account && account.profile_id === pid && isPropertyAccount(account.type)) {
+    await t.store.put({ ...account, in_net_worth: change.in_net_worth })
+  }
+  await t.done
 }
 
 /**
@@ -358,7 +398,7 @@ export const loanFeeDelete = (params: Record<string, string>) => costDelete(para
  * payments, and its interest_rate is the base rate the engine charges where no period applies.
  * The bank's terms go with it, empty for a loan that has none, as the Worker's row has them.
  */
-function loanInput(loan: Record<string, any>): LoanInput {
+export function loanInput(loan: Record<string, any>): LoanInput {
   return {
     principal: loan.principal,
     interest_rate: loan.interest_rate,

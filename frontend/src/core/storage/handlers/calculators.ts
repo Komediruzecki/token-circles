@@ -7,6 +7,7 @@
  */
 import { addCalendarMonths } from '../../../../../shared/calendarMonths'
 import { emergencyFundAnswer } from '../../../../../shared/emergencyFund'
+import { isMoneyAccount } from '../../../../../shared/netWorth'
 import { projectRetirement } from '../../../../../shared/retirement'
 import {
   checkRetirementGoalCreate,
@@ -131,7 +132,10 @@ async function loadRetirementFacts() {
   const withAge = goals.find((g: Record<string, unknown>) => Number(g.current_age) > 0)
 
   return buildFacts({
-    accountBalances: accounts.map((a: Record<string, unknown>) => (a.balance as number) || 0),
+    // Savings and investments: the money accounts, never a home or a car (shared/netWorth.ts).
+    accountBalances: accounts
+      .filter((a: Record<string, unknown>) => isMoneyAccount(a.type))
+      .map((a: Record<string, unknown>) => (a.balance as number) || 0),
     cashflow,
     currentAge: withAge ? Number(withAge.current_age) : null,
   })

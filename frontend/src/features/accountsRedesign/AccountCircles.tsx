@@ -50,6 +50,8 @@ const CIRCLE_TYPE_META: Record<AccountType, { fill: string; label: string }> = {
   ib: { fill: '#38a8c7', label: 'Investment' },
   cash: { fill: '#9b82f3', label: 'Cash' },
   credit: { fill: '#e26b82', label: 'Credit Card' },
+  // A property is no circle of its own (the circles hold money); its colour is the plain one.
+  property: { fill: '#7d91b5', label: 'Property' },
 }
 
 const PLAIN_CIRCLE_META = { fill: '#7d91b5', label: 'Other account' }

@@ -19,6 +19,7 @@ export const ACCOUNT_TYPE_NAMES: Readonly<Record<AccountType, string>> = {
   ib: 'Investment / Brokerage',
   cash: 'Cash',
   credit: 'Credit Card',
+  property: 'Property',
 }
 
 /** What the type badge and the form say for an account of a type this build does not have. */
@@ -49,6 +50,7 @@ const TONES: Readonly<Record<AccountType, AccountTypeTone>> = {
   ib: 'info',
   cash: 'warning',
   credit: 'expense',
+  property: 'default',
 }
 
 export function accountTypeTone(type: unknown): AccountTypeTone {
@@ -65,6 +67,8 @@ const ICONS: Readonly<Record<AccountType, string>> = {
   // Banknotes. The card below was cash's icon until cards became a type of their own.
   cash: 'M17 9V7a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2m2 4h10a2 2 0 002-2v-6a2 2 0 00-2-2H9a2 2 0 00-2 2v6a2 2 0 002 2zm7-5a2 2 0 11-4 0 2 2 0 014 0z',
   credit: 'M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z',
+  // A house: a home, or anything else of value held as property.
+  property: 'M3 11l9-7 9 7M5 9.5V20a1 1 0 001 1h4v-6h4v6h4a1 1 0 001-1V9.5',
 }
 
 /** A plain account's icon: a briefcase. */

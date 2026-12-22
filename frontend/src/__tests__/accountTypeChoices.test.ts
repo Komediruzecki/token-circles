@@ -1,6 +1,7 @@
 /**
- * Every place the app lets a person choose an account type offers each type it has (`ACCOUNT_TYPES`
- * in shared/accountSchema.ts), in that order, and no other.
+ * Every place the app lets a person choose an account type offers each type money moves through
+ * (`MONEY_ACCOUNT_TYPES` in shared/accountSchema.ts), in that order, and no other. A property
+ * (migration 0075) is no place for a transaction or an import: none of these offers it.
  *
  * WHY THIS GUARD EXISTS. A type is chosen in five places: the Accounts dialog, the transaction
  * form's new-account row, the import's mapping step, the setup wizard and setup's question about a
@@ -12,7 +13,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { ACCOUNT_TYPES } from '../../../shared/accountSchema'
+import { MONEY_ACCOUNT_TYPES } from '../../../shared/accountSchema'
 import { IMPORT_ACCOUNT_TYPES } from '../features/import/accountTypeChoices'
 
 const ACCOUNTS = join(
@@ -44,7 +45,7 @@ describe('an account type choice', () => {
       'data-test-id="account-select-type"',
     ],
   ])('in %s offers every type the app has', (_, source, marker) => {
-    expect(selectOptions(source(), marker)).toEqual([...ACCOUNT_TYPES])
+    expect(selectOptions(source(), marker)).toEqual([...MONEY_ACCOUNT_TYPES])
   })
 
   it.each([
@@ -55,7 +56,7 @@ describe('an account type choice', () => {
       'onboarding-import-type',
     ],
   ])('in %s offers every type the app has, from the list the two share', (_, read, marker) => {
-    expect(IMPORT_ACCOUNT_TYPES.map((choice) => choice.value)).toEqual([...ACCOUNT_TYPES])
+    expect(IMPORT_ACCOUNT_TYPES.map((choice) => choice.value)).toEqual([...MONEY_ACCOUNT_TYPES])
     const source = read()
     const start = source.indexOf(marker)
     expect(start, marker).toBeGreaterThan(-1)
@@ -70,7 +71,7 @@ describe('an account type choice', () => {
     expect(start).toBeGreaterThan(-1)
     const list = source.slice(start, source.indexOf(']\n', start))
     expect([...list.matchAll(/value: '([^']+)'/g)].map((match) => match[1])).toEqual([
-      ...ACCOUNT_TYPES,
+      ...MONEY_ACCOUNT_TYPES,
     ])
   })
 })

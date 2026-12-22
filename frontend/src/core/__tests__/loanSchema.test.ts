@@ -54,6 +54,9 @@ describe('a new loan', () => {
         term_months: 60,
         start_date: '2026-01-15',
         rate_periods: [],
+        // A new loan counts in net worth, with no property, unless the body says otherwise.
+        in_net_worth: 1,
+        property_account_id: null,
       },
     })
   })

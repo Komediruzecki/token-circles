@@ -326,6 +326,9 @@ describe('GET /api/loans', () => {
       'bank_rounding',
       'payout_date',
       'interest_only_months',
+      // Net worth's answer and property, columns since migration 0075.
+      'in_net_worth',
+      'property_account_id',
       'total_prepaid',
       'prepayment_count',
       'remaining_balance',
