@@ -199,6 +199,17 @@ describe('what of Advanced counts in Simple', () => {
     )
   })
 
+  it('names two and counts the rest', () => {
+    const two = { firstJob: true, months: 6 } as const
+    expect(counted(two)?.text).toBe('First permanent job, 6 months paid')
+    expect(counted({ ...two, dependants: 1 })?.text).toBe(
+      'First permanent job, 1 other dependant and 1 more'
+    )
+    expect(counted({ ...two, dependants: 1, disability: 'full', amount: 5_000_00 })?.text).toBe(
+      'First permanent job, 1 other dependant and 2 more'
+    )
+  })
+
   it('is nothing when no number on Simple is another for it', () => {
     // The age, moving back and the extras only show after the year, in Advanced.
     expect(counted({ age: 'to25', returned: true, extras: { award: 500_00 } })).toBeNull()
@@ -212,6 +223,15 @@ describe('what of Advanced counts in Simple', () => {
     // Either alone already leaves nothing to tax, so taking one away changes nothing.
     const both = { amount: 1_100_00, dependants: 2, disability: 'full' } as const
     expect(counted(both)?.text).toBe('2 other dependants, full disability')
+  })
+
+  it('names one that counts only beside another', () => {
+    // One child already leaves nothing to tax. Once it is not counted, the disability matters.
+    const beside = { amount: 1_100_00, children: 1, disability: 'partial' } as const
+    expect(counted(beside)).toBeNull()
+    expect(counted({ ...beside, childShare: 0 })?.text).toBe(
+      'Children not counted, partial disability'
+    )
   })
 
   it('never lets Simple differ from its own answer without a word', () => {
