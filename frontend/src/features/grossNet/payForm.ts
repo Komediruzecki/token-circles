@@ -2,16 +2,18 @@
  * What the gross to net page asks, what it keeps on this device, and what follows from the year.
  * The sums are shared/pay/. Money is whole cents throughout.
  */
-import { DEFAULT_PERSON, grossForNet, payMonth } from '../../../../shared/pay/engine'
+import { grossForNet, payMonth } from '../../../../shared/pay/engine'
 import { HR_PAY_YEARS, hrPayRules, pensionCap } from '../../../../shared/pay/hr'
 import { townByCode, townRates, ZAGREB } from '../../../../shared/pay/hrTowns'
 import { formatCurrency } from '../../core/api'
 import { activeProfileId } from '../../core/apiProfileScope'
 import { getStorageMode } from '../../core/storage/storageFactory'
+import { DEFAULT_ADVANCED, isCount, MAX_AMOUNT, personOf, readAdvanced } from './payAdvanced'
 import type { PayTown } from '../../../../shared/pay/hrTowns'
 import type { Cents, PayMonth, PayPerson, PayRules } from '../../../../shared/pay/types'
+import type { AdvancedSettings } from './payAdvanced'
 
-export interface PaySettings {
+export interface PaySettings extends AdvancedSettings {
   /** What the amount typed is: the gross, or the net to find a gross for. */
   from: 'gross' | 'net'
   /** Null while the field is empty. */
@@ -32,7 +34,6 @@ export const SETTINGS_PREFIX = 'grossNetCalculatorSettings:'
  */
 export const payOwner = (): string =>
   `${getStorageMode() === 'serverless' ? 'local' : 'account'}:${activeProfileId()}`
-export const MAX_AMOUNT: Cents = 1_000_000_00
 export const MAX_CHILDREN = 9
 
 export const DEFAULT_SETTINGS: PaySettings = {
@@ -41,6 +42,7 @@ export const DEFAULT_SETTINGS: PaySettings = {
   year: null,
   town: ZAGREB,
   children: 0,
+  ...DEFAULT_ADVANCED,
 }
 
 /**
@@ -69,9 +71,6 @@ export function shownAmount(cents: Cents | null): string {
 /** Euro always, whatever currency the app is set to: this is Croatian pay. */
 export const euro = (cents: Cents): string => formatCurrency(cents / 100, 'EUR')
 
-const isCount = (value: unknown, max: number): value is number =>
-  typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= max
-
 /** An amount of the law's: "€1,050", its cents only when it has some. */
 export const roundEuro = (cents: Cents): string => euro(cents).replace(/\.00$/, '')
 
@@ -91,6 +90,7 @@ export function readSettings(owner: string): PaySettings {
     year: isCount(saved.year, 9999) && HR_PAY_YEARS.includes(saved.year) ? saved.year : null,
     town: isCount(saved.town, 99999) && townByCode(saved.town) ? saved.town : base.town,
     children: isCount(saved.children, MAX_CHILDREN) ? saved.children : base.children,
+    ...readAdvanced(saved),
   }
 }
 
@@ -126,7 +126,7 @@ export function payAnswer(settings: PaySettings, year: number): PayAnswer {
   const rules = hrPayRules(year)
   const town = townByCode(settings.town) ?? townByCode(ZAGREB)!
   const rates = townRates(town, year)
-  const person: PayPerson = { ...DEFAULT_PERSON, children: settings.children }
+  const person = personOf(settings)
   const { amount } = settings
   let month: PayMonth | null = null
   if (amount !== null && amount > 0 && amount <= MAX_AMOUNT) {
@@ -153,8 +153,9 @@ export function amountNote(settings: PaySettings, answer: PayAnswer): string {
   if (settings.amount !== null && settings.amount > MAX_AMOUNT) {
     return `Up to ${roundEuro(MAX_AMOUNT)} a month.`
   }
-  const { month, rules } = answer
-  if (!month) return ''
+  const { month, person, rules } = answer
+  // The full-time minimum and the pension cap are a salary's.
+  if (!month || person.kind === 'contract') return ''
   if (month.gross < rules.minimumWage) {
     return `Under the ${rules.year} full-time minimum, ${roundEuro(rules.minimumWage)} gross.`
   }

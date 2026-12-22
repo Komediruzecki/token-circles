@@ -13,11 +13,13 @@ import { theme } from '../../core/theme'
 import { drawRoll } from './coinRoll'
 import styles from './GrossNet.module.css'
 import { euro } from './payForm'
-import { pillarTip, taxTip } from './payWords'
+import { isHalved, pillarTip, taxTip } from './payWords'
 import type { PayAnswer } from './payForm'
 
 interface Props {
   answer: PayAnswer
+  /** Months the amounts are for: 1, or the year's. */
+  times: number
   /** Goes up by one each time the coins should fall: an amount finished, a town or a year picked. */
   fall: number
 }
@@ -53,7 +55,7 @@ export default function PaySlip(props: Props) {
   }
 
   const lines = createMemo<Line[]>(() => {
-    const { month, town } = props.answer
+    const { month } = props.answer
     const part = (id: string) => month?.withheld.find((p) => p.id === id)
     const gross = month?.gross ?? 0
     const parts = [
@@ -73,7 +75,7 @@ export default function PaySlip(props: Props) {
       },
       {
         id: 'tax' as const,
-        name: town.half ? 'Income tax, halved' : 'Income tax',
+        name: isHalved(props.answer) ? 'Income tax, halved' : 'Income tax',
         term: 'porez na dohodak',
         amount: month?.tax ?? 0,
         tip: taxTip(props.answer),
@@ -94,7 +96,7 @@ export default function PaySlip(props: Props) {
   }
   const widest = () =>
     lines()
-      .map((l) => euro(l.amount))
+      .map((l) => euro(l.amount * props.times))
       .reduce((a, b) => (b.length > a.length ? b : a), '')
 
   /** A label never lies under coins: when one line has no room, all put their coins below. */
@@ -188,7 +190,7 @@ export default function PaySlip(props: Props) {
     })
   })
 
-  createEffect(on(lines, fit))
+  createEffect(on([lines, () => props.times], fit))
   createEffect(
     on([() => props.fall, drawn], ([, ready]) => {
       if (ready) play()
@@ -223,7 +225,7 @@ export default function PaySlip(props: Props) {
           style={{ 'clip-path': cut(line(row.id).from, line(row.id).to) }}
         />
         <span class={styles.fig} data-widest={widest()} data-test-id={`gross-net-${row.id}-amount`}>
-          {euro(line(row.id).amount)}
+          {euro(line(row.id).amount * props.times)}
         </span>
       </dd>
     </div>

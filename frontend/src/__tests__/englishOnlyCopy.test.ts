@@ -34,6 +34,9 @@ const READS_STATEMENTS = [
 /** Proper names: every Croatian town and its county, for the gross to net calculator. */
 const NAMES_PLACES = [/shared\/pay\/hrTown(Row)?s\.ts$/]
 
+/** A payslip's own terms, small beside their English on the gross to net page. */
+const PAYSLIP_TERMS = [/grossNet\/payTerms\.ts$/]
+
 /** Letters only Croatian uses here. */
 const CROATIAN_LETTERS = /[čćšžđČĆŠŽĐ]/
 /** Words of a Croatian repayment plan or pension, by their stems. */
@@ -89,7 +92,12 @@ describe('the words the app shows', () => {
     const found: string[] = []
     for (const file of DIRS.flatMap((dir) => files(dir))) {
       const rel = relative(ROOT, file)
-      if ([...READS_STATEMENTS, ...NAMES_PLACES].some((pattern) => pattern.test(rel))) continue
+      if (
+        [...READS_STATEMENTS, ...NAMES_PLACES, ...PAYSLIP_TERMS].some((pattern) =>
+          pattern.test(rel)
+        )
+      )
+        continue
       for (const text of shownText(readFileSync(file, 'utf8'))) {
         const hit = croatianIn(text)
         if (hit !== null) found.push(`${rel}: "${hit}" in "${text.trim().slice(0, 80)}"`)

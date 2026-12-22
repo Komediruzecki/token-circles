@@ -3,11 +3,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { HR_PAY_YEARS } from '../../../../../shared/pay/hr'
 import { HR_TOWNS, townByCode, ZAGREB } from '../../../../../shared/pay/hrTowns'
 import { forgetProfileLocalKeys } from '../../../core/storage/exampleProfiles'
+import { MAX_AMOUNT } from '../payAdvanced'
 import {
   amountNote,
   DEFAULT_SETTINGS,
   euro,
-  MAX_AMOUNT,
   olderYearNote,
   parseAmount,
   payAnswer,

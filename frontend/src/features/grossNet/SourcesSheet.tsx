@@ -3,10 +3,14 @@ import { For, Show } from 'solid-js'
 import { formatDate } from '../../core/api'
 import styles from './GrossNet.module.css'
 import PaySheet from './PaySheet'
-import { paySources, SOURCES_READ } from './payWords'
+import { advancedSources, paySources, SOURCES_READ } from './payWords'
 import type { PayAnswer } from './payForm'
 
-export default function SourcesSheet(props: { answer: PayAnswer; onClose: () => void }) {
+export default function SourcesSheet(props: {
+  answer: PayAnswer
+  advanced: boolean
+  onClose: () => void
+}) {
   return (
     <PaySheet
       title="Rules and sources"
@@ -16,7 +20,12 @@ export default function SourcesSheet(props: { answer: PayAnswer; onClose: () => 
       }}
     >
       <ul class={styles.sources}>
-        <For each={paySources(props.answer)}>
+        <For
+          each={[
+            ...paySources(props.answer),
+            ...(props.advanced ? advancedSources(props.answer) : []),
+          ]}
+        >
           {(source) => (
             <li>
               <span class={styles.sourceHead}>
