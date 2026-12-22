@@ -25,6 +25,7 @@ import type { CarPick } from '../../../../shared/carCosts/entries'
 import type { RunningPart } from '../../../../shared/carCosts/model'
 import type { CarCosts, CarPlan } from '../../../../shared/carCosts/plan'
 import type { CarPower } from '../../../../shared/carCosts/typical'
+import type { OtherCar, OtherCarKey, WhatIfPlan } from '../../../../shared/carCosts/whatIfPlan'
 import type { FieldErrors } from '../../../../shared/refusal'
 import type { PageName } from '../../types/models'
 import type { UnsavedCars } from './unsavedCar'
@@ -34,6 +35,11 @@ const SAVE_AFTER_MS = 600
 
 /** What a number field holds: nothing, a number, or text that is not one yet. */
 export type Typed = number | string | null
+
+type OtherDraft = Record<keyof OtherCar, Typed>
+type WhatIfDraft = Record<Exclude<keyof WhatIfPlan, 'passCity' | OtherCarKey>, Typed> &
+  Pick<WhatIfPlan, 'passCity'> &
+  Record<OtherCarKey, OtherDraft>
 
 /** The plan as its fields hold it. */
 export interface CarDraft {
@@ -53,6 +59,7 @@ export interface CarDraft {
   depositRate: Typed
   costs: Partial<Record<RunningPart, { amount: Typed; per: 'month' | 'year' }>>
   picks: CarPick[]
+  whatIf: WhatIfDraft
 }
 
 const PREFIX = 'cars.0.'
@@ -65,6 +72,24 @@ function check(draft: CarDraft, today: string): { plan: CarPlan | null; errors: 
     errors[field.startsWith(PREFIX) ? field.slice(PREFIX.length) : field] = words
   }
   return { plan: null, errors }
+}
+
+/** What If's fields with the one named, "pay" or "cheaper.price", put back to its last value. */
+function putBack(whatIf: WhatIfDraft, last: WhatIfPlan, [key, inner]: string[]): WhatIfDraft {
+  const field = key as keyof WhatIfPlan
+  if (inner === undefined) return { ...whatIf, [field]: last[field] }
+  const car = field as OtherCarKey
+  return {
+    ...whatIf,
+    [car]: { ...whatIf[car], [inner]: last[car][inner as keyof OtherCar] },
+  }
+}
+
+/** Whether there is a car in it: what is typed on What if and Afford alone makes none. */
+function holdsCar(car: CarPlan | undefined): boolean {
+  if (!car) return false
+  const empty = emptyCarPlan()
+  return JSON.stringify({ ...car, whatIf: null }) !== JSON.stringify({ ...empty, whatIf: null })
 }
 
 /** The draft with every field that does not fit put back to its last value, and what is wrong. */
@@ -82,6 +107,8 @@ export function fitDraft(
       const before = last.costs[part]
       if (before) kept.costs[part] = before
       else delete kept.costs[part]
+    } else if (field === 'whatIf') {
+      kept.whatIf = putBack(kept.whatIf, last.whatIf, name.split('.').slice(1))
     } else Object.assign(kept, { [field]: last[field] })
   }
   // The one rule over two fields: a later worth that no longer fits under today's goes.
@@ -200,7 +227,7 @@ export function createCarPlan(page: PageName) {
       const unsaved = switched && !activeIsReadOnly() ? takeUnsaved(activeProfileId()) : null
       const cars = unsaved ?? read
       show(cars)
-      if (switched) setFresh(cars.length === 0)
+      if (switched) setFresh(!holdsCar(cars[0]))
       if (unsaved) {
         queue(unsaved)
         saveNow()
@@ -262,6 +289,8 @@ export function createCarPlan(page: PageName) {
     phase,
     loadError,
     fresh,
+    /** Whether anything of a car was typed or ticked: without it, the car is a typical one. */
+    hasCar: () => holdsCar(plan()),
     draft,
     plan,
     status,
@@ -303,6 +332,17 @@ export function createCarPlan(page: PageName) {
         else delete costs[part]
         return { ...now, costs }
       })
+    },
+    /** Changes what was typed on What if or Afford. */
+    setWhatIf: (typed: Partial<Omit<WhatIfDraft, OtherCarKey>>) => {
+      change((now) => ({ ...now, whatIf: { ...now.whatIf, ...typed } }))
+    },
+    /** Changes one of the cars the person thinks about. */
+    setOther: (which: OtherCarKey, typed: Partial<OtherDraft>) => {
+      change((now) => ({
+        ...now,
+        whatIf: { ...now.whatIf, [which]: { ...now.whatIf[which], ...typed } },
+      }))
     },
     /** What of the person's entries, bills and loans is the car's. */
     setPicks: (picks: CarPick[]) => {

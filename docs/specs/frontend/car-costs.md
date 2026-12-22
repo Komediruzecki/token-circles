@@ -13,6 +13,9 @@ they lose without a payment (the value the car loses, and the interest their own
 earn). Two ways of reading the year stand side by side: what leaves the account, and what the car
 costs.
 
+It has three tabs. Costs is the car. What if sets it beside selling it, a cheaper one, an electric one
+and driving less. Afford sets it, and another car, beside a month's net pay.
+
 ## 2. Where things are
 
 | What                                                 | Where                                                |
@@ -21,6 +24,7 @@ costs.
 | What a person typed, its checks and defaults         | `shared/carCosts/plan.ts`                            |
 | Typical figures, each with its source and date       | `shared/carCosts/typical.json`, read by `typical.ts` |
 | What entries, bills and loans say about the car      | `shared/carCosts/entries.ts`, names in `words.ts`    |
+| What if and Afford: arithmetic, and what is typed    | `shared/carCosts/whatIf.ts`, `whatIfPlan.ts`         |
 | Page                                                 | `frontend/src/features/carCosts/`                    |
 | Local-first route                                    | `frontend/src/core/storage/handlers/carCosts.ts`     |
 | Worker route                                         | `worker/src/routes/car-costs.ts`                     |
@@ -50,14 +54,22 @@ costs.
 | CAR-018 | The page works when the entries can't be read, says so, and asks again on a press                                           | Must |
 | CAR-019 | An installment or a payment of €2,000 or more under a category about cars is asked about, never ticked beforehand           | Must |
 | CAR-020 | The list shuts when the page is left                                                                                        | Must |
+| CAR-021 | The gap between keeping and changing is the gap between two people's money after those years, to the cent                   | Must |
+| CAR-022 | On What if every gap is the difference of the two figures shown beside it                                                   | Must |
+| CAR-023 | Everything a comparison takes for granted opens where it stands and can be changed                                          | Must |
+| CAR-024 | Only the page's own tabs are underlined; each has an address, which reload and Back keep                                    | Must |
+| CAR-025 | Net pay is what was typed, else the average of the tracked months, else the median, marked typical                          | Must |
+| CAR-026 | What is typed on What if or Afford is saved with the car, and does not make a car for someone without one                   | Must |
+| CAR-027 | While a price that counts is missing, no side wins: the page says what it waits for                                         | Must |
 
 ## 4. What a name suggests
 
 `shared/carCosts/words.ts` reads the names of categories, payees, bills and loans, in English and
-Croatian. "Car insurance" is the car's; "Insurance" alone is not. "Gas" and "Garage" can mean two
-things, so the list asks. A pass, a train, a ride or a rented car is getting around without the car. A
-word goes in there with a line in `frontend/src/core/__tests__/carCostsWords.test.ts` for what it must
-match and one for what it must not.
+Croatian. "Car insurance" is the car's; "Insurance" alone is not. "Gas", "Garage" and "Ina" (an oil
+company, and a first name) can mean two things, so the list asks. A pass, a train, a ride or a
+rented car is getting around without the car. A word goes in there with a line in
+`frontend/src/core/__tests__/carCostsWords.test.ts` for what it must match and one for what it must
+not.
 
 An entry under "Car" or "Transport" can also have bought the car instead of running it, and then its
 name seldom says so. `shared/carCosts/entries.ts` takes it for an installment when its words name a
@@ -66,7 +78,23 @@ says what it paid and it is a payment of a loan on record to within 1%. One entr
 converted like the typical figures, may be the car's price unless its name says fuel, insurance or
 another part that isn't a repair. Both get a row that asks.
 
-## 5. Changing a typical figure
+## 5. How a comparison counts
+
+Both sides are counted as the car itself is: what is paid, the value lost, and what the money in the
+car would have earned, over the same years and in today's money. Another car keeps the person's own
+fuel, service, tyres and tolls, moved with the distance, and their parking as it is. Its registration
+is worked out again from its age, and its value falls as is typical for that age. A cheaper car has
+only the insurance the law asks for. Each is bought used from a person, with the fee that takes; a
+dealer who sells with VAT in the price has none, and the i says so.
+
+In a currency the typical figures have no rate for, a side without a price would win for costing
+nothing. So the comparison names what it waits for instead (`needsOf`), until each price that counts
+is typed.
+
+The rules of thumb on Afford go by net pay. 20/4/10 is an American rule on pay before tax, so here it
+allows less, which the i says.
+
+## 6. Changing a typical figure
 
 Prices, fees and rates live in `shared/carCosts/typical.json`, one entry each with `value`, `asOf`,
 `checked` and either a `source` or `"basis": "chosen"` for a round figure no published one was found

@@ -46,6 +46,49 @@
   }
 }
 
+/* The one row on the page that is underlined. */
+.tabRow {
+  display: flex;
+  align-items: center;
+  margin-bottom: 16px;
+  border-bottom: 1px solid var(--pt-line);
+}
+
+.tabRow .headEnd {
+  flex: 0 1 auto;
+  min-width: 0;
+  text-align: right;
+}
+
+.tabs {
+  display: flex;
+  flex: none;
+  gap: 24px;
+}
+
+.tabs a {
+  display: flex;
+  align-items: center;
+  min-width: 44px;
+  min-height: 44px;
+  margin-bottom: -1px;
+  border-bottom: 1.5px solid transparent;
+  color: var(--pt-soft);
+  text-decoration: none;
+}
+
+.tabs [aria-selected='true'] {
+  border-bottom-color: var(--pt-ink);
+  color: var(--pt-ink);
+  font-weight: 500;
+}
+
+.tabs a:focus-visible {
+  outline: 2px solid var(--pt-ink);
+  outline-offset: -2px;
+  border-radius: 4px;
+}
+
 .loading {
   min-height: 480px;
 }
