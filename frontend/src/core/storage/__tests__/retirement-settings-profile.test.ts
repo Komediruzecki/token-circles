@@ -105,6 +105,24 @@ describe('retirement assumptions are stored per profile', () => {
     expect((await load()).settings.netWorth).toBe(0)
   })
 
+  it('changes the plan of the profile a request names, whichever is on screen', async () => {
+    const change = (monthlyIncome: number, profile: number) =>
+      routeApiRequest('http://localhost/api/retirement/settings', {
+        method: 'PATCH',
+        headers: { 'X-Profile-Id': String(profile) },
+        body: JSON.stringify({ monthlyIncome }),
+      })
+    await save({ netWorth: 111 })
+    selectProfile(2)
+    expect((await change(1370, 1)).status).toBe(200)
+    expect(await settingsKeys()).toEqual(['retirement_settings:1'])
+    // One deleted since: refused, and nothing is kept for it.
+    expect((await change(1370, 9)).status).toBeGreaterThanOrEqual(400)
+    expect(await settingsKeys()).toEqual(['retirement_settings:1'])
+    selectProfile(1)
+    expect((await load()).settings).toMatchObject({ netWorth: 111, monthlyIncome: 1370 })
+  })
+
   it('reads a plan stored as JSON text, as a server backup restores it', async () => {
     const db = await getDB()
     await db.put('settings', {

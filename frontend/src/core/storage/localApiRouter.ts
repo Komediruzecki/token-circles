@@ -1025,10 +1025,11 @@ const routes: RouteDef[] = [
   },
   {
     pattern: /^\/retirement\/settings$/,
-    methods: ['GET', 'PUT'],
+    methods: ['GET', 'PUT', 'PATCH'],
     handler: dispatch({
       GET: () => h.retirementSettingsGet(),
       PUT: (ctx) => h.retirementSettingsUpdate(ctx.body),
+      PATCH: (ctx) => h.retirementSettingsChange(ctx.body, ctx.headers),
     }),
   },
   {

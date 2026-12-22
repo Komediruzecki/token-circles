@@ -32,7 +32,7 @@ export type Month = string;
 export interface IncomeStep {
   /** First month this income applies, `YYYY-MM`. */
   fromMonth: Month;
-  /** Gross monthly income from that month on. */
+  /** Monthly income from that month on, after tax: spending is taken from it. */
   monthlyAmount: number;
 }
 
