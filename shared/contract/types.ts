@@ -36,7 +36,8 @@ export interface ContractApi {
   post(path: string, body?: unknown): Promise<Reply>;
   put(path: string, body?: unknown): Promise<Reply>;
   patch(path: string, body?: unknown): Promise<Reply>;
-  delete(path: string): Promise<Reply>;
+  /** A DELETE, with a JSON body when one is given ("Not this loan" taken back names its rows). */
+  delete(path: string, body?: unknown): Promise<Reply>;
   /** The same person, acting as their second profile. */
   readonly other: ContractApi;
   /** The same person, acting as another profile of theirs: one a scenario made, or a restore gave. */

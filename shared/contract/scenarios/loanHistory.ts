@@ -241,11 +241,37 @@ export const loanHistory = [
           (l: Json) => l.transaction_id
         );
       expect(offered(await history(api, expect, loan))).not.toContain(doubt);
+      // The proposal cannot bring it back; only the person, by taking the answer back or by
+      // picking the charge themselves.
       expect(
-        (await api.post(`/api/loans/${loan}/payments`, { links: [{ ...proposal.found[0] }] }))
-          .status
+        (
+          await api.post(`/api/loans/${loan}/payments`, {
+            links: [{ ...proposal.found[0], found_by: 'matcher' }],
+          })
+        ).status
       ).toBe(409);
       expect((await api.stored(api.profile, { loans: [loan] }))['loan match decisions']).toBe(1);
+      const undone = await api.delete(`/api/loans/${loan}/not-this-loan`, {
+        transaction_ids: [doubt],
+      });
+      expectOk(expect, undone, 'DELETE not-this-loan');
+      expect(undone.body).toMatchObject({ removed: 1 });
+      expect(offered(await history(api, expect, loan))).toContain(doubt);
+      expectOk(
+        expect,
+        await api.post(`/api/loans/${loan}/not-this-loan`, { transaction_ids: [doubt] }),
+        'POST not-this-loan again'
+      );
+      const picked = await api.post(`/api/loans/${loan}/payments`, {
+        links: [{ ...proposal.found[0], found_by: 'person' }],
+      });
+      expectOk(expect, picked, 'POST the charge picked by hand');
+      expect((await api.stored(api.profile, { loans: [loan] }))['loan match decisions']).toBe(0);
+      expectOk(
+        expect,
+        await api.delete(`/api/loans/${loan}/payments/runs/${picked.body.run_id}`),
+        'DELETE the picked run'
+      );
 
       // "Not this loan" on a linked charge takes its link back.
       const unlinked = await api.post(`/api/loans/${loan}/not-this-loan`, { transaction_id: seed });

@@ -476,8 +476,11 @@ const routes: RouteDef[] = [
   },
   {
     pattern: /^\/loans\/(\d+)\/not-this-loan$/,
-    methods: ['POST'],
-    handler: dispatch({ POST: (ctx) => h.loanNotThisLoan(ctx.params, ctx.body, ctx.headers) }),
+    methods: ['POST', 'DELETE'],
+    handler: dispatch({
+      POST: (ctx) => h.loanNotThisLoan(ctx.params, ctx.body, ctx.headers),
+      DELETE: (ctx) => h.loanNotThisLoanUndo(ctx.params, ctx.body, ctx.headers),
+    }),
   },
   {
     pattern: /^\/loans\/(\d+)\/rates$/,
