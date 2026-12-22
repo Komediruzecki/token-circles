@@ -86,6 +86,36 @@ describe('finding a town', () => {
     expect(findTowns(typed)[0].name).toBe(found)
   })
 
+  it('puts the county seats first, then the other names in alphabetical order', () => {
+    const first = (text: string, count: number) =>
+      findTowns(text)
+        .slice(0, count)
+        .map((t) => t.name)
+    expect(first('zag', 3)).toEqual(['Zagreb', 'Zagorska Sela', 'Zagvozd'])
+    expect(first('s', 6)).toEqual([
+      'Sisak',
+      'Slavonski Brod',
+      'Split',
+      'Šibenik',
+      'Saborsko',
+      'Sali',
+    ])
+    expect(first('ri', 3)).toEqual(['Rijeka', 'Ribnik', 'Gornja Rijeka'])
+  })
+
+  it('knows the seat of every county', () => {
+    const seats = HR_TOWNS.filter((t) => t.seat)
+    expect(seats).toHaveLength(20)
+    // Zagreb is the seat of the county around it too, so that one has none of its own.
+    const counties = new Set(HR_TOWNS.map((t) => t.county))
+    expect([...counties].filter((c) => !seats.some((t) => t.county === c))).toEqual(['Zagrebačka'])
+  })
+
+  it('finds every town first by its whole name: Vir is not Virovitica', () => {
+    const missed = HR_TOWNS.filter((t) => findTowns(t.name)[0].name !== t.name)
+    expect(missed.map((t) => t.name)).toEqual([])
+  })
+
   it('puts names that start with the text before those that hold it later', () => {
     expect(findTowns('grad').map((t) => t.name)).toEqual([
       'Gradac',
