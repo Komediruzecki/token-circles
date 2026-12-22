@@ -611,6 +611,10 @@ export interface NetWorthLoanLine {
   owed: number
   status: 'counted' | 'left_out' | 'unanswered'
   property_account_id: number | null
+  /** The loan's own answer: 1, 0 or null. A loan answered 1 moves with its property's switch. */
+  answer?: 1 | 0 | null
+  /** The loan's profile: a change to it, or a home for it, goes there. */
+  profile_id?: number
 }
 
 export interface NetWorthResponse extends Partial<NetWorthParts> {

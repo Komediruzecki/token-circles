@@ -73,6 +73,8 @@ export type AccountForm = Form<AccountFormValues> & {
    * fields ("Add your home's value" opens it on Property).
    */
   open: (account?: EditableAccount | null, preset?: Partial<AccountFormValues>) => void
+  /** The id the last new account was given; null before one, or when the answer had none. */
+  createdId: () => number | null
 }
 
 const BLANK: AccountFormValues = {
@@ -126,8 +128,9 @@ function createBody(values: AccountFormValues): Built {
   // A property is its name, its worth and the day it is worth that: no bank, no limit.
   if (isPropertyForm(values)) {
     const fields: FieldErrors = {}
-    const worth = values.starting_balance.trim() ? parseDecimalInput(values.starting_balance) : 0
-    if (worth === null) fields.starting_balance = ACCOUNT_MESSAGES.startingBalance
+    // What a home is worth is the point of it: none, or one that is not a number, is refused.
+    const worth = values.starting_balance.trim() ? parseDecimalInput(values.starting_balance) : null
+    if (worth === null) fields.starting_balance = ACCOUNT_MESSAGES.worth
     return {
       body: {
         name: values.name,
@@ -209,6 +212,8 @@ function editBody(values: AccountFormValues, account: EditableAccount): Built {
 export function createAccountForm(options: AccountFormOptions): AccountForm {
   /** The account an edit opened, which its check compares against. Null for a new one. */
   let editing: EditableAccount | null = null
+  /** The id the last new account was given, for what follows a save (a home's loans). */
+  let created: number | null = null
 
   const build = (values: AccountFormValues): Built =>
     editing ? editBody(values, editing) : createBody(values)
@@ -231,7 +236,8 @@ export function createAccountForm(options: AccountFormOptions): AccountForm {
         showToast(`Saved your changes to "${name}".`, 'success')
         return
       }
-      await apiPost('/api/accounts', body)
+      const answer = await apiPost<{ id?: unknown }>('/api/accounts', body)
+      created = typeof answer?.id === 'number' ? answer.id : null
       showToast(`Added "${name}" to your accounts.`, 'success')
     },
     // The toast above says the save happened even when it lands after the dialog was closed and
@@ -265,5 +271,5 @@ export function createAccountForm(options: AccountFormOptions): AccountForm {
     )
   }
 
-  return Object.assign(form, { open })
+  return Object.assign(form, { open, createdId: () => created })
 }

@@ -279,6 +279,7 @@ export async function checksForAccounts(
       settings: {
         drift_check: account?.drift_check ?? null,
         drift_tolerance: account?.drift_tolerance ?? null,
+        type: account?.type,
       },
     })
   }

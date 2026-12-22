@@ -675,7 +675,10 @@ dashboardRoutes.get('/api/dashboard/net-worth', requireAuth, async (c) => {
   // Net worth and its parts (shared/netWorth.ts) across summaryPids; individual rows, accounts,
   // properties and loans alike, only for detailPids.
   const today = localToday(c);
-  const worth = await loadNetWorth(c.env.DB, pids, requestTimeZone(c), { history: true });
+  // `parts=1`: the parts and the rows alone, for Accounts and a loan's form. No timeline, no
+  // property history and no transaction is read; every figure is the full answer's.
+  const partsOnly = c.req.query('parts') === '1';
+  const worth = await loadNetWorth(c.env.DB, pids, requestTimeZone(c), { history: !partsOnly });
   const money = moneyToday(worth.accounts);
   const parts = worth.book.on(today, money);
   const accounts = worth.accounts
@@ -692,9 +695,24 @@ dashboardRoutes.get('/api/dashboard/net-worth', requireAuth, async (c) => {
   const lines = worth.book.lines(today);
   const detailAccounts = new Set(accounts.map((a) => a.id));
   const propertyLines = lines.properties.filter((line) => detailAccounts.has(line.id));
+  // Each names its profile: a change to it, or a home for it, goes to that profile.
   const loanLines = largestOwedFirst(
-    lines.loans.filter((_, i) => detailSet.has(worth.loans[i]!.profile_id))
+    lines.loans
+      .map((line, i) => ({ ...line, profile_id: worth.loans[i]!.profile_id }))
+      .filter((line) => detailSet.has(line.profile_id))
   );
+  const answer = {
+    totalNetWorth: parts.total,
+    money: parts.money,
+    property: parts.property,
+    loans: parts.loans,
+    leftOut: parts.leftOut,
+    accounts,
+    propertyLines,
+    loanLines,
+    asksForHome: lines.asksForHome,
+  };
+  if (partsOnly) return c.json({ ...answer, timeline: [] });
 
   // Monthly net flow (income - expense). The balance is walked back from today's, so the months
   // before the first one answered change nothing in it and are not read.
@@ -746,15 +764,7 @@ dashboardRoutes.get('/api/dashboard/net-worth', requireAuth, async (c) => {
   const peopleLoans = await computeProfilesPeopleLoansNetWorth(c.env.DB, c.get('userId'), pids);
 
   return c.json({
-    totalNetWorth: parts.total,
-    money: parts.money,
-    property: parts.property,
-    loans: parts.loans,
-    leftOut: parts.leftOut,
-    accounts,
-    propertyLines,
-    loanLines,
-    asksForHome: lines.asksForHome,
+    ...answer,
     timeline,
     ...(peopleLoans ? { peopleLoans } : {}),
   });

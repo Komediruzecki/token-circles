@@ -29,6 +29,7 @@
  *   but take their rows, so importing the same rows again holds none of them, and each check then
  *   counts them again.
  */
+import { isPropertyAccount } from './accountKinds';
 import { storedAccountType } from './accountSchema';
 import { addDays } from './calendarMonths';
 import { toCents } from './money';
@@ -57,7 +58,7 @@ export const ANCHOR_CHECK_CHANGES = 'anchor_check_changes';
  * feeds exist (decision 11), by type and never by name. Every other type starts with it on.
  */
 export function defaultDriftCheck(type: unknown): 0 | 1 {
-  return storedAccountType(type) === 'ib' ? 0 : 1;
+  return storedAccountType(type) === 'ib' || isPropertyAccount(type) ? 0 : 1;
 }
 
 /** An account's tolerance: its own, or one cent. */
@@ -444,12 +445,9 @@ export function overTolerance(drift: number | null | undefined, tolerance: numbe
  * tolerance, the account checks its drift, and nobody has accepted it. A migrated anchor never
  * does.
  */
-export function isFlagged(
-  anchor: AnchorLike,
-  account: { drift_tolerance?: number | null; drift_check?: number | null }
-): boolean {
+export function isFlagged(anchor: AnchorLike, account: CheckSettings): boolean {
   if (anchor.source === 'migrated') return false;
-  if (account.drift_check === 0) return false;
+  if (!checksDrift(account)) return false;
   if (anchor.accepted_at) return false;
   return overTolerance(anchor.drift_at_save, driftToleranceOf(account));
 }
@@ -498,6 +496,18 @@ export function openingAnchorFor(
 export interface CheckSettings {
   drift_check?: number | null;
   drift_tolerance?: number | null;
+  /** The account's stored type: a property's values are never checked against rows. */
+  type?: unknown;
+}
+
+/**
+ * Whether an account's anchors are checks against its rows: not with its drift check off, and
+ * never for a property (migration 0075), whose value is meant to change from one day to the next.
+ * A property made by an import, a restore or the API is read by its type, whatever its
+ * `drift_check` holds.
+ */
+export function checksDrift(account: CheckSettings): boolean {
+  return account.drift_check !== 0 && !isPropertyAccount(account.type);
 }
 
 /**
@@ -509,7 +519,7 @@ export interface CheckSettings {
  */
 export function countsAsCheck(anchor: AnchorLike, account: CheckSettings): boolean {
   if (anchor.source === 'migrated') return false;
-  if (account.drift_check === 0) return false;
+  if (!checksDrift(account)) return false;
   if (anchor.accepted_at) return true;
   return !overTolerance(anchor.drift_at_save, driftToleranceOf(account));
 }
@@ -1024,6 +1034,7 @@ export interface AnchorAccount {
   starting_date?: string | null;
   drift_tolerance?: number | null;
   drift_check?: number | null;
+  type?: unknown;
 }
 
 /** An anchor as both runtimes answer it: the anchor, its period, its computed balance and drift. */
@@ -1104,7 +1115,7 @@ export function anchorReport(
     account_id: account.id,
     balance: computedBalance(sorted, effects, account.starting_balance ?? 0),
     drift_tolerance: driftToleranceOf(account),
-    drift_check: account.drift_check === 0 ? 0 : 1,
+    drift_check: checksDrift(account) ? 1 : 0,
     works_back_from: worksBackFrom(account, sorted),
     anchors: anchorViews(account, sorted, effects),
   };

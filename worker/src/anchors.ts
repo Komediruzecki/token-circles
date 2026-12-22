@@ -123,7 +123,7 @@ export async function checksForAccounts(
     ),
     db.all<{ id: number } & CheckSettings>(
       DB,
-      `SELECT id, drift_check, drift_tolerance FROM accounts
+      `SELECT id, type, drift_check, drift_tolerance FROM accounts
         WHERE id IN (SELECT value FROM json_each(?))`,
       JSON.stringify(ids)
     ),

@@ -386,7 +386,9 @@ export function createLoanForm(options: LoanFormOptions): LoanForm {
             start_date: (loan.start_date ?? '').slice(0, 10),
             rate_periods: (loan.rate_periods ?? []).map(periodValues),
             ...bankValues(loan.bank),
-            in_net_worth: loan.in_net_worth === 1 ? true : loan.in_net_worth === 0 ? false : null,
+            // Sent only once the switch is moved (or a property chosen): the form shows whether
+            // the loan counts now, its property's switch included (LoanForm.tsx).
+            in_net_worth: null,
             property_account_id: loan.property_account_id ? String(loan.property_account_id) : '',
           }
         : fresh

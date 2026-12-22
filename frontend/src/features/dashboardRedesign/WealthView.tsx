@@ -1,5 +1,5 @@
 import { createMemo, createResource, For, Show } from 'solid-js'
-import { isMoneyAccount } from '../../../../shared/netWorth'
+import { isMoneyAccount } from '../../../../shared/accountKinds'
 import { LineChart, RankedBars } from '../../components/charts'
 import SavingsGauge from '../../components/Dashboard/SavingsGauge'
 import { TotalsOnlyNote, WidgetBoundary } from '../../components/WidgetBoundary'

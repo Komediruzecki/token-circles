@@ -22,6 +22,7 @@ import * as db from '../db';
 import { localToday } from '../local-date';
 import { bankTermsOf, calculateLoan, loanStatus } from '../../../shared/loanSchedule';
 import { checkLoanProperty, followLoanWithProperty } from '../net-worth';
+import { netWorthFieldsSent } from '../../../shared/netWorth';
 import type { LoanInput, LoanPrepayment, LoanRatePeriod } from '../../../shared/loanSchedule';
 
 // Port of backend/routes/loans.js + backend/repositories/loansRepo.js.
@@ -199,8 +200,14 @@ loansRoutes.put('/api/loans/:id', requireAuth, async (c) => {
   }
   if (Object.keys(edit).length > 0) {
     await db.update(c.env.DB, 'loans', edit, 'id = ? AND profile_id = ?', id, pid);
-    await followLoanWithProperty(c.env.DB, pid, edit, { ...existing, ...edit });
   }
+  // The property follows the answer the body sends, also one the loan already holds.
+  await followLoanWithProperty(
+    c.env.DB,
+    pid,
+    { ...netWorthFieldsSent(body), ...edit },
+    { ...existing, ...edit }
+  );
 
   if (ratePeriods !== undefined) {
     await db.del(c.env.DB, 'loan_rate_periods', 'loan_id = ?', id);
