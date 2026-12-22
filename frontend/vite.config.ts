@@ -6,7 +6,7 @@ import { VitePWA } from 'vite-plugin-pwa'
 import { pwaManifest } from './src/pwaManifest'
 import { crawlerPolicyPlugin } from './src/crawlerPolicy'
 import { shellChunksPlugin } from './src/shellChunks'
-import { versionJsonPlugin } from './src/buildOutputFiles'
+import { cardDocumentPlugin, versionJsonPlugin } from './src/buildOutputFiles'
 import { DB_VERSION } from './src/core/storage/dbVersion'
 import { apiAddressPlugin, sentToThePage } from './src/devApiAddress'
 import { resendWhatWranglerDropped } from './src/devProxyResend'
@@ -133,6 +133,7 @@ export default defineConfig(({ command, mode }) => {
       // too). See src/buildOutputFiles.ts. dbVersion is the IndexedDB version this build opens:
       // deploy-frontend.yml refuses to put a lower one live.
       versionJsonPlugin({ version: APP_VERSION, gitSha: GIT_SHA, dbVersion: DB_VERSION }),
+      cardDocumentPlugin(),
       ...(shipsServiceWorker
         ? [
             VitePWA({

@@ -74,6 +74,7 @@ import {
   isChunkRecoveryInFlight,
   recoverFromChunkError,
 } from './core/bootRecovery'
+import { takeCardReturn } from './core/cardReturn'
 import { noteServerTrouble } from './core/connectivity'
 import { initDataRevalidation } from './core/dataRevalidation'
 import { entityVersion, invalidateEntity } from './core/dataVersions'
@@ -910,6 +911,10 @@ export function App() {
     // loads below, which the Worker would refuse (EMAIL_UNCONFIRMED). Local-first never waits.
     const waiting = serverMode && account !== null && waitsForConfirmLink(account)
     if (waiting) setConfirmGate(account)
+    if (account !== null && !waiting && takeCardReturn()) {
+      window.location.replace('/where-it-went')
+      return
+    }
     const loggedIn = serverMode && ((account !== null && !waiting) || offlineSignedIn)
     setIsAuthenticated(loggedIn)
     // Asks again until `/auth/me` answers, then starts again (core/startAgain.ts): a chunk of its

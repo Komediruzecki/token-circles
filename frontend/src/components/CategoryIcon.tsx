@@ -9,7 +9,7 @@ interface CategoryIconProps {
   icon?: string | null
 }
 
-type IconDef = { path: string; viewBox?: string }
+export type IconDef = { path: string; viewBox?: string }
 
 const fallbackIcon: IconDef = {
   path: 'M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 15l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z',
@@ -146,6 +146,21 @@ const iconNameMap: Record<string, IconDef> = {
   'file-text': {
     path: 'M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8zM14 2v6h6M16 13H8m8 4H8m0-8h4',
   },
+  fuel: {
+    path: 'M4 21V5a2 2 0 012-2h6a2 2 0 012 2v16M3 21h12M7 8h4M14 11h2a2 2 0 012 2v3.5a1.5 1.5 0 003 0V9l-3-3',
+  },
+  droplet: {
+    path: 'M12 3s6.5 6.6 6.5 11.2a6.5 6.5 0 01-13 0C5.5 9.6 12 3 12 3z',
+  },
+  pill: {
+    path: 'M10.5 20.5a5 5 0 01-7-7l10-10a5 5 0 017 7zM8.5 8.5l7 7',
+  },
+  scissors: {
+    path: 'M6 9a3 3 0 100-6 3 3 0 000 6zM6 21a3 3 0 100-6 3 3 0 000 6zM8.2 15.8L20 4M8.2 8.2L12 12M14.5 14.5L20 20',
+  },
+  paw: {
+    path: 'M12 8a3 3 0 100 6 3 3 0 000-6zm-7 8.93A10 10 0 0112 3a10 10 0 017 13.93M7 6.5a1.5 1.5 0 100 3 1.5 1.5 0 000-3zm10 0a1.5 1.5 0 100 3 1.5 1.5 0 000-3zm-10 8a1.5 1.5 0 100 3 1.5 1.5 0 000-3zm10 0a1.5 1.5 0 100 3 1.5 1.5 0 000-3z',
+  },
 }
 
 const iconPatterns: [RegExp, IconDef][] = [
@@ -250,12 +265,7 @@ const iconPatterns: [RegExp, IconDef][] = [
     },
   ],
   // Pets
-  [
-    /pet|dog|cat|animal/i,
-    {
-      path: 'M12 8a3 3 0 100 6 3 3 0 000-6zm-7 8.93A10 10 0 0112 3a10 10 0 017 13.93M7 6.5a1.5 1.5 0 100 3 1.5 1.5 0 000-3zm10 0a1.5 1.5 0 100 3 1.5 1.5 0 000-3zm-10 8a1.5 1.5 0 100 3 1.5 1.5 0 000-3zm10 0a1.5 1.5 0 100 3 1.5 1.5 0 000-3z',
-    },
-  ],
+  [/pet|dog|cat|animal/i, iconNameMap.paw!],
   // Fitness / Sports
   [
     /fit|gym|sport|exercise|workout|yoga|bike|cycling|run/i,
@@ -443,7 +453,7 @@ export function iconFromUserValue(icon: string): IconDef | null {
   return findIcon(key)
 }
 
-export function getCategorySvg(name: string, size = 18, icon?: string | null) {
+export function categoryIconDef(name: string, icon?: string | null): IconDef {
   let iconDef: IconDef | null = null
 
   // If the stored icon was explicitly chosen by the user (not a default), use it
@@ -460,6 +470,12 @@ export function getCategorySvg(name: string, size = 18, icon?: string | null) {
   if (!iconDef) {
     iconDef = fallbackIcon
   }
+
+  return iconDef
+}
+
+export function getCategorySvg(name: string, size = 18, icon?: string | null) {
+  const iconDef = categoryIconDef(name, icon)
 
   return (
     <svg

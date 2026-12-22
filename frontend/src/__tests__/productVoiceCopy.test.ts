@@ -40,6 +40,7 @@ const SCOPE = [
   'features/carCosts',
   'features/TransferReviews.tsx',
   'features/people',
+  'features/whereItWent',
   'components/charts',
 ]
 
