@@ -1193,9 +1193,18 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
     }
   }
 
+  // The rows the last preview read, by reference: a file read again gives new ones.
+  let previewedRows: string[][] | null = null
   const goToPreview = async () => {
     const rows = currentRows()
     if (rows.length === 0) return
+    // The summary's Check the columns leads back here, and the ticks start over below. The rows
+    // left out as ones already here stay out, as long as it is the same reading of the file.
+    const leftOut =
+      rows === previewedRows
+        ? (lookAlike()?.rows ?? []).filter((index) => !selectedRows().has(index))
+        : []
+    previewedRows = rows
     setResultMessage(null)
     forgetNewRows()
     setActiveStep('preview')
@@ -1222,6 +1231,10 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
     )
     setCurrentPage(1)
     await fetchDryRunPreview()
+    const still = new Set(leftOut.filter((index) => lookAlike()?.rows.includes(index)))
+    if (still.size > 0) {
+      setSelectedRows(new Set([...selectedRows()].filter((index) => !still.has(index))))
+    }
   }
 
   /**

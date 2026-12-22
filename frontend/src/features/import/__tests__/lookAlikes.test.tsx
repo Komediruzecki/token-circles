@@ -154,6 +154,33 @@ describe('a statement row that looks like a transaction already here', () => {
     ])
   })
 
+  it('stays out when the preview is opened again, by the columns, and another file starts afresh', async () => {
+    const lines = [
+      line('2026-06-12', 'Quimby Bakery', '-4.85'),
+      line('2026-06-12', 'Zorblatt Trams', '-1.50'),
+    ]
+    const flow = await openStatement(lines)
+    all('import-look-alike-toggle')[0].click()
+    // Check the columns, then on to the preview, which reads the same rows again.
+    flow.setActiveStep('mapping')
+    await flow.goToPreview()
+    expect([...flow.selectedRows()]).toEqual([1])
+    expect(text('import-look-alike-toggle')).toEqual(['Bring it in', 'Bring it in'])
+
+    // Brought in again, it stays in.
+    all('import-look-alike-toggle')[0].click()
+    flow.setActiveStep('mapping')
+    await flow.goToPreview()
+    expect([...flow.selectedRows()]).toEqual([0, 1])
+
+    // The same file read again is another import: nothing is carried over.
+    all('import-look-alike-toggle')[0].click()
+    expect([...flow.selectedRows()]).toEqual([1])
+    await flow.processBankFiles()
+    await flow.goToPreview()
+    expect([...flow.selectedRows()]).toEqual([0, 1])
+  })
+
   it('says there is nothing new when it was the only one, and still brings it in', async () => {
     const flow = await openStatement([line('2026-06-12', 'Quimby Bakery', '-4.85')])
     all('import-look-alike-toggle')[0].click()
