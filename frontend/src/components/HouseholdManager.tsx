@@ -13,6 +13,7 @@ import { showConfirm } from '../core/confirmStore'
 import { entityVersion } from '../core/dataVersions'
 import { isExampleProfileName, leaveExamplesForAccount } from '../core/demoMode'
 import { takeHashParam } from '../core/hashRoute'
+import { keyedRows } from '../core/keyedRows'
 import { getStorageMode } from '../core/storage/storageFactory'
 import { useSheetViewport } from '../core/visualViewport'
 import { refreshActivityFeeds } from '../features/dashboardRedesign/activityStore'
@@ -128,6 +129,24 @@ function SelectChevron() {
   )
 }
 
+/**
+ * Reads of one list overlap: a write reads it again while the read before is on its way. Called as
+ * a read starts; what it returns is asked with the reply in hand, right before showing it, and says
+ * no once a later read's reply is on screen.
+ */
+function inTurn(): () => () => boolean {
+  let asked = 0
+  let shown = 0
+  return () => {
+    const mine = ++asked
+    return () => {
+      if (mine < shown) return false
+      shown = mine
+      return true
+    }
+  }
+}
+
 export default function HouseholdManager(props: HouseholdManagerProps) {
   const isCloud = () => getStorageMode() === 'self-hosted'
   const appState = useAppState()
@@ -143,6 +162,9 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
   const [inviteEmails, setInviteEmails] = createSignal<Record<number, string>>({})
   const [inviteRoles, setInviteRoles] = createSignal<Record<number, 'member' | 'admin'>>({})
   const [busy, setBusy] = createSignal(false)
+  // Each read answers new objects, and a row made again under a finger loses the press.
+  const householdRows = keyedRows(households, (h) => String(h.id))
+  const incomingRows = keyedRows(incomingInvites, (inv) => String(inv.id))
   /** The household a link asked to show (`#settings?tab=household&household=<id>`; mails sent before 6.0.1 say `tab=exports`, which opens the same), until shown. */
   const [focusHouseholdId, setFocusHouseholdId] = createSignal<number | null>(null)
 
@@ -156,6 +178,10 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
   // ── Cross-profile transfers & "Who owes whom" (cloud + local-first) ──
   const [balances, setBalances] = createSignal<InterProfileDebt[]>([])
   const [groups, setGroups] = createSignal<CrossProfileTransferGroupSummary[]>([])
+  const transferRows = keyedRows(
+    () => groups().slice(0, 8),
+    (g) => g.transferGroupId
+  )
   const [showTransferModal, setShowTransferModal] = createSignal(false)
   useSheetViewport(showTransferModal)
   const [allAccounts, setAllAccounts] = createSignal<AccountRow[]>([])
@@ -171,8 +197,12 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
   const [amountError, setAmountError] = createSignal<string | null>(null)
   const [transferError, setTransferError] = createSignal<string | null>(null)
 
+  const householdReads = inTurn()
+  const inviteReads = inTurn()
   const loadHouseholds = async () => {
     if (!isCloud()) return
+    const mayShowHouseholds = householdReads()
+    const mayShowInvites = inviteReads()
     const [householdsRes, incomingRes] = await Promise.allSettled([
       apiFetch('/api/households', { credentials: 'include' }),
       apiFetch('/api/households/invites/incoming', { credentials: 'include' }),
@@ -180,7 +210,7 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
     if (householdsRes.status === 'fulfilled' && householdsRes.value.ok) {
       try {
         const data = (await householdsRes.value.json()) as HouseholdSummary[]
-        setHouseholds(Array.isArray(data) ? data : [])
+        if (mayShowHouseholds()) setHouseholds(Array.isArray(data) ? data : [])
       } catch {
         /* non-critical */
       }
@@ -188,14 +218,16 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
     if (incomingRes.status === 'fulfilled' && incomingRes.value.ok) {
       try {
         const data = (await incomingRes.value.json()) as IncomingHouseholdInvite[]
-        setIncomingInvites(Array.isArray(data) ? data : [])
+        if (mayShowInvites()) setIncomingInvites(Array.isArray(data) ? data : [])
       } catch {
         /* non-critical */
       }
     }
   }
 
+  const balanceReads = inTurn()
   const loadBalances = async () => {
+    const mayShow = balanceReads()
     try {
       const res = await apiFetch('/api/transfers/balances', { credentials: 'include' })
       if (res.ok) {
@@ -203,6 +235,7 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
           balances?: InterProfileDebt[]
           groups?: CrossProfileTransferGroupSummary[]
         }
+        if (!mayShow()) return
         setBalances(Array.isArray(data.balances) ? data.balances : [])
         setGroups(Array.isArray(data.groups) ? data.groups : [])
       }
@@ -300,6 +333,7 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
   const ownedProfiles = createMemo(() =>
     props.profiles.filter((p) => p.is_owner === undefined || Boolean(p.is_owner))
   )
+  const profileRows = keyedRows(ownedProfiles, (p) => String(p.id))
   /**
    * The profiles a cross-profile transfer can touch: the person's own, and those shared with them
    * as View and edit. A transfer writes both sides, and the Worker refuses a write to a profile
@@ -684,38 +718,42 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
         <Show when={groups().length > 0}>
           <div class={styles.subHeading}>Recent cross-profile transfers</div>
           <div class={styles.list}>
-            <For each={groups().slice(0, 8)}>
-              {(g) => (
-                <div class={styles.listRow} data-test-id="cross-transfer-history-row">
-                  <div>
+            <For each={transferRows.keys()}>
+              {(key) => {
+                const g = transferRows.row(key)
+                return (
+                  <div class={styles.listRow} data-test-id="cross-transfer-history-row">
                     <div>
-                      <strong>{g.description}</strong> · {g.fromProfileName} → {g.toProfileName}
+                      <div>
+                        <strong>{g().description}</strong> · {g().fromProfileName} →{' '}
+                        {g().toProfileName}
+                      </div>
+                      <div class={styles.muted}>
+                        {formatDate(g().date)} · {HISTORY_ROLE_LABELS[g().role] ?? g().role} ·{' '}
+                        {money(g().amount, g().currency)}
+                      </div>
                     </div>
-                    <div class={styles.muted}>
-                      {formatDate(g.date)} · {HISTORY_ROLE_LABELS[g.role] ?? g.role} ·{' '}
-                      {money(g.amount, g.currency)}
-                    </div>
-                  </div>
-                  <Show
-                    when={canChange(g.fromProfileId) && canChange(g.toProfileId)}
-                    fallback={
-                      <span class={styles.muted} data-test-id="cross-transfer-reverse-locked">
-                        Reversing it needs View and edit on both profiles.
-                      </span>
-                    }
-                  >
-                    <button
-                      type="button"
-                      class={styles.btnDanger}
-                      disabled={busy()}
-                      aria-label={`Reverse transfer ${g.description}`}
-                      onClick={() => void handleDeleteTransfer(g)}
+                    <Show
+                      when={canChange(g().fromProfileId) && canChange(g().toProfileId)}
+                      fallback={
+                        <span class={styles.muted} data-test-id="cross-transfer-reverse-locked">
+                          Reversing it needs View and edit on both profiles.
+                        </span>
+                      }
                     >
-                      Reverse
-                    </button>
-                  </Show>
-                </div>
-              )}
+                      <button
+                        type="button"
+                        class={styles.btnDanger}
+                        disabled={busy()}
+                        aria-label={`Reverse transfer ${g().description}`}
+                        onClick={() => void handleDeleteTransfer(g())}
+                      >
+                        Reverse
+                      </button>
+                    </Show>
+                  </div>
+                )
+              }}
             </For>
           </div>
         </Show>
@@ -764,45 +802,49 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
             <div class={styles.incomingBlock}>
               <div class={styles.subHeading}>Pending invitations</div>
               <div class={styles.list} data-test-id="household-incoming-invites">
-                <For each={incomingInvites()}>
-                  {(inv) => (
-                    <div
-                      class={styles.listRow}
-                      data-test-id={`household-incoming-invite-${inv.id}`}
-                    >
-                      <div>
+                <For each={incomingRows.keys()}>
+                  {(key) => {
+                    const inv = incomingRows.row(key)
+                    return (
+                      <div
+                        class={styles.listRow}
+                        data-test-id={`household-incoming-invite-${inv().id}`}
+                      >
                         <div>
-                          <strong>{inv.household_name}</strong>{' '}
-                          <span class={styles.roleBadge}>{inv.role}</span>
+                          <div>
+                            <strong>{inv().household_name}</strong>{' '}
+                            <span class={styles.roleBadge}>{inv().role}</span>
+                          </div>
+                          <div class={styles.muted}>
+                            Invited by {inv().invited_by_label} · Expires{' '}
+                            {formatMoment(inv().expires_at)}
+                          </div>
                         </div>
-                        <div class={styles.muted}>
-                          Invited by {inv.invited_by_label} · Expires {formatMoment(inv.expires_at)}
+                        <div class={styles.inlineForm}>
+                          <button
+                            type="button"
+                            class={styles.btnPrimary}
+                            disabled={busy()}
+                            aria-label={`Accept invite to ${inv().household_name}`}
+                            data-test-id={`household-incoming-accept-${inv().id}`}
+                            onClick={() => void handleRespondIncomingInvite(inv(), 'accept')}
+                          >
+                            Accept
+                          </button>
+                          <button
+                            type="button"
+                            class={styles.btnSecondary}
+                            disabled={busy()}
+                            aria-label={`Decline invite to ${inv().household_name}`}
+                            data-test-id={`household-incoming-decline-${inv().id}`}
+                            onClick={() => void handleRespondIncomingInvite(inv(), 'decline')}
+                          >
+                            Decline
+                          </button>
                         </div>
                       </div>
-                      <div class={styles.inlineForm}>
-                        <button
-                          type="button"
-                          class={styles.btnPrimary}
-                          disabled={busy()}
-                          aria-label={`Accept invite to ${inv.household_name}`}
-                          data-test-id={`household-incoming-accept-${inv.id}`}
-                          onClick={() => void handleRespondIncomingInvite(inv, 'accept')}
-                        >
-                          Accept
-                        </button>
-                        <button
-                          type="button"
-                          class={styles.btnSecondary}
-                          disabled={busy()}
-                          aria-label={`Decline invite to ${inv.household_name}`}
-                          data-test-id={`household-incoming-decline-${inv.id}`}
-                          onClick={() => void handleRespondIncomingInvite(inv, 'decline')}
-                        >
-                          Decline
-                        </button>
-                      </div>
-                    </div>
-                  )}
+                    )
+                  }}
                 </For>
               </div>
             </div>
@@ -846,161 +888,182 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
           <Show when={households().length > 0}>
             <div class={styles.subHeading}>Your households</div>
             <div class={styles.householdList}>
-              <For each={households()}>
-                {(h) => (
-                  <div
-                    class={styles.householdBox}
-                    data-test-id={`household-box-${h.id}`}
-                    tabIndex={-1}
-                    role="group"
-                    aria-label={`${h.name} household`}
-                  >
-                    <div class={styles.householdHeader}>
-                      <span class={styles.householdName}>{h.name}</span>
-                      <span class={styles.roleBadge}>{h.role}</span>
-                    </div>
-
-                    <div class={styles.list}>
-                      <For each={h.members}>
-                        {(m) => {
-                          const memberLabel = m.email || m.username || `User #${m.user_id}`
-                          return (
-                            <div class={styles.listRow}>
-                              <span>
-                                {memberLabel} ({m.role})
-                              </span>
-                              <Show
-                                when={
-                                  m.is_self ||
-                                  h.role === 'owner' ||
-                                  (h.role === 'admin' && m.role !== 'owner')
-                                }
-                              >
-                                <button
-                                  type="button"
-                                  class={styles.btnDanger}
-                                  disabled={busy()}
-                                  aria-label={
-                                    m.is_self
-                                      ? `Leave ${h.name}`
-                                      : `Remove ${memberLabel} from ${h.name}`
-                                  }
-                                  onClick={() =>
-                                    void handleRemoveMember(
-                                      h.id,
-                                      h.name,
-                                      m.user_id,
-                                      memberLabel,
-                                      m.is_self
-                                    )
-                                  }
-                                >
-                                  {m.is_self ? 'Leave' : 'Remove'}
-                                </button>
-                              </Show>
-                            </div>
-                          )
-                        }}
-                      </For>
-                    </div>
-
-                    <Show when={h.role === 'owner' || h.role === 'admin'}>
-                      <div class={styles.householdSubSection}>
-                        {/* The sub-heading's bottom margin moves to its row, so the tip centres on
-                            the words. It overhangs into the section's 14 px top padding and that
-                            10 px margin. */}
-                        <div
-                          style={{ display: 'flex', 'align-items': 'center', margin: '0 0 10px' }}
-                        >
-                          <div class={styles.subHeading} style={{ margin: 0 }}>
-                            Invite member
-                          </div>
-                          <InfoTip
-                            text="We email them a notification with no secret link. They sign in with this email address to accept inside Token Circles."
-                            label="About Invite member"
-                            testId={`household-invite-info-${h.id}`}
-                            overhang
-                          />
-                        </div>
-                        <form
-                          class={styles.inlineForm}
-                          onSubmit={(e) => void handleSendInvite(h.id, e)}
-                        >
-                          <input
-                            type="email"
-                            class={`${styles.input} ${styles.inputGrow}`}
-                            aria-label={`Invite email for ${h.name}`}
-                            placeholder="partner@example.com"
-                            value={inviteEmailFor(h.id)}
-                            onInput={(e) => setInviteEmailFor(h.id, e.currentTarget.value)}
-                            data-test-id="household-invite-email"
-                          />
-                          <span class={styles.selectWrap}>
-                            <select
-                              class={styles.select}
-                              aria-label={`Invite role for ${h.name}`}
-                              value={inviteRoleFor(h.id)}
-                              onChange={(e) =>
-                                setInviteRoleFor(h.id, e.currentTarget.value as 'member' | 'admin')
-                              }
-                            >
-                              <option value="member">Member</option>
-                              <option value="admin">Admin</option>
-                            </select>
-                            <SelectChevron />
-                          </span>
-                          <button
-                            type="submit"
-                            class={styles.btnPrimary}
-                            disabled={busy() || !inviteEmailFor(h.id).trim()}
-                            data-test-id="household-invite-submit"
-                          >
-                            Send invite
-                          </button>
-                        </form>
+              <For each={householdRows.keys()}>
+                {(household) => {
+                  const h = householdRows.row(household)
+                  const memberRows = keyedRows(
+                    () => h().members,
+                    (m) => String(m.user_id)
+                  )
+                  const pendingRows = keyedRows(
+                    () => h().pending_invites,
+                    (inv) => String(inv.id)
+                  )
+                  return (
+                    <div
+                      class={styles.householdBox}
+                      data-test-id={`household-box-${h().id}`}
+                      tabIndex={-1}
+                      role="group"
+                      aria-label={`${h().name} household`}
+                    >
+                      <div class={styles.householdHeader}>
+                        <span class={styles.householdName}>{h().name}</span>
+                        <span class={styles.roleBadge}>{h().role}</span>
                       </div>
 
-                      <Show when={h.pending_invites.length > 0}>
-                        <div class={styles.householdSubSection}>
-                          <div class={styles.subHeading}>Pending invites</div>
-                          <div
-                            class={styles.list}
-                            data-test-id={`household-pending-invites-${h.id}`}
-                          >
-                            <For each={h.pending_invites}>
-                              {(inv) => (
-                                <div
-                                  class={styles.listRow}
-                                  data-test-id={`household-pending-invite-${inv.id}`}
+                      <div class={styles.list}>
+                        <For each={memberRows.keys()}>
+                          {(member) => {
+                            const m = memberRows.row(member)
+                            const memberLabel = () =>
+                              m().email || m().username || `User #${m().user_id}`
+                            return (
+                              <div class={styles.listRow}>
+                                <span>
+                                  {memberLabel()} ({m().role})
+                                </span>
+                                <Show
+                                  when={
+                                    m().is_self ||
+                                    h().role === 'owner' ||
+                                    (h().role === 'admin' && m().role !== 'owner')
+                                  }
                                 >
-                                  <div>
-                                    <div>
-                                      <strong>{inv.invited_email}</strong>{' '}
-                                      <span class={styles.roleBadge}>{inv.role}</span>
-                                    </div>
-                                    <div class={styles.muted}>
-                                      Expires {formatMoment(inv.expires_at)}
-                                    </div>
-                                  </div>
                                   <button
                                     type="button"
                                     class={styles.btnDanger}
                                     disabled={busy()}
-                                    aria-label={`Revoke invite for ${inv.invited_email}`}
-                                    data-test-id={`household-revoke-invite-${inv.id}`}
-                                    onClick={() => void handleRevokeInvite(h.id, h.name, inv)}
+                                    aria-label={
+                                      m().is_self
+                                        ? `Leave ${h().name}`
+                                        : `Remove ${memberLabel()} from ${h().name}`
+                                    }
+                                    onClick={() =>
+                                      void handleRemoveMember(
+                                        h().id,
+                                        h().name,
+                                        m().user_id,
+                                        memberLabel(),
+                                        m().is_self
+                                      )
+                                    }
                                   >
-                                    Revoke
+                                    {m().is_self ? 'Leave' : 'Remove'}
                                   </button>
-                                </div>
-                              )}
-                            </For>
+                                </Show>
+                              </div>
+                            )
+                          }}
+                        </For>
+                      </div>
+
+                      <Show when={h().role === 'owner' || h().role === 'admin'}>
+                        <div class={styles.householdSubSection}>
+                          {/* The sub-heading's bottom margin moves to its row, so the tip centres on
+                            the words. It overhangs into the section's 14 px top padding and that
+                            10 px margin. */}
+                          <div
+                            style={{ display: 'flex', 'align-items': 'center', margin: '0 0 10px' }}
+                          >
+                            <div class={styles.subHeading} style={{ margin: 0 }}>
+                              Invite member
+                            </div>
+                            <InfoTip
+                              text="We email them a notification with no secret link. They sign in with this email address to accept inside Token Circles."
+                              label="About Invite member"
+                              testId={`household-invite-info-${h().id}`}
+                              overhang
+                            />
                           </div>
+                          <form
+                            class={styles.inlineForm}
+                            onSubmit={(e) => void handleSendInvite(h().id, e)}
+                          >
+                            <input
+                              type="email"
+                              class={`${styles.input} ${styles.inputGrow}`}
+                              aria-label={`Invite email for ${h().name}`}
+                              placeholder="partner@example.com"
+                              value={inviteEmailFor(h().id)}
+                              onInput={(e) => setInviteEmailFor(h().id, e.currentTarget.value)}
+                              data-test-id="household-invite-email"
+                            />
+                            <span class={styles.selectWrap}>
+                              <select
+                                class={styles.select}
+                                aria-label={`Invite role for ${h().name}`}
+                                value={inviteRoleFor(h().id)}
+                                onChange={(e) =>
+                                  setInviteRoleFor(
+                                    h().id,
+                                    e.currentTarget.value as 'member' | 'admin'
+                                  )
+                                }
+                              >
+                                <option value="member">Member</option>
+                                <option value="admin">Admin</option>
+                              </select>
+                              <SelectChevron />
+                            </span>
+                            <button
+                              type="submit"
+                              class={styles.btnPrimary}
+                              disabled={busy() || !inviteEmailFor(h().id).trim()}
+                              data-test-id="household-invite-submit"
+                            >
+                              Send invite
+                            </button>
+                          </form>
                         </div>
+
+                        <Show when={h().pending_invites.length > 0}>
+                          <div class={styles.householdSubSection}>
+                            <div class={styles.subHeading}>Pending invites</div>
+                            <div
+                              class={styles.list}
+                              data-test-id={`household-pending-invites-${h().id}`}
+                            >
+                              <For each={pendingRows.keys()}>
+                                {(invite) => {
+                                  const inv = pendingRows.row(invite)
+                                  return (
+                                    <div
+                                      class={styles.listRow}
+                                      data-test-id={`household-pending-invite-${inv().id}`}
+                                    >
+                                      <div>
+                                        <div>
+                                          <strong>{inv().invited_email}</strong>{' '}
+                                          <span class={styles.roleBadge}>{inv().role}</span>
+                                        </div>
+                                        <div class={styles.muted}>
+                                          Expires {formatMoment(inv().expires_at)}
+                                        </div>
+                                      </div>
+                                      <button
+                                        type="button"
+                                        class={styles.btnDanger}
+                                        disabled={busy()}
+                                        aria-label={`Revoke invite for ${inv().invited_email}`}
+                                        data-test-id={`household-revoke-invite-${inv().id}`}
+                                        onClick={() =>
+                                          void handleRevokeInvite(h().id, h().name, inv())
+                                        }
+                                      >
+                                        Revoke
+                                      </button>
+                                    </div>
+                                  )
+                                }}
+                              </For>
+                            </div>
+                          </div>
+                        </Show>
                       </Show>
-                    </Show>
-                  </div>
-                )}
+                    </div>
+                  )
+                }}
               </For>
             </div>
 
@@ -1035,22 +1098,28 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
                   </InfoTip>
                 </div>
                 <div class={styles.list}>
-                  <For each={ownedProfiles()}>
-                    {(prof) => {
-                      const currentVis = (): ProfileVisibility =>
-                        isProfileVisibility(prof.visibility) ? prof.visibility : 'private'
+                  <For each={profileRows.keys()}>
+                    {(key) => {
+                      const prof = profileRows.row(key)
+                      const currentVis = (): ProfileVisibility => {
+                        const { visibility } = prof()
+                        return isProfileVisibility(visibility) ? visibility : 'private'
+                      }
                       const defaultHouseholdId = () =>
-                        prof.household_id ?? households()[0]?.id ?? null
+                        prof().household_id ?? households()[0]?.id ?? null
                       return (
-                        <div class={styles.listRow} data-test-id={`profile-visibility-${prof.id}`}>
+                        <div
+                          class={styles.listRow}
+                          data-test-id={`profile-visibility-${prof().id}`}
+                        >
                           <span>
-                            <strong>{prof.name}</strong>
+                            <strong>{prof().name}</strong>
                           </span>
                           <div class={styles.inlineForm}>
                             <span class={styles.selectWrap}>
                               <select
                                 class={styles.select}
-                                aria-label={`Visibility for ${prof.name}`}
+                                aria-label={`Visibility for ${prof().name}`}
                                 value={currentVis()}
                                 disabled={busy()}
                                 onChange={(e) => {
@@ -1059,7 +1128,7 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
                                   const nextHid =
                                     nextVis === 'private' ? null : defaultHouseholdId()
                                   void handleUpdateVisibility(
-                                    prof.id,
+                                    prof().id,
                                     nextVis,
                                     nextHid,
                                     e.currentTarget,
@@ -1079,7 +1148,7 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
                               <span class={styles.selectWrap}>
                                 <select
                                   class={styles.select}
-                                  aria-label={`Household for ${prof.name}`}
+                                  aria-label={`Household for ${prof().name}`}
                                   value={String(defaultHouseholdId() ?? '')}
                                   disabled={busy()}
                                   onChange={(e) => {
@@ -1087,7 +1156,7 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
                                     const hid = Number(e.currentTarget.value)
                                     if (Number.isInteger(hid) && hid > 0) {
                                       void handleUpdateVisibility(
-                                        prof.id,
+                                        prof().id,
                                         currentVis(),
                                         hid,
                                         e.currentTarget,
@@ -1096,15 +1165,18 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
                                     }
                                   }}
                                 >
-                                  <For each={households()}>
-                                    {(h) => (
-                                      <option
-                                        value={String(h.id)}
-                                        selected={h.id === defaultHouseholdId()}
-                                      >
-                                        {householdOptionLabel(h)}
-                                      </option>
-                                    )}
+                                  <For each={householdRows.keys()}>
+                                    {(household) => {
+                                      const h = householdRows.row(household)
+                                      return (
+                                        <option
+                                          value={String(h().id)}
+                                          selected={h().id === defaultHouseholdId()}
+                                        >
+                                          {householdOptionLabel(h())}
+                                        </option>
+                                      )
+                                    }}
                                   </For>
                                 </select>
                                 <SelectChevron />
