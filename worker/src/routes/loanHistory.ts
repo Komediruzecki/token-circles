@@ -7,6 +7,7 @@ import * as db from '../db';
 import { localToday } from '../local-date';
 import { bankTermsOf } from '../../../shared/loanSchedule';
 import { bankDayOf } from '../../../shared/loanPayments';
+import { isCatchAll } from '../../../shared/guidance/kinds';
 import {
   checkLinkRun,
   checkNotThisLoan,
@@ -49,7 +50,7 @@ async function loanOr404(env: Bindings, id: string, pid: number) {
  * own linked ones included (they teach it the payee). On the profile's index.
  */
 const CHARGES_SQL = `SELECT t.id, t.date, t.type, t.description, t.beneficiary, t.payor, t.amount,
-       t.amount_local, t.currency, t.account_id
+       t.amount_local, t.currency, t.account_id, t.category_id
   FROM transactions t
  WHERE t.profile_id = ?1 AND t.type IN ('expense', 'transfer', 'income')
    AND NOT EXISTS (SELECT 1 FROM bill_payments p
@@ -71,53 +72,68 @@ export async function proposalInputOf(env: Bindings, loan: Record<string, any>, 
     loan.id,
     loan.profile_id
   );
-  const [rates, extras, insurances, fees, payments, billPayments, decisions, charges, first] =
-    await Promise.all([
-      db.all<LoanRatePeriod>(
-        env.DB,
-        'SELECT rate, start_month, end_month FROM loan_rate_periods WHERE loan_id = ? ORDER BY start_month, id',
-        loan.id
-      ),
-      db.all<LoanPrepayment>(
-        env.DB,
-        'SELECT month, amount, note, paid_on FROM loan_prepayments WHERE loan_id = ? ORDER BY month, id',
-        loan.id
-      ),
-      db.all<InsurancePolicy>(
-        env.DB,
-        'SELECT id, name, yearly_amount, renewal_date, until_loan_end FROM loan_insurances WHERE loan_id = ?',
-        loan.id
-      ),
-      db.all<LoanCostFee>(
-        env.DB,
-        'SELECT id, date, amount, note FROM loan_fees WHERE loan_id = ?',
-        loan.id
-      ),
-      db.all<LoanPaymentRecord>(
-        env.DB,
-        `SELECT id, transaction_id, due_date, role, amount, run_id FROM loan_payments
+  const [
+    rates,
+    extras,
+    insurances,
+    fees,
+    payments,
+    billPayments,
+    decisions,
+    charges,
+    first,
+    categories,
+  ] = await Promise.all([
+    db.all<LoanRatePeriod>(
+      env.DB,
+      'SELECT rate, start_month, end_month FROM loan_rate_periods WHERE loan_id = ? ORDER BY start_month, id',
+      loan.id
+    ),
+    db.all<LoanPrepayment>(
+      env.DB,
+      'SELECT month, amount, note, paid_on FROM loan_prepayments WHERE loan_id = ? ORDER BY month, id',
+      loan.id
+    ),
+    db.all<InsurancePolicy>(
+      env.DB,
+      'SELECT id, name, yearly_amount, renewal_date, until_loan_end FROM loan_insurances WHERE loan_id = ?',
+      loan.id
+    ),
+    db.all<LoanCostFee>(
+      env.DB,
+      'SELECT id, date, amount, note FROM loan_fees WHERE loan_id = ?',
+      loan.id
+    ),
+    db.all<LoanPaymentRecord>(
+      env.DB,
+      `SELECT id, transaction_id, due_date, role, amount, run_id FROM loan_payments
           WHERE loan_id = ? ORDER BY due_date, id`,
-        loan.id
-      ),
-      bill
-        ? db.all<HistoryBillPayment>(
-            env.DB,
-            'SELECT id, occurrence, paid_date, transaction_id, amount FROM bill_payments WHERE bill_id = ?',
-            bill.id
-          )
-        : Promise.resolve([] as HistoryBillPayment[]),
-      db.all<{ transaction_id: number }>(
-        env.DB,
-        'SELECT transaction_id FROM loan_match_decisions WHERE loan_id = ?',
-        loan.id
-      ),
-      db.all<HistoryCharge>(env.DB, CHARGES_SQL, loan.profile_id, bill?.id ?? null, loan.id),
-      db.first<{ first: string | null }>(
-        env.DB,
-        'SELECT min(date) AS first FROM transactions WHERE profile_id = ?',
-        loan.profile_id
-      ),
-    ]);
+      loan.id
+    ),
+    bill
+      ? db.all<HistoryBillPayment>(
+          env.DB,
+          'SELECT id, occurrence, paid_date, transaction_id, amount FROM bill_payments WHERE bill_id = ?',
+          bill.id
+        )
+      : Promise.resolve([] as HistoryBillPayment[]),
+    db.all<{ transaction_id: number }>(
+      env.DB,
+      'SELECT transaction_id FROM loan_match_decisions WHERE loan_id = ?',
+      loan.id
+    ),
+    db.all<HistoryCharge>(env.DB, CHARGES_SQL, loan.profile_id, bill?.id ?? null, loan.id),
+    db.first<{ first: string | null }>(
+      env.DB,
+      'SELECT min(date) AS first FROM transactions WHERE profile_id = ?',
+      loan.profile_id
+    ),
+    db.all<{ id: number; name: string }>(
+      env.DB,
+      'SELECT id, name FROM categories WHERE profile_id = ?',
+      loan.profile_id
+    ),
+  ]);
   const historyLoan: HistoryLoan = {
     id: loan.id,
     principal: loan.principal,
@@ -140,6 +156,7 @@ export async function proposalInputOf(env: Bindings, loan: Record<string, any>, 
     payeePattern: bill?.payee_pattern ?? null,
     billDay: bill ? bankDayOf(bill) : null,
     historyFrom: first?.first ?? null,
+    catchAllCategories: categories.filter((row) => isCatchAll(row.name)).map((row) => row.id),
   };
 }
 

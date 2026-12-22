@@ -71,6 +71,7 @@ export interface HistoryCharge {
   amount_local?: number | null;
   currency?: string | null;
   account_id?: number | null;
+  category_id?: number | null;
 }
 
 /** A bill payment of the loan's own bill (bills.loan_id), as the matcher reads it. */
@@ -139,9 +140,7 @@ export type MatchTier = 'A' | 'B' | 'C' | 'D';
 
 /** What a question asks. */
 export type QuestionKind =
-  /** B: three or more installments in a row at one amount the plan does not have. */
-  | 'amount-run'
-  /** B: an installment at another amount, alone or with one other. */
+  /** B: installments in a row at amounts the plan does not have. */
   | 'amount'
   /** B: two charges that add up to one installment. */
   | 'split'
@@ -157,6 +156,10 @@ export type QuestionKind =
   | 'account'
   /** C: some of the payee's words and the plan: the bank's text changed. */
   | 'payee'
+  /** C: in the category the linked payments share, near a due date. */
+  | 'category'
+  /** C: two or three charges that together are one installment. */
+  | 'sum'
   /** D: an extra payment, fee, interim interest, insurance premium or payout. */
   | 'role';
 
@@ -168,12 +171,18 @@ export interface MatchQuestion {
   kind: QuestionKind;
   /** The answer it suggests: link these. */
   links: ProposedLink[];
-  /** The amount of a run, the plan's amount it differs from, or null. */
+  /** What was paid each month, when it is one amount; else null, and the range says it. */
   amount: number | null;
+  amount_min: number;
+  amount_max: number;
+  /** The plan's amount, when it is one; null when it varies or the months are off the plan. */
   expected: number | null;
-  /** The first and last due dates it covers. */
+  /** The first and last due dates it covers, and how many. */
   from: string;
   to: string;
+  months: number;
+  /** The bank's texts of its charges. */
+  texts: string[];
   /** D: the plan has no such payment, so the review offers to add it. */
   add_to_plan: boolean;
 }
