@@ -14,6 +14,7 @@
  * no per-address verify bucket here.
  */
 import { Hono } from 'hono';
+import type { Context } from 'hono';
 import type { AppEnv, Env } from '../index';
 import {
   clearedAccess,
@@ -91,10 +92,23 @@ async function mailCodeIfAccount(
   await sendMail(env, email, mail.subject, mail.html, { text: mail.text });
 }
 
+/**
+ * The limits on a mailed code, shared with the codes that prove who a session is
+ * (routes/reauth.ts): asking for one and typing one, each per network address, and the mail to one
+ * address. The last is on top of the first (the forgot-password layering): one inbox can't be
+ * bombed from rotating IPs, and the neutral 429 stays neutral for existing and unknown alike.
+ */
+export const codeRequestIpLimit = (c: Context<AppEnv>) =>
+  enforce(c, `logincode-ip:${clientIp(c)}`, 10, 900);
+export const codeAddressLimit = (c: Context<AppEnv>, email: string) =>
+  enforce(c, `logincode-email:${email}`, 3, 3600);
+const codeVerifyIpBucket = (c: Context<AppEnv>) => `logincode-verify-ip:${clientIp(c)}`;
+export const codeVerifyIpLimit = (c: Context<AppEnv>) => enforce(c, codeVerifyIpBucket(c), 30, 900);
+
 export const emailCodeRoutes = new Hono<AppEnv>();
 
 emailCodeRoutes.post('/api/auth/email-code/request', async (c) => {
-  const ipRl = await enforce(c, `logincode-ip:${clientIp(c)}`, 10, 900);
+  const ipRl = await codeRequestIpLimit(c);
   if (ipRl) return ipRl;
   if (!c.env.JWT_SECRET) return c.json({ error: 'Auth not configured' }, 500);
   const body = (await c.req.json().catch(() => ({}))) as {
@@ -108,9 +122,7 @@ emailCodeRoutes.post('/api/auth/email-code/request', async (c) => {
   const email = (body.email ?? '').trim().toLowerCase();
   const refused = addressProblems({ email });
   if (!noProblems(refused)) return c.json(refusalOf(refused), 400);
-  // Per-address cap on top of per-IP (the forgot-password layering): one inbox can't be bombed
-  // from rotating IPs, and the neutral 429 stays neutral for existing and unknown alike.
-  const emailRl = await enforce(c, `logincode-email:${email}`, 3, 3600);
+  const emailRl = await codeAddressLimit(c, email);
   if (emailRl) return emailRl;
 
   // The answer comes first: a new handle as the cookie, and ok. Looking the address up, minting
@@ -130,8 +142,7 @@ emailCodeRoutes.post('/api/auth/email-code/request', async (c) => {
 emailCodeRoutes.post('/api/auth/email-code/verify', async (c) => {
   // It names the session (its id and end key) or the account: no cache keeps it.
   c.header('Cache-Control', 'no-store');
-  const ipBucket = `logincode-verify-ip:${clientIp(c)}`;
-  const ipRl = await enforce(c, ipBucket, 30, 900);
+  const ipRl = await codeVerifyIpLimit(c);
   if (ipRl) return ipRl;
   if (!c.env.JWT_SECRET) return c.json({ error: 'Auth not configured' }, 500);
   const body = (await c.req.json().catch(() => ({}))) as { email?: string; code?: string };
@@ -154,7 +165,7 @@ emailCodeRoutes.post('/api/auth/email-code/verify', async (c) => {
   }
   // Proof of humanity and possession: the shared per-IP budget resets so one office/CGNAT
   // address can keep signing its users in (the auth.ts clear-on-success rule).
-  await clearRateLimit(c.env, ipBucket);
+  await clearRateLimit(c.env, codeVerifyIpBucket(c));
   // Typing a mailed code IS proof of inbox control — the same proof the verification link asks
   // for, so the pending "confirm your address" state resolves here for free. On an account whose
   // address was not confirmed yet, every way in that was set up before goes first, in the same

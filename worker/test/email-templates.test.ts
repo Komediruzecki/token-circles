@@ -8,6 +8,7 @@ import {
   renderEmailChange,
   renderEmailChangeNotice,
   renderLoginCode,
+  renderProofCode,
   renderPasswordReset,
   renderPaymentActionRequired,
   renderPaymentFailed,
@@ -108,6 +109,17 @@ describe('email templates', () => {
     );
     expect(mail.text).toContain('482913');
     expect(mail.text).toContain('It works once, for 10 minutes.');
+  });
+
+  it('a code that says it is you is told apart from a sign-in code, and carries its code the same way', () => {
+    const mail = renderProofCode({ code: '482913', ttlMinutes: 10 });
+    expectBrandedShell(mail);
+    expect(mail.subject).toBe("482913 is your Token Circles code to confirm it's you");
+    expect(mail.html).toContain('">482913</span>');
+    expect(mail.text).toContain('482913');
+    expect(mail.text).toContain('It works once, for 10 minutes.');
+    expect(mail.text).toContain('Nothing changes without it.');
+    expect(mail.text).not.toMatch(/sign in|sign-in/i);
   });
 
   it('email change carries its link in html AND text, says when it expires and that nothing changes until then', () => {

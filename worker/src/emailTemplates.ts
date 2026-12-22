@@ -898,6 +898,31 @@ export function renderLoginCode(
   });
 }
 
+/**
+ * A one-time code that says it is you, for a change to the account (routes/reauth.ts). It goes to
+ * the address the account has. The subject starts with the code, as a sign-in code's does.
+ */
+export function renderProofCode(
+  opts: {
+    code: string;
+    ttlMinutes: number;
+  } & MailOrigins
+): RenderedEmail {
+  return renderMail({
+    subject: `${opts.code} is your ${BRAND} code to confirm it's you`,
+    preheader: `It works once, for ${opts.ttlMinutes} minutes.`,
+    art: 'banner',
+    headline: "Is it you? Here's your code.",
+    code: opts.code,
+    paragraphs: [
+      `You asked ${BRAND} to change something about your account. Enter this code where the app asks for it. It works once, for ${opts.ttlMinutes} minutes.`,
+    ],
+    aside: "Didn't ask for this? Keep the code to yourself. Nothing changes without it.",
+    reason: 'You are getting this because a change to your account needs your confirmation.',
+    ...mailOrigins(opts),
+  });
+}
+
 // ── Billing mails (Stripe webhooks) ──────────────────────────────────────────
 //
 // Stripe can send its own versions of these, and it says less than we can: it knows the invoice

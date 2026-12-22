@@ -10,7 +10,7 @@ import { b64urlDecode, b64urlEncode, cookie, SAME_TOKEN_VERSION } from './auth';
 import type { Bound, SignIn } from './auth';
 import { derivedHmacKey } from './derived-key';
 import type { Env } from './index';
-import { base32Encode } from './totp';
+import { base32Encode, verifyTotp } from './totp';
 
 interface TwofaEnv {
   DB: D1Database;
@@ -176,6 +176,48 @@ export async function markTotpStepUsed(env: TwofaEnv, userId: number, step: numb
   )
     .bind(step, userId)
     .run();
+}
+
+/** A second factor that matched and is not spent yet. */
+export interface MatchedFactor {
+  /** Spends it, so it matches nothing again. True for exactly one caller. */
+  spend: () => Promise<boolean>;
+}
+
+/**
+ * The second factor `code` is for `userId`, or null: the authenticator's current code, or one of
+ * the account's unused recovery codes. Null too for an account without two-step.
+ */
+export async function matchSecondFactor(
+  env: TwofaEnv & { JWT_SECRET?: string },
+  userId: number,
+  code: string
+): Promise<MatchedFactor | null> {
+  const cred = await getTotpForLogin(env, userId);
+  if (!cred) return null;
+  if (/^\d{6}$/.test(code)) {
+    if (!cred.secret) return null; // undecryptable secret: only recovery codes work
+    const minStep = cred.lastUsedStep === null ? undefined : cred.lastUsedStep + 1;
+    const step = await verifyTotp(cred.secret, code, { minStep });
+    return step === null ? null : { spend: () => claimTotpStep(env, userId, step) };
+  }
+  const held = await env.DB.prepare(
+    'SELECT 1 AS ok FROM recovery_codes WHERE user_id = ? AND code_hash = ? AND used_at IS NULL'
+  )
+    .bind(userId, await sha256Hex(normalizeRecoveryCode(code)))
+    .first();
+  return held === null ? null : { spend: () => consumeRecoveryCode(env, userId, code) };
+}
+
+/** Use `step`'s code up: true for the one request that did, false once it or a later one is used. */
+async function claimTotpStep(env: TwofaEnv, userId: number, step: number): Promise<boolean> {
+  const res = await env.DB.prepare(
+    `UPDATE totp_credentials SET last_used_step = ?
+     WHERE user_id = ? AND COALESCE(last_used_step, -1) < ?`
+  )
+    .bind(step, userId, step)
+    .run();
+  return (res.meta.changes ?? 0) > 0;
 }
 
 /** The statements that replace an account's recovery codes, bound when `bound` is given. */

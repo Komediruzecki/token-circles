@@ -196,55 +196,50 @@ describe('login challenge', () => {
 });
 
 describe('disable', () => {
-  it('a valid TOTP code disables 2FA and login goes back to one step', async () => {
+  it('turns two-step off and login goes back to one step', async () => {
     const session = await freshSession();
-    const { secret } = await enable2fa(session);
-    const res = await post('/api/auth/2fa/disable', session, {
-      code: await totpCode(secret, currentStep() + 1),
-    });
+    await enable2fa(session);
+    const res = await post('/api/auth/2fa/disable', session, {});
     expect(res.status).toBe(200);
     const after = await login();
     expect(cookieValue(after, 'fm_session')).toBeTruthy();
   });
 
-  it('refuses to disable with a wrong code', async () => {
-    const session = await freshSession();
-    await enable2fa(session);
-    const res = await post('/api/auth/2fa/disable', session, { code: '000000' });
-    expect(res.status).toBe(401);
-    expect(await res.json()).toEqual(atTheCode(SIGN_IN_MESSAGES.secondFactorRefused));
+  it('says so when two-step is not on', async () => {
+    const res = await post('/api/auth/2fa/disable', await freshSession(), {});
+    expect(res.status).toBe(400);
   });
 });
 
 describe('hardening', () => {
-  it('rate limits repeated wrong codes on disable, same budget as verify', async () => {
+  /** A proof of who it is, with the password and `code` (routes/reauth.ts). */
+  const prove = (session: string, code: string) =>
+    post('/api/auth/reauth', session, { method: 'password', password: PASSWORD, code });
+
+  it('wrong codes in a proof spend the tries the sign-in has', async () => {
     const session = await freshSession();
     await enable2fa(session);
+    const twofaCookie = cookieValue(await login(), 'fm_2fa');
+    // The password's own limit is as long: kept out of the way, so this is the code's.
     for (let i = 0; i < 10; i++) {
-      expect((await post('/api/auth/2fa/disable', session, { code: '000000' })).status).toBe(401);
+      await env.DB.prepare("DELETE FROM rate_limits WHERE bucket LIKE 'login%'").run();
+      expect((await prove(session, '000000')).status).toBe(403);
     }
-    // The guessing budget is spent: even more wrong codes now bounce off the limiter.
-    expect((await post('/api/auth/2fa/disable', session, { code: '000000' })).status).toBe(429);
+    await env.DB.prepare("DELETE FROM rate_limits WHERE bucket LIKE 'login%'").run();
+    expect((await prove(session, '000000')).status).toBe(429);
+    const verified = await post('/api/auth/2fa/verify', twofaCookie, { code: '000000' });
+    expect(verified.status).toBe(429);
   });
 
-  it('a successful disable clears the shared attempt budget', async () => {
+  it('a proof that holds clears them, as signing in does', async () => {
     const session = await freshSession();
     const { secret } = await enable2fa(session);
-    for (let i = 0; i < 9; i++) {
-      await post('/api/auth/2fa/disable', session, { code: '000000' });
-    }
-    const ok = await post('/api/auth/2fa/disable', session, {
-      code: await totpCode(secret, currentStep() + 1),
-    });
-    expect(ok.status).toBe(200);
-    // Re-enabling and verifying must start from a clean budget, like verify's own clear.
-    const { secret: secret2 } = await enable2fa(session);
-    const challenged = await login();
-    const twofaCookie = cookieValue(challenged, 'fm_2fa');
-    const verified = await post('/api/auth/2fa/verify', twofaCookie, {
-      code: await totpCode(secret2, currentStep() + 1),
-    });
-    expect(verified.status).toBe(200);
+    for (let i = 0; i < 9; i++) await prove(session, '000000');
+    expect((await prove(session, await totpCode(secret, currentStep() + 1))).status).toBe(200);
+    const left = await env.DB.prepare(
+      "SELECT bucket FROM rate_limits WHERE bucket LIKE '2fa:%' OR bucket LIKE 'login-email:%'"
+    ).all();
+    expect(left.results).toEqual([]);
   });
 
   it('enabling 2FA signs out every other session', async () => {
