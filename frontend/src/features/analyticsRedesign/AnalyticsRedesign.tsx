@@ -30,6 +30,7 @@ import {
   Show,
   Switch,
 } from 'solid-js'
+import { cashFlowHasCents } from '../../../../shared/cashFlow'
 import { formatDate } from '../../../../shared/dateFormat'
 import { monthsSpanned } from '../../../../shared/dateWindow'
 import { comparedLabel, periodComparison } from '../../../../shared/periodComparison'
@@ -800,8 +801,17 @@ export default function AnalyticsRedesign() {
   }
 
   // The cash flow chart writes every amount to the cent, so its rows add up to its totals as shown.
-  const flowMoney = (cents: number) =>
-    stripZeroCents(formatCurrency(cents / 100, getLocalCurrency()))
+  // All of the card's amounts have their cents, or none does (cashFlowHasCents). Asked while an
+  // amount is drawn, inside the card's own boundary: a memo here would run with every answer, and
+  // one it cannot read would take the page down instead of the card.
+  const flowHasCents = () => {
+    const reply = cashFlowData()
+    return reply !== undefined && cashFlowHasCents(reply)
+  }
+  const flowMoney = (cents: number) => {
+    const text = formatCurrency(cents / 100, getLocalCurrency())
+    return flowHasCents() ? text : stripZeroCents(text)
+  }
   const flowSummary = (reply: CashFlowReply): string => {
     const income = Math.round(reply.income * 100)
     const expense = Math.round(reply.expense * 100)

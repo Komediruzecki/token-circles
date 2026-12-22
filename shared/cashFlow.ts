@@ -92,6 +92,17 @@ export function cashFlowReply(groups: readonly CashFlowGroup[]): CashFlowReply {
   };
 }
 
+/**
+ * Whether any category's sum has cents. The chart then writes cents on every amount, "€900.00"
+ * beside "€96.40", and on none when all are whole: one card, one form. Asked of the categories and
+ * not of the totals, since cents can cancel out there while the rows still show them.
+ */
+export function cashFlowHasCents(reply: CashFlowReply): boolean {
+  return [...reply.incomeCategories, ...reply.expenseCategories].some(
+    (c) => toCentsExact(c.amount) % 100 !== 0
+  );
+}
+
 export type FlowItemKind = 'category' | 'uncategorised' | 'savings' | 'kept' | 'more';
 
 export interface FlowItem {
