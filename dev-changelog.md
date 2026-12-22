@@ -73,6 +73,15 @@ All notable changes to Token Circles are documented here. The format is based on
     back in a toast of its own. `/api/accounts` and `/api/categories` are read the first time a name
     is needed. Take back keeps the page in its place: the place focus goes to is measured before the
     press and after each change for a second, and the window scrolls by the difference.
+  - The reads never take the page away: the history, the names and Pick a payment's list go through
+    `answered()` (`core/answered.ts`). Opening the review asked for the first account name, which put
+    "Loading..." in the page's place, dropped the focus and left the card 421 px down.
+  - An answer counts only for its own loan (`Answer.of` in `loanHistoryApi.ts`). The loan's page lives
+    on when the address moves from one loan to the next, so until the second loan's history arrived
+    the first one's stood there, and a press on Link would have filed its payments under the second.
+    `loanHistoryReads.test.tsx` holds both.
+  - On a loan with its bill the panel's line about the history has its place from the start, so
+    nothing under it moves when the first read answers.
 
 ### Loan history, part 1: the matcher, its two tables and the routes (6.1.0)
 

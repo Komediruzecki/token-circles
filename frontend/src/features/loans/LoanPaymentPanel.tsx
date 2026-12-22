@@ -220,9 +220,7 @@ export function LoanPaymentPanel(props: LoanPaymentPanelProps) {
   }
   /** A loan with its bill will have the line: its place is held while the history is first read. */
   const holdsLine = () =>
-    props.history?.latest() === undefined &&
-    (props.history?.loading() ?? false) &&
-    Boolean(bound())
+    props.history?.latest() === undefined && (props.history?.loading() ?? false) && Boolean(bound())
 
   const check = () => {
     const b = bound()
