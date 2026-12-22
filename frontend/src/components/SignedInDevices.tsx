@@ -13,6 +13,7 @@
 import { createSignal, For, onMount, Show } from 'solid-js'
 import { formatDate } from '../../../shared/dateFormat'
 import { toast } from '../core/api'
+import { apiErrorFrom, isCancelled, plainMessage } from '../core/apiError'
 import { apiFetch } from '../core/apiFetch'
 import { showConfirm } from '../core/confirmStore'
 import InfoTip from './InfoTip'
@@ -142,11 +143,11 @@ export const SignedInDevices: Component = () => {
         method: 'POST',
         credentials: 'include',
       })
-      if (!res.ok) throw new Error(String(res.status))
+      if (!res.ok) throw await apiErrorFrom(res)
       window.location.reload()
-    } catch {
-      toast('Could not sign out everywhere', 'error')
+    } catch (error) {
       setSigningOutAll(false)
+      if (!isCancelled(error)) toast(plainMessage(error, 'Could not sign out everywhere'), 'error')
     }
   }
 
