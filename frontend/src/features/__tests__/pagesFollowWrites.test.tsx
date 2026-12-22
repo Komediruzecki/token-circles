@@ -354,11 +354,11 @@ const PAGES: PageCase[] = [
   { page: 'housing', reads: '/api/bills', follows: ['bills', 'categories'] },
   { page: 'retirement', reads: '/api/retirement-goals', follows: ['retirement-goals'] },
   // The plan starts from the net worth the accounts and transactions add up to, less what the
-  // retirement goals already set aside.
+  // retirement goals already set aside. Gross to Net puts its net in it as the monthly income.
   {
     page: 'retirement',
     reads: '/api/retirement/settings',
-    follows: ['transactions', 'accounts', 'retirement-goals'],
+    follows: ['transactions', 'accounts', 'retirement-goals', 'retirement'],
   },
   // A goal linked to a category counts that category's transactions, recomputed on every read.
   { page: 'goals', reads: '/api/savings-goals', follows: ['savings-goals', 'transactions'] },
