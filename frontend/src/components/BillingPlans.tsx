@@ -91,6 +91,11 @@ export default function BillingPlans(props: {
   onUpgrade: (planId: string, interval: 'monthly' | 'annual') => void
   onManage: () => void
   /**
+   * The billing portal has its own link under the plan's status line (Settings, Account, Plan &
+   * billing): the current plan's card then offers no second Manage subscription.
+   */
+  manageElsewhere?: boolean
+  /**
    * How the current subscription is billed — 'monthly', 'annual', or null when unknown (Free, a
    * comped plan, or a row predating migration 0025). Without it the grid cannot tell a
    * same-tier interval switch from a no-op, because the tier either side of one is the same.
@@ -217,6 +222,10 @@ export default function BillingPlans(props: {
    * Upgrade — the opposite of what clicking it does — and there was nothing on the page to tell a
    * subscriber which direction any of the other cards were in.
    */
+  /** Whether a tier can be bought here now: billing is set up and the tier has a price. */
+  const upgradeOffered = (id: string): boolean =>
+    props.configured() && props.availablePlans().includes(id)
+
   const ctaLabel = (id: string) => {
     const from = rank(currentId())
     const to = rank(id)
@@ -417,7 +426,8 @@ export default function BillingPlans(props: {
                   <span style={{ 'font-size': '24px', 'font-weight': 700, color: 'var(--text)' }}>
                     {/* Plans are billed in EUR (what Stripe actually charges) — the
                         legacy *PriceUsd field names notwithstanding. */}
-                    {price() === 0 ? 'Free' : `€${price()}`}
+                    {/* The card's name says Free already. */}
+                    {`€${price()}`}
                   </span>
                   <Show when={price() !== 0}>
                     <span style={{ 'font-size': '13px', color: 'var(--text-secondary)' }}>
@@ -458,7 +468,7 @@ export default function BillingPlans(props: {
                             padding: '8px',
                           }}
                         >
-                          {p.id === 'free' ? 'Free forever' : 'Granted — nothing to manage'}
+                          {p.id === 'free' ? 'Free forever' : 'Granted, nothing to manage'}
                         </div>
                       }
                     >
@@ -491,27 +501,29 @@ export default function BillingPlans(props: {
                           The difference is added to your next invoice
                         </div>
                       </Show>
-                      <button
-                        type="button"
-                        onClick={props.onManage}
-                        disabled={props.busyKey() !== null}
-                        style={ctaStyle(false)}
-                        data-testid="manage-subscription"
-                      >
-                        {props.busyKey() === 'manage' ? 'Redirecting…' : 'Manage subscription'}
-                      </button>
-                      {/* Said out loud, because "manage" is where cancelling lives and nobody
-                          guesses that from the word. */}
-                      <div
-                        style={{
-                          'text-align': 'center',
-                          'font-size': '11.5px',
-                          color: 'var(--text-secondary)',
-                          'margin-top': '6px',
-                        }}
-                      >
-                        Change plan, update your card, or cancel
-                      </div>
+                      <Show when={!props.manageElsewhere}>
+                        <button
+                          type="button"
+                          onClick={props.onManage}
+                          disabled={props.busyKey() !== null}
+                          style={ctaStyle(false)}
+                          data-testid="manage-subscription"
+                        >
+                          {props.busyKey() === 'manage' ? 'Redirecting…' : 'Manage subscription'}
+                        </button>
+                        {/* Said out loud, because "manage" is where cancelling lives and nobody
+                            guesses that from the word. */}
+                        <div
+                          style={{
+                            'text-align': 'center',
+                            'font-size': '11.5px',
+                            color: 'var(--text-secondary)',
+                            'margin-top': '6px',
+                          }}
+                        >
+                          Change plan, update your card, or cancel
+                        </div>
+                      </Show>
                       {/* Annual, looking at monthly. Deliberately not a button: dropping to a
                           cheaper interval mid-period leaves a credit rather than a refund, and
                           that is a conversation, not a click. */}
@@ -530,7 +542,22 @@ export default function BillingPlans(props: {
                       </Show>
                     </Show>
                   </Show>
-                  <Show when={!mine() && p.id !== 'free'}>
+                  {/* A tier with no price wired yet says so as words, not as a primary button
+                      that cannot be pressed. */}
+                  <Show when={!mine() && p.id !== 'free' && !upgradeOffered(p.id)}>
+                    <div
+                      style={{
+                        'text-align': 'center',
+                        'font-size': '13px',
+                        color: 'var(--text-secondary)',
+                        padding: '8px',
+                      }}
+                      data-testid="plan-coming-soon"
+                    >
+                      Coming soon
+                    </div>
+                  </Show>
+                  <Show when={!mine() && p.id !== 'free' && upgradeOffered(p.id)}>
                     <button
                       type="button"
                       onClick={() => {
@@ -548,9 +575,7 @@ export default function BillingPlans(props: {
                         ? switchesInPlace()
                           ? 'Switching…'
                           : 'Redirecting…'
-                        : props.configured() && props.availablePlans().includes(p.id)
-                          ? ctaLabel(p.id)
-                          : 'Coming soon'}
+                        : ctaLabel(p.id)}
                     </button>
                   </Show>
                 </div>
@@ -562,7 +587,7 @@ export default function BillingPlans(props: {
 
       <Show when={!props.configured()}>
         <p style={{ 'font-size': '12px', color: 'var(--text-secondary)', margin: '14px 0 0' }}>
-          Billing isn't configured on the server yet — upgrade is disabled.
+          Billing isn't configured on the server yet, so upgrading is off.
         </p>
       </Show>
       <Show when={props.configured() && upgradeBlocked() !== null}>

@@ -65,7 +65,7 @@ export function DataSection(props: { state: SettingsState }) {
         />
         <div class={styles.actionsRow}>
           <button class={styles.btnSecondary} onclick={handleExport}>
-            Export Full Backup (JSON)
+            Export full backup (JSON)
           </button>
           <input
             ref={restoreBackupInput}
@@ -83,7 +83,7 @@ export function DataSection(props: { state: SettingsState }) {
             onclick={() => restoreBackupInput?.click()}
             disabled={restoringBackup()}
           >
-            {restoringBackup() ? 'Restoring...' : 'Restore Backup'}
+            {restoringBackup() ? 'Restoring...' : 'Restore backup'}
           </button>
         </div>
       </div>

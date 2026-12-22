@@ -184,7 +184,7 @@ test('local-first Settings shows no account email', async ({ page }) => {
   await gotoServerless(page, 'settings', 'settings-header')
 
   // The rest of General is there, so the email card's absence is not a page still loading.
-  await expect(page.getByRole('heading', { name: 'Base Currency' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Base currency' })).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Email reminders' })).toHaveCount(0)
   // No Account section with no account, and so no address anywhere.
   await expect(getByTestId(page, 'settings-tab-account')).toHaveCount(0)

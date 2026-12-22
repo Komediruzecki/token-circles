@@ -115,6 +115,39 @@ for (const viewport of [
   })
 }
 
+test.describe('on a touch phone', () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
+
+  test('every control in Account, Household and Plan & billing is 44 px tall on a phone', async ({
+    page,
+  }) => {
+    const tall = async (target: Locator, name: string) => {
+      for (const one of await target.all()) {
+        if (!(await one.isVisible())) continue
+        const box = await one.boundingBox()
+        expect(box?.height ?? 0, name).toBeGreaterThanOrEqual(44)
+      }
+    }
+    await openSettings(page, '#settings?tab=account')
+    await expect(page.getByTestId('settings-security')).toBeVisible()
+    const security = page.getByTestId('settings-security')
+    await expect(security.getByRole('button').first()).toBeVisible({ timeout: 15_000 })
+    await tall(security.getByRole('button'), 'Security buttons (two-step, passkeys, devices)')
+    await tall(page.getByTestId('settings-email-sign-in').getByRole('button'), 'Email and sign-in')
+
+    await page.getByTestId('settings-tab-household').click()
+    const rows = page.locator('[data-test-id^="household-profile-"]')
+    await expect(rows.first()).toBeVisible({ timeout: 20_000 })
+    await tall(rows.getByRole('button', { name: 'Edit' }), 'Edit')
+    await tall(page.getByRole('button', { name: 'Select all' }), 'Select all')
+    await tall(page.getByRole('button', { name: 'Clear', exact: true }), 'Clear')
+
+    await openSettings(page, '#settings?tab=billing')
+    await expect(page.getByRole('heading', { name: 'Plan & billing', level: 2 })).toBeVisible()
+    await tall(page.getByTestId('settings-section-account').getByRole('button'), 'Plan & billing')
+  })
+})
+
 test('links open their place, the names used before 6.0.1 too', async ({ page }) => {
   await openSettings(page, '#settings?tab=data&view=api')
   await expect(page.getByRole('heading', { name: 'API access', level: 2 })).toBeVisible()

@@ -200,7 +200,7 @@ describe('when the plan was granted rather than bought', () => {
 
     // toBeNull, not toBeUndefined: manageButton() is a querySelector, which misses as null.
     expect(manageButton()).toBeNull()
-    expect(host.textContent).toContain('Granted — nothing to manage')
+    expect(host.textContent).toContain('Granted, nothing to manage')
   })
 
   it('still shows Manage billing for a real subscription', async () => {
