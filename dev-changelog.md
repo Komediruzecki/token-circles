@@ -40,7 +40,8 @@ All notable changes to Token Circles are documented here. The format is based on
   savings open Kept's trace, "N more" opens the rows it folds and moves focus to the first of them,
   and "Show fewer" folds them again. The drawing's rows sit in two `role="list"` groups of
   `role="button"` items with Enter and Space. Amounts show to the cent, so the rows add up to the
-  line above them as written. The line reads "€4,000 in, €3,100 out, €900 kept.", "… €2,000 from
+  line above them as written: with cents on every amount of the card, or on none when every
+  category's sum is whole (`cashFlowHasCents`). The line reads "€4,000 in, €3,100 out, €900 kept.", "… €2,000 from
   savings." or "No income in November 2026. €3,000 out, from savings."; "Annual inflow" and "Annual
   outflow" are gone with the tooltip.
 - Removed `incomeSourceList`, `buildFlowSinks` and `buildFlowLayout` from `analyticsMath.ts`, and the

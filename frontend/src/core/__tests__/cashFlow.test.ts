@@ -5,6 +5,7 @@
  */
 import { describe, expect, it } from 'vitest'
 import {
+  cashFlowHasCents,
   cashFlowReply,
   cashFlowSides,
   FLOW_FOLD_ABOVE,
@@ -75,6 +76,28 @@ describe('cashFlowReply', () => {
     const r = reply(['expense', 'Food', 0], ['income', 'Salary', 100])
     expect(r.expenseCategories).toEqual([])
     expect(r.expense).toBe(0)
+  })
+})
+
+describe('cashFlowHasCents', () => {
+  it('one amount with cents is enough, on either side', () => {
+    expect(cashFlowHasCents(reply(['income', 'Salary', 3200], ['expense', 'Bus', 96.4]))).toBe(true)
+    expect(cashFlowHasCents(reply(['income', 'Interest', 12.75], ['expense', 'Rent', 900]))).toBe(
+      true
+    )
+  })
+
+  it('amounts that are all whole have none, and neither has an empty period', () => {
+    expect(cashFlowHasCents(reply(['income', 'Salary', 3200], ['expense', 'Rent', 900]))).toBe(
+      false
+    )
+    expect(cashFlowHasCents(reply())).toBe(false)
+  })
+
+  it('counts cents that cancel out in the totals, as two halves of a euro do', () => {
+    const r = reply(['expense', 'Coffee', 2.5], ['expense', 'Bread', 1.5])
+    expect(r.expense).toBe(4)
+    expect(cashFlowHasCents(r)).toBe(true)
   })
 })
 

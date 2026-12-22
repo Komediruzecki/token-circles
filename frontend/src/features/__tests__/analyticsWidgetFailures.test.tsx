@@ -240,6 +240,22 @@ async function expectEveryTab(failed: string[], kind?: string) {
   }
 }
 
+describe('Analytics when an answer lacks what a card draws', () => {
+  it('fails the cash flow card alone when its lists are missing', async () => {
+    fetchSpy.mockImplementation(
+      workerFetch(
+        () => null,
+        (path, query) =>
+          path === '/api/analytics/cash-flow'
+            ? { income: 8500, expense: 2700 }
+            : analyticsAnswer(path, query)
+      )
+    )
+    await mountAnalytics()
+    await expectEveryTab(['analytics-flow'], 'broken')
+  })
+})
+
 describe('Analytics when nothing fails', () => {
   it('shows every card with its data, on every tab', async () => {
     await mountAnalytics()
