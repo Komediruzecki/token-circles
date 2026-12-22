@@ -217,10 +217,14 @@ describe('which accounts hold money', () => {
 })
 
 describe('asking for the home', () => {
-  it('asks when a counted housing loan has no property at all', () => {
+  it('asks while a counted housing loan has no property tied to it', () => {
     const mortgage = loan(1, INTEREST_FREE, { name: 'Example Mortgage' })
     expect(netWorthBook([], [mortgage]).lines('2025-10-31').asksForHome).toBe(true)
-    expect(netWorthBook([home()], [mortgage]).lines('2025-10-31').asksForHome).toBe(false)
+    // A car of one's own does not answer for the home its housing loan bought.
+    const ownCar = home({ id: 8, name: 'Example car' })
+    expect(netWorthBook([ownCar], [mortgage]).lines('2025-10-31').asksForHome).toBe(true)
+    const tied = { ...mortgage, property_account_id: 7 }
+    expect(netWorthBook([home()], [tied]).lines('2025-10-31').asksForHome).toBe(false)
     const car = loan(2, INTEREST_FREE, { name: 'Example car loan' })
     expect(netWorthBook([], [car]).lines('2025-10-31').asksForHome).toBe(false)
     const unanswered = { ...mortgage, in_net_worth: null }

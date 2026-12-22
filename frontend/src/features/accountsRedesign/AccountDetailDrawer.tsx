@@ -12,6 +12,7 @@ import { createMemo, createResource, For, Show } from 'solid-js'
 import { takesCreditLine } from '../../../../shared/accountSchema'
 import { checkDayLabel } from '../../../../shared/balanceAnchors'
 import { formatDate } from '../../../../shared/dateFormat'
+import { isPropertyAccount } from '../../../../shared/netWorth'
 import {
   buildTransactionFilterHash,
   buildTransactionsApiQuery,
@@ -375,7 +376,8 @@ export default function AccountDetailDrawer(props: AccountDetailDrawerProps) {
                   <circle cx="12" cy="12" r="9" />
                   <path d="M9 12.5l2 2 4-4.5" />
                 </svg>
-                Balance check
+                {/* A home's or a car's new value is a balance check on its day. */}
+                {isPropertyAccount(props.account.type) ? 'Update value' : 'Balance check'}
               </button>
             </Show>
           </div>

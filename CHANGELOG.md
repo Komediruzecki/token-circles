@@ -13,7 +13,7 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **A loan's older payments, linked in a few presses.** Month by month asks about what it found, one group at a time ("20 months in two parts"). The schedule then shows which months are paid, and when.
 - **Remembered, on Categories.** It lists the words and payees an import files by, and you can add, change or forget them.
 - **Teach a word from the import preview.** File a payee and it offers to file every payee with that word the same way. Nothing is remembered unless you press it.
-- **Net worth counts what your loans still owe.** Only the principal left to repay counts, never the interest to come, and loans you already have stay out until you say so.
+- **Net worth counts what your loans still owe, and what your home is worth.** Only the principal left to repay counts, never the interest to come, and loans you already have stay out until you say so. A home or a car can be an account worth its value today, and it counts together with the loan that paid for it.
 - **The Dashboard says what net worth is made of.** A line under the figure names your property and loans, or the loans left out, and it asks once about the loans you already have. A press on Net worth lists money, property and loans, each with its sum.
 - **"Is it you?" before your account changes.** A new email address, a passkey, two-step sign-in, an API token, signing out everywhere and deleting the account ask for your passkey, your password or a code by email.
 

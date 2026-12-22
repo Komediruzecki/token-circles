@@ -42,6 +42,7 @@ import {
   payeeWordStats,
   wordsRefusal,
 } from '../../../shared/payeeWords'
+import { moneyAccounts } from '../core/accountTypes'
 import { createdRow } from '../core/afterLostAnswer'
 import { apiGet, apiPost, apiPut, getLocalCurrency, listRows, showToast } from '../core/api'
 import { ApiError, plainMessage } from '../core/apiError'
@@ -103,6 +104,7 @@ interface CategoryRow extends KindedCategory {
 interface AccountRow {
   id: number
   name: string
+  type?: string
 }
 
 interface ChargeRow extends DetectableTransaction {
@@ -292,7 +294,10 @@ export function SubscriptionScanPanel(props: SubscriptionScanPanelProps) {
       const cats = listRows<CategoryRow>(catsRes)
       setCategories(cats)
       setScannedBills(bills)
-      setAccounts(new Map(listRows<AccountRow>(accountsRes).map((a) => [a.id, a.name])))
+      // The accounts money moves through: a home or a car pays no subscription.
+      setAccounts(
+        new Map(moneyAccounts(listRows<AccountRow>(accountsRes)).map((a) => [a.id, a.name]))
+      )
       setNothingToScan(txns.length === 0)
       // The profile's rows as the runtimes read them for payee words: the holder's own name is no
       // payee, and words that name nobody are neither offered nor tracked by.

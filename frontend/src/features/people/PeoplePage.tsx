@@ -45,6 +45,7 @@ import { GlobalHeaderActions } from '../../components/GlobalUtility/GlobalHeader
 import InfoTip, { InfoTipRow } from '../../components/InfoTip'
 import PageTitle from '../../components/PageTitle'
 import { Writable } from '../../components/WriteGate'
+import { moneyAccounts } from '../../core/accountTypes'
 import { createdRow, savedButNotShown } from '../../core/afterLostAnswer'
 import { api, apiPost, formatCurrency, getLocalCurrency, showToast } from '../../core/api'
 import { ApiError, isAnswerLost, plainMessage } from '../../core/apiError'
@@ -259,7 +260,8 @@ export default function PeoplePage() {
       if (seq !== loadSeq) return
       const activeId = activeProfileId()
       setSummary(sum)
-      setAccounts(rowsOfProfile(Array.isArray(accts) ? accts : [], activeId))
+      // A payment to or from a person moves money: never through a home or a car.
+      setAccounts(moneyAccounts(rowsOfProfile(Array.isArray(accts) ? accts : [], activeId)))
       setCategories(rowsOfProfile(Array.isArray(cats) ? cats : [], activeId))
     } catch (err) {
       if (seq !== loadSeq) return

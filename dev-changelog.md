@@ -9,6 +9,34 @@ All notable changes to Token Circles are documented here. The format is based on
 
 ## [Unreleased]
 
+### Net worth on Accounts, in Add account and on a loan's form (part 3)
+
+- **Accounts**, for someone with a property or a counted loan (`netWorthMode`): "Net worth" first
+  across the full width, then Cash & checking (unknown types with it), Savings & invest, Property
+  and Owed (cards less the counted loans), which add up to it; a "Property" group ("Value from 1 Dec",
+  the day of its latest value) and a "Loans" group (what each owes, its next payment, the year when
+  it is not this year; a press opens the loan). The circles hold money accounts only, with all of net
+  worth in the middle. Everyone else keeps the page as it was, to the pixel. The page reads
+  `/api/dashboard/net-worth` and `/api/loans` beside the accounts.
+- **Add account** offers Property: Name, Type, Worth and On (today until changed), nothing else
+  (`isPropertyForm`). Editing a property offers its switch, "Counts in net worth", which says what
+  it takes along ("Sample Home Loan with it"). Its drawer's Balance check reads "Update value".
+- **The loan's form**: "Property" (the profile's homes and cars, or none) and the switch "Counts in
+  net worth" above "Match my bank to the cent", saying what it takes along ("Sample Flat and
+  Renovation loan with it"). A loan not answered yet stays so until the switch is moved.
+- **"Add your home's value"** on the question and in the drawer's Property part opens Add account on
+  Property (`#accounts?add=property`); once it is saved, the loans the question named are counted
+  (`netWorthHome.ts`). The drawer asks while a counted housing loan has no property tied to it,
+  whatever else is owned.
+- **Pickers offer money accounts only** (`moneyAccounts`, keeping a row's own account on an edit):
+  the transaction form, recurring entries, quick entry, people, the statement import, setup and the
+  subscription scan's names. Only the Accounts dialog offers Property.
+- **Examples**: the High profile owns "Home" and "Rental flat", tied to the Home Mortgage and the
+  Investment Property Loan, each worth a little more than was borrowed.
+- Tests: `tests/net-worth-accounts.spec.ts` (the page without and with a home, the tiles adding up,
+  both groups, Add account on Property, the loan's form, the transaction picker, Add your home's
+  value), the seed's ties, and the account type choices.
+
 ### Net worth on the Dashboard: the line, the question, the drawer (part 2)
 
 - **The line** under Net worth's change (`netWorthParts.ts` `netWorthLine`): "Property €230,000 ·

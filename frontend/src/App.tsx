@@ -35,6 +35,7 @@ import PasskeyNudge from './components/PasskeyNudge'
 import profileStyles from './components/Profile.module.css'
 import TotalsOnlyPage from './components/TotalsOnlyPage'
 import { ReadOnlyPage, showReadOnlyNotice, ViewOnlyBanner } from './components/WriteGate'
+import { moneyAccounts } from './core/accountTypes'
 import { api, toast, waitsForConfirmLink } from './core/api.js'
 import {
   STORAGE_OPENED_EVENT,
@@ -489,7 +490,8 @@ export function App() {
     isOpen: quickEntryOpen,
     enabled: quickEntryReadable,
     track: () => [state.profileVersion, entityVersion('accounts')],
-    read: () => api.getAccounts('active'),
+    // A quick entry goes into an account money moves through, never a home or a car.
+    read: async () => moneyAccounts(await api.getAccounts('active')),
     keep: { list: 'accounts', owner: entryQueueOwner },
   })
 
