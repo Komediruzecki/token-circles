@@ -27,6 +27,8 @@ vi.mock('../../../core/api', async (importOriginal) => {
 })
 
 import { api } from '../../../core/api'
+import { __forgetSharedReadForTest } from '../../../core/dataVersions'
+import { BILLS_PATH } from '../../dashboardRedesign/dashboardBills'
 
 vi.mock('../../../core/pageVisibility', async (importOriginal) => {
   const actual = await importOriginal<typeof PageVisModule>()
@@ -76,6 +78,9 @@ beforeEach(() => {
   vi.spyOn(api, 'getTags').mockImplementation(
     (...args: unknown[]) => mockGetTags(...args) as Promise<never>
   )
+  // Budgets reads the bills through the answer it shares with the Activity bell (dashboardBills).
+  __forgetSharedReadForTest(BILLS_PATH)
+  vi.spyOn(api, 'getBills').mockResolvedValue([])
   vi.spyOn(api, 'getTransactionYears').mockImplementation(
     (...args: unknown[]) => mockGetTransactionYears(...args) as Promise<never>
   )
