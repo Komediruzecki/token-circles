@@ -320,6 +320,68 @@ export const loanHistory = [
     }
   ),
 
+  scenario(
+    "one month's links go back together: both parts, both months of one payment for two, all or none",
+    async (api, expect) => {
+      const { fixture, seed } = await charges(api, expect);
+      const loan = await exactLoan(api, expect, fixture);
+      await linkLatest(api, expect, loan, fixture, seed);
+      const proposal = await history(api, expect, loan);
+      const split = proposal.questions.find((q: Json) => q.kind === 'split')!;
+      const double = proposal.questions.find((q: Json) => q.kind === 'double')!;
+      for (const q of [split, double]) {
+        expectOk(
+          expect,
+          await api.post(`/api/loans/${loan}/payments`, { links: q.links }),
+          `POST the ${String(q.kind)}`
+        );
+      }
+      const linked = (await history(api, expect, loan)).linked as Json[];
+      const rowsOf = (q: Json) =>
+        linked.filter(
+          (l) =>
+            l.source === 'loan' && q.links.some((p: Json) => p.transaction_id === l.transaction_id)
+        );
+      expect(rowsOf(split)).toHaveLength(2);
+      expect(rowsOf(double)).toHaveLength(2);
+
+      // One id that is not the loan's (another loan's, or gone) leaves every row as it was.
+      const other = await added(api, expect, '/api/loans', loanForm({ name: 'Second loan' }));
+      const theirs = await api.post(`/api/loans/${other}/payments`, {
+        links: [{ transaction_id: null, due_date: today(), role: 'installment', amount: 150.4 }],
+      });
+      expectOk(expect, theirs, 'POST paid another way on the second loan');
+      const theirId = ((await history(api, expect, other)).linked as Json[])[0]!.id as number;
+      const ids = rowsOf(split).map((l) => l.id as number);
+      for (const extra of [theirId, 987654]) {
+        const refused = await api.delete(`/api/loans/${loan}/payments`, {
+          payment_ids: [...ids, extra],
+        });
+        expect(refused.status).toBe(404);
+        expect(refused.body.error).toBe(LOAN_HISTORY_MESSAGES.runMissing);
+      }
+      expect((await history(api, expect, loan)).counts.linked).toBe(1 + 1 + 2);
+      expect((await api.delete(`/api/loans/${loan}/payments`, { payment_ids: [] })).status).toBe(
+        400
+      );
+
+      const back = await api.delete(`/api/loans/${loan}/payments`, { payment_ids: ids });
+      expectOk(expect, back, 'DELETE the split month');
+      expect(back.body).toMatchObject({ removed: 2 });
+      const twice = await api.delete(`/api/loans/${loan}/payments`, {
+        payment_ids: rowsOf(double).map((l) => l.id as number),
+      });
+      expectOk(expect, twice, 'DELETE both months of the double');
+      expect(twice.body).toMatchObject({ removed: 2 });
+      const after = await history(api, expect, loan);
+      expect(after.counts.linked).toBe(1);
+      expect(after.questions.map((q: Json) => q.key)).toEqual(
+        expect.arrayContaining([split.key, double.key])
+      );
+      expect((await history(api, expect, other)).counts.linked).toBe(1);
+    }
+  ),
+
   scenario("the bill matcher leaves a loan's charge alone", async (api, expect) => {
     const day = today();
     const charge = await addTransaction(api, expect, {
@@ -401,6 +463,17 @@ export const loanHistory = [
         'POST paid another way'
       );
       const kept = await history(api, expect, loan);
+      // Each run says when it was linked, and each charge its category, for the review to show.
+      const runs = kept.linked.filter((l: Json) => l.source === 'loan');
+      expect(runs.length).toBeGreaterThan(0);
+      expect(runs.every((l: Json) => typeof l.created_at === 'string' && l.created_at !== '')).toBe(
+        true
+      );
+      expect(
+        kept.linked
+          .filter((l: Json) => l.charge !== null)
+          .every((l: Json) => 'category_id' in l.charge)
+      ).toBe(true);
 
       const restored = await restoredAsIs(api, expect);
       const list = (await restored.get('/api/loans')).body as Json[];

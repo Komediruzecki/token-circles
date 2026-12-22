@@ -3,7 +3,7 @@
  * carry it there and back exactly, and survive being edited by hand.
  */
 import { describe, expect, it } from 'vitest'
-import { formatPick, loansHash, parseLoansHash, parsePick } from '../loanRoute'
+import { formatPick, loanReviewHash, loansHash, parseLoansHash, parsePick } from '../loanRoute'
 import type { LoansRoute, ScenarioPick } from '../loanRoute'
 
 const PICKS: [ScenarioPick, string][] = [
@@ -189,5 +189,18 @@ describe('round up in the address', () => {
     expect(formatPick({ choice: { template: 'round-up', target: 1100 }, mode: 'lower' })).toBe(
       'round-up.1100'
     )
+  })
+})
+
+describe("the review of a loan's payments", () => {
+  it('is Month by month with review=1, read back as written', () => {
+    expect(loanReviewHash(12)).toBe('#loans/12/schedule?review=1')
+    expect(parseLoansHash('#loans/12/schedule?review=1')).toMatchObject({
+      view: 'loan',
+      loanId: 12,
+      tab: 'schedule',
+      review: true,
+    })
+    expect(parseLoansHash('#loans/12/schedule')).not.toHaveProperty('review')
   })
 })

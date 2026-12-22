@@ -1,12 +1,14 @@
 /**
- * One loan: its name and where it stands, then three tabs. Compare (what a what-if changes),
- * Month by month (the schedule) and Extra payments (what is saved on the loan).
+ * One loan: its name and where it stands, then its tabs. Compare (what a what-if changes),
+ * Month by month (the review of its payments, for someone who may change it, above the schedule
+ * with its Paid column), Extra payments and Costs. The payment history is read here once
+ * (loanHistoryApi.ts) for the payment panel, the review and the Paid column.
  *
  * The page runs the shared engine on the loan as stored, so every figure here is the schedule the
  * calculate route returns. Local-first rows carry their rate periods and extra payments; the
  * Worker's list does not, so in cloud mode the loan's own read supplies them.
  */
-import { createEffect, createMemo, For, Match, Show, Switch } from 'solid-js'
+import { createEffect, createMemo, createSignal, For, Match, Show, Switch } from 'solid-js'
 import { nextPaymentMonth, runScenario, templateOptions } from '../../../../shared/loanScenarios'
 import { amortizeLoan, followsBank } from '../../../../shared/loanSchedule'
 import ConfirmButton from '../../components/ConfirmButton'
@@ -14,18 +16,26 @@ import { apiDelete, errorStatus, formatCurrency, showToast } from '../../core/ap
 import { plainMessage } from '../../core/apiError'
 import { invalidateEntity } from '../../core/dataVersions'
 import { localToday } from '../../utils/period'
+import { landing } from './landing'
 import LoanCompare from './LoanCompare'
 import { monthLong } from './loanCopy'
 import LoanCosts from './LoanCosts'
 import { engineInput, savedExtras } from './loanData'
 import LoanExtras from './LoanExtras'
+import { createLoanHistory } from './loanHistoryApi'
+import { LoanPaidSheet } from './LoanPaidSheet'
 import { LoanPaymentPanel } from './LoanPaymentPanel'
 import { createLoanRecord } from './loanRecord'
+import LoanReview, { createNames } from './LoanReview'
+import { interimCell, paidCells, takenBackLine } from './loanReview'
+import { createReviewActions } from './loanReviewActions'
 import { LOAN_TABS, loansHash } from './loanRoute'
 import styles from './Loans.module.css'
 import LoanSchedule, { dayLabel } from './LoanSchedule'
+import type { LinkedPayment, LoanPaymentRole } from '../../../../shared/loanHistory/types'
 import type { Formats } from './loanCopy'
 import type { LoanRow, SavedExtra } from './loanData'
+import type { AddToPlan } from './LoanReview'
 import type { LoansRoute, LoanTab, ScenarioPick } from './loanRoute'
 import type { ListStatus } from './LoansOverview'
 
@@ -111,7 +121,63 @@ export default function LoanDetail(props: Props) {
   })
 
   const go = (tab: LoanTab) => {
-    props.navigate({ ...props.route, tab })
+    props.navigate({ ...props.route, tab, review: undefined })
+  }
+
+  // The loan's payment history, read on its page only: the panel's line and the review share it.
+  const historyLoan = () =>
+    props.row ? { id: props.row.id, profile_id: props.row.profile_id } : undefined
+  const history = createLoanHistory(historyLoan)
+  const names = createNames(
+    () => historyLoan() ?? { id: 0, profile_id: 0 },
+    () => props.formats
+  )
+  const actions = createReviewActions(() => historyLoan() ?? { id: 0, profile_id: 0 }, history)
+  // The Paid cell whose payment is open: its date, and its role (the interim interest has a row).
+  const [paidOpen, setPaidOpen] = createSignal<{ date: string; role: LoanPaymentRole } | null>(null)
+  const paidCellEls = new Map<string, HTMLTableCellElement>()
+  let scheduleTable: HTMLDivElement | undefined
+  const cellKey = (open: { date: string; role: LoanPaymentRole }) =>
+    open.role === 'interim' ? `interim:${open.date}` : open.date
+  // "Add to the plan" from a link's toast: the form it opens, with the day and the amount in it.
+  const [prefill, setPrefill] = createSignal<AddToPlan | null>(null)
+  const addToPlan = (item: AddToPlan) => {
+    setPrefill(item)
+    props.navigate({
+      ...props.route,
+      tab: item.role === 'fee' ? 'costs' : 'extras',
+      review: undefined,
+    })
+  }
+  // What a press is taking back shows as taken back at once.
+  const takenBack = (l: LinkedPayment) =>
+    actions.hidden().has(`l:${String(l.id)}`) ||
+    (l.run_id !== null && actions.hidden().has(`r:${l.run_id}`))
+  const paid = createMemo(() => {
+    const p = history.latest()
+    const rows = plan()?.rows
+    return p && rows
+      ? paidCells(
+          p,
+          rows.map((r) => r.date),
+          today,
+          takenBack
+        )
+      : undefined
+  })
+  const interimPaid = createMemo(() => {
+    const interim = explained()?.interim
+    const p = history.latest()
+    return interim && p ? interimCell(p, interim.to, today, takenBack) : undefined
+  })
+  // The sheet's Take back: focus and the page stay on the cell it was opened from.
+  const takeBackMonth = (rows: LinkedPayment[], open: { date: string; role: LoanPaymentRole }) => {
+    const settle = landing(null, {
+      then: () => [paidCellEls.get(cellKey(open)), scheduleTable],
+      keepPlace: true,
+    })
+    setPaidOpen(null)
+    actions.takeBackRows(rows, takenBackLine(rows), settle)
   }
 
   // On a phone the tabs are wider than the screen and scroll sideways, edge to edge: the open one
@@ -264,6 +330,11 @@ export default function LoanDetail(props: Props) {
                 loan={row()}
                 canWrite={props.canWrite}
                 money={props.formats.money}
+                history={history}
+                reviewShown={props.route.tab === 'schedule'}
+                onOpenSchedule={(review) => {
+                  props.navigate({ ...props.route, tab: 'schedule', review: review || undefined })
+                }}
               />
 
               <Show when={!props.canWrite}>
@@ -334,6 +405,20 @@ export default function LoanDetail(props: Props) {
                     />
                   </Match>
                   <Match when={props.route.tab === 'schedule'}>
+                    <Show when={props.canWrite}>
+                      <LoanReview
+                        loan={row()}
+                        history={history}
+                        actions={actions}
+                        names={names}
+                        focusOnOpen={props.route.review === true}
+                        onFocused={() => {
+                          props.navigate({ ...props.route, review: undefined }, { replace: true })
+                        }}
+                        onAddToPlan={addToPlan}
+                        afterReview={() => scheduleTable}
+                      />
+                    </Show>
                     <div data-test-id="loans-amortization">
                       <LoanSchedule
                         rows={plan()!.rows}
@@ -344,8 +429,29 @@ export default function LoanDetail(props: Props) {
                         interim={explained()?.interim}
                         startDate={input()!.start_date}
                         followsBank={followsBank(input()!)}
+                        paid={paid()}
+                        interimPaid={interimPaid()}
+                        onOpenPaid={(date, role) => setPaidOpen({ date, role })}
+                        paidCellRef={(date, el) => paidCellEls.set(date, el)}
+                        tableRef={(el) => (scheduleTable = el)}
                       />
                     </div>
+                    <Show when={history.latest() ? paidOpen() : null} keyed>
+                      {(open) => (
+                        <LoanPaidSheet
+                          dueDate={open.date}
+                          role={open.role}
+                          proposal={history.latest()!}
+                          names={names}
+                          canWrite={props.canWrite}
+                          onTakeBack={(rows) => {
+                            takeBackMonth(rows, open)
+                          }}
+                          onClose={() => setPaidOpen(null)}
+                          returnTo={() => paidCellEls.get(cellKey(open))}
+                        />
+                      )}
+                    </Show>
                   </Match>
                   <Match when={props.route.tab === 'costs'}>
                     <LoanCosts
@@ -360,6 +466,8 @@ export default function LoanDetail(props: Props) {
                       ownerName={props.ownerName}
                       formats={props.formats}
                       today={today}
+                      prefill={prefill()?.role === 'fee' ? prefill() : null}
+                      onPrefilled={() => setPrefill(null)}
                     />
                   </Match>
                   <Match when={props.route.tab === 'extras'}>
@@ -379,6 +487,8 @@ export default function LoanDetail(props: Props) {
                       followsBank={followsBank(input()!)}
                       focusAdd={props.pendingExtra}
                       onFocusAdd={props.onPendingExtraDone}
+                      prefill={prefill()?.role === 'extra' ? prefill() : null}
+                      onPrefilled={() => setPrefill(null)}
                       formats={props.formats}
                       onDelete={deleteExtra}
                       onEditRates={() => {

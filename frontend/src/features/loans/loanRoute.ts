@@ -4,7 +4,8 @@
  * A comparison lives in the query, not in storage (decision R7), so it survives a reload and can
  * be bookmarked: `#loans/12/compare?b=one-payment.10000.12.lower&a=more-each-month.100.shorten`.
  * `b` is the what-if being looked at; `a`, when present, is one pinned with "Use as A" to compare
- * against instead of the loan as planned.
+ * against instead of the loan as planned. `review=1` opens Month by month at the review of the
+ * loan's payments: `#loans/12/schedule?review=1`.
  *
  * A pick is written `<template>.<value>…[.<mode>]`, its values in the order of FIELDS and every
  * one a whole number: the presets always are. The parser is defensive, because a URL is typed,
@@ -35,6 +36,8 @@ export type LoansRoute =
       tab: LoanTab
       b: ScenarioPick | null
       a: ScenarioPick | null
+      /** Month by month opened at the review of its payments (`?review=1`). */
+      review?: boolean
     }
 
 /** Each template's values, in the order the address writes them, with the range each may take. */
@@ -115,6 +118,7 @@ export function parseLoansHash(hash: string): LoansRoute | null {
     b,
     // A pinned pick is one scenario, never both modes at once.
     a: a && a.mode === 'both' ? { ...a, mode: 'shorten' } : a,
+    ...(params.get('review') === '1' ? { review: true } : {}),
   }
 }
 
@@ -130,6 +134,7 @@ export function loansHash(route: LoansRoute, keep?: URLSearchParams): string {
   const params = new URLSearchParams()
   if (route.b) params.set('b', formatPick(route.b))
   if (route.a) params.set('a', formatPick(route.a))
+  if (route.review) params.set('review', '1')
   const rest = withoutPicks(keep)
   const query = [params.toString(), rest].filter(Boolean).join('&')
   return `#loans/${route.loanId}/${route.tab}${query ? `?${query}` : ''}`
@@ -140,6 +145,7 @@ function withoutPicks(keep: URLSearchParams | undefined): string {
   const rest = new URLSearchParams(keep)
   rest.delete('a')
   rest.delete('b')
+  rest.delete('review')
   return rest.toString()
 }
 
@@ -147,4 +153,9 @@ function withoutPicks(keep: URLSearchParams | undefined): string {
 export function currentQuery(hash: string = window.location.hash): URLSearchParams {
   const q = hash.indexOf('?')
   return new URLSearchParams(q < 0 ? '' : hash.slice(q + 1))
+}
+
+/** The address of a loan's payment review: Month by month, at the review. */
+export function loanReviewHash(loanId: number): string {
+  return loansHash({ view: 'loan', loanId, tab: 'schedule', b: null, a: null, review: true })
 }
