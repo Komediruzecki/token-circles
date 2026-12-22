@@ -39,8 +39,9 @@ import {
   totalText,
 } from './parts'
 import { PayeePanel } from './PayeePanel'
-import { reasonText } from './reasonText'
+import { reasonText, spelled } from './reasonText'
 import { pickName } from './review'
+import { WordOffer } from './Teach'
 import type { JSX } from 'solid-js'
 import type { CategoryChoice, ImportFiling } from '../../../../shared/filing/planFiling'
 import type { DeckEnd } from './CategoryDeck'
@@ -82,6 +83,8 @@ function ReviewSection(props: CategoryReviewProps) {
   const [deck, setDeck] = createSignal(false)
   const [filedOpen, setFiledOpen] = createSignal(false)
   const [most, setMost] = createSignal(PAGE)
+  /** What teaching a word did, said once to a screen reader. */
+  const [said, setSaid] = createSignal('')
   let section!: HTMLElement
   let findField: HTMLInputElement | undefined
   const rowButtons = new Map<string, HTMLButtonElement>()
@@ -233,7 +236,16 @@ function ReviewSection(props: CategoryReviewProps) {
           <DonePayee
             {...common}
             option={pickedOption(choice(), props.categories)}
+            byWord={review.filedByWord(payee)}
             selected={isSelected()}
+            word={
+              <WordOffer
+                review={review}
+                payee={payee}
+                categories={props.categories}
+                announce={setSaid}
+              />
+            }
             onUndo={() => {
               review.unpick(payee)
               // The button pressed is gone: the payee's own line holds the focus instead.
@@ -253,6 +265,14 @@ function ReviewSection(props: CategoryReviewProps) {
       data-test-id="category-review"
       on:keydown={onKeyDown}
     >
+      <span
+        class={styles.srOnly}
+        role="status"
+        aria-live="polite"
+        data-test-id="category-review-said"
+      >
+        {said()}
+      </span>
       <div class={styles.columns} classList={{ [styles.wide]: wide() && shown() !== null }}>
         <div class={styles.stack}>
           <Show when={review.open().length > 0}>
@@ -416,6 +436,7 @@ function ReviewSection(props: CategoryReviewProps) {
             <aside class={styles.pane} aria-label={payee.payee} data-test-id="category-panel">
               <PayeePanel
                 payee={payee}
+                review={review}
                 categories={props.categories}
                 pick={review.pickOf(payee)}
                 findRef={(el) => (findField = el)}
@@ -435,6 +456,7 @@ function ReviewSection(props: CategoryReviewProps) {
           <PayeeSheet label={payee.payee} onClose={() => setSheet(false)}>
             <PayeePanel
               payee={payee}
+              review={review}
               categories={props.categories}
               pick={review.pickOf(payee)}
               onPick={(choice) => {
@@ -591,7 +613,14 @@ function OpenPayee(
 }
 
 function DonePayee(
-  props: PayeeRowProps & { option: Pick<PickOption, 'name' | 'icon'>; onUndo: () => void }
+  props: PayeeRowProps & {
+    option: Pick<PickOption, 'name' | 'icon'>
+    /** The word the person taught on another payee that filed this one; null for their pick. */
+    byWord: string | null
+    /** "Every “konoba”" and what became of it. */
+    word: JSX.Element
+    onUndo: () => void
+  }
 ) {
   return (
     <li
@@ -627,6 +656,16 @@ function DonePayee(
       >
         Undo
       </button>
+      <div class={styles.doneWord}>
+        <Show when={props.byWord}>
+          {(word) => (
+            <span class={styles.wordNote} data-test-id="category-review-by-word">
+              By “{spelled(word(), props.payee.rows[0]!.description)}”
+            </span>
+          )}
+        </Show>
+        {props.word}
+      </div>
     </li>
   )
 }

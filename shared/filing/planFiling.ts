@@ -7,17 +7,19 @@ import { FALLBACK_CATEGORY } from '../bankImport/categoryRules';
 import { filedMarkOf } from '../filedBy';
 import { sourceCounterparty } from '../transactionSources';
 import { isCatchAllName, saysNoCategory } from './catchAll';
-import { answerRows } from './fileRows';
+import { filingEngine } from './fileRows';
 import { categoryKeyOf } from './keywords';
 import { NEW_LEDGER_ROWS, UNMATCHED_CATEGORY, USUAL_CATEGORIES } from './policy';
 import { readRemembered } from './remembered';
+import { planTeaching, readTeachRequest, teachFacts } from './teach';
 import type { CategoryRuleSet } from '../bankImport/types';
 import type { FiledBy } from '../filedBy';
 import type { FilingReason } from './decide';
 import type { FiledRow, RowAnswer, RowToFile } from './fileRows';
-import type { CategoryKey, Direction } from './history';
+import type { CategoryKey, Direction, FilingRow } from './history';
 import type { FilingCategory } from './keywords';
 import type { StoredRemembered } from './remembered';
+import type { CatchAllRow, PlannedTeaching, TaughtRow, TeachFacts } from './teach';
 
 /** A category the profile has, or one the import would make under that name. */
 export type OfferedCategory = { id: number; name: string } | { name: string };
@@ -65,6 +67,8 @@ export interface ImportFiling {
    * No guess about that row, and never filed by.
    */
   usual: Record<Direction, OfferedCategory[]>;
+  /** For a preview: the words its payees can be taught by, and their earlier rows (teach.ts). */
+  teach?: TeachFacts;
 }
 
 /**
@@ -120,6 +124,8 @@ export interface FilingCandidate {
 
 /** A stored transaction, with who filed it (shared/filedBy.ts). */
 export interface FilingHistoryRow {
+  /** Its id, for the rows a taught word moves from the catch-all (teach.ts). */
+  id?: unknown;
   type: unknown;
   date: unknown;
   description: unknown;
@@ -161,7 +167,11 @@ export function planFiling(args: {
   isAppCategory: (name: string) => boolean;
   /** The profile's category_mappings rows: its remembered words and payees (remembered.ts). */
   remembered?: readonly StoredRemembered[];
-}): { byIndex: Map<number, PlannedFiling>; filing: ImportFiling } {
+  /** What the request teaches beside its picks (teach.ts `readTeachRequest`). */
+  teach?: unknown;
+  /** A dry run: the answer carries the review's facts, and nothing is taught. */
+  preview?: boolean;
+}): { byIndex: Map<number, PlannedFiling>; filing: ImportFiling; teaching: PlannedTeaching } {
   const { categories } = args;
   const byId = new Map(categories.map((category) => [category.id, category]));
   const isLoan = (key: CategoryKey): boolean => {
@@ -218,7 +228,8 @@ export function planFiling(args: {
     const chosen = choiceOf(row, type);
     if (chosen) byIndex.set(row.index, chosen);
   }
-  if (open.length === 0) return { byIndex, filing };
+  const teaching: PlannedTeaching = { entries: [], moves: [] };
+  if (open.length === 0) return { byIndex, filing, teaching };
 
   const filed: FiledRow[] = [];
   // What a category's name says about its rows holds for the stored rows and the import's own.
@@ -227,8 +238,29 @@ export function planFiling(args: {
   const teachingIds = new Set(
     categories.filter((category) => teaches(category.name)).map((category) => category.id)
   );
+  const catchAllNames = new Map(
+    categories
+      .filter((category) => isCatchAllName(category.name) && !args.isAppCategory(category.name))
+      .map((category) => [category.id, category.name])
+  );
+  const heldUnder: { id: number | null; row: FilingRow; categoryId: number; name: string }[] = [];
   for (const row of args.stored) {
     if (row.type !== 'expense' && row.type !== 'income') continue;
+    if (typeof row.category_id === 'number' && catchAllNames.has(row.category_id)) {
+      heldUnder.push({
+        id: typeof row.id === 'number' ? row.id : null,
+        row: {
+          date: text(row.date).slice(0, 10),
+          direction: row.type,
+          description: text(row.description),
+          counterparty: sourceCounterparty(row.type, row.beneficiary, row.payor),
+          amount: Number(row.amount) || 0,
+        },
+        categoryId: row.category_id,
+        name: catchAllNames.get(row.category_id)!,
+      });
+      continue;
+    }
     if (typeof row.category_id !== 'number' || !teachingIds.has(row.category_id)) continue;
     const mark = filedMarkOf(row);
     // The app's own filing, untouched, is no evidence for the next one.
@@ -272,24 +304,27 @@ export function planFiling(args: {
     return { id, name: byId.get(id)!.name };
   };
 
-  const { answers, usual } = answerRows(
-    open.map(({ row, type, guess }): RowToFile => ({
+  // Only those whose category the profile still has, and never one only the import files by.
+  const rememberedNow = (args.remembered ?? []).flatMap((stored) => {
+    const entry = readRemembered(stored);
+    if (!entry) return [];
+    if (entry.category === null) return [entry];
+    const category = byId.get(Number(entry.category.slice(1)));
+    return category && !args.isAppCategory(category.name) ? [entry] : [];
+  });
+  const engine = filingEngine(filed, args.rules, categories, rememberedNow);
+  const toFile = new Map<number, RowToFile>();
+  const answers = new Map<number, RowAnswer>();
+  for (const { row, type, guess } of open) {
+    const one: RowToFile = {
       index: row.index,
       row: read(row, type),
       ...(guess === undefined ? {} : { guess }),
-    })),
-    filed,
-    args.rules,
-    categories,
-    // Only those whose category the profile still has, and never one only the import files by.
-    (args.remembered ?? []).flatMap((stored) => {
-      const entry = readRemembered(stored);
-      if (!entry) return [];
-      if (entry.category === null) return [entry];
-      const category = byId.get(Number(entry.category.slice(1)));
-      return category && !args.isAppCategory(category.name) ? [entry] : [];
-    })
-  );
+    };
+    toFile.set(row.index, one);
+    answers.set(row.index, engine.answer(one));
+  }
+  const usual = engine.usual();
   for (const type of ['expense', 'income'] as const) {
     filing.usual[type] = usual[type]
       .filter((key) => !isLoan(key))
@@ -343,7 +378,61 @@ export function planFiling(args: {
       byIndex.set(row.index, { name: UNMATCHED_CATEGORY ?? '', id: null, by: null, chosen: false });
     }
   }
-  return { byIndex, filing };
+
+  const catchAll = (): CatchAllRow[] =>
+    heldUnder.map(({ id, row, categoryId, name }) => ({
+      id,
+      row: engine.read(row),
+      categoryId,
+      categoryName: name,
+    }));
+  if (args.preview) {
+    filing.teach = teachFacts({
+      open: open.map(({ row }) => ({
+        payeeKey: answers.get(row.index)!.payeeKey,
+        row: engine.read(toFile.get(row.index)!.row),
+      })),
+      evidence: filed.map(({ row, category }) => ({ row: engine.read(row), category })),
+      catchAll: catchAll(),
+      remembered: rememberedNow,
+    });
+    return { byIndex, filing, teaching };
+  }
+  const request = readTeachRequest(args.teach);
+  const taught: TaughtRow[] = open.map(({ row, type, given: word }) => {
+    // A catch-all the sheet gives, and kept, is what the row is written under.
+    const planned = byIndex.get(row.index) ?? {
+      name: word ?? '',
+      id: null,
+      by: null,
+      chosen: false,
+    };
+    const name = planned.name.trim();
+    return {
+      index: row.index,
+      row: read(row, type),
+      payeeKey: answers.get(row.index)!.payeeKey,
+      category:
+        name === ''
+          ? null
+          : planned.id !== null
+            ? `#${planned.id}`
+            : categoryKeyOf(categories, name, type),
+      teaches: name !== '' && teaches(name),
+      picked: planned.chosen && planned.by === null,
+      accepted: planned.by === 'accepted',
+    };
+  });
+  const planned = planTeaching({
+    request,
+    rows: taught,
+    read: engine.read,
+    stored: args.remembered ?? [],
+    catchAll: request?.words.some(({ move }) => move) ? catchAll() : [],
+    learn: engine.learn,
+    nextTime: (index, entries) => engine.answer(toFile.get(index)!, entries).file?.category ?? null,
+  });
+  return { byIndex, filing, teaching: planned };
 }
 
 /** What a row filed for this reason is recorded as (shared/filedBy.ts). */

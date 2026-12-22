@@ -1,5 +1,6 @@
 import { createExecutionContext, env, waitOnExecutionContext } from 'cloudflare:test';
 import { recordStops, stopWriter } from '../src/remembered';
+import { teachWriter, writeTeaching } from '../src/teach';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import worker, { type Env } from '../src/index';
 import { sessionCookie } from './helpers/session';
@@ -113,6 +114,11 @@ function apiFor(
       stopWriter.recordStops = broken
         ? () => Promise.reject(new Error('a stop that cannot be written'))
         : recordStops;
+    },
+    breakTeach: (broken) => {
+      teachWriter.writeTeaching = broken
+        ? () => Promise.reject(new Error('a teach that cannot be written'))
+        : writeTeaching;
     },
   };
   return api;

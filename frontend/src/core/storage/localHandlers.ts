@@ -154,6 +154,7 @@ export {
   rememberedListAll,
   rememberedPreview,
 } from './handlers/remembered'
+export { rememberedTeach, rememberedUntaught } from './handlers/teach'
 
 // Category Mappings
 export {

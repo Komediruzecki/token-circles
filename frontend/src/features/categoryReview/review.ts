@@ -7,13 +7,16 @@
  * sends the picks with the import (features/import/importFlow.ts).
  */
 import { createMemo, createSignal } from 'solid-js'
+import { offeredWord, wordCounts, wordKey } from '../../../../shared/filing/teach'
 import type { Accessor } from 'solid-js'
+import type { CategoryKey } from '../../../../shared/filing/history'
 import type {
   CategoryChoice,
   CategoryOffer,
   OfferedCategory,
   RowFiling,
 } from '../../../../shared/filing/planFiling'
+import type { TeachFacts, TeachRequest } from '../../../../shared/filing/teach'
 
 /** A category the person can pick: one the profile has, or one the import would make. */
 export interface PickableCategory {
@@ -117,14 +120,42 @@ export function payeesOf(rows: Iterable<RowFiling>): { open: ReviewPayee[]; file
 
 export type CategoryReviewState = ReturnType<typeof createCategoryReview>
 
+/** A word the person taught on a payee: it goes where that payee's rows go, and leaves with them. */
+export interface TaughtWord {
+  word: string
+  /** The payee it was taught on: its rows' key, and its key in the review. */
+  payeeKey: string
+  source: string
+  /** Move the stored rows under the catch-all that hold it. */
+  move: boolean
+}
+
+/** A pick's category as the engine names it: `#12`, `=name`; null for none. */
+const keyOfChoice = (choice: CategoryChoice): CategoryKey | null =>
+  'none' in choice
+    ? null
+    : 'id' in choice
+      ? `#${choice.id}`
+      : `=${choice.name.trim().toLowerCase()}`
+
 /**
  * How many payees one press files at most. Each with its category, they and the button under them
  * fit a small phone's screen: the button never files a row that is out of sight.
  */
 export const PER_PRESS = 5
 
-export function createCategoryReview(rows: Accessor<Iterable<RowFiling>>) {
+export function createCategoryReview(
+  rows: Accessor<Iterable<RowFiling>>,
+  /** What the dry run says about the words its payees can be taught by (shared/filing/teach.ts). */
+  facts: Accessor<TeachFacts | undefined> = () => undefined
+) {
   const [picks, setPicks] = createSignal<ReadonlyMap<string, CategoryChoice>>(new Map())
+  const [taught, setTaught] = createSignal<ReadonlyMap<string, TaughtWord>>(new Map())
+  const [asks, setAsks] = createSignal<ReadonlySet<string>>(new Set())
+  /** Payees a taught word filed that the person put back: the word leaves them alone. */
+  const [unworded, setUnworded] = createSignal<ReadonlySet<string>>(new Set())
+  /** A word taught again on another payee, by the payee it was first taught on. */
+  const [replaced, setReplaced] = createSignal<ReadonlyMap<string, string>>(new Map())
   const [declined, setDeclined] = createSignal<ReadonlySet<string>>(new Set())
   const [presses, setPresses] = createSignal<readonly (readonly string[])[]>([])
   /**
@@ -166,9 +197,56 @@ export function createCategoryReview(rows: Accessor<Iterable<RowFiling>>) {
     payee.filed && !declined().has(payee.key) && payee.rows.every((row) => stoodOpen.has(said(row)))
       ? picks().get(payee.rows[0]!.payeeKey)
       : undefined
-  /** The person's pick for a payee. */
-  const pickOf = (payee: ReviewPayee): CategoryChoice | null =>
+  /** What the person picked for a payee themselves. */
+  const ownPick = (payee: ReviewPayee): CategoryChoice | null =>
     picks().get(payee.key) ?? carried(payee) ?? null
+  const payeeAt = (key: string): ReviewPayee | undefined =>
+    payees().open.find((payee) => payee.key === key) ??
+    payees().filed.find((payee) => payee.key === key)
+  /** The category a payee's rows go under now: its pick, or what the app files them under. */
+  const categoryOf = (payee: ReviewPayee): CategoryKey | null => {
+    const pick = ownPick(payee)
+    if (pick) return keyOfChoice(pick)
+    return payee.filed ? keyOfCategory(payee.filed.category) : null
+  }
+  /** Where a taught word files: where the payee it was taught on goes now. */
+  const choiceOfWord = (taughtWord: TaughtWord): CategoryChoice | null => {
+    const source = payeeAt(taughtWord.source)
+    if (!source) return null
+    const pick = ownPick(source)
+    if (pick) return 'none' in pick ? null : 'id' in pick ? { id: pick.id } : { name: pick.name }
+    return source.filed ? choiceOf(source.filed.category) : null
+  }
+  /** The words of a payee's text, as the dry run read them. */
+  const wordsOfPayee = (payee: ReviewPayee): readonly string[] =>
+    facts()?.payees[payee.rows[0]!.payeeKey]?.words ?? []
+  /** The open payees nobody picked that a word taught on another one files, by their key. */
+  const byWord = createMemo(() => {
+    const filed = new Map<string, { word: string; choice: CategoryChoice }>()
+    const all = [...taught().values()]
+    if (all.length === 0) return filed
+    for (const payee of open()) {
+      if (ownPick(payee) || unworded().has(payee.key)) continue
+      const words = wordsOfPayee(payee)
+      for (const one of all) {
+        if (one.source === payee.key || !one.payeeKey.startsWith(`${payee.type}|`)) continue
+        if (!words.includes(one.word)) continue
+        const choice = choiceOfWord(one)
+        if (choice) filed.set(payee.key, { word: one.word, choice })
+      }
+    }
+    return filed
+  })
+  /** The person's pick for a payee, or the one a word they taught gives it. */
+  const pickOf = (payee: ReviewPayee): CategoryChoice | null =>
+    ownPick(payee) ?? byWord().get(payee.key)?.choice ?? null
+  const taughtOn = (payee: ReviewPayee): TaughtWord | null =>
+    [...taught().values()].find((one) => one.source === payee.key) ?? null
+  const forget = (payee: ReviewPayee) => {
+    const next = new Map(taught())
+    for (const [key, one] of next) if (one.source === payee.key) next.delete(key)
+    if (next.size !== taught().size) setTaught(next)
+  }
 
   const left = createMemo(() => open().filter((payee) => pickOf(payee) === null))
 
@@ -211,15 +289,30 @@ export function createCategoryReview(rows: Accessor<Iterable<RowFiling>>) {
     setPicks(next)
   }
 
-  /** The picks by row index, as an import sends them. */
+  /**
+   * The picks by row index, as an import sends them. A payee a taught word filed goes as one the
+   * app filed with others on the person's word: `accepted`, so it never stands for the payee alone.
+   */
   const byRow = createMemo((): ReadonlyMap<number, CategoryChoice> => {
     const choices = new Map<number, CategoryChoice>()
-    if (picks().size === 0) return choices
+    const worded = byWord()
+    if (picks().size === 0 && worded.size === 0) return choices
     for (const payee of [...payees().open, ...payees().filed]) {
-      const pick = pickOf(payee)
+      const own = ownPick(payee)
+      const word = own ? undefined : worded.get(payee.key)
+      const pick = own ?? (word ? { ...word.choice, accepted: true } : null)
       if (pick) for (const { index } of payee.rows) choices.set(index, pick)
     }
     return choices
+  })
+
+  /** What the import is sent beside the picks: the words, with Move, and Ask me. */
+  const teachRequest = createMemo((): TeachRequest | null => {
+    const words = [...taught().values()]
+      .filter((one) => choiceOfWord(one) !== null)
+      .map(({ word, payeeKey, move }) => ({ word, payeeKey, move }))
+    const asked = [...asks()]
+    return words.length + asked.length > 0 ? { words, asks: asked } : null
   })
 
   return {
@@ -235,11 +328,90 @@ export function createCategoryReview(rows: Accessor<Iterable<RowFiling>>) {
     /** Every other open payee. */
     others,
     pickOf,
+    /** The word that filed a payee nobody picked, or null. */
+    filedByWord: (payee: ReviewPayee): string | null => byWord().get(payee.key)?.word ?? null,
+    /** The category its rows go under now, as the engine names it. */
+    categoryOf,
+    /** "Every “konoba”" on a payee the person filed: the word the earlier rows back, or null. */
+    offerOf: (payee: ReviewPayee): string | null => {
+      if (ownPick(payee) === null || taughtOn(payee)) return null
+      const word = offeredWord(facts(), payee.rows[0]!.payeeKey, categoryOf(payee))
+      return word === null || taught().has(wordKey(payee.type, word)) ? null : word
+    },
+    taughtOn,
+    /** A word first taught on this payee and since on another one: that one's, and where it goes. */
+    replacedOn: (payee: ReviewPayee): { word: string; by: ReviewPayee } | null => {
+      const word = replaced().get(payee.key)
+      const now = word ? taught().get(wordKey(payee.type, word)) : undefined
+      const by = now && now.source !== payee.key ? payeeAt(now.source) : undefined
+      return word && by ? { word, by } : null
+    },
+    /** The words a payee can be taught by: its text's, those remembered already left out. */
+    wordsOf: (payee: ReviewPayee): string[] =>
+      wordsOfPayee(payee).filter((word) => !facts()?.words[wordKey(payee.type, word)]?.remembered),
+    /** A word's earlier rows under the payee's category now, elsewhere, and under the catch-all. */
+    countsOf: (payee: ReviewPayee, word: string) => {
+      const evidence = facts()?.words[wordKey(payee.type, word)]
+      return { ...wordCounts(evidence, categoryOf(payee)), catchAll: evidence?.catchAll ?? [] }
+    },
+    /** The open payees a word files: the one it was taught on, and the others it holds. */
+    filedWith: (word: string): number =>
+      [...byWord().values()].filter((one) => one.word === word).length,
+    /**
+     * Teaches a word on a payee: one word per payee, and the later payee wins one word. Its other
+     * open payees are filed at once.
+     */
+    teach: (payee: ReviewPayee, word: string) => {
+      const key = wordKey(payee.type, word)
+      const next = new Map(taught())
+      for (const [at, one] of next) if (one.source === payee.key) next.delete(at)
+      const before = next.get(key)
+      if (before && before.source !== payee.key) {
+        setReplaced(new Map(replaced()).set(before.source, word))
+      }
+      next.set(key, { word, payeeKey: payee.rows[0]!.payeeKey, source: payee.key, move: false })
+      setTaught(next)
+      if (asks().has(payee.rows[0]!.payeeKey)) {
+        const asked = new Set(asks())
+        asked.delete(payee.rows[0]!.payeeKey)
+        setAsks(asked)
+      }
+    },
+    /** Takes back the word taught on a payee: the payees it filed are open again. */
+    untaught: (payee: ReviewPayee) => {
+      forget(payee)
+    },
+    setMove: (payee: ReviewPayee, move: boolean) => {
+      const one = taughtOn(payee)
+      if (!one) return
+      setTaught(new Map(taught()).set(wordKey(payee.type, one.word), { ...one, move }))
+    },
+    /** Ask me next time, for a payee whose earlier rows are under several categories. */
+    mixed: (payee: ReviewPayee): boolean =>
+      facts()?.payees[payee.rows[0]!.payeeKey]?.mixed ?? false,
+    asks: (payee: ReviewPayee): boolean => asks().has(payee.rows[0]!.payeeKey),
+    setAsk: (payee: ReviewPayee, on: boolean) => {
+      const next = new Set(asks())
+      if (on) {
+        next.add(payee.rows[0]!.payeeKey)
+        forget(payee)
+      } else next.delete(payee.rows[0]!.payeeKey)
+      setAsks(next)
+    },
+    teachRequest,
     pick: (payee: ReviewPayee, choice: CategoryChoice) => {
       change((next) => next.set(payee.key, choice))
+      // No category: a word taught on it has nowhere to go.
+      if ('none' in choice) forget(payee)
     },
     /** Back to open, or to what the app files it under. The button leaves it alone from here. */
     unpick: (payee: ReviewPayee) => {
+      const word = byWord().get(payee.key)
+      if (!ownPick(payee) && word) {
+        setUnworded(new Set([...unworded(), payee.key]))
+        return
+      }
+      forget(payee)
       const { payeeKey } = payee.rows[0]!
       change((next) => {
         next.delete(payee.key)
@@ -281,6 +453,10 @@ export function createCategoryReview(rows: Accessor<Iterable<RowFiling>>) {
     reset: () => {
       stoodOpen.clear()
       setPicks(new Map())
+      setTaught(new Map())
+      setAsks(new Set<string>())
+      setUnworded(new Set<string>())
+      setReplaced(new Map())
       setDeclined(new Set<string>())
       setPresses([])
     },

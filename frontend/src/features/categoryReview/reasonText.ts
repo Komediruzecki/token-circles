@@ -8,7 +8,7 @@ const share = (agreeing: number, of: number): string =>
   agreeing === of ? rowsOf(of) : `${agreeing} of ${rowsOf(of)}`
 
 /** The words as the row itself spells them: the reader drops their marks and capitals. */
-function spelled(words: string, text: string): string {
+export function spelled(words: string, text: string): string {
   const written = text.split(/[^\p{L}\p{N}&+'’]+/u)
   return words
     .split(' ')
