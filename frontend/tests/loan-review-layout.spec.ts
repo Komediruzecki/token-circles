@@ -1,5 +1,5 @@
 /**
- * The review of a loan's payments, measured: at 390, 360, 768 and 1280 px, light and dark, against
+ * The review of a loan's payments, measured: at 390, 360, 320, 768 and 1280 px, light and dark, against
  * the Worker. No sideways scroll, every button at least 44 px tall (the Paid cells' 32), a
  * question's block at most 150 px tall at 390, no text under 11 px, text at 4.5:1 or more, and
  * nothing cut at 320. With EVIDENCE_DIR set, each width and theme leaves a screenshot there.
@@ -226,6 +226,42 @@ for (const theme of ['light', 'dark'] as const) {
     await expect(
       page.locator('[data-test-id="loans-schedule-paid"] [data-paid="paid"]').first()
     ).toBeVisible()
+    // Linked, one run a row with what it holds and when it was linked, at 390 and 320.
+    await page.getByTestId('loan-review-runs-open').click()
+    await expect(page.getByTestId('loan-review-run')).toHaveCount(1)
+    for (const width of [390, 320]) {
+      await page.setViewportSize({ width, height: 844 })
+      await page.getByTestId('loan-review-runs').scrollIntoViewIfNeeded()
+      expect(await faults(page, 0), `Linked at ${String(width)} px, ${theme}`).toEqual([])
+      // Take back on the right, level with what the run holds.
+      const level = await page.getByTestId('loan-review-run').evaluateAll((rows) =>
+        rows.map((row) => {
+          const text = row.querySelector('[data-test-id="loan-review-run-title"]')!
+          const button = row.querySelector('[data-test-id="loan-review-take-back"]')!
+          const [t, b] = [text.getBoundingClientRect(), button.getBoundingClientRect()]
+          const r = row.getBoundingClientRect()
+          return b.left > r.left + r.width / 2 && b.top < t.bottom
+        })
+      )
+      expect(level, `Take back beside the run at ${String(width)} px, ${theme}`).not.toContain(
+        false
+      )
+      if (EVIDENCE_DIR) {
+        await shoot(page, { path: `${EVIDENCE_DIR}/loan-linked-${String(width)}-${theme}.png` })
+      }
+    }
+    // Pick a payment says which month and what was due, and fits at 320.
+    await page.getByTestId('loan-review-pick').first().click()
+    const pick = page.getByTestId('loan-pick-sheet')
+    await expect(pick.getByTestId('loan-pick-due')).toBeVisible()
+    expect(
+      await pick.evaluate((el) => el.scrollWidth - el.clientWidth),
+      `Pick a payment scrolls sideways at 320, ${theme}`
+    ).toBeLessThanOrEqual(0)
+    if (EVIDENCE_DIR) await page.screenshot({ path: `${EVIDENCE_DIR}/loan-pick-320-${theme}.png` })
+    await page.keyboard.press('Escape')
+    await expect(pick).toHaveCount(0)
+    await page.setViewportSize({ width: 390, height: 844 })
     await page.getByTestId('loans-schedule-table').scrollIntoViewIfNeeded()
     if (EVIDENCE_DIR) {
       // The table's place on the page, not in the window: the clip is of the full page.

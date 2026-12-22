@@ -4,10 +4,13 @@
  * names the loan's own profile, as a household view shows another profile's loan.
  *
  * The page holds one read per loan (createLoanHistory): the payment panel and the review on Month
- * by month share it. It reads again after each of its own writes, and when transactions, bills or
- * loans change elsewhere; while it reads, the last answer stays on the screen.
+ * by month share it. It reads again when transactions, bills or loans change, its own writes
+ * included (a write to /api/loans/… bumps `loans`); while it reads, the last answer stays on the
+ * screen. Each answer says when its read began (`began`: the `loans` counter then), so a press can
+ * tell an answer that knows its write, read after the write bumped the counter, from one read
+ * before it.
  */
-import { createResource, createSignal } from 'solid-js'
+import { createResource, createSignal, untrack } from 'solid-js'
 import { apiDelete, apiGet, apiPost } from '../../core/api'
 import { entityVersion } from '../../core/dataVersions'
 import type {
@@ -49,6 +52,16 @@ export function takeBackRun(loan: HistoryLoan, runId: string): Promise<unknown> 
   return apiDelete(`${base(loan)}/payments/runs/${encodeURIComponent(runId)}`, row(loan))
 }
 
+/** Takes linked payments back by their ids, all or none. */
+export function takeBackPayments(loan: HistoryLoan, ids: readonly number[]): Promise<unknown> {
+  return apiDelete(`${base(loan)}/payments`, row(loan), { payment_ids: ids })
+}
+
+/** The `loans` counter now, read without following it: what a read or a press is stamped with. */
+export function loansCounter(): number {
+  return untrack(() => entityVersion('loans'))
+}
+
 export function markNotThisLoan(loan: HistoryLoan, ids: readonly number[]): Promise<unknown> {
   return apiPost(`${base(loan)}/not-this-loan`, { transaction_ids: ids }, row(loan))
 }
@@ -60,9 +73,14 @@ export function undoNotThisLoan(loan: HistoryLoan, ids: readonly number[]): Prom
 export interface LoanHistory {
   /** The last answer; undefined until the first one arrives, null when it failed. */
   latest: () => LoanHistoryProposal | null | undefined
+  /** The `loans` counter as the read of the last answer began (loansCounter); 0 before any. */
+  began: () => number
   loading: () => boolean
   failed: () => boolean
-  /** Reads it again, keeping the last answer on the screen meanwhile. */
+  /**
+   * Reads it again, keeping the last answer on the screen meanwhile: after a refused or failed
+   * write, which bumps nothing.
+   */
   reload: () => void
 }
 
@@ -78,6 +96,12 @@ function isProposal(value: unknown): value is LoanHistoryProposal {
     Array.isArray(p.not_found) &&
     typeof p.counts === 'object'
   )
+}
+
+/** One answer, and the `loans` counter as its read began. */
+interface Answer {
+  proposal: LoanHistoryProposal
+  began: number
 }
 
 /** The loan page's one read of the history. */
@@ -97,15 +121,16 @@ export function createLoanHistory(loan: () => HistoryLoan | undefined): LoanHist
         entityVersion('loans'),
       ].join('|')
     },
-    async (): Promise<LoanHistoryProposal | null> => {
+    async (): Promise<Answer | null> => {
       const l = loan()
       if (!l) return null
+      const began = loansCounter()
       try {
         const answer = await readHistory(l)
         // An answer of another shape (an old server) is no history: nothing shows for it.
         if (!isProposal(answer)) throw new Error('The history answered in another shape')
         setFailed(false)
-        return answer
+        return { proposal: answer, began }
       } catch (err) {
         console.error('Failed to read the payment history of loan', l.id, err)
         setFailed(true)
@@ -114,7 +139,11 @@ export function createLoanHistory(loan: () => HistoryLoan | undefined): LoanHist
     }
   )
   return {
-    latest: () => proposal.latest,
+    latest: () => {
+      const answer = proposal.latest
+      return answer === undefined ? undefined : (answer?.proposal ?? null)
+    },
+    began: () => proposal.latest?.began ?? 0,
     loading: () => proposal.loading,
     failed,
     reload: () => {

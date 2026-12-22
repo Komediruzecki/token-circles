@@ -8,6 +8,7 @@ import { isCatchAll } from '../../../../../shared/guidance/kinds'
 import {
   checkLinkRun,
   checkNotThisLoan,
+  checkTakeBack,
   LOAN_HISTORY_MESSAGES,
   proposeLoanHistory,
 } from '../../../../../shared/loanHistory'
@@ -298,6 +299,35 @@ export async function loanPaymentsTakeBack(
   await tx.done
   if (removed === 0) return json({ error: LOAN_HISTORY_MESSAGES.runMissing }, 404)
   return json({ ok: true, removed })
+}
+
+/**
+ * DELETE /loans/:id/payments: take linked payments back by their ids, all or none. An id that is
+ * not the loan's any more leaves every row as it was.
+ */
+export async function loanPaymentsTakeBackIds(
+  params: Record<string, string>,
+  body: unknown,
+  headers?: HeadersInit
+): Promise<Response> {
+  const loan = await loanOf(params, headers)
+  if (loan instanceof Response) return loan
+  const checked = checkTakeBack(body)
+  if (!checked.ok) return refuse(checked.fields)
+  const db = await getDB()
+  const tx = db.transaction(LOAN_PAYMENTS_STORE, 'readwrite')
+  const ids = checked.value.payment_ids
+  for (const id of ids) {
+    const row = (await tx.store.get(id)) as Record<string, unknown> | undefined
+    if (!row || row.loan_id !== loan.id || row.profile_id !== loan.profile_id) {
+      tx.abort()
+      await tx.done.catch(() => undefined)
+      return json({ error: LOAN_HISTORY_MESSAGES.runMissing }, 404)
+    }
+  }
+  for (const id of ids) await tx.store.delete(id)
+  await tx.done
+  return json({ ok: true, removed: ids.length })
 }
 
 /** POST /loans/:id/not-this-loan: remember the transactions as not this loan's; any link of theirs to it goes. */

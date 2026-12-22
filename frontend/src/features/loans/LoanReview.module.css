@@ -171,9 +171,14 @@
   outline-offset: 2px;
 }
 
+/* A press is being written: the buttons say so and wait, and still take focus, so focus can land
+   on the next one at once (LoanReview.tsx). */
 .primary[disabled],
 .secondary[disabled],
-.quiet[disabled] {
+.quiet[disabled],
+.primary[aria-disabled='true'],
+.secondary[aria-disabled='true'],
+.quiet[aria-disabled='true'] {
   opacity: 0.5;
   cursor: default;
 }
@@ -344,6 +349,46 @@
 
 .monthName {
   font-variant-numeric: tabular-nums;
+}
+
+/* A sheet's title with the facts to compare with under it. */
+.sheetHead {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.sheetSub {
+  margin: 0;
+  font-size: 14px;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+/* A run in Linked: what it holds, and under it when it was linked; its buttons on the right. */
+.month.run {
+  flex-direction: row;
+  flex-wrap: nowrap;
+  align-items: center;
+}
+
+.run > .monthActions {
+  flex-shrink: 0;
+  justify-content: flex-end;
+}
+
+.runText {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  padding: 4px 0;
+}
+
+.runDay {
+  font-size: 12px;
+  color: var(--text-secondary);
 }
 
 .monthActions {

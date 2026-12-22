@@ -9,7 +9,9 @@ import { render } from 'solid-js/web'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { apiDelete, apiGet, apiPost, showToast } from '../../../core/api'
 import { ApiError } from '../../../core/apiError'
+import { invalidateEntity } from '../../../core/dataVersions'
 import { formatsFor } from '../loanCopy'
+import { loansCounter } from '../loanHistoryApi'
 import { LoanPaymentPanel } from '../LoanPaymentPanel'
 import LoanReview from '../LoanReview'
 import {
@@ -21,6 +23,7 @@ import {
   questionFacts,
   questionTitle,
   reviewCount,
+  runLinkedLine,
 } from '../loanReview'
 import { createReviewActions } from '../loanReviewActions'
 import LoanSchedule from '../LoanSchedule'
@@ -150,6 +153,7 @@ const linked = (
   },
   run_id: runId,
   created_at: runId ? '2026-12-22 09:30:00' : null,
+  add_to_plan: false,
   ...extra,
 })
 
@@ -239,7 +243,9 @@ describe('what the page counts', () => {
     })
     expect(panelLine(p)).toBe('30 of 31 payments linked · last on 5 Dec 2026')
     expect(reviewCount(p)).toBe(3)
-    expect(linkedRuns(p)).toEqual([{ runId: 'r1', day: '22 Dec 2026', payments: 1 }])
+    expect(linkedRuns(p).map((r) => [r.runId, r.title, runLinkedLine(r)])).toEqual([
+      ['r1', 'Nov 2026', 'Linked 22 Dec 2026'],
+    ])
   })
 
   it('keeps the months before the first transaction apart, and fills the Paid column and the CSV', () => {
@@ -297,13 +303,23 @@ const flush = async () => {
 }
 
 function fakeHistory(first: LoanHistoryProposal | null, failed = false) {
-  const [latest, setLatest] = createSignal<LoanHistoryProposal | null | undefined>(first)
+  const [answer, setAnswer] = createSignal<{
+    proposal: LoanHistoryProposal | null | undefined
+    began: number
+  }>({ proposal: first, began: loansCounter() })
   const reload = vi.fn()
   const history: LoanHistory = {
-    latest,
+    latest: () => answer().proposal,
+    began: () => answer().began,
     loading: () => false,
     failed: () => failed,
     reload,
+  }
+  /** A new answer, read from now on: a copy, as every read answers new objects. */
+  const setLatest = (p: LoanHistoryProposal | null) => {
+    // A read follows a bump of the counters, as after a write.
+    invalidateEntity('loans')
+    setAnswer({ proposal: p && structuredClone(p), began: loansCounter() })
   }
   return { history, setLatest, reload }
 }
@@ -415,14 +431,17 @@ describe('the review card', () => {
       'success',
       'Undo',
     ])
-    expect(reload).toHaveBeenCalled()
+    // One press, one read: the write bumps the history's counters itself.
+    expect(reload).not.toHaveBeenCalled()
     expect(document.activeElement?.textContent).toBe('Extra payment')
-    expect(q('loan-review-said')?.textContent).toBe('Linked 12 payments.')
+    // Said once: the toast is the live region.
+    expect(host.querySelector('[aria-live]')).toBeNull()
     options!.action!.onClick()
     await flush()
     expect(vi.mocked(apiDelete)).toHaveBeenCalledWith('/api/loans/12/payments/runs/run-1', {
       profileId: 1,
     })
+    expect(lastToast()).toEqual(['Unlinked 12 payments.', 'success', { channel: 'loan-review' }])
   })
 
   it('offers to add an extra payment the plan does not have to the plan', async () => {
@@ -477,7 +496,7 @@ describe('the review card', () => {
     )
     expect(lastToast()[0]).toBe('Jun 2024 paid another way.')
     q('loan-review-runs-open')!.click()
-    expect(q('loan-review-run')?.textContent).toContain('22 Dec 2026 · 1 payment')
+    expect(q('loan-review-run')?.textContent).toContain('Dec 2026Linked 22 Dec 2026')
     q('loan-review-take-back')!.click()
     await flush()
     expect(vi.mocked(apiDelete)).toHaveBeenCalledWith('/api/loans/12/payments/runs/r1', {
@@ -511,7 +530,11 @@ describe('the review card', () => {
     const { reload } = mount(busy)
     all('loan-review-link')[0]!.click()
     await flush()
-    expect(lastToast()).toEqual(['That transaction is already linked to a loan.', 'error'])
+    expect(lastToast()).toEqual([
+      'That transaction is already linked to a loan.',
+      'error',
+      { channel: 'loan-review' },
+    ])
     expect(reload).toHaveBeenCalled()
     // Back, until the proposal read again says otherwise.
     expect(all('loan-review-question-title')).toHaveLength(2)
@@ -777,11 +800,11 @@ describe("the schedule's Paid column", () => {
     expect(cells().map((c) => c.textContent)).toEqual([
       '7 Oct200.00175.00',
       'Another way',
-      'Not paid yet',
+      'No payment linked',
       '',
     ])
     cells()[0]!.querySelector('button')!.click()
-    expect(opened).toHaveBeenCalledWith('2026-10-06')
+    expect(opened).toHaveBeenCalledWith('2026-10-06', 'installment')
     setPaid(
       new Map<string, PaidCell>([
         ['2026-12-06', { kind: 'paid', day: '2026-12-06', amounts: [375], payments: [] }],

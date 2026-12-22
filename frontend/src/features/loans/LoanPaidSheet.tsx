@@ -1,8 +1,8 @@
 /**
- * The payment a Paid cell of the schedule opens: its day, amount, the bank's text and account,
- * "Open transaction" and "Take back". A payment of the loan's bill is taken back on the bill, so
- * it has only "Open transaction". Take back takes back the run the payment was linked in, and
- * says how many that is.
+ * The payment a Paid cell of the schedule opens: its day, amount, the bank's text and account, and
+ * "Open transaction"; then one "Take back" for the month. It takes back the loan's links of that
+ * due date, both parts, and both months of one payment for two (loanReview.ts monthLinks). A
+ * payment of the loan's bill is taken back on the bill, so it has only "Open transaction".
  */
 import { For, Show } from 'solid-js'
 import { Portal } from 'solid-js/web'
@@ -11,30 +11,36 @@ import { buildTransactionFilterHash } from '../../../../shared/transactionFilter
 import { useSheetViewport } from '../../core/visualViewport'
 import { dialogFocus } from '../../utils/dialogFocus'
 import shell from '../redesignShell/RedesignShell.module.css'
-import { chargeText } from './loanReview'
+import { chargeText, monthLinks } from './loanReview'
 import styles from './LoanReview.module.css'
-import type { LinkedPayment, LoanHistoryProposal } from '../../../../shared/loanHistory/types'
+import type {
+  LinkedPayment,
+  LoanHistoryProposal,
+  LoanPaymentRole,
+} from '../../../../shared/loanHistory/types'
 import type { ReviewNames } from './loanReview'
 
 interface Props {
   dueDate: string
+  /** The row's role: an installment, or the interim interest on its own row. */
+  role: LoanPaymentRole
   proposal: LoanHistoryProposal
   names: ReviewNames
   canWrite: boolean
-  onTakeBack: (runId: string) => void
+  /** Take back `rows`, pressed on `button`. */
+  onTakeBack: (rows: LinkedPayment[], button: HTMLElement) => void
   onClose: () => void
+  /** Where focus goes as it shuts when its cell's button is gone: the cell. */
+  returnTo?: () => HTMLElement | null | undefined
 }
 
 export function LoanPaidSheet(props: Props) {
   useSheetViewport(() => true)
   const payments = () =>
-    props.proposal.linked.filter((l) => l.due_date === props.dueDate && l.role === 'installment')
-  const runSize = (runId: string) =>
-    props.proposal.linked.filter((l) => l.source === 'loan' && l.run_id === runId).length
-  const takeBackLabel = (l: LinkedPayment) => {
-    const n = l.run_id ? runSize(l.run_id) : 1
-    return n <= 1 ? 'Take back' : `Take back ${String(n)} payments`
-  }
+    props.proposal.linked.filter(
+      (l) => l.role === props.role && (props.role !== 'installment' || l.due_date === props.dueDate)
+    )
+  const toTakeBack = () => monthLinks(props.proposal, props.dueDate, props.role)
   const openHref = (l: LinkedPayment) =>
     l.charge
       ? buildTransactionFilterHash({
@@ -54,7 +60,7 @@ export function LoanPaidSheet(props: Props) {
       >
         <div
           ref={(el) => {
-            dialogFocus(el, { onEscape: props.onClose })
+            dialogFocus(el, { onEscape: props.onClose, returnTo: props.returnTo })
           }}
           class={shell.modal}
           role="dialog"
@@ -64,7 +70,9 @@ export function LoanPaidSheet(props: Props) {
         >
           <div class={shell.modalHeader}>
             <h2 id="loan-paid-heading" class={shell.modalTitle}>
-              Due {formatDate(props.dueDate)}
+              {props.role === 'interim'
+                ? `Interim interest, ${formatDate(props.dueDate)}`
+                : `Due ${formatDate(props.dueDate)}`}
             </h2>
             <button
               type="button"
@@ -123,25 +131,25 @@ export function LoanPaidSheet(props: Props) {
                         </a>
                       )}
                     </Show>
-                    <Show when={props.canWrite && l.source === 'loan' && l.run_id}>
-                      {(runId) => (
-                        <button
-                          type="button"
-                          class={styles.secondary}
-                          data-test-id="loan-paid-take-back"
-                          onClick={() => {
-                            props.onTakeBack(runId())
-                          }}
-                        >
-                          {takeBackLabel(l)}
-                        </button>
-                      )}
-                    </Show>
                   </div>
                 </li>
               )}
             </For>
           </ul>
+          <Show when={props.canWrite && toTakeBack().length > 0}>
+            <div class={styles.actions}>
+              <button
+                type="button"
+                class={styles.secondary}
+                data-test-id="loan-paid-take-back"
+                onClick={(e) => {
+                  props.onTakeBack(toTakeBack(), e.currentTarget)
+                }}
+              >
+                Take back
+              </button>
+            </div>
+          </Show>
         </div>
       </div>
     </Portal>

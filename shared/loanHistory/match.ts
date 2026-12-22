@@ -564,6 +564,7 @@ export function proposeLoanHistory(input: ProposeInput): LoanHistoryProposal {
       ...live(row.transaction_id, Number(row.amount)),
       run_id: row.run_id ?? null,
       created_at: row.created_at ?? null,
+      add_to_plan: false,
     });
   }
   for (const payment of [...input.billPayments].sort((a, b) =>
@@ -581,6 +582,7 @@ export function proposeLoanHistory(input: ProposeInput): LoanHistoryProposal {
       ...live(payment.transaction_id, Number(payment.amount)),
       run_id: null,
       created_at: null,
+      add_to_plan: false,
     });
   }
   const linkedDue = new Set(dues.filter((due) => due.taken).map((due) => due.due_date));
@@ -652,11 +654,24 @@ export function proposeLoanHistory(input: ProposeInput): LoanHistoryProposal {
     if (!covered)
       expected.push({ role, date: day, day: dayNumber(day), amount: roundToCent(value) });
   };
+  // The plan's own extra payments and fees, by day: a linked one the plan does not have on its day
+  // is offered "Add to the plan" in the review, as its question was, until the plan has it.
+  const planDays: Record<'extra' | 'fee', number[]> = { extra: [], fee: [] };
   for (const extra of loan.prepayments ?? []) {
     const row = rows.find((r) => r.month === Number(extra.month));
-    addExpected('extra', isDay(extra.paid_on) ? extra.paid_on : row?.date, extra.amount);
+    const date = isDay(extra.paid_on) ? extra.paid_on : row?.date;
+    if (isDay(date)) planDays.extra.push(dayNumber(date.slice(0, 10)));
+    addExpected('extra', date, extra.amount);
   }
-  for (const fee of loan.fees ?? []) addExpected('fee', fee.date, fee.amount);
+  for (const fee of loan.fees ?? []) {
+    if (isDay(fee.date)) planDays.fee.push(dayNumber(fee.date.slice(0, 10)));
+    addExpected('fee', fee.date, fee.amount);
+  }
+  for (const row of linked) {
+    if (row.source !== 'loan' || (row.role !== 'extra' && row.role !== 'fee')) continue;
+    const day = dayNumber(row.due_date);
+    row.add_to_plan = !planDays[row.role].some((d) => Math.abs(d - day) <= PAYEE_WINDOW_DAYS);
+  }
   if (plan.interim) addExpected('interim', plan.interim.to, plan.interim.amount);
   if (rows.length > 0) {
     const to = rows[rows.length - 1]!.date < today ? rows[rows.length - 1]!.date : today;

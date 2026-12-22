@@ -9,6 +9,7 @@ import { render } from 'solid-js/web'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { apiGet, apiPost, showToast } from '../../../core/api'
 import { ApiError } from '../../../core/apiError'
+import { addToast, removeToastsByChannel, toasts } from '../../../core/toastStore'
 import { BindRefusal } from '../loanPaymentBinding'
 import { LoanPaymentButton, LoanPaymentPicker } from '../LoanPaymentPicker'
 import type { BindResult, LoanPaymentSource, PickedLoan } from '../loanPaymentBinding'
@@ -123,13 +124,13 @@ describe('with loans in the payment profile', () => {
     })
     expect(vi.mocked(showToast)).toHaveBeenCalledWith(
       'Linked to "Car loan". Its payments show on the Loans page.',
-      'success'
+      'success',
+      { channel: 'loan-bound' }
     )
     expect(closed).toHaveBeenCalled()
   })
 
-  it("opens the loan's review from the toast when the matcher has payments to answer", async () => {
-    const base = vi.mocked(apiGet).getMockImplementation()!
+  describe('the toast once the loan has its bill', () => {
     const link = (id: number, due: string) => ({
       transaction_id: id,
       due_date: due,
@@ -144,38 +145,63 @@ describe('with loans in the payment profile', () => {
         category_id: null,
       },
     })
-    vi.mocked(apiGet).mockImplementation(async (path: string, ...rest) => {
-      if (path === '/api/loans/3/history') {
-        return {
-          loan_id: 3,
-          today: '2026-12-22',
-          due: [],
-          linked: [],
-          found: [link(41, '2026-10-10'), link(42, '2026-11-10')],
-          questions: [],
-          not_found: [],
-          counts: { due: 2, linked: 0, found: 2, asked: 0, not_found: 0 },
-        }
-      }
-      return base(path, ...rest)
+    let answer: (value: unknown) => void = () => {}
+    beforeEach(() => {
+      // The real toasts, so the second one can see whether the first is still there.
+      vi.mocked(showToast).mockImplementation((message, kind, options) => {
+        addToast(message, kind, options)
+      })
+      const base = vi.mocked(apiGet).getMockImplementation()!
+      vi.mocked(apiGet).mockImplementation(async (path: string, ...rest) => {
+        // Held back, as on a slow phone connection.
+        if (path === '/api/loans/3/history') return new Promise((resolve) => (answer = resolve))
+        return base(path, ...rest)
+      })
     })
-    const { picked } = source(
-      vi.fn(async () => ({ billId: 90, linked: 2, leftOut: 0, toCheck: 0, early: 0 }))
-    )
-    await open(picked)
-    all('loan-payment-choice')[0]!.click()
-    await settle()
-    expect(vi.mocked(apiGet)).toHaveBeenCalledWith('/api/loans/3/history', 'active', {
-      profileId: PROFILE,
+    afterEach(() => {
+      removeToastsByChannel('loan-bound')
     })
-    const [message, kind, options] = vi.mocked(showToast).mock.calls.at(-1)!
-    expect([message, kind, options?.action?.label]).toEqual([
-      'Linked to "Car loan". Its payments show on the Loans page.',
-      'success',
-      'Review 2 payments',
-    ])
-    options!.action!.onClick()
-    expect(window.location.hash).toBe('#loans/3/schedule?review=1')
+    const history = {
+      loan_id: 3,
+      today: '2026-12-22',
+      due: [],
+      linked: [],
+      found: [link(41, '2026-10-10'), link(42, '2026-11-10')],
+      questions: [],
+      not_found: [],
+      counts: { due: 2, linked: 0, found: 2, asked: 0, not_found: 0 },
+    }
+    const said = 'Linked to "Car loan". Its payments show on the Loans page.'
+
+    it('comes at once, then again with Review when the count arrives, and opens the review', async () => {
+      const { picked } = source()
+      await open(picked)
+      all('loan-payment-choice')[0]!.click()
+      await settle()
+      // Before the history answers.
+      expect(toasts().map((t) => [t.message, t.action?.label])).toEqual([[said, undefined]])
+      expect(vi.mocked(apiGet)).toHaveBeenCalledWith('/api/loans/3/history', 'active', {
+        profileId: PROFILE,
+      })
+      answer(history)
+      await settle()
+      expect(toasts().map((t) => [t.message, t.action?.label])).toEqual([
+        [said, 'Review 2 payments'],
+      ])
+      toasts()[0]!.action!.onClick()
+      expect(window.location.hash).toBe('#loans/3/schedule?review=1')
+    })
+
+    it('comes back with nothing once the person closed it', async () => {
+      const { picked } = source()
+      await open(picked)
+      all('loan-payment-choice')[0]!.click()
+      await settle()
+      removeToastsByChannel('loan-bound')
+      answer(history)
+      await settle()
+      expect(toasts().filter((t) => t.channel === 'loan-bound')).toEqual([])
+    })
   })
 
   it('says how many it linked, and what it left out or left to Payments to check', async () => {
@@ -187,7 +213,8 @@ describe('with loans in the payment profile', () => {
     await settle()
     expect(vi.mocked(showToast)).toHaveBeenCalledWith(
       'Linked 2 payments to "Car loan". 1 wasn\'t linked: it\'s on another bill, or its date is paid already. Bills asks about 1 under Payments to check.',
-      'success'
+      'success',
+      { channel: 'loan-bound' }
     )
   })
 
@@ -200,7 +227,8 @@ describe('with loans in the payment profile', () => {
     await settle()
     expect(vi.mocked(showToast)).toHaveBeenCalledWith(
       'Linked 2 payments to "Car loan". 1 pays the next period\'s bill: link it once that period starts.',
-      'success'
+      'success',
+      { channel: 'loan-bound' }
     )
   })
 
@@ -213,7 +241,8 @@ describe('with loans in the payment profile', () => {
     await settle()
     expect(vi.mocked(showToast)).toHaveBeenCalledWith(
       'Nothing new was linked to "Car loan". Bills asks about 2 under Payments to check.',
-      'warning'
+      'warning',
+      { channel: 'loan-bound' }
     )
   })
 

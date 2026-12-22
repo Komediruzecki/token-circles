@@ -10,7 +10,7 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
-- **A loan's older payments, linked in a few presses.** Month by month asks about what it found, one group at a time ("20 months in two parts"), links each group with one press and takes it back with Undo. The schedule shows which months are paid, and when.
+- **A loan's older payments, linked in a few presses.** Month by month asks about what it found, one group at a time ("20 months in two parts"), links each group with one press and takes it back with Undo. The schedule shows which months are paid and when, and a month's payment goes back from its cell. The loan's payment line counts what is linked and opens Month by month.
 
 ### Changed
 

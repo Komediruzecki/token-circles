@@ -105,15 +105,15 @@ export default function LoanCosts(props: Props) {
   const policyForm = createPolicyForm(options)
   const feeForm = createFeeForm(options)
   // "Add to the plan" from the review: the fee form holds its day and amount, and waits for Add.
+  let feeAmount: HTMLInputElement | undefined
   onMount(() => {
     const item = props.prefill
     if (!item) return
     feeForm.set('date', item.date)
     feeForm.set('amount', String(item.amount))
     queueMicrotask(() => {
-      const amount = document.querySelector<HTMLInputElement>('[data-test-id="loans-fee-amount"]')
-      amount?.scrollIntoView?.({ block: 'center' })
-      amount?.focus({ preventScroll: true })
+      feeAmount?.scrollIntoView?.({ block: 'center' })
+      feeAmount?.focus({ preventScroll: true })
     })
     props.onPrefilled?.()
   })
@@ -525,6 +525,7 @@ export default function LoanCosts(props: Props) {
                 {(control) => (
                   <input
                     {...control}
+                    ref={feeAmount}
                     type="text"
                     inputmode="decimal"
                     class={styles.input}

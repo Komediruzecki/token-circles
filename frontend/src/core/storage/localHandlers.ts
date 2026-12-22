@@ -84,6 +84,7 @@ export {
   loanNotThisLoanUndo,
   loanPaymentsLink,
   loanPaymentsTakeBack,
+  loanPaymentsTakeBackIds,
 } from './handlers/loanHistory'
 
 // Loans

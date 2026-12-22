@@ -43,6 +43,36 @@ All notable changes to Token Circles are documented here. The format is based on
   some for the loan.
 - `GET /api/loans/:id/history`: each linked row answers `created_at` (the run's date), and each
   charge its `category_id`, in both runtimes. `apiDelete` takes a body.
+- **Second round, after walking the review press by press:**
+  - Rows stay when the history is read again: every list goes over its rows' keys (the question's
+    key; the charge, due date and role; the month; the run; the payment's number in the schedule)
+    and each row reads its item by key (`keyedRows.ts`), so focus and an open year survive a read.
+  - Focus always has a place (`landing.ts`): after an answer, the next question's title, else the
+    found line, else the first folded line, else the schedule's table; after a press in a list, the
+    next row's same button, else the list's fold button; after the Paid sheet, the cell it came from.
+    It is put there again after each answer if it fell to the page. Busy buttons are
+    `aria-disabled`, so they still take focus.
+  - One press, one read: a write to `/api/loans/…` bumps `loans`, which reads the history again;
+    `reload()` is only for a refused or failed write. What a press hid stays hidden until an answer
+    arrives whose read began after the write bumped the counter (`LoanHistory.began`), so an
+    answered question no longer comes back while the next press is written.
+  - `DELETE /api/loans/:id/payments` with `{ payment_ids }`, all or none in one statement, in both
+    runtimes (contract scenario "one month's links go back together"). The Paid sheet has one Take
+    back: that due date's links, both parts, and both months of one payment for two
+    (`loanReview.ts monthLinks`); the toast says "Aug 2025 taken back." with Undo.
+  - Linked says what each run holds ("Aug–Oct 2024 · 3 payments", "Apr 2026", "Extra payment, 17
+    Feb 2026", "Jun–Jul 2024, paid another way") over "Linked 22 Dec 2026", and a run of one extra
+    payment or fee the plan does not have offers "Add to the plan". `LinkedPayment.add_to_plan` is
+    worked out in `match.ts` beside the questions': no plan item of that role within 15 days.
+  - The bill-link toast comes at once; when the count arrives and it is still there, the same toast
+    comes again with "Review 21 payments" (channel `loan-bound`).
+  - Pick a payment: "Payment for Dec 2025" over "Due 6 Dec 2025 · €412.00", and Try again when the
+    list fails. The Paid column shows a payment linked to a due date still to come, says "No
+    payment linked" for an open circle, and the interim interest's row shows its payment.
+  - Said once: the card's live region is gone (toasts are `role="status"`), and Undo says what is
+    back in a toast of its own. `/api/accounts` and `/api/categories` are read the first time a name
+    is needed. Take back keeps the page in its place: the place focus goes to is measured before the
+    press and after each change for a second, and the window scrolls by the difference.
 
 ### Loan history, part 1: the matcher, its two tables and the routes (6.1.0)
 

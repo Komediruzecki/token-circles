@@ -106,6 +106,11 @@ export interface LinkedPayment {
   run_id: string | null;
   /** When its run was linked, as stored (UTC); null for a bill payment. */
   created_at: string | null;
+  /**
+   * An extra payment or a fee the plan does not have on its day (within PAYEE_WINDOW_DAYS), as a
+   * question's `add_to_plan`: the review offers "Add to the plan" beside it until the plan has it.
+   */
+  add_to_plan: boolean;
 }
 
 /** A transaction the matcher offers for a due date or a role. */

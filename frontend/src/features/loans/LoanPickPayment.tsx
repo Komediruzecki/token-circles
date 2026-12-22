@@ -1,10 +1,11 @@
 /**
  * "Pick a payment" for a month of a loan nothing pays: the loan's profile's expenses and transfers
- * from a month before its due date to a month after, nearest the date first. A press on one links
- * it at once (LoanReview.tsx), with Undo in the toast. Those already linked to the loan are left
- * out; one that pays a bill or another loan is refused by the route, which says so.
+ * from a month before its due date to a month after, nearest the date first, under the month's due
+ * date and installment to compare them with. A press on one links it at once (LoanReview.tsx), with
+ * Undo in the toast. Those already linked to the loan are left out; one that pays a bill or another
+ * loan is refused by the route, which says so.
  */
-import { createMemo, createResource, createSignal, For, Match, Switch } from 'solid-js'
+import { createMemo, createResource, createSignal, For, Match, Show, Switch } from 'solid-js'
 import { Portal } from 'solid-js/web'
 import { dayNumber } from '../../../../shared/calendarMonths'
 import { formatDate } from '../../../../shared/dateFormat'
@@ -34,6 +35,8 @@ const FIRST = 12
 interface Props {
   loan: HistoryLoan
   dueDate: string
+  /** The month's installment: the plan's, else the nearest one paid (loanReview.ts outsideAmount). */
+  expected: number
   names: ReviewNames
   exclude: ReadonlySet<number>
   onPick: (charge: { id: number; amount: number }) => void
@@ -51,7 +54,7 @@ const textOf = (c: Charge) =>
 export function LoanPickPayment(props: Props) {
   useSheetViewport(() => true)
   const [shown, setShown] = createSignal(FIRST)
-  const [charges] = createResource(
+  const [charges, { refetch }] = createResource(
     () => props.dueDate,
     async (due): Promise<Charge[] | null> => {
       const { from, to } = pickWindow(due)
@@ -98,9 +101,15 @@ export function LoanPickPayment(props: Props) {
           data-test-id="loan-pick-sheet"
         >
           <div class={shell.modalHeader}>
-            <h2 id="loan-pick-heading" class={shell.modalTitle}>
-              {formatDate(props.dueDate, 'month')}
-            </h2>
+            <div class={styles.sheetHead}>
+              <h2 id="loan-pick-heading" class={shell.modalTitle}>
+                Payment for {formatDate(props.dueDate, 'month')}
+              </h2>
+              <p class={styles.sheetSub} data-test-id="loan-pick-due">
+                Due {formatDate(props.dueDate)}
+                <Show when={props.expected > 0}> · {props.names.money(props.expected)}</Show>
+              </p>
+            </div>
             <button
               type="button"
               class={shell.modalClose}
@@ -126,9 +135,17 @@ export function LoanPickPayment(props: Props) {
                 Reading the payments near {formatDate(props.dueDate)}…
               </p>
             </Match>
-            <Match when={charges.latest === null}>
+            <Match when={charges.latest === null && !charges.loading}>
               <p class={styles.failed} role="alert" data-test-id="loan-pick-failed">
-                The payments near {formatDate(props.dueDate)} didn't load. Try again.
+                The payments near {formatDate(props.dueDate)} didn't load.{' '}
+                <button
+                  type="button"
+                  class={styles.quiet}
+                  data-test-id="loan-pick-retry"
+                  onClick={() => void refetch()}
+                >
+                  Try again
+                </button>
               </p>
             </Match>
             <Match when={nearest().length === 0}>

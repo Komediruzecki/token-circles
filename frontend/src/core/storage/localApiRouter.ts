@@ -466,8 +466,11 @@ const routes: RouteDef[] = [
   },
   {
     pattern: /^\/loans\/(\d+)\/payments$/,
-    methods: ['POST'],
-    handler: dispatch({ POST: (ctx) => h.loanPaymentsLink(ctx.params, ctx.body, ctx.headers) }),
+    methods: ['POST', 'DELETE'],
+    handler: dispatch({
+      POST: (ctx) => h.loanPaymentsLink(ctx.params, ctx.body, ctx.headers),
+      DELETE: (ctx) => h.loanPaymentsTakeBackIds(ctx.params, ctx.body, ctx.headers),
+    }),
   },
   {
     pattern: /^\/loans\/(\d+)\/payments\/runs\/([^/]+)$/,
