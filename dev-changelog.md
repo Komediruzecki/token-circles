@@ -58,6 +58,25 @@ All notable changes to Token Circles are documented here. The format is based on
   up to 300), kept for a profile out of view too. A typed figure stands in front of an entry, and
   taking it away goes back to the entry. A restore on the Worker gives them the new ids
   (`withPicksMoved`). The list (`FoundSheet.tsx`) also finds a category, payee or bill by its name.
+- **What if** (`shared/carCosts/whatIf.ts`, `WhatIf.tsx`): the car beside selling it, a cheaper one, an
+  electric one and driving less, over 1, 3, 5 or 10 years. Both sides are counted by `model.ts`, so the
+  gap is the gap between two people's money after those years; a test counts it that way, to the
+  cent. Selling it leaves passes, taxis and rented days, and "When owning costs less" says the distance
+  a month from which the car is the cheaper way. A used car bought from a person has the Tax
+  Administration's fee, by kilowatts and age.
+- **Afford** (`Afford.tsx`): the car's share of net pay on a ruler, another car's beside it, and the
+  dearest car 20/4/10, 15% and 20% of net pay allow. Net pay is the typed one, else the tracked
+  months' average (`flowsPerMonth`, the same count as the circles', new in the entries route's answer
+  as `pay`), else the median the Croatian Bureau of Statistics gives for June 2026.
+- **Each tab has an address**: `#carCosts`, `#carCosts/what-if`, `#carCosts/afford` (`carRoute.ts`).
+  What is typed on them is `whatIf` in the plan, with nulls for what nobody typed, and makes no car for
+  someone without one. Until then the car is called a typical one on both.
+- **While a price is missing, no side wins.** In a currency the typical figures have no rate for (CZK)
+  both tabs say what they wait for (`needsOf` in `whatIf.ts`) in place of every figure that needs it.
+- **Ina is a first name too** (`words.ts`). It is fuel where a station word, a station's number or the
+  company's own words follow, or as a payee in capitals; a payee "Ina" with a surname is a person; any
+  other is asked about. HAC is a toll, and six city buses whose names say neither bus nor tram are
+  getting around without the car.
 - **What the entries say about the fields**: Still owed lists the loans, and the distance the ticked
   fuel buys is offered where it is 5% or more from the one on the page.
 - **`MobileVerdictBar`** takes `away`: the bar also shows while the figures are still below the
@@ -72,7 +91,9 @@ All notable changes to Token Circles are documented here. The format is based on
   restored backup) and `tests/redesign/car-costs.spec.ts` (320 to 1280 px, nine-digit amounts, the
   dashes 3:1 on the tarmac). For the entries: `carCostsWords`, `carCostsEntries`, `carFound` (from the
   entries to the figure), and three more contract scenarios: what the entries say, what bought the
-  car, and the size of a large payment in the base currency.
+  car, and the size of a large payment in the base currency. For the other two tabs:
+  `carCostsWhatIf` (each comparison against a count of its own), `whatIfDraw`, `whatIfPage`, and their
+  fields and `pay` in the contract scenarios.
 
 ### Example data: Mid's getting around, told apart
 

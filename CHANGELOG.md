@@ -10,7 +10,7 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
-- **Car Costs: what your car really costs you.** Under Calculators, by the month, the kilometre and the year, with the value it loses counted too. Five answers are enough to start, and any typical figure can be replaced with yours. It finds the car's fuel, bills and loan among your own entries, and counts the ones you tick.
+- **Car Costs: what your car really costs you.** Under Calculators, by the month, the kilometre and the year, with the value it loses counted too. Five answers are enough to start, and any typical figure can be replaced with yours. It finds the car's fuel, bills and loan among your own entries, and counts the ones you tick. What if compares it with selling it, a cheaper car, an electric one or driving less, and Afford shows what it takes of your pay.
 
 ### Changed
 

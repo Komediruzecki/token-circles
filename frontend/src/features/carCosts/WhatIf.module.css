@@ -1,0 +1,410 @@
+/*
+ * What if and Afford. The page's tabs alone have an underline: a choice is a drawing with its name,
+ * the years are a value in a sentence, and what a figure is made from is a line that opens.
+ */
+
+.columns {
+  display: flex;
+  flex-direction: column;
+  gap: 40px;
+}
+
+.columns > * {
+  min-width: 0;
+}
+
+/* ── The choices ──────────────────────────────────────────────────────────── */
+
+.choices {
+  display: flex;
+  justify-content: space-between;
+}
+
+.choices button {
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  min-width: 44px;
+  min-height: 60px;
+  padding: 8px 0 4px;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--pt-soft);
+  white-space: nowrap;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.choices svg {
+  margin-bottom: 5px;
+}
+
+.choices [aria-checked='true'] {
+  color: var(--pt-ink);
+  font-weight: 500;
+}
+
+.choices [aria-checked='true'] svg {
+  fill: color-mix(in oklab, currentColor 26%, transparent);
+  stroke-width: 1.9;
+}
+
+/* ── The answer ───────────────────────────────────────────────────────────── */
+
+.verdict {
+  margin-top: 20px;
+}
+
+/* "CHF 1,667,601" has the width of a narrow phone at the size of "€136". */
+@media (max-width: 480px) {
+  .verdict strong[data-long] {
+    font-size: 34px;
+  }
+}
+
+.columns .waiting {
+  margin-block: 20px;
+}
+
+.over {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 8px;
+}
+
+.over strong {
+  font-family: var(--font-display);
+  word-spacing: var(--font-display-word-spacing);
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 44px;
+  letter-spacing: -0.01em;
+}
+
+/* The years are a value in the sentence, and the arrow says that there are others. */
+.years {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.years select {
+  appearance: none;
+  box-sizing: border-box;
+  field-sizing: content;
+  height: 44px;
+  margin: 0;
+  padding: 0 24px 0 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  font: inherit;
+  font-size: 16px;
+  font-weight: 500;
+  color: var(--pt-ink);
+  cursor: pointer;
+}
+
+.years option {
+  background: var(--pt-float);
+  color: var(--pt-ink);
+}
+
+.years svg {
+  position: absolute;
+  right: 0;
+  color: var(--pt-soft);
+  pointer-events: none;
+}
+
+.choices button:focus-visible,
+.years select:focus-visible,
+.press:focus-visible {
+  outline: 2px solid var(--pt-ink);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+/* ── Two months in dashes ─────────────────────────────────────────────────── */
+
+.strips {
+  margin-top: 14px;
+}
+
+.columns .strips {
+  margin-top: 14px;
+}
+
+.stripRows {
+  display: flex;
+  gap: 12px;
+}
+
+/* As wide for every choice, so that a dash is the same amount under each. */
+.stripNames {
+  display: grid;
+  flex: 0 0 76px;
+  gap: 8px;
+  font-size: 14px;
+}
+
+.stripNames span {
+  height: 26px;
+  line-height: 26px;
+}
+
+.stripBox {
+  display: grid;
+  flex: 1 1 0;
+  gap: 8px;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.stripBox svg {
+  display: block;
+}
+
+.tar {
+  fill: color-mix(in oklab, var(--pt-soft) 12%, var(--pt-ground));
+}
+
+.strips figcaption {
+  margin-top: 12px;
+}
+
+/* ── What it is made of ───────────────────────────────────────────────────── */
+
+.stepper {
+  display: flex;
+  align-items: center;
+  min-height: 48px;
+}
+
+.stepper > span {
+  flex: 1;
+  min-width: 0;
+}
+
+.stepper output {
+  min-width: 60px;
+  font-weight: 500;
+  text-align: center;
+}
+
+.press {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--pt-ink);
+  cursor: pointer;
+}
+
+.press[aria-disabled='true'] {
+  color: var(--pt-faint);
+  cursor: default;
+}
+
+/* The glyph stands on the page's edge, its square past it. */
+.stepper .press:last-child {
+  margin-right: -13px;
+}
+
+/* Close under what it belongs to; the rest of its height is room to press. */
+button.line {
+  align-items: flex-start;
+  min-height: 44px;
+  padding: 0 0 8px;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--pt-soft);
+}
+
+.line > span {
+  min-width: 0;
+}
+
+.lineMore {
+  display: block;
+}
+
+.other {
+  border-block: 1px solid var(--pt-line);
+}
+
+/* ── Both sides in figures ────────────────────────────────────────────────── */
+
+.sides table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.sides :is(th, td) {
+  padding: 12px 0;
+  border-bottom: 1px solid var(--pt-line);
+  font-weight: 400;
+  text-align: left;
+  vertical-align: top;
+}
+
+.sides :is(td, thead th) {
+  padding-left: 20px;
+  font-weight: 500;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.sides thead :is(td, th) {
+  padding-top: 0;
+}
+
+.sides tbody th {
+  color: var(--pt-soft);
+}
+
+/* Long amounts on a narrow phone: the name above its two figures. */
+.sides [data-stacked] :is(thead, tbody, tr) {
+  display: block;
+}
+
+.sides [data-stacked] tr {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--pt-line);
+}
+
+.sides [data-stacked] :is(th, td) {
+  padding: 0;
+  border: 0;
+}
+
+.sides [data-stacked] tbody th {
+  grid-column: 1 / -1;
+}
+
+.sides [data-stacked] thead td {
+  display: none;
+}
+
+/* ── Names and figures in a list ──────────────────────────────────────────── */
+
+.ledger > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 0;
+  border-top: 1px solid var(--pt-line);
+}
+
+.ledger > div:last-child {
+  border-bottom: 1px solid var(--pt-line);
+}
+
+.ledger dt {
+  display: flex;
+  align-items: center;
+  align-self: start;
+  min-width: 0;
+  color: var(--pt-soft);
+}
+
+.ledger small {
+  white-space: nowrap;
+}
+
+.ledger dd {
+  min-width: min-content;
+  font-weight: 500;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+/* One line between a list and what stands above it, not two. */
+.columns :is(.other, .lead > div) + .ledger > div:first-child {
+  border-top: 0;
+}
+
+/* ── The ruler ────────────────────────────────────────────────────────────── */
+
+.rulerBox {
+  min-width: 0;
+  overflow: hidden;
+}
+
+.ruler {
+  display: block;
+}
+
+.ruler text {
+  font-size: 13px;
+  fill: var(--pt-ink);
+}
+
+.ruler tspan,
+.ruler .small {
+  fill: var(--pt-soft);
+}
+
+.band {
+  fill: color-mix(in oklab, var(--pt-soft) 16%, var(--pt-ground));
+}
+
+.base {
+  fill: none;
+  stroke: var(--pt-soft);
+}
+
+.ruler g path {
+  fill: none;
+  stroke: var(--pt-ink);
+  stroke-width: 2;
+}
+
+.ruler g circle {
+  fill: var(--pt-ink);
+}
+
+.ruler [data-mark='costs'] path {
+  stroke: var(--pt-spent);
+}
+
+.ruler [data-mark='costs'] circle {
+  fill: var(--pt-spent);
+}
+
+/* ── Wide ─────────────────────────────────────────────────────────────────── */
+
+@media (min-width: 1024px) {
+  .columns {
+    display: grid;
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+    /* What the right column is taller by goes under the left one, not between its sections. */
+    grid-template-rows: auto auto 1fr;
+    gap: 40px clamp(40px, 6vw, 76px);
+    align-items: start;
+  }
+
+  .lead,
+  .rules {
+    grid-column: 1;
+  }
+
+  .inputs {
+    grid-row: 1 / span 3;
+    grid-column: 2;
+  }
+
+  .sides {
+    grid-column: 1;
+  }
+}
