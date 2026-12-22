@@ -154,4 +154,61 @@ describe('refresh', () => {
     expect(await exampleDataStale()).toBe(false)
     expect(await exampleEdits()).toEqual([])
   }, 120_000)
+
+  it('from version 2, leaves every row of the person’s own profile as it was', async () => {
+    const db = await getDB()
+    const own = (await db.add('profiles', {
+      name: 'Our flat',
+      created_at: '2026-06-01T00:00:00.000Z',
+    })) as number
+    localStorage.setItem('currentProfileId', String(own))
+    // The same names the examples use, so that nothing can be told apart by its name.
+    const posts: [string, unknown][] = [
+      ['/categories', { name: 'Transportation', type: 'expense' }],
+      [
+        '/transactions',
+        {
+          description: 'Transport pass',
+          beneficiary: 'Transportation',
+          amount: 30,
+          type: 'expense',
+          date: '2026-12-01',
+        },
+      ],
+      [
+        '/bills',
+        { name: 'Car Insurance', amount: 55, frequency: 'monthly', due_date: '2026-12-10' },
+      ],
+    ]
+    for (const [path, body] of posts)
+      expect((await call('POST', path, body)).status).toBeLessThan(300)
+    await db.put('settings', { key: `car_costs:${own}`, value: { cars: [{ name: 'Our car' }] } })
+    await db.put('settings', { key: EXAMPLE_SEED_KEY, value: { version: 2 } })
+
+    const ownRows = async () => {
+      const rows: Row = {}
+      for (const store of Array.from(db.objectStoreNames)) {
+        rows[store] = ((await db.getAll(store)) as Row[]).filter(
+          (r) =>
+            r.profile_id === own ||
+            (store === 'profiles' && r.id === own) ||
+            (typeof r.key === 'string' && r.key.endsWith(`:${own}`))
+        )
+      }
+      return rows
+    }
+    const before = await ownRows()
+    expect(['profiles', 'transactions', 'bills', 'settings'].map((s) => before[s].length)).toEqual([
+      1, 1, 1, 1,
+    ])
+    expect(await exampleDataStale()).toBe(true)
+
+    await refreshExampleProfiles()
+
+    expect(await ownRows()).toEqual(before)
+    expect(((await db.get('settings', EXAMPLE_SEED_KEY)) as Row).value.version).toBe(3)
+    const mid = (await profiles()).get('Example Mid Income')
+    const rows = (await db.getAllFromIndex('transactions', 'by_profile', mid)) as Row[]
+    expect(rows.filter((r) => r.beneficiary === 'Tidemark Petrol')).toHaveLength(24)
+  }, 120_000)
 })
