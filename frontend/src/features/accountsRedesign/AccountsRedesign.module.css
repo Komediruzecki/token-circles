@@ -1144,3 +1144,53 @@ a.accountRow {
     border-bottom: 0;
   }
 }
+
+/* A loan's next payment wraps on a narrow screen rather than cutting its date. */
+.acctLastWrap {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+}
+
+/* A new property's housing loans: one tick row each, its name and what it owes. */
+.homeLoans {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.homeLoan {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  min-width: 0;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.homeLoan input {
+  width: 20px;
+  height: 20px;
+  flex: none;
+  accent-color: var(--primary);
+}
+
+.homeLoanName {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-primary);
+}
+
+.homeLoanOwed {
+  flex: none;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-primary);
+}

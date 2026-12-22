@@ -11,31 +11,48 @@ All notable changes to Token Circles are documented here. The format is based on
 
 ### Net worth on Accounts, in Add account and on a loan's form (part 3)
 
-- **Accounts**, for someone with a property or a counted loan (`netWorthMode`): "Net worth" first
-  across the full width, then Cash & checking (unknown types with it), Savings & invest, Property
-  and Owed (cards less the counted loans), which add up to it; a "Property" group ("Value from 1 Dec",
-  the day of its latest value) and a "Loans" group (what each owes, its next payment, the year when
-  it is not this year; a press opens the loan). The circles hold money accounts only, with all of net
-  worth in the middle. Everyone else keeps the page as it was, to the pixel. The page reads
-  `/api/dashboard/net-worth` and `/api/loans` beside the accounts.
-- **Add account** offers Property: Name, Type, Worth and On (today until changed), nothing else
-  (`isPropertyForm`). Editing a property offers its switch, "Counts in net worth", which says what
-  it takes along ("Sample Home Loan with it"). Its drawer's Balance check reads "Update value".
-- **The loan's form**: "Property" (the profile's homes and cars, or none) and the switch "Counts in
-  net worth" above "Match my bank to the cent", saying what it takes along ("Sample Flat and
-  Renovation loan with it"). A loan not answered yet stays so until the switch is moved.
-- **"Add your home's value"** on the question and in the drawer's Property part opens Add account on
-  Property (`#accounts?add=property`); once it is saved, the loans the question named are counted
-  (`netWorthHome.ts`). The drawer asks while a counted housing loan has no property tied to it,
-  whatever else is owned.
+- **Accounts**, for someone with a property or a counted loan, once `/api/dashboard/net-worth?parts=1`
+  has answered for these profiles: "Net worth" first across the full width, then Cash & checking
+  (unknown types with it), Savings & invest, Property and Owed (cards less the counted loans), which
+  add up to it. A "Property" group ("Value from 30 Jun 2025", the year when it is not this year,
+  and "· not counted" for a home left out) and a "Loans" group (what each owes, its next payment
+  with its year when not this year, on a line that wraps; a press opens the loan). The circles hold
+  money accounts and their middle reads "Money": what they add up to. A read that fails keeps the
+  last answer for the same profiles; without one, the strip is the one without parts, over the
+  money accounts, and no part is ever shown as €0. Everyone else keeps the page as it was, to the
+  pixel.
+- **A property's values never drift** (`checksDrift` in shared/balanceAnchors.ts, by its type, so
+  one made by an import, a restore or the API is covered): no flag, no difference, no check to look
+  at, in either runtime. `defaultDriftCheck` is 0 for a property.
+- **Update value** (`PropertyValue.tsx`): its own dialog, "Worth now", a form with Worth and On
+  (today, or an earlier day), and "Values" newest first with the change from the one before; a value
+  can be changed or deleted. The property's sheet says "Worth" and has no "Recent transactions"
+  while it has none.
+- **Add account** offers Property: Name ("e.g., Home, Car"), Type, Worth (required: "Enter what
+  it's worth, like 230000.", also refused by `checkAccountCreate`) and On. A profile's housing loans
+  with no property are tick rows, "Loan on this property": ticked when the dialog came from "Add
+  your home's value", not when Property was picked by hand. Saving ties the ticked ones to it and
+  counts them, then counts the other loans the question named; a tie that fails says so in a toast
+  with what to do.
+- **The loan's form**: "Property" and the switch "Counts in net worth" above "Match my bank to the
+  cent", one hairline between them. The switch shows whether the loan counts now (its answer and its
+  property's switch) and is sent only once moved; choosing a property for a loan not answered yet
+  turns it on. It names every loan that moves with it (its property's loans answered yes). Both
+  runtimes follow an answer the body sends also when the loan already holds it
+  (`netWorthFieldsSent`), so a loan out with its home comes back with it.
+- **`/api/dashboard/net-worth?parts=1`** in both runtimes: the parts and the rows, no timeline, no
+  property history and no transaction read. Accounts and the loan's form read it. Each loan line
+  names its `profile_id` and its own `answer`.
+- **"Add your home's value"** on the question and in the drawer's Property part (there only for a
+  loan of the active profile that the person may change) opens Add account on Property.
 - **Pickers offer money accounts only** (`moneyAccounts`, keeping a row's own account on an edit):
   the transaction form, recurring entries, quick entry, people, the statement import, setup and the
   subscription scan's names. Only the Accounts dialog offers Property.
 - **Examples**: the High profile owns "Home" and "Rental flat", tied to the Home Mortgage and the
   Investment Property Loan, each worth a little more than was borrowed.
-- Tests: `tests/net-worth-accounts.spec.ts` (the page without and with a home, the tiles adding up,
-  both groups, Add account on Property, the loan's form, the transaction picker, Add your home's
-  value), the seed's ties, and the account type choices.
+- Tests: `tests/net-worth-accounts.spec.ts` (12 cases), `accountsNetWorthRead.test.tsx`,
+  `netWorthPartsRead.test.ts`, the Worker's parts read touching no transaction, and contract
+  scenarios for a home's values flagging nothing and the round trip of a loan out with its home.
 
 ### Net worth on the Dashboard: the line, the question, the drawer (part 2)
 

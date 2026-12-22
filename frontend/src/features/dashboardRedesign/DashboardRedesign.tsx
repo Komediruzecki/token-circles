@@ -35,7 +35,7 @@ import {
   formatDate,
   getLocalCurrency,
 } from '../../core/api'
-import { householdProfileIds } from '../../core/apiProfileScope'
+import { activeProfileId, householdProfileIds } from '../../core/apiProfileScope'
 import { getProfileVersion, useAppState } from '../../core/appStore'
 import { circlesProfileName } from '../../core/circlesProfile'
 import {
@@ -697,6 +697,10 @@ export default function DashboardRedesign() {
           ? `${row.name} · ${profileNameOf(row.profile_id) ?? ''}`.replace(/ · $/, '')
           : row.name,
       totalsOnlyNames: totalsOnlyPicked().map((p) => p.name),
+      // Add account opens in the active profile: a home only for a loan of it, one they may change.
+      mayAddHomeFor: (line) =>
+        (line.profile_id ?? activeProfileId()) === activeProfileId() &&
+        !rowIsReadOnly(line.profile_id),
     })
   }
 

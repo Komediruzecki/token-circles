@@ -54,6 +54,8 @@ export interface RedesignedAccount {
   anchor_balance?: number | null
   anchor_source?: string | null
   flagged_anchors?: number
+  /** A property's switch (migration 0075): 0 leaves it out of net worth. */
+  in_net_worth?: number | null
   /** The first check its balance before that day is worked back from, or null. */
   works_back_from?: string | null
 }

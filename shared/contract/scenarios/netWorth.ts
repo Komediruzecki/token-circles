@@ -109,6 +109,7 @@ export const netWorth = [
         status: 'counted',
         property_account_id: home,
         answer: 1,
+        profile_id: api.profile,
       });
       expect((await read(api, expect, '/api/dashboard')).balance).toBe(93422.67);
 

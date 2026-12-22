@@ -17,6 +17,7 @@ import { createMemo, createSignal, For, onCleanup, onMount, Show } from 'solid-j
 import { isPropertyAccount } from '../../../../shared/accountKinds'
 import { takesCreditLine } from '../../../../shared/accountSchema'
 import { formatDate } from '../../../../shared/dateFormat'
+import { isHousingLoanName } from '../../../../shared/netWorth'
 import { Field, FormNotice, SubmitButton } from '../../components/form'
 import { GlobalHeaderActions } from '../../components/GlobalUtility/GlobalHeaderActions'
 import InfoTip, { InfoTipRow } from '../../components/InfoTip'
@@ -34,6 +35,7 @@ import {
 import {
   apiDelete,
   apiGet,
+  apiPut,
   errorStatus,
   formatCurrency,
   getLocalCurrency,
@@ -147,7 +149,14 @@ export default function AccountsRedesign() {
   const [modalMode, setModalMode] = createSignal<'add' | 'edit' | null>(null)
   const [editedId, setEditedId] = createSignal<number | null>(null)
   /** Net worth's parts and lines (/api/dashboard/net-worth): the loans each property carries. */
-  const [worth, setWorth] = createSignal<NetWorthResponse | null>(null)
+  const [worthRead, setWorthRead] = createSignal<{ for: string; read: NetWorthResponse } | null>(
+    null
+  )
+  const worthScope = () => `${state.profileVersion}|${activeProfileId()}`
+  const worth = () => {
+    const held = worthRead()
+    return held && held.for === worthScope() ? held.read : null
+  }
   const [loanRows, setLoanRows] = createSignal<
     { id: number; monthly_payment?: number; next_payment_date?: string | null }[]
   >([])
@@ -172,7 +181,8 @@ export default function AccountsRedesign() {
             checks: [],
           })),
           listWaiting().catch((): CheckedPeriodList | null => null),
-          apiGet<NetWorthResponse>('/api/dashboard/net-worth').catch(() => null),
+          // The parts alone: no timeline, no transaction read (parts=1).
+          apiGet<NetWorthResponse>('/api/dashboard/net-worth?parts=1').catch(() => null),
           apiGet<{ id: number; monthly_payment?: number; next_payment_date?: string | null }[]>(
             '/api/loans'
           ).catch(() => []),
@@ -184,7 +194,11 @@ export default function AccountsRedesign() {
       setProfiles(Array.isArray(profilesRes) ? profilesRes : [])
       setBalanceChecks(Array.isArray(checksRes?.checks) ? checksRes.checks : [])
       setWaiting(waitingRes)
-      setWorth(worthRes)
+      // A read that failed keeps the last answer for these profiles; without one, the strip is
+      // the one without net worth's parts, never a part read as €0.
+      const scope = worthScope()
+      if (worthRes) setWorthRead({ for: scope, read: worthRes })
+      else if (worthRead()?.for !== scope) setWorthRead(null)
       setLoanRows(Array.isArray(loansRes) ? loansRes : [])
     } catch (err) {
       if (seq !== loadSeq) return
@@ -223,14 +237,60 @@ export default function AccountsRedesign() {
     setModalMode(null)
   }
 
+  // A new property's housing loans, ticked under its fields: saved, each ticked one is tied to it
+  // and counted. Ticked from the start when the dialog came from "Add your home's value".
+  const [ticksByDefault, setTicksByDefault] = createSignal(false)
+  const [toggledLoans, setToggledLoans] = createSignal<ReadonlySet<number>>(new Set())
+  const homeLoans = createMemo(() =>
+    (worth()?.loanLines ?? []).filter(
+      (line) => line.property_account_id === null && isHousingLoanName(line.name)
+    )
+  )
+  const loanTicked = (id: number) => ticksByDefault() !== toggledLoans().has(id)
+  const toggleLoan = (id: number) => {
+    const next = new Set(toggledLoans())
+    if (next.has(id)) next.delete(id)
+    else next.add(id)
+    setToggledLoans(next)
+  }
+
+  /** The property is saved: its ticked loans are tied to it and counted, then the rest named. */
+  const tieHomeLoans = async (homeId: number | null, homeName: string, fromQuestion: boolean) => {
+    const ticked = homeLoans().filter((loan) => loanTicked(loan.id))
+    const failed: string[] = []
+    if (homeId !== null) {
+      for (const loan of ticked) {
+        try {
+          await apiPut(`/api/loans/${loan.id}`, { property_account_id: homeId, in_net_worth: 1 })
+        } catch {
+          failed.push(loan.name)
+        }
+      }
+    } else {
+      failed.push(...ticked.map((loan) => loan.name))
+    }
+    // The loans "Add your home's value" named: counted once the home is in.
+    if (fromQuestion) await countLoansAfterHome()
+    else forgetHomeLoans()
+    if (failed.length > 0) {
+      const names = failed.join(' and ')
+      showToast(
+        `${homeName} is saved, but ${names} could not be tied to it. Open the loan and choose ${homeName} under Property.`,
+        'error'
+      )
+    }
+    await loadAccounts()
+  }
+
   const accountForm = createAccountForm({
     onSaved: () => {
-      const home = homeWanted && isPropertyForm(accountForm.values) && modalMode() === 'add'
-      if (home) {
+      const property = isPropertyForm(accountForm.values) && modalMode() === 'add'
+      if (property) {
+        const fromQuestion = homeWanted
         homeWanted = false
         setModalMode(null)
         // Each write tells the pages that read loans; the list here reads again.
-        void countLoansAfterHome().then(() => loadAccounts())
+        void tieHomeLoans(accountForm.createdId(), accountForm.values.name.trim(), fromQuestion)
       } else {
         closeModal()
       }
@@ -243,6 +303,8 @@ export default function AccountsRedesign() {
     history.replaceState(null, '', '#accounts')
     if (activeIsReadOnly()) return
     homeWanted = true
+    setTicksByDefault(true)
+    setToggledLoans(new Set<number>())
     accountForm.open(null, { type: 'property', starting_date: localToday() })
     setEditedId(null)
     setModalMode('add')
@@ -258,6 +320,9 @@ export default function AccountsRedesign() {
   const openAccountModal = (account: RedesignedAccount | null) => {
     if (activeIsReadOnly()) return
     accountForm.open(account)
+    // Picked by hand, Property may be a car: its loans start unticked.
+    setTicksByDefault(false)
+    setToggledLoans(new Set<number>())
     setEditedId(account?.id ?? null)
     setModalMode(account ? 'edit' : 'add')
   }
@@ -269,7 +334,7 @@ export default function AccountsRedesign() {
   const propertyTakesAlong = (): string | undefined => {
     const id = editedId()
     const names = (worth()?.loanLines ?? [])
-      .filter((line) => line.property_account_id === id && line.status !== 'unanswered')
+      .filter((line) => line.property_account_id === id && line.answer === 1)
       .map((line) => line.name)
     if (names.length === 0) return undefined
     const list =
@@ -357,7 +422,9 @@ export default function AccountsRedesign() {
    * Someone with a property or a counted loan sees net worth first, then money, property and what
    * is owed. Everyone else keeps the page as it was.
    */
-  const netWorthMode = createMemo(() => propertyList().length > 0 || owedLoans().length > 0)
+  const netWorthMode = createMemo(
+    () => worth() !== null && (propertyList().length > 0 || owedLoans().length > 0)
+  )
 
   // KPI computations (whole-unit summaries across all loaded accounts).
   const totalBalance = createMemo(() => moneyList().reduce((sum, a) => sum + a.balance, 0))
@@ -553,7 +620,10 @@ export default function AccountsRedesign() {
   /** A property's line under its name: the day its value is from ("Value from 22 Dec"). */
   const valueFrom = (account: RedesignedAccount): string => {
     const day = account.anchor_date || account.starting_date?.slice(0, 10) || null
-    return day ? `Value from ${formatDate(day, 'dayMonth')}` : accountTypeBadge(account.type)
+    if (!day) return accountTypeBadge(account.type)
+    // C9: a home left out of net worth says so beside its value.
+    const out = netWorthMode() && account.in_net_worth === 0 ? ' · not counted' : ''
+    return `Value from ${nextDay(day)}${out}`
   }
 
   const latestActivityCue = (account: RedesignedAccount): string => {
@@ -823,8 +893,8 @@ export default function AccountsRedesign() {
                       {wholeMoney(totalBalance())}
                     </span>
                     <span class={`${shell.kpiSub} ${styles.kpiSubHide}`}>
-                      {accounts().length}{' '}
-                      {accounts().length === 1 ? 'active account' : 'active accounts'}
+                      {moneyList().length}{' '}
+                      {moneyList().length === 1 ? 'active account' : 'active accounts'}
                     </span>
                   </div>
 
@@ -981,7 +1051,11 @@ export default function AccountsRedesign() {
                   <InfoTipRow>
                     <h2 class={shell.cardTitle}>Account circles</h2>
                     <InfoTip
-                      text="Net worth sits at the center. Each account is a circle sized by its balance."
+                      text={
+                        propertyList().length > 0 || netWorthMode()
+                          ? 'Your money sits at the center. Each account is a circle sized by its balance.'
+                          : 'Net worth sits at the center. Each account is a circle sized by its balance.'
+                      }
                       label="About Account circles"
                       testId="accounts-circles-info"
                       overhang
@@ -990,7 +1064,7 @@ export default function AccountsRedesign() {
                 </div>
                 <AccountCircles
                   accounts={moneyList()}
-                  centerTotal={netWorthMode() ? worth()?.totalNetWorth : undefined}
+                  centerLabel={propertyList().length > 0 || netWorthMode() ? 'money' : 'net worth'}
                   hoveredId={hoveredAccountId()}
                   onHoverChange={setHoveredAccountId}
                   onSelect={(id) => setDrawerAccountId(id)}
@@ -1182,7 +1256,13 @@ export default function AccountsRedesign() {
                           {(loan) => (
                             <a
                               class={styles.accountRow}
-                              href={loansHash({ loanId: loan.id, tab: 'compare' } as never)}
+                              href={loansHash({
+                                view: 'loan',
+                                loanId: loan.id,
+                                tab: 'compare',
+                                b: null,
+                                a: null,
+                              })}
                               data-test-id="accounts-loan-row"
                             >
                               <span class={styles.acctIconTile} aria-hidden="true">
@@ -1193,7 +1273,7 @@ export default function AccountsRedesign() {
                                   <span class={styles.acctLoanName}>{loan.name}</span>
                                 </div>
                                 <Show when={loan.nextPayment !== null && loan.nextDate}>
-                                  <span class={styles.acctLast}>
+                                  <span class={`${styles.acctLast} ${styles.acctLastWrap}`}>
                                     {`${formatCurrency(loan.nextPayment ?? 0, getLocalCurrency())} on ${nextDay(loan.nextDate ?? '')}`}
                                   </span>
                                 </Show>
@@ -1342,7 +1422,11 @@ export default function AccountsRedesign() {
                     {...control}
                     type="text"
                     class={shell.textInput}
-                    placeholder="e.g., Checking, Savings"
+                    placeholder={
+                      isPropertyForm(accountForm.values)
+                        ? 'e.g., Home, Car'
+                        : 'e.g., Checking, Savings'
+                    }
                     value={accountForm.values.name}
                     onInput={(e) => accountForm.set('name', e.currentTarget.value)}
                     required
@@ -1511,6 +1595,35 @@ export default function AccountsRedesign() {
                     />
                   )}
                 </Field>
+              </Show>
+
+              <Show
+                when={
+                  isPropertyForm(accountForm.values) &&
+                  modalMode() === 'add' &&
+                  homeLoans().length > 0
+                }
+              >
+                <fieldset class={styles.homeLoans} data-test-id="account-home-loans">
+                  <legend class={styles.formLabel}>
+                    {homeLoans().length === 1 ? 'Loan on this property' : 'Loans on this property'}
+                  </legend>
+                  <For each={homeLoans()}>
+                    {(loan) => (
+                      <label class={styles.homeLoan} data-test-id="account-home-loan">
+                        <input
+                          type="checkbox"
+                          checked={loanTicked(loan.id)}
+                          onChange={() => {
+                            toggleLoan(loan.id)
+                          }}
+                        />
+                        <span class={styles.homeLoanName}>{loan.name}</span>
+                        <span class={styles.homeLoanOwed}>{owedWhole(loan.owed)}</span>
+                      </label>
+                    )}
+                  </For>
+                </fieldset>
               </Show>
 
               <Show when={isPropertyForm(accountForm.values) && modalMode() === 'edit'}>

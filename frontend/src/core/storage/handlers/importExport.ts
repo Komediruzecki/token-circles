@@ -729,7 +729,9 @@ export async function dashboardNetWorth(query?: URLSearchParams): Promise<Respon
         leftOut: parts.leftOut,
         accounts: accts,
         propertyLines: lines.properties,
-        loanLines: largestOwedFirst(lines.loans),
+        loanLines: largestOwedFirst(
+          lines.loans.map((line, i) => ({ ...line, profile_id: worth.loans[i].profile_id }))
+        ),
         asksForHome: lines.asksForHome,
         timeline: [],
       })
@@ -776,7 +778,9 @@ export async function dashboardNetWorth(query?: URLSearchParams): Promise<Respon
       leftOut: parts.leftOut,
       accounts: accts,
       propertyLines: lines.properties,
-      loanLines: largestOwedFirst(lines.loans),
+      loanLines: largestOwedFirst(
+        lines.loans.map((line, i) => ({ ...line, profile_id: worth.loans[i].profile_id }))
+      ),
       asksForHome: lines.asksForHome,
       timeline,
       ...(peopleLoans ? { peopleLoans } : {}),

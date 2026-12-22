@@ -640,8 +640,11 @@ dashboardRoutes.get('/api/dashboard/net-worth', requireAuth, async (c) => {
   const lines = worth.book.lines(today);
   const detailAccounts = new Set(accounts.map((a) => a.id));
   const propertyLines = lines.properties.filter((line) => detailAccounts.has(line.id));
+  // Each names its profile: a change to it, or a home for it, goes to that profile.
   const loanLines = largestOwedFirst(
-    lines.loans.filter((_, i) => detailSet.has(worth.loans[i]!.profile_id))
+    lines.loans
+      .map((line, i) => ({ ...line, profile_id: worth.loans[i]!.profile_id }))
+      .filter((line) => detailSet.has(line.profile_id))
   );
   const answer = {
     totalNetWorth: parts.total,

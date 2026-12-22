@@ -133,6 +133,8 @@ export const ACCOUNT_MESSAGES = {
   creditLimitType: 'Only a credit card or a Giro account has a limit.',
   creditRateType: 'Only a credit card or a Giro account has an interest rate.',
   inNetWorth: 'Say yes or no to counting it in net worth.',
+  /** A property without its worth, or with one that is not a number (migration 0075). */
+  worth: "Enter what it's worth, like 230000.",
   /** The 409 for deleting an account that rows still use, in both runtimes. */
   inUse: 'This account has transactions. Move them to another account or delete them first.',
 } as const;
@@ -287,6 +289,17 @@ export function checkAccountCreate(body: unknown): Checked<AccountInput> {
       if (value[field] !== null && value[field] !== undefined) fields[field] = message;
     }
   }
+  // A property is what it is worth: a new one says how much.
+  if (
+    value.type === 'property' &&
+    !fields.starting_balance &&
+    !fields.balance &&
+    value.starting_balance === null &&
+    value.balance === null
+  ) {
+    fields.starting_balance = M.worth;
+  }
+  if (fields.starting_balance && value.type === 'property') fields.starting_balance = M.worth;
   if (Object.keys(fields).length > 0) return { ok: false, fields };
   const start = (value.starting_balance as number | null) ?? (value.balance as number | null) ?? 0;
   return {

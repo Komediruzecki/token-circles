@@ -68,34 +68,48 @@ export default function LoanForm(props: Props) {
   const type = () => form.values.repayment_type
 
   // The homes and cars of the loan's profile, for "Property", and the loans that already name
-  // each: the switch says what it takes along, since a property and its loans count together.
+  // each: one read of net worth's parts (`parts=1`, no transactions read). The switch says what
+  // it takes along, since a property and its loans count together.
   const [netWorthRows] = createResource(
     () => props.loan?.profile_id ?? props.profileId ?? 0,
     async (profileId) => {
       const row = profileId ? { profileId } : undefined
-      const [accounts, worth] = await Promise.all([
-        apiGet<{ id: number; name: string; type: string }[]>('/api/accounts', 'active', row).catch(
-          () => []
-        ),
-        apiGet<NetWorthResponse>('/api/dashboard/net-worth', 'active', row).catch(() => null),
-      ])
+      const worth = await apiGet<NetWorthResponse>(
+        '/api/dashboard/net-worth?parts=1',
+        'active',
+        row
+      ).catch(() => null)
       return {
-        properties: (Array.isArray(accounts) ? accounts : []).filter((a) =>
-          isPropertyAccount(a.type)
-        ),
+        properties: (worth?.accounts ?? []).filter((a) => isPropertyAccount(a.type)),
         loans: worth?.loanLines ?? [],
       }
     }
   )
   const properties = () => answered(netWorthRows)?.properties ?? []
+  /** The loan's own answer as stored: 1, 0 or null (not answered yet). */
+  const ownAnswer = () => props.loan?.listed.in_net_worth ?? null
+  const storedProperty = () => props.loan?.listed.property_account_id ?? null
+  /**
+   * Whether the loan counts now: its own answer, and the switch of the property it names. A
+   * property chosen in the form takes the loan's answer when it is saved.
+   */
+  const countsNow = () => {
+    if (!props.loan) return true
+    if (ownAnswer() !== 1) return false
+    const chosen = Number(form.values.property_account_id) || null
+    if (chosen === null || chosen !== storedProperty()) return true
+    return properties().find((p) => p.id === chosen)?.in_net_worth !== 0
+  }
+  /** The switch as shown: what the person set, or whether the loan counts now. */
+  const switchOn = () => form.values.in_net_worth ?? countsNow()
+  /** Every loan that moves with the switch: the property's other loans answered yes. */
   const takesAlong = (): string | undefined => {
     const id = Number(form.values.property_account_id)
     const home = properties().find((p) => p.id === id)
     if (!home) return undefined
     const others = (answered(netWorthRows)?.loans ?? [])
       .filter(
-        (line) =>
-          line.property_account_id === id && line.id !== props.loan?.id && line.status === 'counted'
+        (line) => line.property_account_id === id && line.id !== props.loan?.id && line.answer === 1
       )
       .map((line) => line.name)
     const names = [home.name, ...others]
@@ -469,7 +483,15 @@ export default function LoanForm(props: Props) {
                   class={pageStyles.formControl}
                   data-test-id="loans-form-property"
                   value={form.values.property_account_id}
-                  onChange={(e) => form.set('property_account_id', e.currentTarget.value)}
+                  onChange={(e) => {
+                    const chosen = e.currentTarget.value
+                    form.set('property_account_id', chosen)
+                    // A loan not answered yet, given its home, counts with it: in view, and the
+                    // save answers it.
+                    if (chosen && form.values.in_net_worth === null && ownAnswer() === null) {
+                      form.set('in_net_worth', true)
+                    }
+                  }}
                 >
                   <option value="" selected={form.values.property_account_id === ''}>
                     None
@@ -493,7 +515,7 @@ export default function LoanForm(props: Props) {
             <ToggleField
               title="Counts in net worth"
               description={takesAlong()}
-              checked={() => form.values.in_net_worth === true}
+              checked={switchOn}
               onChange={(value) => form.set('in_net_worth', value)}
               data-test-id="loans-form-in-net-worth"
             />
