@@ -134,8 +134,24 @@ export function createCategoryReview(rows: Accessor<Iterable<RowFiling>>) {
   const stoodOpen = new Set<string>()
   const said = ({ payeeKey, date, amount, description }: RowFiling) =>
     [payeeKey, date, amount, description].join('|')
+  /**
+   * The payees of the last answer. The preview is read again a moment after it shows and with every
+   * tick, and the lists are keyed by these objects: one that reads the same keeps its own, so its
+   * card stays where it is, with the finger and the focus on it.
+   */
+  let last = new Map<string, { payee: ReviewPayee; reads: string }>()
   const payees = createMemo(() => {
-    const now = payeesOf(rows())
+    const read = payeesOf(rows())
+    const next: typeof last = new Map()
+    const kept = (payee: ReviewPayee): ReviewPayee => {
+      const reads = JSON.stringify(payee)
+      const was = last.get(payee.key)
+      const now = was?.reads === reads ? was : { payee, reads }
+      next.set(payee.key, now)
+      return now.payee
+    }
+    const now = { open: read.open.map(kept), filed: read.filed.map(kept) }
+    last = next
     for (const payee of now.open) for (const row of payee.rows) stoodOpen.add(said(row))
     return now
   })

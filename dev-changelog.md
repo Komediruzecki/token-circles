@@ -28,6 +28,20 @@ All notable changes to Token Circles are documented here. The format is based on
   `global-search-activity.spec.ts` holds the strip's name between the dot and the icons at 390 and
   360 px. `rail-strip.spec.ts` allows the part of a pixel a page can't scroll by.
 
+### A payee's card stays put when the import's preview is read again
+
+- The preview is read twice: every row, then, a moment later and with every tick, exactly the rows
+  the import would send (`countNewRows` in `importFlow.ts`). Each answer made new payee objects
+  (`features/categoryReview/review.ts`), and the lists are keyed by them, so every card was taken out
+  and put back about 0.4 s after the list appeared: a press then could land on nothing, and the focus
+  left the list. A payee that reads the same as in the last answer keeps its object now, so only a
+  card whose rows changed is drawn again.
+- Found by `category-review.spec.ts` ("five and their button fit a small phone") failing now and
+  then: 7 of 40 runs on main, 0 of 40 with this. In the browser, a watcher on the list counted five
+  cards swapped in the first 2.5 s, and none with this.
+- **Tests.** `review.test.ts` (the objects stay, all but the one that changed), and
+  `CategoryReview.test.tsx` (the cards and the focus stay).
+
 ### An import notices a statement in the wrong account, and says beforehand what will wait
 
 **The wrong account.** A bank file a browser has not read before does not say which account it is of,
