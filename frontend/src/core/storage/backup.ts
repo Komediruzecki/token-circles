@@ -1,4 +1,6 @@
+import { LOAN_PAYMENT_ROLES } from '../../../../shared/loanHistory/types'
 import { personNameKey, readLoanRole } from '../../../../shared/peopleLedger'
+import type { LoanPaymentRole } from '../../../../shared/loanHistory/types'
 import type { ExportData, ExportReceiptFile } from '../../types/storage'
 
 export const BACKUP_VERSION = '3.0.0'
@@ -141,6 +143,8 @@ const OPTIONAL_ARRAYS = [
   'transferReviews',
   'billPayments',
   'billMatchDecisions',
+  'loanPayments',
+  'loanMatchDecisions',
   'customReports',
   'settingsRows',
 ] as const
@@ -169,6 +173,8 @@ const PROFILE_SCOPED_ARRAYS = [
   'transferReviews',
   'billPayments',
   'billMatchDecisions',
+  'loanPayments',
+  'loanMatchDecisions',
   'budgetsZeroBased',
   'emergencyFundConfig',
   'settingsRows',
@@ -429,6 +435,71 @@ export function validateBackupForLocalRestore(value: unknown): asserts value is 
       )
     }
     decided.add(pair)
+  })
+
+  // A loan payment names a loan the file carries, and the transaction that paid it unless it was
+  // paid another way; a transaction pays one loan, once per date and role, and never a bill too. A
+  // "Not this loan" names both, once per pair (worker migration 0070, worker/src/backup.ts).
+  const loanIds = new Set(
+    ((data.loans ?? []) as unknown[]).map((value) => Number(objectRow(value, 'loan').id))
+  )
+  const loanOf = new Map<number, number>()
+  const loanKeys = new Set<string>()
+  ;((data.loanPayments ?? []) as unknown[]).forEach((value, index) => {
+    const row = objectRow(value, `loanPayments[${index}]`)
+    const loanId = positiveId(row.loan_id, `loanPayments[${index}].loan_id`)
+    if (!loanIds.has(loanId)) {
+      throw new Error(`loanPayments[${index}].loan_id references missing loan ${loanId}`)
+    }
+    if (!LOAN_PAYMENT_ROLES.includes(row.role as LoanPaymentRole)) {
+      throw new Error(`loanPayments[${index}].role must be one of ${LOAN_PAYMENT_ROLES.join(', ')}`)
+    }
+    if (row.transaction_id === null || row.transaction_id === undefined) return
+    const transactionId = positiveId(row.transaction_id, `loanPayments[${index}].transaction_id`)
+    if (!transactionIds.has(transactionId)) {
+      throw new Error(
+        `loanPayments[${index}].transaction_id references missing transaction ${transactionId}`
+      )
+    }
+    if (paidBy.has(transactionId)) {
+      throw new Error(
+        `loanPayments[${index}] names transaction ${transactionId}, which pays a bill`
+      )
+    }
+    const owner = loanOf.get(transactionId)
+    if (owner !== undefined && owner !== loanId) {
+      throw new Error(`loanPayments[${index}] names transaction ${transactionId} for two loans`)
+    }
+    loanOf.set(transactionId, loanId)
+    const key = JSON.stringify([transactionId, keyPart(row.due_date), keyPart(row.role)])
+    if (loanKeys.has(key)) {
+      throw new Error(`loanPayments[${index}] names transaction ${transactionId} twice`)
+    }
+    loanKeys.add(key)
+  })
+  const loanDecided = new Set<string>()
+  ;((data.loanMatchDecisions ?? []) as unknown[]).forEach((value, index) => {
+    const row = objectRow(value, `loanMatchDecisions[${index}]`)
+    const loanId = positiveId(row.loan_id, `loanMatchDecisions[${index}].loan_id`)
+    if (!loanIds.has(loanId)) {
+      throw new Error(`loanMatchDecisions[${index}].loan_id references missing loan ${loanId}`)
+    }
+    const transactionId = positiveId(
+      row.transaction_id,
+      `loanMatchDecisions[${index}].transaction_id`
+    )
+    if (!transactionIds.has(transactionId)) {
+      throw new Error(
+        `loanMatchDecisions[${index}].transaction_id references missing transaction ${transactionId}`
+      )
+    }
+    const pair = JSON.stringify([loanId, transactionId])
+    if (loanDecided.has(pair)) {
+      throw new Error(
+        `loanMatchDecisions[${index}] names loan ${loanId} and transaction ${transactionId} twice`
+      )
+    }
+    loanDecided.add(pair)
   })
 
   const receipts = (data.receipts ?? []) as unknown[]

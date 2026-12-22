@@ -214,6 +214,17 @@ export const PAYMENTS_STORE = 'bill_payments'
 export const DECISIONS_STORE = 'bill_match_decisions'
 
 /**
+ * The store of a loan's linked payments (shared/loanHistory), the Worker's loan_payments (migration
+ * 0070): one row per installment, extra payment, fee, interim interest, premium or payout linked to
+ * a loan, naming the transaction that paid it (none when paid another way) and the run it was
+ * linked in. A transaction pays one loan, and a loan or a bill, never both.
+ */
+export const LOAN_PAYMENTS_STORE = 'loan_payments'
+
+/** The store of transactions a person said are not a loan's ("Not this loan"), the Worker's loan_match_decisions. */
+export const LOAN_DECISIONS_STORE = 'loan_match_decisions'
+
+/**
  * The store of the keys of deleted transactions (shared/clientKey.ts), the Worker's
  * transaction_key_tombstones (migration 0064): one per profile per key, keyed [profile_id,
  * client_key], with the instant the row was deleted. An add under a key the profile deleted is
@@ -253,7 +264,13 @@ export async function keepKeysOfDeleted(
 }
 
 /** The stores a delete that can take payments with it opens, beside its own. */
-export const PAYMENT_STORES = ['bills', PAYMENTS_STORE, DECISIONS_STORE] as const
+export const PAYMENT_STORES = [
+  'bills',
+  PAYMENTS_STORE,
+  DECISIONS_STORE,
+  LOAN_PAYMENTS_STORE,
+  LOAN_DECISIONS_STORE,
+] as const
 
 /**
  * The profile rows each profile's payee-words verdicts were last judged on, as their count and
@@ -294,7 +311,7 @@ export interface LocalBillQuestions {
 }
 
 type PaymentStore = {
-  index(name: 'by_bill' | 'by_transaction' | 'by_profile'): {
+  index(name: 'by_bill' | 'by_transaction' | 'by_profile' | 'by_loan'): {
     getAll(query: IDBValidKey): Promise<any[]>
   }
   put(value: any): Promise<unknown>
@@ -306,6 +323,9 @@ export interface PaymentStores {
   bills: { get(key: IDBValidKey): Promise<any>; put(value: any): Promise<unknown> }
   payments: PaymentStore
   decisions: PaymentStore
+  /** A loan's linked payments and its "Not this loan" decisions (LOAN_PAYMENTS_STORE). */
+  loanPayments: PaymentStore
+  loanDecisions: PaymentStore
 }
 
 /** PAYMENT_STORES of `t`, for the functions below. */
@@ -314,6 +334,13 @@ export function paymentStoresOf(t: { objectStore(name: string): unknown }): Paym
     bills: t.objectStore('bills') as PaymentStores['bills'],
     payments: t.objectStore(PAYMENTS_STORE) as PaymentStore,
     decisions: t.objectStore(DECISIONS_STORE) as PaymentStore,
+    // Opened when read: a delete of a bill alone opens no loan store.
+    get loanPayments() {
+      return t.objectStore(LOAN_PAYMENTS_STORE) as PaymentStore
+    },
+    get loanDecisions() {
+      return t.objectStore(LOAN_DECISIONS_STORE) as PaymentStore
+    },
   }
 }
 
@@ -390,8 +417,24 @@ export async function dropPaymentsOfDeleted(
     for (const decision of await stores.decisions.index('by_transaction').getAll(transactionId)) {
       await stores.decisions.delete(decision.id)
     }
+    await dropLoanRowsOf(stores, 'by_transaction', transactionId)
   }
   await syncBillPaidDates(stores, bills)
+}
+
+/**
+ * Within a readwrite transaction on PAYMENT_STORES: the loan payments and "Not this loan"
+ * decisions a transaction, a loan or a profile names go (`index` and `key`), as the Worker's
+ * triggers on transactions and loans and its profile deletes take them (migration 0070).
+ */
+export async function dropLoanRowsOf(
+  stores: Pick<PaymentStores, 'loanPayments' | 'loanDecisions'>,
+  index: 'by_transaction' | 'by_loan' | 'by_profile',
+  key: number
+): Promise<void> {
+  for (const store of [stores.loanPayments, stores.loanDecisions]) {
+    for (const row of await store.index(index).getAll(key)) await store.delete(row.id)
+  }
 }
 
 /**
@@ -443,6 +486,7 @@ export async function dropPaymentsOfProfilesRows(
     for (const decision of await stores.decisions.index('by_profile').getAll(profileId)) {
       await stores.decisions.delete(decision.id)
     }
+    await dropLoanRowsOf(stores, 'by_profile', profileId)
   }
   await syncBillPaidDates(stores, bills)
 }
@@ -864,6 +908,31 @@ export async function upgradeSchema(
   // v25: the keys of deleted transactions (mirrors worker migration 0064, shared/clientKey.ts), so a
   // resend of an entry deleted since is refused. Gated on the store, not the version alone: a
   // database another build moved past 25 still gets it. Created above the first `await`.
+  // v26: a loan's linked payments and "Not this loan" decisions (mirrors worker migration 0070,
+  // shared/loanHistory). Gated on the stores, not the version alone (dbVersion.ts). One row per
+  // transaction, due date and role, as the Worker's unique index; the rules that a transaction pays
+  // one loan and no bill are kept by the handlers, which IndexedDB cannot check across stores.
+  if (!db.objectStoreNames.contains(LOAN_PAYMENTS_STORE)) {
+    const loanPayments = db.createObjectStore(LOAN_PAYMENTS_STORE, {
+      keyPath: 'id',
+      autoIncrement: true,
+    })
+    loanPayments.createIndex('by_profile', 'profile_id')
+    loanPayments.createIndex('by_loan', 'loan_id')
+    loanPayments.createIndex('by_transaction', 'transaction_id')
+    loanPayments.createIndex('by_payment', ['transaction_id', 'due_date', 'role'], { unique: true })
+  }
+  if (!db.objectStoreNames.contains(LOAN_DECISIONS_STORE)) {
+    const loanDecisions = db.createObjectStore(LOAN_DECISIONS_STORE, {
+      keyPath: 'id',
+      autoIncrement: true,
+    })
+    loanDecisions.createIndex('by_profile', 'profile_id')
+    loanDecisions.createIndex('by_loan', 'loan_id')
+    loanDecisions.createIndex('by_transaction', 'transaction_id')
+    loanDecisions.createIndex('by_pair', ['loan_id', 'transaction_id'], { unique: true })
+  }
+
   if (!db.objectStoreNames.contains(KEY_TOMBSTONES_STORE)) {
     const tombstones = db.createObjectStore(KEY_TOMBSTONES_STORE, {
       keyPath: ['profile_id', 'client_key'],
@@ -1752,9 +1821,11 @@ export class IndexedDBAdapter implements StorageAdapter {
       'receipts',
       'portfolioHoldings',
       // A bill's payments and decisions go with the profile's bills and transactions, as the
-      // Worker's PROFILE_TABLES lists them (worker/src/profileData.ts).
+      // Worker's PROFILE_TABLES lists them (worker/src/profileData.ts), and so does a loan's history.
       PAYMENTS_STORE,
       DECISIONS_STORE,
+      LOAN_PAYMENTS_STORE,
+      LOAN_DECISIONS_STORE,
       'bills',
       'housings',
       'recurring',
@@ -2167,6 +2238,7 @@ export class IndexedDBAdapter implements StorageAdapter {
     | 'charge-too-far'
     | 'charge-too-early'
     | 'charge-taken'
+    | 'charge-taken-by-loan'
     | 'bad-occurrence'
   > {
     const db = await getDB()
@@ -2344,6 +2416,7 @@ export class IndexedDBAdapter implements StorageAdapter {
     | 'charge-too-far'
     | 'charge-too-early'
     | 'charge-taken'
+    | 'charge-taken-by-loan'
   > {
     const billId = bill.id as number
     const owner = bill.profile_id as number
@@ -2367,6 +2440,11 @@ export class IndexedDBAdapter implements StorageAdapter {
     if (existing && !replacing) return 'already-paid'
     if ((await payments.index('by_transaction').count(choice.transactionId)) > 0) {
       return 'charge-taken'
+    }
+    if (
+      (await stores.loanPayments.index('by_transaction').getAll(choice.transactionId)).length > 0
+    ) {
+      return 'charge-taken-by-loan'
     }
     let replacedAccount: number | null = null
     if (existing && replacing) {
@@ -2791,6 +2869,13 @@ export class IndexedDBAdapter implements StorageAdapter {
       .index('by_profile')
       .getAll(profileId)) as MatchDecision[]
     const linked = new Set(payments.map((row) => row.transaction_id).filter((id) => id !== null))
+    // A charge linked to a loan's history pays that loan, not a bill (worker migration 0070).
+    for (const row of (await stores.loanPayments.index('by_profile').getAll(profileId)) as {
+      transaction_id: number | null
+    }[]) {
+      if (row.transaction_id !== null && row.transaction_id !== undefined)
+        linked.add(row.transaction_id)
+    }
     const txStore = t.objectStore('transactions')
     const charges = (
       (await txStore
@@ -3712,13 +3797,25 @@ export class IndexedDBAdapter implements StorageAdapter {
    */
   async deleteLoan(id: number): Promise<void> {
     const db = await getDB()
-    const tx = db.transaction(['loans', 'bills'], 'readwrite')
+    const tx = db.transaction(
+      ['loans', 'bills', LOAN_PAYMENTS_STORE, LOAN_DECISIONS_STORE],
+      'readwrite'
+    )
     const loan = await tx.objectStore('loans').get(id)
     if (loan) {
       const bills = tx.objectStore('bills')
       for (const bill of await bills.index('by_profile').getAll(loan.profile_id)) {
         if (Number(bill.loan_id) === id) await bills.put({ ...bill, loan_id: null })
       }
+      // Its history goes with it, as the Worker's trigger on loans takes it (migration 0070).
+      await dropLoanRowsOf(
+        {
+          loanPayments: tx.objectStore(LOAN_PAYMENTS_STORE) as unknown as PaymentStore,
+          loanDecisions: tx.objectStore(LOAN_DECISIONS_STORE) as unknown as PaymentStore,
+        },
+        'by_loan',
+        id
+      )
       await tx.objectStore('loans').delete(id)
     }
     await tx.done
@@ -3804,6 +3901,8 @@ export class IndexedDBAdapter implements StorageAdapter {
       accountAnchors,
       billPayments,
       billMatchDecisions,
+      loanPayments,
+      loanMatchDecisions,
       profiles,
       rawSettings,
       settings,
@@ -3833,6 +3932,8 @@ export class IndexedDBAdapter implements StorageAdapter {
       db.objectStoreNames.contains(ANCHORS_STORE) ? db.getAll(ANCHORS_STORE) : [],
       db.objectStoreNames.contains(PAYMENTS_STORE) ? db.getAll(PAYMENTS_STORE) : [],
       db.objectStoreNames.contains(DECISIONS_STORE) ? db.getAll(DECISIONS_STORE) : [],
+      db.objectStoreNames.contains(LOAN_PAYMENTS_STORE) ? db.getAll(LOAN_PAYMENTS_STORE) : [],
+      db.objectStoreNames.contains(LOAN_DECISIONS_STORE) ? db.getAll(LOAN_DECISIONS_STORE) : [],
       db.getAll('profiles'),
       db.getAll('settings'),
       this.getSettings(),
@@ -3996,6 +4097,8 @@ export class IndexedDBAdapter implements StorageAdapter {
       accountAnchors: filterByProfile(accountAnchors),
       billPayments: filterByProfile(billPayments),
       billMatchDecisions: filterByProfile(billMatchDecisions),
+      loanPayments: filterByProfile(loanPayments),
+      loanMatchDecisions: filterByProfile(loanMatchDecisions),
       bankImportRules,
       budgetsZeroBased: filterExtensionByProfile(extensions.budgetsZeroBased),
       retirementGoals: filterByProfile(retirementGoals),
@@ -4075,9 +4178,11 @@ export class IndexedDBAdapter implements StorageAdapter {
       SOURCES_STORE,
       REVIEWS_STORE,
       ANCHORS_STORE,
-      // A bill's payments and its "Not this one" decisions.
+      // A bill's payments and its "Not this one" decisions, and a loan's history.
       PAYMENTS_STORE,
       DECISIONS_STORE,
+      LOAN_PAYMENTS_STORE,
+      LOAN_DECISIONS_STORE,
       // The keys of the replaced profiles' deleted rows go with those profiles.
       KEY_TOMBSTONES_STORE,
       'settings',
@@ -4376,6 +4481,35 @@ export class IndexedDBAdapter implements StorageAdapter {
           })
         }
       }
+      // Each loan payment and "Not this loan" under its loan and its transaction's restored id,
+      // with a fresh id (worker migration 0070). A payment paid another way names no transaction.
+      if (stores.includes(LOAN_PAYMENTS_STORE) && stores.includes(LOAN_DECISIONS_STORE)) {
+        const restoredLoans = new Set((data.loans ?? []).map((loan) => loan.id))
+        for (const [store, list, needsTransaction] of [
+          [LOAN_PAYMENTS_STORE, data.loanPayments, false],
+          [LOAN_DECISIONS_STORE, data.loanMatchDecisions, true],
+        ] as const) {
+          for (const row of Array.isArray(list) ? list : []) {
+            const loanId = Number(row.loan_id)
+            const file = row.transaction_id
+            const transactionId =
+              file === null || file === undefined
+                ? null
+                : (transactionIdMap.get(Number(file)) ?? undefined)
+            if (!restoredLoans.has(loanId) || transactionId === undefined) continue
+            if (needsTransaction && transactionId === null) continue
+            const restored: Record<string, unknown> = { ...row }
+            delete restored.id
+            await tx.objectStore(store).add({
+              ...remap(restored),
+              loan_id: loanId,
+              transaction_id: transactionId,
+              created_at:
+                typeof row.created_at === 'string' ? row.created_at : new Date().toISOString(),
+            })
+          }
+        }
+      }
       await addAll('recurring', data.recurring)
       await addAll('tags', data.tags)
       await addAll('tagRules', data.tagRules)
@@ -4603,6 +4737,8 @@ export class IndexedDBAdapter implements StorageAdapter {
       ANCHORS_STORE,
       PAYMENTS_STORE,
       DECISIONS_STORE,
+      LOAN_PAYMENTS_STORE,
+      LOAN_DECISIONS_STORE,
       // Erasing everything leaves no key of a deleted row behind either.
       KEY_TOMBSTONES_STORE,
     ]

@@ -305,7 +305,8 @@ export const MATCH_CHARGES_SQL = `SELECT t.id, t.date, t.type, t.description, t.
        FROM transactions t
       WHERE t.profile_id = ? AND t.type = 'expense'
         AND t.date >= ? AND t.date < ?
-        AND NOT EXISTS (SELECT 1 FROM bill_payments p WHERE p.transaction_id = t.id)`;
+        AND NOT EXISTS (SELECT 1 FROM bill_payments p WHERE p.transaction_id = t.id)
+        AND NOT EXISTS (SELECT 1 FROM loan_payments lp WHERE lp.transaction_id = t.id)`;
 
 /**
  * What the matcher reads for the profile on `today`: its active bills, their payments, the
@@ -421,7 +422,8 @@ async function matchAndRecord(
                             WHERE t.id = ?1 AND t.profile_id = ?2 AND t.type = 'expense')
                    AND NOT EXISTS (SELECT 1 FROM bill_match_decisions d
                                     WHERE d.bill_id = ?3 AND d.transaction_id = ?1)
-                   AND EXISTS (SELECT 1 FROM bills b WHERE b.id = ?3 AND b.profile_id = ?2)`;
+                   AND EXISTS (SELECT 1 FROM bills b WHERE b.id = ?3 AND b.profile_id = ?2)
+                   AND NOT EXISTS (SELECT 1 FROM loan_payments lp WHERE lp.transaction_id = ?1)`;
   const statements: D1PreparedStatement[] = [
     ...links.map((link) =>
       DB.prepare(

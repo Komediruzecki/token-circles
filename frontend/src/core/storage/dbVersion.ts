@@ -10,6 +10,8 @@
  * deploy-frontend.yml reads this number from the new build's version.json, compares it with the
  * live build's, and refuses to deploy a lower one.
  */
+// 26: a loan's linked payments and "Not this loan" decisions (idb.ts LOAN_PAYMENTS_STORE and
+// LOAN_DECISIONS_STORE, worker migration 0070).
 // 25: the keys of deleted transactions (idb.ts KEY_TOMBSTONES_STORE, worker migration 0064).
 // 24: bills.loan_id's unique index (idb.ts `by_loan`, worker migration 0057), with the repair of two
 // bills naming one loan. 23 is the quick entry's key (idb.ts `by_client_key`, worker migration 0059).
@@ -20,4 +22,4 @@
 //   oldVersion alone, so a database another branch moved past your number still gets it.
 // - Always bump past main's version when you merge, even if your block was written for a lower
 //   number; never reuse or lower one.
-export const DB_VERSION = 25
+export const DB_VERSION = 26

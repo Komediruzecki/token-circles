@@ -187,6 +187,8 @@ const RESTORED_ROWS = [
   'transferReviews',
   'billPayments',
   'billMatchDecisions',
+  'loanPayments',
+  'loanMatchDecisions',
   'receipts',
 ] as const
 

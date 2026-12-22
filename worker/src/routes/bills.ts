@@ -673,8 +673,9 @@ export function linkChargeStatements(
   const owner = bill.profile_id;
   const chargeStands = {
     sql: `EXISTS (SELECT 1 FROM transactions WHERE id = ? AND profile_id = ? AND type = 'expense' AND date = ?)
-          AND NOT EXISTS (SELECT 1 FROM bill_payments WHERE transaction_id = ?)`,
-    binds: [charge.id, owner, charge.date, charge.id],
+          AND NOT EXISTS (SELECT 1 FROM bill_payments WHERE transaction_id = ?)
+          AND NOT EXISTS (SELECT 1 FROM loan_payments WHERE transaction_id = ?)`,
+    binds: [charge.id, owner, charge.date, charge.id, charge.id],
   };
   const statements: D1PreparedStatement[] = [];
   const { replaced } = plan;
@@ -826,6 +827,10 @@ async function linkCharge(
   if (existing && !replacing) throw new HttpError(409, BILL_PAYMENT_MESSAGES.alreadyPaid);
   if (await db.first(DB, 'SELECT id FROM bill_payments WHERE transaction_id = ?', charge.id)) {
     throw new HttpError(409, BILL_PAYMENT_MESSAGES.chargeTaken);
+  }
+  // A charge linked to a loan's history (migration 0070) pays that loan, not a bill.
+  if (await db.first(DB, 'SELECT id FROM loan_payments WHERE transaction_id = ?', charge.id)) {
+    throw new HttpError(409, BILL_PAYMENT_MESSAGES.chargeTakenByLoan);
   }
 
   const { statements, row } = linkChargeStatements(
@@ -1336,6 +1341,7 @@ billsRoutes.get('/api/bills/:id/payments', requireAuth, async (c) => {
             WHERE t.profile_id = ? AND t.type = 'expense'
               AND substr(t.date, 1, 10) BETWEEN ? AND ?
               AND NOT EXISTS (SELECT 1 FROM bill_payments p WHERE p.transaction_id = t.id)
+              AND NOT EXISTS (SELECT 1 FROM loan_payments lp WHERE lp.transaction_id = t.id)
             ORDER BY abs(julianday(substr(t.date, 1, 10)) - julianday(?)), t.id
             LIMIT 100`,
           bill.profile_id,

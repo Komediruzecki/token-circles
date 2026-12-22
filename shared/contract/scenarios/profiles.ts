@@ -170,6 +170,21 @@ export async function fillProfile(api: ContractApi, expect: Expect): Promise<Own
     await api.post(`/api/loans/${car}/fees`, { date: '2026-01-10', amount: 150, note: 'Setup' }),
     'POST the fee'
   );
+  // A loan's history: a payment made another way, and "Not this loan" about the groceries.
+  expectOk(
+    expect,
+    await api.post(`/api/loans/${car}/payments`, {
+      links: [
+        { transaction_id: null, due_date: '2026-01-15', role: 'installment', amount: 279.65 },
+      ],
+    }),
+    'POST a loan payment made another way'
+  );
+  expectOk(
+    expect,
+    await api.post(`/api/loans/${car}/not-this-loan`, { transaction_ids: [groceries] }),
+    'POST not-this-loan'
+  );
   expectOk(expect, await api.post('/api/housing', housingForm()), 'POST the housing expense');
   await added(api, expect, '/api/portfolio/holdings', holdingForm());
   await added(api, expect, '/api/import-sources', sourceForm());
