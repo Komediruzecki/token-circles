@@ -3,8 +3,9 @@
  *
  * The address of the file is let go a minute after the click, not at once: the download starts
  * after the click returns, and Safari has lost a download whose address was already gone.
- * FileSaver.js waits 40 s for the same reason. The iPhone's way to the Home Screen depends on that
- * file (components/InstallAppButton.tsx), so it must arrive.
+ * FileSaver.js waits 40 s for the same reason. The iPhone's way to the Home Screen depends on the
+ * backup's file (components/InstallAppButton.tsx), and a lost file of recovery codes cannot be made
+ * again, so every download goes through here (utils/__tests__/saveFile.test.ts holds them to it).
  */
 
 /** How long a saved file's address stays after the click. */

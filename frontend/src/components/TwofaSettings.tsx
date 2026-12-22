@@ -5,6 +5,7 @@ import { toast } from '../core/api'
 import { apiErrorFrom, isCancelled } from '../core/apiError'
 import { apiFetch } from '../core/apiFetch'
 import { showConfirm } from '../core/confirmStore'
+import { saveFile } from '../utils/saveFile'
 import { codeInputProps, PasteCodeButton } from './codeEntry'
 import { createForm, Field, FormNotice, SubmitButton } from './form'
 import InfoTip from './InfoTip'
@@ -174,12 +175,7 @@ export default function TwofaSettings() {
       ],
       { type: 'text/plain' }
     )
-    const url = URL.createObjectURL(blob)
-    const a = document.createElement('a')
-    a.href = url
-    a.download = 'token-circles-recovery-codes.txt'
-    a.click()
-    URL.revokeObjectURL(url)
+    saveFile(blob, 'token-circles-recovery-codes.txt')
   }
 
   const codeRow = { display: 'flex', gap: '8px', 'flex-wrap': 'wrap' } as const

@@ -9,6 +9,7 @@ import { formatDate } from '../../../shared/dateFormat'
 import { toast } from '../core/api'
 import { logger } from '../core/logger'
 import { localToday } from '../utils/period'
+import { saveFile } from '../utils/saveFile'
 import ConfirmButton from './ConfirmButton'
 import css from './LogViewer.module.css'
 import type { LogEntry, LogLevel } from '../core/logger'
@@ -58,13 +59,7 @@ export function LogViewer() {
       .join('\n')
 
   const exportLogs = () => {
-    const blob = new Blob([formatLogs()], { type: 'text/plain' })
-    const url = URL.createObjectURL(blob)
-    const a = document.createElement('a')
-    a.href = url
-    a.download = `app-logs-${localToday()}.txt`
-    a.click()
-    URL.revokeObjectURL(url)
+    saveFile(new Blob([formatLogs()], { type: 'text/plain' }), `app-logs-${localToday()}.txt`)
   }
 
   const copyLogs = async () => {
