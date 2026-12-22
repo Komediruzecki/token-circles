@@ -819,7 +819,8 @@ describe('the shapes the guard looks for', () => {
       )
       .map(([rule, code]) => `${rule}: ${code}`)
     expect(missed).toEqual([])
-  })
+    // The first `reported` parses every source file for its cutters: 3 s alone, 6 s on a busy machine.
+  }, 30_000)
 
   // Twenty ways of writing the same shapes that the first, line-by-line guard let through (review
   // of #896): optional chaining, a name holding the ISO text, a negative end, a split with a limit,
