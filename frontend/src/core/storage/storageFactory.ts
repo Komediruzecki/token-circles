@@ -3,6 +3,7 @@
  */
 
 import { apiErrorFrom } from '../apiError'
+import { openRestoredProfile } from './restoredProfile'
 import type {
   Account,
   BalanceEntry,
@@ -138,13 +139,15 @@ export async function migrateData(
   try {
     const sourceAdapter = await getStorageAdapter()
     const data = await sourceAdapter.exportData()
+    const current = Number(localStorage.getItem('currentProfileId'))
+    const open = data.profiles.find((profile) => profile.id === current)?.name
 
     setStorageMode(targetMode)
     resetAdapter()
 
     try {
       const targetAdapter = await getStorageAdapter()
-      await targetAdapter.importData(data)
+      await targetAdapter.importData(data, open)
       return { success: true }
     } catch (importError) {
       // Revert on import failure
@@ -657,7 +660,7 @@ class SelfHostedAdapter implements StorageAdapter {
     return response.json()
   }
 
-  async importData(data: ExportData): Promise<RestoreOutcome> {
+  async importData(data: ExportData, open?: string): Promise<RestoreOutcome> {
     const response = await fetch('/api/import', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -669,17 +672,18 @@ class SelfHostedAdapter implements StorageAdapter {
     if (!response.ok) throw await apiErrorFrom(response)
     const result = (await response.json()) as {
       first_profile_id?: number
+      profile_ids?: number[]
       profiles_made_private?: unknown
       receipts_without_file?: unknown
     }
-    if (result.first_profile_id) {
-      localStorage.setItem('currentProfileId', String(result.first_profile_id))
-      localStorage.setItem('selectedProfileIds', JSON.stringify([result.first_profile_id]))
-    }
-    // A Worker from before the answer named them answers none.
+    // A Worker from before the answer named them says only the first.
+    const ids = result.profile_ids ?? (result.first_profile_id ? [result.first_profile_id] : [])
+    openRestoredProfile(data.profiles, ids, open)
+    // And of these, none.
     const names = (value: unknown) =>
       Array.isArray(value) ? value.filter((name): name is string => typeof name === 'string') : []
     return {
+      profile_ids: ids,
       profiles_made_private: names(result.profiles_made_private),
       receipts_without_file: names(result.receipts_without_file),
     }

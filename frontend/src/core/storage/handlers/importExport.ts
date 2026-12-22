@@ -202,8 +202,7 @@ function rowsIn(data: Record<string, unknown>, key: string, from?: () => number)
 
 /**
  * The answer the Worker gives a restore (worker/src/backup.ts restoreBackup): how many profiles
- * and rows came back, and the first restored profile, which the restore made the active one. The
- * profiles that came back private are the adapter's to say (RestoreOutcome).
+ * and rows came back. The rest is the adapter's to say (RestoreOutcome).
  */
 function restoreSummary(data: Record<string, unknown>) {
   const list = (key: string) => (Array.isArray(data[key]) ? (data[key] as unknown[]) : [])
@@ -225,7 +224,6 @@ function restoreSummary(data: Record<string, unknown>) {
   return {
     profiles_restored: list('profiles').length,
     rows_restored: rows,
-    first_profile_id: Number(localStorage.getItem('currentProfileId')),
   }
 }
 
@@ -240,7 +238,11 @@ export async function importData(body: unknown): Promise<Response> {
     return json({ error: (error as Error).message }, 422)
   }
   const outcome = await adapter.importData(body as Parameters<typeof adapter.importData>[0])
-  return json({ ...restoreSummary(body as Record<string, unknown>), ...outcome })
+  return json({
+    ...restoreSummary(body as Record<string, unknown>),
+    first_profile_id: outcome.profile_ids[0],
+    ...outcome,
+  })
 }
 
 export async function clearAll(): Promise<Response> {
