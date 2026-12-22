@@ -129,10 +129,12 @@ categoriesRoutes.get('/api/categories/mappings', requireAuth, async (c) => {
   const pid = await getProfileId(c);
   const rows = await db.all(
     c.env.DB,
-    `SELECT cm.*, c.name as category_name, c.color as category_color
+    // The columns the dialog has always had; the words and payees (migration 0073) are not its.
+    `SELECT cm.id, cm.profile_id, cm.pattern, cm.category_id, cm.confidence, cm.use_count,
+            cm.created_at, c.name as category_name, c.color as category_color
      FROM category_mappings cm
      JOIN categories c ON cm.category_id = c.id AND c.profile_id = cm.profile_id
-     WHERE cm.profile_id = ?
+     WHERE cm.profile_id = ? AND cm.match = 'joined'
      ORDER BY cm.use_count DESC, cm.confidence DESC, cm.id`,
     pid
   );
@@ -150,7 +152,7 @@ async function upsertMapping(
 ): Promise<{ id: number; use_count: number }> {
   const existing = await db.first<{ id: number; use_count: number }>(
     d1,
-    'SELECT id, use_count FROM category_mappings WHERE profile_id = ? AND pattern = ?',
+    "SELECT id, use_count FROM category_mappings WHERE profile_id = ? AND pattern = ? AND match = 'joined'",
     pid,
     mapping.pattern
   );
@@ -192,7 +194,7 @@ categoriesRoutes.delete('/api/categories/mappings/:id', requireAuth, async (c) =
   const pid = await getProfileId(c);
   const res = await db.run(
     c.env.DB,
-    'DELETE FROM category_mappings WHERE id = ? AND profile_id = ?',
+    "DELETE FROM category_mappings WHERE id = ? AND profile_id = ? AND match = 'joined'",
     c.req.param('id'),
     pid
   );
@@ -215,7 +217,7 @@ categoriesRoutes.post('/api/categories/auto-map', requireAuth, async (c) => {
   );
   const learned = await db.all<LearnedMapping>(
     c.env.DB,
-    'SELECT id, pattern, category_id, confidence, use_count FROM category_mappings WHERE profile_id = ?',
+    "SELECT id, pattern, category_id, confidence, use_count FROM category_mappings WHERE profile_id = ? AND match = 'joined'",
     pid
   );
 

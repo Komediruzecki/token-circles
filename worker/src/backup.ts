@@ -78,6 +78,7 @@ function remapReviewDetail(
 import { specFromRow, type BankImportRulesRow } from './bank-import-rules';
 import { unlinkTransferHalvesOutside } from './profileData';
 import { restoredFiled } from '../../shared/filedBy';
+import { mappingNeedsCategory } from '../../shared/filing/remembered';
 import { writeOpeningAnchors } from './anchors';
 
 export const BACKUP_VERSION = '3.0.0';
@@ -630,8 +631,15 @@ function validateBackup(data: NormalizedBackup): Map<number, Uint8Array> {
       );
     }
   });
+  // Ask me for a payee has no category; every other entry names one (migration 0073).
   data.categoryMappings.forEach((row, index) =>
-    requireReference(row, 'category_id', categoryIds, `categoryMappings[${index}]`, false)
+    requireReference(
+      row,
+      'category_id',
+      categoryIds,
+      `categoryMappings[${index}]`,
+      !mappingNeedsCategory(row)
+    )
   );
   data.balanceHistoryRows.forEach((row, index) =>
     requireReference(row, 'account_id', accountIds, `balanceHistoryRows[${index}]`, false)
@@ -1546,8 +1554,10 @@ export async function restoreBackup(
         categoryMap,
         row.category_id,
         `categoryMappings[${index}].category_id`,
-        false
+        mappingNeedsCategory(row) === false
       ),
+      // Where a word's contradiction went: a category the file no longer carries is forgotten.
+      stopped_category_id: categoryMap.get(Number(row.stopped_category_id)) ?? null,
     }));
     await insertRows('account_anchors', data.accountAnchors, (row, index) => ({
       ...withProfile(row, `accountAnchors[${index}]`),

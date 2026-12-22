@@ -8,6 +8,10 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- **Remembered, on Categories.** It lists the words and payees an import files by, your bank rules, and the payees your own rows already settle. Add a word to file every row that holds it, and see first which earlier rows it would match. Change where one goes, set a mixed payee to Ask me, or forget one: the rows it filed stay as they are. A word stops the first time you file one of its rows somewhere else, and Use again turns it back on.
+
 ### Changed
 
 - **Change lines compare like with like.** While a month runs, the Dashboard compares it with the same days of the month before ("vs 1–14 Oct"), and Analytics does the same for a month or a year.

@@ -9,6 +9,63 @@ All notable changes to Token Circles are documented here. The format is based on
 
 ## [Unreleased]
 
+### Remembered words and payees: storage, the two sources, and the Remembered tab (6.1.0, PR 1)
+
+**Storage (migration 0073).** `category_mappings` is made again, with the same ids, so `category_id`
+can be null for Ask me; SQLite cannot drop a NOT NULL in place. New columns: `match` (`joined` for
+every earlier row, `word`, `payee`), `direction`, `action` (`file`, `ask`), `stopped_at`, `stopped_by`
+(the payee that broke a word), `stopped_category_id` (where the person put it; no foreign key, kept in
+step by category delete and the reset's fold, as `filed_category_id` is). A CHECK lets only a payee's
+Ask me go without a category, and a partial unique index holds one entry per word or payee and
+direction, so a category fold never makes two. A row whose profile or category is gone is not carried
+over: it matched nothing and would fail the new foreign keys. No IndexedDB version: the store takes
+the new fields as they are. The Auto-categorize dialog's routes (`/api/categories/mappings`,
+`auto-map`, `apply-mappings`) read and write only `joined` rows in both runtimes
+(`isJoinedMapping`), and GET lists the columns it always had.
+
+**The engine (`shared/filing/remembered.ts`).** `decide` takes the remembered answer as a fifth,
+optional argument: a payee (the row's cleaned text, `payeeText`, in its direction) first, then a word,
+before the history. A word matches whole words of `readName`, on the description or the payee
+column, in order, never part of one, and only in its own direction. The longest word wins; two of one
+length that name different categories file nothing. Ask me leaves the row open and not `ready`,
+whatever else is sure. Filed rows record `payee` or `word` (`shared/filedBy.ts`). `planImport` takes
+`catalog.remembered`, loaded by both runtimes; with none, `answerRows` and `decide` run exactly as
+before, and the existing filing tests are unchanged. An entry whose category the profile no longer
+has, or that only the import files by, is ignored. A sheet's Other still stays, with the remembered
+category offered first.
+
+**Stops.** A word stops at its first contradiction: a row that holds it, in its direction, whose
+category the person chose and is another one that says something (not Other, not none), and whose
+payee is not remembered itself. It is recorded when the row is written (`stopsOf`, `recordStops` in
+`worker/src/remembered.ts` and `handlers/remembered.ts`), not worked out from timestamps later, so it
+reads the same in both runtimes, after a restore and on every device: an import's rows the person or
+their sheet filed (never one the app filed, `accepted` included), a hand edit or bulk edit that
+changes a row's category, and a row typed in with a category. The first contradiction is kept, also
+against a second write at the same moment. Use again, a new category, or saving the word again clear
+it. Not yet recorded from: mark-as-loan, the Auto-categorize dialog's apply, and the MCP
+`categorize_transactions` tool.
+
+**Routes, both runtimes.** `GET /api/remembered` (each selected profile's own lines),
+`POST /api/remembered` (a word, a payee, or Ask me; the same one saved again is that entry),
+`POST /api/remembered/preview` (what a word would match: rows under the category, elsewhere, without
+one, five examples), `PATCH /api/remembered/:id` (`category_id`, `action: 'ask'`, `use_again`), and
+`DELETE /api/remembered/:id`, which leaves every filed row as it is. Checks in
+`shared/rememberedSchema.ts`; a word has to name someone (`rememberedPattern`). The list
+(`shared/filing/rememberedList.ts`) has three parts: the person's choices; bank rule keywords that
+hold on their rows plus every keyword they added (read only, the saved set is not rewritten); and
+payees the history files, nine in ten of their newest person-filed rows agreeing. Backups carry Ask me
+without a category and a word's stop, its category id moved to the restored one. The time machine
+moves `stopped_at`. The preview is a read sent as POST.
+
+**The tab.** Categories has a Categories / Remembered switch (`#categories?view=remembered`); the tab
+loads as its own chunk. Find, All / Words / Payees / Ask me, a category chip per line (with Ask me for
+a payee), Use again for a stopped word, and Forget for the person's own. Add a word shows the earlier
+rows it would match before it saves. Checked at 390, 360 and 1280 px in both themes
+(`tests/remembered.spec.ts`).
+
+**Speed.** `planImport` of 6,000 rows against 6,000 stored, 15 interleaved runs: main 504 ms median,
+this branch 490 ms with nothing remembered and 498 ms with 200 words that file every row.
+
 ### The loan card's arrow is back, and what comparing every page with 6.0.0 found
 
 - Every page and its panels in 6.0.0 and on main were photographed side by side with the same

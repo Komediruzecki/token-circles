@@ -130,6 +130,9 @@ function fixture(user: number): string[] {
     `INSERT INTO tag_rules (id, profile_id, tag_id, created_at) VALUES (${b}, ${b}, ${b}, '2026-10-30 09:27:30')`,
     `INSERT INTO category_mappings (id, profile_id, pattern, category_id, confidence, created_at)
      VALUES (${b}, ${b}, 'SHOP', ${b}, 0.9, '2026-10-30 09:28:00')`,
+    // A remembered word a contradiction stopped (migration 0073).
+    `INSERT INTO category_mappings (id, profile_id, pattern, category_id, confidence, created_at, match, direction, stopped_at)
+     VALUES (${b + 1}, ${b}, 'konoba', ${b}, 1, '2026-10-30T09:28:30.000Z', 'word', 'expense', '2026-10-31T09:28:30.500Z')`,
     `INSERT INTO receipts (id, profile_id, transaction_id, filename, original_name, file_type, file_size, storage_path, uploaded_at)
      VALUES (${b}, ${b}, ${b}, 'r.jpg', 'r.jpg', 'image/jpeg', 10, 'receipts/r.jpg', '2026-10-30 09:29:00')`,
     `INSERT INTO portfolio_holdings (id, profile_id, ticker, shares, purchase_price, purchase_date, created_at, updated_at)

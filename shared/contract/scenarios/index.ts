@@ -33,6 +33,7 @@ import { portfolio } from './portfolio';
 import { profiles } from './profiles';
 import { receipts } from './receipts';
 import { recurring } from './recurring';
+import { remembered } from './remembered';
 import { reports } from './reports';
 import { retirement } from './retirement';
 import { session } from './session';
@@ -78,6 +79,7 @@ export const SCENARIOS: Readonly<Record<string, readonly Scenario[]>> = {
   loanCosts: loanCostScenarios,
   loanPayments,
   people,
+  remembered,
   portfolio,
   profiles,
   receipts,

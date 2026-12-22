@@ -7,12 +7,13 @@ import { decide } from './decide';
 import { History, rowReader } from './history';
 import { keywordAnswers, keywordMatcher } from './keywords';
 import { MAX_OFFERS } from './policy';
+import { payeeOf, payeeText, RememberedIndex } from './remembered';
 import { WordModel } from './wordModel';
-import { foldText } from './words';
 import type { CategoryRuleSet } from '../bankImport/types';
 import type { Decision, KeywordAnswer } from './decide';
-import type { CategoryKey, Direction, FilingRow, ReadRow } from './history';
+import type { CategoryKey, Direction, FilingRow } from './history';
 import type { FilingCategory, KeywordMatch } from './keywords';
+import type { Remembered } from './remembered';
 
 /** A row the person filed. */
 export interface FiledRow {
@@ -43,9 +44,12 @@ export function answerRows(
   rows: readonly RowToFile[],
   filed: readonly FiledRow[],
   rules: CategoryRuleSet,
-  categories: readonly FilingCategory[]
+  categories: readonly FilingCategory[],
+  /** The words and payees the person had the app remember. None: the rows and rules alone. */
+  remembered: readonly Remembered[] = []
 ): { answers: Map<number, RowAnswer>; usual: Record<Direction, CategoryKey[]> } {
   const answers = new Map<number, RowAnswer>();
+  const index = new RememberedIndex(remembered);
   const read = rowReader();
   const history = new History();
   const words = new WordModel();
@@ -74,31 +78,10 @@ export function answerRows(
   for (const one of rows) {
     const row = read(one.row);
     answers.set(one.index, {
-      ...decide(row, history, answerOf(one), words.guesses(row, MAX_OFFERS + 2)),
-      payeeKey: `${row.direction}|${row.lead.join(' ') || foldText(row.description).trim()}`,
+      ...decide(row, history, answerOf(one), words.guesses(row, MAX_OFFERS + 2), index.answer(row)),
+      payeeKey: `${row.direction}|${payeeText(row)}`,
       payee: payeeOf(row),
     });
   }
   return { answers, usual: { expense: history.usual('expense'), income: history.usual('income') } };
-}
-
-/** "KONOBA MORE 0042 ZAGREB" as "Konoba More": the text's own words, out of a bank's capitals. */
-function payeeOf(row: ReadRow): string {
-  const text = row.lead === row.desc ? row.description : row.counterparty;
-  if (row.lead.length === 0) return text.trim();
-  const left = text.split(/[^\p{L}\p{N}&+'’]+/u);
-  const written = row.lead.map((word) => {
-    const at = left.findIndex((part) => foldText(part).replace(/[&+'’]/g, '') === word);
-    return at < 0 ? word : left.splice(at, 1)[0]!;
-  });
-  return written
-    .map((word) =>
-      // Three letters or fewer in capitals are as often a name (DM, INA) as a word.
-      word.length > 3 && word === word.toUpperCase()
-        ? word[0]! + word.slice(1).toLowerCase()
-        : word === word.toLowerCase()
-          ? word[0]!.toUpperCase() + word.slice(1)
-          : word
-    )
-    .join(' ');
 }

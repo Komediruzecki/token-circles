@@ -577,6 +577,28 @@ const routes: RouteDef[] = [
       DELETE: (ctx) => h.categoryMappingsDelete(ctx.params),
     }),
   },
+  // The Remembered tab: words and payees the import files by (handlers/remembered.ts)
+  {
+    pattern: /^\/remembered$/,
+    methods: ['GET', 'POST'],
+    handler: dispatch({
+      GET: () => h.rememberedListAll(),
+      POST: (ctx) => h.rememberedCreate(ctx.body, ctx.headers),
+    }),
+  },
+  {
+    pattern: /^\/remembered\/preview$/,
+    methods: ['POST'],
+    handler: dispatch({ POST: (ctx) => h.rememberedPreview(ctx.body, ctx.headers) }),
+  },
+  {
+    pattern: /^\/remembered\/(\d+)$/,
+    methods: ['PATCH', 'DELETE'],
+    handler: dispatch({
+      PATCH: (ctx) => h.rememberedEdit(ctx.params, ctx.body, ctx.headers),
+      DELETE: (ctx) => h.rememberedDelete(ctx.params, ctx.headers),
+    }),
+  },
   {
     pattern: /^\/categories\/auto-map$/,
     methods: ['POST'],
