@@ -199,11 +199,9 @@ describe('the line under the amount', () => {
   })
 
   it('names the minimum of the year', () => {
-    expect(note({ amount: 104999 })).toBe(
-      'Under the 2026 minimum for full-time work, €1,050 gross.'
-    )
+    expect(note({ amount: 104999 })).toBe('Under the 2026 full-time minimum, €1,050 gross.')
     expect(note({ amount: 105000 })).toBe('')
-    expect(note({ amount: 105000 }, 2027)).toContain('2027 minimum')
+    expect(note({ amount: 105000 }, 2027)).toContain('2027 full-time minimum')
   })
 
   it('says a cap is worked out only where it decides the answer', () => {

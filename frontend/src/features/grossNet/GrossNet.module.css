@@ -666,8 +666,12 @@
 }
 
 @container (width < 320px) {
+  .header {
+    column-gap: 4px;
+  }
+
   .header h1 {
-    font-size: 22px;
+    font-size: 20px;
   }
 }
 
@@ -712,6 +716,14 @@
 
   .share {
     display: inline;
+  }
+}
+
+/* One gutter for every page in patina: the app's own is taken back first. */
+@media (width <= 768px) {
+  .page {
+    margin-inline: calc(-1 * var(--main-gutter, 16px));
+    padding-inline: var(--pt-gutter);
   }
 }
 

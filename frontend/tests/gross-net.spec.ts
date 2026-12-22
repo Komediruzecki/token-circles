@@ -106,6 +106,43 @@ for (const theme of ['light', 'dark'] as const) {
   })
 }
 
+test('the words stand on the shared gutter, and the title on one line with its year', async ({
+  page,
+}) => {
+  await open(page, { amount: 90000, year: 2026 })
+  for (const [width, gutter] of [
+    [320, 16],
+    [359, 16],
+    [360, 20],
+    [390, 20],
+    [768, 20],
+  ] as const) {
+    await page.setViewportSize({ width, height: 844 })
+    const measured = await page.locator(PAGE).evaluate((root) => {
+      const box = (id: string) =>
+        root.querySelector(`[data-test-id="gross-net-${id}"]`)!.getBoundingClientRect()
+      const title = root.querySelector('h1')!.getBoundingClientRect()
+      const apart = (title.top + title.bottom - box('year').top - box('year').bottom) / 2
+      return {
+        gutters: [title.left, box('roll').left, window.innerWidth - box('year').right].map(
+          Math.round
+        ),
+        oneLine: Math.abs(apart) < 8,
+      }
+    })
+    expect(measured, `${width} px`).toEqual({ gutters: [gutter, gutter, gutter], oneLine: true })
+  }
+  // The longest round thing the note says about a small pay fits a common phone.
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect(byId(page, 'note')).toHaveText('Under the 2026 full-time minimum, €1,050 gross.')
+  const lines = await byId(page, 'note').evaluate((el) => {
+    const range = document.createRange()
+    range.selectNodeContents(el)
+    return new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size
+  })
+  expect(lines).toBe(1)
+})
+
 test('the sheets hold their targets and text on a phone', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 740 })
   await open(page)

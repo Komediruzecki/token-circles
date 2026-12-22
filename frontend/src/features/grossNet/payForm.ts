@@ -147,7 +147,7 @@ export function amountNote(settings: PaySettings, answer: PayAnswer): string {
   const { month, rules } = answer
   if (!month) return ''
   if (month.gross < rules.minimumWage) {
-    return `Under the ${rules.year} minimum for full-time work, ${roundEuro(rules.minimumWage)} gross.`
+    return `Under the ${rules.year} full-time minimum, ${roundEuro(rules.minimumWage)} gross.`
   }
   if (rules.capIsDerived && month.gross > pensionCap(rules)) {
     return `The ${rules.year} pension cap isn't published yet. ${roundEuro(pensionCap(rules))} follows from the average pay.`

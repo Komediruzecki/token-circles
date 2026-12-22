@@ -158,7 +158,7 @@ describe('the year', () => {
     vi.advanceTimersByTime(3 * 60_000)
     expect(year().value).toBe('2027')
     expect(at('gross-net-page').textContent).toContain('Rates for Zagreb, 2027.')
-    expect(at('gross-net-note').textContent).toContain('2027 minimum')
+    expect(at('gross-net-note').textContent).toContain('2027 full-time minimum')
   })
 
   it('moves when a device that slept over New Year wakes', () => {
@@ -230,9 +230,7 @@ describe('what is said aloud', () => {
     expect(at('gross-net-note').textContent).toBe('')
     type(field(), '900')
     vi.advanceTimersByTime(900)
-    expect(at('gross-net-note').textContent).toBe(
-      'Under the 2026 minimum for full-time work, €1,050 gross.'
-    )
+    expect(at('gross-net-note').textContent).toBe('Under the 2026 full-time minimum, €1,050 gross.')
   })
 
   it('names the limit at once, and marks the field', () => {
