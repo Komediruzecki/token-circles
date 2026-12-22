@@ -14,7 +14,7 @@ The names in this guide are examples.
 
 ## Set up a household
 
-1. Open **Settings** and go to the **Exports** tab.
+1. Open **Settings** and go to **Household**.
 2. Under **Multi-user households & sharing**, type a name, such as "Linden Street 4".
 3. Choose **Create household**.
 
@@ -23,17 +23,26 @@ You're its owner. Nothing is shared yet.
 ## Invite someone
 
 1. Under **Your households**, find **Invite member**.
-2. Enter their email address, pick **Member** or **Admin**, and choose **Create invite**.
-3. The app shows a token: "Share this one-time invite token with ...". Copy it and send it to
-   them yourself. The app doesn't email it.
+2. Enter their email address, pick **Member** or **Admin**, and choose **Send invite**.
 
-The token works once, for 7 days, and only for the sign-in account with that email address.
+The app emails them, whatever your plan. The email names you by your email address and carries no
+secret link: only the sign-in account with the invited address can answer it. The invite waits for
+48 hours. Until it's answered it stands under **Pending invites**, where **Revoke** takes it back.
+Inviting the same address again replaces it with a new one.
+
+If the email can't be sent, the app says so and keeps the invite. Tell them yourself: they sign in
+with that address and it's there. A copy you host yourself sends no email until mail is set up.
+Until then nobody can confirm an address by email either, so only people who sign in with Google
+can answer an invite there.
 
 ## Join a household
 
-1. Sign in with the email address the invite was sent to.
-2. Go to **Settings**, then **Exports**, and paste the token under **Accept an invite token**.
-3. Choose **Join household**.
+1. Sign in with the email address the invite was sent to. No account yet? Sign up with that
+   address and confirm it.
+2. Choose **Accept** in **Activity** (the bell), or in **Settings** > **Household** under
+   **Pending invitations**. **Decline** turns it down.
+
+Whoever invited you gets an email that you joined.
 
 Joining shares nothing of yours. You'll see the profiles the others have shared with the
 household.
@@ -179,5 +188,5 @@ and keeps the technical detail under **Details** for a bug report.
 ## Planned
 
 Joining with a QR code scanned in person, a short code read aloud, or a link sent by message, with
-the inviter approving each person before they get in. Until then, use the invite token. The design
-is in [specs/households.md](../specs/households.md).
+the inviter approving each person before they get in. Until then, invites go by email. The
+design is in [specs/households.md](../specs/households.md).
