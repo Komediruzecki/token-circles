@@ -20,6 +20,21 @@ All notable changes to Token Circles are documented here. The format is based on
   Chromium needs on the runner already, and fetched 22 MB of fonts for scripts no spec draws. That
   took 3 to 6 minutes on two shards of the same run. The browser alone is installed now.
 
+### Transactions: the rows on screen stay put when something above the list grows
+
+- **What moved them.** `virtualWindow.ts` corrects the scroll when the list's place on the page
+  changes (a banner, a second line in the toolbar). Only one of its readings did, the one after the
+  body's height changed. A scroll, or a row that arrived in the same update, read the new place
+  first and took it as known, and the rows then stood lower on the screen by the whole difference.
+  Ten shards put the spec that checks this in another order, and it failed there each time, by 46 px.
+  Every reading corrects now.
+- **The place is measured from the page's root**, not as the list's box plus `scrollY`. WebKit gives
+  `scrollY` in whole pixels and boxes in fractions, so on an iPhone that sum changed by up to a pixel
+  while nothing on the page did, and a correction for it can stop a fling.
+- `virtualWindow.test.ts` has both, and the case where the list starts below the screen's top.
+- `transactions.spec.ts` waits for the longer list before it scrolls to the end: a scroll made on the
+  month's own rows was undone when the new list came in.
+
 ### Example data is made up, by rule
 
 - `AGENTS.md`, `CONTRIBUTING.md` and the PR checklist say it: tests, docs, changelogs, PR texts and
