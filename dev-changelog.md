@@ -28,6 +28,27 @@ All notable changes to Token Circles are documented here. The format is based on
   `global-search-activity.spec.ts` holds the strip's name between the dot and the icons at 390 and
   360 px. `rail-strip.spec.ts` allows the part of a pixel a page can't scroll by.
 
+### A read that starts on a press no longer takes the page off the screen
+
+- Reading `resource()`, or `resource.latest` before its first answer, hands the wait to the nearest
+  Suspense: the page host's. So each of these swapped the whole page for its loader until one read
+  answered, dropped the focus and the scroll with it, and would have kept "Loading..." for good had
+  the read never answered: Mark paid, a bill's editor and drawer, an account's drawer and balance
+  checks, a tag's details, and Loans (every visit, opening a loan, and going back). Pressing
+  the buttons of 22 pages of a build found them: 21 of 808 presses swapped the page.
+- They read through `answered()` (`core/answered.ts`, the Dashboard's helper) now: undefined until
+  the first answer, and after a failure. So "Couldn't load this account's checks." can show at last:
+  the failed read used to throw before its own dialog could say it.
+- **Loans** (`LoanPaymentPanel.tsx`, `Loans.tsx`). The bank payments behind each card's "Paid this
+  month" are read before the list is drawn, for a second at most (`paymentLinesOf`,
+  `LINES_WAIT_MS`), so no line arrives late under a finger; one that takes longer is added when it
+  answers. A loan's last answer is kept while its page reads again, and the list and the page share
+  one read.
+- **Tests.** `readsNeverHoldThePage.test.ts` reads the source: a resource is read through `answered`
+  unless the page opens with it. `loansHoldNothing.test.tsx` holds one payments read back for good
+  and walks list, loan, list; `balanceCheck`, `markPaidSheet` and `billEditorPayee` open their dialog
+  over a page inside a Suspense. All fail on the code before.
+
 ### The commit hook formats last
 
 - `.githooks/pre-commit` ran Prettier and then `eslint --fix`, whose fixes (braces around a one-line

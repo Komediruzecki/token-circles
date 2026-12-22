@@ -28,6 +28,7 @@ import OrbitalDivider from '../components/OrbitalDivider'
 import PageTitle from '../components/PageTitle'
 import PeriodBar from '../components/PeriodBar'
 import { Writable } from '../components/WriteGate'
+import { answered } from '../core/answered'
 import { api, errorStatus, formatCurrency, showToast } from '../core/api'
 import { plainMessage } from '../core/apiError'
 import { bumpTagsVersion, useAppState } from '../core/appStore'
@@ -198,9 +199,9 @@ export default function Tags() {
   )
 
   /** The selected tag's details, once read. */
-  const tagDetail = () => detail.latest?.summary ?? null
+  const tagDetail = () => answered(detail)?.summary ?? null
   /** True when the details could not be read for a reason other than the tag being gone. */
-  const detailFailed = () => detail.latest?.failed === true
+  const detailFailed = () => answered(detail)?.failed === true
 
   /** As refreshOverview, for the selected tag's detail panel. Declared after its resource so it
    *  can't be called from setup code before `refetchDetail` is initialised. */

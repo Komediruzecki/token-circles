@@ -5,6 +5,7 @@
  * the expense only when the person asks, ticked by default in a profile that doesn't import.
  * Invented names and amounts.
  */
+import { Suspense } from 'solid-js'
 import { render } from 'solid-js/web'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { apiGet } from '../../../core/api'
@@ -189,6 +190,29 @@ describe("Mark paid, before the bank's charge arrives", () => {
     expect(find('mark-paid-outside-note')).toBeNull()
     ;(find('mark-paid-add-expense') as HTMLInputElement).click()
     expect(find('mark-paid-outside-note')!.textContent!.trim()).toBe(LATER)
+  })
+})
+
+describe('Mark paid, while its charges are read', () => {
+  it('opens over its page, which stays on screen behind it', () => {
+    vi.mocked(apiGet).mockReturnValue(new Promise(() => {}))
+    dispose = render(
+      () => (
+        <Suspense fallback={<p data-test-id="page-loader">Loading...</p>}>
+          <p data-test-id="page-behind">Recurring</p>
+          <MarkPaidSheet
+            bill={{ id: 7, name: 'Example Streaming', amount: 9.99, profile_id: 3 }}
+            onClose={() => {}}
+            onPay={() => {}}
+            onGone={() => {}}
+          />
+        </Suspense>
+      ),
+      host
+    )
+    expect(find('page-loader')).toBeNull()
+    expect(find('page-behind')).not.toBeNull()
+    expect(find('mark-paid-loading')!.textContent!.trim()).toBe('Looking for its charge...')
   })
 })
 

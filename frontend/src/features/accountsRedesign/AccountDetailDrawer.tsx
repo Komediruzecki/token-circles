@@ -20,6 +20,7 @@ import ConfirmButton from '../../components/ConfirmButton'
 import { Writable } from '../../components/WriteGate'
 import { accountActivityPresentation } from '../../core/accountActivity'
 import { accountTypeBadge } from '../../core/accountTypes'
+import { answered } from '../../core/answered'
 import { apiGet, formatCurrency, getLocalCurrency } from '../../core/api'
 import { activeProfileId } from '../../core/apiProfileScope'
 import { entityVersion } from '../../core/dataVersions'
@@ -130,7 +131,7 @@ export default function AccountDetailDrawer(props: AccountDetailDrawerProps) {
   )
 
   const recentTransactions = createMemo(() => {
-    const fetched = accountTxResource.latest
+    const fetched = answered(accountTxResource)
     if (fetched && fetched.length > preloaded().length) {
       return [...fetched]
         .sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id)

@@ -6,6 +6,7 @@
  * waiting at one of the account's checks are listed by check, with Import anyway and Skip (L4a).
  * Invented names, dates and amounts only.
  */
+import { Suspense } from 'solid-js'
 import { render } from 'solid-js/web'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { apiGet, apiPost } from '../../core/api'
@@ -459,5 +460,42 @@ describe('an account that works back from its first check', () => {
       expect(host.querySelector('[data-test-id="balance-check-line"]')).not.toBeNull()
     })
     expect(host.querySelector('[data-test-id="balance-check-works-back"]')).toBeNull()
+  })
+})
+
+describe('Balance check, while it reads and when it can not', () => {
+  function overAPage(accountId: number) {
+    dispose = render(
+      () => (
+        <Suspense fallback={<p data-test-id="page-loader">Loading...</p>}>
+          <p data-test-id="page-behind">Accounts</p>
+          <BalanceCheckDialog account={{ id: accountId, name: 'Everyday' }} onClose={() => {}} />
+        </Suspense>
+      ),
+      host
+    )
+  }
+  const pageStays = () => {
+    expect(host.querySelector('[data-test-id="page-loader"]')).toBeNull()
+    expect(host.querySelector('[data-test-id="page-behind"]')).not.toBeNull()
+  }
+
+  it('opens over its page, which stays on screen behind it', async () => {
+    overAPage(everyday)
+    pageStays()
+    expect(host.textContent).toContain('Loading the checks…')
+    await vi.waitFor(() => {
+      expect(host.querySelector('[data-test-id="balance-check-now"]')).not.toBeNull()
+    })
+    pageStays()
+  })
+
+  it("says it couldn't load them when the first read fails, and leaves the page alone", async () => {
+    // An account that was deleted in another tab: the read answers 404.
+    overAPage(everyday + 1000)
+    await vi.waitFor(() => {
+      expect(host.querySelector('[role="alert"]')).not.toBeNull()
+    })
+    pageStays()
   })
 })

@@ -41,6 +41,7 @@ import { formatsFor } from './loans/loanCopy'
 import { toLoanRow } from './loans/loanData'
 import LoanDetail from './loans/LoanDetail'
 import { FormHost } from './loans/LoanForm'
+import { paymentLinesOf } from './loans/LoanPaymentPanel'
 import { currentQuery, loansHash, parseLoansHash } from './loans/loanRoute'
 import styles from './loans/Loans.module.css'
 import LoansOverview from './loans/LoansOverview'
@@ -109,6 +110,8 @@ export default function Loans() {
       if (mine !== listToken) return
       const today = localToday()
       const next = data.map((loan) => toLoanRow(loan, today, writeProfileId()))
+      await paymentLinesOf(next)
+      if (mine !== listToken) return
       batch(() => {
         setListToday(today)
         setRows(next)

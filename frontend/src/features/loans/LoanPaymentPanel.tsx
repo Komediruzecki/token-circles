@@ -8,6 +8,7 @@
  *
  * Nothing shows for a loan with no bound payment. The reads follow the bills, loans and
  * transactions counters, so a payment linked anywhere in the app shows here without a reload.
+ * They hold nothing up: while one is under way the page stays, with the loan's last answer.
  */
 import { createResource, createSignal, createUniqueId, For, Show } from 'solid-js'
 import {
@@ -19,6 +20,7 @@ import {
   paymentBillOf,
   startDateOnDay,
 } from '../../../../shared/loanPayments'
+import { answered } from '../../core/answered'
 import { apiGet, apiPut, formatDate, listRows, showToast } from '../../core/api'
 import { plainMessage } from '../../core/apiError'
 import { entityVersion, sharedRead } from '../../core/dataVersions'
@@ -68,16 +70,57 @@ function billsOf(profileId: number): Promise<Bill[]> {
 export async function boundPaymentOf(loan: PanelLoan): Promise<BoundPayment | null> {
   const bill = paymentBillOf(await billsOf(loan.profile_id), loan.id)
   if (!bill) return null
-  const reply = await apiGet<{ payments?: LoanPaymentRow[] }>(
-    `/api/bills/${String(bill.id)}/payments`,
-    'active',
-    { profileId: loan.profile_id }
+  const path = `/api/bills/${String(bill.id)}/payments`
+  // One read for the list, the loan's card and its page between the same two writes.
+  const reply = await sharedRead(
+    `${path}#loan-payments`,
+    String(loan.profile_id),
+    ['bills', 'transactions'],
+    () => apiGet<{ payments?: LoanPaymentRow[] }>(path, 'active', { profileId: loan.profile_id })
   )
   return { bill, payments: reply.payments ?? [] }
 }
 
-function createBoundPayment(loan: () => PanelLoan) {
-  const [bound] = createResource(
+/** Each loan's last answer, so its line stands from the first frame when it is drawn again. */
+const lastAnswers = new Map<string, BoundPayment | null>()
+
+const keyOf = (loan: PanelLoan) => `${String(loan.profile_id)}|${String(loan.id)}`
+
+/** Reads the loan's bound payment and remembers it. A read that fails keeps the last answer. */
+async function readBound(loan: PanelLoan): Promise<BoundPayment | null> {
+  const key = keyOf(loan)
+  try {
+    const bound = await boundPaymentOf(loan)
+    lastAnswers.set(key, bound)
+    return bound
+  } catch (err) {
+    console.error('Failed to read the payment of loan', loan.id, err)
+    return lastAnswers.get(key) ?? null
+  }
+}
+
+/** How long a list with a loan not read before waits for the payment lines of its cards. */
+const LINES_WAIT_MS = 1000
+
+/**
+ * The payment lines of loans about to be drawn for the first time, so a card is drawn with its
+ * line: a moment later the line would push the card's figures down. Never long: a read that takes
+ * LINES_WAIT_MS or more adds its line when it comes.
+ */
+export async function paymentLinesOf(loans: readonly PanelLoan[]): Promise<void> {
+  const unread = loans.filter((loan) => !lastAnswers.has(keyOf(loan)))
+  if (unread.length === 0) return
+  let timer: ReturnType<typeof setTimeout> | undefined
+  await Promise.race([
+    Promise.all(unread.map(readBound)),
+    new Promise<void>((resolve) => (timer = setTimeout(resolve, LINES_WAIT_MS))),
+  ])
+  clearTimeout(timer)
+}
+
+/** The loan's bound payment, read again after a write: null while it has none, or none is read. */
+function createBoundPayment(loan: () => PanelLoan): () => BoundPayment | null {
+  const [read] = createResource(
     () => {
       const l = loan()
       return [
@@ -88,13 +131,18 @@ function createBoundPayment(loan: () => PanelLoan) {
         entityVersion('loans'),
       ].join('|')
     },
-    () =>
-      boundPaymentOf(loan()).catch((err: unknown) => {
-        console.error('Failed to read the payment of loan', loan().id, err)
-        return null
-      })
+    async () => {
+      const asked = loan()
+      return { key: keyOf(asked), bound: await readBound(asked) }
+    }
   )
-  return bound
+  // Without suspending (core/answered.ts): every card and the loan's page used to put "Loading..."
+  // in the page's place until the bank's payments were read, on each visit and each way back.
+  return () => {
+    const key = keyOf(loan())
+    const answer = answered(read)
+    return (answer?.key === key ? answer.bound : lastAnswers.get(key)) ?? null
+  }
 }
 
 function StatusLine(props: { payments: readonly LoanPaymentRow[] }) {
@@ -135,7 +183,7 @@ function StatusLine(props: { payments: readonly LoanPaymentRow[] }) {
 /** The overview card's line: whether this month's payment was seen. */
 export function LoanPaymentStatus(props: { loan: PanelLoan }) {
   const bound = createBoundPayment(() => props.loan)
-  return <Show when={bound.latest}>{(b) => <StatusLine payments={b().payments} />}</Show>
+  return <Show when={bound()}>{(b) => <StatusLine payments={b().payments} />}</Show>
 }
 
 export interface LoanPaymentPanelProps {
@@ -153,7 +201,7 @@ export function LoanPaymentPanel(props: LoanPaymentPanelProps) {
   const historyId = createUniqueId()
 
   const check = () => {
-    const b = bound.latest
+    const b = bound()
     if (!b) return null
     return checkAgainstSchedule(
       { amount: bankAmountOf(b.bill, b.payments), day: bankDayFrom(b.bill, b.payments) },
@@ -186,7 +234,7 @@ export function LoanPaymentPanel(props: LoanPaymentPanelProps) {
   }
 
   return (
-    <Show when={bound.latest}>
+    <Show when={bound()}>
       {(b) => (
         <section
           class={styles.payment}

@@ -16,6 +16,7 @@ import { createResource, createSignal, For, lazy, Show } from 'solid-js'
 import { Field, FormNotice, SubmitButton } from '../../components/form'
 import ProfileOwnerBadge from '../../components/ProfileOwnerBadge'
 import ToggleField from '../../components/ToggleField'
+import { answered } from '../../core/answered'
 import { apiGet, apiPost, formatDate } from '../../core/api'
 import { ApiError } from '../../core/apiError'
 import { entityVersion, invalidateEntity } from '../../core/dataVersions'
@@ -101,15 +102,17 @@ export default function BillEditorDialog(props: BillEditorDialogProps) {
         profileId: props.profileId,
       }).catch(() => null)
   )
+  /** The saved bill so far, without suspending the page behind the editor (core/answered.ts). */
+  const readBill = () => answered(saved)
   const payment = () => {
-    const bill = saved.latest
+    const bill = readBill()
     return bill && bill.id === props.billId && hasUndoablePayment(bill) && bill.last_paid_date
       ? bill
       : null
   }
   /** The saved bill an edit opened, in a profile the person may change. */
   const savedBill = () => {
-    const bill = saved.latest
+    const bill = readBill()
     return bill && bill.id === props.billId && typeof props.profileId === 'number' ? bill : null
   }
   const [undoing, setUndoing] = createSignal(false)
@@ -129,7 +132,7 @@ export default function BillEditorDialog(props: BillEditorDialogProps) {
    * payments the matcher made from those words.
    */
   const learned = () => {
-    const bill = saved.latest
+    const bill = readBill()
     const words = bill && bill.id === props.billId ? (bill.payee_pattern ?? '').trim() : ''
     return words === '' ? null : words
   }
@@ -384,7 +387,7 @@ export default function BillEditorDialog(props: BillEditorDialogProps) {
                 {(words) => (
                   <div class={styles.editorPayment} data-test-id="bill-editor-payee">
                     <span>
-                      {saved.latest && payeeWordsOff(saved.latest)
+                      {readBill() && payeeWordsOff(readBill()!)
                         ? payeeWordsOffLine(words())
                         : `Charges that say "${words()}" pay this bill`}
                     </span>

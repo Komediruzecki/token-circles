@@ -12,6 +12,7 @@ import { createMemo, createResource, Show } from 'solid-js'
 import ConfirmButton from '../../components/ConfirmButton'
 import ProfileOwnerBadge from '../../components/ProfileOwnerBadge'
 import { Writable } from '../../components/WriteGate'
+import { answered } from '../../core/answered'
 import { apiGet, formatCurrency, getLocalCurrency } from '../../core/api'
 import { entityVersion } from '../../core/dataVersions'
 import { frequencySuffix } from '../../core/subscriptionMath'
@@ -62,7 +63,7 @@ export default function RecurringDetailDrawer(props: RecurringDetailDrawerProps)
       }).catch(() => null)
   )
   const latestPayment = () => {
-    const bill = detail.latest
+    const bill = answered(detail)
     return bill && bill.id === props.item.id ? (bill.latest_payment ?? null) : null
   }
 
