@@ -7,10 +7,36 @@ export interface PayTown {
   code: number;
   name: string;
   county: string;
+  /** The county's seat: a search puts it before the smaller places that start the same. */
+  seat: boolean;
   /** Residents pay half the monthly tax. */
   half: boolean;
   rates: Record<number, { rates: BasisPoints[]; decision: string }>;
 }
+
+/** Where each county has its seat (NN 86/06, article 3). Zagreb is also the seat of the one around it. */
+const COUNTY_SEATS = new Set([
+  'Bjelovar',
+  'Čakovec',
+  'Dubrovnik',
+  'Gospić',
+  'Karlovac',
+  'Koprivnica',
+  'Krapina',
+  'Osijek',
+  'Pazin',
+  'Požega',
+  'Rijeka',
+  'Sisak',
+  'Slavonski Brod',
+  'Split',
+  'Šibenik',
+  'Varaždin',
+  'Virovitica',
+  'Vukovar',
+  'Zadar',
+  'Zagreb',
+]);
 
 function parse(text: string): { years: number[]; towns: PayTown[] } {
   const [head, ...lines] = text.trim().split('\n');
@@ -25,7 +51,8 @@ function parse(text: string): { years: number[]; towns: PayTown[] } {
         decision: decision.join(' '),
       };
     });
-    return { code: Number(code), name, county, half: cut === 'half', rates };
+    const seat = COUNTY_SEATS.has(name);
+    return { code: Number(code), name, county, seat, half: cut === 'half', rates };
   });
   return { years, towns };
 }
@@ -66,15 +93,19 @@ function plain(text: string): string {
 
 const keys = towns.map((town) => plain(town.name));
 
-/** Towns with a word that starts with the text, those whose name starts with it first. */
+/**
+ * Towns with a word that starts with the text, the likeliest first, since Enter takes it: the name
+ * typed whole (Vir before Virovitica), the county seats (Zagreb before Zagorska Sela), the other
+ * names that start with it, then those that hold it later. Each group is alphabetical.
+ */
 export function findTowns(text: string): readonly PayTown[] {
   const wanted = plain(text);
   if (!wanted) return towns;
-  const first: PayTown[] = [];
-  const later: PayTown[] = [];
+  const groups: PayTown[][] = [[], [], [], []];
   keys.forEach((key, i) => {
-    if (key.startsWith(wanted)) first.push(towns[i]);
-    else if (key.includes(' ' + wanted) || key.includes('-' + wanted)) later.push(towns[i]);
+    if (key === wanted) groups[0].push(towns[i]);
+    else if (key.startsWith(wanted)) groups[towns[i].seat ? 1 : 2].push(towns[i]);
+    else if (key.includes(' ' + wanted) || key.includes('-' + wanted)) groups[3].push(towns[i]);
   });
-  return [...first, ...later];
+  return groups.flat();
 }

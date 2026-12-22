@@ -19,7 +19,9 @@ All notable changes to Token Circles are documented here. The format is based on
   out: `capIsDerived` says so.
 - **Every town's rates** (`hrTownRows.ts`, 556 rows, 8 kB gzipped): code, name, county, both years
   and the decision behind each. Names that occur twice (Otok, Privlaka, Sveta Nedelja) are told apart
-  by county. Kutina's 2027 rates come from NN 148/26, printed after the tax administration's table.
+  by county. `findTowns` puts the name typed whole first, then the county seats (NN 86/06), then the
+  rest: "zag" is Zagreb before Zagorska Sela, and Enter takes the first. Kutina's 2027 rates come from
+  NN 148/26, printed after the tax administration's table.
   A year the rules or the towns do not have is answered with the last one they do, under its own
   number, so a page can say it.
 - **`scripts/pay-towns.mjs`** writes a year from the tax administration's workbook, leaves its payment
@@ -27,7 +29,7 @@ All notable changes to Token Circles are documented here. The format is based on
 - **Proof:** the nine payslips of the official brochure, the official yearly example and wedge tables,
   44 worked salaries (40 confirmed by the official yearly calculator, four marked as resting on the
   act alone), and every whole net from 1 to 9,000 in nine rule sets has a gross that gives exactly it.
-- `englishOnlyCopy.test.ts` lets `hrTownRows.ts` keep its Croatian: the names of towns and counties.
+- `englishOnlyCopy.test.ts` lets `hrTownRows.ts` and `hrTowns.ts` keep their Croatian: the names of towns and counties.
 - **[docs/pay-rules.md](docs/pay-rules.md)**: the numbers, their laws, what is not confirmed, and the
   steps for next December. Nothing on screen reads any of this yet.
 
