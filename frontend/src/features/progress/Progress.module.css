@@ -1,0 +1,527 @@
+/* Progress: one drawing, one step, one list, one year. Hairlines and space hold it together, no
+   cards. The colours are the patina palette's (styles/themes/patina.css); --old and --new are the
+   first finished circle and the latest, and the ones between are mixed from the two. */
+.page {
+  --old: #226b56;
+  --new: #3a8a72;
+  --here: var(--pt-ground);
+
+  max-width: 1132px;
+  margin: 0 auto;
+  padding-bottom: 80px;
+  font-size: 15px;
+  line-height: 22px;
+}
+
+:global([data-theme='dark']) .page {
+  --old: #5a9d88;
+  --new: #7dbca6;
+}
+
+/* On a phone the page runs to the screen's edges, as the drawing does. */
+@media (max-width: 768px) {
+  .page {
+    margin-inline: calc(-1 * var(--main-gutter, 16px));
+  }
+}
+
+.column {
+  max-width: 480px;
+  margin: 0 auto;
+}
+
+.page[data-size='wide'] .column {
+  max-width: none;
+}
+
+:where(.page) :is(h1, h2, h3, p, ul, ol, dl, dd) {
+  margin: 0;
+  padding: 0;
+}
+
+:where(.page) :is(ul, ol) {
+  list-style: none;
+}
+
+:where(.page) b {
+  font-weight: 500;
+}
+
+.top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 58px;
+  padding: 0 var(--pt-gutter);
+}
+
+.top h1 {
+  font: 500 28px/34px var(--font-display);
+  word-spacing: var(--font-display-word-spacing);
+  letter-spacing: -0.01em;
+}
+
+.section,
+.year,
+.first {
+  margin-top: 56px;
+  padding: 0 var(--pt-gutter);
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+}
+
+.head h2 {
+  flex: none;
+  margin-right: 3px;
+}
+
+.head h2,
+.first h2 {
+  font: 500 18px/24px var(--font-display);
+  word-spacing: var(--font-display-word-spacing);
+}
+
+.head-end {
+  margin-left: auto;
+}
+
+.quiet {
+  color: var(--pt-soft);
+}
+
+.quiet:focus {
+  outline: none;
+}
+
+.tap {
+  display: grid;
+  place-items: center end;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--pt-ink);
+  cursor: pointer;
+}
+
+.link {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--pt-ink);
+  font: inherit;
+  font-weight: 500;
+  text-decoration: underline;
+  text-decoration-color: var(--pt-faint);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
+  cursor: pointer;
+}
+
+.link[data-soft] {
+  color: var(--pt-soft);
+}
+
+.solid {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-width: 136px;
+  height: 48px;
+  padding: 0 22px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--pt-ink);
+  color: var(--pt-ground);
+  font: inherit;
+  font-size: 16px;
+  font-weight: 500;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.solid:disabled {
+  cursor: progress;
+  opacity: 0.6;
+}
+
+.page :is(a, button, summary):focus-visible {
+  outline: 2px solid var(--pt-ink);
+  outline-offset: 3px;
+  border-radius: 4px;
+}
+
+.page .solid:focus-visible {
+  border-radius: 10px;
+}
+
+@media (hover: hover) {
+  .link:hover {
+    text-decoration-color: currentColor;
+  }
+
+  .solid:hover {
+    background: var(--primary-hover);
+  }
+}
+
+/* ---- The lead: the circles, the step, what is reached, what asks for a look ---- */
+.path {
+  min-width: 0;
+}
+
+/* Hold the drawing's and the step's places until the circles are worked out. */
+.path-pending {
+  height: 473px;
+}
+
+.next-pending {
+  height: 172px;
+  padding-top: 26px;
+  color: var(--pt-soft);
+}
+
+/* Only where the wait is one: most of the time there is nothing to read here. */
+.next-pending p {
+  animation: appear 0.3s 0.5s both;
+}
+
+.anchor {
+  scroll-margin-top: 18px;
+}
+
+.lead-text {
+  min-width: 0;
+  padding: 0 var(--pt-gutter);
+}
+
+.next {
+  margin-top: 26px;
+}
+
+.label {
+  color: var(--pt-soft);
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.next-title {
+  margin-top: 3px;
+  font: 500 22px/28px var(--font-display);
+  word-spacing: var(--font-display-word-spacing);
+  letter-spacing: -0.005em;
+  text-wrap: balance;
+}
+
+.why {
+  margin-top: 2px;
+  color: var(--pt-soft);
+}
+
+.next .article {
+  display: flex;
+  gap: 8px;
+  width: fit-content;
+  margin: 0;
+  font-size: 15px;
+  font-weight: 500;
+  text-decoration: underline;
+  text-decoration-color: var(--pt-faint);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
+}
+
+.next .article svg {
+  width: 20px;
+  height: 20px;
+}
+
+.next .solid {
+  margin-top: 18px;
+}
+
+.problem {
+  margin-top: 10px;
+  color: var(--pt-danger);
+}
+
+.reached {
+  margin-top: 28px;
+}
+
+.reached summary,
+.row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 60px;
+  border-top: 0.5px solid var(--pt-line);
+  border-bottom: 0.5px solid var(--pt-line);
+  color: var(--pt-ink);
+  text-decoration: none;
+  cursor: pointer;
+  list-style: none;
+}
+
+.reached summary::-webkit-details-marker {
+  display: none;
+}
+
+.reached summary > svg:last-child,
+.row > svg:last-child {
+  margin-left: auto;
+  color: var(--pt-soft);
+}
+
+.reached summary > svg:last-child {
+  transition: transform 0.2s;
+}
+
+.reached[open] summary > svg:last-child {
+  transform: rotate(180deg);
+}
+
+.row {
+  margin-top: 6px;
+}
+
+.row > span {
+  min-width: 0;
+  color: var(--pt-soft);
+  font-variant-numeric: tabular-nums;
+}
+
+.took li {
+  padding: 11px 0;
+  border-bottom: 0.5px solid var(--pt-line);
+}
+
+.took :is(b, span) {
+  display: block;
+}
+
+.took span {
+  color: var(--pt-soft);
+  font-size: 14px;
+  line-height: 20px;
+  font-variant-numeric: tabular-nums;
+}
+
+.look {
+  margin-top: 56px;
+}
+
+/* ---- The year ---- */
+.plate {
+  display: block;
+  width: 100%;
+}
+
+.plate svg,
+.first-seal svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.year-pending {
+  min-height: 420px;
+  margin-top: 56px;
+}
+
+.year-text {
+  min-width: 0;
+  margin-top: 18px;
+}
+
+.sum {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 9px;
+}
+
+.sum strong {
+  font: 500 28px/34px var(--font-display);
+  word-spacing: var(--font-display-word-spacing);
+  letter-spacing: -0.02em;
+}
+
+.sum[data-under] strong {
+  color: var(--pt-spent-ink);
+}
+
+.sum span {
+  color: var(--pt-soft);
+  font-variant-numeric: tabular-nums;
+}
+
+.ledger {
+  margin-top: 12px;
+}
+
+.ledger div {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 11px 0;
+  border-top: 0.5px solid var(--pt-line);
+}
+
+.ledger div:last-child {
+  border-bottom: 0.5px solid var(--pt-line);
+}
+
+.ledger dt {
+  flex: none;
+  color: var(--pt-soft);
+}
+
+.ledger dd {
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+
+/* The line under the ledger is the row's own. */
+.year-text .ledger + .row {
+  margin-top: 0;
+  border-top: 0;
+}
+
+.first-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 44px;
+  align-items: center;
+}
+
+.first-link {
+  display: grid;
+  grid-template-columns: 96px minmax(0, 1fr);
+  align-items: center;
+  column-gap: 20px;
+  color: var(--pt-ink);
+  text-decoration: none;
+}
+
+.first-text {
+  margin-top: 18px;
+}
+
+@media (max-width: 359px) {
+  .reached summary {
+    gap: 10px;
+  }
+
+  .reached summary > svg:first-child {
+    width: 132px;
+    height: auto;
+  }
+}
+
+/* ---- Two columns ---- */
+.page[data-size='wide'] .top {
+  min-height: 84px;
+}
+
+.page[data-size='wide'] .top h1 {
+  font-size: 34px;
+  line-height: 40px;
+}
+
+.page[data-size='wide'] .lead {
+  display: grid;
+  grid-template-columns: 636px minmax(0, 1fr);
+  align-items: center;
+  gap: 64px;
+  padding-right: var(--pt-gutter);
+}
+
+.page[data-size='wide'] .lead-text {
+  padding: 6px 0 0;
+}
+
+.page[data-size='wide'] .next {
+  margin-top: 0;
+}
+
+.page[data-size='wide'] .next-title {
+  font-size: 26px;
+  line-height: 32px;
+}
+
+.page[data-size='wide'] .reached {
+  margin-top: 32px;
+}
+
+.page[data-size='wide'] .look {
+  margin-top: 48px;
+}
+
+.page[data-size='wide'] .path-pending {
+  height: 625px;
+}
+
+.page[data-size='wide'] .head h2 {
+  font-size: 20px;
+  line-height: 26px;
+}
+
+.page[data-size='wide'] :is(.section, .year, .first) {
+  margin-top: 76px;
+}
+
+.page[data-size='wide'] .first-head {
+  grid-template-columns: max-content 44px;
+}
+
+.page[data-size='wide'] .year {
+  display: grid;
+  grid-template-columns: 480px minmax(0, 1fr);
+  align-items: center;
+  column-gap: 80px;
+}
+
+.page[data-size='wide'] .year .head {
+  grid-column: 1 / -1;
+}
+
+.page[data-size='wide'] .year-text {
+  margin-top: 0;
+}
+
+.page[data-size='wide'] .year-text .sum strong {
+  font-size: 44px;
+  line-height: 50px;
+}
+
+.page[data-size='wide'] .first {
+  max-width: 636px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reached summary > svg:last-child {
+    transition: none;
+  }
+}
+
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}

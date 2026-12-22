@@ -1,13 +1,13 @@
 /**
- * The "Worth a look" list on Progress. A long history can hold many cards, so the list shows the
- * first three and a button inside the list's own container shows the rest.
+ * "Worth a look" on Progress (Look.tsx): a row for each piece of advice, its rest folded under it.
+ * A long history can raise many, so the first three show and a button shows the rest.
  */
 import { createSignal } from 'solid-js'
 import { render } from 'solid-js/web'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import AdviceList, { ADVICE_SHOWN } from '../ProgressAdvice'
+import Look, { LOOK_SHOWN } from '../Look'
 import type { JSX } from 'solid-js'
-import type { AdviceCard } from '../../core/achievements/advice'
+import type { AdviceCard } from '../../../core/achievements/advice'
 
 const card = (n: number): AdviceCard => ({
   id: `card-${n}`,
@@ -19,6 +19,7 @@ const card = (n: number): AdviceCard => ({
   figure: String(n),
   link: { page: 'budgets', label: 'Budgets' },
   weight: 100 - n,
+  row: { name: `Card ${n}`, amount: `€${n}`, of: 'of €50', say: `Say ${n}`, more: `More ${n}.` },
 })
 const cards = (n: number): AdviceCard[] => Array.from({ length: n }, (_, i) => card(i + 1))
 
@@ -43,8 +44,8 @@ const toggle = (c: HTMLElement): HTMLButtonElement | null =>
 
 describe('Worth a look list', () => {
   it('shows three cards and a button for the rest', () => {
-    expect(ADVICE_SHOWN).toBe(3)
-    const c = mount(() => <AdviceList cards={cards(7)} onOpen={vi.fn()} onDismiss={vi.fn()} />)
+    expect(LOOK_SHOWN).toBe(3)
+    const c = mount(() => <Look cards={cards(7)} onOpen={vi.fn()} onDismiss={vi.fn()} />)
     expect(titles(c)).toEqual(['Card 1', 'Card 2', 'Card 3'])
     const button = toggle(c)!
     expect(button.textContent).toBe('Show 4 more')
@@ -56,7 +57,7 @@ describe('Worth a look list', () => {
   })
 
   it('opens to every card and closes again', () => {
-    const c = mount(() => <AdviceList cards={cards(5)} onOpen={vi.fn()} onDismiss={vi.fn()} />)
+    const c = mount(() => <Look cards={cards(5)} onOpen={vi.fn()} onDismiss={vi.fn()} />)
     toggle(c)!.click()
     expect(titles(c)).toHaveLength(5)
     expect(toggle(c)!.textContent).toBe('Show fewer')
@@ -67,17 +68,17 @@ describe('Worth a look list', () => {
   })
 
   it('has no button when three cards or fewer are left', () => {
-    const c = mount(() => <AdviceList cards={cards(3)} onOpen={vi.fn()} onDismiss={vi.fn()} />)
+    const c = mount(() => <Look cards={cards(3)} onOpen={vi.fn()} onDismiss={vi.fn()} />)
     expect(titles(c)).toHaveLength(3)
     expect(toggle(c)).toBeNull()
   })
 
   it('moves the next card up when one is dismissed', () => {
     const [list, setList] = createSignal(cards(5))
-    const onDismiss = vi.fn((id: string) => setList((l) => l.filter((x) => x.id !== id)))
-    const c = mount(() => <AdviceList cards={list()} onOpen={vi.fn()} onDismiss={onDismiss} />)
+    const onDismiss = vi.fn((gone: AdviceCard) => setList((l) => l.filter((x) => x.id !== gone.id)))
+    const c = mount(() => <Look cards={list()} onOpen={vi.fn()} onDismiss={onDismiss} />)
     ;(c.querySelector('[aria-label="Dismiss: Card 2"]') as HTMLButtonElement).click()
-    expect(onDismiss).toHaveBeenCalledWith('card-2')
+    expect(onDismiss.mock.calls[0][0].id).toBe('card-2')
     expect(titles(c)).toEqual(['Card 1', 'Card 3', 'Card 4'])
     expect(toggle(c)!.textContent).toBe('Show 1 more')
     ;(c.querySelector('[aria-label="Dismiss: Card 1"]') as HTMLButtonElement).click()
@@ -88,10 +89,10 @@ describe('Worth a look list', () => {
   it('closes again once dismissals leave nothing hidden, so new cards start folded', () => {
     const [list, setList] = createSignal(cards(5))
     const c = mount(() => (
-      <AdviceList
+      <Look
         cards={list()}
         onOpen={vi.fn()}
-        onDismiss={(id) => setList((l) => l.filter((x) => x.id !== id))}
+        onDismiss={(gone) => setList((l) => l.filter((x) => x.id !== gone.id))}
       />
     ))
     toggle(c)!.click()
@@ -106,14 +107,13 @@ describe('Worth a look list', () => {
   })
 
   describe('where focus goes after a dismissal', () => {
-    const live = (n: number, onEmpty = vi.fn()) => {
+    const live = (n: number) => {
       const [list, setList] = createSignal(cards(n))
       const c = mount(() => (
-        <AdviceList
+        <Look
           cards={list()}
           onOpen={vi.fn()}
-          onDismiss={(id) => setList((l) => l.filter((x) => x.id !== id))}
-          onEmpty={onEmpty}
+          onDismiss={(gone) => setList((l) => l.filter((x) => x.id !== gone.id))}
         />
       ))
       return c
@@ -125,16 +125,22 @@ describe('Worth a look list', () => {
       await Promise.resolve()
     }
 
+    /** The row whose heading has focus: opening it is what comes next. */
+    const focused = () =>
+      document.activeElement?.matches('summary')
+        ? document.activeElement.querySelector('[data-advice-title]')!.textContent
+        : null
+
     it('moves to the next card', async () => {
       const c = live(5)
       await dismiss(c, 'Card 2')
-      expect(document.activeElement?.getAttribute('aria-label')).toBe('Dismiss: Card 3')
+      expect(focused()).toBe('Card 3')
     })
 
     it('moves to the card that moved up into the last place shown', async () => {
       const c = live(5)
       await dismiss(c, 'Card 3')
-      expect(document.activeElement?.getAttribute('aria-label')).toBe('Dismiss: Card 4')
+      expect(focused()).toBe('Card 4')
     })
 
     it('moves to the toggle when the last open card goes and others stay hidden', async () => {
@@ -148,56 +154,86 @@ describe('Worth a look list', () => {
     it('moves to the card before when the last card goes and nothing is hidden', async () => {
       const c = live(2)
       await dismiss(c, 'Card 2')
-      expect(document.activeElement?.getAttribute('aria-label')).toBe('Dismiss: Card 1')
+      expect(focused()).toBe('Card 1')
     })
 
-    it('hands focus back to the page when the last card goes', async () => {
-      const onEmpty = vi.fn()
-      const c = live(1, onEmpty)
+    it('moves to the line that says nothing is left when the last card goes', async () => {
+      const c = live(1)
       await dismiss(c, 'Card 1')
-      expect(onEmpty).toHaveBeenCalled()
+      expect(document.activeElement).toBe(c.querySelector('[data-test-id="advice-empty"]'))
     })
   })
 
   it('sends a card link to the page it names', () => {
     const onOpen = vi.fn()
-    const c = mount(() => <AdviceList cards={cards(1)} onOpen={onOpen} onDismiss={vi.fn()} />)
+    const c = mount(() => <Look cards={cards(1)} onOpen={onOpen} onDismiss={vi.fn()} />)
     ;(c.querySelector('[data-advice-card] button') as HTMLButtonElement).click()
     expect(onOpen).toHaveBeenCalledWith('budgets')
   })
 
-  it('says which circle each card counts toward, under its detail, and the link opens that circle', () => {
+  it('says the figure on the row, and folds the circle it counts toward under it', () => {
     const c = mount(() => (
-      <AdviceList
+      <Look
         cards={[card(1), { ...card(2), kind: 'goal-pace', circle: 3 }]}
         onOpen={vi.fn()}
         onDismiss={vi.fn()}
       />
     ))
-    const links = [...c.querySelectorAll<HTMLAnchorElement>('[data-advice-card] a')]
-    expect(
-      links.map((a) => ({
-        text: a.textContent,
-        href: a.getAttribute('href'),
-        // Straight under the card's detail line, not in the row with its button.
-        after: a.previousElementSibling?.textContent,
-        inActionRow:
-          a.closest('[data-advice-card]')!.querySelector('button:not([data-dismiss])')!
-            .parentElement === a.parentElement,
-      }))
-    ).toEqual([
-      {
-        text: 'Counts toward Paying your way',
-        href: '#progress/2',
-        after: card(1).detail,
-        inActionRow: false,
-      },
-      {
-        text: 'Counts toward Breathing room',
-        href: '#progress/3',
-        after: card(2).detail,
-        inActionRow: false,
-      },
+    const rows = [...c.querySelectorAll('[data-advice-card]')]
+    expect(rows.map((row) => row.querySelector('summary')!.textContent)).toEqual([
+      'Card 1€1 of €50Say 1',
+      'Card 2€2 of €50Say 2',
     ])
+    expect(rows.map((row) => row.querySelector('details')!.open)).toEqual([false, false])
+    const links = rows.map((row) => row.querySelector<HTMLAnchorElement>('details a')!)
+    expect(links.map((a) => [a.textContent, a.getAttribute('href'), a.ariaLabel])).toEqual([
+      ['Paying your way', '#progress/2', 'Counts toward Paying your way'],
+      ['Breathing room', '#progress/3', 'Counts toward Breathing room'],
+    ])
+  })
+
+  it('offers no way to dismiss or restore where nothing may be written', () => {
+    const c = mount(() => <Look cards={cards(1)} onOpen={vi.fn()} />)
+    expect(c.querySelector('[data-dismiss]')).toBeNull()
+    expect(c.querySelector('[data-test-id="advice-restore"]')).toBeNull()
+  })
+
+  describe('a budget drawn to its limit', () => {
+    const bars = (gauge: { spent: number; limit: number; ahead: number | null }) => {
+      const c = mount(() => (
+        <Look cards={[{ ...card(1), row: { ...card(1).row, gauge } }]} onOpen={vi.fn()} />
+      ))
+      const out = Object.fromEntries(
+        [...c.querySelectorAll<HTMLElement>('[data-bar]')].map((bar) => [
+          bar.dataset.bar,
+          [bar.style.left, bar.style.width],
+        ])
+      )
+      dispose?.()
+      host.remove()
+      return out
+    }
+
+    it('keeps every limit at the same place, and spending inside it', () => {
+      expect(bars({ spent: 50, limit: 100, ahead: null })).toEqual({
+        base: ['', ''],
+        spent: ['0%', '36%'],
+        limit: ['72%', ''],
+      })
+    })
+
+    it('draws where the month is heading, and what of that is past the limit', () => {
+      const drawn = bars({ spent: 50, limit: 100, ahead: 125 })
+      expect(drawn.ahead).toEqual(['36%', '36%'])
+      expect(drawn['ahead-past']).toEqual(['calc(72% + 3px)', 'max(2px, 18% - 3px)'])
+      expect(drawn.past).toBeUndefined()
+    })
+
+    it('draws what is spent past the limit, never past the end of the row', () => {
+      const drawn = bars({ spent: 900, limit: 100, ahead: 950 })
+      expect(drawn.spent).toEqual(['0%', '72%'])
+      expect(drawn.past).toEqual(['calc(72% + 3px)', 'max(2px, 28% - 3px)'])
+      expect(drawn.ahead).toBeUndefined()
+    })
   })
 })

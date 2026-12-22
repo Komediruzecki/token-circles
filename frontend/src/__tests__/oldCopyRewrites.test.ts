@@ -4,9 +4,8 @@
  * to tap.
  *
  * Each case reads the file the string lives in, with JSX line breaks collapsed to single spaces as
- * the browser shows them, and checks that the new wording is there and the old is gone. The two
- * strings with a rendered test of their own are checked there too: the prints readout in
- * printsShelf.test.tsx, and the transfer note in core/bankImport/__tests__/bankImport.test.ts.
+ * the browser shows them, and checks that the new wording is there and the old is gone. The
+ * transfer note has a rendered test of its own too, core/bankImport/__tests__/bankImport.test.ts.
  */
 /* eslint-disable security/detect-non-literal-fs-filename -- the paths are the source files named
    in REWRITES below, not anything supplied from outside this file. */
@@ -52,12 +51,6 @@ const REWRITES: { where: string; file: string; old: string; now: string }[] = [
     file: '../../shared/bankImport/classify.ts',
     old: 'possible transfer — counterpart not resolved',
     now: "Possible transfer: the other account wasn't found.",
-  },
-  {
-    where: 'the prints readout before a petal is chosen',
-    file: 'core/prints/copy.ts',
-    old: 'Tap a petal to see its month.',
-    now: 'Choose a petal to see its month.',
   },
   {
     where: 'the subscription catalog',

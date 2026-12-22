@@ -408,13 +408,15 @@ function stepFor(
       if (check.value === null || check.target === null) return null;
       const gap = words.money(gapOf(check.target, check.value));
       const onePoint = facts.income !== null && facts.income > 0 ? facts.income / 100 : null;
+      const more = onePoint === null ? null : words.money(Math.max(1, Math.ceil(onePoint)));
       return {
-        title: 'Lift your savings rate by 1%',
-        thenText: 'lift your savings rate by 1%',
+        title: more === null ? 'Lift your savings rate by 1%' : `Keep ${more} more a month`,
+        thenText: more === null ? 'lift your savings rate by 1%' : `keep ${more} more a month`,
         why:
-          onePoint === null
+          more === null
             ? `${gap} to two years of spending.`
-            : `Adding 1% is ${words.money(Math.max(1, Math.ceil(onePoint)))} a month. ${gap} to two years of spending.`,
+            : `1% of what comes in, toward ${CIRCLE_NAMES[5]}.`,
+        whyHere: `${gap} to two years of spending.`,
         action: open('#goals', 'Goals'),
         meter: moneyMeter(check, words),
         fine: null,

@@ -19,7 +19,7 @@
   min-height: 48px;
   padding: 0 18px;
   border: 1px solid var(--border);
-  border-radius: 999px;
+  border-radius: var(--control-radius, 999px);
   background: var(--card-bg);
   color: var(--text);
   font-size: 14px;
@@ -73,7 +73,7 @@
   min-height: 48px;
   padding: 0 18px;
   border: 1px solid color-mix(in oklab, var(--primary) 45%, transparent);
-  border-radius: 999px;
+  border-radius: var(--control-radius, 999px);
   background: var(--primary-bg);
   color: var(--primary-hover);
   font: inherit;

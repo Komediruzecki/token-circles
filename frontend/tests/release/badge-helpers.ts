@@ -102,9 +102,9 @@ export async function hasBadgeRecord(m: Mode, profileId: number): Promise<boolea
   return typeof raw === 'string' && raw !== ''
 }
 
-/** Progress page: "What you have earned", N of M. */
+/** Progress page: the way to every badge says how many of them are earned, N of M. */
 export async function progressEarnedCount(page: Page): Promise<number> {
-  const text = await page.getByTestId('progress-divider-earned').innerText()
+  const text = await page.getByTestId('badges-all').innerText()
   const match = /(\d+)\s+of\s+\d+/.exec(text)
   expect(match, `"N of M" in "${text}"`).toBeTruthy()
   return Number((match as RegExpExecArray)[1])

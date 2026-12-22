@@ -10,7 +10,10 @@ import {
   openPrints,
   PRINTS_HASH,
   sectionFromHash,
+  sheetFromHash,
+  sheetHash,
 } from '../progressRoute'
+import type { SheetView } from '../progressRoute'
 
 describe("Progress's addresses", () => {
   it('reads the circle a path opens, with or without a query', () => {
@@ -80,5 +83,39 @@ describe('the prints address', () => {
     window.removeEventListener('hashchange', heard)
     expect(heard).toHaveBeenCalledTimes(1)
     expect(window.location.hash).toBe(PRINTS_HASH)
+  })
+})
+
+describe('what opens over Progress', () => {
+  const views: SheetView[] = [
+    { kind: 'circle', circle: 5 },
+    { kind: 'print', from: '2026-01' },
+    { kind: 'print', from: 'next' },
+    { kind: 'year', year: '2027' },
+    { kind: 'badges' },
+    { kind: 'badge', id: 'five-years' },
+  ]
+
+  it.each(views.map((view) => [sheetHash(view), view] as const))('%s', (hash, view) => {
+    expect(sheetFromHash(hash)).toEqual(view)
+    expect(sheetFromHash(`${hash}?period=2026-12`)).toEqual(view)
+    expect(isProgressHash(hash)).toBe(true)
+  })
+
+  it('is nothing on the page, at its prints, on another page or at an address of no sheet', () => {
+    for (const hash of [
+      '#progress',
+      '#progress/prints',
+      '#progress/8',
+      '#progress/prints/2026-13',
+      '#progress/prints/2026-01/x',
+      '#progress/year/26',
+      '#progress/badges/a b',
+      '#dashboard',
+      '#people/3',
+    ]) {
+      expect(sheetFromHash(hash), hash).toBeNull()
+    }
+    expect(sheetHash(null)).toBe('#progress')
   })
 })

@@ -1,16 +1,15 @@
-/* The benchmark cards: a card each, with its band bar and "Where this comes from". */
+/* The comparisons in a circle's sheet, one under the other between hairlines: each with its band
+   bar and "Where this comes from". */
 .cards {
   display: grid;
-  gap: 12px;
+  margin-top: 12px;
 }
 
 .card {
   display: grid;
   gap: 8px;
-  padding: 14px 16px;
-  border: 1px solid var(--border);
-  border-radius: 14px;
-  background: var(--card-bg);
+  padding: 16px 0 4px;
+  border-top: 0.5px solid var(--border);
 }
 
 .head {
@@ -23,58 +22,54 @@
 
 .eyebrow {
   margin: 0;
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
+  font-size: 13px;
+  line-height: 18px;
   color: var(--text-secondary);
 }
 
 .tags {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 2px 12px;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
 .tag {
-  padding: 2px 9px;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  font-size: 12px;
-  font-weight: 600;
+  font-size: 13px;
+  line-height: 18px;
   color: var(--text-secondary);
 }
 
 .tag[data-kind='band'] {
-  border-color: color-mix(in oklab, var(--ring-b) 45%, transparent);
   color: var(--text);
 }
 
-/* Figures borrowed from another region: dashed. A figure that is missing: dotted. */
-.tag[data-kind='borrowed'] {
-  border-style: dashed;
+/* Figures borrowed from another region: a dashed line under. A figure that is missing: dotted. */
+.tag[data-kind='borrowed'],
+.tag[data-kind='missing'] {
+  text-decoration: underline dashed 1px;
+  text-underline-offset: 4px;
 }
 
 .tag[data-kind='missing'] {
-  border-style: dotted;
+  text-decoration-style: dotted;
 }
 
 .title {
   margin: 0;
   font-size: 16px;
-  font-weight: 600;
-  line-height: 1.35;
+  font-weight: 500;
+  line-height: 22px;
   font-variant-numeric: tabular-nums;
   color: var(--text);
 }
 
 .body {
   margin: 0;
-  font-size: 13.5px;
-  line-height: 1.5;
+  font-size: 14px;
+  line-height: 20px;
   color: var(--text);
 }
 
@@ -85,54 +80,42 @@
   color: var(--text-secondary);
 }
 
-/* The band bar: three bands on one track, the person's mark, and the edges labelled under it. */
+/* The band bar: three bands on one line, the person's mark across it, and the edges labelled
+   under it. */
 .bar {
-  margin: 6px 0 4px;
+  margin: 10px 0 4px;
 }
 
 .track {
   position: relative;
-  height: 10px;
-  border-radius: 999px;
-  background: var(--ring-track);
+  height: 13px;
 }
 
 .track i {
   position: absolute;
-  top: 0;
-  bottom: 0;
-}
-
-.track i[data-band='low'] {
-  border-radius: 999px 0 0 999px;
-  background: color-mix(in oklab, var(--band) 60%, transparent);
+  top: 6px;
+  height: 1px;
+  background: var(--text-secondary);
 }
 
 .track i[data-band='typical'] {
-  background: var(--band-mid);
-}
-
-.track i[data-band='high'] {
-  border-radius: 0 999px 999px 0;
-  background: color-mix(in oklab, var(--band) 60%, transparent);
+  top: 5px;
+  height: 3px;
 }
 
 .mark {
   position: absolute;
-  top: 50%;
-  width: 16px;
-  height: 16px;
-  margin-left: -8px;
-  border: 3px solid var(--card-bg);
-  border-radius: 999px;
-  background: var(--circle-now);
-  transform: translateY(-50%);
+  top: 0;
+  width: 2px;
+  height: 13px;
+  margin-left: -1px;
+  background: var(--text);
 }
 
 .edges {
   position: relative;
   height: 16px;
-  margin-top: 6px;
+  margin-top: 4px;
 }
 
 .edges span {
@@ -152,12 +135,11 @@
   gap: 8px;
   min-height: 48px;
   padding: 0 16px;
-  border: 1px solid color-mix(in oklab, var(--primary) 45%, transparent);
-  border-radius: 999px;
-  background: var(--primary-bg);
-  color: var(--primary-hover);
+  border: 1px solid var(--border-floating);
+  border-radius: var(--control-radius, 999px);
+  color: var(--text);
   font-size: 14px;
-  font-weight: 600;
+  font-weight: 500;
   text-decoration: none;
 }
 
@@ -180,9 +162,9 @@
   display: flex;
   align-items: center;
   min-height: 48px;
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--primary-hover);
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--text);
   cursor: pointer;
 }
 

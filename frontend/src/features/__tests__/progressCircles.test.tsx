@@ -1,7 +1,7 @@
 /**
- * The circles on Progress: Your next step over the ledger, each row a link to its circle, the
- * circle's own view at `#progress/<n>` with focus moved in and back out, and the questions a step
- * asks, saved through `saveAnswers` and handed to the store at once.
+ * The circles on Progress: the drawing, whose words each open a circle, Your next step beside it,
+ * the circle's sheet at `#progress/<n>` with focus moved in and back out, and the questions the
+ * step and the sheet ask, saved through `saveAnswers` and handed to the store at once.
  */
 import { render } from 'solid-js/web'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -153,70 +153,66 @@ function changed(oldURL: string) {
 const tick = () => new Promise((resolve) => setTimeout(resolve, 0))
 
 describe('before the circles are worked out', () => {
-  it('keeps the next step and the seven rows in their places', () => {
+  it('keeps the places of the next step and the circles, and says it is working them out', () => {
     const c = mount(() => <Progress />)
     expect(q(c, '[data-tour="progress-next-step"]').textContent).toContain(
       'Working it out from your numbers.'
     )
-    const rows = c.querySelectorAll('[data-tour="progress-circles"] [data-test-id="circle-row"]')
-    expect([...rows].map((row) => row.getAttribute('href'))).toEqual([
-      '#progress/1',
-      '#progress/2',
-      '#progress/3',
-      '#progress/4',
-      '#progress/5',
-      '#progress/6',
-      '#progress/7',
-    ])
-    expect(rows[0].textContent).toContain('Clear picture')
-    expect(c.querySelector('[data-test-id="circles-status"]')).toBeNull()
+    expect(q(c, '[data-tour="progress-circles"] [aria-busy]')).not.toBeNull()
+    expect(q(c, '[data-tour="progress-circles"]').getAttribute('aria-label')).toBe(
+      'Your seven circles.'
+    )
   })
 })
 
-describe('the ledger', () => {
-  it('lists every circle with its own figure, the current one lit', () => {
+describe('the drawing', () => {
+  /** Each circle's words from the innermost out: its address, and what a screen reader hears. */
+  const said = (c: ParentNode) =>
+    [...c.querySelectorAll<HTMLAnchorElement>('[data-circle-row]')]
+      .sort((a, b) => Number(a.dataset.circleRow) - Number(b.dataset.circleRow))
+      .map((a) => [a.getAttribute('href'), a.textContent])
+
+  it('says each circle by name with its own figure and its state', () => {
     guidance.set!(viewOf(facts()))
     const c = mount(() => <Progress />)
-    expect(q(c, '[data-test-id="circles-status"]').textContent).toBe(
-      "You're in the fourth circle: Solid ground.€2,000 to three months of essentials."
+    expect(q(c, '[data-tour="progress-circles"]').getAttribute('aria-label')).toBe(
+      "Your seven circles. You're in the fourth circle: Solid ground."
     )
-    expect(q(c, '[data-test-id="progress-divider-circles"]').textContent).toContain('Circle 4 of 7')
-    const rows = [...c.querySelectorAll('[data-circle-row]')]
-    expect(rows.map((row) => row.getAttribute('data-state'))).toEqual([
-      'reached',
-      'reached',
-      'reached',
-      'current',
-      'later',
-      'later',
-      'later',
+    expect(said(c)).toEqual([
+      ['#progress/1', 'Clear picture12 months, Reached'],
+      ['#progress/2', 'Paying your way€500 left a month, Reached'],
+      ['#progress/3', 'Breathing room€4,000 in reach, Reached'],
+      ['#progress/4', "Solid ground2of 3 months, You're here"],
+      ['#progress/5', 'Room to choose, Later'],
+      ['#progress/6', 'Work optional, Later'],
+      ['#progress/7', 'More than enough, Later'],
     ])
-    const fourth = q(rows[3], 'a') as HTMLAnchorElement
-    expect(fourth.getAttribute('href')).toBe('#progress/4')
-    expect(fourth.getAttribute('aria-label')).toBe(
-      "Solid ground. You're here. 2 of 3 months put by."
-    )
-    // Said once: the circle's line says it, and the row's figure leaves it out while it is met.
-    expect(fourth.textContent!.match(/no debt at 10% or more/gi)).toHaveLength(1)
-    // The glyph is decoration: the link's name carries what it shows.
-    expect(q(rows[3], 'svg').getAttribute('aria-hidden')).toBe('true')
-    // The table's header is for the eye; a screen reader has each link's name.
-    expect(q(c, '[data-test-id="circles-ledger"] li[aria-hidden="true"]').textContent).toBe(
-      'CircleYour numbersWhere you are'
-    )
-    // Legal disclaimer and settings boilerplate are omitted from the in-app circles cards.
+    // The drawing is decoration: the words carry what it shows.
+    for (const svg of c.querySelectorAll('[data-tour="progress-circles"] svg'))
+      expect(svg.getAttribute('aria-hidden')).toBe('true')
+    // Legal disclaimer and settings boilerplate are omitted from the in-app circles.
     expect(c.textContent).not.toContain('It does not give financial advice.')
     expect(c.textContent).not.toContain('Asked once.')
-    // "How circles work" opens the Seven Circles guide directly inside Money Basics.
-    const guideBtn = q(c, '[data-test-id="circles-guide-link"]') as HTMLButtonElement
-    expect(guideBtn.textContent).toContain('How circles work')
-    guideBtn.click()
-    expect(showTourSelection()).toBe(true)
-    expect(tourModalRequest()).toEqual({
-      tab: 'basics',
-      guideId: 'seven-circles',
-      openDetail: true,
-    })
+  })
+
+  it('opens on what each reached circle took', () => {
+    guidance.set!(viewOf(facts()))
+    const c = mount(() => <Progress />)
+    const row = q(c, '[data-test-id="circles-reached"]')
+    expect(q(row, 'summary').textContent).toBe('3 of 7 reached')
+    expect([...row.querySelectorAll('li b')].map((b) => b.textContent)).toEqual([
+      'Clear picture',
+      'Paying your way',
+      'Breathing room',
+    ])
+    // Nothing on file says when a circle was reached, so nothing here gives a date.
+    expect(row.textContent).not.toMatch(/\b20\d\d\b/)
+  })
+
+  it('has no row of reached circles before the first one', () => {
+    guidance.set!(viewOf(facts({ monthsInYear: 7, firm: false })))
+    const c = mount(() => <Progress />)
+    expect(c.querySelector('[data-test-id="circles-reached"]')).toBeNull()
   })
 
   it('says when the figures appear, before three months are tracked', () => {
@@ -231,16 +227,18 @@ describe('the ledger', () => {
         })
       )
     )
-    const c = mount(() => <Progress />)
-    expect(q(c, '[data-test-id="circles-waiting"]').textContent).toBe(
+    mount(() => <Progress />)
+    go('#progress/3')
+    expect(q(document, '[data-test-id="circles-waiting"]').textContent).toBe(
       'Your figures appear once 3 finished months are tracked. One is so far.'
     )
   })
 
   it('never shows Infinity, a dash for a gap, or an em dash', () => {
     guidance.set!(viewOf(facts({ essentials: 0, cushionMonths: Infinity })))
-    const c = mount(() => <Progress />)
-    const text = c.textContent ?? ''
+    mount(() => <Progress />)
+    go('#progress/3')
+    const text = document.body.textContent ?? ''
     expect(text).toContain('Nothing is marked as needed every month')
     expect(text).not.toContain('Infinity')
     expect(text).not.toContain('NaN')
@@ -249,7 +247,7 @@ describe('the ledger', () => {
 })
 
 describe('Your next step', () => {
-  it('names the step, why, how far along, and the page where it is done', () => {
+  it('names the step, why, and the page where it is done', () => {
     guidance.set!(viewOf(facts()))
     const c = mount(() => <Progress />)
     const card = q(c, '[data-tour="progress-next-step"] [data-test-id="next-step-card"]')
@@ -259,13 +257,14 @@ describe('Your next step', () => {
     expect(q(card, '[data-test-id="next-step-why"]').textContent).toBe(
       '€2,000 to go: €4,000 you can reach, against €2,000 needed a month.'
     )
-    expect(q(card, '[data-test-id="next-step-circle"]').textContent).toBe('Solid ground')
-    expect(q(card, '[data-test-id="next-step-meter"]').textContent).toContain('2 months3 months')
     const action = q(card, '[data-test-id="next-step-action"]') as HTMLAnchorElement
     expect(action.getAttribute('href')).toBe('#goals')
     expect(action.textContent).toBe('Open Goals')
-    expect(q(card, '[data-test-id="next-step-then"]').textContent).toBe(
-      'After this: grow your cushion to six months and lift your savings rate by 1%.'
+    // What comes after it is behind the (i) beside the label.
+    expect(card.textContent).not.toContain('After this')
+    q(card, '[data-test-id="next-step-more"]').click()
+    expect(q(document, '[role="tooltip"]').textContent).toContain(
+      'After this: grow your cushion to six months and keep €30 more a month.'
     )
   })
 
@@ -356,78 +355,153 @@ describe('Your next step', () => {
 })
 
 describe("a circle's own view", () => {
-  it('opens in place of the list, moves focus to its heading, and goes back with Escape', async () => {
+  it('opens over the page with focus in it, and gives focus back with Escape', async () => {
     guidance.set!(viewOf(facts()))
     const c = mount(() => <Progress />)
+    const words = q(c, '[data-circle-row="4"]')
+    words.focus()
     go('#progress/4')
-    const view = q(c, '[data-test-id="circle-view"]')
+    const sheet = q(document, '[data-test-id="progress-sheet"]')
+    expect(sheet.getAttribute('aria-label')).toBe('Solid ground')
+    expect(sheet.getAttribute('aria-modal')).toBe('true')
+    await vi.waitFor(() => {
+      expect(document.activeElement).toBe(sheet)
+    })
+    const view = q(sheet, '[data-test-id="circle-view"]')
     expect(view.getAttribute('data-circle')).toBe('4')
-    expect(q(view, 'h2').textContent).toBe('Solid ground')
-    expect(document.activeElement).toBe(q(view, 'h2'))
-    expect(view.textContent).toContain('Circle 4 of 7')
-    expect(view.textContent).toContain("You're here")
+    expect(q(view, '[data-test-id="circle-view-title"]').textContent).toBe('Solid ground')
+    expect(q(view, '[data-test-id="circle-view-state"]').textContent).toBe("You're here")
     expect(view.textContent).not.toContain('It does not give financial advice.')
-    // The circle being worked on carries Your next step.
-    expect(view.querySelector('[data-test-id="next-step-card"]')).not.toBeNull()
-    expect(q(c, '[data-test-id="progress-list"]').hidden).toBe(true)
+    // The page stays drawn under it, Your next step with it.
+    expect(q(c, '[data-test-id="next-step-card"]')).not.toBeNull()
 
-    const inView = window.location.href
-    view.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    sheet.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    await vi.waitFor(() => {
+      expect(document.querySelector('[data-test-id="progress-sheet"]')).toBeNull()
+    })
     expect(window.location.hash).toBe('#progress')
-    changed(inView)
-    await tick()
-    expect(c.querySelector('[data-test-id="circle-view"]')).toBeNull()
-    expect(q(c, '[data-test-id="progress-list"]').hidden).toBe(false)
-    expect(document.activeElement).toBe(q(c, '[data-circle-row="4"] a'))
+    expect(document.activeElement).toBe(words)
   })
 
-  it('shows no next step in a circle that is not the current one', () => {
+  it('leaves no entry behind: closed, Back goes to where the person was before Progress', async () => {
     guidance.set!(viewOf(facts()))
+    history.replaceState(null, '', '#dashboard')
+    history.pushState(null, '', '#progress')
+    mount(() => <Progress />)
+    const before = history.length
+    go('#progress/4')
+    q(document, '[data-test-id="progress-sheet-close"]').click()
+    await vi.waitFor(() => {
+      expect(window.location.hash).toBe('#progress')
+    })
+    // The sheet's entry is ahead now, not behind.
+    expect(history.length).toBe(before + 1)
+    history.back()
+    await vi.waitFor(() => {
+      expect(window.location.hash).toBe('#dashboard')
+    })
+  })
+
+  it('opened by its own address, closes onto the page, with focus on its words', async () => {
+    guidance.set!(viewOf(facts()))
+    history.replaceState(null, '', '#dashboard')
+    history.pushState(null, '', '#progress/6')
     const c = mount(() => <Progress />)
-    go('#progress/6')
-    const view = q(c, '[data-test-id="circle-view"]')
-    expect(view.textContent).toContain('Later')
-    expect(view.querySelector('[data-test-id="next-step-card"]')).toBeNull()
-    q(view, '[data-test-id="circle-back"]').click()
+    await vi.waitFor(() => {
+      expect(document.activeElement).toBe(q(document, '[data-test-id="progress-sheet"]'))
+    })
+    expect(q(document, '[data-test-id="circle-view-state"]').textContent).toBe('Later')
+    q(document, '[data-test-id="progress-sheet-close"]').click()
+    expect(window.location.hash).toBe('#progress')
+    expect(document.querySelector('[data-test-id="progress-sheet"]')).toBeNull()
+    await vi.waitFor(() => {
+      expect(document.activeElement).toBe(q(c, '[data-circle-row="6"]'))
+    })
+  })
+
+  it('pages through the seven with one way back', async () => {
+    guidance.set!(viewOf(facts()))
+    mount(() => <Progress />)
+    go('#progress/4')
+    const before = history.length
+    const pages = [...document.querySelectorAll<HTMLElement>('[data-test-id="circle-page"]')]
+    expect(pages.map((page) => page.getAttribute('aria-label'))).toEqual([
+      'Clear picture',
+      'Paying your way',
+      'Breathing room',
+      'Solid ground',
+      'Room to choose',
+      'Work optional',
+      'More than enough',
+    ])
+    pages[4].click()
+    pages[1].click()
+    expect(window.location.hash).toBe('#progress/2')
+    expect(q(document, '[data-test-id="circle-view-title"]').textContent).toBe('Paying your way')
+    expect(q(document, '[data-test-id="progress-sheet"]').getAttribute('aria-label')).toBe(
+      'Paying your way'
+    )
+    expect(pages[1].getAttribute('aria-current')).toBe('true')
+    expect(history.length).toBe(before)
+    history.back()
+    await vi.waitFor(() => {
+      expect(document.querySelector('[data-test-id="progress-sheet"]')).toBeNull()
+    })
     expect(window.location.hash).toBe('#progress')
   })
 
-  it("takes the Progress tour back to the list from a circle's view, leaving focus alone", async () => {
+  it('opens the guide to all seven', () => {
+    guidance.set!(viewOf(facts()))
+    mount(() => <Progress />)
+    go('#progress/4')
+    const guide = q(document, '[data-test-id="circles-guide-link"]')
+    expect(guide.textContent).toBe('How circles work')
+    guide.click()
+    expect(showTourSelection()).toBe(true)
+    expect(tourModalRequest()).toEqual({
+      tab: 'basics',
+      guideId: 'seven-circles',
+      openDetail: true,
+    })
+  })
+
+  it('shuts a circle for the Progress tour, leaving focus alone', async () => {
     guidance.set!(viewOf(facts()))
     const c = mount(() => <Progress />)
     go('#progress/4')
-    const heading = q(c, '[data-test-id="circle-view"] h2')
-    expect(document.activeElement).toBe(heading)
+    await vi.waitFor(() => {
+      expect(document.activeElement).toBe(q(document, '[data-test-id="progress-sheet"]'))
+    })
     try {
-      const inView = window.location.href
       startTour('progress')
+      await vi.waitFor(() => {
+        expect(document.querySelector('[data-test-id="circle-view"]')).toBeNull()
+      })
       expect(window.location.hash).toBe('#progress')
-      changed(inView)
-      await tick()
-      expect(c.querySelector('[data-test-id="circle-view"]')).toBeNull()
-      expect(q(c, '[data-tour="progress-circles"]').closest('[hidden]')).toBeNull()
       // The row's link would take Enter from the tour, and open the circle again.
-      expect(document.activeElement).not.toBe(q(c, '[data-circle-row="4"] a'))
+      expect(document.activeElement).not.toBe(q(c, '[data-circle-row="4"]'))
 
       // While the tour points at the list, a circle opened under it closes again.
       go('#progress/2')
-      expect(window.location.hash).toBe('#progress')
+      await vi.waitFor(() => {
+        expect(window.location.hash).toBe('#progress')
+      })
     } finally {
       endSpotlight()
     }
     go('#progress/2')
-    expect(q(c, '[data-test-id="circle-view"]').getAttribute('data-circle')).toBe('2')
+    expect(q(document, '[data-test-id="circle-view"]').getAttribute('data-circle')).toBe('2')
   })
 
   it('closes while another page is on screen, and the address says what opens on the way back', () => {
     guidance.set!(viewOf(facts()))
-    const c = mount(() => <Progress />)
+    mount(() => <Progress />)
     go('#progress/2')
     go('#budgets')
-    expect(c.querySelector('[data-test-id="circle-view"]')).toBeNull()
+    expect(document.querySelector('[data-test-id="circle-view"]')).toBeNull()
     // Back, as the browser's Back button goes: the circle's own address opens it again.
     go('#progress/2')
-    expect(q(c, '[data-test-id="circle-view"]').getAttribute('data-circle')).toBe('2')
+    expect(q(document, '[data-test-id="circle-view"]').getAttribute('data-circle')).toBe('2')
   })
 
   // Open circle 4, go to Dashboard, come back to Progress: the list, as it was, with focus and the
@@ -437,12 +511,11 @@ describe("a circle's own view", () => {
     const c = mount(() => <Progress />)
     go('#progress/4')
     go('#dashboard')
-    const row = q(c, '[data-circle-row="4"] a')
+    const row = q(c, '[data-circle-row="4"]')
     const focus = vi.spyOn(row, 'focus')
     go('#progress')
     await tick()
-    expect(c.querySelector('[data-test-id="circle-view"]')).toBeNull()
-    expect(q(c, '[data-test-id="progress-list"]').hidden).toBe(false)
+    expect(document.querySelector('[data-test-id="circle-view"]')).toBeNull()
     expect(focus).not.toHaveBeenCalled()
     expect(document.activeElement).not.toBe(row)
   })
@@ -468,11 +541,11 @@ describe("a circle's own view", () => {
       const c = mount(() => <Progress />)
       expect(scrolled).toEqual(['progress-sec-prints'])
       go('#progress/3')
-      expect(q(c, '[data-test-id="circle-view"]').getAttribute('data-circle')).toBe('3')
+      expect(q(document, '[data-test-id="circle-view"]').getAttribute('data-circle')).toBe('3')
       go('#progress/prints')
       await tick()
-      expect(c.querySelector('[data-test-id="circle-view"]')).toBeNull()
-      expect(document.activeElement).toBe(q(c, '[data-circle-row="3"] a'))
+      expect(document.querySelector('[data-test-id="circle-view"]')).toBeNull()
+      expect(document.activeElement).toBe(q(c, '[data-circle-row="3"]'))
       expect(scrolled).toEqual(['progress-sec-prints'])
     })
 
@@ -484,9 +557,9 @@ describe("a circle's own view", () => {
       // The address's own hashchange fires a task later.
       await tick()
       expect(window.location.hash).toBe('#progress/prints')
-      expect(c.querySelector('[data-test-id="circle-view"]')).toBeNull()
+      expect(document.querySelector('[data-test-id="circle-view"]')).toBeNull()
       expect(scrolled).toEqual(['progress-sec-prints'])
-      expect(document.activeElement).not.toBe(q(c, '[data-circle-row="3"] a'))
+      expect(document.activeElement).not.toBe(q(c, '[data-circle-row="3"]'))
     })
 
     // See my print on another page: the app puts Progress up inside the hashchange it causes, too
@@ -502,10 +575,10 @@ describe("a circle's own view", () => {
       history.replaceState(null, '', '#progress/3')
       guidance.set!(viewOf(facts()))
       const c = mount(() => <Progress />)
-      expect(q(c, '[data-test-id="circle-view"]').getAttribute('data-circle')).toBe('3')
+      expect(q(document, '[data-test-id="circle-view"]').getAttribute('data-circle')).toBe('3')
       go('#progress/prints')
       await tick()
-      expect(document.activeElement).toBe(q(c, '[data-circle-row="3"] a'))
+      expect(document.activeElement).toBe(q(c, '[data-circle-row="3"]'))
       expect(scrolled).not.toContain('progress-sec-prints')
     })
   })
@@ -533,9 +606,9 @@ describe('what a circle checks, and the questions it asks', () => {
     ...over,
   })
   const open = (circle: number) => {
-    const c = mount(() => <Progress />)
+    mount(() => <Progress />)
     go(`#progress/${circle}`)
-    return q(c, '[data-test-id="circle-view"]')
+    return q(document, '[data-test-id="circle-view"]')
   }
   const radios = (scope: ParentNode, testId: string) =>
     [...scope.querySelectorAll<HTMLLabelElement>(`[data-test-id="${testId}"]`)].map((label) => ({
@@ -546,7 +619,7 @@ describe('what a circle checks, and the questions it asks', () => {
   it("lists the checks in the method's order, each with its state and whether it is needed", () => {
     guidance.set!(viewOf(facts()))
     const view = open(4)
-    expect(q(view, '#circle-checks-title').textContent).toBe('What Solid ground checks')
+    expect(q(view, '[data-test-id="circle-fold-checks"] h3').textContent).toBe('Checks')
     expect(q(view, '[data-test-id="circle-checks-line"]').textContent).toBe(
       'It needs 2 of these, and 1 more is optional.'
     )
@@ -562,14 +635,14 @@ describe('what a circle checks, and the questions it asks', () => {
       ['solid-cushion', 'not-yet', 'Not yet'],
       ['full-cushion', 'not-yet', 'Not yet'],
     ])
-    // What it needs: Your next step over it says the gap, the key figure the months.
+    // What it needs: the sheet's head says the gap and the months.
     expect(q(checks[1], '[data-test-id="circle-check-detail"]').textContent).toBe(
       '€6,000 would be three months.'
     )
     expect(checks[1].textContent).toContain('Needed to reach Solid ground')
     expect(checks[2].textContent).not.toContain('Needed to reach')
-    // The head says it once, in the circle's line, and not again under the key figure.
-    const head = `${q(view, 'header').textContent} ${q(view, '[data-test-id="circle-view-key"]').textContent}`
+    // The head says it once, in the circle's line, and not again beside the figure.
+    const head = q(view, '[data-leaf="4"]').textContent!
     expect(head.match(/no debt at 10% or more/gi)).toHaveLength(1)
   })
 
@@ -631,16 +704,28 @@ describe('what a circle checks, and the questions it asks', () => {
     }
   })
 
-  it('asks a question once when Your next step on the view asks it', () => {
+  it('asks what Your next step asks on the page behind it, with its fold open', () => {
     guidance.set!(viewOf(facts({ yearlyBills: { count: 1, perYear: 600, perMonth: 50 } })))
     const view = open(4)
-    expect(q(view, '[data-test-id="next-step-card"]').getAttribute('data-step')).toBe(
+    expect(q(host, '[data-test-id="next-step-card"]').getAttribute('data-step')).toBe(
       'yearly-bills'
     )
-    expect(view.querySelectorAll('[data-test-id="circle-yearly-bills-choice"]')).toHaveLength(0)
+    expect(view.querySelectorAll('[data-test-id="circle-yearly-bills-choice"]')).toHaveLength(2)
+    expect((q(view, '[data-test-id="circle-fold-checks"]') as HTMLDetailsElement).open).toBe(true)
     expect(
       q(view, '[data-check="yearly-bills"] [data-test-id="circle-check-waiting"]').textContent
     ).toBe('Waiting on your answer')
+  })
+
+  it('keeps the folds shut where nothing in them waits for an answer', () => {
+    guidance.set!(viewOf(facts()))
+    const view = open(4)
+    expect(
+      [...view.querySelectorAll('details')].map((fold) => [fold.dataset.testId, fold.open])
+    ).toEqual([
+      ['circle-fold-checks', false],
+      ['circle-fold-numbers', false],
+    ])
   })
 
   it('advances Your next step past a declined free-money answer while keeping editable chips in Circle 4', async () => {
@@ -660,24 +745,26 @@ describe('what a circle checks, and the questions it asks', () => {
       guidance.set!(hrView())
       const view = open(4)
 
-      // Unanswered: NextStepCard asks free-money once and Circle 4 deduplicates the inline chips.
-      const step = q(view, '[data-test-id="next-step-card"]')
+      // Unanswered: the step on the page asks it, and so does the check in the sheet.
+      const step = q(host, '[data-test-id="next-step-card"]')
       expect(step.getAttribute('data-step')).toBe('free-money')
       const stepChips = radios(step, 'next-step-choice')
       expect(stepChips.map((chip) => chip.label)).toEqual(['Yes', 'No', 'Not sure'])
-      expect(view.querySelectorAll('[data-test-id="circle-free-money-choice"]')).toHaveLength(0)
+      const asked = radios(view, 'circle-free-money-choice')
+      expect(asked.map((chip) => chip.label)).toEqual(['Yes', 'No', 'Not sure'])
 
-      // Click "No": NextStepCard immediately advances to solid-cushion while Circle 4 keeps the
-      // recorded answer and editable chips under the optional check row.
-      stepChips[1].input.click()
+      // "No" in the sheet: the step on the page moves on to solid-cushion at once, while the sheet
+      // keeps the recorded answer and its chips under the optional check.
+      asked[1].input.click()
       await tick()
 
-      expect(step.getAttribute('data-step')).toBe('solid-cushion')
-      expect(q(step, '[data-test-id="next-step-title"]').textContent).toBe(
+      const moved = q(host, '[data-test-id="next-step-card"]')
+      expect(moved.getAttribute('data-step')).toBe('solid-cushion')
+      expect(q(moved, '[data-test-id="next-step-title"]').textContent).toBe(
         'Grow your cushion to three months'
       )
-      expect(step.querySelectorAll('[data-test-id="next-step-choice"]')).toHaveLength(0)
-      expect(q(step, '[data-test-id="next-step-action"]').textContent).toBe('Open Goals')
+      expect(moved.querySelectorAll('[data-test-id="next-step-choice"]')).toHaveLength(0)
+      expect(q(moved, '[data-test-id="next-step-action"]').textContent).toBe('Open Goals')
 
       const check = q(view, '[data-check="free-money"]')
       expect(check.getAttribute('data-state')).toBe('not-yet')
@@ -872,7 +959,7 @@ describe('what a circle checks, and the questions it asks', () => {
     expect(saves.calls[1]).toEqual({ savedElsewhere: { amount: 0, currency: 'EUR' } })
   })
 
-  it('leaves Escape to a field, and goes back to the list from anywhere else', async () => {
+  it('leaves Escape to a field, and shuts from anywhere else', async () => {
     guidance.set!(viewOf(facts()))
     const view = open(5)
     const [, yes] = radios(
@@ -888,17 +975,18 @@ describe('what a circle checks, and the questions it asks', () => {
     for (const target of [field, yes.input, area, list]) {
       target.focus()
       target.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+      await tick()
       expect(window.location.hash, target.tagName).toBe('#progress/5')
     }
     area.remove()
     list.remove()
-    // From the heading, as from anything else, it goes back to the list.
-    q(view, 'h2').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
-    expect(window.location.hash).toBe('#progress')
-    // The address change lands in this test, not the next one.
+    const guide = q(view, '[data-test-id="circles-guide-link"]')
+    guide.focus()
+    guide.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
     await vi.waitFor(() => {
       expect(document.querySelector('[data-test-id="circle-view"]')).toBeNull()
     })
+    expect(window.location.hash).toBe('#progress')
   })
 
   it('says an amount was given in another currency only when there is an amount', () => {
@@ -923,11 +1011,11 @@ describe('what a circle checks, and the questions it asks', () => {
 })
 
 describe('How you compare', () => {
-  it('shows the cards beside the checks while the benchmarks gate is open', async () => {
+  it('shows the cards under the numbers while the benchmarks gate is open', async () => {
     guidance.set!(viewOf(facts(), true))
-    const c = mount(() => <Progress />)
+    mount(() => <Progress />)
     go('#progress/4')
-    const view = q(c, '[data-test-id="circle-view"]')
+    const view = q(document, '[data-test-id="circle-view"]')
     await vi.waitFor(() => {
       expect(view.querySelectorAll('[data-test-id="benchmark-card"]').length).toBeGreaterThan(0)
     })
@@ -944,7 +1032,6 @@ describe('How you compare', () => {
     expect(first.querySelector('[data-test-id="benchmark-bar"]')?.getAttribute('aria-label')).toBe(
       'Typical: 1 to 6 months. Yours: 2.'
     )
-    expect(q(view, '[data-two]').getAttribute('data-two')).toBe('true')
     const change = q(compare, 'a[href="#settings"]')
     change.click()
     expect(settingsTab()).toBe('general')
@@ -955,41 +1042,40 @@ describe('How you compare', () => {
     await tick()
   })
 
-  it('says the gap once, in Your next step, and not again in the check, the key figure or a card', async () => {
+  it('says the gap once, in the head, and not again in the check or a card', async () => {
     guidance.set!(viewOf(facts(), true))
-    const c = mount(() => <Progress />)
+    mount(() => <Progress />)
     go('#progress/4')
-    const view = q(c, '[data-test-id="circle-view"]')
+    const view = q(document, '[data-test-id="circle-view"]')
     await vi.waitFor(() => {
       expect(view.querySelector('[data-card="cushion"]')).not.toBeNull()
     })
     // Where the cushion stands, then what is between it and three months, once.
-    expect(q(view, '[data-test-id="circle-view-key"]').textContent).toBe('2 of 3 months put by')
+    expect(q(view, '[data-test-id="circle-view-key"]').textContent).toBe('2 of 3 months')
     expect(view.textContent!.match(/€2,000 (to go|away)/g)).toHaveLength(1)
-    expect(q(view, '[data-test-id="next-step-why"]').textContent).toBe('€2,000 to go.')
+    expect(q(view, '[data-test-id="circle-view-to-go"]').textContent).toBe('€2,000 to go.')
     expect(q(view, '[data-check="solid-cushion"]').textContent).not.toContain('to go')
     expect(q(view, '[data-card="cushion"]').textContent).not.toContain('Next milestone')
     // A circle further in has no next step on it: its cushion card names the milestone.
     go('#progress/3')
     await vi.waitFor(() => {
-      expect(q(c, '[data-test-id="circle-view"]').getAttribute('data-circle')).toBe('3')
+      expect(q(document, '[data-test-id="circle-view"]').getAttribute('data-circle')).toBe('3')
     })
     await vi.waitFor(() => {
-      expect(q(c, '[data-card="cushion"]').textContent).toContain(
+      expect(q(document, '[data-card="cushion"]').textContent).toContain(
         'Next milestone: 3 months, €2,000 away.'
       )
     })
   })
 
-  it('shows no cards, and keeps one column, while the gate is closed', async () => {
+  it('has no comparison while the gate is closed', async () => {
     guidance.set!(viewOf(facts(), false))
-    const c = mount(() => <Progress />)
+    mount(() => <Progress />)
     go('#progress/4')
     await tick()
     await tick()
-    const view = q(c, '[data-test-id="circle-view"]')
+    const view = q(document, '[data-test-id="circle-view"]')
     expect(view.querySelector('[data-test-id="circle-compare"]')).toBeNull()
-    expect(view.querySelector('[data-two="true"]')).toBeNull()
     expect(view.textContent).not.toContain('How you compare')
   })
 
@@ -998,9 +1084,9 @@ describe('How you compare', () => {
       spendingByKind: { groceries: 300, eating_out: 100, transport: 250, housing: 900 },
     })
     guidance.set!(viewOf(spent, true))
-    const c = mount(() => <Progress />)
+    mount(() => <Progress />)
     go('#progress/2')
-    const view = q(c, '[data-test-id="circle-view"]')
+    const view = q(document, '[data-test-id="circle-view"]')
     await vi.waitFor(() => {
       expect(view.querySelectorAll('[data-test-id="benchmark-card"]').length).toBe(4)
     })
@@ -1036,9 +1122,9 @@ describe('How you compare', () => {
   it('says beside the card when the answer did not save, and puts the choice back', async () => {
     saves.fail = true
     guidance.set!(viewOf(facts({ spendingByKind: { housing: 900 } }), true))
-    const c = mount(() => <Progress />)
+    mount(() => <Progress />)
     go('#progress/2')
-    const view = q(c, '[data-test-id="circle-view"]')
+    const view = q(document, '[data-test-id="circle-view"]')
     await vi.waitFor(() => {
       expect(view.querySelector('[data-test-id="circle-question-tenure"]')).not.toBeNull()
     })
@@ -1055,13 +1141,15 @@ describe('How you compare', () => {
   it('offers social housing where the figures tell it apart, in the UK', async () => {
     const uk = viewOf(facts({ region: 'UK', spendingByKind: { housing: 900 } }), true)
     guidance.set!({ ...uk, region: { region: 'UK', reason: 'answer', via: null } })
-    const c = mount(() => <Progress />)
+    mount(() => <Progress />)
     go('#progress/2')
     await vi.waitFor(() => {
-      expect(c.querySelector('[data-test-id="circle-question-tenure"]')).not.toBeNull()
+      expect(document.querySelector('[data-test-id="circle-question-tenure"]')).not.toBeNull()
     })
     expect(
-      [...c.querySelectorAll('[data-test-id="circle-tenure-choice"]')].map((one) => one.textContent)
+      [...document.querySelectorAll('[data-test-id="circle-tenure-choice"]')].map(
+        (one) => one.textContent
+      )
     ).toEqual([
       'Rent privately',
       'Rent social housing',
@@ -1074,9 +1162,9 @@ describe('How you compare', () => {
   it('asks who the space covers on the subscription card until the adults are known', async () => {
     const held = facts({ subscriptions: { count: 8, perMonth: 120 } })
     guidance.set!(viewOf(held, true))
-    const c = mount(() => <Progress />)
+    mount(() => <Progress />)
     go('#progress/2')
-    const view = q(c, '[data-test-id="circle-view"]')
+    const view = q(document, '[data-test-id="circle-view"]')
     await vi.waitFor(() => {
       expect(view.querySelector('[data-card="subscriptions"]')).not.toBeNull()
     })
@@ -1111,15 +1199,15 @@ describe('How you compare', () => {
   it('puts the household chip back when the answer did not save', async () => {
     saves.fail = true
     guidance.set!(viewOf(facts({ subscriptions: { count: 3, perMonth: 40 } }), true))
-    const c = mount(() => <Progress />)
+    mount(() => <Progress />)
     go('#progress/2')
     await vi.waitFor(() => {
-      expect(c.querySelector('[data-test-id="circle-space-household"]')).not.toBeNull()
+      expect(document.querySelector('[data-test-id="circle-space-household"]')).not.toBeNull()
     })
-    const chip = q(c, '[data-test-id="circle-space-adults-1"] input') as HTMLInputElement
+    const chip = q(document, '[data-test-id="circle-space-adults-1"] input') as HTMLInputElement
     chip.click()
     await vi.waitFor(() => {
-      expect(q(c, '[data-test-id="circle-compare-problem"]').textContent).toBe(
+      expect(q(document, '[data-test-id="circle-compare-problem"]').textContent).toBe(
         "Couldn't save your answer. Try again."
       )
     })
@@ -1128,11 +1216,11 @@ describe('How you compare', () => {
 
   it('has no comparison in a circle without cards', async () => {
     guidance.set!(viewOf(facts(), true))
-    const c = mount(() => <Progress />)
+    mount(() => <Progress />)
     go('#progress/1')
     await tick()
     await tick()
-    expect(c.querySelector('[data-test-id="circle-compare"]')).toBeNull()
+    expect(document.querySelector('[data-test-id="circle-compare"]')).toBeNull()
   })
 })
 
@@ -1192,22 +1280,17 @@ describe('What your circles asked, in Settings', () => {
       essential: false,
       via: null,
     }
-    /** Where each answer's question is asked, for someone it applies to: in the list, or the step. */
-    const askedIn: Record<
-      string,
-      { circle: number; f: GuidanceFacts; list: string; step?: string }
-    > = {
+    /** Where each answer's question is asked, for someone it applies to. */
+    const askedIn: Record<string, { circle: number; f: GuidanceFacts; list: string }> = {
       setsAsideYearly: {
         circle: 4,
         f: facts({ yearlyBills: { count: 1, perYear: 600, perMonth: 50 } }),
         list: 'circle-question-yearly-bills',
-        step: 'yearly-bills',
       },
       freeMoney: {
         circle: 4,
         f: facts({ region: 'DE' }),
         list: 'circle-question-free-money',
-        step: 'free-money',
       },
       tenure: {
         circle: 2,
@@ -1224,7 +1307,6 @@ describe('What your circles asked, in Settings', () => {
         circle: 7,
         f: facts({ cushionMonths: 4, liquid: 8000, invested: 800000 }),
         list: 'circle-question-enough',
-        step: 'enough',
       },
     }
     // Every answer with a Remove is one a circle asks again: none left out of this list.
@@ -1235,7 +1317,7 @@ describe('What your circles asked, in Settings', () => {
         .sort()
     ).toEqual(Object.keys(askedIn).sort())
 
-    const c = mount(() => <Progress />)
+    mount(() => <Progress />)
     for (const change of removed) {
       const [field] = Object.keys(change)
       const where = askedIn[field]
@@ -1244,13 +1326,9 @@ describe('What your circles asked, in Settings', () => {
       guidance.set!(viewOf(where.f, true, answers))
       go(`#progress/${where.circle}`)
       await vi.waitFor(() => {
-        const view = q(c, '[data-test-id="circle-view"]')
+        const view = q(document, '[data-test-id="circle-view"]')
         expect(view.getAttribute('data-circle'), field).toBe(String(where.circle))
-        const asked =
-          view.querySelector(`[data-test-id="${where.list}"]`) ??
-          (where.step
-            ? view.querySelector(`[data-test-id="next-step-card"][data-step="${where.step}"]`)
-            : null)
+        const asked = view.querySelector(`[data-test-id="${where.list}"]`)
         expect(asked, field).not.toBeNull()
         // Asked again: nothing chosen, nothing typed.
         expect(asked!.querySelectorAll('input:checked'), field).toHaveLength(0)
@@ -1269,14 +1347,14 @@ describe('a circle view says each figure once', () => {
   ]
 
   /**
-   * Each part's text: the key figure (where the circle stands), Your next step's why, every
-   * check's line, and Your numbers' values (the person's inputs).
+   * Each part's text: the key figure (where the circle stands), what is left to go, every check's
+   * line, and Your numbers' values (the person's inputs).
    */
   function parts(view: HTMLElement) {
     const all = (sel: string) => [...view.querySelectorAll(sel)].map((el) => el.textContent ?? '')
     return {
       key: all('[data-test-id="circle-view-key"]').join(' '),
-      step: all('[data-test-id="next-step-why"], [data-test-id="next-step-meter"]').join(' '),
+      step: all('[data-test-id="circle-view-to-go"]').join(' '),
       checks: all('[data-test-id="circle-check-detail"]'),
       numbers: all('[data-test-id="circle-numbers"] dd, [data-test-id="circle-numbers"] p').join(
         ' '
@@ -1287,28 +1365,27 @@ describe('a circle view says each figure once', () => {
   it("says Solid ground's figures once each, as the brief's view had them", () => {
     // 2,800 in reach against 1,460 needed a month: 1.9 of 3 months, 1,580 to go.
     guidance.set!(viewOf(facts({ liquid: 2800, essentials: 1460, cushionMonths: 2800 / 1460 })))
-    const c = mount(() => <Progress />)
+    mount(() => <Progress />)
     go('#progress/4')
-    const view = q(c, '[data-test-id="circle-view"]')
-    expect(q(view, '[data-test-id="next-step-card"]').getAttribute('data-step')).toBe(
-      'solid-cushion'
-    )
-    const text = view.textContent!
+    const view = q(document, '[data-test-id="circle-view"]')
+    // The seven leaves share one place: only the open one is on screen, or read out.
+    const text = [q(view, '[data-leaf="4"]'), q(view, '[data-test-id="circle-details"]')]
+      .map((part) => part.textContent)
+      .join(' ')
     expect(text.match(/€2,800/g)).toHaveLength(1)
     expect(text.match(/€1,460/g)).toHaveLength(1)
     expect(text.match(/1\.9/g)).toHaveLength(1)
     expect(text.match(/€1,580/g)).toHaveLength(1)
     // Each where it does a job: the inputs in Your numbers, where the circle stands in the key
-    // figure, the gap in Your next step, and what the check needs in the check.
+    // figure, the gap under it, and what the check needs in the check.
     const { key, step, checks, numbers } = parts(view)
     expect(numbers).toContain('€2,800')
     expect(numbers).toContain('€1,460')
-    expect(key).toBe('1.9 of 3 months put by')
+    expect(key).toBe('1.9 of 3 months')
     expect(step).toBe('€1,580 to go.')
     expect(
       q(view, '[data-check="solid-cushion"] [data-test-id="circle-check-detail"]').textContent
     ).toBe('€4,380 would be three months.')
-    expect(view.querySelector('[data-test-id="next-step-meter"]')).toBeNull()
     expect(checks.join(' ')).not.toMatch(/€2,800|€1,460|1\.9|€1,580/)
   })
 
@@ -1351,11 +1428,11 @@ describe('a circle view says each figure once', () => {
   for (const [name, circle, over] of cases) {
     it(`keeps ${name}'s inputs in Your numbers and its standing in the key figure`, () => {
       guidance.set!(viewOf(facts(over)))
-      const c = mount(() => <Progress />)
+      mount(() => <Progress />)
       go(`#progress/${circle}`)
-      const { key, step, checks, numbers } = parts(q(c, '[data-test-id="circle-view"]'))
+      const { key, step, checks, numbers } = parts(q(document, '[data-test-id="circle-view"]'))
       const elsewhere = new Set([...figures(key), ...figures(numbers)])
-      // Your next step and the checks say what to do and what is needed, not those again.
+      // What is left to go and the checks say what is needed, not those again.
       for (const said of [step, ...checks]) {
         expect(
           figures(said).filter((figure) => elsewhere.has(figure)),
@@ -1377,35 +1454,36 @@ describe('the articles a circle links to', () => {
 
   it("links Clear picture's months on file to why one month lies", () => {
     guidance.set!(viewOf(facts()))
-    const c = mount(() => <Progress />)
+    mount(() => <Progress />)
     go('#progress/1')
-    const numbers = q(c, '[data-test-id="circle-numbers"]')
+    const numbers = q(document, '[data-test-id="circle-numbers"]')
     expect(articles(numbers)).toEqual(['one-month'])
     const row = numbers.querySelector('[data-test-id="article-link"]')!.parentElement!
     expect(row.querySelector('dt')!.textContent).toBe('Months on file')
   })
 
-  it('links a month of essentials once, from the step, while the cushion is the step', () => {
+  it('links a month of essentials from the step, and from its check in the sheet', () => {
     guidance.set!(viewOf(facts({ liquid: 1000, essentials: 2000, cushionMonths: 0.5 })))
     const c = mount(() => <Progress />)
     go('#progress/3')
-    const view = q(c, '[data-test-id="circle-view"]')
-    expect(articles(q(view, '[data-test-id="next-step-card"]'))).toEqual(['first-cushion'])
-    expect(articles(q(view, '[data-test-id="circle-checks"]'))).toEqual([])
+    const view = q(document, '[data-test-id="circle-view"]')
+    expect(articles(q(c, '[data-test-id="next-step-card"]'))).toEqual(['first-cushion'])
+    expect(articles(view)).toEqual(['first-cushion'])
+    expect(articles(q(view, '[data-check="first-cushion"]'))).toEqual(['first-cushion'])
   })
 
-  it('links it from the check once the cushion is no longer the step', () => {
+  it('links it from the check once the cushion is no longer the step, too', () => {
     guidance.set!(viewOf(facts()))
     const c = mount(() => <Progress />)
     go('#progress/3')
-    const view = q(c, '[data-test-id="circle-view"]')
-    expect(view.querySelector('[data-test-id="next-step-card"]')).toBeNull()
+    const view = q(document, '[data-test-id="circle-view"]')
+    expect(articles(q(c, '[data-test-id="next-step-card"]'))).toEqual([])
     expect(articles(view)).toEqual(['first-cushion'])
     expect(articles(q(view, '[data-check="first-cushion"]'))).toEqual(['first-cushion'])
   })
 })
 
-describe('CircleView on a View only profile', () => {
+describe('a circle on a View only profile', () => {
   const VIEW_ONLY_PROFILE = {
     id: 2,
     name: 'Robin Sample',
@@ -1419,7 +1497,7 @@ describe('CircleView on a View only profile', () => {
     { id: 11, name: 'Rent', type: 'expense', perMonth: 1200, essential: true, via: 'no-kind' },
   ]
 
-  it('hides NextStepCard and all interactive write controls across circles 1 to 7', async () => {
+  it('hides Your next step and every control that writes, in circles 1 to 7', async () => {
     setCurrentProfile(VIEW_ONLY_PROFILE as never)
     guidance.set!(
       viewOf(
@@ -1435,10 +1513,13 @@ describe('CircleView on a View only profile', () => {
       )
     )
     const c = mount(() => <Progress />)
+    /** Controls in the folds: closing the sheet, paging it and its guide write nothing. */
+    const controls = (view: HTMLElement) =>
+      q(view, '[data-test-id="circle-details"]').querySelectorAll('input, button')
 
     // Circle 2: SupportQuestion + BenchmarkCards (HouseholdQuestion, Tenure) + Change region link.
     go('#progress/2')
-    const c2 = q(c, '[data-test-id="circle-view"]')
+    const c2 = q(document, '[data-test-id="circle-view"]')
     await vi.waitFor(() => {
       expect(c2.querySelector('[data-test-id="circle-compare"]')).not.toBeNull()
     })
@@ -1453,28 +1534,28 @@ describe('CircleView on a View only profile', () => {
       c2.querySelectorAll('[data-test-id="circle-question-read-only"]').length
     ).toBeGreaterThan(0)
 
-    // Circle 4 (current): NextStepCard + CheckQuestion (yearly-bills, free-money) + EssentialsQuestion.
+    // Circle 4 (current): Your next step + CheckQuestion (yearly-bills, free-money) + EssentialsQuestion.
     go('#progress/4')
-    const c4 = q(c, '[data-test-id="circle-view"]')
-    expect(c4.querySelector('[data-test-id="next-step-card"]')).toBeNull()
+    const c4 = q(document, '[data-test-id="circle-view"]')
+    expect(c.querySelector('[data-test-id="next-step-card"]')).toBeNull()
     expect(c4.querySelector('[data-test-id="circle-question-yearly-bills"]')).toBeNull()
     expect(c4.querySelector('[data-test-id="circle-question-free-money"]')).toBeNull()
     expect(c4.querySelector('[data-test-id="circle-question-essentials"]')).toBeNull()
-    expect(c4.querySelectorAll('input, button')).toHaveLength(0)
+    expect(controls(c4)).toHaveLength(0)
     expect(
       c4.querySelectorAll('[data-test-id="circle-question-read-only"]').length
     ).toBeGreaterThan(0)
 
     // Circle 5: SavedElsewhereQuestion hidden, owner note shown.
     go('#progress/5')
-    const c5 = q(c, '[data-test-id="circle-view"]')
+    const c5 = q(document, '[data-test-id="circle-view"]')
     expect(c5.querySelector('[data-test-id="circle-saved-elsewhere"]')).toBeNull()
-    expect(c5.querySelectorAll('input, button')).toHaveLength(0)
+    expect(controls(c5)).toHaveLength(0)
     expect(c5.querySelector('[data-test-id="circle-question-read-only"]')).not.toBeNull()
 
     // Circle 6: Change it on Retirement link hidden.
     go('#progress/6')
-    const c6 = q(c, '[data-test-id="circle-view"]')
+    const c6 = q(document, '[data-test-id="circle-view"]')
     expect(c6.querySelector('a[href="#retirement"]')).toBeNull()
 
     // Circle 7 (when current): CheckQuestion enough hidden, owner note shown.
@@ -1490,10 +1571,10 @@ describe('CircleView on a View only profile', () => {
       )
     )
     go('#progress/7')
-    const c7 = q(c, '[data-test-id="circle-view"]')
-    expect(c7.querySelector('[data-test-id="next-step-card"]')).toBeNull()
+    const c7 = q(document, '[data-test-id="circle-view"]')
+    expect(c.querySelector('[data-test-id="next-step-card"]')).toBeNull()
     expect(c7.querySelector('[data-test-id="circle-question-enough"]')).toBeNull()
-    expect(c7.querySelectorAll('input, button')).toHaveLength(0)
+    expect(controls(c7)).toHaveLength(0)
     expect(c7.querySelector('[data-test-id="circle-question-read-only"]')).not.toBeNull()
 
     expect(saves.calls).toEqual([])
@@ -1504,7 +1585,7 @@ describe('CircleView on a View only profile', () => {
 describe('Explore all levels (dev preview)', () => {
   const openIn = (c: HTMLElement, circle: number) => {
     go(`#progress/${circle}`)
-    return q(c, '[data-test-id="circle-view"]')
+    return q(document, '[data-test-id="circle-view"]')
   }
 
   it('reveals Circle 7, Circle 4, Circle 3, and Circle 2 questions, switches regions, and never persists changes', async () => {
@@ -1567,40 +1648,40 @@ describe('Explore all levels (dev preview)', () => {
     q(banner, '[data-test-id="explore-region-HR"]').click()
     await tick()
     expect(c4.querySelector('[data-check="free-money"]')).not.toBeNull()
-    expect(q(c4, '[data-test-id="next-step-title"]').textContent).toBe(
+    expect(q(c, '[data-test-id="next-step-title"]').textContent).toBe(
       'Check the 3rd pillar pension bonus'
     )
     expect(c4.querySelector('[data-test-id="circle-question-yearly-bills"]')).not.toBeNull()
 
     q(banner, '[data-test-id="explore-region-US"]').click()
     await tick()
-    expect(q(c4, '[data-test-id="next-step-title"]').textContent).toBe(
+    expect(q(c, '[data-test-id="next-step-title"]').textContent).toBe(
       'Check your employer retirement match'
     )
 
     q(banner, '[data-test-id="explore-region-DE"]').click()
     await tick()
-    expect(q(c4, '[data-test-id="next-step-title"]').textContent).toBe(
+    expect(q(c, '[data-test-id="next-step-title"]').textContent).toBe(
       'Check your employer pension top-up'
     )
 
     q(banner, '[data-test-id="explore-region-UK"]').click()
     await tick()
-    expect(q(c4, '[data-test-id="next-step-title"]').textContent).toBe(
+    expect(q(c, '[data-test-id="next-step-title"]').textContent).toBe(
       'Check your workplace pension'
     )
 
-    // Switch back to HR and answer "No" on NextStepCard: advances preview step live without saving.
+    // Switch back to HR and answer "No" in Your next step: advances preview step live without saving.
     q(banner, '[data-test-id="explore-region-HR"]').click()
     await tick()
     const stepChoices = [
-      ...c4.querySelectorAll<HTMLInputElement>(
+      ...c.querySelectorAll<HTMLInputElement>(
         '[data-test-id="next-step-card"] [data-test-id="next-step-choice"] input'
       ),
     ]
     stepChoices[1]!.click()
     await tick()
-    expect(q(c4, '[data-test-id="next-step-card"]').getAttribute('data-step')).toBe('yearly-bills')
+    expect(q(c, '[data-test-id="next-step-card"]').getAttribute('data-step')).toBe('yearly-bills')
     expect(
       q(c4, '[data-check="free-money"] [data-test-id="circle-check-detail"]').textContent
     ).toBe('Your answer: No.')
@@ -1672,7 +1753,7 @@ describe('Explore all levels (dev preview)', () => {
 
     // Answer "No" on profile 1.
     const stepChoices = [
-      ...view.querySelectorAll<HTMLInputElement>(
+      ...c.querySelectorAll<HTMLInputElement>(
         '[data-test-id="next-step-card"] [data-test-id="next-step-choice"] input'
       ),
     ]
@@ -1685,7 +1766,7 @@ describe('Explore all levels (dev preview)', () => {
     // Switch to profile 2: profile 1's preview answer does not bleed into profile 2.
     guidance.set!(p2)
     await tick()
-    expect(q(view, '[data-test-id="next-step-card"]').getAttribute('data-step')).toBe('free-money')
+    expect(q(c, '[data-test-id="next-step-card"]').getAttribute('data-step')).toBe('free-money')
     expect(
       view.querySelector('[data-check="free-money"] [data-test-id="circle-check-detail"]')
     ).toBeNull()

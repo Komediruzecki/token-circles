@@ -9,6 +9,53 @@ All notable changes to Token Circles are documented here. The format is based on
 
 ## [Unreleased]
 
+### Progress, rebuilt from the "Growth" design
+
+- **The page** (`features/Progress.tsx`, `features/progress/`). One drawing of the seven circles
+  that share a starting point (`growthShape.ts`, `Growth.tsx`), Your next step beside it, how many
+  are reached (`ReachedRow.tsx`), what to look at this month (`Look.tsx`), the newest print with its
+  twelve months in money (`YearPart.tsx`), a line of what every year kept (`YearsPart.tsx`) and the
+  newest badges (`BadgesPart.tsx`). Before a first print, its plate and the months on it so far.
+- **What opens over it** has an address: `#progress/<n>`, `#progress/prints/<YYYY-MM>`,
+  `#progress/prints/next`, `#progress/year/<YYYY>`, `#progress/badges`, `#progress/badges/<id>`
+  (`core/progressRoute.ts`). One sheet draws all of them (`ProgressSheet.tsx`), from the bottom on a
+  phone and in the middle on a wide window. Back closes it, and paging inside it replaces the
+  address, so Back still leaves in one go. A sheet opened from the page goes back in history when it
+  closes; one opened by its address closes to `#progress`. `#progress/prints` still lands on the
+  prints.
+- **Where the old parts went.** The ledger is the drawing and each circle's sheet
+  (`CircleView` is `CircleDetails`, with its checks, numbers and comparison folded, and open where a
+  question waits). The twelve-month strip is each print's month table. The record's streak stands
+  over the years, or in the first print's figures while there is one print or none. The badge
+  timeline is the newest badges and the album. The strip of prints is the line of years and the
+  pager in a print's sheet. Year in review is the print's figures, and a sheet for the year still
+  running where the print covers other months. The step's meter is the drawing. Advice folds: what it
+  is about and the figure in the row, the reason and the button under it.
+- **Data** (`shared/guidance/path.ts`, `core/prints/money.ts`, `features/progress/progressData.ts`).
+  Everything is worked out on the device from the badges' snapshot, as before: nothing new is stored
+  or read. The pace to the next circle is what the last twelve finished months kept, and is said
+  only for a circle measured in money. A share is rounded down, so none reads 100% early. No date is
+  given for when a circle was reached, as the app has none.
+- **Its own palette** (`styles/themes/patina.css`, `core/palette.ts`), both themes, on this page
+  only: `data-palette="patina"` on the page's root, `usePagePalette(page)` in its component. The
+  document, the phone's top strip and the status bar take its ground while it is on screen, and what
+  a page draws at the end of the document (tips, menus, dialogs) carries the palette along. So do the
+  toasts, the notices over the page and the round add button with its fan and its form, which are the
+  page's ink there. The rail keeps its colours. `--pt-gutter` is every such page's gutter on a phone,
+  and `--control-radius` lets shared question controls follow the palette's corners.
+- **Shared parts.** The answer to a step's question moved out of `NextStepCard` into
+  `guidance/stepAnswer.ts`, which Dashboard's card and Progress both use. The seal has a `plate`
+  detail between the full print and the thumbnail. `monthLine` and `streakStrip`, which only the old
+  page read, are gone.
+- **Weight.** 110 kB of markup with 26 prints (the budget is 150 kB). What is under the circles is
+  worked out and drawn a part to a task, so no single task holds a slow phone for long.
+- **Tests.** `features/progress/__tests__/` covers the drawings, advice, prints, years, badges and
+  album; `progressCircles.test.tsx` the circles' sheet and history; `guidancePath` and `printsMoney`
+  the words and sums. In the browser, `circles-layout.spec.ts` holds the seven names apart from 320
+  to 1440 px and the page's ground in both themes, `circles-phone.spec.ts` 44 px targets and 12 px
+  text in every sheet, `prints-layout.spec.ts` the markup under 150 kB, the opening motion once a
+  visit and none under reduced motion. `scripts/prints-perf.mjs` measures the whole page now.
+
 ### The loan card's arrow is back, and what comparing every page with 6.0.0 found
 
 - Every page and its panels in 6.0.0 and on main were photographed side by side with the same

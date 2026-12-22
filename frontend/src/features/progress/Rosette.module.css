@@ -1,0 +1,75 @@
+.laces {
+  position: absolute;
+}
+
+.rosette {
+  display: block;
+  width: 248px;
+  height: 248px;
+  fill: none;
+  stroke: var(--pt-kept);
+  stroke-width: 0.7;
+  stroke-linejoin: round;
+}
+
+.rosette[data-on='false'] {
+  stroke: var(--pt-faint);
+  stroke-width: 1.2;
+}
+
+.rosette[data-small] {
+  width: var(--badge, 76px);
+  height: var(--badge, 76px);
+  stroke-width: var(--badge-line, 2);
+}
+
+.rosette[data-small][data-on='false'] {
+  stroke-width: 3.6;
+}
+
+.face {
+  fill: var(--pt-ink);
+  stroke: none;
+  font-family: var(--font-display);
+  word-spacing: var(--font-display-word-spacing);
+  font-weight: 500;
+  letter-spacing: -0.03em;
+}
+
+.face g {
+  fill: none;
+  stroke: var(--pt-ink);
+  color: var(--pt-ink);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.rosette[data-small] .face g {
+  stroke-width: 2.6;
+}
+
+.rosette[data-on='false'] .face {
+  fill: var(--pt-soft);
+}
+
+.rosette[data-on='false'] .face g {
+  stroke: var(--pt-soft);
+  color: var(--pt-soft);
+}
+
+/* A badge opened from the page is engraved as it opens; one paged to is simply there. */
+@media (prefers-reduced-motion: no-preference) {
+  [data-opening] .layer {
+    transform-origin: 150px 150px;
+    animation: engrave 0.7s cubic-bezier(0.16, 0.84, 0.3, 1) both;
+    animation-delay: calc(var(--n) * 90ms);
+  }
+}
+
+@keyframes engrave {
+  from {
+    transform: rotate(-22deg) scale(0.86);
+    opacity: 0;
+  }
+}

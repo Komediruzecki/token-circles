@@ -43,6 +43,24 @@ export interface AdviceCard {
   weight: number
   /** About a month already finished. Ranked after what is still happening this month. */
   past?: boolean
+  /** The same advice as a row: what it is about on the left, the figure on the right. */
+  row: AdviceRow
+}
+
+/** A card said in a row's few words, in whole amounts; `detail` waits in its fold. */
+export interface AdviceRow {
+  /** What it is about: a category, a goal, a month. */
+  name: string
+  /** The figure, and what it is set against: "€692", "of €750". */
+  amount: string
+  of?: string
+  /** The line under them, and the part of it that is over: "On course for €975,", "€225 over". */
+  say?: string
+  over?: string
+  /** What the fold adds. */
+  more: string
+  /** A budget drawn to scale: spent and where the month is heading, against its limit. */
+  gauge?: { spent: number; limit: number; ahead: number | null }
 }
 
 /**
@@ -80,6 +98,8 @@ export interface AdviceInput extends EvaluateInput {
   dismissed: string[]
   /** Formats an amount of money in the base currency. Plain digits when not given. */
   money?: (amount: number) => string
+  /** The same in whole units, for the rows. */
+  whole?: (amount: number) => string
   /** True on a shared profile the person cannot edit: hides streak nudges and write-actionable prompts. */
   readOnly?: boolean
 }
@@ -87,6 +107,10 @@ export interface AdviceInput extends EvaluateInput {
 const MONTH_NAME = (month: string): string => formatDate(month, 'monthLong')
 
 const round = (n: number): string => n.toFixed(n % 1 === 0 ? 0 : 2)
+const wholeOf = (input: AdviceInput): ((n: number) => string) =>
+  input.whole ?? ((n) => String(Math.round(n)))
+/** How far past something is, in whole units: never 0 while it is past. */
+const past = (n: number): number => Math.max(1, Math.round(n))
 const plural = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`
 
 function categoryName(input: AdviceInput, id: number | null): string {
@@ -102,6 +126,13 @@ function budgetDrift(input: AdviceInput, byMonth: Map<string, Tx[]>): Advice[] {
   const day = Number(input.today.slice(8, 10))
   const days = daysInMonth(year, mon)
   const bills = billsByCategory(input.bills, input.today)
+  const whole = wholeOf(input)
+  const left = days - day
+  const monthIs = formatDate(month, 'monthLong').split(' ')[0]
+  const toGo =
+    left === 0
+      ? `The last day of ${monthIs}.`
+      : `${plural(left, 'day', 'days')} of ${monthIs} to go.`
   const cards: Advice[] = []
   for (const b of budgetsForMonth(input.budgets, month)) {
     // The amount the Budgets card shows (amount, and remaining as amount less spent). The summary
@@ -136,6 +167,18 @@ function budgetDrift(input: AdviceInput, byMonth: Map<string, Tx[]>): Advice[] {
       figure: `${money(spent)} of ${money(b.amount)}`,
       link: { page: 'budgets', label: 'Budgets' },
       weight: over ? spent - b.amount : projected - b.amount,
+      row: {
+        name,
+        amount: whole(spent),
+        of: `of ${whole(b.amount)}`,
+        ...(over ? {} : { say: `On course for ${whole(projected)},` }),
+        over: `${whole(past(over ? spent - b.amount : projected - b.amount))} over`,
+        more:
+          over || left === 0
+            ? toGo
+            : `${whole(Math.floor(b.amount - spent))} left for ${plural(left, 'day', 'days')}.`,
+        gauge: { spent, limit: b.amount, ahead: over ? null : projected },
+      },
     })
   }
   return cards
@@ -143,6 +186,7 @@ function budgetDrift(input: AdviceInput, byMonth: Map<string, Tx[]>): Advice[] {
 
 function goalPace(input: AdviceInput): Advice[] {
   const money = input.money ?? round
+  const whole = wholeOf(input)
   const cards: Advice[] = []
   for (const g of input.goals) {
     if (!g.deadline || g.target_amount <= 0) continue
@@ -168,6 +212,13 @@ function goalPace(input: AdviceInput): Advice[] {
       figure: `${money(needed)} a month, ${money(pace)} so far`,
       link: { page: 'goals', label: 'Savings Goals' },
       weight: needed - pace,
+      row: {
+        name,
+        amount: whole(pace),
+        of: `of ${whole(Math.ceil(needed))} a month`,
+        over: `Set to miss ${MONTH_NAME(monthOf(g.deadline))}`,
+        more: `${whole(Math.ceil(remaining))} to go in ${plural(months, 'month', 'months')}.`,
+      },
     })
   }
   return cards
@@ -201,6 +252,13 @@ function inTheRed(input: AdviceInput, byMonth: Map<string, Tx[]>): Advice[] {
       article: 'one-month',
       weight: out - income,
       past: true,
+      row: {
+        name: MONTH_NAME(last),
+        amount: wholeOf(input)(past(out - income)),
+        of: 'more out than in',
+        say: `${wholeOf(input)(income)} came in, ${wholeOf(input)(out)} was spent`,
+        more: 'A month in the red breaks a saving streak.',
+      },
     },
   ]
 }
@@ -219,6 +277,12 @@ function uncategorised(input: AdviceInput, byMonth: Map<string, Tx[]>): Advice[]
       figure: plural(n, 'entry to categorise', 'entries to categorise'),
       link: { page: 'transactions', label: 'Transactions' },
       weight: n,
+      row: {
+        name: 'No category',
+        amount: plural(n, 'entry', 'entries'),
+        say: MONTH_NAME(month),
+        more: `Categorise ${n === 1 ? 'it' : 'them'} and this month counts toward "Named everything".`,
+      },
     },
   ]
 }
@@ -239,6 +303,11 @@ function unbudgetedCategory(input: AdviceInput, byMonth: Map<string, Tx[]>): Adv
   )
   if (!top) return []
   const money = input.money ?? round
+  const biggest = `${
+    top.notCounting === undefined
+      ? 'Your'
+      : `Not counting ${categoryName(input, top.notCounting)}, your`
+  } biggest spending without a budget.`
   return [
     {
       id: `unbudgeted-category:${top.categoryId}:${month}`,
@@ -253,6 +322,12 @@ function unbudgetedCategory(input: AdviceInput, byMonth: Map<string, Tx[]>): Adv
       figure: money(top.spent),
       link: { page: 'budgets', label: 'Budgets' },
       weight: top.spent,
+      row: {
+        name: categoryName(input, top.categoryId),
+        amount: wholeOf(input)(top.spent),
+        say: 'No budget yet',
+        more: biggest,
+      },
     },
   ]
 }
@@ -278,6 +353,16 @@ function streakAtRisk(input: AdviceInput, byMonth: Map<string, Tx[]>, streak: nu
       figure: plural(need, 'entry to go', 'entries to go'),
       link: { page: 'transactions', label: 'Transactions' },
       weight: streak,
+      row: {
+        name: `${streak} months in a row`,
+        amount: plural(need, 'entry', 'entries'),
+        of: 'to go',
+        say:
+          daysLeft === 0
+            ? 'Last day of the month'
+            : `${plural(daysLeft, 'day', 'days')} left this month`,
+        more: `A month counts once it holds ${TRACKED_MONTH_MIN_TRANSACTIONS} entries, and this one is nearly over.`,
+      },
     },
   ]
 }

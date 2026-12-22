@@ -1,8 +1,8 @@
 /**
- * Progress's addresses: `#progress` for the page, `#progress/<n>` for circle n's own view
- * (design.md 1.8, circles part 2) and `#progress/prints` for the page at its Prints section
- * (first week, phase 4), which reload, back and forward all keep. A query after the path (the
- * period) is not part of the route.
+ * Progress's addresses, which reload, back and forward all keep: `#progress` for the page,
+ * `#progress/prints` for the page at its prints (first week, phase 4), and one for each thing that
+ * opens over it (`SheetView`): a circle, a print, a year in review, all badges, one badge. A query
+ * after the path (the period) is not part of the route.
  */
 import { hashRouteName } from './hashRoute'
 import type { CircleNumber } from '../../../shared/guidance/circles'
@@ -22,6 +22,56 @@ export function circleFromHash(hash: string): CircleNumber | null {
 /** The address of a circle's view, or of the page. */
 export const circleHash = (circle: CircleNumber | null): string =>
   circle === null ? '#progress' : `#progress/${circle}`
+
+/** What can be open over the page. */
+export type SheetView =
+  | { kind: 'circle'; circle: CircleNumber }
+  /** A print by its first month, 'YYYY-MM', or the next one, still filling in. */
+  | { kind: 'print'; from: string }
+  /** A calendar year in review. */
+  | { kind: 'year'; year: string }
+  | { kind: 'badges' }
+  | { kind: 'badge'; id: string }
+
+/** The next print's place in `#progress/prints/<month>`. */
+export const NEXT_PRINT = 'next'
+
+/** The sheet an address opens; null for the page itself, its prints, or an address of no sheet. */
+export function sheetFromHash(hash: string): SheetView | null {
+  const circle = circleFromHash(hash)
+  if (circle !== null) return { kind: 'circle', circle }
+  const [page, part, one, ...rest] = hashRouteName(hash).split('/')
+  if (page !== 'progress' || rest.length > 0) return null
+  if (part === 'badges') {
+    if (one === undefined) return { kind: 'badges' }
+    return /^[a-z][a-z0-9-]*$/.test(one) ? { kind: 'badge', id: one } : null
+  }
+  if (part === 'prints' && one !== undefined) {
+    return one === NEXT_PRINT || /^\d{4}-(?:0[1-9]|1[0-2])$/.test(one)
+      ? { kind: 'print', from: one }
+      : null
+  }
+  if (part === 'year' && one !== undefined && /^\d{4}$/.test(one))
+    return { kind: 'year', year: one }
+  return null
+}
+
+/** The address of a sheet, or of the page. */
+export function sheetHash(view: SheetView | null): string {
+  if (view === null) return '#progress'
+  switch (view.kind) {
+    case 'circle':
+      return circleHash(view.circle)
+    case 'print':
+      return `#progress/prints/${view.from}`
+    case 'year':
+      return `#progress/year/${view.year}`
+    case 'badges':
+      return '#progress/badges'
+    case 'badge':
+      return `#progress/badges/${view.id}`
+  }
+}
 
 /** The Prints section's address. */
 export const PRINTS_HASH = '#progress/prints'

@@ -10,6 +10,10 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **Progress has a new look.** Your seven circles are one drawing now, each round the one before it, with your own figures in it. Your next step and what to look at this month stand beside it, every print has its money next to it, and one line shows what each year kept. A circle, a print or a badge opens over the page, and Back closes it.
+
+### Changed
+
 - **Change lines compare like with like.** While a month runs, the Dashboard compares it with the same days of the month before ("vs 1–14 Oct"), and Analytics does the same for a month or a year.
 - **A month that hasn't started says when it starts.** Pick next month and the Summary shows the bills due in it with their total, and its budget if you set one. Its chart ends on it, and every month in a chart keeps its bar, an empty one included.
 - **Settings in five sections: General, Account, Household, Data and About.** Account has your email, how you sign in, two-step verification, passkeys, your devices, your plan, signing out and deleting the account. Manage Account opens it instead of asking you to sign in again.

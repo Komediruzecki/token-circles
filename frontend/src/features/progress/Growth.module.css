@@ -1,0 +1,173 @@
+/* The seven circles: verdigris where one is finished, copper for the one being made, a hairline
+   for the ones to come. Every line's weight is the engraving's own (growthShape.ts). */
+.growth {
+  position: relative;
+  overflow: hidden;
+}
+
+/* Wider than its column, the drawing fades out where a phone's edge would cut it. */
+.growth[data-over] {
+  mask-image: linear-gradient(90deg, transparent, #000 11%, #000 89%, transparent);
+}
+
+@media (max-width: 480px) {
+  .growth[data-over] {
+    mask-image: none;
+  }
+}
+
+.inside {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+.growth svg {
+  display: block;
+  fill: none;
+}
+
+.growth [data-edge] {
+  stroke-width: 1.7;
+}
+
+.growth [data-state='reached'] {
+  stroke: var(--tone);
+}
+
+.growth [data-state='current'] {
+  stroke: var(--pt-spent);
+  stroke-width: 0.85;
+}
+
+.growth [data-state='later'] {
+  stroke: var(--pt-faint);
+}
+
+.growth [data-state='later'] [data-edge] {
+  stroke-width: 0.8;
+}
+
+.name {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  color: var(--pt-ink);
+  text-align: center;
+  text-decoration: none;
+  white-space: nowrap;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.name:focus-visible {
+  outline: 2px solid var(--pt-ink);
+  outline-offset: -2px;
+  border-radius: 6px;
+}
+
+.name b {
+  font: 500 15px/16px var(--font-display);
+  word-spacing: var(--font-display-word-spacing);
+}
+
+.name span {
+  color: var(--pt-soft);
+  font-size: 12px;
+  line-height: 14px;
+  font-variant-numeric: tabular-nums;
+}
+
+.name strong {
+  font: 500 31px/30px var(--font-display);
+  word-spacing: var(--font-display-word-spacing);
+  letter-spacing: -0.02em;
+}
+
+.name[data-state='current'] b {
+  font-size: 16px;
+  line-height: 17px;
+}
+
+.name[data-state='current'] span {
+  font-size: 13px;
+  line-height: 15px;
+}
+
+.name[data-state='later'] b {
+  color: var(--pt-soft);
+  font-weight: 400;
+}
+
+.growth[data-size='wide'] .name b {
+  font-size: 18px;
+  line-height: 21px;
+}
+
+.growth[data-size='wide'] .name span {
+  font-size: 14px;
+  line-height: 19px;
+}
+
+.growth[data-size='wide'] .name strong {
+  font-size: 42px;
+  line-height: 42px;
+}
+
+.growth[data-size='wide'] .name[data-state='current'] b {
+  font-size: 20px;
+  line-height: 23px;
+}
+
+.growth[data-size='wide'] .name[data-state='current'] span {
+  font-size: 16px;
+  line-height: 19px;
+}
+
+@media (hover: hover) {
+  .name:hover b {
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 3px;
+  }
+}
+
+/* What the drawing says with a line, said in a word. */
+.said {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+/* The drawing is made once, when the page first opens. */
+@media (prefers-reduced-motion: no-preference) {
+  .growth[data-grow] [data-ring] {
+    transform-box: view-box;
+    transform-origin: 50% 100%;
+    animation: grow 0.8s cubic-bezier(0.16, 0.84, 0.3, 1) both;
+    animation-delay: calc(var(--n) * 60ms);
+  }
+
+  .growth[data-grow] .name {
+    animation: appear 0.45s ease-out both;
+    animation-delay: calc(260ms + var(--n) * 60ms);
+  }
+}
+
+@keyframes grow {
+  from {
+    transform: scale(0.7);
+    opacity: 0;
+  }
+}
+
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
