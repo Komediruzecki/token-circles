@@ -1,0 +1,2335 @@
+{
+  "schemaVersion": 1,
+  "tools": {
+    "jellyfin": {
+      "name": "Jellyfin",
+      "what": "Plays the films, series and music you have as files, on every screen in the house.",
+      "link": "https://jellyfin.org/",
+      "source": "https://github.com/jellyfin/jellyfin",
+      "licence": "GPL-2.0",
+      "openSource": true,
+      "server": "yes",
+      "runsOn": ["Windows", "macOS", "Linux", "Android", "iPhone", "TV"],
+      "checkedOn": "2026-12-22"
+    },
+    "arte": {
+      "name": "ARTE",
+      "what": "European films, series, documentaries and concerts, free from a public broadcaster.",
+      "link": "https://www.arte.tv/en/",
+      "runsOn": ["browser", "Android", "iPhone", "TV"],
+      "checkedOn": "2026-12-22"
+    },
+    "antenna": {
+      "name": "TV by antenna",
+      "what": "The national and local channels in HD, over the air, for more than 97% of people in Croatia.",
+      "link": "https://gledajbezbrige.oiv.hr/",
+      "runsOn": ["TV"],
+      "checkedOn": "2026-12-22"
+    },
+    "navidrome": {
+      "name": "Navidrome",
+      "what": "Streams your own music files to your phone and computer.",
+      "link": "https://www.navidrome.org/",
+      "source": "https://github.com/navidrome/navidrome",
+      "licence": "GPL-3.0",
+      "openSource": true,
+      "server": "yes",
+      "runsOn": ["Windows", "macOS", "Linux", "Android", "iPhone", "browser"],
+      "checkedOn": "2026-12-22"
+    },
+    "antennapod": {
+      "name": "AntennaPod",
+      "what": "A podcast player without ads or an account.",
+      "link": "https://antennapod.org/",
+      "source": "https://github.com/AntennaPod/AntennaPod",
+      "licence": "GPL-3.0",
+      "openSource": true,
+      "runsOn": ["Android"],
+      "checkedOn": "2026-12-22"
+    },
+    "librivox": {
+      "name": "LibriVox",
+      "what": "Audiobooks of old classics, read by volunteers.",
+      "link": "https://librivox.org/",
+      "licence": "Public domain",
+      "runsOn": ["browser", "Android", "iPhone"],
+      "checkedOn": "2026-12-22"
+    },
+    "audiobookshelf": {
+      "name": "Audiobookshelf",
+      "what": "A shelf for the audiobooks you have as files. It remembers where you stopped.",
+      "link": "https://audiobookshelf.org/",
+      "source": "https://github.com/advplyr/audiobookshelf",
+      "licence": "GPL-3.0",
+      "openSource": true,
+      "server": "yes",
+      "runsOn": ["Windows", "macOS", "Linux", "Android", "iPhone", "browser"],
+      "checkedOn": "2026-12-22"
+    },
+    "libby": {
+      "name": "Libby",
+      "what": "E-books and audiobooks on loan from your public library.",
+      "link": "https://libbyapp.com/",
+      "runsOn": ["Android", "iPhone", "browser"],
+      "notIn": ["Europe/Zagreb"],
+      "checkedOn": "2026-12-22"
+    },
+    "kgz": {
+      "name": "Zagreb City Libraries",
+      "what": "E-books and audiobooks on loan for members, on up to four devices.",
+      "link": "https://www.kgz.hr/hr/informacije/upute-za-posudbu-citanje-i-slusanje-e-knjiga-i-zvucnih-e-knjiga/53172",
+      "runsOn": ["Android", "iPhone", "Windows", "macOS", "Linux"],
+      "onlyIn": ["Europe/Zagreb"],
+      "checkedOn": "2026-12-22"
+    },
+    "standardebooks": {
+      "name": "Standard Ebooks",
+      "what": "Books out of copyright in carefully made editions, mostly in English.",
+      "link": "https://standardebooks.org/",
+      "source": "https://github.com/standardebooks/tools",
+      "licence": "Public domain in the US",
+      "runsOn": ["e-readers", "browser"],
+      "checkedOn": "2026-12-22"
+    },
+    "gutenberg": {
+      "name": "Project Gutenberg",
+      "what": "Tens of thousands of books out of copyright, in many languages.",
+      "link": "https://www.gutenberg.org/",
+      "licence": "Public domain in the US",
+      "runsOn": ["e-readers", "browser"],
+      "checkedOn": "2026-12-22"
+    },
+    "iphone-backup": {
+      "name": "iPhone backup on your computer",
+      "what": "Apple's own backup, kept on your Mac or PC instead of iCloud.",
+      "link": "https://support.apple.com/en-us/118426",
+      "runsOn": ["iPhone", "Windows", "macOS"],
+      "checkedOn": "2026-12-22"
+    },
+    "nextcloud": {
+      "name": "Nextcloud",
+      "what": "Files, photos, calendar and contacts on a server of your own or a rented one.",
+      "link": "https://nextcloud.com/",
+      "source": "https://github.com/nextcloud/server",
+      "licence": "AGPL-3.0",
+      "openSource": true,
+      "server": "yes",
+      "runsOn": ["Windows", "macOS", "Linux", "Android", "iPhone", "browser"],
+      "checkedOn": "2026-12-22"
+    },
+    "syncthing": {
+      "name": "Syncthing",
+      "what": "Keeps the same folder on two or more devices, straight from one to the other.",
+      "link": "https://syncthing.net/",
+      "source": "https://github.com/syncthing/syncthing",
+      "licence": "MPL-2.0",
+      "openSource": true,
+      "runsOn": ["Windows", "macOS", "Linux", "Android"],
+      "checkedOn": "2026-12-22"
+    },
+    "immich": {
+      "name": "Immich",
+      "what": "A photo library that backs up your phone, much like Google Photos.",
+      "link": "https://immich.app/",
+      "source": "https://github.com/immich-app/immich",
+      "licence": "AGPL-3.0",
+      "openSource": true,
+      "server": "yes",
+      "runsOn": ["Android", "iPhone", "browser"],
+      "checkedOn": "2026-12-22"
+    },
+    "ente": {
+      "name": "Ente Photos",
+      "what": "Encrypted photo backup with albums and search. 10 GB are free.",
+      "link": "https://ente.com/",
+      "source": "https://github.com/ente/ente",
+      "licence": "AGPL-3.0",
+      "openSource": true,
+      "server": "optional",
+      "runsOn": ["Windows", "macOS", "Linux", "Android", "iPhone", "browser"],
+      "checkedOn": "2026-12-22"
+    },
+    "proton-drive": {
+      "name": "Proton Drive",
+      "what": "Encrypted storage for files. 5 GB are free.",
+      "link": "https://proton.me/drive",
+      "source": "https://github.com/ProtonDriveApps/android-drive",
+      "licence": "GPL-3.0 (apps)",
+      "openSource": true,
+      "runsOn": ["Windows", "macOS", "Android", "iPhone", "browser"],
+      "checkedOn": "2026-12-22"
+    },
+    "restic": {
+      "name": "restic",
+      "what": "Encrypted backup that sends only what changed.",
+      "link": "https://restic.net/",
+      "source": "https://github.com/restic/restic",
+      "licence": "BSD-2-Clause",
+      "openSource": true,
+      "runsOn": ["Windows", "macOS", "Linux"],
+      "checkedOn": "2026-12-22"
+    },
+    "duplicati": {
+      "name": "Duplicati",
+      "what": "Encrypted backup on a schedule, set up in a browser window.",
+      "link": "https://duplicati.com/",
+      "source": "https://github.com/duplicati/duplicati",
+      "licence": "MIT",
+      "openSource": true,
+      "runsOn": ["Windows", "macOS", "Linux"],
+      "checkedOn": "2026-12-22"
+    },
+    "kopia": {
+      "name": "Kopia",
+      "what": "Encrypted backup with a window of its own.",
+      "link": "https://kopia.io/",
+      "source": "https://github.com/kopia/kopia",
+      "licence": "Apache-2.0",
+      "openSource": true,
+      "runsOn": ["Windows", "macOS", "Linux"],
+      "checkedOn": "2026-12-22"
+    },
+    "libreoffice": {
+      "name": "LibreOffice",
+      "what": "A full office suite: documents, spreadsheets and slides.",
+      "link": "https://www.libreoffice.org/",
+      "source": "https://github.com/LibreOffice/core",
+      "licence": "MPL-2.0",
+      "openSource": true,
+      "runsOn": ["Windows", "macOS", "Linux"],
+      "checkedOn": "2026-12-22"
+    },
+    "onlyoffice": {
+      "name": "ONLYOFFICE Desktop Editors",
+      "what": "Documents, spreadsheets and slides, laid out much like Microsoft Office.",
+      "link": "https://www.onlyoffice.com/desktop",
+      "source": "https://github.com/ONLYOFFICE/DesktopEditors",
+      "licence": "AGPL-3.0",
+      "openSource": true,
+      "runsOn": ["Windows", "macOS", "Linux"],
+      "checkedOn": "2026-12-22"
+    },
+    "cryptpad": {
+      "name": "CryptPad",
+      "what": "Encrypted documents and spreadsheets to write together in the browser.",
+      "link": "https://cryptpad.org/",
+      "source": "https://github.com/cryptpad/cryptpad",
+      "licence": "AGPL-3.0",
+      "openSource": true,
+      "server": "optional",
+      "runsOn": ["browser"],
+      "checkedOn": "2026-12-22"
+    },
+    "appflowy": {
+      "name": "AppFlowy",
+      "what": "Pages, databases and boards, close to Notion.",
+      "link": "https://appflowy.com/",
+      "source": "https://github.com/AppFlowy-IO/AppFlowy",
+      "licence": "AGPL-3.0",
+      "openSource": true,
+      "server": "optional",
+      "runsOn": ["Windows", "macOS", "Linux", "Android", "iPhone"],
+      "checkedOn": "2026-12-22"
+    },
+    "anytype": {
+      "name": "Anytype",
+      "what": "Encrypted notes that link to each other and stay on your devices.",
+      "link": "https://anytype.io/",
+      "source": "https://github.com/anyproto/anytype-ts",
+      "licence": "Any Source Available License 1.0",
+      "runsOn": ["Windows", "macOS", "Linux", "Android", "iPhone"],
+      "checkedOn": "2026-12-22"
+    },
+    "obsidian": {
+      "name": "Obsidian",
+      "what": "Linked notes, kept as plain text files in a folder of yours.",
+      "link": "https://obsidian.md/",
+      "runsOn": ["Windows", "macOS", "Linux", "Android", "iPhone"],
+      "checkedOn": "2026-12-22"
+    },
+    "joplin": {
+      "name": "Joplin",
+      "what": "Notes in notebooks, synced through a cloud you already have.",
+      "link": "https://joplinapp.org/",
+      "source": "https://github.com/laurent22/joplin",
+      "licence": "AGPL-3.0",
+      "openSource": true,
+      "server": "optional",
+      "runsOn": ["Windows", "macOS", "Linux", "Android", "iPhone"],
+      "checkedOn": "2026-12-22"
+    },
+    "notesnook": {
+      "name": "Notesnook",
+      "what": "Encrypted notes in notebooks, on every device.",
+      "link": "https://notesnook.com/",
+      "source": "https://github.com/streetwriters/notesnook",
+      "licence": "GPL-3.0",
+      "openSource": true,
+      "runsOn": ["Windows", "macOS", "Linux", "Android", "iPhone", "browser"],
+      "checkedOn": "2026-12-22"
+    },
+    "super-productivity": {
+      "name": "Super Productivity",
+      "what": "A to-do list and day planner without an account.",
+      "link": "https://super-productivity.com/",
+      "source": "https://github.com/super-productivity/super-productivity",
+      "licence": "MIT",
+      "openSource": true,
+      "runsOn": ["Windows", "macOS", "Linux", "Android", "iPhone", "browser"],
+      "checkedOn": "2026-12-22"
+    },
+    "tasks-org": {
+      "name": "Tasks.org",
+      "what": "A to-do list for Android that syncs with Google Tasks or CalDAV.",
+      "link": "https://tasks.org/",
+      "source": "https://github.com/tasks/tasks",
+      "licence": "GPL-3.0",
+      "openSource": true,
+      "runsOn": ["Android"],
+      "checkedOn": "2026-12-22"
+    },
+    "vikunja": {
+      "name": "Vikunja",
+      "what": "Lists, boards and shared projects on your own server.",
+      "link": "https://vikunja.io/",
+      "source": "https://github.com/go-vikunja/vikunja",
+      "licence": "AGPL-3.0",
+      "openSource": true,
+      "server": "yes",
+      "runsOn": ["browser", "Windows", "macOS", "Linux"],
+      "checkedOn": "2026-12-22"
+    },
+    "languagetool": {
+      "name": "LanguageTool",
+      "what": "Checks spelling and grammar in about 30 languages.",
+      "link": "https://languagetool.org/",
+      "source": "https://github.com/languagetool-org/languagetool",
+      "licence": "LGPL-2.1",
+      "openSource": true,
+      "server": "optional",
+      "runsOn": ["browser", "Windows", "macOS"],
+      "checkedOn": "2026-12-22"
+    },
+    "harper": {
+      "name": "Harper",
+      "what": "Checks English on your own computer. The text never leaves it.",
+      "link": "https://writewithharper.com/",
+      "source": "https://github.com/Automattic/harper",
+      "licence": "Apache-2.0",
+      "openSource": true,
+      "runsOn": ["browser", "Windows", "macOS", "Linux"],
+      "checkedOn": "2026-12-22"
+    },
+    "pdfsam": {
+      "name": "PDFsam Basic",
+      "what": "Splits, merges and rotates PDF files.",
+      "link": "https://pdfsam.org/",
+      "source": "https://github.com/torakiki/pdfsam",
+      "licence": "AGPL-3.0",
+      "openSource": true,
+      "runsOn": ["Windows", "macOS", "Linux"],
+      "checkedOn": "2026-12-22"
+    },
+    "xournalpp": {
+      "name": "Xournal++",
+      "what": "Writes and draws on a PDF, and places a picture of your signature.",
+      "link": "https://xournalpp.github.io/",
+      "source": "https://github.com/xournalpp/xournalpp",
+      "licence": "GPL-2.0",
+      "openSource": true,
+      "runsOn": ["Windows", "macOS", "Linux"],
+      "checkedOn": "2026-12-22"
+    },
+    "jitsi": {
+      "name": "Jitsi Meet",
+      "what": "Video calls from a link. Guests need no account.",
+      "link": "https://jitsi.org/",
+      "source": "https://github.com/jitsi/jitsi-meet",
+      "licence": "Apache-2.0",
+      "openSource": true,
+      "server": "optional",
+      "runsOn": ["browser", "Android", "iPhone"],
+      "checkedOn": "2026-12-22"
+    },
+    "bitwarden": {
+      "name": "Bitwarden, free plan",
+      "what": "Every password on every device.",
+      "link": "https://bitwarden.com/",
+      "source": "https://github.com/bitwarden/clients",
+      "licence": "GPL-3.0, parts under the Bitwarden License",
+      "openSource": true,
+      "server": "optional",
+      "runsOn": ["Windows", "macOS", "Linux", "Android", "iPhone", "browser"],
+      "checkedOn": "2026-12-22"
+    },
+    "keepassxc": {
+      "name": "KeePassXC",
+      "what": "Passwords in one encrypted file that stays with you.",
+      "link": "https://keepassxc.org/",
+      "source": "https://github.com/keepassxreboot/keepassxc",
+      "licence": "GPL-2.0 or GPL-3.0",
+      "openSource": true,
+      "runsOn": ["Windows", "macOS", "Linux"],
+      "checkedOn": "2026-12-22"
+    },
+    "proton-pass": {
+      "name": "Proton Pass, free plan",
+      "what": "Passwords and passkeys on every device.",
+      "link": "https://proton.me/pass",
+      "source": "https://github.com/protonpass/android-pass",
+      "licence": "GPL-3.0 (apps)",
+      "openSource": true,
+      "runsOn": ["Windows", "macOS", "Linux", "Android", "iPhone", "browser"],
+      "checkedOn": "2026-12-22"
+    },
+    "ente-auth": {
+      "name": "Ente Auth",
+      "what": "One-time codes on every device, with an encrypted backup.",
+      "link": "https://ente.com/auth/",
+      "source": "https://github.com/ente/ente",
+      "licence": "AGPL-3.0",
+      "openSource": true,
+      "server": "optional",
+      "runsOn": ["Windows", "macOS", "Linux", "Android", "iPhone", "browser"],
+      "checkedOn": "2026-12-22"
+    },
+    "aegis": {
+      "name": "Aegis Authenticator",
+      "what": "One-time codes in an encrypted file on your phone.",
+      "link": "https://getaegis.app/",
+      "source": "https://github.com/beemdevelopment/Aegis",
+      "licence": "GPL-3.0",
+      "openSource": true,
+      "runsOn": ["Android"],
+      "checkedOn": "2026-12-22"
+    },
+    "proton-vpn": {
+      "name": "Proton VPN, free plan",
+      "what": "A VPN without a data limit, on one device at a time.",
+      "link": "https://protonvpn.com/free-vpn",
+      "source": "https://github.com/ProtonVPN/android-app",
+      "licence": "GPL-3.0 (apps)",
+      "openSource": true,
+      "runsOn": ["Windows", "macOS", "Linux", "Android", "iPhone"],
+      "checkedOn": "2026-12-22"
+    },
+    "wg-easy": {
+      "name": "WireGuard with wg-easy",
+      "what": "A VPN of your own, run at home or on a small rented server.",
+      "link": "https://github.com/wg-easy/wg-easy",
+      "source": "https://github.com/wg-easy/wg-easy",
+      "licence": "AGPL-3.0",
+      "openSource": true,
+      "server": "yes",
+      "runsOn": ["Windows", "macOS", "Linux", "Android", "iPhone"],
+      "checkedOn": "2026-12-22"
+    },
+    "defender": {
+      "name": "Microsoft Defender",
+      "what": "The antivirus that comes with Windows.",
+      "link": "https://support.microsoft.com/en-us/windows/security/windows-security/stay-protected-with-the-windows-security-app",
+      "runsOn": ["Windows"],
+      "checkedOn": "2026-12-22"
+    },
+    "clamav": {
+      "name": "ClamAV",
+      "what": "Scans files for viruses when you ask it to.",
+      "link": "https://www.clamav.net/",
+      "source": "https://github.com/Cisco-Talos/clamav",
+      "licence": "GPL-2.0",
+      "openSource": true,
+      "runsOn": ["Windows", "macOS", "Linux"],
+      "checkedOn": "2026-12-22"
+    },
+    "duck-ai": {
+      "name": "Duck.ai",
+      "what": "Chat with several AI models without an account.",
+      "link": "https://duck.ai/",
+      "runsOn": ["browser"],
+      "checkedOn": "2026-12-22"
+    },
+    "jan": {
+      "name": "Jan",
+      "what": "AI models on your own computer, in a chat window.",
+      "link": "https://www.jan.ai/",
+      "source": "https://github.com/janhq/jan",
+      "licence": "Apache-2.0",
+      "openSource": true,
+      "runsOn": ["Windows", "macOS", "Linux"],
+      "checkedOn": "2026-12-22"
+    },
+    "ollama": {
+      "name": "Ollama",
+      "what": "AI models on your own computer, for the terminal and for other programs.",
+      "link": "https://ollama.com/",
+      "source": "https://github.com/ollama/ollama",
+      "licence": "MIT",
+      "openSource": true,
+      "runsOn": ["Windows", "macOS", "Linux"],
+      "checkedOn": "2026-12-22"
+    },
+    "opencode": {
+      "name": "OpenCode",
+      "what": "An AI agent that works on your code from the terminal.",
+      "link": "https://opencode.ai/",
+      "source": "https://github.com/anomalyco/opencode",
+      "licence": "MIT",
+      "openSource": true,
+      "runsOn": ["Windows", "macOS", "Linux"],
+      "checkedOn": "2026-12-22"
+    },
+    "llama-vscode": {
+      "name": "llama.vscode",
+      "what": "Completes code in VS Code with a model on your own computer.",
+      "link": "https://github.com/ggml-org/llama.vscode",
+      "source": "https://github.com/ggml-org/llama.vscode",
+      "licence": "MIT",
+      "openSource": true,
+      "runsOn": ["Windows", "macOS", "Linux"],
+      "checkedOn": "2026-12-22"
+    },
+    "invokeai": {
+      "name": "InvokeAI",
+      "what": "Makes pictures from text, with a canvas to edit them.",
+      "link": "https://invoke.ai/",
+      "source": "https://github.com/invoke-ai/InvokeAI",
+      "licence": "Apache-2.0",
+      "openSource": true,
+      "runsOn": ["Windows", "macOS", "Linux"],
+      "checkedOn": "2026-12-22"
+    },
+    "comfyui": {
+      "name": "ComfyUI",
+      "what": "Makes pictures from steps you connect on a canvas.",
+      "link": "https://comfy.org/",
+      "source": "https://github.com/Comfy-Org/ComfyUI",
+      "licence": "GPL-3.0",
+      "openSource": true,
+      "runsOn": ["Windows", "macOS", "Linux"],
+      "checkedOn": "2026-12-22"
+    },
+    "krita-ai": {
+      "name": "Krita AI Diffusion",
+      "what": "Adds picture generation to the painting program Krita.",
+      "link": "https://kritaaidiffusion.com/",
+      "source": "https://github.com/Acly/krita-ai-diffusion",
+      "licence": "GPL-3.0",
+      "openSource": true,
+      "runsOn": ["Windows", "macOS", "Linux"],
+      "checkedOn": "2026-12-22"
+    },
+    "kokoro": {
+      "name": "Kokoro",
+      "what": "A small voice model that reads text aloud.",
+      "link": "https://github.com/hexgrad/kokoro",
+      "source": "https://github.com/hexgrad/kokoro",
+      "licence": "Apache-2.0",
+      "openSource": true,
+      "runsOn": ["Windows", "macOS", "Linux"],
+      "checkedOn": "2026-12-22"
+    },
+    "piper": {
+      "name": "Piper",
+      "what": "Reads text aloud in many languages, on your own computer.",
+      "link": "https://github.com/OHF-Voice/piper1-gpl",
+      "source": "https://github.com/OHF-Voice/piper1-gpl",
+      "licence": "GPL-3.0",
+      "openSource": true,
+      "runsOn": ["Windows", "macOS", "Linux"],
+      "checkedOn": "2026-12-22"
+    },
+    "affinity": {
+      "name": "Affinity",
+      "what": "Photos, drawing and page layout in one program. Free for individuals.",
+      "link": "https://www.affinity.studio/",
+      "runsOn": ["Windows", "macOS", "iPad"],
+      "checkedOn": "2026-12-22"
+    },
+    "gimp": {
+      "name": "GIMP",
+      "what": "Photo editing with layers.",
+      "link": "https://www.gimp.org/",
+      "source": "https://github.com/GNOME/gimp",
+      "licence": "GPL-3.0",
+      "openSource": true,
+      "runsOn": ["Windows", "macOS", "Linux"],
+      "checkedOn": "2026-12-22"
+    },
+    "inkscape": {
+      "name": "Inkscape",
+      "what": "Logos and drawings that stay sharp at any size.",
+      "link": "https://inkscape.org/",
+      "source": "https://gitlab.com/inkscape/inkscape",
+      "licence": "GPL-2.0 or later",
+      "openSource": true,
+      "runsOn": ["Windows", "macOS", "Linux"],
+      "checkedOn": "2026-12-22"
+    },
+    "photopea": {
+      "name": "Photopea",
+      "what": "A photo editor in the browser, laid out like Photoshop. Ads pay for it.",
+      "link": "https://www.photopea.com/",
+      "runsOn": ["browser"],
+      "checkedOn": "2026-12-22"
+    },
+    "darktable": {
+      "name": "darktable",
+      "what": "Develops raw photos and keeps a catalogue of them.",
+      "link": "https://www.darktable.org/",
+      "source": "https://github.com/darktable-org/darktable",
+      "licence": "GPL-3.0",
+      "openSource": true,
+      "runsOn": ["Windows", "macOS", "Linux"],
+      "checkedOn": "2026-12-22"
+    },
+    "rawtherapee": {
+      "name": "RawTherapee",
+      "what": "Develops raw photos straight from your folders.",
+      "link": "https://www.rawtherapee.com/",
+      "source": "https://github.com/RawTherapee/RawTherapee",
+      "licence": "GPL-3.0",
+      "openSource": true,
+      "runsOn": ["Windows", "macOS", "Linux"],
+      "checkedOn": "2026-12-22"
+    },
+    "digikam": {
+      "name": "digiKam",
+      "what": "Sorts large photo collections with tags, faces and ratings.",
+      "link": "https://www.digikam.org/",
+      "source": "https://invent.kde.org/graphics/digikam",
+      "licence": "GPL-2.0",
+      "openSource": true,
+      "runsOn": ["Windows", "macOS", "Linux"],
+      "checkedOn": "2026-12-22"
+    },
+    "davinci": {
+      "name": "DaVinci Resolve, free version",
+      "what": "A full video editor with colour tools used in film.",
+      "link": "https://www.blackmagicdesign.com/products/davinciresolve",
+      "runsOn": ["Windows", "macOS", "Linux"],
+      "checkedOn": "2026-12-22"
+    },
+    "kdenlive": {
+      "name": "Kdenlive",
+      "what": "A video editor with as many tracks as you need.",
+      "link": "https://kdenlive.org/",
+      "source": "https://github.com/KDE/kdenlive",
+      "licence": "GPL-3.0",
+      "openSource": true,
+      "runsOn": ["Windows", "macOS", "Linux"],
+      "checkedOn": "2026-12-22"
+    },
+    "shotcut": {
+      "name": "Shotcut",
+      "what": "A video editor that is quick to learn.",
+      "link": "https://shotcut.org/",
+      "source": "https://github.com/mltframework/shotcut",
+      "licence": "GPL-3.0",
+      "openSource": true,
+      "runsOn": ["Windows", "macOS", "Linux"],
+      "checkedOn": "2026-12-22"
+    },
+    "penpot": {
+      "name": "Penpot",
+      "what": "Designs and prototypes in the browser, for a team of up to 8 in its free cloud.",
+      "link": "https://penpot.app/",
+      "source": "https://github.com/penpot/penpot",
+      "licence": "MPL-2.0",
+      "openSource": true,
+      "server": "optional",
+      "runsOn": ["browser"],
+      "checkedOn": "2026-12-22"
+    },
+    "excalidraw": {
+      "name": "Excalidraw",
+      "what": "A whiteboard for quick sketches.",
+      "link": "https://excalidraw.com/",
+      "source": "https://github.com/excalidraw/excalidraw",
+      "licence": "MIT",
+      "openSource": true,
+      "runsOn": ["browser"],
+      "checkedOn": "2026-12-22"
+    },
+    "opentracks": {
+      "name": "OpenTracks",
+      "what": "Records runs, rides and walks, with heart rate from a Bluetooth sensor.",
+      "link": "https://codeberg.org/OpenTracksApp/OpenTracks",
+      "source": "https://codeberg.org/OpenTracksApp/OpenTracks",
+      "licence": "Apache-2.0",
+      "openSource": true,
+      "runsOn": ["Android"],
+      "checkedOn": "2026-12-22"
+    },
+    "fitotrack": {
+      "name": "FitoTrack",
+      "what": "Records runs, rides and walks, with maps built in.",
+      "link": "https://codeberg.org/jannis/FitoTrack",
+      "source": "https://codeberg.org/jannis/FitoTrack",
+      "licence": "GPL-3.0",
+      "openSource": true,
+      "runsOn": ["Android"],
+      "checkedOn": "2026-12-22"
+    },
+    "endurain": {
+      "name": "Endurain",
+      "what": "A log of your activities on your own server, with followers.",
+      "link": "https://github.com/endurain-project/endurain",
+      "source": "https://github.com/endurain-project/endurain",
+      "licence": "AGPL-3.0",
+      "openSource": true,
+      "server": "yes",
+      "runsOn": ["browser"],
+      "checkedOn": "2026-12-22"
+    },
+    "medito": {
+      "name": "Medito",
+      "what": "Guided meditations from a Dutch non-profit.",
+      "link": "https://meditofoundation.org/",
+      "source": "https://github.com/meditohq/medito-app",
+      "licence": "AGPL-3.0",
+      "openSource": true,
+      "runsOn": ["Android", "iPhone"],
+      "checkedOn": "2026-12-22"
+    },
+    "insight-timer": {
+      "name": "Insight Timer",
+      "what": "Thousands of guided meditations and a timer.",
+      "link": "https://insighttimer.com/",
+      "runsOn": ["Android", "iPhone", "browser"],
+      "checkedOn": "2026-12-22"
+    },
+    "opennutritracker": {
+      "name": "OpenNutriTracker",
+      "what": "A calorie diary without an account.",
+      "link": "https://github.com/simonoppowa/OpenNutriTracker",
+      "source": "https://github.com/simonoppowa/OpenNutriTracker",
+      "licence": "GPL-3.0",
+      "openSource": true,
+      "runsOn": ["Android", "iPhone"],
+      "checkedOn": "2026-12-22"
+    },
+    "waistline": {
+      "name": "Waistline",
+      "what": "A calorie and weight diary with a barcode scanner.",
+      "link": "https://github.com/davidhealey/waistline",
+      "source": "https://github.com/davidhealey/waistline",
+      "licence": "GPL-3.0",
+      "openSource": true,
+      "runsOn": ["Android"],
+      "checkedOn": "2026-12-22"
+    },
+    "liftlog": {
+      "name": "LiftLog",
+      "what": "A workout log that stays on your phone.",
+      "link": "https://liftlog.online/",
+      "source": "https://github.com/LiamMorrow/LiftLog",
+      "licence": "AGPL-3.0",
+      "openSource": true,
+      "runsOn": ["Android", "iPhone"],
+      "checkedOn": "2026-12-22"
+    },
+    "wger": {
+      "name": "wger",
+      "what": "Workouts, food and weight in one log.",
+      "link": "https://wger.de/",
+      "source": "https://github.com/wger-project/wger",
+      "licence": "AGPL-3.0",
+      "openSource": true,
+      "server": "optional",
+      "runsOn": ["browser", "Android", "iPhone"],
+      "checkedOn": "2026-12-22"
+    },
+    "language-transfer": {
+      "name": "Language Transfer",
+      "what": "Audio courses for beginners.",
+      "link": "https://www.languagetransfer.org/",
+      "runsOn": ["browser", "Android", "iPhone"],
+      "checkedOn": "2026-12-22"
+    },
+    "anki": {
+      "name": "Anki",
+      "what": "Flashcards that come back when you are about to forget them.",
+      "link": "https://apps.ankiweb.net/",
+      "source": "https://github.com/ankitects/anki",
+      "licence": "AGPL-3.0",
+      "openSource": true,
+      "runsOn": ["Windows", "macOS", "Linux", "Android", "iPhone"],
+      "checkedOn": "2026-12-22"
+    },
+    "feeder": {
+      "name": "Feeder",
+      "what": "Brings new articles from the sites you follow into one list.",
+      "link": "https://github.com/spacecowboy/Feeder",
+      "source": "https://github.com/spacecowboy/Feeder",
+      "licence": "GPL-3.0",
+      "openSource": true,
+      "runsOn": ["Android"],
+      "checkedOn": "2026-12-22"
+    },
+    "netnewswire": {
+      "name": "NetNewsWire",
+      "what": "Brings new articles from the sites you follow into one list.",
+      "link": "https://netnewswire.com/",
+      "source": "https://github.com/Ranchero-Software/NetNewsWire",
+      "licence": "MIT",
+      "openSource": true,
+      "runsOn": ["macOS", "iPhone"],
+      "checkedOn": "2026-12-22"
+    },
+    "freshrss": {
+      "name": "FreshRSS",
+      "what": "One list of new articles that keeps your place on every device.",
+      "link": "https://freshrss.org/",
+      "source": "https://github.com/FreshRSS/FreshRSS",
+      "licence": "AGPL-3.0",
+      "openSource": true,
+      "server": "yes",
+      "runsOn": ["browser"],
+      "checkedOn": "2026-12-22"
+    },
+    "steam-free": {
+      "name": "Free games on Steam",
+      "what": "Games that cost nothing to play, with extras for sale inside.",
+      "link": "https://store.steampowered.com/genre/Free%20to%20Play/",
+      "runsOn": ["Windows", "macOS", "Linux"],
+      "checkedOn": "2026-12-22"
+    },
+    "luanti": {
+      "name": "Luanti",
+      "what": "Block worlds and games made by their players.",
+      "link": "https://www.luanti.org/",
+      "source": "https://github.com/luanti-org/luanti",
+      "licence": "LGPL-2.1",
+      "openSource": true,
+      "runsOn": ["Windows", "macOS", "Linux", "Android"],
+      "checkedOn": "2026-12-22"
+    },
+    "0ad": {
+      "name": "0 A.D.",
+      "what": "A strategy game set in the ancient world.",
+      "link": "https://play0ad.com/",
+      "source": "https://gitea.wildfiregames.com/0ad/0ad",
+      "licence": "GPL-2.0 or later",
+      "openSource": true,
+      "runsOn": ["Windows", "macOS", "Linux"],
+      "checkedOn": "2026-12-22"
+    },
+    "element": {
+      "name": "Element",
+      "what": "Chat rooms and calls on Matrix, an open network.",
+      "link": "https://element.io/",
+      "source": "https://github.com/element-hq/element-web",
+      "licence": "AGPL-3.0 or GPL-3.0",
+      "openSource": true,
+      "server": "optional",
+      "runsOn": ["Windows", "macOS", "Linux", "Android", "iPhone", "browser"],
+      "checkedOn": "2026-12-22"
+    },
+    "mumble": {
+      "name": "Mumble",
+      "what": "Voice chat with very little delay.",
+      "link": "https://www.mumble.info/",
+      "source": "https://github.com/mumble-voip/mumble",
+      "licence": "BSD-3-Clause",
+      "openSource": true,
+      "server": "optional",
+      "runsOn": ["Windows", "macOS", "Linux"],
+      "checkedOn": "2026-12-22"
+    },
+    "cloudflare-pages": {
+      "name": "Cloudflare Pages, free plan",
+      "what": "Hosting for websites and small apps.",
+      "link": "https://www.cloudflare.com/products/pages/",
+      "runsOn": ["browser"],
+      "checkedOn": "2026-12-22"
+    },
+    "coolify": {
+      "name": "Coolify",
+      "what": "Puts your sites and databases on your own server, from a web page.",
+      "link": "https://coolify.io/",
+      "source": "https://github.com/coollabsio/coolify",
+      "licence": "Apache-2.0",
+      "openSource": true,
+      "server": "yes",
+      "runsOn": ["Linux"],
+      "checkedOn": "2026-12-22"
+    },
+    "dokku": {
+      "name": "Dokku",
+      "what": "Puts a site on your own server each time you push with git.",
+      "link": "https://dokku.com/",
+      "source": "https://github.com/dokku/dokku",
+      "licence": "MIT",
+      "openSource": true,
+      "server": "yes",
+      "runsOn": ["Linux"],
+      "checkedOn": "2026-12-22"
+    },
+    "glitchtip": {
+      "name": "GlitchTip",
+      "what": "Collects errors sent by the same libraries Sentry uses.",
+      "link": "https://glitchtip.com/",
+      "source": "https://gitlab.com/glitchtip/glitchtip",
+      "licence": "MIT",
+      "openSource": true,
+      "server": "optional",
+      "runsOn": ["Linux"],
+      "checkedOn": "2026-12-22"
+    },
+    "sentry-self-hosted": {
+      "name": "Sentry on your own server",
+      "what": "Sentry itself, run by you.",
+      "link": "https://develop.sentry.dev/self-hosted/",
+      "source": "https://github.com/getsentry/self-hosted",
+      "licence": "Functional Source License",
+      "server": "yes",
+      "runsOn": ["Linux"],
+      "checkedOn": "2026-12-22"
+    },
+    "supabase-self-hosted": {
+      "name": "Supabase on your own server",
+      "what": "The database, sign-in and storage of Supabase, run by you.",
+      "link": "https://supabase.com/docs/guides/self-hosting",
+      "source": "https://github.com/supabase/supabase",
+      "licence": "Apache-2.0",
+      "openSource": true,
+      "server": "yes",
+      "runsOn": ["Linux"],
+      "checkedOn": "2026-12-22"
+    },
+    "pocketbase": {
+      "name": "PocketBase",
+      "what": "Database, sign-in and files in one small program.",
+      "link": "https://pocketbase.io/",
+      "source": "https://github.com/pocketbase/pocketbase",
+      "licence": "MIT",
+      "openSource": true,
+      "server": "yes",
+      "runsOn": ["Windows", "macOS", "Linux"],
+      "checkedOn": "2026-12-22"
+    },
+    "plane": {
+      "name": "Plane Community Edition",
+      "what": "Issues, cycles and roadmaps for a team.",
+      "link": "https://plane.so/open-source",
+      "source": "https://github.com/makeplane/plane",
+      "licence": "AGPL-3.0",
+      "openSource": true,
+      "server": "optional",
+      "runsOn": ["browser"],
+      "checkedOn": "2026-12-22"
+    },
+    "forgejo": {
+      "name": "Forgejo",
+      "what": "Git hosting with issues. Codeberg runs it free for open source projects.",
+      "link": "https://forgejo.org/",
+      "source": "https://codeberg.org/forgejo/forgejo",
+      "licence": "GPL-3.0",
+      "openSource": true,
+      "server": "optional",
+      "runsOn": ["Linux", "browser"],
+      "checkedOn": "2026-12-22"
+    },
+    "bruno": {
+      "name": "Bruno",
+      "what": "Sends API requests and keeps them as files next to your code.",
+      "link": "https://www.usebruno.com/",
+      "source": "https://github.com/usebruno/bruno",
+      "licence": "MIT",
+      "openSource": true,
+      "runsOn": ["Windows", "macOS", "Linux"],
+      "checkedOn": "2026-12-22"
+    },
+    "hoppscotch": {
+      "name": "Hoppscotch",
+      "what": "Sends API requests from the browser.",
+      "link": "https://hoppscotch.io/",
+      "source": "https://github.com/hoppscotch/hoppscotch",
+      "licence": "MIT",
+      "openSource": true,
+      "server": "optional",
+      "runsOn": ["browser", "Windows", "macOS", "Linux"],
+      "checkedOn": "2026-12-22"
+    },
+    "actual": {
+      "name": "Actual Budget",
+      "what": "Envelope budgeting on your own computer.",
+      "link": "https://actualbudget.org/",
+      "source": "https://github.com/actualbudget/actual",
+      "licence": "MIT",
+      "openSource": true,
+      "server": "optional",
+      "runsOn": ["Windows", "macOS", "Linux", "browser"],
+      "checkedOn": "2026-12-22"
+    },
+    "firefly": {
+      "name": "Firefly III",
+      "what": "Accounts, budgets and rules on your own server.",
+      "link": "https://www.firefly-iii.org/",
+      "source": "https://github.com/firefly-iii/firefly-iii",
+      "licence": "AGPL-3.0",
+      "openSource": true,
+      "server": "yes",
+      "runsOn": ["browser"],
+      "checkedOn": "2026-12-22"
+    }
+  },
+  "entries": [
+    {
+      "id": "streaming",
+      "names": [
+        "Netflix",
+        "Disney+",
+        "DisneyPlus",
+        "HBO Max",
+        "HBO",
+        "Amazon Prime",
+        "Prime Video",
+        "Apple TV+",
+        "Paramount+",
+        "SkyShowtime",
+        "Hulu",
+        "Crunchyroll",
+        "Voyo"
+      ],
+      "exactNames": ["Disney", "Apple TV", "Paramount"],
+      "verdict": "none",
+      "why": "Each series is only on the service that made it. The saving is in paying for one at a time, and switching when you have seen what you came for.",
+      "freePlans": [],
+      "programs": [
+        {
+          "tool": "arte",
+          "giveUp": "The big series and new films from the cinema.",
+          "move": "easy",
+          "how": "Open the site and press play. There is no account to make."
+        },
+        {
+          "tool": "jellyfin",
+          "giveUp": "Every film and series you do not have as a file.",
+          "move": "project",
+          "how": "Set up a computer that stays on and copy your files to it."
+        }
+      ],
+      "checkedOn": "2026-12-22"
+    },
+    {
+      "id": "youtube",
+      "names": ["YouTube Premium", "YouTubePremium", "YT Premium"],
+      "exactNames": ["YouTube"],
+      "verdict": "part",
+      "why": "The videos are the same without paying. Downloads and playing with the screen off are what Premium adds.",
+      "freePlans": [
+        {
+          "service": "YouTube",
+          "what": "Every video, with ads.",
+          "link": "https://www.youtube.com/"
+        }
+      ],
+      "programs": [],
+      "checkedOn": "2026-12-22"
+    },
+    {
+      "id": "pay-tv",
+      "names": ["MAXtv", "MAX tv", "EON TV", "A1 TV", "Telemach TV"],
+      "verdict": "part",
+      "why": "The national and local channels are free with an antenna. Football leagues, film channels and recording are not. TV is often tied to an internet contract, so check its end date first.",
+      "freePlans": [],
+      "programs": [
+        {
+          "tool": "antenna",
+          "giveUp": "Sports and film channels, recording and rewinding.",
+          "move": "evening",
+          "how": "Connect an antenna to a TV that receives DVB-T2 with HEVC, or to a small receiver box."
+        }
+      ],
+      "checkedOn": "2026-12-22"
+    },
+    {
+      "id": "music",
+      "names": ["Spotify", "Apple Music", "YouTube Music", "YT Music", "Deezer"],
+      "exactNames": ["Tidal"],
+      "verdict": "none",
+      "why": "No free program has the whole catalogue. If you mostly play the same albums, your own files can be enough.",
+      "freePlans": [
+        {
+          "service": "Spotify Free",
+          "names": ["Spotify"],
+          "what": "The whole catalogue, with ads.",
+          "link": "https://www.spotify.com/hr-en/free/"
+        },
+        {
+          "service": "YouTube Music",
+          "names": ["YouTube Music", "YT Music"],
+          "what": "The whole catalogue, with ads and only while the screen is on.",
+          "link": "https://support.google.com/youtubemusic/answer/6313529?hl=en"
+        }
+      ],
+      "programs": [
+        {
+          "tool": "navidrome",
+          "giveUp": "New releases, ready-made playlists, and every album you do not own.",
+          "move": "project",
+          "how": "Collect your music as files and run a small server. Phone and desktop apps play from it."
+        },
+        {
+          "tool": "jellyfin",
+          "giveUp": "New releases, ready-made playlists, and every album you do not own.",
+          "move": "project",
+          "how": "Run a server and add a folder with your music. It makes sense if it already plays your films."
+        },
+        {
+          "tool": "antennapod",
+          "giveUp": "Music. It covers podcasts only.",
+          "move": "easy",
+          "how": "Search for your podcasts and subscribe."
+        }
+      ],
+      "checkedOn": "2026-12-22"
+    },
+    {
+      "id": "audiobooks",
+      "names": ["Audible", "Storytel"],
+      "verdict": "none",
+      "why": "New audiobooks cost money everywhere. The free ones are old books, or a loan from a library.",
+      "freePlans": [],
+      "programs": [
+        {
+          "tool": "libby",
+          "giveUp": "Choice. You get what your library has bought, and popular titles have a queue.",
+          "move": "easy",
+          "how": "Find your library in the app and sign in with your library card."
+        },
+        {
+          "tool": "kgz",
+          "giveUp": "Choice. Most titles are Croatian, and you can borrow five a month, e-books included.",
+          "move": "easy",
+          "how": "Ask the library for a PIN, borrow in its catalogue and listen in Thorium Reader or Cantook."
+        },
+        {
+          "tool": "librivox",
+          "giveUp": "New books and professional narrators.",
+          "move": "easy",
+          "how": "Open the site and press play."
+        },
+        {
+          "tool": "audiobookshelf",
+          "giveUp": "The shop. It plays only audiobooks you already have as files.",
+          "move": "project",
+          "how": "Run a server and copy your files to it."
+        }
+      ],
+      "checkedOn": "2026-12-22"
+    },
+    {
+      "id": "kindle-unlimited",
+      "names": ["Kindle Unlimited"],
+      "verdict": "part",
+      "why": "For classics, the free libraries are enough. For new books, your public library is the free way.",
+      "freePlans": [],
+      "programs": [
+        {
+          "tool": "libby",
+          "giveUp": "Choice. You get what your library has bought, and popular titles have a queue.",
+          "move": "easy",
+          "how": "Find your library in the app and sign in with your library card."
+        },
+        {
+          "tool": "kgz",
+          "giveUp": "Choice. Most titles are Croatian, and you can borrow five a month, audiobooks included.",
+          "move": "easy",
+          "how": "Ask the library for a PIN, borrow in its catalogue and read in Thorium Reader or Cantook."
+        },
+        {
+          "tool": "standardebooks",
+          "giveUp": "Every book still in copyright, and most languages other than English.",
+          "move": "easy",
+          "how": "Download a file and send it to your e-reader."
+        },
+        {
+          "tool": "gutenberg",
+          "giveUp": "Every book still in copyright, and a polished layout.",
+          "move": "easy",
+          "how": "Download an EPUB file and send it to your e-reader."
+        }
+      ],
+      "checkedOn": "2026-12-22"
+    },
+    {
+      "id": "icloud",
+      "names": ["iCloud+", "iCloud"],
+      "verdict": "part",
+      "why": "Photos and files can move elsewhere, and the iPhone backs up to a computer for free. The backup that runs by itself over Wi-Fi stays with iCloud.",
+      "freePlans": [
+        {
+          "service": "iCloud",
+          "what": "5 GB.",
+          "link": "https://support.apple.com/en-us/108047"
+        }
+      ],
+      "programs": [
+        {
+          "tool": "iphone-backup",
+          "giveUp": "The backup that runs by itself. This one needs your computer.",
+          "move": "easy",
+          "how": "Connect the iPhone to a Mac or PC and press Back Up Now. Encrypt the backup to keep health data in it."
+        },
+        {
+          "tool": "ente",
+          "giveUp": "Space beyond 10 GB, and edits that follow you between Apple devices.",
+          "move": "evening",
+          "how": "Install the app and let it upload. Keep the originals until you have checked them."
+        },
+        {
+          "tool": "proton-drive",
+          "giveUp": "Space beyond 5 GB, and files that open inside every iPhone app.",
+          "move": "evening",
+          "how": "Copy your files over."
+        },
+        {
+          "tool": "nextcloud",
+          "giveUp": "Someone else looking after it. Updates and backups become your job.",
+          "move": "project",
+          "how": "Run a server or find a provider, then install the apps."
+        }
+      ],
+      "checkedOn": "2026-12-22"
+    },
+    {
+      "id": "google-one",
+      "names": ["Google One", "Google Drive"],
+      "verdict": "part",
+      "why": "The free 15 GB cover Gmail, Drive and Photos together. Deleting large mails and old videos can bring you back under it.",
+      "freePlans": [
+        {
+          "service": "Google",
+          "what": "15 GB for Gmail, Drive and Photos together.",
+          "link": "https://support.google.com/googleone/answer/9312312?hl=en"
+        }
+      ],
+      "programs": [
+        {
+          "tool": "ente",
+          "giveUp": "Space beyond 10 GB, and search as good as in Google Photos.",
+          "move": "evening",
+          "how": "Download your photos with Google Takeout and import them."
+        },
+        {
+          "tool": "immich",
+          "giveUp": "Someone else keeping your photos safe. The server needs a backup of its own.",
+          "move": "project",
+          "how": "Run a server with Docker, download your photos with Google Takeout and import them."
+        },
+        {
+          "tool": "nextcloud",
+          "giveUp": "Google Docs, and someone else doing the updates.",
+          "move": "project",
+          "how": "Run a server or find a provider, then copy your files."
+        }
+      ],
+      "checkedOn": "2026-12-22"
+    },
+    {
+      "id": "cloud-files",
+      "names": ["Dropbox", "OneDrive"],
+      "verdict": "replaces",
+      "why": "For the same folder on two computers, Syncthing is enough, with nothing stored in a cloud.",
+      "freePlans": [
+        {
+          "service": "Dropbox",
+          "names": ["Dropbox"],
+          "what": "2 GB.",
+          "link": "https://www.dropbox.com/basic"
+        },
+        {
+          "service": "OneDrive",
+          "names": ["OneDrive"],
+          "what": "5 GB, with Word, Excel and PowerPoint in the browser.",
+          "link": "https://www.microsoft.com/en-us/microsoft-365/free-office-online-for-the-web"
+        }
+      ],
+      "programs": [
+        {
+          "tool": "syncthing",
+          "giveUp": "The copy in the cloud and links to share. There is no official iPhone app.",
+          "move": "evening",
+          "how": "Install it on each device and pair them. On Android it is called Syncthing-Fork. Two devices sync while both are on."
+        },
+        {
+          "tool": "proton-drive",
+          "giveUp": "Space beyond 5 GB.",
+          "move": "easy",
+          "how": "Copy your files over."
+        },
+        {
+          "tool": "nextcloud",
+          "giveUp": "Someone else doing the updates and backups.",
+          "move": "project",
+          "how": "Run a server or find a provider, then copy your files."
+        }
+      ],
+      "checkedOn": "2026-12-22"
+    },
+    {
+      "id": "backup",
+      "names": ["Backblaze", "Carbonite"],
+      "verdict": "part",
+      "why": "The programs are free, but the copy needs a place: a second disk, best kept in another house.",
+      "freePlans": [],
+      "programs": [
+        {
+          "tool": "duplicati",
+          "giveUp": "Storage and support. You choose where the copy goes and check that it runs.",
+          "move": "evening",
+          "how": "Point it at a disk or a storage account, then restore one file as a test."
+        },
+        {
+          "tool": "kopia",
+          "giveUp": "Storage and support. You choose where the copy goes and check that it runs.",
+          "move": "evening",
+          "how": "Point it at a disk or a storage account, then restore one file as a test."
+        },
+        {
+          "tool": "restic",
+          "giveUp": "There is no window, only commands. The storage is up to you too.",
+          "move": "project",
+          "how": "Write a script and a schedule, then restore one file as a test."
+        }
+      ],
+      "checkedOn": "2026-12-22"
+    },
+    {
+      "id": "microsoft-365",
+      "names": ["Microsoft 365", "Office 365", "Office365"],
+      "verdict": "replaces",
+      "why": "For letters, budgets and school work, yes. If others send you complicated Word or Excel files, try yours before you cancel.",
+      "freePlans": [
+        {
+          "service": "Microsoft 365",
+          "what": "Word, Excel and PowerPoint in the browser, with 5 GB of OneDrive.",
+          "link": "https://www.microsoft.com/en-us/microsoft-365/free-office-online-for-the-web"
+        }
+      ],
+      "programs": [
+        {
+          "tool": "libreoffice",
+          "giveUp": "Macros, layouts that open exactly as in Office, and the OneDrive space.",
+          "move": "easy",
+          "how": "Install it and open your files. Move what is in OneDrive first."
+        },
+        {
+          "tool": "onlyoffice",
+          "giveUp": "The OneDrive space, and macros written for Office.",
+          "move": "easy",
+          "how": "Install it and open your files. Move what is in OneDrive first."
+        },
+        {
+          "tool": "cryptpad",
+          "giveUp": "Large files, and working offline.",
+          "move": "easy",
+          "how": "Open it in the browser and start a document."
+        }
+      ],
+      "checkedOn": "2026-12-22"
+    },
+    {
+      "id": "notion",
+      "names": ["Notion Labs", "Notion.so"],
+      "exactNames": ["Notion"],
+      "verdict": "part",
+      "why": "For one person, yes. A team will miss its shared databases.",
+      "freePlans": [
+        {
+          "service": "Notion",
+          "what": "For one person's own projects.",
+          "link": "https://www.notion.com/pricing"
+        }
+      ],
+      "programs": [
+        {
+          "tool": "appflowy",
+          "giveUp": "Some database views, and the large choice of templates.",
+          "move": "evening",
+          "how": "Export from Notion as Markdown and import it."
+        },
+        {
+          "tool": "anytype",
+          "giveUp": "Working in the browser. It needs its app on every device.",
+          "move": "evening",
+          "how": "Import from Notion inside the app."
+        },
+        {
+          "tool": "obsidian",
+          "giveUp": "Databases the way Notion has them, and free sync. Its own sync is paid.",
+          "move": "evening",
+          "how": "Use its importer for Notion exports."
+        }
+      ],
+      "checkedOn": "2026-12-22"
+    },
+    {
+      "id": "evernote",
+      "names": ["Evernote"],
+      "verdict": "replaces",
+      "why": "Notes, notebooks, tags and attachments all move.",
+      "freePlans": [
+        {
+          "service": "Evernote",
+          "what": "50 notes in one notebook.",
+          "link": "https://evernote.com/compare-plans"
+        }
+      ],
+      "programs": [
+        {
+          "tool": "joplin",
+          "giveUp": "A polished look, and the words Evernote had read from your pictures.",
+          "move": "evening",
+          "how": "Export ENEX files from Evernote and import them."
+        },
+        {
+          "tool": "notesnook",
+          "giveUp": "Large attachments. The free plan takes 50 MB a month.",
+          "move": "evening",
+          "how": "Export from Evernote and use its importer."
+        },
+        {
+          "tool": "obsidian",
+          "giveUp": "The web clipper and scanner as you know them, and free sync. Its own sync is paid.",
+          "move": "evening",
+          "how": "Use its importer for Evernote files."
+        }
+      ],
+      "checkedOn": "2026-12-22"
+    },
+    {
+      "id": "todoist",
+      "names": ["Todoist"],
+      "verdict": "replaces",
+      "why": "A task list is easy to replace. Try first whether it understands \"every second Friday\" when you type it.",
+      "freePlans": [
+        {
+          "service": "Todoist",
+          "what": "The main features, without custom reminders.",
+          "link": "https://www.todoist.com/pricing"
+        }
+      ],
+      "programs": [
+        {
+          "tool": "super-productivity",
+          "giveUp": "Lists shared with others.",
+          "move": "evening",
+          "how": "Install it and type in your tasks."
+        },
+        {
+          "tool": "tasks-org",
+          "giveUp": "A finished computer version. The desktop app is still an alpha.",
+          "move": "evening",
+          "how": "Install it and connect Google Tasks or CalDAV."
+        },
+        {
+          "tool": "vikunja",
+          "giveUp": "Someone else doing the updates and backups.",
+          "move": "project",
+          "how": "Run a server, then import from Todoist."
+        }
+      ],
+      "checkedOn": "2026-12-22"
+    },
+    {
+      "id": "grammarly",
+      "names": ["Grammarly"],
+      "verdict": "part",
+      "why": "Spelling and grammar, yes. Rewriting whole sentences, less so.",
+      "freePlans": [
+        {
+          "service": "Grammarly",
+          "what": "Spelling, grammar and tone.",
+          "link": "https://www.grammarly.com/plans"
+        }
+      ],
+      "programs": [
+        {
+          "tool": "languagetool",
+          "giveUp": "Long texts in one go. The free plan checks 2,000 characters at a time.",
+          "move": "easy",
+          "how": "Add it to your browser."
+        },
+        {
+          "tool": "harper",
+          "giveUp": "Tone, and every language except English.",
+          "move": "easy",
+          "how": "Add it to your browser or editor."
+        }
+      ],
+      "checkedOn": "2026-12-22"
+    },
+    {
+      "id": "acrobat",
+      "names": ["Adobe Acrobat", "Acrobat Pro"],
+      "verdict": "part",
+      "why": "Signing, filling in and merging, yes. Changing the text of a finished PDF, no.",
+      "freePlans": [],
+      "programs": [
+        {
+          "tool": "pdfsam",
+          "giveUp": "Changing what is on a page. It only splits, merges and rotates.",
+          "move": "easy",
+          "how": "Install it and drop in your files."
+        },
+        {
+          "tool": "xournalpp",
+          "giveUp": "Signatures with a certificate, which some offices ask for.",
+          "move": "easy",
+          "how": "Open the PDF, write on it and export it."
+        },
+        {
+          "tool": "libreoffice",
+          "giveUp": "The exact layout. Text can be changed, but pages often shift.",
+          "move": "easy",
+          "how": "Open the PDF in LibreOffice Draw."
+        }
+      ],
+      "checkedOn": "2026-12-22"
+    },
+    {
+      "id": "zoom",
+      "names": ["Zoom Workplace", "Zoom.us", "Zoom Video", "Zoom Pro"],
+      "exactNames": ["Zoom"],
+      "verdict": "part",
+      "why": "For family and small groups, yes. For a client who expects a Zoom link, no.",
+      "freePlans": [
+        {
+          "service": "Zoom Basic",
+          "what": "Meetings of up to 40 minutes with up to 100 people.",
+          "link": "https://zoom.us/pricing"
+        }
+      ],
+      "programs": [
+        {
+          "tool": "jitsi",
+          "giveUp": "Large meetings. The free service ends at 25 connected devices a month.",
+          "move": "easy",
+          "how": "Open a link in the browser and send it on."
+        },
+        {
+          "tool": "nextcloud",
+          "giveUp": "Large meetings, and someone else running it.",
+          "move": "project",
+          "how": "Only worth it if you already have a Nextcloud. Turn on its Talk app."
+        }
+      ],
+      "checkedOn": "2026-12-22"
+    },
+    {
+      "id": "passwords",
+      "names": ["1Password", "LastPass", "Dashlane", "Keeper Security", "Keeper Password Manager"],
+      "verdict": "replaces",
+      "why": "The free plan of Bitwarden covers what most people use.",
+      "freePlans": [],
+      "programs": [
+        {
+          "tool": "bitwarden",
+          "giveUp": "A family plan, one-time codes and attachments. Free sharing is with one other person.",
+          "move": "evening",
+          "how": "Export from your old app, import, then delete the export file."
+        },
+        {
+          "tool": "keepassxc",
+          "giveUp": "Sync that looks after itself. You keep one file in step between devices.",
+          "move": "evening",
+          "how": "Import your export and keep the file in a synced folder. On phones, KeePassDX and KeePassium open it."
+        },
+        {
+          "tool": "proton-pass",
+          "giveUp": "One-time codes, attachments and sharing single items.",
+          "move": "evening",
+          "how": "Export from your old app, import, then delete the export file."
+        }
+      ],
+      "checkedOn": "2026-12-22"
+    },
+    {
+      "id": "bitwarden",
+      "names": ["Bitwarden"],
+      "verdict": "replaces",
+      "why": "The free plan keeps every password on every device. Premium mainly adds one-time codes, attachments and emergency access.",
+      "freePlans": [
+        {
+          "service": "Bitwarden",
+          "what": "Unlimited passwords on unlimited devices.",
+          "link": "https://bitwarden.com/pricing/"
+        }
+      ],
+      "programs": [
+        {
+          "tool": "ente-auth",
+          "giveUp": "Codes filled in beside the password.",
+          "move": "evening",
+          "how": "Add each code again, or import them from a file."
+        },
+        {
+          "tool": "aegis",
+          "giveUp": "Codes on iPhone and computers. It runs on Android only.",
+          "move": "evening",
+          "how": "Add each code again, or import them from a file."
+        },
+        {
+          "tool": "keepassxc",
+          "giveUp": "Sync that looks after itself. One-time codes and attachments are included.",
+          "move": "evening",
+          "how": "Export from Bitwarden and import the file."
+        }
+      ],
+      "checkedOn": "2026-12-22"
+    },
+    {
+      "id": "vpn",
+      "names": ["NordVPN", "Nord VPN", "ExpressVPN", "Surfshark", "CyberGhost"],
+      "verdict": "part",
+      "why": "For open Wi-Fi, a free one is enough. For TV from another country, no free one is.",
+      "freePlans": [],
+      "programs": [
+        {
+          "tool": "proton-vpn",
+          "giveUp": "Streaming, file sharing (P2P) and more than one device at a time.",
+          "move": "easy",
+          "how": "Install it and make an account."
+        },
+        {
+          "tool": "wg-easy",
+          "giveUp": "Other countries. Your traffic comes out at your own home or server.",
+          "move": "project",
+          "how": "Run it on a small computer at home or a rented server, then scan a code on each device."
+        }
+      ],
+      "checkedOn": "2026-12-22"
+    },
+    {
+      "id": "antivirus",
+      "names": [
+        "Norton 360",
+        "NortonLifeLock",
+        "Norton AntiVirus",
+        "McAfee",
+        "Avast",
+        "Bitdefender",
+        "ESET"
+      ],
+      "verdict": "replaces",
+      "why": "Windows comes with an antivirus that runs all the time. What ends are the extras in the package.",
+      "freePlans": [],
+      "programs": [
+        {
+          "tool": "defender",
+          "giveUp": "The extras: VPN, password manager, identity alerts and phone support.",
+          "move": "easy",
+          "how": "Uninstall the other one, then check in Windows Security that Defender is on."
+        },
+        {
+          "tool": "clamav",
+          "giveUp": "Protection while you work. It is useful on Linux, and no substitute for Defender on Windows.",
+          "move": "evening",
+          "how": "Install it and run a scan."
+        }
+      ],
+      "checkedOn": "2026-12-22"
+    },
+    {
+      "id": "ai-chat",
+      "names": [
+        "ChatGPT",
+        "OpenAI",
+        "Claude.ai",
+        "Claude Pro",
+        "Claude Max",
+        "Anthropic",
+        "Perplexity",
+        "Google AI Pro"
+      ],
+      "exactNames": ["Claude"],
+      "verdict": "part",
+      "why": "Try the free plan of the same service for a month first. A model on your own computer is private and has no limits, and its answers are weaker.",
+      "freePlans": [
+        {
+          "service": "ChatGPT",
+          "names": ["ChatGPT", "OpenAI"],
+          "what": "Text chats, with limits on files, pictures and voice.",
+          "link": "https://chatgpt.com/pricing/"
+        },
+        {
+          "service": "Claude",
+          "names": ["Claude.ai", "Claude Pro", "Claude Max", "Anthropic", "Claude"],
+          "what": "Chats, with a limit that resets every few hours.",
+          "link": "https://claude.com/pricing"
+        }
+      ],
+      "programs": [
+        {
+          "tool": "duck-ai",
+          "giveUp": "Files, projects and memory.",
+          "move": "easy",
+          "how": "Open it in the browser."
+        },
+        {
+          "tool": "jan",
+          "giveUp": "Quality and speed. Both depend on your computer.",
+          "move": "evening",
+          "how": "Install it and download a model of a few gigabytes."
+        },
+        {
+          "tool": "ollama",
+          "giveUp": "Quality and speed, which depend on your computer, and projects with files.",
+          "move": "evening",
+          "how": "Install it and download a model of a few gigabytes. It suits people used to a terminal."
+        }
+      ],
+      "checkedOn": "2026-12-22"
+    },
+    {
+      "id": "github-copilot",
+      "names": ["GitHub Copilot"],
+      "verdict": "part",
+      "why": "Occasional use fits in the free plan. Completion with a model of your own works well only on a strong graphics card.",
+      "freePlans": [
+        {
+          "service": "GitHub Copilot",
+          "what": "2,000 completions a month and limited chat.",
+          "link": "https://github.com/features/copilot/plans"
+        }
+      ],
+      "programs": [
+        {
+          "tool": "opencode",
+          "giveUp": "Completion while you type. You give it tasks instead.",
+          "move": "evening",
+          "how": "Install it and choose a model. Paid models cost per use."
+        },
+        {
+          "tool": "llama-vscode",
+          "giveUp": "The quality of the large models.",
+          "move": "evening",
+          "how": "Install the VS Code extension and a model on your computer."
+        }
+      ],
+      "checkedOn": "2026-12-22"
+    },
+    {
+      "id": "midjourney",
+      "names": ["Midjourney"],
+      "verdict": "part",
+      "why": "The look can come close. It takes a strong graphics card and patience.",
+      "freePlans": [],
+      "programs": [
+        {
+          "tool": "invokeai",
+          "giveUp": "Midjourney's own style, and working without a graphics card.",
+          "move": "project",
+          "how": "Install it and download models of several gigabytes."
+        },
+        {
+          "tool": "comfyui",
+          "giveUp": "A simple screen. You connect the steps yourself.",
+          "move": "project",
+          "how": "Install it and download models. It asks for at least 4 GB of video memory."
+        },
+        {
+          "tool": "krita-ai",
+          "giveUp": "Working from your phone. It runs inside Krita on a computer.",
+          "move": "project",
+          "how": "Install Krita, then the plugin and its models."
+        }
+      ],
+      "checkedOn": "2026-12-22"
+    },
+    {
+      "id": "elevenlabs",
+      "names": ["ElevenLabs", "Eleven Labs"],
+      "verdict": "part",
+      "why": "Good enough for reading aloud. For a voice that has to act, or a copy of your own voice, no.",
+      "freePlans": [
+        {
+          "service": "ElevenLabs",
+          "what": "10,000 credits a month, not for commercial use.",
+          "link": "https://elevenlabs.io/pricing"
+        }
+      ],
+      "programs": [
+        {
+          "tool": "piper",
+          "giveUp": "Expression, and copies of your own voice.",
+          "move": "evening",
+          "how": "Install it and download a voice."
+        },
+        {
+          "tool": "kokoro",
+          "giveUp": "A finished program, and most languages. It speaks English and a few others.",
+          "move": "project",
+          "how": "Install it with Python and call it from a script."
+        }
+      ],
+      "checkedOn": "2026-12-22"
+    },
+    {
+      "id": "adobe-cc",
+      "names": [
+        "Adobe Creative Cloud",
+        "Creative Cloud",
+        "Adobe Photoshop",
+        "Photoshop",
+        "Adobe Illustrator",
+        "Adobe InDesign"
+      ],
+      "verdict": "part",
+      "why": "For your own work, yes. If a printer or a client sends Adobe files back and forth, no.",
+      "freePlans": [],
+      "programs": [
+        {
+          "tool": "affinity",
+          "giveUp": "AI tools, unless you pay for a Canva plan. It is not on Linux.",
+          "move": "project",
+          "how": "Open your PSD and AI files: most of them work. Then learn where things are."
+        },
+        {
+          "tool": "photopea",
+          "giveUp": "Working without internet, and a screen without ads.",
+          "move": "easy",
+          "how": "Open it in the browser."
+        },
+        {
+          "tool": "gimp",
+          "giveUp": "PSD files with layers that open exactly, and easy work in CMYK.",
+          "move": "project",
+          "how": "Learn a different program. This one is for photos."
+        },
+        {
+          "tool": "inkscape",
+          "giveUp": "Illustrator files with everything still editable.",
+          "move": "project",
+          "how": "Learn a different program. This one is for logos and drawings."
+        }
+      ],
+      "checkedOn": "2026-12-22"
+    },
+    {
+      "id": "lightroom",
+      "names": ["Adobe Lightroom", "Lightroom", "Adobe Photoshop Lightroom", "Adobe Photography"],
+      "verdict": "replaces",
+      "why": "Developing raw photos, yes. Edits you already made do not move, so export those photos first.",
+      "freePlans": [],
+      "programs": [
+        {
+          "tool": "darktable",
+          "giveUp": "The phone app, and a quick start. There is a lot to learn.",
+          "move": "project",
+          "how": "Export finished photos, then import your raw files."
+        },
+        {
+          "tool": "rawtherapee",
+          "giveUp": "A catalogue, and masks as easy as in Lightroom.",
+          "move": "evening",
+          "how": "Open the folders your photos are in."
+        },
+        {
+          "tool": "digikam",
+          "giveUp": "Deep raw editing. Its strength is sorting.",
+          "move": "evening",
+          "how": "Point it at your folders. It reads tags and ratings saved in the files."
+        }
+      ],
+      "checkedOn": "2026-12-22"
+    },
+    {
+      "id": "video-editing",
+      "names": ["Adobe Premiere", "Premiere Pro", "Final Cut Pro"],
+      "verdict": "replaces",
+      "why": "The free version of DaVinci Resolve is a full editor.",
+      "freePlans": [],
+      "programs": [
+        {
+          "tool": "davinci",
+          "giveUp": "10-bit video, more than 60 frames a second, and the AI tools.",
+          "move": "project",
+          "how": "Finish old projects where they are and start new ones here. It wants a good graphics card."
+        },
+        {
+          "tool": "kdenlive",
+          "giveUp": "Colour tools as deep as in the paid editors.",
+          "move": "evening",
+          "how": "Finish old projects where they are and start new ones here."
+        },
+        {
+          "tool": "shotcut",
+          "giveUp": "Comfort in large projects with many tracks.",
+          "move": "evening",
+          "how": "Finish old projects where they are and start new ones here."
+        }
+      ],
+      "checkedOn": "2026-12-22"
+    },
+    {
+      "id": "canva",
+      "names": ["Canva"],
+      "verdict": "part",
+      "why": "The ready templates are what you pay for. Without them these are drawing programs.",
+      "freePlans": [],
+      "programs": [
+        {
+          "tool": "penpot",
+          "giveUp": "Ready templates, stock photos and posting to social media.",
+          "move": "evening",
+          "how": "Rebuild the few designs you use again and again."
+        },
+        {
+          "tool": "affinity",
+          "giveUp": "Ready templates, and working on a phone.",
+          "move": "project",
+          "how": "Rebuild the few designs you use again and again."
+        }
+      ],
+      "checkedOn": "2026-12-22"
+    },
+    {
+      "id": "figma",
+      "names": ["Figma"],
+      "verdict": "replaces",
+      "why": "For a small team, Penpot does the same job.",
+      "freePlans": [
+        {
+          "service": "Figma",
+          "what": "Unlimited drafts, limited access to the rest.",
+          "link": "https://www.figma.com/pricing/"
+        }
+      ],
+      "programs": [
+        {
+          "tool": "penpot",
+          "giveUp": "Most Figma plugins, and files that arrive without repairs.",
+          "move": "project",
+          "how": "Move one real file first and count the repairs."
+        },
+        {
+          "tool": "excalidraw",
+          "giveUp": "Finished designs. It is for sketches.",
+          "move": "easy",
+          "how": "Open it in the browser."
+        }
+      ],
+      "checkedOn": "2026-12-22"
+    },
+    {
+      "id": "strava",
+      "names": ["Strava"],
+      "verdict": "part",
+      "why": "Recording a run or a ride, yes. Friends, segments and routes, no.",
+      "freePlans": [],
+      "programs": [
+        {
+          "tool": "fitotrack",
+          "giveUp": "Friends and segments. It is not on iPhone.",
+          "move": "easy",
+          "how": "Install it and press record. Download your Strava archive to keep the past."
+        },
+        {
+          "tool": "opentracks",
+          "giveUp": "Friends and segments. Maps need a second app, and it is not on iPhone.",
+          "move": "easy",
+          "how": "Install it and press record. Download your Strava archive to keep the past."
+        },
+        {
+          "tool": "endurain",
+          "giveUp": "Friends who are not on your server.",
+          "move": "project",
+          "how": "Run a server and import your activity files."
+        }
+      ],
+      "checkedOn": "2026-12-22"
+    },
+    {
+      "id": "meditation",
+      "names": ["Headspace"],
+      "exactNames": ["Calm"],
+      "verdict": "replaces",
+      "why": "Medito and Insight Timer have large free libraries.",
+      "freePlans": [],
+      "programs": [
+        {
+          "tool": "medito",
+          "giveUp": "Choice. There are fewer courses.",
+          "move": "easy",
+          "how": "Install it and pick a course."
+        },
+        {
+          "tool": "insight-timer",
+          "giveUp": "A path laid out for you. You choose among thousands of recordings.",
+          "move": "easy",
+          "how": "Install it and make an account."
+        }
+      ],
+      "checkedOn": "2026-12-22"
+    },
+    {
+      "id": "myfitnesspal",
+      "names": ["MyFitnessPal"],
+      "verdict": "replaces",
+      "why": "Counting calories, yes. The food lists are smaller, so a local product sometimes needs typing in once.",
+      "freePlans": [
+        {
+          "service": "MyFitnessPal",
+          "what": "Food, weight and exercise, with ads and without the barcode scanner.",
+          "link": "https://www.myfitnesspal.com/premium"
+        }
+      ],
+      "programs": [
+        {
+          "tool": "opennutritracker",
+          "giveUp": "The size of the food list, and links to watches.",
+          "move": "easy",
+          "how": "Install it and start today. The old diary does not move."
+        },
+        {
+          "tool": "waistline",
+          "giveUp": "The size of the food list. It is not on iPhone.",
+          "move": "easy",
+          "how": "Install it and start today. The old diary does not move."
+        }
+      ],
+      "checkedOn": "2026-12-22"
+    },
+    {
+      "id": "workout-log",
+      "names": ["Hevy", "Jefit", "Strong Workout Tracker"],
+      "verdict": "replaces",
+      "why": "A log of sets and weights is simple to replace.",
+      "freePlans": [
+        {
+          "service": "Hevy",
+          "names": ["Hevy"],
+          "what": "Routines, progress and friends.",
+          "link": "https://www.hevyapp.com/"
+        }
+      ],
+      "programs": [
+        {
+          "tool": "liftlog",
+          "giveUp": "Friends and shared routines.",
+          "move": "easy",
+          "how": "Install it and type in your plan."
+        },
+        {
+          "tool": "wger",
+          "giveUp": "A polished phone app.",
+          "move": "evening",
+          "how": "Use wger.de, or run a server of your own."
+        }
+      ],
+      "checkedOn": "2026-12-22"
+    },
+    {
+      "id": "languages",
+      "names": ["Duolingo", "Babbel", "Busuu"],
+      "verdict": "part",
+      "why": "A language can be learned for free. The daily push has to come from you.",
+      "freePlans": [],
+      "programs": [
+        {
+          "tool": "language-transfer",
+          "giveUp": "Reading and writing practice, and choice. There are few courses, most of them taught in English.",
+          "move": "easy",
+          "how": "Press play on the first lesson."
+        },
+        {
+          "tool": "anki",
+          "giveUp": "Ready-made lessons. The iPhone app costs money.",
+          "move": "evening",
+          "how": "Download a deck for your language."
+        }
+      ],
+      "checkedOn": "2026-12-22"
+    },
+    {
+      "id": "news",
+      "names": ["New York Times", "NYTimes", "The Economist", "Jutarnji list", "Večernji list"],
+      "exactNames": ["Medium"],
+      "verdict": "none",
+      "why": "Paid reporting has no free copy. A feed reader brings the free articles of many sites into one list, without an account.",
+      "freePlans": [],
+      "programs": [
+        {
+          "tool": "feeder",
+          "giveUp": "Articles behind a paywall.",
+          "move": "easy",
+          "how": "Add the sites you read."
+        },
+        {
+          "tool": "netnewswire",
+          "giveUp": "Articles behind a paywall.",
+          "move": "easy",
+          "how": "Add the sites you read."
+        },
+        {
+          "tool": "freshrss",
+          "giveUp": "Articles behind a paywall, and someone else doing the updates.",
+          "move": "project",
+          "how": "Run a server, then add the sites you read."
+        }
+      ],
+      "checkedOn": "2026-12-22"
+    },
+    {
+      "id": "game-pass",
+      "names": [
+        "Xbox Game Pass",
+        "Game Pass",
+        "Xbox Live",
+        "PlayStation Plus",
+        "PS Plus",
+        "Nintendo Online",
+        "Nintendo Switch Online"
+      ],
+      "verdict": "none",
+      "why": "The big games are the subscription, and most paid games on a console need it to play online. The free games here are for a computer.",
+      "freePlans": [],
+      "programs": [
+        {
+          "tool": "steam-free",
+          "giveUp": "The console, and most of the big names.",
+          "move": "easy",
+          "how": "Install Steam, make an account and pick a game."
+        },
+        {
+          "tool": "luanti",
+          "giveUp": "Minecraft itself. These worlds are made by players.",
+          "move": "easy",
+          "how": "Install it and pick a game inside."
+        },
+        {
+          "tool": "0ad",
+          "giveUp": "Every kind of game except strategy.",
+          "move": "easy",
+          "how": "Install it and start with the tutorial."
+        }
+      ],
+      "checkedOn": "2026-12-22"
+    },
+    {
+      "id": "discord-nitro",
+      "names": ["Discord Nitro"],
+      "exactNames": ["Discord"],
+      "verdict": "replaces",
+      "why": "Discord works without Nitro. What ends are larger uploads, your emoji on every server and sharper streams.",
+      "freePlans": [
+        {
+          "service": "Discord",
+          "what": "Everything except the extras.",
+          "link": "https://discord.com/nitro"
+        }
+      ],
+      "programs": [
+        {
+          "tool": "mumble",
+          "giveUp": "Text channels, pictures and streams. It is made for voice.",
+          "move": "evening",
+          "how": "Join a server or run one."
+        },
+        {
+          "tool": "element",
+          "giveUp": "Your friends, unless they move too.",
+          "move": "project",
+          "how": "Make an account and invite people."
+        }
+      ],
+      "checkedOn": "2026-12-22"
+    },
+    {
+      "id": "hosting",
+      "names": ["Vercel", "Heroku", "Netlify", "Render.com"],
+      "exactNames": ["Render"],
+      "verdict": "replaces",
+      "why": "If the site fits in a free plan, moving takes a day. A server of your own has no such limits and needs looking after.",
+      "freePlans": [
+        {
+          "service": "Vercel",
+          "names": ["Vercel"],
+          "what": "For projects that earn nothing.",
+          "link": "https://vercel.com/docs/plans/hobby"
+        },
+        {
+          "service": "Netlify",
+          "names": ["Netlify"],
+          "what": "A fixed number of credits a month.",
+          "link": "https://www.netlify.com/pricing/"
+        },
+        {
+          "service": "Render",
+          "names": ["Render.com", "Render"],
+          "what": "Static sites for free, and small services with limits.",
+          "link": "https://render.com/pricing"
+        }
+      ],
+      "programs": [
+        {
+          "tool": "cloudflare-pages",
+          "giveUp": "Some features of Next.js.",
+          "move": "evening",
+          "how": "Connect the repository and check the build."
+        },
+        {
+          "tool": "coolify",
+          "giveUp": "Someone else doing updates and backups.",
+          "move": "project",
+          "how": "Rent a server or use your own, and connect the repository."
+        },
+        {
+          "tool": "dokku",
+          "giveUp": "A web page to click in. There are only commands.",
+          "move": "project",
+          "how": "Set up a server and push your repository to it."
+        }
+      ],
+      "checkedOn": "2026-12-22"
+    },
+    {
+      "id": "sentry",
+      "names": ["Sentry.io"],
+      "exactNames": ["Sentry"],
+      "verdict": "replaces",
+      "why": "GlitchTip takes the same reports from the same libraries.",
+      "freePlans": [
+        {
+          "service": "Sentry",
+          "what": "One user.",
+          "link": "https://sentry.io/pricing/"
+        }
+      ],
+      "programs": [
+        {
+          "tool": "glitchtip",
+          "giveUp": "Session replay, profiling and the AI tools.",
+          "move": "evening",
+          "how": "Run it, then change one address (the DSN) in your app."
+        },
+        {
+          "tool": "sentry-self-hosted",
+          "giveUp": "Someone else doing the updates. It also asks for a large server.",
+          "move": "project",
+          "how": "Run it with Docker, then change one address (the DSN) in your app."
+        }
+      ],
+      "checkedOn": "2026-12-22"
+    },
+    {
+      "id": "supabase",
+      "names": ["Supabase"],
+      "verdict": "part",
+      "why": "It can run on your own server. Backups and updates, a good part of what you pay for, become your job.",
+      "freePlans": [
+        {
+          "service": "Supabase",
+          "what": "Two projects, paused after a week without use.",
+          "link": "https://supabase.com/pricing"
+        }
+      ],
+      "programs": [
+        {
+          "tool": "supabase-self-hosted",
+          "giveUp": "Managed backups, branches and the management API.",
+          "move": "project",
+          "how": "Set up Docker and move the database with pg_dump."
+        },
+        {
+          "tool": "pocketbase",
+          "giveUp": "Postgres. It uses SQLite on one server.",
+          "move": "project",
+          "how": "Rewrite the queries. It suits small apps."
+        }
+      ],
+      "checkedOn": "2026-12-22"
+    },
+    {
+      "id": "issues",
+      "names": ["Linear.app", "Jira"],
+      "exactNames": ["Linear"],
+      "verdict": "replaces",
+      "why": "For a small team, yes.",
+      "freePlans": [
+        {
+          "service": "Linear",
+          "names": ["Linear.app", "Linear"],
+          "what": "250 issues and two teams.",
+          "link": "https://linear.app/pricing"
+        },
+        {
+          "service": "Jira",
+          "names": ["Jira"],
+          "what": "Up to 10 people.",
+          "link": "https://www.atlassian.com/software/jira/pricing"
+        }
+      ],
+      "programs": [
+        {
+          "tool": "plane",
+          "giveUp": "Speed and polish.",
+          "move": "evening",
+          "how": "Export, import, then use its free cloud or your own server."
+        },
+        {
+          "tool": "forgejo",
+          "giveUp": "Cycles and roadmaps.",
+          "move": "evening",
+          "how": "Move the repository too, so that issues live beside the code."
+        }
+      ],
+      "checkedOn": "2026-12-22"
+    },
+    {
+      "id": "postman",
+      "names": ["Postman API"],
+      "exactNames": ["Postman"],
+      "verdict": "replaces",
+      "why": "Bruno and Hoppscotch open your old collections.",
+      "freePlans": [
+        {
+          "service": "Postman",
+          "what": "For one person.",
+          "link": "https://www.postman.com/pricing/"
+        }
+      ],
+      "programs": [
+        {
+          "tool": "bruno",
+          "giveUp": "The cloud workspace. Requests are files you share with git.",
+          "move": "easy",
+          "how": "Export your collections from Postman and import them."
+        },
+        {
+          "tool": "hoppscotch",
+          "giveUp": "Working offline in the browser version.",
+          "move": "easy",
+          "how": "Export your collections from Postman and import them."
+        }
+      ],
+      "checkedOn": "2026-12-22"
+    },
+    {
+      "id": "budgeting",
+      "names": ["YNAB", "You Need A Budget", "Monarch Money", "Spendee"],
+      "verdict": "replaces",
+      "why": "Actual Budget works with envelopes, the way YNAB does. Firefly III keeps accounts and budgets on a server.",
+      "freePlans": [],
+      "programs": [
+        {
+          "tool": "actual",
+          "giveUp": "A phone app, unless you also run a small server.",
+          "move": "evening",
+          "how": "Install it and import your old budget or your statements."
+        },
+        {
+          "tool": "firefly",
+          "giveUp": "A phone app of its own, and a quick start.",
+          "move": "project",
+          "how": "Run a server and import your statements."
+        }
+      ],
+      "checkedOn": "2026-12-22"
+    }
+  ]
+}
