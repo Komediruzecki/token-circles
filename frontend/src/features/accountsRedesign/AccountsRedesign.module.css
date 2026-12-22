@@ -1118,11 +1118,6 @@
   overflow-wrap: anywhere;
 }
 
-a.accountRow {
-  color: inherit;
-  text-decoration: none;
-}
-
 @media (max-width: 768px) {
   .worthStrip {
     grid-template-columns: repeat(2, minmax(0, 1fr));

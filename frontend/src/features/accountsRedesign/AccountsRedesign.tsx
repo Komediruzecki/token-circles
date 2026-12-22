@@ -611,6 +611,10 @@ export default function AccountsRedesign() {
     }
   }
 
+  /** A loan's own page. */
+  const loanHref = (loanId: number) =>
+    loansHash({ view: 'loan', loanId, tab: 'compare', b: null, a: null })
+
   /** What a loan owes, with the minus the amounts carry: "−€170,010". */
   const owedWhole = (amount: number) => `\u2212${wholeMoney(amount)}`
   /** A payment's day: "1 Jan" this year, with its year in another ("1 Jan 2028"). */
@@ -1263,23 +1267,30 @@ export default function AccountsRedesign() {
 
                         <For each={group.loans}>
                           {(loan) => (
-                            <a
+                            <div
                               class={styles.accountRow}
-                              href={loansHash({
-                                view: 'loan',
-                                loanId: loan.id,
-                                tab: 'compare',
-                                b: null,
-                                a: null,
-                              })}
                               data-test-id="accounts-loan-row"
+                              // The row opens the loan as an account's row opens it; its name is
+                              // the one control, as an account's is.
+                              onClick={() => {
+                                window.location.hash = loanHref(loan.id)
+                              }}
                             >
                               <span class={styles.acctIconTile} aria-hidden="true">
                                 <LoanIcon size={17} />
                               </span>
                               <div class={styles.acctCopy}>
                                 <div class={styles.acctTop}>
-                                  <span class={styles.acctLoanName}>{loan.name}</span>
+                                  <a
+                                    class={`${styles.acctOpenBtn} ${styles.acctLoanName}`}
+                                    href={loanHref(loan.id)}
+                                    data-test-id="accounts-loan-name"
+                                    onClick={(e) => {
+                                      e.stopPropagation()
+                                    }}
+                                  >
+                                    {loan.name}
+                                  </a>
                                 </div>
                                 <Show when={loan.nextPayment !== null && loan.nextDate}>
                                   <span class={`${styles.acctLast} ${styles.acctLastWrap}`}>
@@ -1309,7 +1320,7 @@ export default function AccountsRedesign() {
                                   <path d="M9 6l6 6-6 6" />
                                 </svg>
                               </span>
-                            </a>
+                            </div>
                           )}
                         </For>
                       </div>
