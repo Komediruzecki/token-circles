@@ -1636,11 +1636,14 @@ test.describe('the drawn rail at 1280 x 720', () => {
     )
   })
 
-  test('closes the household panel before Manage Account opens its dialog', async ({ page }) => {
+  // Manage Account opens Settings, Account: a signed-in account is never asked to sign in.
+  test('closes the household panel before Manage Account opens Settings on Account', async ({
+    page,
+  }) => {
     await openRail(page)
     await chipOf(page).click()
     await expect(popover(page)).toBeVisible()
-    // The order the page changes in, as it happens: the panel's removal, the dialog's arrival.
+    // The order the page changes in, as it happens: the panel's removal, then Account's arrival.
     await page.evaluate(() => {
       const log: string[] = []
       Object.assign(window, { railOrder: log })
@@ -1652,20 +1655,24 @@ test.describe('the drawn rail at 1280 x 720', () => {
           for (const n of r.addedNodes) {
             if (
               n instanceof Element &&
-              [...n.querySelectorAll('h3')].some((h) => h.textContent === 'Sign In')
+              (n.matches('[data-test-id="settings-email-sign-in"]') ||
+                n.querySelector('[data-test-id="settings-email-sign-in"]') !== null) &&
+              !log.includes('account opened')
             ) {
-              log.push('dialog opened')
+              log.push('account opened')
             }
           }
         }
       }).observe(document.body, { childList: true, subtree: true })
     })
     await popover(page).getByRole('button', { name: 'Manage Account' }).click()
-    await expect(page.getByRole('heading', { name: 'Sign In' })).toBeVisible()
+    await expect(page.getByTestId('settings-email-sign-in')).toBeVisible({ timeout: 30_000 })
+    await expect(page.getByTestId('settings-section-account')).toBeVisible()
     await expect(popover(page)).toHaveCount(0)
+    await expect(page.getByRole('heading', { name: 'Sign In' })).toHaveCount(0)
     expect(
       await page.evaluate(() => (window as unknown as { railOrder: string[] }).railOrder)
-    ).toEqual(['panel closed', 'dialog opened'])
+    ).toEqual(['panel closed', 'account opened'])
   })
 
   test("rings a focused profile checkbox the rail's way, whether Enter opened the panel or Tab reached it", async ({

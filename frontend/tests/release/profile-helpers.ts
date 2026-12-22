@@ -1,5 +1,5 @@
 /**
- * Profile helpers for the release suite: the Settings > Data > Household view, arranging data in
+ * Profile helpers for the release suite: Settings > Household > Profiles, arranging data in
  * a profile that is not the active one, and a local-first browser built by the case itself when
  * the `local` fixture's demo is not the starting point the case needs.
  */
@@ -11,7 +11,7 @@ import type { Browser, BrowserContext, Page } from '@playwright/test'
 import type { ApiInit, Mode, Profile } from './release-fixtures'
 
 // ---------------------------------------------------------------------------------------------
-// Settings > Data > Household view
+// Settings > Household > Profiles
 // ---------------------------------------------------------------------------------------------
 
 export async function openHousehold(page: Page): Promise<void> {

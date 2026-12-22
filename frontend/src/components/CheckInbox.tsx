@@ -10,8 +10,7 @@ import { SIGN_IN_FAILED } from './signInForm'
 import styles from './SignInSteps.module.css'
 
 /**
- * Check your inbox: what the sign-in screen and the sign-in dialog show once an account is
- * created, and once the confirm link is asked for again. A password account signs in after its
+ * Check your inbox: what the sign-in screen shows once an account is created, and once the confirm link is asked for again. A password account signs in after its
  * address is confirmed, so nothing here signs in. It reads the same whether or not the address
  * already had an account: the Worker answered both the same, and an address with an account gets
  * a notice instead of a link.
