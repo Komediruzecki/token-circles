@@ -4,6 +4,7 @@
  * the identical request the badge evaluation sends.
  */
 import { openFullTransactionForm } from '../test-helpers'
+import { ENTRY_IS_IN } from './page-handles'
 import { expect, isoDaysAgo } from './release-fixtures'
 import { goPage } from './release-helpers'
 import type { Locator, Page } from '@playwright/test'
@@ -287,7 +288,7 @@ export async function saveForm(page: Page): Promise<void> {
 
 /**
  * Quick add an expense: Ctrl+K, the entry text, the category picked on its chip, Enter. Waits for
- * App's "Entry added" toast, which only a saved entry raises.
+ * the app's notice that it is in, which only a saved entry raises.
  */
 export async function quickAdd(page: Page, text: string, categoryId: number): Promise<void> {
   await page.keyboard.press('Control+k')
@@ -298,7 +299,7 @@ export async function quickAdd(page: Page, text: string, categoryId: number): Pr
   await bar.getByRole('combobox', { name: 'Category' }).selectOption(String(categoryId))
   await input.press('Enter')
   await expect(
-    page.getByRole('region', { name: 'Notifications' }).getByText('Entry added')
+    page.getByRole('region', { name: 'Notifications' }).getByText(ENTRY_IS_IN)
   ).toBeVisible({ timeout: 15_000 })
 }
 
@@ -356,14 +357,24 @@ export async function fetchMark(page: Page): Promise<number> {
   return (await fetchLog(page)).length
 }
 
+/**
+ * A read of the list: the page asks for it a page at a time (`?keyset=1`). The same address with
+ * `ids` is the page looking up the rows that are selected, not the list again.
+ */
+function isListRead(e: FetchEntry): boolean {
+  const [path, query] = e.path.split('?')
+  return (
+    e.method === 'GET' && path === '/api/transactions' && !new URLSearchParams(query).has('ids')
+  )
+}
+
 /** `GET /api/transactions` requests the Transactions page itself made since `mark`. */
 export async function listReloadsSince(page: Page, mark: number): Promise<number> {
   return (await fetchLog(page))
     .slice(mark)
     .filter(
       (e) =>
-        e.method === 'GET' &&
-        e.path === '/api/transactions' &&
+        isListRead(e) &&
         e.stack.includes('/src/features/transactionsRedesign/TransactionsRedesign.tsx')
     ).length
 }
@@ -372,7 +383,7 @@ export async function listReloadsSince(page: Page, mark: number): Promise<number
 export async function allListGetsSince(page: Page, mark: number): Promise<string[]> {
   return (await fetchLog(page))
     .slice(mark)
-    .filter((e) => e.method === 'GET' && e.path === '/api/transactions')
+    .filter(isListRead)
     .map((e) =>
       e.stack.includes('/src/features/transactionsRedesign/TransactionsRedesign.tsx')
         ? 'TransactionsRedesign.tsx'
