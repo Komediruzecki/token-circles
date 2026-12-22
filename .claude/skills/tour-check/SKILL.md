@@ -67,9 +67,13 @@ a wrangler problem shows up in both at once and looks like two unrelated bugs.
 
    | Verdict          | Exit | Means                                                          |
    | ---------------- | ---- | -------------------------------------------------------------- |
-   | `GATE: PASSED`   | 0    | every step of every tour spotlighted a visible element         |
+   | `GATE: PASSED`   | 0    | every step of every tour was shown on a visible element        |
    | `GATE: FAILED`   | 1    | a real tour regression; the MISSes are listed under "Failures" |
-   | `GATE: UNPROVEN` | 2    | the Worker would not stay up — NOT a pass, NOT a tour failure  |
+   | `GATE: UNPROVEN` | 2    | the Worker or the page kept dying — NOT a pass, NOT a failure  |
+
+   The walk compares the steps it saw with the ones the store lists, so a tour cut short never
+   passes. A page that reloaded under a tour prints a `[page]` line and that tour is walked again:
+   a VPN changing servers does it, because Chrome then drops its connections to localhost too.
 
    A `MISS` means either the app raised its own "target missing" banner, or the highlight rect
    never reached a sane size. Fix by checking, in order: does the `data-tour` key still exist in
