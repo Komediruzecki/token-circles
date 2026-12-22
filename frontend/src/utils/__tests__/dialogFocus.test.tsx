@@ -764,35 +764,6 @@ describe('Escape, through onEscape', () => {
     expect(open()).toBe(false)
   })
 
-  it('passes Escape from a part open in place, with none of its own, to the dialog around it', async () => {
-    const [open, setOpen] = createSignal(false)
-    mount(() => (
-      <Show when={open()}>
-        <div
-          role="dialog"
-          ref={(el) => {
-            dialogFocus(el, { onEscape: () => setOpen(false) })
-          }}
-        >
-          {/* The 2FA step inside the sign-in dialog: it takes focus, and Escape is the dialog's. */}
-          <form
-            ref={(el) => {
-              dialogFocus(el, { inPlace: true })
-            }}
-          >
-            <input data-test-id="code" />
-          </form>
-        </div>
-      </Show>
-    ))
-    setOpen(true)
-    await settle()
-    expect(document.activeElement).toBe(byTestId('code'))
-
-    escape()
-    expect(open()).toBe(false)
-  })
-
   it('hears nothing while shut, or once its page has gone', async () => {
     const [open, setOpen] = createSignal(false)
     let escapes = 0

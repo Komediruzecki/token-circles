@@ -75,7 +75,7 @@ export default function TwofaChallenge(props: { onBack?: () => void }) {
           : 'Enter one of the recovery codes you saved when enabling two-factor authentication. Each works once.'}
       </p>
       <FormNotice form={form} testId="twofa-error" />
-      {/* A step inside the sign-in dialog: Escape goes on to the dialog, which closes. */}
+      {/* A step of the sign-in screen: it takes focus where it opens. */}
       <form
         ref={(el) => {
           dialogFocus(el, { inPlace: true })
