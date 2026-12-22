@@ -100,8 +100,8 @@
       "checkedOn": "2026-12-22"
     },
     "iphone-backup": {
-      "name": "iPhone backup on your computer",
-      "what": "Apple's own backup, kept on your Mac or PC instead of iCloud.",
+      "name": "Backup to your computer",
+      "what": "Apple's own backup of the iPhone, kept on your Mac or PC.",
       "link": "https://support.apple.com/en-us/118426",
       "runsOn": ["iPhone", "Windows", "macOS"],
       "checkedOn": "2026-12-22"
