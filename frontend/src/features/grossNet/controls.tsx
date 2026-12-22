@@ -132,8 +132,10 @@ export function AmountField(props: AmountProps) {
   let input!: HTMLInputElement
   let entered = 0
   createEffect(() => {
-    const text = shownAmount(props.value)
-    if (document.activeElement !== input) input.value = text
+    const { value } = props
+    // Typed text is left alone while it means this amount; another profile's never does.
+    const typed = document.activeElement === input && (parseAmount(input.value) ?? 0) === value
+    if (!typed) input.value = shownAmount(value)
   })
   return (
     <span class={styles.field}>

@@ -538,6 +538,10 @@ describe('Simple and Advanced', () => {
     expect((at('gross-net-other') as HTMLInputElement).value).toBe('600')
     switchProfile(2)
     expect((at('gross-net-other') as HTMLInputElement).value).toBe('700')
+    // Also while somebody stands in the field.
+    at('gross-net-other').focus()
+    switchProfile(1)
+    expect((at('gross-net-other') as HTMLInputElement).value).toBe('600')
   })
 
   it('adds its own laws to the sources', () => {
