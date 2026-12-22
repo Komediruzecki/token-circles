@@ -61,6 +61,7 @@ and driving less. Afford sets it, and another car, beside a month's net pay.
 | CAR-025 | Net pay is what was typed, else the average of the tracked months, else the median, marked typical                          | Must |
 | CAR-026 | What is typed on What if or Afford is saved with the car, and does not make a car for someone without one                   | Must |
 | CAR-027 | While a price that counts is missing, no side wins: the page says what it waits for                                         | Must |
+| CAR-028 | What is kept with another car adds back what the entries hold for this one, not a bill or loan they never paid              | Must |
 
 ## 4. What a name suggests
 
@@ -90,6 +91,10 @@ dealer who sells with VAT in the price has none, and the i says so.
 In a currency the typical figures have no rate for, a side without a price would win for costing
 nothing. So the comparison names what it waits for instead (`needsOf`), until each price that counts
 is typed.
+
+"You would keep" on Afford goes by the ledger alone, as "You keep now" does. The finder adds up the
+entries of each ticked row (`FoundCosts.held`): for a bill those that paid it, and for a loan those
+that paid a bill naming it or lie within 1% of its payment under a category about cars.
 
 The rules of thumb on Afford go by net pay. 20/4/10 is an American rule on pay before tax, so here it
 allows less, which the i says.

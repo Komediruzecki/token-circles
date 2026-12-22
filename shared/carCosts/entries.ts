@@ -19,10 +19,14 @@
  * - **Nor is the car's own price.** A single large entry under such a category is asked about too.
  * - Expenses only, and none under a category excluded from totals: money lent, and what someone
  *   else pays back, is not what the car cost.
+ * - **What a bill or a loan says is not what was paid.** A row's cost goes by the bill's amount and
+ *   the loan's schedule. What the person would keep without the car (`FoundCosts.held`) goes by the
+ *   entries alone, as what they keep now does.
  */
 import { addCalendarMonths } from '../calendarMonths';
 import { excludedCategoryIds } from '../dataScope';
 import { flowsPerMonth } from '../guidance/facts';
+import { categoryLookup, holdsTransfers } from '../guidance/kinds';
 import { amortize, loanStatus, roundToCent } from '../loanSchedule';
 import { payeeKey, payeeText } from '../payeeText';
 import { MIN_MONTHS_FOR_AVERAGES } from '../retirementSettings';
@@ -103,9 +107,13 @@ export interface EntryGroup {
   bill: number | null;
   /** What the payee's name, or else the description, says it paid for. */
   seen: Seen | null;
+  /** The loan whose payment these entries are by their amount, when `seen` is an installment. */
+  loan: number | null;
   entries: number;
   /** Cents in each of `CarEntries.months`. */
   cents: number[];
+  /** Their sum as far as it is spending: none under a category that only moves money. */
+  spent: number;
 }
 
 export interface EntryBill {
@@ -128,6 +136,8 @@ export interface EntryLoan {
   payment: number;
   /** The months still to repay. */
   debt: DebtMonth[];
+  /** What the entries that paid a bill naming it come to over the months, as `EntryGroup.spent`. */
+  spent: number;
 }
 
 export interface CarEntries {
@@ -147,7 +157,11 @@ export interface CarEntries {
 
 const cents = (amount: number): number => Math.round(roundToCent(amount) * 100);
 
-function loanFound(loan: CarEntriesInput['loans'][number], today: string): EntryLoan | null {
+function loanFound(
+  loan: CarEntriesInput['loans'][number],
+  today: string,
+  spent: number
+): EntryLoan | null {
   const status = loanStatus(loan.terms, today);
   const owed = cents(status.remaining_balance);
   if (!(owed > 0)) return null;
@@ -168,17 +182,45 @@ function loanFound(loan: CarEntriesInput['loans'][number], today: string): Entry
     owed,
     payment: cents(status.monthly_payment),
     debt,
+    spent,
   };
 }
 
-/** What the loans' payments were from `first` to `today`, a loan repaid since then included. */
-function paymentsSince(loans: CarEntriesInput['loans'], first: string, today: string): number[] {
-  const paid = loans.flatMap((loan) =>
-    amortize(loan.terms)
-      .filter((row) => row.date >= first && row.date <= today)
-      .map((row) => cents(row.payment))
+interface LoanPayment {
+  loan: number;
+  payment: number;
+}
+
+/**
+ * What the loans' payments were from `first` to `today`, a loan repaid since then included. A loan
+ * named after a car comes first, for one of another loan with the same payment.
+ */
+function paymentsSince(
+  loans: CarEntriesInput['loans'],
+  first: string,
+  today: string
+): LoanPayment[] {
+  const byName = [...loans].sort(
+    (a, b) => Number(namesACarLoan(b.name)) - Number(namesACarLoan(a.name))
   );
-  return [...new Set(paid)].filter((payment) => payment > 0);
+  return byName.flatMap((loan) => {
+    const due = amortize(loan.terms).filter((row) => row.date >= first && row.date <= today);
+    const paid = new Set(due.map((row) => cents(row.payment)));
+    return [...paid]
+      .filter((payment) => payment > 0)
+      .map((payment) => ({ loan: loan.id, payment }));
+  });
+}
+
+/** The loan `amount` is a payment of, to within `SAME_PAYMENT`: the closest one. */
+function loanPaidBy(amount: number, payments: readonly LoanPayment[]): number | null {
+  const off = (one: LoanPayment) => Math.abs(amount - one.payment);
+  let closest: LoanPayment | null = null;
+  for (const one of payments) {
+    if (off(one) > one.payment * SAME_PAYMENT) continue;
+    if (closest === null || off(one) < off(closest)) closest = one;
+  }
+  return closest?.loan ?? null;
 }
 
 export function carEntries(input: CarEntriesInput): CarEntries {
@@ -194,7 +236,10 @@ export function carEntries(input: CarEntriesInput): CarEntries {
   const monthAt = new Map(months.map((month, index) => [month, index]));
 
   const excluded = excludedCategoryIds(input.categories);
-  const repaying = new Set(input.bills.filter((bill) => bill.loan_id != null).map((b) => b.id));
+  const lookup = categoryLookup(input.categories);
+  const repaying = new Map(
+    input.bills.flatMap((bill) => (bill.loan_id == null ? [] : [[bill.id, bill.loan_id] as const]))
+  );
   const billOf = new Map(
     input.payments.flatMap((paid) =>
       paid.transaction_id == null ? [] : [[paid.transaction_id, paid.bill_id] as const]
@@ -209,7 +254,7 @@ export function carEntries(input: CarEntriesInput): CarEntries {
   /** What an entry under a category about cars says, or that it may have bought the car. */
   const buysOrRuns = (said: Seen | null, texts: readonly string[], amount: number) => {
     if (said === null) {
-      const same = payments.some((paid) => Math.abs(amount - paid) <= paid * SAME_PAYMENT);
+      const same = loanPaidBy(amount, payments) !== null;
       if (same || texts.some(namesAnInstallment)) return 'installment';
     }
     // A dealer can have a workshop's name.
@@ -217,24 +262,31 @@ export function carEntries(input: CarEntriesInput): CarEntries {
     return repair && amount >= large ? 'price' : said;
   };
 
+  const repaid = new Map<number, number>();
   const groups = new Map<string, EntryGroup & { last: string }>();
   for (const entry of inWindow) {
     const at = monthAt.get(entry.date.slice(0, 7));
     if (at === undefined || entry.type !== 'expense') continue;
     const category = entry.category_id ?? null;
     if (category !== null && excluded.has(category)) continue;
+    const amount = cents(entry.amount_local ?? entry.amount);
+    const spent = category !== null && holdsTransfers(lookup(category), lookup) ? 0 : amount;
     const bill = billOf.get(entry.id) ?? null;
-    if (bill !== null && repaying.has(bill)) continue;
+    const repays = bill === null ? undefined : repaying.get(bill);
+    if (repays !== undefined) {
+      repaid.set(repays, (repaid.get(repays) ?? 0) + spent);
+      continue;
+    }
     const name = payeeText(entry);
     const payee = payeeKey(name);
-    const amount = cents(entry.amount_local ?? entry.amount);
     const texts = [name, entry.description ?? ''];
     const paid = whatItPays(name, { payee: Boolean(entry.beneficiary?.trim()) });
     // A station named in the description settles who "Ina" is.
     const said = paid === null || paid === 'station' ? (whatItPays(texts[1]) ?? paid) : paid;
     const seen =
       category !== null && aboutCars.has(category) ? buysOrRuns(said, texts, amount) : said;
-    const key = JSON.stringify([category, payee, bill, seen]);
+    const loan = seen === 'installment' ? loanPaidBy(amount, payments) : null;
+    const key = JSON.stringify([category, payee, bill, seen, loan]);
     let group = groups.get(key);
     if (!group) {
       group = {
@@ -243,14 +295,17 @@ export function carEntries(input: CarEntriesInput): CarEntries {
         name,
         bill,
         seen,
+        loan,
         entries: 0,
         cents: months.map(() => 0),
+        spent: 0,
         last: '',
       };
       groups.set(key, group);
     }
     group.entries += 1;
     group.cents[at] += amount;
+    group.spent += spent;
     if (entry.date >= group.last) {
       group.last = entry.date;
       group.name = name;
@@ -281,7 +336,9 @@ export function carEntries(input: CarEntriesInput): CarEntries {
       .map(({ id, name, profile_id }) => ({ id, name, profile: profile_id }))
       .sort((a, b) => a.id - b.id),
     bills,
-    loans: input.loans.flatMap((loan) => loanFound(loan, today) ?? []).sort((a, b) => a.id - b.id),
+    loans: input.loans
+      .flatMap((loan) => loanFound(loan, today, repaid.get(loan.id) ?? 0) ?? [])
+      .sort((a, b) => a.id - b.id),
     pay:
       flows.income > 0
         ? { income: cents(flows.income), kept: cents(flows.income - flows.spending) }
@@ -327,6 +384,10 @@ export interface FoundRow {
   yearly: number;
   frequency: string | null;
   loan: EntryLoan | null;
+  /** What its entries come to over the months, as `EntryGroup.spent`: for a bill, what paid it. */
+  spent: number;
+  /** Of that, what is a loan's payment by its amount, under the loan's id. */
+  repaid: Record<number, number>;
   /** The part the names suggest, and whether they say it plainly enough to tick beforehand. */
   part: PickPart;
   tick: boolean;
@@ -385,6 +446,8 @@ export function foundRows(found: CarEntries, picks: readonly CarPick[]): FoundRo
         yearly: 0,
         frequency: null,
         loan: null,
+        spent: 0,
+        repaid: {},
         part: null,
         tick: false,
         doubt: null,
@@ -425,6 +488,13 @@ export function foundRows(found: CarEntries, picks: readonly CarPick[]): FoundRo
     });
   }
 
+  const add = (into: FoundRow, group: EntryGroup) => {
+    into.entries += group.entries;
+    into.spent += group.spent;
+    if (group.loan !== null) {
+      into.repaid[group.loan] = (into.repaid[group.loan] ?? 0) + group.spent;
+    }
+  };
   for (const group of found.groups) {
     const category = nameOf(group.category);
     const plain = category === '' ? null : whatItPays(category);
@@ -432,7 +502,7 @@ export function foundRows(found: CarEntries, picks: readonly CarPick[]): FoundRo
     let into: FoundRow & { names: Set<string> };
     if (group.bill !== null && rows.has(keyOf('bill', group.bill))) {
       // The bill's own amount is its cost; what it paid is only kept out of the other rows.
-      rows.get(keyOf('bill', group.bill))!.entries += group.entries;
+      add(rows.get(keyOf('bill', group.bill))!, group);
       continue;
     } else if (group.payee !== '' && added.has(keyOf('payee', group.payee))) {
       into = row('payee', group.payee, { name: group.name, ...says(group.seen) });
@@ -458,7 +528,7 @@ export function foundRows(found: CarEntries, picks: readonly CarPick[]): FoundRo
         tick: broad === 'car',
       });
     } else continue;
-    into.entries += group.entries;
+    add(into, group);
     into.names.add(group.name);
     into.byMonth = found.months.map((_, at) => (into.byMonth[at] ?? 0) + group.cents[at]);
   }
@@ -471,6 +541,7 @@ export function foundRows(found: CarEntries, picks: readonly CarPick[]): FoundRo
       profile: loan.profile,
       yearly: loan.payment * WINDOW,
       loan,
+      spent: loan.spent,
       part: 'loan',
       tick: named,
     });
@@ -551,12 +622,20 @@ export interface FoundCosts {
   /** A year of each part something was ticked for, in cents. */
   running: Partial<Record<RunningPart, { cents: number; source: 'entries' | 'bill' }>>;
   loan: EntryLoan | null;
+  /**
+   * What the person's own entries hold for all of it, a month on average over the tracked months, in
+   * cents: what they would keep more of without this car. Zero for a bill or a loan that no entry
+   * paid, as `CarEntries.pay` never had it taken off.
+   */
+  held: number;
 }
 
 export function foundCosts(found: CarEntries, picks: readonly CarPick[]): FoundCosts {
-  const costs: FoundCosts = { running: {}, loan: null };
-  for (const row of foundRows(found, picks)) {
-    const part = pickOf(picks, row)?.part ?? null;
+  const costs: FoundCosts = { running: {}, loan: null, held: 0 };
+  const rows = foundRows(found, picks);
+  const partOf = (row: FoundRow) => pickOf(picks, row)?.part ?? null;
+  for (const row of rows) {
+    const part = partOf(row);
     if (part === null) continue;
     if (part === 'loan') {
       costs.loan ??= row.loan;
@@ -568,5 +647,14 @@ export function foundCosts(found: CarEntries, picks: readonly CarPick[]): FoundC
       source: row.from === 'bill' && before?.source !== 'entries' ? 'bill' : 'entries',
     };
   }
+  // Each entry once: with its row when that is ticked, else with the loan it repaid.
+  const { loan } = costs;
+  let spent = 0;
+  for (const row of rows) {
+    const counts = row.from === 'loan' ? row.id === loan?.id : partOf(row) !== null;
+    if (counts) spent += row.spent;
+    else if (loan) spent += row.repaid[loan.id] ?? 0;
+  }
+  costs.held = Math.round(spent / Math.max(1, found.months.length));
   return costs;
 }

@@ -3,7 +3,8 @@ import { SETTINGS_MESSAGES } from '../../settingsSchema';
 import { addCalendarMonths } from '../../calendarMonths';
 import { addCategory, addTransaction, dayOf, monthStart, personDay } from '../helpers';
 import { added, expectOk, scenario } from '../types';
-import type { CarEntries } from '../../carCosts/entries';
+import { foundCosts } from '../../carCosts/entries';
+import type { CarEntries, CarPick } from '../../carCosts/entries';
 import type { ContractApi, Expect, Json } from '../types';
 import { billForm } from './bills';
 import { loanForm } from './loans';
@@ -265,8 +266,10 @@ export const carCosts = [
           name: 'Tidemark Petrol',
           bill: null,
           seen: 'energy',
+          loan: null,
           entries: 9,
           cents: [8045, 8045, 8045],
+          spent: 24135,
         },
         {
           category: parking,
@@ -274,8 +277,10 @@ export const carCosts = [
           name: 'Example Car Park',
           bill: null,
           seen: 'parking',
+          loan: null,
           entries: 1,
           cents: [0, 1250, 0],
+          spent: 1250,
         },
       ]);
       expect(both.categories).toEqual([
@@ -300,6 +305,7 @@ export const carCosts = [
         name: 'Car Loan',
         profile: api.profile,
         payment: 50000,
+        spent: 50000,
       });
       expect(owed.debt).toHaveLength(owed.owed / 50000);
       expect(owed.debt.at(-1)).toEqual({ interest: 0, principal: 50000, left: 0 });
@@ -362,6 +368,83 @@ export const carCosts = [
       ];
       expectOk(expect, await api.put(PATH, carForm({ picks })), 'PUT the answers');
       expect((await carsOf(api, expect))[0].picks).toEqual(picks);
+    }
+  ),
+
+  scenario(
+    'what a month holds for the car is what its entries came to, whatever a bill or a loan says',
+    async (api, expect) => {
+      const fuel = await addCategory(api, expect, 'Fuel');
+      const car = await addCategory(api, expect, 'Car');
+      const spend = (offset: number, day: number, amount: number, more: Json) =>
+        addTransaction(api, expect, { date: dayOf(offset, day), amount, ...more });
+      for (const offset of [-3, -2, -1]) {
+        await spend(offset, 1, 2400, { type: 'income' });
+        for (const day of [4, 14, 24]) await spend(offset, day, 20, { category_id: fuel });
+      }
+      // 15,000 at no interest over 30 months: 500 each.
+      const loan = await added(
+        api,
+        expect,
+        '/api/loans',
+        loanForm({
+          name: 'Car Loan',
+          start_date: monthStart(-6),
+          interest_rate: 0,
+          term_months: 30,
+        })
+      );
+      const insurance = await added(
+        api,
+        expect,
+        '/api/bills',
+        billForm({ name: 'Car Insurance', amount: 120, dueDate: dayOf(-2, 2) })
+      );
+      const installment = await added(
+        api,
+        expect,
+        '/api/bills',
+        billForm({ name: 'Car Loan', amount: 500, loan_id: loan, dueDate: dayOf(-1, 2) })
+      );
+      const picks: CarPick[] = [
+        { from: 'category', id: fuel, part: 'energy' },
+        { from: 'bill', id: insurance, part: 'insurance' },
+        { from: 'loan', id: loan, part: 'loan' },
+      ];
+      const month = async () => {
+        const reply = await api.get(`${PATH}/entries`);
+        expectOk(expect, reply, `GET ${PATH}/entries`);
+        const found = reply.body as CarEntries;
+        const costs = foundCosts(found, picks);
+        expect(costs.loan?.payment).toBe(50000);
+        expect(costs.running.insurance).toEqual({ cents: 144000, source: 'bill' });
+        return { held: costs.held, kept: found.pay?.kept };
+      };
+      const pay = async (bill: number, entry: number) => {
+        expectOk(
+          expect,
+          await api.post(`/api/bills/${bill}/mark-paid`, { transactionId: entry }),
+          'POST mark-paid'
+        );
+      };
+
+      // No entry paid the loan or the insurance: the fuel alone.
+      expect(await month()).toEqual({ held: 6000, kept: 234000 });
+
+      // Installments under a category about cars, to within 1% of the loan's payment. The other
+      // is somebody's, but not this loan's.
+      for (const offset of [-3, -2, -1]) {
+        await spend(offset, 8, 504, { category_id: car, beneficiary: 'Example Bank' });
+        await spend(offset, 9, 190, { category_id: car, beneficiary: 'Leasing Example' });
+      }
+      expect(await month()).toEqual({ held: 56400, kept: 164600 });
+
+      // One that paid a bill naming the loan, and one that paid the insurance: 30 less than the
+      // bill says.
+      await pay(installment, await spend(-1, 2, 510, {}));
+      expect(await month()).toEqual({ held: 73400, kept: 147600 });
+      await pay(insurance, await spend(-2, 2, 90, {}));
+      expect(await month()).toEqual({ held: 76400, kept: 144600 });
     }
   ),
 

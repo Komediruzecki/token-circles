@@ -69,13 +69,8 @@ export default function Afford(props: {
     const [found, { cents }] = [flows(), pay()]
     return found === null || cents === null ? null : cents - (found.income - found.kept)
   }
-  /** What their entries hold about the car they have, and would no longer. */
-  const inEntries = () => {
-    const { found } = props.asked
-    if (!found) return 0
-    const running = Object.values(found.running).reduce((sum, part) => sum + part.cents, 0) / 12
-    return running + (found.loan?.payment ?? 0)
-  }
+  /** What their entries hold for the car they have, and would no longer. */
+  const inEntries = () => props.asked.found?.held ?? 0
 
   const fromWhere = () => {
     if (pay().source === 'entries') {
@@ -209,7 +204,7 @@ export default function Afford(props: {
               <Row
                 name="You would keep"
                 amount={money((kept() ?? 0) + inEntries() - theirs().leaves)}
-                tip="What you keep now, plus what your ticked entries say goes to this car, less what would leave your account for the other."
+                tip="What you keep now, plus what your entries hold for this car, less what would leave your account for the other."
                 testId="car-would-keep"
               />
             </Show>
