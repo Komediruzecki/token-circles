@@ -111,4 +111,25 @@ describe('assets worker', () => {
     expect(response.headers.get('Cache-Control')).toBe('no-cache')
     expect(await response.text()).toContain('<title>app</title>')
   })
+
+  it('passes a 307 trailing-slash redirect from the asset layer straight through with Location intact', async () => {
+    const redirectAssets = {
+      fetch: () =>
+        Promise.resolve(
+          new Response(null, {
+            status: 307,
+            headers: { Location: '/where-it-went?source=reddit' },
+          })
+        ),
+    }
+    const response = await worker.fetch(
+      new Request('https://dev.example.test/where-it-went/?source=reddit', {
+        headers: { 'Sec-Fetch-Mode': 'navigate', Accept: 'text/html' },
+      }),
+      { ASSETS: redirectAssets }
+    )
+
+    expect(response.status).toBe(307)
+    expect(response.headers.get('Location')).toBe('/where-it-went?source=reddit')
+  })
 })

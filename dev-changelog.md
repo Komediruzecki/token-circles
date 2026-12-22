@@ -2502,6 +2502,20 @@ runtimes run (`transferLinks.ts`).
 - Tests: `analyticsRunningPeriod.test.tsx` (the real local-first router, rows dated later this
   month in one profile and in two), and `countedWindow` in `analyticsMath.test.ts`.
 
+### Where It Went (`/where-it-went`): standalone shareable 10x10 machined token-tray card maker
+
+- **Standalone public route & zero-bloat isolation (`Root.tsx`, `index.tsx`, `core/hashRoute.ts`, `core/cardReturn.ts`, `buildOutputFiles.ts`, `sw.ts`, `vite.config.ts`):**
+  - Renders `WhereItWentPage` ahead of `App` on `/where-it-went` and `/#where-it-went` without loading private app shell chunks (`OrbitRail`, `OrbitAdd`, `GlobalUtility`), keeping main entry growth under +0.5 kB gzip.
+  - Emits `dist/where-it-went.html` with dedicated title, canonical URL, Open Graph and Twitter card metadata (`og-where-it-went.jpg`), plus service worker standalone path registration and `sitemap.xml` / `_headers` / `llms.txt` updates.
+- **10x10 machined token tray & 2D compositor (`features/whereItWent/tray/*`, `card/*`, `model.ts`, `allocate.ts`, `tones.ts`, `faces.ts`):**
+  - Hamilton largest-remainder 100-token allocation with boustrophedon snake ordering, 4-color planar graph tone assignment, copper overflow column (101..110+) with shallow rail, and exact-hex flat-face normalization.
+  - First paints immediately with a 2D fallback (`flatTray.ts`) then swaps in a post-first-paint lazy Three.js WebGL renderer (`webglTray.ts`, `shaders.ts`, `atlas.ts`) with SDF carved wells, Sobel relief icons, rim specular highlight, and graceful `webglcontextlost` fallback.
+- **Exports (`workers/gifWriter.ts`, `export/png.ts`, `export/gif.ts`, `export/video.ts`, `export/comment.ts`):**
+  - 2400x1800 PNG, 8.00s looping 960x720 GIF via Web Worker (`gifenc`, 255-color pinned+quantized palette, transparent delta frames with explicit `dispose: 1`, automatic 800x600 fallback above 5 MB), 1440x1080 MP4/WebM recording (`avc1.640028` / `avc1.42E028` / VP9), and Reddit source comment copy with Shares-only privacy guarantees.
+- **Builder & real-data hydration (`features/whereItWent/builder/*`, `data/*`, `components/deck/*`):**
+  - Reuses the v6.0.1 `categoryReview` 3x3 icon-tile deck pattern with collapsible optional split lines, cross-group search, mobile bottom sheet with 56px live strip, and `sessionStorage` draft persistence.
+  - Non-blocking `findAvailableEntries` + per-profile `readProfileSnapshot` + pure `aggregateProfileEntries` (using `countedInTotals`, `flowsOf`, transfer exclusion on both sides, and per-period counts) let signed-in or local-first users fill any month, year, or combined Month+Year card from real entries.
+
 ### What the Dashboard says about months: like-for-like changes, a bar for every month, a month that has not started (#922)
 
 An audit found that a change line compared a month still running with the whole month before: on

@@ -35,12 +35,11 @@ export function convertToBase(amount: number, from: string, base: string): numbe
  * foreign-currency row has none, falls back to a static-table estimate, then the raw
  * amount. Rows that fall through to an estimate are flagged (isEstimatedBaseValue).
  */
-export function txBaseValue(tx: AmountFields): number {
+export function txBaseValue(tx: AmountFields, base: string = getLocalCurrency()): number {
   if (typeof tx.amount_local === 'number' && Number.isFinite(tx.amount_local)) {
     return normalizedTransactionAmount(tx)
   }
   const amount = normalizedTransactionAmount(tx)
-  const base = getLocalCurrency()
   if (!tx.currency || tx.currency === base) return amount
   return convertToBase(amount, tx.currency, base) ?? amount
 }
@@ -50,8 +49,8 @@ export function txBaseValue(tx: AmountFields): number {
  * conversion — a foreign-currency row that arrived without amount_local. The UI
  * surfaces a warning indicator for these.
  */
-export function isEstimatedBaseValue(tx: AmountFields): boolean {
-  return typeof tx.amount_local !== 'number' && !!tx.currency && tx.currency !== getLocalCurrency()
+export function isEstimatedBaseValue(tx: AmountFields, base: string = getLocalCurrency()): boolean {
+  return typeof tx.amount_local !== 'number' && !!tx.currency && tx.currency !== base
 }
 
 /**

@@ -44,17 +44,26 @@ export function hashRouteName(rawHash: string): string {
  */
 export const FORGOT_PASSWORD = 'forgot-password'
 
+/** Public shareable card maker route, reachable as `/where-it-went` or `#where-it-went`. */
+export const WHERE_IT_WENT = 'where-it-went'
+
 /**
  * Fragments handled outside the page router entirely, so the active page must be left alone and
  * the period stays off them (periodStore). `reset-password` is rendered by App as a full-screen
  * route before the shell mounts; `forgot-password` is read by the sign-in screen, and a signed-in
  * app just stays where it is.
  */
-const NON_PAGE_ROUTES = new Set(['reset-password', FORGOT_PASSWORD])
+const NON_PAGE_ROUTES = new Set(['reset-password', FORGOT_PASSWORD, WHERE_IT_WENT])
 
 /** Whether a route is one of the fragments above, which name no page. */
 export function isNonPageRoute(name: string): boolean {
   return NON_PAGE_ROUTES.has(name)
+}
+
+/** The public card maker: its own path, or the same name as a fragment. */
+export function isCardRoute(at: Pick<Location, 'pathname' | 'hash'> = window.location): boolean {
+  const last = at.pathname.split('/').filter(Boolean).at(-1)
+  return last === WHERE_IT_WENT || hashRouteName(at.hash) === WHERE_IT_WENT
 }
 
 /** The page name a hash fragment selects, or `null` to leave the active page unchanged. */

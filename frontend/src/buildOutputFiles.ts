@@ -47,3 +47,90 @@ export function versionJsonPlugin(identity: BuildIdentity): Plugin {
     },
   }
 }
+
+const CARD_META_REPLACEMENTS: ReadonlyArray<readonly [string, RegExp, string]> = [
+  ['title', /<title>[^<]*<\/title>/, '<title>Where It Went | Token Circles</title>'],
+  [
+    'description',
+    /<meta\s+name="description"\s+content="[^"]*"\s*\/?>/,
+    '<meta name="description" content="Turn your monthly or yearly spending into a 100-token card you can share, made in your browser with Token Circles." />',
+  ],
+  [
+    'canonical',
+    /<link\s+rel="canonical"\s+href="[^"]*"\s*\/?>/,
+    '<link rel="canonical" href="https://tokencircles.com/where-it-went" />',
+  ],
+  [
+    'og:title',
+    /<meta\s+property="og:title"\s+content="[^"]*"\s*\/?>/,
+    '<meta property="og:title" content="Where It Went | Token Circles" />',
+  ],
+  [
+    'og:description',
+    /<meta\s+property="og:description"\s+content="[^"]*"\s*\/?>/,
+    '<meta property="og:description" content="Turn your monthly or yearly spending into a 100-token card you can share, made in your browser with Token Circles." />',
+  ],
+  [
+    'og:url',
+    /<meta\s+property="og:url"\s+content="[^"]*"\s*\/?>/,
+    '<meta property="og:url" content="https://tokencircles.com/where-it-went" />',
+  ],
+  [
+    'og:image',
+    /<meta\s+property="og:image"\s+content="[^"]*"\s*\/?>/,
+    '<meta property="og:image" content="https://tokencircles.com/og-where-it-went.jpg" />',
+  ],
+  [
+    'og:image:alt',
+    /<meta\s+property="og:image:alt"\s+content="[^"]*"\s*\/?>/,
+    '<meta property="og:image:alt" content="Where It Went 100-token spending card by Token Circles" />',
+  ],
+  [
+    'twitter:title',
+    /<meta\s+name="twitter:title"\s+content="[^"]*"\s*\/?>/,
+    '<meta name="twitter:title" content="Where It Went | Token Circles" />',
+  ],
+  [
+    'twitter:description',
+    /<meta\s+name="twitter:description"\s+content="[^"]*"\s*\/?>/,
+    '<meta name="twitter:description" content="Turn your monthly or yearly spending into a 100-token card you can share, made in your browser with Token Circles." />',
+  ],
+  [
+    'twitter:image',
+    /<meta\s+name="twitter:image"\s+content="[^"]*"\s*\/?>/,
+    '<meta name="twitter:image" content="https://tokencircles.com/og-where-it-went.jpg" />',
+  ],
+]
+
+/** Rewrite the built `index.html` metadata for the standalone `/where-it-went` document. */
+export function cardDocument(html: string): string {
+  let out = html
+  for (const [label, pattern, replacement] of CARD_META_REPLACEMENTS) {
+    if (!pattern.test(out)) {
+      throw new Error(`cardDocument: missing ${label} tag in built index.html`)
+    }
+    out = out.replace(pattern, replacement)
+  }
+  return out
+}
+
+/**
+ * Emit `where-it-went.html` beside `index.html` from the built shell so direct visits to
+ * `/where-it-went` get their own Open Graph preview while keeping a single Rollup entry.
+ */
+export function cardDocumentPlugin(): Plugin {
+  let outDir = ''
+  return {
+    name: 'emit-where-it-went-html',
+    apply: 'build',
+    configResolved(config) {
+      outDir = path.resolve(config.root, config.build.outDir)
+    },
+    writeBundle() {
+      const indexPath = path.join(outDir, 'index.html')
+      if (!fs.existsSync(indexPath)) return
+      const html = fs.readFileSync(indexPath, 'utf8')
+      fs.writeFileSync(path.join(outDir, 'where-it-went.html'), cardDocument(html))
+    },
+  }
+}

@@ -12,6 +12,7 @@ import { installConnectivity } from './core/connectivity'
 import { applyDemoModeFromUrl } from './core/demoMode'
 import { consumeEmailVerifyRedirect } from './core/emailVerification'
 import { consumeForgotPasswordLink } from './core/forgotPasswordLink'
+import { isCardRoute } from './core/hashRoute'
 import { watchPageLeaving } from './core/pageLeaving'
 import { applyPlanIntentFromUrl } from './core/planIntent'
 import { Root } from './Root'
@@ -43,9 +44,11 @@ applyPlanIntentFromUrl()
 
 // Preload the Orbit rail, Orbit add button, and global utility host beside the entry's own
 // start-up rather than waiting until App first renders them. Each owns a ChunkBoundary in App.
-preloadOrbitRail()
-preloadOrbitAdd()
-preloadGlobalUtility()
+if (!isCardRoute()) {
+  preloadOrbitRail()
+  preloadOrbitAdd()
+  preloadGlobalUtility()
+}
 
 // `beforeinstallprompt` fires early and is never replayed, and the event itself is the only
 // handle on the native install sheet — miss it and the app can never offer installation at all.

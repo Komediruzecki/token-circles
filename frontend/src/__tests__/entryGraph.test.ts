@@ -53,6 +53,10 @@ const ON_DEMAND = [
   // Notices App draws inside <OnDemand> once it knows they apply.
   'src/components/ExampleDataBanner.tsx',
   'src/components/VerifyEmailBanner.tsx',
+  // Public 100-token card maker and its WebGL/GIF stack: loaded only on /where-it-went.
+  'three',
+  'gifenc',
+  'src/features/whereItWent/WhereItWentPage.tsx',
 ]
 
 // `import x from`, `import { a, b } from`, `import 'side-effect'`, `export { a } from`; not

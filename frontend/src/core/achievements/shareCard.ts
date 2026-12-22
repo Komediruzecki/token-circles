@@ -19,7 +19,6 @@ import { saveFile } from '../../utils/saveFile'
 import { FACE_SRC, MARK, MARK_SIZE } from './badgeMarks'
 import { achievementById } from './definitions'
 import type { AchievementId } from './definitions'
-
 /**
  * The dark theme (styles/themes/orbit-dark.css) in its literal colours: a file has no stylesheet to
  * read them from. shareCard.test.ts holds the two together.
@@ -221,7 +220,6 @@ export async function shareOrSave(
   saveFile(png, name)
   return 'downloaded'
 }
-
 export async function shareBadge(id: AchievementId): Promise<'shared' | 'downloaded'> {
   const def = achievementById(id)
   const png = await badgeCard(id)

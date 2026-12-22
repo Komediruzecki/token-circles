@@ -37,6 +37,12 @@ export interface NumberFieldProps<E extends number | null = number> {
   step?: string
   min?: string
   max?: string
+  inputMode?: 'none' | 'text' | 'tel' | 'url' | 'email' | 'numeric' | 'decimal' | 'search'
+  enterKeyHint?: 'enter' | 'done' | 'go' | 'next' | 'previous' | 'search' | 'send'
+  onEnter?: () => void
+  onFocus?: () => void
+  onBadInput?: (bad: boolean) => void
+  ref?: (el: HTMLInputElement) => void
   class?: string
   ariaLabel?: string
   /** 'true' while a form marks the field (`Field`'s `aria-invalid`). */
@@ -71,10 +77,14 @@ export default function NumberField<E extends number | null = number>(props: Num
 
   return (
     <input
-      ref={el}
+      ref={(node) => {
+        el = node
+        props.ref?.(node)
+      }}
       id={props.id}
       type={props.amount ? 'text' : 'number'}
-      inputmode={props.amount ? 'decimal' : undefined}
+      inputmode={props.amount ? 'decimal' : props.inputMode}
+      enterkeyhint={props.enterKeyHint}
       autocomplete={props.amount ? 'off' : undefined}
       step={props.amount ? undefined : props.step}
       min={props.amount ? undefined : props.min}
@@ -90,15 +100,24 @@ export default function NumberField<E extends number | null = number>(props: Num
       value={untrack(() => shown(props.value))}
       onFocus={() => {
         opened = props.value
+        props.onFocus?.()
+      }}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' && !e.isComposing && props.onEnter) {
+          e.preventDefault()
+          props.onEnter()
+        }
       }}
       onInput={(e) => {
+        const bad = e.currentTarget.validity.badInput
+        props.onBadInput?.(bad)
         const text = e.currentTarget.value
         if (text === '') {
           // Either the box is genuinely empty or it holds something not yet a number
           // ("3.", "-"). Both read as ''. Treating the first as a value and the second as
           // a pause is impossible from here, so both leave the text alone and report the
           // empty reading; a half-typed decimal lands on its real value one keystroke on.
-          props.onChange(props.emptyValue === undefined ? 0 : props.emptyValue)
+          if (!bad) props.onChange(props.emptyValue === undefined ? 0 : props.emptyValue)
           return
         }
         if (props.amount) {
@@ -114,6 +133,7 @@ export default function NumberField<E extends number | null = number>(props: Num
       }}
       onBlur={() => {
         // Show the canonical number now that the caret has gone.
+        props.onBadInput?.(false)
         el.value = shown(props.value)
       }}
     />
