@@ -14,15 +14,25 @@
  *      the linked payments' account: found, ticked.
  *   D  the payee and an amount the plan has for an extra payment, a fee, the interim interest, an
  *      insurance premium or the payout: offered in that role.
- *   B  two charges of the payee that add up to one installment, then one charge for two in a row.
- *   B  the payee near a due date at another amount: three or more in a row at one amount are one
- *      question ("12 payments of 348.47"), fewer are asked one by one. A transfer, another account
- *      or only part of the payee's words are asked as tier C.
- *   C  the plan's amount within SCHEDULE_WINDOW_DAYS from another payee that is not a payee of its
- *      own every month (a rent of a similar amount): asked, never ticked.
+ *   B  the payee: two charges that add up to one installment, one charge for two in a row, then a
+ *      charge at another amount. A transfer, another account or only part of the payee's words
+ *      are asked as tier C. More than 1.5 times or under a quarter of an installment is none.
+ *   C  another text that fits the plan within SCHEDULE_WINDOW_DAYS: asked once per text, so a
+ *      sheet kept before the bank import is one question ("31 payments to Rata za auto"). A text
+ *      that fits in RUN_LENGTH months or more is asked about at its other amounts, splits and
+ *      doubles too.
+ *   C  two or three charges that are one installment together: to the cent of the plan from one
+ *      day, one payee or the category; or the category's parts that repeat in RUN_LENGTH months in
+ *      a row, within 10% of the plan or of what was paid either side.
+ *   C  the category four in five of three or more linked payments share (not a catch-all), near
+ *      a due date.
  *   D  what is left of the payee: much more than an installment is an extra payment, much less a
- *      fee, money in a payout, each with "Add it to the plan?"; the rest is asked as a payment near
- *      its nearest due date.
+ *      fee, money in a payout, each with "Add it to the plan?"; the rest is offered for the
+ *      nearest unpaid due date before it, up to LATE_DAYS back (a late payment), else after it.
+ *
+ * Every kind but a split, a double and a role is one question per group: due dates in a row of one
+ * kind and one text, whatever the amounts, with no unpaid due date between them. Categories and
+ * other texts are only ever asked about, never ticked.
  *
  * Amounts: to the cent for a loan that follows its bank (loanSchedule.ts followsBank), within 1%
  * for any other, and within 3% for a charge in kuna dated before the euro, converted at the fixed
@@ -57,10 +67,10 @@ export const EURO_DAY = '2023-01-01';
 export const PAYEE_WINDOW_DAYS = 15;
 /** How far from a due date a charge of another payee can fit the plan. */
 export const SCHEDULE_WINDOW_DAYS = 10;
-/** Installments in a row at one amount that are asked as one question. */
+/** Months a text or a category's parts must fit the plan in before they are trusted further. */
 export const RUN_LENGTH = 3;
-/** The months a payee of its own pays in before its charges are no longer offered for the plan. */
-export const OWN_PAYEE_MONTHS = 3;
+/** How late a payment of the loan's payee can be for an open due date before it. */
+export const LATE_DAYS = 62;
 
 /** A loan as the matcher reads it: the plan's input, with its policies and fees. */
 export interface HistoryLoan extends LoanInput {
@@ -121,9 +131,53 @@ interface Candidate {
   amount: number;
   kuna: boolean;
   identity: Identity;
+  /** The text its payee goes by (payeeText.ts payeeKey). */
+  key: string;
+  category: number | null;
   outflow: boolean;
   inflow: boolean;
   used: boolean;
+}
+
+type Tier = MatchQuestion['tier'];
+
+/** One answer the passes suggest; entries of one group in a row become one question. */
+interface Entry {
+  tier: Tier;
+  kind: QuestionKind;
+  links: ProposedLink[];
+  expected: number | null;
+  add_to_plan: boolean;
+  /** The due date it pays, for grouping; null for one that is not grouped. */
+  due: Due | null;
+  /** Its kind and its text: entries with one group and no unpaid due date between are one question. */
+  group: string | null;
+}
+
+/** One question for a run of entries. */
+function questionOf(run: readonly Entry[]): MatchQuestion {
+  const links = run.flatMap((entry) => entry.links);
+  const dates = [...new Set(links.map((link) => link.due_date))].sort();
+  const totals = run.map((entry) =>
+    roundToCent(entry.links.reduce((n, link) => n + link.amount, 0))
+  );
+  const plans = new Set(run.map((entry) => entry.expected));
+  const first = run[0]!;
+  return {
+    key: `${first.kind}:${dates[0]}:${links.map((link) => link.transaction_id).join('-')}`,
+    tier: first.tier,
+    kind: first.kind,
+    links,
+    amount: new Set(totals).size === 1 ? totals[0]! : null,
+    amount_min: Math.min(...totals),
+    amount_max: Math.max(...totals),
+    expected: plans.size === 1 ? first.expected : null,
+    from: dates[0]!,
+    to: dates[dates.length - 1]!,
+    months: dates.length,
+    texts: [...new Set(links.map((link) => link.charge.text))],
+    add_to_plan: first.add_to_plan,
+  };
 }
 
 interface Expected {
@@ -228,6 +282,7 @@ export function proposeLoanHistory(input: ProposeInput): LoanHistoryProposal {
   for (const row of input.billPayments)
     if (row.transaction_id != null) linkedIds.add(Number(row.transaction_id));
   const decided = new Set(input.decisions.map(Number));
+  const catchAll = new Set((input.catchAllCategories ?? []).map(Number));
   const marksById = new Map<number, ReadonlySet<string>>();
   const marksMemo = new Map<string, ReadonlySet<string>>();
   for (const charge of input.charges) marksById.set(charge.id, marksOf(charge, marksMemo));
@@ -256,6 +311,30 @@ export function proposeLoanHistory(input: ProposeInput): LoanHistoryProposal {
     }
     return verdict;
   };
+  // The text a charge's payee goes by, for asking once per text.
+  const keys = new Map<string, string>();
+  const keyOf = (charge: HistoryCharge): string => {
+    const text = payeeText(charge);
+    let key = keys.get(text);
+    if (key === undefined) {
+      key = payeeKey(text) || text.trim().toLowerCase();
+      keys.set(text, key);
+    }
+    return key;
+  };
+  // The linked payments' category, when three or more are linked and four in five share it: one
+  // the person files the loan under, not none and not a catch-all.
+  const category = ((): number | null => {
+    if (seeds.length < 3) return null;
+    const tally = new Map<number, number>();
+    for (const seed of seeds) {
+      const id = seed.category_id;
+      if (id === null || id === undefined || catchAll.has(id)) continue;
+      tally.set(id, (tally.get(id) ?? 0) + 1);
+    }
+    for (const [id, n] of tally) if (n >= seeds.length * 0.8) return id;
+    return null;
+  })();
   const candidates: Candidate[] = [];
   for (const charge of input.charges) {
     if (linkedIds.has(charge.id) || decided.has(charge.id) || typeof charge.date !== 'string')
@@ -274,6 +353,8 @@ export function proposeLoanHistory(input: ProposeInput): LoanHistoryProposal {
       amount,
       kuna,
       identity: identityOf(charge),
+      key: keyOf(charge),
+      category: charge.category_id ?? null,
       outflow: charge.type === 'expense' || charge.type === 'transfer',
       inflow: charge.type === 'income',
       used: false,
@@ -390,24 +471,22 @@ export function proposeLoanHistory(input: ProposeInput): LoanHistoryProposal {
   const linkedDue = new Set(dues.filter((due) => due.taken).map((due) => due.due_date));
 
   const found: ProposedLink[] = [];
-  const questions: MatchQuestion[] = [];
+  const entries: Entry[] = [];
   const ask = (
-    tier: MatchQuestion['tier'],
+    tier: Tier,
     kind: QuestionKind,
     links: ProposedLink[],
-    extra: Partial<Pick<MatchQuestion, 'amount' | 'expected' | 'add_to_plan'>> = {}
+    extra: { expected?: number | null; add_to_plan?: boolean; due?: Due } = {},
+    group: string | null = null
   ) => {
-    const dates = links.map((link) => link.due_date).sort();
-    questions.push({
-      key: `${kind}:${dates[0]}:${links.map((link) => link.transaction_id).join('-')}`,
+    entries.push({
       tier,
       kind,
       links,
-      amount: extra.amount ?? null,
       expected: extra.expected ?? null,
-      from: dates[0]!,
-      to: dates[dates.length - 1]!,
       add_to_plan: extra.add_to_plan ?? false,
+      due: extra.due ?? null,
+      group,
     });
   };
   const open = () => dues.filter((due) => !due.taken);
@@ -492,16 +571,47 @@ export function proposeLoanHistory(input: ProposeInput): LoanHistoryProposal {
       if (taken.has(item) || c.used) continue;
       taken.add(item);
       c.used = true;
-      ask('D', 'role', [linkOf(c, item.date, item.role, c.amount)], {
-        amount: c.amount,
-        expected: item.amount,
-      });
+      ask('D', 'role', [linkOf(c, item.date, item.role, c.amount)], { expected: item.amount });
     }
   }
 
-  // ── B: two charges for one installment, then one charge for two ──
-  const split = (due: Due, references: readonly number[]): boolean => {
-    const options = near(payee, due.day, PAYEE_WINDOW_DAYS).filter(
+  // What the loan's payee, or the text or category the passes below learn, paid on the due dates
+  // either side: where the plan is wrong, that is what an installment was then.
+  const beside = (due: Due): number[] => {
+    const amounts: number[] = [];
+    if (due.expected !== null) amounts.push(due.expected);
+    for (const other of [dues[due.index - 1], dues[due.index + 1]]) {
+      if (other?.pairedAmount != null) amounts.push(other.pairedAmount);
+    }
+    return amounts;
+  };
+  // The installment a charge near `due` is measured against: the plan's, else what was paid nearest.
+  const reference = (due: Due): number | null => {
+    if (due.expected !== null) return due.expected;
+    let best: Due | null = null;
+    for (const other of dues) {
+      if (other.pairedAmount === null || other === due) continue;
+      if (best === null || Math.abs(other.index - due.index) < Math.abs(best.index - due.index)) {
+        best = other;
+      }
+    }
+    return best?.pairedAmount ?? null;
+  };
+  // More than 1.5 times or under a quarter of an installment is no installment (an extra payment,
+  // a fee): those go to the last pass.
+  const installmentSized = (c: Candidate, due: Due): boolean => {
+    const ref = reference(due);
+    return ref === null || (c.amount <= ref * 1.5 && c.amount >= ref * 0.25);
+  };
+
+  // ── Two charges for one installment, then one charge for two ──
+  const split = (
+    due: Due,
+    references: readonly number[],
+    pool: readonly Candidate[],
+    tier: Tier
+  ): boolean => {
+    const options = near(pool, due.day, PAYEE_WINDOW_DAYS).filter(
       (c) => !c.used && c.charge.type === 'expense'
     );
     let best: [Candidate, Candidate, number] | null = null;
@@ -509,7 +619,7 @@ export function proposeLoanHistory(input: ProposeInput): LoanHistoryProposal {
       for (let j = i + 1; j < options.length; j++) {
         const [a, b] = [options[i]!, options[j]!];
         const sum = roundToCent(a.amount + b.amount);
-        if (!references.some((reference) => fits(sum, reference, due.due_date, a))) continue;
+        if (!references.some((ref) => fits(sum, ref, due.due_date, a))) continue;
         const apart = Math.abs(a.day - due.day) + Math.abs(b.day - due.day);
         if (best === null || apart < best[2]) best = [a, b, apart];
       }
@@ -520,213 +630,177 @@ export function proposeLoanHistory(input: ProposeInput): LoanHistoryProposal {
     due.taken = true;
     due.pairedAmount = roundToCent(a.amount + b.amount);
     ask(
-      'B',
+      tier,
       'split',
       [
         linkOf(a, due.due_date, 'installment', a.amount),
         linkOf(b, due.due_date, 'installment', b.amount),
       ],
-      {
-        amount: due.pairedAmount,
-        expected: due.expected,
-      }
+      { expected: due.expected }
     );
     return true;
   };
-  for (const due of open()) if (due.expected !== null) split(due, [due.expected]);
-
   const double = (
     first: Due,
     second: Due,
     shares: readonly [number, number][],
-    from: readonly Candidate[]
+    from: readonly Candidate[],
+    tier: Tier
   ) => {
     for (const c of from) {
-      if (c.used || c.charge.type !== 'expense') continue;
+      if (c.used || !c.outflow) continue;
       const share = shares.find(([a, b]) => fits(c.amount, roundToCent(a + b), second.due_date, c));
       if (!share) continue;
       c.used = true;
       first.taken = second.taken = true;
-      first.pairedAmount = second.pairedAmount = c.amount;
+      first.pairedAmount = second.pairedAmount = share[0];
+      // Kept as a transfer, it is asked as one, whoever's it is.
       ask(
-        'B',
+        c.charge.type === 'expense' ? tier : 'C',
         'double',
         [
           linkOf(c, first.due_date, 'installment', share[0]),
           linkOf(c, second.due_date, 'installment', roundToCent(c.amount - share[0])),
         ],
-        { amount: c.amount, expected: roundToCent(share[0] + share[1]) }
+        { expected: roundToCent(share[0] + share[1]) }
       );
       return true;
     }
     return false;
   };
-  for (let i = 0; i + 1 < dues.length; i++) {
-    const [first, second] = [dues[i]!, dues[i + 1]!];
-    if (first.taken || second.taken || first.expected === null || second.expected === null)
-      continue;
-    const nearBoth = [
-      ...near(payee, second.day, PAYEE_WINDOW_DAYS),
-      ...near(payee, first.day, PAYEE_WINDOW_DAYS),
-    ];
-    double(first, second, [[first.expected, second.expected]], nearBoth);
-  }
-
-  // ── B: the payee near a due date at another amount ──
-  const pending: { due: Due; c: Candidate }[] = [];
-  {
-    const withPayee = candidates.filter((c) => c.identity !== 'none' && c.outflow);
+  /** Splits and doubles of `pool` the plan's amounts show. */
+  const splitsAndDoubles = (pool: readonly Candidate[], tier: Tier) => {
+    for (const due of open()) if (due.expected !== null) split(due, [due.expected], pool, tier);
+    for (let i = 0; i + 1 < dues.length; i++) {
+      const [first, second] = [dues[i]!, dues[i + 1]!];
+      if (first.taken || second.taken || first.expected === null || second.expected === null) {
+        continue;
+      }
+      const nearBoth = [
+        ...near(pool, second.day, PAYEE_WINDOW_DAYS),
+        ...near(pool, first.day, PAYEE_WINDOW_DAYS),
+      ];
+      double(first, second, [[first.expected, second.expected]], nearBoth, tier);
+    }
+  };
+  /**
+   * Charges of `pool` near open due dates at another amount, best pairs first, then the splits and
+   * doubles that what was paid either side shows. Answers the pairs that are none of those.
+   */
+  const anotherAmount = (pool: readonly Candidate[], tier: Tier) => {
+    const pending: { due: Due; c: Candidate }[] = [];
     const pairs: { due: Due; c: Candidate; rank: number; apart: number; off: number }[] = [];
     for (const due of open()) {
-      for (const c of near(withPayee, due.day, PAYEE_WINDOW_DAYS)) {
-        if (c.used) continue;
-        const rank = (c.identity === 'full' ? 0 : 2) + (c.charge.type === 'expense' ? 0 : 1);
+      for (const c of near(pool, due.day, PAYEE_WINDOW_DAYS)) {
+        if (c.used || !c.outflow || !installmentSized(c, due)) continue;
+        const rank = (c.identity === 'partial' ? 2 : 0) + (c.charge.type === 'expense' ? 0 : 1);
         const off = due.expected === null ? 0 : Math.abs(cents(c.amount) - cents(due.expected));
         pairs.push({ due, c, rank, apart: Math.abs(c.day - due.day), off });
       }
     }
     pairs.sort((a, b) => a.rank - b.rank || a.apart - b.apart || a.off - b.off || a.c.id - b.c.id);
-    for (const { due, c } of pairs) {
-      if (due.taken || c.used) continue;
-      due.taken = true;
-      c.used = true;
-      due.pairedAmount = c.amount;
-      const link = linkOf(c, due.due_date, 'installment', c.amount);
-      if (c.charge.type === 'transfer')
-        ask('C', 'transfer', [link], { amount: c.amount, expected: due.expected });
-      else if (c.identity === 'partial')
-        ask('C', 'payee', [link], { amount: c.amount, expected: due.expected });
-      else if (!accountFits(c))
-        ask('C', 'account', [link], { amount: c.amount, expected: due.expected });
-      else pending.push({ due, c });
+    for (const pair of pairs) {
+      if (pair.due.taken || pair.c.used) continue;
+      pair.due.taken = true;
+      pair.c.used = true;
+      pair.due.pairedAmount = pair.c.amount;
+      pending.push(pair);
     }
-  }
-
-  // What the payee paid on the due dates either side: where the plan is wrong, that is what an
-  // installment was then.
-  const beside = (due: Due): number[] => {
-    const amounts: number[] = [];
-    if (due.expected !== null) amounts.push(due.expected);
-    for (const other of [dues[due.index - 1], dues[due.index + 1]]) {
-      if (other?.pairedAmount != null) amounts.push(other.pairedAmount);
+    // One charge for two: a charge on one of two due dates in a row, the other unpaid, that is two
+    // installments of the plan, or of what was paid either side.
+    for (const entry of [...pending]) {
+      const { due, c } = entry;
+      for (const [first, second] of [
+        [dues[due.index - 1], due],
+        [due, dues[due.index + 1]],
+      ] as const) {
+        if (!first || !second || (first === due ? second : first).taken) continue;
+        const shares: [number, number][] = [];
+        if (first.expected !== null && second.expected !== null) {
+          shares.push([first.expected, second.expected]);
+        }
+        for (const other of [dues[first.index - 1], dues[second.index + 1]]) {
+          if (other?.pairedAmount != null) shares.push([other.pairedAmount, other.pairedAmount]);
+        }
+        c.used = false;
+        due.taken = false;
+        if (double(first, second, shares, [c], tier)) {
+          pending.splice(pending.indexOf(entry), 1);
+          break;
+        }
+        c.used = true;
+        due.taken = true;
+      }
     }
-    return amounts;
-  };
-  // One charge for two: a pending charge on one of two due dates in a row, the other unpaid, that
-  // is two installments of the plan, or of what was paid either side.
-  for (const entry of [...pending]) {
-    const { due, c } = entry;
-    for (const [first, second] of [
-      [dues[due.index - 1], due],
-      [due, dues[due.index + 1]],
-    ] as const) {
-      if (!first || !second || (first === due ? second : first).taken) continue;
+    // One charge for two that is too large to be one installment: two open due dates in a row and a
+    // charge near them that is two of what was paid either side.
+    for (let i = 0; i + 1 < dues.length; i++) {
+      const [first, second] = [dues[i]!, dues[i + 1]!];
+      if (first.taken || second.taken) continue;
       const shares: [number, number][] = [];
       if (first.expected !== null && second.expected !== null) {
         shares.push([first.expected, second.expected]);
       }
-      for (const other of [dues[first.index - 1], dues[second.index + 1]]) {
+      for (const other of [dues[i - 1], dues[i + 2]]) {
         if (other?.pairedAmount != null) shares.push([other.pairedAmount, other.pairedAmount]);
       }
-      c.used = false;
-      due.taken = false;
-      if (double(first, second, shares, [c])) {
-        pending.splice(pending.indexOf(entry), 1);
-        break;
-      }
-      c.used = true;
-      due.taken = true;
+      if (shares.length === 0) continue;
+      const large = [
+        ...near(pool, second.day, PAYEE_WINDOW_DAYS),
+        ...near(pool, first.day, PAYEE_WINDOW_DAYS),
+      ].filter((c) => !c.used && c.outflow && !installmentSized(c, first));
+      double(first, second, shares, large, tier);
     }
-  }
-  // Two charges for one: a pending charge and a charge of the payee near the same date that is left
-  // over, together one installment around it.
-  for (const entry of [...pending]) {
-    const { due, c } = entry;
-    const references = beside(due);
-    const partners = near(payee, due.day, PAYEE_WINDOW_DAYS).filter(
-      (other) => !other.used && other.charge.type === 'expense'
-    );
-    const partner = partners.find((other) =>
-      references.some((reference) =>
-        fits(roundToCent(c.amount + other.amount), reference, due.due_date, c)
-      )
-    );
-    if (!partner) continue;
-    pending.splice(pending.indexOf(entry), 1);
-    partner.used = true;
-    due.pairedAmount = roundToCent(c.amount + partner.amount);
-    ask(
-      'B',
-      'split',
-      [
-        linkOf(c, due.due_date, 'installment', c.amount),
-        linkOf(partner, due.due_date, 'installment', partner.amount),
-      ],
-      {
-        amount: due.pairedAmount,
-        expected: due.expected,
-      }
-    );
-  }
-  // Runs of one amount in a row are one question; fewer are asked one by one.
-  pending.sort((a, b) => a.due.index - b.due.index);
-  for (let i = 0; i < pending.length;) {
-    let j = i + 1;
-    while (
-      j < pending.length &&
-      pending[j]!.due.index === pending[j - 1]!.due.index + 1 &&
-      cents(pending[j]!.c.amount) === cents(pending[i]!.c.amount)
-    ) {
-      j++;
-    }
-    const run = pending.slice(i, j);
-    if (run.length >= RUN_LENGTH) {
-      const plans = new Set(run.map((p) => p.due.expected));
-      ask(
-        'B',
-        'amount-run',
-        run.map((p) => linkOf(p.c, p.due.due_date, 'installment', p.c.amount)),
-        { amount: run[0]!.c.amount, expected: plans.size === 1 ? run[0]!.due.expected : null }
+    // Two charges for one: a pending charge and one left over near the same date, together one
+    // installment around it.
+    for (const entry of [...pending]) {
+      const { due, c } = entry;
+      const references = beside(due);
+      const partner = near(pool, due.day, PAYEE_WINDOW_DAYS).find(
+        (other) =>
+          !other.used &&
+          other.charge.type === 'expense' &&
+          references.some((ref) => fits(roundToCent(c.amount + other.amount), ref, due.due_date, c))
       );
-    } else {
-      for (const p of run) {
-        ask('B', 'amount', [linkOf(p.c, p.due.due_date, 'installment', p.c.amount)], {
-          amount: p.c.amount,
-          expected: p.due.expected,
-        });
-      }
+      if (!partner) continue;
+      pending.splice(pending.indexOf(entry), 1);
+      partner.used = true;
+      due.pairedAmount = roundToCent(c.amount + partner.amount);
+      ask(
+        tier,
+        'split',
+        [
+          linkOf(c, due.due_date, 'installment', c.amount),
+          linkOf(partner, due.due_date, 'installment', partner.amount),
+        ],
+        { expected: due.expected }
+      );
     }
-    i = j;
+    return pending;
+  };
+
+  // ── B: the loan's payee ──
+  splitsAndDoubles(payee, 'B');
+  for (const { due, c } of anotherAmount(
+    candidates.filter((c) => c.identity !== 'none'),
+    'B'
+  )) {
+    const link = linkOf(c, due.due_date, 'installment', c.amount);
+    const extra = { expected: due.expected, due };
+    if (c.charge.type === 'transfer') ask('C', 'transfer', [link], extra, `transfer:${c.key}`);
+    else if (c.identity === 'partial') ask('C', 'payee', [link], extra, `payee:${c.key}`);
+    else if (!accountFits(c)) ask('C', 'account', [link], extra, `account:${c.key}`);
+    else ask('B', 'amount', [link], extra, `amount:${c.key}`);
   }
 
-  // ── C: the plan's amount and day from another payee ──
+  // ── C: another text that fits the plan, asked once per text ──
   {
-    // A payee with charges in OWN_PAYEE_MONTHS months or more pays something of its own.
-    const monthsOf = new Map<string, Set<string>>();
-    const keyOf = new Map<Candidate, string>();
-    const keyMemo = new Map<string, string>();
-    for (const c of candidates) {
-      if (c.identity !== 'none' || !c.outflow) continue;
-      const text = payeeText(c.charge);
-      let key = keyMemo.get(text);
-      if (key === undefined) {
-        key = payeeKey(text);
-        keyMemo.set(text, key);
-      }
-      keyOf.set(c, key);
-      if (key === '') continue;
-      const months = monthsOf.get(key) ?? new Set<string>();
-      months.add(c.date.slice(0, 7));
-      monthsOf.set(key, months);
-    }
-    const others = candidates.filter((c) => keyOf.has(c));
+    const others = candidates.filter((c) => c.identity === 'none' && c.outflow);
     const pairs: { due: Due; c: Candidate; apart: number; off: number }[] = [];
     for (const due of open()) {
       if (due.expected === null) continue;
       for (const c of near(others, due.day, SCHEDULE_WINDOW_DAYS)) {
-        const key = keyOf.get(c) ?? '';
-        if (c.used || (key !== '' && (monthsOf.get(key)?.size ?? 0) >= OWN_PAYEE_MONTHS)) continue;
-        if (!fits(c.amount, due.expected, due.due_date, c)) continue;
+        if (c.used || !fits(c.amount, due.expected, due.due_date, c)) continue;
         pairs.push({
           due,
           c,
@@ -736,74 +810,256 @@ export function proposeLoanHistory(input: ProposeInput): LoanHistoryProposal {
       }
     }
     pairs.sort((a, b) => a.apart - b.apart || a.off - b.off || a.c.id - b.c.id);
+    const fitsOf = new Map<string, number>();
     for (const { due, c } of pairs) {
       if (due.taken || c.used) continue;
       due.taken = true;
       c.used = true;
-      ask('C', 'schedule-only', [linkOf(c, due.due_date, 'installment', c.amount)], {
-        amount: c.amount,
-        expected: due.expected,
-      });
+      due.pairedAmount = c.amount;
+      fitsOf.set(c.key, (fitsOf.get(c.key) ?? 0) + 1);
+      ask(
+        'C',
+        'schedule-only',
+        [linkOf(c, due.due_date, 'installment', c.amount)],
+        {
+          expected: due.expected,
+          due,
+        },
+        `schedule-only:${c.key}`
+      );
+    }
+    // A text that fits the plan three times or more is the loan's in other words: its splits,
+    // doubles and other amounts are asked about too, with it.
+    for (const [key, n] of fitsOf) {
+      if (n < RUN_LENGTH || key === '') continue;
+      const pool = others.filter((c) => c.key === key);
+      splitsAndDoubles(pool, 'C');
+      for (const { due, c } of anotherAmount(pool, 'C')) {
+        ask(
+          'C',
+          'schedule-only',
+          [linkOf(c, due.due_date, 'installment', c.amount)],
+          {
+            expected: due.expected,
+            due,
+          },
+          `schedule-only:${key}`
+        );
+      }
     }
   }
 
-  // ── D: what is left of the payee ──
-  const typical = (day: number): number | null => {
-    let best: Due | null = null;
-    for (const due of dues) {
-      const amount = due.expected ?? due.pairedAmount;
-      if (amount === null) continue;
-      if (best === null || Math.abs(due.day - day) < Math.abs(best.day - day)) best = due;
+  // ── C: two or three charges that together are one installment ──
+  const inCategory = (c: Candidate) => category !== null && c.category === category;
+  {
+    const parts = candidates.filter((c) => c.identity === 'none' && c.outflow);
+    const sumOf = (group: readonly Candidate[]) =>
+      roundToCent(group.reduce((n, c) => n + c.amount, 0));
+    const signature = (group: readonly Candidate[]) =>
+      group
+        .map((c) => c.key)
+        .sort()
+        .join(' + ');
+    const commit = (due: Due, group: readonly Candidate[]) => {
+      for (const c of group) c.used = true;
+      due.taken = true;
+      due.pairedAmount = sumOf(group);
+      ask(
+        'C',
+        'sum',
+        group.map((c) => linkOf(c, due.due_date, 'installment', c.amount)),
+        { expected: due.expected, due },
+        `sum:${signature(group)}`
+      );
+    };
+    // To the cent of the plan, from any payee on one day, or from one payee or the category on
+    // any days near the due date.
+    const together = (group: readonly Candidate[]) =>
+      group.every((c) => c.day === group[0]!.day) ||
+      group.every((c) => c.key === group[0]!.key && c.key !== '') ||
+      group.every(inCategory);
+    for (const due of open()) {
+      if (due.expected === null) continue;
+      const target = cents(due.expected);
+      const options = near(parts, due.day, PAYEE_WINDOW_DAYS).filter(
+        (c) => !c.used && cents(c.amount) < target
+      );
+      let best: Candidate[] | null = null;
+      const byCents = new Map<number, Candidate[]>();
+      for (const c of options) {
+        const list = byCents.get(cents(c.amount)) ?? [];
+        list.push(c);
+        byCents.set(cents(c.amount), list);
+      }
+      for (const a of options) {
+        for (const b of byCents.get(target - cents(a.amount)) ?? []) {
+          if (b.id <= a.id || !together([a, b])) continue;
+          if (best === null || Math.abs(a.day - b.day) < Math.abs(best[0]!.day - best[1]!.day)) {
+            best = [a, b];
+          }
+        }
+      }
+      if (best === null) {
+        // Three parts: only among one day's charges, one payee's or the category's.
+        const small = options.filter(inCategory).slice(0, 40);
+        const days = new Map<number, Candidate[]>();
+        for (const c of options) days.set(c.day, [...(days.get(c.day) ?? []), c]);
+        for (const group of [
+          small,
+          ...[...days.values()].filter((d) => d.length >= 3 && d.length <= 12),
+        ]) {
+          for (let i = 0; i < group.length && best === null; i++) {
+            for (let j = i + 1; j < group.length && best === null; j++) {
+              for (let k = j + 1; k < group.length && best === null; k++) {
+                const three = [group[i]!, group[j]!, group[k]!];
+                if (cents(sumOf(three)) === target && together(three)) best = three;
+              }
+            }
+          }
+          if (best !== null) break;
+        }
+      }
+      if (best !== null) commit(due, best);
     }
-    return best ? (best.expected ?? best.pairedAmount) : null;
-  };
+    // The category's parts that repeat: the same texts in three months or more in a row, together
+    // within 10% of the plan or of what was paid either side.
+    if (category !== null) {
+      const members = parts.filter(inCategory);
+      const offer = new Map<Due, Candidate[]>();
+      for (const due of open()) {
+        const refs = beside(due);
+        if (refs.length === 0) continue;
+        const options = near(members, due.day, PAYEE_WINDOW_DAYS)
+          .filter((c) => !c.used)
+          .slice(0, 40);
+        let best: { group: Candidate[]; off: number } | null = null;
+        const consider = (group: Candidate[]) => {
+          const sum = sumOf(group);
+          for (const ref of refs) {
+            const off = Math.abs(sum - ref) / ref;
+            if (off <= 0.1 && (best === null || off < best.off)) best = { group, off };
+          }
+        };
+        for (let i = 0; i < options.length; i++) {
+          for (let j = i + 1; j < options.length; j++) {
+            consider([options[i]!, options[j]!]);
+            for (let k = j + 1; k < options.length; k++)
+              consider([options[i]!, options[j]!, options[k]!]);
+          }
+        }
+        if (best !== null) offer.set(due, (best as { group: Candidate[] }).group);
+      }
+      const offered = [...offer.keys()].sort((a, b) => a.index - b.index);
+      for (let i = 0; i < offered.length;) {
+        const sig = signature(offer.get(offered[i]!)!);
+        let j = i + 1;
+        while (
+          j < offered.length &&
+          offered[j]!.index === offered[j - 1]!.index + 1 &&
+          signature(offer.get(offered[j]!)!) === sig
+        ) {
+          j++;
+        }
+        if (j - i >= RUN_LENGTH) {
+          for (const due of offered.slice(i, j)) {
+            const group = offer.get(due)!;
+            if (!due.taken && group.every((c) => !c.used)) commit(due, group);
+          }
+        }
+        i = j;
+      }
+    }
+  }
+
+  // ── C: the linked payments' category near a due date ──
+  if (category !== null) {
+    const members = candidates.filter((c) => c.identity === 'none' && c.outflow && inCategory(c));
+    const pairs: { due: Due; c: Candidate; apart: number }[] = [];
+    for (const due of open()) {
+      for (const c of near(members, due.day, PAYEE_WINDOW_DAYS)) {
+        if (!c.used && installmentSized(c, due))
+          pairs.push({ due, c, apart: Math.abs(c.day - due.day) });
+      }
+    }
+    pairs.sort((a, b) => a.apart - b.apart || a.c.id - b.c.id);
+    for (const { due, c } of pairs) {
+      if (due.taken || c.used) continue;
+      due.taken = true;
+      c.used = true;
+      due.pairedAmount = c.amount;
+      ask(
+        'C',
+        'category',
+        [linkOf(c, due.due_date, 'installment', c.amount)],
+        {
+          expected: due.expected,
+          due,
+        },
+        `category:${c.key}`
+      );
+    }
+  }
+
+  // ── D: what is left of the loan's payee ──
   for (const c of candidates) {
     if (c.used || c.identity === 'none') continue;
     if (c.inflow) {
       if (c.amount >= Number(loan.principal) * 0.5) {
         c.used = true;
-        ask('D', 'role', [linkOf(c, c.date, 'payout', c.amount)], {
-          amount: c.amount,
-          add_to_plan: true,
-        });
+        ask('D', 'role', [linkOf(c, c.date, 'payout', c.amount)], { add_to_plan: true });
       }
       continue;
     }
     if (!c.outflow) continue;
-    const installment = typical(c.day);
-    if (installment === null) continue;
-    c.used = true;
-    if (c.amount > installment * 1.5) {
-      ask('D', 'role', [linkOf(c, c.date, 'extra', c.amount)], {
-        amount: c.amount,
-        add_to_plan: true,
-      });
-    } else if (c.amount < installment * 0.25) {
-      ask('D', 'role', [linkOf(c, c.date, 'fee', c.amount)], {
-        amount: c.amount,
-        add_to_plan: true,
-      });
-    } else {
-      let nearest: Due | null = null;
+    // The open due date it most likely pays: the nearest before it, up to two months back (a late
+    // payment), else the nearest after it within the payee's window. Never one that is paid.
+    let pays: Due | null = null;
+    for (const due of dues) {
+      if (due.taken) continue;
+      const late = c.day - due.day;
+      if (late >= 0 && late <= LATE_DAYS && (pays === null || due.day > pays.day)) pays = due;
+    }
+    if (pays === null) {
       for (const due of dues) {
-        if (nearest === null || Math.abs(due.day - c.day) < Math.abs(nearest.day - c.day))
-          nearest = due;
+        const early = due.day - c.day;
+        if (
+          !due.taken &&
+          early > 0 &&
+          early <= PAYEE_WINDOW_DAYS &&
+          (pays === null || due.day < pays.day)
+        ) {
+          pays = due;
+        }
       }
-      if (nearest) {
-        ask('B', 'unplaced', [linkOf(c, nearest.due_date, 'installment', c.amount)], {
-          amount: c.amount,
-          expected: nearest.expected,
-        });
-      }
+    }
+    let nearest: Due | null = null;
+    for (const due of dues) {
+      if (nearest === null || Math.abs(due.day - c.day) < Math.abs(nearest.day - c.day))
+        nearest = due;
+    }
+    const installment = nearest ? reference(nearest) : null;
+    if (installment === null) continue;
+    if (c.amount > installment * 1.5) {
+      c.used = true;
+      ask('D', 'role', [linkOf(c, c.date, 'extra', c.amount)], { add_to_plan: true });
+    } else if (c.amount < installment * 0.25) {
+      c.used = true;
+      ask('D', 'role', [linkOf(c, c.date, 'fee', c.amount)], { add_to_plan: true });
+    } else if (pays !== null) {
+      c.used = true;
+      pays.taken = true;
+      ask('B', 'unplaced', [linkOf(c, pays.due_date, 'installment', c.amount)], {
+        expected: pays.expected,
+      });
     }
   }
 
+  // ── One question per group: due dates in a row of one kind and one text ──
   found.sort((a, b) => a.due_date.localeCompare(b.due_date) || a.transaction_id - b.transaction_id);
-  questions.sort((a, b) => a.from.localeCompare(b.from) || a.key.localeCompare(b.key));
   const foundDue = new Set(found.map((link) => link.due_date));
   const askedDue = new Set<string>();
-  for (const question of questions) {
-    for (const link of question.links) {
+  for (const entry of entries) {
+    for (const link of entry.links) {
       if (
         link.role === 'installment' &&
         byDate.has(link.due_date) &&
@@ -814,12 +1070,39 @@ export function proposeLoanHistory(input: ProposeInput): LoanHistoryProposal {
       }
     }
   }
-  const notFound = dues
-    .filter(
-      (due) =>
-        !linkedDue.has(due.due_date) && !foundDue.has(due.due_date) && !askedDue.has(due.due_date)
-    )
-    .map((due) => due.due_date);
+  const missing = new Set(
+    dues
+      .filter(
+        (due) =>
+          !linkedDue.has(due.due_date) && !foundDue.has(due.due_date) && !askedDue.has(due.due_date)
+      )
+      .map((due) => due.index)
+  );
+  const questions: MatchQuestion[] = [];
+  const grouped = new Map<string, Entry[]>();
+  for (const entry of entries) {
+    if (entry.group === null || entry.due === null) questions.push(questionOf([entry]));
+    else grouped.set(entry.group, [...(grouped.get(entry.group) ?? []), entry]);
+  }
+  for (const list of grouped.values()) {
+    list.sort((a, b) => a.due!.index - b.due!.index);
+    let run: Entry[] = [];
+    for (const entry of list) {
+      const last = run[run.length - 1];
+      // A due date nothing pays between two of them ends the run.
+      let gap = false;
+      if (last)
+        for (let i = last.due!.index + 1; i < entry.due!.index; i++) if (missing.has(i)) gap = true;
+      if (last && gap) {
+        questions.push(questionOf(run));
+        run = [];
+      }
+      run.push(entry);
+    }
+    if (run.length > 0) questions.push(questionOf(run));
+  }
+  questions.sort((a, b) => a.from.localeCompare(b.from) || a.key.localeCompare(b.key));
+  const notFound = dues.filter((due) => missing.has(due.index)).map((due) => due.due_date);
 
   return {
     loan_id: loan.id,

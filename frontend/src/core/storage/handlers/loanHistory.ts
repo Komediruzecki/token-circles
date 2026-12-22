@@ -4,6 +4,7 @@
  * worker/src/routes/loanHistory.ts answers them. The loan is the profile the request names
  * (X-Profile-Id), else the active one; the rows go to the loan's own profile.
  */
+import { isCatchAll } from '../../../../../shared/guidance/kinds'
 import {
   checkLinkRun,
   checkNotThisLoan,
@@ -102,6 +103,7 @@ async function proposalInputOf(loan: Record<string, any>, today: string): Promis
       amount_local: row.amount_local ?? null,
       currency: row.currency ?? null,
       account_id: row.account_id ?? null,
+      category_id: row.category_id ?? null,
     })
   }
   const decisions = (await db.getAllFromIndex(LOAN_DECISIONS_STORE, 'by_loan', loan.id)) as Record<
@@ -149,6 +151,11 @@ async function proposalInputOf(loan: Record<string, any>, today: string): Promis
     payeePattern: bill?.payee_pattern ?? null,
     billDay: bill ? bankDayOf(bill) : null,
     historyFrom,
+    catchAllCategories: (
+      (await db.getAllFromIndex('categories', 'by_profile', pid)) as Record<string, any>[]
+    )
+      .filter((row) => isCatchAll(row.name))
+      .map((row) => row.id as number),
   }
 }
 

@@ -128,9 +128,12 @@ describe('proposeLoanHistory on the audit loan', () => {
 
   it("today's rate only: ticks nothing the plan does not have, and asks in runs", () => {
     const { proposal } = propose('2026-12-21', 'today rate')
-    const runs = proposal.questions.filter((q) => q.kind === 'amount-run')
+    const runs = proposal.questions.filter((q) => q.kind === 'amount')
     expect(runs.length).toBeGreaterThan(0)
-    expect(runs[0]).toMatchObject({ tier: 'B', amount: 340.57 })
+    expect(runs[0]!.tier).toBe('B')
+    expect(runs[0]!.amount_min).toBeLessThanOrEqual(340.57)
+    expect(runs[0]!.amount_max).toBeGreaterThanOrEqual(340.57)
+    expect(Math.max(...runs.map((q) => q.months))).toBeGreaterThan(10)
     expect(proposal.questions.some((q) => q.kind === 'schedule-only')).toBe(false)
   })
 
