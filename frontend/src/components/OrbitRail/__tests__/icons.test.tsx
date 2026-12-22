@@ -35,7 +35,7 @@ const GROUPS: RailGroupId[] = ['planning', 'calculators', 'reports', 'tools']
 
 describe('the rail icon set', () => {
   it('has a glyph for every page the router knows, except the 404, and for nothing else', () => {
-    expect(RAIL_PAGES).toHaveLength(22)
+    expect(RAIL_PAGES).toHaveLength(23)
     expect(Object.keys(PAGE_ICONS).sort()).toEqual([...RAIL_PAGES].sort())
   })
 

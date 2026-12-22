@@ -1,6 +1,6 @@
 /**
  * Smart Guided Tour E2E Suite:
- * 1. Full Tour (all 58 steps) on the seeded account:
+ * 1. Full Tour (all 59 steps) on the seeded account:
  *    - Auto-switches Dashboard focus back to Overview and Settings tab back to General,
  *      and switches Analytics to Flow & Heatmap for the Sankey step.
  *    - Resets scroll cleanly to the top on cross-page switches.
@@ -125,7 +125,7 @@ async function openTourModal(page: Page) {
 }
 
 test.describe('Smart Guided Tours', () => {
-  test('Full Tour (58 steps) on seeded account resets scroll on page switches and spotlights every step cleanly @smoke', async ({
+  test('Full Tour (59 steps) on seeded account resets scroll on page switches and spotlights every step cleanly @smoke', async ({
     page,
   }) => {
     test.setTimeout(120_000)
@@ -194,8 +194,8 @@ test.describe('Smart Guided Tours', () => {
       stepNum++
     }
 
-    // All 58 steps walked cleanly on the seeded account.
-    expect(seenTitles).toHaveLength(58)
+    // All 59 steps walked cleanly on the seeded account.
+    expect(seenTitles).toHaveLength(59)
     expect(seenTitles).toContain('transactions:Smart filters')
     expect(seenTitles).toContain('transactions:Transaction table')
     expect(seenTitles).toContain('analytics:Cash flow')
