@@ -217,8 +217,14 @@ export async function loanPaymentsLink(
     ) {
       return refuseWith(409, LOAN_HISTORY_MESSAGES.chargeTakenByLoan)
     }
-    if ((await decisions.index('by_pair').count([loan.id, id])) > 0) {
-      return refuseWith(409, LOAN_HISTORY_MESSAGES.notThisLoan)
+    const decision = (await decisions.index('by_pair').get([loan.id, id])) as
+      { id: number } | undefined
+    if (decision) {
+      // The person's own pick takes their "Not this loan" back: their last word counts.
+      if (links.some((l) => l.transaction_id === id && l.found_by !== 'person')) {
+        return refuseWith(409, LOAN_HISTORY_MESSAGES.notThisLoan)
+      }
+      await decisions.delete(decision.id)
     }
   }
   const own = (await loanPayments.index('by_loan').getAll(loan.id)) as Record<string, unknown>[]
@@ -318,4 +324,28 @@ export async function loanNotThisLoan(
   }
   await tx.done
   return json({ ok: true, unlinked })
+}
+
+/** DELETE /loans/:id/not-this-loan: take a "Not this loan" back, so the transactions can be offered again. */
+export async function loanNotThisLoanUndo(
+  params: Record<string, string>,
+  body: unknown,
+  headers?: HeadersInit
+): Promise<Response> {
+  const loan = await loanOf(params, headers)
+  if (loan instanceof Response) return loan
+  const checked = checkNotThisLoan(body)
+  if (!checked.ok) return refuse(checked.fields)
+  const db = await getDB()
+  const tx = db.transaction(LOAN_DECISIONS_STORE, 'readwrite')
+  let removed = 0
+  for (const id of checked.value.transaction_ids) {
+    const decision = (await tx.store.index('by_pair').get([loan.id, id])) as
+      { id: number; profile_id: number } | undefined
+    if (!decision || decision.profile_id !== loan.profile_id) continue
+    await tx.store.delete(decision.id)
+    removed += 1
+  }
+  await tx.done
+  return json({ ok: true, removed })
 }

@@ -179,8 +179,9 @@ function refusalOf(err: unknown): string | null {
 }
 
 // Link a run: the rows the person confirmed, all or none, under one run id. Writes link rows only:
-// no transaction, bill or bill payment changes. Each transaction must be the loan's profile's, pay
-// no bill and no other loan, and not be one the person said is not this loan's.
+// no transaction, bill or bill payment changes, and a "Not this loan" the person's own pick takes
+// back. Each transaction must be the loan's profile's, pay no bill and no other loan, and not be
+// one the person said is not this loan's unless they picked it themselves (found_by 'person').
 loanHistoryRoutes.post('/api/loans/:id/payments', requireAuth, async (c) => {
   const pid = await getProfileId(c);
   const loan = await loanOr404(c.env, c.req.param('id'), pid);
@@ -202,7 +203,7 @@ loanHistoryRoutes.post('/api/loans/:id/payments', requireAuth, async (c) => {
       `SELECT loan_id, transaction_id, due_date, role FROM loan_payments WHERE transaction_id ${list.sql}`
     ).bind(list.param),
     DB.prepare(
-      `SELECT transaction_id FROM loan_match_decisions WHERE loan_id = ? AND transaction_id ${list.sql} LIMIT 1`
+      `SELECT transaction_id FROM loan_match_decisions WHERE loan_id = ? AND transaction_id ${list.sql}`
     ).bind(loan.id, list.param),
     DB.prepare(
       `SELECT due_date, role FROM loan_payments WHERE loan_id = ? AND transaction_id IS NULL`
@@ -228,8 +229,19 @@ loanHistoryRoutes.post('/api/loans/:id/payments', requireAuth, async (c) => {
   ) {
     throw new HttpError(409, LOAN_HISTORY_MESSAGES.chargeTakenByLoan);
   }
-  if ((refused?.results ?? []).length > 0)
+  // A charge the person said is not this loan's comes back only by the person's own pick: their
+  // last word counts, and the link clears the "Not this loan".
+  const refusedIds = new Set(
+    ((refused?.results ?? []) as { transaction_id: number }[]).map((row) => row.transaction_id)
+  );
+  if (
+    links.some(
+      (l) =>
+        l.transaction_id !== null && refusedIds.has(l.transaction_id) && l.found_by !== 'person'
+    )
+  ) {
     throw new HttpError(409, LOAN_HISTORY_MESSAGES.notThisLoan);
+  }
   const outsideKey = new Set(
     ((outside?.results ?? []) as { due_date: string; role: string }[]).map(
       (row) => `${row.due_date}|${row.role}`
@@ -253,19 +265,20 @@ loanHistoryRoutes.post('/api/loans/:id/payments', requireAuth, async (c) => {
   try {
     // One statement, so the run is in whole or not at all; the triggers of migration 0070 refuse
     // a transaction another device linked to a bill or another loan meanwhile.
-    const result = await db.run(
-      DB,
-      `INSERT INTO loan_payments
-         (profile_id, loan_id, transaction_id, due_date, role, amount, found_by, run_id)
-       SELECT ?1, ?2, json_extract(value, '$.t'), json_extract(value, '$.d'),
-              json_extract(value, '$.r'), json_extract(value, '$.a'), json_extract(value, '$.f'), ?3
-         FROM json_each(?4)`,
-      loan.profile_id,
-      loan.id,
-      runId,
-      rows
-    );
-    written = result.meta.changes ?? 0;
+    const [, result] = await db.batch(DB, [
+      DB.prepare(
+        `DELETE FROM loan_match_decisions WHERE loan_id = ? AND transaction_id IN
+           (SELECT json_extract(value, '$.t') FROM json_each(?) WHERE json_extract(value, '$.f') = 'person')`
+      ).bind(loan.id, rows),
+      DB.prepare(
+        `INSERT INTO loan_payments
+           (profile_id, loan_id, transaction_id, due_date, role, amount, found_by, run_id)
+         SELECT ?1, ?2, json_extract(value, '$.t'), json_extract(value, '$.d'),
+                json_extract(value, '$.r'), json_extract(value, '$.a'), json_extract(value, '$.f'), ?3
+           FROM json_each(?4)`
+      ).bind(loan.profile_id, loan.id, runId, rows),
+    ]);
+    written = result?.meta.changes ?? 0;
   } catch (err) {
     const refusal = refusalOf(err);
     if (refusal) throw new HttpError(409, refusal);
@@ -316,4 +329,20 @@ loanHistoryRoutes.post('/api/loans/:id/not-this-loan', requireAuth, async (c) =>
     ).bind(loan.profile_id, loan.id, list.param),
   ]);
   return c.json({ ok: true, unlinked: unlinked?.meta.changes ?? 0 });
+});
+
+// Take a "Not this loan" back: the transactions can be offered for the loan again.
+loanHistoryRoutes.delete('/api/loans/:id/not-this-loan', requireAuth, async (c) => {
+  const pid = await getProfileId(c);
+  const loan = await loanOr404(c.env, c.req.param('id'), pid);
+  const { transaction_ids: ids } = accept(checkNotThisLoan(await c.req.json().catch(() => null)));
+  const list = db.inList(ids);
+  const result = await db.run(
+    c.env.DB,
+    `DELETE FROM loan_match_decisions WHERE loan_id = ? AND profile_id = ? AND transaction_id ${list.sql}`,
+    loan.id,
+    loan.profile_id,
+    list.param
+  );
+  return c.json({ ok: true, removed: result.meta.changes ?? 0 });
 });

@@ -81,6 +81,7 @@ export { goalsContribute, goalsCreate, goalsDelete, goalsList, goalsUpdate } fro
 export {
   loanHistoryGet,
   loanNotThisLoan,
+  loanNotThisLoanUndo,
   loanPaymentsLink,
   loanPaymentsTakeBack,
 } from './handlers/loanHistory'
