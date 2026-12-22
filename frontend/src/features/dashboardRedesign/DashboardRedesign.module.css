@@ -28,8 +28,10 @@
   flex-direction: column;
   gap: 16px;
   min-width: 0;
+  /* No fill mode: held at its last frame, the fade kept the view a layer of its own for good, and a
+     bill's editor opened in it lay under the page's header and its add button. */
   animation: focusLayoutFade var(--motion-fast, 120ms)
-    var(--ease-standard, cubic-bezier(0.22, 1, 0.36, 1)) both;
+    var(--ease-standard, cubic-bezier(0.22, 1, 0.36, 1));
 }
 
 @keyframes focusLayoutFade {
