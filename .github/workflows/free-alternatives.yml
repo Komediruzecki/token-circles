@@ -1,0 +1,44 @@
+name: Free Alternatives Check
+
+# Once a month: are the pages and the projects in shared/freeAlternatives.json still what the app
+# says they are? scripts/check-free-alternatives.mjs says what it looks for and why a site that
+# turns GitHub's addresses away is not a dead link.
+#
+# It keeps one issue at most: it rewrites the open one instead of opening a second, and opens none
+# when nothing is found. It changes no file, and no secret is used: only this workflow's own token,
+# which can read the code and write issues.
+
+on:
+  schedule:
+    - cron: '23 6 2 * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+# Two runs at once could each find no open issue and open one.
+concurrency:
+  group: free-alternatives-check
+
+jobs:
+  check:
+    name: Check links and projects
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+
+      - name: Check every link and project
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/check-free-alternatives.mjs --issue --repo "$GITHUB_REPOSITORY"

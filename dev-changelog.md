@@ -50,6 +50,26 @@ All notable changes to Token Circles are documented here. The format is based on
 - **The households guide** said an invite is a token to send by hand. 6.0.0 already emails
   invites, without one; the guide says what happens now, with mail off too.
 
+### A monthly look at the free alternatives' links and projects
+
+- **`scripts/check-free-alternatives.mjs`**, run by `.github/workflows/free-alternatives.yml` on the
+  2nd of each month and by hand. It asks for every address in `shared/freeAlternatives.json`, and
+  asks GitHub, GitLab, Codeberg and Gitea about every project. It reports a page that is gone (404, 410
+  or no such site, asked twice), one that leads to another site or drops a deep link on the front
+  page, a project that is archived, renamed or under another licence, and what the app stops
+  showing within 62 days because nobody has checked it for twelve months.
+- **A refusal is not a dead link.** Sites turn GitHub's addresses away, so a 403, a 429, a server
+  error or a timeout is written in the run's log only.
+- **One issue at most.** It rewrites the open issue it opened itself, found by its author and a
+  marker in its text, and opens none when there is nothing to say. When nothing is left the issue
+  says so, for a person to close. Text that comes from a site is written as code, so it can mention
+  nobody. The workflow's own token is all it has: `contents: read`, `issues: write`.
+- **An issue form**, `free_alternative.yml`: a missing alternative, a correction, or a subscription
+  the app has nothing for.
+- **Tests.** `freeAlternativesCheck.test.ts`: what each answer means, the forges, licences, the dates,
+  the issue's three cases, and the workflow's schedule and rights. The artifact guard watches the
+  new workflow, as it does every other.
+
 ### Example data is made up, by rule
 
 - `AGENTS.md`, `CONTRIBUTING.md` and the PR checklist say it: tests, docs, changelogs, PR texts and

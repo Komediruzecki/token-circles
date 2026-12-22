@@ -1,0 +1,54 @@
+name: Free alternative
+description: Suggest a free alternative to a subscription, or correct one the app shows
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        The app shows these when you open a subscription. They live in [shared/freeAlternatives.json](https://github.com/Komediruzecki/token-circles/blob/main/shared/freeAlternatives.json).
+
+        Issues are public: name the service, not your own bill or what you pay.
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What is it about?
+      options:
+        - A free alternative that is missing
+        - Something the app says that is wrong or out of date
+        - A subscription the app has nothing for
+    validations:
+      required: true
+  - type: input
+    id: subscription
+    attributes:
+      label: Subscription
+      placeholder: 'e.g. Dropbox'
+    validations:
+      required: true
+  - type: input
+    id: alternative
+    attributes:
+      label: The free alternative and its own page
+      description: The maker's page, not a review or a referral link
+      placeholder: 'e.g. Syncthing, https://syncthing.net/'
+  - type: textarea
+    id: give-up
+    attributes:
+      label: What do you give up by switching?
+      description: What the paid one does and the free one doesn't. If you use it yourself, say so
+  - type: textarea
+    id: wrong
+    attributes:
+      label: What is wrong, and where can it be read?
+      description: For a correction, with a link to the page that says so
+  - type: input
+    id: country
+    attributes:
+      label: Only in some countries?
+      placeholder: 'e.g. Croatia'
+  - type: checkboxes
+    id: terms
+    attributes:
+      label: Before you send it
+      options:
+        - label: It is free to use, not a trial, and it doesn't break the terms of the service it stands in for

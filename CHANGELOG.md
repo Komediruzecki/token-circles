@@ -11,6 +11,7 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Added
 
 - **Free alternatives to a subscription.** Open one in Bills or from the Dashboard to see what's free instead, what you'd give up and how long the move takes, next to what it costs you a year. The list is in the app: nobody is told what you pay for, and no link earns anyone money.
+- **Know a free alternative the app should show, or one it gets wrong?** There is a form for it on GitHub, under New issue.
 
 ### Fixed
 
