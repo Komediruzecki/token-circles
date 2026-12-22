@@ -22,6 +22,7 @@
  */
 import { addCalendarMonths } from '../calendarMonths';
 import { excludedCategoryIds } from '../dataScope';
+import { flowsPerMonth } from '../guidance/facts';
 import { amortize, loanStatus, roundToCent } from '../loanSchedule';
 import { payeeKey, payeeText } from '../payeeText';
 import { MIN_MONTHS_FOR_AVERAGES } from '../retirementSettings';
@@ -67,6 +68,7 @@ export interface CarEntriesInput {
     id: number;
     name: string;
     type?: unknown;
+    parent_id?: number | null;
     profile_id: number;
   })[];
   bills: readonly {
@@ -136,6 +138,11 @@ export interface CarEntries {
   categories: { id: number; name: string; profile: number }[];
   bills: EntryBill[];
   loans: EntryLoan[];
+  /**
+   * What came in, and what of it was kept, a month on average over `months`, in cents. Null with no
+   * average to make, or nothing that came in.
+   */
+  pay: { income: number; kept: number } | null;
 }
 
 const cents = (amount: number): number => Math.round(roundToCent(amount) * 100);
@@ -262,6 +269,7 @@ export function carEntries(input: CarEntriesInput): CarEntries {
       cents: Math.round(monthlyEquivalent(Number(bill.amount) || 0, bill.frequency) * 1200),
     }))
     .sort((a, b) => a.id - b.id);
+  const flows = flowsPerMonth({ transactions: inWindow, categories: input.categories }, months);
   const used = new Set([...found, ...bills].map((one) => one.category));
   return {
     months,
@@ -272,6 +280,10 @@ export function carEntries(input: CarEntriesInput): CarEntries {
       .sort((a, b) => a.id - b.id),
     bills,
     loans: input.loans.flatMap((loan) => loanFound(loan, today) ?? []).sort((a, b) => a.id - b.id),
+    pay:
+      flows.income > 0
+        ? { income: cents(flows.income), kept: cents(flows.income - flows.spending) }
+        : null,
   };
 }
 

@@ -38,6 +38,29 @@ export function carForm(fields: Record<string, unknown> = {}) {
           { from: 'payee', id: 'example parking', part: null },
           { from: 'loan', id: 4, part: 'loan' },
         ],
+        whatIf: {
+          ...emptyCarPlan().whatIf,
+          passes: 2,
+          passCity: 'split',
+          passPrice: 36.5,
+          taxiKm: 80,
+          taxiPrice: 1.1,
+          taxiStart: 0,
+          rentDays: 0,
+          rentPrice: 39.99,
+          lessKm: 7500,
+          pay: 2100.5,
+          cheaper: { ...emptyCarPlan().whatIf.cheaper, price: 3900, registeredYear: 2011 },
+          electric: { ...emptyCarPlan().whatIf.electric, use: 16.5, energyPrice: 0.1899 },
+          another: {
+            ...emptyCarPlan().whatIf.another,
+            down: 0,
+            loanYears: 6,
+            loanRate: 4.75,
+            kmPerYear: 20000,
+            insurance: 480,
+          },
+        },
         ...fields,
       },
     ],
@@ -113,6 +136,14 @@ export const carCosts = [
             owed: { amount: 1000 },
             costs: { service: { amount: 'a lot', per: 'week' } },
             picks: [{ from: 'loan', id: 4, part: 'energy' }],
+            whatIf: {
+              passes: 1.5,
+              passCity: 'atlantis',
+              rentDays: 32,
+              pay: 0,
+              cheaper: { price: 0 },
+              another: { loanYears: 11, down: -1 },
+            },
           },
         ],
       });
@@ -127,6 +158,13 @@ export const carCosts = [
         'cars.1.costs.service.amount': M.cost,
         'cars.1.costs.service.per': M.per,
         'cars.1.picks': M.picks,
+        'cars.1.whatIf.passes': M.times,
+        'cars.1.whatIf.passCity': M.passCity,
+        'cars.1.whatIf.rentDays': M.times,
+        'cars.1.whatIf.pay': M.pay,
+        'cars.1.whatIf.cheaper.price': M.price,
+        'cars.1.whatIf.another.loanYears': M.loanYears,
+        'cars.1.whatIf.another.down': M.down,
       });
       expect(refused.body.error).toBe(Object.values(refused.body.fields).join(' '));
 
@@ -157,6 +195,7 @@ export const carCosts = [
         categories: [],
         bills: [],
         loans: [],
+        pay: null,
       });
 
       const fuel = await addCategory(api, expect, 'Fuel');
@@ -264,6 +303,10 @@ export const carCosts = [
       });
       expect(owed.debt).toHaveLength(owed.owed / 50000);
       expect(owed.debt.at(-1)).toEqual({ interest: 0, principal: 50000, left: 0 });
+
+      // 700 came in over the three months, and 753.85 went out: the installment and the
+      // other profile's parking are spending too.
+      expect(both.pay).toEqual({ income: 23333, kept: -1795 });
 
       // One profile in view reads its own alone.
       expect((await read(api)).groups.map((group) => group.name)).toEqual(['Tidemark Petrol']);

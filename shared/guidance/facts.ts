@@ -798,6 +798,20 @@ export function spendingPerMonth(
 }
 
 /**
+ * A month's income and spending on average over `months`, counted as the circles count them:
+ * transfers, money only moved and categories excluded from totals left out. Car Costs reads this for
+ * the pay a car is measured against (shared/carCosts/entries.ts). Zero of each over no months.
+ */
+export function flowsPerMonth(
+  input: Pick<GuidanceInput, 'transactions' | 'categories'>,
+  months: readonly string[]
+): { income: number; spending: number } {
+  const sums = sumWindow(input, months);
+  const count = Math.max(1, months.length);
+  return { income: sums.income / count, spending: sums.spending / count };
+}
+
+/**
  * Invested money: the investment accounts' balances or the portfolio, whichever holds more, and
  * the savings held elsewhere. The app cannot tell which holdings an investment account's balance
  * already counts, so it never adds the two: counting both could place someone a circle further
