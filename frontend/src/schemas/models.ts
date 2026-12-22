@@ -17,6 +17,7 @@ export const ProfileSchema = z.object({
     .or(z.number().transform((n) => !!n))
     .optional(),
   household_name: z.string().nullable().optional(),
+  currency: z.string().nullable().optional(),
 })
 
 export const CategorySchema = z.object({

@@ -21,6 +21,7 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **A profile is in its own currency on every device.** One in dollars read in euros on any phone or computer but the one it was set up on.
 - **Buttons in Settings > Household always take.** A press on Send invite could get lost while the list was being read again.
 
 ## [6.0.2] — 2026-12-23

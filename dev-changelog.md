@@ -25,6 +25,30 @@ All notable changes to Token Circles are documented here. The format is based on
 - The Dashboard's page tests no longer work the circles out: that read went on after a test had ended and failed the run
   now and then with "storage.getItem is not a function".
 
+### A profile's base currency is the profile's, on every device
+
+- **What was wrong.** Amounts are formatted in `getLocalCurrency()`, which read `localCurrency`
+  from this browser, and only Settings and the setup wizard ever wrote it. Signed in on a second
+  device, a USD profile showed "€1,234.50", and an entry added there was filed in EUR with its
+  amount taken as base currency. Two profiles of one account in different currencies always showed
+  the same symbol.
+- **`GET /api/profiles` answers each profile's `currency`** (both runtimes; null while none was
+  chosen; the browser keeps one for all its profiles). App shows the open profile's
+  (`core/shownCurrency.ts`), at start-up, on a switch, and after a reconnect reads the list again.
+- **`getLocalCurrency()` follows a change**: read in JSX or an effect, a page that is already open is
+  written again. `localCurrency` stays as the first screen's answer, before the list is in.
+- **Settings no longer writes this browser's currency over the profile's.** On opening it sent PUT
+  with whatever the browser held, which the lock on a base currency only stops once the profile has
+  accounts or entries: opening Settings on a new device turned an empty GBP profile into a EUR one.
+  It now sends it only for a profile that has none.
+- **The wizard saves the currency on the profile.** It was kept in the browser until a first
+  account was made, so without one the Worker went on taking the profile for a euro one. Over a
+  profile that holds amounts, or examples kept in this browser, another currency is refused at the
+  currency. The hint said accounts can hold other currencies; both runtimes refuse one that does.
+- **Tests.** `base-currency-devices.spec.ts` (a second device, Settings on it, a switch between two
+  profiles; all three fail before), `worker/test/profile-currency.test.ts`, `shownCurrency.test.ts`,
+  `onboardingOverExamples.test.tsx`.
+
 ### Settings > Household keeps its rows, and the sidebar folds without a flash
 
 - **Rows that stay** (`HouseholdManager.tsx`). Households, their members and pending invites, the

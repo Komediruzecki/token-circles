@@ -17,6 +17,7 @@ import {
   profileNameTaken,
   renamesProfile,
 } from '../../../shared/profileSchema';
+import { readCurrencyCode } from '../../../shared/settingsSchema';
 
 // Profile management — full port of backend/routes/profiles.js. Profiles belong to the
 // authenticated user (UNIQUE(user_id, name)); data is scoped by profile_id.
@@ -47,14 +48,15 @@ async function ownProfiles(c: Context<AppEnv>): Promise<{ id: number; name: stri
 profilesRoutes.get('/api/profiles', requireAuth, async (c) => {
   const userId = c.get('userId');
   await ensureProfile(c); // never return an empty list — old/profile-less accounts get a default
-  const rows = await db.all(
+  const rows = await db.all<{ currency: string | null }>(
     c.env.DB,
     `SELECT p.id, p.name, p.user_id, p.created_at, p.household_id, p.visibility,
        CASE WHEN p.user_id = ? THEN 1 ELSE 0 END AS is_owner,
        h.name AS household_name,
        (SELECT COUNT(*) FROM transactions t WHERE t.profile_id = p.id) AS transaction_count,
        (SELECT COUNT(*) FROM accounts a WHERE a.profile_id = p.id) AS account_count,
-       (SELECT COUNT(*) FROM budgets b WHERE b.profile_id = p.id) AS budget_count
+       (SELECT COUNT(*) FROM budgets b WHERE b.profile_id = p.id) AS budget_count,
+       (SELECT s.value FROM settings s WHERE s.key = 'currency' AND s.profile_id = p.id) AS currency
      FROM profiles p
      LEFT JOIN households h ON h.id = p.household_id
      WHERE p.user_id = ?
@@ -71,7 +73,8 @@ profilesRoutes.get('/api/profiles', requireAuth, async (c) => {
     userId,
     userId
   );
-  return c.json(rows);
+  // Every device shows a profile's amounts in its base currency (frontend/src/core/shownCurrency.ts).
+  return c.json(rows.map((row) => ({ ...row, currency: readCurrencyCode(row.currency) })));
 });
 
 // POST — create a profile. The rules and their words are shared/profileSchema.ts, which
