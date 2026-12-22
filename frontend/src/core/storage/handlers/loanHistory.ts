@@ -141,6 +141,7 @@ async function proposalInputOf(loan: Record<string, any>, today: string): Promis
         role: row.role,
         amount: Number(row.amount),
         run_id: row.run_id,
+        created_at: row.created_at ?? null,
       })),
     billPayments: bill
       ? billPayments

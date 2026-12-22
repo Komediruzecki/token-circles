@@ -18,6 +18,7 @@ import { plainMessage } from '../../core/apiError'
 import { dialogFocus } from '../../utils/dialogFocus'
 import LoanForm from './LoanForm'
 import pageStyles from './LoanForm.module.css'
+import { readHistory } from './loanHistoryApi'
 import { LoanIcon } from './LoanIcon'
 import styles from './LoanPayment.module.css'
 import { chargesSource, loansOf, paymentBillNames } from './loanPaymentBinding'
@@ -31,6 +32,8 @@ import {
   LOANS_FAILED,
   WHICH_LOAN,
 } from './loanPaymentCopy'
+import { reviewCount, reviewLabel } from './loanReview'
+import { loanReviewHash } from './loanRoute'
 import type { BindResult, LoanPaymentSource, PickedLoan } from './loanPaymentBinding'
 import type { ChargesPick } from './loanPaymentCharges'
 
@@ -72,11 +75,29 @@ export function LoanPaymentPicker(props: LoanPaymentPickerProps) {
   }
   onMount(() => void load())
 
+  // Once the loan has its bill, the toast opens the review of its older payments when the matcher
+  // has some; a failed read leaves the action out, not the toast.
   const bound = (loan: PickedLoan, result: BindResult) => {
     const said = boundToast(loan.name, result)
-    showToast(said.message, said.kind)
     props.onBound?.(loan, result)
     props.onClose()
+    void readHistory(loan)
+      .then((p) => reviewCount(p))
+      .catch(() => 0)
+      .then((n) => {
+        if (n === 0) {
+          showToast(said.message, said.kind)
+          return
+        }
+        showToast(said.message, said.kind, {
+          action: {
+            label: reviewLabel(n),
+            onClick: () => {
+              window.location.hash = loanReviewHash(loan.id)
+            },
+          },
+        })
+      })
   }
 
   const pick = async (loan: PickedLoan) => {

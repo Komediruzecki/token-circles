@@ -4,13 +4,17 @@
  *
  * - `LoanPaymentStatus`, on the overview card: "Paid this month · 10 Jan" or "Not seen yet".
  * - `LoanPaymentPanel`, on the loan's page: that status, the bank's amount and day against the
- *   schedule's, with "Use the 10th" to move the schedule's payment day, and the payments seen.
+ *   schedule's, with "Use the 10th" to move the schedule's payment day, then the loan's history
+ *   in one line ("30 of 31 payments linked · last on 5 Dec 2026") that opens Month by month, and
+ *   "Review 21 payments" when the matcher has some to answer, which opens it at the review.
  *
- * Nothing shows for a loan with no bound payment. The reads follow the bills, loans and
- * transactions counters, so a payment linked anywhere in the app shows here without a reload.
- * They hold nothing up: while one is under way the page stays, with the loan's last answer.
+ * The history is read on the loan's page only (LoanDetail's createLoanHistory), never on the
+ * overview. Nothing shows for a loan with no bound payment and nothing linked or to review. The
+ * reads follow the bills, loans and transactions counters, so a payment linked anywhere in the app
+ * shows here without a reload. They hold nothing up: while one is under way the page stays, with
+ * the loan's last answer.
  */
-import { createResource, createSignal, createUniqueId, For, Show } from 'solid-js'
+import { createResource, Show } from 'solid-js'
 import {
   bankAmountOf,
   bankDayFrom,
@@ -21,7 +25,7 @@ import {
   startDateOnDay,
 } from '../../../../shared/loanPayments'
 import { answered } from '../../core/answered'
-import { apiGet, apiPut, formatDate, listRows, showToast } from '../../core/api'
+import { apiGet, apiPut, listRows, showToast } from '../../core/api'
 import { plainMessage } from '../../core/apiError'
 import { entityVersion, sharedRead } from '../../core/dataVersions'
 import { localToday } from '../../utils/period'
@@ -31,10 +35,11 @@ import {
   dayMismatchLine,
   NOT_SEEN_YET,
   paidThisMonthLine,
-  paymentsSeenLine,
   useDayLabel,
 } from './loanPaymentCopy'
+import { panelParts, reviewCount, reviewLabel } from './loanReview'
 import type { LoanPaymentBill, LoanPaymentRow } from '../../../../shared/loanPayments'
+import type { LoanHistory } from './loanHistoryApi'
 
 /** A loan as the panel reads it. */
 export interface PanelLoan {
@@ -192,13 +197,30 @@ export interface LoanPaymentPanelProps {
   canWrite: boolean
   /** Money to the cent, in the page's currency. */
   money: (amount: number) => string
+  /** The loan's history, read once on its page. */
+  history?: LoanHistory
+  /** Opens Month by month, at the review when `review` is set. */
+  onOpenSchedule?: (review: boolean) => void
+  /** The review is on the screen already (Month by month): no button to open it. */
+  reviewShown?: boolean
 }
 
 /** The loan page's section about the payment the bank takes. */
 export function LoanPaymentPanel(props: LoanPaymentPanelProps) {
   const bound = createBoundPayment(() => props.loan)
-  const [historyOpen, setHistoryOpen] = createSignal(false)
-  const historyId = createUniqueId()
+  const proposal = () => props.history?.latest() ?? null
+  const toReview = () => {
+    const p = proposal()
+    return p && props.canWrite && !props.reviewShown ? reviewCount(p) : 0
+  }
+  /** The history's line shows once something is linked, or the loan has its bill. */
+  const showsLine = () => {
+    const p = proposal()
+    return p !== null && p.counts.due > 0 && (p.counts.linked > 0 || Boolean(bound()))
+  }
+  /** A loan with its bill will have the line: its place is held while the history is first read. */
+  const holdsLine = () =>
+    props.history?.latest() === undefined && (props.history?.loading() ?? false) && Boolean(bound())
 
   const check = () => {
     const b = bound()
@@ -234,83 +256,92 @@ export function LoanPaymentPanel(props: LoanPaymentPanelProps) {
   }
 
   return (
-    <Show when={bound()}>
-      {(b) => (
-        <section
-          class={styles.payment}
-          aria-label="The payment your bank takes"
-          data-test-id="loan-payment-panel"
-        >
-          <StatusLine payments={b().payments} />
-          <Show when={check() && amountMismatchLine(check()!)}>
-            {(line) => (
-              <p class={styles.note} data-test-id="loan-payment-amount-note">
+    <Show when={bound() || showsLine() || toReview() > 0}>
+      <section
+        class={styles.payment}
+        aria-label="The payment your bank takes"
+        data-test-id="loan-payment-panel"
+      >
+        <Show when={bound()}>{(b) => <StatusLine payments={b().payments} />}</Show>
+        <Show when={check() && amountMismatchLine(check()!)}>
+          {(line) => (
+            <p class={styles.note} data-test-id="loan-payment-amount-note">
+              {line()}
+            </p>
+          )}
+        </Show>
+        <Show when={check() && dayMismatchLine(check()!)}>
+          {(line) => (
+            <div class={styles.noteRow}>
+              <p class={styles.note} data-test-id="loan-payment-day-note">
                 {line()}
               </p>
-            )}
-          </Show>
-          <Show when={check() && dayMismatchLine(check()!)}>
-            {(line) => (
-              <div class={styles.noteRow}>
-                <p class={styles.note} data-test-id="loan-payment-day-note">
-                  {line()}
-                </p>
-                <Show when={props.canWrite && landsOn(check()!.bankDay)}>
-                  <button
-                    type="button"
-                    class={styles.useDay}
-                    data-test-id="loan-payment-use-day"
-                    onClick={() => void useBankDay(check()!.bankDay!)}
-                  >
-                    {useDayLabel(check()!.bankDay!)}
-                  </button>
-                </Show>
-              </div>
-            )}
-          </Show>
-          {/* One line that opens in place: open, the list sat in the middle of the page, in the way
-              of What if, and stopped at 12 without saying so. Newest first, every one. */}
-          <Show when={b().payments.length > 0}>
-            <button
-              type="button"
-              class={styles.historyToggle}
-              aria-expanded={historyOpen()}
-              aria-controls={historyId}
-              data-test-id="loan-payment-history-toggle"
-              onClick={() => setHistoryOpen((open) => !open)}
-            >
-              <span>{paymentsSeenLine(b().payments.length, b().payments[0].paid_date)}</span>
-              <svg
-                class={styles.historyChevron}
-                classList={{ [styles.historyChevronOpen]: historyOpen() }}
-                width="16"
-                height="16"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                aria-hidden="true"
-              >
-                <path d="M6 9l6 6 6-6" />
-              </svg>
-            </button>
-            <Show when={historyOpen()}>
-              <ul id={historyId} class={styles.history} data-test-id="loan-payment-history">
-                <For each={b().payments}>
-                  {(payment) => (
-                    <li class={styles.historyRow} data-test-id="loan-payment-history-row">
-                      <span>{formatDate(payment.paid_date)}</span>
-                      <span>{props.money(payment.amount)}</span>
-                    </li>
-                  )}
-                </For>
-              </ul>
+              <Show when={props.canWrite && landsOn(check()!.bankDay)}>
+                <button
+                  type="button"
+                  class={styles.useDay}
+                  data-test-id="loan-payment-use-day"
+                  onClick={() => void useBankDay(check()!.bankDay!)}
+                >
+                  {useDayLabel(check()!.bankDay!)}
+                </button>
+              </Show>
+            </div>
+          )}
+        </Show>
+        {/* The history in one line that opens Month by month: open in place, the list sat in the
+              middle of the page, in the way of What if. */}
+        <Show when={showsLine() || toReview() > 0 || holdsLine()}>
+          <div class={styles.historyBar}>
+            <Show when={holdsLine()}>
+              <div class={styles.historyHeld} data-test-id="loan-payment-history-held" />
             </Show>
-          </Show>
-        </section>
-      )}
+            <Show when={showsLine()}>
+              <button
+                type="button"
+                class={styles.historyToggle}
+                data-test-id="loan-payment-history-toggle"
+                onClick={() => props.onOpenSchedule?.(false)}
+              >
+                <span>
+                  {panelParts(proposal()!).head}
+                  <Show when={panelParts(proposal()!).last}>
+                    {(last) => (
+                      <>
+                        {' · last on '}
+                        <span class={styles.nowrap}>{last()}</span>
+                      </>
+                    )}
+                  </Show>
+                </span>
+                <svg
+                  width="16"
+                  height="16"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M9 6l6 6-6 6" />
+                </svg>
+              </button>
+            </Show>
+            <Show when={toReview() > 0}>
+              <button
+                type="button"
+                class={styles.review}
+                data-test-id="loan-payment-review"
+                onClick={() => props.onOpenSchedule?.(true)}
+              >
+                {reviewLabel(toReview())}
+              </button>
+            </Show>
+          </div>
+        </Show>
+      </section>
     </Show>
   )
 }

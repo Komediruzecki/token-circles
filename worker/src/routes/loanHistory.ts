@@ -106,7 +106,7 @@ export async function proposalInputOf(env: Bindings, loan: Record<string, any>, 
     ),
     db.all<LoanPaymentRecord>(
       env.DB,
-      `SELECT id, transaction_id, due_date, role, amount, run_id FROM loan_payments
+      `SELECT id, transaction_id, due_date, role, amount, run_id, created_at FROM loan_payments
           WHERE loan_id = ? ORDER BY due_date, id`,
       loan.id
     ),

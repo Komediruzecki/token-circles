@@ -401,6 +401,17 @@ export const loanHistory = [
         'POST paid another way'
       );
       const kept = await history(api, expect, loan);
+      // Each run says when it was linked, and each charge its category, for the review to show.
+      const runs = kept.linked.filter((l: Json) => l.source === 'loan');
+      expect(runs.length).toBeGreaterThan(0);
+      expect(runs.every((l: Json) => typeof l.created_at === 'string' && l.created_at !== '')).toBe(
+        true
+      );
+      expect(
+        kept.linked
+          .filter((l: Json) => l.charge !== null)
+          .every((l: Json) => 'category_id' in l.charge)
+      ).toBe(true);
 
       const restored = await restoredAsIs(api, expect);
       const list = (await restored.get('/api/loans')).body as Json[];
