@@ -275,7 +275,9 @@
 
 .pill {
   position: fixed;
-  top: var(--pill-y, 0px);
+  /* Out of the window until the pointer or the keyboard has it placed (RailToken's placePill):
+     every pill fades out as the rail folds, and without a place they did it over the logo. */
+  top: var(--pill-y, -100px);
   left: calc(env(safe-area-inset-left, 0px) + var(--inset) - 4px);
   z-index: -1;
   display: flex;
