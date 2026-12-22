@@ -66,7 +66,9 @@ All notable changes to Token Circles are documented here. The format is based on
     full identity (`identity.ts` `cores`; a mark is distinctive by the share of its own charges with
     full identity). Linking a sheet's 34 entries no longer outvotes ten bank payments, so what was
     found or asked stays so whatever is answered first. Only installments teach the payee, its
-    account and its category: an extra payment or a fee linked in other words does not.
+    account and its category: an extra payment or a fee linked in other words does not, and nor
+    does a lone installment in other words beside a group of two or more (a payment the person
+    picked); with no group of two, the core is what most linked payments share, as before.
   - The category's parts that repeat decide: every group of two or three within 10% of the plan
     or of what was paid either side is listed per open due date, the texts that repeat over the
     most months in a row win (three or more; a month already paid is no gap), and where one due
