@@ -1816,6 +1816,7 @@ export async function apiPut<T = unknown>(
   return parseJsonResponse<T>(response, 'PUT', url)
 }
 
+/** A change to some of a record's fields; the ones it does not name stay as they are. */
 export async function apiPatch<T = unknown>(
   url: string,
   body: unknown,

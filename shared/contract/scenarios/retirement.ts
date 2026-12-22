@@ -356,4 +356,71 @@ export const retirement = [
       });
     }
   ),
+
+  scenario(
+    'one figure of a plan is changed by itself, and put back as it was',
+    async (api, expect) => {
+      const path = '/api/retirement/settings';
+      const change = (monthlyIncome: unknown) => api.patch(path, { monthlyIncome });
+      for (const offset of [-1, -2, -3]) {
+        await addTransaction(api, expect, {
+          description: 'Pay',
+          type: 'income',
+          amount: 1500,
+          date: dayOf(offset, 5),
+        });
+        await addTransaction(api, expect, { amount: 900, date: dayOf(offset, 12) });
+      }
+      const untouched = await settingsOf(api, expect);
+      expect(untouched.settings.monthlyIncome).toBe(1500);
+
+      // Nothing was saved: only the income is now, and the rest still follows the entries.
+      const first = await change(1370.05);
+      expectOk(expect, first, `PATCH ${path}`);
+      expect(first.body.before).toEqual({ monthlyIncome: null });
+      expect(first.body.settings).toEqual({ ...untouched.settings, monthlyIncome: 1370.05 });
+      expect((await listed(api, expect)).settings).toEqual({ monthlyIncome: 1370.05 });
+      const after = await settingsOf(api, expect);
+      expect(after.settings).toEqual(first.body.settings);
+      expect(after.filled.map((f: Json) => f.field).sort()).toEqual([
+        'lifestyles',
+        'monthlyContribution',
+        'monthlyExpenses',
+      ]);
+
+      // Back to nothing saved, not to a plan that holds today's figures.
+      const undone = await change(null);
+      expectOk(expect, undone, `PATCH ${path}`);
+      expect(undone.body.before).toEqual({ monthlyIncome: 1370.05 });
+      expect(await settingsOf(api, expect)).toEqual(untouched);
+      expect((await listed(api, expect)).settings).toEqual({});
+
+      // In a saved plan nothing but the income moves, there and back.
+      const plan = { ...untouched.settings, mode: 'advanced', netWorth: 7000, monthlyIncome: 0 };
+      const saved = await api.put(path, plan);
+      expectOk(expect, saved, `PUT ${path}`);
+      const changed = await change(1800);
+      expect(changed.body.before).toEqual({ monthlyIncome: 0 });
+      expect(changed.body.settings).toEqual({ ...saved.body.settings, monthlyIncome: 1800 });
+      await change(changed.body.before.monthlyIncome);
+      expect((await settingsOf(api, expect)).settings).toEqual(saved.body.settings);
+
+      // Refused as a whole plan is, at its field, and what it does not know is not stored.
+      for (const [wrong, words] of [
+        [-1, P.monthlyIncome],
+        ['a lot', P.monthlyIncome],
+        [1.005, P.cents],
+      ] as const) {
+        const refused = await change(wrong);
+        expect(refused.status).toBe(400);
+        expect(refused.body.fields).toEqual({ monthlyIncome: words });
+      }
+      const nothing = await api.patch(path, { somethingElse: 1 });
+      expectOk(expect, nothing, `PATCH ${path}`);
+      expect(nothing.body.before).toEqual({});
+      expect((await listed(api, expect)).settings).toEqual(saved.body.settings);
+      // Another profile's plan is not touched by any of it.
+      expect((await listed(api.other, expect)).settings).toEqual({});
+    }
+  ),
 ];

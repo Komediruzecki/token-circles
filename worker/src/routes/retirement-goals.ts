@@ -12,8 +12,13 @@ import {
   checkRetirementGoalCreate,
   checkRetirementGoalEdit,
 } from '../../../shared/retirementGoalSchema';
-import { checkRetirementPlan } from '../../../shared/retirementPlanSchema';
-import { buildFacts, deriveSettings, settingsToInput } from '../../../shared/retirementSettings';
+import { checkPlanChange, checkRetirementPlan } from '../../../shared/retirementPlanSchema';
+import {
+  buildFacts,
+  changePlan,
+  deriveSettings,
+  settingsToInput,
+} from '../../../shared/retirementSettings';
 import { addCalendarMonths } from '../../../shared/calendarMonths';
 import { PROPERTY_ACCOUNT_TYPE } from '../../../shared/netWorth';
 import type { CashflowRow, RetirementSettings } from '../../../shared/retirementSettings';
@@ -54,6 +59,26 @@ async function loadSavedSettings(c: Context<AppEnv>): Promise<Record<string, unk
     // Defaults are a better answer than a 500 on a page the user just opened.
     return {};
   }
+}
+
+/** Keep `plan` as the profile's; one with nothing set is no plan, and leaves no row. */
+async function storePlan(c: Context<AppEnv>, pid: number, plan: object): Promise<void> {
+  if (Object.keys(plan).length === 0) {
+    await db.run(
+      c.env.DB,
+      'DELETE FROM settings WHERE key = ? AND profile_id = ?',
+      SETTINGS_KEY,
+      pid
+    );
+    return;
+  }
+  await db.run(
+    c.env.DB,
+    'INSERT OR REPLACE INTO settings (key, value, profile_id) VALUES (?, ?, ?)',
+    SETTINGS_KEY,
+    JSON.stringify(plan),
+    pid
+  );
 }
 
 /**
@@ -328,13 +353,7 @@ retirementGoalsRoutes.put('/api/retirement/settings', requireAuth, async (c) => 
   // value outside its range is refused at its field rather than moved into it, and a plan that
   // fits is stored as normalizeSettings stores it, so the row only ever holds what the model takes.
   const settings = accept(checkRetirementPlan(await c.req.json()));
-  await db.run(
-    c.env.DB,
-    'INSERT OR REPLACE INTO settings (key, value, profile_id) VALUES (?, ?, ?)',
-    SETTINGS_KEY,
-    JSON.stringify(settings),
-    pid
-  );
+  await storePlan(c, pid, settings);
   // Re-derive rather than echoing the body back. Saving is exactly what stops a field
   // being derived, so a client that only took `settings` from here kept showing "filled
   // in from your data" for figures the user had just entered by hand.
@@ -345,6 +364,18 @@ retirementGoalsRoutes.put('/api/retirement/settings', requireAuth, async (c) => 
   const facts = await loadFacts(c);
   const derived = deriveSettings(settings, facts, localMonth(c));
   return c.json({ settings: derived.settings, filled: derived.filled, missing: derived.missing });
+});
+
+// Some of the plan's figures, by name, the others left as they are: Gross to Net puts its net in as
+// the monthly income. `before` is what they were, null for one that was never set, and sent back it
+// undoes the change: a whole-plan PUT would have saved the figures that still follow the data too.
+retirementGoalsRoutes.patch('/api/retirement/settings', requireAuth, async (c) => {
+  const pid = await getProfileId(c);
+  const change = accept(checkPlanChange(await c.req.json()));
+  const { plan, before } = changePlan(await loadSavedSettings(c), change);
+  if (Object.keys(change).length > 0) await storePlan(c, pid, plan);
+  const { settings, filled, missing } = deriveSettings(plan, await loadFacts(c), localMonth(c));
+  return c.json({ settings, filled, missing, before });
 });
 
 // The projection itself. The page computes this in the browser from the same shared
