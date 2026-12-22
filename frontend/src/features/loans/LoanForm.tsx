@@ -12,7 +12,7 @@
  * bank's repayment plan shows it.
  */
 import { createEffect, createResource, createSignal, For, Index, on, Show } from 'solid-js'
-import { isPropertyAccount } from '../../../../shared/netWorth'
+import { isPropertyAccount } from '../../../../shared/accountKinds'
 import { Field, FormNotice, SubmitButton } from '../../components/form'
 import SupportContact from '../../components/SupportContact'
 import ToggleField from '../../components/ToggleField'

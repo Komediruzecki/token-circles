@@ -9,10 +9,10 @@
  * worked out, with Add opening balance, which opens the Balance check on its opening form.
  */
 import { createMemo, createResource, For, Show } from 'solid-js'
+import { isPropertyAccount } from '../../../../shared/accountKinds'
 import { takesCreditLine } from '../../../../shared/accountSchema'
 import { checkDayLabel } from '../../../../shared/balanceAnchors'
 import { formatDate } from '../../../../shared/dateFormat'
-import { isPropertyAccount } from '../../../../shared/netWorth'
 import {
   buildTransactionFilterHash,
   buildTransactionsApiQuery,

@@ -25,7 +25,7 @@
  *
  * Every sum is to the cent (shared/money.ts toCents).
  */
-import { storedAccountType } from './accountSchema';
+import { isMoneyAccount, isPropertyAccount } from './accountKinds';
 import { balanceAsOf, startingDayOf } from './balanceAnchors';
 import type { AnchorLike, RowEffect } from './balanceAnchors';
 import { addCalendarMonths, amortize } from './loanSchedule';
@@ -33,21 +33,7 @@ import type { LoanInput } from './loanSchedule';
 import { toCents } from './money';
 import { addDays } from './calendarMonths';
 
-/** The account type of a home, a car or another thing whose value counts in net worth. */
-export const PROPERTY_ACCOUNT_TYPE = 'property';
-
-/** Whether an account of this stored type is a property: worth its balance, no money moves in it. */
-export function isPropertyAccount(type: unknown): boolean {
-  return storedAccountType(type) === PROPERTY_ACCOUNT_TYPE;
-}
-
-/**
- * Whether money moves through an account of this stored type: every type but property, a type
- * this build does not know included, which shows as a plain account.
- */
-export function isMoneyAccount(type: unknown): boolean {
-  return !isPropertyAccount(type);
-}
+export { isMoneyAccount, isPropertyAccount, PROPERTY_ACCOUNT_TYPE } from './accountKinds';
 
 /** A stored flag: 1 or true is on, 0 or false is off, anything else (NULL) not answered. */
 export function netWorthFlag(raw: unknown): 1 | 0 | null {

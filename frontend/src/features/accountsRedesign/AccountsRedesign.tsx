@@ -14,9 +14,9 @@
  * - Full WriteGate protection (no duplicate ViewOnlyBanner; App.tsx renders it above 'accounts').
  */
 import { createMemo, createSignal, For, onCleanup, onMount, Show } from 'solid-js'
+import { isPropertyAccount } from '../../../../shared/accountKinds'
 import { takesCreditLine } from '../../../../shared/accountSchema'
 import { formatDate } from '../../../../shared/dateFormat'
-import { isPropertyAccount } from '../../../../shared/netWorth'
 import { Field, FormNotice, SubmitButton } from '../../components/form'
 import { GlobalHeaderActions } from '../../components/GlobalUtility/GlobalHeaderActions'
 import InfoTip, { InfoTipRow } from '../../components/InfoTip'
