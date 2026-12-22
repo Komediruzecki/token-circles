@@ -1,0 +1,47 @@
+# Car Costs Specification (Frontend)
+
+**Module:** Car costs (UI)
+**Version:** 1.0
+**Status:** Active
+**Priority:** Should
+
+## 1. Overview
+
+Car costs works out what a person's car really costs them: a month, a kilometre and a year. It counts
+what they pay (fuel, insurance, registration, service, tyres, parking, tolls, loan interest) and what
+they lose without a payment (the value the car loses, and the interest their own money in it does not
+earn). Two ways of reading the year stand side by side: what leaves the account, and what the car
+costs.
+
+## 2. Where things are
+
+| What                                                 | Where                                                |
+| ---------------------------------------------------- | ---------------------------------------------------- |
+| Arithmetic (parts, rounding, readings, registration) | `shared/carCosts/model.ts`                           |
+| What a person typed, its checks and defaults         | `shared/carCosts/plan.ts`                            |
+| Typical figures, each with its source and date       | `shared/carCosts/typical.json`, read by `typical.ts` |
+| Page                                                 | `frontend/src/features/carCosts/`                    |
+| Local-first route                                    | `frontend/src/core/storage/handlers/carCosts.ts`     |
+| Worker route                                         | `worker/src/routes/car-costs.ts`                     |
+| Both runtimes answer alike                           | `shared/contract/scenarios/carCosts.ts`              |
+
+## 3. Requirements
+
+| ID      | Description                                                                                                                 | Type |
+| ------- | --------------------------------------------------------------------------------------------------------------------------- | ---- |
+| CAR-001 | Every rounded figure on the page adds up on the page: parts to groups, groups to the total, dashes to the cents a kilometre | Must |
+| CAR-002 | A figure nobody typed is marked typical, and says its source and date behind the i                                          | Must |
+| CAR-003 | A payment on a loan is not a cost; its interest is                                                                          | Must |
+| CAR-004 | Only the person's own money in the car (worth less what is owed) counts as tied up                                          | Must |
+| CAR-005 | A field that does not fit says so when it is left, and the other answers are still saved                                    | Must |
+| CAR-006 | What is typed is saved to the profile it was typed on, also when another is chosen meanwhile                                | Must |
+| CAR-007 | A profile shared as View only or Totals only can be tried out; nothing is saved                                             | Must |
+| CAR-008 | The road has at most 60 dashes; the legend says how much one dash is                                                        | Must |
+| CAR-009 | No sideways scroll from 320 px, with nine-digit amounts too                                                                 | Must |
+
+## 4. Changing a typical figure
+
+Prices, fees and rates live in `shared/carCosts/typical.json`, one entry each with `value`, `asOf`,
+`checked` and either a `source` or `"basis": "chosen"` for a round figure no published one was found
+for. Change the value and both dates together. The page shows them as they stand there, and
+`frontend/src/core/__tests__/carCostsModel.test.ts` checks the registration against a published total.

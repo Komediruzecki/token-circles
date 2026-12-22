@@ -443,6 +443,6 @@ describe('the typical figures', () => {
     expect(car.running.energy.source).toBe('missing')
     expect(car.running.registration.source).toBe('missing')
     expect(centsOf(car, 'registration', 3)).toBe(0)
-    expect(typical('service').value).toBe(0.04)
+    expect(typical('service').value).toBeCloseTo(0.04, 10)
   })
 })

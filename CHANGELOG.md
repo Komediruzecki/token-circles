@@ -8,6 +8,10 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- **Car costs: what your car really costs you.** Under Calculators, by the month, the kilometre and the year, with the value it loses counted too. Five answers are enough to start, and any typical figure can be replaced with yours.
+
 ### Changed
 
 - **Change lines compare like with like.** While a month runs, the Dashboard compares it with the same days of the month before ("vs 1–14 Oct"), and Analytics does the same for a month or a year.

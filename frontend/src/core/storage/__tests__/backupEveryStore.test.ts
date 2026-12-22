@@ -279,7 +279,7 @@ describe("local-first's whole backup, every object store", () => {
       // A profile's settings are keyed by its id, which the restore gives out again; and the
       // restore writes the defaults the file's settings carried, and keeps the file's rows in the
       // backup extensions (below).
-      settings: { rows: [8, 11], fields: ['key'], unpaired: [0, 3] },
+      settings: { rows: [10, 13], fields: ['key'], unpaired: [0, 3] },
       // The pair key is the two source ids, which the restore gives out again.
       transfer_reviews: { rows: [2, 2], fields: ['pair_key'], unpaired: [0, 0] },
     })

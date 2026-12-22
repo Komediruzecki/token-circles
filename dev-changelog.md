@@ -9,6 +9,39 @@ All notable changes to Token Circles are documented here. The format is based on
 
 ## [Unreleased]
 
+### Car costs, a calculator for what a car really costs
+
+- **The model** (`shared/carCosts/model.ts`). A year's parts, each paid or lost: fuel or charging,
+  insurance, registration, service, tyres, parking, tolls and loan interest are paid; the value the
+  car loses and the interest the person's own money in it does not earn are lost. A loan payment's
+  principal is no cost. Rounding is by largest remainder at every level, so the parts on screen add
+  up to their groups, the groups to the total, and the dashes on the road to the cents a kilometre.
+- **Registration by the fees in force**: station fees and papers with VAT, the road fee, the
+  environment fund's charge (by engine size or power, age and emission class) and the yearly vehicle
+  tax. The test holds it against a total published for one car.
+- **Typical figures in one dated file** (`shared/carCosts/typical.json`): each has its value, its
+  day, the day it was checked and its source, or says it is a round figure with none. The page says
+  so behind the i. `EUR_PER_UNIT` turns them into the profile's currency; CZK has no rate there, so
+  its typical parts read "Not in yet".
+- **What is typed** (`shared/carCosts/plan.ts`) is saved per profile under a new setting,
+  `car_costs`, with no migration: `GET` and `PUT /api/calculator/car-costs`, in the Worker
+  (`worker/src/routes/car-costs.ts`) and local-first (`handlers/carCosts.ts`). `PUT /api/settings`
+  refuses the key. It goes into a backup and comes back out of it under the profile's new id.
+- **The page** (`features/carCosts/`), in the patina palette (`core/palette.ts`): the figure, the road
+  (`road.ts`: one dash per cent up to 60, then 2, 5, 10...), two readings of the year, the parts as
+  rows that open in place, and the car's fields. It saves by itself, on the profile it was typed on,
+  and says when it could not. A profile without a car opens on the questions.
+- **`MobileVerdictBar`** takes `away`: the bar also shows while the figures are still below the
+  screen. The other calculators don't set it.
+- **The rail's satellites** stand 18 degrees apart instead of 20 (`orbitGeometry.ts`). Calculators
+  has four pages now, as Planning above it, and their dots read as one string: 1.57 times the step
+  between the groups, under the 1.6 its test asks. The outermost dots move 1.5 px.
+- **Tests.** `carCostsModel` and `carCostsPlan` (the published article's car worked through line by
+  line, every rounding, every field's limits), `road`, `typedNumber`, `carWords`, `carCostsPage`, a
+  contract scenario on both runtimes, `worker/test/car-costs.test.ts` (shares, the person's year, a
+  restored backup) and `tests/redesign/car-costs.spec.ts` (320 to 1280 px, nine-digit amounts, the
+  dashes 3:1 on the tarmac).
+
 ### Example data is made up, by rule
 
 - `AGENTS.md`, `CONTRIBUTING.md` and the PR checklist say it: tests, docs, changelogs, PR texts and

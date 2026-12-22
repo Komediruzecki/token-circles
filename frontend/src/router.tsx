@@ -35,6 +35,7 @@ export const pages: Record<PageName, PageComponent> = {
   rentBuy: lazy(() => inTime(import('./features/calculatorsRedesign/RentBuyRedesign.tsx'))),
   compound: lazy(() => inTime(import('./features/calculatorsRedesign/CompoundRedesign.tsx'))),
   emergency: lazy(() => inTime(import('./features/calculatorsRedesign/EmergencyFundRedesign.tsx'))),
+  carCosts: lazy(() => inTime(import('./features/carCosts/CarCosts.tsx'))),
   import: lazy(() => inTime(import('./features/Import.tsx'))),
   accounts: lazy(() => inTime(import('./features/accountsRedesign/AccountsRedesign.tsx'))),
   categories: lazy(() => inTime(import('./features/categoriesRedesign/CategoriesRedesign.tsx'))),

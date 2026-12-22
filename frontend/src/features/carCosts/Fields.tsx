@@ -1,0 +1,170 @@
+/**
+ * The page's own fields: a label at the left, the value at the right, a slider and the words for a
+ * value that does not fit under them.
+ */
+import { createEffect, createUniqueId, Show, untrack } from 'solid-js'
+import ErrorGlyph from '../../components/form/ErrorGlyph'
+import InfoTip from '../../components/InfoTip'
+import styles from './CarCosts.module.css'
+import { Chevron } from './icons'
+import { readTyped } from './typedNumber'
+import type { JSX } from 'solid-js'
+import type { Typed } from './carPlanState'
+
+export interface Control {
+  id: string
+  invalid: boolean
+  describedBy: string | undefined
+}
+
+export function FieldRow(props: {
+  label: string
+  /** Behind the i beside the label. */
+  tip?: string
+  link?: { url: string; name: string }
+  error?: string
+  children: (control: Control) => JSX.Element
+  /** Under the value: a slider. */
+  below?: JSX.Element
+}) {
+  const id = `car-${createUniqueId()}`
+  const control: Control = {
+    id,
+    get invalid() {
+      return Boolean(props.error)
+    },
+    get describedBy() {
+      return props.error ? `${id}-error` : undefined
+    },
+  }
+  return (
+    <div class={styles.field}>
+      <div class={styles.fieldHead}>
+        <label for={id}>{props.label}</label>
+        <Show when={props.tip}>
+          {(text) => <SourceTip text={text()} name={props.label} link={props.link} />}
+        </Show>
+        <span class={styles.fieldValue}>{props.children(control)}</span>
+      </div>
+      {props.below}
+      <Show when={props.error}>
+        {(words) => (
+          <p id={`${id}-error`} class={styles.error}>
+            <ErrorGlyph />
+            <span>{words()}</span>
+          </p>
+        )}
+      </Show>
+    </div>
+  )
+}
+
+/** The i of a figure: where it comes from, with the way there. */
+export function SourceTip(props: {
+  text: string
+  name: string
+  link?: { url: string; name: string }
+}) {
+  return (
+    <InfoTip text={props.text} label={`About ${props.name.toLowerCase()}`} interactive overhang>
+      <Show when={props.link}>
+        {(link) => (
+          <a class={styles.tipLink} href={link().url} target="_blank" rel="noopener noreferrer">
+            {link().name}
+          </a>
+        )}
+      </Show>
+    </InfoTip>
+  )
+}
+
+/**
+ * A number to type. While the field has focus its text is the person's alone; at rest it shows the
+ * value with its unit and its thousands. Empty means the typical figure, which the placeholder says.
+ */
+export function TypedNumber(props: {
+  control: Control
+  value: Typed
+  decimals: number
+  /** The value at rest: "€8,000", "12,000 km". */
+  write: (value: number) => string
+  placeholder?: string
+  onChange: (value: Typed) => void
+  onLeave: () => void
+  testId?: string
+}) {
+  let el!: HTMLInputElement
+  const atRest = () =>
+    typeof props.value === 'number' ? props.write(props.value) : (props.value ?? '')
+
+  createEffect(() => {
+    const next = atRest()
+    if (document.activeElement !== el && el.value !== next) el.value = next
+  })
+
+  return (
+    <input
+      ref={el}
+      id={props.control.id}
+      type="text"
+      class={styles.number}
+      inputmode={props.decimals === 0 ? 'numeric' : 'decimal'}
+      enterkeyhint="done"
+      autocomplete="off"
+      placeholder={props.placeholder}
+      aria-invalid={props.control.invalid ? 'true' : undefined}
+      aria-describedby={props.control.describedBy}
+      data-test-id={props.testId}
+      data-read-only-ok=""
+      value={untrack(atRest)}
+      onFocus={() => {
+        el.value = props.value === null ? '' : String(props.value)
+        el.select()
+      }}
+      onInput={() => {
+        props.onChange(readTyped(el.value, props.decimals))
+      }}
+      onKeyDown={(event) => {
+        if (event.key === 'Enter') el.blur()
+      }}
+      onBlur={() => {
+        el.value = atRest()
+        props.onLeave()
+      }}
+    />
+  )
+}
+
+/** A choice from a short list, as the value it is set to. */
+export function Pick(props: {
+  control: Control
+  value: string
+  /** The value is the typical one, not one the person chose: drawn like a placeholder. */
+  usual?: boolean
+  options: readonly { value: string; label: string }[]
+  onChange: (value: string) => void
+  testId?: string
+}) {
+  return (
+    <span class={styles.pick}>
+      <select
+        id={props.control.id}
+        aria-invalid={props.control.invalid ? 'true' : undefined}
+        aria-describedby={props.control.describedBy}
+        data-test-id={props.testId}
+        data-usual={props.usual ? '' : undefined}
+        data-read-only-ok=""
+        onChange={(event) => {
+          props.onChange(event.currentTarget.value)
+        }}
+      >
+        {props.options.map((option) => (
+          <option value={option.value} selected={option.value === props.value}>
+            {option.label}
+          </option>
+        ))}
+      </select>
+      <Chevron />
+    </span>
+  )
+}

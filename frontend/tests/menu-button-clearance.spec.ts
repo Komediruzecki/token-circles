@@ -387,6 +387,7 @@ test('at rest, no page holds a dialog that says it is open or that an update wai
     'bills',
     'progress',
     'rentBuy',
+    'carCosts',
     'compound',
     'emergency',
     'import',

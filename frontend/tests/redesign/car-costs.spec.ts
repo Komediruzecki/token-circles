@@ -1,0 +1,207 @@
+import { expect, test } from '@playwright/test'
+import { openGate, waitForApp } from './orbit-add-helpers'
+import type { Page } from '@playwright/test'
+
+/**
+ * Car costs in a browser, on the Worker: what is typed is still there after a reload, the road has
+ * a dash for each cent of the figure above it, and nothing overflows or gets too small to press or
+ * read at the widths the app is used at, for a small car and for one with nine-digit amounts.
+ */
+
+const CAR = {
+  name: 'Hatchback',
+  worth: 9500,
+  registeredYear: 2018,
+  kmPerYear: 12000,
+  power: 'petrol',
+  owed: { amount: 2333.63, rate: 4.9, months: 7 },
+  costs: { insurance: { amount: 120, per: 'month' }, parking: { amount: 45, per: 'month' } },
+}
+/** Long amounts and a long name: the layout's hard case. */
+const DEAR = {
+  ...CAR,
+  name: 'The long name of a family estate car',
+  worth: 148500000,
+  owed: { amount: 96500000, rate: 7.9, months: 72 },
+  costs: { insurance: { amount: 3150000, per: 'year' }, tolls: { amount: 480000, per: 'month' } },
+}
+
+/** Saves these cars as the page would, for the profile the fixture signs in to. */
+async function putCars(page: Page, cars: unknown[]) {
+  const status = await page.evaluate(async (body) => {
+    const answer = await fetch('/api/calculator/car-costs', {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Profile-Id': localStorage.getItem('currentProfileId') ?? '1',
+      },
+      body: JSON.stringify({ cars: body }),
+    })
+    return answer.status
+  }, cars)
+  expect(status).toBe(200)
+}
+
+async function open(page: Page, cars: unknown[]) {
+  await waitForApp(page, 'carCosts', 'car-fields')
+  await putCars(page, cars)
+  await page.reload()
+  await expect(page.getByTestId('car-fields')).toBeVisible({ timeout: 30_000 })
+  await page.evaluate(() => document.fonts.ready)
+}
+
+/** What is wrong with the page's layout, in words. */
+const faults = (page: Page) =>
+  page.evaluate(() => {
+    const found: string[] = []
+    const width = document.documentElement.clientWidth
+    const root = document.querySelector('[data-test-id="car-costs-page"]')!
+    const inHeader = (el: Element) => el.closest('header') !== null
+    const shown = [...root.querySelectorAll<HTMLElement>('*')].filter((el) => {
+      const box = el.getBoundingClientRect()
+      return box.width > 0 && box.height > 0 && !inHeader(el)
+    })
+    if (document.documentElement.scrollWidth > width) found.push('the page scrolls sideways')
+    for (const el of shown) {
+      const box = el.getBoundingClientRect()
+      const name = el.dataset.testId ?? el.getAttribute('aria-label') ?? el.textContent.slice(0, 24)
+      if (el.matches('button, input, select, a') && (box.height < 43.5 || box.width < 43.5)) {
+        found.push(`${name}: ${box.width.toFixed(0)}x${box.height.toFixed(0)} to press`)
+      }
+      const own = [...el.childNodes].some((node) => node.nodeType === 3 && node.textContent?.trim())
+      if (!own) continue
+      if (parseFloat(window.getComputedStyle(el).fontSize) < 12) found.push(`${name}: under 12px`)
+      if (box.left < -0.5 || box.right > width + 0.5) found.push(`${name}: past the edge`)
+    }
+    const names = [...root.querySelectorAll('[data-test-id="car-road"] text')].map((el) => ({
+      name: el.textContent,
+      box: el.getBoundingClientRect(),
+    }))
+    names.forEach((a, i) => {
+      for (const b of names.slice(i + 1)) {
+        const across = a.box.left < b.box.right && b.box.left < a.box.right
+        const down = a.box.top < b.box.bottom - 3 && b.box.top < a.box.bottom - 3
+        if (across && down) found.push(`${a.name} runs into ${b.name}`)
+      }
+    })
+    return found
+  })
+
+const SIZES = [
+  [320, 640],
+  [360, 740],
+  [390, 844],
+  [768, 1024],
+  [1024, 768],
+  [1280, 800],
+] as const
+
+test.describe.configure({ mode: 'serial' })
+
+for (const [label, cars, theme] of [
+  ['no car yet', [], 'dark'],
+  ['a car with a loan', [CAR], 'light'],
+  ['a dear car with a long name', [DEAR], 'dark'],
+] as const) {
+  test(`${label}: nothing overflows or gets too small from 320 to 1280 px`, async ({ page }) => {
+    await openGate(page, { theme })
+    await open(page, [...cars])
+    await page.getByTestId('car-part-registration').getByRole('button').first().click()
+    await page.getByTestId('car-advanced').click()
+    for (const [width, height] of SIZES) {
+      await page.setViewportSize({ width, height })
+      await expect.poll(() => faults(page), { message: `${width} px` }).toEqual([])
+    }
+  })
+}
+
+test('an answer changes the figure at once and is there after a reload', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await openGate(page)
+  await open(page, [])
+  const month = page.getByTestId('car-month')
+  const before = await month.textContent()
+  await page.getByTestId('car-worth').fill('21.500')
+  await page.getByTestId('car-worth').blur()
+  await expect(page.getByTestId('car-worth')).toHaveValue('€21,500')
+  await expect(month).not.toHaveText(before ?? '')
+  const after = await month.textContent()
+  await expect(page.getByTestId('car-status')).toHaveText('Saved')
+
+  await page.reload()
+  await expect(page.getByTestId('car-worth')).toHaveValue('€21,500', { timeout: 30_000 })
+  await expect(month).toHaveText(after ?? '')
+})
+
+test('the road has a dash for each cent above it, and names clear of each other', async ({
+  page,
+}) => {
+  await openGate(page)
+  await open(page, [CAR])
+  for (const width of [320, 390, 1280]) {
+    await page.setViewportSize({ width, height: 844 })
+    const cents = parseInt((await page.getByTestId('car-km-cost').textContent()) ?? '', 10)
+    expect(cents).toBeGreaterThan(20)
+    await expect(page.getByTestId('car-road').locator('rect')).toHaveCount(cents)
+  }
+})
+
+test('the i beside "a month" stands on the middle of its words', async ({ page }) => {
+  await openGate(page)
+  await open(page, [CAR])
+  for (const width of [320, 390, 1280]) {
+    await page.setViewportSize({ width, height: 844 })
+    const off = await page.getByTestId('car-figure').evaluate((figure) => {
+      const words = [...figure.querySelectorAll('span')].find((el) => el.textContent === 'a month')!
+      const glyph = figure.querySelector('svg')!.getBoundingClientRect()
+      const line = document.createRange()
+      line.selectNodeContents(words)
+      const box = line.getBoundingClientRect()
+      return Math.abs(glyph.top + glyph.height / 2 - (box.top + box.height / 2))
+    })
+    expect(off, `${width} px`).toBeLessThan(2)
+  }
+})
+
+test('the figures stay in sight while the answers change', async ({ page }) => {
+  await openGate(page)
+  await page.setViewportSize({ width: 390, height: 560 })
+  await open(page, [])
+  // On a phone the questions come first: the bar has both figures until the big one is on screen.
+  const bar = page.getByTestId('car-verdict')
+  await expect(bar).toBeVisible()
+  await expect(bar).toContainText(/€\d+/)
+  await page.getByTestId('car-month').scrollIntoViewIfNeeded()
+  await expect(bar).toBeHidden()
+
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await page.getByTestId('car-part-tied').scrollIntoViewIfNeeded()
+  await expect(page.getByTestId('car-month')).toBeInViewport()
+})
+
+for (const theme of ['dark', 'light'] as const) {
+  test(`the dashes stand out from the tarmac, 3 to 1, in ${theme}`, async ({ page }) => {
+    await openGate(page, { theme })
+    await open(page, [CAR])
+    const ratios = await page.getByTestId('car-road').evaluate((road) => {
+      const pen = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!
+      const light = (colour: string) => {
+        pen.fillStyle = colour
+        pen.fillRect(0, 0, 1, 1)
+        const [r, g, b] = [...pen.getImageData(0, 0, 1, 1).data].map((byte) => {
+          const part = byte / 255
+          return part <= 0.03928 ? part / 12.92 : ((part + 0.055) / 1.055) ** 2.4
+        })
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b
+      }
+      const tarmac = light(window.getComputedStyle(road.querySelector('path')!).stroke)
+      return [...road.querySelectorAll('rect')].map((dash) => {
+        const { fill, stroke } = window.getComputedStyle(dash)
+        const [high, low] = [light(fill === 'none' ? stroke : fill), tarmac].sort((a, b) => b - a)
+        return (high + 0.05) / (low + 0.05)
+      })
+    })
+    expect(ratios.length).toBeGreaterThan(20)
+    expect(Math.min(...ratios)).toBeGreaterThanOrEqual(3)
+  })
+}

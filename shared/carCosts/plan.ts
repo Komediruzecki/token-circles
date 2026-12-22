@@ -20,7 +20,7 @@ import { RUNNING_PARTS } from './model';
 import { CAR_POWERS, energyOf, registrationCents, typical, USUAL_CAR } from './typical';
 import type { Checked, FieldErrors } from '../refusal';
 import type { Car, DebtMonth, PartSource, RunningPart } from './model';
-import type { CarPower } from './typical';
+import type { CarPower, RegisteredCar } from './typical';
 
 /** An amount a person pays each month or each year. */
 export interface TypedAmount {
@@ -286,6 +286,24 @@ function debtMonths(debt: TypedDebt, today: string): DebtMonth[] {
   }));
 }
 
+/**
+ * What the car's registration depends on, with the usual car standing in for what was not typed.
+ * `today` is the person's date.
+ */
+export function registeredCar(plan: CarPlan, today: string): RegisteredCar {
+  const power = plan.power ?? 'petrol';
+  const registeredYear = plan.registeredYear ?? yearOf(today) - USUAL_CAR.ageYears;
+  return {
+    power,
+    engineCc: plan.engineCc ?? USUAL_CAR.engineCc,
+    powerKw: plan.powerKw ?? (power === 'electric' ? USUAL_CAR.electricPowerKw : USUAL_CAR.powerKw),
+    co2: plan.co2,
+    registeredYear,
+    age: Math.max(0, yearOf(today) - registeredYear),
+    kmPerYear: plan.kmPerYear ?? USUAL_CAR.kmPerYear,
+  };
+}
+
 /** Years of registration worked out ahead: past the last age the vehicle tax changes at. */
 const YEARS_AHEAD = 11;
 
@@ -295,10 +313,8 @@ const YEARS_AHEAD = 11;
  * app's approximate rates. For a currency those lack, a part nobody typed is missing.
  */
 export function carFromPlan(plan: CarPlan, today: string, currency: string): Car {
-  const power = plan.power ?? 'petrol';
-  const kmPerYear = plan.kmPerYear ?? USUAL_CAR.kmPerYear;
-  const registeredYear = plan.registeredYear ?? yearOf(today) - USUAL_CAR.ageYears;
-  const age = Math.max(0, yearOf(today) - registeredYear);
+  const registered = registeredCar(plan, today);
+  const { power, kmPerYear, age } = registered;
   const perEuro = convertWithStaticRates(1, 'EUR', currency);
   const fromEuro = (euroCents: number): number | null =>
     perEuro === null ? null : Math.round(euroCents * perEuro);
@@ -307,16 +323,7 @@ export function carFromPlan(plan: CarPlan, today: string, currency: string): Car
   const price = plan.energyPrice ?? (perEuro === null ? null : energy.price.value * perEuro);
   const use = plan.use ?? energy.use.value;
   const registration = Array.from({ length: YEARS_AHEAD }, (_, year) => {
-    const charges = registrationCents({
-      power,
-      engineCc: plan.engineCc ?? USUAL_CAR.engineCc,
-      powerKw:
-        plan.powerKw ?? (power === 'electric' ? USUAL_CAR.electricPowerKw : USUAL_CAR.powerKw),
-      co2: plan.co2,
-      registeredYear,
-      age: age + year,
-      kmPerYear,
-    });
+    const charges = registrationCents({ ...registered, age: age + year });
     return fromEuro(Object.values(charges).reduce((sum, charge) => sum + charge, 0));
   });
 

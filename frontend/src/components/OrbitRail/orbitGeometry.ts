@@ -51,7 +51,7 @@ export const SATELLITES = {
    * satellites, one row down, is at least 1.6 times the step (2.0 on the 76 px rail), so each
    * group's read as a set; far enough that the dots stay 4 px clear of each other.
    */
-  step: 20,
+  step: 18,
   /** The widest the fan opens, in degrees. */
   span: 110,
 } as const

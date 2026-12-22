@@ -1,0 +1,421 @@
+/**
+ * The questions about the car. Five of them make a figure; the rest, folded, sharpen it. Each starts
+ * from a typical answer, shown as the field's placeholder until the person types their own.
+ */
+import { createSignal, createUniqueId, Show } from 'solid-js'
+import { CAR_POWERS, energyOf, USUAL_CAR } from '../../../../shared/carCosts/typical'
+import ScaleRange from '../../components/ScaleRange'
+import { activeIsReadOnly, activeIsTotalsOnly } from '../../core/profileAccess'
+import { localToday } from '../../utils/period'
+import { positionOf } from '../../utils/sliderScale'
+import styles from './CarCosts.module.css'
+import {
+  carName,
+  DISTANCE_SCALE,
+  energyUnit,
+  energyUnitLong,
+  POWER_NAMES,
+  sourceLink,
+  sourceWords,
+  typicalPrice,
+  unitPrice,
+  whole,
+  worthScale,
+} from './carWords'
+import { FieldRow, Pick, TypedNumber } from './Fields'
+import { Chevron } from './icons'
+import { writeNumber } from './typedNumber'
+import type { Car } from '../../../../shared/carCosts/model'
+import type { CarPower, Source } from '../../../../shared/carCosts/typical'
+import type { SliderScale } from '../../utils/sliderScale'
+import type { CarDraft, CarPlanState, Typed } from './carPlanState'
+
+/** The oldest year the list offers. An older car's own year is added to it. */
+const OLDEST = 1970
+
+const FOLDED = ['name', 'use', 'energyPrice', 'engineCc', 'powerKw', 'co2'] as const
+
+/** A slider under an amount, drawn as one line up to its thumb. */
+function Slider(props: {
+  scale: SliderScale
+  value: number
+  label: string
+  valueText: (value: number) => string
+  onChange: (value: number) => void
+  testId: string
+}) {
+  const along = () => (positionOf(props.scale, props.value) / props.scale.last) * 100
+  return (
+    <div class={styles.slider} style={{ '--along': `${along().toFixed(2)}%` }}>
+      <ScaleRange
+        scale={props.scale}
+        value={props.value}
+        onChange={props.onChange}
+        valueText={props.valueText}
+        ariaLabel={props.label}
+        testId={props.testId}
+        readOnlyOk
+      />
+    </div>
+  )
+}
+
+export default function CarFields(props: {
+  state: CarPlanState
+  car: Car
+  currency: string
+  headingRef?: (el: HTMLHeadingElement) => void
+}) {
+  const [folded, setFolded] = createSignal(true)
+  const foldId = createUniqueId()
+  const draft = () => props.state.draft()
+  const power = () => draft().power ?? 'petrol'
+  const thisYear = () => Number(localToday().slice(0, 4))
+  const money = (amount: number) =>
+    Number.isInteger(amount) ? whole(amount, props.currency) : unitPrice(amount, props.currency)
+  const km = (value: number) => `${writeNumber(value)} km`
+
+  const years = () => {
+    const typed = props.state.plan().registeredYear
+    const list = Array.from({ length: thisYear() - OLDEST + 1 }, (_, i) => thisYear() - i)
+    return typed !== null && typed < OLDEST ? [...list, typed] : list
+  }
+  const usualYear = () => thisYear() - USUAL_CAR.ageYears
+  const typedFolded = () =>
+    FOLDED.filter((field) => draft()[field] !== null && draft()[field] !== '').length
+
+  const status = () => {
+    if (activeIsTotalsOnly()) return 'Totals only: nothing here is saved'
+    if (activeIsReadOnly()) return 'View only: nothing here is saved'
+    if (props.state.status() === 'saving') return 'Saving'
+    return props.state.status() === 'saved' ? 'Saved' : ''
+  }
+
+  /** A number field of the plan with the typical figure in its placeholder. */
+  const Typing = (field: {
+    name: 'use' | 'energyPrice' | 'engineCc' | 'powerKw' | 'co2'
+    label: string
+    decimals: number
+    write: (value: number) => string
+    usual?: string
+    source?: Source
+  }) => (
+    <FieldRow
+      label={field.label}
+      tip={field.source ? sourceWords(field.source) : undefined}
+      link={field.source ? sourceLink(field.source) : undefined}
+      error={props.state.error(field.name)}
+    >
+      {(control) => (
+        <TypedNumber
+          control={control}
+          value={draft()[field.name]}
+          decimals={field.decimals}
+          write={field.write}
+          placeholder={field.usual ?? 'Not typed'}
+          testId={`car-${field.name}`}
+          onChange={(value) => {
+            props.state.set(field.name, value)
+          }}
+          onLeave={() => {
+            props.state.leave(field.name)
+          }}
+        />
+      )}
+    </FieldRow>
+  )
+
+  const owe = (change: Partial<NonNullable<CarDraft['owed']>>) => {
+    const now = draft().owed ?? { amount: null, rate: null, months: null }
+    props.state.set('owed', { ...now, ...change })
+  }
+  const OwedNumber = (field: {
+    name: 'amount' | 'rate' | 'months'
+    label: string
+    decimals: number
+    write: (value: number) => string
+    example: string
+  }) => (
+    <FieldRow label={field.label} error={props.state.error(`owed.${field.name}`)}>
+      {(control) => (
+        <TypedNumber
+          control={control}
+          value={draft().owed?.[field.name] ?? null}
+          decimals={field.decimals}
+          write={field.write}
+          placeholder={field.example}
+          testId={`car-owed-${field.name}`}
+          onChange={(value: Typed) => {
+            owe({ [field.name]: value })
+          }}
+          onLeave={() => {
+            props.state.leave(`owed.${field.name}`)
+          }}
+        />
+      )}
+    </FieldRow>
+  )
+
+  return (
+    <section class={styles.section} data-test-id="car-fields">
+      <div class={styles.head}>
+        <h2 ref={(el) => props.headingRef?.(el)} tabindex="-1">
+          {carName(props.state.plan())}
+        </h2>
+        <span class={styles.headEnd} role="status" data-test-id="car-status">
+          {status()}
+        </span>
+      </div>
+      <Show when={props.state.status() === 'failed'}>
+        <p class={styles.failed} role="alert" data-test-id="car-save-failed">
+          <span>{props.state.problem()}</span>
+          <button
+            type="button"
+            class={styles.link}
+            onClick={() => {
+              props.state.saveAgain()
+            }}
+          >
+            Try again
+          </button>
+        </p>
+      </Show>
+
+      <div class={styles.fields}>
+        <FieldRow
+          label="Worth today"
+          error={props.state.error('worth')}
+          below={
+            <Slider
+              scale={worthScale(props.currency)}
+              value={props.car.worth / 100}
+              label="Worth today, slider"
+              valueText={money}
+              testId="car-worth-slider"
+              onChange={(value) => {
+                props.state.set('worth', value)
+              }}
+            />
+          }
+        >
+          {(control) => (
+            <TypedNumber
+              control={control}
+              value={draft().worth}
+              decimals={2}
+              write={money}
+              placeholder={whole(Math.round(props.car.worth / 100), props.currency)}
+              testId="car-worth"
+              onChange={(value) => {
+                props.state.set('worth', value)
+              }}
+              onLeave={() => {
+                props.state.leave('worth')
+              }}
+            />
+          )}
+        </FieldRow>
+
+        <FieldRow
+          label="Distance a year"
+          error={props.state.error('kmPerYear')}
+          below={
+            <Slider
+              scale={DISTANCE_SCALE}
+              value={props.car.kmPerYear}
+              label="Distance a year, slider"
+              valueText={km}
+              testId="car-km-slider"
+              onChange={(value) => {
+                props.state.set('kmPerYear', value)
+              }}
+            />
+          }
+        >
+          {(control) => (
+            <TypedNumber
+              control={control}
+              value={draft().kmPerYear}
+              decimals={0}
+              write={km}
+              placeholder={km(USUAL_CAR.kmPerYear)}
+              testId="car-km"
+              onChange={(value) => {
+                props.state.set('kmPerYear', value)
+              }}
+              onLeave={() => {
+                props.state.leave('kmPerYear')
+              }}
+            />
+          )}
+        </FieldRow>
+
+        <FieldRow label="First registered" error={props.state.error('registeredYear')}>
+          {(control) => (
+            <Pick
+              control={control}
+              value={String(draft().registeredYear ?? usualYear())}
+              usual={draft().registeredYear === null}
+              options={years().map((year) => ({ value: String(year), label: String(year) }))}
+              testId="car-year"
+              onChange={(year) => {
+                props.state.set('registeredYear', Number(year))
+              }}
+            />
+          )}
+        </FieldRow>
+
+        <FieldRow label="Runs on">
+          {(control) => (
+            <Pick
+              control={control}
+              value={power()}
+              usual={draft().power === null}
+              options={CAR_POWERS.map((value) => ({ value, label: POWER_NAMES[value] }))}
+              testId="car-power"
+              onChange={(value) => {
+                props.state.setPower(value as CarPower)
+              }}
+            />
+          )}
+        </FieldRow>
+
+        <FieldRow label="Still owed">
+          {(control) => (
+            <Pick
+              control={control}
+              value={draft().owed ? 'some' : 'nothing'}
+              options={[
+                { value: 'nothing', label: 'Nothing' },
+                { value: 'some', label: 'An amount' },
+              ]}
+              testId="car-owed"
+              onChange={(value) => {
+                props.state.set(
+                  'owed',
+                  value === 'some' ? { amount: null, rate: null, months: null } : null
+                )
+              }}
+            />
+          )}
+        </FieldRow>
+        <Show when={draft().owed}>
+          <div
+            class={styles.within}
+            role="group"
+            aria-label="Still owed"
+            onFocusOut={(event) => {
+              const to = event.relatedTarget as Node | null
+              if (!to || !event.currentTarget.contains(to)) props.state.leave('owed')
+            }}
+          >
+            <OwedNumber
+              name="amount"
+              label="Amount"
+              decimals={2}
+              write={money}
+              example={`like ${whole(4000, props.currency)}`}
+            />
+            <OwedNumber
+              name="rate"
+              label="Yearly rate"
+              decimals={2}
+              write={(rate) => `${writeNumber(rate, 2)}%`}
+              example="like 5.4%"
+            />
+            <OwedNumber
+              name="months"
+              label="Payments left"
+              decimals={0}
+              write={(months) => writeNumber(months)}
+              example="like 36"
+            />
+          </div>
+        </Show>
+
+        <button
+          type="button"
+          class={styles.fold}
+          aria-expanded={!folded()}
+          aria-controls={foldId}
+          data-read-only-ok=""
+          data-test-id="car-advanced"
+          onClick={() => setFolded(!folded())}
+        >
+          Advanced
+          <Show when={folded() && typedFolded() > 0}>
+            <small>{typedFolded()} typed</small>
+          </Show>
+          <Chevron />
+        </button>
+        <div id={foldId} class={styles.within} hidden={folded()}>
+          <Show when={!folded()}>
+            <FieldRow label="Name" error={props.state.error('name')}>
+              {(control) => (
+                <input
+                  id={control.id}
+                  type="text"
+                  class={styles.number}
+                  autocomplete="off"
+                  maxLength={40}
+                  placeholder="Your car"
+                  value={draft().name}
+                  aria-invalid={control.invalid ? 'true' : undefined}
+                  aria-describedby={control.describedBy}
+                  data-test-id="car-name"
+                  data-read-only-ok=""
+                  onInput={(event) => {
+                    props.state.set('name', event.currentTarget.value)
+                  }}
+                  onBlur={() => {
+                    props.state.leave('name')
+                  }}
+                />
+              )}
+            </FieldRow>
+            <Typing
+              name="use"
+              label="Uses for 100 km"
+              decimals={2}
+              write={(value) => `${writeNumber(value, 2)} ${energyUnit(power())}`}
+              usual={`${writeNumber(energyOf(power()).use.value, 2)} ${energyUnit(power())}`}
+              source={energyOf(power()).use}
+            />
+            <Typing
+              name="energyPrice"
+              label={`Price of a ${energyUnitLong(power())}`}
+              decimals={4}
+              write={(value) => unitPrice(value, props.currency)}
+              usual={unitPrice(typicalPrice(power(), props.currency), props.currency)}
+              source={energyOf(power()).price}
+            />
+            <Show when={power() !== 'electric'}>
+              <Typing
+                name="engineCc"
+                label="Engine size"
+                decimals={0}
+                write={(value) => `${writeNumber(value)} cc`}
+                usual={`${writeNumber(USUAL_CAR.engineCc)} cc`}
+              />
+            </Show>
+            <Typing
+              name="powerKw"
+              label="Engine power"
+              decimals={0}
+              write={(value) => `${writeNumber(value)} kW`}
+              usual={`${power() === 'electric' ? USUAL_CAR.electricPowerKw : USUAL_CAR.powerKw} kW`}
+            />
+            <Show when={power() === 'petrol' || power() === 'diesel'}>
+              <Typing
+                name="co2"
+                label="CO2 a kilometre"
+                decimals={0}
+                write={(value) => `${writeNumber(value)} g`}
+              />
+            </Show>
+          </Show>
+        </div>
+      </div>
+    </section>
+  )
+}

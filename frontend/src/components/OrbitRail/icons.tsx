@@ -139,6 +139,14 @@ export const PAGE_ICONS: Record<RailPage, Glyph> = {
       <path d="M19.5 12v2.5" />
     </>
   ),
+  carCosts: () => (
+    <>
+      <path d="M6 16.5H4.5a1 1 0 0 1-1-1v-3l2-4.4a1.8 1.8 0 0 1 1.6-1.1h6.6a2 2 0 0 1 1.5.7l2.9 3.3 1.6.5a1.5 1.5 0 0 1 1 1.4v2.6a1 1 0 0 1-1 1H18" />
+      <path d="M10 16.5h4" />
+      <circle cx="8" cy="16.5" r="2" />
+      <circle cx="16" cy="16.5" r="2" />
+    </>
+  ),
   analytics: () => (
     <>
       <path d="M4.5 16l4.5-5 4 3.5 6.5-8" />

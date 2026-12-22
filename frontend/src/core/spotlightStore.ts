@@ -607,6 +607,12 @@ export const SPOTLIGHT_TOURS: SpotlightTour[] = [
         'Compare renting against buying a home with detailed financial projections.'
       ),
       step(
+        'calc-car',
+        'carCosts',
+        'Car costs',
+        'What your car costs you by the month, the kilometre and the year, with the value it loses.'
+      ),
+      step(
         'calc-housing',
         'housing',
         'Housing',
