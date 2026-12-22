@@ -10,6 +10,7 @@ import {
   defaultDriftCheck,
   openingReachesBalance,
 } from '../../../../../shared/balanceAnchors'
+import { inProfileOrder } from '../../../../../shared/householdOrder'
 import {
   netWorthTimeline,
   snapshotDay,
@@ -50,7 +51,13 @@ export async function accountsList(headers?: HeadersInit): Promise<Response> {
           )
         ).flat()
       : await adapter.listAccounts()
-  return json(await withAnchorSummaries(rows.map(normalizeAccount) as Array<Record<string, any>>))
+  // In the order the Worker answers: profile by profile as selected, then by name (householdOrder).
+  const pids = explicit && explicit.length > 0 ? explicit : adapter.getCurrentProfileIds()
+  return json(
+    await withAnchorSummaries(
+      inProfileOrder(rows.map(normalizeAccount) as Array<Record<string, any>>, pids)
+    )
+  )
 }
 
 /**

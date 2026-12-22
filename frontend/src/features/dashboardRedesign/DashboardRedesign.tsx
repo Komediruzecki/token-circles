@@ -45,11 +45,11 @@ import {
   setActiveDashboardFocus,
 } from '../../core/globalUtilityStore'
 import { useGuidance } from '../../core/guidance'
-import { cardFailure, withinTime } from '../../core/loadFailure'
+import { cardFailure, isTotalsOnlyRefusal, withinTime } from '../../core/loadFailure'
 import { signalPageReady } from '../../core/pageTransition'
 import { gatedSource, refetchOnActive } from '../../core/pageVisibility'
 import { usePeriod } from '../../core/periodStore'
-import { activeIsReadOnly, activeIsTotalsOnly } from '../../core/profileAccess'
+import { activeIsReadOnly, activeIsTotalsOnly, isTotalsOnly } from '../../core/profileAccess'
 import { adoptBrowserGoal } from '../../core/savingsGoal'
 import { spotlightActive, spotlightStep, tourSteps } from '../../core/spotlightStore'
 import {
@@ -566,25 +566,48 @@ export default function DashboardRedesign() {
   }
 
   let netWorthLoads = 0
-  /** Net worth's panel: each account and its balance today, largest first, once they load. */
-  const netWorthTrace = (total: number, accounts: readonly Models.Account[] | null): CalcTrace => {
+  /** The picked profiles shared with the person as Totals only: their accounts are not listed. */
+  const totalsOnlyPicked = () =>
+    householdProfileIds()
+      .map((id) => state.profiles.find((p) => p.id === id))
+      .filter((p): p is NonNullable<typeof p> => p !== undefined && isTotalsOnly(p))
+  /**
+   * Net worth's panel: each account and its balance today, largest first, once they load. A
+   * profile shared as Totals only is in the total but lists no account, so its part is one row,
+   * and the rows add up to the total. `failed`: the accounts could not be read.
+   */
+  const netWorthTrace = (
+    total: number,
+    accounts: readonly Models.Account[] | null,
+    failed = false
+  ): CalcTrace => {
     const several = spansProfiles(accounts ?? [])
+    const rows: TraceBreakdownItem[] = (accounts ?? [])
+      .slice()
+      .sort((a, b) => (b.balance || 0) - (a.balance || 0))
+      .map((a) => ({
+        label: several
+          ? `${a.name} · ${profileNameOf(a.profile_id) ?? ''}`.replace(/ · $/, '')
+          : a.name,
+        value: money(a.balance || 0),
+        filter: { period: 'all', accountId: a.id },
+      }))
+    const hidden = totalsOnlyPicked()
+    if (accounts !== null && hidden.length > 0) {
+      const listed = accounts.reduce((sum, a) => sum + (a.balance || 0), 0)
+      rows.push({
+        label: `${hidden.map((p) => p.name).join(', ')} · Totals only`,
+        value: money(Math.round((total - listed) * 100) / 100),
+      })
+    }
     return {
       title: NET_WORTH_TITLE,
       subtitle: 'Your accounts today',
       formula: `Sum of every account's balance today\n= ${money(total)}`,
       scope: ['All accounts in the selected profiles', 'Today, whatever the period'],
       inputs: [],
-      breakdown: (accounts ?? [])
-        .slice()
-        .sort((a, b) => (b.balance || 0) - (a.balance || 0))
-        .map((a) => ({
-          label: several
-            ? `${a.name} · ${profileNameOf(a.profile_id) ?? ''}`.replace(/ · $/, '')
-            : a.name,
-          value: money(a.balance || 0),
-          filter: { period: 'all', accountId: a.id },
-        })),
+      breakdown: rows,
+      ...(failed ? { note: "Couldn't load the accounts." } : {}),
     }
   }
 
@@ -602,7 +625,12 @@ export default function DashboardRedesign() {
           if (seq !== netWorthLoads || trace()?.title !== NET_WORTH_TITLE) return
           setTrace(netWorthTrace(m.balance, Array.isArray(rows) ? rows : []))
         })
-        .catch(() => {})
+        .catch((error: unknown) => {
+          if (seq !== netWorthLoads || trace()?.title !== NET_WORTH_TITLE) return
+          // Every picked profile is Totals only: none lists its accounts, and the one row is all.
+          if (isTotalsOnlyRefusal(error)) setTrace(netWorthTrace(m.balance, []))
+          else setTrace(netWorthTrace(m.balance, null, true))
+        })
       return
     }
     if (metric === 'income') {
