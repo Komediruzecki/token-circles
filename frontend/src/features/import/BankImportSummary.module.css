@@ -35,7 +35,7 @@
 }
 
 .choice .note {
-  flex: 1 1 240px;
+  flex: 0 1 auto;
 }
 
 .actions {
