@@ -598,8 +598,7 @@
   contain-intrinsic-height: auto 52px;
 }
 
-.townAt,
-.town:hover {
+.townAt {
   margin: 0;
   padding: 0 16px;
   background: var(--pt-float);
@@ -748,6 +747,12 @@
 }
 
 @media (hover: hover) {
+  .town:hover {
+    margin: 0;
+    padding: 0 16px;
+    background: var(--pt-float);
+  }
+
   .turn:hover,
   .foot button:hover,
   .sources a:hover,
