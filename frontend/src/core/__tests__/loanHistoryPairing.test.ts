@@ -476,14 +476,26 @@ describe('the order of answers', () => {
   for (let m = 18; m <= 30; m++) last = tx(month(m, m === 22 ? 27 : 6), BANK, 412)
   tx(month(20, 17), 'BRIGHTWATER BANK EXTRA PAYMENT 0274', 1800)
   tx(month(21, 7), 'BRIGHTWATER BANK NAKNADA 0274', 12)
-  const input = (payeePattern: string | null, loanPayments: ProposeInput['loanPayments'] = []) => ({
+  const input = (
+    payeePattern: string | null,
+    loanPayments: ProposeInput['loanPayments'] = [],
+    billLinksOne = true
+  ) => ({
     loan: { id: 1, principal: 148320, interest_rate: 0, term_months: 360, start_date: month(0, 6) },
     today: '2026-12-22',
     charges: rows,
     loanPayments,
-    billPayments: [
-      { id: 1, occurrence: last.date, paid_date: last.date, transaction_id: last.id, amount: 412 },
-    ],
+    billPayments: billLinksOne
+      ? [
+          {
+            id: 1,
+            occurrence: last.date,
+            paid_date: last.date,
+            transaction_id: last.id,
+            amount: 412,
+          },
+        ]
+      : [],
     decisions: [],
     payeePattern,
     billDay: 6,
@@ -523,6 +535,49 @@ describe('the order of answers', () => {
       }
     })
   }
+
+  // The bill knows its payee's words and has linked no payment yet: what the person answers first,
+  // or picks by hand, is in other words, and it must not make the matcher forget the bill's.
+  it('keeps what the bill’s own words find, whatever is linked first', () => {
+    const pattern = 'brightwater bank'
+    const first = proposeLoanHistory(input(pattern, [], false))
+    expect(first.found.length).toBeGreaterThan(5)
+    const asked = first.questions.filter((q) => q.links.some((l) => l.role === 'installment'))
+    expect(asked.length).toBeGreaterThan(2)
+    const savings = rows.find((row) => row.description === 'To savings')!
+    const picked = {
+      transaction_id: savings.id,
+      due_date: month(13, 6),
+      role: 'installment' as const,
+    }
+    for (const links of [...asked.map((q) => q.links), [{ ...picked, amount: savings.amount }]]) {
+      const p = proposeLoanHistory(
+        input(
+          pattern,
+          links.map((l, i) => ({
+            id: i + 1,
+            transaction_id: l.transaction_id,
+            due_date: l.due_date,
+            role: l.role,
+            amount: l.amount,
+            run_id: 'r1',
+          })),
+          false
+        )
+      )
+      const name = rows.find((row) => row.id === links[0]!.transaction_id)!.description ?? ''
+      const found = new Set([...p.found, ...p.linked].map((l) => l.transaction_id))
+      // With a payment linked, its account is known: the ones from another are asked about.
+      const lost = first.found
+        .map((l) => rows.find((row) => row.id === l.transaction_id)!)
+        .filter((row) => row.account_id === 1 && !found.has(row.id))
+      expect(lost, name).toEqual([])
+      expect(
+        [...offered(first)].filter((x) => !offered(p).has(x)),
+        name
+      ).toEqual([])
+    }
+  })
 
   it('offers no grocery row as a fee for sharing one word with the bank', () => {
     const p = proposeLoanHistory(input('brightwater bank'))

@@ -16,9 +16,12 @@
  * - A group of two or more teaches. A lone linked payment teaches when it is in the bill's payee
  *   words (the bill's own link, the usual first one), or, for a loan with no bill, when
  *   LONE_TEACHES_AFTER other charges in its words fit the plan. Any other lone payment (one the
- *   person picked in other words) teaches nothing; with no group that teaches, the core is what
- *   most of the linked payments share. With no linked payment, the bill's payee words are the core.
- * - Full identity: the charge carries every mark of one core. Partial: it carries a distinctive
+ *   person picked in other words) teaches nothing; with no bill and no group that teaches, the core
+ *   is what most of the linked payments share.
+ * - The bill's payee words count beside the cores until a linked payment carries them: from then
+ *   on its group's core says it better.
+ * - Full identity: the charge carries every mark of one core, or the bill's words while they
+ *   count. Partial: it carries a distinctive
  *   one, a core mark of two or more characters at least three quarters of whose charges have full
  *   identity. A contract number is distinctive; the bank's name, shared with another loan at the
  *   same bank or with its fees, is not.
@@ -220,7 +223,7 @@ export interface LoanIdentity {
   cores: readonly ReadonlySet<string>[];
   /** The core marks that point at this loan alone. */
   distinctive: ReadonlySet<string>;
-  /** The bill's payee words, used when no payment is linked yet. */
+  /** The bill's payee words while they count beside the cores (module comment); null after. */
   pattern: string | null;
   identityOf(charge: HistoryCharge, marks: ReadonlySet<string>): Identity;
 }
@@ -259,12 +262,13 @@ export function learnIdentity(
     }
     return false;
   };
-  const groups = groupsOf(seedMarks);
-  const teaching = groups.filter(teaches);
-  // With no group that teaches, the payee is what most of the linked payments share, as with one
-  // or two of them.
+  // No linked payment carries the bill's words yet: what the person links first, in other words,
+  // must not make the matcher forget them.
+  const billOnly = words !== null && !seeds.some((seed) => matchesPayeePattern(words, seed));
+  const teaching = groupsOf(seedMarks).filter(teaches);
+  // With nothing that teaches and no bill, the payee is what most of the linked payments share.
   const learnFrom =
-    teaching.length > 0 ? teaching : seeds.length > 0 ? [seeds.map((_, i) => i)] : [];
+    teaching.length > 0 ? teaching : seeds.length > 0 && !billOnly ? [seeds.map((_, i) => i)] : [];
   for (const indexes of learnFrom) {
     const group = indexes.map((i) => seedMarks[i]!);
     const tally = new Map<string, number>();
@@ -307,15 +311,18 @@ export function learnIdentity(
     }
   }
 
+  // The bill's words, while they count: a linked payment that carries them can have no core yet
+  // (its marks are on no other charge).
+  const byWords = billOnly || core.size === 0 ? words : null;
   return {
     core,
     cores,
     distinctive,
-    pattern: core.size > 0 ? null : words,
+    pattern: byWords,
     identityOf(charge, marks) {
-      if (core.size === 0) {
-        return words !== null && matchesPayeePattern(words, charge) ? 'full' : 'none';
-      }
+      if (byWords !== null && matchesPayeePattern(byWords, charge)) return 'full';
+      // With no core, every charge would carry all of it.
+      if (core.size === 0) return 'none';
       if (hasFull(marks)) return 'full';
       for (const mark of distinctive) if (marks.has(mark)) return 'partial';
       return 'none';
