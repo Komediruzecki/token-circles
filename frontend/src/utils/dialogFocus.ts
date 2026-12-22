@@ -179,6 +179,7 @@ function onTop(): OpenDialog | undefined {
     const entry = openDialogs[i]
     const el = entry.dialog()
     if (!el || !drawn(el)) continue
+    // A part open in place takes Escape only while focus is in it: Goals' contribute form.
     if (entry.inPlace && !(entry.onEscape && active !== null && el.contains(active))) continue
     return entry
   }
