@@ -13,7 +13,7 @@ import { expect, test } from '@playwright/test'
 import { sql } from './db'
 import { caseStamp, leaveOnboarding, newCloudProfile } from './form-errors-helpers'
 import { E2E_BASE, firstProfileId, gotoServerless, login, navigateToRoute } from './test-helpers'
-import type { Page, Request } from '@playwright/test'
+import type { CDPSession, Page, Request } from '@playwright/test'
 
 // In order, in one worker: each case writes thousands of rows straight into the local D1, and a
 // write that lands while another case's page is mid-request can fail that request (SQLite lets
@@ -856,69 +856,76 @@ for (const sized of [
   })
 }
 
-/** Scrolls `step` pixels a frame for `ms`, and measures each frame and the rows on screen. */
-async function longScroll(page: Page, step: number, ms: number) {
-  return page.evaluate(
-    async ({ px, duration }) => {
+/** Main-thread time the page has spent on its own scripts, styles and layout so far, in ms. */
+async function pageWork(cdp: CDPSession): Promise<number> {
+  const { metrics } = await cdp.send('Performance.getMetrics')
+  const seconds = ['ScriptDuration', 'RecalcStyleDuration', 'LayoutDuration'].map(
+    (name) => metrics.find((metric) => metric.name === name)!.value
+  )
+  return seconds.reduce((sum, one) => sum + one, 0) * 1000
+}
+
+/**
+ * Scrolls `step` pixels a frame until entry `until` is on the page, for at most `limit` ms, and
+ * measures each frame, the rows on the page and the page's own work.
+ */
+async function longScroll(page: Page, { step, until, limit }: typeof LONG_SCROLL) {
+  const cdp = await page.context().newCDPSession(page)
+  await cdp.send('Performance.enable')
+  const before = await pageWork(cdp)
+  const result = await page.evaluate(
+    async ({ px, last: goal, most: longest }) => {
       const gaps: number[] = []
       const longTasks: number[] = []
       const observer = new PerformanceObserver((list) => {
         for (const task of list.getEntries()) longTasks.push(task.duration)
       })
       observer.observe({ type: 'longtask' })
-      // The same page standing still, for comparison: how often this browser paints at all.
-      const idle: number[] = []
-      let before = await new Promise<number>((r) => requestAnimationFrame(r))
-      while (idle.length < 60) {
-        const now = await new Promise<number>((r) => requestAnimationFrame(r))
-        idle.push(now - before)
-        before = now
-      }
-      idle.sort((a, b) => a - b)
       const startY = window.scrollY
       let mostRows = 0
-      let frame = 0
+      let reached = 0
       let last = await new Promise<number>((r) => requestAnimationFrame(r))
-      const end = last + duration
+      const end = last + longest
       await new Promise<void>((resolve) => {
         const tick = (now: number) => {
           gaps.push(now - last)
           last = now
-          frame += 1
           window.scrollBy(0, px)
-          if (frame % 4 === 0) {
-            mostRows = Math.max(
-              mostRows,
-              document.querySelectorAll(
-                '[data-test-id="page-transactions"] [data-test-id="transactions-row"]'
-              ).length
+          if (gaps.length % 4 === 0) {
+            const shown = document.querySelectorAll(
+              '[data-test-id="page-transactions"] [data-test-id="transactions-row"]'
             )
+            mostRows = Math.max(mostRows, shown.length)
+            const entry = /Sample entry (\d+)/.exec(shown[shown.length - 1]?.textContent ?? '')
+            reached = Math.max(reached, Number(entry?.[1] ?? 0))
           }
-          if (now < end) requestAnimationFrame(tick)
+          if (now < end && reached < goal) requestAnimationFrame(tick)
           else resolve()
         }
         requestAnimationFrame(tick)
       })
       observer.disconnect()
       const sorted = [...gaps].sort((a, b) => a - b)
-      const at = (q: number) => sorted[Math.min(sorted.length - 1, Math.floor(q * sorted.length))]
+      const at = (q: number) =>
+        Math.round(sorted[Math.min(sorted.length - 1, Math.floor(q * sorted.length))]! * 10) / 10
       return {
-        idleP50: Math.round(idle[30]! * 10) / 10,
         frames: gaps.length,
-        p50: Math.round(at(0.5) * 10) / 10,
-        p95: Math.round(at(0.95) * 10) / 10,
-        p99: Math.round(at(0.99) * 10) / 10,
-        worst: Math.round(sorted[sorted.length - 1] * 10) / 10,
-        over50: gaps.filter((g) => g > 50).length,
+        p50: at(0.5),
+        p95: at(0.95),
+        p99: at(0.99),
         longTasks: longTasks.length,
         longestTask: Math.round(Math.max(0, ...longTasks)),
         mostRows,
+        reached,
         scrolled: Math.round(window.scrollY - startY),
         domNodes: document.querySelectorAll('*').length,
       }
     },
-    { px: step, duration: ms }
+    { px: step, last: until, most: limit }
   )
+  const work = Math.round(((await pageWork(cdp)) - before) / (result.frames / 10)) / 10
+  await cdp.detach()
+  return { ...result, work }
 }
 
 type ScrollResult = Awaited<ReturnType<typeof longScroll>>
@@ -989,20 +996,23 @@ async function seedLocalRows(page: Page, count: number): Promise<void> {
   )
 }
 
-// Long enough to pass 650 held rows, so pages far behind are let go while it scrolls.
-const LONG_SCROLL = { step: 80, ms: 16_000 }
+// Past 650 held rows, so pages far behind are let go while it scrolls.
+const LONG_SCROLL = { step: 80, until: 800, limit: 60_000 }
+
+/** The most work a frame may take, in ms. A frame at 60 a second lasts 16.7. */
+const FRAME_WORK = 10
 
 /**
  * What a long scroll must show: one request at a time is checked by the caller; here, a bounded
- * DOM, real distance covered, and frames that stay near the display's rate. The frame bound is
- * loose on purpose (machines differ, and a busy one paints at 30 fps): rendering the whole list,
- * or every row again each frame, costs hundreds of milliseconds a frame and fails it.
+ * DOM, the whole way covered, and little work a frame. The time between frames is reported and not
+ * judged: a runner without a graphics card paints at 12 to 60 a second whatever the page does. The
+ * work is about 2 ms a frame, 5 with the processor slowed fourfold; building the rows near the
+ * screen again each frame takes 23.
  */
 async function expectSmooth(page: Page, result: Awaited<ReturnType<typeof longScroll>>) {
   expect(result.mostRows).toBeLessThan(100)
-  expect(result.scrolled).toBeGreaterThan(20_000)
-  expect(result.p95).toBeLessThan(70)
-  expect(result.over50 / result.frames).toBeLessThan(0.1)
+  expect(result.reached).toBeGreaterThanOrEqual(LONG_SCROLL.until)
+  expect(result.work).toBeLessThan(FRAME_WORK)
   // Still the list, not the page's error screen.
   await expect(rows(page).first()).toBeVisible()
 }
@@ -1019,7 +1029,7 @@ for (const screen of [WIDTHS[1]!, WIDTHS[3]!]) {
         await expectEntries(page, 10_000)
         await expect.poll(() => reads.inFlight).toBe(0)
         reads.restart()
-        const result = await longScroll(page, LONG_SCROLL.step, LONG_SCROLL.ms)
+        const result = await longScroll(page, LONG_SCROLL)
         report(`worker ${screen.label}`, result)
         expect(reads.most).toBe(1)
         await expectSmooth(page, result)
@@ -1036,7 +1046,7 @@ for (const screen of [WIDTHS[1]!, WIDTHS[3]!]) {
       await expect(ledger(page).getByTestId('transactions-header')).toBeVisible({ timeout: 30_000 })
       await allTime(page)
       await expectEntries(page, 10_000)
-      const result = await longScroll(page, LONG_SCROLL.step, LONG_SCROLL.ms)
+      const result = await longScroll(page, LONG_SCROLL)
       report(`local-first ${screen.label}`, result)
       await expectSmooth(page, result)
     })
