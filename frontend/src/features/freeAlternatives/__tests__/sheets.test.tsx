@@ -245,6 +245,53 @@ describe('the list', () => {
   })
 })
 
+// The drawer stays the same one when its bill is read again, so a button that leaves it may not take
+// the focus along.
+describe('focus in the drawer when its Mark paid button goes', () => {
+  it('is on the drawer once the bill is paid', async () => {
+    await openOnBills({ id: 5, name: 'Dropbox' })
+    const sheet = drawer()!.querySelector('[role="dialog"]')
+    const button = byId('drawer-mark-paid-btn')!
+    button.focus()
+    button.click()
+    await vi.waitFor(() => {
+      expect(byId('mark-paid-outside')).not.toBeNull()
+    })
+    byId('mark-paid-outside')!.click()
+    await vi.waitFor(() => {
+      expect(byId('drawer-mark-paid-btn')).toBeNull()
+    })
+    expect(document.activeElement).toBe(sheet)
+    // It holds once the payment is stored and the bills are read again.
+    await vi.waitFor(() => {
+      expect(text(byId('recurring-drawer-due'))).not.toBe('Paid this cycle')
+    })
+    expect(drawer()!.querySelector('[role="dialog"]')).toBe(sheet)
+    expect(document.activeElement).toBe(sheet)
+    press('Escape')
+    expect(drawer()).toBeNull()
+  })
+
+  it('is on the drawer when the bill was paid elsewhere while Mark paid was asking', async () => {
+    await openOnBills({ id: 5, name: 'Dropbox' })
+    const button = byId('drawer-mark-paid-btn')!
+    button.focus()
+    button.click()
+    await vi.waitFor(() => {
+      expect(byId('mark-paid-outside')).not.toBeNull()
+    })
+    const paid = bill({ id: 5, name: 'Dropbox', last_paid_date: '2027-01-30', paid: 1 })
+    await (await getDB()).put('bills', paid as never)
+    invalidateEntity('bills')
+    await vi.waitFor(() => {
+      expect(byId('drawer-mark-paid-btn')).toBeNull()
+    })
+    press('Escape')
+    expect(byId('mark-paid-outside')).toBeNull()
+    expect(document.activeElement).toBe(drawer()!.querySelector('[role="dialog"]'))
+  })
+})
+
 describe('what the bill costs a year', () => {
   const yearly = async (fields: Row) => {
     await openOnBills({ id: 5, name: 'Dropbox', ...fields })

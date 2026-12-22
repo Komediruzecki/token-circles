@@ -8,7 +8,7 @@
  * All write controls are gated by <Writable> on the profile that owns the item: with several
  * profiles selected, the item can be another profile's, and its changes go there.
  */
-import { createMemo, createResource, Show } from 'solid-js'
+import { createMemo, createResource, onCleanup, Show } from 'solid-js'
 import ConfirmButton from '../../components/ConfirmButton'
 import ProfileOwnerBadge from '../../components/ProfileOwnerBadge'
 import { Writable } from '../../components/WriteGate'
@@ -18,6 +18,7 @@ import { entityVersion } from '../../core/dataVersions'
 import { frequencySuffix } from '../../core/subscriptionMath'
 import { useSheetViewport } from '../../core/visualViewport'
 import { dialogFocus } from '../../utils/dialogFocus'
+import { handFocusOn } from '../../utils/returnFocus'
 import { daysToDue, dueDateLabel, dueInWords, nextDue } from '../billDue'
 import { paymentLine } from '../billPayment'
 import { createFreeAlternatives } from '../freeAlternatives/createFreeAlternatives'
@@ -99,6 +100,19 @@ export default function RecurringDetailDrawer(props: RecurringDetailDrawerProps)
       : null
   )
 
+  let sheet: HTMLDivElement | undefined
+  /**
+   * Mark paid leaves the drawer when its bill turns paid, and the sheet it opened has just handed
+   * focus back to it. Focus goes to the drawer instead of out of it: from the button as it goes,
+   * and from the sheet when the button went first.
+   */
+  const keepFocusFrom = (button: HTMLElement) => {
+    handFocusOn(button, () => sheet ?? null)
+    onCleanup(() => {
+      if (document.activeElement === button) sheet?.focus({ preventScroll: true })
+    })
+  }
+
   const money = (amount: number) => formatCurrency(amount, getLocalCurrency())
 
   return (
@@ -111,6 +125,7 @@ export default function RecurringDetailDrawer(props: RecurringDetailDrawerProps)
     >
       <div
         ref={(el) => {
+          sheet = el
           alternatives.holdSheet(el)
           dialogFocus(el, {
             onEscape: () => {
@@ -222,6 +237,7 @@ export default function RecurringDetailDrawer(props: RecurringDetailDrawerProps)
             <div class={styles.drawerActions}>
               <Show when={active() && !props.item.paid}>
                 <button
+                  ref={keepFocusFrom}
                   type="button"
                   class={`${shell.btnPrimary} ${styles.drawerActionPrimary}`}
                   data-test-id="drawer-mark-paid-btn"
