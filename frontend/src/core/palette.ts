@@ -27,13 +27,26 @@ export const pagePalette = shown
  */
 const wearing = new Set<symbol>()
 
+/**
+ * The status bar's colour is read off the document, which has its styles worked out there and
+ * then. After the frame that shows the page they are worked out anyway, so it is read then.
+ */
+let syncing = 0
+
+function syncAfterFrame(): void {
+  cancelAnimationFrame(syncing)
+  syncing = requestAnimationFrame(() => {
+    setTimeout(syncStatusBarColor, 0)
+  })
+}
+
 function show(): void {
   const palette = wearing.size > 0 ? 'patina' : undefined
   const root = document.documentElement
   if (palette) root.dataset.pagePalette = palette
   else delete root.dataset.pagePalette
   setShown(palette)
-  syncStatusBarColor()
+  syncAfterFrame()
 }
 
 /** Call in a page's component; the value goes on its root as `data-palette`. */

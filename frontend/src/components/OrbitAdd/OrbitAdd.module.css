@@ -15,14 +15,43 @@
   --oa-halo: var(--fab-halo, 6px);
   --oa-halo-mix: 16%;
   --oa-halo-hover: 28%;
+  /* The navy round the light theme's button, and the light under the open one. */
+  --oa-rim: 2px;
+  --oa-glow: color-mix(in oklab, var(--sidebar-accent) 60%, transparent);
+  /* The accent disc under a mouse: the resting button keeps its colour, the lit chip pales. */
+  --oa-button-hover: var(--sidebar-accent);
+  --oa-lit-hover: color-mix(in oklab, var(--sidebar-accent) 86%, var(--sidebar-active-text));
   /* The orbit line, as strong as it shows. */
   --oa-line: 0.7;
+  --oa-scrim: color-mix(in srgb, var(--sidebar-bg) calc(var(--oa-dim) * 100%), transparent);
 
   display: contents;
 }
 
 :global([data-theme='dark']) .root {
   --oa-dim: 0.7;
+}
+
+/* On a page with a palette of its own (styles/themes/patina.css) the button is the page's ink and
+   the fan the page's own surfaces. The names are the rail's, pointed at the palette here alone:
+   the rail keeps its colours. No light round the button, only its shadow. Measured in
+   __tests__/patinaPalette.test.ts. */
+.root[data-palette='patina'] {
+  --sidebar-accent: var(--pt-ink);
+  --sidebar-bg: var(--pt-ground);
+  --sidebar-raise: var(--pt-float);
+  --sidebar-edge: var(--pt-edge);
+  --sidebar-line-strong: var(--pt-edge);
+  --sidebar-active-text: var(--pt-ink);
+  --sidebar-mute: var(--pt-soft);
+  --sidebar-focus: var(--pt-ink);
+
+  --oa-halo: 0px;
+  --oa-rim: 0px;
+  --oa-glow: rgba(2, 4, 12, 0.4);
+  --oa-button-hover: color-mix(in oklab, var(--pt-ink) 86%, var(--pt-ground));
+  --oa-lit-hover: var(--oa-button-hover);
+  --oa-scrim: var(--pt-veil);
 }
 
 /* ---------- The button ---------- */
@@ -61,12 +90,13 @@
 :global([data-theme='light']) .button {
   box-shadow:
     0 10px 24px -10px rgba(2, 4, 12, 0.4),
-    0 0 0 2px var(--sidebar-bg),
+    0 0 0 var(--oa-rim) var(--sidebar-bg),
     0 0 0 var(--oa-halo) color-mix(in oklab, var(--sidebar-accent) var(--oa-halo-mix), transparent);
 }
 
 .button:hover {
   --oa-halo-mix: var(--oa-halo-hover);
+  background: var(--oa-button-hover);
 }
 
 /* The rail's focus ring, starlight 2 px out, on a band of the rail's ground so it reads on any
@@ -76,7 +106,7 @@
   outline-offset: 2px;
   box-shadow:
     0 10px 24px -10px rgba(2, 4, 12, 0.55),
-    0 0 0 var(--oa-halo) var(--sidebar-bg);
+    0 0 0 var(--fab-halo, 6px) var(--sidebar-bg);
 }
 
 .plus {
@@ -103,7 +133,7 @@
   color: var(--sidebar-active-text);
   box-shadow:
     inset 0 0 0 1.5px var(--sidebar-accent),
-    0 10px 26px -8px color-mix(in oklab, var(--sidebar-accent) 60%, transparent);
+    0 10px 26px -8px var(--oa-glow);
 }
 
 .open[data-open]:hover {
@@ -113,8 +143,8 @@
 .open[data-open]:focus-visible {
   box-shadow:
     inset 0 0 0 1.5px var(--sidebar-accent),
-    0 0 0 var(--oa-halo) var(--sidebar-bg),
-    0 10px 26px -8px color-mix(in oklab, var(--sidebar-accent) 60%, transparent);
+    0 0 0 var(--fab-halo, 6px) var(--sidebar-bg),
+    0 10px 26px -8px var(--oa-glow);
 }
 
 .open[data-open] .plus {
@@ -188,7 +218,7 @@
   position: absolute;
   inset: 0;
   pointer-events: auto;
-  background: color-mix(in srgb, var(--sidebar-bg) calc(var(--oa-dim) * 100%), transparent);
+  background: var(--oa-scrim);
 }
 
 /* The soft focus: the page out of focus round the fan, at its strongest over the fan's box and
@@ -380,7 +410,7 @@
 }
 
 .slot[data-lit] .chip:hover .disc {
-  background: color-mix(in oklab, var(--sidebar-accent) 86%, var(--sidebar-active-text));
+  background: var(--oa-lit-hover);
 }
 
 /* ---------- Motion ---------- */
