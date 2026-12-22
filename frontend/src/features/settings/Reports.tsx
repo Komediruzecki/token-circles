@@ -13,6 +13,7 @@ import { period } from '../../core/periodStore'
 import { loadChartExportSettings } from '../../utils/chartExportSettings'
 import { toYYYYMM } from '../../utils/period'
 import { annualSpan, spanMonths } from '../../utils/reportSpan'
+import { saveFile } from '../../utils/saveFile'
 import styles from '../SettingsPage.module.css'
 
 export function Reports() {
@@ -74,13 +75,7 @@ export function Reports() {
   const downloadReport = async (make: () => Promise<Blob>, filename: string) => {
     setReportLoading(filename)
     try {
-      const blob = await make()
-      const downloadUrl = URL.createObjectURL(blob)
-      const a = document.createElement('a')
-      a.href = downloadUrl
-      a.download = filename
-      a.click()
-      URL.revokeObjectURL(downloadUrl)
+      saveFile(await make(), filename)
     } catch (err) {
       console.error('Report generation failed:', err)
       toast('Failed to generate report', 'error')

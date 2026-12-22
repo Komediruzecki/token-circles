@@ -10,6 +10,7 @@
 import { createMemo, For, Show } from 'solid-js'
 import { calendarDay, formatDate } from '../../../../shared/dateFormat'
 import InfoTip from '../../components/InfoTip'
+import { saveFile } from '../../utils/saveFile'
 import { keyedRows } from './keyedRows'
 import { eventCopy, interimCopy } from './loanEventCopy'
 import EventTip from './LoanEventTip'
@@ -168,12 +169,7 @@ function download(
   paid?: ReadonlyMap<string, PaidCell>
 ) {
   const blob = new Blob([scheduleCsv(rows, interim, paid)], { type: 'text/csv;charset=utf-8;' })
-  const url = URL.createObjectURL(blob)
-  const link = document.createElement('a')
-  link.href = url
-  link.download = `${loanName.replace(/\s+/g, '_')}_amortization.csv`
-  link.click()
-  URL.revokeObjectURL(url)
+  saveFile(blob, `${loanName.replace(/\s+/g, '_')}_amortization.csv`)
 }
 
 export default function LoanSchedule(props: Props) {

@@ -3,6 +3,8 @@
  * the click returns, and Safari has lost one whose address was already gone (FileSaver.js waits
  * 40 s for that reason).
  */
+import { readdirSync, readFileSync } from 'node:fs'
+import { join, relative } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { SAVED_FILE_URL_KEPT_MS, saveFile } from '../saveFile'
 
@@ -61,5 +63,23 @@ describe('saveFile', () => {
     expect(revoked).toEqual(['blob:test-1'])
     vi.advanceTimersByTime(30_000)
     expect(revoked).toEqual(['blob:test-1', 'blob:test-2'])
+  })
+})
+
+describe('every download goes through saveFile', () => {
+  const SRC = join(__dirname, '..', '..')
+  const sources = (dir: string): string[] =>
+    readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+      if (entry.name === '__tests__') return []
+      const path = join(dir, entry.name)
+      if (entry.isDirectory()) return sources(path)
+      return /\.tsx?$/.test(entry.name) ? [path] : []
+    })
+
+  it('no other file names a download of its own', () => {
+    const own = sources(SRC)
+      .filter((path) => /\.download\s*=[^=]/.test(readFileSync(path, 'utf8')))
+      .map((path) => relative(SRC, path))
+    expect(own).toEqual(['utils/saveFile.ts'])
   })
 })
