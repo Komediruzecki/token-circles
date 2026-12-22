@@ -1,0 +1,243 @@
+import { expect, test } from '@playwright/test'
+import axe from 'axe-core'
+import { phoneFloors } from './phone-floors'
+import { gotoServerless } from './test-helpers'
+import type { Page } from '@playwright/test'
+
+/**
+ * Gross to net in a real browser: the layout from 320 to 1440 px in both themes with long amounts,
+ * the coins falling into their lines, the town list by keyboard, and the year on a clock far from
+ * UTC. The sum itself is held in src/core/__tests__/payEngine.test.ts. Invented amounts throughout.
+ */
+
+const PAGE = '[data-test-id="gross-net-page"]'
+const SETTINGS = 'grossNetCalculatorSettings'
+const byId = (page: Page, id: string) => page.getByTestId(`gross-net-${id}`)
+
+async function open(page: Page, settings: object = {}, theme: 'light' | 'dark' = 'light') {
+  await page.addInitScript(
+    ([key, value, chosen]) => {
+      localStorage.setItem('finance-theme', chosen)
+      if (localStorage.getItem(key) === null) localStorage.setItem(key, value)
+    },
+    [SETTINGS, JSON.stringify(settings), theme] as const
+  )
+  await gotoServerless(page, 'grossNet', 'gross-net-answer')
+}
+
+/** Put an amount in as a person does, and let the coins land. */
+async function enter(page: Page, amount: string) {
+  await byId(page, 'amount').fill(amount)
+  await byId(page, 'amount').press('Enter')
+  await settled(page)
+}
+
+/** Until nothing on the page moves. */
+async function settled(page: Page) {
+  await page.locator(PAGE).evaluate(async (el) => {
+    await new Promise(requestAnimationFrame)
+    await Promise.allSettled(el.getAnimations({ subtree: true }).map((a) => a.finished))
+  })
+}
+
+/** What is wrong with the layout: nothing, when the list is empty. */
+async function faults(page: Page): Promise<string[]> {
+  return page.locator(PAGE).evaluate((root) => {
+    const out: string[] = []
+    const sideways = document.documentElement.scrollWidth - window.innerWidth
+    if (sideways > 0) out.push(`scrolls sideways by ${sideways}`)
+    const field = root.querySelector<HTMLInputElement>('#gross-net-amount')!
+    if (field.scrollWidth > field.clientWidth + 1) out.push(`the amount is cut: ${field.value}`)
+    for (const el of root.querySelectorAll('h1, h2, p, b, small, span, dd, button')) {
+      const box = el.getBoundingClientRect()
+      if (box.width > 1 && (box.right > window.innerWidth + 0.5 || box.left < -0.5)) {
+        out.push(`runs off the screen: ${el.textContent.slice(0, 30)}`)
+      }
+    }
+    for (const coins of root.querySelectorAll<HTMLElement>('[data-coins]')) {
+      const row = coins.closest('dd')!.parentElement!
+      const amount = coins.closest('dd')!.textContent
+      const box = coins.getBoundingClientRect()
+      // inset(0 R% 0 L%): the slice starts L% into the roll.
+      const start = Number(/([\d.]+)%\)$/.exec(coins.style.clipPath)?.[1] ?? 0)
+      const left = box.left + (box.width * start) / 100
+      for (const words of row.querySelectorAll('small, dd > span, [data-info-tip] svg')) {
+        const w = words.getBoundingClientRect()
+        const beside = w.right <= left || w.bottom <= box.top + 1 || w.top >= box.bottom - 1
+        if (!beside && !amount.includes('€0.00')) out.push(`coins over the words of ${amount}`)
+      }
+    }
+    const ends = [...root.querySelectorAll('dd > span')].map((el) => el.getBoundingClientRect())
+    if (ends.some((box) => Math.abs(box.right - ends[0]!.right) > 0.5)) {
+      out.push('the amounts do not line up')
+    }
+    return out
+  })
+}
+
+for (const theme of ['light', 'dark'] as const) {
+  test(`nothing is cut, covered or too small from 320 to 1440 px, ${theme}`, async ({ page }) => {
+    test.setTimeout(150_000)
+    await page.setViewportSize({ width: 390, height: 844 })
+    await open(page, {}, theme)
+    await expect(byId(page, 'header')).toContainText('Croatia')
+    for (const width of [320, 360, 390, 768, 820, 1024, 1280, 1440]) {
+      await page.setViewportSize({ width, height: 844 })
+      // An ordinary pay, a net of 1,560,000.00 a year, and the most the field takes.
+      for (const amount of ['2000', '130000', '1000000']) {
+        await enter(page, amount)
+        expect(await faults(page), `${amount} at ${width} px`).toEqual([])
+      }
+      if (width <= 768) {
+        expect(await phoneFloors(page, [PAGE], 44), `${width} px`).toEqual({
+          targets: [],
+          text: [],
+        })
+      }
+    }
+    await byId(page, 'turn').click()
+    await page.setViewportSize({ width: 320, height: 844 })
+    await enter(page, '130000')
+    await expect(byId(page, 'answer')).toHaveText(/^€\d{3},\d{3}\.\d\d$/)
+    expect(await faults(page), 'the gross for a net of 130,000 at 320 px').toEqual([])
+  })
+}
+
+test('the sheets hold their targets and text on a phone', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 })
+  await open(page)
+  await byId(page, 'town').click()
+  await expect(byId(page, 'towns')).toHaveCSS('opacity', '1')
+  await settled(page)
+  expect(await phoneFloors(page, ['[data-test-id="gross-net-towns"]'], 44)).toEqual({
+    targets: [],
+    text: [],
+  })
+  await page.keyboard.press('Escape')
+  await expect(byId(page, 'town')).toBeFocused()
+  await byId(page, 'sources-open').click()
+  expect(await phoneFloors(page, ['[data-test-id="gross-net-sources"]'], 44)).toEqual({
+    targets: [],
+    text: [],
+  })
+  const sideways = await page.evaluate(
+    () => document.documentElement.scrollWidth - window.innerWidth
+  )
+  expect(sideways).toBeLessThanOrEqual(0)
+})
+
+test('the parts fall one after another, and only by transform and clip-path', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await open(page)
+  await settled(page)
+  await byId(page, 'amount').fill('3500')
+  // The answer is there before anything moves.
+  await expect(byId(page, 'answer')).toHaveText('€2,294.00')
+  const moves = await byId(page, 'amount').evaluate((field) => {
+    field.blur()
+    return document
+      .querySelector('[data-test-id="gross-net-page"]')!
+      .getAnimations({ subtree: true })
+      .filter((a) => !(a instanceof CSSTransition))
+      .map((a) => {
+        const effect = a.effect as KeyframeEffect
+        const { delay, duration } = effect.getTiming()
+        const moved = effect
+          .getKeyframes()
+          .flatMap((frame) => Object.keys(frame))
+          .filter((name) => !['offset', 'computedOffset', 'easing', 'composite'].includes(name))
+        return { delay, duration, moved: [...new Set(moved)] }
+      })
+  })
+  expect(moves).toEqual([
+    { delay: 160, duration: 320, moved: ['transform'] },
+    { delay: 480, duration: 320, moved: ['transform'] },
+    { delay: 800, duration: 320, moved: ['transform'] },
+    { delay: 1120, duration: 320, moved: ['clipPath'] },
+  ])
+})
+
+test('passes axe, with the page and with each sheet', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await open(page)
+  await settled(page)
+  await page.addScriptTag({ content: axe.source })
+  const check = (root: string) =>
+    page.evaluate(async (selector) => {
+      const result = await (window as unknown as { axe: typeof axe }).axe.run(selector)
+      return result.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(', ')}`)
+    }, root)
+  expect(await check(PAGE)).toEqual([])
+  await byId(page, 'town').click()
+  await expect(byId(page, 'town-search')).toBeFocused()
+  expect(await check('[data-test-id="gross-net-towns"]')).toEqual([])
+  await page.keyboard.press('Escape')
+  await byId(page, 'sources-open').click()
+  await expect(byId(page, 'sources')).toBeVisible()
+  expect(await check('[data-test-id="gross-net-sources"]')).toEqual([])
+})
+
+test('nothing moves for someone who asked for less motion', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.setViewportSize({ width: 390, height: 844 })
+  await open(page)
+  await byId(page, 'amount').fill('3500')
+  const moving = await byId(page, 'amount').evaluate((field) => {
+    field.blur()
+    return document
+      .querySelector('[data-test-id="gross-net-page"]')!
+      .getAnimations({ subtree: true }).length
+  })
+  expect(moving).toBe(0)
+  await expect(byId(page, 'answer')).toHaveText('€2,294.00')
+})
+
+test('a town is found by keyboard, without its accents, and kept', async ({ page }) => {
+  await open(page)
+  await byId(page, 'town').focus()
+  await page.keyboard.press('Enter')
+  await expect(byId(page, 'town-search')).toBeFocused()
+  await page.keyboard.type('cakovec')
+  await page.keyboard.press('Enter')
+  await expect(byId(page, 'towns')).toHaveCount(0)
+  await expect(byId(page, 'town-name')).toHaveText('Čakovec')
+  await expect(byId(page, 'town')).toBeFocused()
+  await page.reload()
+  await expect(byId(page, 'town-name')).toHaveText('Čakovec', { timeout: 30_000 })
+})
+
+test('it counts in euro when the app is set to dollars', async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('localCurrency', 'USD')
+  })
+  await open(page)
+  await expect(byId(page, 'answer')).toHaveText('€1,370.00')
+  await expect(page.locator(PAGE)).not.toContainText('$')
+  await byId(page, 'sources-open').click()
+  await expect(byId(page, 'sources')).toContainText('€600')
+  await expect(byId(page, 'sources')).not.toContainText('$')
+})
+
+test('it is the first of the calculators in the menu, by its country', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await open(page)
+  await page.locator('[aria-controls="rail-group-calculators"]').click()
+  const links = page.locator('#rail-group-calculators [data-test-id^="nav-link-"]')
+  await expect(links.first()).toHaveText('Gross to net (Croatia)')
+  await expect(links.first()).toHaveAttribute('data-test-id', 'nav-link-grossNet')
+})
+
+test.describe('the year on the person’s calendar', () => {
+  // UTC+14: the first of January comes there while it is still December in UTC.
+  test.use({ timezoneId: 'Pacific/Kiritimati' })
+
+  test('is the new one on their first of January, and a picked one stays', async ({ page }) => {
+    await page.clock.setFixedTime(new Date('2026-12-31T10:30:00Z'))
+    await open(page)
+    await expect(byId(page, 'year')).toHaveValue('2027')
+    await byId(page, 'year').selectOption('2026')
+    await expect(page.locator(PAGE)).toContainText('Rates for Zagreb, 2026.')
+    await page.reload()
+    await expect(byId(page, 'year')).toHaveValue('2026', { timeout: 30_000 })
+  })
+})

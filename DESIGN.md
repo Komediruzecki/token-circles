@@ -213,9 +213,9 @@ finish cleanup):
 
 - **Everyday tokens:** Dashboard, Transactions, Categories, Accounts, Bills, Progress.
 - **Groups**, one token each: Planning (Budgets, Savings Goals, Loans, Retirement), Calculators
-  (Compound Interest, Emergency Fund, Rent vs Buy), Reports (Analytics, Portfolio, Tags), Tools
-  (Housing, Counterparties, Import). No group is named after one of its pages. Page labels do not
-  change.
+  (Gross to net, Compound Interest, Emergency Fund, Rent vs Buy), Reports (Analytics, Portfolio,
+  Tags), Tools (Housing, Counterparties, Import). No group is named after one of its pages. Page
+  labels do not change.
 - **Foot:** Settings, Tours, then the household chip (or Login when signed out).
 - **The page on screen is lit:** its token's disc is filled with the accent (`--sidebar-accent`)
   and its glyph drawn in the rail's ground, and so is a group's token while the page is one of its
@@ -224,7 +224,7 @@ finish cleanup):
   2 px ring of the rail's ground that keeps it visible on the lit disc. In the open layout, while
   the page is in a folded group, it sits on that group's ring.
 - **Satellites:** on the 76 px and captioned rails a group's token carries a 5 px dot on its ring
-  for each of its pages, 20 degrees apart, so one group's dots read as a set: the gap to the next
+  for each of its pages, 19 degrees apart, so one group's dots read as a set: the gap to the next
   group's is at least 1.6 times the spacing inside a group, and every dot stays 2 px clear of the
   next one and of the focus ring. While a token's name pill is out its satellites fade with it, and
   so does the moon when it sits on one of them; they come back as the pill goes.
@@ -606,3 +606,4 @@ None of these appear in the app, on the about site or in a film:
 | 2026-12-18 | A failed match never fails the read                                                                          | GET /api/bills, /upcoming, /calendar and /payments-to-check answer the bills as they are, in both runtimes                                      |
 | 2026-12-18 | No guard that skips the match when nothing has changed, for now                                              | It is the follow-up if D1 writes or read latency ever call for it                                                                               |
 | 2026-12-18 | Autopay adds the expense only on an account kept by hand; where you import, the bank's line pays the bill    | maff's rule. Imported: an import_id or source row on the bill's account, else the profile. No import by month end: it asks                      |
+| 2026-12-22 | Satellites 19 degrees apart, not 20                                                                          | With four pages in Calculators beside Planning's four, 20 left the two groups 1.57 steps apart, under the 1.6 that keeps them apart             |

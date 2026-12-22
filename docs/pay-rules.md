@@ -25,9 +25,19 @@ What the gross to net calculator counts with, where each number comes from, and 
    The first prints every town that changed. The second lists the decisions printed in NN during the year and marks those the file does not have. The table can miss a late one: Kutina's rates for 2027 (NN 148/26) were printed three days after the 2027 table was made. Give such a town with `--set "2208=21/31 NN 148/26"`.
 
 5. **Early January, again.** Run `gazette` once more for decisions of the last days of December. Read the order on contribution bases (Naredba o iznosima osnovica): when it states the base worked out in step 1, set `capIsDerived: false`.
-6. Until all this is done the page keeps counting with the last year it has and says so on screen.
+6. **The page's links.** Give the year its two orders in `YEAR_SOURCES` and the day you read them in `SOURCES_READ` (`frontend/src/features/grossNet/payWords.ts`). A test fails for a year without them.
+7. Until all this is done the page keeps counting with the last year it has and says so on screen.
 
 A town can also change its rates during a year (it happened in March 2025), so run `gazette` with next year's number before a release.
+
+## The page
+
+`frontend/src/features/grossNet/`, at `#grossNet`, first in Calculators.
+
+- It counts in euro whatever currency the app is set to, and every amount carries its sign.
+- The year is the one on the person's calendar until they pick another. A picked year stays picked.
+- What is asked (amount and which way round, year, town, children) stays on the device, in `localStorage`. Nothing is sent anywhere.
+- The answer is read out once typing stops. The falling coins are hidden from a screen reader; the lines beside them say the same in words.
 
 ## The order of the sum
 

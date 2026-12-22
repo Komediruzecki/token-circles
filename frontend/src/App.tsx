@@ -1224,6 +1224,7 @@ export function App() {
     { name: 'goals' as PageName, label: 'Savings Goals' },
     { name: 'bills' as PageName, label: 'Bills' },
     { name: 'progress' as PageName, label: 'Progress' },
+    { name: 'grossNet' as PageName, label: 'Gross to net (Croatia)' },
     { name: 'rentBuy' as PageName, label: 'Rent vs Buy' },
     { name: 'compound' as PageName, label: 'Compound Interest' },
     { name: 'emergency' as PageName, label: 'Emergency Fund' },

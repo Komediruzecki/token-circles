@@ -1,0 +1,281 @@
+/** The page: what it asks, answers, keeps, says aloud and says about the year. Invented amounts. */
+import { render } from 'solid-js/web'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { setPage } from '../../../core/appStore'
+import GrossNet from '../GrossNet'
+import { STORAGE_KEY } from '../payForm'
+
+const find = (id: string) => document.querySelector<HTMLElement>(`[data-test-id="${id}"]`)
+
+function at(id: string): HTMLElement {
+  const el = find(id)
+  if (!el) throw new Error(`no ${id} on the page`)
+  return el
+}
+const press = (id: string) => {
+  at(id).click()
+}
+const key = (el: HTMLElement, name: string) =>
+  el.dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true }))
+
+function type(el: HTMLInputElement, text: string) {
+  el.value = text
+  el.dispatchEvent(new InputEvent('input', { bubbles: true }))
+}
+
+function choose(el: HTMLSelectElement, value: string) {
+  el.value = value
+  el.dispatchEvent(new Event('change', { bubbles: true }))
+}
+let close: (() => void) | undefined
+
+function leave() {
+  close?.()
+  close = undefined
+  document.body.textContent = ''
+}
+const field = () => at('gross-net-amount') as HTMLInputElement
+const year = () => at('gross-net-year') as HTMLSelectElement
+const saved = () => JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}') as Record<string, unknown>
+
+function open(now: string, settings?: Record<string, unknown>) {
+  vi.setSystemTime(new Date(now))
+  if (settings) localStorage.setItem(STORAGE_KEY, JSON.stringify(settings))
+  setPage('grossNet')
+  const root = document.body.appendChild(document.createElement('div'))
+  close = render(() => <GrossNet />, root)
+}
+
+beforeEach(() => {
+  // jsdom lays nothing out, so it has nowhere to scroll to.
+  Element.prototype.scrollIntoView = () => {}
+  vi.useFakeTimers()
+})
+afterEach(() => {
+  leave()
+  localStorage.clear()
+  vi.useRealTimers()
+})
+
+describe('the answer', () => {
+  it('stands on the first visit, for Zagreb, with the country beside the year', () => {
+    open('2026-12-22T12:00:00')
+    expect(at('gross-net-header').textContent).toContain('Croatia')
+    expect(at('gross-net-town-name').textContent).toBe('Zagreb')
+    expect(at('gross-net-answer').textContent).toBe('€1,370.00')
+    expect(at('gross-net-year-total').textContent).toBe('€16,440.00 a year')
+    expect(at('gross-net-pillar1-amount').textContent).toBe('€300.00')
+    expect(at('gross-net-pillar2-amount').textContent).toBe('€100.00')
+    expect(at('gross-net-tax-amount').textContent).toBe('€230.00')
+    expect(at('gross-net-cost').textContent).toBe('€2,330.00')
+  })
+
+  it('follows the field while it is typed in, and never writes to it', () => {
+    open('2026-12-22T12:00:00')
+    field().focus()
+    for (const [text, net] of [
+      ['3', '€2.85'],
+      ['3.', '€2.85'],
+      ['3.5', '€3.32'],
+      ['3.500,5', '€2,294.30'],
+    ] as const) {
+      type(field(), text)
+      expect(field().value).toBe(text)
+      expect(at('gross-net-answer').textContent, text).toBe(net)
+    }
+    field().blur()
+    expect(field().value).toBe('3,500.50')
+  })
+
+  it('is nothing for an emptied field, which stays empty', () => {
+    open('2026-12-22T12:00:00')
+    type(field(), '')
+    field().blur()
+    expect(field().value).toBe('')
+    expect(at('gross-net-answer').textContent).toBe('€0.00')
+    expect(at('gross-net-tax-amount').textContent).toBe('€0.00')
+    expect(at('gross-net-cost').textContent).toBe('€0.00')
+  })
+
+  it('turns round with the answer in the field, and back to the same gross', () => {
+    open('2026-12-22T12:00:00')
+    press('gross-net-turn')
+    expect(field().value).toBe('1,370')
+    expect(field().labels?.[0]?.textContent).toBe('Net a month (neto)')
+    expect(at('gross-net-answer').textContent).toBe('€2,000.00')
+    press('gross-net-turn')
+    expect(field().value).toBe('2,000')
+    expect(at('gross-net-answer').textContent).toBe('€1,370.00')
+  })
+
+  it('counts children, from none to nine', () => {
+    open('2026-12-22T12:00:00')
+    expect(at('gross-net-children-less')).toHaveProperty('disabled', true)
+    press('gross-net-children-more')
+    expect(at('gross-net-children').textContent).toBe('1')
+    expect(at('gross-net-answer').textContent).toBe('€1,439.00')
+    for (let i = 0; i < 12; i++) press('gross-net-children-more')
+    expect(at('gross-net-children').textContent).toBe('9')
+    expect(at('gross-net-children-more')).toHaveProperty('disabled', true)
+  })
+
+  it('writes every amount in euro, with its sign, when the app is set to dollars', () => {
+    localStorage.setItem('localCurrency', 'USD')
+    open('2026-12-22T12:00:00')
+    const page = at('gross-net-page').textContent
+    expect(page).not.toContain('$')
+    for (const [amount, before] of [...page.matchAll(/(.?)\d[\d,]*\.\d\d/g)].map((m) => [
+      m[0],
+      m[1],
+    ])) {
+      expect(before, amount).toBe('€')
+    }
+  })
+})
+
+describe('the year', () => {
+  it.each([
+    ['2026-12-31T23:59:00', '2026'],
+    ['2027-01-01T00:00:30', '2027'],
+    ['2027-01-31T12:00:00', '2027'],
+  ])('is the one on the calendar at %s', (now, expected) => {
+    open(now)
+    expect(year().value).toBe(expected)
+  })
+
+  it('moves by itself at midnight on New Year while the page is open', () => {
+    open('2026-12-31T23:58:00', { amount: 105000 })
+    expect(at('gross-net-note').textContent).toBe('')
+    vi.advanceTimersByTime(3 * 60_000)
+    expect(year().value).toBe('2027')
+    expect(at('gross-net-page').textContent).toContain('Rates for Zagreb, 2027.')
+    expect(at('gross-net-note').textContent).toContain('2027 minimum')
+  })
+
+  it('moves when a device that slept over New Year wakes', () => {
+    open('2026-12-31T12:00:00')
+    vi.setSystemTime(new Date('2027-01-02T09:00:00'))
+    document.dispatchEvent(new Event('visibilitychange'))
+    expect(year().value).toBe('2027')
+  })
+
+  it('stays where the person put it', () => {
+    open('2026-12-31T23:58:00')
+    choose(year(), '2026')
+    vi.advanceTimersByTime(3 * 60_000)
+    expect(year().value).toBe('2026')
+    expect(saved().year).toBe(2026)
+    leave()
+    open('2027-03-01T12:00:00')
+    expect(year().value).toBe('2026')
+  })
+
+  it('says so when it has only older rules and rates, and never otherwise', () => {
+    open('2031-05-05T12:00:00')
+    expect(year().value).toBe('2031')
+    expect(at('gross-net-older').textContent).toBe(
+      "No 2031 rules or town rates here yet. Counted with 2027's."
+    )
+    expect(at('gross-net-page').textContent).toContain('Rates for Zagreb, 2027.')
+    choose(year(), '2027')
+    expect(find('gross-net-older')).toBeNull()
+  })
+})
+
+describe('what is said aloud', () => {
+  it('waits until typing stops, then says the answer once', () => {
+    open('2026-12-22T12:00:00')
+    const said = at('gross-net-said')
+    expect(said.getAttribute('role')).toBe('status')
+    expect(said.textContent).toBe('')
+    for (const text of ['3', '35', '350', '3500']) {
+      type(field(), text)
+      vi.advanceTimersByTime(300)
+      expect(said.textContent).toBe('')
+    }
+    vi.advanceTimersByTime(900)
+    expect(said.textContent).toBe('Net a month €2,294.00.')
+  })
+
+  it('leaves the changing figure itself silent, and the coins out', () => {
+    open('2026-12-22T12:00:00')
+    const page = at('gross-net-page')
+    expect(at('gross-net-answer').closest('[aria-live], [role=status]')).toBeNull()
+    expect(page.querySelectorAll('[role=status], [aria-live]')).toHaveLength(1)
+    expect(at('gross-net-roll').getAttribute('aria-hidden')).toBe('true')
+    for (const coins of page.querySelectorAll('[data-coins]')) {
+      expect(coins.getAttribute('aria-hidden')).toBe('true')
+    }
+  })
+
+  it('judges an amount only once it is finished', () => {
+    open('2026-12-22T12:00:00')
+    type(field(), '9')
+    expect(at('gross-net-note').textContent).toBe('')
+    type(field(), '900')
+    vi.advanceTimersByTime(900)
+    expect(at('gross-net-note').textContent).toBe(
+      'Under the 2026 minimum for full-time work, €1,050.00 gross.'
+    )
+  })
+
+  it('names the limit at once, and marks the field', () => {
+    open('2026-12-22T12:00:00')
+    type(field(), '1000001')
+    expect(at('gross-net-note').textContent).toBe('Up to €1,000,000 a month.')
+    expect(field().getAttribute('aria-invalid')).toBe('true')
+  })
+})
+
+describe('the town', () => {
+  const search = () => at('gross-net-town-search') as HTMLInputElement
+
+  it('is found without accents, taken with Enter, and kept', async () => {
+    open('2026-12-22T12:00:00')
+    press('gross-net-town')
+    await Promise.resolve()
+    expect(document.activeElement).toBe(search())
+    type(search(), 'djakovo')
+    const active = search().getAttribute('aria-activedescendant')
+    expect(document.getElementById(active!)?.textContent).toContain('Đakovo')
+    key(search(), 'Enter')
+    expect(find('gross-net-towns')).toBeNull()
+    expect(at('gross-net-town-name').textContent).toBe('Đakovo')
+    vi.advanceTimersByTime(300)
+    leave()
+    open('2026-12-23T12:00:00')
+    expect(at('gross-net-town-name').textContent).toBe('Đakovo')
+  })
+
+  it('is walked with the arrows, and Escape changes nothing', () => {
+    open('2026-12-22T12:00:00')
+    press('gross-net-town')
+    type(search(), 'sveti')
+    const first = search().getAttribute('aria-activedescendant')
+    key(search(), 'ArrowDown')
+    expect(search().getAttribute('aria-activedescendant')).not.toBe(first)
+    key(search(), 'ArrowUp')
+    key(search(), 'ArrowUp')
+    expect(search().getAttribute('aria-activedescendant')).toBe(first)
+    key(search(), 'Escape')
+    expect(find('gross-net-towns')).toBeNull()
+    expect(at('gross-net-town-name').textContent).toBe('Zagreb')
+  })
+
+  it('says when there is no such town, and Enter does nothing', () => {
+    open('2026-12-22T12:00:00')
+    press('gross-net-town')
+    type(search(), 'atlantis')
+    expect(at('gross-net-towns').textContent).toContain('No town called "atlantis".')
+    key(search(), 'Enter')
+    expect(at('gross-net-towns')).toBeTruthy()
+  })
+
+  it('wears the page’s palette, and shuts when the page is left', () => {
+    open('2026-12-22T12:00:00')
+    press('gross-net-town')
+    expect(at('gross-net-towns').closest('[data-palette=patina]')).not.toBeNull()
+    setPage('compound')
+    expect(find('gross-net-towns')).toBeNull()
+  })
+})
