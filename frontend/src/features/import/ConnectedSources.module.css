@@ -51,6 +51,11 @@
   cursor: pointer;
   transition: background 0.16s ease;
 }
+@media (pointer: coarse), (max-width: 768px) {
+  .addBtn {
+    min-height: 44px;
+  }
+}
 .addBtn:hover {
   background: color-mix(in oklab, var(--primary) 18%, transparent);
 }

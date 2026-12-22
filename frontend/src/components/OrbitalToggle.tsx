@@ -21,30 +21,32 @@ export default function OrbitalToggle(props: OrbitalToggleProps) {
     typeof props.checked === 'function' ? props.checked() : props.checked
 
   return (
-    <button
-      type="button"
-      role="switch"
-      id={props.id}
-      aria-checked={isChecked()}
-      aria-label={props['aria-label']}
-      disabled={props.disabled}
-      class={styles.orbitalToggle}
-      classList={{ [styles.on]: isChecked() }}
-      onClick={() => {
-        props.onChange(!isChecked())
-      }}
-    >
-      {/* The orbit path the knob travels along. */}
-      <svg class={styles.track} viewBox="0 0 64 30" preserveAspectRatio="none" aria-hidden="true">
-        <path d="M6,17 Q32,9 58,17" />
-      </svg>
-      {/* Night sky — stars fade in when on. */}
-      <span class={`${styles.star} ${styles.s1}`} aria-hidden="true" />
-      <span class={`${styles.star} ${styles.s2}`} aria-hidden="true" />
-      <span class={`${styles.star} ${styles.s3}`} aria-hidden="true" />
-      <span class={styles.knob} aria-hidden="true">
-        <span class={styles.ring} />
-      </span>
-    </button>
+    <label class={styles.fingertip}>
+      <button
+        type="button"
+        role="switch"
+        id={props.id}
+        aria-checked={isChecked()}
+        aria-label={props['aria-label']}
+        disabled={props.disabled}
+        class={styles.orbitalToggle}
+        classList={{ [styles.on]: isChecked() }}
+        onClick={() => {
+          props.onChange(!isChecked())
+        }}
+      >
+        {/* The orbit path the knob travels along. */}
+        <svg class={styles.track} viewBox="0 0 64 30" preserveAspectRatio="none" aria-hidden="true">
+          <path d="M6,17 Q32,9 58,17" />
+        </svg>
+        {/* Night sky — stars fade in when on. */}
+        <span class={`${styles.star} ${styles.s1}`} aria-hidden="true" />
+        <span class={`${styles.star} ${styles.s2}`} aria-hidden="true" />
+        <span class={`${styles.star} ${styles.s3}`} aria-hidden="true" />
+        <span class={styles.knob} aria-hidden="true">
+          <span class={styles.ring} />
+        </span>
+      </button>
+    </label>
   )
 }

@@ -466,6 +466,24 @@
   flex: 0 0 auto;
 }
 
+/* A profile's box and name in Household: as tall as the buttons beside it on a phone. */
+.household-pick {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+}
+
+.household-pick:has(:disabled) {
+  cursor: default;
+}
+
+@media (max-width: 768px) {
+  .household-pick {
+    min-height: 44px;
+  }
+}
+
 /* The active profile's household box: always included, so it cannot be cleared. */
 .checkbox:disabled {
   opacity: 0.45;

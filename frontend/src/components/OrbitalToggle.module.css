@@ -1,5 +1,13 @@
 /* OrbitalToggle — celestial on/off switch (see OrbitalToggle.tsx). 64x30 pill. */
 
+/* Its label, 44 px tall for a fingertip; the row it stands in is as tall as before. */
+.fingertip {
+  display: inline-flex;
+  flex: 0 0 auto;
+  padding-block: 7px;
+  margin-block: -7px;
+}
+
 .orbital-toggle {
   appearance: none;
   -webkit-appearance: none;

@@ -174,6 +174,7 @@ export default function RecurringStrip(props: RecurringStripProps) {
         <button
           type="button"
           class={styles.recurringToggle}
+          data-test-id="recurring-strip-toggle"
           aria-expanded={expanded()}
           onClick={(e) => {
             e.stopPropagation()

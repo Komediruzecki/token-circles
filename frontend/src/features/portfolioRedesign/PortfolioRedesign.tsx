@@ -563,6 +563,7 @@ export default function PortfolioRedesign() {
                                   <button
                                     type="button"
                                     class={styles.holdingOpenBtn}
+                                    data-test-id="portfolio-row-name"
                                     data-read-only-ok="true"
                                     onClick={(e) => {
                                       e.stopPropagation()
@@ -620,6 +621,7 @@ export default function PortfolioRedesign() {
                             <button
                               type="button"
                               class={styles.holdingOpenBtn}
+                              data-test-id="portfolio-row-name"
                               data-read-only-ok="true"
                               onClick={(e) => {
                                 e.stopPropagation()

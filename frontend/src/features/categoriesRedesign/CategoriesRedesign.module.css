@@ -607,11 +607,24 @@
     height: 44px;
   }
 
+  .colorPicker {
+    gap: 10px;
+  }
+
+  /* A 34 px disc with a 44 px fingertip, up to halfway to the next one. */
   .colorSwatch {
+    position: relative;
     width: 34px;
     height: 34px;
   }
 
+  .colorSwatch::after {
+    position: absolute;
+    inset: -7px;
+    content: '';
+  }
+
+  .fullSelect,
   .btnDangerGhost {
     min-height: 44px;
   }
@@ -644,11 +657,24 @@
     height: 44px;
   }
 
+  .colorPicker {
+    gap: 10px;
+  }
+
+  /* A 34 px disc with a 44 px fingertip, up to halfway to the next one. */
   .colorSwatch {
+    position: relative;
     width: 34px;
     height: 34px;
   }
 
+  .colorSwatch::after {
+    position: absolute;
+    inset: -7px;
+    content: '';
+  }
+
+  .fullSelect,
   .btnDangerGhost {
     min-height: 44px;
   }

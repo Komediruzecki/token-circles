@@ -324,6 +324,7 @@
 }
 
 .filterPill {
+  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -343,6 +344,13 @@
     background-color var(--motion-fast, 120ms) var(--ease-standard, cubic-bezier(0.2, 0, 0, 1)),
     border-color var(--motion-fast, 120ms) var(--ease-standard, cubic-bezier(0.2, 0, 0, 1)),
     color var(--motion-fast, 120ms) var(--ease-standard, cubic-bezier(0.2, 0, 0, 1));
+}
+
+/* 44 px for a fingertip, with half the gap to the next pill on each side. */
+.filterPill::after {
+  position: absolute;
+  inset: -7px -3px;
+  content: '';
 }
 
 .filterPill:hover {
@@ -1061,6 +1069,26 @@
     font-size: 13px;
   }
 
+  /* The month's control stays 36 px tall, and each of its buttons takes a 44 px fingertip. */
+  .headerInner :is(.headerPeriodStep, .headerPeriodLabel) {
+    position: relative;
+  }
+
+  .headerInner :is(.headerPeriodStep, .headerPeriodLabel)::after {
+    position: absolute;
+    inset: -7px;
+    content: '';
+  }
+
+  .headerInner .headerPeriodLabel::after {
+    inset-inline: 0;
+  }
+
+  /* An arrow keeps its whole fingertip where it meets the month between them. */
+  .headerInner .headerPeriodStep {
+    z-index: 1;
+  }
+
   .headerInner .headerActions {
     margin-left: auto;
     width: auto;
@@ -1216,6 +1244,10 @@
   .headerInner .headerPeriodStep {
     width: 28px;
     height: 28px;
+  }
+
+  .headerInner .headerPeriodStep::after {
+    inset: -8px;
   }
 
   .headerInner .headerPeriodLabel {

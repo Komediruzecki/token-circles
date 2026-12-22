@@ -73,10 +73,10 @@ describe('Settings > General > Appearance single-key shortcuts', () => {
     expect(toggle.getAttribute('aria-label')).toBe('Single-key shortcuts')
     expect(toggle.getAttribute('aria-checked')).toBe('true')
     expect(toggle.closest('[data-tour="settings-theme"]')).not.toBeNull()
-    // What the keys do is the row's info tip, beside the label.
-    const tip = toggle.parentElement!.querySelector<HTMLButtonElement>(
-      '[data-test-id="settings-single-keys-info"]'
-    )!
+    // What the keys do is the row's info tip, beside the label. The switch stands in the row inside
+    // the box that gives it a fingertip's height.
+    const row = toggle.closest('label')!.parentElement!
+    const tip = row.querySelector<HTMLButtonElement>('[data-test-id="settings-single-keys-info"]')!
     expect(tip.getAttribute('aria-label')).toBe('About Single-key shortcuts')
     tip.click()
     expect(

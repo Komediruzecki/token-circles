@@ -416,6 +416,31 @@
 }
 
 @media (max-width: 768px), (pointer: coarse) {
+  .calNavBtn {
+    width: 44px;
+    height: 44px;
+  }
+
+  .rangeToggle {
+    min-height: 44px;
+  }
+
+  /* The year's two arrows are 18 px wide beside it. Each takes a 44 px fingertip: outward, over
+     the empty band between the year and the ring of months. */
+  .yearStep {
+    position: relative;
+  }
+
+  .yearStep::after {
+    position: absolute;
+    inset: -8px 0 -8px -26px;
+    content: '';
+  }
+
+  .yearStep:last-child::after {
+    inset-inline: 0 -26px;
+  }
+
   .pill {
     min-width: 44px;
     min-height: 44px;

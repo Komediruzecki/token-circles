@@ -151,6 +151,7 @@
 }
 
 .tabPill {
+  position: relative;
   height: 30px;
   padding: 0 13px;
   border: 0;
@@ -166,6 +167,14 @@
   transition:
     background-color var(--motion-fast, 120ms) var(--ease-standard, cubic-bezier(0.22, 1, 0.36, 1)),
     color var(--motion-fast, 120ms) var(--ease-standard, cubic-bezier(0.22, 1, 0.36, 1));
+}
+
+/* A press on the bar's own edge above or below a pill (its 3 px padding and border) is a press on
+   the pill. */
+.tabPill::after {
+  position: absolute;
+  inset: -4px 0;
+  content: '';
 }
 
 .tabPill:hover {
@@ -976,6 +985,24 @@
   .periodStep {
     width: 44px;
     height: 44px;
+  }
+
+  .periodLabelBtn {
+    height: 44px;
+  }
+
+  /* A link that stands alone takes a fingertip: a press that isn't a page's address, and the one at
+     a banner's end. A link inside a sentence keeps to its line. */
+  button.inlineLink,
+  .tagBanner .inlineLink {
+    position: relative;
+  }
+
+  button.inlineLink::after,
+  .tagBanner .inlineLink::after {
+    position: absolute;
+    inset: -12px -8px;
+    content: '';
   }
 
   .tabPill {

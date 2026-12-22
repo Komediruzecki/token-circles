@@ -547,6 +547,11 @@
    period and the row's tick and name are each at least 44 px tall, their text 16 px, and the
    small print stays 12 px or more. */
 @media (max-width: 768px), (pointer: coarse) {
+  .rescan,
+  .add {
+    min-height: 44px;
+  }
+
   .close {
     display: inline-flex;
     align-items: center;
