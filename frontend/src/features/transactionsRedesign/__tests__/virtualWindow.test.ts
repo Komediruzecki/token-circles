@@ -1,5 +1,5 @@
 import { batch, createEffect, createMemo, createRoot, createSignal, on } from 'solid-js'
-import { describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createVirtualWindow } from '../virtualWindow'
 
 interface Item {
@@ -65,5 +65,105 @@ describe('createVirtualWindow', () => {
     expect(seen.length).toBeGreaterThan(0)
     for (const reading of seen) expect(reading.end).toBeLessThanOrEqual(reading.count)
     expect(seen.at(-1)).toEqual({ end: 10, count: 10 })
+  })
+})
+
+/**
+ * The page above the list can change height in the same update as the list: a write in another tab
+ * brings a row and, with it, a banner or a second line in the toolbar.
+ */
+describe('createVirtualWindow, when the page above the list grows', () => {
+  const ROW = 50
+  let scrollY = 0
+  let pageTop = 200
+  /** Every scroll the list asked for itself. */
+  let ownScrolls: number[] = []
+
+  beforeEach(() => {
+    ownScrolls = []
+    scrollY = 0
+    pageTop = 200
+    vi.stubGlobal('requestAnimationFrame', (run: FrameRequestCallback) => {
+      run(0)
+      return 0
+    })
+    // WebKit's way: `scrollY` in whole pixels, the boxes where they are.
+    vi.spyOn(window, 'scrollY', 'get').mockImplementation(() => Math.round(scrollY))
+    vi.spyOn(document.documentElement, 'getBoundingClientRect').mockImplementation(
+      () => new DOMRect(0, -scrollY, 800, 5000 + pageTop)
+    )
+    vi.spyOn(window, 'scrollTo').mockImplementation(((_x: number, y: number) => {
+      ownScrolls.push(y)
+      scrollY = y
+    }) as typeof window.scrollTo)
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+  })
+
+  function mountList() {
+    const el = document.createElement('div')
+    el.getBoundingClientRect = () => new DOMRect(0, pageTop - scrollY, 800, 100 * ROW)
+    return createRoot((dispose) => {
+      const [items, setItems] = createSignal(list(100))
+      const virtual = createVirtualWindow<Item>({
+        items,
+        list: () => el,
+        active: () => true,
+        layout: () => 'desktop',
+      })
+      return { virtual, items, setItems, dispose }
+    })
+  }
+
+  /** Where row `key` stands on the screen. */
+  const onScreen = (list: ReturnType<typeof mountList>, key: string) =>
+    pageTop + list.virtual.offsets()[list.virtual.indexOf(key)]! - scrollY
+
+  const scrollTo = (y: number) => {
+    scrollY = y
+    window.dispatchEvent(new Event('scroll'))
+  }
+
+  it('keeps the rows on screen where they are when a row lands above them in the same update', () => {
+    const page = mountList()
+    scrollTo(2000)
+    const before = onScreen(page, 'r:45')
+    batch(() => {
+      pageTop += 46
+      const rows = page.items()
+      page.setItems([...rows.slice(0, 5), { key: 'r:new', estimate: ROW }, ...rows.slice(5)])
+    })
+    expect(onScreen(page, 'r:45')).toBe(before)
+    page.dispose()
+  })
+
+  it('keeps them there when the person is scrolling at that moment', () => {
+    const page = mountList()
+    scrollTo(2000)
+    const before = onScreen(page, 'r:45')
+    pageTop += 46
+    scrollTo(2010)
+    expect(onScreen(page, 'r:45')).toBe(before - 10)
+    page.dispose()
+  })
+
+  it('never scrolls by itself while the page scrolls by parts of a pixel', () => {
+    const page = mountList()
+    scrollTo(2000)
+    for (let y = 2000; y < 2040; y += 0.3) scrollTo(y)
+    expect(ownScrolls).toEqual([])
+    page.dispose()
+  })
+
+  it('leaves the page alone when the list itself starts below the top of the screen', () => {
+    const page = mountList()
+    scrollTo(40)
+    pageTop += 46
+    scrollTo(60)
+    expect(scrollY).toBe(60)
+    page.dispose()
   })
 })

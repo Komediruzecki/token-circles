@@ -153,25 +153,37 @@ export function createVirtualWindow<T extends VirtualItemLike>(
     anchors = anchorsAt(untrack(offsets), keyAt, untrack(view).top)
   }
 
+  /** How far the page is scrolled, on the same scale as every box (see `readView`). */
+  const pageScroll = () => -document.documentElement.getBoundingClientRect().top
+
   /**
-   * Read where the list sits and what part of it is on screen. With `follow`, when the list moved
-   * down the page while the person reads inside it (something above it grew), scroll along.
+   * Read where the list sits and what part of it is on screen. When the list moved on the page
+   * while the person reads inside it (something above it grew or went), scroll along. Every reading
+   * does: whichever comes first after the change is the only one that sees the move. A change that
+   * came in one update with a row was read by the row's own correction, which didn't, and the rows
+   * then stood 46 px lower on the screen.
+   *
+   * The list's place is measured from the page's root, never as its box plus `scrollY`: WebKit gives
+   * `scrollY` in whole pixels and the boxes in fractions, and under pinch zoom the two can belong to
+   * different viewports. Their sum moves while nothing on the page does, and to scroll along with
+   * that would stop a fling.
    */
-  const readView = (follow: boolean) => {
+  const readView = () => {
     const el = options.list()
     if (!el || typeof window === 'undefined' || !untrack(options.active)) return
     const box = el.getBoundingClientRect()
     // A hidden page lays nothing out: keep the last reading.
     if (box.width === 0 && box.height === 0) return
-    let scrollY = window.scrollY || 0
-    const nextTop = box.top + scrollY
-    if (follow && top >= 0 && Math.abs(nextTop - top) >= 0.5 && scrollY > top) {
-      window.scrollTo(0, scrollY + (nextTop - top))
-      scrollY = window.scrollY || 0
+    let scrolled = pageScroll()
+    const nextTop = box.top + scrolled
+    const moved = nextTop - top
+    if (top >= 0 && Math.abs(moved) >= 0.5 && scrolled > top) {
+      window.scrollTo(0, (window.scrollY || 0) + moved)
+      scrolled = pageScroll()
     }
     top = nextTop
     const height = window.innerHeight || 800
-    const next = { top: scrollY - top, bottom: scrollY - top + height, height }
+    const next = { top: scrolled - top, bottom: scrolled - top + height, height }
     // What is at the screen's top now is what the next change of heights keeps still. Noted before
     // the new view renders: rows rendered for it that measure taller or shorter than their estimate
     // are such a change, and anchors left over from before the scroll would undo the scroll.
@@ -210,7 +222,7 @@ export function createVirtualWindow<T extends VirtualItemLike>(
     if (scrollFrame || !untrack(options.active)) return
     scrollFrame = raf(() => {
       scrollFrame = 0
-      readView(false)
+      readView()
       saveAnchors()
     })
   }
@@ -234,7 +246,7 @@ export function createVirtualWindow<T extends VirtualItemLike>(
           const shift = anchorShift(o, indexOf, anchors, untrack(view).top)
           if (Math.abs(shift) >= 0.5) window.scrollTo(0, scrollY + shift)
         }
-        readView(false)
+        readView()
         saveAnchors()
       },
       { defer: true }
@@ -268,12 +280,12 @@ export function createVirtualWindow<T extends VirtualItemLike>(
       hiddenAnchors = null
       raf(() => {
         top = -1
-        readView(false)
+        readView()
         if (saved && saved.length > 0) {
           const shift = anchorShift(untrack(offsets), indexOf, saved, untrack(view).top)
           if (Math.abs(shift) >= 0.5) {
             window.scrollTo(0, (window.scrollY || 0) + shift)
-            readView(false)
+            readView()
           }
         }
         saveAnchors()
@@ -283,7 +295,7 @@ export function createVirtualWindow<T extends VirtualItemLike>(
 
   onMount(() => {
     if (typeof window === 'undefined') return
-    readView(false)
+    readView()
     const onHistoryStep = () => {
       if (!untrack(options.active)) return
       stepAnchors = anchors
@@ -309,7 +321,7 @@ export function createVirtualWindow<T extends VirtualItemLike>(
       })
       // The page grew or shrank: something above the list may have moved it.
       pageObserver = new ResizeObserver(() => {
-        if (untrack(options.active)) readView(true)
+        if (untrack(options.active)) readView()
       })
       pageObserver.observe(document.body)
     }
@@ -320,7 +332,7 @@ export function createVirtualWindow<T extends VirtualItemLike>(
         width = -1
         if (el) {
           listObserver?.observe(el)
-          readView(false)
+          readView()
         }
       })
     )
