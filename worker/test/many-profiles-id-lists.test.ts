@@ -100,6 +100,20 @@ describe(`a user with ${COUNT} profiles in scope`, () => {
     expect(body.accounts).toHaveLength(COUNT);
   });
 
+  it.each(['keyset=1&limit=50&with_summary=1', 'limit=50'])(
+    'GET /api/transactions?%s answers 200 with a page out of every profile',
+    async (query) => {
+      const body = (await expectOk(`/api/transactions?${query}`)) as {
+        rows: Array<{ profile_id: number }>;
+        total?: number;
+        summary?: { scope_count: number };
+      };
+      expect(body.rows).toHaveLength(50);
+      expect(new Set(body.rows.map((row) => row.profile_id)).size).toBeGreaterThan(1);
+      expect(body.summary?.scope_count ?? body.total).toBeGreaterThan(2 * COUNT);
+    }
+  );
+
   it('GET /api/people answers 200 and finds the loan to the last profile', async () => {
     const body = (await expectOk('/api/people')) as {
       household_members: Array<{ profile_id: number; balances: Array<{ open: number }> }>;

@@ -38,7 +38,7 @@ import { autoApplyTagRules } from '../tag-rules';
 import { excludeCategorySql } from '../category-exclusion';
 import { tagFilterClause, tagIdFromRequest } from '../tag-filter';
 import { internalTransferNettingSql } from '../cross-profile-netting';
-import { transactionPage } from '../transaction-page';
+import { enrich, transactionPage } from '../transaction-page';
 import * as db from '../db';
 import { localToday } from '../local-date';
 import { configuredBaseCurrency } from '../base-currency';
@@ -283,7 +283,7 @@ transactionsRoutes.get('/api/transactions', requireAuth, async (c) => {
     return transactionPage(c);
   }
   const pids = await getProfileIds(c);
-  const inClause = db.inList(pids);
+  const inClause = db.inListOrOne(pids);
 
   const startDate = c.req.query('startDate');
   const endDate = c.req.query('endDate');
@@ -438,8 +438,11 @@ transactionsRoutes.get('/api/transactions', requireAuth, async (c) => {
   const rows = await db.all<TxRow>(c.env.DB, sql, inClause.param, ...params, ...netT.params);
 
   // Attach tags in ONE query (was N+1 — a tag query per row, which made large pages time out:
-  // ~4800 transactions = ~4800 sequential tag SELECTs).
-  if (rows.length) {
+  // ~4800 transactions = ~4800 sequential tag SELECTs). A window of the list asks for its own rows'
+  // tags and sources; the whole list for the profile's.
+  if (rows.length && limit) {
+    await enrich(c, rows, pids);
+  } else if (rows.length) {
     // Profile-scoped (NOT a per-row IN list of every id) so we never exceed D1's bound-variable
     // limit. transaction_tags is small (only tagged rows exist), so this stays one cheap query.
     const tagRows = await db.all<TagRow & { transaction_id: number }>(

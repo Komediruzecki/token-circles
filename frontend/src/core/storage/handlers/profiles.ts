@@ -31,7 +31,7 @@ interface ProfileRow {
   created_at?: string
 }
 
-export async function profilesList(): Promise<Response> {
+export async function profilesList(query: URLSearchParams): Promise<Response> {
   const db = await getDB()
   // Ensure the first-run demo seed has happened before reading, so every caller (the sidebar
   // dropdown and the Settings household view) sees the same data regardless of call timing.
@@ -40,10 +40,20 @@ export async function profilesList(): Promise<Response> {
   // One base currency for the whole browser here; the Worker keeps one per profile.
   const currency = await configuredBaseCurrency()
 
-  // Compute per-profile counts for the Settings Household Overview table
+  // Per-profile counts for the Settings Household Overview table and setup, unless the caller asks
+  // for the list alone (`counts=0`), as the Worker answers it.
+  const counted = query.get('counts') !== '0'
   const result = await Promise.all(
     profiles.map(async (p: { id: number; name: string }) => {
       const pid = p.id
+      const listed = {
+        ...p,
+        // Backfill created_at for profiles saved before the field existed — otherwise the
+        // client's ProfileSchema (which requires created_at) rejects the whole list.
+        created_at: (p as { created_at?: string }).created_at || new Date().toISOString(),
+        currency,
+      }
+      if (!counted) return listed
       let txCount = 0
       let acctCount = 0
       let budgetCount = 0
@@ -63,14 +73,10 @@ export async function profilesList(): Promise<Response> {
         /* store may not exist */
       }
       return {
-        ...p,
-        // Backfill created_at for profiles saved before the field existed — otherwise the
-        // client's ProfileSchema (which requires created_at) rejects the whole list.
-        created_at: (p as { created_at?: string }).created_at || new Date().toISOString(),
+        ...listed,
         transaction_count: txCount,
         account_count: acctCount,
         budget_count: budgetCount,
-        currency,
       }
     })
   )

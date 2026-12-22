@@ -3,6 +3,7 @@ import { dateWindow, monthsSpanned } from '../../../shared/dateWindow';
 import { periodComparison } from '../../../shared/periodComparison';
 import { addDays } from '../../../shared/calendarMonths';
 import type { AppEnv } from '../index';
+import { HttpError } from '../http';
 import { requireAuth } from '../auth';
 import { getDetailProfileIds, getSummaryProfileIds } from '../profile';
 import * as db from '../db';
@@ -252,11 +253,20 @@ dashboardRoutes.get('/api/dashboard', requireAuth, async (c) => {
             )
           : await db.all<LedgerRow>(
               c.env.DB,
+              // By either half's day, each by its own index: an OR of the two reads every entry.
               `SELECT account_id, transfer_account_id, type, amount, amount_local, date, transfer_date
                  FROM transactions
-                WHERE profile_id ${inClause.sql}
-                  AND ((date > ? AND date <= ?) OR (transfer_date IS NOT NULL AND transfer_date != '' AND transfer_date > ? AND transfer_date <= ?))
+                WHERE profile_id ${inClause.sql} AND date > ? AND date <= ?
+                  AND (account_id IS NOT NULL OR transfer_account_id IS NOT NULL)
+               UNION ALL
+               SELECT account_id, transfer_account_id, type, amount, amount_local, date, transfer_date
+                 FROM transactions
+                WHERE profile_id ${inClause.sql} AND transfer_date > ? AND transfer_date <= ?
+                  AND NOT (date > ? AND date <= ?)
                   AND (account_id IS NOT NULL OR transfer_account_id IS NOT NULL)`,
+              inClause.param,
+              minAfter,
+              endDate,
               inClause.param,
               minAfter,
               endDate,
@@ -580,7 +590,52 @@ dashboardRoutes.get('/api/dashboard/charts', requireAuth, async (c) => {
   });
 });
 
+/**
+ * The first of the last `months` months that hold an income or an expense, as 'YYYY-MM', or ''
+ * when nothing does. It steps back a month at a time by the date index, so it reads a few rows
+ * per month and none of the entries in between.
+ */
+async function firstOfLastMonths(
+  d1: D1Database,
+  pids: readonly number[],
+  months: number
+): Promise<string> {
+  const net = internalTransferNettingSql('t', pids);
+  const row = await db.first<{ first: string | null }>(
+    d1,
+    `WITH RECURSIVE back(month, n) AS (
+       SELECT '9999-99', 0
+       UNION ALL
+       SELECT (SELECT substr(MAX(day), 1, 7) FROM (
+                 SELECT (SELECT t.date FROM transactions t
+                          WHERE t.profile_id = p.value AND t.type = k.value
+                            AND t.date < back.month${net.clause}
+                          ORDER BY t.date DESC LIMIT 1) AS day
+                   FROM json_each(?) p, json_each('["income","expense"]') k)),
+              n + 1
+         FROM back WHERE n < ? AND month IS NOT NULL)
+     SELECT MIN(month) AS first FROM back WHERE n > 0`,
+    ...net.params,
+    JSON.stringify(pids),
+    months
+  );
+  return row?.first ?? '';
+}
+
+/** `months` as a request gives it: null when it isn't there, refused when it is no count. */
+function monthsFromRequest(c: Context<AppEnv>): number | null {
+  const asked = c.req.query('months');
+  if (asked === undefined) return null;
+  const months = Number(asked);
+  if (!Number.isInteger(months) || months < 1) {
+    throw new HttpError(400, 'months must be a number of months');
+  }
+  return months;
+}
+
 // ── GET /api/dashboard/net-worth ──────────────────────────────────────────────
+// `months`: how many of the timeline's months to answer, counted back from the latest one with
+// entries. The Dashboard draws twelve. Without it the timeline goes back to the first entry.
 dashboardRoutes.get('/api/dashboard/net-worth', requireAuth, async (c) => {
   const pids = await getSummaryProfileIds(c);
   const detailPids = await getDetailProfileIds(c);
@@ -598,18 +653,22 @@ dashboardRoutes.get('/api/dashboard/net-worth', requireAuth, async (c) => {
     .filter((a) => detailSet.has(a.profile_id))
     .map(({ id, name, type, currency, balance }) => ({ id, name, type, currency, balance }));
 
-  // Monthly net flow (income - expense) across all transactions.
+  // Monthly net flow (income - expense). The balance is walked back from today's, so the months
+  // before the first one answered change nothing in it and are not read.
+  const months = monthsFromRequest(c);
+  const since = months === null ? '' : await firstOfLastMonths(c.env.DB, pids, months);
   const net = internalTransferNettingSql('', pids);
   const monthly = await db.all<{ month: string; type: string | null; total: number | null }>(
     c.env.DB,
     `
     SELECT strftime('%Y-%m', date) as month, type, SUM(COALESCE(amount_local, amount)) as total
     FROM transactions
-    WHERE profile_id ${inClause.sql} AND type IN ('income', 'expense')${net.clause}
+    WHERE profile_id ${inClause.sql} AND type IN ('income', 'expense') AND date >= ?${net.clause}
     GROUP BY month, type
     ORDER BY month
     `,
     inClause.param,
+    since,
     ...net.params
   );
 
@@ -620,7 +679,7 @@ dashboardRoutes.get('/api/dashboard/net-worth', requireAuth, async (c) => {
     if (r.type === 'expense') monthlyMap[r.month]!.net -= r.total ?? 0;
   }
 
-  // Build timeline from earliest transaction to now with running total.
+  // Build the timeline, oldest month first, with a running total.
   const timeline: { month: string; balance: number; netChange: number }[] = [];
   const sortedMonths = Object.keys(monthlyMap).sort();
   if (sortedMonths.length > 0) {

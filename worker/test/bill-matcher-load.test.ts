@@ -14,7 +14,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { PAYEE_WORD_SAMPLE } from '../../shared/payeeWords';
 import { checkWritableBillPayments } from '../src/billMatching';
 import { PAYEE_WORD_ROWS_SQL } from '../src/payeeWords';
-import { realDb, withDb } from './helpers/racing-db';
+import { dbThatCounts, realDb, withDb, type CountedStatement } from './helpers/racing-db';
 import { sessionCookie } from './helpers/session';
 
 const USER = 8851;
@@ -208,66 +208,7 @@ interface Measured {
   ms: number;
 }
 
-interface Noted {
-  sql: string;
-  rowsRead: number;
-  rowsWritten: number;
-}
-
-/** `db`, which notes each statement it runs, alone or in a batch, with the rows D1 says it read. */
-function recording(db: D1Database): { db: D1Database; noted: Noted[] } {
-  const noted: Noted[] = [];
-  const raw = new WeakMap<object, D1PreparedStatement>();
-  const sqlOf = new WeakMap<object, string>();
-  const note = (sql: string, result: unknown) => {
-    const meta = (result as { meta?: { rows_read?: number; rows_written?: number } } | null)?.meta;
-    noted.push({ sql, rowsRead: meta?.rows_read ?? 0, rowsWritten: meta?.rows_written ?? 0 });
-  };
-  const wrap = (statement: D1PreparedStatement, sql: string): D1PreparedStatement => {
-    const proxy = new Proxy(statement, {
-      get(target, prop) {
-        if (prop === 'bind') return (...values: unknown[]) => wrap(target.bind(...values), sql);
-        if (prop === 'all' || prop === 'run') {
-          return async () => {
-            const result = await target[prop]();
-            note(sql, result);
-            return result;
-          };
-        }
-        if (prop === 'first' || prop === 'raw') {
-          // No meta comes back from these: run it as .all() for the count, then answer as asked.
-          return async (...args: unknown[]) => {
-            note(sql, await target.all());
-            const method = target[prop] as (...a: unknown[]) => Promise<unknown>;
-            return method.apply(target, args);
-          };
-        }
-        const value: unknown = Reflect.get(target, prop, target);
-        return typeof value === 'function' ? (value as Function).bind(target) : value;
-      },
-    });
-    raw.set(proxy, statement);
-    sqlOf.set(proxy, sql);
-    return proxy;
-  };
-  const proxied = new Proxy(db, {
-    get(target, prop) {
-      if (prop === 'prepare') return (sql: string) => wrap(target.prepare(sql), sql);
-      if (prop === 'batch') {
-        return async (statements: D1PreparedStatement[]) => {
-          const results = await target.batch(statements.map((s) => raw.get(s) ?? s));
-          statements.forEach((s, i) => note(sqlOf.get(s) ?? '', results[i]));
-          return results;
-        };
-      }
-      const value: unknown = Reflect.get(target, prop, target);
-      return typeof value === 'function' ? (value as Function).bind(target) : value;
-    },
-  });
-  return { db: proxied, noted };
-}
-
-function totals(noted: Noted[]) {
+function totals(noted: CountedStatement[]) {
   return {
     statements: noted.length,
     rowsRead: noted.reduce((n, s) => n + s.rowsRead, 0),
@@ -284,7 +225,7 @@ const HEADERS = () => ({
 
 /** Each of `paths` read at once, as a page that loads them together does. */
 async function measure(...paths: string[]): Promise<Measured> {
-  const rec = recording(realDb);
+  const rec = dbThatCounts(realDb);
   const start = performance.now();
   const statuses = await withDb(rec.db, () =>
     Promise.all(
@@ -300,8 +241,8 @@ async function measure(...paths: string[]): Promise<Measured> {
 }
 
 /** `path` read once, with every statement it ran. */
-async function noted(path: string): Promise<{ status: number; noted: Noted[] }> {
-  const rec = recording(realDb);
+async function noted(path: string): Promise<{ status: number; noted: CountedStatement[] }> {
+  const rec = dbThatCounts(realDb);
   const res = await withDb(rec.db, () =>
     SELF.fetch(`https://example.com${path}`, { headers: HEADERS() })
   );
@@ -311,7 +252,7 @@ async function noted(path: string): Promise<{ status: number; noted: Noted[] }> 
 
 /** One run of the matcher on its own, as a read runs it first. */
 async function measureMatcher(): Promise<Measured> {
-  const rec = recording(realDb);
+  const rec = dbThatCounts(realDb);
   const start = performance.now();
   await checkWritableBillPayments(rec.db, USER, [PROFILE], '2026-12-18');
   return { status: 200, ...totals(rec.noted), ms: performance.now() - start };
@@ -387,7 +328,8 @@ describe('the payee-words verdict on a profile with 5,000 transactions', () => {
       )
       .bind(PROFILE, PROFILE)
       .run();
-    const guardReads = (list: Noted[]) => list.filter((s) => s.sql === PAYEE_WORD_ROWS_SQL);
+    const guardReads = (list: CountedStatement[]) =>
+      list.filter((s) => s.sql === PAYEE_WORD_ROWS_SQL);
 
     const first = await noted('/api/bills');
     expect(first.status).toBe(200);

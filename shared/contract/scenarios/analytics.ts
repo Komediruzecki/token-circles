@@ -292,6 +292,23 @@ export const analytics = [
     }
   ),
 
+  scenario('the heatmap holds a year from its first day to its last', async (api, expect) => {
+    // A coffee on each side of both New Years: one press on 2025 shows two of the four.
+    for (const [amount, date] of [
+      [1, '2024-12-31'],
+      [2, '2025-01-01'],
+      [4, '2025-12-31'],
+      [8, '2026-01-01'],
+    ] as const) {
+      await addTransaction(api, expect, { description: 'Coffee', amount, date });
+    }
+    const days = async (year: number) =>
+      (await read(api, expect, `/api/analytics/daily-heatmap?year=${year}&type=expense`)).dates;
+    expect(await days(2024)).toEqual({ '2024-12-31': 1 });
+    expect(await days(2025)).toEqual({ '2025-01-01': 2, '2025-12-31': 4 });
+    expect(await days(2026)).toEqual({ '2026-01-01': 8 });
+  }),
+
   scenario("a month's budgets against its spending", async (api, expect) => {
     const food = await category(api, expect, 'Food', '#2e7d32');
     const rent = await category(api, expect, 'Rent', '#1565c0');

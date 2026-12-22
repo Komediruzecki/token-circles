@@ -84,7 +84,7 @@ const routes: RouteDef[] = [
     pattern: /^\/profiles$/,
     methods: ['GET', 'POST'],
     handler: dispatch({
-      GET: () => h.profilesList(),
+      GET: (ctx) => h.profilesList(ctx.query),
       POST: (ctx) => h.profilesCreate(ctx.body),
     }),
   },
@@ -151,7 +151,7 @@ const routes: RouteDef[] = [
   {
     pattern: /^\/dashboard\/net-worth$/,
     methods: ['GET'],
-    handler: dispatch({ GET: () => h.dashboardNetWorth() }),
+    handler: dispatch({ GET: (ctx) => h.dashboardNetWorth(ctx.query) }),
   },
 
   // ── Analytics (LS8) ──
