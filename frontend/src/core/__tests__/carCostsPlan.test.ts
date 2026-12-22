@@ -37,7 +37,7 @@ const stored = (car: Record<string, unknown>) => {
 describe('a car that fits', () => {
   it('keeps what was typed and leaves the rest unset', () => {
     expect(stored({})).toEqual(emptyCarPlan())
-    expect(Object.values(emptyCarPlan()).filter((value) => value !== null)).toEqual(['', {}])
+    expect(Object.values(emptyCarPlan()).filter((value) => value !== null)).toEqual(['', {}, []])
     expect(stored({ worth: '9500.50', kmPerYear: '12000', name: '  Hatchback ' })).toEqual({
       ...emptyCarPlan(),
       worth: 9500.5,

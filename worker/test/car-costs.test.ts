@@ -125,6 +125,71 @@ describe('a shared profile’s cars', () => {
   });
 });
 
+describe('what a shared profile’s entries say about a car', () => {
+  const today = new Date();
+  const lastMonths = [1, 2, 3].map((back) =>
+    new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth() - back, 10))
+      .toISOString()
+      .slice(0, 10)
+  );
+  const both = JSON.stringify([MEMBER.profile, OWNER.profile]);
+
+  beforeEach(async () => {
+    for (const table of ['transactions', 'categories', 'bills', 'loans']) {
+      await env.DB.prepare(`DELETE FROM ${table}`).run();
+    }
+    await env.DB.prepare(
+      "INSERT INTO categories (id, profile_id, name, type) VALUES (97, ?, 'Fuel', 'expense')"
+    )
+      .bind(OWNER.profile)
+      .run();
+    for (const date of lastMonths) {
+      for (const amount of [40, 50, 60]) {
+        await env.DB.prepare(
+          "INSERT INTO transactions (profile_id, type, date, amount, category_id, description) VALUES (?, 'expense', ?, ?, 97, 'Fuel')"
+        )
+          .bind(OWNER.profile, date, amount)
+          .run();
+      }
+    }
+    await env.DB.prepare(
+      "INSERT INTO bills (profile_id, name, amount, due_date, frequency) VALUES (?, 'Car Insurance', 30, '2026-01-15', 'monthly')"
+    )
+      .bind(OWNER.profile)
+      .run();
+  });
+
+  const read = (profile: number, profiles?: string) =>
+    SELF.fetch(`https://api.example.com${PATH}/entries`, {
+      headers: {
+        Cookie: member,
+        'X-Profile-Id': String(profile),
+        ...(profiles ? { 'X-Profile-Ids': profiles } : {}),
+      },
+    });
+
+  it('is summed for someone who may view them', async () => {
+    await share('household_view');
+    const found = await read(MEMBER.profile, both);
+    expect(await found.json()).toMatchObject({
+      months: [...lastMonths].reverse().map((date) => date.slice(0, 7)),
+      groups: [{ category: 97, entries: 9, cents: [15000, 15000, 15000] }],
+      bills: [{ name: 'Car Insurance', cents: 36000 }],
+    });
+  });
+
+  it('is not told to someone who sees totals only, or who shares nothing', async () => {
+    const nothing = { months: [], groups: [], categories: [], bills: [], loans: [] };
+    // Private: the id is dropped, and the person reads their own.
+    expect(await (await read(MEMBER.profile, both)).json()).toEqual(nothing);
+    await share('household_summary');
+    expect(await (await read(MEMBER.profile, both)).json()).toEqual(nothing);
+    const alone = await read(OWNER.profile);
+    expect(alone.status).toBe(403);
+    expect(await alone.json()).toMatchObject({ error: SUMMARY_ONLY_REFUSAL });
+  });
+});
+
 describe('the year a car was first registered', () => {
   it('may be the person’s own, when UTC is still in the year before', async () => {
     vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-31T23:30:00Z') });
@@ -164,5 +229,77 @@ describe('a local-first backup’s cars', () => {
     const id = Object.fromEntries(results.map((row) => [row.name, row.id]));
     expect(await (await send(owner, 'GET', PATH, id.First!)).json()).toEqual({ cars: [CAR] });
     expect(await (await send(owner, 'GET', PATH, id.Second!)).json()).toEqual({ cars: [theirs] });
+  });
+
+  it('keep naming their categories, bills and loans, which get new ids', async () => {
+    const picks = [
+      { from: 'category', id: 12, part: 'energy' },
+      { from: 'rest', id: 13, part: null },
+      { from: 'bill', id: 12, part: 'insurance' },
+      { from: 'loan', id: 12, part: 'loan' },
+      { from: 'seen', id: 'parking', part: 'parking' },
+    ];
+    const at = { profile_id: 1, created_at: '2026-01-01' };
+    const res = await send(owner, 'POST', '/api/import', OWNER.profile, {
+      version: '3.0.0',
+      storage_mode: 'serverless',
+      profiles: [{ id: 1, name: 'First', created_at: '2026-01-01' }],
+      categories: [
+        { ...at, id: 12, name: 'Fuel', type: 'expense', color: '#aa5500', icon: 'tag' },
+        { ...at, id: 13, name: 'Transportation', type: 'expense', color: '#aa5500', icon: 'tag' },
+      ],
+      bills: [
+        {
+          ...at,
+          id: 12,
+          name: 'Car Insurance',
+          amount: 30,
+          due_date: '2026-01-15',
+          frequency: 'monthly',
+        },
+      ],
+      loans: [
+        {
+          ...at,
+          id: 12,
+          name: 'Car Loan',
+          principal: 9000,
+          interest_rate: 5,
+          term_months: 36,
+          start_date: '2026-01-01',
+        },
+      ],
+      settingsRows: [
+        {
+          key: 'car_costs:1',
+          value: JSON.stringify({ cars: [{ ...CAR, picks }] }),
+          profile_id: 1,
+        },
+      ],
+    });
+    expect(res.status, await res.clone().text()).toBe(200);
+    const profile = await env.DB.prepare(
+      "SELECT id FROM profiles WHERE user_id = ? AND name = 'First'"
+    )
+      .bind(OWNER.id)
+      .first<{ id: number }>();
+    const idOf = async (table: string, name: string) =>
+      (await env.DB.prepare(`SELECT id FROM ${table} WHERE profile_id = ? AND name = ?`)
+        .bind(profile!.id, name)
+        .first<{ id: number }>())!.id;
+    const saved = await (
+      await send(owner, 'GET', PATH, profile!.id)
+    ).json<{
+      cars: { picks: unknown[] }[];
+    }>();
+    const fuel = await idOf('categories', 'Fuel');
+    expect(fuel).not.toBe(12);
+    expect(saved.cars[0]!.picks).toEqual([
+      { from: 'category', id: fuel, part: 'energy' },
+      { from: 'rest', id: await idOf('categories', 'Transportation'), part: null },
+      { from: 'bill', id: await idOf('bills', 'Car Insurance'), part: 'insurance' },
+      { from: 'loan', id: await idOf('loans', 'Car Loan'), part: 'loan' },
+      { from: 'seen', id: 'parking', part: 'parking' },
+    ]);
   });
 });

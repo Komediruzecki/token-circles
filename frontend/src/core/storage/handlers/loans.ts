@@ -65,6 +65,18 @@ export async function loansList(): Promise<Response> {
   return json(enriched)
 }
 
+/** Each loan of these profiles as the shared engine reads it, for a route that works from it. */
+export async function loansWithTerms(pids: readonly number[]) {
+  const db = await getDB()
+  const rows = await Promise.all(pids.map((pid) => db.getAllFromIndex('loans', 'by_profile', pid)))
+  return rows.flat().map((loan) => ({
+    id: Number(loan.id),
+    name: String(loan.name ?? ''),
+    profile_id: Number(loan.profile_id),
+    terms: loanInput(loan as Record<string, any>),
+  }))
+}
+
 /** A new loan as checked, with its rate periods; keys the app never reads are not stored. */
 export async function loansCreate(body: unknown, headers?: HeadersInit): Promise<Response> {
   const checked = checkLoanCreate(body)

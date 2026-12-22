@@ -1,11 +1,14 @@
 import { Hono } from 'hono';
 import type { AppEnv } from '../index';
 import { requireAuth } from '../auth';
-import { getProfileId } from '../profile';
+import { getProfileId, getProfileIds } from '../profile';
 import { accept } from '../http';
 import * as db from '../db';
 import { localToday } from '../local-date';
+import { carEntries, windowStart } from '../../../shared/carCosts/entries';
 import { checkCarCosts, savedCarCosts } from '../../../shared/carCosts/plan';
+import { loansWithTerms } from './loans';
+import type { CarEntriesInput } from '../../../shared/carCosts/entries';
 
 /**
  * What a person typed about their car, for the Car Costs calculator (shared/carCosts). The figures
@@ -42,4 +45,43 @@ carCostsRoutes.put('/api/calculator/car-costs', requireAuth, async (c) => {
     pid
   );
   return c.json(saved);
+});
+
+// What the entries, bills and loans say about a car (shared/carCosts/entries.ts), over every profile
+// in view (X-Profile-Ids): a household's car can be paid for from two of them. Sums only: no entry
+// leaves this route. A profile shared Totals only gives none.
+carCostsRoutes.get('/api/calculator/car-costs/entries', requireAuth, async (c) => {
+  const pids = await getProfileIds(c);
+  const today = localToday(c);
+  const { sql, param } = db.inList(pids);
+  const [entries, categories, bills, payments, loans] = await Promise.all([
+    db.all<CarEntriesInput['entries'][number]>(
+      c.env.DB,
+      `SELECT id, date, type, amount, amount_local, category_id, beneficiary, description, payor
+         FROM transactions
+        WHERE profile_id ${sql} AND date >= ? AND date < ?`,
+      param,
+      windowStart(today),
+      `${today.slice(0, 7)}-01`
+    ),
+    db.all<CarEntriesInput['categories'][number]>(
+      c.env.DB,
+      `SELECT id, name, type, exclude_from_totals, profile_id FROM categories WHERE profile_id ${sql}`,
+      param
+    ),
+    db.all<CarEntriesInput['bills'][number]>(
+      c.env.DB,
+      `SELECT id, name, amount, frequency, is_active, category_id, loan_id, profile_id
+         FROM bills WHERE profile_id ${sql}`,
+      param
+    ),
+    db.all<CarEntriesInput['payments'][number]>(
+      c.env.DB,
+      `SELECT bill_id, transaction_id FROM bill_payments
+        WHERE profile_id ${sql} AND transaction_id IS NOT NULL`,
+      param
+    ),
+    loansWithTerms(c.env.DB, pids),
+  ]);
+  return c.json(carEntries({ today, entries, categories, bills, payments, loans }));
 });

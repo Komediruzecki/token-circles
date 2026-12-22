@@ -61,6 +61,49 @@ function byLoan<T extends { loan_id: number }>(rows: T[]): Map<number, T[]> {
   return groups;
 }
 
+/** The loans of these profiles, newest first, with their rate periods and extra payments. */
+async function readLoans(DB: D1Database, pids: readonly number[]) {
+  const inClause = db.inList(pids);
+  const [rows, ratePeriods, prepayments] = await Promise.all([
+    db.all<Record<string, any>>(
+      DB,
+      `SELECT l.*
+        FROM loans l
+        WHERE l.profile_id ${inClause.sql}
+        ORDER BY l.created_at DESC, l.id DESC`,
+      inClause.param
+    ),
+    db.all<LoanRatePeriod & { loan_id: number }>(
+      DB,
+      `SELECT loan_id, rate, start_month, end_month FROM loan_rate_periods
+        WHERE loan_id IN (SELECT id FROM loans WHERE profile_id ${inClause.sql})
+        ORDER BY start_month, id`,
+      inClause.param
+    ),
+    db.all<LoanPrepayment & { loan_id: number }>(
+      DB,
+      `SELECT loan_id, month, amount, note, paid_on FROM loan_prepayments
+        WHERE loan_id IN (SELECT id FROM loans WHERE profile_id ${inClause.sql})
+        ORDER BY month, id`,
+      inClause.param
+    ),
+  ]);
+  return { rows, ratePeriods, prepayments };
+}
+
+/** Each loan as the shared engine reads it, for a route that works from its schedule. */
+export async function loansWithTerms(DB: D1Database, pids: readonly number[]) {
+  const { rows, ratePeriods, prepayments } = await readLoans(DB, pids);
+  const periodsOf = byLoan(ratePeriods);
+  const extrasOf = byLoan(prepayments);
+  return rows.map((loan) => ({
+    id: Number(loan.id),
+    name: String(loan.name ?? ''),
+    profile_id: Number(loan.profile_id),
+    terms: engineInput(loan, periodsOf.get(loan.id) ?? [], extrasOf.get(loan.id) ?? []),
+  }));
+}
+
 // List loans with prepayment rollups, plus where each loan stands today: remaining_balance (after
 // every payment due by today, extra payments and rate periods included), monthly_payment (the next
 // one due; 0 once paid off) and payoff_date. They come from the shared engine, as in the
@@ -74,31 +117,7 @@ function byLoan<T extends { loan_id: number }>(rows: T[]): Map<number, T[]> {
 // answers: it read the active profile's alone. A profile shared Totals only lists none.
 loansRoutes.get('/api/loans', requireAuth, async (c) => {
   const pids = await getProfileIds(c);
-  const inClause = db.inList(pids);
-  const [rows, ratePeriods, prepayments] = await Promise.all([
-    db.all<Record<string, any>>(
-      c.env.DB,
-      `SELECT l.*
-        FROM loans l
-        WHERE l.profile_id ${inClause.sql}
-        ORDER BY l.created_at DESC, l.id DESC`,
-      inClause.param
-    ),
-    db.all<LoanRatePeriod & { loan_id: number }>(
-      c.env.DB,
-      `SELECT loan_id, rate, start_month, end_month FROM loan_rate_periods
-        WHERE loan_id IN (SELECT id FROM loans WHERE profile_id ${inClause.sql})
-        ORDER BY start_month, id`,
-      inClause.param
-    ),
-    db.all<LoanPrepayment & { loan_id: number }>(
-      c.env.DB,
-      `SELECT loan_id, month, amount, note, paid_on FROM loan_prepayments
-        WHERE loan_id IN (SELECT id FROM loans WHERE profile_id ${inClause.sql})
-        ORDER BY month, id`,
-      inClause.param
-    ),
-  ]);
+  const { rows, ratePeriods, prepayments } = await readLoans(c.env.DB, pids);
   const periodsOf = byLoan(ratePeriods);
   const extrasOf = byLoan(prepayments);
   const today = localToday(c);

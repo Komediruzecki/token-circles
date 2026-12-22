@@ -1,0 +1,453 @@
+/**
+ * A car's costs read from entries, bills and loans: each entry in one row, a year from what the
+ * window holds, and nothing counted that the person did not tick.
+ *
+ * Every name and amount is invented.
+ */
+import { describe, expect, it } from 'vitest'
+import {
+  carEntries,
+  foundCosts,
+  foundRows,
+  rowYear,
+  windowStart,
+} from '../../../../shared/carCosts/entries'
+import { carReadings } from '../../../../shared/carCosts/model'
+import {
+  CAR_COSTS_MESSAGES,
+  carFromPlan,
+  checkCarCosts,
+  emptyCarPlan,
+  withPicksMoved,
+} from '../../../../shared/carCosts/plan'
+import type { CarEntriesInput, CarPick, FoundRow } from '../../../../shared/carCosts/entries'
+
+const TODAY = '2026-12-22'
+const MONTHS = Array.from({ length: 12 }, (_, i) => `2026-${String(i + 1).padStart(2, '0')}`)
+/** The twelve months before December 2026. */
+const YEAR = ['2025-12', ...MONTHS.slice(0, 11)]
+
+const FUEL = 1
+const TRANSPORT = 2
+const CAR = 3
+const FOOD = 4
+const LENT = 5
+const CATEGORIES = [
+  { id: FUEL, name: 'Fuel', profile_id: 1 },
+  { id: TRANSPORT, name: 'Transportation', profile_id: 1 },
+  { id: CAR, name: 'Car', profile_id: 1 },
+  { id: FOOD, name: 'Groceries', profile_id: 1 },
+  { id: LENT, name: 'Parking for friends', profile_id: 1, exclude_from_totals: 1 },
+]
+
+let nextId = 1
+const spent = (date: string, amount: number, more: Record<string, unknown> = {}) => ({
+  id: nextId++,
+  date,
+  type: 'expense',
+  amount,
+  description: '',
+  beneficiary: '',
+  payor: '',
+  category_id: null as number | null,
+  ...more,
+})
+/** Three grocery runs a month, so that every month counts as tracked. */
+const tracked = (months: readonly string[]) =>
+  months.flatMap((month) =>
+    [3, 11, 19].map((day) =>
+      spent(`${month}-${String(day).padStart(2, '0')}`, 50, {
+        category_id: FOOD,
+        beneficiary: 'Example Market',
+      })
+    )
+  )
+
+const read = (over: Partial<CarEntriesInput>) =>
+  carEntries({
+    today: TODAY,
+    entries: [],
+    categories: CATEGORIES,
+    bills: [],
+    payments: [],
+    loans: [],
+    ...over,
+  })
+const bill = (id: number, name: string, amount: number, more: Record<string, unknown> = {}) => ({
+  id,
+  name,
+  amount,
+  frequency: 'monthly',
+  is_active: 1,
+  category_id: null,
+  loan_id: null,
+  profile_id: 1,
+  ...more,
+})
+const brief = (rows: readonly FoundRow[]) =>
+  rows.map((row) => [row.from, row.id, row.name, rowYear(row), row.part, row.tick])
+const ticked = (rows: readonly FoundRow[]): CarPick[] =>
+  rows.map(({ from, id, part, tick }) => ({ from, id, part: tick ? part : null }))
+
+describe('the window', () => {
+  it('is the twelve months before this one, and only the tracked of them', () => {
+    expect(windowStart(TODAY)).toBe('2025-12-01')
+    expect(windowStart('2026-01-31')).toBe('2025-01-01')
+    const found = read({
+      entries: [
+        ...tracked(['2025-11', ...YEAR.filter((month) => month !== '2026-04'), '2026-12']),
+        spent('2026-04-10', 60, { category_id: FUEL }),
+        spent('2026-05-10', 70, { category_id: FUEL }),
+      ],
+    })
+    expect(found.months).toEqual(YEAR.filter((month) => month !== '2026-04'))
+    const fuel = found.groups.find((group) => group.category === FUEL)!
+    expect(fuel.entries).toBe(1)
+    expect(fuel.cents.reduce((a, b) => a + b)).toBe(7000)
+  })
+
+  it('makes no average of two months, and still finds the bills', () => {
+    const found = read({
+      entries: [...tracked(['2026-10', '2026-11']), spent('2026-11-10', 60, { category_id: FUEL })],
+      bills: [bill(7, 'Car Insurance', 30)],
+    })
+    expect(found.months).toEqual([])
+    expect(found.groups).toEqual([])
+    expect(brief(foundRows(found, []))).toEqual([
+      ['bill', 7, 'Car Insurance', 36000, 'insurance', true],
+    ])
+  })
+})
+
+describe('an entry counts once', () => {
+  const entries = [
+    ...tracked(YEAR),
+    // A category that says one thing takes all of its entries, whoever was paid.
+    spent('2026-01-05', 80, { category_id: FUEL, beneficiary: 'Tidemark Petrol' }),
+    spent('2026-02-05', 90, { category_id: FUEL, beneficiary: 'Corner Shop Example' }),
+    // A broad one is split by payee, and by what the text says when the payee does not.
+    spent('2026-03-05', 70, { category_id: TRANSPORT, beneficiary: 'Tidemark Petrol' }),
+    spent('2026-03-09', 20, { category_id: TRANSPORT, beneficiary: 'City Transit Pass' }),
+    spent('2026-03-12', 15, { category_id: TRANSPORT, description: 'Parking, Example Square' }),
+    spent('2026-03-15', 33, { category_id: TRANSPORT, beneficiary: 'Somebody Example' }),
+    spent('2026-04-15', 11, { category_id: null, beneficiary: 'Tidemark Petrol' }),
+    // Not the person's cost.
+    spent('2026-05-15', 99, { category_id: LENT, beneficiary: 'Example Parking' }),
+    spent('2026-05-16', 99, { category_id: FUEL, type: 'income' }),
+  ]
+
+  it('in the first row that takes it', () => {
+    const rows = foundRows(read({ entries }), [])
+    expect(brief(rows)).toEqual([
+      ['category', FUEL, 'Fuel', 17000, 'energy', true],
+      ['seen', 'energy', 'Tidemark Petrol', 8100, 'energy', true],
+      ['seen', 'parking', 'Parking, Example Square', 1500, 'parking', true],
+      ['rest', TRANSPORT, 'Transportation', 3300, null, false],
+      ['seen', 'transit', 'City Transit Pass', 2000, null, false],
+    ])
+    expect(rows.map((row) => row.entries)).toEqual([2, 2, 1, 1, 1])
+    expect(rows.at(-1)!.doubt).toBe('transit')
+  })
+
+  it('whatever the person adds: a payee is taken out of its category, a category whole', () => {
+    const found = read({ entries })
+    const all = foundRows(found, []).reduce((sum, row) => sum + rowYear(row), 0)
+    const picks: CarPick[] = [{ from: 'payee', id: 'corner shop example', part: null }]
+    const rows = foundRows(found, picks)
+    expect(brief(rows)).toContainEqual([
+      'payee',
+      'corner shop example',
+      'Corner Shop Example',
+      9000,
+      null,
+      false,
+    ])
+    expect(brief(rows)).toContainEqual(['category', FUEL, 'Fuel', 8000, 'energy', true])
+    expect(rows.reduce((sum, row) => sum + rowYear(row), 0)).toBe(all)
+
+    const food = foundRows(found, [{ from: 'category', id: FOOD, part: 'service' }])
+    expect(brief(food)).toContainEqual(['category', FOOD, 'Groceries', 180000, null, false])
+  })
+
+  it('and a saved list does not change what its rows come to', () => {
+    const found = read({ entries })
+    const rows = foundRows(found, [])
+    expect(foundRows(found, ticked(rows))).toEqual(rows)
+  })
+})
+
+describe('bills', () => {
+  const insurance = bill(7, 'Insurance', 30, { category_id: CAR })
+  const registration = bill(8, 'Car registration', 310, { frequency: 'yearly' })
+
+  it('are the car’s by their name or their category, a year of each', () => {
+    const rows = foundRows(
+      read({
+        bills: [insurance, registration, bill(9, 'Gym Example', 40), bill(10, 'Kasko', 5)],
+      }),
+      []
+    )
+    expect(brief(rows.filter((row) => row.from === 'bill'))).toEqual([
+      ['bill', 7, 'Insurance', 36000, 'insurance', true],
+      ['bill', 8, 'Car registration', 31000, 'registration', true],
+      ['bill', 10, 'Kasko', 6000, 'insurance', true],
+    ])
+  })
+
+  it('leave out a paused one and one that repays a loan, with what they paid', () => {
+    const paidLoan = spent('2026-02-01', 339, { category_id: CAR, beneficiary: 'Example Bank' })
+    const found = read({
+      entries: [...tracked(YEAR), paidLoan, spent('2026-02-03', 12, { category_id: CAR })],
+      bills: [
+        bill(7, 'Car Insurance', 30, { is_active: 0 }),
+        bill(8, 'Car Loan', 339, { loan_id: 4 }),
+      ],
+      payments: [{ bill_id: 8, transaction_id: paidLoan.id }],
+    })
+    expect(found.bills).toEqual([])
+    expect(brief(foundRows(found, []))).toEqual([['rest', CAR, 'Car', 1200, 'energy', true]])
+  })
+
+  it('keep what they paid out of the other rows', () => {
+    const paid = spent('2026-02-01', 30, { category_id: CAR, beneficiary: 'Example Insurer' })
+    const other = spent('2026-02-03', 12, { category_id: CAR })
+    const found = read({
+      entries: [...tracked(YEAR), paid, other],
+      bills: [insurance],
+      payments: [{ bill_id: 7, transaction_id: paid.id }],
+    })
+    expect(brief(foundRows(found, []))).toEqual([
+      ['bill', 7, 'Insurance', 36000, 'insurance', true],
+      ['rest', CAR, 'Car', 1200, 'energy', true],
+    ])
+  })
+
+  it('are ticked alone when entries they never matched pay for the same policy', () => {
+    const found = read({
+      entries: [
+        ...tracked(YEAR),
+        ...YEAR.map((month) => spent(`${month}-04`, 30, { beneficiary: 'Example Car Insurance' })),
+      ],
+      bills: [insurance],
+    })
+    expect(brief(foundRows(found, []))).toEqual([
+      ['bill', 7, 'Insurance', 36000, 'insurance', true],
+      ['seen', 'insurance', 'Example Car Insurance', 36000, 'insurance', false],
+    ])
+  })
+})
+
+it('asks what gas and a garage are, and ticks neither', () => {
+  const gas = { id: 9, name: 'Gas', profile_id: 1 }
+  const rows = foundRows(
+    read({
+      categories: [...CATEGORIES, gas],
+      entries: [
+        ...tracked(YEAR),
+        spent('2026-02-01', 60, { category_id: 9 }),
+        spent('2026-02-02', 50, { category_id: TRANSPORT, beneficiary: 'Old Mill Garage' }),
+      ],
+    }),
+    []
+  )
+  expect(rows.map((row) => [row.name, row.doubt, row.tick])).toEqual([
+    ['Gas', 'gas', false],
+    ['Old Mill Garage', 'garage', false],
+  ])
+})
+
+describe('a year from fewer months', () => {
+  const half = MONTHS.slice(5, 11)
+  const found = read({
+    entries: [
+      ...tracked(half),
+      spent('2026-07-05', 100, { category_id: FUEL }),
+      spent('2026-08-05', 400, { beneficiary: 'Example Car Insurance' }),
+      ...half.map((month) => spent(`${month}-06`, 25, { beneficiary: 'Example Auto Service' })),
+    ],
+  })
+
+  it('stretches what runs all year, and leaves a yearly payment as it is', () => {
+    expect(found.months).toHaveLength(6)
+    const year = Object.fromEntries(foundRows(found, []).map((row) => [row.part, rowYear(row)]))
+    // 100 of fuel in six months, one policy, and a garage paid every month.
+    expect(year).toEqual({ energy: 20000, insurance: 40000, service: 30000 })
+  })
+
+  it('goes by the part the person chose', () => {
+    const row = foundRows(found, []).find((one) => one.part === 'insurance')!
+    expect(rowYear(row, 'tolls')).toBe(80000)
+  })
+})
+
+describe('a loan', () => {
+  const terms = {
+    principal: 12000,
+    interest_rate: 6,
+    start_date: '2025-07-01',
+    term_months: 24,
+    rate_periods: [],
+    prepayments: [{ month: 20, amount: 500 }],
+  }
+  const loans = [
+    { id: 4, name: 'Car Loan', profile_id: 1, terms },
+    { id: 5, name: 'Mortgage', profile_id: 1, terms: { ...terms, term_months: 240 } },
+    { id: 6, name: 'Old car loan', profile_id: 1, terms: { ...terms, start_date: '2015-01-01' } },
+  ]
+
+  it('is found by its name while something is owed, with the months left', () => {
+    const found = read({ loans })
+    expect(found.loans.map((loan) => loan.id)).toEqual([4, 5])
+    const [car] = found.loans
+    // 18 of 24 are due by 22 December, and the extra 500 in month 20 shortens the rest.
+    expect(car.debt.length).toBeGreaterThanOrEqual(5)
+    expect(car.debt.length).toBeLessThanOrEqual(6)
+    expect(car.debt.reduce((sum, month) => sum + month.principal, 0)).toBe(car.owed)
+    expect(car.debt.at(-1)!.left).toBe(0)
+    expect(car.debt[1].principal).toBeGreaterThan(50000)
+    expect(brief(foundRows(found, []))).toEqual([
+      ['loan', 4, 'Car Loan', car.payment * 12, 'loan', true],
+    ])
+    // Any other is there once the person chose it.
+    expect(foundRows(found, [{ from: 'loan', id: 5, part: 'loan' }]).map((row) => row.id)).toEqual(
+      expect.arrayContaining([4, 5])
+    )
+  })
+
+  it('is the car’s debt once ticked, and a typed debt wins over it', () => {
+    const found = read({ loans })
+    const picks: CarPick[] = [{ from: 'loan', id: 4, part: 'loan' }]
+    const costs = foundCosts(found, picks)
+    const plan = { ...emptyCarPlan(), worth: 9000, picks }
+    const car = carFromPlan(plan, TODAY, 'EUR', costs)
+    expect(car.owed).toBe(found.loans[0].owed)
+    expect(carReadings(car).kept).toBe(found.loans[0].owed)
+    const typed = carFromPlan(
+      { ...plan, owed: { amount: 1000, rate: 5, months: 10 } },
+      TODAY,
+      'EUR',
+      costs
+    )
+    expect(typed.owed).toBe(100000)
+  })
+})
+
+describe('what is ticked', () => {
+  const found = read({
+    entries: [
+      ...tracked(YEAR),
+      ...YEAR.map((month) => spent(`${month}-05`, 100, { category_id: FUEL })),
+      spent('2026-03-12', 15, { beneficiary: 'Example Parking' }),
+    ],
+    bills: [bill(7, 'Car Insurance', 120)],
+  })
+
+  it('counts nothing until then', () => {
+    expect(foundCosts(found, [])).toEqual({ running: {}, loan: null })
+  })
+
+  it('takes the place of the typical figure, and gives way to a typed one', () => {
+    const picks = ticked(foundRows(found, []))
+    const costs = foundCosts(found, picks)
+    expect(costs.running).toEqual({
+      energy: { cents: 120000, source: 'entries' },
+      insurance: { cents: 144000, source: 'bill' },
+      parking: { cents: 1500, source: 'entries' },
+    })
+    const plan = {
+      ...emptyCarPlan(),
+      picks,
+      costs: { parking: { amount: 45, per: 'month' as const } },
+    }
+    const { running } = carFromPlan(plan, TODAY, 'EUR', costs)
+    expect(running.energy).toEqual({ cents: 120000, source: 'entries' })
+    expect(running.parking).toEqual({ cents: 54000, source: 'typed' })
+    expect(running.tyres.source).toBe('typical')
+  })
+
+  it('adds up the rows of one part, and says entries when one of them is', () => {
+    const costs = foundCosts(found, [
+      { from: 'bill', id: 7, part: 'insurance' },
+      { from: 'seen', id: 'parking', part: 'insurance' },
+      { from: 'category', id: 99, part: 'energy' },
+    ])
+    expect(costs.running).toEqual({ insurance: { cents: 145500, source: 'entries' } })
+  })
+})
+
+describe('a saved decision', () => {
+  const save = (picks: unknown) => checkCarCosts({ cars: [{ picks }] }, TODAY)
+
+  it('keeps what fits, once each', () => {
+    const picks = [
+      { from: 'category', id: 12, part: 'energy' },
+      { from: 'seen', id: 'transit', part: null },
+      { from: 'payee', id: 'corner shop example', part: 'service' },
+      { from: 'loan', id: 4, part: 'loan' },
+    ]
+    const saved = save([...picks, { from: 'category', id: 12, part: null }])
+    expect(saved.ok && saved.value.cars[0].picks).toEqual(picks)
+  })
+
+  it.each([
+    ['no list', 'all'],
+    ['an unknown source', [{ from: 'tag', id: 1, part: null }]],
+    ['an unknown part', [{ from: 'bill', id: 1, part: 'snacks' }]],
+    ['a bill as a loan', [{ from: 'bill', id: 1, part: 'loan' }]],
+    ['a loan as fuel', [{ from: 'loan', id: 1, part: 'energy' }]],
+    ['an id that is none', [{ from: 'category', id: 'Fuel', part: null }]],
+    ['a payee without a name', [{ from: 'payee', id: '', part: null }]],
+    ['a word nobody looks for', [{ from: 'seen', id: 'cinema', part: null }]],
+    ['too many', Array.from({ length: 301 }, (_, i) => ({ from: 'bill', id: i + 1, part: null }))],
+  ])('refuses %s', (_, picks) => {
+    const refused = save(picks)
+    expect(!refused.ok && refused.fields).toEqual({ 'cars.0.picks': CAR_COSTS_MESSAGES.picks })
+  })
+
+  it('follows its rows to their new ids, and leaves out what the backup lacks', () => {
+    const cars = {
+      cars: [
+        {
+          ...emptyCarPlan(),
+          picks: [
+            { from: 'category', id: 12, part: 'energy' },
+            { from: 'rest', id: 13, part: null },
+            { from: 'bill', id: 12, part: 'insurance' },
+            { from: 'loan', id: 12, part: 'loan' },
+            { from: 'loan', id: 14, part: null },
+            { from: 'payee', id: 'example', part: 'service' },
+          ],
+        },
+        { name: 'No picks yet' },
+      ],
+    }
+    const moved = {
+      category: new Map([
+        [12, 40],
+        [13, 41],
+      ]),
+      bill: new Map([[12, 50]]),
+      loan: new Map([[12, 60]]),
+    }
+    const want = {
+      cars: [
+        {
+          ...emptyCarPlan(),
+          picks: [
+            { from: 'category', id: 40, part: 'energy' },
+            { from: 'rest', id: 41, part: null },
+            { from: 'bill', id: 50, part: 'insurance' },
+            { from: 'loan', id: 60, part: 'loan' },
+            { from: 'payee', id: 'example', part: 'service' },
+          ],
+        },
+        { name: 'No picks yet' },
+      ],
+    }
+    expect(withPicksMoved(cars, moved)).toEqual(want)
+    expect(JSON.parse(withPicksMoved(JSON.stringify(cars), moved) as string)).toEqual(want)
+    for (const other of ['{not json', null, { cars: 'one' }]) {
+      expect(withPicksMoved(other, moved)).toBe(other)
+    }
+  })
+})
