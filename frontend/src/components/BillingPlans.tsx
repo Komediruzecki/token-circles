@@ -1,4 +1,5 @@
 import { createEffect, createSignal, For, onMount, Show } from 'solid-js'
+import { withinTime } from '../core/loadFailure'
 import { highlightedPlan, setHighlightedPlan } from '../core/planIntent'
 
 // Renders the plan catalogue from the worker's GET /api/plans (single source of truth = plans.ts)
@@ -119,6 +120,7 @@ export default function BillingPlans(props: {
   const comped = (): boolean => props.comped?.() ?? false
   const [plans, setPlans] = createSignal<PlanDef[]>([])
   const [notices, setNotices] = createSignal<{ beta?: string; fairUse?: string }>({})
+  const [failed, setFailed] = createSignal(false)
   const [interval, setInterval] = createSignal<'monthly' | 'annual'>('monthly')
   const myInterval = (): 'monthly' | 'annual' | null => {
     const i = props.currentInterval?.()
@@ -139,15 +141,22 @@ export default function BillingPlans(props: {
     setInterval(mine)
   })
 
-  onMount(async () => {
+  const loadPlans = async (): Promise<void> => {
+    setFailed(false)
     try {
-      const res = await fetch(`${API}/api/plans`)
+      const res = await withinTime(fetch(`${API}/api/plans`))
+      if (!res.ok) throw new Error(`plans answered ${res.status}`)
       const data = await res.json()
       setPlans(data.plans ?? [])
       setNotices(data.notices ?? {})
     } catch {
-      /* leave empty — the card just won't render tiers */
+      // An empty grid under Monthly and Annual read as "no plans": say it did not load.
+      setFailed(true)
     }
+  }
+
+  onMount(async () => {
+    await loadPlans()
     // Arriving from the marketing site's "Start on Advanced": bring that card into view and
     // let its ring fade. Runs after the fetch, because until the tiers render there is nothing
     // to scroll to. The signal clears itself so a later visit to Billing is unmarked.
@@ -314,42 +323,70 @@ export default function BillingPlans(props: {
 
   return (
     <div>
-      {/* Monthly / annual toggle */}
-      <div style={{ display: 'flex', 'align-items': 'center', gap: '10px', margin: '4px 0 16px' }}>
+      {/* Monthly / annual toggle, over the tiers it is about: without them, why there are none. */}
+      <Show
+        when={!failed()}
+        fallback={
+          <p
+            data-test-id="plans-failed"
+            style={{ 'font-size': '13px', color: 'var(--text-secondary)', margin: '4px 0 0' }}
+          >
+            The plans didn't load.{' '}
+            <button
+              type="button"
+              onClick={() => void loadPlans()}
+              style={{
+                ...ctaStyle(false),
+                width: 'auto',
+                'min-height': '44px',
+                margin: '0 0 0 8px',
+              }}
+            >
+              Try again
+            </button>
+          </p>
+        }
+      >
         <div
-          style={{
-            display: 'inline-flex',
-            background: 'var(--bg, #0b0e14)',
-            border: '1px solid var(--border, rgba(255,255,255,0.12))',
-            'border-radius': '999px',
-            padding: '3px',
-          }}
+          style={{ display: 'flex', 'align-items': 'center', gap: '10px', margin: '4px 0 16px' }}
         >
-          <For each={['monthly', 'annual'] as const}>
-            {(opt) => (
-              <button
-                type="button"
-                onClick={() => setInterval(opt)}
-                style={{
-                  border: 'none',
-                  cursor: 'pointer',
-                  padding: '6px 14px',
-                  'border-radius': '999px',
-                  'font-size': '13px',
-                  'font-weight': interval() === opt ? 600 : 400,
-                  background: interval() === opt ? 'var(--primary)' : 'transparent',
-                  color: interval() === opt ? 'var(--on-primary)' : 'var(--text-secondary)',
-                }}
-              >
-                {opt === 'monthly' ? 'Monthly' : 'Annual'}
-              </button>
-            )}
-          </For>
+          <div
+            style={{
+              display: 'inline-flex',
+              background: 'var(--bg, #0b0e14)',
+              border: '1px solid var(--border, rgba(255,255,255,0.12))',
+              'border-radius': '999px',
+              padding: '3px',
+            }}
+          >
+            <For each={['monthly', 'annual'] as const}>
+              {(opt) => (
+                <button
+                  type="button"
+                  onClick={() => setInterval(opt)}
+                  style={{
+                    border: 'none',
+                    cursor: 'pointer',
+                    padding: '6px 14px',
+                    'border-radius': '999px',
+                    'font-size': '13px',
+                    'font-weight': interval() === opt ? 600 : 400,
+                    background: interval() === opt ? 'var(--primary)' : 'transparent',
+                    color: interval() === opt ? 'var(--on-primary)' : 'var(--text-secondary)',
+                  }}
+                >
+                  {opt === 'monthly' ? 'Monthly' : 'Annual'}
+                </button>
+              )}
+            </For>
+          </div>
+          <Show when={interval() === 'annual'}>
+            <span style={{ 'font-size': '12px', color: 'var(--primary-text)' }}>
+              ≈ 2 months free
+            </span>
+          </Show>
         </div>
-        <Show when={interval() === 'annual'}>
-          <span style={{ 'font-size': '12px', color: 'var(--primary-text)' }}>≈ 2 months free</span>
-        </Show>
-      </div>
+      </Show>
 
       {/* Tier grid */}
       <div

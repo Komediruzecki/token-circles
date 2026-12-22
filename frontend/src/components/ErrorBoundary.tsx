@@ -104,7 +104,7 @@ export const ErrorBoundary: Component<Props> = (props) => {
       const msg = event.message || (event.error ? String(event.error) : '')
       if (isBenignError(msg)) return
       const err = event.error || new Error(msg)
-      addToLog(`[${new Date().toISOString()}] ${err.message || String(err)}`)
+      addToLog(`[${new Date().toISOString()}] ${errorLine(err)}`)
       // Third-party/opaque errors are logged (visible in any later crash modal)
       // but never escalate to the full-screen fatal takeover.
       if (isThirdPartyError(event)) return
@@ -114,7 +114,7 @@ export const ErrorBoundary: Component<Props> = (props) => {
     const handleUnhandledRejection = (event: PromiseRejectionEvent) => {
       const err = event.reason instanceof Error ? event.reason : new Error(String(event.reason))
       if (isBenignError(err.message)) return
-      addToLog(`[${new Date().toISOString()}] Unhandled: ${err.message}`)
+      addToLog(`[${new Date().toISOString()}] Unhandled: ${errorLine(err)}`)
       escalate(err)
     }
 
@@ -132,7 +132,7 @@ export const ErrorBoundary: Component<Props> = (props) => {
   return (
     <CaughtBoundary
       fallback={(err, reset) => {
-        addToLog(`[${new Date().toISOString()}] Render error: ${err.toString()}`)
+        addToLog(`[${new Date().toISOString()}] Render error: ${errorLine(err)}`)
         // The commonest render error is a lazy route whose chunk died after a deploy — the
         // exact failure bootRecovery is reloading for. While that reload is in flight, render
         // nothing at all: the modal would only flash over a page that is about to go. The
@@ -242,10 +242,12 @@ function errorLine(error: Error): string {
 /**
  * What Copy details puts on the clipboard, and what Details shows: the error, the app version,
  * where in the app it happened and the viewport, then the stack. When a boundary took another
- * error first (firstError), that one follows with its stack. The route is the path and the hash
- * route only, and no address in an error or a stack keeps its query (withoutQueries).
+ * error first (firstError), that one follows with its stack. Last comes the log (`logs`, which
+ * Details draws by itself): the errors since the page loaded that did not take over the screen, a
+ * failed request before the crash among them. The route is the path and the hash route only, and
+ * no address in an error, a stack or the log keeps its query (withoutQueries).
  */
-export function crashReport(error: Error): string {
+export function crashReport(error: Error, logs: readonly string[] = []): string {
   const { pathname, hash } = window.location
   const first = firstError instanceof Error && firstError !== error ? firstError : null
   return [
@@ -262,6 +264,7 @@ export function crashReport(error: Error): string {
           withoutQueries(stackOf(first)),
         ]
       : []),
+    ...(logs.length > 0 ? ['Log:', withoutQueries(logs.join('\n'))] : []),
   ].join('\n')
 }
 
@@ -474,7 +477,7 @@ function CrashModal(props: { error: Error; logs: string[]; onDismiss: () => void
   // Copy details: what the button says once tapped, and the details opened when it could not copy.
   const [copied, setCopied] = createSignal<'idle' | 'copied' | 'failed'>('idle')
   const copyDetails = async () => {
-    const done = await copyText(crashReport(props.error))
+    const done = await copyText(crashReport(props.error, props.logs))
     setCopied(done ? 'copied' : 'failed')
     if (!done) setDetailsOpen(true)
   }

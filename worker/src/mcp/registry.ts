@@ -20,8 +20,16 @@ export interface McpTool<S extends z.ZodType = z.ZodType> {
   description: string;
   scope: Scope;
   input: S;
+  /**
+   * False for a tool that answers about the account rather than one profile: it runs even when the
+   * token's default profile is gone (rpc.ts), with a `profileId` that matches none.
+   */
+  needsProfile?: false;
   handler: (c: Context<AppEnv>, args: z.infer<S>, profileId: number) => Promise<unknown>;
 }
+
+/** The `profileId` a tool with `needsProfile: false` gets when the call has no profile to act on. */
+export const NO_PROFILE = 0;
 
 export const TOOLS: McpTool[] = [];
 
