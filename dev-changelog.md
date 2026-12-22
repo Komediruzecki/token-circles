@@ -25,7 +25,8 @@ All notable changes to Token Circles are documented here. The format is based on
   set of profiles on the device (`dashboard_net_worth_ask_closed`). The line asks again. Never on an
   example profile or a read-only one. "Add your home's value" comes with the property form (part 3).
 - **The drawer** is "Net worth" (it read "Net Worth"). With property, a counted loan or a loan left
-  out, it lists money, property and loans with their sums under "Money + property - loans"; a
+  out, it lists money, property and loans with their sums under "Money + property - loans" (a part
+  with no row and nothing to its sum is left out, and nothing owed is "€0.00", never "−€0.00"); a
   property its counted loans name says "€X of it yours"; a Totals only profile's part of each sum is
   a row of its own. Otherwise it lists the accounts as before. Its rows come from
   `/api/dashboard/net-worth` (which now names each account's `profile_id`). `TraceDrawer` takes
