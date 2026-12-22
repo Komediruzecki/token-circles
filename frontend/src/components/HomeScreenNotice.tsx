@@ -8,9 +8,12 @@
  * the steps it opens (Settings, General, InstallAppButton) take a backup along and restore it there.
  *
  * It waits while a dialog, the setup wizard, the add fan or a tour is on screen, and closes for good
- * on either of its buttons. A card in the corner, like the passkey offer.
+ * on either of its buttons. A card in the corner, like the passkey offer. It first appears only once
+ * no message is up: the entry that brings it says "Entry added", and a badge's message follows a
+ * second later, both where the card sits on a phone. A message that comes after may lie on it, as
+ * on the passkey offer.
  */
-import { createSignal, onCleanup, Show } from 'solid-js'
+import { createEffect, createSignal, onCleanup, Show } from 'solid-js'
 import { onboardingOpen } from '../core/onboardingStore'
 import { orbitAddOpen } from '../core/orbitAdd'
 import { closeHomeScreenNotice } from '../core/ownEntries'
@@ -26,6 +29,11 @@ export function modalOpen(doc: Document = document): boolean {
   return doc.querySelector('[aria-modal="true"], dialog[open]') !== null
 }
 
+/** True while a message is up: the toast container (ToastContainer.tsx) holds one. */
+export function messageUp(doc: Document = document): boolean {
+  return (doc.querySelector('[data-toast-container]')?.childElementCount ?? 0) > 0
+}
+
 export default function HomeScreenNotice() {
   const [look, setLook] = createSignal(0)
   const timer = window.setInterval(() => setLook((n) => n + 1), LOOK_AGAIN_MS)
@@ -33,12 +41,22 @@ export default function HomeScreenNotice() {
     window.clearInterval(timer)
   })
 
+  // Once it has appeared, a message no longer keeps it away.
+  const [appeared, setAppeared] = createSignal(false)
   const waiting = () => {
     look()
     return (
-      spotlightActive() || showTourSelection() || onboardingOpen() || orbitAddOpen() || modalOpen()
+      spotlightActive() ||
+      showTourSelection() ||
+      onboardingOpen() ||
+      orbitAddOpen() ||
+      modalOpen() ||
+      (!appeared() && messageUp())
     )
   }
+  createEffect(() => {
+    if (!waiting()) setAppeared(true)
+  })
 
   const openSteps = () => {
     closeHomeScreenNotice()

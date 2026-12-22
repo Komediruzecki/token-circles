@@ -72,7 +72,7 @@ describe('recording it', () => {
   })
 
   it('where localStorage refuses, throws nothing', () => {
-    const set = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+    const set = vi.spyOn(window.localStorage, 'setItem').mockImplementation(() => {
       throw new DOMException('full', 'QuotaExceededError')
     })
     try {

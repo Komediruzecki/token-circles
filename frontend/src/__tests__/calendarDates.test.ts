@@ -98,6 +98,12 @@ interface Exemption {
 
 const INSTANTS: Exemption[] = [
   {
+    file: 'frontend/src/core/keptInBrowser.ts',
+    rule: 'day-ms',
+    line: 'export const ASK_AGAIN_AFTER_MS = 24 * 60 * 60 * 1000',
+    why: 'the least time between two asks to keep the data: 24 hours from one instant, not a calendar day',
+  },
+  {
     file: 'worker/src/weekOne.ts',
     rule: 'day-ms',
     line: 'const DAY_MS = 24 * 60 * 60 * 1000;',

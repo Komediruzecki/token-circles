@@ -9,8 +9,8 @@ import { render } from 'solid-js/web'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { confirmRequests, resolveConfirm } from '../../core/confirmStore'
 import { __resetDataVersionsForTest } from '../../core/dataVersions'
+import { KEEP_ASKED_KEY } from '../../core/keptInBrowser'
 import { forgetLastBackup, LAST_BACKUP_KEY } from '../../core/lastBackup'
-import { OWN_ENTRY_KEY } from '../../core/ownEntries'
 import { setSettingsTab } from '../../core/settingsStore'
 import { getDB } from '../../core/storage/idb'
 import { getStorageAdapter, resetAdapter } from '../../core/storage/storageFactory'
@@ -20,6 +20,7 @@ let host: HTMLDivElement
 let dispose: (() => void) | undefined
 let kept = false
 let grants = true
+let asks = 0
 
 beforeAll(async () => {
   await Promise.all([import('../Settings'), import('../../core/storage/localApiRouter')])
@@ -50,11 +51,13 @@ beforeEach(async () => {
   }))
   kept = false
   grants = true
+  asks = 0
   Object.defineProperty(window.navigator, 'storage', {
     configurable: true,
     value: {
       persisted: async () => kept,
       persist: async () => {
+        asks += 1
         kept = grants
         return kept
       },
@@ -163,7 +166,7 @@ describe('Last backup', () => {
     expect(text('settings-last-backup')).toBe('None yet')
   })
 
-  it('a restore sets the date of the backup it restored, and marks own data', async () => {
+  it('a restore sets the date of the backup it restored, and asks to keep the data', async () => {
     const file = await (await getStorageAdapter()).exportData()
     // Midday in June of this year: the same day in any zone, and shown without a year.
     const year = new Date().getFullYear()
@@ -183,7 +186,9 @@ describe('Last backup', () => {
       expect(localStorage.getItem(LAST_BACKUP_KEY)).toBe(`${year}-06-15T12:00:00.000Z`)
     })
     expect(text('settings-last-backup')).toBe('15 Jun')
-    expect(localStorage.getItem(OWN_ENTRY_KEY)).not.toBeNull()
+    // And the browser was asked to keep it, before the reload.
+    expect(asks).toBe(1)
+    expect(localStorage.getItem(KEEP_ASKED_KEY)).not.toBeNull()
   })
 })
 
