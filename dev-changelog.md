@@ -9,6 +9,20 @@ All notable changes to Token Circles are documented here. The format is based on
 
 ## [Unreleased]
 
+### The deploy's standby copy loads an export whose rows come before a table
+
+- `wrangler d1 export` writes each table followed by its rows, in the order the tables were made.
+  6.0.0 gave `transactions` and `profiles` a column that points at a younger table (`people`,
+  `households`), so prod's export since then holds rows ahead of the table they point to, and D1
+  refuses it: "no such table: main.people". The next prod release would have stopped at the standby
+  copy, before its migrations.
+- `scripts/d1-tables-first.mjs` moves every `CREATE TABLE` ahead of the rows and leaves the rest in
+  its order, so indexes and triggers still come last. It works on bytes, prints a count and never a
+  statement, and refuses an export that is cut off. `deploy-worker.yml` runs it before the import.
+- Found while rehearsing 6.0.1's migrations. With the script, a copy of prod loads whole, and
+  migrations 0068 and 0069 change no row in it. `docs/deploy-update-pipeline.md` and the prod-update
+  skill say how to load an export by hand, and to check that it loaded.
+
 ### Example data is made up, by rule
 
 - `AGENTS.md`, `CONTRIBUTING.md` and the PR checklist say it: tests, docs, changelogs, PR texts and

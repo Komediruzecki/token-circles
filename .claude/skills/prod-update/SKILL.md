@@ -52,13 +52,14 @@ gh run list --branch main --limit 5   # the head commit must be green
       SP=$(mktemp -d)
       pnpm exec wrangler d1 export finance-manager --remote \
         --config worker/wrangler.jsonc --env prod --output "$SP/prod.sql"
+      node scripts/d1-tables-first.mjs "$SP/prod.sql"   # or the load stops at "no such table"
       pnpm exec wrangler d1 execute finance-manager --local --persist-to "$SP/d1" \
         --config worker/wrangler.jsonc --env prod --file "$SP/prod.sql"
       pnpm exec wrangler d1 migrations apply finance-manager --local --persist-to "$SP/d1" \
         --config worker/wrangler.jsonc --env prod
       ```
 
-      Four things that make this a real rehearsal rather than a ritual:
+      Five things that make this a real rehearsal rather than a ritual:
 
       - **`--persist-to` a throwaway dir.** Without it the dump lands in the repo's `.wrangler`
         state — real customer data inside your dev environment, and your local test data gone.
@@ -66,6 +67,9 @@ gh run list --branch main --limit 5   # the head commit must be green
         `wrangler.jsonc` is `database_id: "local"` and shadows the real DB when it is omitted.
       - **The export carries `d1_migrations`**, which is the whole point: wrangler then applies
         exactly the migrations prod has not, in prod's order.
+      - **Check that the copy loaded:** the `execute` exits 0 and `users` has rows. Migrations
+        applied to an empty database always pass (23 December 2026: the load had failed, and every
+        line after it still read as a success).
       - **Count rows before and after.** `ALTER TABLE ADD COLUMN` should not move them; assert
         it rather than assume it. Then run the routes' actual SQL against the migrated copy —
         migrating cleanly and the code still working are two different claims.

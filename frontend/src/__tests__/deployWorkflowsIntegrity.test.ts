@@ -119,6 +119,10 @@ describe('deploy-worker.yml hardening', () => {
       'quietly pnpm exec wrangler d1 export "${DB_NAME}" --remote --env prod -y --output "$dump"'
     )
     expect(backupBlock).toContain('if [ ! -s "$dump" ]')
+    // Its tables go ahead of its rows before D1 is asked to import it (d1TablesFirst.test.ts).
+    const orderIdx = backupBlock.indexOf('if ! node ../scripts/d1-tables-first.mjs "$dump"')
+    expect(orderIdx).toBeGreaterThan(backupBlock.indexOf('if [ ! -s "$dump" ]'))
+    expect(orderIdx).toBeLessThan(backupBlock.indexOf('wrangler d1 create'))
     expect(backupBlock).toContain(
       'wrangler d1 create "${backup_name}" --location eeur --no-update-config'
     )
