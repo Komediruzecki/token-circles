@@ -800,7 +800,7 @@ describe('the plan follows the data it is derived from', () => {
     await flush()
   }
 
-  it.each(['transactions', 'accounts', 'retirement-goals'])(
+  it.each(['transactions', 'accounts', 'retirement-goals', 'retirement'])(
     're-asks the server once when %s is written elsewhere',
     async (tag) => {
       serverSettings = { netWorth: 1000 }
@@ -852,15 +852,76 @@ describe('the plan follows the data it is derived from', () => {
     await editNetWorth(root, '4242')
 
     serverSettings = { netWorth: 1500 }
+    invalidateEntity('transactions')
+    invalidateEntity('accounts')
+    await flush()
+    await flush()
+    expect(settingsReads()).toBe(1)
+
+    // A resume may have a new monthly income, so the plan is read, and only that is taken from it.
     invalidateAllEntities()
     await flush()
     await flush()
-
-    expect(settingsReads()).toBe(1)
+    expect(settingsReads()).toBe(2)
     expect(inputByTestId(root, 'retirement-input-networth')!.value).toBe('4242')
     expect(buttonByTestId(root, 'retirement-save-settings')!.getAttribute('aria-disabled')).toBe(
       null
     )
+  })
+
+  describe('and the income Gross to Net puts in it', () => {
+    const income = (root: HTMLElement) => inputByTestId(root, 'retirement-input-income')!
+
+    async function editIncome(root: HTMLElement, value: string) {
+      await advanced(root)
+      await type(income(root), value)
+      income(root).blur()
+      await flush()
+    }
+
+    async function changedElsewhere(settings: Partial<RetirementSettings>, filled = false) {
+      apiGet.mockImplementation(async (path: string) => ({
+        ...((await serverGet(path)) as object),
+        settings: { ...DEFAULT_SETTINGS, ...settings },
+        filled: filled ? [{ field: 'monthlyIncome' }] : [],
+      }))
+      invalidateEntity('retirement')
+      await flush()
+      await flush()
+    }
+
+    it('beside unsaved edits, so saving them does not undo it', async () => {
+      const root = await mountPlanner()
+      await editNetWorth(root, '4242')
+      await changedElsewhere({ monthlyIncome: 1370, netWorth: 1500 })
+
+      expect(income(root).value).toBe('1370')
+      expect(inputByTestId(root, 'retirement-input-networth')!.value).toBe('4242')
+      buttonByTestId(root, 'retirement-save-settings')!.click()
+      await flush()
+      await flush()
+      expect(apiPut.mock.calls[0]![1]).toMatchObject({ netWorth: 4242, monthlyIncome: 1370 })
+    })
+
+    it('over one typed here before it, and back out again with its Undo', async () => {
+      const root = await mountPlanner()
+      await editIncome(root, '3000')
+      await changedElsewhere({ monthlyIncome: 1370 })
+      expect(income(root).value).toBe('1370')
+      await changedElsewhere({ monthlyIncome: 1200 }, true)
+      expect(income(root).value).toBe('1200')
+    })
+
+    it('but keeps one typed here when nothing was set elsewhere', async () => {
+      serverSettings = { monthlyIncome: 1200 }
+      const root = await mountPlanner()
+      await editIncome(root, '3000')
+      // The same plan read again, and one whose income only follows the entries.
+      await changedElsewhere({ monthlyIncome: 1200 })
+      expect(income(root).value).toBe('3000')
+      await changedElsewhere({ monthlyIncome: 1250 }, true)
+      expect(income(root).value).toBe('3000')
+    })
   })
 
   it('still reloads on a profile switch while editing', async () => {
