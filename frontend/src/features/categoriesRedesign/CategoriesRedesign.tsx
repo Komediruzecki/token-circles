@@ -15,7 +15,7 @@
  *   (ProfileOwnerBadge), its actions follow that profile's share (rowIsReadOnly), and a change to
  *   it goes to that profile, never the active one (categoryForm.ts).
  */
-import { createMemo, createSignal, For, Show } from 'solid-js'
+import { createMemo, createSignal, For, lazy, Show, Suspense } from 'solid-js'
 import {
   categoryLookup,
   effectiveKind,
@@ -46,6 +46,7 @@ import { plainMessage } from '../../core/apiError'
 import { setPage, useAppState } from '../../core/appStore'
 import { CATEGORY_PALETTE } from '../../core/brandPalette'
 import { entityVersion } from '../../core/dataVersions'
+import { takeHashParam } from '../../core/hashRoute'
 import { headerAddsShown } from '../../core/orbitAdd'
 import { usePageAdds } from '../../core/pageAddsRegistry'
 import { signalPageReady } from '../../core/pageTransition'
@@ -62,6 +63,16 @@ import { useStickyHeader } from '../redesignShell/useStickyHeader'
 import styles from './CategoriesRedesign.module.css'
 import type { ZeroBasedAllocation, ZeroBasedResponse } from '../../types/models'
 import type { CategoryFormValues } from '../categoryForm'
+
+// The Remembered tab loads with its own code, only when it is opened.
+const Remembered = lazy(() => import('./Remembered'))
+
+type CategoryView = 'categories' | 'remembered'
+
+const VIEWS: readonly { id: CategoryView; label: string }[] = [
+  { id: 'categories', label: 'Categories' },
+  { id: 'remembered', label: 'Remembered' },
+]
 
 type CategoryFilter = 'expense' | 'income' | 'all'
 
@@ -109,6 +120,10 @@ function capitalizeType(type: string): string {
 export default function CategoriesRedesign() {
   const state = useAppState()
   const { period } = usePeriod()
+  // `#categories?view=remembered` opens on the Remembered tab.
+  const [view, setView] = createSignal<CategoryView>(
+    takeHashParam('categories', 'view') === 'remembered' ? 'remembered' : 'categories'
+  )
   let headerRef: HTMLElement | undefined
   const stuck = useStickyHeader(() => headerRef, stickyPeriodBar)
   const tabRefs: Partial<Record<CategoryFilter, HTMLButtonElement>> = {}
@@ -371,112 +386,145 @@ export default function CategoriesRedesign() {
         </div>
 
         <div class={shell.tabPillsWrap}>
-          <div
-            class={shell.tabPills}
-            role="tablist"
-            aria-label="Category type"
-            data-test-id="category-tabs"
-          >
-            <For each={CATEGORY_TABS}>
-              {(item, index) => {
-                const active = () => filterType() === item.id
-                return (
-                  <button
-                    ref={(el) => {
-                      tabRefs[item.id] = el
-                    }}
-                    id={`categories-tab-${item.id}`}
-                    type="button"
-                    role="tab"
-                    class={shell.tabPill}
-                    classList={{ [shell.tabPillActive]: active() }}
-                    aria-selected={active()}
-                    aria-controls="categories-list-panel"
-                    tabIndex={active() ? 0 : -1}
-                    data-test-id={`tab-${item.id}`}
-                    onClick={() => {
-                      setFilterType(item.id)
-                    }}
-                    on:keydown={(e) => {
-                      handleTabKeyDown(e, index())
-                    }}
-                  >
-                    {item.label} ({tabCount(item.id)})
-                  </button>
-                )
-              }}
+          <div class={shell.tabPills} role="group" aria-label="Show" data-test-id="category-views">
+            <For each={VIEWS}>
+              {(item) => (
+                <button
+                  type="button"
+                  class={shell.tabPill}
+                  classList={{ [shell.tabPillActive]: view() === item.id }}
+                  aria-pressed={view() === item.id}
+                  data-test-id={`view-${item.id}`}
+                  onClick={() => setView(item.id)}
+                >
+                  {item.label}
+                </button>
+              )}
             </For>
           </div>
         </div>
 
-        <div class={`${shell.headerRight} ${styles.headerRight}`}>
-          <label class={styles.searchField}>
-            <svg
-              class={styles.searchIcon}
-              viewBox="0 0 24 24"
-              width="15"
-              height="15"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              aria-hidden="true"
+        <Show when={view() === 'categories'}>
+          <div class={shell.tabPillsWrap}>
+            <div
+              class={shell.tabPills}
+              role="tablist"
+              aria-label="Category type"
+              data-test-id="category-tabs"
             >
-              <circle cx="11" cy="11" r="7" />
-              <path d="M20 20l-3.8-3.8" />
-            </svg>
-            <input
-              type="search"
-              class={styles.searchInput}
-              placeholder="Search categories..."
-              aria-label="Search categories"
-              data-test-id="categories-search"
-              value={searchQuery()}
-              onInput={(e) => {
-                setSearchQuery(e.currentTarget.value)
-              }}
-            />
-            <Show when={searchQuery().length > 0}>
-              <button
-                type="button"
-                class={styles.searchClearBtn}
-                aria-label="Clear category search"
-                onClick={() => {
-                  setSearchQuery('')
+              <For each={CATEGORY_TABS}>
+                {(item, index) => {
+                  const active = () => filterType() === item.id
+                  return (
+                    <button
+                      ref={(el) => {
+                        tabRefs[item.id] = el
+                      }}
+                      id={`categories-tab-${item.id}`}
+                      type="button"
+                      role="tab"
+                      class={shell.tabPill}
+                      classList={{ [shell.tabPillActive]: active() }}
+                      aria-selected={active()}
+                      aria-controls="categories-list-panel"
+                      tabIndex={active() ? 0 : -1}
+                      data-test-id={`tab-${item.id}`}
+                      onClick={() => {
+                        setFilterType(item.id)
+                      }}
+                      on:keydown={(e) => {
+                        handleTabKeyDown(e, index())
+                      }}
+                    >
+                      {item.label} ({tabCount(item.id)})
+                    </button>
+                  )
                 }}
-              >
-                <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true">
-                  <path
-                    d="M6 6l12 12M18 6L6 18"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="2"
-                    stroke-linecap="round"
-                  />
-                </svg>
-              </button>
-            </Show>
-          </label>
+              </For>
+            </div>
+          </div>
+        </Show>
 
-          <Writable>
-            <Show when={headerAddsShown()}>
-              <button
-                type="button"
-                class={shell.btnPrimary}
-                data-test-id="add-category-btn"
-                data-tour="categories-add"
-                onClick={() => {
-                  openModal(null)
-                }}
+        <div class={`${shell.headerRight} ${styles.headerRight}`}>
+          <Show when={view() === 'categories'}>
+            <label class={styles.searchField}>
+              <svg
+                class={styles.searchIcon}
+                viewBox="0 0 24 24"
+                width="15"
+                height="15"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
               >
-                Add category
-              </button>
-            </Show>
-          </Writable>
+                <circle cx="11" cy="11" r="7" />
+                <path d="M20 20l-3.8-3.8" />
+              </svg>
+              <input
+                type="search"
+                class={styles.searchInput}
+                placeholder="Search categories..."
+                aria-label="Search categories"
+                data-test-id="categories-search"
+                value={searchQuery()}
+                onInput={(e) => {
+                  setSearchQuery(e.currentTarget.value)
+                }}
+              />
+              <Show when={searchQuery().length > 0}>
+                <button
+                  type="button"
+                  class={styles.searchClearBtn}
+                  aria-label="Clear category search"
+                  onClick={() => {
+                    setSearchQuery('')
+                  }}
+                >
+                  <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true">
+                    <path
+                      d="M6 6l12 12M18 6L6 18"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="2"
+                      stroke-linecap="round"
+                    />
+                  </svg>
+                </button>
+              </Show>
+            </label>
+
+            <Writable>
+              <Show when={headerAddsShown()}>
+                <button
+                  type="button"
+                  class={shell.btnPrimary}
+                  data-test-id="add-category-btn"
+                  data-tour="categories-add"
+                  onClick={() => {
+                    openModal(null)
+                  }}
+                >
+                  Add category
+                </button>
+              </Show>
+            </Writable>
+          </Show>
           <GlobalHeaderActions page="categories" />
         </div>
       </header>
+
+      <Show when={view() === 'remembered'}>
+        <div class={shell.pageGrid}>
+          <div class={shell.c12}>
+            <Suspense fallback={<div class={styles.loadingBlock} aria-busy="true" />}>
+              <Remembered categories={categories()} />
+            </Suspense>
+          </div>
+        </div>
+      </Show>
 
       <Show when={loadError()}>
         {(message) => (
@@ -500,6 +548,7 @@ export default function CategoriesRedesign() {
         id="categories-list-panel"
         role="tabpanel"
         aria-labelledby={`categories-tab-${filterType()}`}
+        hidden={view() !== 'categories'}
       >
         <Show
           when={!loading()}

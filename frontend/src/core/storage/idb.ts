@@ -2032,13 +2032,18 @@ export class IndexedDBAdapter implements StorageAdapter {
         const store = tx.objectStore('categoryMappings')
         const rows = rowsByStore.get('categoryMappings') ?? []
         for (const row of rows) {
-          if (row.profile_id !== profileId || row.category_id !== categoryId) continue
-          if (replacementId === null) {
-            await store.delete(row.id as number)
-          } else {
+          if (row.profile_id !== profileId) continue
+          if (row.category_id === categoryId) {
+            if (replacementId === null) {
+              await store.delete(row.id as number)
+              continue
+            }
+            // One entry per word and direction, whatever its category: a fold never makes two.
             row.category_id = replacementId
-            await store.put(row)
-          }
+          } else if (row.stopped_category_id !== categoryId) continue
+          // Where a stopped word's contradiction went follows the category (worker migration 0073).
+          if (row.stopped_category_id === categoryId) row.stopped_category_id = replacementId
+          await store.put(row)
         }
       }
     }
@@ -3553,8 +3558,13 @@ export class IndexedDBAdapter implements StorageAdapter {
       if (!stores.includes(storeName)) continue
       const store = tx.objectStore(storeName)
       for (const row of rowsByStore.get(storeName) ?? []) {
-        if (row.profile_id === profileId && row.category_id === id) {
+        if (row.profile_id !== profileId) continue
+        if (row.category_id === id) {
           await store.delete(row.id as number)
+        } else if (storeName === 'categoryMappings' && row.stopped_category_id === id) {
+          // A stopped word stays, without the category its contradiction went to.
+          row.stopped_category_id = null
+          await store.put(row)
         }
       }
     }

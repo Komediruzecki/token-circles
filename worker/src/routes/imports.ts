@@ -7,6 +7,8 @@ import { planImport, readImportHandling } from '../../../shared/importPlan';
 import { importOptionsWithRules } from '../../../shared/bankImport/rulesSpec';
 import { DEFAULT_SOURCE_CONNECTION, importPageSourceOf } from '../../../shared/transactionSources';
 import { loadProfileBankImportRules } from '../bank-import-rules';
+import { recordStops, rememberedRows } from '../remembered';
+import { chosenRow } from '../../../shared/filing/remembered';
 import { keptLegOf, writeReviewDetail } from '../../../shared/transferReviews';
 import { transferPairKey, waitingPairKey } from '../../../shared/transferLinks';
 import type {
@@ -546,6 +548,8 @@ export async function executeImport(
       WHERE profile_id = ?`,
     pid
   );
+  // The words and payees it remembers file rows before the history does (shared/filing).
+  const remembered = await rememberedRows(DB, pid);
   // Import anyway plans its rows without their own held sources, and holds none of them again.
   const release = input.release ?? null;
   const released = new Set(release?.sourceIds ?? []);
@@ -582,6 +586,7 @@ export async function executeImport(
       })),
       sources: catalogSources,
       reviews,
+      remembered,
     },
     {
       checks,
@@ -1197,6 +1202,18 @@ export async function executeImport(
   ]);
   const inserted = await batchInGroups(DB, rowStatements);
   const imported = rowStatements.length;
+  // A row whose category the person or their sheet gave, and that a remembered word would have
+  // put elsewhere, stops that word. The app's own filings say nothing either way.
+  const categoryNames = new Map(categories.map((category) => [category.id, category.name]));
+  await recordStops(
+    DB,
+    pid,
+    plan.rows.map((r) => {
+      if (r.filedBy !== null || r.category === null) return null;
+      const name = 'id' in r.category ? categoryNames.get(r.category.id) : r.category.make;
+      return name === undefined ? null : chosenRow(r, { id: categoryIdOf(r.category), name });
+    })
+  );
   // The transaction and source each planned row became, by the row's index.
   const insertedByIndex = new Map<number, { transactionId: number; sourceId: number }>();
   plan.rows.forEach((r, i) => {

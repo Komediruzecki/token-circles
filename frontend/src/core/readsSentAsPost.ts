@@ -17,6 +17,7 @@ const READS_SENT_AS_POST: readonly RegExp[] = [
   /^\/api\/portfolio\/prices(?:[/?]|$)/,
   /^\/api\/loans\/[^/?]+\/calculate(?:[/?]|$)/,
   /^\/api\/tags\/rules\/preview(?:[/?]|$)/,
+  /^\/api\/remembered\/preview(?:[/?]|$)/,
   /^\/api\/import\/(?:upload|googlesheet)(?:[/?]|$)/,
   /^\/api\/import\/execute\?dry_run=1(?:&|$)/,
   /^\/api\/transfer-reviews\/(?:\d+\/decide|decide-all|scan)\?dry_run=1(?:&|$)/,

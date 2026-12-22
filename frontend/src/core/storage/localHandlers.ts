@@ -155,6 +155,15 @@ export {
   tagsSummary,
 } from './handlers/tagRules'
 
+// Remembered words and payees
+export {
+  rememberedCreate,
+  rememberedDelete,
+  rememberedEdit,
+  rememberedListAll,
+  rememberedPreview,
+} from './handlers/remembered'
+
 // Category Mappings
 export {
   categoryMappingsCreate,

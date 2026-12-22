@@ -10,12 +10,14 @@ import { isCatchAllName, saysNoCategory } from './catchAll';
 import { answerRows } from './fileRows';
 import { categoryKeyOf } from './keywords';
 import { NEW_LEDGER_ROWS, UNMATCHED_CATEGORY, USUAL_CATEGORIES } from './policy';
+import { readRemembered } from './remembered';
 import type { CategoryRuleSet } from '../bankImport/types';
 import type { FiledBy } from '../filedBy';
 import type { FilingReason } from './decide';
 import type { FiledRow, RowAnswer, RowToFile } from './fileRows';
 import type { CategoryKey, Direction } from './history';
 import type { FilingCategory } from './keywords';
+import type { StoredRemembered } from './remembered';
 
 /** A category the profile has, or one the import would make under that name. */
 export type OfferedCategory = { id: number; name: string } | { name: string };
@@ -157,6 +159,8 @@ export function planFiling(args: {
   givenCategory: (row: FilingCandidate, type: Direction) => CategoryKey;
   /** Whether a name is one the import never learns from or files by: a held sub-account row's. */
   isAppCategory: (name: string) => boolean;
+  /** The profile's category_mappings rows: its remembered words and payees (remembered.ts). */
+  remembered?: readonly StoredRemembered[];
 }): { byIndex: Map<number, PlannedFiling>; filing: ImportFiling } {
   const { categories } = args;
   const byId = new Map(categories.map((category) => [category.id, category]));
@@ -276,7 +280,15 @@ export function planFiling(args: {
     })),
     filed,
     args.rules,
-    categories
+    categories,
+    // Only those whose category the profile still has, and never one only the import files by.
+    (args.remembered ?? []).flatMap((stored) => {
+      const entry = readRemembered(stored);
+      if (!entry) return [];
+      if (entry.category === null) return [entry];
+      const category = byId.get(Number(entry.category.slice(1)));
+      return category && !args.isAppCategory(category.name) ? [entry] : [];
+    })
   );
   for (const type of ['expense', 'income'] as const) {
     filing.usual[type] = usual[type]
@@ -336,6 +348,7 @@ export function planFiling(args: {
 
 /** What a row filed for this reason is recorded as (shared/filedBy.ts). */
 function filedBy(reason: FilingReason): FiledBy {
+  if (reason.by === 'remembered') return reason.match;
   if (reason.by === 'keyword') return reason.own ? 'word' : 'keyword';
   return 'history';
 }

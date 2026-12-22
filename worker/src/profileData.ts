@@ -486,6 +486,8 @@ function categoryReferenceStatements(
       )
     );
   } else {
+    // A word or payee goes into the category it moved into. One entry per word and direction
+    // (migration 0073), whatever its category, so a merge never makes two of one.
     statements.push(...budgetMergeStatements(DB, profileId, categoryId, replacementId));
     for (const table of REQUIRED_CATEGORY_TABLES) {
       statements.push(
@@ -500,6 +502,12 @@ function categoryReferenceStatements(
       ).bind(replacementId, profileId, categoryId)
     );
   }
+  // Where a stopped word's contradiction went follows the category, or is forgotten with it.
+  statements.push(
+    DB.prepare(
+      'UPDATE category_mappings SET stopped_category_id = ? WHERE profile_id = ? AND stopped_category_id = ?'
+    ).bind(replacementId, profileId, categoryId)
+  );
   return statements;
 }
 
