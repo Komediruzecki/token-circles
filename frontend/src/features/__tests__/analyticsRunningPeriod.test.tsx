@@ -188,4 +188,36 @@ describe('a month still running, on Analytics', () => {
       ).toContain('December 2026Up to 15 Dec 2026')
     })
   }, 60_000)
+
+  it('counts what is entered for a month not begun in the totals too, not in its categories alone', async () => {
+    const db = await getDB()
+    await db.add('transactions', {
+      id: 21,
+      profile_id: 1,
+      type: 'expense',
+      currency: 'EUR',
+      exchange_rate: 1,
+      category_id: 1,
+      account_id: null,
+      notes: '',
+      description: 'Sample Rent',
+      amount: 610,
+      amount_local: 610,
+      date: '2027-01-02',
+      created_at: '2026-12-01T09:00:00.000Z',
+    } as never)
+    setPeriod({ mode: 'month', year: 2027, month: 0 })
+    setPage('analytics')
+    const { default: Analytics } = await import('../analyticsRedesign/AnalyticsRedesign')
+    dispose = render(() => <Analytics />, host)
+    await vi.waitFor(
+      () => {
+        expect(squash(host.textContent)).toContain('Sample Groceries€610.00')
+        expect(
+          squash(host.querySelector('[data-test-id="analytics-monthly-expense"]')?.textContent)
+        ).toContain('€610')
+      },
+      { timeout: 10_000 }
+    )
+  }, 60_000)
 })
