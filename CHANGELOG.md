@@ -8,39 +8,30 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [6.0.1] — 2026-12-23
+
+### Added
+
+- **Sort an import before it goes in.** Rows an import can't place are listed by payee, with the categories your earlier rows point to. Pick one for a payee, file up to five likely ones at once, or go through them one at a time. It works on a bank statement, on a sheet's preview and in setup.
+
 ### Changed
 
-- **Change lines compare like with like.** While a month runs, the Dashboard compares it with the same days of the month before ("vs 1–14 Oct"), and Analytics does the same for a month or a year.
-- **A month that hasn't started says when it starts.** Pick next month and the Summary shows the bills due in it with their total, and its budget if you set one. Its chart ends on it, and every month in a chart keeps its bar, an empty one included.
-- **Settings in five sections: General, Account, Household, Data and About.** Account has your email, how you sign in, two-step verification, passkeys, your devices, your plan, signing out and deleting the account. Manage Account opens it instead of asking you to sign in again.
-- **A loan's page keeps out of your way.** The payments seen fold into one line with their real count and the last date, and open in place to every one of them. Tap a loan's card to open the loan; the arrow on the card's edge still folds out its chart.
-- **Dashboard's Summary reads as one list.** Each figure's change shows in full under it, Net worth says it is today's, and a press anywhere on a row picks the figure the chart shows.
-- **Your next step folds, and Views can switch it off.** Fold the card on Overview to its step, or switch it off in Views. Either way it stays put after a reload, and Reset to defaults brings it back. Reset also says when there is nothing to reset, and confirms when it has put the view back.
-- **An import files a row only where your own rows back it.** A statement row, or a sheet row with an empty category, goes where your earlier rows from that payee went. A built-in keyword files one once three of your rows agree with it, and a keyword you added files at once. Every other row comes in without a category instead of under Other, so you can see what is left to sort.
-- **Sort an import before it goes in.** Rows an import can't place are listed by payee, with the categories your earlier rows point to. One tap files a payee's rows, a button files up to five likely payees at once with one undo for all of them, and Go through asks about the payees one at a time. It works on a bank statement, on a sheet's preview and in setup.
-- **Sync comes first when you have a saved sheet.** Connected sources now stands at the top of the Import page, and the table of expected columns is folded.
-- **An import says what is left to sort.** The card after it counts the rows that came in without a category and opens them in Transactions. Recent Imports shows the count too.
+- **An import files a row only where your own rows back it.** A payee you've filed before goes where you put it then. What the import isn't sure of comes in without a category instead of under Other, and the card after it counts those rows and opens them.
+- **Settings has five sections: General, Account, Household, Data and About.** Manage Account opens Account instead of asking you to sign in again.
+- **Changes compare the same days of two months.** While a month runs, the Dashboard and Analytics read "vs 1–14 Oct", and Analytics' categories stop at today as its totals do. A month that hasn't started lists the bills due in it.
+- **The Dashboard's Summary is one list, and Your next step folds.** Views can switch that card off, and Reset to defaults brings it back.
+- **Tap a loan to open it.** The arrow on its edge still folds out the chart, and the payments seen fold into one line that opens to every one of them.
 
 ### Fixed
 
-- **Card payments no longer land under Salary.** A Croatian card payment ("POS PLAĆANJE ...") with no rule of its own matched the Salary keyword and became an expense under a second Salary category; it now comes in without one, because keyword rules no longer guess an income category for an expense. Short built-in keywords like ZET, HEP and Spar no longer match inside longer words like Emmezeta or Sparkasse, and a keyword in [brackets] in your own rules matches only the whole word.
-- **An import notices a statement in the wrong account.** When most of its rows are in another of your accounts already, it names that account before you import, and one press switches to it.
-- **An import says beforehand what will wait.** Rows dated up to an account's last balance check wait there for you, and the summary now counts them before you import instead of only after.
-- **An import points out payments you may already have.** A row with the same account and amount as a transaction you added yourself, or one from your sheet, at most five days apart, is named before you import, and one press leaves it out.
-- **Two equal payments in one bank file both come in.** Two tram tickets on one day used to leave one unticked. A payment that two overlapping files share still goes in once.
-- **Analytics' categories count the same days as its totals.** While a month or a year runs, spending by category and the transactions it opens stop at today, as the totals beside them do.
-- **Auto-categorize reads whole words.** "Rent" inside Current or Parent no longer suggests Housing, and an expense no longer gets an income category as a suggestion.
-- **Company costs stay with the income that pays them back.** An imported expense goes under an income category you already keep expenses in, instead of a second category with the same name.
-- **Unlinking a transfer gives both rows their categories back,** the one you had changed since the import included.
-- **No rules question after an update.** A device that never edited its import rules takes the updated built-in keywords without asking you to settle a conflict.
-- **A quick entry closes the moment you press Add, offline too.** The entry is kept on your phone first and sent from there, so a dropped connection never holds the + sheet open. Offline, the categories and accounts you last saw are offered, one notice says the entry waits until another says it's in, and both that notice and Entry added have Undo.
-- **A bill no longer learns your own name as its payee.** On sheets that write your name on every row, the scan read YouTube or Audible as "Tracked as Apple"; now those words track nothing, and a row tracked by the wrong bill comes off it with one tap.
-- **Several subscriptions billed by one company are separate finds.** Each price Apple, Google or Amazon bills you every month is its own row, and only the bill of that price and period tracks it.
-- **A plan you cancelled no longer comes back ticked in the scan.** A subscription that stopped charging months before your latest statement is still listed, unticked, and Getting started leaves it out.
-- **Bills, Budgets and Emergency Fund count what is really due.** Remaining this month on Bills is what's left to pay by the month's end, a yearly bill in full in its month, and a budget's forecast counts each bill once, so rent paid at its budget no longer reads as running hot. Emergency Fund averages your full months, as Progress does, and Housing counts a yearly subscription as a twelfth a month.
-- **Net worth shows the accounts it adds up, and every calendar starts its week on the same day.** Its info panel lists each account and its balance, and Bills, the Dashboard and the period picker start the week on Monday, or on Sunday for the United States.
-- **The page stays put when you open something on it.** Opening a loan, a bill's editor, Mark paid or an account's checks used to blank the whole page to "Loading..." first.
-- **Bills, Loans and Net worth show every profile you pick.** Signed in with several profiles selected, Bills and its calendar, Loans, Net worth's accounts and the budget alerts held only the active profile's rows; they now hold each one's, at the level it is shared with you.
+- **A quick entry closes the moment you press Add, offline too.** It's kept on your phone first and sent from there, and one notice says when it's in.
+- **An import notices a statement in the wrong account.** When most of its rows are in another of your accounts already, it names that account and one press switches. It also says beforehand how many rows will wait at a balance check.
+- **The page stays put when you open something on it.** Opening a loan, a bill or an account's checks used to blank the whole page to "Loading..." first.
+- **Two equal payments in one bank file both come in.** And a row that looks like one you added yourself, or have from a sheet, is named before you import, with one press to leave it out.
+- **Card payments no longer land under Salary.** Keyword rules never guess an income category for an expense, and short ones like Spar no longer match inside longer words.
+- **The subscription scan names the right bill.** A bill no longer learns your own name as its payee, each price Apple, Google or Amazon bills is its own find, and a plan you cancelled isn't ticked again.
+- **Bills, Budgets and Emergency Fund count what is really due.** Remaining this month is what's left to pay by the month's end, and a budget's forecast counts each bill once.
+- **Bills, Loans and the budget alerts show every profile you pick,** and Net worth lists the accounts it adds up.
 
 ## [6.0.0] — 2026-12-21
 
