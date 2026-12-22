@@ -29,6 +29,7 @@ export const LOAN_HISTORY_MESSAGES = {
   notThisLoan: 'You said that transaction is not this loan. Pick another one.',
   outsideAlready: 'That date is already marked as paid another way.',
   runMissing: 'Those payments were already taken back.',
+  noPayments: 'Choose the linked payments to take back.',
   noTransactions: 'Choose the transactions that are not this loan.',
 } as const;
 
@@ -113,4 +114,14 @@ export function checkNotThisLoan(body: unknown): Checked<{ transaction_ids: numb
     return { ok: false, fields: { transaction_ids: LOAN_HISTORY_MESSAGES.noTransactions } };
   }
   return { ok: true, value: { transaction_ids: [...new Set(ids as number[])] } };
+}
+
+/** Taking linked payments back by their loan_payments ids: `{ payment_ids: [...] }`. */
+export function checkTakeBack(body: unknown): Checked<{ payment_ids: number[] }> {
+  const raw = (body ?? {}) as { payment_ids?: unknown };
+  const ids = Array.isArray(raw.payment_ids) ? raw.payment_ids.map(positiveId) : [];
+  if (ids.length === 0 || ids.length > MAX_RUN_LINKS || ids.some((id) => id === null)) {
+    return { ok: false, fields: { payment_ids: LOAN_HISTORY_MESSAGES.noPayments } };
+  }
+  return { ok: true, value: { payment_ids: [...new Set(ids as number[])] } };
 }

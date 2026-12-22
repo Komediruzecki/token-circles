@@ -44,7 +44,7 @@ export async function seedReview(post: Post, pid: number): Promise<number> {
   const charge = (date: string, description: string, amount: number, type = 'expense') =>
     post('/api/transactions', { date, description, amount, type }, pid)
   // A first transaction long before, so no month is before the app's history.
-  await charge(monthDay(-back - 3, 2), 'Sample groceries', 41.3)
+  await charge(monthDay(-back - 3, 2), 'Corner shop groceries', 41.3)
   for (let m = 0; m < 3; m++) await charge(monthDay(-back + m, 6), 'Rata za auto', 375)
   for (let m = 6; m <= back; m++) {
     await charge(monthDay(-back + m, 6), 'NORTHWIND BANK LOAN 0091', 375)
@@ -73,9 +73,42 @@ async function toastAction(page: Page, label: string): Promise<void> {
   await button.click()
 }
 
-/** Every step of the review, from the loan's page. */
+/** The top of `locator` on the screen, in px. */
+async function topOf(locator: Locator): Promise<number> {
+  const box = await locator.boundingBox()
+  expect(box, 'the element is not drawn').not.toBeNull()
+  return box!.y
+}
+
+/**
+ * Presses `button` and answers where `place` was on the screen at the press itself: a click may
+ * scroll first, so the place is measured as the press goes down.
+ */
+async function pressMeasuring(button: Locator, place: Locator): Promise<number> {
+  const handle = await place.elementHandle()
+  await button.evaluate((el, target) => {
+    el.addEventListener(
+      'pointerdown',
+      () => {
+        ;(window as unknown as { pressedAt: number }).pressedAt = (
+          target as Element
+        ).getBoundingClientRect().top
+      },
+      { once: true, capture: true }
+    )
+  }, handle)
+  await button.click()
+  return button.page().evaluate(() => (window as unknown as { pressedAt: number }).pressedAt)
+}
+
+/**
+ * Every step of the review, from the loan's page. It presses as soon as a button can be pressed,
+ * and checks where focus is once the history has been read again, not only right after the press.
+ * Scroll anchoring is off, as in Safari: the page keeps its place by itself or not at all.
+ */
 export async function walkReview(page: Page, loanId: number, base: string): Promise<void> {
   await page.goto(`${base}/#loans/${String(loanId)}`, { waitUntil: 'domcontentloaded' })
+  await page.addStyleTag({ content: 'html, body, * { overflow-anchor: none !important; }' })
   const review = page.getByTestId('loan-payment-review')
   await expect(review).toHaveText(/^Review \d+ payments$/, { timeout: 30_000 })
   await fingertip(review)
@@ -83,9 +116,10 @@ export async function walkReview(page: Page, loanId: number, base: string): Prom
   await review.click()
 
   const card = page.getByTestId('loan-review-card')
+  const count = page.getByTestId('loan-review-count')
   await expect(card).toBeVisible()
   await expect(page.locator('#loan-review-head')).toBeFocused()
-  await expect(page.getByTestId('loan-review-count')).toHaveText('0 of 12 linked')
+  await expect(count).toHaveText('0 of 12 linked')
   const titles = card.getByTestId('loan-review-question-title')
   await expect(titles).toHaveText([
     '3 payments to Rata za auto',
@@ -94,51 +128,69 @@ export async function walkReview(page: Page, loanId: number, base: string): Prom
   await noSidewaysScroll(page)
   for (const button of await card.getByTestId('loan-review-link').all()) await fingertip(button)
 
-  // Link the first question, undo it, link it again.
-  const first = card.getByTestId('loan-review-question').first()
-  await first.getByTestId('loan-review-link').click()
+  // Link the first question: focus is on the next title, and stays there after the read.
+  await card.getByTestId('loan-review-link').first().click()
   await expect(titles).toHaveText(['6 payments to NORTHWIND BANK LOAN 0091'])
-  await expect(page.getByTestId('loan-review-count')).toHaveText('3 of 12 linked')
+  await expect(count).toHaveText('3 of 12 linked')
+  await expect(titles.first()).toBeFocused()
+  // Undo it, then link it again and say "Not this loan" for the other at once.
   await toastAction(page, 'Undo')
   await expect(titles).toHaveCount(2)
-  await expect(page.getByTestId('loan-review-count')).toHaveText('0 of 12 linked')
-  await card.getByTestId('loan-review-question').first().getByTestId('loan-review-link').click()
-  await expect(page.getByTestId('loan-review-count')).toHaveText('3 of 12 linked')
-
-  // Not this loan for the other: the card is gone, the folded lines stay.
-  await card.getByTestId('loan-review-not').click()
+  await expect(count).toHaveText('0 of 12 linked')
+  await card.getByTestId('loan-review-link').first().click()
+  await card.getByTestId('loan-review-not').first().click()
   await expect(card).toHaveCount(0)
   const folded = page.getByTestId('loan-review-folded')
   await expect(folded).toBeVisible()
+  // Nothing is left to answer: focus is on the first folded line, after the read too.
+  const missingOpen = page.getByTestId('loan-review-missing-open')
+  await expect(missingOpen).toBeFocused()
 
   // The months nothing pays: pick a payment for one, mark another as paid another way.
-  await page.getByTestId('loan-review-missing-open').click()
+  await missingOpen.click()
   const months = page.getByTestId('loan-review-missing-month')
   await expect(months).toHaveCount(9)
   await months.nth(1).getByTestId('loan-review-pick').click()
   const sheet = page.getByTestId('loan-pick-sheet')
   await expect(sheet).toBeVisible()
+  await expect(sheet.locator('h2')).toHaveText(/^Payment for [A-Z][a-z]{2,3} \d{4}$/)
+  await expect(sheet.getByTestId('loan-pick-due')).toHaveText(/^Due .+ · .+\d\.\d{2}$/)
   const pick = sheet.getByTestId('loan-pick-charge').first()
   await expect(pick).toContainText('Sample transfer to savings')
   await pick.click()
   await expect(sheet).toHaveCount(0)
   await expect(months).toHaveCount(8)
+  // The next month's Pick a payment took the picked one's place, and has focus.
+  await expect(months.nth(1).getByTestId('loan-review-pick')).toBeFocused()
   await months.first().getByTestId('loan-review-outside').click()
   await expect(months).toHaveCount(7)
+  await expect(months.first().getByTestId('loan-review-outside')).toBeFocused()
 
-  // Take back the latest run (paid another way).
+  // Linked says what each run holds, newest first.
   await page.getByTestId('loan-review-runs-open').click()
   const runs = page.getByTestId('loan-review-run')
   await expect(runs).toHaveCount(3)
-  await runs.first().getByTestId('loan-review-take-back').click()
-  await expect(runs).toHaveCount(2)
-  await expect(months).toHaveCount(8)
+  const runTitles = page.getByTestId('loan-review-run-title')
+  await expect(runTitles.nth(0)).toHaveText(/^[A-Z][a-z]{2,3} \d{4}, paid another way$/)
+  await expect(runTitles.nth(1)).toHaveText(/^[A-Z][a-z]{2,3} \d{4}$/)
+  await expect(runTitles.nth(2)).toHaveText(/–.* · 3 payments$/)
+  await expect(runs.first()).toContainText(/Linked \d{1,2} [A-Z][a-z]{2,3} \d{4}/)
 
-  // The schedule's Paid column: months 1 to 3 and 5 paid, month 4 open, later months empty.
+  // Take back the run of the first question: its question comes back in the card above, and the
+  // page keeps its place, measured on the Linked line focus goes to.
+  const runsOpen = page.getByTestId('loan-review-runs-open')
+  const before = await pressMeasuring(runs.nth(2).getByTestId('loan-review-take-back'), runsOpen)
+  await expect(runs).toHaveCount(2)
+  await expect(card).toBeVisible()
+  await expect(titles).toHaveText(['3 payments to Rata za auto'])
+  await expect(runsOpen).toBeFocused()
+  await expect.poll(async () => Math.abs((await topOf(runsOpen)) - before)).toBeLessThanOrEqual(2)
+  await expect(months).toHaveCount(7)
+
+  // The schedule's Paid column: month 4 another way, month 5 paid, the rest open, later empty.
   const cells = page.getByTestId('loans-schedule-paid')
-  await expect(cells.nth(0).locator('[data-paid="paid"]')).toBeVisible()
-  await expect(cells.nth(2).locator('[data-paid="paid"]')).toBeVisible()
-  await expect(cells.nth(3).locator('[data-paid="open"]')).toBeVisible()
+  await expect(cells.nth(0).locator('[data-paid="open"]')).toBeVisible()
+  await expect(cells.nth(3).locator('[data-paid="outside"]')).toBeVisible()
   await expect(cells.nth(4).locator('[data-paid="paid"]')).toBeVisible()
   await expect(cells.nth(20).locator('[data-paid]')).toHaveCount(0)
   await cells.nth(4).locator('button').click()
@@ -147,4 +199,15 @@ export async function walkReview(page: Page, loanId: number, base: string): Prom
   await expect(paid.getByTestId('loan-paid-open')).toHaveText('Open transaction')
   await expect(paid.getByTestId('loan-paid-take-back')).toHaveText('Take back')
   await noSidewaysScroll(page)
+  // Take back the month from its sheet: it says which month went, the cell is open again and has
+  // focus, and the page keeps its place.
+  const cellTop = await pressMeasuring(paid.getByTestId('loan-paid-take-back'), cells.nth(4))
+  await expect(paid).toHaveCount(0)
+  await expect(page.getByText(/^[A-Z][a-z]{2,3} \d{4} taken back\.$/).last()).toBeVisible()
+  await expect(cells.nth(4).locator('[data-paid="open"]')).toBeVisible()
+  await expect(months).toHaveCount(8)
+  await expect(cells.nth(4)).toBeFocused()
+  await expect
+    .poll(async () => Math.abs((await topOf(cells.nth(4))) - cellTop))
+    .toBeLessThanOrEqual(2)
 }

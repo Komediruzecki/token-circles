@@ -11,6 +11,7 @@ import { isCatchAll } from '../../../shared/guidance/kinds';
 import {
   checkLinkRun,
   checkNotThisLoan,
+  checkTakeBack,
   LOAN_HISTORY_MESSAGES,
   proposeLoanHistory,
 } from '../../../shared/loanHistory';
@@ -300,6 +301,31 @@ loanHistoryRoutes.delete('/api/loans/:id/payments/runs/:runId', requireAuth, asy
     loan.id,
     loan.profile_id,
     c.req.param('runId')
+  );
+  const removed = result.meta.changes ?? 0;
+  if (removed === 0) throw new HttpError(404, LOAN_HISTORY_MESSAGES.runMissing);
+  return c.json({ ok: true, removed });
+});
+
+// Take linked payments back by their ids, all or none: the review's sheet of one month takes back
+// that month's links, both parts, and both months of one payment for two. One statement, so an id
+// another device took back meanwhile leaves every row as it was.
+loanHistoryRoutes.delete('/api/loans/:id/payments', requireAuth, async (c) => {
+  const pid = await getProfileId(c);
+  const loan = await loanOr404(c.env, c.req.param('id'), pid);
+  const { payment_ids: ids } = accept(checkTakeBack(await c.req.json().catch(() => null)));
+  const list = db.inList(ids);
+  const result = await db.run(
+    c.env.DB,
+    `DELETE FROM loan_payments
+      WHERE loan_id = ?1 AND profile_id = ?2 AND id IN (SELECT value FROM json_each(?3))
+        AND (SELECT count(*) FROM loan_payments
+              WHERE loan_id = ?1 AND profile_id = ?2
+                AND id IN (SELECT value FROM json_each(?3))) = ?4`,
+    loan.id,
+    loan.profile_id,
+    list.param,
+    ids.length
   );
   const removed = result.meta.changes ?? 0;
   if (removed === 0) throw new HttpError(404, LOAN_HISTORY_MESSAGES.runMissing);

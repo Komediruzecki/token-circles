@@ -16,6 +16,7 @@ import { apiDelete, errorStatus, formatCurrency, showToast } from '../../core/ap
 import { plainMessage } from '../../core/apiError'
 import { invalidateEntity } from '../../core/dataVersions'
 import { localToday } from '../../utils/period'
+import { landing } from './landing'
 import LoanCompare from './LoanCompare'
 import { monthLong } from './loanCopy'
 import LoanCosts from './LoanCosts'
@@ -26,11 +27,12 @@ import { LoanPaidSheet } from './LoanPaidSheet'
 import { LoanPaymentPanel } from './LoanPaymentPanel'
 import { createLoanRecord } from './loanRecord'
 import LoanReview, { createNames } from './LoanReview'
-import { paidCells } from './loanReview'
+import { interimCell, paidCells, takenBackLine } from './loanReview'
 import { createReviewActions } from './loanReviewActions'
 import { LOAN_TABS, loansHash } from './loanRoute'
 import styles from './Loans.module.css'
 import LoanSchedule, { dayLabel } from './LoanSchedule'
+import type { LinkedPayment, LoanPaymentRole } from '../../../../shared/loanHistory/types'
 import type { Formats } from './loanCopy'
 import type { LoanRow, SavedExtra } from './loanData'
 import type { AddToPlan } from './LoanReview'
@@ -131,7 +133,12 @@ export default function LoanDetail(props: Props) {
     () => props.formats
   )
   const actions = createReviewActions(() => historyLoan() ?? { id: 0, profile_id: 0 }, history)
-  const [paidOpen, setPaidOpen] = createSignal<string | null>(null)
+  // The Paid cell whose payment is open: its date, and its role (the interim interest has a row).
+  const [paidOpen, setPaidOpen] = createSignal<{ date: string; role: LoanPaymentRole } | null>(null)
+  const paidCellEls = new Map<string, HTMLTableCellElement>()
+  let scheduleTable: HTMLDivElement | undefined
+  const cellKey = (open: { date: string; role: LoanPaymentRole }) =>
+    open.role === 'interim' ? `interim:${open.date}` : open.date
   // "Add to the plan" from a link's toast: the form it opens, with the day and the amount in it.
   const [prefill, setPrefill] = createSignal<AddToPlan | null>(null)
   const addToPlan = (item: AddToPlan) => {
@@ -142,6 +149,10 @@ export default function LoanDetail(props: Props) {
       review: undefined,
     })
   }
+  // What a press is taking back shows as taken back at once.
+  const takenBack = (l: LinkedPayment) =>
+    actions.hidden().has(`l:${String(l.id)}`) ||
+    (l.run_id !== null && actions.hidden().has(`r:${l.run_id}`))
   const paid = createMemo(() => {
     const p = history.latest()
     const rows = plan()?.rows
@@ -149,10 +160,25 @@ export default function LoanDetail(props: Props) {
       ? paidCells(
           p,
           rows.map((r) => r.date),
-          today
+          today,
+          takenBack
         )
       : undefined
   })
+  const interimPaid = createMemo(() => {
+    const interim = explained()?.interim
+    const p = history.latest()
+    return interim && p ? interimCell(p, interim.to, today, takenBack) : undefined
+  })
+  // The sheet's Take back: focus and the page stay on the cell it was opened from.
+  const takeBackMonth = (rows: LinkedPayment[], open: { date: string; role: LoanPaymentRole }) => {
+    const settle = landing(null, {
+      then: () => [paidCellEls.get(cellKey(open)), scheduleTable],
+      keepPlace: true,
+    })
+    setPaidOpen(null)
+    actions.takeBackRows(rows, takenBackLine(rows), settle)
+  }
 
   // On a phone the tabs are wider than the screen and scroll sideways, edge to edge: the open one
   // is brought into view inside the strip's padding, clear of the screen's edge, without moving
@@ -390,6 +416,7 @@ export default function LoanDetail(props: Props) {
                           props.navigate({ ...props.route, review: undefined }, { replace: true })
                         }}
                         onAddToPlan={addToPlan}
+                        afterReview={() => scheduleTable}
                       />
                     </Show>
                     <div data-test-id="loans-amortization">
@@ -403,21 +430,25 @@ export default function LoanDetail(props: Props) {
                         startDate={input()!.start_date}
                         followsBank={followsBank(input()!)}
                         paid={paid()}
-                        onOpenPaid={setPaidOpen}
+                        interimPaid={interimPaid()}
+                        onOpenPaid={(date, role) => setPaidOpen({ date, role })}
+                        paidCellRef={(date, el) => paidCellEls.set(date, el)}
+                        tableRef={(el) => (scheduleTable = el)}
                       />
                     </div>
-                    <Show when={paidOpen() ? history.latest() : null}>
-                      {(p) => (
+                    <Show when={history.latest() ? paidOpen() : null} keyed>
+                      {(open) => (
                         <LoanPaidSheet
-                          dueDate={paidOpen()!}
-                          proposal={p()}
+                          dueDate={open.date}
+                          role={open.role}
+                          proposal={history.latest()!}
                           names={names}
                           canWrite={props.canWrite}
-                          onTakeBack={(runId) => {
-                            setPaidOpen(null)
-                            actions.takeBack(runId)
+                          onTakeBack={(rows) => {
+                            takeBackMonth(rows, open)
                           }}
                           onClose={() => setPaidOpen(null)}
+                          returnTo={() => paidCellEls.get(cellKey(open))}
                         />
                       )}
                     </Show>

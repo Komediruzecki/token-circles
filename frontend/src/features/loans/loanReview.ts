@@ -274,38 +274,124 @@ export function outsideLinks(p: LoanHistoryProposal, dates: readonly string[]): 
   }))
 }
 
-/** One run linked in the review: when, how many rows, its id. */
+/** "1 payment", "3 payments": a count inside a line. */
+const counted = (n: number) => (n === 1 ? '1 payment' : `${String(n)} payments`)
+
+/** When `dates` (sorted) are: one month, or the range from the first to the last. */
+const monthsOf = (dates: readonly string[]) =>
+  dates.length === 1 ? month(dates[0]!) : span(dates[0]!, dates[dates.length - 1]!)
+
+/** How many payments linked rows are: one for two months is one, a month paid another way is one. */
+const paymentsIn = (rows: readonly LinkedPayment[]) =>
+  new Set(rows.map((l) => l.transaction_id ?? `${l.due_date}|${l.role}`)).size
+
+/** What Linked holds in all, beside its title: "21 payments". */
+export function linkedCount(runs: readonly LinkedRun[]): string {
+  return counted(paymentsIn(runs.flatMap((run) => run.rows)))
+}
+
+/**
+ * What a run holds, as its row in Linked says it: "Aug–Oct 2024 · 3 payments", "Apr 2026",
+ * "Extra payment, 17 Feb 2026", "Jun–Jul 2024, paid another way".
+ */
+export function runTitle(rows: readonly LinkedPayment[]): string {
+  const installments = rows.filter((l) => l.role === 'installment')
+  if (installments.length === 0) {
+    const first = rows[0]
+    if (!first) return ''
+    const title = `${ROLE_TITLES[first.role]}, ${formatDate(first.charge?.date ?? first.due_date)}`
+    return rows.length === 1 ? title : `${title} · ${counted(rows.length)}`
+  }
+  const when = monthsOf([...new Set(installments.map((l) => l.due_date))].sort())
+  if (installments.every((l) => l.transaction_id === null)) return `${when}, paid another way`
+  const paid = paymentsIn(installments)
+  const months = new Set(installments.map((l) => l.due_date)).size
+  return paid === 1 && months === 1 ? when : `${when} · ${counted(paid)}`
+}
+
+/** One run linked in the review: what it holds, when it was linked, its id and rows. */
 export interface LinkedRun {
   runId: string
+  /** What it holds (runTitle). */
+  title: string
   /** The person's day it was linked on, as written. */
   day: string
-  payments: number
+  rows: LinkedPayment[]
+  /** One extra payment or one fee the plan does not have: what "Add to the plan" fills in. */
+  addToPlan: { role: 'extra' | 'fee'; date: string; amount: number } | null
 }
 
 /** The runs linked so far, newest first. Bill payments are taken back on the bill. */
 export function linkedRuns(p: LoanHistoryProposal): LinkedRun[] {
-  const runs = new Map<string, { at: string; payments: number; last: number }>()
+  const runs = new Map<string, { at: string; rows: LinkedPayment[]; last: number }>()
   for (const l of p.linked) {
     if (l.source !== 'loan' || l.run_id === null) continue
-    const run = runs.get(l.run_id) ?? { at: l.created_at ?? '', payments: 0, last: 0 }
-    run.payments += 1
+    const run = runs.get(l.run_id) ?? { at: l.created_at ?? '', rows: [], last: 0 }
+    run.rows.push(l)
     run.last = Math.max(run.last, l.id)
     runs.set(l.run_id, run)
   }
   // Newest first: by when it was linked, and two in one second by their rows' order.
   return [...runs.entries()]
     .sort((a, b) => b[1].at.localeCompare(a[1].at) || b[1].last - a[1].last)
-    .map(([runId, run]) => ({
-      runId,
-      day: run.at ? formatMoment(run.at, { time: false }) : '',
-      payments: run.payments,
-    }))
+    .map(([runId, run]) => {
+      const only = run.rows.length === 1 ? run.rows[0]! : null
+      return {
+        runId,
+        title: runTitle(run.rows),
+        day: run.at ? formatMoment(run.at, { time: false }) : '',
+        rows: run.rows,
+        addToPlan:
+          only?.add_to_plan && (only.role === 'extra' || only.role === 'fee')
+            ? {
+                role: only.role,
+                date: only.charge?.date ?? only.due_date,
+                amount: only.charge?.amount ?? only.amount,
+              }
+            : null,
+      }
+    })
 }
 
-/** "22 Dec 2026 · 40 payments". */
-export function runLine(run: LinkedRun): string {
-  const count = run.payments === 1 ? '1 payment' : `${String(run.payments)} payments`
-  return run.day ? `${run.day} · ${count}` : count
+/** The run's second line: "Linked 22 Dec 2026". */
+export function runLinkedLine(run: LinkedRun): string {
+  return run.day ? `Linked ${run.day}` : ''
+}
+
+/**
+ * What the sheet of one due date takes back: the loan's links of that date in `role`, both parts,
+ * and every other month a payment of them also pays (half a payment for two months can't stay
+ * linked). Bill payments are taken back on the bill.
+ */
+export function monthLinks(
+  p: LoanHistoryProposal,
+  dueDate: string,
+  role: LoanPaymentRole = 'installment'
+): LinkedPayment[] {
+  const own = p.linked.filter((l) => l.source === 'loan')
+  const picked = new Set(
+    own.filter((l) => l.role === role && (role !== 'installment' || l.due_date === dueDate))
+  )
+  for (let grew = true; grew;) {
+    grew = false
+    const charges = new Set([...picked].map((l) => l.transaction_id).filter((id) => id !== null))
+    for (const l of own) {
+      if (!picked.has(l) && l.transaction_id !== null && charges.has(l.transaction_id)) {
+        picked.add(l)
+        grew = true
+      }
+    }
+  }
+  return [...picked].sort((a, b) => a.due_date.localeCompare(b.due_date) || a.id - b.id)
+}
+
+/** The toast after the sheet's Take back: "Aug 2025 taken back.", "Aug–Sep 2025 taken back." */
+export function takenBackLine(rows: readonly LinkedPayment[]): string {
+  const installments = rows.filter((l) => l.role === 'installment')
+  if (installments.length === 0) {
+    return rows[0] ? `${ROLE_TITLES[rows[0].role]} taken back.` : 'Taken back.'
+  }
+  return `${monthsOf([...new Set(installments.map((l) => l.due_date))].sort())} taken back.`
 }
 
 /** What the schedule's Paid column shows for one due date. */
@@ -315,40 +401,58 @@ export type PaidCell =
   | { kind: 'open' }
   | { kind: 'later' }
 
-/** The Paid column, by due date: what pays each due date up to today. */
+/** What a cell shows for the rows that pay one date: a payment, another way, or nothing. */
+function cellOf(paid: readonly LinkedPayment[], past: boolean, read: boolean): PaidCell {
+  const charged = paid.filter((l) => l.charge !== null)
+  if (charged.length > 0) {
+    const first = [...charged].sort((a, b) => a.charge!.date.localeCompare(b.charge!.date))[0]!
+    return {
+      kind: 'paid',
+      day: first.charge!.date,
+      amounts: charged.map((l) => l.amount),
+      payments: [...paid],
+    }
+  }
+  if (paid.length > 0) return { kind: 'outside', payments: [...paid] }
+  return { kind: past && read ? 'open' : 'later' }
+}
+
+/**
+ * The Paid column, by due date: what pays each due date up to today, and one still to come that
+ * is paid already (the 5th paid on the 31st before it). `skip` leaves out rows a press is taking
+ * back.
+ */
 export function paidCells(
   p: LoanHistoryProposal | null | undefined,
   dates: readonly string[],
-  today: string
+  today: string,
+  skip: (l: LinkedPayment) => boolean = () => false
 ): Map<string, PaidCell> {
   const byDue = new Map<string, LinkedPayment[]>()
   for (const l of p?.linked ?? []) {
-    if (l.role !== 'installment') continue
+    if (l.role !== 'installment' || skip(l)) continue
     byDue.set(l.due_date, [...(byDue.get(l.due_date) ?? []), l])
   }
   const cells = new Map<string, PaidCell>()
   for (const date of dates) {
-    if (date === '' || date > today) {
+    if (date === '') {
       cells.set(date, { kind: 'later' })
       continue
     }
-    const paid = byDue.get(date) ?? []
-    const charged = paid.filter((l) => l.charge !== null)
-    if (charged.length > 0) {
-      const first = [...charged].sort((a, b) => a.charge!.date.localeCompare(b.charge!.date))[0]!
-      cells.set(date, {
-        kind: 'paid',
-        day: first.charge!.date,
-        amounts: charged.map((l) => l.amount),
-        payments: paid,
-      })
-    } else if (paid.length > 0) {
-      cells.set(date, { kind: 'outside', payments: paid })
-    } else {
-      cells.set(date, { kind: p ? 'open' : 'later' })
-    }
+    cells.set(date, cellOf(byDue.get(date) ?? [], date <= today, Boolean(p)))
   }
   return cells
+}
+
+/** The interim interest's Paid cell, on its own row: a payment linked in that role. */
+export function interimCell(
+  p: LoanHistoryProposal | null | undefined,
+  date: string,
+  today: string,
+  skip: (l: LinkedPayment) => boolean = () => false
+): PaidCell {
+  const paid = (p?.linked ?? []).filter((l) => l.role === 'interim' && !skip(l))
+  return cellOf(paid, date !== '' && date <= today, Boolean(p))
 }
 
 /** The CSV's Paid and Paid on for a due date: the amount that counts and the day, or "Another way". */
