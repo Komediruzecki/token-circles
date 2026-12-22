@@ -147,6 +147,7 @@ export default function Import() {
       importId: summary.importId,
       leftOut: summary.leftOut,
       mirrored: summary.mirrored ?? '',
+      lookAlike: summary.lookAlike ?? '',
       toCheck: summary.toCheck ?? 0,
       withoutCategory: summary.withoutCategory ?? 0,
       excluded: summary.excluded ?? [],

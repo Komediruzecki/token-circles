@@ -28,13 +28,15 @@ shows in the review before an import, under Recent Imports after a Sync, and in 
 `issues`. The rows stay ticked, as the app can't tell. A bank file opens on a summary with its own
 Import button, before any findings, so the summary names them too (`bankSummary.ts`), and both places
 have one button that leaves the rows out and brings them in again (`LookAlikeToggle.tsx`,
-`leaveOutLookAlikes` in `importFlow.ts`). Recognising such a pair as one payment, as the
+`leaveOutLookAlikes` in `importFlow.ts`). A Sync has no preview, so the card after it says it, under
+Possible duplicates. Recognising such a pair as one payment, as the
 transfer matcher does for two imported rows, is a later step: a row added in the app has no source to
 name in a pair key.
 
 Tests: `importPlan.test.ts` ("rows that look like a transaction already here"), a contract scenario
 both runtimes run (`transferLinks.ts`), and the real flow behind both screens
-(`features/import/__tests__/lookAlikes.test.tsx`).
+(`features/import/__tests__/lookAlikes.test.tsx`), and the card after a Sync
+(`importAfterLookAlike.test.tsx`).
 
 ### Two equal lines in one bank file, and either side of a stored transfer
 

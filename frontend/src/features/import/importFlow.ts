@@ -282,6 +282,11 @@ export interface ImportSummary {
    */
   mirrored?: string
   /**
+   * After a Sync, what the import said about rows that look like a transaction already here
+   * (shared/lookAlikes.ts); '' when there were none, and after an import whose preview said it.
+   */
+  lookAlike?: string
+  /**
    * Rows it brought in without a category: nothing the person's rows say files them, and no pick.
    */
   withoutCategory?: number
@@ -317,6 +322,14 @@ export function excludedToTurnOn(issues: unknown): ImportIssue[] {
       (issue?.kind === 'excluded_counted' || issue?.kind === 'loan_not_marked') &&
       issue.action?.method === 'PUT'
   )
+}
+
+/** What an import's answer says about rows that look like a transaction already here, or ''. */
+export function lookAlikesAfterImport(issues: unknown): string {
+  const issue = Array.isArray(issues)
+    ? (issues as ImportIssue[]).find((found) => found?.kind === 'look_alike')
+    : undefined
+  return issue?.message ?? ''
 }
 
 /** Unnamed loan rows summary from the import response, if any. */
@@ -3070,6 +3083,7 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
         importId: iid,
         leftOut,
         mirrored: mirroredAfterImport(data.issues, linkedCount, toCheck),
+        lookAlike: mode === 'all' ? lookAlikesAfterImport(data.issues) : '',
         toCheck,
         withoutCategory,
         excluded: excludedToTurnOn(data.issues),

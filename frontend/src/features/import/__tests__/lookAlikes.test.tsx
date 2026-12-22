@@ -11,7 +11,7 @@ import { __resetDataVersionsForTest } from '../../../core/dataVersions'
 import { getDB } from '../../../core/storage/idb'
 import { BankImportSummary } from '../BankImportSummary'
 import { ImportFindings } from '../ImportFindings'
-import type { ImportFlow } from '../importFlow'
+import type { ImportFlow, ImportSummary } from '../importFlow'
 
 type Db = { add(store: string, row: unknown): Promise<unknown> }
 
@@ -70,12 +70,15 @@ afterEach(() => {
 })
 
 /** The statement read and dry-run, with the summary and the findings on the page. */
-async function openStatement(lines: string[]): Promise<ImportFlow> {
+async function openStatement(
+  lines: string[],
+  onImported?: (summary: ImportSummary) => void
+): Promise<ImportFlow> {
   setPage('import')
   const { createImportFlow } = await import('../importFlow')
   let flow!: ImportFlow
   dispose = render(() => {
-    flow = createImportFlow({ initialTab: 'bank-imports' })
+    flow = createImportFlow({ initialTab: 'bank-imports', onImported })
     flow.init()
     return (
       <>
@@ -192,6 +195,33 @@ describe('a statement row that looks like a transaction already here', () => {
     await vi.waitFor(() => {
       expect(text('import-summary-import')).toEqual(['Import 1 new row'])
     })
+  })
+
+  it('is said after a Sync, which has no preview, and not again after an import that had one', async () => {
+    const summaries: ImportSummary[] = []
+    const flow = await openStatement([line('2026-06-12', 'Quimby Bakery', '-4.85')], (summary) =>
+      summaries.push(summary)
+    )
+    // Sync sends every row (ConnectedSources), the preview's button the ticked ones.
+    await flow.handleImport('all')
+    expect(summaries.map((s) => s.lookAlike)).toEqual([
+      '1 row looks like a transaction you already had (Bread): same account and amount, at most 5 days apart. If it is the same payment, delete one of the two in Transactions, or it counts twice.',
+    ])
+    dispose?.()
+    const db = await getDB()
+    for (const store of ['transactions', 'transaction_sources'] as const) {
+      for (const row of await db.getAll(store)) {
+        if (store === 'transaction_sources' || row.import_id) await db.delete(store, row.id)
+      }
+    }
+    const again = await openStatement([line('2026-06-12', 'Quimby Bakery', '-4.85')], (summary) =>
+      summaries.push(summary)
+    )
+    await again.handleImport('selected')
+    expect(summaries.map((s) => [s.imported, s.lookAlike])).toEqual([
+      [1, expect.any(String)],
+      [1, ''],
+    ])
   })
 
   it('has no such line without one', async () => {

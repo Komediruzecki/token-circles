@@ -45,6 +45,8 @@ export interface AfterImport {
   leftOut: number
   /** Moves between accounts it linked, or found recorded twice, and pairs to check (importFlow.ts). */
   mirrored?: string
+  /** After a Sync, the rows that look like a transaction already here (importFlow.ts). */
+  lookAlike?: string
   /** Number of transfer pairs left to review after this import (L4b). */
   toCheck?: number
   /** Rows it brought in without a category. */
@@ -136,6 +138,17 @@ export function ImportAfter(props: {
             </a>
           </Show>
         </div>
+      </Show>
+
+      <Show when={props.after.lookAlike}>
+        {(text) => (
+          <div class={styles.afterRow} data-test-id="import-after-look-alike">
+            <div class={styles.text}>
+              <h3 class={styles.rowLabel}>Possible duplicates</h3>
+              <p class={styles.sub}>{text()}</p>
+            </div>
+          </div>
+        )}
       </Show>
 
       <Show when={props.after.withoutCategory}>
