@@ -96,20 +96,21 @@ Match precision to the control:
 
 A `step="0.1"` on a field holding two decimals is the same bug in a smaller coat.
 
-## 4. `<input type="month">` and `type="date"` are not acceptable for anything historical
+## 4. A month long past is two menus, never `<input type="month">`
 
-**The bug the user sees:** picking a birth month means clicking back through thirty years,
-one year at a time.
+**The bug the user sees:** the birth month is a bare text box that turns "May 1985" down, or a
+picker that goes back through thirty years one year at a time.
 
-**Why:** Chromium's month picker is a day-calendar with the days removed and steps the year
-one click at a time; Firefox offers no picker at all.
+**Why:** Firefox and Safari on a Mac have no month field: they show a text box, and nothing there
+says that it wants `1985-05`. Chromium's picker steps the year one click at a time.
 
-**The fix:** a month `<select>` and a year `<select>`, styled as one control. Any year is one
-gesture away and type-ahead works ("1990"). Have it emit and accept the same `YYYY-MM` string, so
-storage is unchanged. No shipped page asks for a month today, so the app has no shared component
-for this: build it from the two selects when a page needs one.
+**The fix:** `components/MonthMenus.tsx`, a month menu and a year menu in a `group` Field. Any year
+is one gesture away and type-ahead works ("1990"). It gives the same `YYYY-MM` string, so storage is
+unchanged. While one of the two is blank its value is the half that is picked (`-05`, `1985-`), which
+the schema refuses in words.
 
-A month value has no day in it, so it needs no calendar at all.
+A full date (`type="date"`) stays the device's own field, a loan's first payment years ago included:
+it takes a typed date, and its picker has a list or wheels for the year.
 
 ## 5. A refused save is said in the form, under the field it is about
 
@@ -234,7 +235,7 @@ Nine greps that catch all of it:
 ```sh
 grep -n '<For each' <file>            # any editable row in there? -> <Index>
 grep -n 'type="number"' <file>        # -> NumberField
-grep -n 'type="month"\|type="date"' <file>   # historical? -> month and year selects (section 4)
+grep -n 'type="month"' <file>                 # -> components/MonthMenus.tsx (section 4)
 grep -n 'Number(e.currentTarget.value)' <file>  # hand-rolled, always wrong
 grep -n 'step="0.1"' <file>           # will 2dp values live here?
 grep -n '<form' <file>                # -> components/form: {...form.attrs}

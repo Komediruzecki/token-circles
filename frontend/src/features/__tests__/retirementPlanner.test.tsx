@@ -139,6 +139,24 @@ async function type(input: HTMLInputElement, value: string) {
   await flush()
 }
 
+/** Picks `value` in the menu `id`, as a press on one of its options does. */
+async function pick(root: ParentNode, id: string, value: string) {
+  const menu = root.querySelector<HTMLSelectElement>(`[data-test-id="${id}"]`)!
+  menu.value = value
+  menu.dispatchEvent(new Event('change', { bubbles: true }))
+  await flush()
+}
+
+/** The birth month's two menus, as they read: 'May 1985', or 'Month Year' while blank. */
+const birthMenus = (root: ParentNode) =>
+  ['month', 'year']
+    .map(
+      (half) =>
+        root.querySelector<HTMLSelectElement>(`[data-test-id="retirement-input-birth-${half}"]`)!
+          .selectedOptions[0]!.text
+    )
+    .join(' ')
+
 async function advanced(root: HTMLElement) {
   buttonByTestId(root, 'retirement-mode-advanced')!.click()
   await flush()
@@ -1034,11 +1052,13 @@ describe('the plan horizon needs a date of birth', () => {
   it('sets the birth month on the page, after which the horizon moves the projection', async () => {
     serverSettings = { lifeExpectancyAge: 90 }
     const root = await mountPlanner()
-    const born = inputByTestId(root, 'retirement-input-birth')!
-    expect(born.type).toBe('month')
-    expect(born.value).toBe('')
+    expect(birthMenus(root)).toBe('Month Year')
 
-    await type(born, '1994-01')
+    await pick(root, 'retirement-input-birth-month', '01')
+    expect(birthMenus(root)).toBe('January Year')
+    expect(inputByTestId(root, 'retirement-input-life')!.disabled).toBe(true)
+    await pick(root, 'retirement-input-birth-year', '1994')
+    expect(birthMenus(root)).toBe('January 1994')
     const slider = inputByTestId(root, 'retirement-input-life')!
     expect(slider.disabled).toBe(false)
     const before = netWorthSeries(root).length
@@ -1055,14 +1075,28 @@ describe('the plan horizon needs a date of birth', () => {
   it('clearing the birth month leaves it unset, not an empty text', async () => {
     serverSettings = { birthMonth: '1994-01', lifeExpectancyAge: 80 }
     const root = await mountPlanner()
-    const born = inputByTestId(root, 'retirement-input-birth')!
-    expect(born.value).toBe('1994-01')
+    expect(birthMenus(root)).toBe('January 1994')
 
-    await type(born, '')
+    await pick(root, 'retirement-input-birth-month', '')
+    await pick(root, 'retirement-input-birth-year', '')
     expect(inputByTestId(root, 'retirement-input-life')!.disabled).toBe(true)
     buttonByTestId(root, 'retirement-save-settings')!.click()
     await flush()
     await flush()
     expect(apiPut.mock.calls[0]![1]).toMatchObject({ birthMonth: null })
+  })
+
+  it('half a birth month is refused at the field, and the half stays picked', async () => {
+    serverSettings = { lifeExpectancyAge: 80 }
+    const root = await mountPlanner()
+    await pick(root, 'retirement-input-birth-year', '1994')
+    buttonByTestId(root, 'retirement-save-settings')!.click()
+    await flush()
+    await flush()
+    expect(apiPut).not.toHaveBeenCalled()
+    expect(root.textContent).toContain(
+      'Choose the month and year you were born, or leave it blank.'
+    )
+    expect(birthMenus(root)).toBe('Month 1994')
   })
 })

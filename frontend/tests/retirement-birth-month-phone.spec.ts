@@ -1,14 +1,16 @@
 /**
- * The Retirement page's birth month on a phone: the field ends where its row ends, and the page does
- * not scroll sideways, at 360 and 390 px. The goal dialog's target date is held to the same.
+ * The Retirement page's birth month and the goal dialog's target date on a phone: each ends where
+ * its row ends, and the page does not scroll sideways, at 320, 360 and 390 px.
  *
- * Found on an iPhone, where the birth month ran past the card's right edge. No engine Playwright
- * runs on Linux draws it that way: iOS WebKit treats a date or month input whose appearance is auto
- * as a menu button, and its theme (RenderThemeIOS.mm, adjustInputElementButtonStyle) then sets
- * box-sizing: content-box and padding 0 0.5em on it. Our width: 100% became the content width, and
- * the padding and border went past the row, 18 px at 390 px. So this spec checks two things: the
- * field opts out of that theme (appearance: none, which is what stops it), and with what iOS does
- * applied by hand to any date field that has not opted out, the field still fits its row.
+ * The birth month is two menus (MonthMenus). It was one month field, which ran past the card's
+ * right edge on an iPhone and is a bare text box in Firefox and in Safari on a Mac.
+ *
+ * The target date is a date field, and no engine Playwright runs on Linux draws it as an iPhone
+ * does: iOS WebKit treats a date input whose appearance is auto as a menu button, and its theme
+ * (RenderThemeIOS.mm, adjustInputElementButtonStyle) then sets box-sizing: content-box and padding
+ * 0 0.5em on it. So its test checks two things: the field opts out of that theme (appearance: none,
+ * which is what stops it), and with what iOS does applied by hand to any date field that has not
+ * opted out, the field still fits its row.
  *
  * Local-first, on the demo the app seeds; the birth month is a made-up one.
  */
@@ -17,6 +19,7 @@ import { gotoServerless, openPageAdd } from './test-helpers'
 import type { Locator, Page } from '@playwright/test'
 
 const PHONES = [
+  { width: 320, height: 640 },
   { width: 360, height: 800 },
   { width: 390, height: 655 },
   { width: 390, height: 844 },
@@ -66,23 +69,26 @@ for (const phone of PHONES) {
   test.describe(`Retirement date fields at ${phone.width}x${phone.height}`, () => {
     test.use({ viewport: phone, hasTouch: true, isMobile: true })
 
-    test('the birth month stays inside its row, as drawn here and as iOS draws it', async ({
+    test('the birth month is two menus a thumb can press, side by side in their row', async ({
       page,
     }) => {
       await leaveOnboarding(page)
       await gotoServerless(page, 'retirement', 'retirement-header')
-      const birth = page.getByTestId('retirement-input-birth')
-      await expect(birth).toBeVisible({ timeout: 30_000 })
-      await birth.fill('1990-09')
+      const born = page.getByRole('group', { name: 'Birth month' })
+      const month = born.getByRole('combobox', { name: 'Month' })
+      const year = born.getByRole('combobox', { name: 'Year' })
+      await expect(month).toBeVisible({ timeout: 30_000 })
+      // The longest name, so the menu is as full as it gets.
+      await month.selectOption({ label: 'September' })
+      await year.selectOption('1990')
 
-      expect((await fitOf(birth)).past).toBeLessThanOrEqual(0.5)
+      expect((await fitOf(born)).past).toBeLessThanOrEqual(0.5)
+      expect((await fitOf(year)).past).toBeLessThanOrEqual(0.5)
       expect(await sideways(page)).toBe(0)
-
-      await applyIosDateTheme(page)
-      const asIos = await fitOf(birth)
-      expect(asIos.past).toBeLessThanOrEqual(0.5)
-      expect(await sideways(page)).toBe(0)
-      expect(asIos.appearance).toBe('none')
+      const [first, second] = [(await month.boundingBox())!, (await year.boundingBox())!]
+      expect(first.y).toBe(second.y)
+      expect(second.x).toBeGreaterThan(first.x + first.width)
+      for (const box of [first, second]) expect(box.height).toBeGreaterThanOrEqual(44)
     })
 
     test("the goal dialog's target date stays inside its row, as iOS draws it", async ({

@@ -1,0 +1,6 @@
+/* The month's name takes what the year leaves. */
+.menus {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 96px;
+  gap: 8px;
+}
