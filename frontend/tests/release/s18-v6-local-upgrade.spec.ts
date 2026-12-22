@@ -1,40 +1,50 @@
 /**
- * v6.0.0 release: a browser that holds local-first data from production (v5.17.6, IndexedDB v13)
- * loads the v6 candidate (IndexedDB v25). Every row the old build wrote must still be there with
- * the same values, the app must work on it, and the two hard cases must hold: a 5.17.6 tab still
- * open while the new one upgrades, and an upgrade cut short.
+ * A browser that holds local-first data from an older build loads the candidate. Every row the old
+ * build wrote must still be there with the same values, the app must work on it, and the hard cases
+ * must hold: an old tab still open while the new one upgrades, an upgrade cut short, a tab killed in
+ * the middle of it, and the old build opened once more on the upgraded data.
  *
- * Needs production builds, as s15 does:
+ * Two jumps, each with its own build folder: `v5176` (v5.17.6, IndexedDB v13), the last build before
+ * v6, which somebody may still come back from; and `previous`, the release before the candidate,
+ * which is the jump everybody makes. Needs production builds, as s15 does:
  *
  *   RELEASE_BUILDS_DIR=<dir> pnpm run test:e2e:release tests/release/s18-v6-local-upgrade.spec.ts
  *
- * where <dir>/v5176 is `vite build` of tag v5.17.6 and <dir>/rc of the candidate, both with
- * VITE_API_URL pointing at a dead local port. Each tab is served from its own folder by Playwright
- * routing on a made-up origin, every other request is aborted and service workers are blocked
- * (see s15-two-tab-upgrade.spec.ts for why the routing is per tab).
+ * where <dir>/v5176 is `vite build` of tag v5.17.6, <dir>/previous of the last release and <dir>/rc
+ * of the candidate, all with VITE_API_URL pointing at a dead local port. A jump whose folder is
+ * missing is skipped, and so are the upgrade cases of a `previous` on the candidate's own database
+ * version. Each tab is served from its own folder by Playwright routing on a made-up origin, every
+ * other request is aborted and service workers are blocked (see s15-two-tab-upgrade.spec.ts for why
+ * the routing is per tab).
  *
- * The data is written by the 5.17.6 build itself: its local API router is a chunk of its own
+ * The data is written by the old build itself: its local API router is a chunk of its own
  * (assets/localApiRouter-*.js) whose `routeApiRequest` export keeps its name, and importing that
  * chunk's URL in the page hands back the instance the app loaded. So every row below went through
- * 5.17.6's handlers, checks and IndexedDB code, exactly as the app's own pages would write it.
+ * the old build's handlers, checks and IndexedDB code, exactly as the app's own pages would write it.
  */
+/* eslint-disable security/detect-non-literal-fs-filename -- every path is joined from
+   RELEASE_BUILDS_DIR, the tester's own builds */
 import { expect, test } from '@playwright/test'
-import { existsSync, readdirSync, statSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { openFullTransactionForm } from '../test-helpers'
-import type { Browser, BrowserContext, Page } from '@playwright/test'
+import type { Browser, BrowserContext, Locator, Page } from '@playwright/test'
 
 const BUILDS = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process
   ?.env?.RELEASE_BUILDS_DIR
 const ORIGIN = 'http://127.0.0.1:3837'
-const OLD = 'v5176'
 const NEW = 'rc'
 const PROFILE = 'Zz Upgrade'
 
-const HAVE_BUILDS =
-  BUILDS !== undefined && existsSync(join(BUILDS, OLD)) && existsSync(join(BUILDS, NEW))
-// Skipped unless prebuilt bundles are given: the case needs two production builds side by side.
-test.skip(!HAVE_BUILDS, 'set RELEASE_BUILDS_DIR to a folder holding v5176/ and rc/ builds')
+/** The database version a build opens, from its version.json; v5.17.6 names none and opens 13. */
+function databaseVersionOf(build: string): number {
+  const file = join(BUILDS ?? '', build, 'version.json')
+  if (!BUILDS || !existsSync(file)) return 0
+  return (JSON.parse(readFileSync(file, 'utf8')) as { dbVersion?: number }).dbVersion ?? 13
+}
+
+const has = (build: string) => databaseVersionOf(build) > 0
+const TO = databaseVersionOf(NEW)
 
 // ---------------------------------------------------------------------------------------------
 // Serving builds
@@ -169,11 +179,11 @@ function keyOf(store: string, row: Row): string {
   return JSON.stringify(row)
 }
 
-/**
- * Every field the upgrade from v13 may change on a row that already existed, and why. Anything
- * else that differs between the v13 row and the v25 row is a failure.
- */
-const UPGRADE_CHANGES: Record<string, Record<string, string>> = {
+/** Fields an upgrade may change on a row that already existed, by store, and why. */
+type Changes = Record<string, Record<string, string>>
+
+/** From v13 (5.17.6). Anything else that differs between the old row and the new one is a failure. */
+const CHANGES_FROM_13: Changes = {
   // v17 (worker 0048): drift settings with their defaults, and an account with no anchor whose
   // stored balance had drifted from its rows has its starting balance take up the difference.
   accounts: {
@@ -199,12 +209,13 @@ interface RowDiff {
 
 /**
  * Each row of `before` against the row with its key in `after`: a missing row, and every field
- * whose value changed or went, except those UPGRADE_CHANGES allows. A field the upgrade added is
- * reported only when it is not one UPGRADE_CHANGES names.
+ * whose value changed or went, except those `changes` allows. A field the upgrade added is
+ * reported only when it is not one `changes` names.
  */
 function compareRows(
   before: Dump,
   after: Dump,
+  changes: Changes,
   skip: (store: string, row: Row) => boolean = () => false
 ): { missing: string[]; changed: RowDiff[]; allowed: RowDiff[] } {
   const missing: string[] = []
@@ -225,7 +236,7 @@ function compareRows(
         const b = JSON.stringify(later[field])
         if (a === b) continue
         const diff = { store, key, field, before: row[field], after: later[field] }
-        if (UPGRADE_CHANGES[store]?.[field]) allowed.push(diff)
+        if (changes[store]?.[field]) allowed.push(diff)
         else changed.push(diff)
       }
     }
@@ -302,7 +313,7 @@ function apiOf(page: Page, build: string, profileId: () => number | null) {
 }
 
 // ---------------------------------------------------------------------------------------------
-// The data, written by 5.17.6
+// The data, written by the old build
 // ---------------------------------------------------------------------------------------------
 
 async function openOldTabWithDemo(page: Page): Promise<void> {
@@ -320,14 +331,14 @@ async function openOldTabWithDemo(page: Page): Promise<void> {
 const ids = { profile: 0 } as Record<string, number>
 
 /**
- * A profile of its own with every kind of row 5.17.6 keeps, made through 5.17.6's API as its pages
- * make them. 5.17.6 has no people ledger (v19), bill payments as rows (v21), loan bills (v24) or
- * entry keys (v23/v25): those are what the upgrade adds.
+ * A profile of its own with every kind of row 5.17.6 keeps, made through the old build's API as its
+ * pages make them. 5.17.6 has no people ledger (v19), bill payments as rows (v21), loan bills (v24)
+ * or entry keys (v23/v25): the example profiles of a later build hold those.
  */
-async function writeRichProfile(page: Page): Promise<void> {
+async function writeRichProfile(page: Page, old: string): Promise<void> {
   for (const key of Object.keys(ids)) delete ids[key]
   ids.profile = 0
-  const api = apiOf(page, OLD, () => (ids.profile ? ids.profile : null))
+  const api = apiOf(page, old, () => (ids.profile ? ids.profile : null))
   const created = await api.post('/api/profiles', { name: PROFILE })
   ids.profile = Number(created.id)
   await page.evaluate((pid) => {
@@ -569,7 +580,7 @@ async function writeRichProfile(page: Page): Promise<void> {
 
 /**
  * What the app's own reads answer for the profile: the lists and the loan's detail. Read through
- * a build's router, so 5.17.6's answers can be held against the candidate's.
+ * a build's router, so the old build's answers can be held against the candidate's.
  */
 const VIEWS = [
   '/api/accounts',
@@ -605,7 +616,7 @@ async function views(page: Page, build: string): Promise<Record<string, unknown>
 }
 
 /**
- * Every value 5.17.6 answered, at the same place in the candidate's answer. A field the candidate
+ * Every value the old build answered, at the same place in the candidate's answer. A field the candidate
  * adds is fine; a list is matched item by item on its id, or by position.
  */
 function missingFrom(old: unknown, now: unknown, at = ''): string[] {
@@ -661,10 +672,9 @@ async function leaveApp(page: Page): Promise<void> {
   await page.goto(`${ORIGIN}/robots.txt`)
 }
 
-/** What a v13 database turned v25 must hold beyond what it held: checked on every upgrade case. */
-function expectUpgradeAdded(before: Dump, after: Dump): void {
-  expect(after.version).toBe(25)
-  // The stores v14 to v25 make, and the indexes v23 and v24 add.
+/** What a v13 database must hold after the upgrade beyond what it held. */
+function addedSince13(before: Dump, after: Dump): void {
+  // The stores v14 to v26 make, and the indexes v23 and v24 add.
   for (const store of [
     'transaction_sources',
     'transfer_reviews',
@@ -674,6 +684,8 @@ function expectUpgradeAdded(before: Dump, after: Dump): void {
     'bill_payments',
     'bill_match_decisions',
     'clientKeyTombstones',
+    'loan_payments',
+    'loan_match_decisions',
   ]) {
     expect(before.stores[store], `${store} before`).toBeUndefined()
     expect(after.stores[store], `${store} after`).toBeDefined()
@@ -703,18 +715,36 @@ function expectUpgradeAdded(before: Dump, after: Dump): void {
     expect(expense, `the expense of bill ${String(p.bill_id)}`).toBeDefined()
     expect(expense?.profile_id).toBe(ids.profile)
   }
-  // Every other v13 store kept its rows; across all profiles, the demo's included.
+}
+
+/** Checked on every upgrade: the version, and every store and index there was, with as many rows. */
+function expectUpgraded(jump: Jump, before: Dump, after: Dump): void {
+  expect(after.version).toBe(TO)
+  note(
+    'stores added',
+    JSON.stringify(Object.keys(after.stores).filter((name) => !(name in before.stores)))
+  )
+  // Across all profiles, the examples included.
   for (const [store, rows] of Object.entries(before.stores)) {
+    for (const index of before.indexes[store]) {
+      expect(after.indexes[store], `indexes of ${store}`).toContain(index)
+    }
     if (store === 'logs' || store === 'settings') continue
     expect(after.stores[store]?.length, `rows in ${store}`).toBe(rows.length)
   }
+  jump.added?.(before, after)
 }
 
 /** Rows the upgrade must leave exactly as they were, field by field. */
-function expectRowsKept(before: Dump, after: Dump): void {
+function expectRowsKept(before: Dump, after: Dump, changes: Changes): void {
   // The app logs and keeps settings as it runs: the rows the old build left are checked, and a
   // setting the new build rewrites on its first load is reported, not failed, below.
-  const { missing, changed, allowed } = compareRows(before, after, (store) => store === 'logs')
+  const { missing, changed, allowed } = compareRows(
+    before,
+    after,
+    changes,
+    (store) => store === 'logs'
+  )
   const settingsChanged = changed.filter((d) => d.store === 'settings')
   const rowChanges = changed.filter((d) => d.store !== 'settings')
   note('allowed upgrade changes', JSON.stringify(allowed))
@@ -736,365 +766,477 @@ function note(type: string, description: string): void {
 // The cases
 // ---------------------------------------------------------------------------------------------
 
-test.describe('v6 local-first upgrade from production (5.17.6, IndexedDB v13 to v25)', () => {
-  test.setTimeout(420_000)
+/** One old build's data in the candidate. */
+interface Jump {
+  /** Its folder in RELEASE_BUILDS_DIR. */
+  old: string
+  name: string
+  /** Fields the upgrade may change on the rows there are. */
+  changes: Changes
+  /** What the upgrade adds, where this file knows it. */
+  added?: (before: Dump, after: Dump) => void
+  /** The write that fails once, in the case of the upgrade cut short. */
+  failing: 'first bill' | 'second change'
+  /** The old tab's Reload, once it gave its database up. */
+  reload: (tab: Page) => Locator
+}
 
-  test('a 5.17.6 browser loads v6: every row and value as it was, and the app works @release', async ({
-    browser,
-  }) => {
-    const context = await offlineContext(browser)
-    let build = OLD
-    const page = await context.newPage()
-    await serve(page, () => join(BUILDS as string, build))
-    const oldProblems = watchConsole(page)
+const JUMPS: Jump[] = [
+  {
+    old: 'v5176',
+    name: '5.17.6',
+    changes: CHANGES_FROM_13,
+    added: addedSince13,
+    failing: 'first bill',
+    reload: (tab) => tab.getByRole('button', { name: 'Reload' }),
+  },
+  {
+    old: 'previous',
+    name: 'the release before',
+    changes: {},
+    failing: 'second change',
+    reload: (tab) => tab.getByTestId('storage-released-reload'),
+  },
+]
 
-    await openOldTabWithDemo(page)
-    await writeRichProfile(page)
-    await page.reload()
-    await expect(page.getByTestId('profile-dropdown-btn')).toContainText(PROFILE, {
-      timeout: 60_000,
-    })
-    const oldViews = await views(page, OLD)
-    const oldLoan = await loanCard(page)
-    await leaveApp(page)
-    const before = await dump(page)
-    expect(before.version).toBe(13)
-    note('v13 rows', JSON.stringify(counts(before)))
-    expect(oldProblems).toEqual([])
+for (const jump of JUMPS) {
+  const OLD = jump.old
+  const FROM = databaseVersionOf(OLD)
 
-    build = NEW
-    const problems = watchConsole(page)
-    await page.goto(`${ORIGIN}/`)
-    await expect(page.getByTestId('dashboard-container')).toBeVisible({ timeout: 120_000 })
-    await expect(page.getByTestId('profile-dropdown-btn')).toContainText(PROFILE)
-
-    // The app's reads answer every value 5.17.6 answered.
-    const newViews = await views(page, NEW)
-    const lost = Object.keys(oldViews).flatMap((path) =>
-      missingFrom(oldViews[path], newViews[path], path)
+  test.describe(`local-first data of ${jump.name} in the candidate`, () => {
+    // Skipped unless prebuilt bundles are given: the cases need two production builds side by side.
+    test.skip(
+      !has(OLD) || !has(NEW),
+      `set RELEASE_BUILDS_DIR to a folder holding ${OLD}/ and ${NEW}/`
     )
-    note('answers that differ', JSON.stringify(lost))
-    expect(lost, 'values 5.17.6 answered that v6 answers differently').toEqual([])
+    test.setTimeout(420_000)
 
-    // Transactions and Loans render the profile's rows, with the loan's figures as 5.17.6 drew them.
-    await page.evaluate(() => {
-      window.location.hash = 'transactions'
-    })
-    await expect(page.getByTestId('transactions-table')).toBeVisible({ timeout: 30_000 })
-    // The rows are from March; the list opens on this month.
-    const ledger = page.getByTestId('page-transactions')
-    await ledger.getByTestId('period-label').click()
-    await page.getByTestId('period-pill-all').click()
-    await expect(page.getByRole('dialog', { name: 'Choose period' })).toBeHidden()
-    await page.getByTestId('transactions-search-input').fill('Zz')
-    for (const description of ['Zz coffee and groceries', 'Zz pay', 'Zz imported market']) {
+    test('loads: every row and value as it was, and the app works @release', async ({
+      browser,
+    }) => {
+      const context = await offlineContext(browser)
+      let build = OLD
+      const page = await context.newPage()
+      await serve(page, () => join(BUILDS as string, build))
+      const oldProblems = watchConsole(page)
+
+      await openOldTabWithDemo(page)
+      await writeRichProfile(page, OLD)
+      await page.reload()
+      await expect(page.getByTestId('profile-dropdown-btn')).toContainText(PROFILE, {
+        timeout: 60_000,
+      })
+      const oldViews = await views(page, OLD)
+      const oldLoan = await loanCard(page)
+      await leaveApp(page)
+      const before = await dump(page)
+      expect(before.version).toBe(FROM)
+      note(`v${FROM} rows`, JSON.stringify(counts(before)))
+      expect(oldProblems).toEqual([])
+
+      build = NEW
+      const problems = watchConsole(page)
+      await page.goto(`${ORIGIN}/`)
+      await expect(page.getByTestId('dashboard-container')).toBeVisible({ timeout: 120_000 })
+      await expect(page.getByTestId('profile-dropdown-btn')).toContainText(PROFILE)
+
+      // The app's reads answer every value the old build answered.
+      const newViews = await views(page, NEW)
+      const lost = Object.keys(oldViews).flatMap((path) =>
+        missingFrom(oldViews[path], newViews[path], path)
+      )
+      note('answers that differ', JSON.stringify(lost))
+      expect(lost, 'values the candidate answers differently').toEqual([])
+
+      // Transactions and Loans render the profile's rows, with the loan's figures as before.
+      await page.evaluate(() => {
+        window.location.hash = 'transactions'
+      })
+      await expect(page.getByTestId('transactions-table')).toBeVisible({ timeout: 30_000 })
+      // The rows are from March; the list opens on this month.
+      const ledger = page.getByTestId('page-transactions')
+      await ledger.getByTestId('period-label').click()
+      await page.getByTestId('period-pill-all').click()
+      await expect(page.getByRole('dialog', { name: 'Choose period' })).toBeHidden()
+      await page.getByTestId('transactions-search-input').fill('Zz')
+      for (const description of ['Zz coffee and groceries', 'Zz pay', 'Zz imported market']) {
+        await expect(
+          page.getByTestId('transactions-row').filter({
+            has: page.getByTestId('transactions-cell-description').filter({ hasText: description }),
+          })
+        ).toHaveCount(1, { timeout: 20_000 })
+      }
+      // The card shows the rate charged today since ed5b721f (`current_rate`, the next payment's), where
+      // 5.17.6 showed the rate the loan started at (4.5%); every other figure is as it was.
+      const newLoan = await loanCard(page)
+      const listed = (newViews['/api/loans'] as Row[]).find((l) => l.id === ids.loan)
+      expect(newLoan.rate).toBe(`${String(listed?.current_rate)}%`)
+      expect(oldLoan.rate).toBe(OLD === 'v5176' ? '4.5%' : newLoan.rate)
+      expect({ ...newLoan, rate: oldLoan.rate }).toEqual(oldLoan)
+
+      // A new entry saves, through the full form as a person fills it.
+      await page.evaluate(() => {
+        window.location.hash = 'transactions'
+      })
+      await expect(page.getByTestId('transactions-table')).toBeVisible({ timeout: 30_000 })
+      await openFullTransactionForm(page)
+      await page.getByTestId('tx-description').fill('Zz after the upgrade')
+      await page.getByTestId('tx-amount').fill('7.25')
+      await page.getByTestId('tx-category').selectOption(String(ids.food))
+      // Not Zz Everyday: since v17 its balance of 980 is a check made today, which today's entries keep.
+      await page.getByTestId('tx-account').selectOption(String(ids.card))
+      await page.getByTestId('tx-save-btn').click()
+      await expect(page.getByTestId('tx-modal')).toBeHidden({ timeout: 20_000 })
       await expect(
         page.getByTestId('transactions-row').filter({
-          has: page.getByTestId('transactions-cell-description').filter({ hasText: description }),
+          has: page
+            .getByTestId('transactions-cell-description')
+            .filter({ hasText: 'Zz after the upgrade' }),
         })
       ).toHaveCount(1, { timeout: 20_000 })
-    }
-    // The card shows the rate charged today since ed5b721f (`current_rate`, the next payment's), where
-    // 5.17.6 showed the rate the loan started at; every other figure is as 5.17.6 drew it.
-    const newLoan = await loanCard(page)
-    const listed = (newViews['/api/loans'] as Row[]).find((l) => l.id === ids.loan)
-    expect(newLoan.rate).toBe(`${String(listed?.current_rate)}%`)
-    expect(oldLoan.rate).toBe('4.5%')
-    expect({ ...newLoan, rate: oldLoan.rate }).toEqual(oldLoan)
-
-    // A new entry saves, through the full form as a person fills it.
-    await page.evaluate(() => {
-      window.location.hash = 'transactions'
-    })
-    await expect(page.getByTestId('transactions-table')).toBeVisible({ timeout: 30_000 })
-    await openFullTransactionForm(page)
-    await page.getByTestId('tx-description').fill('Zz after the upgrade')
-    await page.getByTestId('tx-amount').fill('7.25')
-    await page.getByTestId('tx-category').selectOption(String(ids.food))
-    await page.getByTestId('tx-account').selectOption(String(ids.everyday))
-    await page.getByTestId('tx-save-btn').click()
-    await expect(page.getByTestId('tx-modal')).toBeHidden({ timeout: 20_000 })
-    await expect(
-      page.getByTestId('transactions-row').filter({
-        has: page
-          .getByTestId('transactions-cell-description')
-          .filter({ hasText: 'Zz after the upgrade' }),
+      await page.evaluate(() => {
+        window.location.hash = 'dashboard'
       })
-    ).toHaveCount(1, { timeout: 20_000 })
-    await page.evaluate(() => {
-      window.location.hash = 'dashboard'
-    })
-    await expect(page.getByTestId('dashboard-container')).toBeVisible()
+      await expect(page.getByTestId('dashboard-container')).toBeVisible()
 
-    await leaveApp(page)
-    const after = await dump(page)
-    note('v25 rows', JSON.stringify(counts(after)))
-    // The new entry is the one row more, and has the key v23 indexes.
-    const added = after.stores.transactions.filter(
-      (t) => !before.stores.transactions.some((b) => b.id === t.id)
-    )
-    expect(added.map((t) => t.description)).toEqual(['Zz after the upgrade'])
-    expect(added[0].profile_id).toBe(ids.profile)
-    expect(typeof added[0].client_key).toBe('string')
-    after.stores.transactions = after.stores.transactions.filter((t) => t !== added[0])
-    // The account the entry moved is checked for everything but its balance.
-    expectUpgradeAdded(before, after)
-    expectRowsKept(
-      {
-        ...before,
+      await leaveApp(page)
+      const after = await dump(page)
+      note(`v${TO} rows`, JSON.stringify(counts(after)))
+      // The new entry is the one row more, and has the key v23 indexes.
+      const added = after.stores.transactions.filter(
+        (t) => !before.stores.transactions.some((b) => b.id === t.id)
+      )
+      expect(added.map((t) => t.description)).toEqual(['Zz after the upgrade'])
+      expect(added[0].profile_id).toBe(ids.profile)
+      expect(typeof added[0].client_key).toBe('string')
+      after.stores.transactions = after.stores.transactions.filter((t) => t !== added[0])
+      // The account the entry moved is checked for everything but its balance.
+      const exceptItsBalance = (d: Dump): Dump => ({
+        ...d,
         stores: {
-          ...before.stores,
-          accounts: before.stores.accounts.map((a) =>
-            a.id === ids.everyday ? { ...a, balance: undefined } : a
+          ...d.stores,
+          accounts: d.stores.accounts.map((a) =>
+            a.id === ids.card ? { ...a, balance: undefined } : a
           ),
         },
-      },
-      {
-        ...after,
-        stores: {
-          ...after.stores,
-          accounts: after.stores.accounts.map((a) =>
-            a.id === ids.everyday ? { ...a, balance: undefined } : a
-          ),
-        },
-      }
-    )
-    const everyday = (d: Dump) =>
-      Number(d.stores.accounts.find((a) => a.id === ids.everyday)?.balance)
-    expect(everyday(after)).toBeCloseTo(everyday(before) - 7.25, 2)
-    expect(problems).toEqual([])
-    await context.close()
-  })
-
-  test('a 5.17.6 tab still open: it lets go, says to reload, and nothing is lost @release', async ({
-    browser,
-  }) => {
-    const context = await offlineContext(browser)
-    let oldBuild = OLD
-    const oldTab = await context.newPage()
-    await serve(oldTab, () => join(BUILDS as string, oldBuild))
-    await openOldTabWithDemo(oldTab)
-    await writeRichProfile(oldTab)
-    await oldTab.reload()
-    await expect(oldTab.getByTestId('profile-dropdown-btn')).toContainText(PROFILE, {
-      timeout: 60_000,
+      })
+      expectUpgraded(jump, before, after)
+      expectRowsKept(exceptItsBalance(before), exceptItsBalance(after), jump.changes)
+      const cash = (d: Dump) => Number(d.stores.accounts.find((a) => a.id === ids.card)?.balance)
+      expect(cash(after)).toBeCloseTo(cash(before) - 7.25, 2)
+      expect(problems).toEqual([])
+      await context.close()
     })
-    await expect(oldTab.getByTestId('dashboard-container')).toBeVisible({ timeout: 60_000 })
-    // The old tab's last write, just before the new build opens.
-    const last = await apiOf(oldTab, OLD, () => ids.profile).post('/api/transactions', {
-      type: 'expense',
-      description: 'Zz last write in the old tab',
-      amount: 3.3,
-      currency: 'EUR',
-      date: '2026-03-18',
-      category_id: ids.food,
-      account_id: ids.everyday,
-      beneficiary: '',
-      payor: '',
-      exchange_rate: 1,
-      notes: '',
-    })
-    const before = await dump(oldTab)
-    expect(before.version).toBe(13)
 
-    const newTab = await tabOn(context, NEW)
-    const problems = watchConsole(newTab)
-    await newTab.goto(`${ORIGIN}/`)
-    // 5.17.6 closes its connection when asked (its `blocking`), so the upgrade does not wait.
-    await expect(newTab.getByTestId('dashboard-container')).toBeVisible({ timeout: 120_000 })
-    await expect(
-      newTab.getByText('Close your other Token Circles tabs to finish updating this one.')
-    ).toBeHidden()
+    test('an old tab still open: it lets go, says to reload, and nothing is lost @release', async ({
+      browser,
+    }) => {
+      // A release that leaves the database's version alone has no upgrade to test.
+      test.skip(FROM === TO, 'both builds open the same database version: nothing upgrades')
+      const context = await offlineContext(browser)
+      let oldBuild = OLD
+      const oldTab = await context.newPage()
+      await serve(oldTab, () => join(BUILDS as string, oldBuild))
+      await openOldTabWithDemo(oldTab)
+      await writeRichProfile(oldTab, OLD)
+      await oldTab.reload()
+      await expect(oldTab.getByTestId('profile-dropdown-btn')).toContainText(PROFILE, {
+        timeout: 60_000,
+      })
+      await expect(oldTab.getByTestId('dashboard-container')).toBeVisible({ timeout: 60_000 })
+      // The old tab's last write, just before the new build opens.
+      const last = await apiOf(oldTab, OLD, () => ids.profile).post('/api/transactions', {
+        type: 'expense',
+        description: 'Zz last write in the old tab',
+        amount: 3.3,
+        currency: 'EUR',
+        date: '2026-03-18',
+        category_id: ids.food,
+        account_id: ids.everyday,
+        beneficiary: '',
+        payor: '',
+        exchange_rate: 1,
+        notes: '',
+      })
+      const before = await dump(oldTab)
+      expect(before.version).toBe(FROM)
 
-    // The old tab is told, on screen, and offered the reload.
-    const notice = oldTab.getByText(
-      'A newer Token Circles is open in another tab. Reload this tab to keep working.'
-    )
-    await expect(notice).toBeVisible({ timeout: 30_000 })
-    // A write in the old tab now waits for good instead of landing anywhere (5.17.6 getDB).
-    const stuck = await oldTab.evaluate(async (chunk) => {
-      const mod = (await import(/* @vite-ignore */ chunk)) as {
-        routeApiRequest: (url: string, init?: RequestInit) => Promise<Response>
-      }
-      const settled = mod
-        .routeApiRequest('/api/transactions', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            type: 'expense',
-            description: 'Zz write after the release',
-            amount: 1,
-            currency: 'EUR',
-            date: '2026-03-19',
-            exchange_rate: 1,
-          }),
+      const newTab = await tabOn(context, NEW)
+      const problems = watchConsole(newTab)
+      await newTab.goto(`${ORIGIN}/`)
+      // The old build closes its connection when asked (its `blocking`), so the upgrade does not wait.
+      await expect(newTab.getByTestId('dashboard-container')).toBeVisible({ timeout: 120_000 })
+      await expect(
+        newTab.getByText('Close your other Token Circles tabs to finish updating this one.')
+      ).toBeHidden()
+
+      // The old tab is told, on screen, and offered the reload.
+      const notice = oldTab.getByText(
+        'A newer Token Circles is open in another tab. Reload this tab to keep working.'
+      )
+      await expect(notice).toBeVisible({ timeout: 30_000 })
+      // A write in the old tab now waits instead of landing anywhere (its getDB).
+      const stuck = await oldTab.evaluate(async (chunk) => {
+        const mod = (await import(/* @vite-ignore */ chunk)) as {
+          routeApiRequest: (url: string, init?: RequestInit) => Promise<Response>
+        }
+        const settled = mod
+          .routeApiRequest('/api/transactions', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              type: 'expense',
+              description: 'Zz write after the release',
+              amount: 1,
+              currency: 'EUR',
+              date: '2026-03-19',
+              exchange_rate: 1,
+            }),
+          })
+          .then((r) => `answered ${r.status}`)
+        const timeout = new Promise<string>((resolve) => {
+          setTimeout(() => {
+            resolve('waiting')
+          }, 5000)
         })
-        .then((r) => `answered ${r.status}`)
-      const timeout = new Promise<string>((resolve) => {
-        setTimeout(() => {
-          resolve('waiting')
-        }, 5000)
-      })
-      return Promise.race([settled, timeout])
-    }, routerChunk(OLD))
-    expect(stuck).toBe('waiting')
+        return Promise.race([settled, timeout])
+      }, routerChunk(OLD))
+      expect(stuck).toBe('waiting')
 
-    // Its Reload gets the new build (in production the new index.html), on the upgraded data.
-    await oldTab.unroute('**/*')
-    oldBuild = NEW
-    await serve(oldTab, () => join(BUILDS as string, oldBuild))
-    await oldTab.getByRole('button', { name: 'Reload' }).click()
-    await expect(oldTab.getByTestId('dashboard-container')).toBeVisible({ timeout: 120_000 })
-    await expect(oldTab.getByTestId('profile-dropdown-btn')).toContainText(PROFILE)
+      // Its Reload gets the new build (in production the new index.html), on the upgraded data.
+      await oldTab.unroute('**/*')
+      oldBuild = NEW
+      await serve(oldTab, () => join(BUILDS as string, oldBuild))
+      await jump.reload(oldTab).click()
+      await expect(oldTab.getByTestId('dashboard-container')).toBeVisible({ timeout: 120_000 })
+      await expect(oldTab.getByTestId('profile-dropdown-btn')).toContainText(PROFILE)
 
-    await newTab.close()
-    await leaveApp(oldTab)
-    const after = await dump(oldTab)
-    expect(after.stores.transactions.find((t) => t.id === Number(last.id))?.description).toBe(
-      'Zz last write in the old tab'
-    )
-    expect(
-      after.stores.transactions.some((t) => t.description === 'Zz write after the release')
-    ).toBe(false)
-    expectUpgradeAdded(before, after)
-    expectRowsKept(before, after)
-    expect(problems).toEqual([])
-    await context.close()
-  })
+      await newTab.close()
+      await leaveApp(oldTab)
+      const after = await dump(oldTab)
+      expect(after.stores.transactions.find((t) => t.id === Number(last.id))?.description).toBe(
+        'Zz last write in the old tab'
+      )
+      expect(
+        after.stores.transactions.some((t) => t.description === 'Zz write after the release')
+      ).toBe(false)
+      expectUpgraded(jump, before, after)
+      expectRowsKept(before, after, jump.changes)
+      expect(problems).toEqual([])
+      await context.close()
+    })
 
-  test('an upgrade cut short leaves v13 as it was, and Try again finishes it @release', async ({
-    browser,
-  }) => {
-    const context = await offlineContext(browser)
-    let build = OLD
-    const page = await context.newPage()
-    await serve(page, () => join(BUILDS as string, build))
-    await openOldTabWithDemo(page)
-    await writeRichProfile(page)
-    await leaveApp(page)
-    const before = await dump(page)
-    expect(before.version).toBe(13)
+    test('an upgrade cut short leaves the data as it was, and Try again finishes it @release', async ({
+      browser,
+    }) => {
+      // A release that leaves the database's version alone has no upgrade to test.
+      test.skip(FROM === TO, 'both builds open the same database version: nothing upgrades')
+      const context = await offlineContext(browser)
+      let build = OLD
+      const page = await context.newPage()
+      await serve(page, () => join(BUILDS as string, build))
+      await openOldTabWithDemo(page)
+      await writeRichProfile(page, OLD)
+      await leaveApp(page)
+      const before = await dump(page)
+      expect(before.version).toBe(FROM)
 
-    // One write of the upgrade fails: the first bill v21 rewrites, after v14's sources, v17's
-    // anchors and account fields and v21's payment rows were written in the same transaction. A
-    // write the browser refuses (a quota error, say) is what this stands for. Only once: the
-    // flag lives on the page, so Try again, in the same page, runs clean.
-    await page.addInitScript(() => {
-      const w = window as unknown as { __cutShort?: number }
-      // eslint-disable-next-line @typescript-eslint/unbound-method -- called with apply below
-      const put = IDBObjectStore.prototype.put
-      IDBObjectStore.prototype.put = function (
-        this: IDBObjectStore,
-        ...args: [unknown, IDBValidKey?]
-      ) {
-        if (this.transaction.mode === 'versionchange' && this.name === 'bills' && !w.__cutShort) {
-          w.__cutShort = 1
+      // One write of the upgrade fails, with others before it in the same transaction. From v13 it is
+      // the first bill v21 rewrites, after v14's sources, v17's anchors and account fields and v21's
+      // payment rows; else the second thing the upgrade does, whatever it is. A write the browser
+      // refuses (a quota error, say) is what this stands for. Only once: the flag lives on the page,
+      // so Try again, in the same page, runs clean.
+      await page.addInitScript((failing) => {
+        const w = window as unknown as { __cutShort?: boolean }
+        let done = 0
+        const fail = (upgrading: boolean, store: string) => {
+          if (!upgrading || w.__cutShort) return
+          done += 1
+          if (failing === 'first bill' ? store !== 'bills' : done !== 2) return
+          w.__cutShort = true
           throw new DOMException('Zz the disk is full', 'QuotaExceededError')
         }
-        return put.apply(this, args)
-      } as typeof put
-    })
-    build = NEW
-    const problems = watchConsole(page)
-    await page.goto(`${ORIGIN}/`)
-    const failure = page.getByTestId('boot-failure')
-    await expect(failure).toBeVisible({ timeout: 120_000 })
-    await expect(failure).toContainText(
-      'Updating the data on this device stopped partway, so your data is unchanged. Try again.'
-    )
-    expect(await page.evaluate(() => (window as { __cutShort?: number }).__cutShort)).toBe(1)
+        /* eslint-disable @typescript-eslint/unbound-method -- called with apply below */
+        const { put, createIndex } = IDBObjectStore.prototype
+        const { createObjectStore } = IDBDatabase.prototype
+        /* eslint-enable @typescript-eslint/unbound-method */
+        IDBObjectStore.prototype.put = function (
+          this: IDBObjectStore,
+          ...args: [unknown, IDBValidKey?]
+        ) {
+          fail(this.transaction.mode === 'versionchange', this.name)
+          return put.apply(this, args)
+        } as typeof put
+        if (failing === 'first bill') return
+        // Both exist only while a database upgrades.
+        IDBObjectStore.prototype.createIndex = function (
+          this: IDBObjectStore,
+          ...args: Parameters<typeof createIndex>
+        ) {
+          fail(true, this.name)
+          return createIndex.apply(this, args)
+        } as typeof createIndex
+        IDBDatabase.prototype.createObjectStore = function (
+          this: IDBDatabase,
+          ...args: Parameters<typeof createObjectStore>
+        ) {
+          fail(true, args[0])
+          return createObjectStore.apply(this, args)
+        } as typeof createObjectStore
+      }, jump.failing)
+      build = NEW
+      const problems = watchConsole(page)
+      await page.goto(`${ORIGIN}/`)
+      const failure = page.getByTestId('boot-failure')
+      await expect(failure).toBeVisible({ timeout: 120_000 })
+      await expect(failure).toContainText(
+        'Updating the data on this device stopped partway, so your data is unchanged. Try again.'
+      )
+      expect(await page.evaluate(() => (window as { __cutShort?: boolean }).__cutShort)).toBe(true)
 
-    // Unchanged: still v13, no store of the later versions, every row as it was.
-    const halfway = await dump(page)
-    expect(halfway.version).toBe(13)
-    expect(Object.keys(halfway.stores).sort()).toEqual(Object.keys(before.stores).sort())
-    expect(halfway.stores).toEqual(before.stores)
-    expect(halfway.indexes).toEqual(before.indexes)
-
-    await page.getByTestId('boot-failure-retry').click()
-    await expect(page.getByTestId('dashboard-container')).toBeVisible({ timeout: 120_000 })
-    await leaveApp(page)
-    const after = await dump(page)
-    expectUpgradeAdded(before, after)
-    expectRowsKept(before, after)
-    expect(problems.filter((p) => !/stopped before it finished/.test(p))).toEqual([])
-    expect(problems.filter((p) => /stopped before it finished/.test(p))).toHaveLength(1)
-    await context.close()
-  })
-
-  test('a tab killed in the middle of the upgrade leaves v13 as it was @release', async ({
-    browser,
-  }) => {
-    const context = await offlineContext(browser)
-    let build = OLD
-    const page = await context.newPage()
-    await serve(page, () => join(BUILDS as string, build))
-    await openOldTabWithDemo(page)
-    await writeRichProfile(page)
-    // Enough rows for the upgrade to take a while: 5.17.6's own bulk path is the import.
-    const api = apiOf(page, OLD, () => ids.profile)
-    for (let batch = 0; batch < 4; batch += 1) {
-      const rows = Array.from({ length: 1500 }, (_, i) => [
-        `2025-${String((i % 12) + 1).padStart(2, '0')}-${String((i % 27) + 1).padStart(2, '0')}`,
-        `Zz bulk ${batch}-${i}`,
-        `-${(i % 90) + 1}.${String(i % 100).padStart(2, '0')}`,
-        'Zz Food',
-        'Zz Everyday',
-        'expense',
-      ])
-      await api.post('/api/import/execute', {
-        rows,
-        mapping: { date: 0, description: 1, amount: 2, category: 3, means_of_payment: 4, type: 5 },
-        categoryTypes: { 'Zz Food': 'expense' },
-        importId: `zz-bulk-${batch}`,
-        defaultCurrency: 'EUR',
-      })
-    }
-    await leaveApp(page)
-    const before = await dump(page)
-    expect(before.version).toBe(13)
-    note('v13 rows', JSON.stringify(counts(before)))
-
-    // The renderer is killed the moment the upgrade says it started, as closing the tab or the
-    // phone killing the browser would.
-    const cdp = await context.newCDPSession(page)
-    let crashedAt = 0
-    await page.exposeBinding('__zzUpgradeStarted', async () => {
-      crashedAt = Date.now()
-      await cdp.send('Page.crash').catch(() => undefined)
-    })
-    await page.addInitScript(() => {
-      window.addEventListener('tc:storage-upgrading', () => {
-        void (window as unknown as { __zzUpgradeStarted: () => Promise<void> }).__zzUpgradeStarted()
-      })
-    })
-    build = NEW
-    page.on('crash', () => undefined)
-    await page.goto(`${ORIGIN}/`).catch(() => undefined)
-    await expect.poll(() => crashedAt, { timeout: 60_000 }).toBeGreaterThan(0)
-    await page.waitForEvent('crash', { timeout: 30_000 }).catch(() => undefined)
-
-    const reader = await tabOn(context, OLD)
-    await reader.goto(`${ORIGIN}/robots.txt`)
-    const halfway = await dump(reader)
-    note('version after the kill', String(halfway.version))
-    if (halfway.version === 13) {
+      // Unchanged: the old version, no store of the later ones, every row as it was.
+      const halfway = await dump(page)
+      expect(halfway.version).toBe(FROM)
+      expect(Object.keys(halfway.stores).sort()).toEqual(Object.keys(before.stores).sort())
       expect(halfway.stores).toEqual(before.stores)
       expect(halfway.indexes).toEqual(before.indexes)
-    } else {
-      // The upgrade outran the kill: it then has to be complete, never partway.
-      expect(halfway.version).toBe(25)
-      expectUpgradeAdded(before, halfway)
-    }
 
-    // The next load upgrades from wherever it is, and nothing is lost.
-    const again = await tabOn(context, NEW)
-    await again.goto(`${ORIGIN}/`)
-    await expect(again.getByTestId('dashboard-container')).toBeVisible({ timeout: 180_000 })
-    await leaveApp(again)
-    const after = await dump(again)
-    expectUpgradeAdded(before, after)
-    expectRowsKept(before, after)
-    await context.close()
+      await page.getByTestId('boot-failure-retry').click()
+      await expect(page.getByTestId('dashboard-container')).toBeVisible({ timeout: 120_000 })
+      await leaveApp(page)
+      const after = await dump(page)
+      expectUpgraded(jump, before, after)
+      expectRowsKept(before, after, jump.changes)
+      expect(problems.filter((p) => !/stopped before it finished/.test(p))).toEqual([])
+      expect(problems.filter((p) => /stopped before it finished/.test(p))).toHaveLength(1)
+      await context.close()
+    })
+
+    test('a tab killed in the middle of the upgrade leaves the data whole @release', async ({
+      browser,
+    }) => {
+      // A release that leaves the database's version alone has no upgrade to test.
+      test.skip(FROM === TO, 'both builds open the same database version: nothing upgrades')
+      const context = await offlineContext(browser)
+      let build = OLD
+      const page = await context.newPage()
+      await serve(page, () => join(BUILDS as string, build))
+      await openOldTabWithDemo(page)
+      await writeRichProfile(page, OLD)
+      // Enough rows for the upgrade to take a while: the old build's own bulk path is the import.
+      const api = apiOf(page, OLD, () => ids.profile)
+      for (let batch = 0; batch < 4; batch += 1) {
+        const rows = Array.from({ length: 1500 }, (_, i) => [
+          `2025-${String((i % 12) + 1).padStart(2, '0')}-${String((i % 27) + 1).padStart(2, '0')}`,
+          `Zz bulk ${batch}-${i}`,
+          `-${(i % 90) + 1}.${String(i % 100).padStart(2, '0')}`,
+          'Zz Food',
+          'Zz Everyday',
+          'expense',
+        ])
+        await api.post('/api/import/execute', {
+          rows,
+          mapping: {
+            date: 0,
+            description: 1,
+            amount: 2,
+            category: 3,
+            means_of_payment: 4,
+            type: 5,
+          },
+          categoryTypes: { 'Zz Food': 'expense' },
+          importId: `zz-bulk-${batch}`,
+          defaultCurrency: 'EUR',
+        })
+      }
+      await leaveApp(page)
+      const before = await dump(page)
+      expect(before.version).toBe(FROM)
+      note(`v${FROM} rows`, JSON.stringify(counts(before)))
+
+      // The renderer is killed the moment the upgrade says it started, as closing the tab or the
+      // phone killing the browser would.
+      const cdp = await context.newCDPSession(page)
+      let crashedAt = 0
+      await page.exposeBinding('__zzUpgradeStarted', async () => {
+        crashedAt = Date.now()
+        await cdp.send('Page.crash').catch(() => undefined)
+      })
+      await page.addInitScript(() => {
+        window.addEventListener('tc:storage-upgrading', () => {
+          void (
+            window as unknown as { __zzUpgradeStarted: () => Promise<void> }
+          ).__zzUpgradeStarted()
+        })
+      })
+      build = NEW
+      page.on('crash', () => undefined)
+      await page.goto(`${ORIGIN}/`).catch(() => undefined)
+      await expect.poll(() => crashedAt, { timeout: 60_000 }).toBeGreaterThan(0)
+      await page.waitForEvent('crash', { timeout: 30_000 }).catch(() => undefined)
+
+      const reader = await tabOn(context, OLD)
+      await reader.goto(`${ORIGIN}/robots.txt`)
+      const halfway = await dump(reader)
+      note('version after the kill', String(halfway.version))
+      if (halfway.version === FROM) {
+        expect(halfway.stores).toEqual(before.stores)
+        expect(halfway.indexes).toEqual(before.indexes)
+      } else {
+        // The upgrade outran the kill: it then has to be complete, never partway.
+        expect(halfway.version).toBe(TO)
+        expectUpgraded(jump, before, halfway)
+      }
+
+      // The next load upgrades from wherever it is, and nothing is lost.
+      const again = await tabOn(context, NEW)
+      await again.goto(`${ORIGIN}/`)
+      await expect(again.getByTestId('dashboard-container')).toBeVisible({ timeout: 180_000 })
+      await leaveApp(again)
+      const after = await dump(again)
+      expectUpgraded(jump, before, after)
+      expectRowsKept(before, after, jump.changes)
+      await context.close()
+    })
+
+    test('opened once more by the old build: it says so, offers no deletion, changes nothing @release', async ({
+      browser,
+    }) => {
+      // A release that leaves the database's version alone has no upgrade to test.
+      test.skip(FROM === TO, 'both builds open the same database version: nothing upgrades')
+      // Known, and no deploy goes back to that build (.claude/skills/prod-update, Rollback).
+      test.skip(
+        OLD === 'v5176',
+        'the crash screen of 5.17.6 is what it is: no deploy goes back to it'
+      )
+      const context = await offlineContext(browser)
+      let build = OLD
+      const page = await context.newPage()
+      await serve(page, () => join(BUILDS as string, build))
+      await openOldTabWithDemo(page)
+      await writeRichProfile(page, OLD)
+      build = NEW
+      await page.reload()
+      await expect(page.getByTestId('dashboard-container')).toBeVisible({ timeout: 120_000 })
+      await leaveApp(page)
+      const before = await dump(page)
+      expect(before.version).toBe(TO)
+
+      build = OLD
+      await page.goto(`${ORIGIN}/`)
+      const failure = page.getByTestId('boot-failure')
+      await expect(failure).toContainText(
+        'A newer Token Circles updated the data on this device. Reload to keep working.',
+        { timeout: 60_000 }
+      )
+      await expect(
+        failure.getByRole('button', { name: /clear|delete|reset|start over/i })
+      ).toHaveCount(0)
+      await leaveApp(page)
+      const after = await dump(page)
+      expect(after.version).toBe(TO)
+      expectRowsKept(before, after, {})
+      await context.close()
+    })
   })
-})
+}
