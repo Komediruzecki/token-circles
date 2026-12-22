@@ -56,6 +56,13 @@ export interface LoanFormValues {
   /** YYYY-MM-DD, or '' for none. */
   payout_date: string
   interest_only_months: string
+  /**
+   * Whether what it owes counts in net worth (migration 0075). Null for a loan not answered yet,
+   * which a save leaves so until the switch is moved.
+   */
+  in_net_worth: boolean | null
+  /** The property account it paid for, as the select holds it; '' for none. */
+  property_account_id: string
 }
 
 type BankValueKey =
@@ -66,9 +73,11 @@ type BankValueKey =
   | 'payout_date'
   | 'interest_only_months'
 
-/** What `loanBody` reads: the form's values, the bank's terms left out for none. */
-export type LoanBodyValues = Omit<LoanFormValues, BankValueKey> &
-  Partial<Pick<LoanFormValues, BankValueKey>>
+type NetWorthValueKey = 'in_net_worth' | 'property_account_id'
+
+/** What `loanBody` reads: the form's values, the bank's terms and net worth left out for none. */
+export type LoanBodyValues = Omit<LoanFormValues, BankValueKey | NetWorthValueKey> &
+  Partial<Pick<LoanFormValues, BankValueKey | NetWorthValueKey>>
 
 /** The bank's terms of a loan as the page has them. */
 export type LoanBankTerms = Pick<
@@ -93,6 +102,9 @@ export interface EditableLoan {
   rate_periods?: StoredRatePeriod[]
   /** Its bank's terms, from the list's row. */
   bank?: LoanBankTerms
+  /** 1, 0 or null (not answered yet), and the property it paid for. */
+  in_net_worth?: number | null
+  property_account_id?: number | null
 }
 
 /** Whether the form holds the loan's own rate periods, so a save can send them. */
@@ -126,6 +138,9 @@ export const BLANK_LOAN: LoanFormValues = {
   bank_rounding: true,
   payout_date: '',
   interest_only_months: '',
+  // A new loan counts in net worth unless its switch is turned off.
+  in_net_worth: true,
+  property_account_id: '',
 }
 
 /** The types whose loans may have a residual value; 'annuity_residual' must. */
@@ -198,6 +213,13 @@ export function loanBody(
     interest_rate: numberOf(values.interest_rate),
     term_months: numberOf(values.term_months),
     start_date: values.start_date,
+    // Not answered yet stays so: the switch sends an answer once it is moved.
+    ...(typeof values.in_net_worth === 'boolean'
+      ? { in_net_worth: values.in_net_worth ? 1 : 0 }
+      : {}),
+    ...(values.property_account_id !== undefined
+      ? { property_account_id: numberOf(values.property_account_id) }
+      : {}),
     ...(withPeriods
       ? {
           rate_periods: values.rate_periods.map((period) => ({
@@ -364,6 +386,8 @@ export function createLoanForm(options: LoanFormOptions): LoanForm {
             start_date: (loan.start_date ?? '').slice(0, 10),
             rate_periods: (loan.rate_periods ?? []).map(periodValues),
             ...bankValues(loan.bank),
+            in_net_worth: loan.in_net_worth === 1 ? true : loan.in_net_worth === 0 ? false : null,
+            property_account_id: loan.property_account_id ? String(loan.property_account_id) : '',
           }
         : fresh
     )

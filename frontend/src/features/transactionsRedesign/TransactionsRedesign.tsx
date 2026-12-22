@@ -50,7 +50,7 @@ import PageTitle from '../../components/PageTitle'
 import PeriodOrbit from '../../components/PeriodOrbit'
 import ReconciliationModal from '../../components/ReconciliationModal'
 import { showReadOnlyNotice, Writable } from '../../components/WriteGate'
-import { knownAccountType } from '../../core/accountTypes'
+import { knownAccountType, moneyAccounts } from '../../core/accountTypes'
 import { createdRow, savedButNotShown } from '../../core/afterLostAnswer'
 import { api, apiPut, errorStatus, formatCurrency, getLocalCurrency, toast } from '../../core/api'
 import { ApiError, isAnswerLost, plainMessage } from '../../core/apiError'
@@ -411,7 +411,15 @@ export default function TransactionsRedesign() {
 
   const [formProfileId, setFormProfileId] = createSignal<number>(activeId())
   const formCategories = createMemo(() => rowsOfProfile(categories(), formProfileId()))
-  const formAccounts = createMemo(() => rowsOfProfile(accounts(), formProfileId()))
+  // The accounts a transaction can go in: money moves through them, not through a home or a car.
+  // The row being edited keeps its own, whatever it is.
+  const formAccounts = createMemo(() => {
+    const row = drawerMode() === 'edit' ? drawerTx() : null
+    return moneyAccounts(rowsOfProfile(accounts(), formProfileId()), [
+      row?.account_id,
+      row?.transfer_account_id,
+    ])
+  })
   const activeCategories = createMemo(() => rowsOfProfile(categories(), activeId()))
   const activeAccounts = createMemo(() => rowsOfProfile(accounts(), activeId()))
 
@@ -3501,7 +3509,7 @@ export default function TransactionsRedesign() {
       </Show>
 
       {/* Collapsible single-line Recurring strip */}
-      <RecurringStrip categories={activeCategories()} accounts={activeAccounts()} />
+      <RecurringStrip categories={activeCategories()} accounts={moneyAccounts(activeAccounts())} />
 
       {/* Inline flat hairline Bulk Action Bar */}
       <BulkBar

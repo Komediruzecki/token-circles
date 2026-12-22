@@ -25,6 +25,7 @@ import { readImportHandling } from '../../../../shared/importPlan'
 import { readSheetUrl, SHEET_EMPTY } from '../../../../shared/importSourceSchema'
 import { IMPORT_UPLOAD_MESSAGES } from '../../../../shared/importUpload'
 import { rawOccurrencesOf } from '../../../../shared/transactionSources'
+import { moneyAccounts } from '../../core/accountTypes'
 import { apiPut, getLocalCurrency, toast } from '../../core/api'
 import { ApiError, apiErrorFrom, plainMessage } from '../../core/apiError'
 import { apiFetch } from '../../core/apiFetch'
@@ -1669,8 +1670,9 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
       if (!res.ok) return
       const list = await res.json()
       if (Array.isArray(list)) {
+        // An import's rows go into accounts money moves through, never a home or a car.
         setBankAccounts(
-          list.map((a: Record<string, unknown>) => ({
+          moneyAccounts(list as Array<Record<string, unknown> & { id: number }>).map((a) => ({
             id: a.id as number,
             name: a.name as string,
             bank_name: (a.bank_name as string) ?? null,

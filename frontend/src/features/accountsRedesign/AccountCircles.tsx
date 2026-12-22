@@ -27,6 +27,8 @@ export interface AccountCirclesProps {
   hoveredId?: number | null
   onHoverChange?: (id: number | null) => void
   onSelect: (id: number) => void
+  /** The figure in the middle: net worth, when it holds more than the circles' money. */
+  centerTotal?: number
 }
 
 /** Whole-unit money formatting (no cents, e.g. €170,264), normalizing -0 to 0. */
@@ -85,7 +87,7 @@ export default function AccountCircles(props: AccountCirclesProps) {
 
   const model = createMemo(() => {
     const valid = props.accounts.filter((a) => Number.isFinite(a.balance))
-    const total = valid.reduce((sum, a) => sum + a.balance, 0)
+    const total = props.centerTotal ?? valid.reduce((sum, a) => sum + a.balance, 0)
     const maxAbs = Math.max(1, ...valid.map((a) => Math.abs(a.balance)))
     const sorted = [...valid].sort((a, b) => Math.abs(b.balance) - Math.abs(a.balance))
     const dual = sorted.length > 6

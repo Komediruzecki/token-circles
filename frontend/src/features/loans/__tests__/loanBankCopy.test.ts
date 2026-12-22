@@ -136,7 +136,7 @@ describe('what the forms send for the bank terms', () => {
     start_date: '2040-02-15',
   }
 
-  it('sends what it always sent for a loan with no type', () => {
+  it('sends what it always sent for a loan with no type, and its net worth answer', () => {
     expect(loanBody(basics)).toEqual({
       name: 'Flat',
       principal: 100000,
@@ -144,7 +144,12 @@ describe('what the forms send for the bank terms', () => {
       term_months: 120,
       start_date: '2040-02-15',
       rate_periods: [],
+      // A new loan counts unless its switch is turned off, with no property.
+      in_net_worth: 1,
+      property_account_id: null,
     })
+    // Not answered yet stays so: nothing is sent until the switch is moved.
+    expect(loanBody({ ...basics, in_net_worth: null })).not.toHaveProperty('in_net_worth')
   })
 
   it('sends the terms with a type, the residual only for a residual loan', () => {

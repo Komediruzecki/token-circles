@@ -44,6 +44,8 @@ export interface AccountFormValues {
   credit_limit: string
   /** The yearly interest rate on money owed, in percent, as typed. */
   credit_rate: string
+  /** A property's switch: whether it, and the loans that name it, count in net worth. */
+  in_net_worth: boolean
 }
 
 /** An account as the page holds one, to open it for editing. */
@@ -57,6 +59,7 @@ export interface EditableAccount {
   starting_date?: string | null
   credit_limit?: number | null
   credit_rate?: number | null
+  in_net_worth?: number | null
 }
 
 export interface AccountFormOptions {
@@ -65,8 +68,11 @@ export interface AccountFormOptions {
 }
 
 export type AccountForm = Form<AccountFormValues> & {
-  /** Fill the form for a new account, or with `account` to edit it. */
-  open: (account?: EditableAccount | null) => void
+  /**
+   * Fill the form for a new account, or with `account` to edit it. `preset` fills a new one's
+   * fields ("Add your home's value" opens it on Property).
+   */
+  open: (account?: EditableAccount | null, preset?: Partial<AccountFormValues>) => void
 }
 
 const BLANK: AccountFormValues = {
@@ -78,7 +84,12 @@ const BLANK: AccountFormValues = {
   balance: '',
   credit_limit: '',
   credit_rate: '',
+  in_net_worth: true,
 }
+
+/** Whether the form holds a property: a home or a car, worth its balance (migration 0075). */
+export const isPropertyForm = (values: Pick<AccountFormValues, 'type'>): boolean =>
+  values.type === 'property'
 
 const cents = (amount: number) => Math.round(amount * 100) / 100
 
@@ -112,6 +123,23 @@ function creditLine(values: AccountFormValues, fields: FieldErrors): Record<stri
  * starting balance as both.
  */
 function createBody(values: AccountFormValues): Built {
+  // A property is its name, its worth and the day it is worth that: no bank, no limit.
+  if (isPropertyForm(values)) {
+    const fields: FieldErrors = {}
+    const worth = values.starting_balance.trim() ? parseDecimalInput(values.starting_balance) : 0
+    if (worth === null) fields.starting_balance = ACCOUNT_MESSAGES.startingBalance
+    return {
+      body: {
+        name: values.name,
+        type: values.type,
+        currency: getLocalCurrency(),
+        starting_balance: worth ?? undefined,
+        starting_date: values.starting_date || null,
+        in_net_worth: values.in_net_worth ? 1 : 0,
+      },
+      fields,
+    }
+  }
   const fields: FieldErrors = {}
   const balance = values.balance.trim() ? parseDecimalInput(values.balance) : 0
   const starting = values.starting_balance.trim()
@@ -142,6 +170,18 @@ function createBody(values: AccountFormValues): Built {
  * the fix survives a recompute, and later transactions apply on top of it.
  */
 function editBody(values: AccountFormValues, account: EditableAccount): Built {
+  // A property's value changes by "Update value" (a balance check on its day), not here.
+  if (isPropertyForm(values)) {
+    return {
+      body: {
+        name: values.name,
+        type: values.type,
+        currency: getLocalCurrency(),
+        in_net_worth: values.in_net_worth ? 1 : 0,
+      },
+      fields: {},
+    }
+  }
   const fields: FieldErrors = {}
   const body: Record<string, unknown> = {
     name: values.name,
@@ -203,7 +243,7 @@ export function createAccountForm(options: AccountFormOptions): AccountForm {
     failure: "Couldn't save the account. Try again.",
   })
 
-  const open = (account?: EditableAccount | null) => {
+  const open = (account?: EditableAccount | null, preset?: Partial<AccountFormValues>) => {
     editing = account ?? null
     form.reset(
       account
@@ -219,8 +259,9 @@ export function createAccountForm(options: AccountFormOptions): AccountForm {
             balance: String(account.balance ?? ''),
             credit_limit: String(account.credit_limit ?? ''),
             credit_rate: String(account.credit_rate ?? ''),
+            in_net_worth: account.in_net_worth !== 0,
           }
-        : BLANK
+        : { ...BLANK, ...preset }
     )
   }
 

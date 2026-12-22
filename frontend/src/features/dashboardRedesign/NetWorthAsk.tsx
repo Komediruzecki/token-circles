@@ -15,6 +15,8 @@ export interface NetWorthAskProps {
   /** Why counting them failed, under the buttons. */
   error: string | null
   onCount: () => void
+  /** Add account on Property; the loans are counted once it is saved. */
+  onAddHome: () => void
   onClose: () => void
   class?: string
 }
@@ -77,6 +79,18 @@ export default function NetWorthAsk(props: NetWorthAskProps) {
           }}
         >
           {props.loans.length === 1 ? 'Count it' : 'Count them'}
+        </button>
+        <button
+          type="button"
+          class={shell.btnSecondary}
+          classList={{ [styles.action]: true }}
+          data-test-id="net-worth-ask-home"
+          disabled={props.busy}
+          onClick={() => {
+            props.onAddHome()
+          }}
+        >
+          Add your home's value
         </button>
       </div>
       <Show when={props.error}>

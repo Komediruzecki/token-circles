@@ -11,15 +11,19 @@
  * terms. It asks for the loan's type first, then only what that type needs, each with where the
  * bank's repayment plan shows it.
  */
-import { createEffect, createSignal, Index, on, Show } from 'solid-js'
+import { createEffect, createResource, createSignal, For, Index, on, Show } from 'solid-js'
+import { isPropertyAccount } from '../../../../shared/netWorth'
 import { Field, FormNotice, SubmitButton } from '../../components/form'
 import SupportContact from '../../components/SupportContact'
+import ToggleField from '../../components/ToggleField'
+import { answered } from '../../core/answered'
 import { apiGet, formatDate } from '../../core/api'
 import { useSheetViewport } from '../../core/visualViewport'
 import { dialogFocus } from '../../utils/dialogFocus'
 import { createLoanForm, hasBankTerms, periodDayHint, takesResidual } from './loanForm'
 import pageStyles from './LoanForm.module.css'
 import styles from './Loans.module.css'
+import type { NetWorthResponse } from '../../types/models'
 import type { LoanRow, StoredLoan } from './loanData'
 import type { LoanFormValues, LoanPrefill } from './loanForm'
 
@@ -63,6 +67,43 @@ export default function LoanForm(props: Props) {
   const [bankOpen, setBankOpen] = createSignal(false)
   const type = () => form.values.repayment_type
 
+  // The homes and cars of the loan's profile, for "Property", and the loans that already name
+  // each: the switch says what it takes along, since a property and its loans count together.
+  const [netWorthRows] = createResource(
+    () => props.loan?.profile_id ?? props.profileId ?? 0,
+    async (profileId) => {
+      const row = profileId ? { profileId } : undefined
+      const [accounts, worth] = await Promise.all([
+        apiGet<{ id: number; name: string; type: string }[]>('/api/accounts', 'active', row).catch(
+          () => []
+        ),
+        apiGet<NetWorthResponse>('/api/dashboard/net-worth', 'active', row).catch(() => null),
+      ])
+      return {
+        properties: (Array.isArray(accounts) ? accounts : []).filter((a) =>
+          isPropertyAccount(a.type)
+        ),
+        loans: worth?.loanLines ?? [],
+      }
+    }
+  )
+  const properties = () => answered(netWorthRows)?.properties ?? []
+  const takesAlong = (): string | undefined => {
+    const id = Number(form.values.property_account_id)
+    const home = properties().find((p) => p.id === id)
+    if (!home) return undefined
+    const others = (answered(netWorthRows)?.loans ?? [])
+      .filter(
+        (line) =>
+          line.property_account_id === id && line.id !== props.loan?.id && line.status === 'counted'
+      )
+      .map((line) => line.name)
+    const names = [home.name, ...others]
+    const list =
+      names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`
+    return `${list} with it`
+  }
+
   // Fill the form from the loan being edited, at once: it is typed into straight away. Its rate
   // periods come with a local-first row; in cloud mode they come from the loan's own read, which
   // then fills in the periods alone, so nothing typed meanwhile is overwritten.
@@ -92,6 +133,8 @@ export default function LoanForm(props: Props) {
           start_date: loan.start_date,
           rate_periods: known,
           bank,
+          in_net_worth: loan.listed.in_net_worth ?? null,
+          property_account_id: loan.listed.property_account_id ?? null,
         })
         setBankOpen(hasBankTerms(bank))
         if (props.focusRates) queueMicrotask(() => ratesRef?.scrollIntoView({ block: 'center' }))
@@ -410,6 +453,50 @@ export default function LoanForm(props: Props) {
             >
               Add a rate period
             </button>
+          </div>
+
+          <Show when={properties().length > 0}>
+            <Field
+              form={form}
+              name="property_account_id"
+              label="Property"
+              class={pageStyles.formGroup}
+              labelClass={pageStyles.formLabel}
+            >
+              {(control) => (
+                <select
+                  {...control}
+                  class={pageStyles.formControl}
+                  data-test-id="loans-form-property"
+                  value={form.values.property_account_id}
+                  onChange={(e) => form.set('property_account_id', e.currentTarget.value)}
+                >
+                  <option value="" selected={form.values.property_account_id === ''}>
+                    None
+                  </option>
+                  <For each={properties()}>
+                    {(home) => (
+                      <option
+                        value={String(home.id)}
+                        selected={form.values.property_account_id === String(home.id)}
+                      >
+                        {home.name}
+                      </option>
+                    )}
+                  </For>
+                </select>
+              )}
+            </Field>
+          </Show>
+
+          <div class={pageStyles.netWorth}>
+            <ToggleField
+              title="Counts in net worth"
+              description={takesAlong()}
+              checked={() => form.values.in_net_worth === true}
+              onChange={(value) => form.set('in_net_worth', value)}
+              data-test-id="loans-form-in-net-worth"
+            />
           </div>
 
           <div class={pageStyles.bank} data-test-id="loans-form-bank">

@@ -375,6 +375,7 @@ describe('an account of a type this build does not know', () => {
       'ib',
       'cash',
       'credit',
+      'property',
     ])
   })
 })

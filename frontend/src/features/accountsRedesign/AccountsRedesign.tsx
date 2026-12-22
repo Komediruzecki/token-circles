@@ -13,22 +13,32 @@
  *   account and click-to-inspect AccountDetailDrawer.
  * - Full WriteGate protection (no duplicate ViewOnlyBanner; App.tsx renders it above 'accounts').
  */
-import { createMemo, createSignal, For, Show } from 'solid-js'
+import { createMemo, createSignal, For, onCleanup, onMount, Show } from 'solid-js'
 import { takesCreditLine } from '../../../../shared/accountSchema'
 import { formatDate } from '../../../../shared/dateFormat'
+import { isPropertyAccount } from '../../../../shared/netWorth'
 import { Field, FormNotice, SubmitButton } from '../../components/form'
 import { GlobalHeaderActions } from '../../components/GlobalUtility/GlobalHeaderActions'
 import InfoTip, { InfoTipRow } from '../../components/InfoTip'
 import PageTitle from '../../components/PageTitle'
+import ToggleField from '../../components/ToggleField'
 import { Writable } from '../../components/WriteGate'
 import {
   ACCOUNT_TYPE_NAMES,
   accountTypeBadge,
   accountTypeIcon,
   knownAccountType,
+  moneyAccounts,
   PLAIN_ACCOUNT,
 } from '../../core/accountTypes'
-import { apiDelete, apiGet, errorStatus, getLocalCurrency, showToast } from '../../core/api'
+import {
+  apiDelete,
+  apiGet,
+  errorStatus,
+  formatCurrency,
+  getLocalCurrency,
+  showToast,
+} from '../../core/api'
 import { plainMessage } from '../../core/apiError'
 import { activeProfileId } from '../../core/apiProfileScope'
 import { useAppState } from '../../core/appStore'
@@ -44,14 +54,19 @@ import { normalizedTransactionAmount } from '../../core/transactionAmount'
 import { stickyPeriodBar } from '../../core/uiPrefs'
 import { useSheetViewport } from '../../core/visualViewport'
 import { dialogFocus } from '../../utils/dialogFocus'
-import { createAccountForm } from '../accountForm'
+import { localToday } from '../../utils/period'
+import { createAccountForm, isPropertyForm } from '../accountForm'
 import { BalanceCheckDialog, BalanceChecksList } from '../BalanceCheck'
+import { LoanIcon } from '../loans/LoanIcon'
+import { loansHash } from '../loans/loanRoute'
+import { asksToAddHome, countLoansAfterHome, forgetHomeLoans } from '../netWorthHome'
 import shell from '../redesignShell/RedesignShell.module.css'
 import { useStickyHeader } from '../redesignShell/useStickyHeader'
 import AccountCircles, { wholeMoney } from './AccountCircles'
 import AccountDetailDrawer, { transactionPresentationForAccount } from './AccountDetailDrawer'
 import styles from './AccountsRedesign.module.css'
 import type { CheckedPeriodList } from '../../../../shared/checkedPeriod'
+import type { NetWorthResponse } from '../../types/models'
 import type { BalanceCheckItem } from '../BalanceCheck'
 import type { AccountTransaction, RedesignedAccount } from './AccountDetailDrawer'
 
@@ -65,12 +80,14 @@ const ACCOUNT_FILTERS: readonly { id: AccountFilter; label: string }[] = [
   { id: 'credit', label: 'Credit' },
 ]
 
-type AccountRoleGroup = 'Cash & Checking' | 'Savings & Investments' | 'Credit' | 'Other'
+type AccountRoleGroup =
+  'Cash & Checking' | 'Savings & Investments' | 'Credit' | 'Property' | 'Other'
 
 const ROLE_GROUP_ORDER: readonly AccountRoleGroup[] = [
   'Cash & Checking',
   'Savings & Investments',
   'Credit',
+  'Property',
   'Other',
 ]
 
@@ -79,7 +96,17 @@ function roleGroupOf(type: string): AccountRoleGroup {
   if (known === 'giro' || known === 'cash') return 'Cash & Checking'
   if (known === 'savings' || known === 'ib') return 'Savings & Investments'
   if (known === 'credit') return 'Credit'
+  if (known === 'property') return 'Property'
   return 'Other'
+}
+
+/** A counted loan as the Accounts list shows it: what it owes, and its next payment. */
+interface OwedLoan {
+  id: number
+  name: string
+  owed: number
+  nextPayment: number | null
+  nextDate: string | null
 }
 
 function matchesAccountFilter(type: string, filter: AccountFilter): boolean {
@@ -117,6 +144,12 @@ export default function AccountsRedesign() {
     opening?: boolean
   } | null>(null)
   const [modalMode, setModalMode] = createSignal<'add' | 'edit' | null>(null)
+  const [editedId, setEditedId] = createSignal<number | null>(null)
+  /** Net worth's parts and lines (/api/dashboard/net-worth): the loans each property carries. */
+  const [worth, setWorth] = createSignal<NetWorthResponse | null>(null)
+  const [loanRows, setLoanRows] = createSignal<
+    { id: number; monthly_payment?: number; next_payment_date?: string | null }[]
+  >([])
 
   useSheetViewport(() => modalMode() !== null)
 
@@ -125,19 +158,24 @@ export default function AccountsRedesign() {
     const seq = ++loadSeq
     setLoadError(null)
     try {
-      const [accountsRes, txRes, profilesRes, checksRes, waitingRes] = await Promise.all([
-        apiGet<RedesignedAccount[]>('/api/accounts'),
-        apiGet<
-          | AccountTransaction[]
-          | { transactions?: AccountTransaction[]; rows?: AccountTransaction[] }
-        >('/api/transactions?limit=500').catch(() => []),
-        // Shared with App's household list, which follows the same changes (core/profileList.ts).
-        sharedProfileList().catch((): Array<{ id: number; name: string }> => []),
-        apiGet<{ checks: BalanceCheckItem[] }>('/api/balance-checks').catch(() => ({
-          checks: [],
-        })),
-        listWaiting().catch((): CheckedPeriodList | null => null),
-      ])
+      const [accountsRes, txRes, profilesRes, checksRes, waitingRes, worthRes, loansRes] =
+        await Promise.all([
+          apiGet<RedesignedAccount[]>('/api/accounts'),
+          apiGet<
+            | AccountTransaction[]
+            | { transactions?: AccountTransaction[]; rows?: AccountTransaction[] }
+          >('/api/transactions?limit=500').catch(() => []),
+          // Shared with App's household list, which follows the same changes (core/profileList.ts).
+          sharedProfileList().catch((): Array<{ id: number; name: string }> => []),
+          apiGet<{ checks: BalanceCheckItem[] }>('/api/balance-checks').catch(() => ({
+            checks: [],
+          })),
+          listWaiting().catch((): CheckedPeriodList | null => null),
+          apiGet<NetWorthResponse>('/api/dashboard/net-worth').catch(() => null),
+          apiGet<{ id: number; monthly_payment?: number; next_payment_date?: string | null }[]>(
+            '/api/loans'
+          ).catch(() => []),
+        ])
       if (seq !== loadSeq) return
       const txList = Array.isArray(txRes) ? txRes : (txRes?.transactions ?? txRes?.rows ?? [])
       setAccounts(Array.isArray(accountsRes) ? accountsRes : [])
@@ -145,6 +183,8 @@ export default function AccountsRedesign() {
       setProfiles(Array.isArray(profilesRes) ? profilesRes : [])
       setBalanceChecks(Array.isArray(checksRes?.checks) ? checksRes.checks : [])
       setWaiting(waitingRes)
+      setWorth(worthRes)
+      setLoanRows(Array.isArray(loansRes) ? loansRes : [])
     } catch (err) {
       if (seq !== loadSeq) return
       setLoadError(plainMessage(err, "Couldn't load your accounts. Try again."))
@@ -171,16 +211,69 @@ export default function AccountsRedesign() {
     }
   )
 
+  // "Add your home's value" waits here for a property: saved, the loans it named are counted;
+  // shut without one, they are forgotten.
+  let homeWanted = false
   const closeModal = () => {
+    if (homeWanted) {
+      homeWanted = false
+      forgetHomeLoans()
+    }
     setModalMode(null)
   }
 
-  const accountForm = createAccountForm({ onSaved: closeModal })
+  const accountForm = createAccountForm({
+    onSaved: () => {
+      const home = homeWanted && isPropertyForm(accountForm.values) && modalMode() === 'add'
+      if (home) {
+        homeWanted = false
+        setModalMode(null)
+        // Each write tells the pages that read loans; the list here reads again.
+        void countLoansAfterHome().then(() => loadAccounts())
+      } else {
+        closeModal()
+      }
+    },
+  })
+
+  /** `#accounts?add=property`: Add account opens on Property, worth on today. */
+  const openFromHash = () => {
+    if (!asksToAddHome(window.location.hash)) return
+    history.replaceState(null, '', '#accounts')
+    if (activeIsReadOnly()) return
+    homeWanted = true
+    accountForm.open(null, { type: 'property', starting_date: localToday() })
+    setEditedId(null)
+    setModalMode('add')
+  }
+  onMount(() => {
+    openFromHash()
+    window.addEventListener('hashchange', openFromHash)
+  })
+  onCleanup(() => {
+    window.removeEventListener('hashchange', openFromHash)
+  })
 
   const openAccountModal = (account: RedesignedAccount | null) => {
     if (activeIsReadOnly()) return
     accountForm.open(account)
+    setEditedId(account?.id ?? null)
     setModalMode(account ? 'edit' : 'add')
+  }
+
+  /**
+   * What a property's switch takes along: the counted loans that name it ("Sample Home Loan with
+   * it"). Undefined when it carries none.
+   */
+  const propertyTakesAlong = (): string | undefined => {
+    const id = editedId()
+    const names = (worth()?.loanLines ?? [])
+      .filter((line) => line.property_account_id === id && line.status !== 'unanswered')
+      .map((line) => line.name)
+    if (names.length === 0) return undefined
+    const list =
+      names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`
+    return `${list} with it`
   }
 
   usePageAdds('accounts', {
@@ -243,8 +336,30 @@ export default function AccountsRedesign() {
     return map
   })
 
+  // The accounts money moves through, and the homes and cars beside them (migration 0075).
+  const moneyList = createMemo(() => moneyAccounts(accounts()))
+  const propertyList = createMemo(() => accounts().filter((a) => isPropertyAccount(a.type)))
+  /** The counted loans, with what each owes today and its next payment. */
+  const owedLoans = createMemo<OwedLoan[]>(() => {
+    const plans = new Map(loanRows().map((loan) => [loan.id, loan]))
+    return (worth()?.loanLines ?? [])
+      .filter((line) => line.status === 'counted' && line.owed > 0)
+      .map((line) => ({
+        id: line.id,
+        name: line.name,
+        owed: line.owed,
+        nextPayment: plans.get(line.id)?.monthly_payment ?? null,
+        nextDate: plans.get(line.id)?.next_payment_date ?? null,
+      }))
+  })
+  /**
+   * Someone with a property or a counted loan sees net worth first, then money, property and what
+   * is owed. Everyone else keeps the page as it was.
+   */
+  const netWorthMode = createMemo(() => propertyList().length > 0 || owedLoans().length > 0)
+
   // KPI computations (whole-unit summaries across all loaded accounts).
-  const totalBalance = createMemo(() => accounts().reduce((sum, a) => sum + a.balance, 0))
+  const totalBalance = createMemo(() => moneyList().reduce((sum, a) => sum + a.balance, 0))
 
   const cashAccounts = createMemo(() =>
     accounts().filter((a) => {
@@ -253,6 +368,12 @@ export default function AccountsRedesign() {
     })
   )
   const cashTotal = createMemo(() => cashAccounts().reduce((sum, a) => sum + a.balance, 0))
+  /** Money in accounts of a type this build does not know: with cash, so the four add up. */
+  const otherMoney = createMemo(() =>
+    moneyList()
+      .filter((a) => knownAccountType(a.type) === null)
+      .reduce((sum, a) => sum + a.balance, 0)
+  )
 
   const savingsInvestAccounts = createMemo(() =>
     accounts().filter((a) => {
@@ -266,6 +387,11 @@ export default function AccountsRedesign() {
 
   const creditAccounts = createMemo(() =>
     accounts().filter((a) => knownAccountType(a.type) === 'credit')
+  )
+  const creditTotal = createMemo(() => creditAccounts().reduce((sum, a) => sum + a.balance, 0))
+  /** What is owed: the cards, less what the counted loans still owe. */
+  const owedTotal = createMemo(
+    () => creditTotal() - owedLoans().reduce((sum, loan) => sum + loan.owed, 0)
   )
   const debtTotal = createMemo(() =>
     accounts()
@@ -348,6 +474,7 @@ export default function AccountsRedesign() {
         countLabel: `${groupAccounts.length} ${groupAccounts.length === 1 ? 'account' : 'accounts'}`,
         total: groupAccounts.reduce((sum, a) => sum + a.balance, 0),
         accounts: groupAccounts,
+        loans: [] as OwedLoan[],
       }))
     }
 
@@ -355,12 +482,29 @@ export default function AccountsRedesign() {
       const groupAccounts = list.filter((a) => roleGroupOf(a.type) === groupName)
       return {
         key: `role-${groupName}`,
-        title: groupName,
+        title: groupName as string,
         countLabel: null as string | null,
         total: groupAccounts.reduce((sum, a) => sum + a.balance, 0),
         accounts: groupAccounts,
+        loans: [] as OwedLoan[],
       }
-    }).filter((g) => g.accounts.length > 0)
+    })
+      .filter((g) => g.accounts.length > 0)
+      .concat(
+        // The counted loans, under all accounts: what each owes, and its next payment.
+        filter() === 'all' && owedLoans().length > 0
+          ? [
+              {
+                key: 'loans',
+                title: 'Loans',
+                countLabel: null,
+                total: -owedLoans().reduce((sum, loan) => sum + loan.owed, 0),
+                accounts: [] as RedesignedAccount[],
+                loans: owedLoans(),
+              },
+            ]
+          : []
+      )
   })
 
   const selectedAccount = createMemo(() => {
@@ -397,6 +541,18 @@ export default function AccountsRedesign() {
     } else {
       setSearchQuery('')
     }
+  }
+
+  /** What a loan owes, with the minus the amounts carry: "−€170,010". */
+  const owedWhole = (amount: number) => `\u2212${wholeMoney(amount)}`
+  /** A payment's day: "1 Jan" this year, with its year in another ("1 Jan 2028"). */
+  const nextDay = (day: string) =>
+    day.slice(0, 4) === localToday().slice(0, 4) ? formatDate(day, 'dayMonth') : formatDate(day)
+
+  /** A property's line under its name: the day its value is from ("Value from 22 Dec"). */
+  const valueFrom = (account: RedesignedAccount): string => {
+    const day = account.anchor_date || account.starting_date?.slice(0, 10) || null
+    return day ? `Value from ${formatDate(day, 'dayMonth')}` : accountTypeBadge(account.type)
   }
 
   const latestActivityCue = (account: RedesignedAccount): string => {
@@ -643,68 +799,140 @@ export default function AccountsRedesign() {
         aria-labelledby={`accounts-tab-${filter()}`}
       >
         <div class={shell.pageGrid}>
-          {/* Unified 4-cell flat hairline KPI strip */}
-          <section
-            class={`${shell.kpiStrip} ${shell.cols4} ${shell.c12} ${styles.accountsKpiStrip}`}
-            aria-label="Account summary"
-            data-test-id="accounts-summary"
-            data-tour="accounts-summary"
+          <Show
+            when={netWorthMode()}
+            fallback={
+              <>
+                {/* Unified 4-cell flat hairline KPI strip */}
+                <section
+                  class={`${shell.kpiStrip} ${shell.cols4} ${shell.c12} ${styles.accountsKpiStrip}`}
+                  aria-label="Account summary"
+                  data-test-id="accounts-summary"
+                  data-tour="accounts-summary"
+                >
+                  <div
+                    class={`${shell.kpiCell} ${styles.accountsKpiCell}`}
+                    data-test-id="summary-total-balance"
+                  >
+                    <span class={shell.kpiLabel}>Total balance</span>
+                    <span
+                      class={`${shell.kpiValue} ${styles.accountsKpiValue}`}
+                      data-test-id="summary-balance-value"
+                    >
+                      {wholeMoney(totalBalance())}
+                    </span>
+                    <span class={`${shell.kpiSub} ${styles.kpiSubHide}`}>
+                      {accounts().length}{' '}
+                      {accounts().length === 1 ? 'active account' : 'active accounts'}
+                    </span>
+                  </div>
+
+                  <div
+                    class={`${shell.kpiCell} ${styles.accountsKpiCell}`}
+                    data-test-id="summary-cash"
+                  >
+                    <span class={shell.kpiLabel}>Cash & checking</span>
+                    <span class={`${shell.kpiValue} ${styles.accountsKpiValue}`}>
+                      {wholeMoney(cashTotal())}
+                    </span>
+                    <span class={`${shell.kpiSub} ${styles.kpiSubHide}`}>
+                      {cashAccounts().length}{' '}
+                      {cashAccounts().length === 1 ? 'liquid account' : 'liquid accounts'}
+                    </span>
+                  </div>
+
+                  <div
+                    class={`${shell.kpiCell} ${styles.accountsKpiCell}`}
+                    data-test-id="summary-savings-invest"
+                  >
+                    <span class={shell.kpiLabel}>Savings & invest</span>
+                    <span class={`${shell.kpiValue} ${styles.accountsKpiValue}`}>
+                      {wholeMoney(savingsInvestTotal())}
+                    </span>
+                    <span class={`${shell.kpiSub} ${styles.kpiSubHide}`}>
+                      {savingsInvestAccounts().length}{' '}
+                      {savingsInvestAccounts().length === 1
+                        ? 'long-term account'
+                        : 'long-term accounts'}
+                    </span>
+                  </div>
+
+                  <div
+                    class={`${shell.kpiCell} ${styles.accountsKpiCell}`}
+                    data-test-id="summary-credit-debt"
+                  >
+                    <span class={shell.kpiLabel}>Credit & debt</span>
+                    <span
+                      class={`${shell.kpiValue} ${styles.accountsKpiValue}`}
+                      classList={{ [shell.kpiExpense]: debtTotal() < 0 }}
+                    >
+                      {wholeMoney(debtTotal())}
+                    </span>
+                    <span class={`${shell.kpiSub} ${styles.kpiSubHide}`}>
+                      {creditUtilizationSub()}
+                    </span>
+                  </div>
+                </section>
+              </>
+            }
           >
-            <div
-              class={`${shell.kpiCell} ${styles.accountsKpiCell}`}
-              data-test-id="summary-total-balance"
+            {/* Net worth first, then the four parts it is made of: they add up to it. */}
+            <section
+              class={`${shell.kpiStrip} ${shell.c12} ${styles.accountsKpiStrip} ${styles.worthStrip}`}
+              aria-label="Account summary"
+              data-test-id="accounts-summary"
+              data-tour="accounts-summary"
             >
-              <span class={shell.kpiLabel}>Total balance</span>
-              <span
-                class={`${shell.kpiValue} ${styles.accountsKpiValue}`}
-                data-test-id="summary-balance-value"
+              <div
+                class={`${shell.kpiCell} ${styles.accountsKpiCell} ${styles.worthCell} ${styles.worthFirst}`}
+                data-test-id="summary-net-worth"
               >
-                {wholeMoney(totalBalance())}
-              </span>
-              <span class={`${shell.kpiSub} ${styles.kpiSubHide}`}>
-                {accounts().length} {accounts().length === 1 ? 'active account' : 'active accounts'}
-              </span>
-            </div>
-
-            <div class={`${shell.kpiCell} ${styles.accountsKpiCell}`} data-test-id="summary-cash">
-              <span class={shell.kpiLabel}>Cash & checking</span>
-              <span class={`${shell.kpiValue} ${styles.accountsKpiValue}`}>
-                {wholeMoney(cashTotal())}
-              </span>
-              <span class={`${shell.kpiSub} ${styles.kpiSubHide}`}>
-                {cashAccounts().length}{' '}
-                {cashAccounts().length === 1 ? 'liquid account' : 'liquid accounts'}
-              </span>
-            </div>
-
-            <div
-              class={`${shell.kpiCell} ${styles.accountsKpiCell}`}
-              data-test-id="summary-savings-invest"
-            >
-              <span class={shell.kpiLabel}>Savings & invest</span>
-              <span class={`${shell.kpiValue} ${styles.accountsKpiValue}`}>
-                {wholeMoney(savingsInvestTotal())}
-              </span>
-              <span class={`${shell.kpiSub} ${styles.kpiSubHide}`}>
-                {savingsInvestAccounts().length}{' '}
-                {savingsInvestAccounts().length === 1 ? 'long-term account' : 'long-term accounts'}
-              </span>
-            </div>
-
-            <div
-              class={`${shell.kpiCell} ${styles.accountsKpiCell}`}
-              data-test-id="summary-credit-debt"
-            >
-              <span class={shell.kpiLabel}>Credit & debt</span>
-              <span
-                class={`${shell.kpiValue} ${styles.accountsKpiValue}`}
-                classList={{ [shell.kpiExpense]: debtTotal() < 0 }}
+                <span class={shell.kpiLabel}>Net worth</span>
+                <span class={`${shell.kpiValue} ${styles.accountsKpiValue}`}>
+                  {wholeMoney(worth()?.totalNetWorth ?? totalBalance())}
+                </span>
+              </div>
+              <div
+                class={`${shell.kpiCell} ${styles.accountsKpiCell} ${styles.worthCell}`}
+                data-test-id="summary-cash"
               >
-                {wholeMoney(debtTotal())}
-              </span>
-              <span class={`${shell.kpiSub} ${styles.kpiSubHide}`}>{creditUtilizationSub()}</span>
-            </div>
-          </section>
+                <span class={shell.kpiLabel}>Cash & checking</span>
+                <span class={`${shell.kpiValue} ${styles.accountsKpiValue}`}>
+                  {wholeMoney(cashTotal() + otherMoney())}
+                </span>
+              </div>
+              <div
+                class={`${shell.kpiCell} ${styles.accountsKpiCell} ${styles.worthCell}`}
+                data-test-id="summary-savings-invest"
+              >
+                <span class={shell.kpiLabel}>Savings & invest</span>
+                <span class={`${shell.kpiValue} ${styles.accountsKpiValue}`}>
+                  {wholeMoney(savingsInvestTotal())}
+                </span>
+              </div>
+              <div
+                class={`${shell.kpiCell} ${styles.accountsKpiCell} ${styles.worthCell}`}
+                data-test-id="summary-property"
+              >
+                <span class={shell.kpiLabel}>Property</span>
+                <span class={`${shell.kpiValue} ${styles.accountsKpiValue}`}>
+                  {wholeMoney(worth()?.property ?? 0)}
+                </span>
+              </div>
+              <div
+                class={`${shell.kpiCell} ${styles.accountsKpiCell} ${styles.worthCell}`}
+                data-test-id="summary-owed"
+              >
+                <span class={shell.kpiLabel}>Owed</span>
+                <span
+                  class={`${shell.kpiValue} ${styles.accountsKpiValue}`}
+                  classList={{ [shell.kpiExpense]: owedTotal() < 0 }}
+                >
+                  {owedTotal() < 0 ? owedWhole(-owedTotal()) : wholeMoney(owedTotal())}
+                </span>
+              </div>
+            </section>
+          </Show>
 
           <Show
             when={!loading() || accounts().length > 0}
@@ -760,7 +988,8 @@ export default function AccountsRedesign() {
                   </InfoTipRow>
                 </div>
                 <AccountCircles
-                  accounts={accounts()}
+                  accounts={moneyList()}
+                  centerTotal={netWorthMode() ? worth()?.totalNetWorth : undefined}
                   hoveredId={hoveredAccountId()}
                   onHoverChange={setHoveredAccountId}
                   onSelect={(id) => setDrawerAccountId(id)}
@@ -805,7 +1034,11 @@ export default function AccountsRedesign() {
                               {(count) => <span class={styles.groupHeadCount}>{count()}</span>}
                             </Show>
                           </span>
-                          <span class={styles.groupHeadTotal}>{wholeMoney(group.total)}</span>
+                          <span class={styles.groupHeadTotal}>
+                            {group.key === 'loans'
+                              ? owedWhole(-group.total)
+                              : wholeMoney(group.total)}
+                          </span>
                         </div>
 
                         <For each={group.accounts}>
@@ -897,7 +1130,11 @@ export default function AccountsRedesign() {
                                       </span>
                                     </Show>
                                   </div>
-                                  <span class={styles.acctLast}>{latestActivityCue(account)}</span>
+                                  <span class={styles.acctLast}>
+                                    {isPropertyAccount(account.type)
+                                      ? valueFrom(account)
+                                      : latestActivityCue(account)}
+                                  </span>
                                 </div>
 
                                 <div class={styles.acctRight}>
@@ -910,7 +1147,9 @@ export default function AccountsRedesign() {
                                   </span>
                                   <Show
                                     when={
-                                      account.anchor_date && account.anchor_source !== 'migrated'
+                                      account.anchor_date &&
+                                      account.anchor_source !== 'migrated' &&
+                                      !isPropertyAccount(account.type)
                                     }
                                   >
                                     <span class={styles.acctMeta}>
@@ -936,6 +1175,52 @@ export default function AccountsRedesign() {
                               </div>
                             )
                           }}
+                        </For>
+
+                        <For each={group.loans}>
+                          {(loan) => (
+                            <a
+                              class={styles.accountRow}
+                              href={loansHash({ loanId: loan.id, tab: 'compare' } as never)}
+                              data-test-id="accounts-loan-row"
+                            >
+                              <span class={styles.acctIconTile} aria-hidden="true">
+                                <LoanIcon size={17} />
+                              </span>
+                              <div class={styles.acctCopy}>
+                                <div class={styles.acctTop}>
+                                  <span class={styles.acctLoanName}>{loan.name}</span>
+                                </div>
+                                <Show when={loan.nextPayment !== null && loan.nextDate}>
+                                  <span class={styles.acctLast}>
+                                    {`${formatCurrency(loan.nextPayment ?? 0, getLocalCurrency())} on ${nextDay(loan.nextDate ?? '')}`}
+                                  </span>
+                                </Show>
+                              </div>
+                              <div class={styles.acctRight}>
+                                <span
+                                  class={`${styles.acctBal} ${styles.toneExpense}`}
+                                  data-test-id="accounts-loan-owed"
+                                >
+                                  {owedWhole(loan.owed)}
+                                </span>
+                              </div>
+                              <span class={styles.chev} aria-hidden="true">
+                                <svg
+                                  viewBox="0 0 24 24"
+                                  width="15"
+                                  height="15"
+                                  fill="none"
+                                  stroke="currentColor"
+                                  stroke-width="2"
+                                  stroke-linecap="round"
+                                  stroke-linejoin="round"
+                                >
+                                  <path d="M9 6l6 6-6 6" />
+                                </svg>
+                              </span>
+                            </a>
+                          )}
                         </For>
                       </div>
                     )}
@@ -1062,7 +1347,18 @@ export default function AccountsRedesign() {
                     {...control}
                     class={`${shell.ctrlSelect} ${styles.formSelect}`}
                     value={accountForm.values.type}
-                    onInput={(e) => accountForm.set('type', e.currentTarget.value)}
+                    onInput={(e) => {
+                      const type = e.currentTarget.value
+                      accountForm.set('type', type)
+                      // A home's worth is on a day: today, until the person says another.
+                      if (
+                        type === 'property' &&
+                        modalMode() === 'add' &&
+                        !accountForm.values.starting_date
+                      ) {
+                        accountForm.set('starting_date', localToday())
+                      }
+                    }}
                   >
                     <Show when={knownAccountType(accountForm.values.type) === null}>
                       <option value={accountForm.values.type} selected disabled>
@@ -1074,6 +1370,7 @@ export default function AccountsRedesign() {
                     <option value="ib">{ACCOUNT_TYPE_NAMES.ib}</option>
                     <option value="cash">{ACCOUNT_TYPE_NAMES.cash}</option>
                     <option value="credit">{ACCOUNT_TYPE_NAMES.credit}</option>
+                    <option value="property">{ACCOUNT_TYPE_NAMES.property}</option>
                   </select>
                 )}
               </Field>
@@ -1134,30 +1431,36 @@ export default function AccountsRedesign() {
                 </Field>
               </Show>
 
-              <Field
-                form={accountForm}
-                name="bank_name"
-                label="Bank / Institution"
-                class={styles.formGroup}
-                labelClass={styles.formLabel}
-              >
-                {(control) => (
-                  <input
-                    {...control}
-                    type="text"
-                    class={shell.textInput}
-                    placeholder="e.g., Nordbank, Adria Bank"
-                    value={accountForm.values.bank_name}
-                    onInput={(e) => accountForm.set('bank_name', e.currentTarget.value)}
-                  />
-                )}
-              </Field>
+              <Show when={!isPropertyForm(accountForm.values)}>
+                <Field
+                  form={accountForm}
+                  name="bank_name"
+                  label="Bank / Institution"
+                  class={styles.formGroup}
+                  labelClass={styles.formLabel}
+                >
+                  {(control) => (
+                    <input
+                      {...control}
+                      type="text"
+                      class={shell.textInput}
+                      placeholder="e.g., Nordbank, Adria Bank"
+                      value={accountForm.values.bank_name}
+                      onInput={(e) => accountForm.set('bank_name', e.currentTarget.value)}
+                    />
+                  )}
+                </Field>
+              </Show>
 
               <Show when={modalMode() === 'add'}>
                 <Field
                   form={accountForm}
                   name="starting_balance"
-                  label={`Starting Balance (${getLocalCurrency()})`}
+                  label={
+                    isPropertyForm(accountForm.values)
+                      ? `Worth (${getLocalCurrency()})`
+                      : `Starting Balance (${getLocalCurrency()})`
+                  }
                   class={styles.formGroup}
                   labelClass={styles.formLabel}
                 >
@@ -1175,73 +1478,87 @@ export default function AccountsRedesign() {
                 </Field>
               </Show>
 
-              <Field
-                form={accountForm}
-                name="starting_date"
-                label="Starting Date"
-                class={styles.formGroup}
-                labelClass={styles.formLabel}
-              >
-                {(control) => (
-                  <input
-                    {...control}
-                    type="date"
-                    class={shell.textInput}
-                    value={accountForm.values.starting_date}
-                    onInput={(e) => accountForm.set('starting_date', e.currentTarget.value)}
-                  />
-                )}
-              </Field>
+              <Show when={!isPropertyForm(accountForm.values) || modalMode() === 'add'}>
+                <Field
+                  form={accountForm}
+                  name="starting_date"
+                  label={isPropertyForm(accountForm.values) ? 'On' : 'Starting Date'}
+                  class={styles.formGroup}
+                  labelClass={styles.formLabel}
+                >
+                  {(control) => (
+                    <input
+                      {...control}
+                      type="date"
+                      class={shell.textInput}
+                      value={accountForm.values.starting_date}
+                      onInput={(e) => accountForm.set('starting_date', e.currentTarget.value)}
+                    />
+                  )}
+                </Field>
+              </Show>
 
-              <Field
-                form={accountForm}
-                name="balance"
-                label={`Current Balance (${getLocalCurrency()})`}
-                class={styles.formGroup}
-                labelClass={styles.formLabel}
-                hintClass={styles.formHint}
-                hint={
-                  [
-                    accountForm.values.type === 'credit'
-                      ? 'Money you owe on the card is a balance below zero, like -350.'
-                      : '',
-                    modalMode() === 'edit'
-                      ? 'Correcting this adjusts the starting balance so your transaction history stays intact.'
-                      : '',
-                  ]
-                    .filter(Boolean)
-                    .join(' ') || undefined
-                }
-              >
-                {(control) => (
-                  <input
-                    {...control}
-                    type="text"
-                    inputMode="decimal"
-                    class={shell.textInput}
-                    placeholder="0.00"
-                    value={accountForm.values.balance}
-                    onInput={(e) => accountForm.set('balance', e.currentTarget.value)}
-                  />
-                )}
-              </Field>
-
-              <div class={styles.formGroup}>
-                <label class={styles.formLabel} for="account-balance-currency">
-                  Balance Currency
-                </label>
-                <input
-                  id="account-balance-currency"
-                  type="text"
-                  class={`${shell.textInput} ${styles.readOnlyInput}`}
-                  value={getLocalCurrency()}
-                  readOnly
-                  aria-label="Balance currency"
+              <Show when={isPropertyForm(accountForm.values) && modalMode() === 'edit'}>
+                <ToggleField
+                  title="Counts in net worth"
+                  description={propertyTakesAlong()}
+                  checked={() => accountForm.values.in_net_worth}
+                  onChange={(value) => accountForm.set('in_net_worth', value)}
+                  data-test-id="account-in-net-worth"
                 />
-                <p class={styles.formHint}>
-                  Account balances use the base currency selected in Settings.
-                </p>
-              </div>
+              </Show>
+
+              <Show when={!isPropertyForm(accountForm.values)}>
+                <Field
+                  form={accountForm}
+                  name="balance"
+                  label={`Current Balance (${getLocalCurrency()})`}
+                  class={styles.formGroup}
+                  labelClass={styles.formLabel}
+                  hintClass={styles.formHint}
+                  hint={
+                    [
+                      accountForm.values.type === 'credit'
+                        ? 'Money you owe on the card is a balance below zero, like -350.'
+                        : '',
+                      modalMode() === 'edit'
+                        ? 'Correcting this adjusts the starting balance so your transaction history stays intact.'
+                        : '',
+                    ]
+                      .filter(Boolean)
+                      .join(' ') || undefined
+                  }
+                >
+                  {(control) => (
+                    <input
+                      {...control}
+                      type="text"
+                      inputMode="decimal"
+                      class={shell.textInput}
+                      placeholder="0.00"
+                      value={accountForm.values.balance}
+                      onInput={(e) => accountForm.set('balance', e.currentTarget.value)}
+                    />
+                  )}
+                </Field>
+
+                <div class={styles.formGroup}>
+                  <label class={styles.formLabel} for="account-balance-currency">
+                    Balance Currency
+                  </label>
+                  <input
+                    id="account-balance-currency"
+                    type="text"
+                    class={`${shell.textInput} ${styles.readOnlyInput}`}
+                    value={getLocalCurrency()}
+                    readOnly
+                    aria-label="Balance currency"
+                  />
+                  <p class={styles.formHint}>
+                    Account balances use the base currency selected in Settings.
+                  </p>
+                </div>
+              </Show>
 
               <div class={shell.modalFooter}>
                 <button type="button" class={shell.btnSecondary} onClick={closeModal}>

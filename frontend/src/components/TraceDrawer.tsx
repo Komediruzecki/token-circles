@@ -37,6 +37,8 @@ export interface TraceBreakdownItem {
   filter?: TransactionFilterParams
   /** A short second line under the label that carries a value ("€50,000 of it yours"). */
   detail?: string
+  /** Where the row goes, in the app ("#accounts?add=property"): the drawer shuts on the way. */
+  href?: string
 }
 
 /** One list of a breakdown in parts (net worth's money, property and loans), with its sum. */
@@ -144,6 +146,7 @@ function needsClientNarrowing(filter: TransactionFilterParams): boolean {
 function BreakdownItems(props: {
   items: readonly TraceBreakdownItem[]
   onOpen: (item: TraceBreakdownItem, filter: TransactionFilterParams) => void
+  onLeave: () => void
 }) {
   const inner = (item: TraceBreakdownItem) => (
     <>
@@ -171,7 +174,25 @@ function BreakdownItems(props: {
   return (
     <For each={props.items}>
       {(item) => (
-        <Show when={item.filter} fallback={<div class={styles.breakdownRow}>{inner(item)}</div>}>
+        <Show
+          when={item.filter}
+          fallback={
+            <Show when={item.href} fallback={<div class={styles.breakdownRow}>{inner(item)}</div>}>
+              {(href) => (
+                <a
+                  class={`${styles.breakdownRow} ${styles.breakdownClickable} ${styles.breakdownLink}`}
+                  href={href()}
+                  data-test-id="trace-drawer-link"
+                  onClick={() => {
+                    props.onLeave()
+                  }}
+                >
+                  {inner(item)}
+                </a>
+              )}
+            </Show>
+          }
+        >
           {(itemFilter) => (
             <button
               type="button"
@@ -420,7 +441,11 @@ export default function TraceDrawer(props: TraceDrawerProps) {
                     </div>
                     <Show when={group.items.length > 0}>
                       <div class={styles.breakdownList}>
-                        <BreakdownItems items={group.items} onOpen={openItem} />
+                        <BreakdownItems
+                          items={group.items}
+                          onOpen={openItem}
+                          onLeave={props.onClose}
+                        />
                       </div>
                     </Show>
                   </div>
@@ -432,7 +457,11 @@ export default function TraceDrawer(props: TraceDrawerProps) {
                 <div class={styles.section} data-test-id="trace-drawer-breakdown">
                   <h3 class={styles.sectionTitle}>Breakdown</h3>
                   <div class={styles.breakdownList}>
-                    <BreakdownItems items={trace().breakdown ?? []} onOpen={openItem} />
+                    <BreakdownItems
+                      items={trace().breakdown ?? []}
+                      onOpen={openItem}
+                      onLeave={props.onClose}
+                    />
                   </div>
                 </div>
               </Show>

@@ -86,6 +86,7 @@ import {
   monthHasEntries,
   takeWeekOneMonth,
 } from '../dashboardMonth'
+import { addHomeValue } from '../netWorthHome'
 import { missedBills, primeActivityBills, refreshActivityFeeds } from './activityStore'
 import { dashboardBills } from './dashboardBills'
 import DashboardCard from './DashboardCard'
@@ -1130,6 +1131,9 @@ export default function DashboardRedesign() {
           busy={askBusy()}
           error={askError()}
           onCount={() => void countLoans()}
+          onAddHome={() => {
+            addHomeValue(askLoans())
+          }}
           onClose={closeAsk}
           class={styles.netWorthAsk}
         />
