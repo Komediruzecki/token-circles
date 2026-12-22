@@ -57,8 +57,9 @@ const card = (page: Page, name: string): Locator =>
   page.getByTestId('loans-item').filter({
     has: page.getByTestId('loans-item-name').getByText(name, { exact: true }),
   })
+/** The card's Show chart button (the name opens the loan). */
 const toggle = (page: Page, name: string): Locator =>
-  card(page, name).getByTestId('loans-item-name')
+  card(page, name).getByTestId('loans-item-chart-toggle')
 const chart = (page: Page): Locator => page.getByTestId('loans-item-chart')
 const menu = (page: Page): Locator => page.getByTestId('loans-menu')
 
@@ -274,6 +275,23 @@ test.describe('the chart under a loan card', () => {
     await opener.click()
     await expect(chart(page)).toBeVisible()
     await opener.click()
+    await expect(chart(page)).toHaveCount(0)
+  })
+
+  // The name (and the card around it) used to open the chart. It opens the loan now; Show chart
+  // has a button of its own.
+  test('the name opens the loan, not the chart, and Back returns to the name where it was', async ({
+    page,
+  }) => {
+    const name = card(page, 'zz-chart-c').getByTestId('loans-item-name')
+    await name.scrollIntoViewIfNeeded()
+    const before = await page.evaluate(() => window.scrollY)
+    await name.click()
+    await expect(page).toHaveURL(/#loans\/\d+\/compare(\?|$)/)
+    await expect(chart(page)).toHaveCount(0)
+    await page.goBack()
+    await expect(card(page, 'zz-chart-c').getByTestId('loans-item-name')).toBeFocused()
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(before)
     await expect(chart(page)).toHaveCount(0)
   })
 

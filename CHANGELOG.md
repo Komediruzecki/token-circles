@@ -10,6 +10,7 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **A loan's page keeps out of your way.** The payments seen fold into one line with their real count and the last date, and open in place to every one of them. Tap a loan's name to open it; Show chart has a button of its own, and on a phone the add button no longer covers What if.
 - **Dashboard's Summary reads as one list.** Each figure's change shows in full under it, Net worth says it is today's, and a press anywhere on a row picks the figure the chart shows.
 - **Your next step folds, and Views can switch it off.** Fold the card on Overview to its step, or switch it off in Views. Either way it stays put after a reload, and Reset to defaults brings it back. Reset also says when there is nothing to reset, and confirms when it has put the view back.
 

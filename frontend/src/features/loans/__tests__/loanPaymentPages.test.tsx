@@ -13,7 +13,7 @@
 import { render } from 'solid-js/web'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { loanStatus } from '../../../../../shared/loanSchedule'
-import { apiGet, apiPost } from '../../../core/api'
+import { apiGet, apiPost, formatDate } from '../../../core/api'
 import { setCurrentProfile, setPage, setProfiles } from '../../../core/appStore'
 import { __resetDataVersionsForTest } from '../../../core/dataVersions'
 import { getDB } from '../../../core/storage/idb'
@@ -67,7 +67,12 @@ afterEach(() => {
 const PROFILE = { profileId: 1 }
 
 /** A loan whose schedule pays on the 6th, a bill for it taken on the 10th, and two charges. */
-async function seedLoanPayment(options: { paidThisMonth: boolean; profileId?: number }) {
+async function seedLoanPayment(options: {
+  paidThisMonth: boolean
+  profileId?: number
+  /** The payments' dates; the two months before (or ending) this one when left out. */
+  dates?: string[]
+}) {
   const PROFILE = { profileId: options.profileId ?? 1 }
   const loan = await apiPost<{ id: number }>(
     '/api/loans',
@@ -81,12 +86,16 @@ async function seedLoanPayment(options: { paidThisMonth: boolean; profileId?: nu
     PROFILE
   )
   await apiPost('/api/bills', { name: 'Sample Water', amount: 30, dueDate: '2026-12-20' }, PROFILE)
+  const dates =
+    options.dates ??
+    (options.paidThisMonth ? ['2026-11-10', '2026-12-10'] : ['2026-10-10', '2026-11-10'])
   const bill = await apiPost<{ id: number }>(
     '/api/bills',
     {
       name: 'Car loan',
       amount: 640,
-      dueDate: '2026-10-10',
+      // Due on the first payment's month, or the oldest one, when a test names its own.
+      dueDate: options.dates?.[0] ?? '2026-10-10',
       day_of_month: 10,
       frequency: 'monthly',
       type: 'bill',
@@ -94,7 +103,6 @@ async function seedLoanPayment(options: { paidThisMonth: boolean; profileId?: nu
     },
     PROFILE
   )
-  const dates = options.paidThisMonth ? ['2026-11-10', '2026-12-10'] : ['2026-10-10', '2026-11-10']
   for (const date of dates) {
     const tx = await apiPost<{ id: number }>(
       '/api/transactions',
@@ -173,6 +181,7 @@ describe('the Loans page', () => {
     })
 
     expect(squash(q('loan-payment-status')?.textContent)).toBe('Paid this month · 10 Dec')
+    q('loan-payment-history-toggle')!.click()
     expect(all('loan-payment-history-row').map((r) => squash(r.textContent))).toEqual([
       expect.stringContaining('640.00'),
       expect.stringContaining('640.00'),
@@ -210,6 +219,51 @@ describe('the Loans page', () => {
   })
 })
 
+describe('the payments seen', () => {
+  // The list sat open in the middle of the loan's page, in the way of What if, and stopped at 12
+  // without saying so (LoanPaymentPanel.tsx).
+  it('is one line with the real count and the last date, and opens in place to every payment', async () => {
+    const dates = Array.from({ length: 14 }, (_, i) => {
+      const month = 11 + i // 2025-11 to 2026-12
+      const year = 2025 + Math.floor((month - 1) / 12)
+      return `${String(year)}-${String(((month - 1) % 12) + 1).padStart(2, '0')}-10`
+    })
+    const { loanId } = await seedLoanPayment({ paidThisMonth: true, dates })
+    await mountLoans(`#loans/${String(loanId)}`)
+    await vi.waitFor(() => {
+      expect(q('loan-payment-history-toggle')).not.toBeNull()
+    })
+    const toggle = q('loan-payment-history-toggle')!
+    expect(squash(toggle.textContent)).toBe(
+      `14 payments seen · last on ${formatDate('2026-12-10')}`
+    )
+    expect(toggle.getAttribute('aria-expanded')).toBe('false')
+    expect(all('loan-payment-history-row')).toHaveLength(0)
+
+    toggle.click()
+    expect(toggle.getAttribute('aria-expanded')).toBe('true')
+    expect(all('loan-payment-history-row')).toHaveLength(14)
+    // Newest first.
+    expect(squash(all('loan-payment-history-row')[0].textContent)).toContain(
+      formatDate('2026-12-10')
+    )
+
+    toggle.click()
+    expect(all('loan-payment-history-row')).toHaveLength(0)
+  })
+
+  it('says one payment in the singular', async () => {
+    const { loanId } = await seedLoanPayment({ paidThisMonth: true, dates: ['2026-12-10'] })
+    await mountLoans(`#loans/${String(loanId)}`)
+    await vi.waitFor(() => {
+      expect(q('loan-payment-history-toggle')).not.toBeNull()
+    })
+    expect(squash(q('loan-payment-history-toggle')!.textContent)).toBe(
+      `1 payment seen · last on ${formatDate('2026-12-10')}`
+    )
+  })
+})
+
 describe('in a household', () => {
   it("reads the loan's payment in the loan's own profile, not the active one", async () => {
     const db = await getDB()
@@ -225,6 +279,7 @@ describe('in a household', () => {
       expect(q('loan-payment-panel')).not.toBeNull()
     })
     expect(squash(q('loan-payment-status')?.textContent)).toBe('Paid this month · 10 Dec')
+    q('loan-payment-history-toggle')!.click()
     expect(all('loan-payment-history-row')).toHaveLength(2)
 
     // The page changes only the active profile's loans, so the note is said and the button is not.

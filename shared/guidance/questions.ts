@@ -118,7 +118,7 @@ export const FREE_MONEY_QUESTIONS: Readonly<
         title: 'Check the 3rd pillar pension bonus',
         check: '3rd pillar state bonus',
         question:
-          'Do you contribute to a voluntary 3rd pillar pension fund (treći stup)? Croatia adds a 15% state bonus each year on up to EUR 663.61 you put in (up to EUR 99.54 extra).',
+          'Do you contribute to a voluntary 3rd pillar pension fund? Croatia adds a 15% state bonus each year on up to EUR 663.61 you put in (up to EUR 99.54 extra).',
         options: [
           { label: 'Yes', answer: 'taken' },
           { label: 'No', answer: 'not-taken' },

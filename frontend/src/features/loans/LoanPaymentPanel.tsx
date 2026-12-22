@@ -9,7 +9,7 @@
  * Nothing shows for a loan with no bound payment. The reads follow the bills, loans and
  * transactions counters, so a payment linked anywhere in the app shows here without a reload.
  */
-import { createResource, For, Show } from 'solid-js'
+import { createResource, createSignal, createUniqueId, For, Show } from 'solid-js'
 import {
   bankAmountOf,
   bankDayFrom,
@@ -29,6 +29,7 @@ import {
   dayMismatchLine,
   NOT_SEEN_YET,
   paidThisMonthLine,
+  paymentsSeenLine,
   useDayLabel,
 } from './loanPaymentCopy'
 import type { LoanPaymentBill, LoanPaymentRow } from '../../../../shared/loanPayments'
@@ -148,6 +149,8 @@ export interface LoanPaymentPanelProps {
 /** The loan page's section about the payment the bank takes. */
 export function LoanPaymentPanel(props: LoanPaymentPanelProps) {
   const bound = createBoundPayment(() => props.loan)
+  const [historyOpen, setHistoryOpen] = createSignal(false)
+  const historyId = createUniqueId()
 
   const check = () => {
     const b = bound.latest
@@ -217,18 +220,46 @@ export function LoanPaymentPanel(props: LoanPaymentPanelProps) {
               </div>
             )}
           </Show>
+          {/* One line that opens in place: open, the list sat in the middle of the page, in the way
+              of What if, and stopped at 12 without saying so. Newest first, every one. */}
           <Show when={b().payments.length > 0}>
-            <h2 class={styles.historyTitle}>Payments seen</h2>
-            <ul class={styles.history} data-test-id="loan-payment-history">
-              <For each={b().payments.slice(0, 12)}>
-                {(payment) => (
-                  <li class={styles.historyRow} data-test-id="loan-payment-history-row">
-                    <span>{formatDate(payment.paid_date)}</span>
-                    <span>{props.money(payment.amount)}</span>
-                  </li>
-                )}
-              </For>
-            </ul>
+            <button
+              type="button"
+              class={styles.historyToggle}
+              aria-expanded={historyOpen()}
+              aria-controls={historyId}
+              data-test-id="loan-payment-history-toggle"
+              onClick={() => setHistoryOpen((open) => !open)}
+            >
+              <span>{paymentsSeenLine(b().payments.length, b().payments[0].paid_date)}</span>
+              <svg
+                class={styles.historyChevron}
+                classList={{ [styles.historyChevronOpen]: historyOpen() }}
+                width="16"
+                height="16"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M6 9l6 6 6-6" />
+              </svg>
+            </button>
+            <Show when={historyOpen()}>
+              <ul id={historyId} class={styles.history} data-test-id="loan-payment-history">
+                <For each={b().payments}>
+                  {(payment) => (
+                    <li class={styles.historyRow} data-test-id="loan-payment-history-row">
+                      <span>{formatDate(payment.paid_date)}</span>
+                      <span>{props.money(payment.amount)}</span>
+                    </li>
+                  )}
+                </For>
+              </ul>
+            </Show>
           </Show>
         </section>
       )}

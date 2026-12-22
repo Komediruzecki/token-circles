@@ -440,8 +440,8 @@ export default function LoanForm(props: Props) {
             <Show when={bankOpen()}>
               <div id="loan-form-bank" class={pageStyles.bankBody}>
                 <p class={pageStyles.periodsHint}>
-                  Have the repayment plan from your bank (otplatni plan)? Copy a few numbers from it
-                  and every row here follows the bank's own rounding, cent for cent.
+                  Copy a few numbers from your bank's repayment plan, and every row here follows the
+                  bank's own rounding, cent for cent.
                 </p>
                 <Field
                   form={form}
@@ -449,7 +449,7 @@ export default function LoanForm(props: Props) {
                   label="Loan type"
                   class={pageStyles.formGroup}
                   labelClass={pageStyles.formLabel}
-                  hint="Named at the top of the plan: anuitet, s ostatkom vrijednosti, or jednaki obroci (rate). Equal principal repays the same principal each month, so its installments fall."
+                  hint="Named at the top of the plan: annuity, annuity with a residual value, or equal principal. Equal principal repays the same principal each month, so its installments fall."
                 >
                   {(control) => (
                     <select
@@ -480,7 +480,7 @@ export default function LoanForm(props: Props) {
                       label="Residual value"
                       class={pageStyles.formGroup}
                       labelClass={pageStyles.formLabel}
-                      hint="What the last installment repays on top. The plan lists it as ostatak vrijednosti."
+                      hint="What the last installment repays on top. The plan lists it as the residual value."
                     >
                       {(control) => (
                         <input
@@ -502,7 +502,7 @@ export default function LoanForm(props: Props) {
                     label="Payout date (optional)"
                     class={pageStyles.formGroup}
                     labelClass={pageStyles.formLabel}
-                    hint="The day the bank paid the loan out (datum isplate). Interest up to the first installment period is charged once, as interim interest."
+                    hint="The day the bank paid the loan out. Interest up to the first installment period is charged once, as interim interest."
                   >
                     {(control) => (
                       <input
@@ -521,7 +521,7 @@ export default function LoanForm(props: Props) {
                     label="Interest-only months (optional)"
                     class={pageStyles.formGroup}
                     labelClass={pageStyles.formLabel}
-                    hint="Months at the start when you pay only interest (poček). The plan shows them with no principal."
+                    hint="Months at the start when you pay only interest. The plan shows them with no principal."
                   >
                     {(control) => (
                       <input
@@ -542,7 +542,7 @@ export default function LoanForm(props: Props) {
                     label="Monthly rate"
                     class={pageStyles.formGroup}
                     labelClass={pageStyles.formLabel}
-                    hint="The plan says proporcionalna or konformna kamatna stopa. Most are proportional."
+                    hint="The plan names its monthly rate proportional or conformal. Most are proportional."
                   >
                     {(control) => (
                       <select

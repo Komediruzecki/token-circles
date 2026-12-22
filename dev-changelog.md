@@ -9,6 +9,54 @@ All notable changes to Token Circles are documented here. The format is based on
 
 ## [Unreleased]
 
+### Loans: the payments seen fold away, the card opens the loan, nothing under the add button, English copy
+
+- **Payments seen** (`LoanPaymentPanel.tsx`). The list sat open in the middle of a loan's page,
+  above What if, could not be folded, and stopped at 12 rows without saying so
+  (`payments.slice(0, 12)`). It is one line now, a button with `aria-expanded` and a chevron:
+  "14 payments seen · last on 10 Dec 2026" (`loanPaymentCopy.paymentsSeenLine`, the real count
+  and the newest payment's date). Pressed, it opens the list in place, every payment, newest first
+  (the Worker's `paymentsOf` order). Folded by default, so What if gets the room. Not a tab: the
+  payments are to sit on their installment's row in Month by month later, and a tab would go.
+- **The card** (`LoansOverview.tsx`). The loan's name was the card's button, its `::after` laid
+  over the whole card, and a press anywhere on it opened the loan's chart under the card; the
+  ring did nothing of its own. Now the name opens the loan (`onOpen`, its Compare tab, as the
+  route's default), and its overlay still covers the card, ring included, so the card is one
+  target and one tab stop. The chart has a button of its own in the card's foot
+  (`loans-item-chart-toggle`): the chart icon, "Show chart" or "Hide chart" and a chevron,
+  `aria-expanded`, `aria-controls`, and the loan's name in its accessible name ("Show chart: Home
+  loan"), 44 px tall. It carries `data-loan-toggle`, so Escape still gives it focus back.
+  `loans-card-hint` (screen readers only, "Shows its payments on a chart") described the name and
+  is gone with that meaning. The card's pull handle went with it. What if stays the shortcut to
+  Compare. Back from a loan opened by its name returns to the scroll position it was opened from,
+  with focus on its name (`Loans.tsx`, `backTo`). The Loans tour's list step says "Open one to see
+  it in full, or Show chart for its payments"; its anchors are unchanged.
+- **The add button over What if** (the phone layout from #906). At 390x655 the floating add button
+  (322 to 374 px across, 587 to 639 down) covered the first card's What if (267 to 347, 584 to 620) by 25 x 33 px, as the card's buttons sat at its bottom-right corner. On a phone
+  (`max-width: 720px`) the card's foot is a column and its buttons start at its left: Show chart at
+  86 to 221 and What if at 225 to 305, clear of the button at 390x655, 390x844 and 360x800. The
+  Compare tab's own What if row was clear of the button at rest at all three sizes, so nothing
+  changed there.
+- **English only, until translations exist.** UI text named the Croatian terms of a bank's
+  repayment plan and a pension pillar. Changed:
+  - `LoanForm.tsx`: "(otplatni plan)" taken out of the bank-match line; the loan type's hint names
+    the English types ("annuity, annuity with a residual value, or equal principal"); "ostatak
+    vrijednosti", "datum isplate", "poček" and "proporcionalna or konformna kamatna stopa" become
+    "the residual value", nothing, nothing, and "proportional or conformal".
+  - `shared/guidance/questions.ts`: "(treći stup)" taken out of the 3rd pillar question.
+    Kept, as they read Croatian statements: import categorisation, bank formats and region
+    detection, the import column names (`importMapping.ts`), the cash-withdrawal and transfer
+    matchers (`recurringPayments.ts`, `transferLinks.ts`), and comments. `englishOnlyCopy.test.ts`
+    scans every string literal and JSX text in `frontend/src` and `shared` outside those files for
+    Croatian letters and the plan's words; it finds the seven above on main's copy.
+- **Tests.** `loanPaymentPages.test.tsx` (the line with the real count and the last date, opening
+  to all 14, one payment in the singular); `loansPage.test.tsx` (the name opens the loan and not
+  the chart, Back returns focus to it; the chart button names its loan); `englishOnlyCopy.test.ts`;
+  Playwright `loan-chart.spec.ts` (the chart cases through the new button, and the name opening
+  the loan with Back to the same scroll position and focus), `loan-phone.spec.ts` (at 390x655 and
+  360x800 the add button meets none of the first card's buttons; at 390x655 it fails with main's
+  stylesheet) and `loan-bank-exact.spec.ts` (the hints' English words).
+
 ### The Summary card as one ledger list, and one info glyph for the whole app (#915)
 
 The owner picked direction A ("Ledger rows") from a mockup round on 21 December 2026.
