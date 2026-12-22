@@ -11,6 +11,7 @@ import { outbound } from '../../../../../shared/contract/outbound'
 import { DELETED_KEY, fillRichAccount, KEPT_KEY } from '../../../../../shared/contract/richAccount'
 import { canonical, describeDiff, diffTables } from '../../../../../shared/contract/tableDiff'
 import { readUploadedSheet } from '../../../../../shared/importUpload'
+import { theme } from '../../theme'
 import { getDB, IndexedDBAdapter } from '../idb.js'
 import { routeApiRequest } from '../localApiRouter.js'
 import type { Row, Tables } from '../../../../../shared/contract/tableDiff'
@@ -319,29 +320,27 @@ describe("local-first's whole backup, every object store", () => {
     expect(after.receipts.map((r) => r.file_data)).toEqual(before.receipts.map((r) => r.file_data))
   })
 
-  // Known bug, pinned: a restore keeps the file's settings rows in the backup extensions, and the
-  // next backup sends those rows for the settings this browser keeps itself (theme, language,
-  // currency, primary_currency), as they were at the restore. The file's `settings` holds the
-  // values as they are now, but the Worker's restore reads the rows (worker/src/backup.ts), so a
-  // move to an account gets the base currency of the earlier restore. It predates v6 (v5.17.6
-  // idb.ts exportData has the same branch). Remove `.fails` in the change that fixes it.
-  it.fails('a backup taken after a restore carries the settings as they are now', async () => {
+  // The rows a restore parks went into every later backup in place of the browser's own settings, and
+  // the Worker's restore reads the rows (worker/src/backup.ts): a move to an account got the base
+  // currency of the earlier restore. More of the rule in exportAfterRestore.test.ts.
+  it('a backup taken after a restore carries the settings as they are now', async () => {
     await emptyBrowser()
     const db = await getDB()
     await db.add('profiles', { id: 1, name: 'Me', created_at: '2026-01-01' })
     const me: ContractApi = apiFor(1, () => me)
-    expect((await me.put('/api/settings', { currency: 'EUR', theme: 'dark' })).status).toBe(200)
+    expect((await me.put('/api/settings', { currency: 'EUR' })).status).toBe(200)
+    theme.setTheme('dark')
     const first = (await me.unscoped.get('/api/export')).body as ExportData
     await new IndexedDBAdapter().importData(JSON.parse(JSON.stringify(first)))
     const [profile] = (await (await getDB()).getAll('profiles')) as Row[]
     const back = apiFor(Number(profile.id), () => back)
-    expect((await back.put('/api/settings', { currency: 'USD', theme: 'light' })).status).toBe(200)
+    expect((await back.put('/api/settings', { currency: 'USD' })).status).toBe(200)
+    theme.setTheme('light')
 
     const second = (await back.unscoped.get('/api/export')).body as ExportData
     expect(second.settings).toMatchObject({ currency: 'USD', theme: 'light' })
     const rowsOf = (key: string) =>
       (second.settingsRows ?? []).filter((r) => r.key === key).map((r) => r.value)
-    // Fails today: both read EUR and dark, the values at the restore.
     expect(rowsOf('currency')).toEqual(['USD'])
     expect(rowsOf('theme')).toEqual(['light'])
   })

@@ -842,7 +842,7 @@ export function createSettingsState() {
     setRestoringBackup(true)
     try {
       const adapter = await getStorageAdapter()
-      const outcome = await adapter.importData(data)
+      const outcome = await adapter.importData(data, appState.currentProfile?.name)
       // A shared profile whose household is gone came back private, and a receipt can come back
       // without its file: say so once the page is back (restoreNotice.ts), since the reload clears
       // any toast shown now.

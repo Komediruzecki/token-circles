@@ -66,7 +66,6 @@ import {
 } from '../../../../shared/peopleLedger'
 import { clashingProfileName, distinctProfileNames } from '../../../../shared/profileSchema'
 import {
-  belongsToOneProfile,
   isProfileSettingKey,
   localProfileSettingKey,
   PROFILE_SETTING_KEYS,
@@ -91,6 +90,7 @@ import {
   STORAGE_UPGRADING_EVENT,
 } from '../apiError'
 import { householdProfileIds, storedProfileSelection } from '../apiProfileScope'
+import { theme } from '../theme'
 import {
   ANCHORS_STORE,
   anchorsOfAccount,
@@ -105,6 +105,7 @@ import {
   BACKUP_EXTENSION_SETTINGS_KEY,
   BACKUP_VERSION,
   backupExtensionsFrom,
+  backupSettingsRows,
   decodeBase64,
   exportReceiptFiles,
   readBackupExtensions,
@@ -125,6 +126,7 @@ import {
   localDay,
   planExampleProfiles,
 } from './exampleSeed'
+import { openRestoredProfile } from './restoredProfile'
 import { addKeepingIds, asRetirementGoalRow, isLegacyRetirementGoal } from './retirementGoalRows'
 import { StorageBlockedError } from './storageTrouble'
 import { DEFAULT_PROFILE_NAME, fileUnfiledRows } from './unfiledProfileRows'
@@ -3993,7 +3995,6 @@ export class IndexedDBAdapter implements StorageAdapter {
     )
     const filterExtensionByProfile = (source: Record<string, unknown>[]) =>
       pids ? source.filter((row) => pids.has(Number(row.profile_id))) : source
-    const extensionSettingsRows = filterExtensionByProfile(extensions.settingsRows)
     // A setting of one profile carries it in its key (`retirement_settings:<id>`,
     // `achievements:<id>`): it goes in the file only with its profile, and only under it. Every
     // other setting is the whole browser's, so every exported profile's.
@@ -4003,32 +4004,14 @@ export class IndexedDBAdapter implements StorageAdapter {
         return owner === null || !pids || pids.has(owner)
       })
     ) as typeof settings
-    const settingRow = (key: string, value: unknown, profileId: number) => ({
-      key,
-      value: typeof value === 'string' ? value : JSON.stringify(value),
-      profile_id: profileId,
-    })
-    const settingsRows =
-      extensionSettingsRows.length > 0
-        ? [
-            // A cloud backup's rows, kept since its restore, carry the settings the Worker keeps
-            // per profile and this browser does not. A profile's plan and badges are this
-            // browser's own and kept current here; the copy in those rows is as old as the restore.
-            ...extensionSettingsRows.filter((row) => !belongsToOneProfile(String(row.key))),
-            ...exportedProfiles.flatMap((profile) =>
-              Object.entries(exportedSettings)
-                .filter(([key]) => profileOfSettingKey(key) === profile.id)
-                .map(([key, value]) => settingRow(key, value, profile.id))
-            ),
-          ]
-        : exportedProfiles.flatMap((profile) =>
-            Object.entries(exportedSettings)
-              .filter(([key]) => {
-                const owner = profileOfSettingKey(key)
-                return owner === null || owner === profile.id
-              })
-              .map(([key, value]) => settingRow(key, value, profile.id))
-          )
+    // The app keeps the theme beside the settings, which answer a fixed one.
+    exportedSettings.theme = theme.isDark() ? 'dark' : 'light'
+    const settingsRows = backupSettingsRows(
+      exportedProfiles.map((profile) => profile.id),
+      exportedSettings,
+      new Set(rawSettings.map((row) => String(row.key))),
+      extensions
+    )
     const loanRatePeriods = exportedLoans.flatMap((loan) =>
       Array.isArray(loan.rate_periods)
         ? loan.rate_periods.map((period: Record<string, unknown>) => ({
@@ -4141,7 +4124,7 @@ export class IndexedDBAdapter implements StorageAdapter {
     }
   }
 
-  async importData(data: ExportData): Promise<RestoreOutcome> {
+  async importData(data: ExportData, open?: string): Promise<RestoreOutcome> {
     validateBackupForLocalRestore(data)
     const db = await getDB()
     /** The receipts whose file in the backup had no bytes, by name (RestoreOutcome). */
@@ -4221,7 +4204,7 @@ export class IndexedDBAdapter implements StorageAdapter {
     ]
     const stores = requestedStores.filter((store) => db.objectStoreNames.contains(store))
     const tx = db.transaction(stores, 'readwrite')
-    let firstProfileId: number | undefined
+    const restoredIds: number[] = []
     try {
       for (const store of stores) await tx.objectStore(store).clear()
 
@@ -4245,10 +4228,9 @@ export class IndexedDBAdapter implements StorageAdapter {
             ...(mark === 'low' || mark === 'mid' || mark === 'high' ? { example_tier: mark } : {}),
           })) as number
           profileIdMap.set(oldId, newId)
+          restoredIds.push(newId)
         }
       }
-
-      firstProfileId = profileIdMap.values().next().value
 
       // Helper: remap profile_id on imported records
       const remap = <T extends { profile_id?: unknown }>(record: T): T => {
@@ -4722,6 +4704,7 @@ export class IndexedDBAdapter implements StorageAdapter {
           emergencyFundConfig: remapExtensionRows(extensions.emergencyFundConfig),
           customReports: extensions.customReports,
           settingsRows: remapExtensionRows(extensions.settingsRows),
+          givenSettings: extensions.givenSettings,
         },
       })
 
@@ -4735,9 +4718,13 @@ export class IndexedDBAdapter implements StorageAdapter {
       await tx.done.catch(() => undefined)
       throw error
     }
-    if (firstProfileId) localStorage.setItem('currentProfileId', String(firstProfileId))
+    openRestoredProfile(data.profiles, restoredIds, open)
     // Local-first has no households, so no profile here is shared, and none comes back private.
-    return { profiles_made_private: [], receipts_without_file: receiptsWithoutFile }
+    return {
+      profile_ids: restoredIds,
+      profiles_made_private: [],
+      receipts_without_file: receiptsWithoutFile,
+    }
   }
 
   // ---- Cleanup ----
