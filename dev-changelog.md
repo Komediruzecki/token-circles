@@ -42,6 +42,19 @@ All notable changes to Token Circles are documented here. The format is based on
 - **"Typical, 2018" is an option of its own** at the top of First registered and Runs on, so 2018 can
   be picked and no new year moves it. CO2 is asked for only where the registration goes by it (petrol
   and diesel from 2010, `goesByCo2`), and "N typed" beside Advanced counts only fields that are there.
+- **From the person's own entries** (`shared/carCosts/entries.ts`, `words.ts`). `GET
+/api/calculator/car-costs/entries` answers with sums, never rows: the twelve calendar months before
+  this one, of those the tracked ones, by category, payee and bill, plus the active bills and the loans
+  still being repaid, for the profiles in view. `foundRows` makes the rows of the list and what each
+  name suggests, in English and Croatian; a plain match is ticked beforehand, "Gas" and "Garage" ask,
+  and a car has one loan, the one with the most left. An entry counts once, a loan's installments
+  never. Fewer than three tracked months make no average, so then only bills and loans are found.
+- **Nothing counts until it is ticked.** The decisions are `picks` in the plan (`carPlanState.ts`,
+  up to 300), kept for a profile out of view too. A typed figure stands in front of an entry, and
+  taking it away goes back to the entry. A restore on the Worker gives them the new ids
+  (`withPicksMoved`). The list (`FoundSheet.tsx`) also finds a category, payee or bill by its name.
+- **What the entries say about the fields**: Still owed lists the loans, and the distance the ticked
+  fuel buys is offered where it is 5% or more from the one on the page.
 - **`MobileVerdictBar`** takes `away`: the bar also shows while the figures are still below the
   screen. The other calculators don't set it. On a page with a palette it is a strip under the header,
   from edge to edge, instead of a floating card.
@@ -52,7 +65,8 @@ All notable changes to Token Circles are documented here. The format is based on
   line, every rounding, every field's limits), `road`, `typedNumber`, `carWords`, `carCostsPage`, a
   contract scenario on both runtimes, `worker/test/car-costs.test.ts` (shares, the person's year, a
   restored backup) and `tests/redesign/car-costs.spec.ts` (320 to 1280 px, nine-digit amounts, the
-  dashes 3:1 on the tarmac).
+  dashes 3:1 on the tarmac). For the entries: `carCostsWords`, `carCostsEntries`, `carFound` (from the
+  entries to the figure), and a second contract scenario.
 
 ### Example data is made up, by rule
 

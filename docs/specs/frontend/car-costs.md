@@ -20,6 +20,7 @@ costs.
 | Arithmetic (parts, rounding, readings, registration) | `shared/carCosts/model.ts`                           |
 | What a person typed, its checks and defaults         | `shared/carCosts/plan.ts`                            |
 | Typical figures, each with its source and date       | `shared/carCosts/typical.json`, read by `typical.ts` |
+| What entries, bills and loans say about the car      | `shared/carCosts/entries.ts`, names in `words.ts`    |
 | Page                                                 | `frontend/src/features/carCosts/`                    |
 | Local-first route                                    | `frontend/src/core/storage/handlers/carCosts.ts`     |
 | Worker route                                         | `worker/src/routes/car-costs.ts`                     |
@@ -42,8 +43,21 @@ costs.
 | CAR-011 | A typed worth never moves; from six months on, the day it was typed stands under its label                                  | Must |
 | CAR-012 | What is typical is an answer of its own in a list, so the same value can be picked and then stays                           | Must |
 | CAR-013 | An answer still being typed when the page goes is saved, or taken up by the next page in the same tab within a minute       | Must |
+| CAR-014 | Entries, bills and loans are only suggested: nothing of them counts before the person ticks it                              | Must |
+| CAR-015 | An entry counts once, whatever else is ticked, and a loan's installments are never a running cost                           | Must |
+| CAR-016 | A typed figure wins over an entry, an entry over a typical figure; taking the typed one away goes back to the entry         | Must |
+| CAR-017 | A partner's entries count only while their profile is in view, and the choice is kept while it is not                       | Must |
+| CAR-018 | The page works when the entries can't be read, says so, and asks again on a press                                           | Must |
 
-## 4. Changing a typical figure
+## 4. What a name suggests
+
+`shared/carCosts/words.ts` reads the names of categories, payees, bills and loans, in English and
+Croatian. "Car insurance" is the car's; "Insurance" alone is not. "Gas" and "Garage" can mean two
+things, so the list asks. A pass, a train or a ride is getting around without the car. A word goes in
+there with a line in `frontend/src/core/__tests__/carCostsWords.test.ts` for what it must match and
+one for what it must not.
+
+## 5. Changing a typical figure
 
 Prices, fees and rates live in `shared/carCosts/typical.json`, one entry each with `value`, `asOf`,
 `checked` and either a `source` or `"basis": "chosen"` for a round figure no published one was found

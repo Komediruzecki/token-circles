@@ -209,6 +209,9 @@ export function partLine(part: CarPart, car: Car, plan: CarPlan, currency: strin
 /** One euro in `currency`, by the app's approximate rates, or null when it has none. */
 const perEuro = (currency: string): number | null => convertWithStaticRates(1, 'EUR', currency)
 
+/** Whether the typical figures, which are euros, can be said in `currency`. */
+export const hasRate = (currency: string): boolean => perEuro(currency) !== null
+
 /** The typical price of a litre or a kWh in `currency`, to its own decimals. */
 export function typicalPrice(power: CarPower, currency: string): number {
   const digits =

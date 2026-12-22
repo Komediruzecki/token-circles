@@ -26,12 +26,14 @@ import {
   worthScale,
 } from './carWords'
 import { FieldRow, Pick, TypedNumber } from './Fields'
+import { boughtKm, loanWords } from './foundWords'
 import { Chevron } from './icons'
 import { writeNumber } from './typedNumber'
 import type { Car } from '../../../../shared/carCosts/model'
 import type { CarPower, Source } from '../../../../shared/carCosts/typical'
 import type { SliderScale } from '../../utils/sliderScale'
 import type { CarPlanState, Typed } from './carPlanState'
+import type { Found } from './foundWords'
 
 /** The oldest year the list offers. An older car's own year is added to it. */
 const OLDEST = 1970
@@ -68,6 +70,8 @@ export default function CarFields(props: {
   state: CarPlanState
   car: Car
   currency: string
+  /** What the person's own entries say; null while they are not read. */
+  found: Found | null
   headingRef?: (el: HTMLHeadingElement) => void
 }) {
   const [folded, setFolded] = createSignal(true)
@@ -106,6 +110,18 @@ export default function CarFields(props: {
     return addCalendarMonths(worthOn, WORTH_KEEPS_MONTHS) < localToday()
       ? `From ${formatDate(worthOn)}`
       : undefined
+  }
+
+  /** The kilometres the ticked fuel buys, where the distance says something else. */
+  const bought = () =>
+    boughtKm(props.state.plan(), props.found, props.car.kmPerYear, props.currency)
+
+  const loans = () => props.found?.entries.loans ?? []
+  /** The loan that counts as the car's: a typed debt stands in front of one. */
+  const loan = () => (draft().owed ? null : (props.found?.costs.loan ?? null))
+  const owes = () => {
+    if (draft().owed) return 'some'
+    return loan() ? `loan:${loan()!.id}` : 'nothing'
   }
 
   const status = () => {
@@ -256,6 +272,26 @@ export default function CarFields(props: {
               }}
             />
           }
+          after={
+            <Show when={bought()}>
+              {(distance) => (
+                <p class={styles.bought} data-test-id="car-bought">
+                  <span>{`Your ${power() === 'electric' ? 'charging' : 'fuel'} buys about ${km(distance())}.`}</span>
+                  <button
+                    type="button"
+                    class={styles.link}
+                    data-read-only-ok=""
+                    onClick={() => {
+                      props.state.set('kmPerYear', distance())
+                      props.state.saveNow()
+                    }}
+                  >
+                    Use it
+                  </button>
+                </p>
+              )}
+            </Show>
+          }
         >
           {(control) => (
             <TypedNumber
@@ -311,16 +347,20 @@ export default function CarFields(props: {
           {(control) => (
             <Pick
               control={control}
-              value={draft().owed ? 'some' : 'nothing'}
+              value={owes()}
               options={[
                 { value: 'nothing', label: 'Nothing' },
                 { value: 'some', label: 'An amount' },
+                ...loans().map((one) => ({
+                  value: `loan:${one.id}`,
+                  label: loanWords(one, props.currency, props.found?.whose(one.profile)),
+                })),
               ]}
               testId="car-owed"
               onChange={(value) => {
-                props.state.setOwed(
-                  value === 'some' ? { amount: null, rate: null, months: null } : null
-                )
+                props.state.setLoan(value.startsWith('loan:') ? Number(value.slice(5)) : null)
+                if (value !== 'some') return
+                props.state.setOwed({ amount: null, rate: null, months: null })
                 props.state.saveNow()
               }}
             />

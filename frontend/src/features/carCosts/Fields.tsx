@@ -30,6 +30,8 @@ export function FieldRow(props: {
   children: (control: Control) => JSX.Element
   /** Under the value: a slider. */
   below?: JSX.Element
+  /** Last, under the words of a value that does not fit. */
+  after?: JSX.Element
 }) {
   const id = `car-${createUniqueId()}`
   const control: Control = {
@@ -67,6 +69,7 @@ export function FieldRow(props: {
           </p>
         )}
       </Show>
+      {props.after}
     </div>
   )
 }

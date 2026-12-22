@@ -1,0 +1,340 @@
+/*
+ * The tick list of the Car Costs page. It opens at the end of the document, so it carries the
+ * page's palette itself. From the bottom edge on a phone, in the middle of a wide screen.
+ */
+.veil {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  /* Over an open keyboard, not behind it (core/visualViewport.ts). */
+  padding: var(--vvt, 0px) 0 var(--vvb, 0px);
+  background: rgb(0 0 0 / 0.6);
+  font-size: 15px;
+  line-height: 22px;
+  font-variant-numeric: tabular-nums;
+}
+
+:global([data-theme='light']) .veil {
+  background: rgb(27 26 23 / 0.42);
+}
+
+.sheet {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 480px;
+  max-height: calc(var(--vvh, 100dvh) - 24px - env(safe-area-inset-top, 0px));
+  overflow: hidden;
+  background: var(--pt-raised);
+  color: var(--pt-ink);
+  border: 1px solid var(--border-dialog);
+  border-bottom: 0;
+  border-radius: 20px 20px 0 0;
+}
+
+.sheet:focus {
+  outline: none;
+}
+
+.body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 14px var(--pt-gutter, 20px) 8px;
+}
+
+.sheet :is(h2, p, ul) {
+  margin: 0;
+  padding: 0;
+}
+
+.sheet ul {
+  list-style: none;
+}
+
+.sheet small {
+  display: block;
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 400;
+  color: var(--pt-soft);
+}
+
+/* A question the name leaves open. */
+.sheet small[data-ask] {
+  color: var(--pt-ink);
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.head h2 {
+  font-family: var(--font-display);
+  word-spacing: var(--font-display-word-spacing);
+  font-size: 24px;
+  font-weight: 500;
+  line-height: 30px;
+}
+
+.shut {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin-right: -12px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--pt-ink);
+  cursor: pointer;
+}
+
+.when,
+.none {
+  color: var(--pt-soft);
+}
+
+.sheet .rows {
+  margin-top: 14px;
+}
+
+.rows > li {
+  display: flex;
+  align-items: stretch;
+  gap: 12px;
+  border-top: 1px solid var(--pt-line);
+}
+
+.rows > li:last-child {
+  border-bottom: 1px solid var(--pt-line);
+}
+
+.tick {
+  position: relative;
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  min-height: 58px;
+  padding: 9px 0;
+  box-sizing: border-box;
+  cursor: pointer;
+}
+
+/* The real box lies over the drawn one, so a press, a key and a screen reader all find it. */
+.tick input {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.box {
+  display: grid;
+  flex: none;
+  place-items: center;
+  box-sizing: border-box;
+  width: 22px;
+  height: 22px;
+  border: 1.5px solid var(--pt-soft);
+  border-radius: 5px;
+  color: transparent;
+}
+
+.tick input:checked + .box {
+  background: var(--pt-ink);
+  border-color: var(--pt-ink);
+  color: var(--pt-raised);
+}
+
+.tick input:focus-visible + .box {
+  outline: 2px solid var(--pt-ink);
+  outline-offset: 2px;
+}
+
+.name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.end {
+  position: relative;
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  justify-content: center;
+  align-items: flex-end;
+  max-width: 46%;
+  min-width: 64px;
+  text-align: right;
+}
+
+.end b,
+.match b {
+  font-weight: 500;
+}
+
+li[data-off] .end b {
+  color: var(--pt-soft);
+}
+
+.sheet .end small {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.end small svg {
+  width: 14px;
+  height: 14px;
+}
+
+.end select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  /* 16px: below it iOS zooms the page when the list opens. */
+  font-size: 16px;
+  cursor: pointer;
+}
+
+.end select option {
+  background: var(--pt-float);
+  color: var(--pt-ink);
+}
+
+.end:focus-within small {
+  outline: 2px solid var(--pt-ink);
+  outline-offset: 2px;
+  border-radius: 3px;
+}
+
+.more {
+  display: block;
+  min-height: 44px;
+  margin: 4px auto 0;
+  padding: 0 4px;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-weight: 500;
+  color: var(--pt-soft);
+  text-decoration: underline;
+  text-decoration-color: var(--pt-soft);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
+  cursor: pointer;
+}
+
+.search {
+  margin-top: 18px;
+}
+
+.search input {
+  box-sizing: border-box;
+  width: 100%;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-bottom: 1px solid var(--pt-soft);
+  border-radius: 0;
+  background: transparent;
+  font: inherit;
+  font-size: 16px;
+  color: var(--pt-ink);
+}
+
+.search input::placeholder {
+  color: var(--pt-soft);
+  opacity: 1;
+}
+
+.search input:focus {
+  outline: none;
+  border-bottom-color: var(--pt-ink);
+}
+
+.sheet .search .rows {
+  margin-top: 0;
+}
+
+.search .rows > li:first-child {
+  border-top: 0;
+}
+
+.sheet .search .none {
+  padding: 12px 0;
+}
+
+.match {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-height: 58px;
+  padding: 9px 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: var(--pt-ink);
+  text-align: left;
+  cursor: pointer;
+}
+
+.foot {
+  flex: none;
+  padding: 12px var(--pt-gutter, 20px) calc(8px + env(safe-area-inset-bottom, 0px));
+}
+
+.use {
+  width: 100%;
+  min-height: 48px;
+  padding: 6px 16px;
+  border: 0;
+  border-radius: var(--control-radius, 10px);
+  background: var(--pt-ink);
+  color: var(--pt-ground);
+  font: inherit;
+  font-size: 16px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.shut:focus-visible,
+.more:focus-visible,
+.match:focus-visible,
+.use:focus-visible {
+  outline: 2px solid var(--pt-ink);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+@media (min-width: 769px) {
+  .veil {
+    align-items: center;
+  }
+
+  .sheet {
+    max-height: min(720px, calc(var(--vvh, 100dvh) - 48px));
+    border-bottom: 1px solid var(--border-dialog);
+    border-radius: 20px;
+  }
+}
