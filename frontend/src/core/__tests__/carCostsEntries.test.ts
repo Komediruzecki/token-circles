@@ -67,6 +67,7 @@ const tracked = (months: readonly string[]) =>
 const read = (over: Partial<CarEntriesInput>) =>
   carEntries({
     today: TODAY,
+    currency: 'EUR',
     entries: [],
     categories: CATEGORIES,
     bills: [],
@@ -330,6 +331,130 @@ describe('a loan', () => {
       costs
     )
     expect(typed.owed).toBe(100000)
+  })
+})
+
+describe('an entry under Car that may be no running cost', () => {
+  const LOAN = {
+    id: 4,
+    name: 'Car Loan',
+    profile_id: 1,
+    // 250 a month, without interest.
+    terms: {
+      principal: 12000,
+      interest_rate: 0,
+      start_date: '2025-07-01',
+      term_months: 48,
+      rate_periods: [],
+      prepayments: [],
+    },
+  }
+  const every = (amount: number, more: Record<string, unknown>) =>
+    YEAR.map((month) => spent(`${month}-08`, amount, { category_id: CAR, ...more }))
+  const rowsOf = (more: Partial<CarEntriesInput>) =>
+    foundRows(read({ ...more, entries: [...tracked(YEAR), ...(more.entries ?? [])] }), [])
+  const asked = (rows: readonly FoundRow[]) =>
+    rows.map((row) => [row.id, row.name, rowYear(row), row.part, row.tick, row.doubt])
+
+  it('is an installment when it is the loan’s payment, and is not counted beside it', () => {
+    const entries = [...every(250, { beneficiary: 'Example Bank' }), ...every(30, {})]
+    const rows = rowsOf({ entries, loans: [LOAN] })
+    expect(asked(rows)).toEqual([
+      [CAR, 'Car', 36000, 'energy', true, null],
+      [4, 'Car Loan', 300000, 'loan', true, null],
+      ['installment', 'Example Bank', 300000, null, false, 'installment'],
+    ])
+    expect(
+      foundCosts(read({ entries: [...tracked(YEAR), ...entries], loans: [LOAN] }), ticked(rows))
+    ).toMatchObject({ running: { energy: { cents: 36000 } }, loan: { id: 4 } })
+  })
+
+  it.each([
+    ['Rata kredita auto', 'Example Bank'],
+    ['Otplata', ''],
+    ['', 'Leasing Example'],
+    ['Installment 14', 'Somebody Example'],
+    ['Car loan', ''],
+  ])('is one by its words: %s %s', (description, beneficiary) => {
+    const entries = every(190, { description, beneficiary })
+    expect(rowsOf({ entries }).map((row) => [row.id, row.tick, row.doubt])).toEqual([
+      ['installment', false, 'lease'],
+    ])
+    expect(rowsOf({ entries, loans: [LOAN] }).at(-1)!.doubt).toBe('installment')
+  })
+
+  it('matches a payment to within one percent, and the payments of a loan repaid since', () => {
+    const paid = (amount: number, loans = [LOAN]) =>
+      rowsOf({ entries: every(amount, { beneficiary: 'Example Bank' }), loans }).some(
+        (row) => row.id === 'installment'
+      )
+    expect([247.4, 247.5, 252.5, 252.6].map((amount) => paid(amount))).toEqual([
+      false,
+      true,
+      true,
+      false,
+    ])
+    const over = { ...LOAN, terms: { ...LOAN.terms, term_months: 12, principal: 3000 } }
+    expect(paid(250, [over])).toBe(true)
+    const longOver = { ...over, terms: { ...over.terms, start_date: '2015-01-01' } }
+    expect(paid(250, [longOver])).toBe(false)
+  })
+
+  it('stays what its name says: a tank for the same money, a policy paid in installments', () => {
+    const entries = [
+      ...every(250, { beneficiary: 'Tidemark Petrol' }),
+      ...every(40, { description: 'Kasko, rata 3' }),
+    ]
+    expect(asked(rowsOf({ entries, loans: [LOAN] }))).toEqual([
+      ['energy', 'Tidemark Petrol', 300000, 'energy', true, null],
+      ['insurance', 'Kasko, rata 3', 48000, 'insurance', true, null],
+      [4, 'Car Loan', 300000, 'loan', true, null],
+    ])
+  })
+
+  it('is not on the list from a category that is not about a car', () => {
+    const entries = YEAR.map((month) =>
+      spent(`${month}-08`, 250, { category_id: FOOD, description: 'Installment' })
+    )
+    expect(rowsOf({ entries, loans: [LOAN] }).map((row) => row.from)).toEqual(['loan'])
+  })
+
+  it('is asked about from 2,000 euros on: the car itself, or a repair', () => {
+    const entries = [
+      ...every(30, {}),
+      spent('2026-03-04', 9500, { category_id: CAR, beneficiary: 'Example Motors' }),
+      spent('2026-05-04', 2000, { category_id: CAR, beneficiary: 'Autoservis Example' }),
+      spent('2026-06-04', 1999.99, { category_id: CAR, beneficiary: 'Example Motors' }),
+      spent('2026-07-04', 2400, { category_id: CAR, beneficiary: 'Example insurance for cars' }),
+    ]
+    expect(asked(rowsOf({ entries }))).toEqual([
+      ['insurance', 'Example insurance for cars', 240000, 'insurance', true, null],
+      [CAR, 'Car', 235999, 'energy', true, null],
+      ['price', '', 1150000, 'service', false, 'price'],
+    ])
+  })
+
+  it('goes by what 2,000 euros are in the person’s currency', () => {
+    const asks = (currency: string, amount: number) =>
+      rowsOf({
+        currency,
+        entries: [spent('2026-03-04', amount, { category_id: CAR, beneficiary: 'Example Motors' })],
+      }).some((row) => row.id === 'price')
+    expect(asks('USD', 2000)).toBe(false)
+    expect(asks('USD', 2500)).toBe(true)
+    expect(asks('JPY', 9500)).toBe(false)
+  })
+
+  it('stays apart when the person adds the category whole', () => {
+    const entries = [
+      ...every(250, { beneficiary: 'Example Bank' }),
+      ...every(30, {}),
+      spent('2026-03-04', 9500, { category_id: CAR, beneficiary: 'Example Motors' }),
+    ]
+    const found = read({ entries: [...tracked(YEAR), ...entries], loans: [LOAN] })
+    const rows = foundRows(found, [{ from: 'category', id: CAR, part: 'service' }])
+    expect(brief(rows)).toContainEqual(['category', CAR, 'Car', 36000, null, false])
+    expect(rows.map((row) => row.id)).toEqual(expect.arrayContaining(['installment', 'price']))
   })
 })
 

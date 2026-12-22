@@ -10,6 +10,7 @@ import { carEntries, windowStart } from '../../../../../shared/carCosts/entries'
 import { checkCarCosts, savedCarCosts } from '../../../../../shared/carCosts/plan'
 import { localProfileSettingKey } from '../../../../../shared/profileSettings'
 import { localToday } from '../../../utils/period'
+import { ensureBaseCurrency } from '../baseCurrency'
 import { getDB, PAYMENTS_STORE } from '../idb'
 import {
   adapter,
@@ -56,7 +57,8 @@ export async function carCostsEntries(headers?: HeadersInit): Promise<Response> 
     (
       await Promise.all(pids.map((pid) => db.getAllFromIndex(store, 'by_profile', pid)))
     ).flat() as Row[]
-  const [entries, categories, bills, payments, loans] = await Promise.all([
+  const [currency, entries, categories, bills, payments, loans] = await Promise.all([
+    ensureBaseCurrency(undefined, false),
     all<CarEntriesInput['entries'][number]>('transactions'),
     all<CarEntriesInput['categories'][number]>('categories'),
     all<CarEntriesInput['bills'][number]>('bills'),
@@ -66,6 +68,7 @@ export async function carCostsEntries(headers?: HeadersInit): Promise<Response> 
   return json(
     carEntries({
       today,
+      currency,
       entries: entries.filter((entry) => entry.date >= from && entry.date < until),
       categories,
       bills,

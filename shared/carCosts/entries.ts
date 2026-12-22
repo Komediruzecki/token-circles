@@ -14,7 +14,9 @@
  *   its payee's name says ("Example Petrol"), and last what is left of a category about cars or
  *   transport. So no row's amount depends on what else is ticked.
  * - **A loan's installments are no running cost.** An entry that paid a bill naming a loan is left
- *   out, and the loan's interest comes from its schedule.
+ *   out, and the loan's interest comes from its schedule. One filed under a category about cars, with
+ *   no such bill, is known by its words or by its amount. It gets a row that asks and is not ticked.
+ * - **Nor is the car's own price.** A single large entry under such a category is asked about too.
  * - Expenses only, and none under a category excluded from totals: money lent, and what someone
  *   else pays back, is not what the car cost.
  */
@@ -25,7 +27,8 @@ import { payeeKey, payeeText } from '../payeeText';
 import { MIN_MONTHS_FOR_AVERAGES } from '../retirementSettings';
 import { monthlyEquivalent } from '../subscriptionMath';
 import { trackedMonthsOf } from '../trackedMonths';
-import { broadCategory, namesACarLoan, whatItPays } from './words';
+import { convertWithStaticRates } from '../transactionPageRequest';
+import { broadCategory, namesACarLoan, namesAnInstallment, whatItPays } from './words';
 import type { TotalsCategory } from '../dataScope';
 import type { LoanInput } from '../loanSchedule';
 import type { PayeeTexts } from '../payeeText';
@@ -33,6 +36,12 @@ import type { DebtMonth, RunningPart } from './model';
 import type { Seen } from './words';
 
 const WINDOW = 12;
+
+/** From this many euros on, one entry under a category about cars may be the car itself. */
+const MAY_BE_THE_CAR = 2_000;
+
+/** How close to a loan's payment an entry is to be that payment. */
+const SAME_PAYMENT = 0.01;
 
 // ── What a runtime reads ─────────────────────────────────────────────────────
 
@@ -50,6 +59,8 @@ export interface CarEntry extends PayeeTexts {
 export interface CarEntriesInput {
   /** The person's date, YYYY-MM-DD. */
   today: string;
+  /** Their base currency, which every amount here is in. */
+  currency: string;
   /** Every entry from `windowStart` on, of any type: which months are tracked counts them all. */
   entries: readonly CarEntry[];
   categories: readonly (TotalsCategory & {
@@ -153,6 +164,16 @@ function loanFound(loan: CarEntriesInput['loans'][number], today: string): Entry
   };
 }
 
+/** What the loans' payments were from `first` to `today`, a loan repaid since then included. */
+function paymentsSince(loans: CarEntriesInput['loans'], first: string, today: string): number[] {
+  const paid = loans.flatMap((loan) =>
+    amortize(loan.terms)
+      .filter((row) => row.date >= first && row.date <= today)
+      .map((row) => cents(row.payment))
+  );
+  return [...new Set(paid)].filter((payment) => payment > 0);
+}
+
 export function carEntries(input: CarEntriesInput): CarEntries {
   const { today } = input;
   const thisMonth = today.slice(0, 7);
@@ -173,6 +194,22 @@ export function carEntries(input: CarEntriesInput): CarEntries {
     )
   );
 
+  const aboutCars = new Set(
+    input.categories.filter((one) => broadCategory(one.name) !== null).map((one) => one.id)
+  );
+  const payments = paymentsSince(input.loans, first, today);
+  const large = convertWithStaticRates(MAY_BE_THE_CAR * 100, 'EUR', input.currency) ?? Infinity;
+  /** What an entry under a category about cars says, or that it may have bought the car. */
+  const buysOrRuns = (said: Seen | null, texts: readonly string[], amount: number) => {
+    if (said === null) {
+      const same = payments.some((paid) => Math.abs(amount - paid) <= paid * SAME_PAYMENT);
+      if (same || texts.some(namesAnInstallment)) return 'installment';
+    }
+    // A dealer can have a workshop's name.
+    const repair = said === null || said === 'service' || said === 'garage';
+    return repair && amount >= large ? 'price' : said;
+  };
+
   const groups = new Map<string, EntryGroup & { last: string }>();
   for (const entry of inWindow) {
     const at = monthAt.get(entry.date.slice(0, 7));
@@ -183,7 +220,11 @@ export function carEntries(input: CarEntriesInput): CarEntries {
     if (bill !== null && repaying.has(bill)) continue;
     const name = payeeText(entry);
     const payee = payeeKey(name);
-    const seen = whatItPays(name) ?? whatItPays(entry.description ?? '');
+    const amount = cents(entry.amount_local ?? entry.amount);
+    const texts = [name, entry.description ?? ''];
+    const said = whatItPays(texts[0]) ?? whatItPays(texts[1]);
+    const seen =
+      category !== null && aboutCars.has(category) ? buysOrRuns(said, texts, amount) : said;
     const key = JSON.stringify([category, payee, bill, seen]);
     let group = groups.get(key);
     if (!group) {
@@ -200,7 +241,7 @@ export function carEntries(input: CarEntriesInput): CarEntries {
       groups.set(key, group);
     }
     group.entries += 1;
-    group.cents[at] += cents(entry.amount_local ?? entry.amount);
+    group.cents[at] += amount;
     if (entry.date >= group.last) {
       group.last = entry.date;
       group.name = name;
@@ -275,8 +316,8 @@ export interface FoundRow {
   /** The part the names suggest, and whether they say it plainly enough to tick beforehand. */
   part: PickPart;
   tick: boolean;
-  /** What to ask when the name could mean two things. */
-  doubt: 'gas' | 'garage' | 'transit' | null;
+  /** What to ask when the name could mean two things. A `lease` has no car loan on record. */
+  doubt: 'gas' | 'garage' | 'transit' | 'installment' | 'lease' | 'price' | null;
 }
 
 const RUNS_ALL_YEAR: readonly PickPart[] = ['energy', 'parking', 'tolls'];
@@ -341,7 +382,14 @@ export function foundRows(found: CarEntries, picks: readonly CarPick[]): FoundRo
     return made;
   };
   /** The part a name suggests, ticked when it is plain. */
+  const onRecord = found.loans.some(
+    (loan) => namesACarLoan(loan.name) || added.has(keyOf('loan', loan.id))
+  );
   const says = (seen: Seen | null): Pick<FoundRow, 'part' | 'tick' | 'doubt'> => {
+    if (seen === 'installment') {
+      return { part: null, tick: false, doubt: onRecord ? 'installment' : 'lease' };
+    }
+    if (seen === 'price') return { part: 'service', tick: false, doubt: 'price' };
     if (seen === 'gas') return { part: 'energy', tick: false, doubt: 'gas' };
     if (seen === 'garage') return { part: 'parking', tick: false, doubt: 'garage' };
     if (seen === 'transit') return { part: null, tick: false, doubt: 'transit' };
@@ -372,6 +420,9 @@ export function foundRows(found: CarEntries, picks: readonly CarPick[]): FoundRo
       continue;
     } else if (group.payee !== '' && added.has(keyOf('payee', group.payee))) {
       into = row('payee', group.payee, { name: group.name, ...says(group.seen) });
+    } else if (group.seen === 'installment' || group.seen === 'price') {
+      // Ahead of its category, even one the person added whole.
+      into = row('seen', group.seen, says(group.seen));
     } else if (
       group.category !== null &&
       (plain !== null || added.has(keyOf('category', group.category)))

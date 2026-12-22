@@ -71,9 +71,14 @@ const FOUND = {
     group(null, 'Gas', 'gas', 6100),
     group(null, 'The Long Lane Parking Garage and Car Wash', 'garage', 148500099),
     group(null, 'Example Transit Pass', 'transit', 4800),
+    group(3, 'The Example Bank on the Corner of the Square', 'installment', 168200000),
+    group(3, 'Example Motors, New and Used', 'price', 148500000),
     group(null, 'An Unusually Long Payee Name Without Any Car In It', null, 987654321),
   ],
-  categories: [{ id: 1, name: 'Fuel for the long way to the coast and back', profile: 1 }],
+  categories: [
+    { id: 1, name: 'Fuel for the long way to the coast and back', profile: 1 },
+    { id: 3, name: 'Car', profile: 1 },
+  ],
   bills: [
     {
       id: 7,
@@ -178,7 +183,7 @@ test('the list of what belongs to the car fits from 320 to 1280 px, and what it 
     await expect.poll(() => faults(page), { message: `offer, ${width} px` }).toEqual([])
     await page.getByTestId('car-found-open').click()
     const list = page.getByTestId('car-found-sheet')
-    await expect(list.locator('[data-row]')).toHaveCount(6)
+    await expect(list.locator('[data-row]')).toHaveCount(8)
     await expect
       .poll(() => faults(page, 'car-found-sheet'), { message: `list, ${width} px` })
       .toEqual([])
@@ -198,6 +203,9 @@ test('the list of what belongs to the car fits from 320 to 1280 px, and what it 
   await page.getByTestId('car-found-open').click()
   await page.getByTestId('car-found-use').click()
   await expect(page.getByTestId('car-status')).toHaveText('Saved')
+  // The offer has made way for a row, which has the focus now.
+  await expect(page.getByTestId('car-found-open')).toBeFocused()
+  await expect(page.getByTestId('car-found-open')).toContainText('From your entries')
   for (const [width, height] of SIZES) {
     await page.setViewportSize({ width, height })
     await expect.poll(() => faults(page), { message: `counted, ${width} px` }).toEqual([])
@@ -227,6 +235,22 @@ test('the list works from the keyboard, and a press on a row ticks it', async ({
   await expect(list.getByRole('button', { name: 'Close' })).toBeFocused()
   await page.keyboard.press('Shift+Tab')
   await expect(page.getByTestId('car-found-add')).toBeFocused()
+})
+
+test('the list does not lie over the page the person went on to', async ({ page }) => {
+  await findEntries(page)
+  await openGate(page)
+  await open(page, [])
+  await page.getByTestId('car-found-open').click()
+  await expect(page.getByTestId('car-found-sheet')).toBeVisible()
+  await page.evaluate(() => {
+    window.location.hash = '#calculators'
+  })
+  await expect(page.getByTestId('car-costs-page')).toBeHidden()
+  await expect(page.getByTestId('car-found-sheet')).toHaveCount(0)
+  await page.goBack()
+  await expect(page.getByTestId('car-figure')).toBeVisible()
+  await expect(page.getByTestId('car-found-sheet')).toHaveCount(0)
 })
 
 test('an answer changes the figure at once and is there after a reload', async ({ page }) => {
@@ -264,11 +288,13 @@ test('the words stand the palette’s gutter from both edges of a phone', async 
     [768, 20],
   ] as const) {
     await page.setViewportSize({ width, height: 800 })
-    const edges = await page.getByTestId('car-fields').evaluate((el) => {
-      const box = el.getBoundingClientRect()
-      return [box.left, document.documentElement.clientWidth - box.right]
-    })
-    expect(edges, `${width} px`).toEqual([gutter, gutter])
+    // Polled: the app's own frame follows a new width a moment later.
+    const edges = () =>
+      page.getByTestId('car-fields').evaluate((el) => {
+        const box = el.getBoundingClientRect()
+        return [box.left, document.documentElement.clientWidth - box.right]
+      })
+    await expect.poll(edges, { message: `${width} px` }).toEqual([gutter, gutter])
   }
 })
 

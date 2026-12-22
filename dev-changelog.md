@@ -49,6 +49,11 @@ All notable changes to Token Circles are documented here. The format is based on
   name suggests, in English and Croatian; a plain match is ticked beforehand, "Gas" and "Garage" ask,
   and a car has one loan, the one with the most left. An entry counts once, a loan's installments
   never. Fewer than three tracked months make no average, so then only bills and loans are found.
+- **What bought the car is asked about.** Under a category about cars, an entry whose words name a
+  loan, a lease or an installment, or that is a payment of a loan on record to within 1%, gets a row
+  of its own ("Already in the loan?", or "Loan or leasing?" without a car loan). So does one entry of
+  €2,000 or more in the base currency ("The car itself, or a repair?"). Neither is ticked beforehand,
+  nor inside a category added whole. A rented car is set aside with public transport.
 - **Nothing counts until it is ticked.** The decisions are `picks` in the plan (`carPlanState.ts`,
   up to 300), kept for a profile out of view too. A typed figure stands in front of an entry, and
   taking it away goes back to the entry. A restore on the Worker gives them the new ids
@@ -66,7 +71,8 @@ All notable changes to Token Circles are documented here. The format is based on
   contract scenario on both runtimes, `worker/test/car-costs.test.ts` (shares, the person's year, a
   restored backup) and `tests/redesign/car-costs.spec.ts` (320 to 1280 px, nine-digit amounts, the
   dashes 3:1 on the tarmac). For the entries: `carCostsWords`, `carCostsEntries`, `carFound` (from the
-  entries to the figure), and a second contract scenario.
+  entries to the figure), and three more contract scenarios: what the entries say, what bought the
+  car, and the size of a large payment in the base currency.
 
 ### Example data: Mid's getting around, told apart
 
