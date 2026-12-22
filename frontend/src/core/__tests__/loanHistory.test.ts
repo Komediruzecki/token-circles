@@ -192,7 +192,11 @@ describe('proposeLoanHistory on the audit loan', () => {
       decisions: [],
     })
     expect(proposal.found).toEqual([])
-    expect(proposal.questions.every((q) => q.tier === 'C')).toBe(true)
+    // Tier C, and the plan's own extra payment in any words, to the cent (tier D).
+    expect(proposal.questions.filter((q) => q.tier !== 'C').map((q) => [q.tier, q.kind])).toEqual([
+      ['D', 'role'],
+    ])
+    expect(proposal.questions.find((q) => q.tier === 'D')!.links[0]!.role).toBe('extra')
   })
 })
 

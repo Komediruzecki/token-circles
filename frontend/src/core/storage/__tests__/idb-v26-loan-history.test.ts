@@ -5,6 +5,7 @@
  */
 import { deleteDB, openDB } from 'idb'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { validateBackupForLocalRestore } from '../backup'
 import { DB_VERSION } from '../dbVersion'
 import { createV12Schema } from './v12Schema'
 import type { IDBPDatabase } from 'idb'
@@ -58,6 +59,7 @@ describe('loan history in IndexedDB', () => {
     const tx = opened.transaction(['loan_payments', 'loan_match_decisions'])
     expect([...tx.objectStore('loan_payments').indexNames].sort()).toEqual([
       'by_loan',
+      'by_outside',
       'by_payment',
       'by_profile',
       'by_transaction',
@@ -93,5 +95,49 @@ describe('loan history in IndexedDB', () => {
     await opened.add('loan_payments', { ...row, transaction_id: null, due_date: '2026-10-05' })
     await opened.add('loan_payments', { ...row, transaction_id: null, due_date: '2026-09-05' })
     expect(await opened.count('loan_payments')).toBe(4)
+    // Paid another way once per date and role: the key only such a row carries.
+    const outside = {
+      ...row,
+      transaction_id: null,
+      due_date: '2026-08-05',
+      outside_key: '3|2026-08-05|installment',
+    }
+    await opened.add('loan_payments', outside)
+    await expect(opened.add('loan_payments', { ...outside, run_id: 'r3' })).rejects.toThrow()
+    expect(await opened.count('loan_payments')).toBe(5)
+  })
+
+  it('refuses a backup that marks one date of a loan as paid another way twice, naming the row', () => {
+    const outside = {
+      id: 1,
+      profile_id: 1,
+      loan_id: 3,
+      transaction_id: null,
+      due_date: '2026-08-05',
+      role: 'installment',
+      amount: 211.4,
+      found_by: 'person',
+      run_id: 'r1',
+    }
+    const file = (loanPayments: object[]) => ({
+      version: '3.0.0',
+      export_date: '2026-12-22T00:00:00.000Z',
+      storage_mode: 'serverless' as const,
+      profiles: [{ id: 1, name: 'Main' }],
+      categories: [],
+      accounts: [],
+      transactions: [],
+      budgets: [],
+      goals: [],
+      loans: [{ id: 3, profile_id: 1, name: 'Car loan' }],
+      loanPayments,
+      settings: {},
+    })
+    expect(() => {
+      validateBackupForLocalRestore(file([outside, { ...outside, id: 2, role: 'fee' }]))
+    }).not.toThrow()
+    expect(() => {
+      validateBackupForLocalRestore(file([outside, { ...outside, id: 2, run_id: 'r2' }]))
+    }).toThrow('loanPayments[1] marks 2026-08-05 of loan 3 as paid another way twice')
   })
 })
