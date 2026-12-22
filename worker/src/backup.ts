@@ -34,6 +34,8 @@ import { isUserStateKey } from '../../shared/accountStateKeys';
 import { isProfileVisibility } from '../../shared/householdSchema';
 import { defaultDriftCheck } from '../../shared/balanceAnchors';
 import { legacyPaymentRows } from '../../shared/billPayments';
+import { LOAN_PAYMENT_FINDERS, LOAN_PAYMENT_ROLES } from '../../shared/loanHistory/types';
+import type { LoanPaymentFinder, LoanPaymentRole } from '../../shared/loanHistory/types';
 import {
   RECEIPT_DOWNLOAD_TYPE,
   receiptExtension,
@@ -152,6 +154,14 @@ export interface BackupData {
    * before them has none.
    */
   billMatchDecisions: Row[];
+  /**
+   * The transactions linked to each loan's history (migration 0070), each naming its loan and the
+   * transaction that paid it (none when paid another way) by the backup's ids, with its due date,
+   * role, amount and run. A backup made before them has none.
+   */
+  loanPayments: Row[];
+  /** The transactions a person said are not a loan's ("Not this loan"). Older backups have none. */
+  loanMatchDecisions: Row[];
   categoryMappings: Row[];
   receipts: Row[];
   receiptFiles: ReceiptFileBackup[];
@@ -213,6 +223,8 @@ const PROFILE_SCOPED_KEYS = [
   'accountAnchors',
   'billPayments',
   'billMatchDecisions',
+  'loanPayments',
+  'loanMatchDecisions',
   'accounts',
   'budgets',
   'budgetsZeroBased',
@@ -243,6 +255,8 @@ const PROFILE_TABLES = [
   'bank_import_rules',
   'import_choices',
   'recurring_transactions',
+  'loan_payments',
+  'loan_match_decisions',
   'bill_payments',
   'bill_match_decisions',
   'bills',
@@ -461,6 +475,8 @@ function normalizeBackup(input: unknown): NormalizedBackup {
     billPayments: rows(data.billPayments, 'billPayments'),
     carriesPayments: Array.isArray(data.billPayments),
     billMatchDecisions: rows(data.billMatchDecisions, 'billMatchDecisions'),
+    loanPayments: rows(data.loanPayments, 'loanPayments'),
+    loanMatchDecisions: rows(data.loanMatchDecisions, 'loanMatchDecisions'),
     categoryMappings: rows(data.categoryMappings, 'categoryMappings'),
     receipts: rows(data.receipts, 'receipts'),
     receiptFiles,
@@ -680,6 +696,25 @@ function validateBackup(data: NormalizedBackup): Map<number, Uint8Array> {
   data.receipts.forEach((row, index) =>
     requireReference(row, 'transaction_id', transactionIds, `receipts[${index}]`)
   );
+  // A loan payment names its loan, and the transaction that paid it unless it was paid another
+  // way; a "Not this loan" names both (migration 0070).
+  data.loanPayments.forEach((row, index) => {
+    requireReference(row, 'loan_id', loanIds, `loanPayments[${index}]`, false);
+    requireReference(row, 'transaction_id', transactionIds, `loanPayments[${index}]`);
+    if (!LOAN_PAYMENT_ROLES.includes(row.role as LoanPaymentRole)) {
+      throw new HttpError(
+        422,
+        `loanPayments[${index}].role must be one of ${LOAN_PAYMENT_ROLES.join(', ')}`
+      );
+    }
+    if (!LOAN_PAYMENT_FINDERS.includes(row.found_by as LoanPaymentFinder)) {
+      throw new HttpError(422, `loanPayments[${index}].found_by must be matcher or person`);
+    }
+  });
+  data.loanMatchDecisions.forEach((row, index) => {
+    requireReference(row, 'loan_id', loanIds, `loanMatchDecisions[${index}]`, false);
+    requireReference(row, 'transaction_id', transactionIds, `loanMatchDecisions[${index}]`, false);
+  });
   // The keys D1 holds unique, checked here so a file that repeats one is a 422 naming it rather
   // than a constraint failure halfway through the staged restore. Same comparison as the
   // constraint: exact, case-sensitive names.
@@ -715,6 +750,44 @@ function validateBackup(data: NormalizedBackup): Map<number, Uint8Array> {
       throw new HttpError(422, `billPayments[${index}] names transaction ${transactionId} twice`);
     }
     paidBy.add(transactionId);
+  });
+  // A transaction pays one loan, once per date and role, and never a loan and a bill (migration
+  // 0070's index and triggers); a "Not this loan" is once per pair.
+  const loanOf = new Map<number, number>();
+  const loanKeys = new Set<string>();
+  data.loanPayments.forEach((row, index) => {
+    if (row.transaction_id === null || row.transaction_id === undefined) return;
+    const transactionId = Number(row.transaction_id);
+    if (paidBy.has(transactionId)) {
+      throw new HttpError(
+        422,
+        `loanPayments[${index}] names transaction ${transactionId}, which pays a bill`
+      );
+    }
+    const owner = loanOf.get(transactionId);
+    if (owner !== undefined && owner !== Number(row.loan_id)) {
+      throw new HttpError(
+        422,
+        `loanPayments[${index}] names transaction ${transactionId} for two loans`
+      );
+    }
+    loanOf.set(transactionId, Number(row.loan_id));
+    const key = JSON.stringify([transactionId, String(row.due_date ?? ''), String(row.role ?? '')]);
+    if (loanKeys.has(key)) {
+      throw new HttpError(422, `loanPayments[${index}] names transaction ${transactionId} twice`);
+    }
+    loanKeys.add(key);
+  });
+  const loanDecided = new Set<string>();
+  data.loanMatchDecisions.forEach((row, index) => {
+    const pair = JSON.stringify([Number(row.loan_id), Number(row.transaction_id)]);
+    if (loanDecided.has(pair)) {
+      throw new HttpError(
+        422,
+        `loanMatchDecisions[${index}] names loan ${row.loan_id} and transaction ${row.transaction_id} twice`
+      );
+    }
+    loanDecided.add(pair);
   });
   // One source per external id within a connection (idx_transaction_sources_external).
   const externalIds = new Set<string>();
@@ -829,6 +902,8 @@ export async function exportBackup(env: Env, userId: number, pids: number[]): Pr
     accountAnchors,
     billPayments,
     billMatchDecisions,
+    loanPayments,
+    loanMatchDecisions,
     categoryMappings,
     receipts,
     balanceHistoryRows,
@@ -879,6 +954,8 @@ export async function exportBackup(env: Env, userId: number, pids: number[]): Pr
     scoped('account_anchors', 'ORDER BY id'),
     scoped('bill_payments', 'ORDER BY id'),
     scoped('bill_match_decisions', 'ORDER BY id'),
+    scoped('loan_payments', 'ORDER BY id'),
+    scoped('loan_match_decisions', 'ORDER BY id'),
     scoped('category_mappings'),
     scoped('receipts'),
     child('account_balance_history', 'accounts', 'account_id'),
@@ -1011,6 +1088,8 @@ export async function exportBackup(env: Env, userId: number, pids: number[]): Pr
     accountAnchors,
     billPayments,
     billMatchDecisions,
+    loanPayments,
+    loanMatchDecisions,
     categoryMappings,
     receipts: includedReceipts,
     receiptFiles,
@@ -1524,6 +1603,28 @@ export async function restoreBackup(
         transactionMap,
         row.transaction_id,
         `billMatchDecisions[${index}].transaction_id`,
+        false
+      ),
+    }));
+    // Each loan payment and "Not this loan" under its restored loan and transaction, after the
+    // bills' payments: migration 0070's triggers refuse a transaction both hold, which the file's
+    // checks have ruled out.
+    await insertRows('loan_payments', data.loanPayments, (row, index) => ({
+      ...withProfile(row, `loanPayments[${index}]`),
+      loan_id: mapped(loanMap, row.loan_id, `loanPayments[${index}].loan_id`, false),
+      transaction_id: mapped(
+        transactionMap,
+        row.transaction_id,
+        `loanPayments[${index}].transaction_id`
+      ),
+    }));
+    await insertRows('loan_match_decisions', data.loanMatchDecisions, (row, index) => ({
+      ...withProfile(row, `loanMatchDecisions[${index}]`),
+      loan_id: mapped(loanMap, row.loan_id, `loanMatchDecisions[${index}].loan_id`, false),
+      transaction_id: mapped(
+        transactionMap,
+        row.transaction_id,
+        `loanMatchDecisions[${index}].transaction_id`,
         false
       ),
     }));

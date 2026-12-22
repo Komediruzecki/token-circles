@@ -9,6 +9,48 @@ All notable changes to Token Circles are documented here. The format is based on
 
 ## [Unreleased]
 
+### Loan history, part 1: the matcher, its two tables and the routes (6.1.0)
+
+- **The matcher** (`shared/loanHistory/match.ts` `proposeLoanHistory`, pure, both runtimes): payee
+  first, the plan second, as approved in the 6.0.1 audit (section 6). The payee is learned from the
+  loan's linked payments (`loan_payments` rows and its bill's `bill_payments`): the marks most of
+  them share and some other charge carries too (`identity.ts`), or the bill's payee words when none
+  is linked. Full identity is every core mark; partial is a distinctive one (a core mark at least
+  three quarters of whose charges have full identity, such as a contract number). Due dates are
+  the plan's up to today, plus the months on the loan's day that the payee's charges reach before
+  the plan's first date or after its last, so a loan entered from today's balance still has its
+  history. Passes, each charge and due date taken once: A (full identity, the plan's amount within
+  15 days, an expense, on the linked payments' account: found), D (the plan's extra payments, fees,
+  interim interest, premiums and payout), two charges for one installment, one charge for two, B
+  (the payee at another amount: three or more in a row at one amount are one question), C (the
+  plan's amount within 10 days from a payee that is not one of its own in three or more months),
+  then what is left of the payee (an extra payment, a fee or a payout to add to the plan, or a
+  payment near its nearest due date). Amounts: cents for a loan that follows its bank, 1% for any
+  other, 3% for a kuna charge before 2023-01-01, converted at 7.53450. Answers `due`, `linked`,
+  `found`, `questions` and `not_found` with counts. Reads only.
+- **Migration 0070 and IndexedDB v26**: `loan_payments` (loan, transaction or none for paid another
+  way, due date, role, amount, found_by, run_id) and `loan_match_decisions` ("Not this loan").
+  Rowid ids without AUTOINCREMENT, so taking a run back leaves `sqlite_sequence` as it was.
+  Triggers refuse a transaction for two loans or for a loan and a bill on every write path, delete
+  a transaction's or a loan's rows with it, and move the bill matcher's inputs on
+  (`bill_matcher_runs`). Unique per transaction, due date and role, so one charge for two
+  installments is two rows.
+- **Routes, both runtimes** (`worker/src/routes/loanHistory.ts`,
+  `frontend/src/core/storage/handlers/loanHistory.ts`, contract scenario `loanHistory`):
+  `GET /api/loans/:id/history`, `POST /api/loans/:id/payments` (a run, all or none, link rows
+  only), `DELETE /api/loans/:id/payments/runs/:runId`, `POST /api/loans/:id/not-this-loan` (also
+  takes back that transaction's link to the loan). Bodies checked by `shared/loanHistory/schema.ts`.
+- **A charge pays a loan or a bill, never both**: the bill matcher (`MATCH_CHARGES_SQL` and its
+  write guard; local `checkBillPayments`) leaves a loan's charges out, Mark paid refuses one
+  ("That charge is already linked to a loan.", `BILL_PAYMENT_MESSAGES.chargeTakenByLoan`), and the
+  Mark paid picker no longer lists them.
+- **Backup and restore** carry `loanPayments` and `loanMatchDecisions` in both runtimes, with the
+  same checks (a loan the file has, a transaction once per date and role, never a bill's too);
+  profile clear and delete, the example data reset and the time machine know both tables. The AI
+  tools' `get_budgets_and_goals` answers each loan's `payments_linked` (both tables).
+- Speed: 6,000 transactions and a 30-year loan answer in a median of 37 to 54 ms on miniflare's
+  local D1 (`worker/test/loan-history.test.ts`, budget 100 ms).
+
 ### The loan card's arrow is back, and what comparing every page with 6.0.0 found
 
 - Every page and its panels in 6.0.0 and on main were photographed side by side with the same

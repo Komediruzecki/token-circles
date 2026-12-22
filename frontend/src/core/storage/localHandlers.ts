@@ -77,6 +77,14 @@ export {
 // Goals
 export { goalsContribute, goalsCreate, goalsDelete, goalsList, goalsUpdate } from './handlers/goals'
 
+// A loan's payment history
+export {
+  loanHistoryGet,
+  loanNotThisLoan,
+  loanPaymentsLink,
+  loanPaymentsTakeBack,
+} from './handlers/loanHistory'
+
 // Loans
 export {
   loanFeeAdd,
