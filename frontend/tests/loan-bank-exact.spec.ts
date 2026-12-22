@@ -183,7 +183,7 @@ for (const mode of MODES) {
         await expect(toggle).toHaveAttribute('aria-expanded', 'true')
         await expect(field(page, 'Loan type')).toHaveValue('')
         await expect(field(page, 'Loan type')).toHaveAccessibleDescription(
-          /anuitet, s ostatkom vrijednosti, or jednaki obroci/
+          /annuity, annuity with a residual value, or equal principal/
         )
         for (const label of [RESIDUAL, PAYOUT, INTEREST_ONLY, METHOD, ROUNDING]) {
           await expect(field(page, label), label).toHaveCount(0)
@@ -192,10 +192,10 @@ for (const mode of MODES) {
 
         // Each type asks for what it needs, each detail saying where the plan shows it.
         await field(page, 'Loan type').selectOption('annuity_residual')
-        await expect(field(page, RESIDUAL)).toHaveAccessibleDescription(/ostatak vrijednosti/)
-        await expect(field(page, PAYOUT)).toHaveAccessibleDescription(/datum isplate/)
-        await expect(field(page, INTEREST_ONLY)).toHaveAccessibleDescription(/poček/)
-        await expect(field(page, METHOD)).toHaveAccessibleDescription(/proporcionalna/)
+        await expect(field(page, RESIDUAL)).toHaveAccessibleDescription(/residual value/)
+        await expect(field(page, PAYOUT)).toHaveAccessibleDescription(/paid the loan out/)
+        await expect(field(page, INTEREST_ONLY)).toHaveAccessibleDescription(/only interest/)
+        await expect(field(page, METHOD)).toHaveAccessibleDescription(/proportional or conformal/)
         await expect(field(page, ROUNDING)).toBeChecked()
         await expect(dialog(page).getByTestId('loans-form-bank-how')).toContainText(
           "Equal principal and the conformal rate follow the textbook rule and haven't been checked against a bank's plan yet"
