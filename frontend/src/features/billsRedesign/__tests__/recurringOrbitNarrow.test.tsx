@@ -93,6 +93,12 @@ describe('the Recurring Orbit', () => {
     )
   })
 
+  it("sets the core's own label close enough to keep clear of the ring", () => {
+    const label = mountAt(336).querySelector('[data-test-id="orbit-core-label"]')!
+    expect(label.textContent).toBe('MONTHLY PACE')
+    expect(label.getAttribute('class')).toContain('orbitCoreLabelLong')
+  })
+
   // Five clusters is the most the orbit draws. Each name stays inside the crop, off the core ring,
   // off its own disc and off the other names, for the longest name it writes (14 letters).
   it.each([1, 2, 3, 4, 5])('finds room for the names of %i clusters', (count) => {

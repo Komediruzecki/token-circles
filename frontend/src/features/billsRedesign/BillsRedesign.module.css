@@ -170,7 +170,7 @@
   pointer-events: none;
 }
 
-/* A name of 13 or 14 letters keeps inside the ring. */
+/* A label of 12 letters or more, "MONTHLY PACE" too, keeps clear of the ring. */
 .orbitCoreLabelLong {
   letter-spacing: 0.02em;
 }
