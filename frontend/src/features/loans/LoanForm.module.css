@@ -414,3 +414,8 @@
     transition: none;
   }
 }
+
+/* "Counts in net worth", above the bank's terms, with a hairline between them. */
+.netWorth {
+  border-bottom: 1px solid var(--border);
+}

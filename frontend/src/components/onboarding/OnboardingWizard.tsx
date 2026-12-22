@@ -28,6 +28,7 @@
  * new profile and selects it, and asks whether the example profiles stay (localOnly.ts).
  */
 import { createEffect, createMemo, createSignal, For, on, onCleanup, Show, untrack } from 'solid-js'
+import { moneyAccounts } from '../../core/accountTypes'
 import { refreshAchievements, snapshot } from '../../core/achievementsStore'
 import { createdRow, savedButNotShown } from '../../core/afterLostAnswer'
 import { api, apiGet, apiPut, getLocalCurrency, showToast } from '../../core/api'
@@ -425,11 +426,17 @@ export function OnboardingWizard(props: OnboardingWizardProps) {
 
   const refreshProfileAccounts = async () => {
     try {
-      const list =
-        await apiGet<
-          { id: number; name: string; currency?: string | null; balance?: number | null }[]
-        >('/api/accounts')
-      setProfileAccounts(Array.isArray(list) ? list : [])
+      const list = await apiGet<
+        {
+          id: number
+          name: string
+          type?: string
+          currency?: string | null
+          balance?: number | null
+        }[]
+      >('/api/accounts')
+      // The accounts money moves through: setup's main account is never a home or a car.
+      setProfileAccounts(Array.isArray(list) ? moneyAccounts(list) : [])
     } catch {
       // Keep whatever we had; the step still works, just without the list.
     } finally {

@@ -127,8 +127,9 @@ export interface NetWorthLines {
   properties: PropertyLine[];
   loans: LoanLine[];
   /**
-   * A housing loan counts and there is no property at all: the figure holds the home's debt
-   * without the home. The Property part then asks for the home's value.
+   * A counted loan that reads as a housing loan names no property: the figure holds the home's
+   * debt without the home. The Property part then asks for the home's value, until a property is
+   * tied to the loan. A car of one's own does not answer for the home.
    */
   asksForHome: boolean;
 }
@@ -355,12 +356,13 @@ export function netWorthBook(
           yours: named ? toCents(value - owed) : null,
         };
       });
-      const asksForHome =
-        properties.length === 0 &&
-        loanLines.some(
-          (line, i) =>
-            line.status === 'counted' && line.owed > 0 && isHousingLoanName(readers[i].loan.name)
-        );
+      const asksForHome = loanLines.some(
+        (line, i) =>
+          line.status === 'counted' &&
+          line.owed > 0 &&
+          line.property_account_id === null &&
+          isHousingLoanName(readers[i].loan.name)
+      );
       return { properties: propertyLines, loans: loanLines, asksForHome };
     },
   };

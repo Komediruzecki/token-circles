@@ -49,6 +49,9 @@ export interface StoredLoan {
   bank_rounding?: number | boolean | null
   payout_date?: string | null
   interest_only_months?: number | null
+  /** Net worth (migration 0075): 1 counts, 0 left out, null not answered; its property. */
+  in_net_worth?: number | null
+  property_account_id?: number | null
 }
 
 /** A row of `GET /api/loans`, as either storage mode returns it. */

@@ -1087,3 +1087,60 @@
     transition: none;
   }
 }
+
+/* Net worth first across the full width, then cash, savings, property and what is owed. */
+.worthStrip {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.worthStrip > .worthCell.worthCell::before {
+  display: none;
+}
+
+.worthFirst {
+  grid-column: 1 / -1;
+  border-bottom: 1px solid var(--border);
+}
+
+.worthStrip > .worthCell:not(.worthFirst) + .worthCell {
+  border-left: 1px solid var(--border);
+}
+
+/* A loan in the list: its name in the account name's type, not a button. */
+.acctLoanName {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+a.accountRow {
+  color: inherit;
+  text-decoration: none;
+}
+
+@media (max-width: 768px) {
+  .worthStrip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .worthStrip > .worthCell:not(.worthFirst) + .worthCell {
+    border-left: 0;
+  }
+
+  .worthStrip > .worthCell:nth-child(odd):not(.worthFirst) {
+    border-left: 1px solid var(--border);
+  }
+
+  .worthStrip > .worthCell:nth-child(2),
+  .worthStrip > .worthCell:nth-child(3) {
+    border-bottom: 1px solid var(--border);
+  }
+
+  /* The last row meets the strip's own border: no second line under it. */
+  .worthStrip > .worthCell.worthCell:nth-last-child(-n + 2) {
+    border-bottom: 0;
+  }
+}

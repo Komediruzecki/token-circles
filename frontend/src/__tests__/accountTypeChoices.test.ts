@@ -1,7 +1,8 @@
 /**
  * Every place the app lets a person choose an account type offers each type money moves through
  * (`MONEY_ACCOUNT_TYPES` in shared/accountSchema.ts), in that order, and no other. A property
- * (migration 0075) is no place for a transaction or an import: none of these offers it.
+ * (migration 0075) is no place for a transaction or an import: only the Accounts dialog, where a
+ * home or a car is added, offers it.
  *
  * WHY THIS GUARD EXISTS. A type is chosen in five places: the Accounts dialog, the transaction
  * form's new-account row, the import's mapping step, the setup wizard and setup's question about a
@@ -13,7 +14,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { MONEY_ACCOUNT_TYPES } from '../../../shared/accountSchema'
+import { ACCOUNT_TYPES, MONEY_ACCOUNT_TYPES } from '../../../shared/accountSchema'
 import { IMPORT_ACCOUNT_TYPES } from '../features/import/accountTypeChoices'
 
 const ACCOUNTS = join(
@@ -37,8 +38,11 @@ function selectOptions(source: string, marker: string): string[] {
 }
 
 describe('an account type choice', () => {
+  it('in the Accounts dialog offers every type the app has, Property included', () => {
+    expect(selectOptions(readFileSync(ACCOUNTS, 'utf8'), 'name="type"')).toEqual([...ACCOUNT_TYPES])
+  })
+
   it.each([
-    ['the Accounts dialog', () => readFileSync(ACCOUNTS, 'utf8'), 'name="type"'],
     [
       'the new-account row',
       () => readFileSync(ACCOUNT_SELECT, 'utf8'),

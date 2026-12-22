@@ -3,6 +3,7 @@
  * loans the Dashboard asks about, and the lists behind the figure.
  */
 import { formatCurrency, formatWholeCurrency, getLocalCurrency } from '../../core/api'
+import { ADD_HOME_HASH } from '../netWorthHome'
 import type { CalcTrace, TraceBreakdownItem } from '../../components/TraceDrawer'
 import type * as Models from '../../types/models'
 
@@ -107,6 +108,10 @@ export function netWorthGroupsTrace(input: NetWorthTraceInput): CalcTrace {
   const listedProperty = propertyLines.reduce((sum, line) => sum + line.value, 0)
   if (hidden && Math.abs(round(property - listedProperty)) >= 0.01) {
     propertyItems.push({ label: hidden, value: exact(round(property - listedProperty)) })
+  }
+  // A housing loan counts with no home tied to it: the part asks for the home's value.
+  if (worth.asksForHome) {
+    propertyItems.push({ label: "Add your home's value", value: '', href: ADD_HOME_HASH })
   }
 
   const loanLines = (worth.loanLines ?? []).filter(

@@ -428,3 +428,9 @@
     min-height: 44px;
   }
 }
+
+/* A row that goes somewhere in the app ("Add your home's value"). */
+.breakdownLink {
+  color: var(--primary);
+  text-decoration: none;
+}
