@@ -28,6 +28,7 @@ import {
   wholeCents,
 } from './carWords'
 import { FieldRow, Pick, SourceTip, TypedNumber } from './Fields'
+import { foundPartLine } from './foundWords'
 import { Chevron } from './icons'
 import { writeNumber } from './typedNumber'
 import type {
@@ -40,6 +41,7 @@ import type {
 import type { RegistrationCharge, Source } from '../../../../shared/carCosts/typical'
 import type { CarPlanState, Typed } from './carPlanState'
 import type { KmWords } from './carWords'
+import type { Found } from './foundWords'
 
 /** Parts nobody has a typical figure for wait at the end of the paid ones. */
 const byCost = (a: CarPart, b: CarPart) =>
@@ -74,6 +76,8 @@ export interface PartsProps {
   figures: CarFigures
   words: KmWords
   currency: string
+  /** What the person's own entries say; null while they are not read. */
+  found: Found | null
   onLight: (key: CarPartKey | null) => void
 }
 
@@ -122,7 +126,10 @@ export default function Parts(props: PartsProps) {
       <>
         <span class={styles.rowName}>
           {partName(row.key, power())}
-          <small>{partLine(part(), props.car, plan(), props.currency)}</small>
+          <small>
+            {foundPartLine(part(), plan(), props.found, props.currency) ??
+              partLine(part(), props.car, plan(), props.currency)}
+          </small>
         </span>
         <Show when={part().source !== 'missing'} fallback={<span class={styles.rowAdd}>Add</span>}>
           <span class={styles.rowAmount}>
@@ -217,7 +224,16 @@ function CostEditor(props: PartsProps & { part: RunningPart }) {
   const plan = () => props.state.plan()
   const power = () => plan().power ?? 'petrol'
   const name = () => partName(props.part, power())
-  /** What the field stands for while it is empty: the typical figure, a month or a year of it. */
+  /** What the person ticked for this part, which a typed figure stands in front of. */
+  const own = () => props.found?.costs.running[props.part]
+  /** What the row goes back to without the typed figure. */
+  const back = () => {
+    if (own()) return own()!.source === 'bill' ? 'Use your bill' : 'Use your entries'
+    return props.part === 'parking' || props.part === 'tolls'
+      ? 'Leave it out'
+      : 'Use the typical figure'
+  }
+  /** What the field stands for while it is empty: the figure counted now, a month or a year of it. */
   const usual = () => {
     const part = props.parts.find((one) => one.key === props.part)
     if (!part || part.source === 'missing') return 'Not typed'
@@ -307,9 +323,18 @@ function CostEditor(props: PartsProps & { part: RunningPart }) {
             props.state.saveNow()
           }}
         >
-          {props.part === 'parking' || props.part === 'tolls'
-            ? 'Leave it out'
-            : 'Use the typical figure'}
+          {back()}
+        </button>
+      </Show>
+      <Show when={props.found && own()}>
+        <button
+          type="button"
+          class={styles.link}
+          data-read-only-ok=""
+          data-test-id={`car-choose-${props.part}`}
+          onClick={() => props.found?.openList()}
+        >
+          Choose what counts
         </button>
       </Show>
     </>

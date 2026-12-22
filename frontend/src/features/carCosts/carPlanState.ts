@@ -21,6 +21,7 @@ import { activeIsReadOnly, activeIsTotalsOnly } from '../../core/profileAccess'
 import { holdInput, releaseInput } from '../../core/unsavedInput'
 import { localToday } from '../../utils/period'
 import { forgetUnsaved, leaveUnsaved, takeUnsaved } from './unsavedCar'
+import type { CarPick } from '../../../../shared/carCosts/entries'
 import type { RunningPart } from '../../../../shared/carCosts/model'
 import type { CarCosts, CarPlan } from '../../../../shared/carCosts/plan'
 import type { CarPower } from '../../../../shared/carCosts/typical'
@@ -51,6 +52,7 @@ export interface CarDraft {
   later: { worth: Typed; years: Typed } | null
   depositRate: Typed
   costs: Partial<Record<RunningPart, { amount: Typed; per: 'month' | 'year' }>>
+  picks: CarPick[]
 }
 
 const PREFIX = 'cars.0.'
@@ -301,6 +303,23 @@ export function createCarPlan(page: PageName) {
         else delete costs[part]
         return { ...now, costs }
       })
+    },
+    /** What of the person's entries, bills and loans is the car's. */
+    setPicks: (picks: CarPick[]) => {
+      change((now) => ({ ...now, picks }))
+      saveNow()
+    },
+    /** The loan that bought the car, or null for none. It takes the place of a typed debt. */
+    setLoan: (id: number | null) => {
+      change((now) => {
+        const others = now.picks
+          .filter((pick) => pick.from !== 'loan' || pick.id !== id)
+          .map((pick) => (pick.part === 'loan' ? { ...pick, part: null } : pick))
+        const picks: CarPick[] =
+          id === null ? others : [...others, { from: 'loan', id, part: 'loan' }]
+        return { ...now, owed: null, picks }
+      })
+      saveNow()
     },
     /**
      * The person left a field, or a group of them: what is wrong in it is said from now on, and

@@ -73,7 +73,11 @@ beforeEach(async () => {
   setProfiles([ME, PARTNER] as unknown as Profile[])
   setCurrentProfile(ME as unknown as Profile)
   Element.prototype.scrollIntoView = () => {}
-  vi.stubGlobal('matchMedia', () => ({ matches: false }))
+  vi.stubGlobal('matchMedia', () => ({
+    matches: false,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  }))
   host = document.createElement('div')
   document.body.appendChild(host)
 })

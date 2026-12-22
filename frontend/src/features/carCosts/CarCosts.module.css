@@ -763,6 +763,53 @@ button.row,
     0 0 0 5px var(--pt-ink);
 }
 
+/* ── What the person's own entries say ────────────────────────────────────── */
+
+.offer {
+  padding: 18px 0 20px;
+  border-block: 1px solid var(--pt-line);
+}
+
+.offer b {
+  font-weight: 500;
+}
+
+.offer .solid {
+  margin-top: 14px;
+}
+
+.solid {
+  min-width: 136px;
+  min-height: 48px;
+  padding: 0 22px;
+  border: 0;
+  border-radius: var(--control-radius, 10px);
+  background: var(--pt-ink);
+  color: var(--pt-ground);
+  font: inherit;
+  font-size: 16px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.solid:focus-visible {
+  outline: 2px solid var(--pt-ink);
+  outline-offset: 3px;
+}
+
+/* It opens a sheet, not itself: the arrow points there. */
+.foundRow svg {
+  rotate: -90deg;
+}
+
+.bought {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 12px;
+  color: var(--pt-soft);
+}
+
 /* ── Wide: the figure at the left, and it stays while the answers change ──── */
 
 .lead {
@@ -776,6 +823,15 @@ button.row,
 }
 
 @media (min-width: 1024px) {
+  .lead .offer {
+    margin-top: 16px;
+    border-bottom: 0;
+  }
+
+  .lead .foundRow {
+    margin-top: 8px;
+  }
+
   .columns {
     display: grid;
     grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
