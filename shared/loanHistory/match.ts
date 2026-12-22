@@ -323,26 +323,10 @@ export function proposeLoanHistory(input: ProposeInput): LoanHistoryProposal {
   const byDate = new Map(dues.map((due) => [due.due_date, due]));
 
   // ── What is linked already ──
-  const linked: LinkedPayment[] = [];
-  for (const row of input.loanPayments) {
-    linked.push({
-      source: 'loan',
-      id: row.id,
-      transaction_id: row.transaction_id ?? null,
-      due_date: row.due_date,
-      role: row.role,
-      amount: Number(row.amount),
-      run_id: row.run_id ?? null,
-    });
-    if (row.role === 'installment') {
-      const due = byDate.get(row.due_date);
-      if (due) due.taken = true;
-    }
-  }
-  for (const payment of [...input.billPayments].sort((a, b) =>
-    a.occurrence.localeCompare(b.occurrence)
-  )) {
-    const at = dayNumber(payment.occurrence.slice(0, 10));
+  // A row stays on the date it was linked for; where the plan has no due date on it any more (its
+  // day moved since), it pays the nearest one within PAYEE_WINDOW_DAYS, as a bill payment does.
+  const nearestOpen = (date: string): Due | null => {
+    const at = dayNumber(date.slice(0, 10));
     let best: Due | null = null;
     for (const due of dues) {
       const apart = Math.abs(due.day - at);
@@ -354,12 +338,50 @@ export function proposeLoanHistory(input: ProposeInput): LoanHistoryProposal {
         best = due;
       }
     }
+    return best;
+  };
+  const linked: LinkedPayment[] = [];
+  const placedOn = new Map<string, string>();
+  const installments = input.loanPayments.filter((row) => row.role === 'installment');
+  for (const row of installments) {
+    const due = byDate.get(row.due_date);
+    if (due) {
+      due.taken = true;
+      placedOn.set(row.due_date, row.due_date);
+    }
+  }
+  for (const row of [...installments].sort((a, b) => a.due_date.localeCompare(b.due_date))) {
+    if (placedOn.has(row.due_date)) continue;
+    const due = nearestOpen(row.due_date);
+    if (due) due.taken = true;
+    // Two rows on one stored date (a split) move together.
+    placedOn.set(row.due_date, due?.due_date ?? row.due_date);
+  }
+  for (const row of input.loanPayments) {
+    const placed =
+      row.role === 'installment' ? (placedOn.get(row.due_date) ?? row.due_date) : row.due_date;
+    linked.push({
+      source: 'loan',
+      id: row.id,
+      transaction_id: row.transaction_id ?? null,
+      due_date: placed,
+      stored_due_date: row.due_date,
+      role: row.role,
+      amount: Number(row.amount),
+      run_id: row.run_id ?? null,
+    });
+  }
+  for (const payment of [...input.billPayments].sort((a, b) =>
+    a.occurrence.localeCompare(b.occurrence)
+  )) {
+    const best = nearestOpen(payment.occurrence);
     if (best) best.taken = true;
     linked.push({
       source: 'bill',
       id: payment.id,
       transaction_id: payment.transaction_id ?? null,
       due_date: best?.due_date ?? payment.occurrence.slice(0, 10),
+      stored_due_date: payment.occurrence.slice(0, 10),
       role: 'installment',
       amount: Number(payment.amount),
       run_id: null,

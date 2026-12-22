@@ -159,3 +159,29 @@ describe('the payee as the bank writes it', () => {
     }
   })
 })
+
+describe('links that follow the plan', () => {
+  const singles = base.filter((c) => months(c).length === 1 && c.type === 'expense').slice(0, 30)
+  const rows = singles.map((c, i) => ({
+    id: i + 1,
+    transaction_id: c.id,
+    due_date: byMonth.get(months(c)[0]!)!.date,
+    role: 'installment' as const,
+    amount: c.amount,
+    run_id: 'r1',
+  }))
+
+  it("keeps its linked payments when the loan's day moves after linking", () => {
+    const before = run({ loanPayments: rows })
+    const moved = run({
+      loan: { ...L.entered.exact, start_date: `${L.firstDue.slice(0, 8)}01` },
+      loanPayments: rows,
+      billDay: 1,
+    })
+    expect(moved.p.counts.linked).toBe(before.p.counts.linked)
+    expect(moved.p.counts.not_found).toBe(0)
+    const first = moved.p.linked.find((l) => l.id === 1)!
+    expect(first.stored_due_date).toBe(rows[0]!.due_date)
+    expect(first.due_date).toBe(`${rows[0]!.due_date.slice(0, 8)}01`)
+  })
+})
