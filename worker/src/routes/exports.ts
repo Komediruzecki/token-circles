@@ -182,5 +182,7 @@ exportRoutes.delete('/api/clear-all', requireAuth, async (c) => {
     profiles.map((profile) => profile.id),
     { includeSettings: true }
   );
+  // The answers kept for a day in case a create is sent again (once.ts) hold rows of that data.
+  await db.run(c.env.DB, 'DELETE FROM once_keys WHERE user_id = ?', c.get('userId'));
   return c.json({ ok: true, message: 'All data cleared' });
 });

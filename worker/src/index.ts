@@ -56,6 +56,8 @@ import { BILLS_CRON, BUDGET_CRON, DAILY_CRON, REPORT_CRON } from './mailHour';
 import { runScheduledSheetSyncs } from './import-sync';
 import { handleIngestEmail } from './import-email';
 import { sweepRateLimits } from './ratelimit';
+import { sweepOnceKeys } from './once';
+import { REPLAYED_HEADER } from '../../shared/once';
 import { sweepExpiredSessions } from './auth';
 import { sweepAuthLogs } from './authlog';
 import { errorResponse, rejectMalformedJson } from './error-response';
@@ -129,13 +131,14 @@ const app = new Hono<AppEnv>();
 // exposeHeaders: the browser shows a cross-origin page only a few response headers unless told
 // otherwise. The app reads Retry-After on a 429 (ratelimit.ts sets it) to say how long to wait and
 // to try again by itself when the wait ends, and X-Backup-Skipped-Receipts on the full backup
-// (routes/exports.ts) to say which receipt files it had to leave out.
+// (routes/exports.ts) to say which receipt files it had to leave out. Idempotency-Replayed says that
+// a create sent twice was counted once (once.ts).
 app.use('*', (c, next) =>
   cors({
     origin: c.env.CORS_ORIGIN ?? '',
     credentials: true,
     maxAge: 7200,
-    exposeHeaders: ['Retry-After', 'X-Backup-Skipped-Receipts'],
+    exposeHeaders: ['Retry-After', 'X-Backup-Skipped-Receipts', REPLAYED_HEADER],
   })(c, next)
 );
 
@@ -306,6 +309,7 @@ export default {
         sweepExpiredSessions(env),
         sweepAuthLogs(env),
         sweepExpiredHouseholdInvites(env),
+        sweepOnceKeys(env),
         runScheduledSheetSyncs(event.cron, env),
       ])
     );
