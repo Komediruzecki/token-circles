@@ -9,7 +9,7 @@ All notable changes to Token Circles are documented here. The format is based on
 
 ## [Unreleased]
 
-### Analytics counts a running period's days up to today in every figure
+### Analytics counts a running period's days up to today in every figure (#929)
 
 - `AnalyticsRedesign.tsx`: the totals and Kept's comparison already stopped at today
   (`monthlyFetchWindow` caps GET /api/stats/monthly, and the previous side is
@@ -138,8 +138,7 @@ the 14th, 14 days against all 30 or 31 of the month before (`worker/src/routes/d
   sign-out way clears both; the move on `/me`, with the remaining lifetime; both names, a dead
   cookie under either name, two accounts one per name; a neighbouring deployment's `fm_session`;
   and no Set-Cookie with a Domain except the line clearing the old cookie.
-### The import files a row only where the person's own rows back it (#0000)
-### Sorting an import by payee before it goes in (#0000)
+
 ### Sorting an import by payee before it goes in (#930)
 
 Last of three: #919 records who filed a row, #924 decides, and this shows the open rows on the
@@ -232,7 +231,8 @@ e-mail, `/api/v1/import` and MCP's `create_transactions` all file alike, in both
 - **Circle 1, Getting started and the day-7 mail** count these rows as unsorted, and rows under
   Other as sorted, as before. The circles are worked out from a year's spending each time, so one
   statement left open does not reopen a finished circle 1 by itself.
-### Settings in five sections, an Account section, and no sign-in dialog
+
+### Settings in five sections, an Account section, and no sign-in dialog (#926)
 
 Manage Account, signed in, opened a dialog asking the person to sign in: `RailHousehold.tsx` and
 `GlobalUtility/ProfilePanel.tsx` called `household.onLogin`, and App's `handleLogin` opened
