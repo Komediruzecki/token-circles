@@ -327,6 +327,27 @@ for (const theme of ['light', 'dark'] as const) {
     expect(await states()).toEqual(['true', 'false'])
     await nextAsk.click()
     expect(await states()).toEqual(['false', 'true'])
+    // The line keeps it in view once the sheet is shut.
+    await sheet.getByTestId('category-panel-close').click()
+    const asked = filed(page, 'Fresh Zorbmarket').getByTestId('category-review-ask-on')
+    await expect(asked).toContainText('Ask me next time')
+    // Under Other there is no category to go to: Ask me alone, still pressed.
+    sheet = await sheetOf(page, 'Fresh Zorbmarket')
+    await sheet.getByRole('button', { name: 'Other', exact: true }).click()
+    await expect(asked).toBeVisible()
+    sheet = await sheetOf(page, 'Fresh Zorbmarket')
+    await expect(nextAlways).toHaveCount(0)
+    await expect(sheet.getByTestId('category-next-word')).toHaveCount(0)
+    await expect(nextAsk).toHaveAttribute('aria-pressed', 'true')
+    if (SHOTS) {
+      await page.screenshot({ path: path.join(SHOTS, `remember-ask-panel-390-${theme}.png`) })
+    }
+    await sheet.getByRole('button', { name: 'Example Bread' }).click()
+    if (SHOTS) {
+      await page.screenshot({ path: path.join(SHOTS, `remember-ask-line-390-${theme}.png`) })
+    }
+    sheet = await sheetOf(page, 'Fresh Zorbmarket')
+    expect(await states()).toEqual(['false', 'true'])
     await nextAsk.click()
     expect(await states()).toEqual(['false', 'false'])
     await nextAlways.click()
@@ -398,5 +419,9 @@ for (const theme of ['light', 'dark'] as const) {
     await expect(filed(page, 'Konoba Lipa')).toContainText('Your word “konoba”')
     await expect(filed(page, 'Fresh Zorbmarket')).toContainText('Your choice for this payee')
     await expect(filed(page, 'Fresh Zorbmarket')).toContainText('Example Bread')
+    // The panel shows what is remembered already, without a press here.
+    const last = await sheetOf(page, 'Fresh Zorbmarket')
+    await expect(last.getByTestId('category-next-always')).toHaveAttribute('aria-pressed', 'true')
+    await last.getByTestId('category-panel-close').click()
   })
 }
