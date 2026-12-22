@@ -103,6 +103,7 @@ import {
   setOrbitAddFailed,
 } from './core/orbitAdd'
 import { PAGE_ADDS } from './core/pageAdds'
+import { pagePalette } from './core/palette'
 import { signOut } from './core/pendingSignOut'
 import { initPeriodSync, orbitOpen, stepPeriod } from './core/periodStore'
 import { clearPlanIntent, setHighlightedPlan, storedPlanIntent } from './core/planIntent'
@@ -1265,6 +1266,7 @@ export function App() {
   const quickAddButton = () => (
     <button
       class={layoutStyles.fab}
+      data-palette={pagePalette()}
       classList={{ [layoutStyles.fabReadOnly]: activeIsReadOnly() }}
       onClick={openGuided}
       aria-label="Quick add entry"

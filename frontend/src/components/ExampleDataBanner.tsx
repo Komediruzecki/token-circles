@@ -20,6 +20,7 @@ import { createResource, createSignal, onCleanup, Show } from 'solid-js'
 import { useAppState } from '../core/appStore'
 import { showConfirm } from '../core/confirmStore'
 import { isExampleProfileName } from '../core/demoMode'
+import { pagePalette } from '../core/palette'
 import styles from './ExampleDataBanner.module.css'
 import type { Component } from 'solid-js'
 
@@ -138,6 +139,7 @@ export const ExampleDataBanner: Component<ExampleDataBannerProps> = (props) => {
           <div
             class={styles.banner}
             role="status"
+            data-palette={pagePalette()}
             data-test-id="example-data-banner"
             data-placement="bar"
           >

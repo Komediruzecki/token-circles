@@ -21,6 +21,7 @@ import { getLocalCurrency, toast } from '../core/api'
 import { plainMessage } from '../core/apiError'
 import { handFocusTo, isEditableTarget } from '../core/domFocus'
 import { saveQuickEntry } from '../core/entryQueue'
+import { pagePalette } from '../core/palette'
 import { quickEntrySave } from '../core/quickEntryLists'
 import { leaveTransactionDraft } from '../core/transactionDraft'
 import { useSheetViewport } from '../core/visualViewport'
@@ -399,6 +400,7 @@ export function GuidedOrbit(props: GuidedOrbitProps) {
     <div
       class={styles.overlay}
       classList={{ [styles.open]: props.isOpen() }}
+      data-palette={pagePalette()}
       // Mounted while shut so it can fade, and inert then: out of the accessibility tree and the
       // tab order, so no screen reader finds a modal dialog nobody can see.
       inert={!props.isOpen()}
