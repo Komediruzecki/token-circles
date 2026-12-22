@@ -72,31 +72,31 @@ const running = (car: Car) =>
 
 describe('selling it', () => {
   it.each([1, 3, 5, 10])(
-    'is as far from keeping it as two people’s money are after %i years, to the cent',
+    'differs from keeping it by what is paid, the value lost and a deposit’s interest over %i years',
     (years) => {
       const asked = ask(HATCHBACK)
       const { car } = asked
-      // One keeps it: every payment leaves the account, and the car is there at the end.
-      let keeper = 0
+      // Keeping it: every payment leaves the account, and the car is worth something at the end.
+      let keep = 0
       for (let year = 0; year < years; year++) {
         for (const part of carYear(car, year)) {
-          if (part.paid && part.key !== 'interest') keeper -= part.cents
+          if (part.paid && part.key !== 'interest') keep -= part.cents
         }
       }
       for (const { interest, principal } of car.debt.slice(0, years * 12)) {
-        keeper -= interest + principal
+        keep -= interest + principal
       }
-      keeper += worthAfter(car, years)
-      // The other gets what is left of its price after the loan, and pays for the mix instead. The
-      // money the first has in the car earns interest here.
+      keep += worthAfter(car, years)
+      // Selling it: what is left of its price after the loan, less the mix. Beside it stands a
+      // deposit's interest on the money that keeping it has in the car at the start of each year.
       const month = 4778 + 60 * 125 + 10 * 200 + 2 * 4500 + 3042
-      let seller = car.worth - car.owed - month * years * 12
+      let sell = car.worth - car.owed - month * years * 12
       for (let year = 0; year < years; year++) {
         const owed = year === 0 ? car.owed : (car.debt[year * 12 - 1]?.left ?? 0)
-        seller += Math.round((worthAfter(car, year) - owed) * 0.0155)
+        sell += Math.round((worthAfter(car, year) - owed) * 0.0155)
       }
-      const { keep, instead } = compare('sell', asked, years)
-      expect(keep.total - instead.total).toBe(seller - keeper)
+      const sides = compare('sell', asked, years)
+      expect(sides.keep.total - sides.instead.total).toBe(sell - keep)
     }
   )
 
