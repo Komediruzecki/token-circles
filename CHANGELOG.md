@@ -10,7 +10,7 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
-- **Car costs: what your car really costs you.** Under Calculators, by the month, the kilometre and the year, with the value it loses counted too. Five answers are enough to start, and any typical figure can be replaced with yours.
+- **Car Costs: what your car really costs you.** Under Calculators, by the month, the kilometre and the year, with the value it loses counted too. Five answers are enough to start, and any typical figure can be replaced with yours.
 
 ### Changed
 

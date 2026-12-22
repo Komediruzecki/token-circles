@@ -18,7 +18,7 @@ export {
   profilesUpdate,
 } from './handlers/profiles'
 
-// Car costs
+// Car Costs
 export { carCostsGet, carCostsSave } from './handlers/carCosts'
 
 // Settings

@@ -9,7 +9,7 @@ All notable changes to Token Circles are documented here. The format is based on
 
 ## [Unreleased]
 
-### Car costs, a calculator for what a car really costs
+### Car Costs, a calculator for what a car really costs
 
 - **The model** (`shared/carCosts/model.ts`). A year's parts, each paid or lost: fuel or charging,
   insurance, registration, service, tyres, parking, tolls and loan interest are paid; the value the
@@ -31,8 +31,20 @@ All notable changes to Token Circles are documented here. The format is based on
   (`road.ts`: one dash per cent up to 60, then 2, 5, 10...), two readings of the year, the parts as
   rows that open in place, and the car's fields. It saves by itself, on the profile it was typed on,
   and says when it could not. A profile without a car opens on the questions.
+- **What ages carries its day.** `owed.on` and `worthOn` are the days a debt and a worth were typed.
+  `plan.ts` runs the debt from its day and reads it as it stands today: the payments since are behind
+  it, and once the last one is, nothing is owed. The worth keeps its number, and from six months on
+  its day stands under the label. A day ahead of today, or none, is today.
+- **An answer is saved when its field is left**, picked from a list, or when the page is hidden, and
+  otherwise 600 ms after the last key. The request is `keepalive`. A page that goes before its save is
+  through leaves the car in `sessionStorage` (`unsavedCar.ts`), and the next page in the same tab
+  saves it, within a minute.
+- **"Typical, 2018" is an option of its own** at the top of First registered and Runs on, so 2018 can
+  be picked and no new year moves it. CO2 is asked for only where the registration goes by it (petrol
+  and diesel from 2010, `goesByCo2`), and "N typed" beside Advanced counts only fields that are there.
 - **`MobileVerdictBar`** takes `away`: the bar also shows while the figures are still below the
-  screen. The other calculators don't set it.
+  screen. The other calculators don't set it. On a page with a palette it is a strip under the header,
+  from edge to edge, instead of a floating card.
 - **The rail's satellites** stand 18 degrees apart instead of 20 (`orbitGeometry.ts`). Calculators
   has four pages now, as Planning above it, and their dots read as one string: 1.57 times the step
   between the groups, under the 1.6 its test asks. The outermost dots move 1.5 px.

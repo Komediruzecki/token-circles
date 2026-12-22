@@ -208,7 +208,12 @@ function Typical(props: { children: string; name: string; source: Source }) {
 function CostEditor(props: PartsProps & { part: RunningPart }) {
   const field = () => `costs.${props.part}`
   const cost = () => props.state.draft().costs[props.part]
-  const per = () => cost()?.per ?? USUALLY_PER[props.part]
+  const [picked, setPicked] = createSignal<'month' | 'year' | null>(null)
+  /** Month or year. An emptied field keeps the one it had while the row is open. */
+  const per = createMemo<'month' | 'year'>(
+    (before) => cost()?.per ?? picked() ?? before,
+    USUALLY_PER[props.part]
+  )
   const plan = () => props.state.plan()
   const power = () => plan().power ?? 'petrol'
   const name = () => partName(props.part, power())
@@ -221,7 +226,11 @@ function CostEditor(props: PartsProps & { part: RunningPart }) {
 
   return (
     <>
-      <FieldRow label={`${name()}, a ${per()}`} error={props.state.error(`${field()}.amount`)}>
+      <FieldRow
+        label={`Your figure, a ${per()}`}
+        about={name()}
+        error={props.state.error(`${field()}.amount`)}
+      >
         {(control) => (
           <TypedNumber
             control={control}
@@ -239,29 +248,26 @@ function CostEditor(props: PartsProps & { part: RunningPart }) {
           />
         )}
       </FieldRow>
-      <Show when={cost()}>
-        {(typed) => (
-          <FieldRow label="Paid">
-            {(control) => (
-              <Pick
-                control={control}
-                value={typed().per}
-                options={[
-                  { value: 'month', label: 'each month' },
-                  { value: 'year', label: 'each year' },
-                ]}
-                testId={`car-per-${props.part}`}
-                onChange={(next) => {
-                  props.state.setCost(props.part, {
-                    amount: typed().amount,
-                    per: next === 'year' ? 'year' : 'month',
-                  })
-                }}
-              />
-            )}
-          </FieldRow>
+      <FieldRow label="Paid" about={name()}>
+        {(control) => (
+          <Pick
+            control={control}
+            value={per()}
+            options={[
+              { value: 'month', label: 'each month' },
+              { value: 'year', label: 'each year' },
+            ]}
+            testId={`car-per-${props.part}`}
+            onChange={(value) => {
+              const next = value === 'year' ? 'year' : 'month'
+              setPicked(next)
+              const typed = cost()
+              if (typed) props.state.setCost(props.part, { amount: typed.amount, per: next })
+              props.state.saveNow()
+            }}
+          />
         )}
-      </Show>
+      </FieldRow>
       <Switch>
         <Match when={props.part === 'registration'}>
           <Registration {...props} />
@@ -298,6 +304,7 @@ function CostEditor(props: PartsProps & { part: RunningPart }) {
           data-test-id={`car-clear-${props.part}`}
           onClick={() => {
             props.state.setCost(props.part, null)
+            props.state.saveNow()
           }}
         >
           {props.part === 'parking' || props.part === 'tolls'
@@ -347,7 +354,7 @@ function ValueEditor(props: PartsProps) {
       return
     }
     // The rate runs from today's worth, so the figure it starts from is the person's too now.
-    if (props.state.draft().worth === null) props.state.set('worth', props.car.worth / 100)
+    if (props.state.draft().worth === null) props.state.setWorth(props.car.worth / 100)
     props.state.set('later', next)
   }
   return (
@@ -401,6 +408,7 @@ function ValueEditor(props: PartsProps) {
           data-read-only-ok=""
           onClick={() => {
             props.state.set('later', null)
+            props.state.saveNow()
           }}
         >
           Use the typical figure

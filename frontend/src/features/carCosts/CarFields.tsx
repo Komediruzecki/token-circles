@@ -3,7 +3,10 @@
  * from a typical answer, shown as the field's placeholder until the person types their own.
  */
 import { createSignal, createUniqueId, Show } from 'solid-js'
-import { CAR_POWERS, energyOf, USUAL_CAR } from '../../../../shared/carCosts/typical'
+import { addCalendarMonths } from '../../../../shared/calendarMonths'
+import { registeredCar } from '../../../../shared/carCosts/plan'
+import { CAR_POWERS, energyOf, goesByCo2, USUAL_CAR } from '../../../../shared/carCosts/typical'
+import { formatDate } from '../../../../shared/dateFormat'
 import ScaleRange from '../../components/ScaleRange'
 import { activeIsReadOnly, activeIsTotalsOnly } from '../../core/profileAccess'
 import { localToday } from '../../utils/period'
@@ -28,12 +31,13 @@ import { writeNumber } from './typedNumber'
 import type { Car } from '../../../../shared/carCosts/model'
 import type { CarPower, Source } from '../../../../shared/carCosts/typical'
 import type { SliderScale } from '../../utils/sliderScale'
-import type { CarDraft, CarPlanState, Typed } from './carPlanState'
+import type { CarPlanState, Typed } from './carPlanState'
 
 /** The oldest year the list offers. An older car's own year is added to it. */
 const OLDEST = 1970
 
-const FOLDED = ['name', 'use', 'energyPrice', 'engineCc', 'powerKw', 'co2'] as const
+/** How long what a car is worth stands without its day. */
+const WORTH_KEEPS_MONTHS = 6
 
 /** A slider under an amount, drawn as one line up to its thumb. */
 function Slider(props: {
@@ -81,8 +85,28 @@ export default function CarFields(props: {
     return typed !== null && typed < OLDEST ? [...list, typed] : list
   }
   const usualYear = () => thisYear() - USUAL_CAR.ageYears
+  /** The registration goes by CO2 only for some cars; the others are not asked for it. */
+  const asksCo2 = () => goesByCo2(registeredCar(props.state.plan(), localToday()))
+  const folds = () =>
+    [
+      'name',
+      'use',
+      'energyPrice',
+      ...(power() === 'electric' ? [] : (['engineCc'] as const)),
+      'powerKw',
+      ...(asksCo2() ? (['co2'] as const) : []),
+    ] as const
   const typedFolded = () =>
-    FOLDED.filter((field) => draft()[field] !== null && draft()[field] !== '').length
+    folds().filter((field) => draft()[field] !== null && draft()[field] !== '').length
+
+  /** The day the worth was typed, once that is a while ago. */
+  const worthFrom = () => {
+    const { worth, worthOn } = props.state.plan()
+    if (worth === null || worthOn === null) return undefined
+    return addCalendarMonths(worthOn, WORTH_KEEPS_MONTHS) < localToday()
+      ? `From ${formatDate(worthOn)}`
+      : undefined
+  }
 
   const status = () => {
     if (activeIsTotalsOnly()) return 'Totals only: nothing here is saved'
@@ -125,9 +149,9 @@ export default function CarFields(props: {
     </FieldRow>
   )
 
-  const owe = (change: Partial<NonNullable<CarDraft['owed']>>) => {
-    const now = draft().owed ?? { amount: null, rate: null, months: null }
-    props.state.set('owed', { ...now, ...change })
+  const owe = (change: Partial<Record<'amount' | 'rate' | 'months', Typed>>) => {
+    const { amount, rate, months } = draft().owed ?? { amount: null, rate: null, months: null }
+    props.state.setOwed({ amount, rate, months, ...change })
   }
   const OwedNumber = (field: {
     name: 'amount' | 'rate' | 'months'
@@ -173,7 +197,7 @@ export default function CarFields(props: {
             type="button"
             class={styles.link}
             onClick={() => {
-              props.state.saveAgain()
+              props.state.saveNow()
             }}
           >
             Try again
@@ -184,6 +208,7 @@ export default function CarFields(props: {
       <div class={styles.fields}>
         <FieldRow
           label="Worth today"
+          note={worthFrom()}
           error={props.state.error('worth')}
           below={
             <Slider
@@ -193,7 +218,7 @@ export default function CarFields(props: {
               valueText={money}
               testId="car-worth-slider"
               onChange={(value) => {
-                props.state.set('worth', value)
+                props.state.setWorth(value)
               }}
             />
           }
@@ -207,7 +232,7 @@ export default function CarFields(props: {
               placeholder={whole(Math.round(props.car.worth / 100), props.currency)}
               testId="car-worth"
               onChange={(value) => {
-                props.state.set('worth', value)
+                props.state.setWorth(value)
               }}
               onLeave={() => {
                 props.state.leave('worth')
@@ -254,12 +279,13 @@ export default function CarFields(props: {
           {(control) => (
             <Pick
               control={control}
-              value={String(draft().registeredYear ?? usualYear())}
-              usual={draft().registeredYear === null}
+              value={String(draft().registeredYear ?? '')}
+              typical={`Typical, ${usualYear()}`}
               options={years().map((year) => ({ value: String(year), label: String(year) }))}
               testId="car-year"
               onChange={(year) => {
-                props.state.set('registeredYear', Number(year))
+                props.state.set('registeredYear', year === '' ? null : Number(year))
+                props.state.saveNow()
               }}
             />
           )}
@@ -269,12 +295,13 @@ export default function CarFields(props: {
           {(control) => (
             <Pick
               control={control}
-              value={power()}
-              usual={draft().power === null}
+              value={draft().power ?? ''}
+              typical={`Typical, ${POWER_NAMES.petrol.toLowerCase()}`}
               options={CAR_POWERS.map((value) => ({ value, label: POWER_NAMES[value] }))}
               testId="car-power"
               onChange={(value) => {
-                props.state.setPower(value as CarPower)
+                props.state.setPower(value === '' ? null : (value as CarPower))
+                props.state.saveNow()
               }}
             />
           )}
@@ -291,10 +318,10 @@ export default function CarFields(props: {
               ]}
               testId="car-owed"
               onChange={(value) => {
-                props.state.set(
-                  'owed',
+                props.state.setOwed(
                   value === 'some' ? { amount: null, rate: null, months: null } : null
                 )
+                props.state.saveNow()
               }}
             />
           )}
@@ -405,7 +432,7 @@ export default function CarFields(props: {
               write={(value) => `${writeNumber(value)} kW`}
               usual={`${power() === 'electric' ? USUAL_CAR.electricPowerKw : USUAL_CAR.powerKw} kW`}
             />
-            <Show when={power() === 'petrol' || power() === 'diesel'}>
+            <Show when={asksCo2()}>
               <Typing
                 name="co2"
                 label="CO2 a kilometre"

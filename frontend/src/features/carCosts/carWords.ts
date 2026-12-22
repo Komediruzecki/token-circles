@@ -1,5 +1,5 @@
 /**
- * What the Car costs page says about a car: the parts' names, where each figure comes from, and
+ * What the Car Costs page says about a car: the parts' names, where each figure comes from, and
  * money by the month and by the kilometre.
  */
 import { energyOf, USUAL_CAR } from '../../../../shared/carCosts/typical'

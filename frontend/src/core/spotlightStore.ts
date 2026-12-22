@@ -609,7 +609,7 @@ export const SPOTLIGHT_TOURS: SpotlightTour[] = [
       step(
         'calc-car',
         'carCosts',
-        'Car costs',
+        'Car Costs',
         'What your car costs you by the month, the kilometre and the year, with the value it loses.'
       ),
       step(

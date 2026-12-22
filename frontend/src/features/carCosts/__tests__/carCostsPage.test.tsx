@@ -1,5 +1,5 @@
 /**
- * The Car costs page over the local-first router: what it shows adds up, what is typed is saved to
+ * The Car Costs page over the local-first router: what it shows adds up, what is typed is saved to
  * the profile it was typed on, and a field that does not fit costs nothing else.
  *
  * Every name and amount is invented.
@@ -36,13 +36,15 @@ vi.mock('../../../core/api', async (importOriginal) => {
 
 const ME = { id: 1, name: 'Robin Sample', created_at: '2026-01-01T00:00:00.000Z' }
 const PARTNER = { id: 2, name: 'Sam Sample', created_at: ME.created_at }
+const TODAY = '2026-12-22'
 const HATCHBACK = {
   ...emptyCarPlan(),
   name: 'Hatchback',
   worth: 9500,
+  worthOn: '2026-10-01',
   registeredYear: 2018,
   kmPerYear: 12000,
-  owed: { amount: 2333.63, rate: 4.9, months: 7 },
+  owed: { amount: 2333.63, rate: 4.9, months: 7, on: TODAY },
   costs: { insurance: { amount: 120, per: 'month' as const } },
 }
 
@@ -56,6 +58,7 @@ beforeAll(async () => {
 beforeEach(async () => {
   vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-22T10:00:00') })
   localStorage.clear()
+  sessionStorage.clear()
   localStorage.setItem('finance_storage_mode', 'serverless')
   localStorage.setItem('currentProfileId', '1')
   localStorage.setItem('localCurrency', 'EUR')
@@ -252,7 +255,7 @@ describe('typing', () => {
     type(field('car-worth'), '9500')
     field('car-worth').blur()
     await saved()
-    expect(await stored()).toEqual([{ ...emptyCarPlan(), worth: 9500 }])
+    expect(await stored()).toEqual([{ ...emptyCarPlan(), worth: 9500, worthOn: TODAY }])
     // Leaving the debt says what it still lacks.
     expect(at('car-fields')!.textContent).toContain(M.owedRate)
     expect(at('car-fields')!.textContent).toContain(M.owedMonths)
@@ -262,7 +265,12 @@ describe('typing', () => {
     type(field('car-owed-months'), '12')
     await vi.waitFor(async () => {
       expect(await stored()).toEqual([
-        { ...emptyCarPlan(), worth: 9500, owed: { amount: 4000, rate: 4.9, months: 12 } },
+        {
+          ...emptyCarPlan(),
+          worth: 9500,
+          worthOn: TODAY,
+          owed: { amount: 4000, rate: 4.9, months: 12, on: TODAY },
+        },
       ])
     })
   })
@@ -275,7 +283,7 @@ describe('typing', () => {
     expect(field('car-worth').value).toBe('')
     expect(field('car-worth').placeholder).toBe('€8,000')
     await saved()
-    expect(await stored()).toEqual([{ ...HATCHBACK, worth: null }])
+    expect(await stored()).toEqual([{ ...HATCHBACK, worth: null, worthOn: null }])
   })
 
   it('drops a price per litre with the fuel it was for', async () => {
@@ -290,13 +298,94 @@ describe('typing', () => {
     })
   })
 
+  it('shows a debt as it stands today, and dates it again once it is changed', async () => {
+    await put([HATCHBACK])
+    vi.setSystemTime(new Date('2027-05-02T10:00:00'))
+    await open()
+    // Four of the seven payments are behind it.
+    expect(field('car-owed-months').value).toBe('3')
+    const left = number(field('car-owed-amount').value)
+    expect(left).toBeGreaterThan(1000)
+    expect(left).toBeLessThan(1020)
+    type(field('car-owed-rate'), '5.1')
+    field('car-owed-rate').blur()
+    await saved()
+    expect(await stored()).toMatchObject([
+      { owed: { amount: left, rate: 5.1, months: 3, on: '2027-05-02' } },
+    ])
+  })
+
+  it('says nothing is owed once the last payment is behind', async () => {
+    await put([HATCHBACK])
+    vi.setSystemTime(new Date('2027-08-01T10:00:00'))
+    await open()
+    expect((at('car-owed') as HTMLSelectElement).value).toBe('nothing')
+    expect(at('car-owed-amount')).toBeNull()
+    expect(at('car-part-interest')).toBeNull()
+  })
+
+  it('says when the worth was typed once that is six months ago, and moves no number', async () => {
+    await put([HATCHBACK])
+    await open()
+    expect(at('car-fields')!.textContent).not.toContain('From ')
+    dispose!()
+    vi.setSystemTime(new Date('2027-04-02T10:00:00'))
+    await open()
+    expect(at('car-fields')!.textContent).toContain('From 1 Oct 2026')
+    expect(field('car-worth').value).toBe('€9,500')
+    type(field('car-worth'), '9000')
+    expect(at('car-fields')!.textContent).not.toContain('From ')
+  })
+
+  it('takes the typical year as an answer, and then no new year moves it', async () => {
+    vi.setSystemTime(new Date('2026-12-30T10:00:00'))
+    await open()
+    const year = at('car-year') as HTMLSelectElement
+    const first = () => year.options[0].textContent
+    expect([year.value, first()]).toEqual(['', 'Typical, 2018'])
+    choose('car-year', '2018')
+    await saved()
+    expect(await stored()).toMatchObject([{ registeredYear: 2018 }])
+    dispose!()
+    vi.setSystemTime(new Date('2027-01-02T10:00:00'))
+    await open()
+    expect((at('car-year') as HTMLSelectElement).value).toBe('2018')
+    choose('car-year', '')
+    choose('car-power', 'petrol')
+    await vi.waitFor(async () => {
+      expect(await stored()).toMatchObject([{ registeredYear: null, power: 'petrol' }])
+    })
+    choose('car-power', '')
+    await vi.waitFor(async () => {
+      expect(await stored()).toMatchObject([{ power: null }])
+    })
+  })
+
+  it('asks for the engine and the CO2 only where they count', async () => {
+    await put([{ ...HATCHBACK, engineCc: 1500, co2: 120 }])
+    await open()
+    // The name, the engine and the CO2.
+    expect(text('car-advanced')).toContain('3 typed')
+    choose('car-year', '2009')
+    expect(text('car-advanced')).toContain('2 typed')
+    choose('car-power', 'electric')
+    expect(text('car-advanced')).toContain('1 typed')
+    press('car-advanced')
+    expect([at('car-engineCc'), at('car-co2')]).toEqual([null, null])
+    choose('car-power', 'diesel')
+    expect(at('car-engineCc')).not.toBeNull()
+    expect(at('car-co2')).toBeNull()
+    choose('car-year', '2010')
+    expect(at('car-co2')).not.toBeNull()
+  })
+
   it('keeps the profile’s other cars', async () => {
     const second = { ...emptyCarPlan(), name: 'Van' }
     await put([HATCHBACK, second])
     await open()
     type(field('car-worth'), '9000')
     await saved()
-    expect(await stored()).toEqual([{ ...HATCHBACK, worth: 9000 }, second])
+    expect(await stored()).toEqual([{ ...HATCHBACK, worth: 9000, worthOn: TODAY }, second])
   })
 })
 
@@ -320,6 +409,36 @@ describe('a part', () => {
     expect(text('car-part-parking')).toContain('Not in yet')
   })
 
+  it('keeps a year a year when its amount is emptied and typed again', async () => {
+    await put([HATCHBACK])
+    await open()
+    press('car-part-parking')
+    // The choice is there before the amount, and holds for it.
+    choose('car-per-parking', 'year')
+    type(field('car-cost-parking'), '480')
+    expect(text('car-part-parking')).toContain('Your figure, €480 a year')
+    type(field('car-cost-parking'), '')
+    expect((at('car-per-parking') as HTMLSelectElement).value).toBe('year')
+    type(field('car-cost-parking'), '600')
+    expect(text('car-part-parking')).toContain('Your figure, €600 a year')
+
+    // A saved year too, whose field nobody touched the period of.
+    press('car-part-insurance')
+    choose('car-per-insurance', 'year')
+    press('car-part-insurance')
+    press('car-part-insurance')
+    type(field('car-cost-insurance'), '')
+    type(field('car-cost-insurance'), '700')
+    expect(text('car-part-insurance')).toContain('Your figure, €700 a year')
+  })
+
+  it('asks for the person’s figure by that name, and says of what', async () => {
+    await open()
+    press('car-part-energy')
+    const label = host.querySelector(`label[for="${field('car-cost-energy').id}"]`)!
+    expect(label.textContent).toBe('Your figure, a month, Fuel')
+  })
+
   it('takes a later worth, from the worth on the page', async () => {
     await open()
     press('car-part-value')
@@ -333,6 +452,75 @@ describe('a part', () => {
 })
 
 describe('saving', () => {
+  const puts = () => calls.filter((call) => call.startsWith('apiPut'))
+
+  it('does not wait once a field is left, a choice is made or the page is hidden', async () => {
+    await open()
+    type(field('car-worth'), '7000')
+    expect(puts()).toHaveLength(0)
+    field('car-worth').blur()
+    expect(puts()).toHaveLength(1)
+    await saved()
+    choose('car-year', '2015')
+    expect(puts()).toHaveLength(2)
+    await saved()
+    // Still in the field: reloading or closing the page does not leave it.
+    type(field('car-km'), '15000')
+    expect(puts()).toHaveLength(2)
+    window.dispatchEvent(new Event('pagehide'))
+    expect(puts()).toHaveLength(3)
+    await vi.waitFor(async () => {
+      expect(await stored()).toMatchObject([
+        { worth: 7000, registeredYear: 2015, kmPerYear: 15000 },
+      ])
+    })
+  })
+
+  it('is made up for by the next page when the one that was typed in went too soon', async () => {
+    await put([HATCHBACK])
+    await open()
+    // The write never gets through, as when a reload cancels it.
+    refuse = { method: 'apiPut', error: new TypeError('Failed to fetch') }
+    type(field('car-worth'), '7000')
+    window.dispatchEvent(new Event('pagehide'))
+    dispose!()
+    expect(await stored()).toEqual([HATCHBACK])
+    refuse = null
+    await open()
+    expect(field('car-worth').value).toBe('€7,000')
+    await vi.waitFor(async () => {
+      expect(await stored()).toMatchObject([{ worth: 7000 }])
+    })
+    // Once: the next page finds nothing left behind.
+    dispose!()
+    await put([HATCHBACK])
+    await open()
+    expect(field('car-worth').value).toBe('€9,500')
+  })
+
+  it('is not made up for after a minute, or on another profile', async () => {
+    await put([HATCHBACK])
+    await put([{ ...HATCHBACK, name: 'Estate' }], 2)
+    await open()
+    refuse = { method: 'apiPut', error: new TypeError('Failed to fetch') }
+    type(field('car-worth'), '7000')
+    window.dispatchEvent(new Event('pagehide'))
+    dispose!()
+    refuse = null
+    localStorage.setItem('currentProfileId', '2')
+    setCurrentProfile(PARTNER as unknown as Profile)
+    bumpProfileVersion()
+    await open()
+    expect(field('car-worth').value).toBe('€9,500')
+    dispose!()
+    localStorage.setItem('currentProfileId', '1')
+    setCurrentProfile(ME as unknown as Profile)
+    bumpProfileVersion()
+    vi.setSystemTime(new Date('2026-12-22T10:01:30'))
+    await open()
+    expect(field('car-worth').value).toBe('€9,500')
+  })
+
   it('goes to the profile that was typed on, when another is chosen before it went', async () => {
     await put([{ ...HATCHBACK, name: 'Estate' }], 2)
     await open()
@@ -345,7 +533,7 @@ describe('saving', () => {
     await vi.waitFor(() => {
       expect(text('car-figure')).toContain('Estate')
     })
-    expect(await stored(1)).toEqual([{ ...emptyCarPlan(), worth: 7000 }])
+    expect(await stored(1)).toEqual([{ ...emptyCarPlan(), worth: 7000, worthOn: TODAY }])
     expect(await stored(2)).toEqual([{ ...HATCHBACK, name: 'Estate' }])
     expect(field('car-worth').value).toBe('€9,500')
     // Saved is said of the car on the page, not of the one left behind.
@@ -368,7 +556,7 @@ describe('saving', () => {
     expect(text('car-month')).toBe(month)
     field('car-worth').blur()
     expect(field('car-worth').value).toBe('€7,000')
-    expect(await stored()).toEqual([{ ...HATCHBACK, worth: 7000 }])
+    expect(await stored()).toEqual([{ ...HATCHBACK, worth: 7000, worthOn: TODAY }])
   })
 
   it('is given up when the profile it was typed on is gone', async () => {

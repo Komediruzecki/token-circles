@@ -15,12 +15,7 @@ import {
   worthAfter,
 } from '../../../../shared/carCosts/model'
 import { carFromPlan, emptyCarPlan } from '../../../../shared/carCosts/plan'
-import {
-  registrationCents,
-  typical,
-  USUAL_CAR,
-  valueLostPercent,
-} from '../../../../shared/carCosts/typical'
+import { registrationCents, typical, valueLostPercent } from '../../../../shared/carCosts/typical'
 import data from '../../../../shared/carCosts/typical.json'
 import type { Car, CarPartKey } from '../../../../shared/carCosts/model'
 import type { CarPlan } from '../../../../shared/carCosts/plan'
@@ -43,7 +38,7 @@ const HATCHBACK: Partial<CarPlan> = {
   registeredYear: 2018,
   kmPerYear: 12000,
   power: 'petrol',
-  owed: { amount: 2333.63, rate: 4.9, months: 7 },
+  owed: { amount: 2333.63, rate: 4.9, months: 7, on: TODAY },
   costs: {
     energy: monthly(104),
     insurance: monthly(120),
@@ -186,7 +181,7 @@ describe('a year of a car', () => {
   })
 
   it('charges a loan by its own schedule, and nothing once it is repaid', () => {
-    const car = carOf({ owed: { amount: 18000, rate: 4.9, months: 60 }, depositRate: 0 })
+    const car = carOf({ owed: { amount: 18000, rate: 4.9, months: 60, on: TODAY }, depositRate: 0 })
     expect(car.debt).toHaveLength(60)
     // The annuity for 18,000 at 4.9% over 60 months is 338.86.
     expect(car.debt[0].interest + car.debt[0].principal).toBe(33886)
@@ -200,7 +195,7 @@ describe('a year of a car', () => {
 
   it('ties up only the money that is the person’s own', () => {
     // Owing more than the car is worth ties up nothing.
-    const under = carOf({ worth: 5000, owed: { amount: 9000, rate: 5, months: 48 } })
+    const under = carOf({ worth: 5000, owed: { amount: 9000, rate: 5, months: 48, on: TODAY } })
     expect(centsOf(under, 'tied')).toBe(0)
     expect(centsOf(carOf({ worth: 5000 }), 'tied')).toBe(7750)
     expect(centsOf(carOf({ worth: 5000, depositRate: 0 }), 'tied')).toBe(0)
@@ -364,7 +359,10 @@ describe('what is shown adds up', () => {
         registeredYear: 1995 + Math.floor(next() * 32),
         kmPerYear: 100 + Math.floor(next() * 60000),
         power: (['petrol', 'diesel', 'hybrid', 'electric'] as const)[Math.floor(next() * 4)],
-        owed: next() < 0.5 ? { amount: money(30000) + 1, rate: money(12), months: 36 } : null,
+        owed:
+          next() < 0.5
+            ? { amount: money(30000) + 1, rate: money(12), months: 36, on: TODAY }
+            : null,
         costs: { parking: monthly(money(90)), tolls: yearly(money(400)) },
       })
       const figures = carFigures(car)
@@ -433,7 +431,8 @@ describe('the typical figures', () => {
     expect(inPounds.running.insurance.cents).toBe(13932)
     // What was typed is already in the person's currency.
     expect(inPounds.worth).toBe(inEuro.worth)
-    expect(carOf({}, 'GBP').worth).toBe(Math.round((USUAL_CAR.worth * 100) / 1.17))
+    // 8,000 euros are 6,837.61 pounds. Nobody typed that, so it is a round figure.
+    expect(carOf({}, 'GBP').worth).toBe(680000)
   })
 
   it('are missing, not wrong, in a currency without a rate', () => {

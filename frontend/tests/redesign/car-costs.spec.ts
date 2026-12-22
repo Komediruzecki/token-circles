@@ -3,7 +3,7 @@ import { openGate, waitForApp } from './orbit-add-helpers'
 import type { Page } from '@playwright/test'
 
 /**
- * Car costs in a browser, on the Worker: what is typed is still there after a reload, the road has
+ * Car Costs in a browser, on the Worker: what is typed is still there after a reload, the road has
  * a dash for each cent of the figure above it, and nothing overflows or gets too small to press or
  * read at the widths the app is used at, for a small car and for one with nine-digit amounts.
  */
@@ -133,6 +133,31 @@ test('an answer changes the figure at once and is there after a reload', async (
   await expect(month).toHaveText(after ?? '')
 })
 
+test('an answer still being typed is there after a reload', async ({ page }) => {
+  await openGate(page)
+  await open(page, [CAR])
+  await page.getByTestId('car-worth').fill('7000')
+  await page.reload()
+  await expect(page.getByTestId('car-worth')).toHaveValue('€7,000', { timeout: 30_000 })
+})
+
+test('the words stand the palette’s gutter from both edges of a phone', async ({ page }) => {
+  await openGate(page)
+  await open(page, [CAR])
+  for (const [width, gutter] of [
+    [320, 16],
+    [360, 20],
+    [768, 20],
+  ] as const) {
+    await page.setViewportSize({ width, height: 800 })
+    const edges = await page.getByTestId('car-fields').evaluate((el) => {
+      const box = el.getBoundingClientRect()
+      return [box.left, document.documentElement.clientWidth - box.right]
+    })
+    expect(edges, `${width} px`).toEqual([gutter, gutter])
+  }
+})
+
 test('the road has a dash for each cent above it, and names clear of each other', async ({
   page,
 }) => {
@@ -171,6 +196,20 @@ test('the figures stay in sight while the answers change', async ({ page }) => {
   const bar = page.getByTestId('car-verdict')
   await expect(bar).toBeVisible()
   await expect(bar).toContainText(/€\d+/)
+  // A strip under the header, from edge to edge on the page's ground: nothing shows around it.
+  const strip = await bar.evaluate((el) => {
+    const box = el.getBoundingClientRect()
+    const look = window.getComputedStyle(el)
+    const above = document.elementFromPoint(box.width / 2, box.top - 2)!
+    return {
+      left: box.left,
+      right: window.innerWidth - box.right,
+      radius: look.borderRadius,
+      ground: look.backgroundColor === window.getComputedStyle(document.body).backgroundColor,
+      underHeader: !el.closest('[data-test-id="car-costs-page"]')!.contains(above),
+    }
+  })
+  expect(strip).toEqual({ left: 0, right: 0, radius: '0px', ground: true, underHeader: true })
   await page.getByTestId('car-month').scrollIntoViewIfNeeded()
   await expect(bar).toBeHidden()
 

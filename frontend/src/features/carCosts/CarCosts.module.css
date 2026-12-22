@@ -1,5 +1,5 @@
 /*
- * Car costs, drawn in the patina palette (styles/themes/patina.css): copper is what is paid, an open
+ * Car Costs, drawn in the patina palette (styles/themes/patina.css): copper is what is paid, an open
  * copper mark is what is lost without a payment, verdigris is what the person keeps. Hairlines and
  * space part the sections: no cards. An underline belongs to a page's own tabs and to links alone.
  */
@@ -31,10 +31,14 @@
   color: var(--pt-soft);
 }
 
-/* The app leaves 10px beside a page on a phone, for cards that pad themselves. */
+/* On a phone the page gives back what the app leaves beside it and keeps the palette's own gutter,
+   the same on every page that wears it. */
 @media (max-width: 768px) {
-  .page {
-    padding-inline: 6px;
+  /* The shell's page is 100% wide, which a negative margin would only shift to the left. */
+  .page[data-palette] {
+    width: auto;
+    margin-inline: calc(-1 * var(--main-gutter, 16px));
+    padding-inline: var(--pt-gutter);
   }
 
   .page > header {
@@ -503,9 +507,19 @@ button.row,
   min-height: 52px;
 }
 
-.fieldHead label {
+.fieldName {
   flex: none;
   max-width: 60%;
+}
+
+/* Read out, not drawn. */
+.unseen {
+  position: absolute;
+  overflow: hidden;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 .fieldValue {
@@ -678,6 +692,10 @@ button.row,
 
 .tipLink {
   color: var(--pt-ink);
+  text-decoration: underline;
+  text-decoration-color: var(--pt-soft);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
 }
 
 /* ── The slider: one line, ink up to the thumb ────────────────────────────── */

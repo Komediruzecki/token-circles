@@ -1,7 +1,8 @@
 /**
- * The car on the Car costs page: what is in its fields, what of that fits, and saving it.
+ * The car on the Car Costs page: what is in its fields, what of that fits, and saving it.
  *
- * There is no Save button. A change is worked out at once and saved a moment later. A field that
+ * There is no Save button. A change is worked out at once, and saved when the person leaves the
+ * field, picks from a list, hides the page or stops for a moment. A field that
  * does not fit is left out of both, so the figures and the saved car keep its last value that did;
  * its words appear when the person leaves the field, not while they are still typing it.
  *
@@ -19,11 +20,13 @@ import { refetchOnActive } from '../../core/pageVisibility'
 import { activeIsReadOnly, activeIsTotalsOnly } from '../../core/profileAccess'
 import { holdInput, releaseInput } from '../../core/unsavedInput'
 import { localToday } from '../../utils/period'
+import { forgetUnsaved, leaveUnsaved, takeUnsaved } from './unsavedCar'
 import type { RunningPart } from '../../../../shared/carCosts/model'
 import type { CarCosts, CarPlan } from '../../../../shared/carCosts/plan'
 import type { CarPower } from '../../../../shared/carCosts/typical'
 import type { FieldErrors } from '../../../../shared/refusal'
 import type { PageName } from '../../types/models'
+import type { UnsavedCars } from './unsavedCar'
 
 const PATH = '/api/calculator/car-costs'
 const SAVE_AFTER_MS = 600
@@ -35,10 +38,11 @@ export type Typed = number | string | null
 export interface CarDraft {
   name: string
   worth: Typed
+  worthOn: string | null
   registeredYear: Typed
   kmPerYear: Typed
   power: CarPlan['power']
-  owed: { amount: Typed; rate: Typed; months: Typed } | null
+  owed: { amount: Typed; rate: Typed; months: Typed; on: string } | null
   use: Typed
   energyPrice: Typed
   engineCc: Typed
@@ -106,7 +110,9 @@ export function createCarPlan(page: PageName) {
   // ── Saving ────────────────────────────────────────────────────────────────
 
   const form = {}
-  let waiting: { profile: number; cars: CarPlan[] }[] = []
+  let waiting: UnsavedCars[] = []
+  /** On its way, not answered yet. */
+  let sent: UnsavedCars | null = null
   let timer: ReturnType<typeof setTimeout> | undefined
   let sending: Promise<void> | null = null
 
@@ -114,11 +120,14 @@ export function createCarPlan(page: PageName) {
     while (waiting.length > 0) {
       const next = waiting[0]
       waiting = waiting.slice(1)
+      sent = next
       // What the page says is about the car on it, not one left behind on another profile.
       const here = () => next.profile === activeProfileId()
       if (here()) setStatus('saving')
       try {
-        await apiPut<CarCosts>(PATH, { cars: next.cars }, { profileId: next.profile })
+        // `keepalive`: a reload right after an answer does not cancel it.
+        const how = { profileId: next.profile, keepalive: true }
+        await apiPut<CarCosts>(PATH, { cars: next.cars }, how)
         if (waiting.length === 0 && here()) setStatus('saved')
       } catch (err) {
         // Left behind on a profile that is gone or no longer takes changes: nothing to try again.
@@ -129,8 +138,11 @@ export function createCarPlan(page: PageName) {
         setProblem(plainMessage(err, "Couldn't save your car."))
         setStatus('failed')
         return
+      } finally {
+        sent = null
       }
     }
+    forgetUnsaved()
     releaseInput(form)
   }
 
@@ -140,6 +152,11 @@ export function createCarPlan(page: PageName) {
       sending = null
     })
     return sending
+  }
+
+  /** Sends what is waiting, without waiting for the person to stop. */
+  const saveNow = () => {
+    if (waiting.length > 0) void flush()
   }
 
   const queue = (cars: CarPlan[]) => {
@@ -176,10 +193,16 @@ export function createCarPlan(page: PageName) {
     }
     try {
       // On Totals only the Worker refuses single records: the page works without one.
-      const cars = activeIsTotalsOnly() ? [] : (await apiGet<CarCosts>(PATH)).cars
+      const read = activeIsTotalsOnly() ? [] : (await apiGet<CarCosts>(PATH)).cars
       if (ask !== asked || typing()) return
+      const unsaved = switched && !activeIsReadOnly() ? takeUnsaved(activeProfileId()) : null
+      const cars = unsaved ?? read
       show(cars)
       if (switched) setFresh(cars.length === 0)
+      if (unsaved) {
+        queue(unsaved)
+        saveNow()
+      }
       loadedFor = version
       setPhase('ready')
     } catch (err) {
@@ -201,15 +224,23 @@ export function createCarPlan(page: PageName) {
     }
   )
 
-  // Closing the tab or leaving the app on a phone does not wait for the timer.
+  // Closing the tab, reloading it or leaving the app on a phone does not wait for the timer. The
+  // page may be gone before the save is through, so it leaves the car for the next one as well.
   onMount(() => {
+    const going = () => {
+      const unsaved = [...waiting, ...(sent ? [sent] : [])]
+      if (unsaved.length > 0) leaveUnsaved(unsaved)
+      saveNow()
+    }
     const onHide = () => {
-      if (document.visibilityState === 'hidden' && waiting.length > 0) void flush()
+      if (document.visibilityState === 'hidden') going()
     }
     document.addEventListener('visibilitychange', onHide)
+    window.addEventListener('pagehide', going)
     onCleanup(() => {
       document.removeEventListener('visibilitychange', onHide)
-      if (waiting.length > 0) void flush()
+      window.removeEventListener('pagehide', going)
+      saveNow()
       releaseInput(form)
     })
   })
@@ -237,20 +268,28 @@ export function createCarPlan(page: PageName) {
       loadedFor = -1
       void load()
     },
-    saveAgain: () => void flush(),
+    saveNow,
     /** Changes one field, and says nothing about it until the person leaves it. */
     set: <K extends keyof CarDraft>(field: K, value: CarDraft[K]) => {
       change((now) => ({ ...now, [field]: value }))
     },
+    /** What the car would sell for, as of today. */
+    setWorth: (worth: Typed) => {
+      change((now) => ({ ...now, worth, worthOn: worth === null ? null : localToday() }))
+    },
+    /** What is still owed. Whatever of it is typed, the whole of it stands as of today. */
+    setOwed: (owed: Omit<NonNullable<CarDraft['owed']>, 'on'> | null) => {
+      change((now) => ({ ...now, owed: owed && { ...owed, on: localToday() } }))
+    },
     /**
-     * What it runs on. A price typed for a litre of petrol is not one of diesel, and litres are not
+     * What it runs on, or null for the typical one. A price typed for a litre of petrol is not one of diesel, and litres are not
      * kilowatt-hours, so those go back to the typical ones.
      */
-    setPower: (power: CarPower) => {
+    setPower: (power: CarPower | null) => {
       change((now) => {
-        const before = now.power ?? 'petrol'
-        if (power === before) return { ...now, power }
-        const charged = (power === 'electric') !== (before === 'electric')
+        const [before, next] = [now.power ?? 'petrol', power ?? 'petrol']
+        if (next === before) return { ...now, power }
+        const charged = (next === 'electric') !== (before === 'electric')
         return { ...now, power, energyPrice: null, use: charged ? null : now.use }
       })
     },
@@ -263,9 +302,13 @@ export function createCarPlan(page: PageName) {
         return { ...now, costs }
       })
     },
-    /** The person left a field, or a group of them: what is wrong in it is said from now on. */
+    /**
+     * The person left a field, or a group of them: what is wrong in it is said from now on, and
+     * what fits is saved.
+     */
     leave: (field: string) => {
       setLeft((before) => new Set([...before, field]))
+      saveNow()
     },
     error: (field: string): string | undefined => {
       const words = errors()[field]

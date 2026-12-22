@@ -1,4 +1,4 @@
-/** What the Car costs page says: names, where a figure comes from, and money by the kilometre. */
+/** What the Car Costs page says: names, where a figure comes from, and money by the kilometre. */
 import { describe, expect, it } from 'vitest'
 import { carFigures, carYear } from '../../../../../shared/carCosts/model'
 import { carFromPlan, checkCarCosts } from '../../../../../shared/carCosts/plan'

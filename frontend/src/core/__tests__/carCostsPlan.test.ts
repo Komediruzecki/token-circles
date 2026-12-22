@@ -1,10 +1,12 @@
 /**
- * What the Car costs page saves (shared/carCosts/plan.ts): the checks both runtimes and the page run,
+ * What the Car Costs page saves (shared/carCosts/plan.ts): the checks both runtimes and the page run,
  * and how a stored row is read back.
  */
 import { describe, expect, it } from 'vitest'
+import { carReadings } from '../../../../shared/carCosts/model'
 import {
   CAR_COSTS_MESSAGES as M,
+  carFromPlan,
   checkCarCosts,
   emptyCarPlan,
   MAX_CARS,
@@ -39,6 +41,7 @@ describe('a car that fits', () => {
     expect(stored({ worth: '9500.50', kmPerYear: '12000', name: '  Hatchback ' })).toEqual({
       ...emptyCarPlan(),
       worth: 9500.5,
+      worthOn: TODAY,
       kmPerYear: 12000,
       name: 'Hatchback',
     })
@@ -143,7 +146,7 @@ describe('a car that does not', () => {
 })
 
 describe('a stored row', () => {
-  const car = { ...emptyCarPlan(), name: 'Estate', worth: 21000 }
+  const car = { ...emptyCarPlan(), name: 'Estate', worth: 21000, worthOn: '2026-12-01' }
 
   it('reads as JSON text and as an object', () => {
     expect(savedCarCosts({ cars: [car] }, TODAY)).toEqual({ cars: [car] })
@@ -157,5 +160,87 @@ describe('a stored row', () => {
 
   it.each([undefined, null, '', 'not json', '[]', 7, { cars: 'x' }])('has no cars in %s', (row) => {
     expect(savedCarCosts(row, TODAY)).toEqual({ cars: [] })
+  })
+})
+
+describe('a debt typed on a day', () => {
+  const debt = { amount: 2000, rate: 5, months: 8, on: '2026-12-22' }
+  /** The debt as someone reads it on `day`. */
+  const on = (day: string, typed: Record<string, unknown> = debt) =>
+    savedCarCosts({ cars: [{ owed: typed }] }, day).cars[0].owed
+  const paid = (day: string) => carFromPlan({ ...emptyCarPlan(), owed: debt }, day, 'EUR')
+
+  it('stands as typed until its first payment, a month later', () => {
+    expect(on('2026-12-22')).toEqual(debt)
+    expect(on('2027-01-21')).toEqual(debt)
+    expect(on('2027-01-22')).toMatchObject({ months: 7, on: '2027-01-22' })
+  })
+
+  it('has its payments behind it as time goes by', () => {
+    const july = on('2027-07-02')!
+    expect(july).toMatchObject({ rate: 5, months: 2, on: '2027-06-22' })
+    // Two of eight payments of €254.70: a quarter of the debt, near enough.
+    expect(july.amount).toBeGreaterThan(500)
+    expect(july.amount).toBeLessThan(510)
+    expect(on('2027-08-21')!.months).toBe(1)
+  })
+
+  it('is over after the last one', () => {
+    expect(on('2027-08-22')).toBeNull()
+    expect(on('2028-01-02')).toBeNull()
+  })
+
+  it('reads the same however often it was read and saved on the way', () => {
+    let owed: Record<string, unknown> = debt
+    for (const day of ['2027-01-05', '2027-01-25', '2027-02-14', '2027-04-30', '2027-06-21']) {
+      owed = { ...on(day, owed)! }
+    }
+    const once = on('2027-07-02')!
+    const often = on('2027-07-02', owed)!
+    expect(often).toMatchObject({ months: once.months, on: once.on })
+    expect(often.amount).toBeCloseTo(once.amount, 1)
+  })
+
+  it('is worked out from that day, not from today', () => {
+    expect(paid('2026-12-22').debt).toHaveLength(8)
+    const july = paid('2027-07-02')
+    expect(july.debt).toHaveLength(2)
+    expect(july.owed).toBe(Math.round(on('2027-07-02')!.amount * 100))
+    expect(july.debt.reduce((sum, month) => sum + month.principal, 0)).toBe(july.owed)
+    expect(carReadings(july).kept).toBe(july.owed)
+    expect(paid('2028-01-02')).toMatchObject({ owed: 0, debt: [] })
+  })
+
+  it('counts a day that has not come yet, or none, as today', () => {
+    for (const day of ['2027-03-01', null, '']) {
+      expect(stored({ owed: { ...debt, on: day } }).owed).toEqual(debt)
+    }
+    expect(refusals({ owed: { ...debt, on: '2026-13-01' } })).toEqual({ 'owed.on': M.day })
+    // A saved row with one still opens.
+    expect(on('2026-12-22', { ...debt, on: 'soon' })).toEqual(debt)
+  })
+})
+
+describe('what a car is worth, and the day someone said so', () => {
+  it('keeps the day it was typed, and the number never moves', () => {
+    expect(stored({ worth: 9500 })).toMatchObject({ worth: 9500, worthOn: TODAY })
+    const later = savedCarCosts({ cars: [{ worth: 9500, worthOn: TODAY }] }, '2028-02-01')
+    expect(later.cars[0]).toMatchObject({ worth: 9500, worthOn: TODAY })
+  })
+
+  it('has no day without a worth, and none ahead of today', () => {
+    expect(stored({ worthOn: '2026-01-01' }).worthOn).toBeNull()
+    expect(stored({ worth: 0, worthOn: '2027-01-01' }).worthOn).toBe(TODAY)
+    expect(refusals({ worth: 0, worthOn: 'today' })).toEqual({ worthOn: M.day })
+  })
+
+  it.each([
+    ['EUR', 8000],
+    ['USD', 8700],
+    ['GBP', 6800],
+    ['KRW', 12_000_000],
+  ])('is typically a round number in %s', (currency, worth) => {
+    const { worth: usual } = carFromPlan(emptyCarPlan(), TODAY, currency)
+    expect(usual / 100).toBe(worth)
   })
 })

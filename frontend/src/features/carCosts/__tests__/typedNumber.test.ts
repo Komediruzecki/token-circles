@@ -1,4 +1,4 @@
-/** Numbers as people write them, read by the Car costs fields. */
+/** Numbers as people write them, read by the Car Costs fields. */
 import { describe, expect, it } from 'vitest'
 import { readTyped, writeNumber } from '../typedNumber'
 

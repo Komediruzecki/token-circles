@@ -19,6 +19,10 @@ export interface Control {
 
 export function FieldRow(props: {
   label: string
+  /** What the label is about, for a screen reader, where the row it stands in says it to the eye. */
+  about?: string
+  /** Small, under the label. */
+  note?: string
   /** Behind the i beside the label. */
   tip?: string
   link?: { url: string; name: string }
@@ -40,7 +44,15 @@ export function FieldRow(props: {
   return (
     <div class={styles.field}>
       <div class={styles.fieldHead}>
-        <label for={id}>{props.label}</label>
+        <span class={styles.fieldName}>
+          <label for={id}>
+            {props.label}
+            <Show when={props.about}>
+              {(about) => <span class={styles.unseen}>, {about()}</span>}
+            </Show>
+          </label>
+          <Show when={props.note}>{(note) => <small>{note()}</small>}</Show>
+        </span>
         <Show when={props.tip}>
           {(text) => <SourceTip text={text()} name={props.label} link={props.link} />}
         </Show>
@@ -135,16 +147,23 @@ export function TypedNumber(props: {
   )
 }
 
-/** A choice from a short list, as the value it is set to. */
+/**
+ * A choice from a short list, as the value it is set to. What is typical is an answer of its own at
+ * the top: picking the same thing further down makes it the person's, which no year moves.
+ */
 export function Pick(props: {
   control: Control
   value: string
-  /** The value is the typical one, not one the person chose: drawn like a placeholder. */
-  usual?: boolean
+  /** What stands for no answer (an empty value): "Typical, 2018", drawn like a placeholder. */
+  typical?: string
   options: readonly { value: string; label: string }[]
   onChange: (value: string) => void
   testId?: string
 }) {
+  const options = () =>
+    props.typical === undefined
+      ? props.options
+      : [{ value: '', label: props.typical }, ...props.options]
   return (
     <span class={styles.pick}>
       <select
@@ -152,13 +171,13 @@ export function Pick(props: {
         aria-invalid={props.control.invalid ? 'true' : undefined}
         aria-describedby={props.control.describedBy}
         data-test-id={props.testId}
-        data-usual={props.usual ? '' : undefined}
+        data-usual={props.typical !== undefined && props.value === '' ? '' : undefined}
         data-read-only-ok=""
         onChange={(event) => {
           props.onChange(event.currentTarget.value)
         }}
       >
-        {props.options.map((option) => (
+        {options().map((option) => (
           <option value={option.value} selected={option.value === props.value}>
             {option.label}
           </option>

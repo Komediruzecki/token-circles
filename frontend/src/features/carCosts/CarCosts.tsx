@@ -1,5 +1,5 @@
 /**
- * Car costs: what a car really costs its owner, by the month, by the kilometre and by the year.
+ * Car Costs: what a car really costs its owner, by the month, by the kilometre and by the year.
  *
  * A figure stands there from the first visit, made of typical costs, and each answer replaces one of
  * them. Until a profile has a car the questions come first; after that the figure does. The
@@ -141,7 +141,7 @@ export default function CarCosts() {
     >
       <header class={shell.pageHeader}>
         <div class={shell.titleWrap}>
-          <PageTitle data-tour="calc-car">Car costs</PageTitle>
+          <PageTitle data-tour="calc-car">Car Costs</PageTitle>
         </div>
         <div class={shell.headerRight}>
           <GlobalHeaderActions page={PAGE} />

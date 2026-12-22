@@ -1,13 +1,13 @@
 # Car Costs Specification (Frontend)
 
-**Module:** Car costs (UI)
+**Module:** Car Costs (UI)
 **Version:** 1.0
 **Status:** Active
 **Priority:** Should
 
 ## 1. Overview
 
-Car costs works out what a person's car really costs them: a month, a kilometre and a year. It counts
+Car Costs works out what a person's car really costs them: a month, a kilometre and a year. It counts
 what they pay (fuel, insurance, registration, service, tyres, parking, tolls, loan interest) and what
 they lose without a payment (the value the car loses, and the interest their own money in it does not
 earn). Two ways of reading the year stand side by side: what leaves the account, and what the car
@@ -34,10 +34,14 @@ costs.
 | CAR-003 | A payment on a loan is not a cost; its interest is                                                                          | Must |
 | CAR-004 | Only the person's own money in the car (worth less what is owed) counts as tied up                                          | Must |
 | CAR-005 | A field that does not fit says so when it is left, and the other answers are still saved                                    | Must |
-| CAR-006 | What is typed is saved to the profile it was typed on, also when another is chosen meanwhile                                | Must |
+| CAR-006 | What is typed is saved to the profile it was typed on, also when another is chosen meanwhile, as soon as its field is left  | Must |
 | CAR-007 | A profile shared as View only or Totals only can be tried out; nothing is saved                                             | Must |
-| CAR-008 | The road has at most 60 dashes; the legend says how much one dash is                                                        | Must |
+| CAR-008 | The road has room for 60 whole dashes, a part may end on a shorter one, and the legend says how much one is                 | Must |
 | CAR-009 | No sideways scroll from 320 px, with nine-digit amounts too                                                                 | Must |
+| CAR-010 | A typed debt is read as it stands today: the payments since the day it was typed are behind it, and a repaid one is nothing | Must |
+| CAR-011 | A typed worth never moves; from six months on, the day it was typed stands under its label                                  | Must |
+| CAR-012 | What is typical is an answer of its own in a list, so the same value can be picked and then stays                           | Must |
+| CAR-013 | An answer still being typed when the page goes is saved, or taken up by the next page in the same tab within a minute       | Must |
 
 ## 4. Changing a typical figure
 
