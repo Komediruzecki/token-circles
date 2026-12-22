@@ -1,7 +1,8 @@
 /**
  * One row's answer: the category to file it under, or what to offer the person. The first sure
- * answer wins: earlier rows like it, then a keyword that proved itself on them. Everything else
- * only offers.
+ * answer wins: a payee the person had the app remember, then a remembered word, then earlier rows
+ * like it, then a keyword that proved itself on them. Everything else only offers. "Ask me" on a
+ * payee leaves the row open, whatever else is sure.
  */
 import {
   AGREEMENT,
@@ -14,6 +15,7 @@ import {
 } from './policy';
 import type { CategoryKey, History, Hit, ReadRow } from './history';
 import type { Level } from './policy';
+import type { RememberedAnswer, RememberedMatch } from './remembered';
 import type { WordGuess } from './wordModel';
 
 /** A keyword rule's answer, and how it did on the person's rows that it matches. */
@@ -40,6 +42,8 @@ export type FilingReason =
     }
   | { by: 'keyword'; keyword: string; own: boolean; rows: number; right: number }
   | { by: 'words'; word: string }
+  /** A word or a payee the person had the app remember (remembered.ts). */
+  | { by: 'remembered'; match: RememberedMatch; text: string }
   /** Money back from a payee whose purchases are under the category. */
   | { by: 'refund'; rows: number };
 
@@ -78,7 +82,8 @@ export function decide(
   row: ReadRow,
   history: History,
   keyword: KeywordAnswer | null,
-  guesses: readonly WordGuess[]
+  guesses: readonly WordGuess[],
+  remembered: RememberedAnswer | null = null
 ): Decision {
   const hits = history.hits(row);
   const sure = hits.filter((hit) => hit.sure);
@@ -87,7 +92,14 @@ export function decide(
 
   let file: Offer | null = null;
   const known = sure.find(files);
-  if (known) {
+  const chose = remembered?.payee ?? remembered?.word ?? null;
+  const asks = chose?.action === 'ask';
+  if (chose && chose.category !== null && !asks) {
+    file = {
+      category: chose.category,
+      reason: { by: 'remembered', match: chose.match, text: chose.pattern },
+    };
+  } else if (known) {
     file = { category: known.category, reason: historyReason(known) };
   } else if (
     keyword &&
@@ -115,7 +127,12 @@ export function decide(
   const ordered = [...new Set([...first, ...offers.map(({ category }) => category)])].flatMap(
     (category) => offers.find((offer) => offer.category === category) ?? []
   );
-  const best = ordered.slice(0, MAX_OFFERS);
+  // A remembered category leads its offers, whatever the rows say.
+  const best = (
+    file?.reason.by === 'remembered'
+      ? [file, ...ordered.filter((offer) => offer.category !== file!.category)]
+      : ordered
+  ).slice(0, MAX_OFFERS);
   // Money in is never filed by what was bought, but it may be a refund: the purchases' category
   // comes last.
   const bought =
@@ -127,6 +144,8 @@ export function decide(
   ) {
     best.push({ category: bought.category, reason: { by: 'refund', rows: bought.rows } });
   }
+  // Ask me: nothing files the row, and the button that files several leaves it too.
+  if (asks) return { file: null, offers: best, agreed: 0 };
   if (file === null && UNSURE_ROWS === 'file' && best[0]) file = best[0];
   return { file, offers: best, agreed: best[0]?.category === answers[0] ? agreed : 0 };
 }

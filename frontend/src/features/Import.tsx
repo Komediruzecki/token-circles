@@ -48,6 +48,7 @@ import { storedAccounts } from '../core/balanceToday'
 import { showConfirm } from '../core/confirmStore'
 import { entityVersion } from '../core/dataVersions'
 import { UNDO_IMPORT_LINE } from '../core/deleteDisclosure'
+import { takeHashParam } from '../core/hashRoute'
 import { mappingToHeaderNames } from '../core/importMapping'
 import { noteImportWhileSetupWaits, setupWaiting } from '../core/onboardingStore'
 import { refetchOnActive, usePageActive } from '../core/pageVisibility'
@@ -323,6 +324,8 @@ export default function Import() {
     if (!pageActive() || handedImportFile() || flow.activeStep() !== 'upload') return
     const tab = importTabFromHash(window.location.hash)
     if (tab) flow.setActiveImportTab(tab)
+    // `#import/bank?rules=open`: the rule editor open, as Remembered on Categories links to it.
+    if (tab && takeHashParam('import/bank', 'rules') === 'open') flow.setShowBankRules(true)
   }
   createEffect(() => {
     if (pageActive()) untrack(openNamedTab)

@@ -70,6 +70,7 @@ import { filedMarkOf } from './filedBy';
 import type { FiledBy } from './filedBy';
 import { choiceByName, planFiling } from './filing/planFiling';
 import type { CategoryChoice, ImportFiling } from './filing/planFiling';
+import type { StoredRemembered } from './filing/remembered';
 import type { LedgerRow } from './lookAlikes';
 import { categoryForImportRow } from './importCategories';
 import { readImportDate, unreadableDateWarning } from './importDate';
@@ -266,6 +267,8 @@ export interface ImportCatalog {
   sources?: ReadonlyArray<ExistingImportSource>;
   /** The profile's transfers to check and decisions: a decided pair is never linked again. */
   reviews?: ReadonlyArray<ExistingTransferReview>;
+  /** The profile's category_mappings rows: the words and payees it remembers (shared/filing/remembered.ts). */
+  remembered?: ReadonlyArray<StoredRemembered>;
 }
 
 export interface ImportPlanOptions {
@@ -2287,6 +2290,7 @@ export function planImport(
       return held ? `#${held.id}` : `=${keyOf(categoryName)}`;
     },
     isAppCategory: (name) => keyOf(name) === heldKey,
+    remembered: catalog.remembered ?? [],
   });
   // A move is matched by the category a row has or was filed under. One left open is matched by
   // the word in its cell, the rules' guess or Other: nobody looked at it yet, so two such rows are

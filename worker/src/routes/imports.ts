@@ -7,6 +7,8 @@ import { planImport, readImportHandling } from '../../../shared/importPlan';
 import { importOptionsWithRules } from '../../../shared/bankImport/rulesSpec';
 import { DEFAULT_SOURCE_CONNECTION, importPageSourceOf } from '../../../shared/transactionSources';
 import { loadProfileBankImportRules } from '../bank-import-rules';
+import { recordStopsSoftly, rememberedRows } from '../remembered';
+import { chosenRow } from '../../../shared/filing/remembered';
 import { keptLegOf, writeReviewDetail } from '../../../shared/transferReviews';
 import { transferPairKey, waitingPairKey } from '../../../shared/transferLinks';
 import type {
@@ -528,7 +530,7 @@ export async function executeImport(
     pid
   );
   // Active and deleted alike: a row whose transaction was deleted stays out.
-  const sources = await db.all<ExistingImportSource>(
+  const sourcesRead = db.all<ExistingImportSource>(
     DB,
     `SELECT id, transaction_id, side, kind, source_ref, external_id, posted_date, raw_amount,
             raw_currency, raw_description, raw_account, raw_counterparty, raw_type, raw_category,
@@ -538,7 +540,7 @@ export async function executeImport(
     pid
   );
   // Every review item and decision: a decided pair is never linked again (shared/transferLinks.ts).
-  const reviews = await db.all<ExistingTransferReview>(
+  const reviewsRead = db.all<ExistingTransferReview>(
     DB,
     `SELECT pair_key, status, proposed_from_account_id, proposed_to_account_id, proposed_amount,
             proposed_currency, proposed_date, proposed_transfer_date
@@ -546,6 +548,13 @@ export async function executeImport(
       WHERE profile_id = ?`,
     pid
   );
+  // The words and payees it remembers file rows before the history does (shared/filing). Read
+  // together with the sources and reviews.
+  const [sources, reviews, remembered] = await Promise.all([
+    sourcesRead,
+    reviewsRead,
+    rememberedRows(DB, pid),
+  ]);
   // Import anyway plans its rows without their own held sources, and holds none of them again.
   const release = input.release ?? null;
   const released = new Set(release?.sourceIds ?? []);
@@ -582,6 +591,7 @@ export async function executeImport(
       })),
       sources: catalogSources,
       reviews,
+      remembered,
     },
     {
       checks,
@@ -1404,6 +1414,21 @@ export async function executeImport(
       ]);
     }
   }
+
+  // Last, and soft: a row whose category the person or their sheet gave, and that a remembered
+  // word would have put elsewhere, stops that word. The app's own filings say nothing either way.
+  // Everything above is stored by now, so a failure here is logged and the import answers as it is.
+  const categoryNames = new Map(categories.map((category) => [category.id, category.name]));
+  await recordStopsSoftly(
+    DB,
+    pid,
+    plan.rows.map((r) => {
+      if (r.filedBy !== null || r.category === null) return null;
+      const name = 'id' in r.category ? categoryNames.get(r.category.id) : r.category.make;
+      return name === undefined ? null : chosenRow(r, { id: categoryIdOf(r.category), name });
+    }),
+    remembered
+  );
 
   return {
     status: 200,
