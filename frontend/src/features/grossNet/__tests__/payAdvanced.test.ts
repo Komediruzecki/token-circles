@@ -213,10 +213,13 @@ describe('what of Advanced counts in Simple', () => {
   it('is nothing when no number on Simple is another for it', () => {
     // The age, moving back and the extras only show after the year, in Advanced.
     expect(counted({ age: 'to25', returned: true, extras: { award: 500_00 } })).toBeNull()
-    // Far over the low-pay relief a second job changes nothing about the first one's payslip.
-    expect(counted({ amount: 3_500_00, other: 1_000_00 })).toBeNull()
     expect(counted({ children: 0, childShare: 0 })).toBeNull()
     expect(counted({ kind: 'contract', dependants: 3, months: 4 })?.text).toBe('Contract for work')
+  })
+
+  it('is a second job whatever it does to the first, for its net goes beside the salary', () => {
+    // Far over the low-pay relief the first one's payslip is the same with it.
+    expect(counted({ amount: 3_500_00, other: 1_000_00 })?.text).toBe('Second job')
   })
 
   it('names one of two that hide each other', () => {
@@ -271,6 +274,7 @@ describe('what of Advanced counts in Simple', () => {
           answer.month?.net,
           answer.month?.cost,
           yearTotals(s, answer).months,
+          yearTotals(s, answer).second?.net,
         ])
       }
       const differs = numbers(settings) !== numbers(plain)

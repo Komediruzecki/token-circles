@@ -3,6 +3,8 @@ import { HR_DEPENDANT_INCOME, pensionCap } from '../../../../shared/pay/hr'
 import { euro, roundEuro } from './payForm'
 import type { PayTown } from '../../../../shared/pay/hrTowns'
 import type { BasisPoints, Cents, PayPart, PayRules } from '../../../../shared/pay/types'
+import type { MonthPay } from '../../../../shared/salary'
+import type { PlanIncome } from './inApp'
 import type { PayAnswer } from './payForm'
 
 export const percent = (rate: BasisPoints): string => `${rate / 100}%`
@@ -80,6 +82,28 @@ export const SETTLED_TIP =
 
 export const SECOND_JOB_TIP =
   'Taxed from the first euro: the untaxed allowance is used at the job above.'
+
+export const SALARY_TIP =
+  'Income filed under Salary or Wages that month. Meals, travel and bonuses often arrive with the pay, so it can be more than the net.'
+
+/** What arrived beside a net: how many payments when more than one, and the difference. */
+export function gapWords(pay: MonthPay, net: Cents, netName: string): string {
+  const gap = pay.cents - net
+  const beside =
+    gap === 0
+      ? `equal to ${netName}`
+      : `${euro(Math.abs(gap))} ${gap > 0 ? 'more' : 'less'} than ${netName}`
+  const words = pay.payments > 1 ? `${pay.payments} payments, ${beside}` : beside
+  return words.charAt(0).toUpperCase() + words.slice(1)
+}
+
+/** The plan's monthly income as it is. Its Simple does not count one, its Advanced does. */
+export const planNow = ({ cents, counts }: PlanIncome): string =>
+  `Monthly income ${counts ? 'there' : 'in its Advanced'} now: ${euro(cents)}`
+
+/** What a change to it says, there and back. */
+export const planSaved = ({ cents, counts }: PlanIncome, way: 'now' | 'back'): string =>
+  `Monthly income in ${counts ? 'Retirement' : "Retirement's Advanced"} is ${way === 'now' ? 'now' : 'back to'} ${euro(cents)}.`
 
 const GAZETTE = 'https://narodne-novine.nn.hr/clanci/sluzbeni/'
 const TAX_OFFICE = 'https://porezna-uprava.gov.hr/hr/'
