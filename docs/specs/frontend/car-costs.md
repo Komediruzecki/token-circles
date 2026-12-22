@@ -48,14 +48,23 @@ costs.
 | CAR-016 | A typed figure wins over an entry, an entry over a typical figure; taking the typed one away goes back to the entry         | Must |
 | CAR-017 | A partner's entries count only while their profile is in view, and the choice is kept while it is not                       | Must |
 | CAR-018 | The page works when the entries can't be read, says so, and asks again on a press                                           | Must |
+| CAR-019 | An installment or a payment of €2,000 or more under a category about cars is asked about, never ticked beforehand           | Must |
+| CAR-020 | The list shuts when the page is left                                                                                        | Must |
 
 ## 4. What a name suggests
 
 `shared/carCosts/words.ts` reads the names of categories, payees, bills and loans, in English and
 Croatian. "Car insurance" is the car's; "Insurance" alone is not. "Gas" and "Garage" can mean two
-things, so the list asks. A pass, a train or a ride is getting around without the car. A word goes in
-there with a line in `frontend/src/core/__tests__/carCostsWords.test.ts` for what it must match and
-one for what it must not.
+things, so the list asks. A pass, a train, a ride or a rented car is getting around without the car. A
+word goes in there with a line in `frontend/src/core/__tests__/carCostsWords.test.ts` for what it must
+match and one for what it must not.
+
+An entry under "Car" or "Transport" can also have bought the car instead of running it, and then its
+name seldom says so. `shared/carCosts/entries.ts` takes it for an installment when its words name a
+loan, a lease or an installment and no part ("Kasko, rata 3" is insurance), or when nothing in them
+says what it paid and it is a payment of a loan on record to within 1%. One entry of €2,000 or more,
+converted like the typical figures, may be the car's price unless its name says fuel, insurance or
+another part that isn't a repair. Both get a row that asks.
 
 ## 5. Changing a typical figure
 

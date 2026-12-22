@@ -14,6 +14,7 @@ import { __resetDataVersionsForTest, invalidateForRequest } from '../../../core/
 import { getDB } from '../../../core/storage/idb'
 import { routeApiRequest } from '../../../core/storage/localApiRouter'
 import CarCosts from '../CarCosts'
+import type * as EntriesModule from '../../../../../shared/carCosts/entries'
 import type { CarPick } from '../../../../../shared/carCosts/entries'
 import type { CarPlan } from '../../../../../shared/carCosts/plan'
 import type * as ApiModule from '../../../core/api'
@@ -25,6 +26,19 @@ const calls: string[] = []
 let failEntries = false
 /** Holds the entries' answer back until it is called. */
 let holdEntries: Promise<void> | null = null
+
+/** How often everything that can be added was worked out. */
+const work = vi.hoisted(() => ({ addable: 0 }))
+vi.mock('../../../../../shared/carCosts/entries', async (importOriginal) => {
+  const actual = await importOriginal<typeof EntriesModule>()
+  return {
+    ...actual,
+    addable: (...asked: Parameters<typeof actual.addable>) => {
+      work.addable += 1
+      return actual.addable(...asked)
+    },
+  }
+})
 
 vi.mock('../../../core/api', async (importOriginal) => {
   const actual = await importOriginal<typeof ApiModule>()
@@ -363,6 +377,87 @@ describe('the list', () => {
     box('seen:gas').click()
     expect(small('seen:gas')).toEqual(['Payee, 12 entries', 'Fuel'])
     expect(use().textContent).toBe('Use €60 a month')
+  })
+
+  it('asks about an installment and about the car’s own price, and counts neither', async () => {
+    await lived()
+    const car = await add('/api/categories', { name: 'Car', type: 'expense' })
+    await monthly('Example Bank', 500, car)
+    await monthly('Bracken Yard', 25, car)
+    await add('/api/transactions', {
+      date: '2026-03-04',
+      type: 'expense',
+      amount: 9500,
+      beneficiary: 'Example Motors',
+      description: '',
+      category_id: car,
+    })
+    // 15,000 over 30 months without interest: 500 a month.
+    const loan = await add(
+      '/api/loans',
+      loanForm({ name: 'Car loan', start_date: '2025-06-15', interest_rate: 0, term_months: 30 })
+    )
+    await open()
+    expect(text('car-offer')).toContain('€25 a month and a loan.')
+    openList()
+    expect(rows()).toEqual([`rest:${car}`, `loan:${loan}`, 'seen:price', 'seen:installment'])
+    expect(small('seen:installment')).toEqual(['Already in the loan?', 'Not the car’s'])
+    expect(small('seen:price')).toEqual(['The car itself, or a repair?', 'Not the car’s'])
+    expect([box('seen:installment').checked, box('seen:price').checked]).toEqual([false, false])
+    expect(use().textContent).toBe('Use €25 a month and the loan')
+
+    box('seen:price').click()
+    expect(small('seen:price')).toEqual(['Payee, 1 entry', 'Service and repairs'])
+  })
+
+  it('works out what can be added once, however much is typed in the search', async () => {
+    await household()
+    await monthly('Bracken Yard', 25)
+    await open()
+    openList()
+    work.addable = 0
+    at('car-found-add')!.click()
+    const search = at('car-found-search') as HTMLInputElement
+    for (const words of ['y', 'ya', 'yar', 'yard']) type(search, words)
+    expect(sheet().textContent).toContain('Bracken Yard')
+    expect(work.addable).toBe(1)
+  })
+
+  it('shuts when the page is left, and is not there on the way back', async () => {
+    await household()
+    await open()
+    openList()
+    setPage('dashboard')
+    expect(at('car-found-sheet')).toBeNull()
+    setPage('carCosts')
+    expect(at('car-found-sheet')).toBeNull()
+    expect(calls.filter((call) => call.startsWith('PUT'))).toEqual([])
+  })
+
+  it('gives the focus to the row that took the offer’s place', async () => {
+    await household()
+    await open()
+    at('car-found-open')!.focus()
+    openList()
+    use().focus()
+    use().click()
+    expect(at('car-offer')).toBeNull()
+    await vi.waitFor(() => {
+      expect(document.activeElement).toBe(at('car-found-open'))
+    })
+    expect(at('car-found-open')!.textContent).toContain('From your entries')
+  })
+
+  it('stands over a figure that is no longer all typical', async () => {
+    await household()
+    await open()
+    const heading = () => at('car-figure')!.querySelector('h2')!.textContent.trim()
+    expect(heading()).toBe('So far, with typical costs')
+    openList()
+    use().click()
+    expect(line('energy')).toBe('Your entries, 12 months')
+    expect(line('service')).toContain('Typical')
+    expect(heading()).toBe('So far')
   })
 
   it('finds a payee by its name, and counts it for the part chosen', async () => {

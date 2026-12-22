@@ -271,4 +271,80 @@ export const carCosts = [
       expect([theirs.months, theirs.groups, theirs.bills, theirs.loans]).toEqual([[], [], [], []]);
     }
   ),
+
+  scenario(
+    'a loan’s installment and the car’s own price are told from what running it costs',
+    async (api, expect) => {
+      const car = await addCategory(api, expect, 'Car');
+      const spend = (offset: number, day: number, amount: number, beneficiary: string) =>
+        addTransaction(api, expect, {
+          date: dayOf(offset, day),
+          amount,
+          category_id: car,
+          beneficiary,
+        });
+      // 15,000 at no interest over 30 months: 500 each, and no bill names the loan.
+      await added(
+        api,
+        expect,
+        '/api/loans',
+        loanForm({
+          name: 'Car Loan',
+          start_date: monthStart(-6),
+          interest_rate: 0,
+          term_months: 30,
+        })
+      );
+      for (const offset of [-3, -2, -1]) {
+        await spend(offset, 4, 500, 'Example Bank');
+        await spend(offset, 9, 190, 'Leasing Example');
+        await spend(offset, 14, 30, 'Example Shop');
+      }
+      await spend(-2, 20, 9500, 'Example Motors');
+
+      const reply = await api.get(`${PATH}/entries`);
+      expectOk(expect, reply, `GET ${PATH}/entries`);
+      const { groups } = reply.body as CarEntries;
+      expect(groups.map(({ name, seen, cents }) => [name, seen, cents])).toEqual([
+        ['Example Motors', 'price', [0, 950000, 0]],
+        ['Example Bank', 'installment', [50000, 50000, 50000]],
+        ['Leasing Example', 'installment', [19000, 19000, 19000]],
+        ['Example Shop', null, [3000, 3000, 3000]],
+      ]);
+
+      // What the person says about the two is kept like any other answer.
+      const picks = [
+        { from: 'seen', id: 'price', part: null },
+        { from: 'seen', id: 'installment', part: null },
+      ];
+      expectOk(expect, await api.put(PATH, carForm({ picks })), 'PUT the answers');
+      expect((await carsOf(api, expect))[0].picks).toEqual(picks);
+    }
+  ),
+
+  scenario('how large a payment may be the car goes by the base currency', async (api, expect) => {
+    expectOk(expect, await api.put('/api/settings', { currency: 'JPY' }), 'PUT the currency');
+    const car = await addCategory(api, expect, 'Car');
+    for (const [day, amount] of [
+      [4, 9500],
+      [9, 9600],
+      [14, 1500000],
+    ]) {
+      for (const offset of [-3, -2, -1]) {
+        await addTransaction(api, expect, {
+          date: dayOf(offset, day),
+          amount,
+          category_id: car,
+          beneficiary: 'Example Motors',
+        });
+      }
+    }
+    const reply = await api.get(`${PATH}/entries`);
+    expectOk(expect, reply, `GET ${PATH}/entries`);
+    const { groups } = reply.body as CarEntries;
+    expect(groups.map(({ seen, entries }) => [seen, entries])).toEqual([
+      ['price', 3],
+      [null, 6],
+    ]);
+  }),
 ];

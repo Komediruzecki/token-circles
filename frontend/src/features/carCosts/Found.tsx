@@ -12,7 +12,13 @@ import { writeNumber } from './typedNumber'
 import type { CarPlan } from '../../../../shared/carCosts/plan'
 import type { Found } from './foundWords'
 
-export default function FoundRow(props: { found: Found; plan: CarPlan; currency: string }) {
+export default function FoundRow(props: {
+  found: Found
+  plan: CarPlan
+  currency: string
+  /** The button that opens the list, whichever of the two stands there. */
+  buttonRef: (el: HTMLButtonElement) => void
+}) {
   /** Looked at once: from then on nothing is offered, only counted. */
   const checked = () => props.plan.picks.some((pick) => pick.from !== 'loan')
   const fresh = createMemo(() =>
@@ -57,6 +63,9 @@ export default function FoundRow(props: { found: Found; plan: CarPlan; currency:
             </Show>
           </p>
           <button
+            ref={(el) => {
+              props.buttonRef(el)
+            }}
             type="button"
             class={styles.solid}
             data-read-only-ok=""
@@ -71,6 +80,9 @@ export default function FoundRow(props: { found: Found; plan: CarPlan; currency:
       </Match>
       <Match when={anything()}>
         <button
+          ref={(el) => {
+            props.buttonRef(el)
+          }}
           type="button"
           class={`${styles.row} ${styles.foundRow}`}
           data-read-only-ok=""

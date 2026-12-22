@@ -5,7 +5,7 @@
  * them. Until a profile has a car the questions come first; after that the figure does. The
  * arithmetic is shared/carCosts, which the tests of both runtimes run too; this page only shows it.
  */
-import { createMemo, createSignal, Match, onCleanup, Show, Switch } from 'solid-js'
+import { createEffect, createMemo, createSignal, Match, onCleanup, Show, Switch } from 'solid-js'
 import { foundCosts, foundRows } from '../../../../shared/carCosts/entries'
 import { carFigures, carReadings, carYear } from '../../../../shared/carCosts/model'
 import { carFromPlan } from '../../../../shared/carCosts/plan'
@@ -15,6 +15,7 @@ import PageFailure from '../../components/PageFailure'
 import PageTitle from '../../components/PageTitle'
 import { profileNameOf } from '../../components/ProfileOwnerBadge'
 import { householdProfileIds } from '../../core/apiProfileScope'
+import { usePageActive } from '../../core/pageVisibility'
 import { usePagePalette } from '../../core/palette'
 import { localToday } from '../../utils/period'
 import { useBaseCurrency } from '../calculatorsRedesign/calcHelpers'
@@ -60,6 +61,13 @@ export default function CarCosts() {
   const [listOpen, setListOpen] = createSignal(false)
   let figure: HTMLDivElement | undefined
   let heading: HTMLHeadingElement | undefined
+  let opener: HTMLButtonElement | undefined
+
+  // The list is drawn at the end of the document, so leaving the page has to shut it.
+  const active = usePageActive(PAGE)
+  createEffect(() => {
+    if (!active()) setListOpen(false)
+  })
 
   /** The picks alone, so that typing elsewhere does not go through the entries again. */
   const picks = createMemo<readonly CarPick[]>(() => state.plan().picks, [], {
@@ -89,6 +97,8 @@ export default function CarCosts() {
 
   const car = createMemo(() => carFromPlan(state.plan(), localToday(), currency(), found()?.costs))
   const figures = createMemo(() => carFigures(car()))
+  /** Whether every figure is a typical one, as before the first answer. */
+  const typical = () => figures().parts.every((part) => part.source === 'typical')
   const words = createMemo(() => kmWords(figures().km, currency()))
   /** Whole units, from the figures on the page, so that each reading is the sum of what it shows. */
   const year = createMemo(() => ({
@@ -122,11 +132,7 @@ export default function CarCosts() {
           </p>
         }
       >
-        <h2 class={styles.soFar}>
-          {figures().parts.some((part) => part.source === 'typical')
-            ? 'So far, with typical costs'
-            : 'So far'}
-        </h2>
+        <h2 class={styles.soFar}>{typical() ? 'So far, with typical costs' : 'So far'}</h2>
       </Show>
       <p class={styles.month}>
         <strong data-test-id="car-month">{whole(figures().month.total, currency())}</strong>
@@ -160,7 +166,16 @@ export default function CarCosts() {
         )}
       </Show>
       <Show when={found()}>
-        {(read) => <FoundRow found={read()} plan={state.plan()} currency={currency()} />}
+        {(read) => (
+          <FoundRow
+            found={read()}
+            plan={state.plan()}
+            currency={currency()}
+            buttonRef={(el) => {
+              opener = el
+            }}
+          />
+        )}
       </Show>
     </>
   )
@@ -269,6 +284,7 @@ export default function CarCosts() {
                 plan={state.plan()}
                 currency={currency()}
                 whose={(profile) => found()?.whose(profile) ?? ''}
+                returnTo={() => opener}
                 onUse={(next) => {
                   state.setPicks(next)
                   setListOpen(false)

@@ -1,6 +1,11 @@
 /** What a category, a payee, a bill or a loan is called, and what that suggests about a car. */
 import { describe, expect, it } from 'vitest'
-import { broadCategory, namesACarLoan, whatItPays } from '../../../../shared/carCosts/words'
+import {
+  broadCategory,
+  namesACarLoan,
+  namesAnInstallment,
+  whatItPays,
+} from '../../../../shared/carCosts/words'
 
 describe('a name that says what it pays', () => {
   it.each([
@@ -11,12 +16,16 @@ describe('a name that says what it pays', () => {
     ['BENZINSKA POSTAJA 0042', 'energy'],
     ['Autoplin', 'energy'],
     ['Diesel', 'energy'],
+    ['INA', 'energy'],
+    ['INA d.d. Example', 'energy'],
+    ['INA PLIN Example', 'energy'],
     ['EV charging', 'energy'],
     ['Parking', 'parking'],
     ['Parkiralište Example', 'parking'],
     ['Cestarina', 'tolls'],
     ['Autocesta Example d.o.o.', 'tolls'],
     ['ENC nadoplata', 'tolls'],
+    ['BINA ISTRA', 'tolls'],
     ['Vulkanizer Example', 'tyres'],
     ['Zimske gume', 'tyres'],
     ['Autoservis Example', 'service'],
@@ -28,6 +37,7 @@ describe('a name that says what it pays', () => {
     ['Car registration', 'registration'],
     ['Tehnički pregled', 'registration'],
     ['Registracija vozila', 'registration'],
+    ['CVH Example', 'registration'],
   ])('%s is %s', (name, part) => {
     expect(whatItPays(name)).toBe(part)
   })
@@ -41,6 +51,8 @@ describe('a name that says what it pays', () => {
     ['Autumn clothes'],
     ['Frequency'],
     ['Agencija Example'],
+    ['Trgovina Ina Example'],
+    ['Inara Example'],
     ['Car Loan'],
     ['Auto kredit'],
     ['Carpets Example'],
@@ -75,6 +87,12 @@ describe('a name that says what it pays', () => {
     ['Javni prijevoz'],
     ['UBER TRIP'],
     ['Taxi Example'],
+    ['FlixBus'],
+    ['FLIX BUS Example'],
+    ['Rent a car'],
+    ['Rent-a-car Example'],
+    ['Car rental'],
+    ['Example Car Hire'],
     ['Autobusni kolodvor Example'],
   ])('%s is getting around without the car', (name) => {
     expect(whatItPays(name)).toBe('transit')
@@ -90,10 +108,28 @@ describe('a category that says only what it is about', () => {
     ['Fuel', null],
     ['Car Loan', null],
     ['Public transport', null],
+    ['Rent a car', null],
     ['Housing', null],
   ])('%s: %s', (name, broad) => {
     expect(broadCategory(name)).toBe(broad)
   })
+})
+
+it.each([
+  ['Rata kredita auto', true],
+  ['RATA 14/60', true],
+  ['Otplata kredita', true],
+  ['Otplatna rata', true],
+  ['Leasing Example', true],
+  ['Monthly installment', true],
+  ['Instalment 3', true],
+  ['Car loan', true],
+  ['First rate garage', false],
+  ['Release Example', false],
+  ['Strata Example', false],
+  ['', false],
+])('%s names an installment: %s', (name, does) => {
+  expect(namesAnInstallment(name)).toBe(does)
 })
 
 it('knows a car loan by its name', () => {

@@ -36,6 +36,8 @@ export default function FoundSheet(props: {
   currency: string
   /** Whose a row is, where more than one profile is in view; '' otherwise. */
   whose: (profile: number | null) => string
+  /** Where focus goes when what opened the list has made way for something else. */
+  returnTo: () => HTMLElement | undefined
   onUse: (picks: CarPick[]) => void
   onClose: () => void
 }) {
@@ -86,10 +88,10 @@ export default function FoundSheet(props: {
   }
 
   const searching = () => adding() || rows().length === 0
+  const rest = createMemo(() => (searching() ? addable(props.found, picks()) : []))
   const matches = createMemo(() => {
-    if (!searching()) return []
     const words = search().trim().toLowerCase()
-    return addable(props.found, picks())
+    return rest()
       .filter((row) => rowName(row).toLowerCase().includes(words))
       .slice(0, MATCHES)
   })
@@ -175,7 +177,12 @@ export default function FoundSheet(props: {
       >
         <div
           ref={(el) => {
-            dialogFocus(el, { onEscape: props.onClose, first: () => el, preventScroll: true })
+            dialogFocus(el, {
+              onEscape: props.onClose,
+              first: () => el,
+              returnTo: props.returnTo,
+              preventScroll: true,
+            })
           }}
           class={styles.sheet}
           role="dialog"
