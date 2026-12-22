@@ -1402,6 +1402,131 @@ describe('source records', () => {
     )
   })
 
+  describe('rows that look like a transaction already here', () => {
+    const STATEMENT: Partial<ImportPlanOptions> = {
+      source: { kind: 'csv', ref: null, statement: true },
+    }
+    const bank = (date: string, amount: string, means = 'Checking') =>
+      line(date, 'POS QUIMBY BAKERY 123', amount, { means_of_payment: means })
+    /** A payment the person added in the app: their own words, no import and no source. */
+    const added = (id: number, over: Partial<ExistingImportTransaction> = {}) =>
+      stored(id, {
+        description: 'Bread',
+        amount: 12.5,
+        date: '2026-05-10',
+        imported: false,
+        means_of_payment: null,
+        ...over,
+      })
+    const flagged = (result: ReturnType<typeof run>) =>
+      result.issues.filter((i) => i.kind === 'look_alike').flatMap((i) => i.rows)
+
+    it('imports them and says so, naming the ones they look like', () => {
+      const result = run([bank('2026-05-12', '-12.50')], [added(7)], [], STATEMENT)
+      expect(result.duplicates).toEqual([])
+      expect(result.rows.map((r) => r.index)).toEqual([0])
+      expect(result.issues).toEqual([
+        {
+          kind: 'look_alike',
+          group: 'notes',
+          rows: [0],
+          names: ['Bread'],
+          message:
+            '1 row looks like a transaction you already have (Bread): same account and amount, at most 5 days apart. Untick it if it is the same payment, or it counts twice.',
+        },
+      ])
+      const many = run(
+        [bank('2026-05-10', '-12.50'), bank('2026-05-20', '-3.00')],
+        [added(7), added(8, { description: 'Milk', amount: 3, date: '2026-05-21' })],
+        [],
+        { ...STATEMENT, preview: false }
+      )
+      expect(many.issues.map((i) => i.message)).toEqual([
+        '2 rows look like transactions you already had (Bread and Milk): same account and amount, at most 5 days apart. If they are the same payments, delete one of each pair in Transactions, or they count twice.',
+      ])
+    })
+
+    it('needs the same account, direction, amount and currency, within five days', () => {
+      for (const other of [
+        added(7, { date: '2026-05-16' }),
+        added(7, { account_id: CARD }),
+        added(7, { type: 'income' }),
+        added(7, { amount: 12.51 }),
+        added(7, { currency: 'USD' }),
+      ]) {
+        const result = run([bank('2026-05-10', '-12.50')], [other], [], STATEMENT)
+        expect(result.issues).toEqual([])
+      }
+      const near = run([bank('2026-05-15', '-12.50')], [added(7)], [], STATEMENT)
+      expect(flagged(near)).toEqual([0])
+    })
+
+    it('lets each stored one stand for one row, the closest day first', () => {
+      const result = run(
+        [bank('2026-05-08', '-12.50'), bank('2026-05-10', '-12.50'), bank('2026-05-11', '-12.50')],
+        [added(7)],
+        [],
+        STATEMENT
+      )
+      expect(flagged(result)).toEqual([1])
+    })
+
+    it('leaves out one the import recognised already', () => {
+      const result = run(
+        [line('2026-05-10', 'Bread', '-12.50'), bank('2026-05-11', '-12.50')],
+        [added(7)],
+        [],
+        STATEMENT
+      )
+      expect(result.duplicates).toEqual([0])
+      expect(flagged(result)).toEqual([])
+    })
+
+    it("finds either account's side of a transfer added in the app", () => {
+      const move = added(7, {
+        type: 'transfer',
+        transfer_account_id: JAR,
+        description: 'To the jar',
+      })
+      const left = run([bank('2026-05-10', '-12.50')], [move], [], STATEMENT)
+      const came = run([bank('2026-05-10', '12.50', 'Jar')], [move], [], STATEMENT)
+      expect(flagged(left)).toEqual([0])
+      expect(flagged(came)).toEqual([0])
+      // Not the side the money did not move on.
+      expect(flagged(run([bank('2026-05-10', '12.50')], [move], [], STATEMENT))).toEqual([])
+    })
+
+    it("compares a statement with a sheet's rows, and no source with its own kind", () => {
+      const from = (over: Partial<ExistingImportSource>) =>
+        run(
+          [bank('2026-05-11', '-12.50')],
+          [added(7, { imported: true })],
+          [source(1, 7, { raw_description: 'Bread', raw_amount: -12.5, ...over })],
+          STATEMENT
+        )
+      expect(flagged(from({ kind: 'sheet', side: 'both' }))).toEqual([0])
+      // Two bookings of one bank at one price, on two days.
+      expect(flagged(from({ kind: 'csv', side: 'from' }))).toEqual([])
+      // Imported before the app kept where a row came from.
+      expect(flagged(from({ kind: 'backfill', side: 'both' }))).toEqual([])
+
+      const sheet = run(
+        [bank('2026-05-11', '-12.50')],
+        [added(7, { imported: true })],
+        [
+          source(1, 7, {
+            raw_description: 'Bread',
+            raw_amount: -12.5,
+            kind: 'sheet',
+            side: 'both',
+          }),
+        ],
+        { source: { kind: 'sheet', ref: '4' } }
+      )
+      expect(flagged(sheet)).toEqual([])
+    })
+  })
+
   it('keeps a row whose transaction was deleted out, and says why', () => {
     const result = run([line('2026-05-10', 'Hotel', '-80')], [], [source(1, null)])
     expect(result.duplicates).toEqual([0])

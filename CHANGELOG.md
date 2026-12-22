@@ -24,6 +24,7 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Fixed
 
 - **Card payments no longer land under Salary.** A Croatian card payment ("POS PLAĆANJE ...") with no rule of its own matched the Salary keyword and became an expense under a second Salary category; it now comes in without one, because keyword rules no longer guess an income category for an expense. Short built-in keywords like ZET, HEP and Spar no longer match inside longer words like Emmezeta or Sparkasse, and a keyword in [brackets] in your own rules matches only the whole word.
+- **An import points out payments you may already have.** A row with the same account and amount as a transaction you added yourself, or one from your sheet, at most five days apart, is named before you import, so you can leave it out.
 - **Two equal payments in one bank file both come in.** Two tram tickets on one day used to leave one unticked. A payment that two overlapping files share still goes in once.
 - **Analytics' categories count the same days as its totals.** While a month or a year runs, spending by category and the transactions it opens stop at today, as the totals beside them do.
 - **Auto-categorize reads whole words.** "Rent" inside Current or Parent no longer suggests Housing, and an expense no longer gets an income category as a suggestion.

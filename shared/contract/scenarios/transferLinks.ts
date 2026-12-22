@@ -1,4 +1,10 @@
-import { balanceOf, expectMoney, listTransactions, transactionForm } from '../helpers';
+import {
+  addTransaction,
+  balanceOf,
+  expectMoney,
+  listTransactions,
+  transactionForm,
+} from '../helpers';
 import { added, expectOk, scenario } from '../types';
 import type { ContractApi, Expect, Json } from '../types';
 import { account } from './accounts';
@@ -212,6 +218,89 @@ export const transferLinks = [
       await only(api, expect);
       expectMoney(expect, await balanceOf(api, expect, ids.Checking), 960, 'Checking');
       expectMoney(expect, await balanceOf(api, expect, ids.Jar), 40, 'Jar');
+    }
+  ),
+
+  scenario(
+    'a statement row that looks like one added in the app imports, and the import names it',
+    async (api, expect) => {
+      const ids = await accountsFor(api, expect, ['Checking', 'Jar']);
+      await addTransaction(api, expect, {
+        type: 'transfer',
+        description: 'To the jar',
+        amount: 40,
+        date: '2026-03-01',
+        account_id: ids.Checking,
+        transfer_account_id: ids.Jar,
+      });
+      await addTransaction(api, expect, {
+        description: 'Bread',
+        amount: 12.5,
+        date: '2026-03-02',
+        account_id: ids.Checking,
+      });
+      const statement = {
+        source: { kind: 'csv', ref: 'march.csv', statement: true },
+        statementAccounts: ['Checking', 'Checking', 'Checking'],
+      };
+      const rows = [
+        ['2026-03-01', 'Card payment 4411', '-40.00', '', 'Checking', 'Expense', ''],
+        ['2026-03-03', 'POS QUIMBY BAKERY 123', '-12.50', '', 'Checking', 'Expense', ''],
+        ['2026-03-03', 'POS ZORBLATT TRAMS', '-1.50', '', 'Checking', 'Expense', ''],
+      ];
+      const lookAlike = (reply: Json) =>
+        reply.issues.filter((issue: Json) => issue.kind === 'look_alike');
+      const preview = await run(api, expect, rows, { ...statement, dry_run: true });
+      expect(preview).toMatchObject({ imported: 3, duplicates: 0 });
+      expect(lookAlike(preview)).toEqual([
+        {
+          kind: 'look_alike',
+          group: 'notes',
+          rows: [0, 1],
+          names: ['To the jar', 'Bread'],
+          message:
+            '2 rows look like transactions you already have (To the jar and Bread): same account and amount, at most 5 days apart. Untick the ones that are the same payment, or they count twice.',
+        },
+      ]);
+
+      // Unticked, they stay out; the row that looks like nothing comes in.
+      const kept = await run(api, expect, rows.slice(2), {
+        ...statement,
+        statementAccounts: ['Checking'],
+        importId: 'look-alikes',
+      });
+      expect(kept).toMatchObject({ imported: 1, duplicates: 0 });
+      expect(lookAlike(kept)).toEqual([]);
+      expectMoney(expect, await balanceOf(api, expect, ids.Checking), 946, 'Checking');
+
+      // The jar's own statement lists the other side of that move, two days on.
+      const jar = [['2026-03-03', 'Top-up 4411', '40.00', '', 'Jar', 'Income', '']];
+      const came = await run(api, expect, jar, {
+        ...statement,
+        statementAccounts: ['Jar'],
+        importId: 'look-alikes-jar',
+      });
+      expect(came).toMatchObject({ imported: 1 });
+      expect(lookAlike(came)).toMatchObject([
+        {
+          rows: [0],
+          message:
+            '1 row looks like a transaction you already had (To the jar): same account and amount, at most 5 days apart. If it is the same payment, delete one of the two in Transactions, or it counts twice.',
+        },
+      ]);
+
+      // The next statement's rows are compared with the app's own, not with the last statement's.
+      const april = [
+        ['2026-03-04', 'POS ZORBLATT TRAMS', '-1.50', '', 'Checking', 'Expense', ''],
+        ['2026-03-05', 'POS ZORBLATT TRAMS', '-1.50', '', 'Checking', 'Expense', ''],
+      ];
+      const next = await run(api, expect, april, {
+        source: { kind: 'csv', ref: 'april.csv', statement: true },
+        statementAccounts: ['Checking', 'Checking'],
+        importId: 'look-alikes-april',
+      });
+      expect(next).toMatchObject({ imported: 2 });
+      expect(lookAlike(next)).toEqual([]);
     }
   ),
 
