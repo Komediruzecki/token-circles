@@ -16,6 +16,7 @@ import {
 } from '../reminders';
 import type { UserRow } from '../reminders';
 import { enforce } from '../ratelimit';
+import { proofNeeded } from '../reauth';
 import { requireFeature } from '../plan';
 import { localToday, requestTimeZone } from '../local-date';
 import { WEEK_ONE_LIST, weekOneAhead } from '../weekOne';
@@ -68,7 +69,8 @@ notificationsRoutes.get('/api/notifications/settings', requireAuth, async (c) =>
 // PUT — the toggles, and a new email. A different address does not replace the account's here:
 // it is stored as a change waiting for that address to open the link mailed to it
 // (email-change.ts), and the answer names it as `pendingEmail`. An address another account has is
-// a 409, and a refused address refuses the whole save.
+// a 409, and a refused address refuses the whole save. So does a session that has not proved who it
+// is in the last ten minutes (reauth.ts), and only a different address asks for that.
 //
 // A save never lifts an unsubscribe by link (users.notifications_unsubscribed): the switches still
 // read on after one, and the form sends all of them on every save, so a save that only changed the
@@ -86,6 +88,8 @@ notificationsRoutes.put('/api/notifications/settings', requireAuth, async (c) =>
       userId
     );
     if (email !== (user?.email ?? '').toLowerCase()) {
+      const asked = await proofNeeded(c);
+      if (asked) return asked;
       const limited = await requestEmailChange(c, userId, email, {
         email: user?.email ?? null,
         confirmed: !!user?.email_verified,

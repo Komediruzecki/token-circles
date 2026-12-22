@@ -330,6 +330,9 @@ export const WORKER_ONLY: Readonly<Record<string, string>> = {
   'GET /api/reports/saved':
     'Nothing in the app calls it: Settings makes its reports in the browser from /api/transactions and /api/categories, in both modes.',
   'POST /api/support/contact': 'Support messages are sent by the Worker.',
+  'POST /api/auth/reauth': 'Signing in. Local-first has no account to sign in to.',
+  'POST /api/auth/reauth/email-code': 'Signing in. Local-first has no account to sign in to.',
+  'POST /api/auth/reauth/options': 'Signing in. Local-first has no account to sign in to.',
   'POST /api/auth/2fa/disable': 'Signing in. Local-first has no account to sign in to.',
   'POST /api/auth/2fa/enable': 'Signing in. Local-first has no account to sign in to.',
   'POST /api/auth/2fa/setup': 'Signing in. Local-first has no account to sign in to.',

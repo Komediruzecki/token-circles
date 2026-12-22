@@ -69,6 +69,7 @@ import {
 import { claimWelcomeOnConfirm, welcomeAfterAnswer, welcomeClaimed } from '../welcome';
 import { defaultCategoryInserts } from '../profileData';
 import { clearRateLimit, enforce, clientIp, rateLimit } from '../ratelimit';
+import { requireProof } from '../reauth';
 
 /** A session's end key, as newSessionEndKey makes it: 64 hex digits. */
 const END_KEY = /^[0-9a-f]{64}$/;
@@ -447,9 +448,13 @@ const sessionOrigin = (c: Context<AppEnv>) => ({
  * behind one address. The per-account limit is the one that stops guessing at a specific account,
  * and both are cleared on a successful sign-in.
  */
-const LOGIN_WINDOW_SEC = 900;
-const LOGIN_IP_LIMIT = 30;
-const LOGIN_EMAIL_LIMIT = 10;
+// The limits on typing a password, per network address and per account. Proving who you are with it
+// (routes/reauth.ts) counts in the same buckets.
+export const LOGIN_WINDOW_SEC = 900;
+export const LOGIN_IP_LIMIT = 30;
+export const LOGIN_EMAIL_LIMIT = 10;
+export const loginIpBucket = (ip: string) => `login:${ip}`;
+export const loginAddressBucket = (email: string) => `login-email:${email}`;
 
 /** What a sign-in with a wrong address or password is answered, with 401. */
 const WRONG_PASSWORD = { error: 'Invalid email or password' };
@@ -461,7 +466,7 @@ authRoutes.post('/api/auth/login', async (c) => {
   // Per-IP, and generous: an IP is not a person. A household, an office and an entire mobile
   // carrier behind CGNAT all share one, so this ceiling only exists to stop a flood — the
   // per-account limit below is the one that actually protects an account.
-  const ipBucket = `login:${clientIp(c)}`;
+  const ipBucket = loginIpBucket(clientIp(c));
   const rl = await enforce(c, ipBucket, LOGIN_IP_LIMIT, LOGIN_WINDOW_SEC);
   if (rl) {
     logAuthEvent(c, { event: 'login', outcome: 'denied', reason: 'rate_limited_ip' });
@@ -500,7 +505,7 @@ authRoutes.post('/api/auth/login', async (c) => {
   if (!noProblems(missing)) return c.json(refusalOf(missing), 400);
   // Per-account throttle (on top of per-IP) so a single account can't be brute-forced from rotating
   // IPs. Mirrors the layered approach used in forgot-password.
-  const emailBucket = `login-email:${email}`;
+  const emailBucket = loginAddressBucket(email);
   const emailRl = await enforce(c, emailBucket, LOGIN_EMAIL_LIMIT, LOGIN_WINDOW_SEC);
   if (emailRl) {
     logAuthEvent(c, { event: 'login', outcome: 'denied', reason: 'rate_limited_email', email });
@@ -720,6 +725,10 @@ authRoutes.post('/api/auth/reset-password', async (c) => {
     c.env.DB.prepare(
       'UPDATE users SET password_hash = ?, email_verified = 1, token_version = token_version + 1 WHERE id = ?'
     ).bind(passwordHash, row.user_id),
+    // A new password starts over: no session's proof of who it is outlives it (reauth.ts).
+    c.env.DB.prepare('UPDATE auth_sessions SET proved_at = NULL WHERE user_id = ?').bind(
+      row.user_id
+    ),
     c.env.DB.prepare('DELETE FROM password_resets WHERE user_id = ? AND used_at IS NULL').bind(
       row.user_id
     ),
@@ -1105,11 +1114,15 @@ authRoutes.get('/api/auth/me', requireAuthEvenUnconfirmed, async (c) => {
   // has_password: whether a password signs in too. Linking Google keeps the password and sets
   // auth_provider to 'google' (src/auth.ts, where a Google sign-in links an account), and
   // /api/auth/login reads only password_hash, so auth_provider alone cannot say how the account
-  // signs in (Settings, Account).
+  // signs in (Settings, Account). has_passkey and has_two_factor go with it: together they say what
+  // the account can prove itself with when a change asks who it is (shared/reauth.ts).
   const user = await c.env.DB.prepare(
     `SELECT id, username, email, auth_provider, email_verified,
             stripe_customer_id IS NOT NULL AS billing_account,
-            password_hash IS NOT NULL AS has_password
+            password_hash IS NOT NULL AS has_password,
+            EXISTS (SELECT 1 FROM webauthn_credentials WHERE user_id = users.id) AS has_passkey,
+            EXISTS (SELECT 1 FROM totp_credentials
+                     WHERE user_id = users.id AND confirmed_at IS NOT NULL) AS has_two_factor
        FROM users WHERE id = ?`
   )
     .bind(userId)
@@ -1253,7 +1266,7 @@ authRoutes.delete('/api/auth/sessions/:id', requireAuth, async (c) => {
 });
 
 /** Sign out everywhere: bump token_version, which revokes every JWT issued for this account. */
-authRoutes.post('/api/auth/logout-all', requireAuth, async (c) => {
+authRoutes.post('/api/auth/logout-all', requireAuth, requireProof, async (c) => {
   const userId = c.get('userId');
   // Both: the rows end every device that has one, and the token_version bump is the only thing
   // that can reach a token issued before the sessions table existed.

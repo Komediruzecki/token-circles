@@ -9,6 +9,60 @@ All notable changes to Token Circles are documented here. The format is based on
 
 ## [Unreleased]
 
+### A change to the account asks who it is
+
+**What it protects.** How an account is reached (its address, its passkeys, two-step, its API tokens),
+all its sessions at once, and the account itself. Changing any of them now needs a proof of who is
+asking that is at most ten minutes old. Reading never asks, and neither does what only takes a way in
+away: revoking a token, ending one session, signing out, cancelling an address change.
+
+**The rule** (`worker/src/reauth.ts`, migration 0074). `auth_sessions.proved_at` is when a session last
+proved who it is. Every sign-in stamps it (`issueSession`), and so does `POST /api/auth/reauth`. It
+counts for that session alone. Without a fresh one these answer `403 { code: "REAUTH_REQUIRED" }`
+before they change anything: `PUT /api/notifications/settings` when the address differs, and only
+then; `DELETE /api/account`, after its typed word; `POST /api/account/api-tokens`, after the plan's own
+answers; `POST /api/auth/2fa/setup`, `/enable` and `/disable`; `POST /api/auth/passkeys/register/options`
+and `/verify`; `DELETE /api/auth/passkeys/:id`; `POST /api/auth/logout-all`. A reset password clears the
+proof on every session, and signing out everywhere ends the sessions. An API token reaches none of
+these routes, as before; a test per route holds it. A session from before the migration has no proof,
+so it is asked the first time.
+
+**The proof** (`worker/src/routes/reauth.ts`), by `method`:
+
+- `passkey`: `POST /api/auth/reauth/options` lists the account's own passkeys and a challenge that
+  carries its own check, signed with a key of its own for this session, good for five minutes and once.
+  Nothing is stored for it and no cookie is set, so two tabs can each have one.
+- `password`, with the authenticator's code or a recovery code beside it when two-step is on. Both are
+  always checked, the code is spent only when both are right, and a refusal names both.
+- `email`, only for an account with no password and no passkey: `POST /api/auth/reauth/email-code`
+  mails six digits to the address the account has (`renderProofCode`), after its answer.
+  `login_codes.session_id` ties the code to the session; a sign-in code has a handle instead, so
+  neither is ever found as the other. Each of a session's last three codes works, so a mail that comes
+  late still does.
+
+The limits are the sign-in's, in the sign-in's buckets. A proof that did not hold is `403
+REAUTH_REFUSED`: 401 stays the session's own. `auth_logs` has the event `reauth` with the reason.
+
+**Gone with it.** `reauth` in the body of `/passkeys/register/options`, which had this rule for itself,
+and `code` in the body of `/2fa/disable`: the proof asks for it. An app from before this shows the
+Worker's sentence, "Sign in again to do this."
+
+**The app.** `apiFetch` answers `REAUTH_REQUIRED` for every request, so no screen asks for itself:
+`core/reauth.ts` reads what the account can prove itself with (`has_password`, and now `has_passkey`
+and `has_two_factor`, on `/api/auth/me`), App draws `ReauthDialog`, and the same request goes out once
+more. Two requests at once share one question. Cancelled, the request rejects as a cancelled one
+(`isCancelled`): the form kit steps back as for `NOT_SENT`, and the screens that send for themselves
+say nothing and keep what was typed. When there is nothing to ask with, the screen gets the Worker's
+answer. The dialog is a chunk of its own, in `SHELL_CHUNKS`. "Disable…" under two-step asks its
+question in the confirm dialog, in place of the code field it had; the passkey card lost its inline
+password field. Local-first has no session, and nothing changes there.
+
+**Tests.** `worker/test/ask-again.test.ts`: each route without a proof, with one of ten minutes and a
+second, with a fresh one, with another session's and with an API token; what never asks; each way to
+prove it and each way it is refused. `reauth.test.ts`, `ReauthDialog.test.tsx` and
+`reauthCancelled.test.tsx` hold the app's half, and `tests/ask-again.spec.ts` changes an address with
+a password, a passkey (virtual authenticator) and a mailed code.
+
 ### The loan card's arrow is back, and what comparing every page with 6.0.0 found
 
 - Every page and its panels in 6.0.0 and on main were photographed side by side with the same

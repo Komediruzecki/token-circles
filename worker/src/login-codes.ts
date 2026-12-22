@@ -8,6 +8,10 @@
  * NOT invalidate codes already in flight — that would let anyone kill the code a user is busy
  * typing just by firing /request for their address — instead the live set is capped at
  * MAX_ACTIVE_CODES, oldest pruned first.
+ *
+ * The same codes prove who a signed-in session is (reauth.ts). Such a code belongs to the session
+ * that asked for it (`session_id`, migration 0074) and has no handle, so signing in never finds
+ * it, and a proof never finds a sign-in code. Each kind has its own live set.
  */
 import { b64urlEncode } from './auth';
 
@@ -44,9 +48,39 @@ export function generateLoginCode(): string {
   }
 }
 
+/** Store a fresh code, and prune the oldest live ones of its kind: `kind` binds `kindValues`. */
+async function storeCode(
+  env: CodeEnv,
+  row: { userId: number; email: string; handleHash: string | null; sessionId: string | null },
+  kind: string,
+  kindValues: readonly (string | number)[]
+): Promise<{ code: string; id: number }> {
+  const code = generateLoginCode();
+  const res = await env.DB.prepare(
+    `INSERT INTO login_codes (user_id, email, code_hash, handle_hash, session_id, expires_at)
+     VALUES (?, ?, ?, ?, ?, datetime('now', '+${LOGIN_CODE_TTL_MINUTES} minutes'))`
+  )
+    .bind(row.userId, row.email, await sha256Hex(code), row.handleHash, row.sessionId)
+    .run();
+  const id = res.meta.last_row_id as number;
+  // Cap the live set instead of wiping it: the newest MAX_ACTIVE_CODES stay valid.
+  await env.DB.prepare(
+    `DELETE FROM login_codes
+     WHERE ${kind} AND used_at IS NULL
+       AND id NOT IN (
+         SELECT id FROM login_codes WHERE ${kind} AND used_at IS NULL
+         ORDER BY id DESC LIMIT ${MAX_ACTIVE_CODES}
+       )`
+  )
+    .bind(...kindValues, ...kindValues)
+    .run();
+  return { code, id };
+}
+
 /**
- * Mint a fresh code for the request whose handle is `handle`, and return the RAW code plus its row
- * id. The caller mails the code; only the hashes of the code and the handle touch the database.
+ * Mint a fresh sign-in code for the request whose handle is `handle`, and return the RAW code plus
+ * its row id. The caller mails the code; only the hashes of the code and the handle touch the
+ * database.
  */
 export async function createLoginCode(
   env: CodeEnv,
@@ -54,27 +88,69 @@ export async function createLoginCode(
   email: string,
   handle: string
 ): Promise<{ code: string; id: number }> {
-  const code = generateLoginCode();
-  const [hash, handleHash] = await Promise.all([sha256Hex(code), sha256Hex(handle)]);
+  return storeCode(
+    env,
+    { userId, email, handleHash: await sha256Hex(handle), sessionId: null },
+    'user_id = ? AND session_id IS NULL',
+    [userId]
+  );
+}
+
+/** Mint a fresh code that proves who `sessionId` is, a session of `userId` whose address is `email`. */
+export async function createProofCode(
+  env: CodeEnv,
+  userId: number,
+  email: string,
+  sessionId: string
+): Promise<{ code: string; id: number }> {
+  return storeCode(env, { userId, email, handleHash: null, sessionId }, 'session_id = ?', [
+    sessionId,
+  ]);
+}
+
+/** A live proof code of `sessionId`, minted for `email` (binds the session, then the address). */
+const LIVE_PROOF_CODE = `session_id = ? AND email = ? AND used_at IS NULL
+       AND expires_at > datetime('now') AND attempts < ${LOGIN_CODE_MAX_ATTEMPTS}`;
+
+/**
+ * The row of the live code `sessionId` was mailed at `email` that `code` matches, or null. Any of
+ * its live codes does: one mail can overtake another. Nothing is spent or counted yet, as a proof
+ * can need a second code that has to match too: then the caller spends it (spendLoginCode), and
+ * after a proof that did not hold it counts the try (countProofTry).
+ */
+export async function matchProofCode(
+  env: CodeEnv,
+  sessionId: string,
+  email: string,
+  code: string
+): Promise<number | null> {
+  const row = await env.DB.prepare(
+    `SELECT id FROM login_codes WHERE ${LIVE_PROOF_CODE} AND code_hash = ? ORDER BY id DESC LIMIT 1`
+  )
+    .bind(sessionId, email, await sha256Hex(code))
+    .first<{ id: number }>();
+  return row?.id ?? null;
+}
+
+/**
+ * Count a try that did not hold on each live code of `sessionId`. Each was tried, so each burns
+ * after LOGIN_CODE_MAX_ATTEMPTS, as a sign-in code does.
+ */
+export async function countProofTry(env: CodeEnv, sessionId: string, email: string): Promise<void> {
+  await env.DB.prepare(`UPDATE login_codes SET attempts = attempts + 1 WHERE ${LIVE_PROOF_CODE}`)
+    .bind(sessionId, email)
+    .run();
+}
+
+/** Spend a code: true for exactly one caller, while the code has not burned. */
+export async function spendLoginCode(env: CodeEnv, id: number): Promise<boolean> {
   const res = await env.DB.prepare(
-    `INSERT INTO login_codes (user_id, email, code_hash, handle_hash, expires_at)
-     VALUES (?, ?, ?, ?, datetime('now', '+${LOGIN_CODE_TTL_MINUTES} minutes'))`
+    `UPDATE login_codes SET used_at = datetime('now')
+     WHERE id = ? AND used_at IS NULL AND attempts < ${LOGIN_CODE_MAX_ATTEMPTS}`
   )
-    .bind(userId, email, hash, handleHash)
+    .bind(id)
     .run();
-  const id = res.meta.last_row_id as number;
-  // Cap the live set instead of wiping it: the newest MAX_ACTIVE_CODES stay valid.
-  await env.DB.prepare(
-    `DELETE FROM login_codes
-     WHERE user_id = ? AND used_at IS NULL
-       AND id NOT IN (
-         SELECT id FROM login_codes WHERE user_id = ? AND used_at IS NULL
-         ORDER BY id DESC LIMIT ${MAX_ACTIVE_CODES}
-       )`
-  )
-    .bind(userId, userId)
-    .run();
-  return { code, id };
+  return (res.meta.changes ?? 0) > 0;
 }
 
 /**
@@ -110,11 +186,5 @@ export async function verifyLoginCode(
       .run();
     return null;
   }
-  const res = await env.DB.prepare(
-    `UPDATE login_codes SET used_at = datetime('now')
-     WHERE id = ? AND used_at IS NULL AND attempts < ${LOGIN_CODE_MAX_ATTEMPTS}`
-  )
-    .bind(row.id)
-    .run();
-  return (res.meta.changes ?? 0) > 0 ? row.user_id : null;
+  return (await spendLoginCode(env, row.id)) ? row.user_id : null;
 }

@@ -302,6 +302,8 @@ describe('a reset link for a confirmed account', () => {
     expect(after!.password_hash).not.toBe(before!.password_hash);
     expect(await accessRows(SEEDED)).toEqual({
       ...rowsBefore,
+      // No session's proof of who it is outlives the password it was made with (reauth.ts).
+      auth_sessions: rowsBefore.auth_sessions.map((row) => ({ ...row, proved_at: null })),
       password_resets: spent(rowsBefore.password_resets),
     });
     // The new password signs in, and the account's own second factor still applies. Sessions end

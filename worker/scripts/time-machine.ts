@@ -148,7 +148,7 @@ export const MOVED: ReadonlyArray<{ table: string; owner: Owner; columns: readon
 
 /** Instants that keep their real time when an account moves, by table, and why. */
 export const KEPT: Readonly<Record<string, { columns: readonly string[]; why: string }>> = {
-  auth_sessions: { columns: ['created_at', 'last_seen_at'], why: 'a session' },
+  auth_sessions: { columns: ['created_at', 'last_seen_at', 'proved_at'], why: 'a session' },
   api_tokens: {
     columns: ['created_at', 'last_used_at', 'expires_at', 'revoked_at'],
     why: 'a way in',

@@ -26,6 +26,10 @@ await fetch('/api/account/api-tokens', {
 }).then((r) => r.json());
 ```
 
+Creating one needs a session that signed in, or answered "Is it you?", within the last ten
+minutes. Without that it answers `403` with `code: "REAUTH_REQUIRED"`: sign in again, or use the panel,
+which asks.
+
 `GET /api/account/api-tokens` lists them, with `scopes` as an array and the secret never
 included. An optional `expiresAt` on create must be a valid date in the future.
 
