@@ -206,6 +206,21 @@ describe('the believability slips', () => {
     }
   })
 
+  it("ties High's home and flat to the loans that paid for them", async () => {
+    const high = profileIds.get('Example High Income')!
+    const accounts = await rowsOf('accounts', high)
+    const loans = await rowsOf('loans', high)
+    const idOf = (name: string) => accounts.find((a) => a.name === name)?.id
+    expect(accounts.filter((a) => a.type === 'property').map((a) => [a.name, a.balance])).toEqual([
+      ['Home', 290000],
+      ['Rental flat', 220000],
+    ])
+    const tied = (name: string) => loans.find((l) => l.name === name)?.property_account_id
+    expect(tied('Home Mortgage')).toBe(idOf('Home'))
+    expect(tied('Investment Property Loan')).toBe(idOf('Rental flat'))
+    expect(tied('Luxury Car Lease')).toBeNull()
+  })
+
   it('net worth reads right for each tier', async () => {
     const total = async (name: string) =>
       (await rowsOf('accounts', profileIds.get(name)!)).reduce((s, a) => s + a.balance, 0)

@@ -88,9 +88,16 @@ describe('balance checks', () => {
 
   it('counts the rows each check saved with, so an import holds at it', async () => {
     const db = await getDB()
-    const stored = ((await db.getAll('account_anchors')) as Row[]).filter(
+    // A home's later value is a check of its own too (exampleSeed.ts planProperties): two of
+    // them, on High's home and flat, and the four checks on Checking.
+    const properties = new Set(
+      ((await db.getAll('accounts')) as Row[]).filter((a) => a.type === 'property').map((a) => a.id)
+    )
+    const all = ((await db.getAll('account_anchors')) as Row[]).filter(
       (a) => a.source !== 'migrated'
     )
+    expect(all.filter((a) => properties.has(a.account_id))).toHaveLength(2)
+    const stored = all.filter((a) => !properties.has(a.account_id))
     expect(stored).toHaveLength(4)
     for (const anchor of stored) {
       const name = [...ids].find(([, id]) => id === anchor.profile_id)![0]

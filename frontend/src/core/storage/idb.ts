@@ -5793,12 +5793,13 @@ async function writeExamplePlan(
   }
   // An example's loans count in net worth from the start (migration 0075): a visitor on example
   // data has nothing to decide.
-  for (const loan of plan.loans) {
+  for (const { property, ...loan } of plan.loans) {
     write(
       t.objectStore('loans').add({
         ...loan,
         in_net_worth: 1,
-        property_account_id: null,
+        // The home or the flat it paid for: they count together.
+        property_account_id: property ? (accountId.get(property) ?? null) : null,
         profile_id: profileId,
         created_at: seededAt,
       })
