@@ -178,14 +178,18 @@ test.describe('secretless household email invites @smoke', () => {
       const revokable = 'revoke-me@example.test'
       await ownerPage.getByTestId('household-invite-email').fill(revokable)
       await ownerPage.getByTestId('household-invite-submit').click()
-      await expect(ownerPage.getByText(revokable)).toBeVisible({ timeout: 10_000 })
+      // In the list: the notice that it was sent names the address too.
+      const listed = ownerPage
+        .locator('[data-test-id^="household-pending-invites-"]')
+        .getByText(revokable)
+      await expect(listed).toBeVisible({ timeout: 10_000 })
 
       await ownerPage.getByRole('button', { name: `Revoke invite for ${revokable}` }).click()
       await ownerPage
         .locator('[role="alertdialog"], [role="dialog"]')
         .getByRole('button', { name: 'Revoke' })
         .click()
-      await expect(ownerPage.getByText(revokable)).toHaveCount(0, { timeout: 10_000 })
+      await expect(listed).toHaveCount(0, { timeout: 10_000 })
     } finally {
       await deleteAccount(inviteeCtx, invitee.email)
       await deleteAccount(ownerCtx, owner.email)

@@ -19,6 +19,10 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - **Cash flow adds up, whatever the period.** The chart on Analytics follows the month, year or range you pick, and shows what you kept or took from savings. On a phone it lists where the money came from and where it went.
 
+### Fixed
+
+- **Buttons in Settings > Household always take.** A press on Send invite could get lost while the list was being read again.
+
 ## [6.0.1] — 2026-12-22
 
 ### Added

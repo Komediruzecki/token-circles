@@ -25,6 +25,24 @@ All notable changes to Token Circles are documented here. The format is based on
 - The Dashboard's page tests no longer work the circles out: that read went on after a test had ended and failed the run
   now and then with "storage.getItem is not a function".
 
+### Settings > Household keeps its rows, and the sidebar folds without a flash
+
+- **Rows that stay** (`HouseholdManager.tsx`). Households, their members and pending invites, the
+  invites for you, recent transfers and the profiles' levels go through `keyedRows`
+  (`core/keyedRows.ts`). Every read answers new objects, so `<For>` made each row again, and a press
+  that began on one button and ended on its successor went nowhere: the address stayed in the field
+  and no invite was sent, in 2 of 12 runs of `household-email-invites.spec.ts` four at a time.
+- **An older read no longer hides a newer one** (`inTurn` there). A write reads the lists again
+  while the read before it is on its way, and whichever answered last was shown. A reply is now
+  shown only while no later one is on screen; a later read that failed doesn't count.
+- **The sidebar's labels** (`OrbitRail.module.css`). A label nobody has pointed at yet has no place
+  beside its disc and stood in the window's corner. Every label fades out as the pinned sidebar
+  folds, so all 13 did it over the logo. Without a place, one now waits outside the window.
+- **Tests.** `HouseholdManager.invites.test.tsx`: the rows, the focus and a half-typed address stay
+  through a read, and both orders of two overlapping reads. `sidebar-labels.spec.ts` looks at every
+  frame while the sidebar folds, with and without reduced motion. The invite spec finds an address
+  in the list of invites: the notice that it was sent names it too.
+
 ### A change to the account asks who it is
 
 **What it protects.** How an account is reached (its address, its passkeys, two-step, its API tokens),

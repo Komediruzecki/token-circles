@@ -6,6 +6,7 @@
  */
 import { render } from 'solid-js/web'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { invalidateEntity } from '../../core/dataVersions'
 import { removeToast, toasts } from '../../core/toastStore'
 import ConfirmDialog from '../ConfirmDialog'
 import HouseholdManager from '../HouseholdManager'
@@ -271,6 +272,123 @@ describe('HouseholdManager secretless email invites', () => {
       expect(host.querySelector('[data-test-id="household-create-duplicate-error"]')).toBeNull()
       expect(nameInput.getAttribute('aria-describedby')).toBeNull()
       expect(submitBtn.disabled).toBe(false)
+    })
+  })
+})
+
+describe('the lists are read again while someone uses them', () => {
+  const byTestId = (id: string) => host.querySelector<HTMLElement>(`[data-test-id="${id}"]`)!
+  const pending = (id: number, email: string): PendingInvite => ({
+    id,
+    household_id: 7,
+    invited_email: email,
+    role: 'member',
+    expires_at: '2026-12-17 12:00:00',
+    created_at: '2026-12-15 12:00:00',
+  })
+  const mount = async (): Promise<void> => {
+    dispose = render(
+      () => <HouseholdManager profiles={[{ id: 1, name: 'Personal', is_owner: 1 }]} />,
+      host
+    )
+    await vi.waitFor(() => {
+      expect(byTestId('household-invite-email')).toBeTruthy()
+    })
+  }
+
+  // A press between two reads was lost: the button under it was a new one when it was let go.
+  it('keeps the rows, their buttons and the address being typed', async () => {
+    pendingInvites = [pending(41, 'first@example.test')]
+    incomingInvites = [
+      {
+        id: 55,
+        household_id: 9,
+        household_name: 'Birch Row',
+        role: 'member',
+        invited_by_label: 'owner@example.test',
+        expires_at: '2026-12-17 12:00:00',
+        created_at: '2026-12-15 12:00:00',
+      },
+    ]
+    await mount()
+    const kept = [
+      'household-box-7',
+      'household-invite-email',
+      'household-invite-submit',
+      'household-revoke-invite-41',
+      'household-incoming-accept-55',
+    ]
+    const before = kept.map((id) => byTestId(id))
+    const leave = host.querySelector('[aria-label="Leave Maple Flat"]')
+    const email = byTestId('household-invite-email') as HTMLInputElement
+    email.focus()
+    email.value = 'partner@exa'
+    email.dispatchEvent(new Event('input', { bubbles: true }))
+
+    pendingInvites = [...pendingInvites, pending(42, 'second@example.test')]
+    invalidateEntity('households')
+    await vi.waitFor(() => {
+      expect(byTestId('household-pending-invite-42')).toBeTruthy()
+    })
+
+    kept.forEach((id, index) => {
+      expect(byTestId(id), id).toBe(before[index])
+    })
+    expect(host.querySelector('[aria-label="Leave Maple Flat"]')).toBe(leave)
+    expect(document.activeElement).toBe(email)
+    expect(email.value).toBe('partner@exa')
+  })
+
+  /** Lets the next read of the households wait, and answers `reply` to the one after it. */
+  const holdNextRead = (reply?: () => Response): { release: () => void; held: () => boolean } => {
+    const answer = globalThis.fetch
+    let reads = 0
+    let release: (() => void) | undefined
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const real = await answer(input, init)
+        const isRead = typeof input === 'string' && input.endsWith('/api/households')
+        if (!isRead || init?.method) return real
+        const mine = ++reads
+        if (mine === 1) await new Promise<void>((resolve) => (release = resolve))
+        return mine === 2 && reply ? reply() : real
+      })
+    )
+    return { release: () => release?.(), held: () => release !== undefined }
+  }
+
+  it('shows the newest read when an older one answers after it', async () => {
+    await mount()
+    const older = holdNextRead()
+    invalidateEntity('households')
+    await vi.waitFor(() => {
+      expect(older.held()).toBe(true)
+    })
+    pendingInvites = [pending(42, 'second@example.test')]
+    invalidateEntity('households')
+    await vi.waitFor(() => {
+      expect(byTestId('household-pending-invite-42')).toBeTruthy()
+    })
+    older.release()
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(byTestId('household-pending-invite-42')).toBeTruthy()
+  })
+
+  it('shows the older read when the newer one failed', async () => {
+    await mount()
+    const older = holdNextRead(() => respond({ error: 'busy' }, 503))
+    pendingInvites = [pending(42, 'second@example.test')]
+    invalidateEntity('households')
+    await vi.waitFor(() => {
+      expect(older.held()).toBe(true)
+    })
+    invalidateEntity('households')
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(byTestId('household-pending-invite-42')).toBeNull()
+    older.release()
+    await vi.waitFor(() => {
+      expect(byTestId('household-pending-invite-42')).toBeTruthy()
     })
   })
 })
