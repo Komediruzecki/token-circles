@@ -19,7 +19,7 @@ export {
 } from './handlers/profiles'
 
 // Car Costs
-export { carCostsGet, carCostsSave } from './handlers/carCosts'
+export { carCostsEntries, carCostsGet, carCostsSave } from './handlers/carCosts'
 
 // Settings
 export { settingsGet, settingsUpdate, storageModeGet, storageModeSet } from './handlers/settings'

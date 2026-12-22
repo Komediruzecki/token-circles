@@ -333,6 +333,8 @@ describe('the whole-account backup, every D1 table', () => {
         fields: ['pair_key', 'proposed_to_account_id'],
         unpaired: [0, 0],
       },
+      // The car's choices name a category and a loan nobody has (carForm), so they are left out.
+      settings: { rows: [8, 8], fields: ['value'], unpaired: [0, 0] },
       // Not carried: migration 0064 says a restore that replaces the profiles takes them.
       transaction_key_tombstones: { rows: [1, 0], fields: [], unpaired: [1, 0] },
     });
@@ -349,6 +351,19 @@ describe('the whole-account backup, every D1 table', () => {
       const named = rowsOfA.accounts?.some((r) => r.id === review.proposed_to_account_id);
       expect(named).toBe(false);
     }
+    // Of a saved car, nothing but those choices is lost.
+    const cars = (rows: Row[] = []) =>
+      rows
+        .filter((row) => String(row.key).startsWith('car_costs'))
+        .map((row) => (JSON.parse(String(row.value)) as { cars: Row[] }).cars[0]);
+    const [carsA, carsB] = [cars(rowsOfA.settings), cars(rowsOfB.settings)];
+    expect(carsA).toHaveLength(2);
+    expect(carsB).toEqual(
+      carsA.map((car) => ({
+        ...car,
+        picks: (car.picks as Row[]).filter((pick) => pick.from === 'payee'),
+      }))
+    );
     // Each restored receipt opens to the bytes that were backed up.
     for (const receipt of rowsOfB.receipts ?? []) {
       const opened = await b
