@@ -160,25 +160,45 @@ test('the parts fall one after another, and only by transform and clip-path', as
 test('the coins are drawn, and again when the theme changes on another page', async ({ page }) => {
   await open(page, {}, 'light')
   await settled(page)
-  /** A pixel in the middle of the first coin that is kept. */
-  const metal = () =>
-    byId(page, 'roll').evaluate((roll) => {
-      const canvas = roll.querySelectorAll('canvas')[2]!
-      const at = canvas.getContext('2d')!.getImageData(canvas.width / 200, canvas.height / 2, 1, 1)
-      return [...at.data].join(' ')
-    })
-  await expect.poll(metal).toMatch(/ 255$/)
-  const light = await metal()
-  await page.evaluate(() => {
-    window.location.hash = 'compound'
-  })
-  await expect(page.getByTestId('compound-header')).toBeVisible()
-  await page.evaluate(() => {
-    document.documentElement.setAttribute('data-theme', 'dark')
-    window.location.hash = 'grossNet'
-  })
-  await expect(byId(page, 'answer')).toBeVisible()
-  await expect.poll(metal).not.toBe(light)
+  /**
+   * Leave for another page, change the theme there after this many frames, and come back: are the
+   * coins drawn anew? None and one are a switch too quick for the page to be measured hidden.
+   */
+  const redrawnAfter = (frames: number) =>
+    page.evaluate(async (wait) => {
+      const green = () => {
+        const roll = document.querySelector('[data-test-id="gross-net-roll"]')!
+        const canvas = roll.querySelectorAll('canvas')[2]!
+        const at = canvas.getContext('2d')!
+        return [...at.getImageData(canvas.width / 200, canvas.height / 2, 1, 1).data].join(' ')
+      }
+      const go = (hash: string) =>
+        new Promise<void>((resolve) => {
+          const there = () => {
+            queueMicrotask(resolve)
+          }
+          window.addEventListener('hashchange', there, { once: true })
+          window.location.hash = hash
+        })
+      const root = document.documentElement
+      const before = green()
+      await go('compound')
+      for (let frame = 0; frame < wait; frame++) await new Promise(requestAnimationFrame)
+      root.setAttribute(
+        'data-theme',
+        root.getAttribute('data-theme') === 'light' ? 'dark' : 'light'
+      )
+      await go('grossNet')
+      const end = performance.now() + 3000
+      while (green() === before && performance.now() < end) {
+        await new Promise(requestAnimationFrame)
+      }
+      return before.endsWith(' 255') && green() !== before
+    }, frames)
+  await expect(byId(page, 'roll').locator('canvas').nth(2)).toBeVisible()
+  for (const frames of [0, 1, 3, 30]) {
+    expect(await redrawnAfter(frames), `${frames} frames away`).toBe(true)
+  }
 })
 
 test('passes axe, with the page and with each sheet', async ({ page }) => {

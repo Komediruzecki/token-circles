@@ -99,9 +99,9 @@ export default function PaySlip(props: Props) {
 
   /** A label never lies under coins: when one line has no room, all put their coins below. */
   const fit = () => {
-    slip.classList.remove(styles.stack!)
     const { left, width } = slip.getBoundingClientRect()
     if (!props.answer.month || width === 0) return
+    slip.classList.remove(styles.stack!)
     const crowded = lines().some((l) => {
       const words = [...(rows[l.id]?.querySelectorAll('small, [data-info-tip] svg') ?? [])]
       const end = Math.max(...words.map((el) => el.getBoundingClientRect().right))
@@ -142,8 +142,9 @@ export default function PaySlip(props: Props) {
 
   // The metals, drawn once for this width and theme, then copied onto every slice. Canvases and not
   // CSS pictures: those need an address, and the content policy allows no blob images.
+  let size = { width: 0, height: 0 }
   const draw = () => {
-    const { width, height } = roll.getBoundingClientRect()
+    const { width, height } = size
     const dark = theme.isDark()
     const copper = drawRoll(width, height, 'copper', dark)
     const verdigris = drawRoll(width, height, 'verdigris', dark)
@@ -161,14 +162,17 @@ export default function PaySlip(props: Props) {
     let last = ''
     let later: ReturnType<typeof setTimeout> | undefined
     const look = () => {
-      const width = Math.round(roll.getBoundingClientRect().width)
-      // Zero is the page being hidden. Back on screen it is looked at again: the theme may have
-      // changed meanwhile.
-      const next = `${width} ${theme.isDark()}`
-      if (width === 0 || next === last) return
+      // A hidden page measures zero and keeps its last size, so a theme changed meanwhile is drawn
+      // there and then: nothing may tell us when the page is back.
+      const { width, height } = roll.getBoundingClientRect()
+      if (width > 0) {
+        size = { width, height }
+        fit()
+      }
+      const next = `${Math.round(size.width)} ${theme.isDark()}`
+      if (size.width === 0 || next === last) return
       const first = last === ''
       last = next
-      fit()
       clearTimeout(later)
       later = setTimeout(draw, first ? 0 : 150)
     }
