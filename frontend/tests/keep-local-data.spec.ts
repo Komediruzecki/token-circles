@@ -7,13 +7,17 @@
  *    person's own and as the import page opens on their own profile, never on the example data,
  *    and its button opens the steps in Settings, General: back up, add, restore. Closed, it is gone
  *    after a reload too.
- * 3. On a computer's browser the notice never comes.
+ * 3. Made the way a person makes one, with the quick entry sheet, the entry brings "Entry added" and a
+ *    badge's message where the notice sits on a phone: the notice waits until they are gone, and
+ *    then nothing lies on its button.
+ * 4. On a computer's browser the notice never comes.
  *
  * EVIDENCE_DIR, when set, receives a screenshot of each screen.
  */
 import { expect, test } from '@playwright/test'
 import { E2E_BASE } from './e2e-constants'
 import { onboardingDecided } from './onboarding-decided'
+import { openQuickEntry } from './test-helpers'
 import type { BrowserContext, Page } from '@playwright/test'
 
 test.use({ storageState: { cookies: [], origins: [] } })
@@ -246,6 +250,70 @@ for (const vp of [
     })
   })
 }
+
+test.describe("An iPhone's Safari tab, an entry through the quick entry sheet, at 390", () => {
+  test.use({
+    viewport: { width: 390, height: 844 },
+    userAgent: IPHONE_SAFARI,
+    isMobile: true,
+    hasTouch: true,
+  })
+
+  test('the notice waits for the messages, then nothing lies on its button', async ({
+    page,
+    context,
+  }) => {
+    test.setTimeout(180_000)
+    await startLocal(context)
+    await page.goto(`${E2E_BASE}/#dashboard`, { waitUntil: 'domcontentloaded' })
+    await expect(page.getByTestId('example-data-banner').first()).toBeVisible({ timeout: 60_000 })
+    // A profile of their own, made as the app makes one: with its default categories.
+    const id = await page.evaluate(async () => {
+      const client = '/src/core/apiFetch.ts'
+      const { apiFetch } = (await import(/* @vite-ignore */ client)) as {
+        apiFetch: (path: string, init?: RequestInit) => Promise<Response>
+      }
+      const answer = await apiFetch('/api/profiles', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: 'Our flat' }),
+      })
+      return ((await answer.json()) as { id: number }).id
+    })
+    await page.evaluate((id) => {
+      localStorage.setItem('currentProfileId', String(id))
+      localStorage.setItem('selectedProfileIds', JSON.stringify([id]))
+    }, id)
+    await page.reload()
+    await expect(page.getByTestId('example-data-banner')).toHaveCount(0, { timeout: 60_000 })
+
+    // +, an amount, a category, Add.
+    const orb = await openQuickEntry(page)
+    for (const digit of '25') await orb.getByRole('button', { name: digit, exact: true }).tap()
+    await orb.getByRole('button', { name: 'Expense', exact: true }).tap()
+    await orb.getByRole('button', { name: 'Next', exact: true }).tap()
+    await orb.getByRole('button', { name: 'Housing', exact: true }).tap()
+    await orb.getByRole('button', { name: /^Add / }).tap()
+    const messages = page.locator('[data-toast-container] > *')
+    await expect(
+      page.getByRole('region', { name: 'Notifications' }).getByText('Entry added')
+    ).toBeVisible({ timeout: 15_000 })
+
+    const notice = page.getByTestId('home-screen-notice')
+    await expect(notice).toHaveCount(0)
+    await expect(notice).toBeVisible({ timeout: 60_000 })
+    expect(await messages.count(), 'no message is up as the notice appears').toBe(0)
+    for (const id of ['home-screen-notice-steps', 'home-screen-notice-close']) {
+      const onTop = await page.getByTestId(id).evaluate((button) => {
+        const box = button.getBoundingClientRect()
+        const top = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2)
+        return top !== null && button.contains(top)
+      })
+      expect(onTop, `nothing lies on ${id}`).toBe(true)
+    }
+    await shoot(page, 'ios-notice-after-quick-entry-390')
+  })
+})
 
 test.describe("A computer's browser", () => {
   test.use({ viewport: { width: 1280, height: 800 } })

@@ -7,17 +7,18 @@
  * (`navigator.storage.persist()`, https://webkit.org/blog/14403/).
  *
  * - Chromium and WebKit answer without a question to the person, from what they know of the site
- *   (installed, bookmarked, used often; WebKit: opened from the Home Screen). So the app asks once
- *   by itself, after the person's first entry of their own (core/ownEntries.ts).
+ *   (installed, bookmarked, used often; WebKit: opened from the Home Screen). So the app asks by
+ *   itself after an entry of the person's own (core/ownEntries.ts) and after a restore, again at
+ *   most once in 24 hours until the browser agrees (askAfterOwnEntry).
  * - Firefox asks the person in a prompt. There the app asks only when the person presses the button
  *   in Settings, Data.
  *
  * What is shown always comes from `navigator.storage.persisted()`: the browser's answer of now. The
- * one thing remembered here is that the app has asked, so it asks by itself once per browser.
+ * one thing remembered here is when the app last asked by itself.
  * Without the API nothing happens and nothing breaks.
  */
 
-/** The localStorage key that says the app has asked by itself in this browser. */
+/** The localStorage key with the moment the app last asked by itself in this browser. */
 export const KEEP_ASKED_KEY = 'finance_keep_asked'
 
 /** The part of the Storage API this uses. */
@@ -94,39 +95,57 @@ export async function askToKeep(
   return readKept(nav)
 }
 
-function askedBefore(): boolean {
+/** The least time between two asks the app makes by itself: 24 hours, not a calendar day. */
+export const ASK_AGAIN_AFTER_MS = 24 * 60 * 60 * 1000
+
+/** When the app last asked by itself, in ms, or null when it never has (or cannot remember). */
+function lastAsk(): number | null {
   try {
-    return localStorage.getItem(KEEP_ASKED_KEY) !== null
+    const at = Date.parse(localStorage.getItem(KEEP_ASKED_KEY) ?? '')
+    return Number.isFinite(at) ? at : null
   } catch {
-    // No storage to remember it in: asking again each time is harmless, never asking is not.
-    return false
+    // No storage to remember it in: asking on each entry is harmless, never asking is not.
+    return null
   }
 }
 
-function rememberAsked(): void {
+function rememberAsk(now: number): void {
   try {
-    localStorage.setItem(KEEP_ASKED_KEY, new Date().toISOString())
+    localStorage.setItem(KEEP_ASKED_KEY, new Date(now).toISOString())
   } catch {
     // As above.
   }
 }
 
 /**
- * Asks by itself, once per browser, in a browser that answers without a question to the person.
- * Resolves true when it asked. Remembered before the ask, so a tab closed while the browser decides
- * still counts as asked.
+ * Asks by itself, after an entry of the person's own, in a browser that answers without a question
+ * to the person. Chromium decides from how well it knows the site, so the first answer is often a
+ * silent no, and a later one can be yes ("it can be requested again later and will be evaluated
+ * using the same heuristics", https://web.dev/articles/persistent-storage). So while the browser
+ * has not agreed, it asks again, at most once in 24 hours: never on a page load, and not on every
+ * save. `soon` asks whatever the time since the last ask: a restore, the moment that matters most
+ * in a fresh Home Screen app. Resolves true when it asked. The moment is written before the ask,
+ * so a tab closed while the browser decides still counts.
  */
-export async function askOnceByItself(
-  nav: Navigator | undefined = globalThis.navigator
+export async function askAfterOwnEntry(
+  nav: Navigator | undefined = globalThis.navigator,
+  { now = Date.now(), soon = false }: { now?: number; soon?: boolean } = {}
 ): Promise<boolean> {
   const api = keepApi(nav)
-  if (!api || asksThePerson(nav?.userAgent ?? '') || askedBefore()) return false
-  rememberAsked()
+  if (!api || asksThePerson(nav?.userAgent ?? '')) return false
+  const last = lastAsk()
+  if (!soon && last !== null && now - last < ASK_AGAIN_AFTER_MS && now >= last) return false
   try {
     if (await api.persisted()) return false
+  } catch {
+    // A private window: asking cannot help.
+    return false
+  }
+  rememberAsk(now)
+  try {
     await api.persist()
   } catch {
-    // A private window, or a browser that refuses: Settings shows what it answers.
+    // A browser that refuses by throwing: Settings shows what it answers.
   }
   return true
 }

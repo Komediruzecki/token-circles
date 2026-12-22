@@ -8,11 +8,8 @@ import { DATA_CHANGED_EVENT } from '../dataChangedEvent'
 import {
   closeHomeScreenNotice,
   countsAsOwnEntry,
-  forgetOwnData,
   HOME_SCREEN_NOTICE_KEY,
   homeScreenNoticeWanted,
-  markOwnData,
-  OWN_ENTRY_KEY,
   resetHomeScreenNoticeForTest,
   watchOwnEntries,
 } from '../ownEntries'
@@ -79,49 +76,34 @@ describe('what counts as an entry of their own', () => {
 })
 
 describe('the first entry of their own', () => {
-  it('is remembered and asks the browser to keep the data', () => {
+  it('asks the browser to keep the data, after each one (keptInBrowser.ts decides how often)', () => {
     const { ask } = start()
     write('/api/transactions')
-    expect(localStorage.getItem(OWN_ENTRY_KEY)).not.toBeNull()
     expect(ask).toHaveBeenCalledTimes(1)
+    write('/api/transactions/7')
+    expect(ask).toHaveBeenCalledTimes(2)
   })
 
   it('in an example profile does not count', () => {
     const { ask } = start({ own: false })
     write('/api/transactions')
-    expect(localStorage.getItem(OWN_ENTRY_KEY)).toBeNull()
     expect(ask).not.toHaveBeenCalled()
   })
 
   it('making a profile does not count', () => {
     const { ask } = start()
     write('/api/profiles')
-    expect(localStorage.getItem(OWN_ENTRY_KEY)).toBeNull()
     expect(ask).not.toHaveBeenCalled()
   })
 
   it('signed in, with the data on the server: nothing at all', () => {
     const { ask } = start({ localFirst: false, ios: true })
     write('/api/transactions')
-    expect(localStorage.getItem(OWN_ENTRY_KEY)).toBeNull()
     expect(ask).not.toHaveBeenCalled()
     expect(homeScreenNoticeWanted()).toBe(false)
   })
 
-  it('a later visit with own data asks again by itself (the ask is once per browser there)', () => {
-    markOwnData()
-    const { ask } = start()
-    expect(ask).toHaveBeenCalledTimes(1)
-  })
-
-  it('a later visit without own data asks nothing', () => {
-    const { ask } = start()
-    expect(ask).not.toHaveBeenCalled()
-  })
-
-  it('after an erase, the next visit asks nothing', () => {
-    markOwnData()
-    forgetOwnData()
+  it('a page load asks nothing', () => {
     const { ask } = start()
     expect(ask).not.toHaveBeenCalled()
   })
@@ -159,8 +141,7 @@ describe('the Home Screen notice', () => {
     expect(homeScreenNoticeWanted()).toBe(false)
   })
 
-  it('not on a page load alone, even with own data', () => {
-    markOwnData()
+  it('not on a page load alone, even of an own profile', () => {
     start({ ios: true })
     expect(homeScreenNoticeWanted()).toBe(false)
   })

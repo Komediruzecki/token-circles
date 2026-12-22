@@ -1,16 +1,14 @@
 /**
- * The person's first entry of their own in local-first, and what follows it.
+ * The person's entries of their own in local-first, and what follows them.
  *
  * Own means made in a profile that is not one of the examples, by the rule the example data strip
  * uses (demoMode.ts, isExampleProfileName on the open profile). An entry is any write the app
  * announces (dataChangedEvent.ts: typed, imported, edited, deleted), except making or renaming a
- * profile, which holds nothing yet. A restore that brings a profile of their own counts too
- * (markOwnData, from Settings).
+ * profile, which holds nothing yet.
  *
- * After it:
- * - the browser is asked, once, to keep the data (keptInBrowser.ts). A later visit with own data
- *   asks too, which covers a restore and a visit from before this build: the ask itself is once
- *   per browser.
+ * After one:
+ * - the browser is asked to keep the data (keptInBrowser.ts, askAfterOwnEntry): while it has not
+ *   agreed, at most once in 24 hours, never on a page load. A restore asks too, from Settings.
  * - in a Safari tab on an iPhone or iPad, the Home Screen notice is wanted
  *   (components/HomeScreenNotice.tsx): Safari deletes a site's data after seven days of use without
  *   a visit to it, and the Home Screen app keeps it. The notice is also wanted as the import page
@@ -21,10 +19,8 @@
 import { needsIosInstallHint } from '@pwa-kit'
 import { createEffect, createSignal, on } from 'solid-js'
 import { DATA_CHANGED_EVENT } from './dataChangedEvent'
-import { askOnceByItself } from './keptInBrowser'
+import { askAfterOwnEntry } from './keptInBrowser'
 
-/** Set once the person has made an entry of their own in this browser. */
-export const OWN_ENTRY_KEY = 'finance_own_entry'
 /** Set once the Home Screen notice is closed: it never shows again in this browser. */
 export const HOME_SCREEN_NOTICE_KEY = 'finance_home_screen_notice'
 
@@ -70,16 +66,6 @@ export function countsAsOwnEntry(endpoint: string): boolean {
   return !/^\/api\/profiles(\/|$|\?)/.test(endpoint)
 }
 
-/** Records that this browser holds data of the person's own (a restore brought some). */
-export function markOwnData(): void {
-  if (read(OWN_ENTRY_KEY) === null) write(OWN_ENTRY_KEY, new Date().toISOString())
-}
-
-/** Forgets it, when everything here is erased. */
-export function forgetOwnData(): void {
-  write(OWN_ENTRY_KEY, null)
-}
-
 export interface OwnEntryWatch {
   /** Local-first: the data is only in this browser. Fixed per load. */
   localFirst: boolean
@@ -89,7 +75,7 @@ export interface OwnEntryWatch {
   page: () => string
   /** A Safari tab on iOS or iPadOS, not the Home Screen app. */
   iosSafariTab?: () => boolean
-  /** Asks the browser to keep the data, once per browser. */
+  /** Asks the browser to keep the data; it decides itself how often (keptInBrowser.ts). */
   askByItself?: () => Promise<unknown>
 }
 
@@ -97,7 +83,7 @@ export interface OwnEntryWatch {
 export function watchOwnEntries(watch: OwnEntryWatch): () => void {
   if (!watch.localFirst) return () => {}
   const iosSafariTab = watch.iosSafariTab ?? needsIosInstallHint
-  const ask = watch.askByItself ?? (() => askOnceByItself())
+  const ask = watch.askByItself ?? (() => askAfterOwnEntry())
   const askQuietly = () => {
     void ask().catch(() => undefined)
   }
@@ -105,15 +91,11 @@ export function watchOwnEntries(watch: OwnEntryWatch): () => void {
     if (!noticeClosed() && iosSafariTab()) setNoticeWanted(true)
   }
 
-  if (read(OWN_ENTRY_KEY) !== null) askQuietly()
-
   const onWrite = (event: Event) => {
     const endpoint = (event as CustomEvent<{ endpoint?: unknown }>).detail?.endpoint
     if (typeof endpoint !== 'string' || !countsAsOwnEntry(endpoint)) return
     if (!watch.ownProfileOpen()) return
-    const first = read(OWN_ENTRY_KEY) === null
-    markOwnData()
-    if (first) askQuietly()
+    askQuietly()
     offerNotice()
   }
   window.addEventListener(DATA_CHANGED_EVENT, onWrite)

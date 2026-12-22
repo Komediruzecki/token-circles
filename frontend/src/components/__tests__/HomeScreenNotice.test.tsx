@@ -12,7 +12,7 @@ import {
   watchOwnEntries,
 } from '../../core/ownEntries'
 import { setShowTourSelection, setSpotlightActive } from '../../core/spotlightStore'
-import HomeScreenNotice, { modalOpen } from '../HomeScreenNotice'
+import HomeScreenNotice, { messageUp, modalOpen } from '../HomeScreenNotice'
 
 // The setup wizard's open state, without the wizard's own start-up (it writes to the account).
 vi.mock('../../core/onboardingStore', async () => {
@@ -100,6 +100,59 @@ describe('what it waits behind', () => {
   it('the setup wizard', () => {
     setOnboardingOpen(true)
     mount()
+    expect(notice()).toBeNull()
+  })
+})
+
+describe('the messages', () => {
+  /** The toast container as ToastContainer.tsx draws it, with `count` messages in it. */
+  function messages(count: number) {
+    let box = document.querySelector<HTMLElement>('[data-toast-container]')
+    if (!box) {
+      box = document.createElement('div')
+      box.setAttribute('data-toast-container', '')
+      box.dataset.testDialog = ''
+      document.body.appendChild(box)
+    }
+    box.replaceChildren(...Array.from({ length: count }, () => document.createElement('div')))
+  }
+
+  it('an empty container is no message', () => {
+    messages(0)
+    expect(messageUp()).toBe(false)
+  })
+
+  it('waits while "Entry added" and the badge after it are up, then appears', () => {
+    messages(1)
+    expect(messageUp()).toBe(true)
+    mount()
+    expect(notice()).toBeNull()
+    // The badge's message comes a second later.
+    vi.advanceTimersByTime(1000)
+    messages(2)
+    vi.advanceTimersByTime(900)
+    expect(notice()).toBeNull()
+    messages(0)
+    vi.advanceTimersByTime(900)
+    expect(notice()).not.toBeNull()
+  })
+
+  it('once it is up, a later message does not take it away', () => {
+    mount()
+    expect(notice()).not.toBeNull()
+    messages(1)
+    vi.advanceTimersByTime(1700)
+    expect(notice()).not.toBeNull()
+  })
+
+  it('a dialog still takes it away after it appeared', () => {
+    mount()
+    expect(notice()).not.toBeNull()
+    const dialog = document.createElement('div')
+    dialog.setAttribute('aria-modal', 'true')
+    dialog.dataset.testDialog = ''
+    document.body.appendChild(dialog)
+    vi.advanceTimersByTime(900)
     expect(notice()).toBeNull()
   })
 })

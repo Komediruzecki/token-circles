@@ -4,7 +4,8 @@
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
-  askOnceByItself,
+  ASK_AGAIN_AFTER_MS,
+  askAfterOwnEntry,
   asksThePerson,
   askToKeep,
   KEEP_ASKED_KEY,
@@ -94,7 +95,7 @@ describe('the answer Settings shows', () => {
     expect(keepApi(nav)).toBeNull()
     expect(await readKept(nav)).toEqual({ kept: false, canAsk: false })
     expect(await askToKeep(nav)).toEqual({ kept: false, canAsk: false })
-    expect(await askOnceByItself(nav)).toBe(false)
+    expect(await askAfterOwnEntry(nav)).toBe(false)
     expect(await readKept(undefined)).toEqual({ kept: false, canAsk: false })
   })
 
@@ -133,60 +134,114 @@ describe('the press in Settings', () => {
       permission: 'prompt',
       userAgent: FIREFOX,
     })
-    expect(await askOnceByItself(nav)).toBe(false)
+    expect(await askAfterOwnEntry(nav)).toBe(false)
     expect(persist).not.toHaveBeenCalled()
     expect(await askToKeep(nav)).toEqual({ kept: true, canAsk: false })
     expect(persist).toHaveBeenCalledTimes(1)
   })
 })
 
-describe('asking by itself', () => {
-  it('asks once per browser, and never again after', async () => {
-    const { nav, persist } = fakeNavigator({ grants: false, permission: 'prompt' })
-    expect(await askOnceByItself(nav)).toBe(true)
-    expect(await askOnceByItself(nav)).toBe(false)
-    expect(await askOnceByItself(nav)).toBe(false)
-    expect(persist).toHaveBeenCalledTimes(1)
-    expect(localStorage.getItem(KEEP_ASKED_KEY)).not.toBeNull()
+describe('asking by itself, after an entry of their own', () => {
+  const HOUR = 60 * 60 * 1000
+  const monday = Date.parse('2026-12-21T09:00:00.000Z')
+
+  it('a day is 24 hours', () => {
+    expect(ASK_AGAIN_AFTER_MS).toBe(24 * HOUR)
   })
 
-  it('granted: the browser keeps it from then on', async () => {
-    const { nav } = fakeNavigator({ grants: true, permission: 'prompt' })
-    await askOnceByItself(nav)
-    expect((await readKept(nav)).kept).toBe(true)
+  it('no, then a later entry the same day asks nothing, one 25 hours later asks, then granted: never again', async () => {
+    const browser = fakeNavigator({ grants: false, permission: 'prompt' })
+    expect(await askAfterOwnEntry(browser.nav, { now: monday })).toBe(true)
+    expect(browser.persist).toHaveBeenCalledTimes(1)
+    expect(localStorage.getItem(KEEP_ASKED_KEY)).toBe(new Date(monday).toISOString())
+
+    expect(await askAfterOwnEntry(browser.nav, { now: monday + 3 * HOUR })).toBe(false)
+    // Past midnight, but not 24 hours: a day is time, not a calendar date.
+    expect(await askAfterOwnEntry(browser.nav, { now: monday + 23 * HOUR })).toBe(false)
+    expect(browser.persist).toHaveBeenCalledTimes(1)
+
+    // The browser knows the site better by now, and agrees.
+    const granting = fakeNavigator({ grants: true, permission: 'prompt' })
+    expect(await askAfterOwnEntry(granting.nav, { now: monday + 25 * HOUR })).toBe(true)
+    expect(granting.persist).toHaveBeenCalledTimes(1)
+    expect((await readKept(granting.nav)).kept).toBe(true)
+
+    expect(await askAfterOwnEntry(granting.nav, { now: monday + 60 * HOUR })).toBe(false)
+    expect(await askAfterOwnEntry(granting.nav, { now: monday + 600 * HOUR })).toBe(false)
+    expect(granting.persist).toHaveBeenCalledTimes(1)
   })
 
-  it('does not ask a browser that already keeps it', async () => {
+  it('a restore asks whatever the time since the last ask', async () => {
+    const browser = fakeNavigator({ grants: false, permission: 'prompt' })
+    await askAfterOwnEntry(browser.nav, { now: monday })
+    expect(await askAfterOwnEntry(browser.nav, { now: monday + HOUR, soon: true })).toBe(true)
+    expect(browser.persist).toHaveBeenCalledTimes(2)
+  })
+
+  it('a clock set back since the last ask does not stop the asks', async () => {
+    const browser = fakeNavigator({ grants: false, permission: 'prompt' })
+    await askAfterOwnEntry(browser.nav, { now: monday })
+    expect(await askAfterOwnEntry(browser.nav, { now: monday - 2 * HOUR })).toBe(true)
+  })
+
+  it('a moment it cannot read counts as no ask yet', async () => {
+    localStorage.setItem(KEEP_ASKED_KEY, 'yes')
+    const browser = fakeNavigator({ grants: false, permission: 'prompt' })
+    expect(await askAfterOwnEntry(browser.nav, { now: monday })).toBe(true)
+  })
+
+  it('does not ask a browser that already keeps it, and remembers no ask', async () => {
     const { nav, persist } = fakeNavigator({ grants: true, kept: true })
-    await askOnceByItself(nav)
+    expect(await askAfterOwnEntry(nav, { now: monday })).toBe(false)
+    expect(persist).not.toHaveBeenCalled()
+    expect(localStorage.getItem(KEEP_ASKED_KEY)).toBeNull()
+  })
+
+  it('never in Firefox, whatever the time', async () => {
+    const { nav, persist } = fakeNavigator({
+      grants: true,
+      permission: 'prompt',
+      userAgent: FIREFOX,
+    })
+    expect(await askAfterOwnEntry(nav, { now: monday })).toBe(false)
+    expect(await askAfterOwnEntry(nav, { now: monday, soon: true })).toBe(false)
     expect(persist).not.toHaveBeenCalled()
   })
 
-  it('in a private window that refuses, counts as asked and throws nothing', async () => {
-    const { nav } = fakeNavigator({ grants: 'throw', permission: 'prompt' })
-    await expect(askOnceByItself(nav)).resolves.toBe(true)
-    await expect(askOnceByItself(nav)).resolves.toBe(false)
+  it('in a private window whose persisted() throws, asks nothing and throws nothing', async () => {
+    const { nav, persist } = fakeNavigator({ grants: 'throw', persistedThrows: true })
+    await expect(askAfterOwnEntry(nav, { now: monday })).resolves.toBe(false)
+    expect(persist).not.toHaveBeenCalled()
   })
 
-  it('in a private window whose persist() answers false, counts as asked', async () => {
+  it('in a private window whose persist() throws, counts as asked and throws nothing', async () => {
+    const { nav } = fakeNavigator({ grants: 'throw', permission: 'prompt' })
+    await expect(askAfterOwnEntry(nav, { now: monday })).resolves.toBe(true)
+    await expect(askAfterOwnEntry(nav, { now: monday + HOUR })).resolves.toBe(false)
+  })
+
+  it('in a private window whose persist() answers false: may clear, asked again the next day', async () => {
     const { nav, persist } = fakeNavigator({ grants: false, permission: 'prompt' })
-    await askOnceByItself(nav)
-    await askOnceByItself(nav)
+    await askAfterOwnEntry(nav, { now: monday })
+    await askAfterOwnEntry(nav, { now: monday + HOUR })
     expect(persist).toHaveBeenCalledTimes(1)
     expect(await readKept(nav)).toEqual({ kept: false, canAsk: true })
+    await askAfterOwnEntry(nav, { now: monday + 25 * HOUR })
+    expect(persist).toHaveBeenCalledTimes(2)
   })
 
-  it('where localStorage refuses, still asks and throws nothing', async () => {
-    const { nav, persist } = fakeNavigator({ grants: true, permission: 'prompt' })
-    const get = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+  it('where localStorage refuses, asks on each entry and throws nothing', async () => {
+    const { nav, persist } = fakeNavigator({ grants: false, permission: 'prompt' })
+    const get = vi.spyOn(window.localStorage, 'getItem').mockImplementation(() => {
       throw new DOMException('no', 'SecurityError')
     })
-    const set = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+    const set = vi.spyOn(window.localStorage, 'setItem').mockImplementation(() => {
       throw new DOMException('no', 'SecurityError')
     })
     try {
-      await expect(askOnceByItself(nav)).resolves.toBe(true)
-      expect(persist).toHaveBeenCalledTimes(1)
+      await expect(askAfterOwnEntry(nav, { now: monday })).resolves.toBe(true)
+      await expect(askAfterOwnEntry(nav, { now: monday + HOUR })).resolves.toBe(true)
+      expect(persist).toHaveBeenCalledTimes(2)
     } finally {
       get.mockRestore()
       set.mockRestore()
