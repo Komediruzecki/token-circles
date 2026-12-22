@@ -111,7 +111,9 @@ NULL`), which `features/settings/signInMethod.ts` reads; a Worker without it fal
 - **Words that named the old places**: the cross-profile transfer refusal in both runtimes ("Who
   owes whom in Settings, Household"), `localOnly.ts` ("under Data, in the Danger Zone"), the
   Settings tour (`spotlightStore.ts`: the header and tabs steps, and storage "In Data"), whose
-  storage step now opens Data first, `docs/mcp-server.md`, `docs/specs/households.md` and a plan.
+  storage step now opens Data first, `docs/mcp-server.md`, `docs/specs/households.md`,
+  `docs/guides/households.md`, a plan, and the comments in `core/planIntent.ts` and
+  `worker/src/routes/plans.ts`.
   `llms.txt` and the MCP tool descriptions name no Settings place. Storage's "PDF reports moved to
   Exports" tag is gone, and About's "Signed in as" line moved to Account.
 - **Tests.** `settingsTabs.test.ts` (sections and subviews per mode, every name a link uses);
