@@ -1,10 +1,11 @@
 /**
  * A badge's engraving, as on a banknote: strands of lace crossing each other around the badge's own
- * mark. The band sets its petals (6, 8, 12, 16), so all of a band's small ones are one drawing;
+ * mark, in a square of 300 with its middle at 150. Progress and a shared badge draw the same one.
+ * The band sets its petals (6, 8, 12, 16), so all of a band's small ones are one drawing;
  * a badge's own name sets how fine the lace of its large one is. Drawn in curves, as the seal is.
  */
-import { ACHIEVEMENTS } from '../../core/achievements/definitions'
-import type { AchievementId, Band } from '../../core/achievements/definitions'
+import { ACHIEVEMENTS } from './definitions'
+import type { AchievementId, Band } from './definitions'
 
 const RANK: Record<Band, number> = { beginnings: 0, building: 1, mastery: 2, legacy: 3 }
 const PETALS = [6, 8, 12, 16]
@@ -118,3 +119,6 @@ export const MARK: Partial<Record<AchievementId, string>> = {
   'saver-x3': '×3',
   'saver-x6': '×6',
 }
+
+/** That number's size by how many characters it has, small and large. */
+export const NUMBER = { small: [0, 92, 88, 74], large: [0, 70, 66, 56] }

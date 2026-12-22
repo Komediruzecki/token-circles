@@ -6,8 +6,8 @@
 import { createMemo, For, Show } from 'solid-js'
 import { BADGE_GLYPHS, GLYPH_OFFSET } from '../../components/badgeGlyphs'
 import { BANDS } from '../../core/achievements/definitions'
+import { largeLace, MARK, NUMBER, smallLace } from '../../core/achievements/rosetteLace'
 import styles from './Rosette.module.css'
-import { largeLace, MARK, smallLace } from './rosetteLace'
 import type { JSX } from 'solid-js'
 import type { AchievementId, Band } from '../../core/achievements/definitions'
 
@@ -25,9 +25,6 @@ export function Laces(): JSX.Element {
     </svg>
   )
 }
-
-/** A number's size by how many characters it has, small and large. */
-const NUMBER = { small: [0, 92, 88, 74], large: [0, 70, 66, 56] }
 
 function Face(props: { id: AchievementId; small: boolean }): JSX.Element {
   const mark = () => MARK[props.id]

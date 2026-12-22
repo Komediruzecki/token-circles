@@ -1,75 +1,135 @@
 /**
- * The marketing loop: a 1200x630 card rendered client-side from the medallion SVG. Web Share
- * with a file where the platform has it, a PNG download otherwise. Nothing is uploaded.
+ * A badge as an image to share, 1200 by 630: its engraving, its name and its line, in the light
+ * colours of Progress whatever theme the app is in. Web Share with a file where the platform has
+ * it, a PNG download otherwise. Nothing is uploaded.
  *
- * Two rules this file has to keep, because the card is rasterised by handing the SVG to an
- * `<img>` and drawing that on a canvas:
+ * Three rules this file has to keep, because the drawing is made by handing the SVG to an `<img>`
+ * and that to a canvas:
  *
  * 1. **It must be well-formed XML.** An SVG loaded as an image is parsed strictly, so anything
- *    HTML forgives — a valueless attribute, an unclosed tag — fails the whole document and the
+ *    HTML forgives (a valueless attribute, an unclosed tag) fails the whole document and the
  *    image never loads.
  * 2. **No `<foreignObject>`.** Chrome taints the canvas when the drawn SVG carries one, and
- *    `toBlob` then throws a SecurityError. Text is wrapped into tspans here instead.
- *
- * Both of those shipped at once and every Share ended in "Could not build the share card".
+ *    `toBlob` then throws a SecurityError.
+ * 3. **No `<text>`.** An SVG drawn as an image cannot load the app's fonts, so words go on the
+ *    canvas once the font is there.
  */
-import { medallionSvg } from '../../components/BadgeMedallion'
-import { achievementById, BANDS } from './definitions'
+import { BADGE_GLYPHS, GLYPH_OFFSET } from '../../components/badgeGlyphs'
+import { achievementById } from './definitions'
+import { largeLace, MARK, NUMBER } from './rosetteLace'
 import type { AchievementId } from './definitions'
 
-const esc = (s: string): string =>
-  s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
-
 /**
- * Greedy word wrap to a character budget. Crude on purpose: the strings are ours, they are one
- * sentence each, and the alternative — measuring text — needs a DOM this function does not have.
+ * The light patina palette (styles/themes/patina.css) in its literal colours: a file has no
+ * stylesheet to read them from. shareCard.test.ts holds the two together.
  */
-export function wrapShare(text: string, perLine = 34): string[] {
+export const SHARED = {
+  ground: '#f0efeb',
+  ink: '#1b1a17',
+  soft: '#5f5b53',
+  faint: '#b5b0a5',
+  kept: '#2f8068',
+  spent: '#b0683a',
+} as const
+
+const CARD = { width: 1200, height: 630 }
+/** The words' left edge and the most room they have beside the engraving. */
+const LEFT = 84
+const ROOM = 580
+/** The engraving: its middle, and how many pixels one of its 300 units takes. */
+const ROSETTE = { x: 922, y: 315, scale: 1.56 }
+
+const FAMILY = "Jost, 'IBM Plex Sans', system-ui, sans-serif"
+const font = (px: number): string => `600 ${px}px ${FAMILY}`
+
+/** The badge's engraving on its ground, with its glyph where it has no number. */
+export function badgeCardSvg(id: AchievementId): string {
+  const [dx, dy] = GLYPH_OFFSET[id] ?? [0, 0]
+  const glyph =
+    MARK[id] === undefined
+      ? `<g transform="translate(150 150) scale(1.75) translate(${dx - 24} ${dy - 24})" fill="none" stroke="${SHARED.ink}" color="${SHARED.ink}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${BADGE_GLYPHS[id]}</g>`
+      : ''
+  const { x, y, scale } = ROSETTE
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${CARD.width}" height="${CARD.height}" viewBox="0 0 ${CARD.width} ${CARD.height}"><rect width="${CARD.width}" height="${CARD.height}" fill="${SHARED.ground}"/><g transform="translate(${x} ${y}) scale(${scale}) translate(-150 -150)"><g fill="none" stroke="${SHARED.kept}" stroke-width=".7" stroke-linejoin="round">${largeLace(
+    id
+  )
+    .map((d) => `<path d="${d}"/>`)
+    .join('')}</g>${glyph}</g></svg>`
+}
+
+/** `text` in as few lines as fit `room`, broken between words. */
+export function linesThatFit(
+  text: string,
+  room: number,
+  widthOf: (text: string) => number
+): string[] {
   const lines: string[] = []
-  let line = ''
   for (const word of text.split(' ')) {
-    if (line === '') line = word
-    else if (`${line} ${word}`.length <= perLine) line = `${line} ${word}`
-    else {
-      lines.push(line)
-      line = word
-    }
+    const longer = lines.length === 0 ? word : `${lines[lines.length - 1]} ${word}`
+    if (lines.length > 0 && widthOf(longer) <= room) lines[lines.length - 1] = longer
+    else lines.push(word)
   }
-  if (line !== '') lines.push(line)
   return lines
 }
 
-export function shareCardSvg(id: AchievementId): string {
+/** The badge's words on the drawing: its name over its line, both in the middle, and the address. */
+export function writeBadgeCard(ctx: CanvasRenderingContext2D, id: AchievementId): void {
   const def = achievementById(id)
-  const medal = medallionSvg(id, def.band, 400, 'share')
-    .replace(/^<svg[^>]*>/, '')
-    .replace(/<\/svg>$/, '')
-  const glyphColor =
-    def.band === 'legacy' ? '#f5c777' : def.band === 'mastery' ? '#f0a860' : '#e8edff'
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630" font-family="Georgia, 'Times New Roman', serif">
-<defs>
-<radialGradient id="bg-glow" cx="0.78" cy="0.5" r="0.6"><stop offset="0" stop-color="#3b6fe0" stop-opacity=".45"/><stop offset=".6" stop-color="#f0a860" stop-opacity=".12"/><stop offset="1" stop-color="#0a0e1c" stop-opacity="0"/></radialGradient>
-</defs>
-<rect width="1200" height="630" fill="#0a0e1c"/>
-<rect width="1200" height="630" fill="url(#bg-glow)"/>
-<g fill="none" stroke="#6e9bff" opacity=".35"><circle cx="900" cy="315" r="300" stroke-dasharray="2 8"/><circle cx="900" cy="315" r="360" stroke-width=".8"/></g>
-<text x="84" y="150" font-family="ui-monospace, Menlo, monospace" font-size="18" letter-spacing="4" fill="#93b4ff">TOKEN CIRCLES · ${esc(BANDS[def.band].label.toUpperCase())}</text>
-<text x="84" y="270" font-size="96" font-weight="600" fill="#e8edff" letter-spacing="-2">${esc(def.name)}</text>
-<text x="84" y="340" font-family="system-ui, sans-serif" font-size="30" fill="#c3ccf0">${wrapShare(
-    def.share
-  )
-    .map((line, i) => `<tspan x="84" dy="${i === 0 ? 0 : 40}">${esc(line)}</tspan>`)
-    .join('')}</text>
-<text x="84" y="530" font-family="ui-monospace, Menlo, monospace" font-size="20" letter-spacing="1" fill="#93b4ff">tokencircles.com</text>
-<svg x="700" y="115" width="400" height="400" viewBox="0 0 220 220" color="${glyphColor}">${medal}</svg>
-</svg>`
+  const set = (text: string, px: number): string[] => {
+    ctx.font = font(px)
+    return linesThatFit(text, ROOM, (t) => ctx.measureText(t).width)
+  }
+  const name = { px: 84, step: 88 }
+  const line = { px: 34, step: 46 }
+  const names = set(def.name, name.px)
+  const words = set(def.share, line.px)
+  ctx.textBaseline = 'alphabetic'
+  ctx.textAlign = 'left'
+  /** Where the name's lines start and, 16 px under them, the line's. */
+  const top = (CARD.height - (names.length * name.step + 16 + words.length * line.step)) / 2 - 12
+  const under = top + names.length * name.step + 16
+  ctx.font = font(name.px)
+  ctx.fillStyle = SHARED.ink
+  names.forEach((text, i) => {
+    ctx.fillText(text, LEFT, top + (i + 1) * name.step)
+  })
+  ctx.font = font(line.px)
+  ctx.fillStyle = SHARED.soft
+  words.forEach((text, i) => {
+    ctx.fillText(text, LEFT, under + (i + 1) * line.step)
+  })
+  ctx.font = font(24)
+  ctx.fillText('tokencircles.com', LEFT, CARD.height - 60)
+
+  const mark = MARK[id]
+  if (mark === undefined) return
+  const px = NUMBER.large[mark.length] * ROSETTE.scale
+  ctx.font = font(px)
+  ctx.fillStyle = SHARED.ink
+  ctx.textAlign = 'center'
+  ctx.fillText(mark, ROSETTE.x, ROSETTE.y + px * 0.355)
+}
+
+/** The font the words are set in, asked for by the canvas: a page may not have used it yet. */
+async function fontReady(text: string): Promise<void> {
+  try {
+    await (document.fonts as FontFaceSet | undefined)?.load(font(84), text)
+  } catch {
+    // Offline and never loaded: the words are set in the next font along.
+  }
 }
 
 /**
  * Draws an SVG document to a PNG of `width` by `height`, through an `<img>` and a canvas. The
  * drawing is scaled to the canvas, so an SVG with only a viewBox comes out at full size too.
+ * `write` puts words on it.
  */
-export async function toPng(svg: string, width = 1200, height = 630): Promise<Blob> {
+export async function toPng(
+  svg: string,
+  width: number,
+  height: number,
+  write?: (ctx: CanvasRenderingContext2D) => void
+): Promise<Blob> {
   const url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }))
   try {
     const img = new Image()
@@ -88,6 +148,7 @@ export async function toPng(svg: string, width = 1200, height = 630): Promise<Bl
     const ctx = canvas.getContext('2d')
     if (!ctx) throw new Error('no canvas context')
     ctx.drawImage(img, 0, 0, width, height)
+    write?.(ctx)
     return await new Promise<Blob>((resolve, reject) => {
       canvas.toBlob((b) => {
         if (b) resolve(b)
@@ -123,6 +184,9 @@ export async function shareOrSave(
 
 export async function shareBadge(id: AchievementId): Promise<'shared' | 'downloaded'> {
   const def = achievementById(id)
-  const png = await toPng(shareCardSvg(id))
+  await fontReady(`${def.name}${def.share}`)
+  const png = await toPng(badgeCardSvg(id), CARD.width, CARD.height, (ctx) => {
+    writeBadgeCard(ctx, id)
+  })
   return shareOrSave(png, `token-circles-${id}.png`, { title: def.name, text: def.share })
 }

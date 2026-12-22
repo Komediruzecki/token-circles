@@ -10,7 +10,10 @@ const held = vi.hoisted(() => ({
   unlocks: [] as { id: string; earnedOn: string; unlockedAt: string }[],
   streak: 1,
 }))
-vi.mock('../../../core/achievements/shareCard', () => ({ shareBadge: vi.fn() }))
+vi.mock('../../../core/achievements/shareCard', async (load) => ({
+  ...(await load<object>()),
+  shareBadge: vi.fn(),
+}))
 vi.mock('../../../core/toastStore', () => ({ addToast: vi.fn() }))
 vi.mock('../../../core/guidance', () => ({ useGuidance: () => () => null, takeAnswers: vi.fn() }))
 vi.mock('../../../core/achievementsStore', () => ({

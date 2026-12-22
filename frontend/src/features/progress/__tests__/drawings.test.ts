@@ -1,9 +1,9 @@
 /** The geometry of Progress's drawings: the circles, the rings, the line of years, the badges. */
 import { describe, expect, it } from 'vitest'
 import { ACHIEVEMENTS, BANDS } from '../../../core/achievements/definitions'
+import { largeLace, MARK, smallLace } from '../../../core/achievements/rosetteLace'
 import { chainOf, madeOf, PAGER, ROW } from '../chainShape'
 import { growthOf, tookThatFits } from '../growthShape'
-import { largeLace, MARK, smallLace } from '../rosetteLace'
 import { yearsLine } from '../yearsShape'
 import type { PathCircle } from '../../../../../shared/guidance/path'
 import type { Band } from '../../../core/achievements/definitions'
