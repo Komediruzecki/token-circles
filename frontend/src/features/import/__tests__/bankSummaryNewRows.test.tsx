@@ -76,6 +76,7 @@ describe('the summary on the Import page', () => {
       newRowCount: count,
       newRowIndices: () => [1, 2],
       importAction: () => ({ label: 'Import 2 new rows', disabled: false }),
+      lookAlike: () => null,
       loading: () => false,
       handleImport: async () => undefined,
       error: () => null,

@@ -9,6 +9,7 @@ import { For, Show } from 'solid-js'
 import pageStyles from '../Import.module.css'
 import styles from './BankImportSummary.module.css'
 import { bankSummary } from './bankSummary'
+import { LookAlikeToggle } from './LookAlikeToggle'
 import { PreviewCategories } from './PreviewCategories'
 import { StepMessage } from './StepMessage'
 import type { ImportFlow } from './importFlow'
@@ -32,6 +33,7 @@ export function BankImportSummary(props: {
       newCategories: [...flow.newCategories(), ...flow.pickedCategories().map(({ name }) => name)],
       // The New count the button shows (#829): null until it is in.
       newRows: flow.newRowCount() === null ? null : flow.newRowIndices(),
+      lookAlike: flow.lookAlike() && { ...flow.lookAlike()!, out: flow.lookAlikesOut() },
     })
   /** The file's name, or how many statements were read together. */
   const title = () => {
@@ -57,6 +59,16 @@ export function BankImportSummary(props: {
             </p>
           )}
         </For>
+        <Show when={!props.imported() && summary().lookAlike}>
+          {(text) => (
+            <div class={styles.choice}>
+              <p class={styles.note} data-test-id="import-summary-look-alike">
+                {text()}
+              </p>
+              <LookAlikeToggle flow={flow} class={styles.action} />
+            </div>
+          )}
+        </Show>
         <Show when={!props.imported()}>
           <div class={styles.actions}>
             <button

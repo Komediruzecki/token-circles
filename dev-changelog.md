@@ -23,14 +23,18 @@ first, and a transfer has a side per account. Rows of one kind of source are not
 other (a statement with a statement, a sheet with a sheet): one price on two days there is two
 payments. Rows whose origin the app never kept (`backfill`) are left out for the same reason.
 
-It changes nothing about what is imported. `planImport` adds one note, `look_alike`, with the rows and
-the texts of what they look like, so it shows in the review before an import, under Recent Imports
-after a Sync, and in the API's and MCP's `issues`. Recognising such a pair as one payment, as the
+`planImport` adds one note, `look_alike`, with the rows and the texts of what they look like, so it
+shows in the review before an import, under Recent Imports after a Sync, and in the API's and MCP's
+`issues`. The rows stay ticked, as the app can't tell. A bank file opens on a summary with its own
+Import button, before any findings, so the summary names them too (`bankSummary.ts`), and both places
+have one button that leaves the rows out and brings them in again (`LookAlikeToggle.tsx`,
+`leaveOutLookAlikes` in `importFlow.ts`). Recognising such a pair as one payment, as the
 transfer matcher does for two imported rows, is a later step: a row added in the app has no source to
 name in a pair key.
 
-Tests: `importPlan.test.ts` ("rows that look like a transaction already here") and a contract scenario
-both runtimes run (`transferLinks.ts`).
+Tests: `importPlan.test.ts` ("rows that look like a transaction already here"), a contract scenario
+both runtimes run (`transferLinks.ts`), and the real flow behind both screens
+(`features/import/__tests__/lookAlikes.test.tsx`).
 
 ### Two equal lines in one bank file, and either side of a stored transfer
 
