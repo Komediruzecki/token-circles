@@ -9,10 +9,10 @@
  */
 import { render } from 'solid-js/web'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { apiHouseholdGet } from '../../core/api'
 import { setPage } from '../../core/appStore'
-import { __resetDataVersionsForTest } from '../../core/dataVersions'
+import { __resetDataVersionsForTest, invalidateEntity } from '../../core/dataVersions'
 import { setPeriod } from '../../core/periodStore'
+import { dashboardBills } from '../dashboardRedesign/dashboardBills'
 
 const ROWS = [
   { category_id: 1, category_name: 'Najam', amount: 1650, spent: 1650, budget_id: 11 },
@@ -30,6 +30,8 @@ const RENT = {
   profile_id: 1,
 }
 
+const getBills = vi.hoisted(() => vi.fn(async (): Promise<unknown> => []))
+
 vi.mock('../../core/api', async (importOriginal) => {
   const original = await importOriginal<Record<string, unknown>>()
   return {
@@ -41,7 +43,11 @@ vi.mock('../../core/api', async (importOriginal) => {
     }),
     apiHouseholdGet: vi.fn(async () => []),
     showToast: vi.fn(),
-    api: { getCategories: vi.fn(async () => []), getAccounts: vi.fn(async () => []) },
+    api: {
+      getCategories: vi.fn(async () => []),
+      getAccounts: vi.fn(async () => []),
+      getBills,
+    },
   }
 })
 
@@ -78,15 +84,13 @@ afterEach(() => {
   host?.remove()
   vi.useRealTimers()
   vi.unstubAllGlobals()
-  vi.mocked(apiHouseholdGet).mockReset()
-  vi.mocked(apiHouseholdGet).mockImplementation(async () => [])
+  getBills.mockReset()
+  getBills.mockImplementation(async () => [])
 })
 
-/** The bills read answers this, the rest of the household reads nothing. */
+/** The bills read answers this. */
 function billsAnswer(answer: () => Promise<unknown>) {
-  vi.mocked(apiHouseholdGet).mockImplementation(async (url: string) =>
-    url === '/api/bills' ? answer() : []
-  )
+  getBills.mockImplementation(answer)
 }
 
 async function mount(month: number): Promise<void> {
@@ -146,5 +150,17 @@ describe('the flag and the forecast on Budgets', () => {
       .click()
     await settle()
     expect(squash(forecast.textContent)).toContain('Najam€1,650€0 left')
+  })
+
+  it('share one request for the bills with the Activity feeds, and ask again after a write', async () => {
+    billsAnswer(async () => [RENT])
+    await mount(11)
+    await dashboardBills(0)
+    expect(getBills).toHaveBeenCalledTimes(1)
+
+    invalidateEntity('bills')
+    await settle()
+    await dashboardBills(0)
+    expect(getBills).toHaveBeenCalledTimes(2)
   })
 })
