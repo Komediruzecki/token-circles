@@ -59,6 +59,31 @@ All notable changes to Token Circles are documented here. The format is based on
   tools' `get_budgets_and_goals` answers each loan's `payments_linked` (both tables).
 - Speed: 6,000 transactions and a 30-year loan answer within the 100 ms budget on miniflare's
   local D1 (`worker/test/loan-history.test.ts`).
+- **Five fixes after the review on a sheet kept before the bank import**
+  (`frontend/src/core/__tests__/loanHistorySheet.test.ts`):
+  - The payee is learned per text: linked installments that share more than half of their marks
+    are one group, each group has its core, and a charge that carries every mark of one core has
+    full identity (`identity.ts` `cores`; a mark is distinctive by the share of its own charges with
+    full identity). Linking a sheet's 34 entries no longer outvotes ten bank payments, so what was
+    found or asked stays so whatever is answered first. Only installments teach the payee, its
+    account and its category: an extra payment or a fee linked in other words does not.
+  - The category's parts that repeat decide: every group of two or three within 10% of the plan
+    or of what was paid either side is listed per open due date, the texts that repeat over the
+    most months in a row win (three or more; a month already paid is no gap), and where one due
+    date has two groups of those texts the one on the run's usual days is taken. A small entry of
+    the category or a repeat 13 days late no longer takes a month's half. A charge short of an
+    installment that another of the category completes within 10% is asked about with it, never
+    alone.
+  - Nothing from before the loan: with a `payout_date`, no charge from more than 5 days before it
+    is the loan's and no due date goes before the plan's first. A leftover extra payment or fee in
+    only some of the payee's words is asked about only from the loan's start on (the payout date,
+    else a month before the first payment).
+  - The plan's extra payment, fee, interim interest, premium or payout that no charge of the payee
+    pays is offered the only charge of any payee at its amount to the cent within 5 days (a premium
+    from 60 days before it renews to 15 after). Tier D, never ticked.
+  - Restore refuses a file with two "paid another way" rows for one loan, date and role before
+    anything is replaced, naming the row, in both runtimes (it hit `idx_loan_payments_outside`
+    halfway through on the Worker).
 
 ### The loan card's arrow is back, and what comparing every page with 6.0.0 found
 
