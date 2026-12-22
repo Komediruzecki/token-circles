@@ -35,14 +35,19 @@ const SEVERAL: Record<string, string> = {
   tyres: 'Tyre shops',
   parking: 'Parking',
   tolls: 'Tolls',
-  transit: 'Public transport',
+  transit: 'Other transport',
   gas: 'Gas',
   garage: 'Garages',
+  installment: 'Installments',
+  price: 'Large payments',
 }
 
 const QUESTIONS: Partial<Record<NonNullable<FoundRow['doubt']>, string>> = {
   gas: 'For the car or the home?',
   garage: 'Parking or repairs?',
+  installment: 'Already in the loan?',
+  lease: 'Loan or leasing?',
+  price: 'The car itself, or a repair?',
 }
 
 const count = (n: number, one: string, many: string) => `${writeNumber(n)} ${n === 1 ? one : many}`

@@ -5,6 +5,7 @@ import { getProfileId, getProfileIds } from '../profile';
 import { accept } from '../http';
 import * as db from '../db';
 import { localToday } from '../local-date';
+import { configuredBaseCurrency } from '../base-currency';
 import { carEntries, windowStart } from '../../../shared/carCosts/entries';
 import { checkCarCosts, savedCarCosts } from '../../../shared/carCosts/plan';
 import { loansWithTerms } from './loans';
@@ -54,7 +55,8 @@ carCostsRoutes.get('/api/calculator/car-costs/entries', requireAuth, async (c) =
   const pids = await getProfileIds(c);
   const today = localToday(c);
   const { sql, param } = db.inList(pids);
-  const [entries, categories, bills, payments, loans] = await Promise.all([
+  const [currency, entries, categories, bills, payments, loans] = await Promise.all([
+    getProfileId(c).then((pid) => configuredBaseCurrency(c.env.DB, pid)),
     db.all<CarEntriesInput['entries'][number]>(
       c.env.DB,
       `SELECT id, date, type, amount, amount_local, category_id, beneficiary, description, payor
@@ -83,5 +85,15 @@ carCostsRoutes.get('/api/calculator/car-costs/entries', requireAuth, async (c) =
     ),
     loansWithTerms(c.env.DB, pids),
   ]);
-  return c.json(carEntries({ today, entries, categories, bills, payments, loans }));
+  return c.json(
+    carEntries({
+      today,
+      currency: currency ?? 'EUR',
+      entries,
+      categories,
+      bills,
+      payments,
+      loans,
+    })
+  );
 });

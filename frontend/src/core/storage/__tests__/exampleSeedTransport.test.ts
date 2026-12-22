@@ -64,6 +64,7 @@ it('gives Car Costs its fuel and its garage, and offers the pass and the trains 
   const [, mid] = planExampleProfiles(DAYS[0])
   const found = carEntries({
     today: '2026-12-22',
+    currency: 'EUR',
     entries: around(mid.transactions).map((row, id) => ({ ...row, id, category_id: 1 })),
     categories: [{ id: 1, name: 'Transportation', type: 'expense', profile_id: 1 }],
     bills: [],
