@@ -30,6 +30,7 @@ import { requireAuth } from '../auth';
 import { canAccessProfile, getProfileId, getProfileIds, ownsProfile } from '../profile';
 import { accept, HttpError, refuse } from '../http';
 import { CLEAR_FILED } from '../filed-by';
+import { stopWordsSoftly } from '../remembered';
 import { recalcGoalsByCategory } from '../recalc-goals';
 import { reversibleTransferGroups, unlinkTransferGroups } from '../transfer-halves';
 import { normalizedTransactionAmountSql } from '../transaction-amount';
@@ -822,6 +823,8 @@ transactionsRoutes.put('/api/transactions/bulk', requireAuth, async (c) => {
       (f) => !CROSS_PROFILE_SAFE_EDIT_KEYS.has(f) && Object.prototype.hasOwnProperty.call(data, f)
     );
     const chunkBatches: Array<{ stmts: D1PreparedStatement[]; updateAt: number }> = [];
+    // Each row's category before the edit: one the person moves stops a word it contradicts.
+    const categoryBefore = new Map<number, number | null>();
     const movesBefore: RowEffect[] = [];
     const movesAfter: RowEffect[] = [];
     for (const chunk of idChunks) {
@@ -858,6 +861,7 @@ transactionsRoutes.put('/api/transactions/bulk', requireAuth, async (c) => {
         });
         if (invariantError) throw new HttpError(400, invariantError);
         if (row.category_id) affectedCategories.add(row.category_id);
+        categoryBefore.set(row.id, row.category_id ?? null);
         if (typeChanging && newType && row.type !== newType) {
           const stored = ledgerRowOf(row);
           movesBefore.push(...rowMoves(stored));
@@ -910,6 +914,7 @@ transactionsRoutes.put('/api/transactions/bulk', requireAuth, async (c) => {
           ? null
           : parseInt(data.category_id, 10);
       if (newCat) affectedCategories.add(newCat);
+      if (newCat) await stopWordsSoftly(c.env.DB, pid, [...categoryBefore]);
     }
     for (const cat of affectedCategories) await recalcGoalsByCategory(c.env.DB, cat, pids);
 
@@ -1438,6 +1443,9 @@ transactionsRoutes.post('/api/transactions', requireAuth, async (c) => {
   const afterInsert = (async () => {
     if (created) await autoApplyTagRules(c.env.DB, pid, created.id as number, created);
     if (category_id) await recalcGoalsByCategory(c.env.DB, category_id, pids);
+    // A row typed in under another category than a remembered word it holds stops that word.
+    if (created && category_id)
+      await stopWordsSoftly(c.env.DB, pid, [[created.id as number, null]]);
   })();
   keepAlive(c, afterInsert);
   await afterInsert;
@@ -1673,6 +1681,8 @@ transactionsRoutes.put('/api/transactions/:id', requireAuth, async (c) => {
   await recalcGoalsByCategory(c.env.DB, categoryBefore, pids);
   if (categoryAfter !== categoryBefore) {
     await recalcGoalsByCategory(c.env.DB, categoryAfter, pids);
+    // Moved by the person: a remembered word it holds that says otherwise stops.
+    if (categoryAfter) await stopWordsSoftly(c.env.DB, pid, [[Number(id), categoryBefore]]);
   }
 
   return c.json({ ok: true });

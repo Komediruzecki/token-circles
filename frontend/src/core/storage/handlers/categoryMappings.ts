@@ -30,6 +30,8 @@ interface StoredMapping {
   confidence?: number
   use_count?: number
   created_at?: string
+  /** `joined`, or none for one saved before the words and payees (worker migration 0073). */
+  match?: unknown
 }
 
 /**
@@ -44,7 +46,15 @@ function counted<T extends StoredMapping>(row: T): T & LearnedMapping {
   }
 }
 
-/** The profile's mappings, counted. */
+/**
+ * Whether a stored mapping is the Auto-categorize dialog's joined text. The words and payees of
+ * the Remembered tab share the store (handlers/remembered.ts); one saved before them has no match.
+ */
+export function isJoinedMapping(row: { match?: unknown }): boolean {
+  return row.match === undefined || row.match === null || row.match === 'joined'
+}
+
+/** The profile's mappings, counted: the dialog's own, never a remembered word or payee. */
 export async function profileMappings(
   profileId: number
 ): Promise<(StoredMapping & LearnedMapping)[]> {
@@ -54,7 +64,7 @@ export async function profileMappings(
     'by_profile',
     profileId
   )) as StoredMapping[]
-  return rows.map(counted)
+  return rows.filter(isJoinedMapping).map(counted)
 }
 
 /**
@@ -69,7 +79,7 @@ export async function upsertMapping(
   const db = await getDB()
   const tx = db.transaction('categoryMappings', 'readwrite')
   const rows = (await tx.store.index('by_profile').getAll(profileId)) as StoredMapping[]
-  const existing = rows.find((row) => row.pattern === mapping.pattern)
+  const existing = rows.find((row) => isJoinedMapping(row) && row.pattern === mapping.pattern)
   let answer: { id: number; use_count: number }
   if (existing) {
     const useCount = counted(existing).use_count + 1
@@ -135,7 +145,8 @@ export async function categoryMappingsCreate(body: unknown): Promise<Response> {
 export async function categoryMappingsDelete(params: Record<string, string>): Promise<Response> {
   const db = await getDB()
   const id = idParam(params)
-  if (!(await currentProfileRecord('categoryMappings', id))) {
+  const record = await currentProfileRecord('categoryMappings', id)
+  if (!record || !isJoinedMapping(record)) {
     return notFound('Category mapping')
   }
   await db.delete('categoryMappings', id)

@@ -33,6 +33,8 @@ export function reasonText(reason: FilingReason, text = ''): string {
     }
     case 'words':
       return `“${spelled(reason.word, text)}” in earlier rows`
+    case 'remembered':
+      return reason.match === 'word' ? `Your word “${reason.text}”` : 'Your choice for this payee'
     case 'refund':
       return `Refund: ${reason.rows} ${reason.rows === 1 ? 'purchase' : 'purchases'} there`
   }

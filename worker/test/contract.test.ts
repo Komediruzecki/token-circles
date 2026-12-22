@@ -1,4 +1,5 @@
 import { createExecutionContext, env, waitOnExecutionContext } from 'cloudflare:test';
+import { recordStops, stopWriter } from '../src/remembered';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import worker, { type Env } from '../src/index';
 import { sessionCookie } from './helpers/session';
@@ -108,6 +109,11 @@ function apiFor(
     },
     rowOf: (id) => apiFor(cookie, profile, partner, 'active', id),
     stored,
+    breakStops: (broken) => {
+      stopWriter.recordStops = broken
+        ? () => Promise.reject(new Error('a stop that cannot be written'))
+        : recordStops;
+    },
   };
   return api;
 }
