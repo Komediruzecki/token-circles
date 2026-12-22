@@ -9,9 +9,10 @@
  *   dates and month names are left out ("03/2024", "2025", "05", "studeni"): they change.
  * - The linked payments fall into groups by their words: two that share more than half of their
  *   marks are of one group, so the bank's text and a sheet's own words ("Kuca dio 1") are two.
- *   Each group has its core: the marks a strict majority of its payments share (both of two), and
- *   that some other charge carries too, so a reference number that changes every month is not
- *   part of it. A group that outnumbers another never outvotes it: what is found does not depend
+ *   Each group of two or more has its core: the marks a strict majority of its payments share
+ *   (both of two), and that some other charge carries too, so a reference number that changes
+ *   every month is not part of it. A lone payment in other words beside them (one the person
+ *   picked) teaches nothing; with no group of two, the core is what most of them share. A group that outnumbers another never outvotes it: what is found does not depend
  *   on which question the person answered first. With no linked payment, the bill's payee words
  *   are the core.
  * - Full identity: the charge carries every mark of one core. Partial: it carries a distinctive
@@ -233,7 +234,12 @@ export function learnIdentity(
   }
   const seedMarks = seeds.map((seed) => marksById.get(seed.id) ?? marksOf(seed));
   const cores: Set<string>[] = [];
-  for (const group of groupsOf(seedMarks)) {
+  // A group of one linked payment beside groups of more (a payment the person picked in other
+  // words) teaches nothing: its words could be anyone's. With no group of two or more, the payee is
+  // what most of them share, as with one or two linked payments.
+  const groups = groupsOf(seedMarks);
+  const many = groups.filter((group) => group.length > 1);
+  for (const group of many.length > 0 ? many : seedMarks.length > 0 ? [seedMarks] : []) {
     const tally = new Map<string, number>();
     for (const marks of group) {
       for (const mark of marks) tally.set(mark, (tally.get(mark) ?? 0) + 1);

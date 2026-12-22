@@ -173,6 +173,34 @@ describe('the payee, learned per text', () => {
     })
   }
 
+  it('learns nothing from one payment the person picked in other words', () => {
+    // Ten bank payments on the bill, and month 30 paid by a transfer the person picked.
+    const month = 30
+    const own = base.find((c) => months(c).length === 1 && months(c)[0] === month)!
+    const picked = entry(on(month, 2), 'Sample transfer to savings', planOf(month), month, {
+      category_id: 1,
+    })
+    const groceries = [3, 9, 15].map((m) =>
+      entry(on(m, 4), 'Sample groceries', 41.3, null, { category_id: 1 })
+    )
+    const { p } = propose([...base.filter((c) => c !== own), picked, ...groceries], {
+      loanPayments: [
+        {
+          id: 1,
+          transaction_id: picked.id,
+          due_date: byMonth.get(month)!.date,
+          role: 'installment',
+          amount: picked.amount,
+          run_id: 'r1',
+        },
+      ],
+    })
+    const ids = new Set(groceries.map((c) => c.id))
+    expect(p.questions.filter((q) => q.links.some((l) => ids.has(l.transaction_id)))).toEqual([])
+    expect(p.found.some((l) => ids.has(l.transaction_id))).toBe(false)
+    expect(p.counts.due).toBe(L.due.length)
+  })
+
   it('answered in any order, every other answer stays as it was', () => {
     for (const charges of [base, [...later, ...pairs()]]) {
       const { p, input } = propose(charges, { seeds: 3 })
