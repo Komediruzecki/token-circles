@@ -480,6 +480,8 @@ async function under(page: Page, selector: string): Promise<string[]> {
     const b = button.getBoundingClientRect()
     const hits: string[] = []
     for (const el of Array.from(document.querySelectorAll<HTMLElement>('main *'))) {
+      // What a folded <details> holds keeps its box and is not drawn.
+      if (!el.checkVisibility()) continue
       const style = getComputedStyle(el)
       if (style.visibility === 'hidden' || Number(style.opacity) === 0) continue
       const control = el.matches('a, button, input, select, textarea')
@@ -538,6 +540,17 @@ for (const width of [390, 1280]) {
       await expect(page.getByTestId('orbit-add-btn')).toBeVisible()
       await toTheEnd(page)
       expect(await under(page, '[data-test-id="orbit-add-btn"]'), `#${hash} at its end`).toEqual([])
+      // And with what the page folds open, Import's expected columns among them.
+      await page.evaluate(() => {
+        for (const fold of document.querySelectorAll<HTMLDetailsElement>('main details')) {
+          fold.open = true
+        }
+      })
+      await toTheEnd(page)
+      expect(
+        await under(page, '[data-test-id="orbit-add-btn"]'),
+        `#${hash} at its end, unfolded`
+      ).toEqual([])
     }
   })
 
