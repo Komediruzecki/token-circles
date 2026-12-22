@@ -338,6 +338,16 @@
   rotate: 90deg;
 }
 
+/* The name keeps its line; a long value takes a second one. */
+.opens .what {
+  flex: none;
+}
+
+.group .row {
+  box-sizing: border-box;
+  padding-block: 6px;
+}
+
 .inside {
   padding: 0 0 12px 16px;
 }
@@ -420,7 +430,7 @@
   color: var(--pt-kept-ink);
 }
 
-/* The answer at the foot of a phone's screen, beside the add button, while the real one is below. */
+/* The answer at the foot of the screen, beside the add button, while the real one is below. */
 
 .barAt {
   position: sticky;
@@ -909,6 +919,18 @@
     padding-top: 12px;
   }
 
+  /* In a window too short for the whole column, its first line still does. */
+  .answer {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    background: var(--pt-ground);
+  }
+
+  .barAt {
+    display: none;
+  }
+
   .answer h2 {
     font-size: 16px;
     line-height: 24px;
@@ -958,8 +980,11 @@
     display: inline;
   }
 
-  .barAt {
-    display: none;
+  /* One column on a tablet: the bar keeps to the page's width. */
+  .bar {
+    left: 0;
+    right: 0;
+    padding-left: 16px;
   }
 
   .actions {

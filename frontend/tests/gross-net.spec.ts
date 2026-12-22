@@ -57,6 +57,21 @@ async function faults(page: Page): Promise<string[]> {
         out.push(`runs off the screen: ${el.textContent.slice(0, 30)}`)
       }
     }
+    // Advanced: a row's words and what stands at its end never meet, and no amount is cut.
+    for (const row of root.querySelectorAll('[data-test-id="gross-net-advanced"] [class*="row"]')) {
+      const [words, end] = [...row.children].map((el) => el.getBoundingClientRect())
+      if (words && end && words.width > 0 && words.right > end.left + 0.5) {
+        out.push(`runs into its value: ${row.textContent.slice(0, 40)}`)
+      }
+    }
+    for (const input of root.querySelectorAll<HTMLInputElement>('input')) {
+      if (input.scrollWidth > input.clientWidth + 1) out.push(`an amount is cut: ${input.value}`)
+    }
+    for (const el of root.querySelectorAll('[role="radio"], [role="tab"]')) {
+      const range = document.createRange()
+      range.selectNodeContents(el)
+      if (range.getClientRects().length > 1) out.push(`a choice breaks in two: ${el.textContent}`)
+    }
     for (const coins of root.querySelectorAll<HTMLElement>('[data-coins]')) {
       const row = coins.closest('dd')!.parentElement!
       const amount = coins.closest('dd')!.textContent
@@ -112,6 +127,124 @@ for (const theme of ['light', 'dark'] as const) {
     expect(await faults(page), 'the gross for a net of 130,000 at 320 px').toEqual([])
   })
 }
+
+/** Everything in Advanced set to its longest words and amounts. */
+const LOADED = {
+  mode: 'advanced',
+  year: 2026,
+  amount: 13_000_000,
+  children: 9,
+  other: 100_000_000,
+  firstJob: true,
+  childShare: 5000,
+  dependants: 6,
+  disability: 'partial',
+  extras: { award: 100_000_000, bonus: 70_000, home: 84_000, gift: 126_000 },
+  age: 'to30',
+  months: 11,
+}
+const GROUPS = ['kind', 'allowance', 'extras', 'settlement']
+
+for (const theme of ['light', 'dark'] as const) {
+  test(`Advanced with every row open holds from 320 to 1440 px, ${theme}`, async ({ page }) => {
+    test.setTimeout(150_000)
+    await page.setViewportSize({ width: 390, height: 844 })
+    await open(page, LOADED, theme)
+    for (const id of GROUPS) await byId(page, id).locator('summary').click()
+    for (const width of [320, 360, 390, 768, 820, 1024, 1280, 1440]) {
+      await page.setViewportSize({ width, height: 844 })
+      for (const per of ['month', 'year']) {
+        await byId(page, `per-${per}`).click()
+        await settled(page)
+        expect(await faults(page), `${per} at ${width} px`).toEqual([])
+      }
+      if (width <= 768) {
+        expect(await phoneFloors(page, [PAGE], 44), `${width} px`).toEqual({
+          targets: [],
+          text: [],
+        })
+      }
+    }
+  })
+}
+
+test('Simple says what counts from Advanced on one line of a phone, and leads to it', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await open(page, { year: 2026, amount: 125_000, other: 10_000, children: 1, childShare: 5000 })
+  const line = byId(page, 'counted')
+  await expect(line).toHaveText('From AdvancedSecond job, 1 child shared')
+  expect((await line.boundingBox())!.height).toBeLessThan(60)
+  await line.click()
+  await expect(byId(page, 'kind')).toHaveAttribute('open', '')
+  await expect(byId(page, 'kind').locator('summary')).toBeFocused()
+  await expect(byId(page, 'other')).toHaveValue('100')
+  // With everything set the line grows, and still keeps to its row.
+  await page.setViewportSize({ width: 320, height: 844 })
+  await byId(page, 'allowance').locator('summary').click()
+  await byId(page, 'disability-full').click()
+  await byId(page, 'dependants-more').click()
+  await byId(page, 'tab-simple').click()
+  await settled(page)
+  expect(await faults(page)).toEqual([])
+})
+
+test('Advanced by keyboard: the tabs, a row, a choice and an amount', async ({ page }) => {
+  await open(page, { year: 2026 })
+  await byId(page, 'tab-simple').focus()
+  await page.keyboard.press('ArrowRight')
+  await expect(byId(page, 'tab-advanced')).toBeFocused()
+  await expect(byId(page, 'tab-advanced')).toHaveAttribute('aria-selected', 'true')
+  await byId(page, 'kind').locator('summary').focus()
+  await page.keyboard.press('Enter')
+  await page.keyboard.press('Tab')
+  await expect(byId(page, 'paid-as-salary')).toBeFocused()
+  // One stop for the whole choice, then the next question.
+  await page.keyboard.press('Tab')
+  await expect(byId(page, 'other')).toBeFocused()
+  await page.keyboard.type('600')
+  await page.keyboard.press('Tab')
+  await expect(byId(page, 'kind-value')).toHaveText('Salary, two jobs')
+  await expect(byId(page, 'scheme-both')).toBeFocused()
+  await page.keyboard.press('ArrowRight')
+  await expect(byId(page, 'scheme-first')).toBeFocused()
+  await expect(byId(page, 'scheme-first')).toHaveAttribute('aria-checked', 'true')
+  await page.reload()
+  await expect(byId(page, 'kind-value')).toHaveText('Salary, two jobs, first pillar', {
+    timeout: 30_000,
+  })
+})
+
+test('the answer stays in sight while a row is open: a bar on a phone, beside it when wide', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await open(page, { mode: 'advanced', year: 2026 })
+  const bar = byId(page, 'bar')
+  await expect(byId(page, 'answer')).toBeInViewport()
+  await expect(bar).toBeHidden()
+  await byId(page, 'extras').locator('summary').click()
+  await expect(bar).toBeVisible()
+  await expect(bar).toHaveText(`Net a month${await byId(page, 'answer').textContent()}`)
+  const at = (await bar.boundingBox())!
+  expect(Math.round(at.y + at.height)).toBe(844)
+  expect([at.x, at.width].map(Math.round)).toEqual([0, 390])
+  await byId(page, 'answer').scrollIntoViewIfNeeded()
+  await page.mouse.wheel(0, 2000)
+  await expect(bar).toBeHidden()
+  // Also on a tablet, where the page is still one column.
+  await page.setViewportSize({ width: 820, height: 700 })
+  await byId(page, 'tab-advanced').scrollIntoViewIfNeeded()
+  await expect(bar).toBeVisible()
+  // Two columns need no bar: the answer keeps its place beside the questions.
+  await page.setViewportSize({ width: 1280, height: 600 })
+  for (const id of ['kind', 'allowance', 'settlement'])
+    await byId(page, id).locator('summary').click()
+  await byId(page, 'returned').scrollIntoViewIfNeeded()
+  await expect(byId(page, 'answer')).toBeInViewport()
+  await expect(bar).toBeHidden()
+})
 
 test('the words stand on the shared gutter, and the title on one line with its year', async ({
   page,
@@ -266,6 +399,11 @@ test('passes axe, with the page and with each sheet', async ({ page }) => {
   await byId(page, 'sources-open').click()
   await expect(byId(page, 'sources')).toBeVisible()
   expect(await check('[data-test-id="gross-net-sources"]')).toEqual([])
+  await page.keyboard.press('Escape')
+  await byId(page, 'tab-advanced').click()
+  for (const id of GROUPS) await byId(page, id).locator('summary').click()
+  await settled(page)
+  expect(await check(PAGE)).toEqual([])
 })
 
 test('nothing moves for someone who asked for less motion', async ({ page }) => {
