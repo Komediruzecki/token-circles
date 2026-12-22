@@ -398,7 +398,7 @@ function writeInTime(
  * without one gets (worker/src/local-date.ts). Undefined when the browser cannot say; the Worker
  * then uses the UTC calendar.
  */
-function browserTimeZone(): string | undefined {
+export function browserTimeZone(): string | undefined {
   try {
     return Intl.DateTimeFormat().resolvedOptions().timeZone || undefined
   } catch {
