@@ -9,6 +9,17 @@ All notable changes to Token Circles are documented here. The format is based on
 
 ## [Unreleased]
 
+### CI: the browser tests in ten shards, without Ubuntu's fonts
+
+- **Ten shards, not six** (`.github/workflows/e2e.yml`). Shard 2 of 6 took 22 to 25 minutes on four
+  branches, and on #942 the 25-minute bound cut it twice, once with all 238 of its tests passed
+  (GitHub calls that cancelled). The slow specs are neighbours in the list, and Playwright cuts it by
+  count: from that run's own times the slowest shard takes 20 minutes at eight or nine shards and 14
+  at ten.
+- **No packages from Ubuntu's archive.** `playwright install --with-deps` found every library
+  Chromium needs on the runner already, and fetched 22 MB of fonts for scripts no spec draws. That
+  took 3 to 6 minutes on two shards of the same run. The browser alone is installed now.
+
 ### Example data is made up, by rule
 
 - `AGENTS.md`, `CONTRIBUTING.md` and the PR checklist say it: tests, docs, changelogs, PR texts and

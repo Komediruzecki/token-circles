@@ -10,11 +10,11 @@ jobs:
   e2e:
     name: E2E Tests (${{ matrix.shard }}/${{ strategy.job-total }})
     runs-on: ubuntu-latest
-    # Per shard, not for the suite. Each shard is ~5 min of setup plus a few minutes of tests, so
-    # hitting this means something is hung rather than slow. The previous bound was 30 minutes for
-    # the WHOLE suite run serially in one job, which a clean run already spent 22 of; the next push
-    # to main went over and GitHub killed it — and a `timeout-minutes` kill reports as *cancelled*,
-    # which reads like a broken test suite when nothing failed.
+    # Per shard, not for the suite. The previous bound was 30 minutes for the WHOLE suite run
+    # serially in one job, which a clean run already spent 22 of; the next push to main went over
+    # and GitHub killed it — and a `timeout-minutes` kill reports as *cancelled*, which reads like a
+    # broken test suite when nothing failed. A shard is a minute or two of setup and at most 15 of
+    # tests: one that comes near the bound is hung, or the suite has outgrown its split (below).
     timeout-minutes: 25
 
     strategy:
@@ -22,11 +22,16 @@ jobs:
       # everything that is broken in one run, not the first thing.
       fail-fast: false
       matrix:
-        # A pull request runs the whole suite, as a push to main does: 1124 tests in December 2026,
-        # split six ways. A push to main split it four ways until its slowest shard took 21 of the
-        # 25 minutes on b84536f5, and on 900b2906 shard 1 of 4 ran 25 min 18 s and was cut at the
-        # bound (reported as cancelled) while the pull request run of the same tree passed in six.
-        # Both now split six ways.
+        # A pull request runs the whole suite, as a push to main does: some 1,450 tests in December
+        # 2026, split ten ways. Four ways, and later six, both ended the same: a shard cut at the
+        # bound and reported as cancelled, on 900b2906 at 25 min 18 s, and on #942 with every one of
+        # its tests passed.
+        #
+        # Playwright cuts the list into runs of equal COUNT, in file order, and the slow specs are
+        # neighbours (email-confirm-link alone is 6 minutes, with first-week-journey and the dialogs
+        # beside it). So the slowest shard shrinks in steps: from #942's own times it takes 20 of the
+        # minutes at eight shards and still 20 at nine, and 14 at ten. Before you change the number,
+        # work it out from a run's times.
         #
         # Pull requests ran only the @smoke subset until then (266 tests in two shards; one job
         # before #733), and two specs outside it broke on main with nobody seeing: neither #747
@@ -37,7 +42,7 @@ jobs:
         # headless Chromiums against one wrangler got workerd killed twenty seconds in. Sharding
         # buys back the wall-clock without putting a second browser on any one workerd: every
         # shard is its own runner with its own wrangler and its own local D1.
-        shard: [1, 2, 3, 4, 5, 6]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
 
     steps:
       - name: Checkout
@@ -78,9 +83,13 @@ jobs:
         working-directory: ./frontend
         run: pnpm run build
 
+      # Without --with-deps: every library Chromium needs is on the runner's image already, and what
+      # that flag added was fonts for scripts no spec draws (Japanese, Thai, Chinese) and X11's
+      # bitmap fonts, 22 MB from Ubuntu's archive. On #942 that took 5 min 44 s of a shard's time.
+      # If an image ever lacks a library, Chromium refuses to start and names it.
       - name: Install Playwright Browsers
         working-directory: ./frontend
-        run: pnpm exec playwright install --with-deps chromium
+        run: pnpm exec playwright install chromium
 
       # Playwright starts both servers itself (wrangler on :8787, vite on :3800 proxied at it),
       # applies the D1 migrations, then runs a setup project that registers an account, seeds the
@@ -159,9 +168,10 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      # Without --with-deps, as in the job above.
       - name: Install Playwright Browsers
         working-directory: ./frontend
-        run: pnpm exec playwright install --with-deps chromium
+        run: pnpm exec playwright install chromium
 
       # rail-offline.spec.ts needs an update: a second build of the same tree with another commit
       # id, so every chunk that imports the entry is renamed, as a deploy renames it. The empty
