@@ -57,7 +57,7 @@ const card = (page: Page, name: string): Locator =>
   page.getByTestId('loans-item').filter({
     has: page.getByTestId('loans-item-name').getByText(name, { exact: true }),
   })
-/** The card's Show chart button (the name opens the loan). */
+/** The arrow on the card's bottom edge (the name opens the loan). */
 const toggle = (page: Page, name: string): Locator =>
   card(page, name).getByTestId('loans-item-chart-toggle')
 const chart = (page: Page): Locator => page.getByTestId('loans-item-chart')
@@ -278,8 +278,41 @@ test.describe('the chart under a loan card', () => {
     await expect(chart(page)).toHaveCount(0)
   })
 
-  // The name (and the card around it) used to open the chart. It opens the loan now; Show chart
-  // has a button of its own.
+  // The arrow is a round pull on the card's bottom edge, wordless, and easy to hit. A plain
+  // "Show chart" button stood in for it once, and the card lost its look (22 Dec 2026).
+  test('the arrow sits on the middle of the card’s bottom edge, with 44 px to press', async ({
+    page,
+  }) => {
+    for (const width of [390, 320, 1280]) {
+      await page.setViewportSize({ width, height: 844 })
+      const arrow = toggle(page, 'zz-chart-a')
+      await arrow.scrollIntoViewIfNeeded()
+      const at = await arrow.evaluate((button) => {
+        const card = button.closest('article')!.getBoundingClientRect()
+        const disc = button.firstElementChild!
+        const round = disc.getBoundingClientRect()
+        const next = button.closest('article')!.nextElementSibling?.getBoundingClientRect()
+        const press = button.getBoundingClientRect()
+        return {
+          words: button.textContent!.trim(),
+          disc: [round.width, round.height, getComputedStyle(disc).borderRadius],
+          fromMiddle: Math.abs(round.left + round.width / 2 - (card.left + card.width / 2)),
+          fromEdge: Math.abs(round.top + round.height / 2 - card.bottom),
+          press: [press.width, press.height],
+          overNext: next && next.top > card.top ? press.bottom > next.top : false,
+        }
+      })
+      expect(at.words, `${width} px`).toBe('')
+      expect(at.disc, `${width} px`).toEqual([22, 22, '50%'])
+      expect(at.fromMiddle, `${width} px`).toBeLessThanOrEqual(1)
+      expect(at.fromEdge, `${width} px`).toBeLessThanOrEqual(1.5)
+      expect(at.press, `${width} px`).toEqual([44, 44])
+      expect(at.overNext, `${width} px`).toBe(false)
+    }
+  })
+
+  // The name (and the card around it) used to open the chart. It opens the loan now, and the arrow
+  // is the chart's button.
   test('the name opens the loan, not the chart, and Back returns to the name where it was', async ({
     page,
   }) => {

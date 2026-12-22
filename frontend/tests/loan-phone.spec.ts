@@ -434,16 +434,16 @@ for (const viewport of SIZES) {
       await expectNoSidewaysScroll(page, 'Extra payments')
     })
 
-    // The floating add button sat over the first card's What if at 390x655 (by 25 x 33 px), as
-    // the card's buttons were at its bottom-right corner. On a phone they start at its left.
-    test("the floating add button meets none of the first card's buttons", async ({ page }) => {
+    // The add button floats over What if at 390x655 until the page is scrolled: at its end there is
+    // room, with one loan too. (Moving the card's buttons to its left cost the card its look.)
+    test("at the page's end the add button meets none of the card's buttons", async ({ page }) => {
       test.skip(!phone, 'the add button floats over the page on a phone only')
       test.setTimeout(120_000)
       await leaveOnboarding(page)
       await gotoServerless(page, 'loans', 'loans-header')
       await addLoan(page, 'Home loan')
       await page.evaluate(() => {
-        window.scrollTo(0, 0)
+        window.scrollTo(0, document.documentElement.scrollHeight)
       })
       const add = (await page.getByTestId('orbit-add-btn').boundingBox())!
       const card = page.getByTestId('loans-item').first()

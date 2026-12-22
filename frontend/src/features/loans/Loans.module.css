@@ -249,47 +249,74 @@
 }
 
 .card .card-menu,
-.card .button-outline,
-.card .card-chart {
+.card .button-outline {
   position: relative;
   z-index: 1;
 }
 
-/* On a phone the floating add button sits over the card's bottom-right corner (it covered the
-   first loan's What if at 390 px): the foot's actions start at its left, under the repaid line. */
-@media (max-width: 720px) {
-  .card-foot {
-    flex-direction: column;
-    align-items: flex-start;
-  }
-
-  .card-actions {
-    justify-content: flex-start;
-  }
+/* The pull on the card's bottom edge says the card opens downwards, and a press on it does: 44 px
+   to press around a 22 px disc, no further into the gap than the next card. */
+.card-pull {
+  position: absolute;
+  z-index: 1;
+  left: 50%;
+  bottom: -14px;
+  display: grid;
+  place-items: end center;
+  width: 44px;
+  height: 44px;
+  margin-left: -22px;
+  padding: 0 0 3px;
+  border: 0;
+  background: none;
+  cursor: pointer;
 }
 
-/* Show chart and What if, at the foot's far side, apart from the name and the menu above. */
-.card-actions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: 8px;
+.card-handle {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  background: var(--card-bg);
+  color: var(--text-secondary);
+  transition:
+    background 120ms ease,
+    border-color 120ms ease,
+    color 120ms ease;
 }
 
-.card .card-actions > button {
-  min-height: 44px;
-}
-
-.card-chart-chevron {
+.card-handle svg {
   transition: transform 200ms cubic-bezier(0.2, 0, 0, 1);
 }
 
-.card[data-open] .card-chart-chevron {
+.card:hover .card-handle {
+  border-color: color-mix(in oklab, var(--primary) 45%, var(--border));
+  color: var(--primary);
+}
+
+.card-pull:focus-visible {
+  outline: none;
+}
+
+.card-pull:focus-visible .card-handle {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.card[data-open] .card-handle {
+  border-color: var(--primary);
+  background: var(--primary);
+  color: var(--on-primary);
+}
+
+.card[data-open] .card-handle svg {
   transform: rotate(180deg);
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .card-chart-chevron {
+  .card-handle svg {
     transition: none;
   }
 }
@@ -355,7 +382,6 @@
 
 .card-foot {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 12px;

@@ -251,7 +251,8 @@ test.describe('the top strip and what pins or lands under it', () => {
     await last.evaluate((el) => {
       el.scrollIntoView({ block: 'start', behavior: 'instant' })
     })
-    expect((await box(last)).y).toBeGreaterThanOrEqual(edge)
+    // The page scrolls by whole pixels, so a heading at a fraction of one stops up to one short.
+    expect((await box(last)).y).toBeGreaterThan(edge - 1)
   })
 
   test('pins the period bar 8 px under the strip', async ({ page }) => {

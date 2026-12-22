@@ -170,6 +170,11 @@
   pointer-events: none;
 }
 
+/* A name of 13 or 14 letters keeps inside the ring. */
+.orbitCoreLabelLong {
+  letter-spacing: 0.02em;
+}
+
 .orbitCoreSub {
   fill: var(--text-secondary);
   font-family: var(--font-inter);

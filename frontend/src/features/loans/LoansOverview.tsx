@@ -460,64 +460,48 @@ export default function LoansOverview(props: Props) {
                               {formatCurrency(loan().principal)}
                             </span>
                           </p>
-                          <div class={styles.cardActions}>
+                          <Show when={!loan().paid}>
                             <button
                               type="button"
-                              class={`${styles.buttonQuiet} ${styles.cardChart}`}
-                              data-test-id="loans-item-chart-toggle"
-                              data-loan-toggle={id}
-                              aria-expanded={isOpen() ? 'true' : 'false'}
-                              aria-controls={isOpen() ? chartId(id) : undefined}
-                              aria-label={`${isOpen() ? 'Hide chart' : 'Show chart'}: ${loan().name}`}
-                              onClick={(e) => {
-                                toggle(loan(), e.currentTarget)
+                              class={styles.buttonOutline}
+                              data-test-id="loans-item-what-if"
+                              data-tour={id === firstOpenId() ? 'loans-what-if' : undefined}
+                              onClick={() => {
+                                props.onWhatIf(loan())
                               }}
                             >
-                              <svg
-                                width="18"
-                                height="18"
-                                viewBox="0 0 24 24"
-                                fill="none"
-                                stroke="currentColor"
-                                stroke-width="2"
-                                stroke-linecap="round"
-                                stroke-linejoin="round"
-                                aria-hidden="true"
-                              >
-                                <path d="M4.5 16l4.5-5 4 3.5 6.5-8" />
-                                <path d="M4 20h16" />
-                              </svg>
-                              {isOpen() ? 'Hide chart' : 'Show chart'}
-                              <svg
-                                class={styles.cardChartChevron}
-                                width="12"
-                                height="12"
-                                fill="none"
-                                stroke="currentColor"
-                                stroke-width="2.4"
-                                stroke-linecap="round"
-                                stroke-linejoin="round"
-                                viewBox="0 0 24 24"
-                                aria-hidden="true"
-                              >
-                                <path d="M6 9l6 6 6-6" />
-                              </svg>
+                              What if
                             </button>
-                            <Show when={!loan().paid}>
-                              <button
-                                type="button"
-                                class={styles.buttonOutline}
-                                data-test-id="loans-item-what-if"
-                                data-tour={id === firstOpenId() ? 'loans-what-if' : undefined}
-                                onClick={() => {
-                                  props.onWhatIf(loan())
-                                }}
-                              >
-                                What if
-                              </button>
-                            </Show>
-                          </div>
+                          </Show>
                         </div>
+                        {/* The pull on the card's bottom edge: down to the loan's chart. */}
+                        <button
+                          type="button"
+                          class={styles.cardPull}
+                          data-test-id="loans-item-chart-toggle"
+                          data-loan-toggle={id}
+                          aria-expanded={isOpen() ? 'true' : 'false'}
+                          aria-controls={isOpen() ? chartId(id) : undefined}
+                          aria-label={`${isOpen() ? 'Hide chart' : 'Show chart'}: ${loan().name}`}
+                          onClick={(e) => {
+                            toggle(loan(), e.currentTarget)
+                          }}
+                        >
+                          <span class={styles.cardHandle} aria-hidden="true">
+                            <svg
+                              width="12"
+                              height="12"
+                              fill="none"
+                              stroke="currentColor"
+                              stroke-width="2.4"
+                              stroke-linecap="round"
+                              stroke-linejoin="round"
+                              viewBox="0 0 24 24"
+                            >
+                              <path d="M6 9l6 6 6-6" />
+                            </svg>
+                          </span>
+                        </button>
                       </article>
                       <Show when={isOpen()}>
                         <LoanChartPanel

@@ -769,7 +769,7 @@ const cardOf = (root: HTMLElement, name: string) =>
   [...root.querySelectorAll<HTMLElement>('[data-test-id="loans-item"]')].find((card) =>
     card.querySelector('[data-test-id="loans-item-name"]')?.textContent?.includes(name)
   )!
-/** The card's Show chart button (the name opens the loan). */
+/** The arrow on the card's bottom edge (the name opens the loan). */
 const toggleOf = (root: HTMLElement, name: string) =>
   cardOf(root, name).querySelector<HTMLButtonElement>('[data-test-id="loans-item-chart-toggle"]')!
 const charts = (root: HTMLElement) => root.querySelectorAll('[data-test-id="loans-item-chart"]')
@@ -925,8 +925,8 @@ describe('the chart under a card', () => {
     expect(charts(root)).toHaveLength(1)
   })
 
-  // The name and the card around it toggled the chart; the name opens the loan now, and Show
-  // chart has a button of its own.
+  // The name and the card around it toggled the chart; the name opens the loan now, and the arrow
+  // on the card's edge is the chart's button.
   it('opens the loan from its name, without opening the chart, and Back returns to its name', async () => {
     const root = await mount('#loans')
     const name = cardOf(root, 'Test boat').querySelector<HTMLButtonElement>(

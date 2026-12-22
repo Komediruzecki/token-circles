@@ -111,13 +111,14 @@
   opacity: 1;
 }
 
-/* Keep the scrolled page title clear of the right-hand Search + Activity + Profile icons (and the
-   compact Create account pill when example data is active). */
+/* Keep the scrolled page title clear of the right-hand Search + Activity + Profile icons. On example
+   data it stands after the pill's dot, which keeps its 44 px at the left. */
 .strip:has(.strip-trailing > *) .strip-name {
   max-width: calc(100% - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px) - 196px);
 }
 
 .strip:has([data-test-id='example-data-banner']) .strip-name {
+  left: calc(env(safe-area-inset-left, 0px) + 104px);
   max-width: calc(100% - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px) - 292px);
 }
 
