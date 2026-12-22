@@ -1,9 +1,15 @@
 import deck from '../../../components/deck/Deck.module.css'
 import { DeckGlyph, onRadioGroupKey } from '../../../components/deck/DeckParts'
-import type { CardStore } from '../createCard'
+import type { ThemePolarity } from '../model'
 
-export function ThemeSwitch(props: { store: CardStore }) {
+export interface ThemeStoreLike {
+  input: () => { theme: ThemePolarity }
+  setTheme: (next: ThemePolarity) => void
+}
+
+export function ThemeSwitch(props: { store: ThemeStoreLike; testIdPrefix?: string }) {
   const inp = () => props.store.input()
+  const prefix = () => props.testIdPrefix ?? 'wiw'
 
   return (
     <div
@@ -22,7 +28,7 @@ export function ThemeSwitch(props: { store: CardStore }) {
         type="button"
         role="radio"
         aria-checked={inp().theme === 'dark'}
-        data-test-id="wiw-theme-dark"
+        data-test-id={`${prefix()}-theme-dark`}
         class={deck.chip}
         classList={{ [deck.chipOn]: inp().theme === 'dark' }}
         onClick={() => {
@@ -36,7 +42,7 @@ export function ThemeSwitch(props: { store: CardStore }) {
         type="button"
         role="radio"
         aria-checked={inp().theme === 'light'}
-        data-test-id="wiw-theme-light"
+        data-test-id={`${prefix()}-theme-light`}
         class={deck.chip}
         classList={{ [deck.chipOn]: inp().theme === 'light' }}
         onClick={() => {

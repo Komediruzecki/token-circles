@@ -5,6 +5,7 @@ import { readProfileSnapshot } from './data/readProfile'
 import { loadDraft, saveDraft } from './draft'
 import { layoutCard, leadOf } from './model'
 import { cardInputFromPreset, createBlankGroups } from './presets'
+import type { EntriesSource } from '../publicCards/types'
 import type { AvailableProfile, EntriesAvailability } from './data/findEntries'
 import type { ProfileSnapshot } from './data/readProfile'
 import type { TokenFaceSpec } from './faces'
@@ -32,22 +33,33 @@ export interface RealDataState {
   selectedYear: number
 }
 
-export function createCardStore(defaults?: { period?: PeriodMode }) {
+export function createCardStore(defaults?: {
+  period?: PeriodMode
+  theme?: ThemePolarity
+  currency?: string
+  source?: EntriesSource
+  onThemeChange?: (next: ThemePolarity) => void
+  onCurrencyChange?: (next: string) => void
+}) {
   const initialBase = createBlankGroups()
   const restored = loadDraft(initialBase)
 
   const initialInput: CardInput = restored
     ? {
         period: restored.period ?? defaults?.period ?? 'both',
-        currency: restored.currency ?? 'EUR',
-        theme: restored.theme ?? 'dark',
+        currency: restored.currency ?? defaults?.currency ?? 'EUR',
+        theme: defaults?.theme ?? restored.theme ?? 'dark',
         display: restored.display ?? 'amounts',
         grouping: 'groups',
         income: restored.income ?? { typed: null, real: null },
         groups: restored.groups ?? initialBase,
         realPeriod: null,
       }
-    : cardInputFromPreset('balanced', { period: defaults?.period })
+    : cardInputFromPreset('balanced', {
+        period: defaults?.period,
+        theme: defaults?.theme,
+        currency: defaults?.currency,
+      })
 
   const [input, setInput] = createSignal<CardInput>(initialInput)
   const [isExample, setIsExample] = createSignal<boolean>(restored === null)
@@ -65,11 +77,11 @@ export function createCardStore(defaults?: { period?: PeriodMode }) {
   let readSeq = 0
 
   const [realState, setRealState] = createSignal<RealDataState>({
-    availability: null,
+    availability: defaults?.source?.availability() ?? null,
     loading: false,
     error: null,
     active: false,
-    profileId: null,
+    profileId: defaults?.source?.profileId() ?? null,
     snapshot: null,
     months: [],
     years: [],
@@ -196,20 +208,25 @@ export function createCardStore(defaults?: { period?: PeriodMode }) {
     })
   }
 
-  const setCurrency = (currency: string) => {
+  const setCurrency = (currency: string, fromShell = false) => {
     setInput((cur) => {
+      if (fromShell && cur.realPeriod !== null) return cur
+      if (cur.currency === currency) return cur
       const next = { ...cur, currency }
       persistIfCustom(next)
       return next
     })
+    if (!fromShell) defaults?.onCurrencyChange?.(currency)
   }
 
   const setTheme = (theme: ThemePolarity) => {
     setInput((cur) => {
+      if (cur.theme === theme) return cur
       const next = { ...cur, theme }
       persistIfCustom(next)
       return next
     })
+    defaults?.onThemeChange?.(theme)
   }
 
   const setDisplay = (display: DisplayMode) => {
@@ -413,13 +430,13 @@ export function createCardStore(defaults?: { period?: PeriodMode }) {
 
   // Real data hydration
   const discoverEntries = async () => {
-    const found = await findAvailableEntries()
+    const found = defaults?.source ? await defaults.source.discover() : await findAvailableEntries()
     const firstId =
       found.kind === 'cloud' || found.kind === 'local' ? (found.profiles[0]?.id ?? null) : null
     setRealState((prev) => ({
       ...prev,
       availability: found,
-      profileId: prev.profileId ?? firstId,
+      profileId: prev.profileId ?? defaults?.source?.profileId() ?? firstId,
     }))
   }
 
@@ -462,8 +479,11 @@ export function createCardStore(defaults?: { period?: PeriodMode }) {
     const seq = ++readSeq
     setRealState((prev) => ({ ...prev, loading: true, error: null }))
     try {
-      const snapshot = await readProfileSnapshot(avail.kind, pid)
+      const snapshot = defaults?.source
+        ? await defaults.source.entries(pid)
+        : await readProfileSnapshot(avail.kind, pid)
       if (seq !== readSeq) return
+      defaults?.source?.setProfileId(pid)
       const periods = availablePeriods(snapshot.entries)
       batch(() => {
         setRealState((prev) => ({

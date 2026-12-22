@@ -49,7 +49,7 @@ const runtime = createServiceWorkerRuntime({
   buildId: typeof __GIT_SHA__ !== 'undefined' ? __GIT_SHA__ : UNKNOWN_BUILD_ID,
   baseUrl: self.location.href,
   cachePrefix: 'tokencircles-assets-',
-  standaloneDocumentPaths: ['/where-it-went', '/where-it-went/'],
+  standaloneDocumentPaths: ['/where-it-went', '/where-it-went/', '/in-the-jar', '/in-the-jar/'],
   stableShellAssets: STABLE_SHELL_ASSETS,
   env: {
     caches: self.caches,

@@ -41,6 +41,10 @@ Following the llms.txt convention documented at https://llmstxt.org.
 - **Where It Went (`/where-it-went`)** — a public 100-token spending card maker
   for monthly, yearly, or combined breakdowns, with PNG, GIF, and video export
   and optional one-click fill from your Token Circles entries.
+- **In the Jar (`/in-the-jar`)** — a public Core Sample savings card maker that
+  stacks what you kept year by year in a glass column beside everyday goods to
+  put the total in reach, with PNG, GIF, and video export and optional fill from
+  your Token Circles entries, accounts, and goals.
 - Dark and light themes, mobile-responsive, installable as a PWA, and a
   no-account demo with seeded data.
 

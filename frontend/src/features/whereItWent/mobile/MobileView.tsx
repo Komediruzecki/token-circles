@@ -1,7 +1,9 @@
 import { batch, createEffect, createMemo, createSignal, Index, onCleanup, Show } from 'solid-js'
 import deck from '../../../components/deck/Deck.module.css'
 import { DeckGlyph } from '../../../components/deck/DeckParts'
+import { WHERE_IT_WENT } from '../../../core/hashRoute'
 import { useSheetViewport } from '../../../core/visualViewport'
+import { CardSwitch } from '../../publicCards/CardSwitch'
 import { BottomSheet } from '../builder/BottomSheet'
 import { GroupEditor } from '../builder/GroupEditor'
 import { IncomeRow } from '../builder/IncomeRow'
@@ -11,10 +13,12 @@ import { formatMoneyWhole, phoneCopy } from '../copy'
 import { PatinaMark } from '../PatinaMark'
 import { Stage } from '../stage/Stage'
 import styles from '../WhereItWent.module.css'
+import { buildKeptHandoff } from '../WhereItWentPage'
 import { AddGroupList } from './AddGroupList'
 import { KeyGrid } from './KeyGrid'
 import { OptionsSheet } from './OptionsSheet'
 import { ShareSheet } from './ShareSheet'
+import type { PublicCardShellContext } from '../../publicCards/types'
 import type { CardStore } from '../createCard'
 import type { CardLayoutModel, TrayCell } from '../model'
 import type { LitTarget, StageHandle } from '../stage/Stage'
@@ -37,6 +41,7 @@ function readLiveTranslateY(el: HTMLElement | undefined, fallback: number): numb
 
 export function MobileView(props: {
   store: CardStore
+  shell?: PublicCardShellContext
   playing: boolean
   setPlaying: (next: boolean) => void
   reducedMotion: boolean
@@ -286,7 +291,14 @@ export function MobileView(props: {
           <a href="/" class={styles.mobileMarkLink} aria-label="Open Token Circles app">
             <PatinaMark size={24} />
           </a>
-          <h1 class={styles.mobileTitle}>Where It Went</h1>
+          <Show when={props.shell} fallback={<h1 class={styles.mobileTitle}>Where It Went</h1>}>
+            <CardSwitch
+              active={WHERE_IT_WENT}
+              compact
+              onNavigate={(r) => props.shell?.navigate(r)}
+              onPreload={(r) => props.shell?.preload(r)}
+            />
+          </Show>
           <button
             ref={optionsBtnEl}
             type="button"
@@ -361,6 +373,28 @@ export function MobileView(props: {
                 else keyRowRefs.delete(key)
               }}
             />
+
+            <Show when={props.shell && buildKeptHandoff(props.store)}>
+              {(h) => {
+                const alreadyIn = () => Boolean(props.shell?.hasKeptInJar(h().id))
+                const label = () =>
+                  alreadyIn()
+                    ? 'In the jar'
+                    : props.store.input().display === 'shares'
+                      ? 'Put Kept in the jar'
+                      : `Put ${formatMoneyWhole(h().cents, h().currency)} in the jar`
+                return (
+                  <button
+                    type="button"
+                    class={styles.keptHandoffBtn}
+                    data-test-id="wiw-put-in-jar"
+                    onClick={() => props.shell?.sendKeptToJar(h())}
+                  >
+                    {label()}
+                  </button>
+                )
+              }}
+            </Show>
           </div>
         </main>
 

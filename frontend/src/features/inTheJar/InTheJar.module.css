@@ -1,0 +1,430 @@
+/* In the Jar: Core Sample layout and controls (Patina palette).
+   All classes strictly camelCase; zero --font-* declarations; no unlisted floating boxes. */
+
+.cardFrame {
+  position: relative;
+  width: 100%;
+  max-width: 880px;
+  margin: 0 auto;
+  aspect-ratio: 4 / 3;
+  border-radius: 4px;
+  border: 1px solid var(--border);
+  overflow: hidden;
+  background: var(--bg);
+  opacity: 0.99;
+  transition: opacity var(--motion-fast) var(--ease-standard);
+}
+
+.cardFrameWebgl {
+  opacity: 1;
+}
+
+.columnFrame {
+  position: relative;
+  width: 100%;
+  background: var(--bg);
+  opacity: 0.99;
+  transition: opacity var(--motion-fast) var(--ease-standard);
+}
+
+.stageCanvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: manipulation;
+}
+
+.stageCanvasPointer {
+  cursor: pointer;
+}
+
+/* Full-width transparent layer hit bands on phone (aligned to column strata) */
+.layerOverlay {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.layerBandBtn {
+  position: absolute;
+  left: 0;
+  right: 0;
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  cursor: pointer;
+  transition: opacity 200ms var(--ease-standard);
+}
+
+.layerBandBtn:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
+  border-radius: 6px;
+}
+
+.layerBandLit .layerBandAmount {
+  font-weight: 600;
+}
+
+.layerBandDim {
+  opacity: 0.4;
+}
+
+.layerBandAmount {
+  white-space: nowrap;
+  letter-spacing: -0.01em;
+}
+
+/* Phone headline subline with short horizontal rule prefix (matching Mockup 4) */
+.sublineWrap {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.sublineRule {
+  display: inline-block;
+  width: 24px;
+  height: 1px;
+  background: var(--border);
+  flex-shrink: 0;
+}
+
+.deficitRow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+/* Phone goods hairline rows under the column */
+.goodsList {
+  display: flex;
+  flex-direction: column;
+  margin-top: 6px;
+}
+
+.goodsRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 0;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 15px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.goodsRow + .goodsRow {
+  border-top: 1px solid var(--border);
+}
+
+.goodsRow:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+.goodsRowStatic {
+  cursor: default;
+}
+
+.goodsLeft {
+  color: var(--text-secondary);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.goodsRight {
+  color: var(--text);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.goodsRowAdd {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 44px;
+  padding: 8px 0;
+  border: 0;
+  border-top: 1px solid var(--border);
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.goodsRowAdd:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+/* Edit layer sheet & desktop builder rows */
+.layerFields {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.fieldRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.labelInput {
+  width: 108px;
+  flex-shrink: 0;
+  min-height: 44px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 500;
+}
+
+.labelInput:focus {
+  outline: none;
+  border-color: var(--primary);
+}
+
+.pourRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.pourBtn {
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  .pourBtn:hover {
+    background: var(--surface-hover);
+  }
+}
+
+.pourBtn:focus-visible,
+.removeBtn:focus-visible,
+.layerRowBtn:focus-visible,
+.goodChoiceBtn:focus-visible,
+.sourceChip:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.removeBtn {
+  margin-left: auto;
+  min-height: 44px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--danger-text);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.removeBtn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+/* Desktop builder layer list */
+.layerList {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.layerCardRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 0;
+}
+
+.layerSwatch {
+  width: 14px;
+  height: 14px;
+  border-radius: 999px;
+  flex-shrink: 0;
+  border: 1px solid var(--border);
+}
+
+.layerRowBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 36px;
+  min-height: 44px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.layerRowBtn:hover {
+  color: var(--danger-text);
+}
+
+.layerToolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+/* Goods sheet & builder panel */
+.goodsEditorWrap {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.goodChoicesGrid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.goodChoiceBtn {
+  min-height: 36px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.goodChoiceOn {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: var(--on-primary);
+}
+
+.paceNote {
+  margin: 0;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+/* Real sources chips */
+.sourceChips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.sourceChip {
+  min-height: 36px;
+  padding: 0 11px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.sourceChipOn {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: var(--on-primary);
+}
+
+.sourceChip:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
+.customGoodGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 8px;
+}
+
+.textInput {
+  width: 100%;
+  min-height: 44px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 15px;
+}
+
+.textInput:focus {
+  outline: none;
+  border-color: var(--primary);
+}
+
+@media (pointer: coarse) {
+  .labelInput,
+  .textInput {
+    font-size: 16px;
+  }
+
+  .goodChoiceBtn,
+  .sourceChip {
+    min-height: 44px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cardFrame,
+  .columnFrame,
+  .layerBandBtn {
+    transition-duration: 0.01ms;
+  }
+}

@@ -1,6 +1,9 @@
-import { createEffect, createSignal, onCleanup, onMount, Show } from 'solid-js'
+import { createEffect, createRoot, createSignal, onCleanup, onMount, Show } from 'solid-js'
+import { WHERE_IT_WENT } from '../../core/hashRoute'
 import { recordedScreen, THEME_KEY, themeFor } from '../../core/screenTheme'
+import { CardSwitch } from '../publicCards/CardSwitch'
 import { Builder } from './builder/Builder'
+import { formatMoneyWhole } from './copy'
 import { createCardStore } from './createCard'
 import { MobileView } from './mobile/MobileView'
 import { PatinaMark } from './PatinaMark'
@@ -8,8 +11,12 @@ import { ExportBar } from './stage/ExportBar'
 import { Stage } from './stage/Stage'
 import { CARD_PALETTES } from './tones'
 import styles from './WhereItWent.module.css'
+import type { KeptHandoff, PublicCardShellContext } from '../publicCards/types'
 import type { CardStore } from './createCard'
 import type { StageHandle } from './stage/Stage'
+
+// Keep WIW's store across public-card view switches while unmounting WebGL when hidden
+const shellCardStores = new WeakMap<PublicCardShellContext, CardStore>()
 
 function isMobileViewport(): boolean {
   if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false
@@ -21,14 +28,69 @@ function prefersReducedMotion(): boolean {
   return window.matchMedia('(prefers-reduced-motion: reduce)').matches
 }
 
+export function buildKeptHandoff(store: CardStore): KeptHandoff | null {
+  if (store.isExample()) return null
+  const inp = store.input()
+  const layout = store.primaryLayout()
+  if (layout.isEmpty || layout.scale !== 'income') return null
+  const keptCents = layout.kept[layout.lead]
+  if (keptCents <= 0) return null
+
+  const thisYear = new Date().getFullYear()
+  if (inp.realPeriod) {
+    if (inp.period === 'year') {
+      return {
+        id: `year:${inp.realPeriod.year}`,
+        year: inp.realPeriod.year,
+        per: 'year',
+        cents: keptCents,
+        currency: inp.currency,
+        display: inp.display,
+      }
+    }
+    const yr = Number.parseInt(inp.realPeriod.month.slice(0, 4), 10) || thisYear
+    return {
+      id: `month:${inp.realPeriod.month}`,
+      year: yr,
+      per: 'month',
+      cents: keptCents,
+      currency: inp.currency,
+      display: inp.display,
+    }
+  }
+  const per: 'month' | 'year' = inp.period === 'year' ? 'year' : 'month'
+  return {
+    id: `typed:${per}:${thisYear}:${keptCents}`,
+    year: thisYear,
+    per,
+    cents: keptCents,
+    currency: inp.currency,
+    display: inp.display,
+  }
+}
+
 function DesktopView(props: {
   store: CardStore
+  shell?: PublicCardShellContext
   playing: boolean
   setPlaying: (next: boolean) => void
   reducedMotion: boolean
   setReducedMotion: (next: boolean) => void
 }) {
   let stageHandle: StageHandle | undefined
+
+  const handoff = () => (props.shell ? buildKeptHandoff(props.store) : null)
+  const inJar = () => {
+    const h = handoff()
+    return h !== null && Boolean(props.shell?.hasKeptInJar(h.id))
+  }
+  const handoffLabel = () => {
+    const h = handoff()
+    if (!h) return ''
+    if (inJar()) return 'In the jar'
+    if (props.store.input().display === 'shares') return 'Put Kept in the jar'
+    return `Put ${formatMoneyWhole(h.cents, h.currency)} in the jar`
+  }
 
   return (
     <>
@@ -41,7 +103,13 @@ function DesktopView(props: {
           <span class={styles.headerSep} aria-hidden="true">
             /
           </span>
-          <h1 class={styles.pageTitle}>Where It Went</h1>
+          <Show when={props.shell} fallback={<h1 class={styles.pageTitle}>Where It Went</h1>}>
+            <CardSwitch
+              active={WHERE_IT_WENT}
+              onNavigate={(r) => props.shell?.navigate(r)}
+              onPreload={(r) => props.shell?.preload(r)}
+            />
+          </Show>
         </div>
 
         <a href="/" class={styles.appLink}>
@@ -71,6 +139,18 @@ function DesktopView(props: {
               stageHandle?.togglePlay()
             }}
           />
+          <Show when={handoff()}>
+            {(h) => (
+              <button
+                type="button"
+                class={styles.keptHandoffBtn}
+                data-test-id="wiw-put-in-jar"
+                onClick={() => props.shell?.sendKeptToJar(h())}
+              >
+                {handoffLabel()}
+              </button>
+            )}
+          </Show>
         </div>
 
         <Builder store={props.store} />
@@ -79,14 +159,61 @@ function DesktopView(props: {
   )
 }
 
-export default function WhereItWentPage() {
-  const initialMobile = isMobileViewport()
-  const store = createCardStore({ period: initialMobile ? 'month' : 'both' })
-  const [mobile, setMobile] = createSignal(initialMobile)
-  const [playing, setPlaying] = createSignal(false)
-  const [reducedMotion, setReducedMotion] = createSignal(prefersReducedMotion())
+export default function WhereItWentPage(props: { shell?: PublicCardShellContext }) {
+  const initialMobile = props.shell ? props.shell.mobile() : isMobileViewport()
 
+  const getOrCreateStore = (): CardStore => {
+    if (props.shell) {
+      const shell = props.shell
+      const existing = shellCardStores.get(shell)
+      if (existing) return existing
+      // Own memos inside an independent reactive root so switching cards never disposes them
+      const created = createRoot((dispose) => {
+        shell.registerCleanup(dispose)
+        return createCardStore({
+          period: initialMobile ? 'month' : 'both',
+          theme: shell.theme(),
+          currency: shell.currency(),
+          source: shell.source,
+          onThemeChange: (t) => {
+            shell.setTheme(t)
+          },
+          onCurrencyChange: (c) => {
+            shell.setCurrency(c)
+          },
+        })
+      })
+      shellCardStores.set(shell, created)
+      return created
+    }
+    return createCardStore({ period: initialMobile ? 'month' : 'both' })
+  }
+
+  const store = getOrCreateStore()
+  const [standaloneMobile, setStandaloneMobile] = createSignal(initialMobile)
+  const [playing, setPlaying] = createSignal(false)
+  const [standaloneReduced, setStandaloneReduced] = createSignal(prefersReducedMotion())
+
+  const mobile = () => (props.shell ? props.shell.mobile() : standaloneMobile())
+  const reducedMotion = () => (props.shell ? props.shell.reducedMotion() : standaloneReduced())
+
+  // Keep theme and example-only currency synced with sibling views inside PublicCards
   createEffect(() => {
+    if (!props.shell) return
+    const t = props.shell.theme()
+    if (store.input().theme !== t) store.setTheme(t)
+  })
+  createEffect(() => {
+    if (!props.shell) return
+    const c = props.shell.currency()
+    if (store.isExample() && store.input().currency !== c) {
+      store.setCurrency(c, true)
+    }
+  })
+
+  // Standalone document theme/title handling when mounted without PublicCards (unit tests)
+  createEffect(() => {
+    if (props.shell) return
     const theme = store.input().theme
     const root = document.documentElement
     root.setAttribute('data-wiw-theme', theme)
@@ -99,16 +226,17 @@ export default function WhereItWentPage() {
   })
 
   onMount(() => {
+    void store.discoverEntries()
+    if (props.shell) return
+
     const prevTitle = document.title
     const mq =
       typeof window.matchMedia === 'function' ? window.matchMedia('(max-width: 1023px)') : null
     const onChange = () => {
       setPlaying(false)
-      setMobile(Boolean(mq?.matches))
+      setStandaloneMobile(Boolean(mq?.matches))
     }
     mq?.addEventListener('change', onChange)
-
-    void store.discoverEntries()
 
     onCleanup(() => {
       mq?.removeEventListener('change', onChange)
@@ -141,19 +269,21 @@ export default function WhereItWentPage() {
         fallback={
           <DesktopView
             store={store}
+            shell={props.shell}
             playing={playing()}
             setPlaying={setPlaying}
             reducedMotion={reducedMotion()}
-            setReducedMotion={setReducedMotion}
+            setReducedMotion={setStandaloneReduced}
           />
         }
       >
         <MobileView
           store={store}
+          shell={props.shell}
           playing={playing()}
           setPlaying={setPlaying}
           reducedMotion={reducedMotion()}
-          setReducedMotion={setReducedMotion}
+          setReducedMotion={setStandaloneReduced}
         />
       </Show>
     </div>

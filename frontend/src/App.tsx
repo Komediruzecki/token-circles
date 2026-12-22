@@ -911,8 +911,9 @@ export function App() {
     // loads below, which the Worker would refuse (EMAIL_UNCONFIRMED). Local-first never waits.
     const waiting = serverMode && account !== null && waitsForConfirmLink(account)
     if (waiting) setConfirmGate(account)
-    if (account !== null && !waiting && takeCardReturn()) {
-      window.location.replace('/where-it-went')
+    const cardReturn = account !== null && !waiting ? takeCardReturn() : null
+    if (cardReturn) {
+      window.location.replace(`/${cardReturn}`)
       return
     }
     const loggedIn = serverMode && ((account !== null && !waiting) || offlineSignedIn)

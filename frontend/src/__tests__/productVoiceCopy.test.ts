@@ -41,6 +41,8 @@ const SCOPE = [
   'features/TransferReviews.tsx',
   'features/people',
   'features/whereItWent',
+  'features/publicCards',
+  'features/inTheJar',
   'components/charts',
 ]
 
