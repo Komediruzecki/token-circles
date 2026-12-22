@@ -40,6 +40,7 @@ import {
   loanCategoryDefaults,
   pickLoanCategoryName,
 } from '../../../../shared/peopleLedger'
+import { sameProfileName } from '../../../../shared/profileSchema'
 import { GlobalHeaderActions } from '../../components/GlobalUtility/GlobalHeaderActions'
 import InfoTip, { InfoTipRow } from '../../components/InfoTip'
 import PageTitle from '../../components/PageTitle'
@@ -910,6 +911,7 @@ export default function PeoplePage() {
 
   const renderPersonRow = (person: () => PersonSummaryItem) => {
     const isOpen = () => openId() === person().id
+    const hasChips = () => Boolean(person().linked_profile_name) || person().flag_count > 0
     return (
       <li
         class={styles.rowItem}
@@ -917,7 +919,7 @@ export default function PeoplePage() {
         data-person-id={person().id}
         data-open={isOpen() ? '' : undefined}
       >
-        <div class={styles.row}>
+        <div class={styles.row} classList={{ [styles.rowWithChips]: hasChips() }}>
           <div class={styles.rowWho}>
             <h3 class={styles.rowName}>
               <button
@@ -935,15 +937,29 @@ export default function PeoplePage() {
                 {person().name}
               </button>
             </h3>
-            <Show when={person().linked_profile_name}>
-              {(linkedName) => <span class={styles.badge}>Household: {linkedName()}</span>}
-            </Show>
-            <Show when={person().flag_count > 0}>
-              <span class={`${styles.badge} ${styles.badgeWarn}`} data-test-id="person-flag-badge">
-                {person().flag_count === 1
-                  ? '1 note to check'
-                  : `${person().flag_count} notes to check`}
-              </span>
+            <Show when={hasChips()}>
+              <div class={styles.rowChips} data-test-id="person-row-chips">
+                <Show when={person().linked_profile_name}>
+                  {(linkedName) => (
+                    <span class={styles.badge}>
+                      {/* A person linked to the profile of the same name is named once. */}
+                      {sameProfileName(linkedName(), person().name)
+                        ? 'Household'
+                        : `Household: ${linkedName()}`}
+                    </span>
+                  )}
+                </Show>
+                <Show when={person().flag_count > 0}>
+                  <span
+                    class={`${styles.badge} ${styles.badgeWarn}`}
+                    data-test-id="person-flag-badge"
+                  >
+                    {person().flag_count === 1
+                      ? '1 note to check'
+                      : `${person().flag_count} notes to check`}
+                  </span>
+                </Show>
+              </div>
             </Show>
           </div>
 

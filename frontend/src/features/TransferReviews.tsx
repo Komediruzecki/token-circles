@@ -680,18 +680,9 @@ export default function TransferReviews() {
           <div class={`${shell.card} ${shell.emptyCard}`} data-test-id="transfer-reviews-empty">
             <h2 class={shell.emptyTitle}>Nothing waiting to check</h2>
             <p class={shell.emptyCopy}>Every transfer between your accounts is settled.</p>
+            {/* "Check existing transactions" stays in the header alone: it is there before the list
+                is in, and it stood here a second time. */}
             <div class={styles.emptyActions}>
-              <Writable>
-                <button
-                  type="button"
-                  class={`${shell.btnPrimary} ${styles.headerActionBtn}`}
-                  disabled={busy() !== null}
-                  data-test-id="transfer-reviews-empty-scan"
-                  onClick={() => void handleScanExisting()}
-                >
-                  {busy() === 'scan' ? 'Checking...' : 'Check existing transactions'}
-                </button>
-              </Writable>
               <a href="#transactions" class={styles.backLink}>
                 Back to Transactions
               </a>

@@ -482,7 +482,7 @@ export default function EmergencyFundRedesign() {
           {/* Compact 3-cell KPI Strip */}
           <div
             ref={kpiRef}
-            class={`${shell.kpiStrip} ${styles.cols3} ${shell.c12} ${styles.mobileFirstKpi}`}
+            class={`${shell.kpiStrip} ${shell.cols3} ${shell.c12} ${styles.mobileFirstKpi}`}
             data-test-id="emergency-kpi-strip"
           >
             <div class={shell.kpiCell}>

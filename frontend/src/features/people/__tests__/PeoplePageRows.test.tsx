@@ -276,6 +276,23 @@ describe('a person is one compact row', () => {
     // Add person lives in the add button, not in the header.
     expect(q(host, 'add-person-btn')).toBeNull()
   })
+
+  it('says a household member once: the profile is named only when it is called something else', async () => {
+    const [ana, cleo, ben] = SUMMARY.people
+    vi.spyOn(api, 'getPeople').mockResolvedValue({
+      ...SUMMARY,
+      people: [
+        { ...ana!, linked_profile_id: 7, linked_profile_name: ' ana ' },
+        { ...cleo!, linked_profile_id: 8, linked_profile_name: 'Flat' },
+        ben!,
+      ],
+    })
+    const host = mount()
+    await flush()
+
+    expect(q(rowOf(host, 'Ana'), 'person-row-chips')?.textContent).toBe('Household')
+    expect(q(rowOf(host, 'Cleo'), 'person-row-chips')?.textContent).toBe('Household: Flat')
+  })
 })
 
 describe('opening a row', () => {

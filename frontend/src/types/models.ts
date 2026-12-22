@@ -371,6 +371,9 @@ export interface Loan {
   term_months: number
   created_at: string
   profile_id: ProfileId
+  /** Where the loan stands today (loanStatus in shared/loanSchedule.ts), on the list route too. */
+  remaining_balance?: number
+  current_rate?: number
   /** Present on GET /loans/:id, absent from the list route. */
   rate_periods?: Array<{ rate: number; start_month: number; end_month: number | null }>
   prepayments?: Array<{ month: number; amount: number }>

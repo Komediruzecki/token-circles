@@ -437,6 +437,10 @@
   overflow: hidden;
 }
 
+.cols3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
 .cols4 {
   grid-template-columns: repeat(4, minmax(0, 1fr));
 }
@@ -896,9 +900,26 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
+  /* The words start 16 px in, where the cards under the strip start theirs. A page that wants its
+     strip lower changes padding-block alone. */
   .kpiCell {
-    padding: 12px 14px;
+    padding: 12px 10px 12px 16px;
     border-bottom: 1px solid var(--border);
+  }
+
+  /* Three across on a phone too: the first cell keeps the cards' edge, the other two close up, and
+     a column takes the width its words need before the rest is shared out. */
+  .cols3 {
+    grid-template-columns: repeat(3, auto);
+  }
+
+  .cols3 .kpiCell {
+    padding-inline: 10px 6px;
+    border-bottom: 0;
+  }
+
+  .cols3 .kpiCell:first-child {
+    padding-inline-start: 16px;
   }
 
   .cols5 .kpiCell:nth-child(3n + 1)::before {
@@ -907,6 +928,10 @@
 
   .kpiCell:nth-child(odd)::before {
     display: none;
+  }
+
+  .cols3 .kpiCell:last-child::before {
+    display: block;
   }
 
   .cols4 .kpiCell:nth-last-child(-n + 2) {

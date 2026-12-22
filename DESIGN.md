@@ -337,8 +337,8 @@ row on the Subscriptions tab, Refresh Prices beside the Holdings heading.
   up: the add button takes its place if it comes, with focus if one of the page's own adds had it
   (or a dialog one opened, once it shuts), and if it fails then, the page does not reload by
   itself.
-- **Toasts on a phone** go across the top while the fan is open, where they go for a dialog: no
-  toast covers a chip.
+- **Toasts** go to the top while the fan is open, where they go for a dialog (on a phone, across
+  it): no toast covers a chip.
 - **A fingertip on a phone or a touch screen:** the Recurring list's add row and "Transfer or more
   fields" are 44 px tall there.
 
@@ -359,6 +359,9 @@ row on the Subscriptions tab, Refresh Prices beside the Holdings heading.
 ### Rules for every width
 
 - **The tour button is labelled "Tours"**, because it opens the tour menu. Today.
+- **Toasts from 769 px** stand at the bottom beside the quick add button, on its line, their right
+  edge where the page's content ends (92 px in); in the top right corner while the add fan or a
+  dialog is open. Below 1,100 px they stand over Transactions' Back to top while it shows.
 - **Phone toasts** sit at the bottom, full width above the quick add button, at rest; across the
   top while quick add or a dialog is open, under the phone strip when there is one; under an open
   drawer, so none lies over its rows or the toggle. A dialog opened from the drawer closes the
@@ -606,3 +609,5 @@ None of these appear in the app, on the about site or in a film:
 | 2026-12-18 | A failed match never fails the read                                                                          | GET /api/bills, /upcoming, /calendar and /payments-to-check answer the bills as they are, in both runtimes                                      |
 | 2026-12-18 | No guard that skips the match when nothing has changed, for now                                              | It is the follow-up if D1 writes or read latency ever call for it                                                                               |
 | 2026-12-18 | Autopay adds the expense only on an account kept by hand; where you import, the bank's line pays the bill    | maff's rule. Imported: an import_id or source row on the bill's account, else the profile. No import by month end: it asks                      |
+| 2026-12-22 | Toasts from 769 px stand beside the quick add button, not in the top right corner                            | At the top right they lay over header buttons on 19 to 23 of 23 pages; beside the button on 2 to 5 at rest, and on none at a page's end         |
+| 2026-12-22 | On a phone every figure strip starts its words where the cards under it do (17 px)                           | The strips started them at 9, 11, 13 or 15 px, page by page; two-row and three-across strips share the shell's rules now                        |

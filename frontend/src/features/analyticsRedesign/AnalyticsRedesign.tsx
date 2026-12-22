@@ -478,10 +478,13 @@ export default function AnalyticsRedesign() {
     if (!rows || rows.length === 0) return null
     return rows.reduce((sum, r) => sum + ((r.income ?? 0) - (r.expense ?? 0)), 0)
   })
-  /** What Kept is compared with: "2024", "Feb 2025", or the range before. */
+  /**
+   * What Kept is compared with: "2024", "Feb 2025", "1–22 Nov" while the month runs (the one before
+   * today's, so its year is no news and a phone's cell has no room for it), or the range before.
+   */
   const previousText = () => {
     const c = comparison()
-    if (c) return comparedLabel(period().mode === 'year' ? 'year' : 'month', c, true)
+    if (c) return comparedLabel(period().mode === 'year' ? 'year' : 'month', c, !c.partial)
     const prev = previousPeriod()
     if (!prev) return ''
     if (prev.mode === 'year') return String(prev.year)

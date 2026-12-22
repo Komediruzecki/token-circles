@@ -262,7 +262,8 @@ describe('a period still running on Analytics', () => {
       '/api/stats/monthly?from=2026-11-01&to=2026-11-21'
     )
     await vi.waitFor(() => {
-      expect(text('analytics-monthly-kept')).toMatch(/ vs 1–21 Nov 2026$/)
+      // No year on the month before today's: the line was cut for it at 360 px.
+      expect(text('analytics-monthly-kept')).toMatch(/ vs 1–21 Nov$/)
     })
   })
 

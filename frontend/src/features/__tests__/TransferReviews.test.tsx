@@ -283,7 +283,12 @@ describe('TransferReviews page', () => {
       expect(host.querySelector('[data-test-id="transfer-reviews-empty"]')).not.toBeNull()
     })
 
-    host.querySelector<HTMLButtonElement>('[data-test-id="transfer-reviews-empty-scan"]')!.click()
+    // One button for it, in the header: the empty card had a second.
+    const scans = [...host.querySelectorAll('button')].filter((b) =>
+      b.textContent?.includes('Check existing transactions')
+    )
+    expect(scans.map((b) => b.dataset.testId)).toEqual(['transfer-reviews-scan'])
+    scans[0]!.click()
 
     await vi.waitFor(() => {
       expect(scanSpy).toHaveBeenCalledWith({ dryRun: true })
@@ -549,7 +554,7 @@ describe('TransferReviews page', () => {
       host.querySelector('[data-test-id="transfer-reviews-empty"]')?.textContent ?? ''
     expect(emptyText).toContain('Every transfer between your accounts is settled.')
     expect(emptyText).not.toContain('run a scan')
-    expect(host.querySelector('[data-test-id="transfer-reviews-empty-scan"]')).toBeNull()
+    expect(host.querySelector('[data-test-id="transfer-reviews-scan"]')).toBeNull()
   })
 
   it('drops stale responses and clears previous profile data if profile switch load fails', async () => {

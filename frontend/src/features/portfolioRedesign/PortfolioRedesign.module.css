@@ -546,8 +546,9 @@
    Responsive Breakpoints
    ===================================================================== */
 @media (max-width: 1120px) {
+  /* 1 / -1, not span 12: on a phone the grid is one column, and a span would add eleven. */
   .portfolioSplitGrid > :global(*) {
-    grid-column: span 12;
+    grid-column: 1 / -1;
   }
 }
 
@@ -578,7 +579,7 @@
   }
 
   .portfolioKpiCell {
-    padding: 10px 12px;
+    padding-block: 10px;
     gap: 2px;
   }
 

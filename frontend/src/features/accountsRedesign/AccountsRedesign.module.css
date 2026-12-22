@@ -946,7 +946,7 @@
   }
 
   .accountsKpiCell {
-    padding: 9px 12px;
+    padding-block: 9px;
     gap: 2px;
   }
 
