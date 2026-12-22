@@ -351,6 +351,14 @@ export function unnamedLoansOf(
   return { count: total, message }
 }
 
+/** The rows of an import that wait at a balance check, as its dry run counts them. */
+export interface RowsThatWait {
+  /** The checks its new rows will wait at. */
+  checks: ReadonlyArray<{ rows: number; as_of_date: string; account: string | null }>
+  /** How many wait already, from an earlier import. */
+  already: number
+}
+
 /**
  * The rows an import's answer left waiting at a balance check (L4a): the list it sent, or null
  * when it sent none, or none wait.
@@ -838,6 +846,8 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
   // The rows sent would still be linked into transfers, book pending ones or wait at a balance
   // check, so an import with no new rows still changes something.
   const [sendOtherChanges, setSendOtherChanges] = createSignal(false)
+  // Of those, the ones at a balance check: said before the import, as its count leaves them out.
+  const [rowsThatWait, setRowsThatWait] = createSignal<RowsThatWait | null>(null)
   // A recount is on its way (debounced, or asked and not answered yet).
   const [countingNewRows, setCountingNewRows] = createSignal(false)
   // The dry run of every row has answered (invalid rows are unticked by then), and how many times:
@@ -2669,6 +2679,31 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
   // Row counts per filter, for the filter selector's buttons.
   const filterCounts = () => filterCountsPure(currentRows().length, previewRowSets())
 
+  // A statement whose rows another account has already (shared/otherAccount.ts): that account, how
+  // many, and the statements those rows came from.
+  const otherAccount = createMemo(() => {
+    const found = previewIssues().find((issue) => issue.kind === 'other_account')
+    if (!found) return null
+    const theirs = new Set(found.rows)
+    const files = bankFileRows()
+      .filter(({ start, count }) => {
+        const rows = Array.from({ length: count }, (_, i) => start + i).filter((i) => theirs.has(i))
+        return rows.length > 0 && rows.length * 2 >= count
+      })
+      .map(({ file }) => file)
+    return { name: found.names[0], rows: found.rows.length, files }
+  })
+  /** Points those statements at that account. They are read again after it (processBankFiles). */
+  const takeOtherAccount = () => {
+    const other = otherAccount()
+    if (!other) return
+    setBankFiles(
+      bankFiles().map((row) =>
+        other.files.includes(row.file) ? { ...row, targetAccount: other.name } : row
+      )
+    )
+  }
+
   // The rows that look like a transaction already here (shared/lookAlikes.ts). They start ticked,
   // as the app can't tell; one button leaves them all out, or brings them in again.
   const lookAlike = createMemo(
@@ -2799,6 +2834,7 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
     setNewRowCount(null)
     setNewRowsUnknown(false)
     setSendOtherChanges(false)
+    setRowsThatWait(null)
     setCountingNewRows(false)
   }
 
@@ -2820,6 +2856,7 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
     let indices: number[] = []
     let others = false
     let unknown = false
+    let waits: RowsThatWait | null = null
     if (sent.length > 0) {
       try {
         // The URL flag as well as the body's: see fetchDryRunPreview.
@@ -2841,8 +2878,10 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
         }
         const linked = Array.isArray(data?.linked_indices) ? data.linked_indices.length : 0
         const booked = Array.isArray(data?.booked_indices) ? data.booked_indices.length : 0
-        const waiting = waitingOf(data?.waiting_at_checks)?.total ?? 0
-        others = linked + booked + waiting > 0
+        const waiting = waitingOf(data?.waiting_at_checks)
+        const already = typeof data?.already_waiting === 'number' ? data.already_waiting : 0
+        if (waiting || already > 0) waits = { checks: waiting?.checks ?? [], already }
+        others = linked + booked + (waiting?.total ?? 0) > 0
       } catch {
         if (asked !== newRowsAsked) return
         unknown = true
@@ -2855,6 +2894,7 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
     setNewRowCount(unknown ? null : indices.length)
     setNewRowsUnknown(unknown)
     setSendOtherChanges(others)
+    setRowsThatWait(waits)
     setCountingNewRows(false)
   }
 
@@ -3208,6 +3248,9 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
     mirroredMoves,
     setMirroredMovesAndPreview,
     runPreviewAction,
+    otherAccount,
+    takeOtherAccount,
+    rowsThatWait,
     lookAlike,
     lookAlikesOut,
     leaveOutLookAlikes,

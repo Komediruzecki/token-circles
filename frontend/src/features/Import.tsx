@@ -460,6 +460,10 @@ export default function Import() {
         <BankImportSummary
           flow={flow}
           imported={summaryImported}
+          onOtherAccount={() => {
+            flow.takeOtherAccount()
+            void processBank()
+          }}
           onCheckColumns={() => {
             setSummary(false)
             flow.setActiveStep('mapping')

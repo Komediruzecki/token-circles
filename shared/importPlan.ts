@@ -83,6 +83,7 @@ import {
 } from './importRowChecks';
 import { importRowLabel } from './importRowLabel';
 import { LOOK_ALIKE_DAYS, lookAlikes } from './lookAlikes';
+import { otherAccounts } from './otherAccount';
 import { transactionInvariantError } from './transactionInvariant';
 import { accountNamesBank } from './bankImport/accountResolver';
 import {
@@ -755,6 +756,7 @@ export type ImportIssueKind =
   | 'pending_booked'
   | 'reverted'
   | 'look_alike'
+  | 'other_account'
   | 'sub_account_move'
   | 'sub_account_held'
   | 'excluded_counted'
@@ -1007,7 +1009,9 @@ export function importIssueMessage(
     pairs: 0,
     linked: false,
     windowDays: DEFAULT_LINK_WINDOW_DAYS,
-  }
+  },
+  /** For `other_account`: how many rows its statement has. */
+  of = rows
 ): string {
   const one = rows === 1;
   const list = listOf(names);
@@ -1057,6 +1061,13 @@ export function importIssueMessage(
       if (preview)
         return `${what} Untick ${one ? 'it if it is' : 'the ones that are'} the same payment, or ${twice}.`;
       return `${what} If ${one ? 'it is the same payment, delete one of the two' : 'they are the same payments, delete one of each pair'} in Transactions, or ${twice}.`;
+    }
+    case 'other_account': {
+      const [other, picked] = names;
+      const what = `${rows} of the ${of} rows for ${picked} ${preview ? 'are' : 'were'} in ${other} already, with the same dates and amounts. If the statement belongs to ${other},`;
+      return preview
+        ? `${what} import it there instead.`
+        : `${what} delete this import under Recent Imports and import it there.`;
     }
     case 'pending_booked':
       return preview
@@ -1135,6 +1146,7 @@ const ISSUE_GROUP: Record<ImportIssueKind, ImportIssueGroup> = {
   pending_booked: 'notes',
   reverted: 'notes',
   look_alike: 'notes',
+  other_account: 'notes',
   sub_account_move: 'read_differently',
   sub_account_held: 'read_differently',
   excluded_counted: 'notes',
@@ -2885,6 +2897,14 @@ export function planImport(
     amount: row.amount,
     date: row.date,
   });
+  const ledgerRowOfStored = (stored: ExistingImportTransaction): LedgerRow => ({
+    type: text(stored.type),
+    account: stored.account_id ?? null,
+    transferAccount: stored.transfer_account_id ?? null,
+    currency: currencyOf(stored.currency, defaultCurrency),
+    amount: Number(stored.amount),
+    date: readImportDate(stored.date) || text(stored.date),
+  });
   const recognisedAs = new Map<ExistingImportTransaction, LedgerRow[]>();
   for (const row of resolved) {
     const stored = matched.get(row.index)?.transaction ?? unsourcedMatch.get(row.index);
@@ -2903,19 +2923,32 @@ export function planImport(
       // Imported, by a runtime that has no source for it: where it came from is not known.
       if (stored.imported && sources.length === 0) return [];
       return {
+        ...ledgerRowOfStored(stored),
         item: stored,
-        type: text(stored.type),
-        account: stored.account_id ?? null,
-        transferAccount: stored.transfer_account_id ?? null,
-        currency: currencyOf(stored.currency, defaultCurrency),
-        amount: Number(stored.amount),
-        date: readImportDate(stored.date) || text(stored.date),
         sources,
         recognised: recognisedAs.get(stored) ?? [],
       };
     }),
     connection.statement ? 'statement' : 'ledger'
   );
+
+  // 6c. A statement read into the wrong account: another one has most of its rows already
+  // (shared/otherAccount.ts). A row that waits at a balance check of the picked account is one of
+  // them as much as a row that would be added there.
+  const notHere = new Set([...plannedRows, ...checkedPeriod].map((row) => row.index));
+  const elsewhere = connection.statement
+    ? otherAccounts(
+        resolved.map((row) => ({
+          account: statementAccountOf(row),
+          way: statementSideOf(row) === 'from' ? 'out' : 'in',
+          currency: row.currency,
+          amount: row.amount,
+          date: row.date,
+          here: !notHere.has(row.index),
+        })),
+        catalog.transactions.map(ledgerRowOfStored)
+      ).map((found) => ({ ...found, rows: found.rows.map((at) => resolved[at]!.index) }))
+    : [];
 
   // 7. What the person should know. One issue per kind of reading, counted over the rows that
   // will be imported, one for the moves recorded twice, and one note per value set to Account
@@ -2939,6 +2972,17 @@ export function planImport(
     note('look_alike', survivors[at]!.index, text(stored.description).trim());
   }
   const issues: ImportIssue[] = [];
+  // First, a statement whose rows are in another account: everything below is about its rows.
+  for (const { picked, other, rows: indices, of } of elsewhere) {
+    const names = [nameById.get(other) ?? '', nameById.get(picked) ?? ''];
+    issues.push({
+      kind: 'other_account',
+      group: ISSUE_GROUP.other_account,
+      rows: indices,
+      names,
+      message: importIssueMessage('other_account', indices.length, names, preview, undefined, of),
+    });
+  }
   for (const [kind, { rows: indices, names }] of grouped) {
     issues.push({
       kind,

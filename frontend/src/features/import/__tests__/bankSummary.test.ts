@@ -162,3 +162,84 @@ describe('the summary', () => {
     expect(none.notes).toEqual(['Check the columns to see why.'])
   })
 })
+
+describe('rows at a balance check, which the count leaves out', () => {
+  const two = {
+    files: [file('n26')],
+    rows: rows(['2026-09-01', '2026-09-02', '2026-09-20']),
+    dateColumn: 0,
+    selected: all(3),
+    alreadyHere: [],
+    invalid: 0,
+    newCategories: [],
+  }
+  const check = (count: number) => ({ rows: count, as_of_date: '2026-09-10', account: 'Main' })
+
+  it('are said before the import, by check', () => {
+    const s = bankSummary(
+      { ...two, newRows: [2], rowsThatWait: { checks: [check(2)], already: 0 } },
+      THIS_YEAR
+    )
+    expect(s.line).toBe('N26 file recognised: 1 entry, 20\u00a0Sep.')
+    expect(s.notes).toEqual([
+      'Goes into Main.',
+      '2 entries will wait at your 10 Sep 2026 check on Main, for you to import or skip.',
+    ])
+  })
+
+  it('leave nothing to go in right away when they are all of it', () => {
+    const s = bankSummary(
+      {
+        ...two,
+        alreadyHere: [2],
+        newRows: [],
+        rowsThatWait: { checks: [check(1)], already: 0 },
+      },
+      THIS_YEAR
+    )
+    expect(s.line).toBe('N26 file recognised: nothing goes in right away.')
+    expect(s.notes).toEqual([
+      '1 entry will wait at your 10 Sep 2026 check on Main, for you to import or skip.',
+      '1 entry in it is here already and stays as it is.',
+    ])
+  })
+
+  it('are not called here already while they wait from an earlier import', () => {
+    const s = bankSummary(
+      { ...two, newRows: [], rowsThatWait: { checks: [], already: 3 } },
+      THIS_YEAR
+    )
+    expect(s.line).toBe('N26 file recognised: nothing new to import.')
+    expect(s.notes).toEqual(['3 entries wait at a balance check already.'])
+  })
+})
+
+describe('a statement whose rows are in another account', () => {
+  const input = (files: BankFileRow[], theirs: BankFileRow[]) =>
+    bankSummary(
+      {
+        files,
+        rows: rows(['2026-09-01', '2026-09-02', '2026-09-20']),
+        dateColumn: 0,
+        selected: all(3),
+        alreadyHere: [],
+        invalid: 0,
+        newCategories: [],
+        otherAccount: { name: 'Everyday', rows: 12, files: theirs.map((row) => row.file) },
+      },
+      THIS_YEAR
+    ).otherAccount
+
+  it('asks whether it belongs there, by its name when several were read together', () => {
+    const [n26, revolut] = [file('n26'), file('revolut')]
+    expect(input([n26], [n26])).toBe(
+      '12 entries are in Everyday already, with the same dates and amounts. Does this statement belong there?'
+    )
+    expect(input([n26, revolut], [revolut])).toBe(
+      '12 entries are in Everyday already, with the same dates and amounts. Does revolut.csv belong there?'
+    )
+    expect(input([n26, revolut], [n26, revolut])).toBe(
+      '12 entries are in Everyday already, with the same dates and amounts. Do n26.csv and revolut.csv belong there?'
+    )
+  })
+})

@@ -13,9 +13,10 @@
  * count is in (or when it could not be had), the rows picked, less those here already. The dates
  * are those rows' first and last day.
  */
+import { willWaitAtCheckLine } from '../../../../shared/checkedPeriod'
 import { bankLabel, counted, dateRangeText, listed } from '../../components/onboarding/FirstImport'
 import { namesItsAccounts } from './importFlow'
-import type { BankFileRow } from './importFlow'
+import type { BankFileRow, RowsThatWait } from './importFlow'
 
 /**
  * Whether these statements open on the summary: each from a bank the app knows, none naming its
@@ -45,12 +46,18 @@ export interface BankSummaryInput {
    * newRowIndices). Null while that count is on its way or could not be had.
    */
   newRows?: readonly number[] | null
+  /** The rows that wait at a balance check, which the count leaves out. */
+  rowsThatWait?: RowsThatWait | null
+  /** The account that has most of a statement's rows, when it is not the one picked for it. */
+  otherAccount?: { name: string; rows: number; files: readonly File[] } | null
   /** The rows that look like a transaction already here, with its text, and whether they stay out. */
   lookAlike?: { rows: readonly number[]; names: readonly string[]; out: boolean } | null
 }
 
 export interface BankSummary {
   line: string
+  /** Asks whether the statement belongs to the account that has its rows already. */
+  otherAccount: string | null
   notes: string[]
   /** The rows that look like a transaction already here, which a button leaves out. */
   lookAlike: string | null
@@ -63,6 +70,29 @@ function someOf(names: readonly string[]): string {
   const shown = names.slice(0, 3)
   const more = names.length - shown.length
   return listed(more > 0 ? [...shown, `${more} more`] : shown)
+}
+
+function otherAccountText(input: BankSummaryInput): string | null {
+  const found = input.otherAccount
+  if (!found) return null
+  const which =
+    input.files.length === 1 || found.files.length === 0
+      ? 'this statement'
+      : listed(found.files.map((file) => file.name))
+  const verb = input.files.length > 1 && found.files.length > 1 ? 'Do' : 'Does'
+  return `${entries(found.rows)} are in ${found.name} already, with the same dates and amounts. ${verb} ${which} belong there?`
+}
+
+/** What waits at a balance check: said before the import, since its count leaves it out. */
+function waitNotes(waits: BankSummaryInput['rowsThatWait']): string[] {
+  if (!waits) return []
+  const notes = waits.checks.map((check) => willWaitAtCheckLine(check, ['entry', 'entries']))
+  if (waits.already > 0) {
+    notes.push(
+      `${entries(waits.already)} ${waits.already === 1 ? 'waits' : 'wait'} at a balance check already.`
+    )
+  }
+  return notes
 }
 
 function lookAlikeText(found: BankSummaryInput['lookAlike']): string | null {
@@ -81,6 +111,8 @@ export function bankSummary(
   thisYear = new Date().getFullYear()
 ): BankSummary {
   const lookAlike = lookAlikeText(input.lookAlike)
+  const otherAccount = otherAccountText(input)
+  const waits = waitNotes(input.rowsThatWait)
   const banks = [...new Set(input.files.map((f) => bankLabel(f.bankId)).filter(Boolean))]
   const recognised = `${listed(banks)} ${input.files.length === 1 ? 'file' : 'files'} recognised`
 
@@ -100,7 +132,25 @@ export function bankSummary(
     if (!to || day > to) to = day
   }
 
+  const hereNote =
+    here.size === 0
+      ? []
+      : [
+          here.size === 1
+            ? '1 entry in it is here already and stays as it is.'
+            : `${entries(here.size)} in it are here already and stay as they are.`,
+        ]
+
   if (count === 0) {
+    if (waits.length > 0) {
+      const later = (input.rowsThatWait?.checks.length ?? 0) > 0
+      return {
+        line: `${recognised}: ${later ? 'nothing goes in right away' : 'nothing new to import'}.`,
+        otherAccount,
+        notes: [...waits, ...hereNote],
+        lookAlike,
+      }
+    }
     // The dry run found nothing new in rows it could import: they are all here already.
     const allHere =
       here.size > 0 ||
@@ -108,16 +158,18 @@ export function bankSummary(
     return allHere
       ? {
           line:
-            here.size > 0
+            here.size > 1
               ? `${recognised}: all ${entries(here.size)} in it are here already.`
               : `${recognised}: every entry in it is here already.`,
+          otherAccount,
           notes: [],
           lookAlike,
         }
       : input.lookAlike?.out === true && input.lookAlike.rows.length > 0
-        ? { line: `${recognised}: nothing new to import.`, notes: [], lookAlike }
+        ? { line: `${recognised}: nothing new to import.`, otherAccount, notes: [], lookAlike }
         : {
             line: `${recognised}, but none of its rows can be imported as they are.`,
+            otherAccount,
             notes: ['Check the columns to see why.'],
             lookAlike,
           }
@@ -128,13 +180,7 @@ export function bankSummary(
   const notes: string[] = []
   if (accounts.length > 0) notes.push(`Goes into ${listed(accounts)}.`)
   if (input.newCategories.length > 0) notes.push(`New categories: ${someOf(input.newCategories)}.`)
-  if (here.size > 0) {
-    notes.push(
-      here.size === 1
-        ? '1 entry in it is here already and stays as it is.'
-        : `${entries(here.size)} in it are here already and stay as they are.`
-    )
-  }
+  notes.push(...hereNote, ...waits)
   if (input.invalid > 0) {
     notes.push(
       input.invalid === 1
@@ -144,6 +190,7 @@ export function bankSummary(
   }
   return {
     line: `${recognised}: ${entries(count)}${dates}.`,
+    otherAccount,
     notes,
     lookAlike,
   }

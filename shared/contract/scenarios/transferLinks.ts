@@ -222,6 +222,59 @@ export const transferLinks = [
   ),
 
   scenario(
+    'a statement read into another account than its own names the account that has its rows',
+    async (api, expect) => {
+      const ids = await accountsFor(api, expect, ['Checking', 'Jar']);
+      const bookings = [
+        ['2026-03-02', 'POS QUIMBY BAKERY 123', '-12.50'],
+        ['2026-03-03', 'POS ZORBLATT TRAMS', '-1.50'],
+        ['2026-03-05', 'POS FENNWICK BOOKS', '-21.40'],
+      ];
+      const statementOf = (name: string) => ({
+        rows: bookings.map(([date, text, amount]) => [date, text, amount, '', name, 'Expense', '']),
+        options: {
+          source: { kind: 'csv', ref: 'march.csv', statement: true },
+          statementAccounts: bookings.map(() => name),
+        },
+      });
+      const own = statementOf('Checking');
+      expect(
+        await run(api, expect, own.rows, { ...own.options, importId: 'its-own' })
+      ).toMatchObject({ imported: 3, issues: [] });
+
+      const wrong = statementOf('Jar');
+      const preview = await run(api, expect, wrong.rows, { ...wrong.options, dry_run: true });
+      expect(preview).toMatchObject({ imported: 3, duplicates: 0 });
+      expect(preview.issues).toEqual([
+        {
+          kind: 'other_account',
+          group: 'notes',
+          rows: [0, 1, 2],
+          names: ['Checking', 'Jar'],
+          message:
+            '3 of the 3 rows for Jar are in Checking already, with the same dates and amounts. If the statement belongs to Checking, import it there instead.',
+        },
+      ]);
+      // It only says so: the person may keep two accounts whose bookings match.
+      const kept = await run(api, expect, wrong.rows, {
+        ...wrong.options,
+        importId: 'not-its-own',
+      });
+      expect(kept).toMatchObject({ imported: 3 });
+      expect(kept.issues.map((issue: Json) => issue.message)).toEqual([
+        '3 of the 3 rows for Jar were in Checking already, with the same dates and amounts. If the statement belongs to Checking, delete this import under Recent Imports and import it there.',
+      ]);
+      expectMoney(expect, await balanceOf(api, expect, ids.Checking), 964.6, 'Checking');
+      expectMoney(expect, await balanceOf(api, expect, ids.Jar), -35.4, 'Jar');
+
+      // Read into its own account again, it is all there, with nothing to say.
+      expect(
+        await run(api, expect, own.rows, { ...own.options, importId: 'its-own-again' })
+      ).toMatchObject({ imported: 0, duplicates: 3, issues: [] });
+    }
+  ),
+
+  scenario(
     'a statement row that looks like one added in the app imports, and the import names it',
     async (api, expect) => {
       const ids = await accountsFor(api, expect, ['Checking', 'Jar']);

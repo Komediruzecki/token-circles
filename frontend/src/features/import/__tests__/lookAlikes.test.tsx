@@ -85,6 +85,7 @@ async function openStatement(
         <BankImportSummary
           flow={flow}
           imported={() => false}
+          onOtherAccount={() => undefined}
           onCheckColumns={() => undefined}
           onCancel={() => undefined}
         />
