@@ -458,6 +458,17 @@ export function perMonth(total: number, months: number): number {
   return months > 1 ? total / months : total
 }
 
+/**
+ * The days of the period the figures count: up to today while it runs, as the Dashboard counts a
+ * running month (shared/periodComparison.ts `current`), else all of them. A period not begun keeps
+ * its days. The monthly totals stopped at today (monthlyFetchWindow) and spending by category, its
+ * trace and the Transactions they open did not, so a row dated later this month was in the
+ * categories and not in the totals beside them.
+ */
+export function countedWindow(figures: DayWindow, today: string): DayWindow {
+  return figures.from <= today && figures.to > today ? { from: figures.from, to: today } : figures
+}
+
 /** The window to ask monthly stats for: both windows, ending today at the latest. */
 export function monthlyFetchWindow(figures: DayWindow, chart: DayWindow, today: string): DayWindow {
   const from = figures.from < chart.from ? figures.from : chart.from

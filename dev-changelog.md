@@ -9,6 +9,23 @@ All notable changes to Token Circles are documented here. The format is based on
 
 ## [Unreleased]
 
+### Analytics counts a running period's days up to today in every figure
+
+- `AnalyticsRedesign.tsx`: the totals and Kept's comparison already stopped at today
+  (`monthlyFetchWindow` caps GET /api/stats/monthly, and the previous side is
+  `periodComparison`'s). Spending and income by category (`/api/analytics/category-trends`), the
+  metric and category traces' Open in Transactions, and the tag banner's link read the whole
+  period (`figuresWindow`), so on 15 December a row dated the 28th was in "Where it went" and not
+  in the totals beside it: "Top 1 categories account for 100% of your €40 spending" over "Sample
+  Groceries €540.00". They read `countedWindow` (`analyticsMath.ts`) now: the period's days up to
+  today while it runs, the Dashboard's rule (`shared/periodComparison.ts` `current`), all of them
+  once it is over, and a period not begun as it is. The heatmap keeps its whole year.
+- The figures' info panels name the day they count to while the period runs: "December 2026",
+  "Up to 15 Dec 2026". Analytics has no export of its own; the household view reads the same
+  window for every selected profile.
+- Tests: `analyticsRunningPeriod.test.tsx` (the real local-first router, rows dated later this
+  month in one profile and in two), and `countedWindow` in `analyticsMath.test.ts`.
+
 ### What the Dashboard says about months: like-for-like changes, a bar for every month, a month that has not started (#922)
 
 An audit found that a change line compared a month still running with the whole month before: on

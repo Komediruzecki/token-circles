@@ -12,6 +12,7 @@ import {
   buildQuarters,
   buildYearMonths,
   categoryShareOfExpensesPct,
+  countedWindow,
   hasAnyYearData,
   heatDaysFromDates,
   incomeSourceList,
@@ -447,5 +448,15 @@ describe('stripZeroCents', () => {
     expect(stripZeroCents(usd(1235, 'JPY'))).toBe('¥1,235')
     expect(stripZeroCents(usd(1000, 'JPY'))).toBe('¥1,000')
     expect(stripZeroCents(usd(1234.5))).toBe('$1,234.50')
+  })
+})
+
+describe('countedWindow', () => {
+  it('stops a running period at today, and leaves a finished or future one whole', () => {
+    const december = { from: '2026-12-01', to: '2026-12-31' }
+    expect(countedWindow(december, '2026-12-15')).toEqual({ from: '2026-12-01', to: '2026-12-15' })
+    expect(countedWindow(december, '2026-12-31')).toEqual(december)
+    expect(countedWindow(december, '2027-01-02')).toEqual(december)
+    expect(countedWindow(december, '2026-11-30')).toEqual(december)
   })
 })
