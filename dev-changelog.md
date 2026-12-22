@@ -57,6 +57,9 @@ All notable changes to Token Circles are documented here. The format is based on
   worked out and drawn a part to a task (`PARTS` in `progressData.ts`), and a print in its sheet a
   task after the sheet. On the page a month's woven strands are one path, so a print there is 106
   elements instead of 250; its lines are the same.
+- **Nothing drawn moves again.** The parts come from the top down, each once what is over it stands
+  still (`data-waiting` keeps the place of one not drawn yet), so the page's layout shift is under
+  0.05 on a load. `#progress/prints` is held at the prints from when they are drawn.
 - **Tests.** `features/progress/__tests__/` covers the drawings, advice, prints, years, badges and
   album; `progressCircles.test.tsx` the circles' sheet and history; `guidancePath` and `printsMoney`
   the words and sums. In the browser, `circles-layout.spec.ts` holds the seven names apart from 320

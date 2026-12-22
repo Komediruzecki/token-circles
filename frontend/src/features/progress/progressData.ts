@@ -5,7 +5,7 @@
  * **A year here is a print's twelve months**, whichever month they start in, so the figures beside
  * a print are always of the months drawn on it.
  */
-import { createEffect, createMemo, createSignal, onCleanup, untrack } from 'solid-js'
+import { createEffect, createMemo, createSignal, onCleanup } from 'solid-js'
 import { paceToNext, pathCircles } from '../../../../shared/guidance/path'
 import { buildAdvice } from '../../core/achievements/advice'
 import { ACHIEVEMENTS } from '../../core/achievements/definitions'
@@ -25,9 +25,9 @@ import type { Span } from '../../core/prints/money'
 /** Money in whole units of the base currency, as the page writes it everywhere. */
 export const whole = (amount: number): string => formatWholeCurrency(amount)
 
-/** The page's parts in the order they are drawn, after its title, the circles and the next step. */
+/** The page's parts in the order they are drawn, after its title and the circles. */
 const PARTS = {
-  /** How many circles are reached. */
+  /** The next step, and how many circles are reached. */
   reached: 1,
   /** What to look at this month. */
   look: 2,
@@ -41,7 +41,11 @@ const PARTS = {
   badges: 7,
 } as const
 
-export function createProgressData() {
+/** How long the parts wait for the circles before they are drawn without them. */
+const LATE_MS = 8000
+
+/** `measured`: whether the page knows its own width yet, without which nothing on it is drawn. */
+export function createProgressData(measured: () => boolean = () => true) {
   const guidance = useGuidance('progress')
   const explore = () =>
     import.meta.env.MODE !== 'production' && !activeIsReadOnly() && exploreAllLevels()
@@ -61,25 +65,23 @@ export function createProgressData() {
 
   /**
    * The page is worked out and drawn a part to a task (PARTS), so a slow phone never stands still
-   * for long (scripts/prints-perf.mjs). All but the first need a snapshot and wait for one. Until
-   * its turn a part that would move the page holds its place.
+   * for long (scripts/prints-perf.mjs). They come from the top down, once the circles are known and
+   * their drawing has its size, so nothing on screen is moved by what comes after it. Where the
+   * circles don't come (a read that failed), the rest does after a while.
    */
   const [part, setPart] = createSignal(0)
-  const known = createMemo(() => snapshot() !== null)
+  const ready = createMemo(() => measured() && view() !== null)
   createEffect(() => {
-    const last = known() ? PARTS.badges : PARTS.reached
-    let later = 0
     const next = () => {
-      if (setPart((n) => Math.min(n + 1, last)) < last) later = window.setTimeout(next, 0)
+      if (setPart((n) => n + 1) < PARTS.badges) later = window.setTimeout(next, 0)
     }
-    later = window.setTimeout(next, 0)
+    if (!ready()) setPart(0)
+    let later = window.setTimeout(next, ready() ? 0 : LATE_MS)
     onCleanup(() => {
       clearTimeout(later)
     })
   })
   const partIsIn = (name: keyof typeof PARTS): boolean => part() >= PARTS[name]
-  /** The badges don't wait for a snapshot: without one they are drawn at once, and stay. */
-  const badgesIn = createMemo<boolean>((was) => was || !untrack(known) || partIsIn('badges'), false)
   const shelfRead = createMemo(() => {
     const s = snapshot()
     if (!s || !partIsIn('months')) return null
@@ -167,7 +169,6 @@ export function createProgressData() {
     snapshot,
     streak,
     partIsIn,
-    badgesIn,
     readOnly: activeIsReadOnly,
     explore,
     view,

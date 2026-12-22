@@ -6,10 +6,7 @@
 import { render } from 'solid-js/web'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mergeAnswers, readAnswers } from '../../../../shared/guidance/answers'
-import { placeCircle } from '../../../../shared/guidance/circles'
-import { ledgerRows, ledgerStatus } from '../../../../shared/guidance/ledger'
-import { nextStepOf, nextStepOnceHidden } from '../../../../shared/guidance/nextStep'
-import { facts, words } from '../../core/__tests__/guidanceFixtures'
+import { facts, viewOf } from '../../core/__tests__/guidanceFixtures'
 import type { JSX } from 'solid-js'
 import type { AnswerChanges, Answers } from '../../../../shared/guidance/answers'
 import type { GuidanceFacts, WindowCategory } from '../../../../shared/guidance/facts'
@@ -79,27 +76,6 @@ import {
 } from '../../core/spotlightStore'
 import Progress from '../Progress'
 
-/** The view the store would answer for `f`. */
-function viewOf(f: GuidanceFacts, gate = false, answers: Answers = {}): GuidanceView {
-  const placement = placeCircle(f, { freeMoney: gate })
-  // The stored categories behind the window's, as the snapshot holds them.
-  const categories = (f.windowCategories ?? []).map(({ id, name, type }) => ({ id, name, type }))
-  return {
-    profileId: 1,
-    snapshot: { categories } as never,
-    inputs: { profileId: 1, answers, withdrawalRatePct: 4, currency: 'EUR', holdings: 0 },
-    gate,
-    region: { region: f.region as 'EU27', reason: 'fallback', via: null },
-    facts: f,
-    placement,
-    rows: ledgerRows(placement, f, words),
-    status: ledgerStatus(placement, f, words),
-    next: nextStepOf({ placement, facts: f, orientation: null, words }),
-    nextOnceHidden: nextStepOnceHidden({ placement, facts: f, orientation: null, words }),
-    words,
-  }
-}
-
 let host: HTMLDivElement
 let dispose: (() => void) | undefined
 beforeEach(() => {
@@ -153,15 +129,33 @@ function changed(oldURL: string) {
 const tick = () => new Promise((resolve) => setTimeout(resolve, 0))
 
 describe('before the circles are worked out', () => {
-  it('keeps the places of the next step and the circles, and says it is working them out', () => {
+  it('says so where they will be, and keeps the places of what comes under them unseen', () => {
     const c = mount(() => <Progress />)
-    expect(q(c, '[data-tour="progress-next-step"]').textContent).toContain(
+    expect(q(c, '[data-tour="progress-circles"] [aria-busy]').textContent).toBe(
       'Working it out from your numbers.'
     )
-    expect(q(c, '[data-tour="progress-circles"] [aria-busy]')).not.toBeNull()
+    for (const part of ['progress-next-step', 'progress-prints'])
+      expect(q(c, `[data-tour="${part}"]`).closest('[data-waiting]'), part).not.toBeNull()
+    expect(q(c, '[data-test-id="progress-badges"]')).toBeNull()
     expect(q(c, '[data-tour="progress-circles"]').getAttribute('aria-label')).toBe(
       'Your seven circles.'
     )
+  })
+})
+
+describe('circles that never come', () => {
+  it('leave the rest of the page to be drawn after a while', () => {
+    vi.useFakeTimers()
+    try {
+      const c = mount(() => <Progress />)
+      vi.advanceTimersByTime(7000)
+      expect(q(c, '[data-test-id="progress-badges"]')).toBeNull()
+      vi.advanceTimersByTime(2000)
+      expect(q(c, '[data-test-id="progress-badges"]')).not.toBeNull()
+      expect(q(c, '[data-waiting]')).toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })
 

@@ -14,7 +14,11 @@ import Progress from '../../Progress'
 
 vi.mock('../../../core/prints/share', () => ({ sharePrint: vi.fn() }))
 vi.mock('../../../core/toastStore', () => ({ addToast: vi.fn() }))
-vi.mock('../../../core/guidance', () => ({ useGuidance: () => () => null, takeAnswers: vi.fn() }))
+vi.mock('../../../core/guidance', async () => {
+  const { facts, viewOf } = await import('../../../core/__tests__/guidanceFixtures')
+  const view = viewOf(facts())
+  return { useGuidance: () => () => view, takeAnswers: vi.fn() }
+})
 vi.mock('../../../core/achievementsStore', async () => {
   const { createSignal } = await import('solid-js')
   const [snapshot, setSnapshot] = createSignal<unknown>(null)

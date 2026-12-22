@@ -97,7 +97,9 @@ function sheetAt(hash: string): SheetView | null {
 
 export default function Progress(): JSX.Element {
   const palette = usePagePalette('progress')
-  const data = createProgressData()
+  /** The page's own width: the rail opens and folds, so the window's says little. */
+  const [width, setWidth] = createSignal(0)
+  const data = createProgressData(() => width() > 0)
 
   const [sheet, setSheet] = createSignal(sheetAt(window.location.hash), {
     equals: (a, b) => sheetHash(a) === sheetHash(b),
@@ -113,8 +115,6 @@ export default function Progress(): JSX.Element {
     last = sheet() ?? last
   })
 
-  /** The page's own width: the rail opens and folds, so the window's says little. */
-  const [width, setWidth] = createSignal(0)
   const size = () => (width() >= WIDE ? 'wide' : 'phone')
   /** --pt-gutter (styles/themes/patina.css), for the line of years, which is drawn to its width. */
   const gutter = () => (width() < 360 ? 16 : 20)
@@ -162,11 +162,13 @@ export default function Progress(): JSX.Element {
     })
   })
 
-  /** `#progress/prints`: the page at its prints, held there while the page fills in. */
+  /** `#progress/prints`: the page at its prints, and held there once they are drawn. */
   let release: (() => void) | undefined
   const toPrints = () => {
     release?.()
-    release = scrollAndHold(() => document.getElementById('progress-sec-prints'))
+    const prints = () => document.getElementById('progress-sec-prints')
+    if (!data.partIsIn('print')) prints()?.scrollIntoView({ block: 'start' })
+    release = scrollAndHold(() => (data.partIsIn('print') ? prints() : null))
   }
   onCleanup(() => release?.())
 
@@ -326,11 +328,12 @@ export default function Progress(): JSX.Element {
       data-size={size()}
       data-test-id="progress-page"
     >
-      <Show when={data.partIsIn('laces') || data.badgesIn() || sheet() !== null}>
+      <Show when={data.partIsIn('laces') || sheet() !== null}>
         <Laces />
       </Show>
       <div ref={ruler} aria-hidden="true" />
-      <div class={styles.column}>
+      {/* A frame goes by before the width is known, and with it which of its two shapes this is. */}
+      <div class={styles.column} data-waiting={width() > 0 ? undefined : ''}>
         <header class={styles.top}>
           <h1 data-test-id="progress-header" data-tour="progress-header">
             Progress
@@ -354,7 +357,11 @@ export default function Progress(): JSX.Element {
           >
             <Show
               when={width() > 0 ? data.circles() : null}
-              fallback={<div class={styles.pathPending} aria-busy="true" />}
+              fallback={
+                <div class={styles.pathPending} aria-busy="true">
+                  <p>Working it out from your numbers.</p>
+                </div>
+              }
             >
               {(circles) => (
                 <Growth
@@ -366,16 +373,16 @@ export default function Progress(): JSX.Element {
               )}
             </Show>
           </div>
-          <div class={styles.leadText}>
+          {/* Beside the drawing it stands in the middle, so there it waits for its last part. */}
+          <div
+            class={styles.leadText}
+            data-waiting={data.partIsIn(size() === 'wide' ? 'look' : 'reached') ? undefined : ''}
+          >
             <Show when={!data.readOnly()}>
               <div data-tour="progress-next-step" data-test-id="progress-next-step">
                 <Show
                   when={data.view()}
-                  fallback={
-                    <div class={styles.nextPending} aria-busy="true">
-                      <p>Working it out from your numbers.</p>
-                    </div>
-                  }
+                  fallback={<div class={styles.nextPending} aria-busy="true" />}
                 >
                   {(view) => (
                     <NextStepPart
@@ -417,7 +424,11 @@ export default function Progress(): JSX.Element {
           </div>
         </div>
 
-        <div id="progress-sec-prints" class={styles.anchor}>
+        <div
+          id="progress-sec-prints"
+          class={styles.anchor}
+          data-waiting={data.partIsIn('print') ? undefined : ''}
+        >
           <YearPart data={data} narrow={width() < 430} />
         </div>
         <YearsPart
@@ -425,7 +436,7 @@ export default function Progress(): JSX.Element {
           width={(size() === 'wide' ? width() : Math.min(COLUMN, width() || COLUMN)) - 2 * gutter()}
           tall={size() === 'wide' ? 150 : 88}
         />
-        <Show when={data.badgesIn()}>
+        <Show when={data.partIsIn('badges')}>
           <BadgesPart data={data} shown={size() === 'wide' ? 8 : 4} />
         </Show>
       </div>

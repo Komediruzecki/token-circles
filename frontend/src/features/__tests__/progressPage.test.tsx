@@ -8,8 +8,12 @@ vi.mock('../../core/appStore', async (importOriginal) => {
   const actual = await importOriginal<typeof AppStoreModule>()
   return { ...actual, setPage: vi.fn() }
 })
-// The circles have tests of their own (progressCircles.test.tsx); here they are not worked out yet.
-vi.mock('../../core/guidance', () => ({ useGuidance: () => () => null, takeAnswers: vi.fn() }))
+// The circles have tests of their own (progressCircles.test.tsx); here they stand still.
+vi.mock('../../core/guidance', async () => {
+  const { facts, viewOf } = await import('../../core/__tests__/guidanceFixtures')
+  const view = viewOf(facts())
+  return { useGuidance: () => () => view, takeAnswers: vi.fn() }
+})
 const thisMonth = new Date().toISOString().slice(0, 7)
 const today = new Date().toISOString().slice(0, 10)
 const month = (m: string, n = 3, over: Record<string, unknown> = {}) =>
@@ -288,12 +292,17 @@ describe('#progress/prints', () => {
     // The address's own hashchange fires a task later; let it pass before the page mounts.
     await new Promise((resolve) => setTimeout(resolve, 0))
     await mount(() => <Progress />)
-    vi.useFakeTimers()
+    // At once, and again when what is over them stands and they are drawn.
     expect(scrolled).toEqual(['progress-sec-prints'])
+    await vi.waitFor(() => {
+      expect(scrolled).toHaveLength(2)
+    })
+    vi.useFakeTimers()
+    scrolled = []
     // Asked again from a toast while there: the page is told again and scrolls back.
     vi.advanceTimersByTime(5000)
     window.dispatchEvent(new HashChangeEvent('hashchange'))
-    expect(scrolled).toEqual(['progress-sec-prints', 'progress-sec-prints'])
+    expect(scrolled).toEqual(['progress-sec-prints'])
   })
 
   it('leaves the page where it is on its plain address', async () => {

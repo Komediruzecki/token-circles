@@ -19,12 +19,47 @@ import type { Page } from '@playwright/test'
 const PHONE = { width: 390, height: 844 }
 const DESKTOP = { width: 1280, height: 800 }
 
-/** The example profile's prints, on Progress at its newest one. */
-async function examplePrints(page: Page): Promise<void> {
-  await gotoServerless(page, 'progress/prints', 'progress-header')
+/**
+ * The example profile's prints, on Progress. Not at `#progress/prints`: that address holds the
+ * page at its prints for three seconds, against a test that scrolls by script.
+ */
+async function examplePrints(page: Page, address = 'progress'): Promise<void> {
+  await gotoServerless(page, address, 'progress-header')
   await expect(page.getByTestId('prints-seal')).toHaveAttribute('data-kind', 'print', {
     timeout: 60_000,
   })
+}
+
+/** Where `ids` are once the page stands still: in the same places twice, 100 ms apart. */
+async function standing(page: Page, ...ids: string[]) {
+  const read = () =>
+    page.evaluate(
+      (all) =>
+        all.map((id) => {
+          const el = document.querySelector(`[data-test-id="${id}"]`)!
+          const { x, y, width, height } = el.getBoundingClientRect()
+          return { x, y, width, height }
+        }),
+      ids
+    )
+  let boxes: Awaited<ReturnType<typeof read>> = []
+  await expect
+    .poll(
+      async () => {
+        const before = JSON.stringify(boxes)
+        boxes = await read()
+        return JSON.stringify(boxes) === before
+      },
+      { intervals: [100], timeout: 15_000 }
+    )
+    .toBe(true)
+  return boxes
+}
+
+/** As a phone a sixth as fast as this machine. */
+async function slowly(page: Page): Promise<void> {
+  const session = await page.context().newCDPSession(page)
+  await session.send('Emulation.setCPUThrottlingRate', { rate: 6 })
 }
 
 async function inTheme(page: Page, theme: 'light' | 'dark'): Promise<void> {
@@ -71,8 +106,7 @@ test.describe('Prints as drawn', () => {
     await examplePrints(page)
     for (const width of [320, 360, 390]) {
       await page.setViewportSize({ width, height: 844 })
-      const seal = (await page.getByTestId('prints-seal').boundingBox())!
-      const kept = (await page.getByTestId('prints-kept').boundingBox())!
+      const [seal, kept] = await standing(page, 'prints-seal', 'prints-kept')
       expect(kept.y, `${width}: the figures under the seal`).toBeGreaterThanOrEqual(
         seal.y + seal.height
       )
@@ -192,8 +226,7 @@ test.describe('Prints as drawn', () => {
   test('26 prints at 1280: the seal beside its figures', async ({ page }) => {
     await page.setViewportSize(DESKTOP)
     await examplePrints(page)
-    const seal = (await page.getByTestId('prints-seal').boundingBox())!
-    const kept = (await page.getByTestId('prints-kept').boundingBox())!
+    const [seal, kept] = await standing(page, 'prints-seal', 'prints-kept')
     expect(kept.x).toBeGreaterThanOrEqual(seal.x + seal.width)
     expect(kept.y).toBeLessThan(seal.y + seal.height)
   })
@@ -216,7 +249,7 @@ test.describe('Prints as drawn', () => {
       page,
     }) => {
       await page.setViewportSize({ width, height: PHONE.height })
-      await examplePrints(page)
+      await examplePrints(page, 'progress/prints')
       const heading = page.getByTestId('prints-title')
       const menu = page.getByRole('button', { name: 'Toggle sidebar' })
       await expect(menu).toBeVisible()
@@ -264,12 +297,11 @@ test.describe('Prints as drawn', () => {
   }) => {
     const context = await browser.newContext({ viewport: PHONE, hasTouch: true, isMobile: true })
     const page = await context.newPage()
+    await slowly(page)
     await examplePrints(page)
-    const strip = page.getByTestId('progress-years-strip')
-    await strip.evaluate((el) => {
+    await page.getByTestId('progress-years-strip').evaluate((el) => {
       el.scrollIntoView({ block: 'center' })
     })
-    const { x, y, width, height } = (await strip.boundingBox())!
     const read = page.getByTestId('progress-year-row').locator('b')
     const range = page.getByTestId('progress-year-range')
     const last = Number(await range.getAttribute('max'))
@@ -283,6 +315,8 @@ test.describe('Prints as drawn', () => {
         touchPoints: at === undefined ? [] : [{ x: x + at * width, y: y + height / 2 }],
       })
     await expect(read).toHaveText(String(years[1] - 1))
+    // Measured last thing before the finger comes down.
+    const [{ x, y, width, height }] = await standing(page, 'progress-years-strip')
     await finger('touchStart', 0.01)
     await expect(read, 'put down').toHaveText(String(years[0]))
     for (const at of [0.1, 0.3, 0.6]) await finger('touchMove', at)
@@ -327,6 +361,47 @@ test.describe('Prints as drawn', () => {
       }
     }
   })
+
+  // The page is drawn a part at a time, each once what is over it stands still. Layout shift is what
+  // Chromium adds up (web.dev/articles/cls): under 0.1 is good.
+  for (const [width, height] of [
+    [390, 844],
+    [1280, 800],
+  ]) {
+    for (const state of ['26 prints', 'no entries', 'nothing to look at']) {
+      test(`what is drawn at ${width} is not moved by what follows it: ${state}`, async ({
+        page,
+      }) => {
+        await page.setViewportSize({ width, height })
+        if (state !== '26 prints') {
+          await aSpaceOnly(page)
+          if (state === 'nothing to look at') await write(page, aMonth('2024-03'))
+          await go(page, 'progress')
+        }
+        await slowly(page)
+        if (state === '26 prints') await examplePrints(page)
+        else await page.reload({ waitUntil: 'domcontentloaded' })
+        await expect(page.getByTestId('badges-all')).toBeAttached({ timeout: 60_000 })
+        await expect(page.getByTestId('advice-empty')).toHaveCount(
+          state === 'nothing to look at' ? 1 : 0
+        )
+        await standing(page, 'progress-page')
+        const moved = await page.evaluate(
+          () =>
+            new Promise<number>((resolve) => {
+              new PerformanceObserver((list) => {
+                const shifts = list.getEntries() as (PerformanceEntry & { value: number })[]
+                resolve(shifts.reduce((sum, shift) => sum + shift.value, 0))
+              }).observe({ type: 'layout-shift', buffered: true })
+              setTimeout(() => {
+                resolve(0)
+              }, 1000)
+            })
+        )
+        expect(moved).toBeLessThan(0.05)
+      })
+    }
+  }
 
   test('reduced motion: the page and a sheet arrive finished', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' })

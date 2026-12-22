@@ -15,7 +15,11 @@ vi.mock('../../../core/achievements/shareCard', async (load) => ({
   shareBadge: vi.fn(),
 }))
 vi.mock('../../../core/toastStore', () => ({ addToast: vi.fn() }))
-vi.mock('../../../core/guidance', () => ({ useGuidance: () => () => null, takeAnswers: vi.fn() }))
+vi.mock('../../../core/guidance', async () => {
+  const { facts, viewOf } = await import('../../../core/__tests__/guidanceFixtures')
+  const view = viewOf(facts())
+  return { useGuidance: () => () => view, takeAnswers: vi.fn() }
+})
 vi.mock('../../../core/achievementsStore', () => ({
   snapshot: () => null,
   unlocks: () => held.unlocks,
@@ -58,6 +62,14 @@ const mount = () => {
   return host
 }
 const tick = () => new Promise((resolve) => setTimeout(resolve, 0))
+/** The page once all of it is drawn, which takes a few tasks. */
+const drawn = async () => {
+  const c = mount()
+  await vi.waitFor(() => {
+    expect(q('[data-test-id="badges-all"]', c)).not.toBeNull()
+  })
+  return c
+}
 const q = (sel: string, c: ParentNode = document) => c.querySelector<HTMLElement>(sel)!
 const ids = (c: ParentNode) =>
   [...c.querySelectorAll<HTMLElement>('[data-badge]')].map((a) => a.dataset.badge)
@@ -67,8 +79,8 @@ const focused = (el: HTMLElement) =>
   })
 
 describe('the badges on the page', () => {
-  it('puts the newest month first, and in a month the rarer one', () => {
-    const c = mount()
+  it('puts the newest month first, and in a month the rarer one', async () => {
+    const c = await drawn()
     expect(ids(q('[data-test-id="progress-badges"]', c))).toEqual([
       'first-budget',
       'one-month',
@@ -76,9 +88,9 @@ describe('the badges on the page', () => {
     ])
   })
 
-  it('has no row of badges before the first one, and the way to all of them', () => {
+  it('has no row of badges before the first one, and the way to all of them', async () => {
     held.unlocks = []
-    const c = mount()
+    const c = await drawn()
     expect(ids(c)).toEqual([])
     expect(q('[data-test-id="badges-all"]', c).textContent).toBe(
       `0 of ${ACHIEVEMENTS.length} earned`

@@ -184,18 +184,24 @@
 
 /* Hold the drawing's and the step's places until the circles are worked out. */
 .path-pending {
-  height: 473px;
-}
-
-.next-pending {
-  height: 172px;
-  padding-top: 26px;
+  display: grid;
+  place-items: center;
+  height: 469px;
   color: var(--pt-soft);
 }
 
 /* Only where the wait is one: most of the time there is nothing to read here. */
-.next-pending p {
+.path-pending p {
   animation: appear 0.3s 0.5s both;
+}
+
+.next-pending {
+  height: 172px;
+}
+
+/* A part keeps its place unseen until what is over it stands still. */
+.page [data-waiting] {
+  visibility: hidden;
 }
 
 .anchor {
