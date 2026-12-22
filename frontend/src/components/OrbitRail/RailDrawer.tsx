@@ -21,6 +21,7 @@
 import { createEffect, createSignal, on, onCleanup, onMount, Show } from 'solid-js'
 import { getIsQuickAddOpen, getSidebarCollapsed, setSidebarCollapsed } from '../../core/appStore'
 import { closeOrbitAdd } from '../../core/orbitAdd'
+import { pagePalette } from '../../core/palette'
 import { lockDocumentScroll } from '../../core/scrollLock'
 import layoutStyles from '../Layout.module.css'
 import styles from './RailDrawer.module.css'
@@ -135,6 +136,7 @@ export function RailStrip(props: {
       ref={strip}
       class={styles.strip}
       data-rail-strip=""
+      data-palette={pagePalette()}
       aria-hidden={props.trailingActive?.() ? undefined : 'true'}
     >
       <span class={styles.stripName} aria-hidden="true" data-shown={titleShown() ? '' : undefined}>
