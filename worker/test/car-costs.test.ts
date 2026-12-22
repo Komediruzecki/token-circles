@@ -135,7 +135,7 @@ describe('what a shared profile’s entries say about a car', () => {
   const both = JSON.stringify([MEMBER.profile, OWNER.profile]);
 
   beforeEach(async () => {
-    for (const table of ['transactions', 'categories', 'bills', 'loans']) {
+    for (const table of ['loan_payments', 'transactions', 'categories', 'bills', 'loans']) {
       await env.DB.prepare(`DELETE FROM ${table}`).run();
     }
     await env.DB.prepare(
@@ -175,6 +175,30 @@ describe('what a shared profile’s entries say about a car', () => {
       months: [...lastMonths].reverse().map((date) => date.slice(0, 7)),
       groups: [{ category: 97, entries: 9, cents: [15000, 15000, 15000] }],
       bills: [{ name: 'Car Insurance', cents: 36000 }],
+    });
+  });
+
+  it('leaves an entry linked to a loan to the loan', async () => {
+    await share('household_view');
+    await env.DB.prepare(
+      "INSERT INTO loans (id, profile_id, name, principal, interest_rate, start_date, term_months) VALUES (41, ?, 'Car Loan', 12000, 0, '2026-01-01', 60)"
+    )
+      .bind(OWNER.profile)
+      .run();
+    const entry = await env.DB.prepare(
+      'SELECT id FROM transactions WHERE profile_id = ? AND amount = 60 AND date = ?'
+    )
+      .bind(OWNER.profile, lastMonths[0])
+      .first<{ id: number }>();
+    await env.DB.prepare(
+      "INSERT INTO loan_payments (profile_id, loan_id, transaction_id, due_date, role, amount, found_by, run_id) VALUES (?, 41, ?, ?, 'installment', 60, 'person', 'test')"
+    )
+      .bind(OWNER.profile, entry!.id, lastMonths[0])
+      .run();
+    const found = await read(MEMBER.profile, both);
+    expect(await found.json()).toMatchObject({
+      groups: [{ category: 97, entries: 8, cents: [15000, 15000, 9000] }],
+      loans: [{ id: 41, spent: 6000 }],
     });
   });
 

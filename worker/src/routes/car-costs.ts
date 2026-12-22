@@ -55,7 +55,7 @@ carCostsRoutes.get('/api/calculator/car-costs/entries', requireAuth, async (c) =
   const pids = await getProfileIds(c);
   const today = localToday(c);
   const { sql, param } = db.inList(pids);
-  const [currency, entries, categories, bills, payments, loans] = await Promise.all([
+  const [currency, entries, categories, bills, payments, loanPayments, loans] = await Promise.all([
     getProfileId(c).then((pid) => configuredBaseCurrency(c.env.DB, pid)),
     db.all<CarEntriesInput['entries'][number]>(
       c.env.DB,
@@ -84,6 +84,12 @@ carCostsRoutes.get('/api/calculator/car-costs/entries', requireAuth, async (c) =
         WHERE profile_id ${sql} AND transaction_id IS NOT NULL`,
       param
     ),
+    db.all<CarEntriesInput['loanPayments'][number]>(
+      c.env.DB,
+      `SELECT loan_id, transaction_id FROM loan_payments
+        WHERE profile_id ${sql} AND transaction_id IS NOT NULL`,
+      param
+    ),
     loansWithTerms(c.env.DB, pids),
   ]);
   return c.json(
@@ -94,6 +100,7 @@ carCostsRoutes.get('/api/calculator/car-costs/entries', requireAuth, async (c) =
       categories,
       bills,
       payments,
+      loanPayments,
       loans,
     })
   );

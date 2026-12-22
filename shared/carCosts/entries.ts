@@ -13,9 +13,10 @@
  *   the person added, its category when that says one thing ("Fuel") or the person added it, what
  *   its payee's name says ("Example Petrol"), and last what is left of a category about cars or
  *   transport. So no row's amount depends on what else is ticked.
- * - **A loan's installments are no running cost.** An entry that paid a bill naming a loan is left
- *   out, and the loan's interest comes from its schedule. One filed under a category about cars, with
- *   no such bill, is known by its words or by its amount. It gets a row that asks and is not ticked.
+ * - **A loan's installments are no running cost.** An entry linked to a loan on Loans, or one that
+ *   paid a bill naming a loan, is left out, and the loan's interest comes from its schedule. One filed
+ *   under a category about cars, with neither, is known by its words or by its amount. It gets a row
+ *   that asks and is not ticked.
  * - **Nor is the car's own price.** A single large entry under such a category is asked about too.
  * - Expenses only, and none under a category excluded from totals: money lent, and what someone
  *   else pays back, is not what the car cost.
@@ -87,6 +88,8 @@ export interface CarEntriesInput {
   }[];
   /** Which bill an entry paid. */
   payments: readonly { bill_id: number; transaction_id?: number | null }[];
+  /** Which loan an entry paid, linked on Loans, whatever it was: an installment, an extra, a fee. */
+  loanPayments: readonly { loan_id: number; transaction_id?: number | null }[];
   loans: readonly { id: number; name: string; profile_id: number; terms: LoanInput }[];
 }
 
@@ -136,7 +139,7 @@ export interface EntryLoan {
   payment: number;
   /** The months still to repay. */
   debt: DebtMonth[];
-  /** What the entries that paid a bill naming it come to over the months, as `EntryGroup.spent`. */
+  /** What the entries that paid it come to over the months, as `EntryGroup.spent`. */
   spent: number;
 }
 
@@ -245,6 +248,11 @@ export function carEntries(input: CarEntriesInput): CarEntries {
       paid.transaction_id == null ? [] : [[paid.transaction_id, paid.bill_id] as const]
     )
   );
+  const loanOf = new Map(
+    input.loanPayments.flatMap((paid) =>
+      paid.transaction_id == null ? [] : [[paid.transaction_id, paid.loan_id] as const]
+    )
+  );
 
   const aboutCars = new Set(
     input.categories.filter((one) => broadCategory(one.name) !== null).map((one) => one.id)
@@ -272,7 +280,7 @@ export function carEntries(input: CarEntriesInput): CarEntries {
     const amount = cents(entry.amount_local ?? entry.amount);
     const spent = category !== null && holdsTransfers(lookup(category), lookup) ? 0 : amount;
     const bill = billOf.get(entry.id) ?? null;
-    const repays = bill === null ? undefined : repaying.get(bill);
+    const repays = loanOf.get(entry.id) ?? (bill === null ? undefined : repaying.get(bill));
     if (repays !== undefined) {
       repaid.set(repays, (repaid.get(repays) ?? 0) + spent);
       continue;

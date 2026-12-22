@@ -11,7 +11,7 @@ import { checkCarCosts, savedCarCosts } from '../../../../../shared/carCosts/pla
 import { localProfileSettingKey } from '../../../../../shared/profileSettings'
 import { localToday } from '../../../utils/period'
 import { ensureBaseCurrency } from '../baseCurrency'
-import { getDB, PAYMENTS_STORE } from '../idb'
+import { getDB, LOAN_PAYMENTS_STORE, PAYMENTS_STORE } from '../idb'
 import {
   adapter,
   createProfileId,
@@ -53,16 +53,20 @@ export async function carCostsEntries(headers?: HeadersInit): Promise<Response> 
   const today = localToday()
   const from = windowStart(today)
   const until = `${today.slice(0, 7)}-01`
-  const all = async <Row>(store: 'transactions' | 'categories' | 'bills' | typeof PAYMENTS_STORE) =>
+  const all = async <Row>(
+    store:
+      'transactions' | 'categories' | 'bills' | typeof PAYMENTS_STORE | typeof LOAN_PAYMENTS_STORE
+  ) =>
     (
       await Promise.all(pids.map((pid) => db.getAllFromIndex(store, 'by_profile', pid)))
     ).flat() as Row[]
-  const [currency, entries, categories, bills, payments, loans] = await Promise.all([
+  const [currency, entries, categories, bills, payments, loanPayments, loans] = await Promise.all([
     ensureBaseCurrency(undefined, false),
     all<CarEntriesInput['entries'][number]>('transactions'),
     all<CarEntriesInput['categories'][number]>('categories'),
     all<CarEntriesInput['bills'][number]>('bills'),
     all<CarEntriesInput['payments'][number]>(PAYMENTS_STORE),
+    all<CarEntriesInput['loanPayments'][number]>(LOAN_PAYMENTS_STORE),
     loansWithTerms(pids),
   ])
   return json(
@@ -73,6 +77,7 @@ export async function carCostsEntries(headers?: HeadersInit): Promise<Response> 
       categories,
       bills,
       payments,
+      loanPayments,
       loans,
     })
   )
