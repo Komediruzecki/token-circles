@@ -9,7 +9,7 @@ All notable changes to Token Circles are documented here. The format is based on
 
 ## [Unreleased]
 
-### Sorting an import by payee before it goes in (#0000)
+### Sorting an import by payee before it goes in (#930)
 
 Last of three: #919 records who filed a row, #924 decides, and this shows the open rows on the
 preview. The owner picked direction A (a list by payee) from a mockup round on 21 December 2026,
