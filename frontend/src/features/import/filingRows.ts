@@ -24,7 +24,7 @@ export function filingByRow(
 }
 
 /** What a dry run says about the ledger the rows were weighed against. */
-export type FilingFacts = Pick<ImportFiling, 'learnedFrom' | 'usual'>
+export type FilingFacts = Pick<ImportFiling, 'learnedFrom' | 'usual' | 'teach'>
 
 export const NO_FACTS: FilingFacts = { learnedFrom: 0, usual: { expense: [], income: [] } }
 
@@ -35,5 +35,7 @@ export function factsOf(
   return {
     learnedFrom: filing?.learnedFrom ?? 0,
     usual: { ...NO_FACTS.usual, ...filing?.usual },
+    // What the words of its payees can teach (shared/filing/teach.ts).
+    ...(filing?.teach ? { teach: filing.teach } : {}),
   }
 }

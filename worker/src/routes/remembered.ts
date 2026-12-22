@@ -14,8 +14,11 @@ import {
   checkRememberedCreate,
   checkRememberedEdit,
   checkRememberedPreview,
+  checkTeachBody,
+  checkUntaughtBody,
   REMEMBERED_MESSAGES,
 } from '../../../shared/rememberedSchema';
+import { teachWriter } from '../teach';
 import type {
   ListedTransaction,
   RememberedEntry,
@@ -190,6 +193,21 @@ rememberedRoutes.post('/api/remembered', requireAuth, async (c) => {
         )
       : null;
   return c.json({ ok: true, id: saved!.id, kept });
+});
+
+// Try again, on an import's result whose teach failed: the same entries and moves, all or none.
+rememberedRoutes.post('/api/remembered/teach', requireAuth, async (c) => {
+  const pid = await getProfileId(c);
+  const body = accept(checkTeachBody(await c.req.json().catch(() => null)));
+  return c.json({ ok: true, taught: await teachWriter.writeTeaching(c.env.DB, pid, body) });
+});
+
+// Undo on an import's result: its entries back as they were, or its moved rows back under Other.
+rememberedRoutes.post('/api/remembered/teach/undo', requireAuth, async (c) => {
+  const pid = await getProfileId(c);
+  const body = accept(checkUntaughtBody(await c.req.json().catch(() => null)));
+  await teachWriter.undoTeaching(c.env.DB, pid, body);
+  return c.json({ ok: true });
 });
 
 async function entryOf(DB: D1Database, pid: number, id: string) {

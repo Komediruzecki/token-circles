@@ -391,6 +391,101 @@ button.chipOn:hover {
   font-weight: 500;
 }
 
+/* What teaching a word did, under a payee just filed. */
+.doneWord {
+  grid-column: 2 / -1;
+}
+
+.doneWord:empty {
+  display: none;
+}
+
+.wordCount {
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 400;
+}
+
+.wordTaught {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 8px;
+}
+
+.wordNote {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-secondary);
+  font-size: 14px;
+}
+
+.wordNote svg {
+  flex: none;
+  color: var(--success-text, var(--success));
+}
+
+/* The panel's Next time. */
+.nextTime {
+  display: grid;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
+.label {
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.words {
+  display: grid;
+  gap: 8px;
+}
+
+.wordOption {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 2px 12px;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--card-bg);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.wordOption:hover {
+  background: var(--surface-hover, var(--bg-secondary));
+}
+
+.wordOptionOn,
+.wordOptionOn:hover {
+  border-color: color-mix(in oklab, var(--primary) 45%, transparent);
+  background: var(--primary-bg);
+  color: var(--primary-text);
+}
+
+.wordOption:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.wordName {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
 .showMore {
   width: 100%;
   justify-content: center;

@@ -48,7 +48,24 @@ export function answerRows(
   /** The words and payees the person had the app remember. None: the rows and rules alone. */
   remembered: readonly Remembered[] = []
 ): { answers: Map<number, RowAnswer>; usual: Record<Direction, CategoryKey[]> } {
+  const engine = filingEngine(filed, rules, categories, remembered);
   const answers = new Map<number, RowAnswer>();
+  for (const one of rows) answers.set(one.index, engine.answer(one));
+  return { answers, usual: engine.usual() };
+}
+
+/**
+ * What answers each row: the history of the filed rows, their words, the keyword rules and the
+ * remembered entries. `learn` adds a row as though it were stored, oldest first after those, and
+ * `answer` with another index asks what other entries would say: what an import teaches is
+ * weighed by what the next import would do (teach.ts).
+ */
+export function filingEngine(
+  filed: readonly FiledRow[],
+  rules: CategoryRuleSet,
+  categories: readonly FilingCategory[],
+  remembered: readonly Remembered[] = []
+) {
   const index = new RememberedIndex(remembered);
   const read = rowReader();
   const history = new History();
@@ -75,13 +92,32 @@ export function answerRows(
     return answer(found, row.direction);
   };
 
-  for (const one of rows) {
-    const row = read(one.row);
-    answers.set(one.index, {
-      ...decide(row, history, answerOf(one), words.guesses(row, MAX_OFFERS + 2), index.answer(row)),
-      payeeKey: `${row.direction}|${payeeText(row)}`,
-      payee: payeeOf(row),
-    });
-  }
-  return { answers, usual: { expense: history.usual('expense'), income: history.usual('income') } };
+  return {
+    read,
+    answer(one: RowToFile, entries: RememberedIndex = index): RowAnswer {
+      const row = read(one.row);
+      return {
+        ...decide(
+          row,
+          history,
+          answerOf(one),
+          words.guesses(row, MAX_OFFERS + 2),
+          entries.answer(row)
+        ),
+        payeeKey: `${row.direction}|${payeeText(row)}`,
+        payee: payeeOf(row),
+      };
+    },
+    learn(row: FilingRow, category: CategoryKey, press: string | null): void {
+      const one = read(row);
+      history.add(one, category, press);
+      words.add(one, category);
+    },
+    usual: (): Record<Direction, CategoryKey[]> => ({
+      expense: history.usual('expense'),
+      income: history.usual('income'),
+    }),
+  };
 }
+
+export type FilingEngine = ReturnType<typeof filingEngine>;
