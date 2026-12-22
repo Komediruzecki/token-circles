@@ -17,12 +17,12 @@ import { isoDate } from '../../utils/period'
 
 export type ExampleTier = 'low' | 'mid' | 'high'
 
-export type AccountKey = 'checking' | 'savings' | 'investment' | 'pension'
+export type AccountKey = 'checking' | 'savings' | 'investment' | 'pension' | 'home' | 'rental'
 
 export interface PlannedAccount {
   key: AccountKey
   name: string
-  type: 'giro' | 'savings' | 'ib'
+  type: 'giro' | 'savings' | 'ib' | 'property'
   currency: 'EUR'
   /** The balance today: the opening plus every row after it. */
   balance: number
@@ -130,6 +130,20 @@ export interface PlannedLoan {
   interest_rate: number
   start_date: string
   term_months: number
+  /** The property it paid for (migration 0075): it counts with it in net worth. */
+  property?: AccountKey
+}
+
+/**
+ * A home or a rental flat (account type `property`): its worth on the loan's first payment and one
+ * later value, a balance check on its day. Round invented figures a little above what was borrowed.
+ */
+export interface PropertySpec {
+  key: AccountKey
+  name: string
+  worth: number
+  on: string
+  later: { date: string; worth: number }
 }
 
 export interface PlannedHolding {
@@ -456,6 +470,8 @@ interface TierSpec {
   goals: GoalSpec[]
   loans: PlannedLoan[]
   holdings: PlannedHolding[]
+  /** Homes and flats the profile owns; none for the tiers that rent. */
+  properties?: PropertySpec[]
   retirement: RetirementPlan
 }
 
@@ -756,6 +772,7 @@ const TIERS: TierSpec[] = [
         interest_rate: 3.5,
         start_date: '2021-03-01',
         term_months: 240,
+        property: 'home',
       },
       {
         name: 'Investment Property Loan',
@@ -763,6 +780,7 @@ const TIERS: TierSpec[] = [
         interest_rate: 4.2,
         start_date: '2023-06-01',
         term_months: 240,
+        property: 'rental',
       },
       {
         name: 'Luxury Car Lease',
@@ -770,6 +788,23 @@ const TIERS: TierSpec[] = [
         interest_rate: 3.9,
         start_date: '2024-01-15',
         term_months: 48,
+      },
+    ],
+    // The home and the flat the High profile's loans paid for.
+    properties: [
+      {
+        key: 'home',
+        name: 'Home',
+        worth: 270000,
+        on: '2021-03-01',
+        later: { date: '2025-06-30', worth: 290000 },
+      },
+      {
+        key: 'rental',
+        name: 'Rental flat',
+        worth: 210000,
+        on: '2023-06-01',
+        later: { date: '2025-06-30', worth: 220000 },
       },
     ],
     retirement: {
@@ -1119,6 +1154,47 @@ function planAccounts(
   return { accounts, anchors }
 }
 
+/**
+ * Each property: an account worth its later value today, opened at its first worth on its day
+ * (the migrated opening), and the later value as a check of the person's own (source `you`). No
+ * row moves it, and its drift check is off: a value is not a bank balance to add up to.
+ */
+function planProperties(
+  properties: readonly PropertySpec[],
+  accounts: PlannedAccount[],
+  anchors: PlannedAnchor[]
+): void {
+  for (const home of properties) {
+    accounts.push({
+      key: home.key,
+      name: home.name,
+      type: 'property',
+      currency: 'EUR',
+      balance: home.later.worth,
+      starting_balance: home.worth,
+      starting_date: home.on,
+      notes: '',
+      drift_check: 0,
+      drift_tolerance: null,
+    })
+    const anchor = (as_of_date: string, balance: number, source: 'migrated' | 'you') => ({
+      account: home.key,
+      as_of_date,
+      balance,
+      source,
+      note: '',
+      drift_at_save: null,
+      rows_at_save: null,
+      rows_from: null,
+      accepted_at: null,
+    })
+    anchors.push(
+      anchor(home.on, home.worth, 'migrated'),
+      anchor(home.later.date, home.later.worth, 'you')
+    )
+  }
+}
+
 /** A balance check on Checking: its day, and how far the bank's balance was from the rows. */
 interface CheckSpec {
   date: string
@@ -1346,6 +1422,7 @@ export function planExampleProfile(
   transactions.push(...extras.ledger)
   const { accounts, anchors } = planAccounts(spec, transactions, opening)
   planChecks(spec.tier, accounts, anchors, transactions, today)
+  planProperties(spec.properties ?? [], accounts, anchors)
   return {
     tier: spec.tier,
     name: spec.name,
