@@ -27,7 +27,9 @@
  *   C  another text that fits the plan within SCHEDULE_WINDOW_DAYS: asked once per text, so a
  *      sheet kept before the bank import is one question ("31 payments to Rata za auto"). A text
  *      that fits in RUN_LENGTH months or more is asked about at its other amounts, splits and
- *      doubles too.
+ *      doubles too. One that comes near fewer due dates is asked about only when it is the
+ *      installment to the cent, or when no more than RUN_LENGTH are unpaid: over years of entries,
+ *      something is always within 1% by chance.
  *   C  two or three charges that are one installment together, all months weighed at once
  *      (pairing.ts): the category's within CATEGORY_PARTS_SHARE of the plan or of what was paid
  *      either side, then each text's own to the cent. Then, a month at a time, what is left to
@@ -950,19 +952,28 @@ export function proposeLoanHistory(input: ProposeInput): LoanHistoryProposal {
   // ── C: another text that fits the plan, asked once per text ──
   {
     const others = candidates.filter((c) => c.identity === 'none' && c.outflow);
-    const pairs: { due: Due; c: Candidate; apart: number; off: number }[] = [];
-    for (const due of open()) {
+    const unpaid = open();
+    const close: { due: Due; c: Candidate; apart: number; off: number }[] = [];
+    const duesOf = new Map<string, Set<Due>>();
+    for (const due of unpaid) {
       if (due.expected === null) continue;
       for (const c of near(others, due.day, SCHEDULE_WINDOW_DAYS)) {
         if (c.used || !fits(c.amount, due.expected, due.due_date, c)) continue;
-        pairs.push({
+        close.push({
           due,
           c,
           apart: Math.abs(c.day - due.day),
           off: Math.abs(cents(c.amount) - cents(due.expected)),
         });
+        if (c.key !== '') duesOf.set(c.key, (duesOf.get(c.key) ?? new Set()).add(due));
       }
     }
+    const pairs = close.filter(
+      ({ due, c }) =>
+        unpaid.length <= RUN_LENGTH ||
+        (duesOf.get(c.key)?.size ?? 0) >= RUN_LENGTH ||
+        beside(due).some((paid) => cents(paid) === cents(c.amount))
+    );
     pairs.sort((a, b) => a.apart - b.apart || a.off - b.off || a.c.id - b.c.id);
     const fitsOf = new Map<string, number>();
     for (const { due, c } of pairs) {
