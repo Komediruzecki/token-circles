@@ -8,6 +8,17 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- **A loan's older payments, linked in a few presses.** Month by month asks about what it found, one group at a time ("20 months in two parts"). The schedule then shows which months are paid, and when.
+- **Remembered, on Categories.** It lists the words and payees an import files by, and you can add, change or forget them.
+- **Teach a word from the import preview.** File a payee and it offers to file every payee with that word the same way. Nothing is remembered unless you press it.
+- **"Is it you?" before your account changes.** A new email address, a passkey, two-step sign-in, an API token, signing out everywhere and deleting the account ask for your passkey, your password or a code by email.
+
+### Changed
+
+- **Cash flow adds up, whatever the period.** The chart on Analytics follows the month, year or range you pick, and shows what you kept or took from savings. On a phone it lists where the money came from and where it went.
+
 ## [6.0.1] — 2026-12-22
 
 ### Added
