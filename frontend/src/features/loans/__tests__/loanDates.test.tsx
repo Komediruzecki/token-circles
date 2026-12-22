@@ -14,6 +14,7 @@ import { formatsFor } from '../loanCopy'
 import { savedExtras } from '../loanData'
 import LoanExtras from '../LoanExtras'
 import LoanSchedule, { scheduleCsv } from '../LoanSchedule'
+import type { PaidCell } from '../loanReview'
 
 process.env.TZ = 'America/New_York'
 
@@ -98,5 +99,21 @@ describe('loan dates', () => {
     expect(csv[2].startsWith('2,2026-02-28,')).toBe(true)
     expect(csv[2].endsWith(',500.00,bonus')).toBe(true)
     expect(csv).toHaveLength(1 + calculateLoan(LOAN).schedule.length)
+  })
+
+  it('adds Paid and Paid on as the last two columns when the page knows what was paid', () => {
+    const rows = calculateLoan(LOAN).schedule
+    const paid = new Map<string, PaidCell>([
+      [rows[0]!.date, { kind: 'paid', day: '2026-01-30', amounts: [250, 260.5], payments: [] }],
+      [rows[1]!.date, { kind: 'outside', payments: [] }],
+      [rows[2]!.date, { kind: 'open' }],
+    ])
+    const csv = scheduleCsv(rows, null, paid).split('\n')
+    expect(csv[0]).toBe(
+      'Month,Date,Payment,Principal,Interest,Balance,Rate,Prepayment,Note,Paid,Paid on'
+    )
+    expect(csv[1]!.endsWith(',510.50,2026-01-30')).toBe(true)
+    expect(csv[2]!.endsWith(',bonus,Another way,')).toBe(true)
+    expect(csv[3]!.endsWith(',,')).toBe(true)
   })
 })

@@ -110,10 +110,10 @@ export interface ProposeInput {
    */
   charges: readonly HistoryCharge[];
   /** This loan's loan_payments rows. */
-  loanPayments: readonly Pick<
+  loanPayments: readonly (Pick<
     LoanPaymentRecord,
     'id' | 'transaction_id' | 'due_date' | 'role' | 'amount' | 'run_id'
-  >[];
+  > & { created_at?: string | null })[];
   /** The payments of the loan's own bill (bills.loan_id). */
   billPayments: readonly HistoryBillPayment[];
   /** Transactions the person said are not this loan's. */
@@ -273,6 +273,7 @@ function linkOf(
       text: bankTextOf(candidate.charge),
       type: candidate.charge.type,
       account_id: candidate.charge.account_id ?? null,
+      category_id: candidate.charge.category_id ?? null,
     },
   };
 }
@@ -546,6 +547,7 @@ export function proposeLoanHistory(input: ProposeInput): LoanHistoryProposal {
         text: bankTextOf(charge),
         type: charge.type,
         account_id: charge.account_id ?? null,
+        category_id: charge.category_id ?? null,
       },
     };
   };
@@ -561,6 +563,7 @@ export function proposeLoanHistory(input: ProposeInput): LoanHistoryProposal {
       role: row.role,
       ...live(row.transaction_id, Number(row.amount)),
       run_id: row.run_id ?? null,
+      created_at: row.created_at ?? null,
     });
   }
   for (const payment of [...input.billPayments].sort((a, b) =>
@@ -577,6 +580,7 @@ export function proposeLoanHistory(input: ProposeInput): LoanHistoryProposal {
       role: 'installment',
       ...live(payment.transaction_id, Number(payment.amount)),
       run_id: null,
+      created_at: null,
     });
   }
   const linkedDue = new Set(dues.filter((due) => due.taken).map((due) => due.due_date));

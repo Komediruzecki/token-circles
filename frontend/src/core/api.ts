@@ -1822,14 +1822,23 @@ export async function apiPut<T = unknown>(
   return parseJsonResponse<T>(response, 'PUT', url)
 }
 
-export async function apiDelete<T = unknown>(url: string, row?: RowRequest): Promise<T> {
+export async function apiDelete<T = unknown>(
+  url: string,
+  row?: RowRequest,
+  /** A body, for the few deletes that name what goes (DELETE /api/loans/:id/not-this-loan). */
+  body?: unknown
+): Promise<T> {
+  const headers = new Headers(
+    row !== undefined && row.profileId !== undefined
+      ? rowProfileHeaders(row.profileId)
+      : profileRequestHeaders('active')
+  )
+  if (body !== undefined) headers.set('Content-Type', 'application/json')
   const response = await apiFetch(url, {
     credentials: 'include',
     method: 'DELETE',
-    headers:
-      row !== undefined && row.profileId !== undefined
-        ? rowProfileHeaders(row.profileId)
-        : profileRequestHeaders('active'),
+    headers,
+    ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
   })
   return parseJsonResponse<T>(response, 'DELETE', url)
 }

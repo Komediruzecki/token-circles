@@ -8,6 +8,10 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- **A loan's older payments, linked in a few presses.** Month by month asks about what it found, one group at a time ("20 months in two parts"), links each group with one press and takes it back with Undo. The schedule shows which months are paid, and when.
+
 ### Changed
 
 - **Change lines compare like with like.** While a month runs, the Dashboard compares it with the same days of the month before ("vs 1–14 Oct"), and Analytics does the same for a month or a year.

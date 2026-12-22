@@ -128,6 +128,56 @@ describe('with loans in the payment profile', () => {
     expect(closed).toHaveBeenCalled()
   })
 
+  it("opens the loan's review from the toast when the matcher has payments to answer", async () => {
+    const base = vi.mocked(apiGet).getMockImplementation()!
+    const link = (id: number, due: string) => ({
+      transaction_id: id,
+      due_date: due,
+      role: 'installment',
+      amount: 404.14,
+      charge: {
+        date: due,
+        amount: 404.14,
+        text: 'BANKA',
+        type: 'expense',
+        account_id: null,
+        category_id: null,
+      },
+    })
+    vi.mocked(apiGet).mockImplementation(async (path: string, ...rest) => {
+      if (path === '/api/loans/3/history') {
+        return {
+          loan_id: 3,
+          today: '2026-12-22',
+          due: [],
+          linked: [],
+          found: [link(41, '2026-10-10'), link(42, '2026-11-10')],
+          questions: [],
+          not_found: [],
+          counts: { due: 2, linked: 0, found: 2, asked: 0, not_found: 0 },
+        }
+      }
+      return base(path, ...rest)
+    })
+    const { picked } = source(
+      vi.fn(async () => ({ billId: 90, linked: 2, leftOut: 0, toCheck: 0, early: 0 }))
+    )
+    await open(picked)
+    all('loan-payment-choice')[0]!.click()
+    await settle()
+    expect(vi.mocked(apiGet)).toHaveBeenCalledWith('/api/loans/3/history', 'active', {
+      profileId: PROFILE,
+    })
+    const [message, kind, options] = vi.mocked(showToast).mock.calls.at(-1)!
+    expect([message, kind, options?.action?.label]).toEqual([
+      'Linked to "Car loan". Its payments show on the Loans page.',
+      'success',
+      'Review 2 payments',
+    ])
+    options!.action!.onClick()
+    expect(window.location.hash).toBe('#loans/3/schedule?review=1')
+  })
+
   it('says how many it linked, and what it left out or left to Payments to check', async () => {
     const { picked } = source(
       vi.fn(async () => ({ billId: 90, linked: 2, leftOut: 1, toCheck: 1, early: 0 }))

@@ -9,6 +9,41 @@ All notable changes to Token Circles are documented here. The format is based on
 
 ## [Unreleased]
 
+### Loan history, part 2: the review on Month by month (6.1.0)
+
+- **The review** (`frontend/src/features/loans/LoanReview.tsx`, `loanReview.ts`,
+  `loanReviewActions.ts`, `loanHistoryApi.ts`): above the schedule, for someone who may change
+  the loan, while the proposal has questions or found payments. Head "Payments so far" with
+  "10 of 31 linked"; one block per question in date order (title by kind: "20 months in two
+  parts", "31 payments to Rata za auto", "12 payments of €348.00", "14 payments from Old account",
+  "3 payments kept as transfers", "2 payments in Housing", "One payment for two months", "Paid 25
+  days late", or the role; one facts line with the plan's amount only where it differs; the bank's
+  text on one line; "Link 40 payments" or "Link it", and "Not this loan"; a chevron opens the
+  payments); "26 more payments match the plan" with one Link; then "No payment found" (Paid
+  another way, Pick a payment; months before the first transaction in one row) and "Linked" (one
+  row per run with Take back), folded. Every press writes at once (`POST /payments`,
+  `POST|DELETE /not-this-loan`, `DELETE /payments/runs/:id`), hides what it answered until the
+  proposal is read again, and its toast offers Undo; a linked extra payment or fee the plan lacks
+  offers "Add to the plan" instead, which opens Extra payments or Costs with the day and amount in
+  the form. A 409 says the server's sentence and reads again. Focus moves to the next question's
+  title and the result is announced in a polite live region. Lists of more than 12 open a year at
+  a time.
+- **Pick a payment** (`LoanPickPayment.tsx`): the profile's expenses and transfers from a month
+  before the due date to a month after, nearest first, 12 at a time; a press links one.
+- **The schedule's Paid column** (`LoanSchedule.tsx`): after Due, each past row shows a check and
+  the day paid (both amounts when paid in parts), "Another way" or an open circle; rows to come
+  stay empty. A cell opens the payment (`LoanPaidSheet.tsx`): day, amount, text, account, Open
+  transaction, and Take back for a run (named with its size); a bill payment is taken back on the
+  bill. The CSV gets Paid and Paid on as its last two columns.
+- **The payment panel** (`LoanPaymentPanel.tsx`): the list that unfolded in the middle of the
+  page is gone. One line, "30 of 31 payments linked · last on 5 Dec 2026", opens Month by month;
+  "Review 21 payments" opens it at the review (`#loans/:id/schedule?review=1`), also for a loan
+  with no bill. The history is read on the loan's page only, never on the overview.
+- **The bill-link toast** (`LoanPaymentPicker.tsx`) has "Review N payments" when the matcher has
+  some for the loan.
+- `GET /api/loans/:id/history`: each linked row answers `created_at` (the run's date), and each
+  charge its `category_id`, in both runtimes. `apiDelete` takes a body.
+
 ### Loan history, part 1: the matcher, its two tables and the routes (6.1.0)
 
 - **The matcher** (`shared/loanHistory/match.ts` `proposeLoanHistory`, pure, both runtimes): payee

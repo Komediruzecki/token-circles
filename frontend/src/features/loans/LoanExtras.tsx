@@ -47,6 +47,9 @@ interface Props {
   /** Opened from a card's Add an extra payment: the amount to add takes focus. */
   focusAdd?: boolean
   onFocusAdd?: () => void
+  /** "Add to the plan" from the review: an extra payment already linked, its day and amount. */
+  prefill?: { date: string; amount: number } | null
+  onPrefilled?: () => void
   formats: Formats
   onDelete: (extra: SavedExtra) => Promise<void>
   onEditRates: () => void
@@ -170,6 +173,24 @@ export default function LoanExtras(props: Props) {
       if (!isTouchPrimary()) amount.focus({ preventScroll: true })
     }
     props.onFocusAdd?.()
+  })
+
+  // "Add to the plan" from the review: the form holds the payment's day and amount, and waits for
+  // the person's Add.
+  onMount(() => {
+    const item = props.prefill
+    if (!item) return
+    const month = paymentsDueBy(props.startDate, item.date) || props.nextMonth
+    addForm.reset({
+      month: String(Math.min(Math.max(1, month), Math.max(1, props.lastMonth))),
+      amount: String(item.amount),
+      note: '',
+      paid_on: props.followsBank ? item.date : '',
+    })
+    const amount = addFormEl?.querySelector<HTMLInputElement>('[data-test-id="loans-extra-amount"]')
+    amount?.scrollIntoView?.({ block: 'center' })
+    if (amount && !isTouchPrimary()) amount.focus({ preventScroll: true })
+    props.onPrefilled?.()
   })
 
   const focusIn = (selector: string) => {

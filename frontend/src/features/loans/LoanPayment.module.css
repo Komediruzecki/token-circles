@@ -176,22 +176,12 @@
   cursor: pointer;
 }
 
-.history {
-  list-style: none;
-  margin: 0;
-  padding: 0;
+.historyBar {
   display: flex;
   flex-direction: column;
-}
-
-.historyRow {
-  display: flex;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 8px 0;
+  gap: 8px;
   border-top: 1px solid var(--border);
-  font-size: 14px;
-  font-variant-numeric: tabular-nums;
+  padding-top: 4px;
 }
 
 .historyToggle {
@@ -203,13 +193,17 @@
   min-height: 44px;
   padding: 0;
   border: none;
-  border-top: 1px solid var(--border);
   background: transparent;
   color: var(--text-secondary);
   font: inherit;
   font-size: 14px;
   text-align: left;
   cursor: pointer;
+}
+
+/* As tall as the line it stands for. */
+.historyHeld {
+  min-height: 44px;
 }
 
 .historyToggle:hover {
@@ -221,17 +215,32 @@
   outline-offset: 2px;
 }
 
-.historyChevron {
-  flex: 0 0 auto;
-  transition: transform 0.15s ease;
+.review {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 8px 16px;
+  border: 1px solid var(--primary);
+  border-radius: 8px;
+  background: var(--primary);
+  color: var(--on-primary);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
 }
 
-.historyChevronOpen {
-  transform: rotate(180deg);
+.review:hover {
+  background: var(--primary-hover);
+  border-color: var(--primary-hover);
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .historyChevron {
-    transition: none;
-  }
+.review:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.nowrap {
+  white-space: nowrap;
 }

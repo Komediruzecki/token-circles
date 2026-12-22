@@ -104,6 +104,8 @@ export interface LinkedPayment {
   charge: ProposedLink['charge'] | null;
   /** The loan_payments run it was linked in; null for a bill payment. */
   run_id: string | null;
+  /** When its run was linked, as stored (UTC); null for a bill payment. */
+  created_at: string | null;
 }
 
 /** A transaction the matcher offers for a due date or a role. */
@@ -120,6 +122,8 @@ export interface ProposedLink {
     text: string;
     type: string;
     account_id: number | null;
+    /** Its category, for the review to name ("2 payments in Housing"). */
+    category_id: number | null;
   };
 }
 
