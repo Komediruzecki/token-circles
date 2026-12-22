@@ -1,0 +1,47 @@
+/*
+ * "Is it you?" (ReauthDialog). The card, its title and its Cancel and Confirm are the confirm
+ * dialog's own (ConfirmDialog.module.css), and its fields the sign-in steps' (SignInSteps.module.css).
+ */
+
+/* The title and its (i) on one line. The tip's own 44 px box sets the line's height, so the title
+   gives up its margin below. */
+.head {
+  display: flex;
+  align-items: center;
+  margin: -10px 0 4px;
+}
+
+.head h2 {
+  margin: 0;
+}
+
+/* The ways to answer, one under the other, each the width of the card and a fingertip tall. */
+.ways {
+  display: grid;
+  gap: 10px;
+  margin-bottom: 20px;
+}
+
+.way {
+  width: 100%;
+  min-height: 44px;
+}
+
+/* A password manager reads the address from it; nobody types in it. */
+.name {
+  display: none;
+}
+
+.address {
+  margin: 0 0 12px;
+  color: var(--text);
+  font-size: 15px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.other {
+  margin: 4px 0 16px;
+  font-size: 13px;
+  color: var(--text-secondary);
+}

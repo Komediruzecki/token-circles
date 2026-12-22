@@ -1,10 +1,13 @@
 /**
  * WebAuthn glue: the base64url <-> ArrayBuffer conversions between the worker's JSON options
- * and the browser's credential API, plus the two ceremonies as single calls.
+ * and the browser's credential API, plus the three ceremonies as single calls: adding a passkey,
+ * signing in with one, and proving with one who is signed in (core/reauth.ts).
  *
  * Conversions are hand-rolled rather than PublicKeyCredential.parseCreationOptionsFromJSON
  * because that static only reached Safari recently, and this must not break sign-in there.
  */
+import { REAUTH_WORDS } from '../../../shared/reauth'
+import { isCancelled } from './apiError'
 import { apiFetch } from './apiFetch'
 import { passkeysSupported } from './passkeyNudge'
 import { beforeSignIn, rememberSession, sessionNamedBy } from './pendingSignOut'
@@ -39,7 +42,10 @@ interface ServerOptions {
   [key: string]: unknown
 }
 
-async function postJson(url: string, body?: unknown): Promise<{ ok: boolean; data: unknown }> {
+async function postJson(
+  url: string,
+  body?: unknown
+): Promise<{ ok: boolean; data: unknown; cancelled?: boolean }> {
   // A network-layer failure (offline, DNS, a blocked CORS preflight) rejects rather than
   // returning a Response. Every caller reads `ok`, and the login screen's conditional-mediation
   // autofill runs as a floating `.then()` with nothing to catch a rejection — so letting one
@@ -52,8 +58,12 @@ async function postJson(url: string, body?: unknown): Promise<{ ok: boolean; dat
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body ?? {}),
     })
-  } catch {
-    return { ok: false, data: { error: 'Could not reach the server' } }
+  } catch (error) {
+    return {
+      ok: false,
+      data: { error: 'Could not reach the server' },
+      cancelled: isCancelled(error),
+    }
   }
   return { ok: res.ok, data: (await res.json().catch(() => ({}))) as unknown }
 }
@@ -86,7 +96,15 @@ const NO_PASSKEY_MESSAGE =
 const NO_OPTIONS_MESSAGE = "Token Circles didn't finish answering. Try again."
 
 export type WebauthnResult =
-  { ok: true } | { ok: false; error: string; aborted?: boolean; reauth?: boolean }
+  | { ok: true }
+  | {
+      ok: false
+      error: string
+      /** Called off, by this code or by the person: nothing to say. */
+      aborted?: boolean
+      /** The prompt closed with no passkey used (isNotAllowed). */
+      notUsed?: boolean
+    }
 
 /** Whether the browser can surface passkeys in the username field's autofill (conditional UI). */
 export async function conditionalMediationAvailable(): Promise<boolean> {
@@ -101,20 +119,13 @@ export async function conditionalMediationAvailable(): Promise<boolean> {
   }
 }
 
-export async function registerPasskey(
-  name?: string,
-  opts?: { reauth?: string }
-): Promise<WebauthnResult> {
-  const { ok, data } = await postJson(
-    '/api/auth/passkeys/register/options',
-    opts?.reauth ? { reauth: opts.reauth } : undefined
-  )
+export async function registerPasskey(name?: string): Promise<WebauthnResult> {
+  const { ok, data, cancelled } = await postJson('/api/auth/passkeys/register/options')
   if (!ok) {
     return {
       ok: false,
       error: errorOf(data, 'Could not start passkey setup'),
-      // A stale session: the server wants the password or a 2FA code before minting options.
-      reauth: (data as { reauth?: boolean })?.reauth === true,
+      aborted: cancelled,
     }
   }
   const options = data as ServerOptions
@@ -165,19 +176,25 @@ export async function registerPasskey(
     },
   })
   if (!verify.ok)
-    return { ok: false, error: errorOf(verify.data, 'That passkey could not be verified') }
+    return {
+      ok: false,
+      error: errorOf(verify.data, 'That passkey could not be verified'),
+      aborted: verify.cancelled,
+    }
   return { ok: true }
 }
 
-export async function signInWithPasskey(opts?: {
+interface AssertionOptions {
   /** Run as a background autofill request (the username field's passkey suggestions). */
   conditional?: boolean
   signal?: AbortSignal
-}): Promise<WebauthnResult> {
-  // As any sign-in: a cookie logout on its way stops (core/pendingSignOut.ts).
-  beforeSignIn()
-  const { ok, data } = await postJson('/api/auth/passkeys/login/options')
-  if (!ok) return { ok: false, error: errorOf(data, 'Could not start passkey sign-in') }
+}
+
+/** Ask the browser for a passkey's answer to `data`, as JSON the Worker reads. */
+async function passkeyAnswer(
+  data: unknown,
+  opts?: AssertionOptions
+): Promise<{ ok: true; response: unknown } | Extract<WebauthnResult, { ok: false }>> {
   const options = data as ServerOptions
   // Options whose answer broke on the way hold no challenge: nothing was made yet, so try again.
   if (typeof options.challenge !== 'string') return { ok: false, error: NO_OPTIONS_MESSAGE }
@@ -201,20 +218,21 @@ export async function signInWithPasskey(opts?: {
   } catch (err) {
     // See registerPasskey: the console line is the only diagnostic NotAllowedError leaves.
     if (!opts?.conditional || !isAbort(err)) console.warn('[webauthn] get failed:', err)
-    if (isAbort(err)) return { ok: false, error: 'Passkey sign-in was cancelled', aborted: true }
+    if (isAbort(err)) return { ok: false, error: 'The passkey prompt was closed', aborted: true }
     if (isNotAllowed(err)) {
       // The background autofill request stays silent — nobody asked for it, and painting the
       // form on page load would be wrong. An explicit press always gets an answer.
       return opts?.conditional
         ? { ok: false, error: NO_PASSKEY_MESSAGE, aborted: true }
-        : { ok: false, error: NO_PASSKEY_MESSAGE }
+        : { ok: false, error: NO_PASSKEY_MESSAGE, notUsed: true }
     }
     return { ok: false, error: 'This device could not use a passkey' }
   }
 
   const response = credential.response as AuthenticatorAssertionResponse
   const rawId = bufToB64url(credential.rawId)
-  const verify = await postJson('/api/auth/passkeys/login/verify', {
+  return {
+    ok: true,
     response: {
       id: rawId,
       rawId,
@@ -227,10 +245,34 @@ export async function signInWithPasskey(opts?: {
         userHandle: response.userHandle ? bufToB64url(response.userHandle) : null,
       },
     },
-  })
+  }
+}
+
+export async function signInWithPasskey(opts?: AssertionOptions): Promise<WebauthnResult> {
+  // As any sign-in: a cookie logout on its way stops (core/pendingSignOut.ts).
+  beforeSignIn()
+  const { ok, data } = await postJson('/api/auth/passkeys/login/options')
+  if (!ok) return { ok: false, error: errorOf(data, 'Could not start passkey sign-in') }
+  const answer = await passkeyAnswer(data, opts)
+  if (!answer.ok) return answer
+  const verify = await postJson('/api/auth/passkeys/login/verify', { response: answer.response })
   if (!verify.ok)
     return { ok: false, error: errorOf(verify.data, 'That passkey could not be verified') }
   // The new session's id and key: a sign-out can end it by its key later (core/pendingSignOut.ts).
   rememberSession(sessionNamedBy(verify.data))
   return { ok: true }
+}
+
+/** Prove with a passkey who is signed in (components/ReauthDialog.tsx). */
+export async function provePasskey(signal: AbortSignal): Promise<WebauthnResult> {
+  const { ok, data } = await postJson('/api/auth/reauth/options')
+  if (signal.aborted) return { ok: false, error: '', aborted: true }
+  if (!ok) return { ok: false, error: errorOf(data, "Couldn't ask for your passkey. Try again.") }
+  const answer = await passkeyAnswer(data, { signal })
+  if (!answer.ok) return answer
+  const proof = await postJson('/api/auth/reauth', {
+    method: 'passkey',
+    response: answer.response,
+  })
+  return proof.ok ? { ok: true } : { ok: false, error: errorOf(proof.data, REAUTH_WORDS.passkey) }
 }

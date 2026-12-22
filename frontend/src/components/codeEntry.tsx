@@ -20,7 +20,7 @@ import styles from './codeEntry.module.css'
 /**
  * - `digits`: an authenticator or emailed code, 6 digits.
  * - `recovery`: a saved recovery code (letters, digits, a dash).
- * - `either`: a field that takes both (turning 2FA off).
+ * - `either`: a field that takes both (the code beside a password in "Is it you?").
  */
 export type CodeKind = 'digits' | 'recovery' | 'either'
 

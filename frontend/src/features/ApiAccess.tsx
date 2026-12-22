@@ -14,6 +14,7 @@ import { Portal } from 'solid-js/web'
 import { formatMoment } from '../../../shared/dateFormat'
 import InfoTip from '../components/InfoTip'
 import { toast } from '../core/api'
+import { isCancelled } from '../core/apiError'
 import { API_ORIGIN, apiFetch } from '../core/apiFetch'
 import { activeProfileId } from '../core/apiProfileScope'
 import { getProfileVersion } from '../core/appStore'
@@ -182,8 +183,8 @@ export default function ApiAccess() {
       }
       setName('')
       setScopes(['read'])
-    } catch {
-      toast('Could not create the token', 'error')
+    } catch (error) {
+      if (!isCancelled(error)) toast('Could not create the token', 'error')
       return
     } finally {
       setCreating(false)

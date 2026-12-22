@@ -115,6 +115,7 @@ import {
 } from './core/profileAccess'
 import { freshProfileList, sharedProfileList } from './core/profileList'
 import { createQuickEntryList } from './core/quickEntryLists'
+import { reauthQuestion } from './core/reauth'
 import { applyScreenTheme, screenOnRecord } from './core/screenTheme'
 import { lockDocumentScroll } from './core/scrollLock'
 import { setShowShortcuts, showShortcuts } from './core/shortcutsStore'
@@ -205,6 +206,8 @@ const TourSelectionModal = lazy(() => import('./components/TourSelectionModal'))
 // own, drawn inside <OnDemand> beside the first screen. The worker's install brings it in, so an
 // offline start still says why nothing loads (src/shellChunks.ts).
 const ConnectionNotice = lazy(() => import('./components/ConnectionNotice'))
+// "Is it you?", asked before the account changes (core/reauth.ts, which loads its code first).
+const ReauthDialog = lazy(() => import('./components/ReauthDialog'))
 // The quick-entry adds waiting on this device, opened from the notice's Review (core/entryQueue.ts).
 const WaitingEntriesDialog = lazy(() => import('./components/WaitingEntriesDialog'))
 // The two quick-entry sheets: the Guided Orbit the add button opens, and the command bar ⌘K opens.
@@ -322,6 +325,11 @@ export function App() {
   const setIsAuthenticated = (v: boolean) => {
     setIsAuthenticatedStore(v)
   }
+  // "Is it you?" is asked of the person signed in: with their session over, the question and the
+  // request that waits for it are over too, before anyone signs in here again (core/reauth.ts).
+  createEffect(() => {
+    if (!isAuthenticated()) reauthQuestion()?.settle(false)
+  })
   // What the boot screen waits for, and the start-up step that failed with its Try again
   // (startProfiles in onMount).
   const [bootStep, setBootStep] = createSignal<keyof typeof BOOT_WAITING>(
@@ -1682,6 +1690,13 @@ export function App() {
             </Show>
 
             <ConfirmDialog />
+
+            {/* After the confirm dialog, so it is over one that is still open while its work runs. */}
+            <Show when={reauthQuestion()}>
+              <OnDemand>
+                <ReauthDialog />
+              </OnDemand>
+            </Show>
           </Suspense>
         </Show>
       </Show>

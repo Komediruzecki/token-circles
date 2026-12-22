@@ -52,6 +52,7 @@ export const SHELL_CHUNKS: readonly string[] = [
   'src/components/KeyboardShortcutsModal.tsx',
   'src/components/LoginScreen.tsx',
   'src/components/ProfileModal.tsx',
+  'src/components/ReauthDialog.tsx',
   'src/components/ResetPassword.tsx',
   'src/components/Spotlight.tsx',
   'src/components/TourSelectionModal.tsx',

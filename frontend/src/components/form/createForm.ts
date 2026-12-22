@@ -13,7 +13,8 @@
  *   `TypeError` says nothing a person can act on.
  * - `send` throws `NOT_SENT` to step back before it has sent anything: the submit ends as if it
  *   had not been pressed, with nothing marked and nothing said. The captcha does this when
- *   Cloudflare stops to ask the person for a tick (captchaGate.ts).
+ *   Cloudflare stops to ask the person for a tick (captchaGate.ts). A request that was called off
+ *   (`isCancelled`: the person cancelled "Is it you?", or the page is going) ends it the same way.
  * - While `blocked` says so, a submit does nothing at all, not even clear the notice: the person
  *   has something to do first (Cloudflare's box waits for a tick).
  * - A marked field that is not on the page (one inside a closed "Show advanced options", or one
@@ -43,7 +44,7 @@
  */
 import { batch, createSignal, getOwner, onCleanup } from 'solid-js'
 import { createStore, produce, reconcile, unwrap } from 'solid-js/store'
-import { ApiError } from '../../core/apiError'
+import { ApiError, isCancelled } from '../../core/apiError'
 import { holdInput, releaseInput } from '../../core/unsavedInput'
 import type { FieldErrors } from '../../../../shared/refusal'
 
@@ -369,7 +370,7 @@ export function createForm<T extends FormValues, R = unknown>(options: FormOptio
         // Not busy first: a field disabled while the form sent can only take the focus once it
         // is enabled again.
         setSubmitting(false)
-        if (error !== NOT_SENT) refused(error)
+        if (error !== NOT_SENT && !isCancelled(error)) refused(error)
       }
       return
     }

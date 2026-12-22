@@ -1,5 +1,6 @@
 import { createSignal, Show } from 'solid-js'
 import { toast } from '../core/api'
+import { isCancelled } from '../core/apiError'
 import { apiFetch } from '../core/apiFetch'
 import { dropWaitingEntriesHere } from '../core/eraseEverything'
 import { dialogFocus } from '../utils/dialogFocus'
@@ -51,8 +52,8 @@ export default function AccountDeletion() {
       }
       toast('Your account has been deleted', 'success')
       window.location.href = '/'
-    } catch {
-      toast('Could not delete your account', 'error')
+    } catch (error) {
+      if (!isCancelled(error)) toast('Could not delete your account', 'error')
     } finally {
       setLoading(false)
     }
