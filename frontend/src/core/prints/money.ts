@@ -138,6 +138,12 @@ export const yearTitle = (from: string): string =>
     ? from.slice(0, 4)
     : `${formatDate(from, 'monthLong')} to ${formatDate(addMonths(from, 11), 'monthLong')}`
 
+/** The same where a phone has no room for the months' whole names: "Dec 2025 to Nov 2026". */
+export const yearTitleShort = (from: string): string =>
+  startsInJanuary(from)
+    ? from.slice(0, 4)
+    : `${formatDate(from, 'month')} to ${formatDate(addMonths(from, 11), 'month')}`
+
 /** The same in a few characters, for an axis or a row: "2026", "2025/26". */
 export const yearLabel = (from: string): string =>
   startsInJanuary(from)

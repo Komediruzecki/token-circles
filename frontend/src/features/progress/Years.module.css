@@ -1,6 +1,17 @@
+/* Read with a finger over all of it. Up and down still scrolls the page. */
 .years {
   position: relative;
   margin-top: 10px;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: pan-y;
+}
+
+.years::before {
+  content: '';
+  position: absolute;
+  inset: -4px 0;
 }
 
 .years svg {
@@ -29,8 +40,7 @@
   height: calc(100% + 8px);
   margin: 0;
   opacity: 0;
-  cursor: pointer;
-  touch-action: pan-y;
+  pointer-events: none;
 }
 
 .years:has(input:focus-visible) {

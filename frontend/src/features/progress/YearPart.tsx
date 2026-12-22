@@ -8,7 +8,7 @@ import { drawSeal, THEME } from '../../../../shared/prints/seal'
 import { streakLabel } from '../../components/BadgeRail'
 import InfoTip from '../../components/InfoTip'
 import { FIRST_HEADING, plateTitle, PRINTS_INFO } from '../../core/prints/copy'
-import { bestOf, yearTitle } from '../../core/prints/money'
+import { bestOf, yearTitle, yearTitleShort } from '../../core/prints/money'
 import { NEXT_PRINT, sheetHash } from '../../core/progressRoute'
 import Icon from './icons'
 import styles from './Progress.module.css'
@@ -89,7 +89,11 @@ export function spanRows(
 /** Twelve months that don't start in January cross into another year: their months say which. */
 export const crossesYears = (from: string): boolean => !from.endsWith('-01')
 
-export default function YearPart(props: { data: ProgressData }): JSX.Element {
+export default function YearPart(props: {
+  data: ProgressData
+  /** Too little room for a heading with two months' whole names beside its buttons. */
+  narrow: boolean
+}): JSX.Element {
   const shelf = () => props.data.shelf()
   const newest = createMemo(() => shelf()?.prints.at(-1) ?? null)
   const thisMonth = () => props.data.snapshot()?.today.slice(0, 7)
@@ -119,7 +123,9 @@ export default function YearPart(props: { data: ProgressData }): JSX.Element {
               data-test-id="progress-prints"
             >
               <div class={styles.head}>
-                <h2 data-test-id="prints-title">{yearTitle(print().from)}</h2>
+                <h2 data-test-id="prints-title">
+                  {props.narrow ? yearTitleShort(print().from) : yearTitle(print().from)}
+                </h2>
                 <InfoTip label="About prints" testId="prints-info" text={PRINTS_INFO} />
                 <button
                   type="button"

@@ -5,6 +5,7 @@
  */
 import { Show } from 'solid-js'
 import { ENOUGH_ABOVE_ZERO, YEARLY_BILLS_OPTIONS } from '../../../../shared/guidance/questions'
+import { A_MONTH_COUNTS } from '../../../../shared/trackedMonths'
 import ArticleLink from '../../components/guidance/ArticleLink'
 import { AmountForm, Choices } from '../../components/guidance/questionParts'
 import { createStepAnswer } from '../../components/guidance/stepAnswer'
@@ -27,6 +28,8 @@ export default function NextStepPart(props: {
     const action = props.step.action
     return action && (action.kind === 'open' || action.kind === 'circles') ? action : null
   }
+  /** Why. Months on file are counted in the first circle, right beside this: not here again. */
+  const why = () => (props.step.meter?.kind === 'cells' ? A_MONTH_COUNTS : props.step.why)
   /** What comes after it, and its small print: behind the (i) beside the label. */
   const more = () => [props.step.fine, props.step.then].filter(Boolean).join(' ')
   return (
@@ -47,9 +50,9 @@ export default function NextStepPart(props: {
       <h2 class={styles.nextTitle} data-test-id="next-step-title">
         {props.step.title}
       </h2>
-      <Show when={props.step.why}>
+      <Show when={why()}>
         <p class={styles.why} data-test-id="next-step-why">
-          {props.step.why}
+          {why()}
         </p>
       </Show>
       <Show when={props.step.article}>

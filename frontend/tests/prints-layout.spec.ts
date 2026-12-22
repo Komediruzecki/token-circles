@@ -49,6 +49,8 @@ function contrast(a: string, b: string): number {
   return (hi + 0.05) / (lo + 0.05)
 }
 
+const two = (n: number): string => String(n).padStart(2, '0')
+
 /** The CSS animations running in what `testId` holds. */
 const running = (page: Page, testId: string) =>
   page
@@ -100,6 +102,56 @@ test.describe('Prints as drawn', () => {
         targets: [],
         text: [],
       })
+    }
+  })
+
+  test('a year from December to November at 320, 360 and 390: its heading leaves room for its buttons', async ({
+    page,
+  }) => {
+    await page.setViewportSize(PHONE)
+    await aSpaceOnly(page)
+    // The two longest names a print can have, whichever month this runs in.
+    const year = ['2023-12', ...Array.from({ length: 11 }, (_, i) => `2024-${two(i + 1)}`)]
+    await write(
+      page,
+      year.flatMap((month) => aMonth(month))
+    )
+    await go(page, 'progress/prints')
+    await expect(page.getByTestId('prints-seal')).toHaveAttribute('data-kind', 'print', {
+      timeout: 60_000,
+    })
+    for (const [width, gutter] of [
+      [320, 16],
+      [360, 20],
+      [390, 20],
+    ]) {
+      await page.setViewportSize({ width, height: 844 })
+      await expect(page.getByTestId('prints-title')).toHaveText('Dec 2023 to Nov 2024')
+      for (const button of ['prints-info', 'prints-share']) {
+        const box = (await page.getByTestId(button).boundingBox())!
+        expect(box.width, `${width}: ${button}`).toBeGreaterThanOrEqual(22)
+        expect(box.x + box.width, `${width}: the right edge of ${button}`).toBeLessThanOrEqual(
+          width - gutter + 0.5
+        )
+      }
+    }
+    // The whole names where there is room, and always for a screen reader.
+    await expect(page.getByTestId('prints-share')).toHaveAttribute(
+      'aria-label',
+      'Share the print for December 2023 to November 2024'
+    )
+    await page.setViewportSize(DESKTOP)
+    await expect(page.getByTestId('prints-title')).toHaveText('December 2023 to November 2024')
+    // Its sheet has a line for the whole names, or two.
+    await page.getByTestId('prints-seal').click()
+    const sheet = page.getByTestId('progress-sheet')
+    await expect(page.getByTestId('print-title')).toHaveText('December 2023 to November 2024')
+    for (const width of [390, 320]) {
+      await page.setViewportSize({ width, height: 844 })
+      expect(
+        await sheet.evaluate((el) => el.scrollWidth - el.clientWidth),
+        `${width}: the sheet, scrolled sideways`
+      ).toBe(0)
     }
   })
 
@@ -205,6 +257,40 @@ test.describe('Prints as drawn', () => {
       await range.evaluate((el) => getComputedStyle(el.parentElement!).outlineStyle),
       'the focus ring'
     ).toBe('solid')
+  })
+
+  test('the line of years under a finger: put down far from the year being read, and slid', async ({
+    browser,
+  }) => {
+    const context = await browser.newContext({ viewport: PHONE, hasTouch: true, isMobile: true })
+    const page = await context.newPage()
+    await examplePrints(page)
+    const strip = page.getByTestId('progress-years-strip')
+    await strip.evaluate((el) => {
+      el.scrollIntoView({ block: 'center' })
+    })
+    const { x, y, width, height } = (await strip.boundingBox())!
+    const read = page.getByTestId('progress-year-row').locator('b')
+    const range = page.getByTestId('progress-year-range')
+    const last = Number(await range.getAttribute('max'))
+    const years = (
+      await page.getByTestId('progress-years').locator('p span').allTextContents()
+    ).map(Number)
+    const touch = await context.newCDPSession(page)
+    const finger = (type: 'touchStart' | 'touchMove' | 'touchEnd', at?: number) =>
+      touch.send('Input.dispatchTouchEvent', {
+        type,
+        touchPoints: at === undefined ? [] : [{ x: x + at * width, y: y + height / 2 }],
+      })
+    await expect(read).toHaveText(String(years[1] - 1))
+    await finger('touchStart', 0.01)
+    await expect(read, 'put down').toHaveText(String(years[0]))
+    for (const at of [0.1, 0.3, 0.6]) await finger('touchMove', at)
+    await expect(read, 'slid').toHaveText(String(years[0] + Math.round(0.6 * last)))
+    await finger('touchEnd')
+    await expect(range).toHaveJSProperty('valueAsNumber', Math.round(0.6 * last))
+    expect(await range.evaluate((el) => getComputedStyle(el).pointerEvents)).toBe('none')
+    await context.close()
   })
 
   test("the seal's marks hold 3:1 on their ground in both themes", async ({ page }) => {

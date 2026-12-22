@@ -25,6 +25,22 @@ import type { Span } from '../../core/prints/money'
 /** Money in whole units of the base currency, as the page writes it everywhere. */
 export const whole = (amount: number): string => formatWholeCurrency(amount)
 
+/** The page's parts in the order they are drawn, after its title, the circles and the next step. */
+const PARTS = {
+  /** How many circles are reached. */
+  reached: 1,
+  /** What to look at this month. */
+  look: 2,
+  /** Which months make a print. */
+  months: 3,
+  /** Their money, and the newest print. */
+  print: 4,
+  years: 5,
+  /** The engraving the small badges share. */
+  laces: 6,
+  badges: 7,
+} as const
+
 export function createProgressData() {
   const guidance = useGuidance('progress')
   const explore = () =>
@@ -44,31 +60,29 @@ export function createProgressData() {
   })
 
   /**
-   * What is under the circles is worked out and drawn a part to a task, once there is something to
-   * read, so a slow phone never stands still for long (scripts/prints-perf.mjs): 1 what to look at,
-   * 2 which months make a print, 3 their money and the newest print, 4 every year, 5 the badges.
-   * Until its turn a part that would move the page holds its place.
+   * The page is worked out and drawn a part to a task (PARTS), so a slow phone never stands still
+   * for long (scripts/prints-perf.mjs). All but the first need a snapshot and wait for one. Until
+   * its turn a part that would move the page holds its place.
    */
   const [part, setPart] = createSignal(0)
   const known = createMemo(() => snapshot() !== null)
   createEffect(() => {
-    if (!known()) return
+    const last = known() ? PARTS.badges : PARTS.reached
     let later = 0
     const next = () => {
-      if (setPart((n) => n + 1) < 5) later = window.setTimeout(next, 0)
+      if (setPart((n) => Math.min(n + 1, last)) < last) later = window.setTimeout(next, 0)
     }
     later = window.setTimeout(next, 0)
     onCleanup(() => {
       clearTimeout(later)
-      setPart(0)
     })
   })
-  const partIsIn = (n: number): boolean => part() >= n
+  const partIsIn = (name: keyof typeof PARTS): boolean => part() >= PARTS[name]
   /** The badges don't wait for a snapshot: without one they are drawn at once, and stay. */
-  const badgesIn = createMemo<boolean>((was) => was || !untrack(known) || partIsIn(5), false)
+  const badgesIn = createMemo<boolean>((was) => was || !untrack(known) || partIsIn('badges'), false)
   const shelfRead = createMemo(() => {
     const s = snapshot()
-    if (!s || !partIsIn(2)) return null
+    if (!s || !partIsIn('months')) return null
     return shelfView({
       transactions: s.transactions,
       trackedMonths: s.evaluation.trackedMonths,
@@ -78,7 +92,7 @@ export function createProgressData() {
   })
   const money = createMemo(() => {
     const s = snapshot()
-    if (!s || !partIsIn(3)) return null
+    if (!s || !partIsIn('print')) return null
     return moneyByMonth({
       transactions: s.transactions,
       trackedMonths: s.evaluation.trackedMonths,
@@ -104,7 +118,7 @@ export function createProgressData() {
   /** A calendar year in totals: the one still running, or one before it to its last day. */
   const reviewOf = (year?: string) => {
     const s = snapshot()
-    if (!s || !partIsIn(3)) return null
+    if (!s || !partIsIn('print')) return null
     const today = year !== undefined && year < s.today.slice(0, 4) ? `${year}-12-31` : s.today
     return buildYearReview({ transactions: s.transactions, today, categories: s.categories })
   }
@@ -135,6 +149,9 @@ export function createProgressData() {
     )
   })
 
+  /** Without one entry there is nothing to look at, and no way to say that all is well. */
+  const mayLook = () => advice().length > 0 || (snapshot()?.transactions.length ?? 0) > 0
+
   const earned = createMemo(
     () => new Map<AchievementId, UnlockRecord>(unlocks().map((u) => [u.id, u]))
   )
@@ -162,6 +179,7 @@ export function createProgressData() {
     reviewOf,
     categoryName,
     advice,
+    mayLook,
     earned,
     latest,
   }

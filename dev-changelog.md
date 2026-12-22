@@ -47,8 +47,16 @@ All notable changes to Token Circles are documented here. The format is based on
   `guidance/stepAnswer.ts`, which Dashboard's card and Progress both use. The seal has a `plate`
   detail between the full print and the thumbnail. `monthLine` and `streakStrip`, which only the old
   page read, are gone.
-- **Weight.** 110 kB of markup with 26 prints (the budget is 150 kB). What is under the circles is
-  worked out and drawn a part to a task, so no single task holds a slow phone for long.
+- **Shared images** (`core/achievements/shareCard.ts`, `core/prints/share.ts`). A badge's card is its
+  own engraving with its name and line, and a print is the page's drawing, both in the palette's
+  light colours in either theme (`SHARED`, held to patina.css by a test). An SVG drawn as an image
+  loads no fonts, so a badge's words are set in Jost on the canvas once `document.fonts.load` has it.
+  `PAPER` is only the mail's now. `rosetteLace.ts` moved to `core/achievements`, and
+  `medallionSvg`, which only the old card drew, is gone.
+- **Weight.** 105 kB of markup with 26 prints (the budget is 150 kB). What is under the circles is
+  worked out and drawn a part to a task (`PARTS` in `progressData.ts`), and a print in its sheet a
+  task after the sheet. On the page a month's woven strands are one path, so a print there is 106
+  elements instead of 250; its lines are the same.
 - **Tests.** `features/progress/__tests__/` covers the drawings, advice, prints, years, badges and
   album; `progressCircles.test.tsx` the circles' sheet and history; `guidancePath` and `printsMoney`
   the words and sums. In the browser, `circles-layout.spec.ts` holds the seven names apart from 320

@@ -52,8 +52,21 @@ export default function YearsPart(props: {
   const year = () => years()[at()]
   const point = () => line().points[at()]
 
+  /**
+   * The strip is read where the finger is, on it or slid along it. The range under it takes keys
+   * and a screen reader only (Years.module.css): a phone moves a range by its thumb alone, which
+   * is not drawn here.
+   */
+  let range: HTMLInputElement | undefined
+  const readAt = (e: PointerEvent & { currentTarget: HTMLDivElement }) => {
+    const { left, width } = e.currentTarget.getBoundingClientRect()
+    const across = width > 0 ? (e.clientX - left) / width : 0
+    const last = years().length - 1
+    setPicked(Math.min(last, Math.max(0, Math.round(across * last))))
+  }
+
   return (
-    <Show when={props.data.partIsIn(4) && years().length > 1}>
+    <Show when={props.data.partIsIn('years') && years().length > 1}>
       <section class={page.section} aria-label="Kept each year" data-test-id="progress-years">
         <div class={page.head}>
           <h2>Kept each year</h2>
@@ -74,10 +87,23 @@ export default function YearsPart(props: {
             '--stem': `${Math.abs(line().zero - point().top)}px`,
           }}
           data-under={year().kept < 0 ? '' : undefined}
+          data-test-id="progress-years-strip"
+          onPointerDown={(e) => {
+            if (e.button !== 0) return
+            // Kept to the end of the slide, also off the strip's side.
+            if (e.pointerType === 'mouse') e.currentTarget.setPointerCapture(e.pointerId)
+            readAt(e)
+          }}
+          onPointerMove={(e) => {
+            if (e.buttons !== 0) readAt(e)
+          }}
+          // The arrow keys go on from the year that was pressed.
+          onClick={() => range?.focus({ preventScroll: true })}
         >
           <YearsLine line={line()} />
           <i class={styles.cursor} aria-hidden="true" />
           <input
+            ref={range}
             type="range"
             min="0"
             max={years().length - 1}

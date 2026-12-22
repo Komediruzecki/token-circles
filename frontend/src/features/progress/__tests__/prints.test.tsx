@@ -175,7 +175,11 @@ describe('the newest print', () => {
   it('gives the running year a row of its own where the print is of other months', async () => {
     setSnapshot(snap(year('2025-04', 18), '2026-10-05'))
     await mount()
-    expect(q('prints-title').textContent).toBe('April 2025 to March 2026')
+    // A phone's heading says it in short; its link, its sheet and its button in full.
+    expect(q('prints-title').textContent).toBe('Apr 2025 to Mar 2026')
+    expect(q('prints-share').getAttribute('aria-label')).toBe(
+      'Share the print for April 2025 to March 2026'
+    )
     expect(ledger(q('progress-prints'))['Best month']).toBe('April 2025, €100 kept')
     const row = q('progress-review')
     expect(row.textContent).toBe('2026 so far€900 kept')
@@ -232,6 +236,9 @@ describe('before a first print', () => {
     expect(q('prints-figure').getAttribute('aria-label')).toMatch(
       /^A seal with 6 of its 12 petals so far, April 2026 to September 2026\./
     )
+    // Drawn a task after the sheet opens.
+    expect(q('prints-figure').childElementCount).toBe(0)
+    await tick()
     expect(q('prints-figure').querySelectorAll('.seal-petal')).toHaveLength(6)
   })
 
@@ -271,6 +278,30 @@ describe('what every year kept', () => {
     pick(4)
     expect(row.textContent).toBe('2025€3,600 kept')
     expect(row.getAttribute('href')).toBe('#progress/prints/2025-01')
+  })
+
+  it('is read where a finger is put on it, and along its slide', async () => {
+    setSnapshot(five())
+    await mount()
+    const strip = q('progress-years-strip')
+    strip.getBoundingClientRect = () => new DOMRect(20, 100, 400, 88)
+    const touch = (type: string, clientX: number, buttons = 1) =>
+      strip.dispatchEvent(
+        new PointerEvent(type, { pointerType: 'touch', clientX, buttons, bubbles: true })
+      )
+    const read = () => q('progress-year-row').querySelector('b')!.textContent
+    expect(read()).toBe('2024')
+    // Far from the year being read, which the range under it would not take on an iPhone.
+    touch('pointerdown', 25)
+    expect(read()).toBe('2021')
+    touch('pointermove', 215)
+    expect(read()).toBe('2023')
+    // Off the strip's end is its last year, and a finger lifted reads nothing more.
+    touch('pointermove', 900)
+    expect(read()).toBe('2025')
+    touch('pointermove', 25, 0)
+    expect(read()).toBe('2025')
+    expect(range().valueAsNumber).toBe(4)
   })
 
   it('says the streak, which a single year has in its own figures', async () => {
@@ -316,6 +347,7 @@ describe('a print in its sheet', () => {
     setSnapshot(two())
     await mount()
     go('#progress/prints/2025-01')
+    await tick()
     const readout = q('prints-readout')
     expect(readout.getAttribute('aria-live')).toBe('polite')
     // The month that kept the most and the one that spent the most.

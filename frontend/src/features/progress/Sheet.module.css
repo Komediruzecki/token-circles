@@ -307,6 +307,10 @@
   margin: 4px auto 14px;
 }
 
+.print > div {
+  aspect-ratio: 1;
+}
+
 .print > div svg {
   display: block;
   width: 100%;

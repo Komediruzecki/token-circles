@@ -219,31 +219,37 @@ function curveThrough(
   scale: number
 ): string {
   const whole = (v: number): number => Math.round(v * scale);
-  const slope = (t: number, axis: 0 | 1): number => {
+  const third = 1 / (parts * 3);
+  /** How far the line runs in a third of a part, at `t`: where a curve's handle goes. */
+  const handle = (t: number): readonly [number, number] => {
     const from = close ? t - NEAR : Math.max(0, t - NEAR);
     const to = close ? t + NEAR : Math.min(1, t + NEAR);
-    return (at(to)[axis] - at(from)[axis]) / (to - from);
+    const [a, b] = [at(from), at(to)];
+    return [((b[0] - a[0]) / (to - from)) * third, ((b[1] - a[1]) / (to - from)) * third];
   };
-  const third = 1 / (parts * 3);
   const start = at(0);
   let [x, y] = [whole(start[0]), whole(start[1])];
   let d = `M${x / scale} ${y / scale}`;
-  const write = (values: number[]): string =>
-    values.reduce((text, v) => {
-      const said = String(v / scale).replace(/^(-?)0\./, '$1.');
-      return text + (text !== '' && !said.startsWith('-') ? ' ' : '') + said;
-    }, '');
+  /** Numbers as short as a path takes them: no 0 before a point, no space before a minus. */
+  const write = (values: number[]): string => {
+    let text = '';
+    for (const v of values) {
+      const abs = Math.abs(v / scale);
+      const said = abs > 0 && abs < 1 ? String(abs).slice(1) : String(abs);
+      text += v < 0 ? `-${said}` : text === '' ? said : ` ${said}`;
+    }
+    return text;
+  };
   for (let i = 1; i <= parts; i++) {
     const t = i / parts;
     const [px, py] = at(t);
     const [nx, ny] = [whole(px), whole(py)];
-    const back = [whole(px - slope(t, 0) * third) - x, whole(py - slope(t, 1) * third) - y];
+    const [hx, hy] = handle(t);
+    const back = [whole(px - hx) - x, whole(py - hy) - y];
     const values = [...back, nx - x, ny - y];
     if (i === 1) {
-      const out = [
-        whole(start[0] + slope(0, 0) * third) - x,
-        whole(start[1] + slope(0, 1) * third) - y,
-      ];
+      const [ox, oy] = handle(0);
+      const out = [whole(start[0] + ox) - x, whole(start[1] + oy) - y];
       d += `c${write([...out, ...values])}s`;
     } else {
       d += (i > 2 && values[0] >= 0 ? ' ' : '') + write(values);
@@ -253,9 +259,19 @@ function curveThrough(
   return d.replace(/s$/, '') + (close ? 'Z' : '');
 }
 
+/** The border's waves and the fine ring, which are the same on every seal: drawn once a detail. */
+const ornaments = new Map<string, string>();
+
+function ornament(key: string, draw: () => string): string {
+  const known = ornaments.get(key) ?? draw();
+  ornaments.set(key, known);
+  return known;
+}
+
 export function drawSeal(input: readonly SealSlot[], options: SealOptions): string {
   const slots = checkSlots(input);
-  const g = GRAIN[options.detail ?? 'print'];
+  const detail = options.detail ?? 'print';
+  const g = GRAIN[detail];
   const p = options.palette;
   const engrave = options.engraveFrom;
   const scale = 10 ** g.places;
@@ -312,7 +328,8 @@ export function drawSeal(input: readonly SealSlot[], options: SealOptions): stri
     for (let k = 0; k < waves; k++) {
       const freq = g.weight > 1 ? 72 : 144;
       const wave = (a: number): number => 557 + 6 * Math.sin((k ? -1 : 1) * freq * a);
-      out += `<path d="${trace(wave, 0, TAU, g.turn, true, freq)}" stroke-width="${w(0.6)}"/>`;
+      const d = ornament(`${detail} border ${k}`, () => trace(wave, 0, TAU, g.turn, true, freq));
+      out += `<path d="${d}" stroke-width="${w(0.6)}"/>`;
     }
   }
   out += '</g>';
@@ -345,16 +362,22 @@ export function drawSeal(input: readonly SealSlot[], options: SealOptions): stri
     if (month === null) continue;
     const red = month.kept < 0;
     out += `<g class="seal-band" fill="none" stroke-width="${w(red ? 1.5 : 1.3)}"${group(paint('stroke', red ? p.copper : p.band), m)}>`;
+    const strands: string[] = [];
     for (const sign of [1, -1]) {
       for (let i = 0; i < g.lines; i++) {
         const phase = (TAU * i) / g.lines + (sign < 0 ? Math.PI / g.lines : 0);
         const strand = (a: number): number =>
           420 + 46 * keptAt(a) + 52 * Math.sin(sign * g.waves * a + phase);
         const from = slotStart(m);
-        out += `<path d="${trace(strand, from, from + TAU / SEAL_SLOTS, perMonth, false, g.waves / SEAL_SLOTS)}"/>`;
+        strands.push(
+          trace(strand, from, from + TAU / SEAL_SLOTS, perMonth, false, g.waves / SEAL_SLOTS)
+        );
       }
     }
-    out += '</g>';
+    // One colour and one width, so on a page that draws in curves a month's strands are one path:
+    // a tenth of the elements, for the same lines.
+    const paths = g.curves ? [strands.join('')] : strands;
+    out += `${paths.map((d) => `<path d="${d}"/>`).join('')}</g>`;
   }
 
   // A fine ring between band and petals.
@@ -363,7 +386,8 @@ export function drawSeal(input: readonly SealSlot[], options: SealOptions): stri
     for (const sign of g.weight > 1 ? [1] : [1, -1]) {
       const freq = g.weight > 1 ? 48 : 96;
       const ring = (a: number): number => 318 + 5 * Math.sin(sign * freq * a);
-      out += `<path d="${trace(ring, 0, TAU, g.turn, true, freq)}"/>`;
+      const d = ornament(`${detail} ring ${sign}`, () => trace(ring, 0, TAU, g.turn, true, freq));
+      out += `<path d="${d}"/>`;
     }
     out += '</g>';
   }
@@ -377,6 +401,8 @@ export function drawSeal(input: readonly SealSlot[], options: SealOptions): stri
     const reach = Math.max(18, 270 * (month.spent / 100));
     const centre = slotStart(m) + Math.PI / SEAL_SLOTS;
     out += `<g class="seal-petal"${group(paint('stroke', p.ink), m)}>`;
+    const { edge, fill, line: inner, ink } = g.petal ?? PRINT_PETAL;
+    const lines: string[] = [];
     for (let q = 0; q < g.petalLines; q++) {
       const width = 0.21 - q * (g.petalLines > 1 ? 0.18 / g.petalLines : 0);
       const inset = q * (reach / (g.petalLines * 4.8));
@@ -401,9 +427,15 @@ export function drawSeal(input: readonly SealSlot[], options: SealOptions): stri
           pts.push(xy(...point((j / g.petalPoints) * 2 - 1)));
         d = line(pts, outline);
       }
-      const { edge, fill, line: inner, ink } = g.petal ?? PRINT_PETAL;
-      out += `<path d="${d}"${engrave === undefined ? '' : ' pathLength="1"'} style="${paint('fill', outline ? p.ink : 'none')}" fill-opacity="${outline ? fill : 0}" stroke-width="${w(outline ? edge : inner)}" stroke-opacity="${outline ? 1 : ink}"/>`;
+      lines.push(d);
     }
+    // The lines inside the outline are one path too, unless each is engraved along its own length.
+    const together = g.curves !== undefined && engrave === undefined && lines.length > 1;
+    const paths = together ? [lines[0], lines.slice(1).join('')] : lines;
+    paths.forEach((d, q) => {
+      const outline = q === 0;
+      out += `<path d="${d}"${engrave === undefined ? '' : ' pathLength="1"'} style="${paint('fill', outline ? p.ink : 'none')}" fill-opacity="${outline ? fill : 0}" stroke-width="${w(outline ? edge : inner)}" stroke-opacity="${outline ? 1 : ink}"/>`;
+    });
     out += '</g>';
   }
 

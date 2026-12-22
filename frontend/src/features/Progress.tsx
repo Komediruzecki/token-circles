@@ -122,14 +122,31 @@ export default function Progress(): JSX.Element {
   let ruler!: HTMLDivElement
   onMount(() => {
     // Hidden, the page has no width: what it had last still holds.
-    const measure = () => setWidth((was) => root.clientWidth || was || 390)
-    measure()
-    if (typeof ResizeObserver === 'undefined') return
-    // The page grows taller as it is drawn wider, so what is watched is as wide as the page and has
-    // no height: watching the page itself would report a change made while reporting one.
-    const watch = new ResizeObserver(measure)
+    const measured = (now: number) => setWidth((was) => now || was || 390)
+    if (typeof ResizeObserver === 'undefined') {
+      measured(root.clientWidth)
+      return
+    }
+    // The width comes with the layout the browser makes anyway: asking for it here would have it
+    // make one more. The page grows taller as it is drawn wider, so what is watched is as wide as
+    // the page and has no height: watching the page itself would report a change made while
+    // reporting one. The first drawing waits a task for the same reason, as it can bring the
+    // scrollbar in.
+    let first = 0
+    const watch = new ResizeObserver((entries) => {
+      const now = Math.round(entries[entries.length - 1].contentRect.width)
+      if (width() > 0) {
+        measured(now)
+        return
+      }
+      clearTimeout(first)
+      first = window.setTimeout(() => {
+        measured(now)
+      }, 0)
+    })
     watch.observe(ruler)
     onCleanup(() => {
+      clearTimeout(first)
       watch.disconnect()
     })
   })
@@ -309,7 +326,7 @@ export default function Progress(): JSX.Element {
       data-size={size()}
       data-test-id="progress-page"
     >
-      <Show when={data.badgesIn() || sheet() !== null}>
+      <Show when={data.partIsIn('laces') || data.badgesIn() || sheet() !== null}>
         <Laces />
       </Show>
       <div ref={ruler} aria-hidden="true" />
@@ -370,10 +387,10 @@ export default function Progress(): JSX.Element {
                 </Show>
               </div>
             </Show>
-            <Show when={data.circles()}>
+            <Show when={data.partIsIn('reached') ? data.circles() : null}>
               {(circles) => <ReachedRow circles={circles()} rows={data.view()?.rows ?? []} />}
             </Show>
-            <Show when={data.partIsIn(1) && data.snapshot()}>
+            <Show when={data.partIsIn('look') && data.mayLook()}>
               <div class={styles.look}>
                 <Look
                   cards={data.advice()}
@@ -401,7 +418,7 @@ export default function Progress(): JSX.Element {
         </div>
 
         <div id="progress-sec-prints" class={styles.anchor}>
-          <YearPart data={data} />
+          <YearPart data={data} narrow={width() < 430} />
         </div>
         <YearsPart
           data={data}

@@ -195,10 +195,15 @@ describe('the drawing', () => {
     expect(c.textContent).not.toContain('Asked once.')
   })
 
-  it('opens on what each reached circle took', () => {
+  it('opens on what each reached circle took', async () => {
     guidance.set!(viewOf(facts()))
     const c = mount(() => <Progress />)
-    const row = q(c, '[data-test-id="circles-reached"]')
+    // Drawn a task after the circles.
+    const row = await vi.waitFor(() => {
+      const drawn = q(c, '[data-test-id="circles-reached"]')
+      expect(drawn).not.toBeNull()
+      return drawn
+    })
     expect(q(row, 'summary').textContent).toBe('3 of 7 reached')
     expect([...row.querySelectorAll('li b')].map((b) => b.textContent)).toEqual([
       'Clear picture',
@@ -247,6 +252,20 @@ describe('the drawing', () => {
 })
 
 describe('Your next step', () => {
+  it.each(['import-year', 'year-on-file'])(
+    'says how a month counts toward %s, and leaves the count to the drawing beside it',
+    (id) => {
+      const view = viewOf(facts({ months: [], monthsInYear: 0, firm: false }))
+      const meter = { kind: 'cells' as const, on: 0, left: '0 of 12 months on file', right: '' }
+      const why = '0 of 12 months tracked. A month counts once it holds 3 entries.'
+      guidance.set!({ ...view, next: { ...view.next, id, meter, why } })
+      const c = mount(() => <Progress />)
+      expect(q(c, '[data-test-id="next-step-why"]').textContent).toBe(
+        'A month counts once it holds 3 entries.'
+      )
+    }
+  )
+
   it('names the step, why, and the page where it is done', () => {
     guidance.set!(viewOf(facts()))
     const c = mount(() => <Progress />)

@@ -80,9 +80,23 @@ async function oneRun(browser, rate) {
           }, 0)
         })
     )
-    for (const id of ['prints-seal', 'progress-years', 'badges-all'])
-      await page.getByTestId(id).waitFor({ timeout: 60_000 })
-    const t1 = await page.evaluate(() => performance.now())
+    // Looked for once a frame by the page itself: Playwright's own waiting searches the document
+    // on the main thread, and would be measured along with the page.
+    const t1 = await page.evaluate(
+      () =>
+        new Promise((resolve, reject) => {
+          const until = performance.now() + 60_000
+          const look = () => {
+            const there = ['prints-seal', 'progress-years', 'badges-all'].every((id) =>
+              document.querySelector(`[data-test-id="${id}"]`)
+            )
+            if (there) resolve(performance.now())
+            else if (performance.now() > until) reject(new Error('Progress was not drawn in 60 s'))
+            else requestAnimationFrame(look)
+          }
+          look()
+        })
+    )
     await page.waitForTimeout(2500)
     const t2 = await page.evaluate(() => performance.now())
     const markup = await page
@@ -90,13 +104,18 @@ async function oneRun(browser, rate) {
       .evaluate((el) => new TextEncoder().encode(el.outerHTML).length)
 
     await page.getByTestId('prints-seal').scrollIntoViewIfNeeded()
+    await page.waitForTimeout(500)
+    const press = (id) =>
+      page.evaluate((testId) => {
+        setTimeout(() => document.querySelector(`[data-test-id="${testId}"]`).click(), 0)
+      }, id)
     const t3 = await page.evaluate(() => performance.now())
-    await page.getByTestId('prints-seal').click()
-    await page.getByTestId('prints-figure').waitFor({ timeout: 30_000 })
-    await page.waitForTimeout(800)
-    await page.getByTestId('sheet-previous').click()
-    await page.waitForTimeout(800)
+    await press('prints-seal')
+    await page.waitForTimeout(1500)
+    await press('sheet-previous')
+    await page.waitForTimeout(1500)
     const t4 = await page.evaluate(() => performance.now())
+    await page.getByTestId('prints-figure').waitFor({ timeout: 30_000 })
     const tasks = await page.evaluate(() => window.__longTasks)
     await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 })
 

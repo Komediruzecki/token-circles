@@ -3,7 +3,7 @@
  * drawing, which itself never holds one. Invented entries.
  */
 import { describe, expect, it } from 'vitest'
-import { bestOf, moneyByMonth, spanOf, yearLabel, yearTitle } from '../prints/money'
+import { bestOf, moneyByMonth, spanOf, yearLabel, yearTitle, yearTitleShort } from '../prints/money'
 import type { TransactionType } from '../../types/models'
 
 const entry = (
@@ -114,5 +114,6 @@ describe('what a year is called', () => {
       '2025/26',
     ])
     expect(yearLabel('1999-06')).toBe('1999/00')
+    expect(['2026-01', '2025-12'].map(yearTitleShort)).toEqual(['2026', 'Dec 2025 to Nov 2026'])
   })
 })

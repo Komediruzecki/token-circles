@@ -2,7 +2,7 @@
  * One print, large, read petal by petal, with its months in money; the next one after it, filling
  * in; and a calendar year in review.
  */
-import { createEffect, createMemo, createSignal, For, on, Show } from 'solid-js'
+import { createEffect, createMemo, createSignal, For, on, onCleanup, onMount, Show } from 'solid-js'
 import { formatDate, monthName } from '../../../../shared/dateFormat'
 import { sealSummary } from '../../../../shared/prints/describe'
 import { drawSeal, sealSector, THEME } from '../../../../shared/prints/seal'
@@ -116,8 +116,16 @@ export default function PrintSheet(props: {
     const s = seal()
     return s.months > 0 ? props.data.span(s.from, s.months) : null
   })
+  /** The drawing comes a task after the sheet it is in, so a slow phone opens the sheet at once. */
+  const [open, setOpen] = createSignal(false)
+  onMount(() => {
+    const drawn = setTimeout(() => setOpen(true), 0)
+    onCleanup(() => {
+      clearTimeout(drawn)
+    })
+  })
   const drawing = createMemo(() =>
-    drawSeal(seal().slots, { palette: THEME, detail: 'plate', engraveFrom: 0 })
+    open() ? drawSeal(seal().slots, { palette: THEME, detail: 'plate', engraveFrom: 0 }) : ''
   )
 
   /** The month a petal was tapped or pointed at. */

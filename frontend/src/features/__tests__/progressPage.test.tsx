@@ -186,6 +186,19 @@ describe('Progress page', () => {
     }
   })
 
+  it('says nothing about the month before there is an entry to look at', async () => {
+    const snap = (globalThis as never as { __snap: { transactions: unknown[] } }).__snap
+    const before = snap.transactions
+    snap.transactions = []
+    try {
+      const c = await mount(() => <Progress />)
+      expect(c.textContent).not.toContain('Nothing needs your attention')
+      expect(c.querySelector('[data-test-id="advice"]')).toBeNull()
+    } finally {
+      snap.transactions = before
+    }
+  })
+
   it('moves focus to the empty note when the last card is dismissed', async () => {
     const g = globalThis as never as {
       __dismissed?: () => string[]
