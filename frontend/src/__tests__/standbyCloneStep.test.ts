@@ -7,8 +7,8 @@
  *
  * - wrangler's output never reaches the log: `d1 export` prints a download link to the dump, valid
  *   for an hour, and a failed import can quote the SQL it failed on;
- * - the export's tables are put ahead of its rows, or the import would refuse a row that points at a
- *   table made further down (scripts/d1-tables-first.mjs);
+ * - the export's tables are put ahead of its rows, and parents' rows ahead of the rows that point at
+ *   them, or the import would refuse those (scripts/d1-import-order.mjs);
  * - the dump is deleted as soon as the import returns, before verification;
  * - nothing of it is left in RUNNER_TEMP on any way out, a cancelled job included, and a cancel
  *   stops the wrangler call that was running;
@@ -210,7 +210,7 @@ describe('deploy-worker.yml standby clone step', () => {
     const result = await runStep({ fail: 'order' })
 
     expect(result.code).toBe(1)
-    expect(result.output).toContain("Could not put the export's tables ahead of its rows")
+    expect(result.output).toContain('Could not put the export in an order D1 imports')
     expect(result.read('calls.log')).not.toContain('d1 create')
     expectNothingLeft(result)
   })
