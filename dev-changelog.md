@@ -49,6 +49,26 @@ All notable changes to Token Circles are documented here. The format is based on
   profiles; all three fail before), `worker/test/profile-currency.test.ts`, `shownCurrency.test.ts`,
   `onboardingOverExamples.test.tsx`.
 
+### A backup taken after a restore holds today's settings, and a restore opens the profile that was open
+
+- **What was wrong.** The cloud keeps a currency, the mail choices and whether setup is done for each profile, and a
+  browser one value for all its profiles. A restore of a cloud backup in a browser parks the file's rows
+  (`__backup_v3_extensions__`), and every later backup carried those and nothing else: a setting changed since was
+  missing, and a profile made since had no settings at all. Moved to the cloud, that profile was a euro one whatever
+  its amounts were in.
+- **The rule** (`backupSettingsRows`, `core/storage/backup.ts`). Parked rows stand until their setting is changed here;
+  then the browser's value is every profile's. "Changed" is against what the restore gave the browser, which is now
+  kept beside the rows (`givenSettings`), so a profile in another currency keeps its own when the first one is deleted
+  here or left out of the file. A profile without parked rows takes the browser's settings, but no `email_*` row. After
+  a restore by an older version, which kept no such record, its rows stand and only what they do not name is added.
+- `settings.theme` in the file is the theme on screen. It always said dark.
+- **A restore opens the profile that was open**, found by its name since every id is new, or the first
+  (`core/storage/restoredProfile.ts`). It holds for a restore in Settings and for moving between the browser and the
+  cloud. `POST /api/import` answers `profile_ids` in the file's order, in both runtimes; with an older Worker the first
+  one opens, as before. A local restore now also sets the profiles in view, which still named the old ids.
+- **Tests.** `exportAfterRestore.test.ts`, `restoreOpensProfile.test.ts`, `settingsRestoreBackup.test.tsx`, the backup
+  scenarios of the contract. 16 guards broken one at a time, each caught.
+
 ### Settings > Household keeps its rows, and the sidebar folds without a flash
 
 - **Rows that stay** (`HouseholdManager.tsx`). Households, their members and pending invites, the

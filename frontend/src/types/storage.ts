@@ -65,7 +65,8 @@ export interface StorageAdapter {
 
   // Export/Import
   exportData(): Promise<ExportData>
-  importData(data: ExportData): Promise<RestoreOutcome>
+  /** `open` names the profile to open afterwards; the first one opens when the file has none. */
+  importData(data: ExportData, open?: string): Promise<RestoreOutcome>
 
   // Cleanup
   clearAllData(): Promise<void>
@@ -312,6 +313,8 @@ export interface ExportProfile {
 
 /** What a restore says beyond the data it put back (worker/src/backup.ts RestoreSummary). */
 export interface RestoreOutcome {
+  /** The new id of each profile, in the file's order. */
+  profile_ids: number[]
   /**
    * The profiles the file shared with a household that came back private: the household is gone,
    * or this person is no longer in it. Always empty in local-first, which has no households.

@@ -23,6 +23,7 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - **A profile is in its own currency on every device.** One in dollars read in euros on any phone or computer but the one it was set up on.
 - **Buttons in Settings > Household always take.** A press on Send invite could get lost while the list was being read again.
+- **A restore opens the profile you had open.** And the next backup from your browser holds your settings as they are now, not as they were in the file you restored.
 
 ## [6.0.1] — 2026-12-22
 

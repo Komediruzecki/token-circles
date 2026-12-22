@@ -74,6 +74,7 @@ async function backUpAndRestore(api: ContractApi, expect: Expect) {
     profiles_restored: 2,
     rows_restored: expect.any(Number),
     first_profile_id: me,
+    profile_ids: [me, partner],
     // Neither profile was shared with a household, so neither came back private.
     profiles_made_private: [],
     // It holds no receipt file that is not a photo or a PDF.

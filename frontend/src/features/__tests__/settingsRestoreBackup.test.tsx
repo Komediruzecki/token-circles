@@ -10,6 +10,7 @@
 import { render } from 'solid-js/web'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError } from '../../core/apiError'
+import { setCurrentProfile } from '../../core/appStore'
 import { confirmRequests, resolveConfirm } from '../../core/confirmStore'
 import { __resetDataVersionsForTest } from '../../core/dataVersions'
 import { setSettingsTab } from '../../core/settingsStore'
@@ -66,28 +67,55 @@ const errorToasts = () =>
     .filter((t) => t.type === 'error')
     .map((t) => t.message)
 
+/** Picks a backup holding `data` on Settings, Data, and says yes to restoring it. */
+async function restore(data: unknown) {
+  setSettingsTab('data')
+  const { default: Settings } = await import('../Settings')
+  dispose = render(() => <Settings />, host)
+  const input = await vi.waitFor(() => {
+    const found = host.querySelector<HTMLInputElement>('input[type="file"][accept*="json"]')
+    expect(found).not.toBeNull()
+    return found!
+  })
+  const file = new File([JSON.stringify(data)], 'backup.json', { type: 'application/json' })
+  Object.defineProperty(input, 'files', { value: [file], configurable: true })
+  input.dispatchEvent(new Event('change', { bubbles: true }))
+
+  const request = await vi.waitFor(() => {
+    const [open] = confirmRequests()
+    expect(open).toBeDefined()
+    return open!
+  })
+  resolveConfirm(request.id, true)
+}
+
+describe('a backup restored in Settings', () => {
+  it('opens the profile that was open', async () => {
+    const adapter = await getStorageAdapter()
+    await adapter.createProfile('Cabin')
+    const db = await getDB()
+    const cabin = async () =>
+      ((await db.getAll('profiles')) as { id: number; name: string }[]).find(
+        (p) => p.name === 'Cabin'
+      )!
+    const before = await cabin()
+    setCurrentProfile({ id: before.id, name: 'Cabin', created_at: '' })
+    const file = await adapter.exportData()
+    localStorage.setItem('currentProfileId', '1')
+
+    await restore(file)
+    await vi.waitFor(async () => {
+      const { id } = await cabin()
+      expect(id).not.toBe(before.id)
+      expect(localStorage.getItem('currentProfileId')).toBe(String(id))
+      expect(localStorage.getItem('selectedProfileIds')).toBe(`[${id}]`)
+    })
+  })
+})
+
 describe('a backup that is not restored, in Settings', () => {
   it('says what to check, not what the check of the file said', async () => {
-    setSettingsTab('data')
-    const { default: Settings } = await import('../Settings')
-    dispose = render(() => <Settings />, host)
-    const input = await vi.waitFor(() => {
-      const found = host.querySelector<HTMLInputElement>('input[type="file"][accept*="json"]')
-      expect(found).not.toBeNull()
-      return found!
-    })
-    const file = new File([JSON.stringify({ profiles: 'not a list' })], 'backup.json', {
-      type: 'application/json',
-    })
-    Object.defineProperty(input, 'files', { value: [file], configurable: true })
-    input.dispatchEvent(new Event('change', { bubbles: true }))
-
-    const request = await vi.waitFor(() => {
-      const [open] = confirmRequests()
-      expect(open).toBeDefined()
-      return open!
-    })
-    resolveConfirm(request.id, true)
+    await restore({ profiles: 'not a list' })
 
     await vi.waitFor(() => {
       expect(errorToasts()).toEqual([RESTORE_FAILED])

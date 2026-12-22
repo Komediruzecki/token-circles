@@ -105,11 +105,13 @@ describe("the cloud restore's answer", () => {
       profiles_restored: 2,
       rows_restored: 10,
       first_profile_id: 41,
+      profile_ids: [41, 42],
       profiles_made_private: ['Kids'],
       receipts_without_file: ['blank.png'],
     })
     const outcome = await (await getStorageAdapter()).importData(file)
     expect(outcome).toEqual({
+      profile_ids: [41, 42],
       profiles_made_private: ['Kids'],
       receipts_without_file: ['blank.png'],
     })
@@ -118,6 +120,10 @@ describe("the cloud restore's answer", () => {
   it('reads none from a Worker that does not name them', async () => {
     answering({ profiles_restored: 1, rows_restored: 3, first_profile_id: 41 })
     const outcome = await (await getStorageAdapter()).importData(file)
-    expect(outcome).toEqual({ profiles_made_private: [], receipts_without_file: [] })
+    expect(outcome).toEqual({
+      profile_ids: [41],
+      profiles_made_private: [],
+      receipts_without_file: [],
+    })
   })
 })

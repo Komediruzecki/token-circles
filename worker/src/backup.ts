@@ -1258,8 +1258,10 @@ async function cleanupProfiles(DB: D1Database, profileIds: number[]): Promise<vo
 export interface RestoreSummary {
   profiles_restored: number;
   rows_restored: number;
-  /** The first restored profile, which the app makes the active one. */
+  /** The first restored profile. */
   first_profile_id: number;
+  /** The new id of each profile, in the file's order: the app opens the one that was open. */
+  profile_ids: number[];
   /**
    * The profiles the file shared with a household that came back private, by the names they came
    * back under: the household is gone, or the person restoring is no longer in it.
@@ -2075,6 +2077,7 @@ export async function restoreBackup(
       profiles_restored: stagedProfileIds.length,
       rows_restored: rowsRestored,
       first_profile_id: stagedProfileIds[0]!,
+      profile_ids: stagedProfileIds,
       profiles_made_private: madePrivate,
       receipts_without_file: receiptsWithoutFile,
     };

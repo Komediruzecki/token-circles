@@ -120,10 +120,11 @@ async function restoreLocallyWith(page: Page, file: ReceiptFile): Promise<void> 
   const downloading = page.waitForEvent('download')
   await page.getByRole('button', { name: 'Export full backup (JSON)' }).click()
   const backup = JSON.parse(await readFile((await (await downloading).path())!, 'utf8')) as Backup
-  // The newest transaction of the first profile: a restore opens on that profile, and its list
+  // The newest transaction of the profile that is open: a restore opens on it again, and its list
   // shows the row first. The newest of all three is another profile's on some days.
+  const open = await page.evaluate(() => Number(localStorage.getItem('currentProfileId')))
   const newest = backup.transactions
-    .filter((t) => t.profile_id === backup.profiles[0]!.id)
+    .filter((t) => t.profile_id === open)
     .sort((a, b) => String(b.date).localeCompare(String(a.date)))[0]!
   withReceipt(backup, newest, file)
 
