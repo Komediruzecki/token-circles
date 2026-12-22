@@ -68,6 +68,14 @@ All notable changes to Token Circles are documented here. The format is based on
   dashes 3:1 on the tarmac). For the entries: `carCostsWords`, `carCostsEntries`, `carFound` (from the
   entries to the figure), and a second contract scenario.
 
+### Example data: Mid's getting around, told apart
+
+- For the last 24 months Example Mid Income's one "Transport pass" a month is a pass (40, every
+  month), fuel, and train tickets or, in a dear month, the garage (`gettingAround` in
+  `exampleSeed.ts`). They fall on its day, in its category, and add up to it to the cent. Every other
+  row, budget and balance of the three profiles is what it was. The payees are invented.
+- `EXAMPLE_SEED_VERSION` is 3, so a browser with the older example is offered "Refresh example data".
+
 ### Example data is made up, by rule
 
 - `AGENTS.md`, `CONTRIBUTING.md` and the PR checklist say it: tests, docs, changelogs, PR texts and
