@@ -514,6 +514,11 @@ export function keptQuickList(
   }
 }
 
+/** Take out the quick lists kept for the profile `profileId`, whichever account's: it is deleted. */
+export function dropQuickListsOfProfile(profileId: number): void {
+  dropKeptLists((item) => item.split(':')[2] === String(profileId))
+}
+
 /**
  * Take out every kept quick list but `account`'s: all of them for null (a sign-out on purpose),
  * every other account's when `account` signs in here. A session that ended keeps its account's
@@ -521,13 +526,16 @@ export function keptQuickList(
  */
 export function dropQuickLists(account: string | null): void {
   const mine = account === null ? null : `${QUICK_LISTS_PREFIX}${account}:`
+  dropKeptLists((item) => mine === null || !item.startsWith(mine))
+}
+
+/** Take out every kept quick list whose key `goes` picks. */
+function dropKeptLists(goes: (item: string) => boolean): void {
   try {
     const gone: string[] = []
     for (let i = 0; i < localStorage.length; i += 1) {
       const item = localStorage.key(i)
-      if (item?.startsWith(QUICK_LISTS_PREFIX) && (mine === null || !item.startsWith(mine))) {
-        gone.push(item)
-      }
+      if (item?.startsWith(QUICK_LISTS_PREFIX) && goes(item)) gone.push(item)
     }
     for (const item of gone) localStorage.removeItem(item)
   } catch {

@@ -141,3 +141,73 @@ describe('JSON-RPC dispatch', () => {
     expect(body.result.isError).toBeFalsy(); // whoami is a read tool, so a read token may call it
   });
 });
+
+describe('a token whose default profile is deleted', () => {
+  // It fell through to the first profile, writes included, though the default is there so that a
+  // client cannot write into the wrong ledger.
+  const OTHER = PROFILE_ID + 1;
+  let orphan = '';
+
+  const accountsOf = async (profileId: number): Promise<number> =>
+    (
+      await env.DB.prepare('SELECT COUNT(*) AS n FROM accounts WHERE profile_id = ?')
+        .bind(profileId)
+        .first<{ n: number }>()
+    )?.n ?? -1;
+
+  beforeAll(async () => {
+    await env.DB.prepare("INSERT INTO profiles (id, name, user_id) VALUES (?, 'Side job', ?)")
+      .bind(OTHER, USER_ID)
+      .run();
+    orphan = (
+      await mintApiToken(env.DB, USER_ID, {
+        name: 'side job',
+        scopes: ['read', 'write'],
+        defaultProfileId: OTHER,
+      })
+    ).secret;
+    await env.DB.prepare('DELETE FROM profiles WHERE id = ?').bind(OTHER).run();
+  });
+
+  it('is refused, and writes nothing into the first profile', async () => {
+    const before = await accountsOf(PROFILE_ID);
+    const { body } = await rpc(
+      'tools/call',
+      { name: 'create_account', arguments: { name: 'Side cash' } },
+      orphan
+    );
+    expect(body.result.isError).toBe(true);
+    expect(body.result.content[0].text).toBe(
+      `This token's default profile was deleted. Pass profileId: ${PROFILE_ID} (MCP Profile).`
+    );
+    expect(await accountsOf(PROFILE_ID)).toBe(before);
+    const read = await rpc('tools/call', { name: 'list_transactions', arguments: {} }, orphan);
+    expect(read.body.result.isError).toBe(true);
+  });
+
+  it('still answers whoami, with no active profile, and acts on a profile it names', async () => {
+    const me = await rpc('tools/call', { name: 'whoami', arguments: {} }, orphan);
+    expect(me.body.result.structuredContent.activeProfileId).toBeNull();
+    expect(me.body.result.structuredContent.profiles.map((p: { id: number }) => p.id)).toEqual([
+      PROFILE_ID,
+    ]);
+    const { body } = await rpc(
+      'tools/call',
+      { name: 'list_transactions', arguments: { profileId: PROFILE_ID } },
+      orphan
+    );
+    expect(body.result.isError).toBeFalsy();
+  });
+
+  it('a token made without a default acts on the first profile, as before', async () => {
+    const plain = (
+      await mintApiToken(env.DB, USER_ID, {
+        name: 'plain',
+        scopes: ['read'],
+        defaultProfileId: null,
+      })
+    ).secret;
+    const { body } = await rpc('tools/call', { name: 'whoami', arguments: {} }, plain);
+    expect(body.result.structuredContent.activeProfileId).toBe(PROFILE_ID);
+  });
+});

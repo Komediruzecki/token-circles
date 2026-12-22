@@ -9,7 +9,7 @@ import {
   sourceJsonObject,
 } from '../../shared/importSourceSchema';
 import { IMPORT_CHOICE_FIELDS, storedImportChoices } from '../../shared/importChoices';
-import { distinctProfileNames } from '../../shared/profileSchema';
+import { distinctProfileNames, sameProfileName } from '../../shared/profileSchema';
 import { withSupportCategoriesMoved } from '../../shared/guidance/answers';
 import { splitLocalProfileSettingKey } from '../../shared/profileSettings';
 import {
@@ -1954,9 +1954,9 @@ export async function restoreBackup(
       );
     await runChunks(DB, receiptUpdates);
 
-    const oldProfiles = await db.all<{ id: number }>(
+    const oldProfiles = await db.all<{ id: number; name: string }>(
       DB,
-      'SELECT id FROM profiles WHERE user_id = ?',
+      'SELECT id, name FROM profiles WHERE user_id = ?',
       userId
     );
     const oldProfileIds = oldProfiles.map((profile) => profile.id);
@@ -2011,6 +2011,20 @@ export async function restoreBackup(
       }
       finalStatements.push(
         DB.prepare(`DELETE FROM profiles WHERE id ${placeholders.sql}`).bind(placeholders.param)
+      );
+    }
+    // An API token acts on its default profile, and every profile gets a new id here: the token
+    // follows its profile by name. One whose name the file does not have keeps the old id, which
+    // names nothing now, and its calls are refused until they name a profile (mcp/rpc.ts).
+    for (const old of oldProfiles) {
+      const index = data.profiles.findIndex((profile) =>
+        sameProfileName(String(profile.name), old.name)
+      );
+      if (index === -1) continue;
+      finalStatements.push(
+        DB.prepare(
+          'UPDATE api_tokens SET default_profile_id = ? WHERE user_id = ? AND default_profile_id = ?'
+        ).bind(stagedProfileIds[index], userId, old.id)
       );
     }
     finalStatements.push(DB.prepare('DELETE FROM custom_reports WHERE user_id = ?').bind(userId));

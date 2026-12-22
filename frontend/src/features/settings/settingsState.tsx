@@ -18,6 +18,7 @@ import { confirmBillingActivation, hasManageableSubscription } from '../../core/
 import { setCurrentPlan } from '../../core/billingStore'
 import { showConfirm } from '../../core/confirmStore'
 import { entityVersion } from '../../core/dataVersions'
+import { entryQueueWrites } from '../../core/entryQueue'
 import { eraseEverything } from '../../core/eraseEverything'
 import { takeHashParam } from '../../core/hashRoute'
 import { isTotalsOnlyRefusal, TOTALS_ONLY_REASON } from '../../core/loadFailure'
@@ -31,6 +32,7 @@ import {
 } from '../../core/settingsStore'
 import { noteBaseCurrency, openProfileCurrency } from '../../core/shownCurrency'
 import { spotlightActive, spotlightStep, tourSteps } from '../../core/spotlightStore'
+import { forgetProfileLocalKeys } from '../../core/storage/exampleProfiles'
 import {
   getStorageAdapter,
   getStorageMode,
@@ -914,8 +916,19 @@ export function createSettingsState() {
         return
       }
 
-      // Deleted. What follows only picks the profile to open next: a read that fails here is no
-      // failure of the delete, and the reload's start picks one itself.
+      // Deleted, and what this device remembered of it goes too: its recent searches, read and
+      // dismissed activity, last account, the import's memory and the lists kept for an offline
+      // start. Entries still waiting to be sent stay: the person typed them, and may save them in
+      // another profile (WaitingEntriesDialog).
+      forgetProfileLocalKeys([Number(pid)])
+      await entryQueueWrites()
+        .then((writes) => {
+          writes.dropQuickListsOfProfile(Number(pid))
+        })
+        .catch(() => undefined)
+
+      // What follows only picks the profile to open next: a read that fails here is no failure of
+      // the delete, and the reload's start picks one itself.
       const currentProfileId = localStorage.getItem('currentProfileId') || '1'
       const profiles = (await apiFetch('/api/profiles', { credentials: 'include' })
         .then((answer) => (answer.ok ? answer.json() : []))

@@ -27,6 +27,7 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Counterparties uses the whole width of a phone.** Its figures stood in two thirds of it.
 - **Search shows a loan as it stands today.** It named the first rate and the amount you once borrowed.
 - **A restore opens the profile you had open.** And the next backup from your browser holds your settings as they are now, not as they were in the file you restored.
+- **An API token keeps to its own profile.** Once its profile was deleted or restored, it read and wrote in your first one. It now follows its profile through a restore, and is refused when that profile is gone.
 
 ## [6.0.2] — 2026-12-23
 

@@ -91,6 +91,35 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
+describe('a plans read that fails', () => {
+  // The grid stayed empty under Monthly and Annual, with nothing said and nothing to press.
+  it('says so, and Try again brings the plans', async () => {
+    const answers = [
+      () => Promise.reject(new TypeError('Failed to fetch')),
+      () => Promise.resolve(new Response('{"error":"Down"}', { status: 503 })),
+      () => Promise.resolve(new Response(JSON.stringify(PLANS), { status: 200 })),
+    ]
+    vi.stubGlobal('fetch', () => answers.shift()!())
+    const mounted = mount()
+    const again = () =>
+      host.querySelector<HTMLButtonElement>('[data-test-id="plans-failed"] button')
+    await vi.waitFor(() => {
+      expect(again()).not.toBeNull()
+    })
+    expect(host.textContent).toContain("The plans didn't load.")
+    expect(toggle('Annual')).toBeUndefined()
+    again()!.click()
+    await vi.waitFor(() => {
+      expect(answers).toHaveLength(1)
+      expect(again()).not.toBeNull()
+    })
+    again()!.click()
+    await mounted
+    expect(again()).toBeNull()
+    expect(toggle('Annual')).toBeDefined()
+  })
+})
+
 describe('the toggle opens on what you are actually paying', () => {
   it('starts on annual for an annual subscriber', async () => {
     await mount({ currentPlan: 'advanced', currentInterval: 'annual' })
