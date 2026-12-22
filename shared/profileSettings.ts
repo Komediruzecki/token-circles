@@ -1,6 +1,6 @@
 /**
- * The settings that belong to one profile: its retirement plan, its badge record, and the answers
- * it gave the guidance (shared/guidance/answers.ts).
+ * The settings that belong to one profile: its retirement plan, its badge record, the answers it
+ * gave the guidance (shared/guidance/answers.ts) and its cars (shared/carCosts/plan.ts).
  *
  * The Worker's settings table is keyed by (key, profile_id), so there each is a row of its
  * profile under the plain key. Local-first keeps one settings row per key for the whole browser,
@@ -8,7 +8,12 @@
  * runtime to the other is read through these, so that each setting stays with its profile, and
  * each goes with a deleted profile in both.
  */
-export const PROFILE_SETTING_KEYS = ['retirement_settings', 'achievements', 'guidance'] as const;
+export const PROFILE_SETTING_KEYS = [
+  'retirement_settings',
+  'achievements',
+  'guidance',
+  'car_costs',
+] as const;
 
 export type ProfileSettingKey = (typeof PROFILE_SETTING_KEYS)[number];
 

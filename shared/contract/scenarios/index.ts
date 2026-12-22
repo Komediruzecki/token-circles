@@ -10,6 +10,7 @@ import { billPayments } from './billPayments';
 import { bills } from './bills';
 import { budgets } from './budgets';
 import { calculators } from './calculators';
+import { carCosts } from './carCosts';
 import { categories } from './categories';
 import { checkedPeriod } from './checkedPeriod';
 import { counterparties } from './counterparties';
@@ -64,6 +65,7 @@ export const SCENARIOS: Readonly<Record<string, readonly Scenario[]>> = {
   billMissed,
   budgets,
   calculators,
+  carCosts,
   categories,
   checkedPeriod,
   counterparties,

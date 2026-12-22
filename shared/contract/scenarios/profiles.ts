@@ -11,6 +11,7 @@ import { sourceForm } from './importSources';
 import { loanForm } from './loans';
 import { holdingForm } from './portfolio';
 import { ruleForm } from './recurring';
+import { carForm } from './carCosts';
 import { retirementForm } from './retirement';
 import { ANSWERS, answersKeyOf } from './settings';
 
@@ -210,6 +211,7 @@ export async function fillProfile(api: ContractApi, expect: Expect): Promise<Own
     await api.put('/api/retirement/settings', { ...plan.body.settings, birthMonth: '1986-04' }),
     'PUT the retirement plan'
   );
+  expectOk(expect, await api.put('/api/calculator/car-costs', carForm()), 'PUT the car');
   expectOk(
     expect,
     await api.put('/api/settings', { [answersKeyOf(api)]: ANSWERS }),

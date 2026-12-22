@@ -13,6 +13,7 @@
  * the plain key (`retirement_settings`), so a cloud backup's rows are filed the same way.
  */
 import { beforeEach, describe, expect, it } from 'vitest'
+import { emptyCarPlan, savedCarCosts } from '../../../../../shared/carCosts/plan'
 import { belongsToOneProfile } from '../../../../../shared/profileSettings'
 import { getDB, IndexedDBAdapter } from '../idb'
 import type { ExportData } from '../../../types/storage'
@@ -220,6 +221,55 @@ describe('the guidance answers, kept per profile like the plan and the badges', 
   })
 })
 
+describe('the cars of the Car costs page, kept per profile like the plan', () => {
+  const MINE = { cars: [{ ...emptyCarPlan(), name: 'Hatchback', worth: 9500 }] }
+  const THEIRS = { cars: [{ ...emptyCarPlan(), name: 'Estate', worth: 21000 }] }
+
+  const carsOf = (settings: Record<string, unknown>, profile: number | undefined) =>
+    savedCarCosts(settings[`car_costs:${profile}`], '2026-12-22')
+
+  beforeEach(async () => {
+    const db = await getDB()
+    await db.put('settings', { key: 'car_costs:1', value: MINE })
+    await db.put('settings', { key: 'car_costs:2', value: THEIRS })
+  })
+
+  it('are filed under each profile in a whole backup, and follow it back', async () => {
+    const file = await adapter.exportData()
+    expect(keysOf(file.settingsRows, 1)).toContain('car_costs:1')
+    expect(keysOf(file.settingsRows, 1)).not.toContain('car_costs:2')
+
+    const last = await lastProfileId()
+    await adapter.importData(renumbered(file, { 1: last, 2: last + 1 }))
+    const id = await restoredIds()
+    const settings = await adapter.getSettings()
+    expect(carsOf(settings, id.Me)).toEqual(MINE)
+    expect(carsOf(settings, id.Partner)).toEqual(THEIRS)
+  })
+
+  it("are read from a cloud backup's rows, which hold JSON text", async () => {
+    const file = cloudFile()
+    file.settingsRows = [
+      ...(file.settingsRows ?? []),
+      { key: 'car_costs', value: JSON.stringify(MINE), profile_id: 41 },
+      { key: 'car_costs', value: JSON.stringify(THEIRS), profile_id: 42 },
+    ]
+    await adapter.importData(file)
+    const id = await restoredIds()
+    const settings = await adapter.getSettings()
+    expect(carsOf(settings, id.Me)).toEqual(MINE)
+    expect(carsOf(settings, id.Partner)).toEqual(THEIRS)
+    expect(settings.car_costs).toBeUndefined()
+  })
+
+  it('go with a deleted profile', async () => {
+    await adapter.clearProfileData([2], { deleteProfiles: true })
+    const settings = await adapter.getSettings()
+    expect(carsOf(settings, 1)).toEqual(MINE)
+    expect(settings['car_costs:2']).toBeUndefined()
+  })
+})
+
 const profileKeys = (settings: Record<string, unknown>) =>
   Object.keys(settings)
     .filter((key) => belongsToOneProfile(key))
@@ -243,7 +293,7 @@ function renumbered(file: ExportData, ids: Record<number, number>): ExportData {
   const id = (old: unknown) => ids[Number(old)] ?? Number(old)
   const key = (old: string) =>
     old.replace(
-      /^(retirement_settings|achievements|guidance):(\d+)$/,
+      /^(retirement_settings|achievements|guidance|car_costs):(\d+)$/,
       (_, name, n) => `${name}:${id(n)}`
     )
   return {
