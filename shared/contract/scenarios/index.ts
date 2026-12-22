@@ -35,6 +35,7 @@ import { receipts } from './receipts';
 import { recurring } from './recurring';
 import { reports } from './reports';
 import { retirement } from './retirement';
+import { salary } from './salary';
 import { session } from './session';
 import { settings } from './settings';
 import { sourceRecords } from './sourceRecords';
@@ -84,6 +85,7 @@ export const SCENARIOS: Readonly<Record<string, readonly Scenario[]>> = {
   recurring,
   reports,
   retirement,
+  salary,
   session,
   settings,
   sourceRecords,

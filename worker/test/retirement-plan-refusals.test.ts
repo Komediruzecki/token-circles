@@ -144,3 +144,30 @@ describe('PUT /api/retirement/settings', () => {
     expect(await storedPlan()).toEqual(OLD_BLOB);
   });
 });
+
+describe('PATCH /api/retirement/settings', () => {
+  const change = async (monthlyIncome: unknown) =>
+    (await api('PATCH', '/api/retirement/settings', { monthlyIncome })).json();
+
+  it('changes the one figure of an older plan and leaves the rest as it was stored', async () => {
+    expect(await change(1370)).toMatchObject({ before: { monthlyIncome: null } });
+    expect(await storedPlan()).toEqual({ ...OLD_BLOB, monthlyIncome: 1370 });
+    await change(null);
+    expect(await storedPlan()).toEqual(OLD_BLOB);
+  });
+
+  it('leaves no plan behind when there was none', async () => {
+    await env.DB.prepare('DELETE FROM settings WHERE profile_id = ?').bind(PROFILE).run();
+    await change(1370);
+    expect(await storedPlan()).toEqual({ monthlyIncome: 1370 });
+    await change(null);
+    expect(await storedPlan()).toBeNull();
+  });
+
+  it('refuses what a whole plan refuses, and stores nothing', async () => {
+    await refusal(await api('PATCH', '/api/retirement/settings', { monthlyIncome: -1 }), {
+      monthlyIncome: M.monthlyIncome,
+    });
+    expect(await storedPlan()).toEqual(OLD_BLOB);
+  });
+});

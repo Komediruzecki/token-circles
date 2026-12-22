@@ -1,6 +1,6 @@
 /**
  * The retirement plan (the planner's assumptions), as the Retirement page, the local-first router
- * and the Worker accept it on a save: `PUT /api/retirement/settings`.
+ * and the Worker accept it on a save: `PUT /api/retirement/settings`, or `PATCH` for some of it.
  *
  * Reading a stored plan stays forgiving (`normalizeSettings` in ./retirementSettings.ts): a row an
  * older version wrote has to keep working. A save used to go through the same function, so what a
@@ -23,7 +23,7 @@ import { isMonth, monthOrdinal } from './retirement';
 import { normalizeSettings } from './retirementSettings';
 import { asNumber } from './fieldReaders';
 import type { Checked, FieldErrors } from './refusal';
-import type { RetirementSettings } from './retirementSettings';
+import type { PlanChange, RetirementSettings } from './retirementSettings';
 
 /** The words for each refusal. A form shows them under the field; a summary joins them. */
 export const RETIREMENT_PLAN_MESSAGES = {
@@ -213,4 +213,20 @@ export function checkRetirementPlan(body: unknown): Checked<RetirementSettings> 
   return Object.keys(fields).length > 0
     ? { ok: false, fields }
     : { ok: true, value: normalizeSettings(plan) };
+}
+
+/**
+ * A change to some of a plan's figures: `PATCH /api/retirement/settings`. Each figure it names is
+ * checked as a whole plan checks it, and null puts it back to "not set", so it follows the person's
+ * data again. What it does not name, or no plan has, is left out.
+ */
+export function checkPlanChange(body: unknown): Checked<PlanChange> {
+  const checked = checkRetirementPlan(body);
+  if (!checked.ok) return checked;
+  const change: Record<string, unknown> = {};
+  for (const [field, value] of Object.entries(checked.value)) {
+    const sent = asRaw(body)[field];
+    if (sent !== undefined) change[field] = sent === null ? null : value;
+  }
+  return { ok: true, value: change as PlanChange };
 }

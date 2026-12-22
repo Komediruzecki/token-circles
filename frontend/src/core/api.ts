@@ -1822,6 +1822,23 @@ export async function apiPut<T = unknown>(
   return parseJsonResponse<T>(response, 'PUT', url)
 }
 
+/** A change to some of a record's fields; the ones it does not name stay as they are. */
+export async function apiPatch<T = unknown>(
+  url: string,
+  body: unknown,
+  options?: RequestInit & RowRequest
+): Promise<T> {
+  const { init, row } = withoutRow(options)
+  const response = await apiFetch(url, {
+    ...init,
+    credentials: 'include',
+    method: 'PATCH',
+    headers: jsonHeaders('active', init.headers, row),
+    body: JSON.stringify(body),
+  })
+  return parseJsonResponse<T>(response, 'PATCH', url)
+}
+
 export async function apiDelete<T = unknown>(url: string, row?: RowRequest): Promise<T> {
   const response = await apiFetch(url, {
     credentials: 'include',

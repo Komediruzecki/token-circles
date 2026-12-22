@@ -161,6 +161,16 @@ beforeEach(async () => {
   ]);
 });
 
+/** How many retirement plans the owner's profile has on record. */
+async function savedPlans(): Promise<number> {
+  const row = await env.DB.prepare(
+    "SELECT COUNT(*) AS n FROM settings WHERE key = 'retirement_settings' AND profile_id = ?"
+  )
+    .bind(OWNER.profile)
+    .first<{ n: number }>();
+  return row?.n ?? 0;
+}
+
 describe('the access each level gives', () => {
   it.each(LEVELS)(
     '%s: the owner keeps everything, a member gets the level, an outsider nothing',
@@ -235,6 +245,7 @@ describe('a profile shared as View only', () => {
       await asMember('DELETE', `/api/transactions/${KETTLE}`),
       await asMember('POST', '/api/categories', { name: 'Sample Hobby', type: 'expense' }),
       await asMember('POST', '/api/tags', { name: 'Sample Tag', color: '#3b82f6' }),
+      await asMember('PATCH', '/api/retirement/settings', { monthlyIncome: 1370 }),
     ];
     for (const res of writes) {
       expect(res.status).toBe(403);
@@ -248,6 +259,7 @@ describe('a profile shared as View only', () => {
       "SELECT COUNT(*) AS n FROM transactions WHERE description = 'Sample Teapot'"
     ).first<{ n: number }>();
     expect(added?.n).toBe(0);
+    expect(await savedPlans()).toBe(0);
   });
 
   it('answers the member the budget alerts as the owner gets them', async () => {
@@ -289,6 +301,13 @@ describe('the write refusals at the other levels', () => {
     });
     expect(write.status).toBe(403);
     expect(await errorOf(write)).toBe(TOTALS_ONLY_WRITE_REFUSAL);
+    const plan = await req(h.memberCookie, 'PATCH', '/api/retirement/settings', {
+      body: { monthlyIncome: 1370 },
+      profileId: OWNER.profile,
+    });
+    expect(plan.status).toBe(403);
+    expect(await errorOf(plan)).toBe(TOTALS_ONLY_WRITE_REFUSAL);
+    expect(await savedPlans()).toBe(0);
     const read = await req(h.memberCookie, 'GET', '/api/transactions', {
       profileId: OWNER.profile,
     });

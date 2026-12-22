@@ -12,9 +12,10 @@ import {
   checkRetirementGoalCreate,
   checkRetirementGoalEdit,
 } from '../../../../../shared/retirementGoalSchema'
-import { checkRetirementPlan } from '../../../../../shared/retirementPlanSchema'
+import { checkPlanChange, checkRetirementPlan } from '../../../../../shared/retirementPlanSchema'
 import {
   buildFacts,
+  changePlan,
   deriveSettings,
   settingsToInput,
 } from '../../../../../shared/retirementSettings'
@@ -28,7 +29,9 @@ import {
   json,
   notFound,
   ok,
+  profileGone,
   refuse,
+  rowWriteProfileId,
 } from './helpers'
 import type { CashflowRow } from '../../../../../shared/retirementSettings'
 
@@ -72,9 +75,9 @@ function asSavedSettings(value: unknown): Record<string, unknown> {
  * page first, and the old row is removed. Leaving it in place would hand the same plan to
  * every profile that has not saved one yet, which is the behaviour being fixed.
  */
-async function loadSavedRetirementSettings(): Promise<Record<string, unknown>> {
+async function loadSavedRetirementSettings(profileId?: number): Promise<Record<string, unknown>> {
   const db = await getDB()
-  const pid = await adapter.getCurrentProfileId()
+  const pid = profileId ?? (await adapter.getCurrentProfileId())
   const key = settingsKeyFor(pid)
   const rows = await db.getAll('settings')
   const row = rows.find((r: Record<string, unknown>) => r.key === key)
@@ -107,9 +110,9 @@ async function listRetirementGoals(profileIds: number[]): Promise<Record<string,
 
 /** What the app can observe: account balances, recent cashflow, and the age on the newest
  *  retirement goal, which the worker reads the same way. */
-async function loadRetirementFacts() {
+async function loadRetirementFacts(profileId?: number) {
   const db = await getDB()
-  const pid = await adapter.getCurrentProfileId()
+  const pid = profileId ?? (await adapter.getCurrentProfileId())
 
   // Twelve months back from today on the person's calendar, which in the browser is the local one,
   // on the last day of a shorter month: 29 February 2028 reads from 28 February 2027, where
@@ -428,6 +431,34 @@ export async function retirementSettingsUpdate(body: unknown): Promise<Response>
       filled: derived.filled,
       missing: derived.missing,
     })
+  } catch (err) {
+    return json({ error: (err as Error).message }, 500)
+  }
+}
+
+/**
+ * Some of the plan's figures, by name, the others left as they are, with what they were before: the
+ * Worker's PATCH. In the profile the request names, so Undo in a notice still on screen after a
+ * switch puts back the plan it changed.
+ */
+export async function retirementSettingsChange(
+  body: unknown,
+  headers?: HeadersInit
+): Promise<Response> {
+  try {
+    const checked = checkPlanChange(body)
+    if (!checked.ok) return refuse(checked.fields)
+    const pid = await rowWriteProfileId(headers)
+    if (pid === null) return profileGone()
+    const { plan, before } = changePlan(await loadSavedRetirementSettings(pid), checked.value)
+    const db = await getDB()
+    if (Object.keys(plan).length === 0) await db.delete('settings', settingsKeyFor(pid))
+    else if (Object.keys(checked.value).length > 0) {
+      await db.put('settings', { key: settingsKeyFor(pid), value: plan })
+    }
+    const facts = await loadRetirementFacts(pid)
+    const { settings, filled, missing } = deriveSettings(plan, facts, localMonth())
+    return json({ settings, filled, missing, before })
   } catch (err) {
     return json({ error: (err as Error).message }, 500)
   }

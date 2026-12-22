@@ -200,6 +200,7 @@ export {
   retirementGoalUpdate,
   retirementGoals,
   retirementProjection,
+  retirementSettingsChange,
   retirementSettingsGet,
   retirementSettingsUpdate,
 } from './handlers/calculators'

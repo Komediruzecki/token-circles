@@ -180,6 +180,7 @@ export const CONTRACT_ROUTES: readonly RouteKey[] = [
   'PUT /api/retirement-goals/:id',
   'GET /api/retirement/projection',
   'GET /api/retirement/settings',
+  'PATCH /api/retirement/settings',
   'PUT /api/retirement/settings',
   'GET /api/savings-goals',
   'POST /api/savings-goals',

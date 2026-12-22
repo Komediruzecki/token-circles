@@ -409,6 +409,30 @@ export function deriveSettings(
   return { settings, filled, missing };
 }
 
+/** Some of a plan's figures; null is "not set". */
+export type PlanChange = {
+  [Field in keyof RetirementSettings]?: RetirementSettings[Field] | null;
+};
+
+/**
+ * `saved`, the stored row as it is, with `change` made to it, and what those figures were before:
+ * sent back as a change, `before` undoes it exactly. A figure never set stays that way, so
+ * deriveSettings goes on filling it.
+ */
+export function changePlan(
+  saved: Readonly<Record<string, unknown>>,
+  change: PlanChange
+): { plan: Record<string, unknown>; before: Record<string, unknown> } {
+  const before: Record<string, unknown> = {};
+  const plan = new Map(Object.entries(saved));
+  for (const [field, value] of Object.entries(change)) {
+    before[field] = saved[field] ?? null;
+    if (value === null) plan.delete(field);
+    else plan.set(field, value);
+  }
+  return { plan: Object.fromEntries(plan), before };
+}
+
 /** One transaction, as either runtime can produce it. */
 export interface CashflowRow {
   /** `YYYY-MM-DD`; only the month is read. */
