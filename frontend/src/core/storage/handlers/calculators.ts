@@ -5,9 +5,9 @@
  * the same module the Worker runs, so browser mode and server mode cannot drift into
  * giving different answers to the same question.
  */
+import { isMoneyAccount } from '../../../../../shared/accountKinds'
 import { addCalendarMonths } from '../../../../../shared/calendarMonths'
 import { emergencyFundAnswer } from '../../../../../shared/emergencyFund'
-import { isMoneyAccount } from '../../../../../shared/netWorth'
 import { projectRetirement } from '../../../../../shared/retirement'
 import {
   checkRetirementGoalCreate,

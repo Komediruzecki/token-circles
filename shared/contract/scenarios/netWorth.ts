@@ -108,6 +108,8 @@ export const netWorth = [
         owed: 150000,
         status: 'counted',
         property_account_id: home,
+        answer: 1,
+        profile_id: api.profile,
       });
       expect((await read(api, expect, '/api/dashboard')).balance).toBe(93422.67);
 
@@ -116,6 +118,17 @@ export const netWorth = [
       worth = await read(api, expect, '/api/dashboard/net-worth');
       expect(worth).toMatchObject({ totalNetWorth: 43422.67, property: 0, leftOut: 150000 });
       await put(api, expect, `/api/accounts/${home}`, { in_net_worth: 1 });
+      expect((await read(api, expect, '/api/dashboard/net-worth')).totalNetWorth).toBe(93422.67);
+
+      // Out by the home's own switch, the loan still holds 1. Its form sends 1 again: the answer
+      // in the body is followed although the loan already holds it, and both count.
+      await put(api, expect, `/api/accounts/${home}`, { in_net_worth: 0 });
+      worth = await read(api, expect, '/api/dashboard/net-worth');
+      expect((worth.loanLines as Json[]).find((line) => line.id === mortgage)).toMatchObject({
+        status: 'left_out',
+        answer: 1,
+      });
+      await put(api, expect, `/api/loans/${mortgage}`, { in_net_worth: 1 });
       expect((await read(api, expect, '/api/dashboard/net-worth')).totalNetWorth).toBe(93422.67);
 
       // The loan's switch asks nothing twice: off, its home goes out with it; on, both are back.
@@ -186,8 +199,40 @@ export const netWorth = [
       expect(worth.accounts.map((a: Json) => a.id)).toEqual(
         expect.arrayContaining([current, home])
       );
+      // The parts alone (parts=1) give every figure and row the full answer gives, no timeline.
+      const parts = await read(api, expect, '/api/dashboard/net-worth?parts=1');
+      expect(parts).toEqual({ ...worth, timeline: [], peopleLoans: undefined });
     }
   ),
+
+  scenario("a home's new value is never a check that is off", async (api, expect) => {
+    // Its type decides, whatever drift_check an import or an API client gave it.
+    const flat = await added(api, expect, '/api/accounts', {
+      name: 'Example flat',
+      type: 'property',
+      balance: 230000,
+      starting_date: '2025-06-30',
+      drift_check: 1,
+    });
+    for (const [day, worth] of [
+      ['2025-09-30', 245000],
+      ['2025-12-31', 200000],
+    ] as const) {
+      expectOk(
+        expect,
+        await api.post(`/api/accounts/${flat}/anchors`, { as_of_date: day, balance: worth }),
+        `POST a value on ${day}`
+      );
+    }
+    const report = await read(api, expect, `/api/accounts/${flat}/anchors`);
+    expect(report.drift_check).toBe(0);
+    expect((report.anchors as Json[]).filter((anchor) => anchor.flagged)).toEqual([]);
+    const checks = await read(api, expect, '/api/balance-checks');
+    expect((checks.checks as Json[]).filter((check) => check.account_id === flat)).toEqual([]);
+    const row = ((await read(api, expect, '/api/accounts')) as Json[]).find((a) => a.id === flat);
+    expect(row.flagged_anchors).toBe(0);
+    expect(row.balance).toBe(200000);
+  }),
 
   scenario('both runtimes list the loans in one order: the largest first', async (api, expect) => {
     const small = await added(api, expect, '/api/loans', owingLoan('Example small loan', 500));

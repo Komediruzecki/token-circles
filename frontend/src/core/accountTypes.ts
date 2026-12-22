@@ -6,8 +6,8 @@
  * checked. The pages show such an account as a plain one: "Other account", with no type's icon
  * or colour. An edit sends the stored type back unchanged, so opening one here changes nothing.
  */
+import { isMoneyAccount } from '../../../shared/accountKinds'
 import { isAccountType, storedAccountType } from '../../../shared/accountSchema'
-import { isMoneyAccount } from '../../../shared/netWorth'
 import type { AccountType } from '../../../shared/accountSchema'
 
 /**

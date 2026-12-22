@@ -2,6 +2,7 @@
  * Net worth's parts on the Dashboard (shared/netWorth.ts): the line under the figure's change, the
  * loans the Dashboard asks about, and the lists behind the figure.
  */
+import { isHousingLoanName } from '../../../../shared/netWorth'
 import { formatCurrency, formatWholeCurrency, getLocalCurrency } from '../../core/api'
 import { ADD_HOME_HASH } from '../netWorthHome'
 import type { CalcTrace, TraceBreakdownItem } from '../../components/TraceDrawer'
@@ -67,6 +68,11 @@ export interface NetWorthTraceInput {
   nameOf: (row: { name: string; profile_id?: number }) => string
   /** The picked profiles shared Totals only: in the sums, never as rows. */
   totalsOnlyNames: readonly string[]
+  /**
+   * Whether the person may add a home for this loan: its profile is the active one and they may
+   * change it. Only then does the Property part offer "Add your home's value".
+   */
+  mayAddHomeFor: (line: Models.NetWorthLoanLine) => boolean
 }
 
 const round = (amount: number) => Math.round(amount * 100) / 100
@@ -110,7 +116,14 @@ export function netWorthGroupsTrace(input: NetWorthTraceInput): CalcTrace {
     propertyItems.push({ label: hidden, value: exact(round(property - listedProperty)) })
   }
   // A housing loan counts with no home tied to it: the part asks for the home's value.
-  if (worth.asksForHome) {
+  const homeless = (worth.loanLines ?? []).filter(
+    (line) =>
+      line.status === 'counted' &&
+      line.owed > 0 &&
+      line.property_account_id === null &&
+      isHousingLoanName(line.name)
+  )
+  if (worth.asksForHome && homeless.some((line) => input.mayAddHomeFor(line))) {
     propertyItems.push({ label: "Add your home's value", value: '', href: ADD_HOME_HASH })
   }
 

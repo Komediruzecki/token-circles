@@ -415,7 +415,7 @@
   }
 }
 
-/* "Counts in net worth", above the bank's terms, with a hairline between them. */
+/* "Counts in net worth", above the bank's terms: the hairline is the bank section's own. */
 .netWorth {
-  border-bottom: 1px solid var(--border);
+  min-width: 0;
 }

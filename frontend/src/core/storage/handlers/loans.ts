@@ -22,7 +22,11 @@ import {
   extraPaymentTotals,
   LOAN_MESSAGES,
 } from '../../../../../shared/loanSchema'
-import { isPropertyAccount, propertySwitchAfterLoanWrite } from '../../../../../shared/netWorth'
+import {
+  isPropertyAccount,
+  netWorthFieldsSent,
+  propertySwitchAfterLoanWrite,
+} from '../../../../../shared/netWorth'
 import { localToday } from '../../../utils/period'
 import { getDB } from '../idb'
 import {
@@ -146,14 +150,16 @@ export async function loansUpdate(
   if (!loan) return notFound('Loan')
   const checked = checkLoanEdit(body, loan)
   if (!checked.ok) return refuse(checked.fields)
-  if (Object.keys(checked.value).length === 0) return ok()
   if (!(await isPropertyOf(pid, checked.value.property_account_id))) {
     return refuse({ property_account_id: LOAN_MESSAGES.propertyAccount })
   }
   const edit: Record<string, unknown> = { ...checked.value }
-  if (edit.rate_periods !== undefined) giveIds(edit)
-  await adapter.updateLoan(id, edit)
-  await followLoanWithProperty(pid, edit, { ...loan, ...edit })
+  if (Object.keys(edit).length > 0) {
+    if (edit.rate_periods !== undefined) giveIds(edit)
+    await adapter.updateLoan(id, edit)
+  }
+  // The property follows the answer the body sends, also one the loan already holds.
+  await followLoanWithProperty(pid, { ...netWorthFieldsSent(body), ...edit }, { ...loan, ...edit })
   return ok()
 }
 

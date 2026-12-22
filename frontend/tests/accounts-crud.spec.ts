@@ -29,14 +29,16 @@ test.describe('Accounts CRUD Operations', () => {
     await expect(summary).toBeVisible()
   })
 
-  test('should display total balance and cash / savings / credit summary cells', async ({
+  test('should display net worth and the cash / savings / property / owed summary cells', async ({
     page,
   }) => {
-    await expect(getByTestId(page, 'summary-total-balance')).toBeVisible()
-    await expect(getByTestId(page, 'summary-balance-value')).toBeVisible()
+    // The seed's car loan counts in net worth, so the strip leads with net worth and what is owed
+    // (net-worth-accounts.spec.ts covers the strip without one).
+    await expect(getByTestId(page, 'summary-net-worth')).toBeVisible()
     await expect(getByTestId(page, 'summary-cash')).toBeVisible()
     await expect(getByTestId(page, 'summary-savings-invest')).toBeVisible()
-    await expect(getByTestId(page, 'summary-credit-debt')).toBeVisible()
+    await expect(getByTestId(page, 'summary-property')).toBeVisible()
+    await expect(getByTestId(page, 'summary-owed')).toBeVisible()
   })
 
   test('should have accounts grid', async ({ page }) => {

@@ -98,6 +98,21 @@ async function photograph(page: Page, name: string): Promise<void> {
   await inTheme(page, 'light')
 }
 
+/** A screen that is open now, at the three widths, without reloading what is open. */
+async function shootWidths(page: Page, name: string, fullPage = false): Promise<void> {
+  if (!SHOTS) return
+  for (const [width, height] of [
+    [390, 844],
+    [320, 700],
+    [1280, 900],
+  ] as const) {
+    await page.setViewportSize({ width, height })
+    await page.waitForTimeout(250)
+    await page.screenshot({ path: `${SHOTS}/${name}-${width}-light-after.png`, fullPage })
+  }
+  await page.setViewportSize({ width: 390, height: 844 })
+}
+
 /** Whole euros as the tiles show them. */
 const euros = (text: string | null) =>
   Number((text ?? '').replace(/[^\d-−]/g, '').replace('−', '-'))
@@ -142,8 +157,8 @@ test.describe('net worth with loans and a home on Accounts', () => {
       await expect(page.getByTestId('summary-owed')).toContainText('−€172,343')
       // A payment in another year says its year.
       await expect(page.getByTestId('accounts-loan-row').first()).toContainText('1 Jan 2090')
-      // The circles hold money only, with all of net worth in the middle.
-      await expect(page.getByTestId('accounts-circles-card')).toContainText('€103,413')
+      // The circles hold money only, and the middle is what they add up to: money.
+      await expect(page.getByTestId('accounts-circles-card')).toContainText('€45,756MONEY')
       for (const width of [320, 390]) {
         await page.setViewportSize({ width, height: 800 })
         expect(
@@ -174,7 +189,7 @@ test.describe('net worth with loans and a home on Accounts', () => {
     await expect(dialog.getByLabel(/Current Balance/)).toHaveCount(0)
     await dialog.getByLabel('Account Name').fill('Sample Cottage')
     await dialog.getByLabel(/^Worth/).fill('120000')
-    if (SHOTS) await page.screenshot({ path: `${SHOTS}/add-property-390-light-after.png` })
+    await shootWidths(page, 'add-property')
     await dialog.getByRole('button', { name: 'Add Account' }).click()
     await expect(dialog).toHaveCount(0)
     await expect(page.getByTestId('summary-net-worth')).toContainText('€165,756')
@@ -196,10 +211,8 @@ test.describe('net worth with loans and a home on Accounts', () => {
     const switchBox = (await toggle.boundingBox())!
     const bankBox = (await form.getByTestId('loans-form-bank-toggle').boundingBox())!
     expect(switchBox.y).toBeLessThan(bankBox.y)
-    if (SHOTS) {
-      await form.getByTestId('loans-form-bank-toggle').scrollIntoViewIfNeeded()
-      await page.screenshot({ path: `${SHOTS}/loan-form-390-light-after.png` })
-    }
+    await form.getByTestId('loans-form-bank-toggle').scrollIntoViewIfNeeded()
+    await shootWidths(page, 'loan-form')
     // Off, the home goes out with it.
     await toggle.click()
     await form.getByRole('button', { name: /Save/ }).click()
@@ -249,5 +262,161 @@ test.describe('net worth with loans and a home on Accounts', () => {
             .in_net_worth
       )
       .toBe(1)
+  })
+
+  test("a home's new value: its own words, and nothing to look at", async ({ page }) => {
+    const flat = (
+      await viaApp<{ id: number }>(page, 'POST', '/api/accounts', {
+        name: 'Sample Flat',
+        type: 'property',
+        balance: 230000,
+        starting_date: '2025-06-30',
+      })
+    ).id
+    if (BEFORE) return
+    await openAccounts(page)
+    await page.getByTestId('account-name').filter({ hasText: 'Sample Flat' }).click()
+    const sheet = page.getByRole('dialog').filter({ has: page.getByTestId('drawer-exact-balance') })
+    await expect(sheet).toContainText('Worth')
+    await expect(sheet).not.toContainText('Current balance')
+    await expect(sheet).not.toContainText('Recent transactions')
+    await shootWidths(page, 'property-sheet')
+    await sheet.getByRole('button', { name: 'Update value' }).click()
+    const dialog = page.getByTestId('property-value')
+    await expect(dialog.getByRole('heading', { name: 'Update value' })).toBeVisible()
+    await expect(dialog).toContainText('Worth now')
+    await dialog.getByTestId('property-value-add').click()
+    await expect(dialog.getByTestId('property-value-day')).not.toHaveValue('')
+    await dialog.getByTestId('property-value-worth').fill('245000')
+    await dialog.getByTestId('property-value-save').click()
+    await expect(dialog.getByTestId('property-value-change').first()).toHaveText('+€15,000.00')
+    for (const words of ['What your bank shows', 'opening balance', 'The app counted', 'Checks']) {
+      await expect(dialog).not.toContainText(words)
+    }
+    await shootWidths(page, 'update-value')
+    await dialog.getByTestId('property-value-close').click()
+    await openAccounts(page)
+    await expect(page.getByTestId('account-balance-check')).toHaveCount(0)
+    const checks = await viaApp<{ checks: { account_id: number }[] }>(
+      page,
+      'GET',
+      '/api/balance-checks'
+    )
+    expect(checks.checks.filter((check) => check.account_id === flat)).toEqual([])
+  })
+
+  test('a home added from the question is tied to its loan, which then counts', async ({
+    page,
+  }) => {
+    await seed(page, false)
+    const loan = (
+      await viaApp<{ id: number }>(page, 'POST', '/api/loans', owing('Sample Home Loan', 170009.75))
+    ).id
+    await viaApp(page, 'PUT', `/api/loans/${loan}`, { in_net_worth: null })
+    if (BEFORE) return
+    await go(page, 'dashboard')
+    await page.reload({ waitUntil: 'domcontentloaded' })
+    await page.getByTestId('net-worth-ask-home').click()
+    const dialog = page.getByTestId('add-account-modal')
+    const row = dialog.getByTestId('account-home-loan')
+    await expect(dialog.getByTestId('account-home-loans')).toContainText('Loan on this property')
+    await expect(row).toContainText('Sample Home Loan')
+    await expect(row.locator('input')).toBeChecked()
+    await dialog.getByLabel('Account Name').fill('Sample Flat')
+    await dialog.getByLabel(/^Worth/).fill('230000')
+    await shootWidths(page, 'add-home-loan')
+    await dialog.getByRole('button', { name: 'Add Account' }).click()
+    await expect(dialog).toHaveCount(0)
+    await expect
+      .poll(async () => {
+        const stored = await viaApp<{
+          in_net_worth: number | null
+          property_account_id: number | null
+        }>(page, 'GET', `/api/loans/${loan}`)
+        return [stored.in_net_worth, stored.property_account_id !== null]
+      })
+      .toEqual([1, true])
+    const worth = await viaApp<{ asksForHome: boolean }>(page, 'GET', '/api/dashboard/net-worth')
+    expect(worth.asksForHome).toBe(false)
+  })
+
+  test('picked by hand, Property leaves the loans unticked, and a worth is required', async ({
+    page,
+  }) => {
+    await seed(page, false)
+    await viaApp(page, 'POST', '/api/loans', owing('Sample Home Loan', 170009.75))
+    if (BEFORE) return
+    await openAccounts(page)
+    await openPageAdd(page, 'add-account-btn')
+    const dialog = page.getByTestId('add-account-modal')
+    await dialog.getByLabel('Account Type').selectOption('property')
+    await expect(dialog.getByTestId('account-home-loan').locator('input')).not.toBeChecked()
+    await expect(dialog.getByLabel('Account Name')).toHaveAttribute(
+      'placeholder',
+      'e.g., Home, Car'
+    )
+    await dialog.getByLabel('Account Name').fill('Sample Car')
+    await dialog.getByRole('button', { name: 'Add Account' }).click()
+    await expect(dialog).toContainText("Enter what it's worth, like 230000.")
+  })
+
+  test("a loan's switch shows whether it counts now, and brings its home back", async ({
+    page,
+  }) => {
+    const { flat, loan } = await seed(page, true)
+    if (BEFORE) return
+    // The home out by its own switch takes the loan with it.
+    await viaApp(page, 'PUT', `/api/accounts/${flat}`, { in_net_worth: 0 })
+    await openAccounts(page)
+    await expect(page.getByTestId('accounts-group').filter({ hasText: 'Property' })).toContainText(
+      'not counted'
+    )
+    await shootWidths(page, 'home-left-out', true)
+    await go(page, `loans/${loan}/compare`)
+    await page.getByTestId('loans-detail-edit').click()
+    const form = page.getByTestId('loans-modal')
+    const toggle = form.getByTestId('loans-form-in-net-worth')
+    await expect(toggle).not.toBeChecked()
+    await toggle.click()
+    await form.getByRole('button', { name: /Save/ }).click()
+    await expect(form).toHaveCount(0)
+    const accounts = await viaApp<{ id: number; in_net_worth: number }[]>(
+      page,
+      'GET',
+      '/api/accounts'
+    )
+    expect(accounts.find((a) => a.id === flat)?.in_net_worth).toBe(1)
+  })
+
+  test('a loan not answered yet, given a home, counts with it', async ({ page }) => {
+    await seed(page, false)
+    const flat = (
+      await viaApp<{ id: number }>(page, 'POST', '/api/accounts', {
+        name: 'Sample Flat',
+        type: 'property',
+        balance: 230000,
+        starting_date: '2025-06-30',
+      })
+    ).id
+    const loan = (
+      await viaApp<{ id: number }>(page, 'POST', '/api/loans', owing('Sample Home Loan', 170009.75))
+    ).id
+    await viaApp(page, 'PUT', `/api/loans/${loan}`, { in_net_worth: null })
+    if (BEFORE) return
+    await go(page, `loans/${loan}/compare`)
+    await page.reload({ waitUntil: 'domcontentloaded' })
+    await page.getByTestId('loans-detail-edit').click()
+    const form = page.getByTestId('loans-modal')
+    const toggle = form.getByTestId('loans-form-in-net-worth')
+    await expect(toggle).not.toBeChecked()
+    await form.getByTestId('loans-form-property').selectOption(String(flat))
+    await expect(toggle).toBeChecked()
+    await form.getByRole('button', { name: /Save/ }).click()
+    await expect(form).toHaveCount(0)
+    const stored = await viaApp<{
+      in_net_worth: number | null
+      property_account_id: number | null
+    }>(page, 'GET', `/api/loans/${loan}`)
+    expect([stored.in_net_worth, stored.property_account_id]).toEqual([1, flat])
   })
 })

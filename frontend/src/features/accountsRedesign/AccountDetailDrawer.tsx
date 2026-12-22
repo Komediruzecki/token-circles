@@ -9,10 +9,10 @@
  * worked out, with Add opening balance, which opens the Balance check on its opening form.
  */
 import { createMemo, createResource, For, Show } from 'solid-js'
+import { isPropertyAccount } from '../../../../shared/accountKinds'
 import { takesCreditLine } from '../../../../shared/accountSchema'
 import { checkDayLabel } from '../../../../shared/balanceAnchors'
 import { formatDate } from '../../../../shared/dateFormat'
-import { isPropertyAccount } from '../../../../shared/netWorth'
 import {
   buildTransactionFilterHash,
   buildTransactionsApiQuery,
@@ -54,6 +54,8 @@ export interface RedesignedAccount {
   anchor_balance?: number | null
   anchor_source?: string | null
   flagged_anchors?: number
+  /** A property's switch (migration 0075): 0 leaves it out of net worth. */
+  in_net_worth?: number | null
   /** The first check its balance before that day is worked back from, or null. */
   works_back_from?: string | null
 }
@@ -249,7 +251,9 @@ export default function AccountDetailDrawer(props: AccountDetailDrawerProps) {
 
         <div class={styles.drawerBalanceBox}>
           <div>
-            <div class={shell.kpiLabel}>Current balance</div>
+            <div class={shell.kpiLabel}>
+              {isPropertyAccount(props.account.type) ? 'Worth' : 'Current balance'}
+            </div>
             <div
               class={styles.drawerBalanceValue}
               classList={{ [styles.toneExpense]: props.account.balance < 0 }}
@@ -383,82 +387,92 @@ export default function AccountDetailDrawer(props: AccountDetailDrawerProps) {
           </div>
         </Show>
 
-        <div class={styles.drawerSection}>
-          <div class={styles.drawerSectionHead}>
-            <span class={styles.drawerSectionLabel}>Recent transactions</span>
-            <a
-              href={buildTransactionFilterHash({ accountId: props.account.id })}
-              class={styles.allEntriesLink}
-              data-test-id="activity-view-all"
-              onClick={() => {
-                props.onClose()
-              }}
-            >
-              <span>All entries</span>
-              <svg
-                viewBox="0 0 24 24"
-                width="13"
-                height="13"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                aria-hidden="true"
-              >
-                <path d="M9 6l6 6-6 6" />
-              </svg>
-            </a>
-          </div>
-
-          <Show
-            when={recentTransactions().length > 0}
-            fallback={
-              <p class={styles.drawerEmptyCopy} data-test-id="drawer-no-transactions">
-                No transactions recorded on this account yet.
-              </p>
-            }
-          >
-            <div class={styles.drawerTxList} data-test-id="activity-list">
-              <For each={recentTransactions()}>
-                {(tx) => {
-                  const pres = () => transactionPresentationForAccount(tx, props.account.id)
-                  const amount = () => normalizedTransactionAmount(tx)
-                  return (
-                    <div class={styles.drawerTxRow} data-test-id="activity-item">
-                      <div class={styles.drawerTxCopy}>
-                        <div class={styles.drawerTxDesc} data-test-id="activity-desc">
-                          {tx.description || 'Untitled entry'}
-                        </div>
-                        <div class={styles.drawerTxMeta}>
-                          <Show when={tx.category_name}>
-                            <span>{tx.category_name} · </span>
-                          </Show>
-                          <span data-test-id="activity-date">{formatDate(tx.date)}</span>
-                        </div>
-                      </div>
-                      <span
-                        class={styles.drawerTxAmount}
-                        classList={{
-                          [styles.toneIncome]: pres().tone === 'income',
-                          [styles.toneExpense]: pres().tone === 'expense',
-                          [styles.toneTransfer]: pres().tone === 'transfer',
-                        }}
-                        data-test-id="activity-amount"
-                      >
-                        {pres().prefix}
-                        {exactMoney(amount())}
-                      </span>
-                    </div>
-                  )
+        {/* A home or a car has no rows of its own: no empty list for one. */}
+        <Show when={!isPropertyAccount(props.account.type) || recentTransactions().length > 0}>
+          <div class={styles.drawerSection}>
+            <div class={styles.drawerSectionHead}>
+              <span class={styles.drawerSectionLabel}>Recent transactions</span>
+              <a
+                href={buildTransactionFilterHash({ accountId: props.account.id })}
+                class={styles.allEntriesLink}
+                data-test-id="activity-view-all"
+                onClick={() => {
+                  props.onClose()
                 }}
-              </For>
+              >
+                <span>All entries</span>
+                <svg
+                  viewBox="0 0 24 24"
+                  width="13"
+                  height="13"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M9 6l6 6-6 6" />
+                </svg>
+              </a>
             </div>
-          </Show>
-        </div>
+
+            <Show
+              when={recentTransactions().length > 0}
+              fallback={
+                <p class={styles.drawerEmptyCopy} data-test-id="drawer-no-transactions">
+                  No transactions recorded on this account yet.
+                </p>
+              }
+            >
+              <div class={styles.drawerTxList} data-test-id="activity-list">
+                <For each={recentTransactions()}>
+                  {(tx) => {
+                    const pres = () => transactionPresentationForAccount(tx, props.account.id)
+                    const amount = () => normalizedTransactionAmount(tx)
+                    return (
+                      <div class={styles.drawerTxRow} data-test-id="activity-item">
+                        <div class={styles.drawerTxCopy}>
+                          <div class={styles.drawerTxDesc} data-test-id="activity-desc">
+                            {tx.description || 'Untitled entry'}
+                          </div>
+                          <div class={styles.drawerTxMeta}>
+                            <Show when={tx.category_name}>
+                              <span>{tx.category_name} · </span>
+                            </Show>
+                            <span data-test-id="activity-date">{formatDate(tx.date)}</span>
+                          </div>
+                        </div>
+                        <span
+                          class={styles.drawerTxAmount}
+                          classList={{
+                            [styles.toneIncome]: pres().tone === 'income',
+                            [styles.toneExpense]: pres().tone === 'expense',
+                            [styles.toneTransfer]: pres().tone === 'transfer',
+                          }}
+                          data-test-id="activity-amount"
+                        >
+                          {pres().prefix}
+                          {exactMoney(amount())}
+                        </span>
+                      </div>
+                    )
+                  }}
+                </For>
+              </div>
+            </Show>
+          </div>
+        </Show>
 
         <Writable>
-          <div class={styles.drawerDangerFooter}>
+          <div
+            class={styles.drawerDangerFooter}
+            classList={{
+              // The row above ends in a hairline of its own when no transactions sit between.
+              [styles.drawerDangerFooterFlush]:
+                isPropertyAccount(props.account.type) && recentTransactions().length === 0,
+            }}
+          >
             <div class={styles.drawerDangerCopy}>
               <span class={styles.drawerDangerTitle}>Delete account</span>
             </div>
