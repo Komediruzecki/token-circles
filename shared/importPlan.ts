@@ -70,6 +70,7 @@ import { filedMarkOf } from './filedBy';
 import type { FiledBy } from './filedBy';
 import { choiceByName, planFiling } from './filing/planFiling';
 import type { CategoryChoice, ImportFiling } from './filing/planFiling';
+import type { LedgerRow } from './lookAlikes';
 import { categoryForImportRow } from './importCategories';
 import { readImportDate, unreadableDateWarning } from './importDate';
 import { addDays, dayNumber } from './calendarMonths';
@@ -81,6 +82,7 @@ import {
   unreadableNumbersReason,
 } from './importRowChecks';
 import { importRowLabel } from './importRowLabel';
+import { LOOK_ALIKE_DAYS, lookAlikes } from './lookAlikes';
 import { transactionInvariantError } from './transactionInvariant';
 import { accountNamesBank } from './bankImport/accountResolver';
 import {
@@ -752,6 +754,7 @@ export type ImportIssueKind =
   | 'deleted_before'
   | 'pending_booked'
   | 'reverted'
+  | 'look_alike'
   | 'sub_account_move'
   | 'sub_account_held'
   | 'excluded_counted'
@@ -1048,6 +1051,13 @@ export function importIssueMessage(
       // again on the Import page (restore_deleted_sources on the MCP server) is the way back that
       // keeps the rest of the import. Delete all transactions keeps none, so its rows come back.
       return `${n} ${one ? 'was' : 'were'} imported before and then deleted, so ${one ? 'it stays' : 'they stay'} out. To bring ${one ? 'it' : 'them'} back, choose Import again under ${DELETED_ROWS_LIST} on the Import page (restore_deleted_sources on the MCP server), or delete the import ${one ? 'it' : 'they'} came from under Recent imports, then import again.`;
+    case 'look_alike': {
+      const what = `${n} ${one ? 'looks like a transaction' : 'look like transactions'} you already ${preview ? 'have' : 'had'}${names.length > 0 ? ` (${list})` : ''}: same account and amount, at most ${LOOK_ALIKE_DAYS} days apart.`;
+      const twice = `${one ? 'it counts' : 'they count'} twice`;
+      if (preview)
+        return `${what} Untick ${one ? 'it if it is' : 'the ones that are'} the same payment, or ${twice}.`;
+      return `${what} If ${one ? 'it is the same payment, delete one of the two' : 'they are the same payments, delete one of each pair'} in Transactions, or ${twice}.`;
+    }
     case 'pending_booked':
       return preview
         ? `${n} ${one ? 'books a pending payment' : 'book pending payments'} already in the app, so ${one ? 'that transaction takes its' : 'those transactions take their'} booked date and amount instead of a second copy.`
@@ -1124,6 +1134,7 @@ const ISSUE_GROUP: Record<ImportIssueKind, ImportIssueGroup> = {
   deleted_before: 'notes',
   pending_booked: 'notes',
   reverted: 'notes',
+  look_alike: 'notes',
   sub_account_move: 'read_differently',
   sub_account_held: 'read_differently',
   excluded_counted: 'notes',
@@ -1796,7 +1807,7 @@ export function planImport(
   for (const stored of catalog.transactions) {
     if (typeof stored.id === 'number') transactionById.set(stored.id, stored);
   }
-  const bucketPush = <T>(map: Map<string, T[]>, key: string, item: T) => {
+  const bucketPush = <K, T>(map: Map<K, T[]>, key: K, item: T) => {
     const bucket = map.get(key);
     if (bucket) bucket.push(item);
     else map.set(key, [item]);
@@ -2089,6 +2100,8 @@ export function planImport(
     entry.used = true;
     return entry;
   };
+  /** The rows recognised as a transaction no source names, by index. */
+  const unsourcedMatch = new Map<number, ExistingImportTransaction>();
   const unmatched: ResolvedRow[] = [];
   for (const row of resolved) {
     if (matched.has(row.index)) continue;
@@ -2108,8 +2121,13 @@ export function planImport(
       row.type,
       row.currency
     );
-    if (take(byReading.get(key), row.amount)) duplicates.push(row.index);
-    else unmatched.push(row);
+    const found = take(byReading.get(key), row.amount);
+    if (found) {
+      duplicates.push(row.index);
+      unsourcedMatch.set(row.index, found.stored);
+    } else {
+      unmatched.push(row);
+    }
   }
   const survivors: ResolvedRow[] = [];
   for (const row of unmatched) {
@@ -2118,6 +2136,7 @@ export function planImport(
       (row.mop === '' ? null : take(bySource.get(rowKey(row, '')), row.amount));
     if (found) {
       duplicates.push(row.index);
+      unsourcedMatch.set(row.index, found.stored);
       if (!readsAs(found.stored, row)) resolutionChanged.push(row.index);
     } else {
       survivors.push(row);
@@ -2856,6 +2875,48 @@ export function planImport(
     loanRole: loanRoleByIndex.get(row.index) ?? null,
   }));
 
+  // 6b. Rows that look like a transaction already here, added in the app or listed by another kind
+  // of source in other words (shared/lookAlikes.ts). They are imported, and named in a note.
+  const ledgerRowOf = (row: ResolvedRow): LedgerRow => ({
+    type: row.type,
+    account: row.accountId,
+    transferAccount: row.transferAccountId,
+    currency: row.currency,
+    amount: row.amount,
+    date: row.date,
+  });
+  const recognisedAs = new Map<ExistingImportTransaction, LedgerRow[]>();
+  for (const row of resolved) {
+    const stored = matched.get(row.index)?.transaction ?? unsourcedMatch.get(row.index);
+    if (stored) bucketPush(recognisedAs, stored, ledgerRowOf(row));
+  }
+  const sourcesOf = new Map<number, ExistingImportSource[]>();
+  for (const source of catalog.sources ?? []) {
+    if (source.status !== 'deleted' && typeof source.transaction_id === 'number') {
+      bucketPush(sourcesOf, source.transaction_id, source);
+    }
+  }
+  const likeStored = lookAlikes(
+    survivors.map(ledgerRowOf),
+    catalog.transactions.flatMap((stored) => {
+      const sources = sourcesOf.get(stored.id ?? NaN) ?? [];
+      // Imported, by a runtime that has no source for it: where it came from is not known.
+      if (stored.imported && sources.length === 0) return [];
+      return {
+        item: stored,
+        type: text(stored.type),
+        account: stored.account_id ?? null,
+        transferAccount: stored.transfer_account_id ?? null,
+        currency: currencyOf(stored.currency, defaultCurrency),
+        amount: Number(stored.amount),
+        date: readImportDate(stored.date) || text(stored.date),
+        sources,
+        recognised: recognisedAs.get(stored) ?? [],
+      };
+    }),
+    connection.statement ? 'statement' : 'ledger'
+  );
+
   // 7. What the person should know. One issue per kind of reading, counted over the rows that
   // will be imported, one for the moves recorded twice, and one note per value set to Account
   // that rows use as their category.
@@ -2874,6 +2935,9 @@ export function planImport(
   for (const index of deletedBefore) note('deleted_before', index, '');
   for (const index of booked) note('pending_booked', index, '');
   for (const { index } of reverted) note('reverted', index, '');
+  for (const [at, stored] of likeStored) {
+    note('look_alike', survivors[at]!.index, text(stored.description).trim());
+  }
   const issues: ImportIssue[] = [];
   for (const [kind, { rows: indices, names }] of grouped) {
     issues.push({
