@@ -85,7 +85,7 @@ function groupPattern(char?: string): RegExp {
  * Not the same question as "were there more than two decimal digits". A spreadsheet that
  * multiplies to convert a currency stores binary-float residue — 67.60000000000001, 23.400000000000002
  * — in hundreds of rows. Rounding those to 67.60 loses nothing and is not worth a word to the
- * user; rounding 754.312 to 754.31 is. Half a cent separates the two cleanly.
+ * user; rounding 546.882 to 546.88 is. Half a cent separates the two cleanly.
  */
 function movedACent(value: number, rounded: number): boolean {
   return Math.abs(value - rounded) >= 0.0005;

@@ -47,8 +47,8 @@ describe('Worker import accepts rows without a description', () => {
   it('imports a blank-description row and keeps described ones', async () => {
     const response = await execute({
       rows: [
-        { date: '07/02/2026', description: '', amount: '1', category: 'Restaurant' },
-        { date: '05/02/2026', description: 'Konzum', amount: '135.93', category: 'Groceries' },
+        { date: '09/02/2026', description: '', amount: '4', category: 'Restaurant' },
+        { date: '04/02/2026', description: 'Konzum', amount: '64.35', category: 'Groceries' },
       ],
       mapping: {
         date: 'date',
@@ -70,8 +70,8 @@ describe('Worker import accepts rows without a description', () => {
       'SELECT date, description FROM transactions WHERE profile_id = 970 ORDER BY date'
     ).all();
     expect(stored.results).toEqual([
-      { date: '2026-02-05', description: 'Konzum' },
-      { date: '2026-02-07', description: '' },
+      { date: '2026-02-04', description: 'Konzum' },
+      { date: '2026-02-09', description: '' },
     ]);
   });
 });

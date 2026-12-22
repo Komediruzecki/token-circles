@@ -308,14 +308,14 @@ describe('buildAdvice: which budget a month is judged against', () => {
     end_date: null,
     created_at: created,
   })
-  // The five rows behind the five "Apartment is over budget" cards seen on dev: one per month,
-  // June to October, each with an empty end_date, against 918.81 spent in October.
+  // One row per month, June to October, each with an empty end_date, against 640.25 spent in
+  // October. Read without their month, they raise five "Apartment is over budget" cards.
   const HISTORY = [
-    row('2026-06-01', 94.9),
-    row('2026-07-01', 156),
-    row('2026-08-01', 156),
-    row('2026-09-01', 220),
-    row('2026-10-01', 310),
+    row('2026-06-01', 80.5),
+    row('2026-07-01', 150),
+    row('2026-08-01', 150),
+    row('2026-09-01', 200),
+    row('2026-10-01', 300),
   ]
   const apartment = (over: Record<string, unknown> = {}) =>
     make({
@@ -323,15 +323,15 @@ describe('buildAdvice: which budget a month is judged against', () => {
       categories: [{ id: 3, name: 'Apartment' }],
       budgets: HISTORY,
       transactions: [
-        tx('2026-10-01', { amount: 700, category_id: 3 }),
-        tx('2026-10-15', { amount: 218.81, category_id: 3 }),
+        tx('2026-10-01', { amount: 500, category_id: 3 }),
+        tx('2026-10-15', { amount: 140.25, category_id: 3 }),
       ],
       ...over,
     })
 
   it('raises one over-budget card per category, against the row for this month', () => {
     const drift = buildAdvice(apartment()).filter((c) => c.kind === 'budget-drift')
-    expect(drift.map((c) => c.figure)).toEqual(['918.81 of 310'])
+    expect(drift.map((c) => c.figure)).toEqual(['640.25 of 300'])
   })
 
   it('does not judge this month against a budget set only for an earlier month', () => {
@@ -341,9 +341,9 @@ describe('buildAdvice: which budget a month is judged against', () => {
 
   it('ignores a row already written for next month', () => {
     const drift = buildAdvice(
-      apartment({ budgets: [row('2026-10-01', 310), row('2026-11-01', 200)] })
+      apartment({ budgets: [row('2026-10-01', 300), row('2026-11-01', 200)] })
     ).filter((c) => c.kind === 'budget-drift')
-    expect(drift.map((c) => c.figure)).toEqual(['918.81 of 310'])
+    expect(drift.map((c) => c.figure)).toEqual(['640.25 of 300'])
   })
 
   it('takes the latest of two rows saved for the same month', () => {
@@ -351,11 +351,11 @@ describe('buildAdvice: which budget a month is judged against', () => {
       apartment({
         budgets: [
           row('2026-10-01', 400, '2026-10-02T08:00:00Z'),
-          row('2026-10-01', 310, '2026-10-09T08:00:00Z'),
+          row('2026-10-01', 300, '2026-10-09T08:00:00Z'),
         ],
       })
     ).filter((c) => c.kind === 'budget-drift')
-    expect(drift.map((c) => c.figure)).toEqual(['918.81 of 310'])
+    expect(drift.map((c) => c.figure)).toEqual(['640.25 of 300'])
   })
 
   it('breaks a tie in saved time by the row saved last, whatever order the list is in', () => {
@@ -365,12 +365,12 @@ describe('buildAdvice: which budget a month is judged against', () => {
     const drift = buildAdvice(
       apartment({
         budgets: [
-          { ...row('2026-10-01', 310, at), id: 9 },
+          { ...row('2026-10-01', 300, at), id: 9 },
           { ...row('2026-10-01', 400, at), id: 7 },
         ],
       })
     ).filter((c) => c.kind === 'budget-drift')
-    expect(drift.map((c) => c.figure)).toEqual(['918.81 of 310'])
+    expect(drift.map((c) => c.figure)).toEqual(['640.25 of 300'])
   })
 
   it('takes the row saved last even when the other starts later in the month', () => {
@@ -379,18 +379,18 @@ describe('buildAdvice: which budget a month is judged against', () => {
       apartment({
         budgets: [
           row('2026-10-15', 400, '2026-10-02T08:00:00Z'),
-          row('2026-10-01', 310, '2026-10-09T08:00:00Z'),
+          row('2026-10-01', 300, '2026-10-09T08:00:00Z'),
         ],
       })
     ).filter((c) => c.kind === 'budget-drift')
-    expect(drift.map((c) => c.figure)).toEqual(['918.81 of 310'])
+    expect(drift.map((c) => c.figure)).toEqual(['640.25 of 300'])
   })
 
   it('names a category whose budget lapsed as having none this month', () => {
-    const cards = buildAdvice(apartment({ budgets: [row('2026-06-01', 94.9)] }))
+    const cards = buildAdvice(apartment({ budgets: [row('2026-06-01', 80.5)] }))
     const card = cards.find((c) => c.kind === 'unbudgeted-category')
     expect(card?.title).toBe('Apartment has no budget')
-    expect(card?.figure).toBe('918.81')
+    expect(card?.figure).toBe('640.25')
   })
 })
 

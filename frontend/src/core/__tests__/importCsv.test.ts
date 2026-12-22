@@ -60,13 +60,13 @@ describe('parseImportCsv', () => {
   // the opening quote, so without an explicit strip the quote is read as ordinary content and
   // the header comes out as `"description"`, quotes and all.
   it('strips a leading byte-order mark before an unquoted first header', () => {
-    const { headers, rows } = parseImportCsv('﻿description,amount\nKonzum,135.93\n')
+    const { headers, rows } = parseImportCsv('﻿description,amount\nKonzum,64.35\n')
     expect(headers).toEqual(['description', 'amount'])
-    expect(rows).toEqual([['Konzum', '135.93']])
+    expect(rows).toEqual([['Konzum', '64.35']])
   })
 
   it('strips a leading byte-order mark before a quoted first header', () => {
-    const { headers } = parseImportCsv('﻿"description","amount"\nKonzum,135.93\n')
+    const { headers } = parseImportCsv('﻿"description","amount"\nKonzum,64.35\n')
     expect(headers).toEqual(['description', 'amount'])
   })
 

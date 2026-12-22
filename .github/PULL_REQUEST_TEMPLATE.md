@@ -17,8 +17,9 @@
 ## Checklist
 
 - [ ] I have tested my changes locally
-- [ ] Lint and typecheck pass (`npm run lint`)
-- [ ] Tests pass (`npm run test:backend` from root)
+- [ ] Lint and typecheck pass (`pnpm lint`, `pnpm typecheck`)
+- [ ] Tests pass (`pnpm test`, `pnpm test:worker`)
 - [ ] I have added tests for any new functionality
 - [ ] Related documentation has been updated (README, docs/, etc.)
+- [ ] Example rows, amounts and screenshots are made up
 - [ ] This PR targets the `main` branch

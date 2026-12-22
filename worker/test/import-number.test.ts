@@ -26,7 +26,7 @@ describe('parseImportNumber', () => {
     ['1.234', 1.23],
     ['12,345', 12.35],
     ['1.000', 1],
-    ['754.312', 754.31],
+    ['546.882', 546.88],
   ])('reads a lone separator as a decimal point: %j', (input, expected) => {
     expect(parseImportNumber(input as string)).toBeCloseTo(expected as number, 8);
   });

@@ -56,6 +56,15 @@ All notable changes to Token Circles are documented here. The format is based on
   text in every sheet, `prints-layout.spec.ts` the markup under 150 kB, the opening motion once a
   visit and none under reduced motion. `scripts/prints-perf.mjs` measures the whole page now.
 
+### Example data is made up, by rule
+
+- `AGENTS.md`, `CONTRIBUTING.md` and the PR checklist say it: tests, docs, changelogs, PR texts and
+  pictures hold invented rows and amounts. The example rows of the import, budget and currency tests
+  follow it, with the same shapes as before (a blank description, a Google `Date(...)`, a third
+  decimal, a foreign amount beside its euro value).
+- `frontend/src/__tests__/exampleData.test.ts` reads every tracked text file and fails on an account
+  number (IBAN) that passes its checksum, unless a standard or a bank published it as a sample.
+
 ### The loan card's arrow is back, and what comparing every page with 6.0.0 found
 
 - Every page and its panels in 6.0.0 and on main were photographed side by side with the same
@@ -13088,8 +13097,8 @@ Balance` rows are not transactions: `parse()` puts them in the new
   (Set Budget, Allocate and Copy last month write `start_date` = the month's first day and no
   `end_date`, in both runtimes), but `budgetDrift` in `frontend/src/core/achievements/advice.ts`
   kept every monthly row with `end_date === null`, so a category with five months of budgets raised
-  five "is over budget" cards, one per row and all with the same id (dev showed "918.81 of 94.90",
-  "of 156", "of 156", "of 220", "of 310"). It now reads `budgetsForMonth`: the rows whose
+  five "is over budget" cards, one per row and all with the same id ("640.25 of 80.50", "of 150",
+  "of 150", "of 200", "of 300"). It now reads `budgetsForMonth`: the rows whose
   `start_date` falls in the current month, one per category, the last saved when there are two (later
   `created_at`, then higher `id`, since D1 stores `created_at` to the second; `EvaluateInput.budgets`
   takes an optional `id`). That is how `GET /api/budgets/summary`, `/api/budgets/alerts` and the

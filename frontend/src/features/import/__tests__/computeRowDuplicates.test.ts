@@ -6,10 +6,10 @@ describe('computeRowDuplicates', () => {
     // Three identical same-day bank fees: the 2nd and 3rd are flagged, both pointing
     // back at the 1st (their counterpart), which the preview shows as "= row 1".
     const rows = [
-      ['2026-06-25', 'UPLATA NAKNADE', '0.40'],
-      ['2026-06-25', 'UPLATA NAKNADE', '0.40'],
-      ['2026-06-25', 'UPLATA NAKNADE', '0.40'],
-      ['2026-06-26', 'Groceries', '12'],
+      ['2026-06-05', 'BANK FEE', '0.25'],
+      ['2026-06-05', 'BANK FEE', '0.25'],
+      ['2026-06-05', 'BANK FEE', '0.25'],
+      ['2026-06-06', 'Groceries', '12'],
     ]
     expect(computeRowDuplicates(rows)).toEqual([
       { index: 1, matchIndex: 0 },
@@ -19,9 +19,9 @@ describe('computeRowDuplicates', () => {
 
   it('does not flag rows that differ in any column (e.g. different date)', () => {
     const rows = [
-      ['2026-07-16', 'Top-up', '200'],
-      ['2026-07-17', 'Top-up', '200'],
-      ['2026-07-20', 'Top-up', '200'],
+      ['2026-07-06', 'Top-up', '120'],
+      ['2026-07-07', 'Top-up', '120'],
+      ['2026-07-10', 'Top-up', '120'],
     ]
     expect(computeRowDuplicates(rows)).toEqual([])
   })
