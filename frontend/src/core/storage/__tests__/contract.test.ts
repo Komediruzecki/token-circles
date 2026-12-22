@@ -183,6 +183,8 @@ const PROFILE_STORES: Partial<Record<StoredKind, string>> = {
   'transfer reviews': 'transfer_reviews',
   'bill payments': 'bill_payments',
   'bill match decisions': 'bill_match_decisions',
+  'loan payments': 'loan_payments',
+  'loan match decisions': 'loan_match_decisions',
 }
 
 type Row = Record<string, unknown>

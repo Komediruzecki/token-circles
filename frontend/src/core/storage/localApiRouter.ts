@@ -463,6 +463,27 @@ const routes: RouteDef[] = [
       DELETE: (ctx) => h.loansDelete(ctx.params, ctx.headers),
     }),
   },
+  // A loan's payment history (shared/loanHistory, worker/src/routes/loanHistory.ts)
+  {
+    pattern: /^\/loans\/(\d+)\/history$/,
+    methods: ['GET'],
+    handler: dispatch({ GET: (ctx) => h.loanHistoryGet(ctx.params, ctx.headers) }),
+  },
+  {
+    pattern: /^\/loans\/(\d+)\/payments$/,
+    methods: ['POST'],
+    handler: dispatch({ POST: (ctx) => h.loanPaymentsLink(ctx.params, ctx.body, ctx.headers) }),
+  },
+  {
+    pattern: /^\/loans\/(\d+)\/payments\/runs\/([^/]+)$/,
+    methods: ['DELETE'],
+    handler: dispatch({ DELETE: (ctx) => h.loanPaymentsTakeBack(ctx.params, ctx.headers) }),
+  },
+  {
+    pattern: /^\/loans\/(\d+)\/not-this-loan$/,
+    methods: ['POST'],
+    handler: dispatch({ POST: (ctx) => h.loanNotThisLoan(ctx.params, ctx.body, ctx.headers) }),
+  },
   {
     pattern: /^\/loans\/(\d+)\/rates$/,
     methods: ['POST'],

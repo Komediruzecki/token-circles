@@ -87,6 +87,8 @@ export const STORED_KINDS = [
   'loan extra payments',
   'loan fees',
   'loan insurances',
+  'loan match decisions',
+  'loan payments',
   'loan rate periods',
   'loans',
   'receipts',

@@ -273,6 +273,13 @@ export interface ExportData {
    * and its transaction by the file's ids. A file made before them has none.
    */
   billMatchDecisions?: Record<string, unknown>[]
+  /**
+   * The transactions linked to each loan's history (shared/loanHistory), each naming its loan and
+   * the transaction that paid it (none when paid another way) by the file's ids. Older files have none.
+   */
+  loanPayments?: Record<string, unknown>[]
+  /** The transactions a person said are not a loan's ("Not this loan"). Older files have none. */
+  loanMatchDecisions?: Record<string, unknown>[]
   customReports?: Record<string, unknown>[]
   settingsRows?: Record<string, unknown>[]
   /**

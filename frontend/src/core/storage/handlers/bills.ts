@@ -44,6 +44,7 @@ import {
   DECISIONS_STORE,
   dropPaymentsOfBills,
   getDB,
+  LOAN_PAYMENTS_STORE,
   payeeWordStatsIn,
   PAYMENTS_STORE,
   paymentStoresOf,
@@ -580,6 +581,10 @@ export async function billsPayments(
       if ((await db.countFromIndex(PAYMENTS_STORE, 'by_transaction', row.id as number)) > 0) {
         continue
       }
+      // A charge linked to a loan's history pays that loan (worker migration 0070).
+      if ((await db.countFromIndex(LOAN_PAYMENTS_STORE, 'by_transaction', row.id as number)) > 0) {
+        continue
+      }
       candidates.push({ ...(row as Record<string, unknown>), id: row.id as number, day })
     }
     candidates.sort(
@@ -808,6 +813,8 @@ export async function billsPayOrMarkPaid(
       return json({ error: BILL_PAYMENT_MESSAGES.chargeTooEarly }, 409)
     case 'charge-taken':
       return json({ error: BILL_PAYMENT_MESSAGES.chargeTaken }, 409)
+    case 'charge-taken-by-loan':
+      return json({ error: BILL_PAYMENT_MESSAGES.chargeTakenByLoan }, 409)
     case 'bad-occurrence':
       return json({ error: BILL_PAYMENT_MESSAGES.badOccurrence }, 400)
     default:

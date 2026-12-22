@@ -112,6 +112,8 @@ export const MOVED: ReadonlyArray<{ table: string; owner: Owner; columns: readon
   { table: 'bills', owner: 'profile', columns: ['created_at'] },
   { table: 'bill_payments', owner: 'profile', columns: ['created_at'] },
   { table: 'bill_match_decisions', owner: 'profile', columns: ['created_at'] },
+  { table: 'loan_payments', owner: 'profile', columns: ['created_at'] },
+  { table: 'loan_match_decisions', owner: 'profile', columns: ['created_at'] },
   { table: 'budgets', owner: 'profile', columns: ['created_at'] },
   { table: 'budgets_zero_based', owner: 'profile', columns: ['created_at'] },
   { table: 'categories', owner: 'profile', columns: ['created_at'] },
@@ -210,6 +212,8 @@ export const CHOSEN: Readonly<Record<string, readonly string[]>> = {
   // The day an insurance policy renews on, and the day a one-off fee was paid (migration 0067).
   loan_insurances: ['renewal_date'],
   loan_fees: ['date'],
+  // The due date a loan payment pays (migration 0070).
+  loan_payments: ['due_date'],
   portfolio_holdings: ['purchase_date'],
   recurring_transactions: ['day_of_month', 'next_date'],
   retirement_goals: ['deadline'],

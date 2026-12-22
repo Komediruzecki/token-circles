@@ -123,6 +123,10 @@ function fixture(user: number): string[] {
      VALUES (${b}, ${b}, ${b}, '2026-10-12', NULL, 'outside', 20, '2026-10-12', '2026-10-30 09:25:20')`,
     `INSERT INTO bill_match_decisions (id, profile_id, bill_id, transaction_id, created_at)
      VALUES (${b}, ${b}, ${b}, ${b}, '2026-10-30 09:25:40')`,
+    `INSERT INTO loan_payments (id, profile_id, loan_id, transaction_id, due_date, role, amount, found_by, run_id, created_at)
+     VALUES (${b}, ${b}, ${b}, ${b + 1}, '2026-10-01', 'installment', 150, 'matcher', 'run-${user}', '2026-10-30 09:25:50')`,
+    `INSERT INTO loan_match_decisions (id, profile_id, loan_id, transaction_id, created_at)
+     VALUES (${b}, ${b}, ${b}, ${b}, '2026-10-30 09:25:55')`,
     `INSERT INTO housings (id, profile_id, name, monthly_amount, due_date, created_at) VALUES (${b}, ${b}, 'Rent', 700, '1', '2026-10-30 09:26:00')`,
     `INSERT INTO tags (id, profile_id, name, created_at) VALUES (${b}, ${b}, 'trip', '2026-10-30 09:27:00')`,
     `INSERT INTO tags (id, profile_id, name, created_at) VALUES (${b + 1}, ${b}, 'odd', 'not a time')`,
@@ -160,6 +164,8 @@ function removal(user: number): string[] {
     `DELETE FROM category_mappings WHERE ${p}`,
     `DELETE FROM budgets_zero_based WHERE ${p}`,
     ...[
+      'loan_payments',
+      'loan_match_decisions',
       'bill_payments',
       'bill_match_decisions',
       'transfer_reviews',
