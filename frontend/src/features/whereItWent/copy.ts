@@ -42,6 +42,20 @@ export interface CardText {
   footerRight: string
 }
 
+export interface PhoneText {
+  claim: string
+  sub: string
+  tone: 'kept' | 'short' | 'neutral'
+}
+
+/** Short label before "&" for narrow columns ("Bills & Subs" -> "Bills"). */
+export function shortGroupLabel(label: string): string {
+  const amp = label.indexOf('&')
+  if (amp === -1) return label
+  const before = label.slice(0, amp).trim()
+  return before.length > 0 ? before : label
+}
+
 export function formatMoneyWhole(cents: number, currency: string): string {
   return formatWholeCurrency(Math.round(cents / 100), currency)
 }
@@ -283,6 +297,82 @@ export function cardCopy(input: CardInput, layout: CardLayoutModel): CardText {
     rightTone,
     footerLeft,
     footerRight,
+  }
+}
+
+/** Compact claim + subline copy for the phone view and 4:5 portrait card export. */
+export function phoneCopy(input: CardInput, layout: CardLayoutModel, isExample = false): PhoneText {
+  if (layout.isEmpty) {
+    return {
+      claim: '100 blank coins',
+      sub: 'Each one is 1% of your income',
+      tone: 'neutral',
+    }
+  }
+
+  const lead = layout.lead
+  const c = input.currency
+  const rp = input.realPeriod
+  const isShares = input.display === 'shares'
+
+  let claim: string
+  let tone: 'kept' | 'short' | 'neutral'
+
+  if (layout.scale === 'spending') {
+    const top = layout.rows[0]
+    claim = top ? `${top.tokens} of 100 on ${top.label}` : '100 blank coins'
+    tone = 'neutral'
+  } else if (layout.kept[lead] < 0) {
+    claim = `${layout.spentTokens} of 100 spent`
+    tone = 'short'
+  } else {
+    claim = `${layout.keptTokens} of 100 kept`
+    tone = 'kept'
+  }
+
+  if (isShares) {
+    let sub: string
+    if (input.period === 'both') {
+      sub = 'Monthly and yearly shares'
+    } else if (input.period === 'year') {
+      sub = rp ? `${rp.rangeLabel} in 100 tokens` : 'One year in 100 tokens'
+    } else {
+      sub = rp ? `${formatMonthLabel(rp.month)} in 100 tokens` : 'One month in 100 tokens'
+    }
+    return { claim, sub: isExample ? `Example: ${sub}` : sub, tone }
+  }
+
+  const periodTag = (per: 'month' | 'year'): string => {
+    if (per === 'month') return rp ? `in ${formatMonthShort(rp.month)}` : 'a month'
+    return rp ? formatYearPhrase(rp) : 'a year'
+  }
+
+  let sub: string
+  if (layout.scale === 'spending') {
+    const top = layout.rows[0]
+    const part = (per: 'month' | 'year') =>
+      `${formatMoneyWhole(top ? top.money[per] : 0, c)} of ${formatMoneyWhole(layout.spent[per], c)} ${periodTag(per)}`
+    sub = input.period === 'both' ? `${part('month')}, ${part('year')}` : part(lead)
+  } else {
+    const monthNeg = layout.kept.month < 0
+    const yearNeg = layout.kept.year < 0
+    const mixed = input.period === 'both' && monthNeg !== yearNeg
+    const part = (per: 'month' | 'year') => {
+      const val = layout.kept[per]
+      const incStr = formatMoneyWhole(layout.income[per], c)
+      if (val < 0) {
+        return `${formatMoneyWhole(Math.abs(val), c)} short of ${incStr} ${periodTag(per)}`
+      }
+      const tag = mixed ? ' kept' : ''
+      return `${formatMoneyWhole(val, c)}${tag} of ${incStr} ${periodTag(per)}`
+    }
+    sub = input.period === 'both' ? `${part('month')}, ${part('year')}` : part(lead)
+  }
+
+  return {
+    claim,
+    sub: isExample ? `Example: ${sub}` : sub,
+    tone,
   }
 }
 

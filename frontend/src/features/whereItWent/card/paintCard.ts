@@ -1,21 +1,19 @@
 import { cardCopy, rowRightStrings } from '../copy'
-import { drawTokenFace } from '../faces'
-import { CARD_PALETTES } from '../tones'
+import { CARD_PALETTES, METAL_SHORT } from '../tones'
+import { paintCoin } from '../tray/coin2d'
 import {
   baseListMetrics,
   CARD_H,
   CARD_MARGIN,
   CARD_W,
-  cellCenter,
   FOOTER_Y,
   HEADLINE_Y,
+  LANDSCAPE,
+  landscapeCellCenter,
   LIST_RIGHT,
   LIST_X_NORMAL,
   LIST_X_OVERFLOW,
-  STAMP_X,
-  STAMP_Y,
   SUBLINE_Y,
-  TOKEN_RADIUS,
   TRAY_SIZE,
   TRAY_Y,
 } from './geometry'
@@ -40,8 +38,8 @@ function fitTextEllipsis(ctx: CanvasRenderingContext2D, text: string, maxWidth: 
 }
 
 /**
- * Paint the complete 1200 x 900 logical-unit card onto `ctx` at `scale` (e.g. `scale = 2` for
- * 2400 x 1800 PNG export, `scale = 0.8` for 960 x 720 GIF, or DPR-scaled for live preview).
+ * Paint the complete 1200 x 900 logical-unit landscape card onto `ctx` at `scale`
+ * (e.g. `scale = 2` for 2400 x 1800 PNG export, `scale = 0.8` for 960 x 720 GIF).
  */
 export function paintCard(
   ctx: CanvasRenderingContext2D,
@@ -57,36 +55,33 @@ export function paintCard(
   ctx.save()
   ctx.setTransform(scale, 0, 0, scale, 0, 0)
 
-  // 1. Flat ground (never glows, never gradients)
+  // 1. Flat ground
   ctx.fillStyle = pal.ground
   ctx.fillRect(0, 0, CARD_W, CARD_H)
 
-  // 2. Stamp Three.js or 2D fallback tray synchronously 1:1 in pixel space (zero bilinear softening)
-  const traySource = tray.draw(frame, scale)
+  // 2. Stamp tray synchronously 1:1 in pixel space (always column axis on landscape)
+  const traySource = tray.draw(frame, LANDSCAPE.k * scale, 'column')
   ctx.save()
   ctx.setTransform(1, 0, 0, 1, 0, 0)
-  ctx.drawImage(traySource, Math.round(STAMP_X * scale), Math.round(STAMP_Y * scale))
+  ctx.drawImage(traySource, Math.round(LANDSCAPE.x * scale), Math.round(LANDSCAPE.y * scale))
   ctx.restore()
 
-  // 2b. "+N" copper overflow badge in top slot of column 10 when spentTokens > 110
+  // 2b. "+N" plain text in the tenth overflow slot when spentTokens > 110 (cap 99+)
   if (layout.overflowMore > 0 && frame.claimAlpha > 0.02) {
-    const badgePt = cellCenter(10, 0)
+    const slotPt = landscapeCellCenter(10, 0)
+    const label = layout.overflowMore > 99 ? '99+' : `+${layout.overflowMore}`
     ctx.save()
     ctx.globalAlpha = frame.claimAlpha
-    ctx.beginPath()
-    ctx.arc(badgePt.x, badgePt.y, TOKEN_RADIUS, 0, Math.PI * 2)
-    ctx.fillStyle = pal.short
-    ctx.fill()
-    ctx.fillStyle = pal.icon
+    ctx.fillStyle = pal.shortHeadline
     ctx.font = `600 18px ${UI_FONT}`
     ctx.textAlign = 'center'
     ctx.textBaseline = 'middle'
-    ctx.fillText(`+${layout.overflowMore}`, badgePt.x, badgePt.y + 1)
+    ctx.fillText(label, slotPt.x, slotPt.y + 1)
     ctx.restore()
   }
 
   // 3. Headline pair (both shrink together from 52 down to 44 until title + claim + 96 <= 1080)
-  const contentWidth = CARD_W - CARD_MARGIN * 2 // 1080
+  const contentWidth = CARD_W - CARD_MARGIN * 2
   const textAlpha = frame.textAlpha ?? 1
   let headlineSize = 52
   while (headlineSize > 44) {
@@ -130,7 +125,7 @@ export function paintCard(
     ctx.restore()
   }
 
-  // Sublines directly beneath headlines (24 units)
+  // Sublines directly beneath headlines
   ctx.font = `400 24px ${UI_FONT}`
   ctx.fillStyle = pal.secondary
   if (copy.leftSub && textAlpha > 0.01) {
@@ -148,8 +143,8 @@ export function paintCard(
     ctx.restore()
   }
 
-  // 4. Right-hand breakdown list (auto-scaled uniformly to prevent long-currency overflow)
-  const hasOverflow = layout.overflow.length > 0 || layout.overflowMore > 0
+  // 4. Right-hand breakdown list
+  const hasOverflow = frame.rail ?? (layout.overflow.length > 0 || layout.overflowMore > 0)
   const listX = hasOverflow ? LIST_X_OVERFLOW : LIST_X_NORMAL
   const listW = LIST_RIGHT - listX
   const rows = layout.rows
@@ -164,7 +159,6 @@ export function paintCard(
     const chipGap = 18
     const midGap = 20
 
-    // Step whole list down together until widest row fits (including secondary yearly string), floor 26 then ellipsis.
     while (nameSize > 26) {
       let fitsAll = true
       for (let i = 0; i < rows.length; i++) {
@@ -198,19 +192,15 @@ export function paintCard(
       const row = rows[i]!
       const right = rowStrings[i]!
       const rowMidY = startY + base.rowPitch * (i + 0.5)
+      const metal = row.inTray === 0 && row.tokens > 0 ? METAL_SHORT : row.tone
 
       ctx.save()
       ctx.globalAlpha = alpha
 
-      // Flat miniature token chip in the row's exact tone + same icon
+      // Miniature struck metal coin matching the tray alloy + icon
       const chipCx = listX + chipSize / 2
-      ctx.beginPath()
-      ctx.arc(chipCx, rowMidY, chipSize / 2, 0, Math.PI * 2)
-      ctx.fillStyle = pal.tones[row.tone]
-      ctx.fill()
-      drawTokenFace(ctx, row.face, chipCx, rowMidY, chipSize * 0.56, pal.icon)
+      paintCoin(ctx, chipCx, rowMidY, chipSize / 2, metal, input.theme, row.face)
 
-      // Measure right-side amounts first so long names truncate cleanly without ever hitting figures
       ctx.font = `500 ${nameSize}px ${UI_FONT}`
       const primaryW = ctx.measureText(right.primary).width
       let secondaryW = 0
@@ -220,7 +210,6 @@ export function paintCard(
       }
       const rightColW = Math.max(primaryW, secondaryW)
 
-      // Group name (left aligned beside chip)
       ctx.font = `400 ${nameSize}px ${UI_FONT}`
       ctx.fillStyle = pal.ink
       ctx.textAlign = 'left'
@@ -229,7 +218,6 @@ export function paintCard(
       const nameMaxW = Math.max(80, listW - chipSize - chipGap - rightColW - 16)
       ctx.fillText(fitTextEllipsis(ctx, row.label, nameMaxW), nameX, rowMidY)
 
-      // Right-aligned monthly/primary amount + secondary yearly line underneath with generous vertical air
       ctx.textAlign = 'right'
       if (right.secondary) {
         const primaryOffset = Math.round(nameSize * 0.36)
@@ -251,7 +239,7 @@ export function paintCard(
     }
   }
 
-  // 5. Footer: scale legend bottom-left, brand mark + tokencircles.com bottom-right
+  // 5. Footer: scale legend bottom-left, Patina mark + tokencircles.com bottom-right
   ctx.font = `400 24px ${UI_FONT}`
   ctx.fillStyle = pal.secondary
   ctx.textBaseline = 'alphabetic'

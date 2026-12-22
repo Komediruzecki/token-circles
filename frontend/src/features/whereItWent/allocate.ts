@@ -22,33 +22,3 @@ export function snakeCell(i: number): { col: number; row: number } {
   const row = Math.floor(i / 10)
   return { row, col: row % 2 === 0 ? i % 10 : 9 - (i % 10) }
 }
-
-/**
- * Contact graph between spending rows occupying cells in the 10x10 grid.
- * Two rows touch if any of their cells share an orthogonal edge.
- */
-export function gridTouches(
-  cells: ReadonlyArray<{ col: number; row: number; rowIndex: number }>,
-  rowCount: number
-): Set<number>[] {
-  const touches: Set<number>[] = Array.from({ length: rowCount }, () => new Set<number>())
-  const grid = new Int16Array(100).fill(-1)
-  for (const cell of cells) {
-    if (cell.row < 0 || cell.row >= 10 || cell.col < 0 || cell.col >= 10) continue
-    grid[cell.row * 10 + cell.col] = cell.rowIndex
-  }
-  const link = (a: number, b: number) => {
-    if (a < 0 || b < 0 || a === b) return
-    touches[a]!.add(b)
-    touches[b]!.add(a)
-  }
-  for (let r = 0; r < 10; r++) {
-    for (let c = 0; c < 10; c++) {
-      const here = grid[r * 10 + c]!
-      if (here < 0) continue
-      if (c + 1 < 10) link(here, grid[r * 10 + c + 1]!)
-      if (r + 1 < 10) link(here, grid[(r + 1) * 10 + c]!)
-    }
-  }
-  return touches
-}

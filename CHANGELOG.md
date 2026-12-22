@@ -22,7 +22,7 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **"Is it you?" before your account changes.** A new email address, a passkey, two-step sign-in, an API token, signing out everywhere and deleting the account ask for your passkey, your password or a code by email.
 - **Data kept only in your browser asks to stay.** Settings > Data shows whether the browser keeps it and when you last backed up, and an iPhone or iPad says how to move it to the Home Screen, where Safari doesn't clear it.
 - **All four articles are in the app.** Progress ends with them, from What Token Circles is to Your first cushion. Three open as lessons: eight cards, with something to try.
-- **Where It Went: shareable 100-token spending card (`/where-it-went`).** Build a monthly, yearly or combined spending card in Orbit Dark or Dawn Light from nine everyday groups, export it as a crisp PNG, an 8-second looping GIF or video, or copy a source comment. Sign in or open it with local entries to fill any month or year straight from your own transactions, with a Shares only switch that hides every amount.
+- **Where It Went: shareable 100-token spending card (`/where-it-went`).** Build a monthly, yearly or combined spending card in Dark or Light Patina alloys from nine everyday groups, export it as a crisp landscape or 4:5 portrait PNG, an 8-second looping GIF or video, or copy a source comment. On phones, edit any group straight from the coins or key and share from a dedicated mobile layout. Sign in or open it with local entries to fill any month or year straight from your own transactions, with a Shares only switch that hides every amount.
 
 ### Changed
 

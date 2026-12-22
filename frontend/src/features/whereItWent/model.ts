@@ -1,6 +1,6 @@
-import { gridTouches, largestRemainder, snakeCell } from './allocate'
+import { largestRemainder, snakeCell } from './allocate'
 import { resolveFaceSpec } from './faces'
-import { pickTones } from './tones'
+import { assignGroupTones, toneForKey } from './tones'
 import type { TokenFaceSpec } from './faces'
 
 export type PeriodMode = 'month' | 'year' | 'both'
@@ -36,6 +36,8 @@ export interface GroupEntry {
   label: string
   /** CategoryIcon key, for the builder. */
   icon: string
+  /** Yearly-sorted rank for user categories so metals never shift across months. */
+  toneRank?: number
   /** null means use `real`; undo sets it back to null. */
   typed: Typed | null
   items: SubItem[]
@@ -73,8 +75,8 @@ export interface CardInput {
   realPeriod: RealPeriod | null
 }
 
-/** 0 = deep, 1 = mid, 2 = pale, 3 = spare */
-export type Tone = 0 | 1 | 2 | 3
+/** Fixed alloy slot for spending rows (0..7 groups/categories, 8 Iron for Other). */
+export type Tone = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8
 
 export interface CardRow {
   key: string
@@ -82,16 +84,20 @@ export interface CardRow {
   face: TokenFaceSpec
   tone: Tone
   tokens: number
+  /** Number of coins this row owns inside the 100-coin tray (0 if all spilled past 100). */
+  inTray: number
   money: Money
 }
 
 export interface TrayCell {
-  /** 0..9 inside the tray, 10 for the copper overflow column. */
+  /** 0..9 inside the tray, 10 for the cuprite overflow slots. */
   col: number
   row: number
   kind: 'blank' | 'spent' | 'kept' | 'short'
   /** Index into `rows`, or -1 for blank and kept. */
   rowIndex: number
+  /** True only on the first coin of each spending row. */
+  start: boolean
 }
 
 export interface CardLayoutModel {
@@ -107,7 +113,7 @@ export interface CardLayoutModel {
   spentTokens: number
   /** Exactly 100 cells inside the tray, in snake order. */
   cells: TrayCell[]
-  /** 0 to 10 cells in column 10 (copper overflow). */
+  /** 0 to 10 cells in overflow slot column 10 (cuprite overflow). */
   overflow: TrayCell[]
   /** Positive N for "+N" in the tenth overflow slot when spentTokens > 110. */
   overflowMore: number
@@ -166,11 +172,11 @@ export function leadOf(period: PeriodMode): Per {
 function emptyCells(): TrayCell[] {
   return Array.from({ length: 100 }, (_, i) => {
     const { col, row } = snakeCell(i)
-    return { col, row, kind: 'blank' as const, rowIndex: -1 }
+    return { col, row, kind: 'blank' as const, rowIndex: -1, start: false }
   })
 }
 
-/** Compute the complete 100-token tray layout and right-hand row breakdown for `lead` ('month' | 'year'). */
+/** Compute the complete 100-token tray layout and row breakdown for `lead` ('month' | 'year'). */
 export function layoutCard(input: CardInput, lead: Per = leadOf(input.period)): CardLayoutModel {
   const months = input.realPeriod?.months ?? 12
   const inc = incomeMoney(input)
@@ -287,18 +293,21 @@ export function layoutCard(input: CardInput, lead: Per = leadOf(input.period)): 
     keptTokens = 0
   }
 
-  // Fill 100 tray cells in snake order, plus copper overflow column (101..110+) from bottom up.
+  // Fill 100 tray cells in snake order, plus cuprite overflow slots (101..110+) from slot 0 up.
   const cells: TrayCell[] = []
-  const overflowRaw: { rowIndex: number }[] = []
+  const overflowRaw: Array<{ rowIndex: number; start: boolean }> = []
+  const rowInTray: number[] = keptCandidates.map(() => 0)
 
   for (let rowIdx = 0; rowIdx < keptCandidates.length; rowIdx++) {
     const count = rowCounts[rowIdx] ?? 0
     for (let k = 0; k < count; k++) {
+      const start = k === 0
       if (cells.length < 100) {
         const { col, row } = snakeCell(cells.length)
-        cells.push({ col, row, kind: 'spent', rowIndex: rowIdx })
+        cells.push({ col, row, kind: 'spent', rowIndex: rowIdx, start })
+        rowInTray[rowIdx] = (rowInTray[rowIdx] ?? 0) + 1
       } else {
-        overflowRaw.push({ rowIndex: rowIdx })
+        overflowRaw.push({ rowIndex: rowIdx, start })
       }
     }
   }
@@ -310,6 +319,7 @@ export function layoutCard(input: CardInput, lead: Per = leadOf(input.period)): 
       row,
       kind: keptTokens > 0 ? 'kept' : 'blank',
       rowIndex: -1,
+      start: false,
     })
   }
 
@@ -320,18 +330,19 @@ export function layoutCard(input: CardInput, lead: Per = leadOf(input.period)): 
     row: 9 - idx,
     kind: 'short',
     rowIndex: item.rowIndex,
+    start: item.start,
   }))
 
-  // Assign non-clashing azure tones via planar graph colouring.
-  const touches = gridTouches(cells, keptCandidates.length)
-  const tones = pickTones(touches)
+  // Fixed metal alloys: deterministic by group key (or yearly amount rank for user categories).
+  const toneMap = assignGroupTones(input.groups, months)
 
   const rows: CardRow[] = keptCandidates.map((c, i) => ({
     key: c.key,
     label: c.label,
     face: resolveFaceSpec(c.key, c.label, c.icon),
-    tone: tones[i] ?? 0,
+    tone: toneForKey(c.key, toneMap),
     tokens: rowCounts[i] ?? 0,
+    inTray: rowInTray[i] ?? 0,
     money: c.money,
   }))
 

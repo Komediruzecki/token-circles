@@ -1,10 +1,13 @@
-import { createEffect, createSignal, Index, on, Show } from 'solid-js'
-import CategoryIcon, { iconSvgByKey } from '../../../components/CategoryIcon'
+import { createEffect, createMemo, createSignal, Index, on, Show } from 'solid-js'
+import { iconSvgByKey } from '../../../components/CategoryIcon'
 import deck from '../../../components/deck/Deck.module.css'
 import { DeckGlyph, onRadioGroupKey } from '../../../components/deck/DeckParts'
 import NumberField from '../../../components/NumberField'
 import { currencySymbol } from '../../../core/currencies'
+import { resolveFaceSpec } from '../faces'
+import { KeyCoin } from '../KeyCoin'
 import { PLACEHOLDER_MONTHLY_BY_GROUP } from '../presets'
+import { assignGroupTones, toneForKey } from '../tones'
 import styles from '../WhereItWent.module.css'
 import type { CardStore } from '../createCard'
 import type { GroupEntry, GroupKey, Per } from '../model'
@@ -13,6 +16,7 @@ export function GroupEditor(props: {
   store: CardStore
   group: GroupEntry
   active: boolean
+  compact?: boolean
   expandedItems: ReadonlySet<string>
   onToggleItem: (itemKey: string) => void
   onOpenItem: (itemKey: string) => void
@@ -22,12 +26,16 @@ export function GroupEditor(props: {
   const [badInput, setBadInput] = createSignal(false)
   const [splitOpen, setSplitOpen] = createSignal(false)
   const inp = () => props.store.input()
-  const isUserCat = () => props.group.key.startsWith('cat:')
+  const months = () => inp().realPeriod?.months ?? 12
   const isReal = () => inp().realPeriod !== null
   const isOverridden = () =>
     isReal() &&
     ((props.group.typed !== null && props.group.typed.cents !== null) ||
       props.group.items.some((i) => i.typed.cents !== null))
+
+  const toneMap = createMemo(() => assignGroupTones(inp().groups, months()))
+  const groupTone = () => toneForKey(props.group.key, toneMap())
+  const groupFace = () => resolveFaceSpec(props.group.key, props.group.label, props.group.icon)
 
   const activePer = (): Per =>
     props.group.typed?.per ?? (inp().period === 'year' ? 'year' : 'month')
@@ -77,29 +85,39 @@ export function GroupEditor(props: {
       style={{ display: props.active ? 'flex' : 'none' }}
       data-test-id={`wiw-editor-${props.group.key}`}
     >
-      <div class={styles.editorHead}>
-        <span class={styles.editorIcon} aria-hidden="true">
-          {isUserCat() ? (
-            <CategoryIcon name={props.group.label} icon={props.group.icon} size={20} />
-          ) : (
-            iconSvgByKey(props.group.icon, 20)
-          )}
-        </span>
-        <h3 class={styles.editorTitle}>{props.group.label}</h3>
-        <Show when={isOverridden()}>
-          <button
-            type="button"
-            class={styles.undoBtn}
-            data-test-id={`wiw-undo-${props.group.key}`}
-            onClick={() => {
-              props.store.undoGroupOverride(props.group.key)
-            }}
-          >
-            <DeckGlyph name="undo" size={14} />
-            Undo
-          </button>
-        </Show>
-      </div>
+      <Show when={!props.compact}>
+        <div class={styles.editorHead}>
+          <KeyCoin metal={groupTone()} theme={inp().theme} face={groupFace()} size={22} />
+          <h3 class={styles.editorTitle}>{props.group.label}</h3>
+          <Show when={isOverridden()}>
+            <button
+              type="button"
+              class={styles.undoBtn}
+              data-test-id={`wiw-undo-${props.group.key}`}
+              onClick={() => {
+                props.store.undoGroupOverride(props.group.key)
+              }}
+            >
+              <DeckGlyph name="undo" size={14} />
+              Undo
+            </button>
+          </Show>
+        </div>
+      </Show>
+
+      <Show when={props.compact && isOverridden()}>
+        <button
+          type="button"
+          class={styles.undoBtn}
+          data-test-id={`wiw-undo-${props.group.key}`}
+          onClick={() => {
+            props.store.undoGroupOverride(props.group.key)
+          }}
+        >
+          <DeckGlyph name="undo" size={14} />
+          Restore from entries
+        </button>
+      </Show>
 
       <div class={styles.amountBox}>
         <span class={styles.currencyPrefix} aria-hidden="true">

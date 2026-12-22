@@ -18,6 +18,8 @@ const DECK_ICONS = {
   arrowRight: 'M5 12h14M12 5l7 7-7 7',
   sun: 'M12 17a5 5 0 100-10 5 5 0 000 10zM12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41',
   moon: 'M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z',
+  sliders: 'M4 6h16M4 12h16M4 18h16M9 4v4M15 10v4M11 16v4',
+  share: 'M12 3v12M8 7l4-4 4 4M5 13v6a2 2 0 002 2h10a2 2 0 002-2v-6',
 } as const
 
 export type DeckGlyphName = keyof typeof DECK_ICONS

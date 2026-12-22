@@ -1,10 +1,10 @@
 import { ensureCardFonts } from '../card/fonts'
-import { CARD_H, CARD_W } from '../card/geometry'
-import { paintCard } from '../card/paintCard'
-import { cardCopy } from '../copy'
-import { CARD_PALETTES } from '../tones'
+import { CARD_SHAPES } from '../card/shape'
+import { cardCopy, phoneCopy } from '../copy'
+import { CARD_PALETTES, hexToRgbTuple } from '../tones'
 import type { RgbColor } from 'gifenc'
 import type { GifWorkerIn, GifWorkerOut } from '../../../workers/gifWriter'
+import type { CardShape } from '../card/shape'
 import type { TokenFaceSpec } from '../faces'
 import type { CardInput, CardLayoutModel } from '../model'
 import type { LoopTimeline } from '../tray/timeline'
@@ -12,32 +12,27 @@ import type { TrayRenderer } from '../tray/types'
 
 const MAX_GIF_BYTES = 5 * 1024 * 1024
 
-function hexToRgb(hex: string): RgbColor {
-  const clean = hex.replace('#', '')
-  return [
-    Number.parseInt(clean.slice(0, 2), 16) || 0,
-    Number.parseInt(clean.slice(2, 4), 16) || 0,
-    Number.parseInt(clean.slice(4, 6), 16) || 0,
-  ]
+function toRgb(hex: string): RgbColor {
+  const [r, g, b] = hexToRgbTuple(hex)
+  return [r, g, b]
 }
 
 function pinnedColorsFor(input: CardInput): RgbColor[] {
   const pal = CARD_PALETTES[input.theme]
-  return [
+  const unique = new Set<string>([
     pal.ground,
     pal.ink,
     pal.secondary,
-    ...pal.tones,
-    pal.kept,
     pal.keptHeadline,
-    pal.short,
     pal.shortHeadline,
-    pal.icon,
-    pal.trayBody,
-    pal.trayBezel,
+    ...pal.metals,
+    ...pal.inks,
     pal.wellFloor,
-    pal.blankToken,
-  ].map(hexToRgb)
+    pal.wellShade,
+    pal.wellLit,
+    pal.shadow,
+  ])
+  return [...unique].map(toRgb)
 }
 
 async function encodeAtScale(
@@ -45,12 +40,14 @@ async function encodeAtScale(
   timeline: LoopTimeline,
   tray: TrayRenderer,
   faces: readonly TokenFaceSpec[],
+  shape: CardShape,
   scale: number,
   onProgress: (ratio: number) => void,
   signal: AbortSignal
 ): Promise<Blob> {
-  const width = Math.round(CARD_W * scale)
-  const height = Math.round(CARD_H * scale)
+  const spec = CARD_SHAPES[shape]
+  const width = Math.round(spec.w * scale)
+  const height = Math.round(spec.h * scale)
   const canvas = document.createElement('canvas')
   canvas.width = width
   canvas.height = height
@@ -94,19 +91,19 @@ async function encodeAtScale(
       if (aborted || settled) return
       while (sent < schedule.length && sent - acked < MAX_IN_FLIGHT) {
         const idx = sent
-        const spec = schedule[idx]!
+        const item = schedule[idx]!
         sent += 1
-        const frame = timeline.at(spec.timeMs)
+        const frame = timeline.at(item.timeMs)
         tray.setTheme(input.theme)
         tray.setFaces(faces)
-        paintCard(ctx, input, frame, tray, scale)
+        spec.paint(ctx, input, frame, tray, scale)
         const rgba = ctx.getImageData(0, 0, width, height).data
         const copy = new Uint8Array(rgba.buffer.slice(0))
         worker.postMessage(
           {
             type: 'frame',
             index: idx,
-            delayMs: spec.delayMs,
+            delayMs: item.delayMs,
             rgba: copy.buffer,
           } satisfies GifWorkerIn,
           [copy.buffer]
@@ -150,14 +147,13 @@ async function encodeAtScale(
       }
     }
 
-    // Build global quantization sample from finished (0), blank (2700), and mid-deal (4500) frames
     const sampleTimes = timeline.mode === 'month-year' ? [0, 2900, 4200] : [0, 2700, 4500]
     const frameBytes = width * height * 4
     const combined = new Uint8Array(frameBytes * sampleTimes.length)
     sampleTimes.forEach((ms, i) => {
       tray.setTheme(input.theme)
       tray.setFaces(faces)
-      paintCard(ctx, input, timeline.at(ms), tray, scale)
+      spec.paint(ctx, input, timeline.at(ms), tray, scale)
       const data = ctx.getImageData(0, 0, width, height).data
       combined.set(data, i * frameBytes)
     })
@@ -176,7 +172,8 @@ async function encodeAtScale(
 }
 
 /**
- * Export an 8.00s endless-looping GIF at 960 x 720 (falling back to 800 x 600 if above 5 MB).
+ * Export an 8.00s endless-looping GIF (`960x720` landscape or `720x900` portrait, with a smaller
+ * automatic fallback if the encoded size exceeds 5 MB).
  */
 export async function exportCardGif(
   input: CardInput,
@@ -185,17 +182,38 @@ export async function exportCardGif(
   tray: TrayRenderer,
   faces: readonly TokenFaceSpec[],
   onProgress: (ratio: number) => void,
-  signal: AbortSignal
+  signal: AbortSignal,
+  shape: CardShape = 'landscape'
 ): Promise<Blob> {
-  const copy = cardCopy(input, layout)
-  await ensureCardFonts(
-    `${copy.leftHeadline} ${copy.rightHeadline} ${layout.rows.map((r) => r.label).join(' ')}`
-  )
+  const spec = CARD_SHAPES[shape]
+  const sample =
+    shape === 'portrait'
+      ? `${phoneCopy(input, layout, false).claim} ${layout.rows.map((r) => r.label).join(' ')}`
+      : `${cardCopy(input, layout).leftHeadline} ${cardCopy(input, layout).rightHeadline} ${layout.rows.map((r) => r.label).join(' ')}`
+  await ensureCardFonts(sample)
 
-  const first = await encodeAtScale(input, timeline, tray, faces, 0.8, onProgress, signal)
+  const first = await encodeAtScale(
+    input,
+    timeline,
+    tray,
+    faces,
+    shape,
+    spec.gifScale,
+    onProgress,
+    signal
+  )
   if (first.size <= MAX_GIF_BYTES || signal.aborted) {
     return first
   }
   onProgress(0.05)
-  return await encodeAtScale(input, timeline, tray, faces, 800 / CARD_W, onProgress, signal)
+  return await encodeAtScale(
+    input,
+    timeline,
+    tray,
+    faces,
+    shape,
+    spec.gifFallbackScale,
+    onProgress,
+    signal
+  )
 }

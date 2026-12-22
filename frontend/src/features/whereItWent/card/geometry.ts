@@ -1,49 +1,65 @@
 /**
- * Shared 1200 x 900 logical card unit geometry used identically by WebGL, flat 2D fallback,
- * live preview, PNG export, GIF export, and Playwright pixel probes.
+ * Unified tray unit geometry (CELL = 56, TOKEN_R = 23, WELL_R = 25.5) shared identically by
+ * WebGL, 2D flat fallback, phone live tray, landscape 1200x900 card, portrait 1080x1350 card,
+ * and Playwright pixel probes.
  */
-export const CARD_W = 1200
-export const CARD_H = 900
+export const CELL = 56
+export const TOKEN_R = 23
+export const WELL_R = 25.5
+
+export type Axis = 'none' | 'column' | 'row'
+
+export function trayWindow(axis: Axis): { w: number; h: number } {
+  return {
+    w: axis === 'column' ? 632 : 560,
+    h: axis === 'row' ? 632 : 560,
+  }
+}
+
+/** Slot centre in tray units, y down. Column 10 holds the coins past 100. */
+export function trayPoint(col: number, row: number, axis: Axis): { x: number; y: number } {
+  if (col < 10) return { x: 28 + CELL * col, y: 28 + CELL * row }
+  return axis === 'row' ? { x: 28 + CELL * (9 - row), y: 604 } : { x: 604, y: 28 + CELL * row }
+}
+
+/** Landscape 4:3 card logical units and tray stamp transform. */
+export const LANDSCAPE = {
+  w: 1200,
+  h: 900,
+  k: 590 / 560,
+  x: 55,
+  y: 205,
+} as const
+
+/** Portrait 4:5 feed card logical units. */
+export const PORTRAIT = {
+  w: 1080,
+  h: 1350,
+} as const
+
+export const CARD_W = LANDSCAPE.w
+export const CARD_H = LANDSCAPE.h
 export const CARD_MARGIN = 60
 
-export const TRAY_X = 60
-export const TRAY_Y = 204
-export const TRAY_SIZE = 592
-export const TRAY_RADIUS = 20
+export const TRAY_Y = 210
+export const TRAY_SIZE = 580
 
-/** Cell pitch and centres in card units. */
-export const CELL_ORIGIN_X = 104
-export const CELL_ORIGIN_Y = 248
-export const CELL_STEP = 56
-export const WELL_RADIUS = 26.5
-export const TOKEN_RADIUS = 25
-
-/** Copper overflow 11th column x-centre (outside tray right bezel). */
-export const COPPER_COL_X = 689
-
-/** WebGL / tray stamp rectangle in card units (includes room for bezel shadow and column 10). */
-export const STAMP_X = 44
-export const STAMP_Y = 172
-export const STAMP_W = 684
-export const STAMP_H = 656
-
-/** Headline, subline, and footer baselines in card units. */
+/** Headline, subline, and footer baselines in landscape card units. */
 export const HEADLINE_Y = 108
 export const SUBLINE_Y = 148
 export const FOOTER_Y = 858
 
-/** Right-hand breakdown list bounds. */
+/** Right-hand breakdown list bounds in landscape card units. */
 export const LIST_X_NORMAL = 708
 export const LIST_X_OVERFLOW = 752
 export const LIST_RIGHT = 1140
 
-export function cellCenter(col: number, row: number): { x: number; y: number } {
-  if (col === 10) {
-    return { x: COPPER_COL_X, y: CELL_ORIGIN_Y + CELL_STEP * row }
-  }
+/** Map a tray cell centre into landscape card units. */
+export function landscapeCellCenter(col: number, row: number): { x: number; y: number } {
+  const pt = trayPoint(col, row, 'column')
   return {
-    x: CELL_ORIGIN_X + CELL_STEP * col,
-    y: CELL_ORIGIN_Y + CELL_STEP * row,
+    x: LANDSCAPE.x + pt.x * LANDSCAPE.k,
+    y: LANDSCAPE.y + pt.y * LANDSCAPE.k,
   }
 }
 

@@ -2,7 +2,7 @@ import { batch, createMemo, createSignal } from 'solid-js'
 import { aggregateProfileEntries, availablePeriods } from './data/aggregate'
 import { findAvailableEntries } from './data/findEntries'
 import { readProfileSnapshot } from './data/readProfile'
-import { clearDraft, loadDraft, saveDraft } from './draft'
+import { loadDraft, saveDraft } from './draft'
 import { layoutCard, leadOf } from './model'
 import { cardInputFromPreset, createBlankGroups } from './presets'
 import type { AvailableProfile, EntriesAvailability } from './data/findEntries'
@@ -32,13 +32,13 @@ export interface RealDataState {
   selectedYear: number
 }
 
-export function createCardStore() {
+export function createCardStore(defaults?: { period?: PeriodMode }) {
   const initialBase = createBlankGroups()
   const restored = loadDraft(initialBase)
 
   const initialInput: CardInput = restored
     ? {
-        period: restored.period ?? 'both',
+        period: restored.period ?? defaults?.period ?? 'both',
         currency: restored.currency ?? 'EUR',
         theme: restored.theme ?? 'dark',
         display: restored.display ?? 'amounts',
@@ -47,7 +47,7 @@ export function createCardStore() {
         groups: restored.groups ?? initialBase,
         realPeriod: null,
       }
-    : cardInputFromPreset('balanced')
+    : cardInputFromPreset('balanced', { period: defaults?.period })
 
   const [input, setInput] = createSignal<CardInput>(initialInput)
   const [isExample, setIsExample] = createSignal<boolean>(restored === null)
@@ -90,9 +90,11 @@ export function createCardStore() {
 
   /** Replace example values cleanly on the visitor's first real edit, keeping each field's cadence. */
   const prepareForTyping = (cur: CardInput): CardInput => {
+    if (activePreset() !== null) {
+      setActivePreset(null)
+    }
     if (!isExample()) return cur
     setIsExample(false)
-    setActivePreset(null)
     const prevPerByGroup = new Map(cur.groups.map((g) => [g.key, g.typed?.per]))
     return {
       ...cur,
@@ -119,25 +121,28 @@ export function createCardStore() {
     return layoutCard(cur, 'year')
   })
 
-  /** Unified face catalogue across primary and secondary layouts for atlas indexing. */
+  /** Unified 9-slot face catalogue indexed directly by row.tone so row re-ordering never shifts atlas indices. */
   const faceCatalogue = createMemo<{
     faces: TokenFaceSpec[]
     indexOf: (id: string) => number
   }>(() => {
-    const map = new Map<string, TokenFaceSpec>()
-    for (const row of primaryLayout().rows) {
-      if (!map.has(row.face.id)) map.set(row.face.id, row.face)
+    const slots: TokenFaceSpec[] = Array.from({ length: 9 }, (_, i) => ({ id: `empty:${i}` }))
+    const idx = new Map<string, number>()
+    const register = (row: { face: TokenFaceSpec; tone: number }) => {
+      if (row.tone >= 0 && row.tone < 9) {
+        slots[row.tone] = row.face
+        idx.set(row.face.id, row.tone)
+      }
     }
+    for (const row of primaryLayout().rows) register(row)
     const sec = secondaryLayout()
     if (sec) {
       for (const row of sec.rows) {
-        if (!map.has(row.face.id)) map.set(row.face.id, row.face)
+        if (!idx.has(row.face.id)) register(row)
       }
     }
-    const faces = [...map.values()]
-    const idx = new Map<string, number>(faces.map((f, i) => [f.id, i]))
     return {
-      faces,
+      faces: slots,
       indexOf: (id: string) => idx.get(id) ?? -1,
     }
   })
@@ -145,6 +150,8 @@ export function createCardStore() {
   const applyPreset = (id: PresetId) => {
     const cur = input()
     const next = cardInputFromPreset(id, {
+      period: cur.period,
+      theme: cur.theme,
       currency: id === 'blank' ? cur.currency : undefined,
       display: cur.display,
     })
@@ -153,10 +160,6 @@ export function createCardStore() {
       setIsExample(id !== 'blank')
       setActivePreset(id)
       setRealState((prev) => ({ ...prev, active: false, error: null }))
-      if (id === 'blank') {
-        setSavedCustom(null)
-        clearDraft()
-      }
       bumpWave(true)
     })
   }

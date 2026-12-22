@@ -8,7 +8,7 @@ import { saveDraft } from '../draft'
 import styles from '../WhereItWent.module.css'
 import type { CardStore } from '../createCard'
 
-export function DataBar(props: { store: CardStore }) {
+export function DataBar(props: { store: CardStore; onFilled?: () => void }) {
   const real = () => props.store.realState()
   const avail = () => real().availability
   const profiles = () => props.store.profiles()
@@ -116,7 +116,11 @@ export function DataBar(props: { store: CardStore }) {
                     value={String(real().profileId ?? '')}
                     onChange={(e) => {
                       const id = Number.parseInt(e.currentTarget.value, 10)
-                      if (Number.isInteger(id)) void props.store.fillFromEntries(id)
+                      if (Number.isInteger(id)) {
+                        void props.store.fillFromEntries(id).then(() => {
+                          if (props.store.realState().active) props.onFilled?.()
+                        })
+                      }
                     }}
                   >
                     <For each={profiles()}>
@@ -137,7 +141,9 @@ export function DataBar(props: { store: CardStore }) {
                   data-test-id="wiw-fill-entries"
                   disabled={real().loading}
                   onClick={() => {
-                    void props.store.fillFromEntries()
+                    void props.store.fillFromEntries().then(() => {
+                      if (props.store.realState().active) props.onFilled?.()
+                    })
                   }}
                 >
                   {real().loading ? 'Reading entries...' : 'Fill from my entries'}
@@ -155,7 +161,11 @@ export function DataBar(props: { store: CardStore }) {
                     value={String(real().profileId ?? '')}
                     onChange={(e) => {
                       const id = Number.parseInt(e.currentTarget.value, 10)
-                      if (Number.isInteger(id)) void props.store.fillFromEntries(id)
+                      if (Number.isInteger(id)) {
+                        void props.store.fillFromEntries(id).then(() => {
+                          if (props.store.realState().active) props.onFilled?.()
+                        })
+                      }
                     }}
                   >
                     <For each={profiles()}>
