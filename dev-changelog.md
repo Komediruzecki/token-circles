@@ -9,6 +9,8 @@ All notable changes to Token Circles are documented here. The format is based on
 
 ## [Unreleased]
 
+## [6.0.1] — 2026-12-23
+
 ### The deploy's standby copy loads an export whose rows come before a table
 
 - `wrangler d1 export` writes each table followed by its rows, in the order the tables were made.
@@ -121,6 +123,15 @@ findings say it, along with the rows that wait already from an earlier import.
 Tests: `importPlan.test.ts` ("a statement whose rows are in another account already"), a contract
 scenario both runtimes run (`transferLinks.ts`), `bankSummary.test.ts`, and the page itself with the
 real local-first router (`features/__tests__/importStatementAccount.test.tsx`).
+
+### Text cut off at phone width
+
+A bank's file name is one long word, and the blocks under What the import found (`.finding` in
+`Import.module.css`) did not wrap it. Their grid column grew to the name's 605 px and the card hid the
+rest, with no sideways scroll to give it away. They wrap anywhere now. The five buttons on a tag's card
+(`TagsPage.module.css`) are wider than the card at 320 px, so they wrap too. Both were found by
+comparing each text's box with the nearest edge that hides it, over every page, tab, fold and add form
+at 390 and 320 px. Checking the document for sideways scroll had missed both.
 
 ### An import names the rows that look like a transaction already here
 
