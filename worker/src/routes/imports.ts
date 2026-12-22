@@ -8,6 +8,8 @@ import { importOptionsWithRules } from '../../../shared/bankImport/rulesSpec';
 import { DEFAULT_SOURCE_CONNECTION, importPageSourceOf } from '../../../shared/transactionSources';
 import { loadProfileBankImportRules } from '../bank-import-rules';
 import { recordStopsSoftly, rememberedRows } from '../remembered';
+import { teachAfterImport } from '../teach';
+import { teachBody } from '../../../shared/rememberedSchema';
 import { chosenRow } from '../../../shared/filing/remembered';
 import { keptLegOf, writeReviewDetail } from '../../../shared/transferReviews';
 import { transferPairKey, waitingPairKey } from '../../../shared/transferLinks';
@@ -370,6 +372,8 @@ export interface ExecuteImportInput {
   categoryGuesses?: unknown;
   /** The categories the person picked on the preview, by index (planImport `categoryChoices`). */
   categoryChoices?: unknown;
+  /** What the person taught on the preview beside the picks (planImport `teach`). */
+  teach?: unknown;
   dryRun?: boolean;
   /**
    * Import anyway (L4a, worker/src/checked-period.ts), never a request's own field: the rows are
@@ -624,6 +628,7 @@ export async function executeImport(
       statementFiles: Array.isArray(input.statementFiles)
         ? (input.statementFiles as unknown[])
         : null,
+      teach: input.teach,
       categoryChoices: Array.isArray(input.categoryChoices)
         ? (input.categoryChoices as unknown[])
         : null,
@@ -1429,10 +1434,14 @@ export async function executeImport(
     }),
     remembered
   );
+  // What the review taught, after the rows and their stops, so a word taught here is never stopped
+  // by this import: one batch, and the import stands if it fails (worker/src/teach.ts).
+  const teachOutcome = await teachAfterImport(DB, pid, teachBody(plan.teaching, categoryIdOf));
 
   return {
     status: 200,
     body: {
+      ...teachOutcome,
       imported,
       waiting_at_checks: checkedPeriodList(waitingItems, accountNameOf),
       ...waitingOutcome,
@@ -1488,6 +1497,7 @@ importRoutes.post('/api/import/execute', requireAuth, async (c) => {
     statementFiles: b.statementFiles,
     categoryGuesses: b.categoryGuesses,
     categoryChoices: b.categoryChoices,
+    teach: b.remember,
     dryRun: Boolean(b.dry_run ?? b.dryRun),
     approvedCategories: b.approvedCategories ?? b.createCategories,
     defaultCurrency: b.defaultCurrency,

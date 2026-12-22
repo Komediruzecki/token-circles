@@ -88,6 +88,8 @@ export const CONTRACT_ROUTES: readonly RouteKey[] = [
   'GET /api/remembered',
   'POST /api/remembered',
   'POST /api/remembered/preview',
+  'POST /api/remembered/teach',
+  'POST /api/remembered/teach/undo',
   'PATCH /api/remembered/:id',
   'DELETE /api/remembered/:id',
   'DELETE /api/clear-all',

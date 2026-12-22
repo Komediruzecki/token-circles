@@ -151,6 +151,8 @@ export default function Import() {
       lookAlike: summary.lookAlike ?? '',
       toCheck: summary.toCheck ?? 0,
       withoutCategory: summary.withoutCategory ?? 0,
+      taught: summary.taught ?? null,
+      teachFailed: summary.teachFailed ?? null,
       excluded: summary.excluded ?? [],
       unnamedLoanRows: summary.unnamedLoanRows,
       unnamedLoanMessage: summary.unnamedLoanMessage,

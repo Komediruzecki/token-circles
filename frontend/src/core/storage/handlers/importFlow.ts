@@ -33,6 +33,7 @@ import {
 import { checkSheetFetch, SHEET_UNREADABLE } from '../../../../../shared/importSourceSchema'
 import { IMPORT_UPLOAD_MESSAGES, uploadRefusal } from '../../../../../shared/importUpload'
 import { refusalOf } from '../../../../../shared/refusal'
+import { teachBody } from '../../../../../shared/rememberedSchema'
 import { rowAsRead, ROWS_CHANGED, stillAsRead } from '../../../../../shared/rowGuard'
 import { importPageSourceOf } from '../../../../../shared/transactionSources'
 import { transferPairKey, waitingPairKey } from '../../../../../shared/transferLinks'
@@ -60,6 +61,7 @@ import { datedBalanceDeltas, getDB, PEOPLE_STORE, REVIEWS_STORE, SOURCES_STORE }
 import { adapter, json, refuse } from './helpers'
 import { localBankImportRules } from './importRules'
 import { recordStopsSoftly, rememberedRows } from './remembered'
+import { teachAfterImport } from './teach'
 import { readUploadWithin, uploadReader } from './uploadRead'
 import type { LedgerRow } from '../../../../../shared/balanceAnchors'
 import type {
@@ -566,12 +568,15 @@ export async function importExecute(body: unknown, release?: ReleaseHeld): Promi
         categoryChoices: Array.isArray(data.categoryChoices)
           ? (data.categoryChoices as unknown[])
           : null,
+        teach: data.remember,
         categoryRules: effectiveRules.categoryRules,
         transferRules: effectiveRules.transferRules,
         subAccountPhrases: fromRules.subAccountPhrases,
       }
     )
     const warnings: Array<ImportRowWarning | ImportNote> = [...plan.rowWarnings]
+    // What the review taught, once the rows are in (handlers/teach.ts).
+    let teachOutcome: Awaited<ReturnType<typeof teachAfterImport>> = {}
     const [refused] = plan.accountErrors
     if (refused) {
       return json(
@@ -1239,6 +1244,9 @@ export async function importExecute(body: unknown, release?: ReleaseHeld): Promi
           }),
           remembered
         )
+        // What the review taught, after the rows and their stops, as on the Worker: a word taught
+        // here is never stopped by this import, and the import stands if the write fails.
+        teachOutcome = await teachAfterImport(profileId, teachBody(plan.teaching, categoryIdOf))
       }
     }
 
@@ -1258,6 +1266,7 @@ export async function importExecute(body: unknown, release?: ReleaseHeld): Promi
       waitingAtChecks = checkedPeriodList(items, accountNameOf)
     }
     return json({
+      ...teachOutcome,
       imported: dryRun ? plan.rows.length : imported.length,
       waiting_at_checks: waitingAtChecks,
       already_waiting: plan.alreadyWaiting.length,

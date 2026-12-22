@@ -65,6 +65,7 @@ import type { RowFiling } from '../../../../shared/filing/planFiling'
 import type { ImportTypeHints, ImportValueType } from '../../../../shared/importCategoryTypes'
 import type { ImportChoicesRecord } from '../../../../shared/importChoices'
 import type { ImportHandling, ImportIssue, ImportIssueAction } from '../../../../shared/importPlan'
+import type { Taught, TeachBody } from '../../../../shared/rememberedSchema'
 import type {
   BankId,
   BankImportRulesDiff,
@@ -295,6 +296,10 @@ export interface ImportSummary {
    * Rows it brought in without a category: nothing the person's rows say files them, and no pick.
    */
   withoutCategory?: number
+  /** What the review taught, written after the rows (shared/rememberedSchema.ts `Taught`). */
+  taught?: Taught | null
+  /** What the review taught when writing it failed: what Try again sends. */
+  teachFailed?: TeachBody | null
   /**
    * Moves between accounts left in Transfers to check for this import (pairs + card/wallet).
    */
@@ -813,7 +818,10 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
   const [filing, setFiling] = createSignal<ReadonlyMap<number, RowFiling>>(new Map())
   const [filingFacts, setFilingFacts] = createSignal<FilingFacts>(NO_FACTS)
   // What the person picks for them on the preview (features/categoryReview), sent with the import.
-  const review = createCategoryReview(() => filing().values())
+  const review = createCategoryReview(
+    () => filing().values(),
+    () => filingFacts().teach
+  )
   // Whether the two records of such a move link into one transfer or both import, as the person
   // picked it on this preview. Null until they pick: then the profile's rule set decides, as the
   // dry run reports it. Only this import: the preview and the import send the same choice, so the
@@ -2836,6 +2844,8 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
       handling: importHandling(),
       source: importSource(),
       ...(picks.size > 0 ? { categoryChoices: sent.map((i) => picks.get(i) ?? null) } : {}),
+      // The words, Move from Other and Ask me, written after the rows (shared/filing/teach.ts).
+      ...(review.teachRequest() ? { remember: review.teachRequest() } : {}),
       // Only gate category creation when the preview surfaced new categories to
       // confirm; otherwise omit the field to keep auto-create-all (B5 backward-compat).
       ...(newCategories().length > 0 ? { approvedCategories: [...approvedCategories()] } : {}),
@@ -3142,6 +3152,8 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
         lookAlike: mode === 'all' ? lookAlikesAfterImport(data.issues) : '',
         toCheck,
         withoutCategory,
+        taught: data.taught ?? null,
+        teachFailed: data.teach_failed ?? null,
         excluded: excludedToTurnOn(data.issues),
         unnamedLoanRows: unnamedLoans?.count,
         unnamedLoanMessage: unnamedLoans?.message,

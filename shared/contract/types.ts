@@ -70,6 +70,11 @@ export interface ContractApi {
    * that no save answers differently for it.
    */
   breakStops?(broken: boolean): void;
+  /**
+   * A test's switch, below the API: while on, writing what an import's review taught fails in
+   * this runtime (worker/src/teach.ts, handlers/teach.ts `teachWriter`).
+   */
+  breakTeach?(broken: boolean): void;
 }
 
 /** The kinds of row `ContractApi.stored` counts. */

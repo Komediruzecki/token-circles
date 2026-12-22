@@ -154,6 +154,8 @@ const WRITES_THAT_ALSO_MOVE: readonly { path: RegExp; moves: string }[] = [
   },
   // Unlinking a linked transfer can restore or recreate the held sub-account category.
   { path: /^\/api\/transactions\/[^/?]+\/unlink/, moves: 'categories' },
+  // What an import's review taught moves rows from the catch-all, and its Undo moves them back.
+  { path: /^\/api\/remembered\/teach(?:[/?]|$)/, moves: 'transactions' },
 ]
 
 /**

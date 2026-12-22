@@ -624,6 +624,16 @@ const routes: RouteDef[] = [
     handler: dispatch({ POST: (ctx) => h.rememberedPreview(ctx.body, ctx.headers) }),
   },
   {
+    pattern: /^\/remembered\/teach$/,
+    methods: ['POST'],
+    handler: dispatch({ POST: (ctx) => h.rememberedTeach(ctx.body, ctx.headers) }),
+  },
+  {
+    pattern: /^\/remembered\/teach\/undo$/,
+    methods: ['POST'],
+    handler: dispatch({ POST: (ctx) => h.rememberedUntaught(ctx.body, ctx.headers) }),
+  },
+  {
     pattern: /^\/remembered\/(\d+)$/,
     methods: ['PATCH', 'DELETE'],
     handler: dispatch({
