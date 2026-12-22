@@ -81,6 +81,10 @@ test.describe('Transactions', () => {
     const tx = page.getByTestId('page-transactions')
     await tx.getByTestId('period-label').click()
     await page.getByTestId('period-pill-all').click()
+    // The month's own rows stay until the longer list is in, and a new list starts at its top: a
+    // scroll made before that is undone, and no page is asked for.
+    await expect(tx.getByTestId('period-label')).toHaveText(/all time/i)
+    await expect(tx.locator('[aria-busy="true"]')).toHaveCount(0)
     await expect(tx.getByTestId('transactions-row').first()).toBeVisible()
     await expect(tx.getByTestId('transactions-pagination')).toHaveCount(0)
     await page.evaluate(() => {
