@@ -15,6 +15,7 @@ import { emailAlertsLocked } from '../../core/billingStore'
 import { CURRENCY_OPTIONS } from '../../core/currencies'
 import { activeIsTotalsOnly, activeIsViewOnly } from '../../core/profileAccess'
 import { setSingleKeyShortcuts, singleKeyShortcuts } from '../../core/singleKeySwitch'
+import { getStorageMode } from '../../core/storage/storageFactory'
 import { theme } from '../../core/theme'
 import { setStickyPeriodBar, stickyPeriodBar } from '../../core/uiPrefs'
 import styles from '../SettingsPage.module.css'
@@ -50,15 +51,20 @@ export function GeneralSection(props: { state: SettingsState }) {
     openView,
     accountEmail,
     pickTab,
+    handleExport,
   } = props.state
   return (
     <>
       {/* Drawn only when this browser can actually install — see InstallAppButton, which
           renders nothing rather than offering a button that could not work. */}
       <Show when={canOfferInstall()}>
-        <div class={styles.card}>
+        <div class={styles.card} data-test-id="settings-install">
           <CardHead icon={<IconInstall />} title="Install as an app" />
-          <InstallAppButton />
+          {/* In local-first a Home Screen app starts without this browser's data: its steps take a
+              backup along (InstallAppButton). */}
+          <InstallAppButton
+            onBackup={getStorageMode() === 'serverless' ? () => void handleExport() : undefined}
+          />
         </div>
       </Show>
       <div class={styles.card} data-tour="settings-theme">

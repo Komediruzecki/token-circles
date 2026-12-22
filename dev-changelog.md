@@ -9,6 +9,43 @@ All notable changes to Token Circles are documented here. The format is based on
 
 ## [Unreleased]
 
+### Data that lives only in this browser: kept, dated, and the iPhone told
+
+- **Why.** In local-first everything is in the browser's storage, which browsers keep on a best effort basis
+  (https://webkit.org/blog/14403/updates-to-storage-policy/), and Safari deletes all of a site's script-writable storage
+  after seven days of Safari use without a visit, unless it is a Home Screen app
+  (https://webkit.org/blog/10218/full-third-party-cookie-blocking-and-more/). `navigator.storage` was used nowhere.
+- **`core/keptInBrowser.ts`.** `askOnceByItself()` calls `navigator.storage.persist()` once per browser
+  (`finance_keep_asked` in localStorage, written before the ask), never in Firefox, which prompts the person: there only
+  the Protect button in Settings asks (`askToKeep()`). `readKept()` always reads `persisted()`; the button shows while
+  not kept and the `persistent-storage` permission is not `denied`. No API, or an API that throws (some private
+  windows): "The browser may clear it", no button, nothing thrown.
+- **`core/ownEntries.ts`.** The first entry of the person's own: any write `announceDataChanged` reports
+  (`tc:data-changed`) while the open profile is not an example (`isExampleProfileName`, the example strip's rule),
+  except `/api/profiles`. It sets `finance_own_entry` and asks to keep the data; a later visit with that flag asks too
+  (once per browser still). A restore of a file with a profile of the person's own sets the flag. Not wired at all in
+  account mode.
+- **Settings > Data, local-first only (`settings/KeptHere.tsx`).** Two rows above the Backup buttons: Kept in this
+  browser (Protected / The browser may clear it, with Protect) and Last backup (date or None yet). The Backup card's
+  info glyph holds the explanation.
+- **`core/lastBackup.ts`.** `finance_last_backup` holds the backup file's own `export_date`: the full backup writes it
+  from the file's first 512 bytes, and a restore writes the restored file's, so after a restore it is the date of that
+  backup. A one-kind export (CSV or JSON of transactions, accounts and so on) writes nothing: it cannot restore the
+  data. Erase everything forgets it and the own-entry flag. Kept out of IndexedDB so the next backup cannot carry the
+  previous one's date.
+- **The Home Screen notice (`components/HomeScreenNotice.tsx`, lazy).** Only where `needsIosInstallHint()` holds (iOS or
+  iPadOS Safari, a tab, not standalone), in local-first, after the first own entry or as the import page opens on an
+  own profile. It waits while `[aria-modal="true"]`, an open `<dialog>`, a tour, the tour picker, the setup wizard or
+  the add fan is on screen, and either button closes it for good (`finance_home_screen_notice`). Add to Home Screen
+  opens Settings > General.
+- **The install steps (`InstallAppButton`, `onBackup`).** In local-first on iOS the hint is three steps: back up (a
+  button), Share > Add to Home Screen, restore the backup in the Home Screen app. A Home Screen web app has "separate
+  cookies and storage from the browser" (Apple, WWDC23 session 10120) and is created "as isolated entities without
+  shared state with the browser" (WebKit bug 181849, comment 3): without the backup it opens empty.
+- Tests: `keptInBrowser`, `lastBackup` (New York and Kiritimati, the 31st and the 1st), `ownEntries`,
+  `HomeScreenNotice`, `InstallAppButton`, `settingsKeptHere` unit tests; `tests/keep-local-data.spec.ts` at 320, 390
+  and 1280 px.
+
 ### An old tab says once that it is old, and the upgrade from the last release has a test
 
 - A tab whose database a newer build upgraded showed the page "A newer Token Circles is open in another tab" and a

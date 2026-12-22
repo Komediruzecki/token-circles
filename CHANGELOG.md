@@ -10,6 +10,7 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **Data kept only in your browser asks to stay.** Token Circles asks the browser to keep it, and Settings > Data shows whether it does and when you last backed up. On an iPhone or iPad, a note says Safari deletes a tab's data after seven days without a visit, and how to move it to the Home Screen with a backup.
 - **A loan's older payments, linked in a few presses.** Month by month asks about what it found, one group at a time ("20 months in two parts"). The schedule then shows which months are paid, and when.
 - **Remembered, on Categories.** It lists the words and payees an import files by, and you can add, change or forget them.
 - **Teach a word from the import preview.** File a payee and it offers to file every payee with that word the same way. Nothing is remembered unless you press it.

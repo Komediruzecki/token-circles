@@ -12,6 +12,7 @@ import { isViewVisible } from '../../core/settingsStore'
 import { getStorageMode } from '../../core/storage/storageFactory'
 import { saveChartExportSettings } from '../../utils/chartExportSettings'
 import styles from '../SettingsPage.module.css'
+import { KEPT_INFO, KeptHere } from './KeptHere'
 import { Reports } from './Reports'
 import {
   CardHead,
@@ -59,10 +60,14 @@ export function DataSection(props: { state: SettingsState }) {
           icon={<IconDownload />}
           title="Backup"
           info={{
-            text: 'A backup holds every profile. Restoring one replaces every profile in the current storage location.',
+            text: `A backup holds every profile. Restoring one replaces every profile in the current storage location.${getStorageMode() === 'serverless' ? ` ${KEPT_INFO}` : ''}`,
             testId: 'settings-backup-info',
           }}
         />
+        {/* Data only in this browser: whether it keeps it, and the last backup's date. */}
+        <Show when={getStorageMode() === 'serverless'}>
+          <KeptHere />
+        </Show>
         <div class={styles.actionsRow}>
           <button class={styles.btnSecondary} onclick={handleExport}>
             Export full backup (JSON)

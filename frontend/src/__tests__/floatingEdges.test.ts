@@ -42,6 +42,11 @@ const FLOATING: ReadonlyArray<readonly [file: string, selector: string, what: st
   ['components/Profile.module.css', '.profileDropdownMenu.visible', 'the profile switcher'],
   ['components/Toast.module.css', '.toast', 'toasts, in every kind'],
   ['components/PasskeyNudge.module.css', '.nudge', 'the passkey offer after a sign-in'],
+  [
+    'components/HomeScreenNotice.module.css',
+    '.notice',
+    "the Home Screen notice in an iPhone's Safari tab",
+  ],
   ['components/charts/charts.module.css', '.tooltip', 'the SVG dashboard chart tooltip'],
   [
     'components/CaptchaCheck.module.css',
@@ -217,6 +222,7 @@ const TEXT_ON_FLOATING: ReadonlyArray<readonly [file: string, inside: RegExp]> =
   ['components/Profile.module.css', /^\.profileDropdown(?:Menu|Item|Header|Status)\b/],
   ['components/Toast.module.css', /^\.(?!toastContainer\b)/],
   ['components/PasskeyNudge.module.css', /^\./],
+  ['components/HomeScreenNotice.module.css', /^\./],
   ['components/charts/charts.module.css', /^\.tooltip/],
   ['components/CaptchaCheck.module.css', /^\.(?:bottomSheet|sheet)/],
   // The bulk bar's dot is a mark beside its count, not a ground any text is painted on.

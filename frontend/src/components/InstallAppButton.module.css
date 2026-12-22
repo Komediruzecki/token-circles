@@ -68,3 +68,55 @@
   margin-top: 1px;
   color: var(--primary);
 }
+
+/* Local-first on iOS: back up, add to the Home Screen, restore there. Numbered steps, each its
+   number, its words and, on the first, the backup's button. The list keeps its semantics; the
+   numbers are drawn, since the app's reset takes list markers away. */
+.steps {
+  flex: 1 1 100%;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13.5px;
+  line-height: 1.45;
+  color: var(--text-secondary);
+}
+
+.step {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr) auto;
+  align-items: baseline;
+  column-gap: 8px;
+  min-height: 44px;
+  padding: 6px 0;
+}
+
+.step + .step {
+  border-top: 1px solid color-mix(in oklab, var(--border) 60%, transparent);
+}
+
+.step-number {
+  color: var(--text);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.step-text {
+  min-width: 0;
+}
+
+.step-text strong {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.step-button {
+  min-height: 44px;
+}
+
+.inline-icon {
+  display: inline-flex;
+  vertical-align: -3px;
+  color: var(--primary);
+}
