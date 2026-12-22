@@ -2501,19 +2501,19 @@ runtimes run (`transferLinks.ts`).
 - Tests: `analyticsRunningPeriod.test.tsx` (the real local-first router, rows dated later this
   month in one profile and in two), and `countedWindow` in `analyticsMath.test.ts`.
 
-### Where It Went (`/where-it-went`): standalone shareable 10x10 machined token-tray card maker
+### Where It Went (`/where-it-went`): standalone shareable 10x10 Patina token-tray card maker
 
 - **Standalone public route & zero-bloat isolation (`Root.tsx`, `index.tsx`, `core/hashRoute.ts`, `core/cardReturn.ts`, `buildOutputFiles.ts`, `sw.ts`, `vite.config.ts`):**
   - Renders `WhereItWentPage` ahead of `App` on `/where-it-went` and `/#where-it-went` without loading private app shell chunks (`OrbitRail`, `OrbitAdd`, `GlobalUtility`), keeping main entry growth under +0.5 kB gzip.
   - Emits `dist/where-it-went.html` with dedicated title, canonical URL, Open Graph and Twitter card metadata (`og-where-it-went.jpg`), plus service worker standalone path registration and `sitemap.xml` / `_headers` / `llms.txt` updates.
-- **10x10 machined token tray & 2D compositor (`features/whereItWent/tray/*`, `card/*`, `model.ts`, `allocate.ts`, `tones.ts`, `faces.ts`):**
-  - Hamilton largest-remainder 100-token allocation with boustrophedon snake ordering, 4-color planar graph tone assignment, copper overflow column (101..110+) with shallow rail, and exact-hex flat-face normalization.
-  - First paints immediately with a 2D fallback (`flatTray.ts`) then swaps in a post-first-paint lazy Three.js WebGL renderer (`webglTray.ts`, `shaders.ts`, `atlas.ts`) with SDF carved wells, Sobel relief icons, rim specular highlight, and graceful `webglcontextlost` fallback.
-- **Exports (`workers/gifWriter.ts`, `export/png.ts`, `export/gif.ts`, `export/video.ts`, `export/comment.ts`):**
-  - 2400x1800 PNG, 8.00s looping 960x720 GIF via Web Worker (`gifenc`, 255-color pinned+quantized palette, transparent delta frames with explicit `dispose: 1`, automatic 800x600 fallback above 5 MB), 1440x1080 MP4/WebM recording (`avc1.640028` / `avc1.42E028` / VP9), and Reddit source comment copy with Shares-only privacy guarantees.
-- **Builder & real-data hydration (`features/whereItWent/builder/*`, `data/*`, `components/deck/*`):**
-  - Reuses the v6.0.1 `categoryReview` 3x3 icon-tile deck pattern with collapsible optional split lines, cross-group search, mobile bottom sheet with 56px live strip, and `sessionStorage` draft persistence.
-  - Non-blocking `findAvailableEntries` + per-profile `readProfileSnapshot` + pure `aggregateProfileEntries` (using `countedInTotals`, `flowsOf`, transfer exclusion on both sides, and per-period counts) let signed-in or local-first users fill any month, year, or combined Month+Year card from real entries.
+- **Patina alloys, unified geometry & shaders (`features/whereItWent/tray/*`, `card/*`, `model.ts`, `allocate.ts`, `tones.ts`, `faces.ts`):**
+  - Hamilton largest-remainder 100-token allocation with boustrophedon snake ordering, nine fixed metal alloys (`Copper` through `Iron`, `Verdigris` kept with a struck relief ring, `Cuprite` past-100 overflow, `Unstruck` blank) and first-coin-only icons across every view and export.
+  - Single unified tray coordinate space (`CELL = 56`, `TOKEN_R = 23`, `WELL_R = 25.5`, `'none' | 'column' | 'row'` overflow axis) rendered by both a shared 2D coin painter (`coin2d.ts`, `flatTray.ts`) and a post-first-paint lazy Three.js WebGL renderer (`webglTray.ts`, `shaders.ts`, `atlas.ts`) with milled round wells, matte lathe-turned metallic lighting, Sobel icon relief, smooth ground dimming, and `forceContextLoss()` cleanup.
+- **Exports (`workers/gifWriter.ts`, `card/paintCard.ts`, `card/paintPortrait.ts`, `card/shape.ts`, `export/*`):**
+  - Supports both 4:3 landscape (`2400x1800` PNG, `960x720` GIF, `1440x1080` MP4/WebM) and feed-native 4:5 portrait (`1080x1350` PNG, `720x900` GIF, `1080x1350` MP4/WebM) shapes, plus Reddit source comment copy with Shares-only privacy guarantees.
+- **Phone-native `MobileView` & desktop builder (`features/whereItWent/mobile/*`, `controls/*`, `builder/*`, `data/*`, `components/deck/*`):**
+  - Below 1024px mounts a dedicated mobile view (`PatinaMark`, live claim/sub, high-DPI coin-only tray up to 3x DPR, two-column hairline key with `Income | Add group`, sticky `Share card` bar, and four sibling bottom sheets: scrim-less always-mounted Edit sheet with synchronous iOS focus and coin dimming, Add sheet with inline search, Options sheet, and Share sheet with pre-rendered PNG preview).
+  - At 1024px and up keeps the 372px builder beside the sticky landscape card with hairline sections, 20px alloy coins on filled tiles, and `PatinaMark`. Non-blocking `findAvailableEntries` + `readProfileSnapshot` + `aggregateProfileEntries` hydrate real cloud or local-first entries cleanly.
 
 ### What the Dashboard says about months: like-for-like changes, a bar for every month, a month that has not started (#922)
 

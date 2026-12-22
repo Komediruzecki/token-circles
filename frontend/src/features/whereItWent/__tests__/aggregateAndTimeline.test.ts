@@ -227,5 +227,105 @@ describe('loop timeline, Month/Year text crossfade, and mid-export isolation', (
     const totalDelay = sched.reduce((sum, s) => sum + s.delayMs, 0)
     expect(totalDelay).toBe(LOOP_DURATION_MS)
     expect(sched.length).toBe(93)
+
+    // First-coin icon rule: exactly 5 face icons on Balanced, 7 on Overspent (including Health past 100)
+    expect(f0.tokens.filter((t) => t.visible && t.front.faceIndex >= 0)).toHaveLength(5)
+    expect(f0.rail).toBe(false)
+
+    const overLayout = layoutCard(cardInputFromPreset('overspent'), 'month')
+    const overIdx = new Map(overLayout.rows.map((r, i) => [r.face.id, i]))
+    const overTl = createLoopTimeline(overLayout, null, (id) => overIdx.get(id) ?? -1)
+    const overFrame0 = overTl.at(0)
+    expect(overFrame0.tokens.filter((t) => t.visible && t.front.faceIndex >= 0)).toHaveLength(7)
+    expect(overFrame0.rail).toBe(true)
+  })
+
+  it('keeps user category metals stable across months and locks portrait keyRows and rail in Month <-> Year loops', () => {
+    const categories: Category[] = Array.from({ length: 10 }, (_, i) =>
+      makeCat({ id: 100 + i, name: `Cat ${i}`, icon: 'tag' })
+    )
+    const entries: TransactionEssential[] = []
+    let id = 1
+    // Yearly amounts strictly descending for Cat 0..9 across Jan..Mar
+    for (let i = 0; i < 10; i++) {
+      entries.push(
+        makeTx({
+          id: id++,
+          date: '2026-01-10',
+          type: 'expense',
+          amount: (10 - i) * 100,
+          category_id: 100 + i,
+        })
+      )
+    }
+    // In April Cat 5 spikes; in May Cat 2 spikes
+    entries.push(
+      makeTx({ id: id++, date: '2026-04-10', type: 'expense', amount: 400, category_id: 105 }),
+      makeTx({ id: id++, date: '2026-04-12', type: 'expense', amount: 150, category_id: 102 }),
+      makeTx({ id: id++, date: '2026-05-10', type: 'expense', amount: 400, category_id: 102 }),
+      makeTx({ id, date: '2026-05-12', type: 'expense', amount: 150, category_id: 105 })
+    )
+
+    const april = aggregateProfileEntries(entries, categories, 'EUR', {
+      month: '2026-04',
+      year: 2026,
+      now: new Date('2026-08-15'),
+    })
+    const may = aggregateProfileEntries(entries, categories, 'EUR', {
+      month: '2026-05',
+      year: 2026,
+      now: new Date('2026-08-15'),
+    })
+    const aprilLayout = layoutCard(
+      {
+        ...cardInputFromPreset('blank', { period: 'month' }),
+        grouping: 'categories',
+        groups: april.categories,
+        realPeriod: april.realPeriod,
+      },
+      'month'
+    )
+    const mayLayout = layoutCard(
+      {
+        ...cardInputFromPreset('blank', { period: 'month' }),
+        grouping: 'categories',
+        groups: may.categories,
+        realPeriod: may.realPeriod,
+      },
+      'month'
+    )
+    const aprCat2 = aprilLayout.rows.find((r) => r.key === 'cat:102')!
+    const mayCat2 = mayLayout.rows.find((r) => r.key === 'cat:102')!
+    const aprCat5 = aprilLayout.rows.find((r) => r.key === 'cat:105')!
+    const mayCat5 = mayLayout.rows.find((r) => r.key === 'cat:105')!
+    expect(aprCat2.tone).toBe(mayCat2.tone)
+    expect(aprCat5.tone).toBe(mayCat5.tone)
+
+    // Both mode where month is balanced (2 rows) and year overspends (6 rows) locks rail & keyRows
+    const inp = cardInputFromPreset('blank', { period: 'both' })
+    inp.realPeriod = {
+      month: '2026-07',
+      year: 2026,
+      months: 12,
+      rangeLabel: '2026',
+      monthCounts: { entries: 4, transfersLeftOut: 0, estimated: 0 },
+      yearCounts: { entries: 40, transfersLeftOut: 0, estimated: 0 },
+      bothCounts: { entries: 40, transfersLeftOut: 0, estimated: 0 },
+    }
+    inp.income = { typed: null, real: { month: 400_000, year: 4_000_000 } }
+    inp.groups[0]!.real = { month: 100_000, year: 2_000_000 }
+    inp.groups[1]!.real = { month: 50_000, year: 1_000_000 }
+    inp.groups[2]!.real = { month: 0, year: 500_000 }
+    inp.groups[3]!.real = { month: 0, year: 400_000 }
+    inp.groups[4]!.real = { month: 0, year: 300_000 }
+    inp.groups[5]!.real = { month: 0, year: 200_000 }
+
+    const pLayout = layoutCard(inp, 'month')
+    const sLayout = layoutCard(inp, 'year')
+    const tl = createLoopTimeline(pLayout, sLayout, () => 0)
+    expect(tl.at(0).rail).toBe(true)
+    expect(tl.at(4000).rail).toBe(true)
+    expect(tl.at(0).keyRows).toBe(tl.at(4000).keyRows)
+    expect(tl.at(0).keyRows).toBe(4)
   })
 })

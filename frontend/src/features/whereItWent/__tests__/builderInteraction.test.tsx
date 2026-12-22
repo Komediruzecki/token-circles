@@ -27,7 +27,7 @@ describe('Builder focus continuity, Next step, undo, NumberField, and shareFile'
   it('keeps the exact same focused input while typing and moves focus synchronously on Next', () => {
     const root = mount(() => {
       const store = createCardStore()
-      return <Builder store={store} mobile={false} />
+      return <Builder store={store} />
     })
 
     const housingInput = root.querySelector<HTMLInputElement>(
@@ -52,7 +52,7 @@ describe('Builder focus continuity, Next step, undo, NumberField, and shareFile'
   it('keeps split-line input focused across every digit and when cleared', () => {
     const root = mount(() => {
       const store = createCardStore()
-      return <Builder store={store} mobile={false} />
+      return <Builder store={store} />
     })
 
     // Open collapsible split section and expand Rent split line
@@ -75,7 +75,7 @@ describe('Builder focus continuity, Next step, undo, NumberField, and shareFile'
     let store!: ReturnType<typeof createCardStore>
     mount(() => {
       store = createCardStore()
-      return <Builder store={store} mobile={false} />
+      return <Builder store={store} />
     })
 
     expect(store.isExample()).toBe(true)
@@ -98,7 +98,7 @@ describe('Builder focus continuity, Next step, undo, NumberField, and shareFile'
   it('uses real button semantics on GroupGrid tiles and lets keyboard focus move across FindField hits', () => {
     const root = mount(() => {
       const store = createCardStore()
-      return <Builder store={store} mobile={false} />
+      return <Builder store={store} />
     })
 
     const grid = root.querySelector('[aria-label="Spending groups"][role="group"]')

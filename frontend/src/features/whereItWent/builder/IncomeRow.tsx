@@ -1,20 +1,19 @@
 import { createSignal, For, Show } from 'solid-js'
-import deck from '../../../components/deck/Deck.module.css'
 import { DeckGlyph, onRadioGroupKey } from '../../../components/deck/DeckParts'
 import InfoTip, { InfoTipRow } from '../../../components/InfoTip'
 import NumberField from '../../../components/NumberField'
 import { CURRENCY_OPTIONS, currencySymbol } from '../../../core/currencies'
+import { PeriodSwitch } from '../controls/PeriodSwitch'
 import styles from '../WhereItWent.module.css'
 import type { CardStore } from '../createCard'
-import type { Per, PeriodMode } from '../model'
+import type { Per } from '../model'
 
-const PERIOD_OPTIONS: ReadonlyArray<{ id: PeriodMode; label: string }> = [
-  { id: 'month', label: 'Month' },
-  { id: 'year', label: 'Year' },
-  { id: 'both', label: 'Both' },
-]
-
-export function IncomeRow(props: { store: CardStore; onEnter?: () => void }) {
+export function IncomeRow(props: {
+  store: CardStore
+  compact?: boolean
+  inputRef?: (el: HTMLInputElement) => void
+  onEnter?: () => void
+}) {
   const [badInput, setBadInput] = createSignal(false)
   const inp = () => props.store.input()
   const isReal = () => inp().realPeriod !== null
@@ -46,46 +45,23 @@ export function IncomeRow(props: { store: CardStore; onEnter?: () => void }) {
   }
 
   return (
-    <section class={styles.section} aria-labelledby="wiw-income-heading">
-      <div class={styles.sectionHead}>
-        <InfoTipRow>
-          <h2 id="wiw-income-heading" class={styles.sectionTitle}>
-            Income
-          </h2>
-          <InfoTip text="What you type stays in this tab. Nothing is sent." overhang />
-        </InfoTipRow>
+    <section
+      class={styles.section}
+      aria-labelledby={props.compact ? undefined : 'wiw-income-heading'}
+      aria-label={props.compact ? 'Income' : undefined}
+    >
+      <Show when={!props.compact}>
+        <div class={styles.sectionHead}>
+          <InfoTipRow>
+            <h2 id="wiw-income-heading" class={styles.sectionTitle}>
+              Income
+            </h2>
+            <InfoTip text="What you type stays in this tab. Nothing is sent." overhang />
+          </InfoTipRow>
 
-        <div
-          class={deck.chipRow}
-          role="radiogroup"
-          aria-label="Period shown on card"
-          onKeyDown={onRadioGroupKey(
-            ['month', 'year', 'both'] as const,
-            () => inp().period,
-            (next) => {
-              props.store.setPeriod(next)
-            }
-          )}
-        >
-          <For each={PERIOD_OPTIONS}>
-            {(opt) => (
-              <button
-                type="button"
-                role="radio"
-                aria-checked={inp().period === opt.id}
-                class={deck.chip}
-                classList={{ [deck.chipOn]: inp().period === opt.id }}
-                data-test-id={`wiw-period-${opt.id}`}
-                onClick={() => {
-                  props.store.setPeriod(opt.id)
-                }}
-              >
-                {opt.label}
-              </button>
-            )}
-          </For>
+          <PeriodSwitch store={props.store} />
         </div>
-      </div>
+      </Show>
 
       <div class={styles.incomeControls}>
         <div class={styles.amountBox}>
@@ -93,6 +69,7 @@ export function IncomeRow(props: { store: CardStore; onEnter?: () => void }) {
             {currencySymbol(inp().currency)}
           </span>
           <NumberField
+            ref={props.inputRef}
             id="wiw-income-input"
             testId="wiw-income-input"
             class={styles.amountInput}

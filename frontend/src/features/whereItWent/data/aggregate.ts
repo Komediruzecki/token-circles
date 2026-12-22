@@ -224,6 +224,13 @@ export function aggregateProfileEntries(
   accumulateCategory(monthRows, 'month')
   accumulateCategory(yearRows, 'year')
 
+  const yearRankByCatId = new Map<number, number>()
+  ;[...catSums.values()]
+    .sort((a, b) => b.money.year - a.money.year || a.cat.id - b.cat.id)
+    .forEach(({ cat }, idx) => {
+      yearRankByCatId.set(cat.id, idx)
+    })
+
   const lead: Per = selection.lead ?? 'month'
   const sortedCats = [...catSums.values()].sort(
     (a, b) => b.money[lead] - a.money[lead] || a.cat.name.localeCompare(b.cat.name)
@@ -239,6 +246,7 @@ export function aggregateProfileEntries(
     key: `cat:${cat.id}`,
     label: cat.name,
     icon: cat.icon ?? cat.name,
+    toneRank: yearRankByCatId.get(cat.id),
     typed: null,
     items: [],
     real: money,

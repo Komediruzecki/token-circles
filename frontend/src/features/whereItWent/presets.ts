@@ -1,5 +1,12 @@
 import { GROUP_TEMPLATES } from './groups'
-import type { CardInput, DisplayMode, GroupEntry, GroupKey, ThemePolarity } from './model'
+import type {
+  CardInput,
+  DisplayMode,
+  GroupEntry,
+  GroupKey,
+  PeriodMode,
+  ThemePolarity,
+} from './model'
 
 export type PresetId = 'balanced' | 'tight' | 'overspent' | 'blank'
 
@@ -87,7 +94,12 @@ export function createBlankGroups(): GroupEntry[] {
 
 export function cardInputFromPreset(
   id: PresetId,
-  overrides?: { theme?: ThemePolarity; currency?: string; display?: DisplayMode }
+  overrides?: {
+    period?: PeriodMode
+    theme?: ThemePolarity
+    currency?: string
+    display?: DisplayMode
+  }
 ): CardInput {
   const preset = PRESETS.find((p) => p.id === id) ?? PRESETS[0]!
   const groups = createBlankGroups().map((g) => {
@@ -100,7 +112,7 @@ export function cardInputFromPreset(
   })
 
   return {
-    period: 'both',
+    period: overrides?.period ?? 'both',
     currency: overrides?.currency ?? preset.currency,
     theme: overrides?.theme ?? preset.theme,
     display: overrides?.display ?? 'amounts',

@@ -1,8 +1,9 @@
 import { createEffect, createMemo, createSignal, For, on, onCleanup, onMount, Show } from 'solid-js'
 import { ensureCardFonts } from '../card/fonts'
-import { CARD_H, CARD_W } from '../card/geometry'
+import { CARD_H, CARD_W, CELL, trayPoint, trayWindow } from '../card/geometry'
 import { paintCard } from '../card/paintCard'
 import { cardCopy, describeCard, rowRightStrings } from '../copy'
+import { CARD_PALETTES } from '../tones'
 import { createFlatTrayRenderer } from '../tray/flatTray'
 import {
   createLoopTimeline,
@@ -13,13 +14,17 @@ import {
   sidesEqual,
 } from '../tray/timeline'
 import styles from '../WhereItWent.module.css'
-import { StageStrip } from './StageStrip'
+import type { Axis } from '../card/geometry'
 import type { CardStore } from '../createCard'
+import type { CardLayoutModel, TrayCell } from '../model'
 import type { TokenPose, TokenSide, TrayFrame, TrayRenderer } from '../tray/types'
+
+export type LitTarget = { kind: 'group'; key: string } | { kind: 'kept' } | { kind: 'short' }
 
 export interface StageHandle {
   getRenderer: () => TrayRenderer
   togglePlay: () => void
+  getCanvas: () => HTMLCanvasElement | undefined
 }
 
 interface LiveFlipSlot {
@@ -30,22 +35,66 @@ interface LiveFlipSlot {
   dir: 1 | -1
 }
 
+const UI_FONT = '"IBM Plex Sans", system-ui, sans-serif'
+const DIM_DURATION_MS = 200
+
+function computeDimTarget(
+  layout: CardLayoutModel,
+  lit: LitTarget | null | undefined
+): Float32Array {
+  const out = new Float32Array(110)
+  if (!lit) return out
+
+  if (lit.kind === 'kept') {
+    let any = false
+    for (let i = 0; i < 100; i++) {
+      if (layout.cells[i]?.kind === 'kept') any = true
+    }
+    if (!any) return out
+    for (let i = 0; i < 100; i++) {
+      out[i] = layout.cells[i]?.kind === 'kept' ? 0 : 1
+    }
+    for (let k = 0; k < 10; k++) out[100 + k] = 1
+    return out
+  }
+
+  if (lit.kind === 'short') {
+    if (layout.overflow.length === 0) return out
+    for (let i = 0; i < 100; i++) out[i] = 1
+    for (let k = 0; k < 10; k++) out[100 + k] = k < layout.overflow.length ? 0 : 1
+    return out
+  }
+
+  const rowIdx = layout.rows.findIndex((r) => r.key === lit.key)
+  if (rowIdx < 0 || (layout.rows[rowIdx]?.tokens ?? 0) <= 0) return out
+
+  for (let i = 0; i < 100; i++) {
+    const cell = layout.cells[i]
+    out[i] = cell && cell.kind === 'spent' && cell.rowIndex === rowIdx ? 0 : 1
+  }
+  for (let k = 0; k < 10; k++) {
+    const over = layout.overflow[k]
+    out[100 + k] = over && over.rowIndex === rowIdx ? 0 : 1
+  }
+  return out
+}
+
 export function Stage(props: {
   store: CardStore
-  mobile: boolean
-  sheetOpen: boolean
-  onCloseSheet?: () => void
+  view?: 'card' | 'tray'
+  lit?: LitTarget | null
+  onPickCell?: (cell: TrayCell) => void
+  onShownLayout?: (layout: CardLayoutModel) => void
   playing: boolean
   setPlaying: (next: boolean) => void
   reducedMotion: boolean
   setReducedMotion: (next: boolean) => void
   onBind: (handle: StageHandle) => void
 }) {
-  let stageRef: HTMLDivElement | undefined
   let canvasEl: HTMLCanvasElement | undefined
 
-  const [stripVisible, setStripVisible] = createSignal(false)
   const [webglReady, setWebglReady] = createSignal(false)
+  const viewMode = () => props.view ?? 'card'
 
   const flatRenderer: TrayRenderer = createFlatTrayRenderer(props.store.input().theme)
   let webglRenderer: TrayRenderer | null = null
@@ -55,23 +104,101 @@ export function Stage(props: {
     props.store.primaryLayout(),
     props.store.faceCatalogue().indexOf
   )
+  let currentDim: Float32Array = computeDimTarget(props.store.primaryLayout(), props.lit)
+  let dimStart: Float32Array = new Float32Array(currentDim)
+  let dimTarget: Float32Array = new Float32Array(currentDim)
+  let dimStartMs = 0
+  let dimAnimating = false
+
   const activeFlips = new Map<number, LiveFlipSlot>()
   let debounceTimer: ReturnType<typeof setTimeout> | undefined
   let rafId = 0
+  let dimRafId = 0
   let playStartMs = 0
   let disposed = false
+  let lastTrayAxis: Axis = 'none'
 
-  const getScale = (): number => {
+  const hasRowRail = createMemo(() => {
+    const p = props.store.primaryLayout()
+    const s = props.store.secondaryLayout()
+    return (
+      p.overflow.length > 0 ||
+      p.overflowMore > 0 ||
+      (s !== null && (s.overflow.length > 0 || s.overflowMore > 0))
+    )
+  })
+
+  const trayAxis = (): Axis => (hasRowRail() ? 'row' : 'none')
+
+  const currentDimArray = (): number[] => {
+    const arr: number[] = new Array(110)
+    for (let i = 0; i < 110; i++) arr[i] = currentDim[i] ?? 0
+    return arr
+  }
+
+  const getCardScale = (): number => {
     if (!canvasEl) return 1
     const rect = canvasEl.getBoundingClientRect()
     const cssW = rect.width > 40 ? rect.width : 640
-    const dpr = Math.min(2, window.devicePixelRatio || 1)
+    const dpr = Math.min(3, window.devicePixelRatio || 1)
     return Math.max(0.5, (cssW * dpr) / CARD_W)
+  }
+
+  const getTrayScale = (winW: number): number => {
+    if (!canvasEl) return 1
+    const rect = canvasEl.getBoundingClientRect()
+    const cssW = rect.width > 40 ? rect.width : 356
+    const dpr = Math.min(3, window.devicePixelRatio || 1)
+    return Math.max(0.5, (cssW * dpr) / winW)
   }
 
   const renderFrame = (frame: TrayFrame) => {
     if (!canvasEl || disposed) return
-    const scale = getScale()
+    const inp = props.store.input()
+    activeRenderer.setTheme(inp.theme)
+    activeRenderer.setFaces(props.store.faceCatalogue().faces)
+
+    if (viewMode() === 'tray') {
+      const axis = trayAxis()
+      lastTrayAxis = axis
+      const win = trayWindow(axis)
+      const pxPerUnit = getTrayScale(win.w)
+      const pxW = Math.max(1, Math.round(win.w * pxPerUnit))
+      const pxH = Math.max(1, Math.round(win.h * pxPerUnit))
+      if (canvasEl.width !== pxW || canvasEl.height !== pxH) {
+        canvasEl.width = pxW
+        canvasEl.height = pxH
+      }
+      const ctx = canvasEl.getContext('2d')
+      if (!ctx) return
+
+      const pal = CARD_PALETTES[inp.theme]
+      const framed: TrayFrame = props.playing ? frame : { ...frame, dim: currentDimArray() }
+      const traySource = activeRenderer.draw(framed, pxPerUnit, axis)
+      ctx.setTransform(1, 0, 0, 1, 0, 0)
+      ctx.fillStyle = pal.ground
+      ctx.fillRect(0, 0, pxW, pxH)
+      ctx.drawImage(traySource, 0, 0)
+
+      // "+N" plain text in the tenth overflow slot when spentTokens > 110 (cap +99+)
+      const layout = frame.activeModel
+      if (layout.overflowMore > 0 && frame.claimAlpha > 0.02) {
+        const pt = trayPoint(10, 0, axis)
+        const label = layout.overflowMore > 99 ? '99+' : `+${layout.overflowMore}`
+        ctx.save()
+        ctx.setTransform(pxPerUnit, 0, 0, pxPerUnit, 0, 0)
+        ctx.globalAlpha = frame.claimAlpha
+        ctx.fillStyle = pal.shortHeadline
+        ctx.font = `600 18px ${UI_FONT}`
+        ctx.textAlign = 'center'
+        ctx.textBaseline = 'middle'
+        ctx.fillText(label, pt.x, pt.y + 1)
+        ctx.restore()
+      }
+      return
+    }
+
+    const scale = getCardScale()
     const pxW = Math.max(1, Math.round(CARD_W * scale))
     const pxH = Math.max(1, Math.round(CARD_H * scale))
     if (canvasEl.width !== pxW || canvasEl.height !== pxH) {
@@ -80,22 +207,63 @@ export function Stage(props: {
     }
     const ctx = canvasEl.getContext('2d')
     if (!ctx) return
-    activeRenderer.setTheme(props.store.input().theme)
-    activeRenderer.setFaces(props.store.faceCatalogue().faces)
-    paintCard(ctx, props.store.input(), frame, activeRenderer, scale)
+    paintCard(ctx, inp, frame, activeRenderer, scale)
   }
 
   const paintRest = () => {
     const layout = props.store.primaryLayout()
     const indexOf = props.store.faceCatalogue().indexOf
     currentPoses = restingPoses(layout, indexOf)
-    renderFrame(restingFrame(layout, indexOf))
+    props.onShownLayout?.(layout)
+    renderFrame(restingFrame(layout, indexOf, currentDimArray(), hasRowRail()))
   }
 
   const stopRaf = () => {
     if (rafId) {
       cancelAnimationFrame(rafId)
       rafId = 0
+    }
+  }
+
+  const stopDimRaf = () => {
+    if (dimRafId) {
+      cancelAnimationFrame(dimRafId)
+      dimRafId = 0
+    }
+    dimAnimating = false
+  }
+
+  const tickDim = (now: number) => {
+    if (disposed || !dimAnimating) {
+      dimRafId = 0
+      return
+    }
+    const raw = (now - dimStartMs) / DIM_DURATION_MS
+    const t = raw >= 1 ? 1 : easeStandard(raw)
+    for (let i = 0; i < 110; i++) {
+      const a = dimStart[i] ?? 0
+      const b = dimTarget[i] ?? 0
+      currentDim[i] = a + (b - a) * t
+    }
+    if (!props.playing && activeFlips.size === 0) {
+      const layout = props.store.primaryLayout()
+      renderFrame({
+        tokens: currentPoses,
+        rowAlpha: layout.rows.map(() => 1),
+        claimAlpha: 1,
+        textAlpha: 1,
+        dim: currentDimArray(),
+        rail: hasRowRail(),
+        activeModel: layout,
+        modelBlend: 0,
+        secondaryModel: null,
+      })
+    }
+    if (raw < 1) {
+      dimRafId = requestAnimationFrame(tickDim)
+    } else {
+      dimAnimating = false
+      dimRafId = 0
     }
   }
 
@@ -144,6 +312,8 @@ export function Stage(props: {
       rowAlpha: layout.rows.map(() => 1),
       claimAlpha: 1,
       textAlpha: 1,
+      dim: currentDimArray(),
+      rail: hasRowRail(),
       activeModel: layout,
       modelBlend: 0,
       secondaryModel: null,
@@ -157,16 +327,45 @@ export function Stage(props: {
     }
   }
 
+  const syncDimTo = (next: Float32Array) => {
+    let changed = false
+    for (let i = 0; i < 110; i++) {
+      if (Math.abs((currentDim[i] ?? 0) - (next[i] ?? 0)) > 0.005) {
+        changed = true
+        break
+      }
+    }
+    if (!changed) return
+    if (props.reducedMotion) {
+      stopDimRaf()
+      currentDim = next
+      dimTarget = next
+      if (!props.playing && activeFlips.size === 0) paintRest()
+      return
+    }
+    dimStart = new Float32Array(currentDim)
+    dimTarget = next
+    dimStartMs = window.performance.now()
+    dimAnimating = true
+    if (!dimRafId) {
+      dimRafId = requestAnimationFrame(tickDim)
+    }
+  }
+
   const startLiveWave = () => {
     if (disposed || props.playing) return
     const layout = props.store.primaryLayout()
     const target = restingPoses(layout, props.store.faceCatalogue().indexOf)
+    props.onShownLayout?.(layout)
+    syncDimTo(computeDimTarget(layout, props.lit))
 
     if (props.reducedMotion) {
       activeFlips.clear()
       stopRaf()
       currentPoses = target
-      renderFrame(restingFrame(layout, props.store.faceCatalogue().indexOf))
+      renderFrame(
+        restingFrame(layout, props.store.faceCatalogue().indexOf, currentDimArray(), hasRowRail())
+      )
       return
     }
 
@@ -184,7 +383,9 @@ export function Stage(props: {
     if (changed.length === 0) {
       if (activeFlips.size === 0) {
         currentPoses = target
-        renderFrame(restingFrame(layout, props.store.faceCatalogue().indexOf))
+        renderFrame(
+          restingFrame(layout, props.store.faceCatalogue().indexOf, currentDimArray(), hasRowRail())
+        )
       }
       return
     }
@@ -212,7 +413,6 @@ export function Stage(props: {
       }
     })
 
-    // Sync copper overflow slots directly
     for (let k = 100; k < 110; k++) {
       currentPoses[k] = target[k]!
     }
@@ -256,7 +456,9 @@ export function Stage(props: {
         paintRest()
         return
       }
-      renderFrame(timeline.at(elapsed))
+      const frame = timeline.at(elapsed)
+      props.onShownLayout?.(frame.activeModel)
+      renderFrame(frame)
       rafId = requestAnimationFrame(step)
     }
 
@@ -266,9 +468,20 @@ export function Stage(props: {
   props.onBind({
     getRenderer: () => activeRenderer,
     togglePlay,
+    getCanvas: () => canvasEl,
   })
 
-  // Trigger wave whenever model or waveTick updates; stop any active playback first.
+  // Apply lit-target changes immediately; layout-driven dim updates run inside startLiveWave().
+  createEffect(
+    on(
+      () => props.lit,
+      (lit) => {
+        syncDimTo(computeDimTarget(props.store.primaryLayout(), lit))
+      },
+      { defer: true }
+    )
+  )
+
   createEffect(
     on(
       () => [props.store.primaryLayout(), props.store.waveTick()] as const,
@@ -288,7 +501,6 @@ export function Stage(props: {
     )
   )
 
-  // Immediate repaint ONLY when theme, display mode, currency, or period changes (never on typed digits).
   const styleSig = createMemo(() => {
     const inp = props.store.input()
     return `${inp.theme}|${inp.display}|${inp.currency}|${inp.period}`
@@ -305,6 +517,45 @@ export function Stage(props: {
       { defer: true }
     )
   )
+
+  const handleCanvasClick = (event: MouseEvent) => {
+    if (viewMode() !== 'tray' || !props.onPickCell || !canvasEl) return
+    const rect = canvasEl.getBoundingClientRect()
+    if (rect.width <= 0 || rect.height <= 0) return
+    const axis = lastTrayAxis
+    const win = trayWindow(axis)
+    const ux = ((event.clientX - rect.left) / rect.width) * win.w
+    const uy = ((event.clientY - rect.top) / rect.height) * win.h
+    const layout = props.store.primaryLayout()
+    const maxDist2 = (CELL * 0.5) ** 2
+
+    let best: TrayCell | null = null
+    let bestD2 = maxDist2
+
+    for (const cell of layout.cells) {
+      const pt = trayPoint(cell.col, cell.row, axis)
+      const dx = ux - pt.x
+      const dy = uy - pt.y
+      const d2 = dx * dx + dy * dy
+      if (d2 <= bestD2) {
+        bestD2 = d2
+        best = cell
+      }
+    }
+    for (const cell of layout.overflow) {
+      const pt = trayPoint(cell.col, cell.row, axis)
+      const dx = ux - pt.x
+      const dy = uy - pt.y
+      const d2 = dx * dx + dy * dy
+      if (d2 <= bestD2) {
+        bestD2 = d2
+        best = cell
+      }
+    }
+    if (best) {
+      props.onPickCell(best)
+    }
+  }
 
   onMount(() => {
     const mq =
@@ -324,26 +575,12 @@ export function Stage(props: {
         : null
     if (ro && canvasEl) ro.observe(canvasEl)
 
-    const io =
-      typeof IntersectionObserver !== 'undefined' && stageRef
-        ? new IntersectionObserver(
-            (entries) => {
-              const entry = entries[0]
-              if (entry) setStripVisible(!entry.isIntersecting)
-            },
-            { threshold: 0.15 }
-          )
-        : null
-    if (io && stageRef) io.observe(stageRef)
-
-    // First paint immediately with 2D fallback, then warm fonts and swap in WebGL chunk after paint!
     paintRest()
     const copy = cardCopy(props.store.input(), props.store.primaryLayout())
     void ensureCardFonts(`${copy.leftHeadline} ${copy.rightHeadline} 0123456789€`).then(() => {
       if (!disposed && !props.playing && activeFlips.size === 0) paintRest()
     })
 
-    // Load Three.js strictly after first paint so entry & first paint never wait on WebGL.
     requestAnimationFrame(() => {
       if (disposed) return
       void import('../tray/webglTray')
@@ -351,7 +588,6 @@ export function Stage(props: {
           if (disposed) return
           try {
             const gl = createWebglTrayRenderer(props.store.input().theme, () => {
-              // WebGL context lost: seamlessly revert to 2D renderer
               activeRenderer = flatRenderer
               setWebglReady(false)
               if (!disposed) paintRest()
@@ -362,7 +598,7 @@ export function Stage(props: {
             setWebglReady(true)
             if (!props.playing && activeFlips.size === 0) paintRest()
           } catch {
-            // Headless / WebGL disabled: stay cleanly on flatTray
+            // Stay cleanly on flatTray when WebGL is unavailable
           }
         })
         .catch(() => {
@@ -374,33 +610,22 @@ export function Stage(props: {
       disposed = true
       if (debounceTimer !== undefined) clearTimeout(debounceTimer)
       stopRaf()
+      stopDimRaf()
       mq?.removeEventListener('change', onMq)
       ro?.disconnect()
-      io?.disconnect()
       webglRenderer?.dispose()
       flatRenderer.dispose()
     })
   })
 
-  const jumpTop = () => {
-    props.onCloseSheet?.()
-    window.scrollTo({ top: 0, behavior: props.reducedMotion ? 'auto' : 'smooth' })
-  }
-
   return (
     <>
-      <Show when={props.mobile}>
-        <StageStrip
-          store={props.store}
-          visible={stripVisible() || props.sheetOpen}
-          onJumpTop={jumpTop}
-        />
-      </Show>
-
       <div
-        ref={stageRef}
-        class={styles.cardFrame}
-        classList={{ [styles.cardFrameWebgl]: webglReady() }}
+        class={viewMode() === 'tray' ? styles.trayFrame : styles.cardFrame}
+        classList={{
+          [styles.cardFrameWebgl]: webglReady(),
+          [styles.trayFrameTall]: viewMode() === 'tray' && hasRowRail(),
+        }}
         data-theme-card={props.store.input().theme}
         data-renderer={webglReady() ? 'webgl' : 'flat'}
       >
@@ -410,24 +635,26 @@ export function Stage(props: {
           data-test-id="where-it-went-canvas"
           role="img"
           aria-label={describeCard(props.store.input(), props.store.primaryLayout())}
+          on:click={handleCanvasClick}
         />
       </div>
 
-      {/* Structured accessible text equivalent matching the visual tray */}
-      <ul class={styles.srOnly} aria-label="Card breakdown">
-        <For each={props.store.primaryLayout().rows}>
-          {(row) => {
-            const right = () =>
-              rowRightStrings(row, props.store.input(), props.store.primaryLayout())
-            return (
-              <li>
-                {row.label}: {right().primary}
-                {right().secondary ? `, ${right().secondary}` : ''} ({row.tokens} tokens)
-              </li>
-            )
-          }}
-        </For>
-      </ul>
+      <Show when={viewMode() === 'card'}>
+        <ul class={styles.srOnly} aria-label="Card breakdown">
+          <For each={props.store.primaryLayout().rows}>
+            {(row) => {
+              const right = () =>
+                rowRightStrings(row, props.store.input(), props.store.primaryLayout())
+              return (
+                <li>
+                  {row.label}: {right().primary}
+                  {right().secondary ? `, ${right().secondary}` : ''} ({row.tokens} tokens)
+                </li>
+              )
+            }}
+          </For>
+        </ul>
+      </Show>
     </>
   )
 }

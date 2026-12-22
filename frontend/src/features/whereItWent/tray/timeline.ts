@@ -17,10 +17,20 @@ export interface LoopTimeline {
   gifSchedule(): TimelineFrameSpec[]
 }
 
+function layoutHasOverflow(layout: CardLayoutModel): boolean {
+  return layout.overflow.length > 0 || layout.overflowMore > 0
+}
+
+function layoutKeyRows(layout: CardLayoutModel): number {
+  if (layout.isEmpty) return 0
+  const visibleRows = layout.rows.filter((r) => r.money[layout.lead] > 0 || r.tokens > 0).length
+  const total = visibleRows + (layout.scale === 'income' ? 1 : 0)
+  return Math.ceil(total / 2)
+}
+
 /** Cubic bezier ease matching `--ease-standard`: cubic-bezier(0.2, 0, 0, 1). */
 export function easeStandard(t: number): number {
   const x = Math.max(0, Math.min(1, t))
-  // Fast accurate Newton solve for cubic-bezier(0.2, 0, 0, 1)
   let u = x
   for (let i = 0; i < 5; i++) {
     const inv = 1 - u
@@ -42,7 +52,7 @@ export function sideFromCell(
     const row = layout.rows[cell.rowIndex]
     return {
       kind: cell.kind,
-      faceIndex: row ? faceIndexOf(row.face.id) : -1,
+      faceIndex: cell.start && row ? faceIndexOf(row.face.id) : -1,
       tone: row ? row.tone : 0,
     }
   }
@@ -109,13 +119,18 @@ export function restingPoses(
 
 export function restingFrame(
   layout: CardLayoutModel,
-  faceIndexOf: (id: string) => number
+  faceIndexOf: (id: string) => number,
+  dim?: readonly number[],
+  rail?: boolean
 ): TrayFrame {
   return {
     tokens: restingPoses(layout, faceIndexOf),
     rowAlpha: layout.rows.map(() => 1),
     claimAlpha: 1,
     textAlpha: 1,
+    dim,
+    rail: rail ?? layoutHasOverflow(layout),
+    keyRows: layoutKeyRows(layout),
     activeModel: layout,
     modelBlend: 0,
     secondaryModel: null,
@@ -126,7 +141,7 @@ export function restingFrame(
  * Create the 8.00s seamless loop timeline.
  * - Deal loop (default): 0..1600 finished, 1600..2500 flip spent back to blank in reverse snake,
  *   2500..3000 100 blank income tokens, 3000..6200 deal groups in order with row fade-ins,
- *   6200..6600 copper + claim land, 6600..8000 finished (identical to 0).
+ *   6200..6600 cuprite overflow + claim land, 6600..8000 finished (identical to 0).
  * - Month <-> Year loop (real entries in Combined mode when mixes differ):
  *   0..2400 month, 2400..3400 differing tokens flip to year, 3400..5800 year,
  *   5800..6800 differing tokens flip back to month, 6800..8000 month.
@@ -136,6 +151,8 @@ export function createLoopTimeline(
   secondary: CardLayoutModel | null,
   faceIndexOf: (id: string) => number
 ): LoopTimeline {
+  const rail = layoutHasOverflow(primary) || (secondary !== null && layoutHasOverflow(secondary))
+  const keyRows = Math.max(layoutKeyRows(primary), secondary ? layoutKeyRows(secondary) : 0)
   const blankSide: TokenSide = {
     kind: primary.scale === 'income' && !primary.isEmpty ? 'kept' : 'blank',
     faceIndex: -1,
@@ -199,7 +216,6 @@ export function createLoopTimeline(
         tokens.push({ col, row, visible: true, front: pSide, back: sSide, turn, dir, pop: 1 })
       }
 
-      // Overflow column switches cleanly at midpoints (2900 and 6300)
       const useSecondary = t >= 2900 && t < 6300
       const activeLayout = useSecondary ? secondary : primary
       const blend =
@@ -239,7 +255,6 @@ export function createLoopTimeline(
         }
       }
 
-      // Smooth 300ms text fade on each side of the 2900ms and 6300ms Month <-> Year switch points
       let textAlpha = 1
       if (t >= 2600 && t < 2900) {
         textAlpha = 1 - easeStandard((t - 2600) / 300)
@@ -256,6 +271,8 @@ export function createLoopTimeline(
         rowAlpha: activeLayout.rows.map(() => textAlpha),
         claimAlpha: textAlpha,
         textAlpha,
+        rail,
+        keyRows,
         activeModel: activeLayout,
         modelBlend: blend,
         secondaryModel: secondary,
@@ -264,19 +281,14 @@ export function createLoopTimeline(
 
     const gifSchedule = (): TimelineFrameSpec[] => {
       const frames: TimelineFrameSpec[] = []
-      // Rest 1: 0..2400 (single 2400 ms frame)
       frames.push({ timeMs: 0, delayMs: 2400 })
-      // Motion 1: 2400..3400 (20 frames x 50ms)
       for (let t = 2400; t < 3400; t += GIF_STEP_MS) {
         frames.push({ timeMs: t, delayMs: GIF_STEP_MS })
       }
-      // Rest 2: 3400..5800 (single 2400 ms frame)
       frames.push({ timeMs: 3400, delayMs: 2400 })
-      // Motion 2: 5800..6800 (20 frames x 50ms)
       for (let t = 5800; t < 6800; t += GIF_STEP_MS) {
         frames.push({ timeMs: t, delayMs: GIF_STEP_MS })
       }
-      // Rest 3: 6800..8000 (single 1200 ms frame)
       frames.push({ timeMs: 6800, delayMs: 1200 })
       return frames
     }
@@ -298,7 +310,6 @@ export function createLoopTimeline(
   const dealSpan = 3200 - dealDur
   const dealStep = nSpent > 1 ? dealSpan / (nSpent - 1) : 0
 
-  // Record first/last deal time per row for clean list fade-in with its group.
   const rowFirstTime = primary.rows.map(() => 3000)
   for (let idx = 0; idx < nSpent; idx++) {
     const cellIdx = spentIndices[idx]!
@@ -324,12 +335,10 @@ export function createLoopTimeline(
       const rank = spentRank.get(i)
 
       if (rank === undefined) {
-        // Kept or blank tokens stay calmly still throughout the deal loop.
         tokens.push({ col, row, visible: true, front: pSide, back: pSide, turn: 0, dir, pop: 1 })
         continue
       }
 
-      // front = spent icon, back = blank income token
       const revRank = nSpent - 1 - rank
       const resetStart = 1600 + revRank * resetStep
       const dealStart = 3000 + rank * dealStep
@@ -348,19 +357,18 @@ export function createLoopTimeline(
       tokens.push({ col, row, visible: true, front: pSide, back: blankSide, turn, dir, pop: 1 })
     }
 
-    // Copper overflow column hides during blank phase and lands at 6200..6600.
-    let copperPop = 1
+    let overPop = 1
     if (t >= 1600 && t < 2000) {
-      copperPop = 1 - easeStandard((t - 1600) / 400)
+      overPop = 1 - easeStandard((t - 1600) / 400)
     } else if (t >= 2000 && t < 6200) {
-      copperPop = 0
+      overPop = 0
     } else if (t >= 6200 && t < 6600) {
-      copperPop = easeStandard((t - 6200) / 400)
+      overPop = easeStandard((t - 6200) / 400)
     }
 
     for (let k = 0; k < 10; k++) {
       const over = primary.overflow[k]
-      if (over && copperPop > 0.01) {
+      if (over && overPop > 0.01) {
         const side = sideFromCell(over, primary, faceIndexOf)
         tokens.push({
           col: over.col,
@@ -370,7 +378,7 @@ export function createLoopTimeline(
           back: side,
           turn: 0,
           dir: 1,
-          pop: copperPop,
+          pop: overPop,
         })
       } else {
         tokens.push({
@@ -386,7 +394,6 @@ export function createLoopTimeline(
       }
     }
 
-    // Row alphas fade out during reset (1600..2200) and fade back in as each group deals.
     const rowAlpha = primary.rows.map((_, idx) => {
       if (t < 1600 || t >= 6600) return 1
       if (t >= 1600 && t < 2200) return 1 - easeStandard((t - 1600) / 600)
@@ -396,7 +403,6 @@ export function createLoopTimeline(
       return easeStandard((t - start) / 280)
     })
 
-    // Claim alpha fades out at 1600..2100 and returns cleanly at 6200..6600.
     let claimAlpha = 1
     if (t >= 1600 && t < 2100) {
       claimAlpha = 1 - easeStandard((t - 1600) / 500)
@@ -411,6 +417,8 @@ export function createLoopTimeline(
       rowAlpha,
       claimAlpha,
       textAlpha: 1,
+      rail,
+      keyRows,
       activeModel: primary,
       modelBlend: 0,
       secondaryModel: null,
@@ -419,19 +427,14 @@ export function createLoopTimeline(
 
   const gifSchedule = (): TimelineFrameSpec[] => {
     const frames: TimelineFrameSpec[] = []
-    // Rest 1: 0..1600 (1 frame)
     frames.push({ timeMs: 0, delayMs: 1600 })
-    // Reset motion: 1600..2500 (18 frames x 50ms)
     for (let t = 1600; t < 2500; t += GIF_STEP_MS) {
       frames.push({ timeMs: t, delayMs: GIF_STEP_MS })
     }
-    // Rest 2 (100 blank income tokens): 2500..3000 (1 frame)
     frames.push({ timeMs: 2500, delayMs: 500 })
-    // Deal + copper + claim motion: 3000..6600 (72 frames x 50ms)
     for (let t = 3000; t < 6600; t += GIF_STEP_MS) {
       frames.push({ timeMs: t, delayMs: GIF_STEP_MS })
     }
-    // Rest 3: 6600..8000 (1 frame) -> total 93 frames, 8000 ms exact!
     frames.push({ timeMs: 6600, delayMs: 1400 })
     return frames
   }

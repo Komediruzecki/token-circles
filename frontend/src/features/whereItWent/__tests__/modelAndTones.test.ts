@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { gridTouches, largestRemainder, snakeCell } from '../allocate'
-import { buildRedditComment, cardCopy, keptDayLabel } from '../copy'
+import { largestRemainder, snakeCell } from '../allocate'
+import { buildRedditComment, cardCopy, keptDayLabel, phoneCopy, shortGroupLabel } from '../copy'
+import { createCardStore } from '../createCard'
 import { groupMoney, incomeMoney, layoutCard } from '../model'
 import { cardInputFromPreset } from '../presets'
-import { pickTones } from '../tones'
-import type { RealPeriod } from '../model'
+import { TONE_OF_GROUP } from '../tones'
+import type { GroupKey, RealPeriod } from '../model'
 
 function makeRealPeriod(overrides?: Partial<RealPeriod>): RealPeriod {
   return {
@@ -50,60 +51,113 @@ describe('allocate and snake layout', () => {
   })
 })
 
-describe('planar tone solver', () => {
-  it('uses the fourth spare tone only when three cannot avoid a clash', () => {
-    const input = cardInputFromPreset('blank')
-    input.income.typed = { cents: 100_000, per: 'month' }
-    const amounts: Record<string, number> = {
-      housing: 33_000,
-      food: 5_000,
-      transport: 5_000,
-      bills: 5_000,
-    }
-    for (const g of input.groups) {
-      if (amounts[g.key]) g.typed = { cents: amounts[g.key]!, per: 'month' }
-    }
-    const layout = layoutCard(input, 'month')
-    const touches = gridTouches(layout.cells, layout.rows.length)
-    for (let i = 0; i < layout.rows.length; i++) {
-      for (const j of touches[i]!) {
-        expect(layout.rows[i]!.tone).not.toBe(layout.rows[j]!.tone)
-      }
-    }
-  })
-
-  it('assigns zero clashing neighbours across 20,000 seeded random splits', () => {
+describe('fixed Patina metal alloys and first-coin icons', () => {
+  it('assigns distinct metals and exactly one start coin per row across 20,000 random splits', () => {
     let seed = 0x5f3759df
     const nextRand = () => {
       seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0
       return seed / 0x100000000
     }
 
+    const keys: GroupKey[] = [
+      'housing',
+      'food',
+      'lifestyle',
+      'transport',
+      'bills',
+      'loans',
+      'health',
+      'family',
+      'other',
+    ]
+
     for (let trial = 0; trial < 20_000; trial++) {
       const n = 2 + Math.floor(nextRand() * 8) // 2..9 groups
-      const raw: number[] = []
-      for (let k = 0; k < n; k++) raw.push(1 + Math.floor(nextRand() * 100))
-      const counts = largestRemainder(raw, 100)
-      const cells: Array<{ col: number; row: number; rowIndex: number }> = []
-      for (let rIdx = 0; rIdx < n; rIdx++) {
-        for (let c = 0; c < counts[rIdx]!; c++) {
-          const pos = snakeCell(cells.length)
-          cells.push({ col: pos.col, row: pos.row, rowIndex: rIdx })
+      const inp = cardInputFromPreset('blank')
+      const inc = 200_000 + Math.floor(nextRand() * 300_000)
+      inp.income.typed = { cents: inc, per: 'month' }
+      for (let k = 0; k < n; k++) {
+        const key = keys[k]!
+        const g = inp.groups.find((entry) => entry.key === key)!
+        // Give each group at least 2% of income so none get folded unless randomised
+        g.typed = { cents: Math.round(inc * (0.02 + nextRand() * 0.25)), per: 'month' }
+      }
+      const layout = layoutCard(inp, 'month')
+
+      // All row metals must be distinct
+      const tones = layout.rows.map((r) => r.tone)
+      expect(new Set(tones).size).toBe(tones.length)
+
+      // Every row with visible coins has exactly one start cell across tray + overflow
+      const allCells = [...layout.cells, ...layout.overflow]
+      const startCounts = new Array<number>(layout.rows.length).fill(0)
+      for (const cell of allCells) {
+        if (cell.start) {
+          expect(cell.rowIndex).toBeGreaterThanOrEqual(0)
+          startCounts[cell.rowIndex] = (startCounts[cell.rowIndex] ?? 0) + 1
         }
       }
-      const touches = gridTouches(cells, n)
-      const tones = pickTones(touches)
-      for (let i = 0; i < n; i++) {
-        for (const j of touches[i]!) {
-          expect(tones[i]).not.toBe(tones[j])
+      for (let i = 0; i < layout.rows.length; i++) {
+        const row = layout.rows[i]!
+        if (row.tokens > 0 && layout.overflowMore === 0) {
+          expect(startCounts[i]).toBe(1)
+        } else {
+          expect(startCounts[i]).toBeLessThanOrEqual(1)
         }
       }
     }
   })
+
+  it('keeps the exact same metal per group across every preset and period, and starts Health past 100 in Overspent', () => {
+    for (const preset of ['balanced', 'tight', 'overspent'] as const) {
+      for (const period of ['month', 'year', 'both'] as const) {
+        const inp = cardInputFromPreset(preset, { period })
+        const layout = layoutCard(inp, period === 'year' ? 'year' : 'month')
+        for (const row of layout.rows) {
+          expect(row.tone).toBe(TONE_OF_GROUP[row.key as GroupKey])
+        }
+      }
+    }
+
+    const bal = layoutCard(cardInputFromPreset('balanced'), 'month')
+    expect(bal.cells.filter((c) => c.start)).toHaveLength(5)
+    expect(bal.overflow.filter((c) => c.start)).toHaveLength(0)
+
+    const over = layoutCard(cardInputFromPreset('overspent'), 'month')
+    const health = over.rows.find((r) => r.key === 'health')!
+    expect(health.tokens).toBe(4)
+    expect(health.inTray).toBe(0)
+    expect(over.cells.filter((c) => c.start)).toHaveLength(6)
+    expect(over.overflow.filter((c) => c.start)).toHaveLength(1)
+    expect(over.overflow[1]?.start).toBe(true)
+    expect(over.rows[over.overflow[1]!.rowIndex]?.key).toBe('health')
+  })
+
+  it('keeps current theme, period, and display when switching presets', () => {
+    sessionStorage.clear()
+    const store = createCardStore({ period: 'month' })
+    store.setTheme('light')
+    store.setDisplay('shares')
+    store.setPeriod('year')
+
+    store.applyPreset('tight')
+    expect(store.input().theme).toBe('light')
+    expect(store.input().period).toBe('year')
+    expect(store.input().display).toBe('shares')
+
+    store.applyPreset('overspent')
+    expect(store.input().theme).toBe('light')
+    expect(store.input().period).toBe('year')
+    expect(store.input().display).toBe('shares')
+
+    store.setTheme('dark')
+    store.applyPreset('tight')
+    expect(store.input().theme).toBe('dark')
+  })
 })
 
 describe('layoutCard edge cases', () => {
-  it('handles copper overflow at 101, 110, and 111 (+2 badge)', () => {
+  it('handles cuprite overflow at 101, 110, and 111 (+2 text)', () => {
     const makeOver = (spentCents: number) => {
       const inp = cardInputFromPreset('blank')
       inp.income.typed = { cents: 100_000, per: 'month' }
@@ -114,7 +168,7 @@ describe('layoutCard edge cases', () => {
     const at101 = makeOver(101_000)
     expect(at101.spentTokens).toBe(101)
     expect(at101.overflow).toHaveLength(1)
-    expect(at101.overflow[0]).toMatchObject({ col: 10, row: 9, kind: 'short' })
+    expect(at101.overflow[0]).toMatchObject({ col: 10, row: 9, kind: 'short', start: false })
     expect(at101.overflowMore).toBe(0)
 
     const at110 = makeOver(110_000)
@@ -126,10 +180,10 @@ describe('layoutCard edge cases', () => {
     expect(at111.overflowMore).toBe(2)
   })
 
-  it('handles small shortfall where T rounds to 100 with zero copper', () => {
+  it('handles small shortfall where T rounds to 100 with zero overflow', () => {
     const inp = cardInputFromPreset('blank')
     inp.income.typed = { cents: 400_000, per: 'month' }
-    inp.groups[0]!.typed = { cents: 401_200, per: 'month' } // 100.3% -> rounds to 100
+    inp.groups[0]!.typed = { cents: 401_200, per: 'month' }
     const l = layoutCard(inp, 'month')
     expect(l.spentTokens).toBe(100)
     expect(l.overflow).toHaveLength(0)
@@ -142,8 +196,8 @@ describe('layoutCard edge cases', () => {
   it('folds groups under 1% into Other and handles no-income spending scale', () => {
     const inp = cardInputFromPreset('blank')
     inp.income.typed = { cents: 1_000_000, per: 'month' }
-    inp.groups[0]!.typed = { cents: 500_000, per: 'month' } // Housing 50%
-    inp.groups[4]!.typed = { cents: 4_000, per: 'month' } // Health 0.4% -> folded into Other
+    inp.groups[0]!.typed = { cents: 500_000, per: 'month' }
+    inp.groups[4]!.typed = { cents: 4_000, per: 'month' }
     const l = layoutCard(inp, 'month')
     expect(l.rows.map((r) => r.key)).toEqual(['housing', 'other'])
 
@@ -157,7 +211,49 @@ describe('layoutCard edge cases', () => {
   })
 })
 
-describe('copy, Shares only privacy, and Kept Day', () => {
+describe('copy, phoneCopy, Shares only privacy, and Kept Day', () => {
+  it('generates exact phoneCopy lines across all states and shortens "&" labels', () => {
+    expect(shortGroupLabel('Bills & Subs')).toBe('Bills')
+    expect(shortGroupLabel('Family & Giving')).toBe('Family')
+    expect(shortGroupLabel('Loans & Taxes')).toBe('Loans')
+    expect(shortGroupLabel('Housing')).toBe('Housing')
+
+    const balMonth = cardInputFromPreset('balanced', { period: 'month' })
+    const balLayout = layoutCard(balMonth, 'month')
+    expect(phoneCopy(balMonth, balLayout, false)).toEqual({
+      claim: '35 of 100 kept',
+      sub: '€1,590 of €4,600 a month',
+      tone: 'kept',
+    })
+    expect(phoneCopy(balMonth, balLayout, true).sub).toBe('Example: €1,590 of €4,600 a month')
+
+    const balBoth = cardInputFromPreset('balanced', { period: 'both' })
+    expect(phoneCopy(balBoth, layoutCard(balBoth, 'month'), false).sub).toBe(
+      '€1,590 of €4,600 a month, €19,080 of €55,200 a year'
+    )
+
+    const balShares = cardInputFromPreset('balanced', { period: 'month', display: 'shares' })
+    expect(phoneCopy(balShares, layoutCard(balShares, 'month'), false)).toEqual({
+      claim: '35 of 100 kept',
+      sub: 'One month in 100 tokens',
+      tone: 'kept',
+    })
+
+    const overMonth = cardInputFromPreset('overspent', { period: 'month' })
+    expect(phoneCopy(overMonth, layoutCard(overMonth, 'month'), false)).toEqual({
+      claim: '105 of 100 spent',
+      sub: '€240 short of €4,800 a month',
+      tone: 'short',
+    })
+
+    const blankInp = cardInputFromPreset('blank', { period: 'month' })
+    expect(phoneCopy(blankInp, layoutCard(blankInp, 'month'), false)).toEqual({
+      claim: '100 blank coins',
+      sub: 'Each one is 1% of your income',
+      tone: 'neutral',
+    })
+  })
+
   it('computes Kept Day accurately for Balanced and Tight presets using yearly totals', () => {
     const balInp = cardInputFromPreset('balanced')
     balInp.realPeriod = makeRealPeriod()
@@ -169,12 +265,10 @@ describe('copy, Shares only privacy, and Kept Day', () => {
     const tight = layoutCard(tightInp, 'month')
     expect(keptDayLabel(tightInp, tight)).toBe('1 Dec')
 
-    // Partial real year must return null instead of extrapolating a full year.
     const partialInp = cardInputFromPreset('balanced')
     partialInp.realPeriod = makeRealPeriod({ months: 11, rangeLabel: 'Jan to Nov 2026' })
     expect(keptDayLabel(partialInp, layoutCard(partialInp, 'month'))).toBeNull()
 
-    // Full real year uses yearly income/spending even if the single lead month was overspent.
     const mixedInp = cardInputFromPreset('blank')
     mixedInp.realPeriod = makeRealPeriod({
       month: '2025-07',
@@ -197,11 +291,9 @@ describe('copy, Shares only privacy, and Kept Day', () => {
     const housing = inp.groups[0]!
     housing.real = { month: 135_000, year: 1_620_000 }
     housing.typed = { cents: null, per: 'year' }
-    // €50 split line must NOT drop €1,350 entry-filled Housing to €50.
     housing.items[0]!.typed = { cents: 5_000, per: 'month' }
     expect(groupMoney(housing, 12)).toEqual({ month: 135_000, year: 1_620_000 })
 
-    // Split line exceeding real total lifts Housing cleanly.
     housing.items[0]!.typed = { cents: 200_000, per: 'month' }
     expect(groupMoney(housing, 12)).toEqual({ month: 200_000, year: 2_400_000 })
   })
@@ -216,15 +308,14 @@ describe('copy, Shares only privacy, and Kept Day', () => {
       rangeLabel: 'Jan to Nov 2026',
     })
     inp.income = { typed: null, real: { month: 400_000, year: 5_000_000 } }
-    inp.groups[0]!.real = { month: 424_000, year: 4_300_000 } // -240 in July, +5,000 total with group[1] in year
-    inp.groups[1]!.real = { month: 0, year: 200_000 } // zero in July, positive in year
+    inp.groups[0]!.real = { month: 424_000, year: 4_300_000 }
+    inp.groups[1]!.real = { month: 0, year: 200_000 }
 
     const bothCopy = cardCopy(inp, layoutCard(inp, 'month'))
     expect(bothCopy.rightSub).toBe('€240 short in July, €5,000 kept Jan to Nov 2026')
     expect(bothCopy.leftSub).toBe('€4,000 in July, €50,000 Jan to Nov 2026')
     expect(bothCopy.leftSub).not.toContain('in Jan to Nov')
 
-    // Full year adds "in" ("in 2025").
     const fullYrInp = {
       ...inp,
       period: 'year' as const,
@@ -234,7 +325,6 @@ describe('copy, Shares only privacy, and Kept Day', () => {
     expect(fullYrCopy.leftSub).toBe('€50,000 in 2025')
     expect(fullYrCopy.footerLeft).toContain('in 2025')
 
-    // Month mode must NOT create an "Other €0" row from year-only groups.
     const monthOnly = layoutCard({ ...inp, period: 'month' }, 'month')
     expect(monthOnly.rows.some((r) => r.key === 'other')).toBe(false)
     expect(monthOnly.rows.every((r) => r.money.month > 0)).toBe(true)

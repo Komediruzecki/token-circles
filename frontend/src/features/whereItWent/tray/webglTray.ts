@@ -17,8 +17,8 @@ import {
   Vector3,
   WebGLRenderer,
 } from 'three'
-import { cellCenter, STAMP_H, STAMP_W, STAMP_X, STAMP_Y, TOKEN_RADIUS } from '../card/geometry'
-import { CARD_PALETTES } from '../tones'
+import { trayPoint, trayWindow } from '../card/geometry'
+import { CARD_PALETTES, hexToRgbTuple, metalOfKind } from '../tones'
 import { buildIconAtlas } from './atlas'
 import {
   TOKEN_FRAGMENT_SHADER,
@@ -27,43 +27,50 @@ import {
   TRAY_VERTEX_SHADER,
 } from './shaders'
 import type { CanvasTexture } from 'three'
+import type { Axis } from '../card/geometry'
 import type { ThemePolarity } from '../model'
-import type { TokenSide, TrayFrame, TrayRenderer } from './types'
+import type { TrayFrame, TrayRenderer } from './types'
 
 const INSTANCE_COUNT = 110
-const STAMP_CENTER_X = STAMP_X + STAMP_W / 2 // 386
-const STAMP_CENTER_Y = STAMP_Y + STAMP_H / 2 // 500
-
-function kindCode(side: TokenSide): number {
-  if (side.kind === 'spent') return 1
-  if (side.kind === 'kept') return 2
-  if (side.kind === 'short') return 3
-  return 0
-}
+const COIN_HALF_Z = 3.8
 
 /**
- * Bevelled cylinder disc profile (radius 25, thickness 7, bevel 2.2) rotated around Y then rotated
- * +90 deg on X so flat faces lie on +Z / -Z. Corner vertices sit 0.01 apart so face, bevel, and
- * side walls keep crisp split normals.
+ * Struck coin lathe profile (r, z) mirrored for front and back, with 0.01 split corners so the
+ * recessed center field, inner rim bevel, raised crest, outer bevel, and coin edge keep sharp normals:
+ * (0, 3), (18.6, 3), (19.6, 3.8), (21.8, 3.8), (23, 2.6).
  */
 function buildTokenGeometry(): LatheGeometry {
-  const r = TOKEN_RADIUS
-  const halfH = 3.5
-  const bev = 2.2
-  const eps = 0.01
+  const e = 0.01
   const pts = [
-    new Vector2(0, -halfH),
-    new Vector2(r - bev - eps, -halfH),
-    new Vector2(r - bev, -halfH),
-    new Vector2(r - bev + eps, -halfH + eps),
-    new Vector2(r - eps, -halfH + bev - eps),
-    new Vector2(r, -halfH + bev),
-    new Vector2(r, halfH - bev),
-    new Vector2(r - eps, halfH - bev + eps),
-    new Vector2(r - bev + eps, halfH - eps),
-    new Vector2(r - bev, halfH),
-    new Vector2(r - bev - eps, halfH),
-    new Vector2(0, halfH),
+    // Back face (-Z), outward from centre
+    new Vector2(0, -3.0),
+    new Vector2(18.6 - e, -3.0),
+    new Vector2(18.6, -3.0),
+    new Vector2(18.6 + e, -3.0 - e),
+    new Vector2(19.6 - e, -3.8 + e),
+    new Vector2(19.6, -3.8),
+    new Vector2(19.6 + e, -3.8),
+    new Vector2(21.8 - e, -3.8),
+    new Vector2(21.8, -3.8),
+    new Vector2(21.8 + e, -3.8 + e),
+    new Vector2(23.0 - e, -2.6 - e),
+    new Vector2(23.0, -2.6),
+    new Vector2(23.0, -2.6 + e),
+    // Side wall
+    new Vector2(23.0, 2.6 - e),
+    new Vector2(23.0, 2.6),
+    // Front face (+Z), inward to centre
+    new Vector2(23.0 - e, 2.6 + e),
+    new Vector2(21.8 + e, 3.8 - e),
+    new Vector2(21.8, 3.8),
+    new Vector2(21.8 - e, 3.8),
+    new Vector2(19.6 + e, 3.8),
+    new Vector2(19.6, 3.8),
+    new Vector2(19.6 - e, 3.8 - e),
+    new Vector2(18.6 + e, 3.0 + e),
+    new Vector2(18.6, 3.0),
+    new Vector2(18.6 - e, 3.0),
+    new Vector2(0, 3.0),
   ]
   const geo = new LatheGeometry(pts, 48)
   geo.rotateX(Math.PI / 2)
@@ -71,41 +78,37 @@ function buildTokenGeometry(): LatheGeometry {
   return geo
 }
 
-function makeColor(hex: string): Color {
+function makeLinearColor(hex: string): Color {
   return new Color(hex)
+}
+
+function makeRawSrgbVec3(hex: string): Vector3 {
+  const [r, g, b] = hexToRgbTuple(hex)
+  return new Vector3(r / 255, g / 255, b / 255)
 }
 
 function themeUniforms(theme: ThemePolarity) {
   const pal = CARD_PALETTES[theme]
-  const isDark = theme === 'dark'
-  const key = (isDark ? new Vector3(-0.62, 0.58, 0.53) : new Vector3(-0.48, 0.56, 0.68)).normalize()
-  const view = new Vector3(0, 0, 1)
-  const half = key.clone().add(view).normalize()
-
+  const key = new Vector3(pal.keyLight[0], pal.keyLight[1], pal.keyLight[2]).normalize()
   return {
     pal,
-    isDark: isDark ? 1 : 0,
     key,
-    half,
-    ambient: isDark ? 0.18 : 0.62,
-    edgeSpent: isDark ? 0.64 : 0.92,
-    edgeKept: isDark ? 0.74 : 0.88,
-    glossSpent: isDark ? 64 : 28,
-    shineSpent: isDark ? 0.35 : 0.06,
-    glossKept: isDark ? 64 : 90,
-    shineKept: isDark ? 0.45 : 0.35,
-    haloStrength: isDark ? 0.11 : 0,
-    shadowOffset: isDark ? new Vector2(2, 3) : new Vector2(4, 5),
-    shadowBlur: isDark ? 4 : 5,
-    shadowAlpha: isDark ? 0.55 : 0.3,
-    shadowColor: makeColor(isDark ? '#05070f' : '#7f93c4'),
-    bezelWidth: 2,
+    metals: pal.metals.map(makeLinearColor),
+    inks: pal.inks.map(makeLinearColor),
+    wellFloor: makeLinearColor(pal.wellFloor),
+    wellShade: makeLinearColor(pal.wellShade),
+    wellLit: makeLinearColor(pal.wellLit),
+    shadow: makeLinearColor(pal.shadow),
+    shadowOffset: new Vector2(pal.shadowOffset[0], pal.shadowOffset[1]),
+    shadowAlpha: pal.shadowAlpha,
+    ambient: pal.ambient,
+    groundSrgb: makeRawSrgbVec3(pal.ground),
   }
 }
 
 /**
- * Custom Three.js WebGL renderer for the 10x10 machined token tray.
- * Stamps synchronously in the same task so `preserveDrawingBuffer` stays false.
+ * Custom Three.js WebGL renderer for the Patina 100-coin tray.
+ * Supports `'none'`, `'column'`, and `'row'` overflow axes in one shared tray coordinate space.
  */
 export function createWebglTrayRenderer(
   initialTheme: ThemePolarity,
@@ -129,18 +132,14 @@ export function createWebglTrayRenderer(
   canvas.addEventListener('webglcontextlost', handleContextLost, false)
 
   const scene = new Scene()
-  const camera = new OrthographicCamera(
-    -STAMP_W / 2,
-    STAMP_W / 2,
-    STAMP_H / 2,
-    -STAMP_H / 2,
-    0.1,
-    200
-  )
+  let currentAxis: Axis = 'column'
+  let win = trayWindow(currentAxis)
+
+  const camera = new OrthographicCamera(-win.w / 2, win.w / 2, win.h / 2, -win.h / 2, 0.1, 200)
   camera.position.set(0, 0, 100)
   camera.lookAt(0, 0, 0)
 
-  // 11 x 10 RGBA Uint8 DataTexture encoding per-cell (visible, absCos, liftNorm, halo)
+  // 11 x 10 RGBA Uint8 DataTexture encoding per-cell (visible, |cos turn|, lift, dim)
   const cellData = new Uint8Array(11 * 10 * 4)
   const cellTexture = new DataTexture(cellData, 11, 10, RGBAFormat, UnsignedByteType)
   cellTexture.minFilter = NearestFilter
@@ -150,45 +149,41 @@ export function createWebglTrayRenderer(
   let atlasTexture: CanvasTexture = buildIconAtlas([], renderer.capabilities.getMaxAnisotropy())
   let cfg = themeUniforms(initialTheme)
 
-  // Tray SDF plane
-  const trayGeo = new PlaneGeometry(STAMP_W, STAMP_H)
+  // Unit plane scaled to trayWindow(axis) so changing axis never reallocates geometry.
+  const trayGeo = new PlaneGeometry(1, 1)
   const trayMat = new ShaderMaterial({
     vertexShader: TRAY_VERTEX_SHADER,
     fragmentShader: TRAY_FRAGMENT_SHADER,
     transparent: true,
     depthWrite: false,
     uniforms: {
-      uBodyColor: { value: makeColor(cfg.pal.trayBody) },
-      uBezelColor: { value: makeColor(cfg.pal.trayBezel) },
-      uWellFloor: { value: makeColor(cfg.pal.wellFloor) },
-      uWellRim: { value: makeColor(cfg.pal.wellRim) },
-      uShadowColor: { value: cfg.shadowColor },
-      uHaloColor: { value: makeColor(cfg.pal.kept) },
+      uWin: { value: new Vector2(win.w, win.h) },
+      uPx: { value: 1 },
+      uWellFloor: { value: cfg.wellFloor },
+      uWellShade: { value: cfg.wellShade },
+      uWellLit: { value: cfg.wellLit },
+      uShadow: { value: cfg.shadow },
       uShadowOffset: { value: cfg.shadowOffset },
-      uShadowBlur: { value: cfg.shadowBlur },
       uShadowAlpha: { value: cfg.shadowAlpha },
-      uHaloStrength: { value: cfg.haloStrength },
-      uBezelWidth: { value: cfg.bezelWidth },
-      uIsDark: { value: cfg.isDark },
-      uHasOverflow: { value: 0 },
       uCellState: { value: cellTexture },
     },
   })
   const trayMesh = new Mesh(trayGeo, trayMat)
+  trayMesh.scale.set(win.w, win.h, 1)
   trayMesh.position.set(0, 0, 0)
   scene.add(trayMesh)
 
-  // 110 instanced bevelled tokens
+  // 110 instanced struck metal coins
   const tokenGeo = buildTokenGeometry()
   const offsets = new Float32Array(INSTANCE_COUNT * 3)
-  const fronts = new Float32Array(INSTANCE_COUNT * 3)
-  const backs = new Float32Array(INSTANCE_COUNT * 3)
-  const motions = new Float32Array(INSTANCE_COUNT * 3)
+  const fronts = new Float32Array(INSTANCE_COUNT * 2)
+  const backs = new Float32Array(INSTANCE_COUNT * 2)
+  const motions = new Float32Array(INSTANCE_COUNT * 4)
 
   const aOffset = new InstancedBufferAttribute(offsets, 3)
-  const aFront = new InstancedBufferAttribute(fronts, 3)
-  const aBack = new InstancedBufferAttribute(backs, 3)
-  const aMotion = new InstancedBufferAttribute(motions, 3)
+  const aFront = new InstancedBufferAttribute(fronts, 2)
+  const aBack = new InstancedBufferAttribute(backs, 2)
+  const aMotion = new InstancedBufferAttribute(motions, 4)
   aOffset.setUsage(DynamicDrawUsage)
   aFront.setUsage(DynamicDrawUsage)
   aBack.setUsage(DynamicDrawUsage)
@@ -203,21 +198,11 @@ export function createWebglTrayRenderer(
     vertexShader: TOKEN_VERTEX_SHADER,
     fragmentShader: TOKEN_FRAGMENT_SHADER,
     uniforms: {
-      uTones: { value: cfg.pal.tones.map(makeColor) },
-      uKeptColor: { value: makeColor(cfg.pal.kept) },
-      uShortColor: { value: makeColor(cfg.pal.short) },
-      uBlankColor: { value: makeColor(cfg.pal.blankToken) },
-      uInkColor: { value: makeColor(cfg.pal.icon) },
+      uMetals: { value: cfg.metals },
+      uInks: { value: cfg.inks },
       uKeyDir: { value: cfg.key },
-      uHalfDir: { value: cfg.half },
       uAmbient: { value: cfg.ambient },
-      uEdgeSpent: { value: cfg.edgeSpent },
-      uEdgeKept: { value: cfg.edgeKept },
-      uGlossSpent: { value: cfg.glossSpent },
-      uShineSpent: { value: cfg.shineSpent },
-      uGlossKept: { value: cfg.glossKept },
-      uShineKept: { value: cfg.shineKept },
-      uIsDark: { value: cfg.isDark },
+      uGround: { value: cfg.groundSrgb },
       uFaces: { value: atlasTexture },
     },
   })
@@ -235,90 +220,89 @@ export function createWebglTrayRenderer(
     if (theme === lastTheme) return
     lastTheme = theme
     cfg = themeUniforms(theme)
+
     const tu = trayMat.uniforms
-    tu.uBodyColor!.value = makeColor(cfg.pal.trayBody)
-    tu.uBezelColor!.value = makeColor(cfg.pal.trayBezel)
-    tu.uWellFloor!.value = makeColor(cfg.pal.wellFloor)
-    tu.uWellRim!.value = makeColor(cfg.pal.wellRim)
-    tu.uShadowColor!.value = cfg.shadowColor
-    tu.uHaloColor!.value = makeColor(cfg.pal.kept)
+    tu.uWellFloor!.value = cfg.wellFloor
+    tu.uWellShade!.value = cfg.wellShade
+    tu.uWellLit!.value = cfg.wellLit
+    tu.uShadow!.value = cfg.shadow
     tu.uShadowOffset!.value = cfg.shadowOffset
-    tu.uShadowBlur!.value = cfg.shadowBlur
     tu.uShadowAlpha!.value = cfg.shadowAlpha
-    tu.uHaloStrength!.value = cfg.haloStrength
-    tu.uBezelWidth!.value = cfg.bezelWidth
-    tu.uIsDark!.value = cfg.isDark
 
     const mu = tokenMat.uniforms
-    mu.uTones!.value = cfg.pal.tones.map(makeColor)
-    mu.uKeptColor!.value = makeColor(cfg.pal.kept)
-    mu.uShortColor!.value = makeColor(cfg.pal.short)
-    mu.uBlankColor!.value = makeColor(cfg.pal.blankToken)
-    mu.uInkColor!.value = makeColor(cfg.pal.icon)
+    mu.uMetals!.value = cfg.metals
+    mu.uInks!.value = cfg.inks
     mu.uKeyDir!.value = cfg.key
-    mu.uHalfDir!.value = cfg.half
     mu.uAmbient!.value = cfg.ambient
-    mu.uEdgeSpent!.value = cfg.edgeSpent
-    mu.uEdgeKept!.value = cfg.edgeKept
-    mu.uGlossSpent!.value = cfg.glossSpent
-    mu.uShineSpent!.value = cfg.shineSpent
-    mu.uGlossKept!.value = cfg.glossKept
-    mu.uShineKept!.value = cfg.shineKept
-    mu.uIsDark!.value = cfg.isDark
+    mu.uGround!.value = cfg.groundSrgb
   }
 
-  const draw = (frame: TrayFrame, pxPerUnit: number): CanvasImageSource => {
-    const w = Math.max(1, Math.round(STAMP_W * pxPerUnit))
-    const h = Math.max(1, Math.round(STAMP_H * pxPerUnit))
+  const draw = (frame: TrayFrame, pxPerUnit: number, axis: Axis = 'column'): CanvasImageSource => {
+    if (axis !== currentAxis) {
+      currentAxis = axis
+      win = trayWindow(axis)
+      camera.left = -win.w / 2
+      camera.right = win.w / 2
+      camera.top = win.h / 2
+      camera.bottom = -win.h / 2
+      camera.updateProjectionMatrix()
+      trayMesh.scale.set(win.w, win.h, 1)
+      ;(trayMat.uniforms.uWin!.value as Vector2).set(win.w, win.h)
+    }
+
+    const safePx = Math.max(0.1, pxPerUnit)
+    const w = Math.max(1, Math.round(win.w * safePx))
+    const h = Math.max(1, Math.round(win.h * safePx))
     if (w !== lastW || h !== lastH) {
       renderer.setSize(w, h, false)
       lastW = w
       lastH = h
     }
+    trayMat.uniforms.uPx!.value = 1 / safePx
 
     cellData.fill(0)
 
-    let overflowAlpha = frame.activeModel.overflowMore > 0 ? frame.claimAlpha : 0
     const count = Math.min(frame.tokens.length, INSTANCE_COUNT)
+    const halfW = win.w * 0.5
+    const halfH = win.h * 0.5
+
     for (let i = 0; i < INSTANCE_COUNT; i++) {
+      const i2 = i * 2
       const i3 = i * 3
+      const i4 = i * 4
       if (i >= count) {
-        motions[i3 + 2] = 0
+        motions[i4 + 2] = 0
         continue
       }
       const pose = frame.tokens[i]!
-      const pt = cellCenter(pose.col, pose.row)
-      offsets[i3] = pt.x - STAMP_CENTER_X
-      offsets[i3 + 1] = STAMP_CENTER_Y - pt.y
-      offsets[i3 + 2] = 3.5
+      const pt = trayPoint(pose.col, pose.row, axis)
+      offsets[i3] = pt.x - halfW
+      offsets[i3 + 1] = halfH - pt.y
+      offsets[i3 + 2] = COIN_HALF_Z
 
-      fronts[i3] = pose.front.faceIndex
-      fronts[i3 + 1] = kindCode(pose.front)
-      fronts[i3 + 2] = pose.front.tone
+      fronts[i2] = pose.front.faceIndex
+      fronts[i2 + 1] = metalOfKind(pose.front.kind, pose.front.tone)
 
-      backs[i3] = pose.back.faceIndex
-      backs[i3 + 1] = kindCode(pose.back)
-      backs[i3 + 2] = pose.back.tone
+      backs[i2] = pose.back.faceIndex
+      backs[i2 + 1] = metalOfKind(pose.back.kind, pose.back.tone)
 
       const pop = pose.visible ? pose.pop : 0
-      if (pose.col === 10 && pop > overflowAlpha) overflowAlpha = pop
-      motions[i3] = pose.turn
-      motions[i3 + 1] = pose.dir
-      motions[i3 + 2] = pop
+      const dim = frame.dim?.[i] ?? 0
+      motions[i4] = pose.turn
+      motions[i4 + 1] = pose.dir
+      motions[i4 + 2] = pop
+      motions[i4 + 3] = dim
 
       if (pose.col >= 0 && pose.col <= 10 && pose.row >= 0 && pose.row <= 9) {
         const texIdx = (pose.row * 11 + pose.col) * 4
         const angle = pose.turn * Math.PI
-        const showingSide = pose.turn > 0.5 ? pose.back : pose.front
-        const isKeptNow = showingSide.kind === 'kept' ? 1 : 0
         cellData[texIdx] = Math.round(pop * 255)
         cellData[texIdx + 1] = Math.round(Math.abs(Math.cos(angle)) * 255)
         cellData[texIdx + 2] = Math.round(Math.abs(Math.sin(angle)) * 255)
-        cellData[texIdx + 3] = Math.round(isKeptNow * pop * 255)
+        cellData[texIdx + 3] = Math.round(Math.max(0, Math.min(1, dim)) * 255)
       }
     }
 
-    trayMat.uniforms.uHasOverflow!.value = overflowAlpha
     aOffset.needsUpdate = true
     aFront.needsUpdate = true
     aBack.needsUpdate = true
@@ -352,6 +336,7 @@ export function createWebglTrayRenderer(
       tokenMat.dispose()
       cellTexture.dispose()
       atlasTexture.dispose()
+      renderer.forceContextLoss()
       renderer.dispose()
     },
   }

@@ -1,8 +1,8 @@
 import { ensureCardFonts } from '../card/fonts'
-import { CARD_H, CARD_W } from '../card/geometry'
-import { paintCard } from '../card/paintCard'
-import { cardCopy } from '../copy'
+import { CARD_SHAPES } from '../card/shape'
+import { cardCopy, phoneCopy } from '../copy'
 import { LOOP_DURATION_MS } from '../tray/timeline'
+import type { CardShape } from '../card/shape'
 import type { TokenFaceSpec } from '../faces'
 import type { CardInput, CardLayoutModel } from '../model'
 import type { LoopTimeline } from '../tray/timeline'
@@ -35,8 +35,8 @@ export function detectVideoFormat(): VideoFormat | null {
 }
 
 /**
- * Record an 8.00s real-time 1440 x 1080 loop video via captureStream(30) + MediaRecorder.
- * Stops cleanly with an explanatory error if the browser tab is hidden mid-recording.
+ * Record an 8.00s real-time loop video (`1440x1080` landscape or `1080x1350` portrait) via
+ * captureStream(30) + MediaRecorder.
  */
 export async function exportCardVideo(
   input: CardInput,
@@ -46,27 +46,29 @@ export async function exportCardVideo(
   faces: readonly TokenFaceSpec[],
   format: VideoFormat,
   onProgress: (ratio: number) => void,
-  signal: AbortSignal
+  signal: AbortSignal,
+  shape: CardShape = 'landscape'
 ): Promise<Blob> {
-  const copy = cardCopy(input, layout)
-  await ensureCardFonts(
-    `${copy.leftHeadline} ${copy.rightHeadline} ${layout.rows.map((r) => r.label).join(' ')}`
-  )
+  const spec = CARD_SHAPES[shape]
+  const sample =
+    shape === 'portrait'
+      ? `${phoneCopy(input, layout, false).claim} ${layout.rows.map((r) => r.label).join(' ')}`
+      : `${cardCopy(input, layout).leftHeadline} ${cardCopy(input, layout).rightHeadline} ${layout.rows.map((r) => r.label).join(' ')}`
+  await ensureCardFonts(sample)
 
-  const scale = 1.2 // 1440 x 1080
+  const scale = spec.videoScale
   const canvas = document.createElement('canvas')
-  canvas.width = Math.round(CARD_W * scale)
-  canvas.height = Math.round(CARD_H * scale)
+  canvas.width = Math.round(spec.w * scale)
+  canvas.height = Math.round(spec.h * scale)
   const ctx = canvas.getContext('2d')
   if (!ctx) throw new Error('Could not open canvas for video recording.')
   if (typeof canvas.captureStream !== 'function') {
     throw new Error('Video recording is not supported in this browser.')
   }
 
-  // Paint frame 0 before starting capture so initial stream frame is the finished card.
   tray.setTheme(input.theme)
   tray.setFaces(faces)
-  paintCard(ctx, input, timeline.at(0), tray, scale)
+  spec.paint(ctx, input, timeline.at(0), tray, scale)
 
   const stream = canvas.captureStream(30)
   const recorder = new MediaRecorder(stream, {
@@ -144,7 +146,7 @@ export async function exportCardVideo(
       const clamped = Math.min(LOOP_DURATION_MS, Math.max(0, elapsed))
       tray.setTheme(input.theme)
       tray.setFaces(faces)
-      paintCard(ctx, input, timeline.at(clamped), tray, scale)
+      spec.paint(ctx, input, timeline.at(clamped), tray, scale)
       onProgress(Math.min(0.99, clamped / LOOP_DURATION_MS))
       if (elapsed >= LOOP_DURATION_MS) {
         if (recorder.state !== 'inactive') recorder.stop()

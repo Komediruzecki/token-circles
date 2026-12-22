@@ -1,11 +1,14 @@
 import { createEffect, createSignal, onCleanup, onMount, Show } from 'solid-js'
-import { LogoMark } from '../../components/Logo'
+import { recordedScreen, THEME_KEY, themeFor } from '../../core/screenTheme'
 import { Builder } from './builder/Builder'
 import { createCardStore } from './createCard'
+import { MobileView } from './mobile/MobileView'
+import { PatinaMark } from './PatinaMark'
 import { ExportBar } from './stage/ExportBar'
 import { Stage } from './stage/Stage'
 import { CARD_PALETTES } from './tones'
 import styles from './WhereItWent.module.css'
+import type { CardStore } from './createCard'
 import type { StageHandle } from './stage/Stage'
 
 function isMobileViewport(): boolean {
@@ -18,52 +21,21 @@ function prefersReducedMotion(): boolean {
   return window.matchMedia('(prefers-reduced-motion: reduce)').matches
 }
 
-export default function WhereItWentPage() {
-  const store = createCardStore()
-  const [mobile, setMobile] = createSignal(isMobileViewport())
-  const [sheetOpen, setSheetOpen] = createSignal(false)
-  const [playing, setPlaying] = createSignal(false)
-  const [reducedMotion, setReducedMotion] = createSignal(prefersReducedMotion())
+function DesktopView(props: {
+  store: CardStore
+  playing: boolean
+  setPlaying: (next: boolean) => void
+  reducedMotion: boolean
+  setReducedMotion: (next: boolean) => void
+}) {
   let stageHandle: StageHandle | undefined
 
-  createEffect(() => {
-    const theme = store.input().theme
-    document.documentElement.setAttribute('data-theme', theme)
-    document.title = 'Where It Went | Token Circles'
-    const meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')
-    if (meta) {
-      meta.content = CARD_PALETTES[theme].ground
-    }
-  })
-
-  onMount(() => {
-    const mq =
-      typeof window.matchMedia === 'function' ? window.matchMedia('(max-width: 1023px)') : null
-    const onChange = () => setMobile(Boolean(mq?.matches))
-    mq?.addEventListener('change', onChange)
-    onCleanup(() => mq?.removeEventListener('change', onChange))
-
-    void store.discoverEntries()
-  })
-
-  const renderExportBar = () => (
-    <ExportBar
-      store={store}
-      getRenderer={() => stageHandle!.getRenderer()}
-      playing={playing()}
-      reducedMotion={reducedMotion()}
-      onTogglePlay={() => {
-        stageHandle?.togglePlay()
-      }}
-    />
-  )
-
   return (
-    <div class={styles.page} data-test-id="where-it-went-page">
+    <>
       <header class={styles.header}>
         <div class={styles.headerBrand}>
           <a href="/" class={styles.brandLink} aria-label="Open Token Circles app">
-            <LogoMark size={26} />
+            <PatinaMark size={26} />
             <span class={styles.brandWord}>Token Circles</span>
           </a>
           <span class={styles.headerSep} aria-hidden="true">
@@ -80,30 +52,110 @@ export default function WhereItWentPage() {
       <main class={styles.workspace}>
         <div class={styles.stageCol}>
           <Stage
-            store={store}
-            mobile={mobile()}
-            sheetOpen={sheetOpen()}
-            onCloseSheet={() => setSheetOpen(false)}
-            playing={playing()}
-            setPlaying={setPlaying}
-            reducedMotion={reducedMotion()}
-            setReducedMotion={setReducedMotion}
+            store={props.store}
+            view="card"
+            playing={props.playing}
+            setPlaying={props.setPlaying}
+            reducedMotion={props.reducedMotion}
+            setReducedMotion={props.setReducedMotion}
             onBind={(handle) => {
               stageHandle = handle
             }}
           />
-          <Show when={!mobile()}>{renderExportBar()}</Show>
+          <ExportBar
+            store={props.store}
+            getRenderer={() => stageHandle!.getRenderer()}
+            playing={props.playing}
+            reducedMotion={props.reducedMotion}
+            onTogglePlay={() => {
+              stageHandle?.togglePlay()
+            }}
+          />
         </div>
 
-        <Builder
-          store={store}
-          mobile={mobile()}
-          sheetOpen={sheetOpen()}
-          setSheetOpen={setSheetOpen}
-        />
-
-        <Show when={mobile()}>{renderExportBar()}</Show>
+        <Builder store={props.store} />
       </main>
+    </>
+  )
+}
+
+export default function WhereItWentPage() {
+  const initialMobile = isMobileViewport()
+  const store = createCardStore({ period: initialMobile ? 'month' : 'both' })
+  const [mobile, setMobile] = createSignal(initialMobile)
+  const [playing, setPlaying] = createSignal(false)
+  const [reducedMotion, setReducedMotion] = createSignal(prefersReducedMotion())
+
+  createEffect(() => {
+    const theme = store.input().theme
+    const root = document.documentElement
+    root.setAttribute('data-wiw-theme', theme)
+    root.setAttribute('data-theme', theme)
+    document.title = 'Where It Went | Token Circles'
+    const meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')
+    if (meta) {
+      meta.content = CARD_PALETTES[theme].ground
+    }
+  })
+
+  onMount(() => {
+    const prevTitle = document.title
+    const mq =
+      typeof window.matchMedia === 'function' ? window.matchMedia('(max-width: 1023px)') : null
+    const onChange = () => {
+      setPlaying(false)
+      setMobile(Boolean(mq?.matches))
+    }
+    mq?.addEventListener('change', onChange)
+
+    void store.discoverEntries()
+
+    onCleanup(() => {
+      mq?.removeEventListener('change', onChange)
+      document.title = prevTitle
+      const root = document.documentElement
+      root.removeAttribute('data-wiw-theme')
+      let stored: string | null = null
+      try {
+        stored = localStorage.getItem(THEME_KEY)
+      } catch {
+        // Storage blocked
+      }
+      const systemLight =
+        typeof window.matchMedia === 'function' &&
+        window.matchMedia('(prefers-color-scheme: light)').matches
+      const restoreTheme = themeFor(stored, recordedScreen(), systemLight)
+      root.setAttribute('data-theme', restoreTheme)
+      const meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')
+      const bg = window.getComputedStyle(root).getPropertyValue('--bg').trim()
+      if (meta && bg) {
+        meta.setAttribute('content', bg)
+      }
+    })
+  })
+
+  return (
+    <div class={styles.page} data-test-id="where-it-went-page">
+      <Show
+        when={mobile()}
+        fallback={
+          <DesktopView
+            store={store}
+            playing={playing()}
+            setPlaying={setPlaying}
+            reducedMotion={reducedMotion()}
+            setReducedMotion={setReducedMotion}
+          />
+        }
+      >
+        <MobileView
+          store={store}
+          playing={playing()}
+          setPlaying={setPlaying}
+          reducedMotion={reducedMotion()}
+          setReducedMotion={setReducedMotion}
+        />
+      </Show>
     </div>
   )
 }
