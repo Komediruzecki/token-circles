@@ -59,7 +59,9 @@ export default function RankedBars(props: RankedBarsProps) {
                 <div class={styles.rankedHead}>
                   <span class={styles.rankedName}>
                     <Show when={item.icon}>{item.icon}</Show>
-                    <span class={styles.rankedNameText}>{item.label}</span>
+                    <span class={styles.rankedNameText} data-test-id="ranked-bar-name">
+                      {item.label}
+                    </span>
                   </span>
                   <span class={styles.rankedAmount}>
                     {formatTooltipAmount(item.amount)}

@@ -1224,6 +1224,7 @@ export default function AccountsRedesign() {
                                     classList={{
                                       [styles.acctLastWrap]: isPropertyAccount(account.type),
                                     }}
+                                    data-test-id="account-last-entry"
                                   >
                                     {isPropertyAccount(account.type)
                                       ? valueFrom(account)
