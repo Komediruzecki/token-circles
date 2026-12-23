@@ -178,9 +178,18 @@
   --lk-track-shade: rgba(0, 0, 0, 0.3);
 }
 
-/* A look change is one picture opening as a circle: nothing keeps its own view-transition name. */
-.lk-switching * {
+/* A look change is one picture opening as a circle: nothing keeps its own view-transition name,
+   and nothing fades its colours inside the new picture, so the cards inside the circle are the
+   new look's from its first frame. */
+.lk-switching *,
+.lk-switching *::before,
+.lk-switching *::after {
   view-transition-name: none !important;
+  transition: none !important;
+}
+/* The new picture starts closed at the swatch, so its first frame never shows it whole. */
+.lk-switching::view-transition-new(root) {
+  clip-path: circle(0 at var(--lk-x, 50%) var(--lk-y, 50%));
 }
 
 /* The boot screen's coin and a loading page's: the baked spin, turning while it waits. */

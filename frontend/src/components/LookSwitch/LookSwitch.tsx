@@ -61,6 +61,10 @@ export default function LookSwitch() {
       Math.max(y, window.innerHeight - y)
     )
     const html = document.documentElement
+    // The circle's centre, for the new picture's first frame (look-motion.css): it starts closed
+    // there before the animation below has taken hold.
+    html.style.setProperty('--lk-x', `${x}px`)
+    html.style.setProperty('--lk-y', `${y}px`)
     // The new place is drawn first, behind the one on screen; the transition then holds the old
     // page as one picture and the new place is swapped in inside it, so no frame shows the old
     // cards on the new ground.
@@ -78,12 +82,15 @@ export default function LookSwitch() {
           {
             duration: 620,
             easing: 'cubic-bezier(0.65, 0, 0.35, 1)',
+            fill: 'both',
             pseudoElement: '::view-transition-new(root)',
           }
         )
       })
       void vt.finished.finally(() => {
         html.classList.remove('lk-switching')
+        html.style.removeProperty('--lk-x')
+        html.style.removeProperty('--lk-y')
       })
     })
   }
