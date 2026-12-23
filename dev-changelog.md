@@ -1145,6 +1145,15 @@ thirteen times. It reads 16,057 now, and a third of those are the badges' one pa
   profiles; all three fail before), `worker/test/profile-currency.test.ts`, `shownCurrency.test.ts`,
   `onboardingOverExamples.test.tsx`.
 
+### Explanations sit behind the "i", not under every field
+
+- **The rule** is the owner's: a screen doesn't explain itself in sentences. What a field means goes behind the small "i", and what stays in sight is what the screen can't show otherwise: a value, a status, an error, an empty state, why a control is off, what a press will do.
+- **`Field` has `info`.** `components/form/Field.tsx` draws an `InfoTip` beside the label from it, so an explanation costs one prop. `hint` stays for what is worked out (a warning about the date typed, the earliest payment found), and `src/__tests__/fixedHintsBehindInfo.test.ts` refuses a fixed sentence there. `ToggleField` has `info` as well: a press on the "i" leaves the switch alone.
+- **`InfoTip`'s `onLabel`.** Its button is 44 x 44 px of real layout, so a label line that held one was 44 px tall. Beside a field's label it now takes 12 px of the gap above the field and ends with the line: 32 px, and it reaches over neither the control above nor the one below. The transaction form's Amount, the one field that had a tip, stands level with Type again.
+- **Moved:** the account form (overdraft, interest, balance, currency), the category form (kind, the three boxes, icon), the loan form (rate periods, and the bank's terms), a bill's Autopay, the balance checks, the bank rules editor, a person's linked profile. A card's balance fields show how a debt is written: -350.00.
+- **Gone or shorter:** the card on Counterparties that said what the page is (a line with the way to Who owes whom stays), the flow chart's "Select a row to inspect", the lead over the money guides, "The most the card lets you owe." under Credit Limit. A balance check lists what the account allows beside the difference.
+- **No em dash in a sentence a person reads**, in either runtime: messages, notices, the PDF reports' titles, the install page's captions. The dash that stands for "no value" stays.
+
 ### The circles say why nothing was worked out, and follow other tabs and devices
 
 - **A failed evaluation is said.** `core/achievementsStore.ts` keeps why the last one failed (`evaluationFailure()`), and `components/guidance/WorkingOut.tsx` stands where the circles, the savings rate and the Dashboard's Progress tab wait for the first one: "Working it out from your numbers.", or the reason and Try again. Before, a read that failed left the first sentence up for good, and the Dashboard's Progress tab showed "0 of 7 reached" and no badges until everything was in: the state now arrives in one `batch`, and nothing is drawn from an evaluation that isn't there (`progressData.ts evaluated`).
