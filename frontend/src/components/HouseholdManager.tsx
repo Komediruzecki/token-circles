@@ -15,6 +15,7 @@ import { isExampleProfileName, leaveExamplesForAccount } from '../core/demoMode'
 import { takeHashParam } from '../core/hashRoute'
 import { keyedRows } from '../core/keyedRows'
 import { getStorageMode } from '../core/storage/storageFactory'
+import { readAmount } from '../core/typedNumber'
 import { useSheetViewport } from '../core/visualViewport'
 import { refreshActivityFeeds } from '../features/dashboardRedesign/activityStore'
 import { CardHead, IconSwap, IconUsers } from '../features/settings/settingsUi'
@@ -583,7 +584,7 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
     e.preventDefault()
     setAmountError(null)
     setTransferError(null)
-    const numericAmount = Number(amount())
+    const numericAmount = readAmount(amount()) ?? Number.NaN
     if (!Number.isFinite(numericAmount) || numericAmount <= 0) {
       setAmountError('Enter an amount greater than 0.')
       return
@@ -1333,9 +1334,9 @@ export default function HouseholdManager(props: HouseholdManagerProps) {
                 <label class={styles.field}>
                   <span class={styles.fieldLabel}>Amount</span>
                   <input
-                    type="number"
-                    step="0.01"
-                    min="0.01"
+                    type="text"
+                    inputmode="decimal"
+                    autocomplete="off"
                     class={styles.input}
                     value={amount()}
                     aria-invalid={amountError() ? 'true' : undefined}

@@ -421,6 +421,7 @@ export default function LoanCompare(props: Props) {
             id={id}
             class={styles.amountInput}
             testId={id}
+            amount
             step="1"
             min="1"
             value={current()}

@@ -61,6 +61,7 @@ import { signalPageReady } from '../../core/pageTransition'
 import { refetchOnActive, usePageActive } from '../../core/pageVisibility'
 import { activeIsReadOnly, isTotalsOnly } from '../../core/profileAccess'
 import { rowsOfProfile } from '../../core/quickEntryLists'
+import { readAmount, writeAmount } from '../../core/typedNumber'
 import { stickyPeriodBar } from '../../core/uiPrefs'
 import { useSheetViewport } from '../../core/visualViewport'
 import { dialogFocus } from '../../utils/dialogFocus'
@@ -772,7 +773,7 @@ export default function PeoplePage() {
       const dir: 'out' | 'in' = primaryBalance && primaryBalance.open < 0 ? 'out' : 'in'
       setRecordMode('repayment')
       setRecordDirection(dir)
-      setRecordAmount(primaryBalance ? String(Math.abs(primaryBalance.open)) : '')
+      setRecordAmount(primaryBalance ? writeAmount(Math.abs(primaryBalance.open)) : '')
       setRecordDescription(
         dir === 'in' ? `Repayment from ${person.name}` : `Repayment to ${person.name}`
       )
@@ -826,7 +827,7 @@ export default function PeoplePage() {
     const mode = recordMode()
     const current = recordTarget()
     if (!mode || !current || savingRecord()) return
-    const amt = Number(recordAmount().trim())
+    const amt = readAmount(recordAmount()) ?? Number.NaN
     if (!Number.isFinite(amt) || amt <= 0) {
       setRecordFormError('Enter an amount greater than 0.')
       return
@@ -1902,10 +1903,9 @@ export default function PeoplePage() {
                     </label>
                     <input
                       id="record-amount-field"
-                      type="number"
+                      type="text"
                       inputmode="decimal"
-                      step="0.01"
-                      min="0.01"
+                      autocomplete="off"
                       class={shell.textInput}
                       data-test-id="record-amount-input"
                       placeholder="0.00"

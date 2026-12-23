@@ -656,6 +656,7 @@ export default function RetirementRedesign() {
                             }
                             step="0.01"
                             class={styles.inlineNum}
+                            amount
                             testId="retirement-input-contribution"
                             value={plan().monthlyContribution}
                             onChange={(v) => {
@@ -707,7 +708,7 @@ export default function RetirementRedesign() {
                         step={0.5}
                         value={plan().annualReturnPct}
                         onInput={(e) => {
-                          updatePlan('annualReturnPct', parseFloat(e.currentTarget.value))
+                          updatePlan('annualReturnPct', Number(e.currentTarget.value))
                         }}
                       />
                     )}
@@ -773,7 +774,7 @@ export default function RetirementRedesign() {
                           step={0.1}
                           value={plan().safeWithdrawalRatePct}
                           onInput={(e) => {
-                            updatePlan('safeWithdrawalRatePct', parseFloat(e.currentTarget.value))
+                            updatePlan('safeWithdrawalRatePct', Number(e.currentTarget.value))
                           }}
                         />
                       )}
@@ -796,6 +797,7 @@ export default function RetirementRedesign() {
                             ariaDescribedBy={control['aria-describedby']}
                             step="1000"
                             class={styles.numInput}
+                            amount
                             testId="retirement-input-networth"
                             value={plan().netWorth}
                             onChange={(v) => {
@@ -842,6 +844,7 @@ export default function RetirementRedesign() {
                             ariaDescribedBy={control['aria-describedby']}
                             step="100"
                             class={styles.numInput}
+                            amount
                             testId="retirement-input-income"
                             value={plan().monthlyIncome}
                             onChange={(v) => {
@@ -865,6 +868,7 @@ export default function RetirementRedesign() {
                             ariaDescribedBy={control['aria-describedby']}
                             step="100"
                             class={styles.numInput}
+                            amount
                             testId="retirement-input-expenses"
                             value={plan().monthlyExpenses}
                             onChange={(v) => {
@@ -998,6 +1002,7 @@ export default function RetirementRedesign() {
                                   ariaDescribedBy={control['aria-describedby']}
                                   step="0.01"
                                   class={styles.numInput}
+                                  amount
                                   ariaLabel="Monthly spending in today's money"
                                   value={lifestyle().monthlySpendToday}
                                   onChange={(v) => {
