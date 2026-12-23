@@ -17,13 +17,18 @@
 }
 /* On a phone it is one small swatch in the top bar, in the gap before the bar's icons, and the
    four open under it. */
-/* Docked in the phone's top bar (LookSwitch.tsx), first among its icons. */
+/* On a phone: fixed over its slot in the top bar (LookSwitch.tsx places it), the slot being
+   first among the bar's icons. */
 .switch[data-docked] {
-  position: relative;
-  inset: auto;
-  z-index: 2;
-  display: flex;
-  align-items: center;
+  right: auto;
+  bottom: auto;
+}
+.slot {
+  display: inline-block;
+  flex: none;
+  align-self: stretch;
+  width: 30px;
+  min-height: 30px;
   margin-right: 4px;
 }
 :global(body:has([data-rail='drawer'])) .hub {

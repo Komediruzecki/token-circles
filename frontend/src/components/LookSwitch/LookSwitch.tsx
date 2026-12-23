@@ -121,15 +121,17 @@ export default function LookSwitch() {
     })
   })
 
-  // On a phone the switch docks in the top bar, first among its icons: the bar's own row then
-  // keeps it clear of the page's name and the Example data pill, which a fixed place could not
-  // (the name takes the bar once the page scrolls). It goes back where it was off a phone.
-  let home: Node | null = null
-  let homeNext: Node | null = null
-  onMount(() => {
-    home = root?.parentNode ?? null
-    homeNext = root?.nextSibling ?? null
-  })
+  // On a phone the switch takes a place in the top bar, first among its icons: a slot there
+  // makes the bar's row keep the page's name and the Example data pill clear of it (the name
+  // takes the bar once the page scrolls), and the switch itself stays fixed above the page at
+  // that slot, so the four it opens are never under the page's cards.
+  let slot: HTMLSpanElement | null = null
+  const place = () => {
+    if (!root || !slot?.isConnected) return
+    const r = slot.getBoundingClientRect()
+    root.style.left = `${r.left}px`
+    root.style.top = `${r.top + (r.height - 30) / 2}px`
+  }
   createEffect(() => {
     const phone = railMode() === 'drawer'
     let tries = 0
@@ -141,16 +143,27 @@ export default function LookSwitch() {
         if (tries++ < 30) raf = requestAnimationFrame(dock)
         return
       }
-      if (root.parentNode !== actions) actions.prepend(root)
+      if (!slot) {
+        slot = document.createElement('span')
+        slot.className = styles.slot
+        slot.setAttribute('aria-hidden', 'true')
+      }
+      if (slot.parentNode !== actions) actions.prepend(slot)
       root.setAttribute('data-docked', '')
+      place()
     }
-    if (phone) dock()
-    else if (root?.hasAttribute('data-docked') && home) {
-      home.insertBefore(root, homeNext && homeNext.parentNode === home ? homeNext : null)
+    if (phone) {
+      dock()
+      window.addEventListener('resize', place)
+    } else if (root?.hasAttribute('data-docked')) {
       root.removeAttribute('data-docked')
+      root.style.left = ''
+      root.style.top = ''
+      slot?.remove()
     }
     onCleanup(() => {
       cancelAnimationFrame(raf)
+      window.removeEventListener('resize', place)
     })
   })
 
