@@ -17,6 +17,14 @@
   min-width: 0;
 }
 
+/* The day header's own letters, not a page heading's. */
+.block .heading,
+.block .desktopHeading {
+  font-family: inherit;
+  letter-spacing: inherit;
+  word-spacing: inherit;
+}
+
 /* The phone's day header, standing still (it heads a few rows, not a scrolling day), and with no
    band of its own: the page shows through. */
 .block .heading {

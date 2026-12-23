@@ -46,10 +46,12 @@ import {
   waitingEntries,
 } from '../../core/entryQueue'
 import { keptQuickList } from '../../core/entryQueueWrites'
+import { keyedRows } from '../../core/keyedRows'
 import { isTotalsOnly } from '../../core/profileAccess'
 import { getStorageMode } from '../../core/storage/storageFactory'
 import own from './QueuedRows.module.css'
 import styles from './TransactionsRedesign.module.css'
+import type { Accessor } from 'solid-js'
 import type { PageLookups, PageRow } from '../../../../shared/transactionPage'
 import type { WaitingEntry } from '../../core/entryQueue'
 import type { BaseQuery } from './transactionPager'
@@ -98,6 +100,8 @@ interface Shown {
 
 export const HEADING_OFFLINE = 'Waiting for a connection'
 export const HEADING_ONLINE = 'Waiting to be sent'
+/** Over entries that were all refused: none of them goes before it is fixed. */
+export const HEADING_REFUSED = 'Not saved'
 
 /** `name` of `rows` with `id`, the profile's own, from the page or else from the kept copy. */
 function lookUp(
@@ -200,6 +204,15 @@ export default function QueuedRows(props: QueuedRowsProps) {
     return out.sort((a, b) => b.entry.madeAt - a.entry.madeAt)
   })
 
+  // The list's rows, the names and what waits are read again and again: a row stays while its
+  // entry does, and with it the focus that comes back to it from Review.
+  const rows = keyedRows(shown, (item) => item.entry.key)
+
+  const heading = () => {
+    if (shown().every((item) => item.entry.refused !== undefined)) return HEADING_REFUSED
+    return online() ? HEADING_ONLINE : HEADING_OFFLINE
+  }
+
   const status = (entry: WaitingEntry) => entryStatus(entry, online())
 
   const categoryLabel = (item: Shown): string | undefined => {
@@ -251,7 +264,7 @@ export default function QueuedRows(props: QueuedRowsProps) {
       .filter((part): part is string => typeof part === 'string' && part !== '')
       .join(' · ')
 
-  const renderMobile = (item: Shown, index: () => number) => (
+  const renderMobile = (item: Accessor<Shown>, index: Accessor<number>) => (
     <li class={own.item}>
       <button
         type="button"
@@ -260,82 +273,82 @@ export default function QueuedRows(props: QueuedRowsProps) {
           [styles.mRowFirst]: index() === 0,
           [styles.mRowLast]: index() === shown().length - 1,
         }}
-        aria-label={label(item)}
+        aria-label={label(item())}
         data-test-id="queued-row"
         onClick={openWaitingEntries}
       >
         <span class={styles.txTile} aria-hidden="true">
-          {glyph(item, 16)}
+          {glyph(item(), 16)}
         </span>
         <span class={styles.txMid}>
           <span class={styles.txLine1}>
-            <span class={`${styles.txTitleBtn} ${own.title}`}>{description(item)}</span>
-            {stateGlyph(item)}
+            <span class={`${styles.txTitleBtn} ${own.title}`}>{description(item())}</span>
+            {stateGlyph(item())}
           </span>
           <Show
-            when={item.entry.refused !== undefined}
-            fallback={<span class={styles.txLine2}>{mobileLine2(item)}</span>}
+            when={item().entry.refused !== undefined}
+            fallback={<span class={styles.txLine2}>{mobileLine2(item())}</span>}
           >
             <span class={`${styles.txLine2} ${own.refused}`} data-test-id="queued-row-refused">
-              {status(item.entry)}
+              {status(item().entry)}
             </span>
           </Show>
         </span>
         <span class={styles.txRight}>
-          <span class={styles.txAmount} classList={tone(item)}>
-            {signedAmount(item)}
+          <span class={styles.txAmount} classList={tone(item())}>
+            {signedAmount(item())}
           </span>
         </span>
       </button>
     </li>
   )
 
-  const renderDesktop = (item: Shown) => (
+  const renderDesktop = (item: Accessor<Shown>) => (
     <li class={own.item}>
       <button
         type="button"
         class={own.ledgerRow}
-        aria-label={label(item)}
+        aria-label={label(item())}
         data-test-id="queued-row"
         onClick={openWaitingEntries}
       >
         <span class={own.cell} />
         <span class={`${own.cell} ${styles.dateCell}`}>
           <span class={styles.dateCellInner}>
-            {stateGlyph(item)}
-            <span>{date(item)}</span>
+            {stateGlyph(item())}
+            <span>{date(item())}</span>
           </span>
         </span>
         <span class={own.cell}>
-          <span class={`${styles.descBtn} ${own.descText}`}>{description(item)}</span>
-          <Show when={item.entry.refused !== undefined}>
+          <span class={`${styles.descBtn} ${own.descText}`}>{description(item())}</span>
+          <Show when={item().entry.refused !== undefined}>
             <span class={`${own.refusedLine} ${own.refused}`} data-test-id="queued-row-refused">
-              {status(item.entry)}
+              {status(item().entry)}
             </span>
           </Show>
         </span>
         <span class={own.cell}>
           <span class={styles.catCell}>
             <span class={styles.catIconSm} aria-hidden="true">
-              {glyph(item, 14)}
+              {glyph(item(), 14)}
             </span>
             <span
               class={styles.catLabel}
               classList={{
                 [styles.catLabelMuted]:
-                  item.row.type !== 'transfer' && typeof item.row.category_id !== 'number',
+                  item().row.type !== 'transfer' && typeof item().row.category_id !== 'number',
               }}
             >
-              {categoryLabel(item) ?? ''}
+              {categoryLabel(item()) ?? ''}
             </span>
           </span>
         </span>
         <span class={own.cell}>
-          <span class={styles.flowText}>{accountLabel(item) ?? ''}</span>
+          <span class={styles.flowText}>{accountLabel(item()) ?? ''}</span>
         </span>
         <span class={`${own.cell} ${styles.amtCell}`}>
-          <span class={styles.amtMain} classList={tone(item)}>
-            {signedAmount(item)}
+          <span class={styles.amtMain} classList={tone(item())}>
+            {signedAmount(item())}
           </span>
         </span>
       </button>
@@ -354,16 +367,16 @@ export default function QueuedRows(props: QueuedRowsProps) {
           id="queued-rows-heading"
           class={props.mobile ? `${styles.dayHeader} ${own.heading}` : own.desktopHeading}
         >
-          {online() ? HEADING_ONLINE : HEADING_OFFLINE}
+          {heading()}
         </h2>
         <ul class={own.list}>
           {/* Each layout its own For: a For draws an item once, so a resize past 768 px would
               keep the other layout's rows. */}
           <Show
             when={props.mobile}
-            fallback={<For each={shown()}>{(item) => renderDesktop(item)}</For>}
+            fallback={<For each={rows.keys()}>{(key) => renderDesktop(rows.row(key))}</For>}
           >
-            <For each={shown()}>{(item, index) => renderMobile(item, index)}</For>
+            <For each={rows.keys()}>{(key, index) => renderMobile(rows.row(key), index)}</For>
           </Show>
         </ul>
       </section>

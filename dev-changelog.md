@@ -411,7 +411,9 @@ autocomplete="off"`, read by the reader. `required` stays; the minimum above zer
   description on a phone, before the date on a desktop; a refused entry has `alert-circle` there and
   "Not saved: <reason>" (`entryStatus`) as its second line, in `--danger-text` as in Review. A press
   anywhere opens Review (`openWaitingEntries`); the button's name is "Coffee, €4.50, waiting for a
-  connection".
+  connection". When every entry shown was refused the heading is "Not saved": none of them goes
+  before it is fixed. The rows go by the entry's key (`core/keyedRows.ts`), so a read of the list, of
+  the names or of what waits keeps them, and the focus that comes back to one from Review.
 - **Only what the list would show.** Each entry is a `PageRow` (no tags, `reconciled` 0, its own
   profile) asked `matchesPageFilters` with the query read as the Worker reads it
   (`readTransactionPageQuery(transactionPageParams(baseQuery))`, so the search is trimmed and
@@ -437,7 +439,7 @@ autocomplete="off"`, read by the reader. `required` stays; the minimum above zer
   from the list, the dialog's module would have joined the Transactions chunk, and the worker's
   install keeps the dialog as a chunk of its own (`src/shellChunks.ts`; `buildOutDir.test.ts` failed
   until it moved). The entry chunk is 92.7 kB gzip.
-- **Tests.** `__tests__/queuedRows.test.tsx` (14): newest first with name, category, account, date
+- **Tests.** `__tests__/queuedRows.test.tsx` (16): newest first with name, category, account, date
   and amount on a phone and in the ledger's columns; the headings online and offline; hidden by a
   type, a period, an account filter and a search, and found by its category's name; another
   profile; names from the kept lists and left out without them; the refused reason; a press opens

@@ -10,7 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { setProfiles } from '../../../core/appStore'
 import * as queue from '../../../core/entryQueue'
 import { keepQuickList } from '../../../core/entryQueueWrites'
-import QueuedRows, { HEADING_OFFLINE, HEADING_ONLINE } from '../QueuedRows'
+import QueuedRows, { HEADING_OFFLINE, HEADING_ONLINE, HEADING_REFUSED } from '../QueuedRows'
 import type * as StorageFactory from '../../../core/storage/storageFactory'
 import type { BaseQuery } from '../transactionPager'
 
@@ -234,6 +234,45 @@ describe('QueuedRows', () => {
     expect(rows()[0]!.getAttribute('aria-label')).toBe(
       'Coffee, €4.50, not saved: Choose one of your accounts from the list.'
     )
+  })
+
+  it('says they are not saved when every one of them was refused', () => {
+    const reason = 'Choose one of your accounts from the list.'
+    hold(waiting('k-1', 'Coffee', 1, { refused: reason }))
+    show()
+    expect(heading()).toBe(HEADING_REFUSED)
+
+    localStorage.setItem(
+      queue.entryItem(ACCOUNT, 'k-2'),
+      JSON.stringify(waiting('k-2', 'Bakery', 2))
+    )
+    queue.refreshWaitingEntries()
+    expect(heading()).toBe(HEADING_OFFLINE)
+  })
+
+  it('keeps a row, and the focus on it, while the list and the others change', () => {
+    hold(waiting('k-1', 'Coffee', 1), waiting('k-2', 'Bakery', 2))
+    show()
+    const coffee = rows()[1]!
+    coffee.focus()
+
+    setListRows([{ id: 40 }])
+    localStorage.removeItem(queue.entryItem(ACCOUNT, 'k-2'))
+    queue.refreshWaitingEntries()
+    expect(rows()).toHaveLength(1)
+    expect(rows()[0]).toBe(coffee)
+    expect(document.activeElement).toBe(coffee)
+
+    // Refused since: the same row says so.
+    localStorage.setItem(
+      queue.entryItem(ACCOUNT, 'k-1'),
+      JSON.stringify(waiting('k-1', 'Coffee', 1, { refused: 'Pick a date.' }))
+    )
+    queue.refreshWaitingEntries()
+    expect(rows()).toHaveLength(1)
+    expect(rows()[0]).toBe(coffee)
+    expect(coffee.textContent).toContain('Not saved: Pick a date.')
+    expect(document.activeElement).toBe(coffee)
   })
 
   it('opens the waiting entries’ Review on a press anywhere on the row', () => {
