@@ -1895,6 +1895,41 @@ describe('rows dated inside a checked period', () => {
     expect(result.rows.map((r) => r.index)).toEqual([1])
   })
 
+  // A transaction already here that a held row may be (shared/waitingQuestion.ts heldRowTwins).
+  const typed = (id: number, date: string, description = 'Market'): ExistingImportTransaction => ({
+    id,
+    date,
+    description,
+    amount: 10.25,
+    type: 'expense',
+    currency: 'EUR',
+    account_id: CHECKING,
+    category_id: GROCERIES,
+    imported: false,
+  })
+
+  it('names a held row’s twin, typed by hand, and keeps the row’s base value', () => {
+    const result = plan([spend('2026-11-10', 'Market')], { checks: ledgers() }, [
+      typed(70, '2026-11-08'),
+    ])
+    expect(result.checkedPeriod.map((held) => [held.index, held.twin])).toEqual([[0, 70]])
+    expect(result.checkedPeriod[0]!.amountLocal).toBeCloseTo(10.25, 2)
+    const far = plan([spend('2026-11-10', 'Market')], { checks: ledgers() }, [
+      typed(70, '2026-11-03'),
+    ])
+    expect(far.checkedPeriod[0]!.twin).toBeNull()
+  })
+
+  it('names no twin a line of this import joins', () => {
+    const result = plan(
+      [spend('2026-11-10', 'Market'), spend('2026-11-11', 'Market')],
+      { checks: ledgers(), joins: 'sure' },
+      [typed(70, '2026-11-10', 'Weekly shop')]
+    )
+    expect(result.joins.map((join) => [join.index, join.transactionId])).toEqual([[0, 70]])
+    expect(result.checkedPeriod.map((held) => [held.index, held.twin])).toEqual([[1, null]])
+  })
+
   it('holds nothing at a check that does not count', () => {
     const rows = [spend('2026-11-10', 'Market')]
     const flagged = plan(rows, { checks: ledgers({ drift_at_save: 46.25 }) })
