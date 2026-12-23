@@ -1,9 +1,10 @@
 /**
  * Rows waiting at a balance check, on a phone (L4a): an import leaves out the rows dated inside a
- * check that counts, and its result card lists them; after a reload they wait in the account's
- * Balance check, where Import anyway takes one in after the soft lock's question and Skip keeps
- * another out. Both places fit a 360 px wide screen with no sideways scroll, and every button is a
- * fingertip target (44 px or more both ways). Local-first, with a made-up account and checks
+ * check that counts, and its result card lists them with the question of what the bank shows now
+ * (6.1.0, WaitingRows.tsx); after a reload they wait in the account's Balance check, where Skip
+ * keeps one out and the higher figure imports the rest with the check kept, asking nothing more.
+ * Both places fit a 360 px wide screen with no sideways scroll, and every button is a fingertip
+ * target (44 px or more both ways). Local-first, with a made-up account and checks
  * written straight into this browser's store, and made-up rows pasted on the Import page.
  */
 import { expect, test } from '@playwright/test'
@@ -140,7 +141,7 @@ test.describe('rows waiting at a balance check, at 360 px', () => {
     await page.getByTestId('import-continue-preview').click()
     await page.getByTestId('import-execute').click()
 
-    // The result: one row in, three waiting at the check, each with its own buttons.
+    // The result: one row in, three waiting at the check, and the question.
     await expect(page.getByTestId('import-result')).toHaveText(
       'Imported 1 transaction (3 waiting at a balance check)',
       { timeout: 15_000 }
@@ -149,6 +150,7 @@ test.describe('rows waiting at a balance check, at 360 px', () => {
     await expect(card).toBeVisible()
     await expect(card).toContainText(`3 rows wait at your 30 Nov 2026 check on ${LONG_ACCOUNT}.`)
     await expect(card.getByTestId('waiting-row')).toHaveCount(3)
+    await expect(card).toContainText('What does your bank show now?')
     await expectFits(card)
     await expectFingertips(card, 8)
 
@@ -173,20 +175,22 @@ test.describe('rows waiting at a balance check, at 360 px', () => {
     await expectFits(dialog)
     await expectFingertips(waiting, 8)
 
-    // Import anyway: the soft lock asks first, in its words; on a yes the row is in.
-    await waiting.getByTestId('waiting-row').first().getByTestId('waiting-row-import').click()
-    await expect(
-      page.getByText('This changes your 30 Nov 2026 check by 10.25. Change it anyway?')
-    ).toBeVisible()
-    await page.getByTestId('confirm-accept').click()
+    // Skip the first one: it leaves the list, and later imports skip it too. The figures follow.
+    await waiting.getByTestId('waiting-row').first().getByTestId('waiting-row-skip').click()
     await expect(waiting.getByTestId('waiting-row')).toHaveCount(2)
     await expect(waiting).toContainText(`2 rows wait at your 30 Nov 2026 check on ${LONG_ACCOUNT}.`)
+    await expect(waiting.getByRole('radio')).toHaveText(['€991.50', '€995.25', 'Another amount'])
 
-    // Skip the next one: it leaves the list, and later imports skip it too.
-    await waiting.getByTestId('waiting-row').first().getByTestId('waiting-row-skip').click()
-    await expect(waiting.getByTestId('waiting-row')).toHaveCount(1)
-    await expect(waiting).toContainText(`1 row waits at your 30 Nov 2026 check on ${LONG_ACCOUNT}.`)
-    await expect(waiting.getByTestId('waiting-row')).toContainText('Example kiosk')
+    // The higher figure: the bank's balance had the rows, so the check stays and nothing asks.
+    await waiting.getByTestId('waiting-figure-keep').click()
+    await expect(waiting.getByTestId('waiting-check-lines')).toHaveText(
+      // The year shows once the check is from another year than today.
+      /^30 Nov( 2026)? check stays €1,000\.00$/
+    )
     await expectFits(dialog)
+    await waiting.getByTestId('waiting-import-answer').click()
+    await expect(waiting).toHaveCount(0)
+    await expect(page.getByTestId('confirm-accept')).toHaveCount(0)
+    await expect(dialog.getByTestId('balance-check-now')).toHaveText('€995.25')
   })
 })
