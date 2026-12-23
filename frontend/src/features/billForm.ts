@@ -12,7 +12,7 @@
  * "No category" whatever the bill had.
  *
  * The due date is sent as `dueDate`, the name the Worker's API has always read. An amount is read
- * with a comma or a dot for the cents, as the Accounts dialog reads it.
+ * as every amount is (core/typedNumber.ts: "1.150" is 1150), and an edit opens it to the cent.
  *
  * An edit checks only what it changes, as the runtimes do: a bill saved under older rules (an
  * amount of 0, a frequency no screen offers) can still be renamed.
@@ -30,7 +30,7 @@ import { fieldErrorsOf } from '../../../shared/refusal'
 import { createForm } from '../components/form'
 import { apiPost, apiPut, showToast } from '../core/api'
 import { changedFields } from '../core/changedFields'
-import { parseDecimalInput } from '../core/decimalInput'
+import { sentAmount, writeAmount } from '../core/typedNumber'
 import type { Form } from '../components/form'
 
 export type BillKind = 'bill' | 'subscription'
@@ -76,21 +76,14 @@ const blank = (kind: BillKind): BillFormValues => ({
   autopay: false,
 })
 
-/**
- * The amount as typed: a number when it reads as one, the text when it does not, so the rules say
- * what is wrong with it, and null when it is blank.
- */
-function amountOf(text: string): number | string | null {
-  const trimmed = text.trim()
-  if (!trimmed) return null
-  return parseDecimalInput(trimmed) ?? trimmed
-}
-
 /** The body the dialog sends, for a new bill and an edit alike. */
-export function billBody(values: BillFormValues): Record<string, unknown> {
+export function billBody(
+  values: BillFormValues,
+  stored: { amount: number } | null = null
+): Record<string, unknown> {
   return {
     name: values.name,
-    amount: amountOf(values.amount),
+    amount: sentAmount(values.amount, stored?.amount),
     dueDate: values.due_date,
     category_id: values.category_id ? Number(values.category_id) : null,
     frequency: values.frequency,
@@ -125,7 +118,7 @@ export function createBillForm(options: BillFormOptions): BillForm {
   const form = createForm<BillFormValues>({
     initial: blank('bill'),
     check: (values) => {
-      const body = billBody(values)
+      const body = billBody(values, editing)
       return fieldErrorsOf(editing ? checkBillEdit(body, editing) : checkBillCreate(body))
     },
     send: async (values) => {
@@ -153,7 +146,7 @@ export function createBillForm(options: BillFormOptions): BillForm {
     opened = bill
       ? {
           name: bill.name,
-          amount: String(bill.amount),
+          amount: writeAmount(bill.amount),
           due_date: bill.due_date ?? '',
           category_id: bill.category_id ? String(bill.category_id) : '',
           frequency: bill.frequency || 'monthly',

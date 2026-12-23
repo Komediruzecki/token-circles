@@ -3,8 +3,8 @@
  * the create or update call, and the toast that says it worked.
  *
  * The check is the one both runtimes run (shared/accountSchema.ts), so a blank name is caught here,
- * in the same words, before anything is sent. A balance is read as the dialog always read it, with
- * a comma or a dot for the cents.
+ * in the same words, before anything is sent. A balance and a limit are read as every amount is
+ * (core/typedNumber.ts: "1.150" is 1150), the rate as a quantity, and an edit opens them to the cent.
  *
  * The base currency is not a field: the dialog shows it and sends it. When the profile's is
  * another one, the runtimes answer 409 with a sentence that says where to change it, and the kit
@@ -27,7 +27,13 @@ import {
 import { fieldErrorsOf } from '../../../shared/refusal'
 import { createForm } from '../components/form'
 import { apiPost, apiPut, getLocalCurrency, showToast } from '../core/api'
-import { parseDecimalInput } from '../core/decimalInput'
+import {
+  readAmount,
+  readQuantity,
+  sentAmount,
+  writeAmount,
+  writeQuantity,
+} from '../core/typedNumber'
 import type { FieldErrors } from '../../../shared/refusal'
 import type { Form } from '../components/form'
 
@@ -102,14 +108,23 @@ interface Built {
 }
 
 /**
- * The limit and the rate, for a type that takes them, read as the balances are (a comma or a dot
- * for the decimals). A blank one is none. Another type sends neither.
+ * The limit and the rate, for a type that takes them: the limit is money, read as the balances are,
+ * and the rate a quantity ("18,5"). A blank one is none. Another type sends neither. An edit's
+ * limit goes back as stored while its field shows it as it opened.
  */
-function creditLine(values: AccountFormValues, fields: FieldErrors): Record<string, unknown> {
+function creditLine(
+  values: AccountFormValues,
+  fields: FieldErrors,
+  stored: EditableAccount | null = null
+): Record<string, unknown> {
   if (!takesCreditLine(values.type)) return {}
+  const limitOf = (text: string) => {
+    const sent = sentAmount(text, stored?.credit_limit)
+    return typeof sent === 'number' ? sent : null
+  }
   const read = (text: string, field: 'credit_limit' | 'credit_rate', message: string) => {
     if (!text.trim()) return null
-    const number = parseDecimalInput(text)
+    const number = field === 'credit_limit' ? limitOf(text) : readQuantity(text)
     if (number === null) fields[field] = message
     return number ?? undefined
   }
@@ -129,7 +144,7 @@ function createBody(values: AccountFormValues): Built {
   if (isPropertyForm(values)) {
     const fields: FieldErrors = {}
     // What a home is worth is the point of it: none, or one that is not a number, is refused.
-    const worth = values.starting_balance.trim() ? parseDecimalInput(values.starting_balance) : null
+    const worth = values.starting_balance.trim() ? readAmount(values.starting_balance) : null
     if (worth === null) fields.starting_balance = ACCOUNT_MESSAGES.worth
     return {
       body: {
@@ -144,10 +159,8 @@ function createBody(values: AccountFormValues): Built {
     }
   }
   const fields: FieldErrors = {}
-  const balance = values.balance.trim() ? parseDecimalInput(values.balance) : 0
-  const starting = values.starting_balance.trim()
-    ? parseDecimalInput(values.starting_balance)
-    : balance
+  const balance = values.balance.trim() ? readAmount(values.balance) : 0
+  const starting = values.starting_balance.trim() ? readAmount(values.starting_balance) : balance
   if (balance === null) fields.balance = ACCOUNT_MESSAGES.balance
   if (values.starting_balance.trim() && starting === null) {
     fields.starting_balance = ACCOUNT_MESSAGES.startingBalance
@@ -192,15 +205,17 @@ function editBody(values: AccountFormValues, account: EditableAccount): Built {
     bank_name: values.bank_name,
     currency: getLocalCurrency(),
     starting_date: values.starting_date || null,
-    ...creditLine(values, fields),
+    ...creditLine(values, fields, account),
   }
-  const current = parseDecimalInput(values.balance)
+  const sent = sentAmount(values.balance, account.balance)
+  const current = typeof sent === 'number' ? sent : null
   if (current === null) {
     fields.balance = ACCOUNT_MESSAGES.balance
   } else {
     const desired = cents(current)
     const held = account.balance ?? 0
-    if (Math.abs(desired - held) > 0.005) {
+    // The balance as it opened is the one held, whatever its decimals: nothing to correct.
+    if (current !== held && Math.abs(desired - held) > 0.005) {
       const ledger = held - (account.starting_balance ?? 0)
       body.starting_balance = cents(desired - ledger)
       body.balance = desired
@@ -208,6 +223,10 @@ function editBody(values: AccountFormValues, account: EditableAccount): Built {
   }
   return { body, fields }
 }
+
+/** A stored amount as its field shows it: blank for none, to the cent. */
+const amountText = (value: number | null | undefined): string =>
+  value === null || value === undefined ? '' : writeAmount(value)
 
 export function createAccountForm(options: AccountFormOptions): AccountForm {
   /** The account an edit opened, which its check compares against. Null for a new one. */
@@ -259,12 +278,15 @@ export function createAccountForm(options: AccountFormOptions): AccountForm {
             // the same type; any other is kept as it is (the dialog shows it as a plain account).
             type: storedAccountType(account.type),
             bank_name: account.bank_name || '',
-            starting_balance: String(account.starting_balance ?? ''),
+            starting_balance: amountText(account.starting_balance),
             starting_date: account.starting_date || '',
             // The current balance: correcting it adjusts the starting balance (editBody).
-            balance: String(account.balance ?? ''),
-            credit_limit: String(account.credit_limit ?? ''),
-            credit_rate: String(account.credit_rate ?? ''),
+            balance: amountText(account.balance),
+            credit_limit: amountText(account.credit_limit),
+            credit_rate:
+              account.credit_rate === null || account.credit_rate === undefined
+                ? ''
+                : writeQuantity(account.credit_rate),
             in_net_worth: account.in_net_worth !== 0,
           }
         : { ...BLANK, ...preset }

@@ -23,7 +23,7 @@ import { apiPost, getLocalCurrency, showToast } from '../core/api'
 import { ApiError } from '../core/apiError'
 import { paletteColor } from '../core/brandPalette'
 import { currencySymbol } from '../core/currencies'
-import { parseDecimalInput } from '../core/decimalInput'
+import { readAmount, typedAmount, writeAmount } from '../core/typedNumber'
 import { useSheetViewport } from '../core/visualViewport'
 import BrandGlyph from '../features/BrandGlyph'
 import { matchBrand } from '../features/subscriptionBrands'
@@ -53,7 +53,7 @@ export interface SubscriptionCatalogModalProps {
 
 const todayIso = () => localToday()
 const priceOf = (text: string): number => {
-  return parseDecimalInput(text) ?? 0
+  return readAmount(text) ?? 0
 }
 
 /**
@@ -61,9 +61,7 @@ const priceOf = (text: string): number => {
  * reads as one, and the text itself when it does not, so the bill rules say what is wrong with it.
  */
 function amountOf(item: CatalogItem, text: string | undefined): number | string {
-  const raw = (text ?? '').trim()
-  if (raw === '') return item.price
-  return parseDecimalInput(raw) ?? raw
+  return typedAmount(text ?? '') ?? item.price
 }
 
 /** What the bill rules say about a token's price, or undefined when it can be added. */
@@ -115,7 +113,7 @@ export function SubscriptionCatalogModal(props: SubscriptionCatalogModalProps) {
       }
       // Clicking Add is also an explicit commit, so a valid draft is never ignored merely because
       // the user skipped the per-row checkmark.
-      for (const { item, amount } of pending) commit(item, String(amount))
+      for (const { item, amount } of pending) commit(item, writeAmount(amount))
 
       const due = todayIso()
       let ok = 0
@@ -181,7 +179,7 @@ export function SubscriptionCatalogModal(props: SubscriptionCatalogModalProps) {
       form.mark(item.name, undefined)
       return
     }
-    commit(item, String(item.price))
+    commit(item, writeAmount(item.price))
   }
   const setPriceText = (name: string, raw: string) => {
     // Preserve the exact text so Solid never rewrites the input under the caret. Checking and
@@ -189,7 +187,7 @@ export function SubscriptionCatalogModal(props: SubscriptionCatalogModalProps) {
     form.set(name, raw)
   }
   const pickPlan = (item: CatalogItem, price: number) => {
-    commit(item, String(price))
+    commit(item, writeAmount(price))
     form.mark(item.name, undefined)
   }
   const applyPrice = (item: CatalogItem): boolean => {
@@ -197,7 +195,8 @@ export function SubscriptionCatalogModal(props: SubscriptionCatalogModalProps) {
     const problem = priceProblem(item, priceText(item.name))
     form.mark(item.name, problem)
     if (problem) return false
-    commit(item, String(amountOf(item, priceText(item.name))))
+    const amount = amountOf(item, priceText(item.name))
+    commit(item, typeof amount === 'number' ? writeAmount(amount) : amount)
     return true
   }
 

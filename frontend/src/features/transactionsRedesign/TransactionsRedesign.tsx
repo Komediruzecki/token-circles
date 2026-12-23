@@ -481,7 +481,7 @@ export default function TransactionsRedesign() {
     const wantReconciled = drawerReconciled()
     const hadReconciled = reconciledAtOpen
     const file = selectedFile()
-    const body = transactionBody(values)
+    const body = transactionBody(values, editingRow)
     const chosenCat =
       values.type !== 'transfer' && values.category_id !== null
         ? formCategories().find((c) => c.id === values.category_id)

@@ -22,7 +22,7 @@ import {
 } from '../../../shared/retirementGoalSchema'
 import { createForm } from '../components/form'
 import { apiPost, apiPut, showToast } from '../core/api'
-import { parseDecimalInput } from '../core/decimalInput'
+import { sentAmount, typedQuantity, writeAmount, writeQuantity } from '../core/typedNumber'
 import type { Form } from '../components/form'
 
 export interface RetirementGoalValues {
@@ -66,31 +66,30 @@ const BLANK: RetirementGoalValues = {
   retirement_age: '',
 }
 
-/**
- * A number as typed: a number when it reads as one (a comma or a dot for the decimals), the text
- * when it does not, so the rules say what is wrong with it, and null when it is blank.
- */
-function numberOf(text: string): number | string | null {
-  const trimmed = text.trim()
-  if (!trimmed) return null
-  return parseDecimalInput(trimmed) ?? trimmed
-}
+/** A stored amount as the dialog shows it: blank for none, to the cent. */
+const shownAmount = (value: number | null | undefined): string =>
+  value === null || value === undefined ? '' : writeAmount(value)
 
-/** A stored value as the dialog shows it: blank for none. */
+/** A stored rate or age as the dialog shows it: blank for none, every decimal it has. */
 const shown = (value: number | null | undefined): string =>
-  value === null || value === undefined ? '' : String(value)
+  value === null || value === undefined ? '' : writeQuantity(value)
 
 /** What the dialog sends: every field it shows, the date as `target_date`. */
-export function retirementGoalBody(values: RetirementGoalValues): Record<string, unknown> {
+export function retirementGoalBody(
+  values: RetirementGoalValues,
+  stored: Partial<
+    Record<'target_amount' | 'current_amount' | 'monthly_contribution', number | null>
+  > | null = null
+): Record<string, unknown> {
   return {
     name: values.name,
-    target_amount: numberOf(values.target_amount),
-    current_amount: numberOf(values.current_amount),
+    target_amount: sentAmount(values.target_amount, stored?.target_amount),
+    current_amount: sentAmount(values.current_amount, stored?.current_amount),
     target_date: values.deadline,
-    monthly_contribution: numberOf(values.monthly_contribution),
-    expected_return_rate: numberOf(values.expected_return_rate),
-    current_age: numberOf(values.current_age),
-    retirement_age: numberOf(values.retirement_age),
+    monthly_contribution: sentAmount(values.monthly_contribution, stored?.monthly_contribution),
+    expected_return_rate: typedQuantity(values.expected_return_rate),
+    current_age: typedQuantity(values.current_age),
+    retirement_age: typedQuantity(values.retirement_age),
   }
 }
 
@@ -106,13 +105,13 @@ export function createRetirementGoalForm(options: RetirementGoalFormOptions): Re
   const form = createForm<RetirementGoalValues>({
     initial: BLANK,
     check: (values) => {
-      const body = retirementGoalBody(values)
+      const body = retirementGoalBody(values, editing)
       return fieldErrorsOf(
         editing ? checkRetirementGoalEdit(body, editing) : checkRetirementGoalCreate(body)
       )
     },
     send: async (values) => {
-      const body = retirementGoalBody(values)
+      const body = retirementGoalBody(values, editing)
       const name = values.name.trim()
       if (editing) {
         await apiPut(`/api/retirement-goals/${editing.id}`, body)
@@ -134,11 +133,11 @@ export function createRetirementGoalForm(options: RetirementGoalFormOptions): Re
       goal
         ? {
             name: goal.name,
-            target_amount: shown(goal.target_amount),
-            current_amount: shown(goal.current_amount),
+            target_amount: shownAmount(goal.target_amount),
+            current_amount: shownAmount(goal.current_amount),
             // A date input shows a day, and older rows can carry a time after it.
             deadline: (goal.deadline ?? '').slice(0, 10),
-            monthly_contribution: shown(goal.monthly_contribution),
+            monthly_contribution: shownAmount(goal.monthly_contribution),
             expected_return_rate: shown(goal.expected_return_rate),
             current_age: shown(goal.current_age),
             retirement_age: shown(goal.retirement_age),

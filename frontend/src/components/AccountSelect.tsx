@@ -9,6 +9,7 @@
 import { createSignal, For, Show } from 'solid-js'
 import { createdRow, savedButNotShown } from '../core/afterLostAnswer'
 import { apiGet, apiPost, getLocalCurrency, toast } from '../core/api'
+import { readAmount } from '../core/typedNumber'
 import styles from './AccountSelect.module.css'
 import type { AccountType } from '../types/models'
 
@@ -76,7 +77,7 @@ export function AccountSelect(props: AccountSelectProps) {
     setSubmitting(true)
     setFormError(null)
     try {
-      const opening = parseFloat(balance()) || 0
+      const opening = readAmount(balance()) ?? 0
       // Saved with its answer lost, the account is found again by name (afterLostAnswer.ts): an
       // id that is not there is never handed on.
       const created = await createdRow(

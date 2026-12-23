@@ -11,7 +11,7 @@
  */
 import { forecastSpending } from '../../../../shared/budgetForecast'
 import { formatDate } from '../../../../shared/dateFormat'
-import { parseDecimalInput } from '../../core/decimalInput'
+import { readAmount } from '../../core/typedNumber'
 import { MONTH_NAMES_SHORT } from '../../utils/period'
 import type { CategoryBills } from '../../../../shared/billsDue'
 import type { BudgetImprovement, ZeroBasedAllocation } from '../../types/models'
@@ -112,7 +112,7 @@ export function allocationList(
  */
 export function effectiveAllocated(row: CategoryAllocation, draft: string | undefined): number {
   if (draft === undefined) return row.allocated
-  const parsed = parseDecimalInput(draft.trim())
+  const parsed = readAmount(draft)
   if (parsed === null || parsed < 0) return row.allocated
   return parsed
 }

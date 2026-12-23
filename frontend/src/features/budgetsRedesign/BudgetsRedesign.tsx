@@ -58,7 +58,6 @@ import {
 import { isAnswerLost, plainMessage } from '../../core/apiError'
 import { useAppState } from '../../core/appStore'
 import { entityVersion } from '../../core/dataVersions'
-import { parseDecimalInput } from '../../core/decimalInput'
 import { takeHashParam } from '../../core/hashRoute'
 import { describeFailure, failureFollowUp } from '../../core/loadFailure'
 import { headerAddsShown } from '../../core/orbitAdd'
@@ -68,6 +67,7 @@ import { gatedSource, usePageActive } from '../../core/pageVisibility'
 import { usePeriod } from '../../core/periodStore'
 import { activeIsReadOnly, rowIsReadOnly } from '../../core/profileAccess'
 import { spotlightActive, spotlightStep, tourSteps } from '../../core/spotlightStore'
+import { readAmount, writeAmount } from '../../core/typedNumber'
 import { stickyPeriodBar } from '../../core/uiPrefs'
 import { useSheetViewport } from '../../core/visualViewport'
 import { dialogFocus } from '../../utils/dialogFocus'
@@ -298,11 +298,11 @@ export default function BudgetsRedesign() {
     setEditingLimitRow(row)
     const liveVal = effectiveAllocated(row)
     // To the cent, as Allocate opens: a stored 0.6000000000000001 reads 0.6.
-    setSheetAmount(liveVal > 0 ? String(toCents(liveVal)) : '0')
+    setSheetAmount(liveVal > 0 ? writeAmount(liveVal) : '0')
   }
 
   const nudgeSheetAmount = (delta: number) => {
-    const parsed = parseDecimalInput(sheetAmount().trim()) ?? 0
+    const parsed = readAmount(sheetAmount()) ?? 0
     const next = Math.max(0, Math.round((parsed + delta) * 100) / 100)
     setSheetAmount(Number.isInteger(next) ? String(next) : next.toFixed(2))
   }
@@ -502,7 +502,7 @@ export default function BudgetsRedesign() {
       })
     }
     const trimmed = rawValue.trim()
-    const parsed = trimmed === '' ? 0 : parseDecimalInput(trimmed)
+    const parsed = trimmed === '' ? 0 : readAmount(trimmed)
     if (parsed === null) {
       showToast('Enter a valid amount.', 'error')
       clearDraft()
@@ -1508,7 +1508,7 @@ export default function BudgetsRedesign() {
                                     isSettled(row, billsOfCategory() ?? undefined)
                                   const inputVal = () =>
                                     draftLimits()[row.category_id] ??
-                                    (row.allocated > 0 ? String(toCents(row.allocated)) : '0')
+                                    (row.allocated > 0 ? writeAmount(row.allocated) : '0')
                                   const focused = () => focusedCategoryId() === row.category_id
                                   return (
                                     <tr
@@ -1684,7 +1684,7 @@ export default function BudgetsRedesign() {
                               const isWarm = () => !isOver() && row.category_id === warmCategoryId()
                               const inputVal = () =>
                                 draftLimits()[row.category_id] ??
-                                (row.allocated > 0 ? String(toCents(row.allocated)) : '0')
+                                (row.allocated > 0 ? writeAmount(row.allocated) : '0')
                               const focused = () => focusedCategoryId() === row.category_id
                               return (
                                 <div

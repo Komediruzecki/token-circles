@@ -7,12 +7,14 @@
  */
 import { createResource, createSignal, createUniqueId, For, Show } from 'solid-js'
 import { checkDayLabel } from '../../../shared/balanceAnchors'
+import { toCents } from '../../../shared/money'
 import { Writable } from '../components/WriteGate'
 import { answered } from '../core/answered'
 import { apiDelete, apiGet, apiPost, apiPut, formatCurrency, toast } from '../core/api'
 import { plainMessage } from '../core/apiError'
 import { showConfirm } from '../core/confirmStore'
 import { entityVersion } from '../core/dataVersions'
+import { sentAmount, writeAmount } from '../core/typedNumber'
 import { useSheetViewport } from '../core/visualViewport'
 import { dialogFocus } from '../utils/dialogFocus'
 import { localToday } from '../utils/period'
@@ -22,13 +24,14 @@ import type { AnchorReport, AnchorView } from '../../../shared/balanceAnchors'
 
 const WORTH_MESSAGE = "Enter what it's worth, like 230000."
 
-/** A typed amount, with a comma read as the decimal point; null when it is not a number. */
-function readWorth(text: string): number | null {
-  const plain = text.trim().replace(/\s/g, '')
-  if (plain === '') return null
-  const normal = plain.includes('.') ? plain.replace(/,/g, '') : plain.replace(',', '.')
-  const value = Number(normal)
-  return Number.isFinite(value) && value >= 0 ? Math.round(value * 100) / 100 : null
+/**
+ * A typed worth to the cent ("230.000" is 230000); null when it is not a number or below zero. A
+ * value being changed goes back as stored while its field shows it as it opened.
+ */
+function readWorth(text: string, stored?: number): number | null {
+  const sent = sentAmount(text, stored)
+  if (typeof sent !== 'number' || sent < 0) return null
+  return sent === stored ? sent : toCents(sent)
 }
 
 /** The form for a new value, or for one being changed: its worth and its day. */
@@ -39,7 +42,7 @@ function ValueForm(props: {
   onCancel: () => void
 }) {
   const id = createUniqueId()
-  const [worth, setWorth] = createSignal(props.editing ? String(props.editing.balance) : '')
+  const [worth, setWorth] = createSignal(props.editing ? writeAmount(props.editing.balance) : '')
   // Today, or an earlier day: a valuation is often from a while ago.
   const [day, setDay] = createSignal(props.editing?.as_of_date ?? localToday())
   const [error, setError] = createSignal<string | null>(null)
@@ -50,7 +53,7 @@ function ValueForm(props: {
       data-test-id="property-value-form"
       onSubmit={(e) => {
         e.preventDefault()
-        const balance = readWorth(worth())
+        const balance = readWorth(worth(), props.editing?.balance)
         if (balance === null) {
           setError(WORTH_MESSAGE)
           return

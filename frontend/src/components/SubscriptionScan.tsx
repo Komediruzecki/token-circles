@@ -46,9 +46,9 @@ import { createdRow } from '../core/afterLostAnswer'
 import { apiGet, apiPost, apiPut, getLocalCurrency, listRows, showToast } from '../core/api'
 import { ApiError, plainMessage } from '../core/apiError'
 import { activeProfileId } from '../core/apiProfileScope'
-import { parseDecimalInput } from '../core/decimalInput'
 import { moneyAccounts } from '../core/moneyAccounts'
 import { monthlyEquivalent } from '../core/subscriptionMath'
+import { typedAmount } from '../core/typedNumber'
 import { useSheetViewport } from '../core/visualViewport'
 import { linksOf } from '../features/billLinks'
 import BrandGlyph from '../features/BrandGlyph'
@@ -201,9 +201,7 @@ const periodKey = (key: string) => `period:${key}`
 
 /** A row's price as typed: a number when it reads as one, the text when it does not, or null. */
 function amountOf(text: string | undefined): number | string | null {
-  const raw = (text ?? '').trim()
-  if (raw === '') return null
-  return parseDecimalInput(raw) ?? raw
+  return typedAmount(text ?? '')
 }
 
 /** The details of a bill a row has a control for: its price and its billing period. */

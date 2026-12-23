@@ -308,7 +308,7 @@ describe('adding a recurring transaction', () => {
 })
 
 describe('editing a recurring transaction', () => {
-  it('opens a sum with a float error to the cent, saves a change, and says so', async () => {
+  it('opens a sum with a float error to the cent, saves a change to something else, and says so', async () => {
     await seed({ amount: 0.1 + 0.2 })
     await openEdit()
     expect(field('Amount').value).toBe('0.3')
@@ -319,7 +319,8 @@ describe('editing a recurring transaction', () => {
 
     await vi.waitFor(async () => {
       expect(await rules()).toEqual([
-        expect.objectContaining({ description: 'Sample Rent', amount: 0.3, notes: 'Flat 5' }),
+        // Only the notes changed: the amount stays as it was stored.
+        expect.objectContaining({ description: 'Sample Rent', amount: 0.1 + 0.2, notes: 'Flat 5' }),
       ])
     })
     await vi.waitFor(() => {

@@ -24,7 +24,7 @@ import { fieldErrorsOf } from '../../../shared/refusal'
 import { createForm } from '../components/form'
 import { apiPost, apiPut, formatCurrency, showToast } from '../core/api'
 import { changedFields } from '../core/changedFields'
-import { parseDecimalInput } from '../core/decimalInput'
+import { sentAmount, typedAmount, writeAmount } from '../core/typedNumber'
 import { localToday } from '../utils/period'
 import type { Form } from '../components/form'
 
@@ -66,23 +66,16 @@ const BLANK: GoalFormValues = {
   tracking_start_date: '',
 }
 
-/**
- * An amount as typed: a number when it reads as one (a comma or a dot for the cents), the text
- * when it does not, so the rules say what is wrong with it, and null when it is blank.
- */
-function amountOf(text: string): number | string | null {
-  const trimmed = text.trim()
-  if (!trimmed) return null
-  return parseDecimalInput(trimmed) ?? trimmed
-}
-
 /** The body the page has always sent: the date as `target_date`, a category's start date. */
-export function goalBody(values: GoalFormValues): Record<string, unknown> {
+export function goalBody(
+  values: GoalFormValues,
+  stored: { target_amount: number; monthly_contribution?: number | null } | null = null
+): Record<string, unknown> {
   const body: Record<string, unknown> = {
     name: values.name,
-    target_amount: amountOf(values.target_amount),
+    target_amount: sentAmount(values.target_amount, stored?.target_amount),
     target_date: values.deadline,
-    monthly_contribution: amountOf(values.monthly_contribution),
+    monthly_contribution: sentAmount(values.monthly_contribution, stored?.monthly_contribution),
     category_id: values.category_id ? Number(values.category_id) : null,
   }
   // A category goal counts that category's transactions from this date on: today unless set.
@@ -104,7 +97,7 @@ export function createGoalForm(options: GoalFormOptions): GoalForm {
   const form = createForm<GoalFormValues>({
     initial: BLANK,
     check: (values) => {
-      const body = goalBody(values)
+      const body = goalBody(values, editing)
       return fieldErrorsOf(
         editing ? checkGoalEdit(body, editing) : checkGoalCreate(body, { today: localToday() })
       )
@@ -113,7 +106,7 @@ export function createGoalForm(options: GoalFormOptions): GoalForm {
       const name = values.name.trim()
       if (editing) {
         // Only what changed, so an older tab cannot write its old values back (core/changedFields).
-        const changed = changedFields(goalBody(opened), goalBody(values))
+        const changed = changedFields(goalBody(opened, editing), goalBody(values, editing))
         if (Object.keys(changed).length > 0) {
           await apiPut(`/api/savings-goals/${editing.id}`, changed, {
             profileId: editing.profile_id,
@@ -136,9 +129,11 @@ export function createGoalForm(options: GoalFormOptions): GoalForm {
     opened = goal
       ? {
           name: goal.name,
-          target_amount: String(goal.target_amount),
+          target_amount: writeAmount(goal.target_amount),
           deadline: goal.target_date ?? '',
-          monthly_contribution: goal.monthly_contribution ? String(goal.monthly_contribution) : '',
+          monthly_contribution: goal.monthly_contribution
+            ? writeAmount(goal.monthly_contribution)
+            : '',
           category_id: goal.category_id ? String(goal.category_id) : '',
           tracking_start_date: goal.tracking_start_date || '',
         }
@@ -176,10 +171,10 @@ export function createContributionForm(options: ContributionFormOptions): Contri
 
   const form = createForm<ContributionFormValues>({
     initial: { amount: '' },
-    check: (values) => fieldErrorsOf(checkContribution({ amount: amountOf(values.amount) })),
+    check: (values) => fieldErrorsOf(checkContribution({ amount: typedAmount(values.amount) })),
     send: async (values) => {
       if (!goal) return
-      const amount = amountOf(values.amount)
+      const amount = typedAmount(values.amount)
       await apiPost(
         `/api/savings-goals/${goal.id}/contribute`,
         { amount },

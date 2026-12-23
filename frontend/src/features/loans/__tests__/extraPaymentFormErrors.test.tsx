@@ -187,7 +187,7 @@ describe('adding an extra payment', () => {
     expect(describedBy(field('Amount', addForm()))).toBe(M.extraAmountNumber)
 
     // Marked, it is checked again as it changes.
-    type(field('Amount', addForm()), '10,555')
+    type(field('Amount', addForm()), '1000,555')
     expect(describedBy(field('Amount', addForm()))).toBe(M.extraAmountCents)
     type(field('Amount', addForm()), '0')
     expect(describedBy(field('Amount', addForm()))).toBe(M.amountPositive)

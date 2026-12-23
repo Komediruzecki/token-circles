@@ -8,6 +8,7 @@ import { townByCode, townRates, ZAGREB } from '../../../../shared/pay/hrTowns'
 import { formatCurrency } from '../../core/api'
 import { activeProfileId } from '../../core/apiProfileScope'
 import { getStorageMode } from '../../core/storage/storageFactory'
+import { readAmount } from '../../core/typedNumber'
 import { DEFAULT_ADVANCED, isCount, MAX_AMOUNT, personOf, readAdvanced } from './payAdvanced'
 import type { PayTown } from '../../../../shared/pay/hrTowns'
 import type { Cents, PayMonth, PayPerson, PayRules } from '../../../../shared/pay/types'
@@ -47,17 +48,12 @@ export const DEFAULT_SETTINGS: PaySettings = {
 
 /**
  * The amount in a text, in cents, or null when it holds none. People write it both ways: "3.500,50",
- * "3,500.50", "3500.5". A mark with one or two digits after it is the decimal one; three digits
- * after it make it a thousand's.
+ * "3,500.50", "3500.5", read as every amount in the app is (core/typedNumber.ts). A minus is no
+ * part of a pay.
  */
 export function parseAmount(text: string): Cents | null {
-  const kept = text.replace(/[^\d.,]/g, '')
-  if (!/\d/.test(kept)) return null
-  const at = Math.max(kept.lastIndexOf('.'), kept.lastIndexOf(','))
-  const after = at < 0 ? 0 : kept.length - at - 1
-  const decimals = after === 1 || after === 2 ? kept.slice(at + 1) : ''
-  const whole = (decimals ? kept.slice(0, at) : kept).replace(/[.,]/g, '')
-  return Number(whole || '0') * 100 + Number(decimals.padEnd(2, '0'))
+  const value = readAmount(text)
+  return value === null ? null : Math.round(Math.abs(value) * 100)
 }
 
 /** The amount as the field shows it once it is left: "3,500", "3,500.50". */

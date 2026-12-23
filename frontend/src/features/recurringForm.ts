@@ -9,22 +9,22 @@
  * "Validation failed"), with nothing in the dialog marked, and a description or a next date left
  * blank was saved on the Worker.
  *
- * The amount is read with a comma or a dot for the cents, as the Bills dialog reads it, and the
+ * The amount is read as every amount is (core/typedNumber.ts: "1.150" is 1150), and the
  * day of the month is the text typed: the old number fields dropped letters before anything could
  * say so. An edit opens with the amount to the cent, so a rule stored with a sum's float error
- * (0.30000000000000004) opens as 0.3 and saves.
+ * (0.30000000000000004) opens as 0.3 and saves, and one of 123.456 opens as 123.46, not as a text
+ * that reads back as 123456.
  *
  * An edit checks only what it changes, as the runtimes do: a rule an older version stored (no
  * description, a type or a frequency the form does not offer, another profile's account) opens
  * with that select blank and can still have its amount changed.
  */
 import { createSignal } from 'solid-js'
-import { toCents } from '../../../shared/money'
 import { checkRecurringCreate, checkRecurringEdit } from '../../../shared/recurringSchema'
 import { fieldErrorsOf } from '../../../shared/refusal'
 import { createForm } from '../components/form'
 import { api, showToast } from '../core/api'
-import { parseDecimalInput } from '../core/decimalInput'
+import { sentAmount, typedQuantity, writeAmount } from '../core/typedNumber'
 import { localToday } from '../utils/period'
 import type { Form } from '../components/form'
 import type { RecurringTransaction } from '../types/models'
@@ -89,27 +89,20 @@ const blank = (): RecurringFormValues => ({
   notes: '',
 })
 
-/**
- * A number field as typed: a number when it reads as one, the text when it does not, so the rules
- * say what is wrong with it, and null when it is blank.
- */
-function numberOf(text: string): number | string | null {
-  const trimmed = text.trim()
-  if (!trimmed) return null
-  return parseDecimalInput(trimmed) ?? trimmed
-}
-
 /** A select's id, or null for its "none" option. */
 const idOf = (value: string): number | null => (value ? Number(value) : null)
 
 /** The body the dialog sends. Only a transfer goes to a second account. */
-export function recurringBody(values: RecurringFormValues): Record<string, unknown> {
+export function recurringBody(
+  values: RecurringFormValues,
+  stored: { amount: number } | null = null
+): Record<string, unknown> {
   return {
     description: values.description,
-    amount: numberOf(values.amount),
+    amount: sentAmount(values.amount, stored?.amount),
     type: values.type,
     frequency: values.frequency,
-    day_of_month: numberOf(values.day_of_month),
+    day_of_month: typedQuantity(values.day_of_month),
     next_date: values.next_date,
     category_id: idOf(values.category_id),
     account_id: idOf(values.account_id),
@@ -135,12 +128,12 @@ export function createRecurringForm(): RecurringForm {
     initial: blank(),
     check: (values) => {
       const stored = editing()
-      const body = recurringBody(values)
+      const body = recurringBody(values, stored)
       return fieldErrorsOf(stored ? checkRecurringEdit(body, stored) : checkRecurringCreate(body))
     },
     send: async (values) => {
-      const body = recurringBody(values) as Partial<RecurringTransaction>
       const stored = editing()
+      const body = recurringBody(values, stored) as Partial<RecurringTransaction>
       if (stored) {
         await api.updateRecurring(stored.id, body)
         showToast(`Saved your changes to ${ruleName(values.description)}.`, 'success')
@@ -165,8 +158,8 @@ export function createRecurringForm(): RecurringForm {
     form.reset({
       description: rule.description || '',
       // To the cent: a rule stored as 0.30000000000000004 (a sum with a float error) would open
-      // as that text.
-      amount: String(toCents(rule.amount)),
+      // as that text, and one of 123.456 would read back as 123456.
+      amount: writeAmount(rule.amount),
       type: rule.type,
       frequency: rule.frequency,
       day_of_month: text(rule.day_of_month),

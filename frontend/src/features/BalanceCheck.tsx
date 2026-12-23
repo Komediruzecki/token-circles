@@ -26,12 +26,14 @@ import { createResource, createSignal, createUniqueId, For, Show } from 'solid-j
 import { checkDayLabel, dayBefore, overTolerance } from '../../../shared/balanceAnchors'
 import { addDays } from '../../../shared/calendarMonths'
 import { dayOfMoment } from '../../../shared/dateFormat'
+import { toCents } from '../../../shared/money'
 import { Writable } from '../components/WriteGate'
 import { answered } from '../core/answered'
 import { apiGet, apiPost, formatCurrency, toast } from '../core/api'
 import { plainMessage } from '../core/apiError'
 import { listWaiting } from '../core/checkedPeriod'
 import { entityVersion } from '../core/dataVersions'
+import { readAmount } from '../core/typedNumber'
 import { useSheetViewport } from '../core/visualViewport'
 import { dialogFocus } from '../utils/dialogFocus'
 import styles from './BalanceCheck.module.css'
@@ -73,13 +75,10 @@ export function periodLabel(period: AnchorView['period']): string {
   return `${start} to ${checkDayLabel(period.to)}, ${rows}`
 }
 
-/** A typed amount, with a comma read as the decimal point; null when it is not a number. */
-function readAmount(text: string): number | null {
-  const plain = text.trim().replace(/\s/g, '')
-  if (plain === '') return null
-  const normal = plain.includes('.') ? plain.replace(/,/g, '') : plain.replace(',', '.')
-  const value = Number(normal)
-  return Number.isFinite(value) ? Math.round(value * 100) / 100 : null
+/** A typed balance to the cent; null when it is not a number. */
+function readBalance(text: string): number | null {
+  const value = readAmount(text)
+  return value === null ? null : toCents(value)
 }
 
 /** One check, as a dated line: who gave it, and how it compares with the app's count. */
@@ -193,7 +192,7 @@ function TodayForm(props: { accountId: number; onSaved: () => void; onCancel: ()
       data-test-id="balance-check-today-form"
       onSubmit={(e) => {
         e.preventDefault()
-        const balance = readAmount(text())
+        const balance = readBalance(text())
         if (balance === null) {
           setError('Enter the balance as a number, like 1250.00.')
           return
@@ -282,7 +281,7 @@ function OpeningForm(props: {
       data-test-id="balance-check-opening-form"
       onSubmit={(e) => {
         e.preventDefault()
-        const balance = readAmount(text())
+        const balance = readBalance(text())
         if (opened() === '') {
           setError('Enter the day the account opened.')
           return

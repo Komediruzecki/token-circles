@@ -30,11 +30,12 @@ import { useStickyHeader } from '../redesignShell/useStickyHeader'
 import {
   compactMoney,
   niceMax,
-  parseLocaleNumber,
+  readField,
   signedMoney,
   tickMoney,
   useBaseCurrency,
   wholeMoney,
+  writeField,
 } from './calcHelpers'
 import styles from './CalculatorsRedesign.module.css'
 import {
@@ -532,7 +533,7 @@ export default function CompoundRedesign() {
                 }}
                 onSliderChange={(val) => {
                   setPrincipal(val)
-                  setPrincipalRaw(String(val))
+                  setPrincipalRaw(writeField(val, 'amount'))
                 }}
               />
 
@@ -554,7 +555,7 @@ export default function CompoundRedesign() {
                 }}
                 onSliderChange={(val) => {
                   setMonthly(val)
-                  setMonthlyRaw(String(val))
+                  setMonthlyRaw(writeField(val, 'amount'))
                 }}
               />
 
@@ -579,7 +580,7 @@ export default function CompoundRedesign() {
                 }}
                 onSliderChange={(val) => {
                   setRate(val)
-                  setRateRaw(String(val))
+                  setRateRaw(writeField(val, 'quantity'))
                 }}
               />
 
@@ -666,7 +667,7 @@ export default function CompoundRedesign() {
                       onInput={(e) => {
                         const raw = e.currentTarget.value
                         setInflationRaw(raw)
-                        const parsed = parseLocaleNumber(raw, 0)
+                        const parsed = readField(raw, 'quantity')
                         setInflation(Math.max(0, Math.min(15, parsed)))
                       }}
                     />

@@ -13,7 +13,7 @@ import {
 import { fieldErrorsOf } from '../../../../shared/refusal'
 import { createForm } from '../../components/form'
 import { apiPost, apiPut, showToast } from '../../core/api'
-import { numberOf } from './loanForm'
+import { sentAmount, typedAmount, writeAmount } from '../../core/typedNumber'
 import type { Checked } from '../../../../shared/refusal'
 import type { Form } from '../../components/form'
 
@@ -57,17 +57,23 @@ export const BLANK_POLICY: PolicyValues = {
 
 export const BLANK_FEE: FeeValues = { date: '', amount: '', note: '' }
 
-export function policyBody(values: PolicyValues): Record<string, unknown> {
+export function policyBody(
+  values: PolicyValues,
+  saved: { yearly_amount: number } | null = null
+): Record<string, unknown> {
   return {
     name: values.name,
-    yearly_amount: numberOf(values.yearly_amount),
+    yearly_amount: sentAmount(values.yearly_amount, saved?.yearly_amount),
     renewal_date: values.renewal_date,
     until_loan_end: values.until_loan_end ? 1 : 0,
   }
 }
 
-export function feeBody(values: FeeValues): Record<string, unknown> {
-  return { date: values.date, amount: numberOf(values.amount), note: values.note }
+export function feeBody(
+  values: FeeValues,
+  saved: { amount: number } | null = null
+): Record<string, unknown> {
+  return { date: values.date, amount: sentAmount(values.amount, saved?.amount), note: values.note }
 }
 
 export type CostForm<V extends object, S> = Form<V> & {
@@ -93,7 +99,7 @@ function costForm<V extends object, S extends { id: number }>(
     path: string
     blank: V
     valuesOf: (saved: S) => V
-    body: (values: V) => Record<string, unknown>
+    body: (values: V, saved: S | null) => Record<string, unknown>
     checkCreate: (body: unknown) => Checked<object>
     checkEdit: (body: unknown, stored: object) => Checked<object>
     added: (values: V) => string
@@ -105,12 +111,12 @@ function costForm<V extends object, S extends { id: number }>(
   const form = createForm<V>({
     initial: options.blank,
     check: (values) => {
-      const body = options.body(values)
+      const body = options.body(values, editing)
       return fieldErrorsOf(editing ? options.checkEdit(body, editing) : options.checkCreate(body))
     },
     send: async (values) => {
       const base = `/api/loans/${options.loanId()}/${options.path}`
-      const body = options.body(values)
+      const body = options.body(values, editing)
       if (editing) {
         await apiPut(`${base}/${editing.id}`, body)
         showToast(options.changed(values), 'success')
@@ -146,7 +152,7 @@ export function createPolicyForm(options: Options): CostForm<PolicyValues, Saved
     blank: BLANK_POLICY,
     valuesOf: (saved) => ({
       name: saved.name,
-      yearly_amount: String(saved.yearly_amount),
+      yearly_amount: writeAmount(saved.yearly_amount),
       renewal_date: saved.renewal_date,
       until_loan_end: saved.until_loan_end === 1,
     }),
@@ -166,14 +172,14 @@ export function createFeeForm(options: Options): CostForm<FeeValues, SavedFee> {
     blank: BLANK_FEE,
     valuesOf: (saved) => ({
       date: saved.date,
-      amount: String(saved.amount),
+      amount: writeAmount(saved.amount),
       note: saved.note ?? '',
     }),
     body: feeBody,
     checkCreate: checkFeeCreate,
     checkEdit: checkFeeEdit,
     added: (values) =>
-      `Added a fee of ${options.money(Number(numberOf(values.amount)))} to "${options.loanName()}".`,
+      `Added a fee of ${options.money(Number(typedAmount(values.amount)))} to "${options.loanName()}".`,
     changed: () => 'Saved your changes to the fee.',
     failure: "Couldn't save the fee. Try again.",
   })

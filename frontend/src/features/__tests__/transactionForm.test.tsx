@@ -325,7 +325,7 @@ describe('a new entry the form refuses', () => {
   it.each([
     ['an amount of zero', '0', M.amountPositive],
     ['a negative amount', '-5', M.amountPositive],
-    ['an amount with three decimals', '12.345', M.amountCents],
+    ['an amount with three decimals', '1234.567', M.amountCents],
   ])('says what is wrong with %s, under the amount', async (_, amount, message) => {
     await mountPage()
     await openAddForm()

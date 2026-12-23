@@ -123,10 +123,12 @@ describe('effectiveAllocated', () => {
     expect(effectiveAllocated(r, '  ')).toBe(400)
     expect(effectiveAllocated(r, 'abc')).toBe(400)
     expect(effectiveAllocated(r, '-5')).toBe(400)
-    expect(effectiveAllocated(r, '1,234.5')).toBe(400)
+    expect(effectiveAllocated(r, '12.34.56')).toBe(400)
   })
   it('is the draft when it reads, comma or dot', () => {
     expect(effectiveAllocated(r, '250,5')).toBe(250.5)
+    expect(effectiveAllocated(r, '1,234.5')).toBe(1234.5)
+    expect(effectiveAllocated(r, '1.150')).toBe(1150)
     expect(effectiveAllocated(r, ' 99.99 ')).toBeCloseTo(99.99, 10)
     expect(effectiveAllocated(r, '0')).toBe(0)
   })

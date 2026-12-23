@@ -14,6 +14,7 @@ import { addCalendarMonths, paymentsDueBy } from '../../../../shared/loanSchedul
 import ConfirmButton from '../../components/ConfirmButton'
 import { Field, FormNotice, SubmitButton } from '../../components/form'
 import InfoTip from '../../components/InfoTip'
+import { writeAmount } from '../../core/typedNumber'
 import { isTouchPrimary } from '../../utils/dialogFocus'
 import { createExtraPaymentForm } from './extraPaymentForm'
 import styles from './Loans.module.css'
@@ -183,7 +184,7 @@ export default function LoanExtras(props: Props) {
     const month = paymentsDueBy(props.startDate, item.date) || props.nextMonth
     addForm.reset({
       month: String(Math.min(Math.max(1, month), Math.max(1, props.lastMonth))),
-      amount: String(item.amount),
+      amount: writeAmount(item.amount),
       note: '',
       paid_on: props.followsBank ? item.date : '',
     })

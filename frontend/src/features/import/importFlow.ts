@@ -61,6 +61,7 @@ import {
   filterCounts as filterCountsPure,
   visibleRowIndices as visibleRowIndicesPure,
 } from './previewFilter'
+import { keptBalances, sentBalances } from './typedBalances'
 import type { ImportPlannerRules } from '../../../../shared/bankImport/rulesSpec'
 import type { CheckedPeriodList } from '../../../../shared/checkedPeriod'
 import type { RowFiling } from '../../../../shared/filing/planFiling'
@@ -1162,7 +1163,7 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
     setCategoryTypes(start.categoryTypes ?? {})
     setPickedTypes(new Set(start.pickedCategoryTypes))
     setAccountTypes(start.accountTypes)
-    setAccountBalances(start.accountBalances)
+    setAccountBalances(keptBalances(start.accountBalances))
     setAccountBalanceDates(start.accountBalanceDates)
     setUniversalStartDate(start.startDate)
     setMirroredChoice(start.handling.mirroredMoves ?? null)
@@ -1213,7 +1214,7 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
           category_types: categoryTypes(),
           picked_types: [...pickedTypes()],
           account_types: accountTypes(),
-          account_balances: accountBalances(),
+          account_balances: sentBalances(accountBalances()),
           account_balance_dates: accountBalanceDates(),
           start_date: universalStartDate(),
           handling: importHandling(),
@@ -1321,7 +1322,7 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
           categoryTypes: categoryTypes(),
           pickedCategoryTypes: [...pickedTypes()],
           accountTypes: accountTypes(),
-          accountBalances: accountBalances(),
+          accountBalances: sentBalances(accountBalances()),
           accountBalanceDates: accountBalanceDates(),
           defaultCurrency: getLocalCurrency(),
           handling: importHandling(),
@@ -2831,7 +2832,7 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
       categoryTypes: categoryTypes(),
       pickedCategoryTypes: [...pickedTypes()],
       accountTypes: accountTypes(),
-      accountBalances: accountBalances(),
+      accountBalances: sentBalances(accountBalances()),
       accountBalanceDates: accountBalanceDates(),
       // Currency for any accounts this import creates: the user's base currency
       // (Settings; EUR by default) instead of a hard-coded USD.

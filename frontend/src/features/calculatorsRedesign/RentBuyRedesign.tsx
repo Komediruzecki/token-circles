@@ -32,16 +32,18 @@ import {
   compactMoney,
   computeRentBuy,
   DEFAULT_RENT_BUY_INPUT,
-  parseLocaleNumber,
+  readField,
   signedAxis,
   tickMoney,
   useBaseCurrency,
   wholeMoney,
+  writeField,
 } from './calcHelpers'
 import styles from './CalculatorsRedesign.module.css'
 import MobileVerdictBar from './MobileVerdictBar'
 import SliderNumberField from './SliderNumberField'
 import type { LabelRequest, TooltipEntry } from '../../components/charts'
+import type { NumberKind } from '../../core/typedNumber'
 import type * as Models from '../../types/models'
 import type { RentBuyInput } from './calcHelpers'
 
@@ -66,6 +68,37 @@ interface FormStrings {
   insurance: string
   maintenance: string
   hoa: string
+}
+
+/** What each field holds: money, or a rate or a count of years. */
+const KINDS: Record<keyof FormStrings, NumberKind> = {
+  rentMonthly: 'amount',
+  rentIncrease: 'quantity',
+  investReturn: 'quantity',
+  appreciation: 'quantity',
+  horizon: 'quantity',
+  homePrice: 'amount',
+  downPayment: 'amount',
+  loanTerm: 'quantity',
+  interestRate: 'quantity',
+  propertyTax: 'amount',
+  insurance: 'amount',
+  maintenance: 'quantity',
+  hoa: 'amount',
+}
+
+/**
+ * A saved value as its field shows it. The page saves numbers, which are written for their kind: a
+ * rent saved as 123.456 opens as "123.46", which the field reads back as itself. A text kept by an
+ * older version is read as that version read it (its first comma the decimal point, then up to
+ * the first character that is not part of a number), so "250.000" stays the 250 it was.
+ */
+function savedText(key: keyof FormStrings, saved: unknown): string | null {
+  if (typeof saved === 'number')
+    return Number.isFinite(saved) ? writeField(saved, KINDS[key]) : null
+  if (typeof saved !== 'string' || saved.trim() === '') return null
+  const before = Number.parseFloat(saved.trim().replace(',', '.'))
+  return Number.isFinite(before) ? writeField(before, KINDS[key]) : null
 }
 
 const DEFAULT_STRINGS: FormStrings = {
@@ -130,6 +163,9 @@ export default function RentBuyRedesign(props: Props) {
 
   const mode = (): CalcMode => (advOpen() ? 'advanced' : 'simple')
 
+  /** The numbers the page opened with: a field still showing one as it opened stands for it. */
+  const opened: Partial<Record<keyof FormStrings, number>> = {}
+
   onMount(() => {
     try {
       const saved = localStorage.getItem('rentBuyCalculatorSettings')
@@ -137,13 +173,11 @@ export default function RentBuyRedesign(props: Props) {
         const parsed = JSON.parse(saved) as Partial<Record<keyof FormStrings, unknown>>
         const next: FormStrings = { ...DEFAULT_STRINGS }
         for (const key of Object.keys(DEFAULT_STRINGS) as (keyof FormStrings)[]) {
-          const val = parsed[key]
-          if (
-            (typeof val === 'string' && val.trim() !== '') ||
-            (typeof val === 'number' && Number.isFinite(val))
-          ) {
-            next[key] = String(val)
-          }
+          const text = savedText(key, parsed[key])
+          if (text === null) continue
+          next[key] = text
+          const value = parsed[key]
+          if (typeof value === 'number') opened[key] = value
         }
         setForm(next)
       }
@@ -156,21 +190,27 @@ export default function RentBuyRedesign(props: Props) {
 
   const parsedInput = createMemo<RentBuyInput>(() => {
     const f = form()
-    const horizon = Math.max(1, Math.min(50, Math.round(parseLocaleNumber(f.horizon, 30)) || 30))
+    /** A field as typed, or the saved number while the field still shows it as it opened. */
+    const read = (key: keyof FormStrings, fallback: number): number => {
+      const kept = opened[key]
+      if (kept !== undefined && f[key] === writeField(kept, KINDS[key])) return kept
+      return readField(f[key], KINDS[key], fallback)
+    }
+    const horizon = Math.max(1, Math.min(50, Math.round(read('horizon', 30)) || 30))
     return {
-      rentMonthly: parseLocaleNumber(f.rentMonthly, 0),
-      rentIncrease: parseLocaleNumber(f.rentIncrease, 0),
-      investReturn: parseLocaleNumber(f.investReturn, 7),
-      appreciation: parseLocaleNumber(f.appreciation, 0),
+      rentMonthly: read('rentMonthly', 0),
+      rentIncrease: read('rentIncrease', 0),
+      investReturn: read('investReturn', 7),
+      appreciation: read('appreciation', 0),
       horizon,
-      homePrice: parseLocaleNumber(f.homePrice, 0),
-      downPayment: parseLocaleNumber(f.downPayment, 0),
-      loanTerm: Math.max(0, Math.round(parseLocaleNumber(f.loanTerm, 0))),
-      interestRate: parseLocaleNumber(f.interestRate, 0),
-      propertyTax: parseLocaleNumber(f.propertyTax, 0),
-      insurance: parseLocaleNumber(f.insurance, 0),
-      maintenance: parseLocaleNumber(f.maintenance, 0),
-      hoa: parseLocaleNumber(f.hoa, 0),
+      homePrice: read('homePrice', 0),
+      downPayment: read('downPayment', 0),
+      loanTerm: Math.max(0, Math.round(read('loanTerm', 0))),
+      interestRate: read('interestRate', 0),
+      propertyTax: read('propertyTax', 0),
+      insurance: read('insurance', 0),
+      maintenance: read('maintenance', 0),
+      hoa: read('hoa', 0),
     }
   })
 
@@ -596,7 +636,7 @@ export default function RentBuyRedesign(props: Props) {
                   updateField('rentMonthly', raw)
                 }}
                 onSliderChange={(val) => {
-                  updateField('rentMonthly', String(val))
+                  updateField('rentMonthly', writeField(val, 'amount'))
                 }}
               />
 
@@ -678,7 +718,7 @@ export default function RentBuyRedesign(props: Props) {
                   updateField('homePrice', raw)
                 }}
                 onSliderChange={(val) => {
-                  updateField('homePrice', String(val))
+                  updateField('homePrice', writeField(val, 'amount'))
                 }}
               />
 
@@ -698,7 +738,7 @@ export default function RentBuyRedesign(props: Props) {
                   updateField('downPayment', raw)
                 }}
                 onSliderChange={(val) => {
-                  updateField('downPayment', String(val))
+                  updateField('downPayment', writeField(val, 'amount'))
                 }}
               />
 
