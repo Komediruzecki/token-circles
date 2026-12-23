@@ -16,10 +16,7 @@
  * twice. Local-first has no server and no account to move; its first week runs on Playwright's
  * page.clock instead (the journey spec shows how), and never on both.
  */
-import { execFileSync } from 'node:child_process'
-import { existsSync } from 'node:fs'
 import { request } from 'node:http'
-import { resolve } from 'node:path'
 import {
   ageSeconds,
   DAILY_CRON,
@@ -31,6 +28,7 @@ import {
   zoneAtNine,
   zoneStatement,
 } from '../../../worker/scripts/time-machine.ts'
+import { localD1 } from '../local-d1.ts'
 import type { WeekRow, WeekState } from '../../../worker/scripts/time-machine.ts'
 
 /** A mail as the mailbox lists it. */
@@ -55,10 +53,6 @@ export interface MachineOptions {
   apiBase: string
   /** The local mailbox, such as http://127.0.0.1:8837. */
   mailBase: string
-  /** worker/, where wrangler and its local D1 live. Found from the working directory if unset. */
-  workerDir?: string
-  /** The Worker's --persist-to, when it has one. Defaults to WRANGLER_PERSIST_TO. */
-  persistTo?: string
   /** The clock. Always the real one, except in this harness's own unit test. */
   now?: () => number
 }
@@ -70,7 +64,6 @@ const sleep = (ms: number) =>
   new Promise<void>((done) => {
     setTimeout(done, ms)
   })
-const sleepSync = (ms: number) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms)
 
 /**
  * One GET over node:http, which runs the same under Playwright, plain Node and jsdom. A connection
@@ -100,14 +93,6 @@ export function httpGet(
   })
 }
 
-function findWorkerDir(): string {
-  for (const dir of [resolve(process.cwd(), 'worker'), resolve(process.cwd(), '..', 'worker')]) {
-    // eslint-disable-next-line security/detect-non-literal-fs-filename -- derived from cwd, not input
-    if (existsSync(resolve(dir, 'wrangler.jsonc'))) return dir
-  }
-  throw new Error(`worker/ not found from ${process.cwd()}: run from the repo root or frontend/`)
-}
-
 /** Every link in a mail's HTML, in order, each once. */
 export function linksOf(mail: Pick<Mail, 'html'>): string[] {
   const found = [...mail.html.matchAll(/href="([^"]*)"/g)].map((m) => m[1].replaceAll('&amp;', '&'))
@@ -115,46 +100,15 @@ export function linksOf(mail: Pick<Mail, 'html'>): string[] {
 }
 
 export function timeMachine(options: MachineOptions) {
-  const workerDir = options.workerDir ?? findWorkerDir()
-  const persistTo = options.persistTo ?? process.env.WRANGLER_PERSIST_TO
   const now = options.now ?? Date.now
-  const wrangler = resolve(workerDir, 'node_modules', '.bin', 'wrangler')
-
-  /**
-   * One `wrangler d1 execute --local` against the D1 the Worker serves from. The Worker holds the
-   * same file, so a statement can land on SQLITE_BUSY: retried. The statements of one call land
-   * together or not at all, which tests/db.ts does not promise.
-   */
-  function d1(command: string): { results: unknown[] }[] {
-    const args = ['d1', 'execute', 'finance-manager', '--local', '--json', '--command', command]
-    if (persistTo) args.push('--persist-to', persistTo)
-    let last: unknown
-    for (let attempt = 0; attempt < 10; attempt++) {
-      try {
-        const out = execFileSync(wrangler, args, {
-          cwd: workerDir,
-          stdio: 'pipe',
-          maxBuffer: 64 * 1024 * 1024,
-        }).toString()
-        return JSON.parse(out) as { results: unknown[] }[]
-      } catch (err) {
-        last = err
-        const e = err as { stderr?: Buffer; stdout?: Buffer }
-        const text = `${String(e.stderr ?? '')}${String(e.stdout ?? '')}`
-        if (!text.includes('SQLITE_BUSY') && !text.includes('database is locked')) throw err
-        sleepSync(250 * (attempt + 1))
-      }
-    }
-    throw last
-  }
-
-  const rows = <T>(sql: string): T[] => (d1(sql)[0]?.results ?? []) as T[]
+  const { sql, sqlRows } = localD1(options.apiBase)
 
   /** The account at `email` and its first week, or null when there is none. */
-  const account = (email: string): WeekRow | null => rows<WeekRow>(weekRowSql(email))[0] ?? null
+  const account = async (email: string): Promise<WeekRow | null> =>
+    (await sqlRows<WeekRow>(weekRowSql(email)))[0] ?? null
 
-  function state(email: string): WeekState {
-    const row = account(email)
+  async function state(email: string): Promise<WeekState> {
+    const row = await account(email)
     if (!row) throw new Error(`no account at ${email}`)
     return describeWeek(row, now())
   }
@@ -165,15 +119,19 @@ export function timeMachine(options: MachineOptions) {
    * checks day 0 is still that, so asking twice lands once. Reload the app's pages after a move:
    * a page keeps what it read.
    */
-  function moveTo(email: string, day: number, at?: string): { moved: number; state: WeekState } {
-    const row = account(email)
+  async function moveTo(
+    email: string,
+    day: number,
+    at?: string
+  ): Promise<{ moved: number; state: WeekState }> {
+    const row = await account(email)
     if (!row) throw new Error(`no account at ${email}`)
     if (!row.day_zero) {
       throw new Error(`${email} has no day 0 yet: its address is confirmed by the link in its mail`)
     }
     const moved = moveBy(ageSeconds(row.day_zero, now()), targetSeconds(row.day_zero, day, at))
-    if (moved > 0) d1(moveStatements(row.id, moved, row.day_zero).join(';\n'))
-    return { moved, state: state(email) }
+    if (moved > 0) await sql(moveStatements(row.id, moved, row.day_zero).join(';\n'))
+    return { moved, state: await state(email) }
   }
 
   /**
@@ -186,9 +144,9 @@ export function timeMachine(options: MachineOptions) {
    */
   async function fire(email?: string): Promise<void> {
     const at = now()
-    const row = email === undefined ? null : account(email)
+    const row = email === undefined ? null : await account(email)
     if (email !== undefined && !row) throw new Error(`no account at ${email}`)
-    if (row) d1(zoneStatement(row.id, zoneAtNine(at)))
+    if (row) await sql(zoneStatement(row.id, zoneAtNine(at)))
     try {
       const query = new URLSearchParams({ cron: DAILY_CRON, time: String(at) })
       const url = `${options.apiBase}/cdn-cgi/handler/scheduled?${query.toString()}`
@@ -197,7 +155,7 @@ export function timeMachine(options: MachineOptions) {
         throw new Error(`the daily job answered ${String(res.status)}: ${res.body.slice(0, 200)}`)
       }
     } finally {
-      if (row) d1(zoneStatement(row.id, row.time_zone))
+      if (row) await sql(zoneStatement(row.id, row.time_zone))
     }
   }
 
@@ -250,7 +208,6 @@ export function timeMachine(options: MachineOptions) {
   }
 
   return {
-    rows,
     account,
     state,
     moveTo,

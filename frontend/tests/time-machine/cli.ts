@@ -30,7 +30,7 @@ const MAILBOX = `http://127.0.0.1:${String(MAIL_PORT)}`
 const FRONTEND = resolve(import.meta.dirname, '..', '..')
 const WORKER = resolve(FRONTEND, '..', 'worker')
 
-const machine = timeMachine({ apiBase: API, mailBase: MAILBOX, workerDir: WORKER })
+const machine = timeMachine({ apiBase: API, mailBase: MAILBOX })
 
 const USAGE = `Usage, from frontend/:
   pnpm run time-machine up                          start the mailbox, the Worker and the app
@@ -228,7 +228,7 @@ async function main(argv: string[]): Promise<void> {
       const { value: at, rest } = option(args, 'at')
       const [email, n] = rest
       if (!email || n === undefined || Number.isNaN(Number(n))) fail(USAGE)
-      const { moved, state } = machine.moveTo(email, Number(n), at)
+      const { moved, state } = await machine.moveTo(email, Number(n), at)
       const hours = (moved / 3600).toFixed(2)
       console.info(moved > 0 ? `Moved ${hours} hours back.` : 'Already there: nothing moved.')
       printState(state)
@@ -251,7 +251,7 @@ async function main(argv: string[]): Promise<void> {
     case 'state': {
       const [email] = args.filter((a) => a !== '--json')
       if (!email) fail(USAGE)
-      const state = machine.state(email)
+      const state = await machine.state(email)
       if (args.includes('--json')) console.info(JSON.stringify(state, null, 2))
       else printState(state)
       return

@@ -151,12 +151,12 @@ test.describe('the first week of a new account', () => {
       await page.locator('#login-password').fill(PASSWORD)
       await page.locator('button[type="submit"]').click()
       await expect(page.getByTestId('check-inbox-address')).toHaveText(email, { timeout: 30_000 })
-      expect(machine.state(email).dayZero, 'no day 0 before the link').toBeNull()
+      expect((await machine.state(email)).dayZero, 'no day 0 before the link').toBeNull()
 
       await openConfirmLink(page, confirmLink(await machine.waitForMail(email, CONFIRM)))
       await setUpWithoutStatement(page)
       await machine.waitForMail(email, WELCOME)
-      const day0 = machine.state(email)
+      const day0 = await machine.state(email)
       expect(day0.dayZero).not.toBeNull()
       expect(day0.day).toBe(0)
       expect(day0.mails).toEqual({
@@ -168,11 +168,13 @@ test.describe('the first week of a new account', () => {
       await open(page, 'settings', 'settings-week-one')
 
       // Day 1: nothing is due.
-      expect(machine.moveTo(email, 1).state.day).toBe(1)
+      expect((await machine.moveTo(email, 1)).state.day).toBe(1)
       expect(await fireFor(email)).toEqual([])
 
       // Day 2: the mail on exporting a year of statements, once, linking to this run's app.
-      expect(machine.moveTo(email, 2).state.mails.day2).toBe('due: the next daily job sends it')
+      expect((await machine.moveTo(email, 2)).state.mails.day2).toBe(
+        'due: the next daily job sends it'
+      )
       const before = await machine.lastMailId(email)
       await machine.fire(email)
       const day2 = await machine.waitForMail(email, DAY2, { after: before })
@@ -186,15 +188,17 @@ test.describe('the first week of a new account', () => {
       expect(new URL(stop as string).searchParams.get('list')).toBe('week-one')
       expect(day2.headers?.['List-Unsubscribe']).toBe(`<${stop as string}>`)
       expect(await fireFor(email), 'a second run sends it no second time').toEqual([])
-      expect(machine.state(email).mails.day2).toMatch(/^went at .* UTC, day 2\.\d\d$/)
+      expect((await machine.state(email)).mails.day2).toMatch(/^went at .* UTC, day 2\.\d\d$/)
 
       // Still day 2: the first statement, imported.
       await importStatement(page, STATEMENT(['2026-07-01', '2026-07-02', '2026-07-03']))
-      expect(machine.state(email).mails.day7).toBe('not yet: due from day 7')
+      expect((await machine.state(email)).mails.day7).toBe('not yet: due from day 7')
 
       // Day 7: what the first import found, and the week is over.
       await open(page, 'settings', 'settings-week-one')
-      expect(machine.moveTo(email, 7).state.mails.day7).toBe('due: the next daily job sends it')
+      expect((await machine.moveTo(email, 7)).state.mails.day7).toBe(
+        'due: the next daily job sends it'
+      )
       const sent = await fireFor(email)
       expect(sent).toEqual([DAY7])
       expect(await fireFor(email)).toEqual([])
@@ -212,7 +216,7 @@ test.describe('the first week of a new account', () => {
     const email = newAddress('stop')
     try {
       await signUpAndConfirm(ctx, email)
-      machine.moveTo(email, 2)
+      await machine.moveTo(email, 2)
       const before = await machine.lastMailId(email)
       await machine.fire(email)
       const day2 = await machine.waitForMail(email, DAY2, { after: before })
@@ -224,17 +228,17 @@ test.describe('the first week of a new account', () => {
       // The link only asks; the button stops.
       await page.goto(stop as string)
       await expect(page.getByRole('heading', { name: 'Stop first-week mails?' })).toBeVisible()
-      expect(machine.state(email).mails.day7).toBe('not yet: due from day 7')
+      expect((await machine.state(email)).mails.day7).toBe('not yet: due from day 7')
       await page.getByRole('button', { name: 'Unsubscribe' }).click()
       await expect(page.getByRole('heading', { name: 'First-week mails are off' })).toBeVisible()
-      expect(machine.state(email).mails.day7).toBe('stopped: first-week mails are off')
+      expect((await machine.state(email)).mails.day7).toBe('stopped: first-week mails are off')
 
       // An import that would have made the day-7 mail due.
       await bootApp(ctx, 'server', email)
       await importStatement(page, STATEMENT(['2026-07-01', '2026-07-02', '2026-07-03']))
-      machine.moveTo(email, 7)
+      await machine.moveTo(email, 7)
       expect(await fireFor(email)).toEqual([])
-      expect(machine.state(email).mails.day7).toBe('stopped: first-week mails are off')
+      expect((await machine.state(email)).mails.day7).toBe('stopped: first-week mails are off')
     } finally {
       await deleteAccount(ctx, email)
     }
