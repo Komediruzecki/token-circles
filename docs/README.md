@@ -42,7 +42,8 @@ that are not negotiable.
 
 ## Languages
 
-- [Languages](plans/languages.md): the plan for English and Croatian, then more, on the web and in the native app, and the rule until then: English everywhere
+- [Languages](languages.md): how to write a text, a number or a date so that it can be translated, and what checks it
+- [The plan for them](plans/languages.md): English and Croatian, then more, on the web and in the native app, and the rule until then: English everywhere
 
 ## Croatian pay
 

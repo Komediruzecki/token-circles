@@ -1,0 +1,136 @@
+# Languages: writing a text, a number or a date
+
+The app is in English, and built so that Croatian and more can follow. What is still to do, and the
+rules of Croatian itself, are in [the plan](plans/languages.md). This is how to write something so that
+it can be translated.
+
+## A text
+
+A screen keeps its texts beside itself, in `<name>.messages.ts`
+([the first one](../frontend/src/features/settings/appearance.messages.ts)):
+
+```ts
+const EN = {
+  title: 'Entries',
+  from: 'Paid from {account}',
+  count: plural({ one: '{n} entry', other: '{n} entries' }),
+  kept: select({ phone: 'Kept on this phone', browser: 'Kept in this browser' }),
+} as const;
+
+export type EntriesMessages = typeof EN;
+export const ENTRIES = /* @__PURE__ */ defineCopy('i18n:entries', EN);
+```
+
+and reads them as `ENTRIES.title`, `ENTRIES.from({ account })`, `ENTRIES.count(12)` and
+`ENTRIES.kept('phone')`. A name it does not have, or a missing `account`, fails the typecheck.
+
+- **A whole sentence each.** Never one put together from pieces: other languages order their words
+  differently. A count is a `plural`, a place in a row an `ordinal`, a choice between sentences a
+  `select`.
+- **Read it where it is drawn:** in the JSX, a memo or a function. A list at the top of a file
+  (`const TABS = [{ label: ENTRIES.title }]`) reads it once, in English, for good. Write
+  `get label() { return ENTRIES.title }` there. A `const title = ENTRIES.title` in a component is read
+  once too.
+- **A name stands on its own:** "Town: {town}", not "Rates in {town}". Croatian changes a name inside a
+  sentence, and `{town}` cannot.
+- **A number goes in written:** `{n}` is plain digits, so pass a big or a broken one through a format
+  (`ENTRIES.count(n, { n: formatNumber(n) })`).
+- **What the checks say when they refuse** is a text like any other
+  ([settingsSchema.messages.ts](../shared/settingsSchema.messages.ts)). Both runtimes read it, each in
+  the language of the moment.
+
+## A number, an amount, a date
+
+All of them come from [shared/i18n/format.ts](../shared/i18n/format.ts) and
+[shared/dateFormat.ts](../shared/dateFormat.ts). Only the mails and the log have formats of their own.
+
+| Write                                     | English              | Croatian           |
+| ----------------------------------------- | -------------------- | ------------------ |
+| `formatMoney(1234.5, 'EUR')`              | €1,234.50            | 1.234,50 €         |
+| `formatAmount(1234.5)`                    | 1,234.50             | 1.234,50           |
+| `formatNumber(1234.5)`                    | 1,234.5              | 1.234,5            |
+| `formatFixed(3.5, 2)`, never `toFixed`    | 3.50                 | 3,50               |
+| `formatPercent(12)`                       | 12%                  | 12 %               |
+| `formatDate('2026-11-04')`                | 4 Nov 2026           | 4. stu 2026.       |
+| `formatDate('2026-11-04', 'dayLong')`     | 4 November 2026      | 4. studenoga 2026. |
+| `formatDate('2026-11', 'monthLong')`      | November 2026        | studeni 2026.      |
+| `monthName(11, 'long')`, `weekdayName(3)` | November, Wed        | studeni, sri       |
+| `formatList(['a', 'b', 'c'])`             | a, b and c           | a, b i c           |
+| `names.sort(compareText)`                 | as the device has it | Č after C          |
+
+A field people type into is filled with `formatInField` or `writeAmount`, and read back with
+`readAmount`, which takes both marks. An `<input type="number">` takes a dot in every language and is
+empty with a comma: give it the plain number.
+
+## Seeing it in another language
+
+Add `?language=en-XA` to an address of the dev site or a local one. That is the test language: every
+text is in brackets, a third longer and written with accents, and a number reads 1٬234٫5. **A word
+that still looks normal has not moved to a messages file.** `?language=hr` shows Croatian numbers and
+dates, and Croatian texts once there are any. It lasts until the page loads again without it.
+Production has English alone.
+
+## Moving a part of the app
+
+1. Move its texts to a messages file, letter for letter. Its numbers made with `toFixed` or a `%` in the
+   code go to a format, and an amount whose sign the code puts in front (`currencySymbol(c) + …`) to
+   `formatMoney`: Croatian writes the sign after.
+2. Read each where it is needed. Twelve of the checks in `shared/` put their messages in a table as they
+   load (`quantity({ missing: M.shares })`): `textsReadLate.test.ts` names each line once the texts have
+   moved, and a function goes there instead.
+3. Commit, then ask what changed: `node frontend/scripts/i18n-english-diff.mjs origin/main`. A text it
+   names must read as it did. Put its answer in the pull request.
+4. Test the screen in the test language: `unmovedTexts(root, theirs)` lists the words outside the
+   brackets, and `theirs` is what a person wrote
+   ([an example](../frontend/src/features/__tests__/settingsAppearanceTexts.test.tsx)).
+
+## Which language it is
+
+`language()` answers, in every place that writes:
+
+- **On a page** it is a signal ([core/language.ts](../frontend/src/core/language.ts)), so what is drawn
+  follows it. `<html lang>` does too.
+- **In the API** it is the request's own ([request-language.ts](../worker/src/request-language.ts)): the
+  one the page names in `X-Language`, else English. The account API, MCP, the cron and every mail are in
+  English.
+- **The account** keeps the one its app last started in (`users.language`), for the mails.
+
+## A translation
+
+`<name>.messages.hr.ts`, beside the English, with the same names:
+
+```ts
+registerCatalog('i18n:entries.hr', {
+  title: 'Stavke',
+  from: 'Plaćeno s računa: {account}',
+  count: plural({ one: '{n} stavka', few: '{n} stavke', other: '{n} stavki' }),
+  kept: select({ phone: 'Na ovom telefonu', browser: 'U ovom pregledniku' }),
+} satisfies Translation<EntriesMessages>);
+```
+
+A page finds it by its name and loads it only when it is in Croatian. A text it lacks reads in English.
+When the English of a translated text changes, name it in the third argument,
+`{ stale: ['title'] }`: it reads in English until it is translated again.
+
+To do with the first ones:
+
+- **The Worker has no search by name.** It needs a list of imports for the shared ones, and a test that
+  none is missing.
+- **The service worker** keeps every file of a build for offline use. Leave the translations out of that
+  list, or everybody downloads them.
+- **Two web workers** (`frontend/src/workers/`) start in English: tell them the language when their texts
+  move.
+- **Two requests** go past `apiFetch` and name no language: `SupportContact.tsx`, `BillingPlans.tsx`.
+- **What the API answered** before a change of language stays as it was until it is asked for again.
+- **Lists the API sorts by name** (`ORDER BY name`) put Č after Z.
+
+## What checks it
+
+| Test                                   | Fails on                                                                                 |
+| -------------------------------------- | ---------------------------------------------------------------------------------------- |
+| The typecheck                          | A text that is missing, one too many, or of another kind; a value left out               |
+| `core/__tests__/i18nCatalogs.test.ts`  | A place or a plural form missing from a translation, an em dash, _tvoj_, English left in |
+| `textsReadLate.test.ts`                | A text, a number or a date read while its file loads                                     |
+| `formatsInOnePlace.test.ts`            | `Intl`, `toLocaleString`, a month's name or a sort of names anywhere else. Not `toFixed` |
+| `englishOnlyCopy.test.ts`              | A Croatian or German word in the English app                                             |
+| `worker/test/request-language.test.ts` | An answer in another request's language, a mail not in English                           |

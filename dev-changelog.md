@@ -9,6 +9,47 @@ All notable changes to Token Circles are documented here. The format is based on
 
 ## [Unreleased]
 
+### The app can be written in more than one language
+
+- **Why.** Croatian is wanted next to English, on the web and in the native app
+  ([docs/plans/languages.md](docs/plans/languages.md)). This is the base for it. Nobody is offered
+  another language yet, and the English is the same letter for letter. How to write a text, a number or
+  a date from here on: [docs/languages.md](docs/languages.md).
+- **Texts** (`shared/i18n/copy.ts`, from MercuryPitch). A screen keeps its English in
+  `<name>.messages.ts`, typed, and a translation is a second file of the same shape. Every read asks
+  `language()` again; a text a translation lacks reads in English. Moved so far: Settings, Appearance, and
+  what the settings check says.
+- **Formats** (`shared/i18n/format.ts`, `shared/dateFormat.ts`). Every number, amount, percentage, date,
+  month name and list is written there, and names are sorted by `compareText`. About 110 spelled out
+  `'en-US'` or `'en-GB'`, some followed the device, and fifteen files had months of their own.
+  `formatsInOnePlace.test.ts` (it was `datesThroughOneFormatter`) finds one written anywhere else. What
+  followed the device matches the amounts beside it now: the sign before a price in the subscription
+  catalog and in the two card makers ("US$" on a British device), and the numbers up the Tags chart. A
+  period typed into the address with a day that does not exist (`to=2026-02-31`) shows it as typed, where
+  its label said 3 March.
+- **The page** (`core/language.ts`) is in English unless its address asks for another
+  (`?language=en-XA`, `?language=hr`), which a production build ignores: it has no other language in it. The
+  texts of one load before the first screen, for three seconds at most, and only for who reads it. The
+  first download grows by 1.9 kB for the layer itself, to 97.0 of its 100 kB.
+- **The API** (`worker/src/request-language.ts`) runs each request in the language its `X-Language`
+  names, through `AsyncLocalStorage`, and in English when it names none. The account keeps the one its app
+  last started in (`users.language`, migration 0079), for the mails, which stay in English until they are
+  translated. Production answers in English alone.
+- **`PUT /api/settings` no longer checks `language`** (en, de, fr or es), which nothing read. A client
+  that sends one is not refused: it is kept like any key the API doesn't know.
+- **Checks.** Each text is held to `shared/i18n/catalogRules.ts`, `textsReadLate.test.ts` finds one read
+  while its file loads, `unmovedTexts()` lists what a screen drawn in the test language still has outside
+  its brackets, and `frontend/scripts/i18n-english-diff.mjs` says whether a move changed a word.
+
+### The API's PDF reports print every name
+
+- A category called "Kuća" ended `GET /api/reports/monthly-pdf` and the other PDF reports in a 500:
+  they were drawn with Helvetica, which has no letter beyond western Europe's. They are drawn with Inter,
+  as the app's own are, cut to Latin, Greek and Cyrillic (`worker/src/fonts/`). A character it lacks
+  prints as "?", so no name can end a report.
+- pdf-lib reads the font through `worker/src/trueType.ts`, 120 lines for the two files we ship, instead of
+  fontkit's 700 kB in every start of the API. The Worker grows by 80 kB, zipped.
+
 ### English everywhere, until another language is whole
 
 - **Why.** Gross to Net put a payslip's Croatian word beside each of its own ("bruto", "MIO I",

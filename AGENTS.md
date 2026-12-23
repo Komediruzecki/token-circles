@@ -72,6 +72,10 @@ only (`git tag -a`). Migrations apply before each deploy.
 **Tests.** `worker/` and `frontend/` each run `vitest run`. New behaviour needs a test that fails
 without the change; a guard needs a test that fails when the guard is removed.
 
+**Numbers, dates and texts go through one place each.** A number, an amount, a date or a list is written
+by `shared/i18n/format.ts` and `shared/dateFormat.ts`, never by `toLocaleString` or `Intl` on the page. A
+new screen keeps its texts in `<name>.messages.ts`. How: [docs/languages.md](docs/languages.md).
+
 **No emojis.** Not in components, buttons, headings, labels, logs, commit messages, or docs. Use an
 SVG icon — reuse one from the file you are editing, or add a new icon component.
 

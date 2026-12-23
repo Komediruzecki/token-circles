@@ -59,6 +59,8 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Retirement asks for your birth month with two menus.** In Firefox and in Safari on a Mac it was an empty box that turned "May 1985" down.
 - **What didn't load can't be saved over.** When Retirement, the counterparties' groups or your bank rules hadn't come in, a change there could replace everything you had stored. An entry you lent could lose its person the same way.
 - **Change category waits for your pick.** On several entries it opened on "No category", so Apply alone took the category off all of them.
+- **A PDF report from the API prints every name.** A Croatian, Greek or Cyrillic letter in a category's name used to end it in an error.
+- **A price in the subscription list looks like every other amount.** On a device in British English, dollars stood there as US$.
 
 ## [6.0.3] — 2026-12-24
 
