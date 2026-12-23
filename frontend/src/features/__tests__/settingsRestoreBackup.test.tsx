@@ -14,7 +14,7 @@ import { setCurrentProfile } from '../../core/appStore'
 import { confirmRequests, resolveConfirm } from '../../core/confirmStore'
 import { __resetDataVersionsForTest } from '../../core/dataVersions'
 import { setSettingsTab } from '../../core/settingsStore'
-import { getDB } from '../../core/storage/idb'
+import { getDB, IndexedDBAdapter } from '../../core/storage/idb'
 import { getStorageAdapter, resetAdapter } from '../../core/storage/storageFactory'
 import { removeToast, toasts } from '../../core/toastStore'
 
@@ -91,7 +91,7 @@ async function restore(data: unknown) {
 
 describe('a backup restored in Settings', () => {
   it('opens the profile that was open', async () => {
-    const adapter = await getStorageAdapter()
+    const adapter = new IndexedDBAdapter()
     await adapter.createProfile('Cabin')
     const db = await getDB()
     const cabin = async () =>

@@ -216,6 +216,12 @@ export default defineConfig(({ command, mode }) => {
           // A request wrangler dev dropped before the Worker saw it goes out once more. Dev and
           // test only, like this proxy (src/devProxyResend.ts).
           ...resendWhatWranglerDropped(process.env.API_PROXY_TARGET || 'http://127.0.0.1:8787'),
+          // With VITE_API_URL set, the app is on its own address and the API on another, as on a
+          // deployed site. The page's address then answers a page's /api request 404, as it does
+          // there. A browser marks those with Sec-Fetch-Mode; a spec's own requests, which carry
+          // no such mark, still pass.
+          bypass: (req) =>
+            process.env.VITE_API_URL && req.headers['sec-fetch-mode'] ? false : undefined,
         },
         // Settings → API access prints this origin's /mcp as the endpoint to paste into an MCP
         // client. Without the proxy that URL answers with the SPA's index.html, and the client
