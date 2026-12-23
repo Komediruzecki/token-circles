@@ -44,7 +44,7 @@ import {
 import { clickLogout, expectNoLogout, expectSignedIn } from './signed-in'
 import type { Boot } from './boot'
 import { accountMade, confirmAccount, sql, sqlRows } from './db'
-import { E2E_API_BASE, E2E_BASE } from './e2e-constants'
+import { E2E_APP_API_BASE, E2E_BASE } from './e2e-constants'
 
 // eslint-disable-next-line sonarjs/no-hardcoded-passwords -- local throwaway fixture account
 const PASSWORD = 'confirm-link-spec-password-1'
@@ -79,7 +79,7 @@ async function plantLink(email: string, purpose: 'confirm' | 'change'): Promise<
     `UPDATE email_verifications SET token_hash = '${sha256Hex(token)}'
      WHERE id = (SELECT MAX(id) FROM email_verifications WHERE purpose = '${purpose}' AND email = '${email}')`
   )
-  return `${E2E_API_BASE}/api/auth/verify-email?token=${token}`
+  return `${E2E_APP_API_BASE}/api/auth/verify-email?token=${token}`
 }
 
 /**

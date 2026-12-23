@@ -54,7 +54,8 @@ const CASES: Case[] = [
     fail: (route) =>
       route.fulfill({
         status: 429,
-        headers: { 'retry-after': '4' },
+        // As the Worker answers a page on another address (its exposeHeaders, worker/src/index.ts).
+        headers: { 'retry-after': '4', 'access-control-expose-headers': 'Retry-After' },
         contentType: 'application/json',
         body: JSON.stringify({ error: 'Too many requests' }),
       }),

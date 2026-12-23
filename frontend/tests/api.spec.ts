@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { E2E_BASE } from './e2e-constants'
+import { E2E_APP_API_BASE, E2E_BASE } from './e2e-constants'
 
 // No sign-in step: the `request` fixture inherits the storageState the setup project saved, so
 // these calls carry the session cookie already. They go through the app origin rather than
@@ -180,7 +180,7 @@ test.describe('API Endpoint Verification', () => {
   })
 
   test('verify backend is responding', async ({ page }) => {
-    const response = await page.goto(`${E2E_BASE}/api/health`)
+    const response = await page.goto(`${E2E_APP_API_BASE}/api/health`)
     expect(response?.status()).toBe(200)
   })
 

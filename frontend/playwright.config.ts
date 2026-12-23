@@ -2,7 +2,8 @@ import { defineConfig, devices } from '@playwright/test'
 import os from 'os'
 import {
   E2E_API_BASE,
-  E2E_API_PORT,
+  E2E_APP_API_BASE,
+  E2E_APP_API_PORT,
   E2E_BASE,
   E2E_MAIL_BASE,
   E2E_MAIL_PORT,
@@ -12,13 +13,12 @@ import {
 
 /**
  * The Worker's vars for this run, over wrangler.jsonc's (serve-worker.mjs passes them as `--var`).
- * The origins are the ones the mail links name: this run's app and Worker, under the name
- * passkeys need (tests/passkeys.spec.ts), so at the default ports they are wrangler.jsonc's own.
+ * The origins are this run's app and API, as the browser and the mail links name them.
  * DEV_MAIL_SINK hands every mail to the run's mailbox instead of skipping it (worker/src/email.ts).
  */
 const WORKER_VARS = {
-  CORS_ORIGIN: `http://localhost:${E2E_PORT}`,
-  API_PUBLIC_ORIGIN: `http://localhost:${E2E_API_PORT}`,
+  CORS_ORIGIN: E2E_BASE,
+  API_PUBLIC_ORIGIN: E2E_APP_API_BASE,
   DEV_MAIL_SINK: `${E2E_MAIL_BASE}/emails`,
 }
 
@@ -31,8 +31,9 @@ const WORKER_VARS = {
  * exercising an implementation nothing ships.
  *
  * Three servers, in order: the mailbox on :8797 that the Worker's mails go to, wrangler on :8787,
- * then vite on :3800 with its /api proxy pinned at it. Then a setup project signs in once and saves
- * the state every spec starts from.
+ * then vite on :3800 with its /api proxy pinned at it. The app asks for its API on an address of its
+ * own, as it does on the live sites (src/devApiAddress.ts). Then a setup project signs in once and
+ * saves the state every spec starts from.
  */
 export default defineConfig({
   timeout: 60000,
@@ -142,7 +143,12 @@ export default defineConfig({
       timeout: 120000,
       stdout: 'pipe',
       stderr: 'pipe',
-      env: { API_PROXY_TARGET: E2E_API_BASE },
+      // The API on an address of its own, as on the live sites (src/devApiAddress.ts).
+      env: {
+        API_PROXY_TARGET: E2E_API_BASE,
+        API_ADDRESS_PORT: String(E2E_APP_API_PORT),
+        VITE_API_URL: E2E_APP_API_BASE,
+      },
     },
   ],
 })

@@ -563,6 +563,26 @@ shown.
   `tests/restore-in-account.spec.ts` presses the buttons: a backup taken, an entry deleted and the
   backup restored, and the data moved to this browser and back.
 
+### The browser tests run as the live sites do: the app on one address, the API on another
+
+- **Why.** Every test served both on one address, so a request the app sent to its own page reached
+  the Worker all the same, and the restore above could fail on every deployed build with all tests
+  green. The preflight, the credentials and the headers a page on another address may read were never
+  under test either.
+- **How.** `src/devApiAddress.ts` gives the dev server a second port (`API_ADDRESS_PORT`) that
+  answers `/api` and `/mcp` alone, and `playwright.config.ts` builds the app with that address as
+  `VITE_API_URL`. The second port goes through the same proxy as before, so a request `wrangler dev`
+  drops is still sent once more (`src/devProxyResend.ts`): asked directly, wrangler lost four tests
+  of 1,580. Vite's own cross-origin answers are off there, so a page gets the Worker's.
+- **A page's `/api` request to the app's own address is answered 404**, as on the live sites. A
+  spec's own requests carry no `Sec-Fetch-Mode` and pass on either address, so no spec had to change
+  how it sets data up.
+- **Everything is on `localhost`** (it was 127.0.0.1): the mail links, the passkey's site and the
+  session cookie agree, and the specs that swapped one name for the other no longer do.
+- `E2E_APP_API_PORT` moves the second port; it is `E2E_PORT` + 1000 by itself. `pnpm dev` is as it
+  was, on one address. `scripts/walk-tours.mjs` opens `localhost` too: it loads the session the
+  suite's setup saves, and that session's cookie is now for `localhost`.
+
 ### Payments to check: an everyday word is no payee
 
 - A bill without payee words finds a charge by any one word of its name. At the bill's amount that is

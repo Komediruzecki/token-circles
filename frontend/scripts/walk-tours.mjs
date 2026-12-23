@@ -42,7 +42,7 @@
 // killed — and replaced with a managed one the first time it dies.)
 //
 // Env vars:
-//   BASE_URL              app URL (default http://127.0.0.1:3800)
+//   BASE_URL              app URL (default http://localhost:3800, the name the session is saved for)
 //   E2E_API_PORT          port to run the Worker on (default 8787) — must match the dev proxy
 //   MOBILE=1              390x844 touch viewport instead of 1280x800
 //   TOUR                  walk only the tour with this id (default: all)
@@ -63,7 +63,7 @@ import { fileURLToPath } from 'node:url'
 import { chromium } from '@playwright/test'
 import { WorkerDownError, WorkerSupervisor } from './lib/worker-supervisor.mjs'
 
-const BASE = process.env.BASE_URL || `http://127.0.0.1:${process.env.E2E_PORT || 3800}`
+const BASE = process.env.BASE_URL || `http://localhost:${process.env.E2E_PORT || 3800}`
 const API_PORT = Number(process.env.E2E_API_PORT || 8787)
 // Written by tests/global.setup.ts; the same path tests/e2e-constants.ts names.
 const STATE_PATH = 'tests/.auth/state.json'

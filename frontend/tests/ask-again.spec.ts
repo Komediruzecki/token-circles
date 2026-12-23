@@ -5,8 +5,6 @@
  * by email, which this run's mailbox receives (E2E_MAIL_BASE).
  *
  * worker/test/ask-again.test.ts covers every request that asks, and every way a proof is refused.
- *
- * At http://localhost, not 127.0.0.1: the passkey's site is CORS_ORIGIN's (see passkeys.spec.ts).
  * Each case signs up an account of its own and deletes it after.
  */
 import { expect, test } from '@playwright/test'
@@ -17,7 +15,6 @@ import { E2E_BASE, E2E_MAIL_BASE } from './e2e-constants'
 import { getByTestId } from './test-helpers'
 import type { BrowserContext, Locator, Page } from '@playwright/test'
 
-const BASE = E2E_BASE.replace('127.0.0.1', 'localhost')
 // eslint-disable-next-line sonarjs/no-hardcoded-passwords -- local throwaway fixture account
 const PASSWORD = 'ask-again-spec-password-1'
 
@@ -35,14 +32,14 @@ async function openAccount(page: Page, context: BrowserContext): Promise<Account
   const run = randomBytes(6).toString('hex')
   const email = `e2e-ask-${run}@tokencircles.test`
   sql("DELETE FROM rate_limits WHERE bucket LIKE 'register:%'")
-  await page.request.post(`${BASE}/api/auth/register`, { data: { email, password: PASSWORD } })
+  await page.request.post(`${E2E_BASE}/api/auth/register`, { data: { email, password: PASSWORD } })
   await confirmAccount(email)
-  const login = await page.request.post(`${BASE}/api/auth/login`, {
+  const login = await page.request.post(`${E2E_BASE}/api/auth/login`, {
     data: { email, password: PASSWORD },
   })
   expect(login.ok(), `sign-in failed: ${login.status()}`).toBeTruthy()
   await bootApp(context, 'server', email)
-  await page.goto(`${BASE}/#settings?tab=account`)
+  await page.goto(`${E2E_BASE}/#settings?tab=account`)
   await expect(getByTestId(page, 'settings-email-input')).toHaveValue(email, { timeout: 30_000 })
   return {
     email,
@@ -85,7 +82,7 @@ async function expectAsked(page: Page, account: Account): Promise<void> {
 async function deleteAccount(page: Page): Promise<void> {
   const remove = () =>
     page.request
-      .delete(`${BASE}/api/account`, { data: { confirm: 'delete' } })
+      .delete(`${E2E_BASE}/api/account`, { data: { confirm: 'delete' } })
       .then((r) => r.status())
   await expect.poll(remove, { timeout: 15_000 }).toBe(200)
 }

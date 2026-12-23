@@ -8,6 +8,7 @@ import { crawlerPolicyPlugin } from './src/crawlerPolicy'
 import { shellChunksPlugin } from './src/shellChunks'
 import { versionJsonPlugin } from './src/buildOutputFiles'
 import { DB_VERSION } from './src/core/storage/dbVersion'
+import { apiAddressPlugin, sentToThePage } from './src/devApiAddress'
 import { resendWhatWranglerDropped } from './src/devProxyResend'
 import solidPlugin from 'vite-plugin-solid'
 import { devtoolsPlugin as devtools } from 'solid-devtools/vite'
@@ -15,6 +16,8 @@ import fs from 'fs'
 
 const packageJson = JSON.parse(fs.readFileSync(resolve(__dirname, 'package.json'), 'utf-8'))
 const ANALYZE_BUNDLE = process.env.VITE_ANALYZE_BUNDLE === 'true'
+/** Dev server only: a second port that answers the API alone (src/devApiAddress.ts). */
+const API_ADDRESS_PORT = Number(process.env.API_ADDRESS_PORT || 0)
 
 // Single source of truth for the build identity, shared by the `define` constants and the
 // version.json the app polls to detect a new deployment. Version comes from the release tag
@@ -101,6 +104,7 @@ export default defineConfig(({ command, mode }) => {
       // install precaching. See src/shellChunks.ts.
       shellChunksPlugin(),
       ANALYZE_BUNDLE ? bundleAnalyzer() : undefined,
+      API_ADDRESS_PORT ? apiAddressPlugin(API_ADDRESS_PORT) : undefined,
       ...(process.env.NODE_ENV !== 'production' ? [devtools({ targetOrigin: 'auto' })] : []),
       {
         name: 'sw-cleanup',
@@ -205,6 +209,9 @@ export default defineConfig(({ command, mode }) => {
     server: {
       host: '127.0.0.1',
       port: 3800,
+      // The API on an address of its own answers a page on another one with the Worker's own
+      // cross-origin headers, not with Vite's (src/devApiAddress.ts).
+      cors: API_ADDRESS_PORT ? false : undefined,
       proxy: {
         // Local dev: same-origin /api proxied to the Worker. Defaults to wrangler's port 8787
         // (`pnpm -C worker run dev`) — same-origin keeps the SameSite=Lax session cookie working
@@ -216,12 +223,9 @@ export default defineConfig(({ command, mode }) => {
           // A request wrangler dev dropped before the Worker saw it goes out once more. Dev and
           // test only, like this proxy (src/devProxyResend.ts).
           ...resendWhatWranglerDropped(process.env.API_PROXY_TARGET || 'http://127.0.0.1:8787'),
-          // With VITE_API_URL set, the app is on its own address and the API on another, as on a
-          // deployed site. The page's address then answers a page's /api request 404, as it does
-          // there. A browser marks those with Sec-Fetch-Mode; a spec's own requests, which carry
-          // no such mark, still pass.
-          bypass: (req) =>
-            process.env.VITE_API_URL && req.headers['sec-fetch-mode'] ? false : undefined,
+          // With VITE_API_URL set, the API has an address of its own, and the page's answers a
+          // page's /api request 404, as on a deployed site (src/devApiAddress.ts).
+          bypass: (req) => (sentToThePage(req, process.env.VITE_API_URL) ? false : undefined),
         },
         // Settings → API access prints this origin's /mcp as the endpoint to paste into an MCP
         // client. Without the proxy that URL answers with the SPA's index.html, and the client
