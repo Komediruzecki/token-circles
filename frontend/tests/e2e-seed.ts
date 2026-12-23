@@ -118,11 +118,15 @@ export async function seedProfile(
     days: number
     category: string
   }[] = []
+  // The newest rent falls in this month on its first days too. Categories and Transactions open on
+  // the month, and with nothing spent in it there is no amount to show and no row for a tour.
+  const newestRent = Math.min(3, new Date(now).getUTCDate() - 1)
   for (let monthsAgo = 0; monthsAgo < MONTHS_OF_HISTORY; monthsAgo += 1) {
     const base = monthsAgo * 30
+    const rent = monthsAgo === 0 ? newestRent : base + 3
     transactions.push(
       { description: 'Salary', amount: 3200, type: 'income', days: base + 2, category: 'Salary' },
-      { description: 'Rent', amount: 1150, type: 'expense', days: base + 3, category: 'Housing' },
+      { description: 'Rent', amount: 1150, type: 'expense', days: rent, category: 'Housing' },
       {
         description: 'Weekly groceries',
         amount: 86.4,
