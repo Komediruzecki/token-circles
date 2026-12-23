@@ -113,8 +113,14 @@ export default function Progress(): JSX.Element {
   })
 
   const size = () => (width() >= WIDE ? 'wide' : 'phone')
-  /** --page-gutter (styles/index.css), for the line of years, which is drawn to its width. */
-  const gutter = () => (width() < 360 ? 16 : 20)
+  /**
+   * What --page-gutter (styles/index.css) leaves for the line of years, which is drawn to its
+   * width. A page still being laid out can be narrower than its gutters.
+   */
+  const yearsWidth = () => {
+    const page = size() === 'wide' ? width() : Math.min(COLUMN, width() || COLUMN)
+    return Math.max(1, page - 2 * (width() < 360 ? 16 : 20))
+  }
   let root!: HTMLDivElement
   let ruler!: HTMLDivElement
   onMount(() => {
@@ -419,11 +425,7 @@ export default function Progress(): JSX.Element {
         >
           <YearPart data={data} narrow={width() < 430} />
         </div>
-        <YearsPart
-          data={data}
-          width={(size() === 'wide' ? width() : Math.min(COLUMN, width() || COLUMN)) - 2 * gutter()}
-          tall={size() === 'wide' ? 150 : 88}
-        />
+        <YearsPart data={data} width={yearsWidth()} tall={size() === 'wide' ? 150 : 88} />
         <Show when={data.partIsIn('badges')}>
           <BadgesPart data={data} shown={size() === 'wide' ? 8 : 4} />
         </Show>
