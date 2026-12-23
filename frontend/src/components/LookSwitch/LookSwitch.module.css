@@ -1,27 +1,85 @@
-.bar {
+/* Prototype only. One disc at the bottom left of the page; the looks open from it as a circle. */
+.switch {
   position: fixed;
-  left: 50%;
-  bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+  bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+  left: calc(16px + env(safe-area-inset-left, 0px));
   z-index: 10001;
-  display: flex;
-  gap: 2px;
-  padding: 4px;
-  transform: translateX(-50%);
+}
+:global(body:has([data-rail='rail'])) .switch {
+  left: calc(92px + env(safe-area-inset-left, 0px));
+}
+:global(body:has([data-rail='captioned'])) .switch {
+  left: calc(112px + env(safe-area-inset-left, 0px));
+}
+:global(body:has([data-rail='open'])) .switch {
+  left: calc(264px + env(safe-area-inset-left, 0px));
+}
+
+.hub,
+.bar {
   border: 1px solid var(--border-floating);
-  border-radius: 999px;
   background: var(--surface-floating);
   color: var(--text);
-  box-shadow: 0 16px 36px -16px rgba(0, 0, 0, 0.6);
+  box-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.3),
+    0 14px 30px -16px rgba(0, 0, 0, 0.7);
 }
+
+.hub {
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  padding: 0;
+  border-radius: 50%;
+  cursor: pointer;
+  transition: transform 120ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+.hub:active {
+  transform: scale(0.95);
+}
+.hub:focus-visible,
+.look:focus-visible,
+.replay:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+/* The open bar grows from the hub's own circle and closes back into it. */
+.bar {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 999px;
+  white-space: nowrap;
+  clip-path: circle(22px at 23px 50%);
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    clip-path 220ms cubic-bezier(0.4, 0, 1, 1),
+    opacity 140ms linear 80ms;
+}
+.switch[data-open] .bar {
+  clip-path: circle(140% at 23px 50%);
+  opacity: 1;
+  pointer-events: auto;
+  transition:
+    clip-path 380ms cubic-bezier(0.23, 1, 0.32, 1),
+    opacity 80ms linear;
+}
+
 .look,
 .replay {
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
-  min-width: 44px;
-  height: 44px;
-  padding: 0 6px;
+  min-width: 38px;
+  height: 38px;
+  padding: 0 5px;
   border: 0;
   border-radius: 999px;
   background: none;
@@ -32,11 +90,6 @@
 .look[aria-pressed='true'] {
   background: var(--surface-hover);
   box-shadow: inset 0 0 0 1.5px var(--primary);
-}
-.look:focus-visible,
-.replay:focus-visible {
-  outline: 2px solid var(--primary);
-  outline-offset: 2px;
 }
 .disc {
   position: relative;
@@ -60,9 +113,15 @@
 }
 @media (min-width: 900px) {
   .look {
-    padding: 0 14px 0 8px;
+    padding: 0 14px 0 5px;
   }
   .name {
     display: inline;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bar,
+  .switch[data-open] .bar {
+    transition: opacity 100ms linear;
   }
 }

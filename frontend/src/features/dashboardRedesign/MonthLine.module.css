@@ -61,7 +61,7 @@
   position: absolute;
   inset: 0;
   clip-path: inset(-6px calc((1 - var(--lit)) * 100%) -6px 0);
-  transition: clip-path 820ms var(--tr-ease, cubic-bezier(0.55, 0, 0.25, 1)) 140ms;
+  transition: clip-path 540ms cubic-bezier(0.23, 1, 0.32, 1) 120ms;
 }
 .month:is([data-state='pre'], [data-state='drawn']) .litWrap {
   clip-path: inset(-6px 100% -6px 0);
@@ -111,50 +111,63 @@
   transform: scaleY(0.2);
 }
 
-/* Today: the coin resting on the line, and the day under it. */
+/* Today: the coin resting on the line (monthCoin.ts moves it), and the day under it. */
 .today {
   position: absolute;
   left: calc(var(--t) * 100%);
   top: calc(15px - 36px * var(--t) * (1 - var(--t)));
   width: 0;
   height: 0;
+  /* It rolls about its own centre, one radius above the line. */
+  transform-origin: 0 -10px;
 }
 .coin {
   position: absolute;
-  top: -15px;
-  left: -7px;
-  width: 14px;
-  height: 14px;
+  top: -20px;
+  left: -10px;
+  width: 20px;
+  height: 20px;
+  filter: drop-shadow(0 1.5px 1.5px rgba(0, 0, 0, 0.45));
+  transition: opacity 160ms ease;
+}
+.coinWindow {
+  display: block;
+  width: 20px;
+  height: 20px;
+  overflow: hidden;
   border-radius: 50%;
+}
+.coinStrip {
+  display: block;
+  width: calc(37 * 20px);
+  height: 20px;
   background:
-    radial-gradient(circle at 34% 28%, var(--coin-glint, #fff) 0, transparent 36%),
+    radial-gradient(circle at 7px 6px, var(--coin-glint, #fff) 0, transparent 7px) no-repeat,
     radial-gradient(
-      circle,
-      var(--coin-face, #ccc) 0 50%,
-      var(--coin-ring, #999) 57% 65%,
-      var(--coin-face, #ccc) 71%,
-      var(--coin-edge, #666) 100%
-    );
-  box-shadow:
-    0 0 0 0.5px var(--coin-edge, #555),
-    0 2px 3px rgba(0, 0, 0, 0.45);
-  transition:
-    transform 320ms cubic-bezier(0.23, 1, 0.32, 1),
-    opacity 200ms ease;
+        circle at 10px 10px,
+        var(--coin-face, #ccc) 0 5px,
+        var(--coin-ring, #999) 6px 7px,
+        var(--coin-face, #ccc) 7.5px,
+        var(--coin-edge, #666) 10px,
+        transparent 10.5px
+      )
+      no-repeat;
+}
+:global([data-look]) .coinStrip {
+  background: var(--coin-sprite) 0 0 / 100% 100% no-repeat;
 }
 .dayNum {
   position: absolute;
-  top: 6px;
-  left: 0;
+  left: calc(var(--t) * 100%);
+  top: calc(15px - 36px * var(--t) * (1 - var(--t)) + 6px);
   transform: translateX(-50%);
   color: var(--text-secondary);
   font: 600 11px/1 var(--font-inter);
   font-variant-numeric: tabular-nums;
   transition: opacity 200ms ease;
 }
-.month:is([data-state='pre'], [data-state='drawn']) .coin {
+.month[data-state='pre'] .coin {
   opacity: 0;
-  transform: scale(0.6);
 }
 .month:is([data-state='pre'], [data-state='drawn']) .dayNum {
   opacity: 0;

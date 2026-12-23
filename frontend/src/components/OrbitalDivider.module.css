@@ -121,6 +121,12 @@
     opacity 280ms ease;
   transition-delay: calc(160ms + var(--i) * 70ms);
 }
+/* Under a look the tokens are the baked coin's face (assets/coins, its first frame). */
+:global([data-look]) .token {
+  background: var(--coin-sprite) 0 0 / calc(37 * var(--s)) var(--s) no-repeat;
+  box-shadow: none;
+  filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.5));
+}
 .line[data-state='pre'] .token {
   opacity: 0;
   transform: translateX(-22px);

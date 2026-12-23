@@ -4,8 +4,9 @@
  * the coin. Past months are lit to their end; a month to come has no coin yet.
  */
 import { createMemo, For, onCleanup, onMount, Show } from 'solid-js'
-import { reducedMotion, runTraveller, watchDivider } from '../../components/dividerMotion'
+import { reducedMotion, watchDivider } from '../../components/dividerMotion'
 import { nextDue } from '../billDue'
+import { followPointer, rollIn, spinDown } from './monthCoin'
 import styles from './MonthLine.module.css'
 import type { Bill } from '../../types/models'
 
@@ -76,6 +77,9 @@ interface MonthLineProps {
 export default function MonthLine(props: MonthLineProps) {
   let rootRef: HTMLDivElement | undefined
   let lineRef: HTMLDivElement | undefined
+  let boxRef: HTMLSpanElement | undefined
+  let windowRef: HTMLSpanElement | undefined
+  let stripRef: HTMLSpanElement | undefined
   const days = createMemo(() => new Date(props.year, props.month + 1, 0).getDate())
   const at = (day: number) => (day - 0.5) / days()
   const now = createMemo(() => {
@@ -102,6 +106,8 @@ export default function MonthLine(props: MonthLineProps) {
     }
     el.dataset.state = 'pre'
     let shown = false
+    let stopFollow: (() => void) | undefined
+    onCleanup(() => stopFollow?.())
     onCleanup(
       watchDivider(el, {
         line,
@@ -111,12 +117,26 @@ export default function MonthLine(props: MonthLineProps) {
           shown = true
           el.dataset.state = 'drawn'
           const n = now()
-          const run = n.t > 0 ? runTraveller(line, { to: n.t, delay: 140, duration: 820 }) : null
-          const settle = () => {
+          const parts =
+            boxRef && windowRef && stripRef
+              ? { box: boxRef, window: windowRef, strip: stripRef }
+              : null
+          if (n.t <= 0 || !parts) {
             el.dataset.state = 'shown'
+            return
           }
-          if (run) run.addEventListener('finish', settle)
-          else window.setTimeout(settle, 260)
+          stopFollow?.()
+          rollIn(parts, line, n.t, 120)
+            .then(() => {
+              el.dataset.state = 'shown'
+              return spinDown(parts)
+            })
+            .then(() => {
+              stopFollow = followPointer(parts)
+            })
+            .catch(() => {
+              el.dataset.state = 'shown'
+            })
         },
         onReset: () => {
           shown = false
@@ -168,8 +188,14 @@ export default function MonthLine(props: MonthLineProps) {
         </For>
         <Show when={now().t > 0}>
           <span class={styles.today} style={{ '--t': String(now().t) }} aria-hidden="true">
-            <span class={styles.coin} />
-            <span class={styles.dayNum}>{now().day}</span>
+            <span class={styles.coin} ref={boxRef}>
+              <span class={styles.coinWindow} ref={windowRef}>
+                <span class={styles.coinStrip} ref={stripRef} />
+              </span>
+            </span>
+          </span>
+          <span class={styles.dayNum} style={{ '--t': String(now().t) }} aria-hidden="true">
+            {now().day}
           </span>
         </Show>
       </div>

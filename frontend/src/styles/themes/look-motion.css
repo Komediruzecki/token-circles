@@ -4,6 +4,17 @@
  */
 
 [data-look='night'] {
+  --stk-0: #10203f;
+  --stk-1: #b3d4fb;
+  --stk-2: #5a90dc;
+  --stk-3: #26498a;
+  --stk-4: #0c1833;
+  --face-0: #f0f7ff;
+  --face-1: #8dbcf2;
+  --face-2: #3563ad;
+  --stk-seam: rgba(3, 9, 28, 0.55);
+  --face-ring: rgba(12, 30, 70, 0.5);
+  --coin-sprite: url('../../assets/coins/coin-night.webp');
   --dv-line-a: rgba(110, 140, 205, 0.16);
   --dv-line-b: rgba(150, 186, 245, 0.42);
   --dv-line-c: #d4e5ff;
@@ -19,6 +30,17 @@
   --tr-ease: cubic-bezier(0.55, 0, 0.25, 1);
 }
 [data-look='dusk'] {
+  --stk-0: #5e2f35;
+  --stk-1: #ffe0c6;
+  --stk-2: #f2a983;
+  --stk-3: #b9675a;
+  --stk-4: #4a2430;
+  --face-0: #fff4e8;
+  --face-1: #f8bf9e;
+  --face-2: #c97b66;
+  --stk-seam: rgba(58, 18, 30, 0.5);
+  --face-ring: rgba(130, 56, 44, 0.45);
+  --coin-sprite: url('../../assets/coins/coin-dusk.webp');
   --dv-line-a: rgba(160, 150, 215, 0.18);
   --dv-line-b: rgba(226, 170, 175, 0.42);
   --dv-line-c: #ffcaa2;
@@ -34,6 +56,17 @@
   --tr-ease: cubic-bezier(0.55, 0, 0.25, 1);
 }
 [data-look='patina'] {
+  --stk-0: #40200f;
+  --stk-1: #f6c197;
+  --stk-2: #cd7e4f;
+  --stk-3: #8a4623;
+  --stk-4: #321709;
+  --face-0: #ffe7cf;
+  --face-1: #dc9568;
+  --face-2: #904d28;
+  --stk-seam: rgba(28, 9, 3, 0.55);
+  --face-ring: rgba(64, 26, 10, 0.5);
+  --coin-sprite: url('../../assets/coins/coin-patina.webp');
   --dv-groove: rgba(0, 0, 0, 0.6);
   --dv-line-a: rgba(210, 140, 95, 0.14);
   --dv-line-b: rgba(222, 150, 104, 0.38);
@@ -46,6 +79,17 @@
   --tr-ease: cubic-bezier(0.25, 0.8, 0.3, 1);
 }
 [data-look='patina-light'] {
+  --stk-0: #5a2e16;
+  --stk-1: #fbd0ac;
+  --stk-2: #d68b5b;
+  --stk-3: #9a5229;
+  --stk-4: #4a240f;
+  --face-0: #fff0e0;
+  --face-1: #e3a175;
+  --face-2: #9b5730;
+  --stk-seam: rgba(70, 30, 10, 0.45);
+  --face-ring: rgba(90, 40, 15, 0.45);
+  --coin-sprite: url('../../assets/coins/coin-patina-light.webp');
   --dv-groove: rgba(120, 80, 48, 0.3);
   --dv-line-a: rgba(255, 255, 255, 0.55);
   --dv-line-b: rgba(255, 255, 255, 0.85);
@@ -86,40 +130,20 @@
   border-radius: 1px;
   background: linear-gradient(90deg, transparent, var(--tr-tail, #fff));
 }
-.tc-traveller-coin,
-.tc-traveller-shine {
+.tc-traveller-coin {
   position: absolute;
   top: -5px;
   left: -5px;
   width: 10px;
   height: 10px;
   border-radius: 50%;
+  /* The baked coin's face (assets/coins), its first frame. */
+  background: var(--coin-sprite) 0 0 / calc(37 * 10px) 10px no-repeat;
+  filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.45));
 }
-.tc-traveller-coin {
-  background: radial-gradient(
-    circle at 50% 50%,
-    var(--coin-face) 0 50%,
-    var(--coin-ring) 57% 66%,
-    var(--coin-face) 72%,
-    var(--coin-edge) 100%
-  );
-  box-shadow:
-    0 0 0 0.5px var(--coin-edge),
-    0 1px 2px rgba(0, 0, 0, 0.45);
-}
-.tc-traveller-mark {
-  position: absolute;
-  top: 1.5px;
-  left: 50%;
-  width: 2px;
-  height: 2px;
-  margin-left: -1px;
-  border-radius: 50%;
-  background: var(--coin-edge);
-}
-/* The light on a rolling coin stays where the light is. */
+.tc-traveller-mark,
 .tc-traveller-shine {
-  background: radial-gradient(circle at 34% 28%, var(--coin-glint) 0, transparent 38%);
+  display: none;
 }
 .tc-glint {
   position: absolute;
@@ -132,4 +156,9 @@
       no-repeat,
     linear-gradient(0deg, transparent, var(--tr-glint, #fff), transparent) center / 1px 100%
       no-repeat;
+}
+
+/* A look change is one picture opening as a circle: nothing keeps its own view-transition name. */
+.lk-switching * {
+  view-transition-name: none !important;
 }

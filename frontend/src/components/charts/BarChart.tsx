@@ -1,4 +1,13 @@
-import { createMemo, createSignal, For, onCleanup, onMount, Show } from 'solid-js'
+import {
+  createEffect,
+  createMemo,
+  createSignal,
+  createUniqueId,
+  For,
+  onCleanup,
+  onMount,
+  Show,
+} from 'solid-js'
 import { createLongPressController } from '../../utils/useTraceTrigger'
 import ChartFrame from './ChartFrame'
 import styles from './charts.module.css'
@@ -26,6 +35,48 @@ export interface BarChartProps {
   height?: number
   testId?: string
   onBarTrace?: (bar: BarDatum, index: number) => void
+  /** Prototype: each bar as a stack of struck coins in the look's metal, poured in month by month. */
+  coins?: boolean
+}
+
+/** Prototype: a stack of coins seen a little from above, from the baseline up to the bar's top. */
+function CoinStack(p: { x: number; y: number; w: number; base: number; gid: string }) {
+  const pitch = () => Math.max(3, Math.round(p.w * 0.17))
+  const ry = () => Math.max(2, p.w * 0.2)
+  const n = () => Math.max(1, Math.round((p.base - p.y) / pitch()))
+  const top = () => p.base - n() * pitch()
+  const rx = () => p.w / 2
+  const cx = () => p.x + p.w / 2
+  // The body: down the left side, the bottom coin's front edge, up the right, the top coin's front.
+  const body = () =>
+    `M${p.x},${top()} L${p.x},${p.base} A${rx()},${ry()} 0 0 0 ${p.x + p.w},${p.base} ` +
+    `L${p.x + p.w},${top()} A${rx()},${ry()} 0 0 1 ${p.x},${top()} Z`
+  // Where one coin sits on the next: the front half of each coin's lower rim.
+  const seams = () => {
+    let d = ''
+    for (let k = 1; k < n(); k++) {
+      const y = p.base - k * pitch()
+      d += `M${p.x},${y} A${rx()},${ry()} 0 0 0 ${p.x + p.w},${y} `
+    }
+    return d
+  }
+  return (
+    <g class={styles.stack} data-stack="">
+      <ellipse
+        cx={cx()}
+        cy={p.base + 1}
+        rx={rx() * 1.3}
+        ry={ry() * 1.1}
+        fill={`url(#${p.gid}-shadow)`}
+      />
+      <path d={body()} fill={`url(#${p.gid}-side)`} />
+      <path d={seams()} class={styles.stackSeam} />
+      <g class={styles.stackTop} data-stack-top="">
+        <ellipse cx={cx()} cy={top()} rx={rx()} ry={ry()} fill={`url(#${p.gid}-face)`} />
+        <ellipse cx={cx()} cy={top()} rx={rx() * 0.72} ry={ry() * 0.72} class={styles.stackRing} />
+      </g>
+    </g>
+  )
 }
 
 const DEFAULT_VIEW_W = 640
@@ -33,6 +84,51 @@ const DEFAULT_VIEW_W = 640
 export default function BarChart(props: BarChartProps) {
   let frameRef: HTMLDivElement | undefined
   const [viewW, setViewW] = createSignal(DEFAULT_VIEW_W)
+  const gid = `coins-${createUniqueId()}`
+  let svgRef: SVGSVGElement | undefined
+  // Prototype: the stacks pour in, month by month, within 0.9 s: when the chart first has its
+  // bars, and on every replay from the look switcher.
+  const pour = () => {
+    if (!props.coins || !svgRef) return
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    const stacks = [...svgRef.querySelectorAll<SVGGElement>('[data-stack]')]
+    stacks.forEach((g, i) => {
+      const delay = 60 + i * 38
+      g.animate(
+        [{ clipPath: 'inset(100% -2px 0 -2px)' }, { clipPath: 'inset(-40% -2px 0 -2px)' }],
+        {
+          duration: 420,
+          delay,
+          easing: 'cubic-bezier(0.23, 1, 0.32, 1)',
+          fill: 'backwards',
+        }
+      )
+      g.querySelector('[data-stack-top]')?.animate(
+        [
+          { transform: 'translateY(-14px)', opacity: 0 },
+          { transform: 'translateY(0)', opacity: 1 },
+        ],
+        {
+          duration: 300,
+          delay: delay + 200,
+          easing: 'cubic-bezier(0.23, 1, 0.32, 1)',
+          fill: 'backwards',
+        }
+      )
+    })
+  }
+  let poured = false
+  createEffect(() => {
+    if (!props.coins || poured || props.bars.length === 0) return
+    poured = true
+    requestAnimationFrame(pour)
+  })
+  onMount(() => {
+    window.addEventListener('tc:replay', pour)
+    onCleanup(() => {
+      window.removeEventListener('tc:replay', pour)
+    })
+  })
   const viewH = () => props.height ?? 220
   const pad = { top: 26, right: 20, bottom: 28, left: 66 }
   const plotW = () => Math.max(120, viewW() - pad.left - pad.right)
@@ -159,6 +255,7 @@ export default function BarChart(props: BarChartProps) {
       testId={props.testId}
     >
       <svg
+        ref={svgRef}
         class={styles.svg}
         viewBox={`0 0 ${viewW()} ${viewH()}`}
         role="img"
@@ -167,6 +264,26 @@ export default function BarChart(props: BarChartProps) {
           setActiveIndex(null)
         }}
       >
+        <Show when={props.coins}>
+          <defs>
+            <linearGradient id={`${gid}-side`} x1="0" x2="1" y1="0" y2="0">
+              <stop offset="0" class={styles.stk0} />
+              <stop offset="0.28" class={styles.stk1} />
+              <stop offset="0.55" class={styles.stk2} />
+              <stop offset="0.86" class={styles.stk3} />
+              <stop offset="1" class={styles.stk4} />
+            </linearGradient>
+            <radialGradient id={`${gid}-shadow`}>
+              <stop offset="0" stop-color="#000" stop-opacity="0.42" />
+              <stop offset="1" stop-color="#000" stop-opacity="0" />
+            </radialGradient>
+            <radialGradient id={`${gid}-face`} cx="0.38" cy="0.32" r="0.8">
+              <stop offset="0" class={styles.face0} />
+              <stop offset="0.55" class={styles.face1} />
+              <stop offset="1" class={styles.face2} />
+            </radialGradient>
+          </defs>
+        </Show>
         <For each={scale().ticks}>
           {(tick) => {
             const y = () => scaleY(tick, scale().min, scale().max, pad.top, plotBottom())
@@ -246,19 +363,34 @@ export default function BarChart(props: BarChartProps) {
                   handleBarKeyDown(e, r.index)
                 }}
               >
-                <rect
-                  x={r.x}
-                  y={r.y}
-                  width={r.width}
-                  height={r.height}
-                  rx={4}
-                  class={`${styles.barRect} ${toneClass()}`}
-                  classList={{
-                    [styles.barActive]: isHighlighted() || isActive(),
-                    [styles.barMuted]: !isHighlighted() && !isActive(),
-                    [styles.barDraw]: Boolean(props.animateDraw),
-                  }}
-                />
+                <Show
+                  when={props.coins && r.bar.value > 0}
+                  fallback={
+                    <rect
+                      x={r.x}
+                      y={r.y}
+                      width={r.width}
+                      height={r.height}
+                      rx={4}
+                      class={`${styles.barRect} ${toneClass()}`}
+                      classList={{
+                        [styles.barActive]: isHighlighted() || isActive(),
+                        [styles.barMuted]: !isHighlighted() && !isActive(),
+                        [styles.barDraw]: Boolean(props.animateDraw),
+                      }}
+                    />
+                  }
+                >
+                  <g
+                    class={styles.barRect}
+                    classList={{
+                      [styles.stackLit]: isHighlighted() || isActive(),
+                      [styles.stackMuted]: !isHighlighted() && !isActive(),
+                    }}
+                  >
+                    <CoinStack x={r.x} y={r.y} w={r.width} base={zeroY()} gid={gid} />
+                  </g>
+                </Show>
                 <Show when={isHighlighted()}>
                   <text
                     x={r.cx}

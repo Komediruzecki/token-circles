@@ -581,3 +581,88 @@
   height: 100%;
   overflow: visible;
 }
+
+/* Prototype: coin stacks (BarChart coins). The metal comes from the look (look-motion.css). */
+.stk0 {
+  stop-color: var(--stk-0, #3a3a3a);
+}
+.stk1 {
+  stop-color: var(--stk-1, #d8d8d8);
+}
+.stk2 {
+  stop-color: var(--stk-2, #a8a8a8);
+}
+.stk3 {
+  stop-color: var(--stk-3, #6f6f6f);
+}
+.stk4 {
+  stop-color: var(--stk-4, #2a2a2a);
+}
+.face0 {
+  stop-color: var(--face-0, #fff);
+}
+.face1 {
+  stop-color: var(--face-1, #c8c8c8);
+}
+.face2 {
+  stop-color: var(--face-2, #8a8a8a);
+}
+.stackSeam {
+  fill: none;
+  stroke: var(--stk-seam, rgba(0, 0, 0, 0.5));
+  stroke-width: 0.9px;
+}
+.stackRing {
+  fill: none;
+  stroke: var(--face-ring, rgba(0, 0, 0, 0.3));
+  stroke-width: 0.8px;
+}
+.stackMuted {
+  filter: brightness(0.62) saturate(0.8);
+}
+.stackLit {
+  opacity: 1;
+}
+
+/* Prototype: under a look, ranked bars and the day cells are the look's metal. */
+:global([data-look]) .rankedTrack {
+  background: color-mix(in oklab, var(--stk-0, #333) 40%, var(--surface-hover));
+  box-shadow: inset 0 1px 1px rgba(0, 0, 0, 0.3);
+}
+:global([data-look]) .rankedFill {
+  background:
+    linear-gradient(90deg, transparent calc(100% - 7px), rgba(255, 255, 255, 0.55)),
+    linear-gradient(180deg, var(--face-0) 0%, var(--stk-1) 28%, var(--stk-2) 66%, var(--stk-3) 100%);
+  box-shadow: inset 0 -1px 0 rgba(0, 0, 0, 0.22);
+}
+:global([data-look]) .heatLevel1 {
+  background: linear-gradient(
+    180deg,
+    color-mix(in oklab, var(--stk-1) 26%, var(--surface-hover)),
+    color-mix(in oklab, var(--stk-3) 26%, var(--surface-hover))
+  );
+}
+:global([data-look]) .heatLevel2 {
+  background: linear-gradient(
+    180deg,
+    color-mix(in oklab, var(--stk-1) 48%, var(--surface-hover)),
+    color-mix(in oklab, var(--stk-3) 48%, var(--surface-hover))
+  );
+}
+:global([data-look]) .heatLevel3 {
+  background: linear-gradient(
+    180deg,
+    color-mix(in oklab, var(--stk-1) 74%, var(--surface-hover)),
+    color-mix(in oklab, var(--stk-3) 74%, var(--surface-hover))
+  );
+}
+:global([data-look]) .heatLevel4 {
+  background: linear-gradient(180deg, var(--face-0), var(--stk-2) 55%, var(--stk-3));
+  box-shadow: inset 0 0 0 0.5px var(--stk-3);
+  color: var(--lk-metal-ink, #111);
+}
+/* On paper the older months fade toward the paper instead of darkening. */
+:global([data-look='patina-light']) .stackMuted {
+  filter: saturate(0.55) brightness(1.1);
+  opacity: 0.85;
+}

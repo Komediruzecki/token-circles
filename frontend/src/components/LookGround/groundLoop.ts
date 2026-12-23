@@ -1,0 +1,184 @@
+/**
+ * Prototype only: the ground's render loop, the same in a worker (groundWorker.ts, on an
+ * OffscreenCanvas, so the first light never costs the page's main thread a frame) and on the main
+ * thread where a browser cannot hand a canvas to a worker.
+ *
+ * It draws on demand: the light arrives once ("first light", 1.4 s), then the canvas redraws only
+ * while the scroll, the pointer or a dialog's focus is still easing toward where it was asked to be.
+ */
+import { GROUND_FRAGMENT, GROUND_VERTEX } from './groundShader'
+
+export const FIRST_LIGHT_MS = 1400
+
+/** What the page tells the ground. Every field is optional; only what changed is sent. */
+export interface GroundInput {
+  look?: number
+  size?: { w: number; h: number; dpr: number }
+  scroll?: number
+  pointer?: { x: number; y: number }
+  focus?: { x: number; y: number; on: boolean }
+  replay?: boolean
+  reduce?: boolean
+  visible?: boolean
+}
+
+type AnyCanvas = HTMLCanvasElement | OffscreenCanvas
+
+interface Clock {
+  now: () => number
+  frame: (cb: (t: number) => void) => number
+  cancel: (id: number) => void
+}
+
+function compile(gl: WebGL2RenderingContext, type: number, src: string): WebGLShader | null {
+  const sh = gl.createShader(type)
+  if (!sh) return null
+  gl.shaderSource(sh, src)
+  gl.compileShader(sh)
+  if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) {
+    console.warn('ground shader', gl.getShaderInfoLog(sh))
+    gl.deleteShader(sh)
+    return null
+  }
+  return sh
+}
+
+/** Starts the loop on a canvas. Returns null when there is no WebGL2 to draw with. */
+export function createGroundLoop(
+  canvas: AnyCanvas,
+  clock: Clock,
+  onDraw: (kind: 'first' | 'look') => void
+): { input: (m: GroundInput) => void } | null {
+  const gl = canvas.getContext('webgl2', {
+    alpha: false,
+    antialias: false,
+    depth: false,
+    stencil: false,
+    powerPreference: 'low-power',
+  }) as WebGL2RenderingContext | null
+  if (!gl) return null
+  const vs = compile(gl, gl.VERTEX_SHADER, GROUND_VERTEX)
+  const fs = compile(gl, gl.FRAGMENT_SHADER, GROUND_FRAGMENT)
+  const prog = gl.createProgram()
+  if (!vs || !fs) return null
+  gl.attachShader(prog, vs)
+  gl.attachShader(prog, fs)
+  gl.linkProgram(prog)
+  if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) return null
+  gl.useProgram(prog)
+  gl.bindVertexArray(gl.createVertexArray())
+  const u = (n: string) => gl.getUniformLocation(prog, n)
+  const U = {
+    res: u('uRes'),
+    dpr: u('uDpr'),
+    look: u('uLook'),
+    light: u('uLight'),
+    scroll: u('uScroll'),
+    pointer: u('uPointer'),
+    focus: u('uFocus'),
+  }
+
+  let look = -1
+  let dpr = 1
+  let reduce = false
+  let visible = true
+  let lightStart = clock.now()
+  let light = 0
+  const scroll = { v: 0, to: 0 }
+  const px = { v: 0, to: 0 }
+  const py = { v: 0, to: 0 }
+  const focus = { x: 0.5, y: 0.5, v: 0, to: 0 }
+  let raf = 0
+  let last = 0
+  let drawn = false
+
+  const ease = (s: { v: number; to: number }, dt: number, tau: number) => {
+    s.v += (s.to - s.v) * (1 - Math.exp(-dt / tau))
+    if (Math.abs(s.to - s.v) < 0.0004) s.v = s.to
+    return s.v !== s.to
+  }
+  const draw = () => {
+    if (look < 0 || !canvas.width) return
+    gl.viewport(0, 0, canvas.width, canvas.height)
+    gl.uniform2f(U.res, canvas.width, canvas.height)
+    gl.uniform1f(U.dpr, dpr)
+    gl.uniform1i(U.look, look)
+    gl.uniform1f(U.light, light)
+    gl.uniform1f(U.scroll, scroll.v)
+    gl.uniform2f(U.pointer, px.v, py.v)
+    gl.uniform3f(U.focus, focus.x, focus.y, focus.v)
+    gl.drawArrays(gl.TRIANGLES, 0, 3)
+    if (!drawn) {
+      drawn = true
+      onDraw('first')
+    }
+  }
+  const step = (now: number) => {
+    raf = 0
+    if (!visible || look < 0) return
+    const dt = Math.min(0.05, last ? (now - last) / 1000 : 0.016)
+    last = now
+    let moving = false
+    if (reduce) {
+      light = 1
+      scroll.v = scroll.to
+      px.v = px.to
+      py.v = py.to
+      focus.v = focus.to
+    } else {
+      const t = Math.min(1, (clock.now() - lightStart) / FIRST_LIGHT_MS)
+      // The light comes up quickly and settles slowly, like an eye adjusting.
+      light = 1 - Math.pow(1 - t, 3)
+      moving = t < 1
+      moving = ease(scroll, dt, 0.35) || moving
+      moving = ease(px, dt, 0.7) || moving
+      moving = ease(py, dt, 0.7) || moving
+      moving = ease(focus, dt, 0.18) || moving
+    }
+    draw()
+    if (moving) kick()
+    else last = 0
+  }
+  const kick = () => {
+    if (!raf && visible) raf = clock.frame(step)
+  }
+
+  return {
+    input(m: GroundInput) {
+      if (m.reduce !== undefined) reduce = m.reduce
+      if (m.visible !== undefined) visible = m.visible
+      if (m.look !== undefined) look = m.look
+      if (m.size) {
+        dpr = m.size.dpr
+        if (canvas.width !== m.size.w || canvas.height !== m.size.h) {
+          canvas.width = m.size.w
+          canvas.height = m.size.h
+        }
+      }
+      if (m.scroll !== undefined) {
+        scroll.to = m.scroll
+        // Before the first picture there is nothing to ease from.
+        if (!drawn) scroll.v = m.scroll
+      }
+      if (m.pointer) {
+        px.to = m.pointer.x
+        py.to = m.pointer.y
+      }
+      if (m.focus) {
+        if (m.focus.on) {
+          focus.x = m.focus.x
+          focus.y = m.focus.y
+        }
+        focus.to = m.focus.on ? 1 : 0
+      }
+      if (m.replay) {
+        lightStart = clock.now()
+        light = 0
+      }
+      // A new size or look is drawn at once, in the same frame; the rest eases on the clock.
+      if ((m.size || m.look !== undefined) && visible) draw()
+      if (m.look !== undefined && drawn) onDraw('look')
+      kick()
+    },
+  }
+}

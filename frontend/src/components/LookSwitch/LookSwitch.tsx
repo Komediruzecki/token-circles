@@ -1,59 +1,168 @@
 /**
  * Prototype only: switches between the looks from any page, and replays the page's entrance.
+ *
+ * At rest it is one disc, the look in use, at the bottom left of the page. Tapped, the four looks
+ * open from it as a circle; a look chosen opens over the page as a circle from its own disc (a view
+ * transition, like the page change), once the ground has drawn the new place.
  */
-import { createSignal, For } from 'solid-js'
-import { LOOKS } from '../../core/looks'
+import { createSignal, For, onCleanup, onMount } from 'solid-js'
+import { lookById, LOOKS } from '../../core/looks'
 import { theme } from '../../core/theme'
 import styles from './LookSwitch.module.css'
 
+interface ViewTransitionDoc {
+  startViewTransition?: (cb: () => Promise<void> | void) => {
+    ready: Promise<void>
+    finished: Promise<void>
+  }
+}
+
+/** Resolves when the ground has drawn the new look, or after a short wait at most. */
+const groundDrawn = () =>
+  new Promise<void>((resolve) => {
+    const done = () => {
+      window.removeEventListener('tc:ground-drawn', done)
+      resolve()
+    }
+    window.addEventListener('tc:ground-drawn', done)
+    window.setTimeout(done, 180)
+  })
+
 export default function LookSwitch() {
   const [active, setActive] = createSignal(theme.getTheme())
-  const pick = (id: string) => {
+  const [open, setOpen] = createSignal(false)
+  let root: HTMLDivElement | undefined
+
+  const apply = (id: string) => {
     theme.setTheme(id)
     setActive(id)
     window.dispatchEvent(new CustomEvent('tc:look', { detail: id }))
   }
+
+  const pick = (id: string, from: HTMLElement) => {
+    if (id === active()) {
+      setOpen(false)
+      return
+    }
+    const doc = document as Document & ViewTransitionDoc
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    if (!doc.startViewTransition || reduce) {
+      apply(id)
+      setOpen(false)
+      return
+    }
+    const r = from.getBoundingClientRect()
+    const x = r.left + r.width / 2
+    const y = r.top + r.height / 2
+    const reach = Math.hypot(
+      Math.max(x, window.innerWidth - x),
+      Math.max(y, window.innerHeight - y)
+    )
+    const html = document.documentElement
+    // The whole page is one picture for this move: the rail and the add button change with it.
+    html.classList.add('lk-switching')
+    const vt = doc.startViewTransition(async () => {
+      apply(id)
+      setOpen(false)
+      await groundDrawn()
+    })
+    void vt.ready.then(() => {
+      html.animate(
+        { clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${reach}px at ${x}px ${y}px)`] },
+        {
+          duration: 620,
+          easing: 'cubic-bezier(0.65, 0, 0.35, 1)',
+          pseudoElement: '::view-transition-new(root)',
+        }
+      )
+    })
+    void vt.finished.finally(() => {
+      html.classList.remove('lk-switching')
+    })
+  }
+
+  onMount(() => {
+    const away = (e: PointerEvent) => {
+      if (open() && root && !root.contains(e.target as Node)) setOpen(false)
+    }
+    const key = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && open()) setOpen(false)
+    }
+    window.addEventListener('pointerdown', away, true)
+    window.addEventListener('keydown', key)
+    onCleanup(() => {
+      window.removeEventListener('pointerdown', away, true)
+      window.removeEventListener('keydown', key)
+    })
+  })
+
+  const current = () => lookById(active()) ?? LOOKS[0]!
+
   return (
-    <div class={styles.bar} role="group" aria-label="Look" data-test-id="look-switch">
-      <For each={LOOKS}>
-        {(l) => (
-          <button
-            type="button"
-            class={styles.look}
-            aria-pressed={active() === l.id}
-            aria-label={l.label}
-            title={l.label}
-            onClick={() => {
-              pick(l.id)
-            }}
-          >
-            <span class={styles.disc} style={{ background: l.disc, '--light': l.light }} />
-            <span class={styles.name}>{l.label}</span>
-          </button>
-        )}
-      </For>
+    <div
+      ref={root}
+      class={styles.switch}
+      data-open={open() ? '' : undefined}
+      data-test-id="look-switch"
+    >
       <button
         type="button"
-        class={styles.replay}
-        aria-label="Replay the entrance"
-        title="Replay the entrance"
-        onClick={() => window.dispatchEvent(new CustomEvent('tc:replay'))}
+        class={styles.hub}
+        aria-expanded={open()}
+        aria-label={`Look: ${current().label}`}
+        title="Looks"
+        onClick={() => setOpen(!open())}
       >
-        <svg
-          viewBox="0 0 24 24"
-          width="18"
-          height="18"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="2"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-          aria-hidden="true"
-        >
-          <path d="M4 12a8 8 0 1 0 2.6-5.9" />
-          <path d="M4 4v4.5h4.5" />
-        </svg>
+        <span
+          class={styles.disc}
+          style={{ background: current().disc, '--light': current().light }}
+        />
       </button>
+      <div class={styles.bar} role="group" aria-label="Look" inert={!open()}>
+        <For each={LOOKS}>
+          {(l) => (
+            <button
+              type="button"
+              class={styles.look}
+              aria-pressed={active() === l.id}
+              aria-label={l.label}
+              title={l.label}
+              data-look-id={l.id}
+              onClick={(e) => {
+                pick(l.id, e.currentTarget)
+              }}
+            >
+              <span class={styles.disc} style={{ background: l.disc, '--light': l.light }} />
+              <span class={styles.name}>{l.label}</span>
+            </button>
+          )}
+        </For>
+        <button
+          type="button"
+          class={styles.replay}
+          aria-label="Replay the entrance"
+          title="Replay the entrance"
+          onClick={() => {
+            setOpen(false)
+            window.dispatchEvent(new CustomEvent('tc:replay'))
+          }}
+        >
+          <svg
+            viewBox="0 0 24 24"
+            width="18"
+            height="18"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M4 12a8 8 0 1 0 2.6-5.9" />
+            <path d="M4 4v4.5h4.5" />
+          </svg>
+        </button>
+      </div>
     </div>
   )
 }

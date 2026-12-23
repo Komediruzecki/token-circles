@@ -1036,6 +1036,10 @@
     );
   box-shadow: 0 0 0 0.5px var(--coin-edge, #555);
 }
+:global([data-look]) .dayLine::after {
+  background: var(--coin-sprite) 0 0 / calc(37 * 7px) 7px no-repeat;
+  box-shadow: none;
+}
 
 .txTr {
   cursor: pointer;

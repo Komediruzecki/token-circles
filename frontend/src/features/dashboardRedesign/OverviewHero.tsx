@@ -1,5 +1,6 @@
 import { createEffect, createMemo, createSignal, on, Show } from 'solid-js'
 import { BarChart, formatAxisAmount, LineChart } from '../../components/charts'
+import { lookId } from '../../core/lookSignal'
 import DashboardCard from './DashboardCard'
 import styles from './OverviewHero.module.css'
 import type * as Models from '../../types/models'
@@ -189,7 +190,8 @@ export default function OverviewHero(props: OverviewHeroProps) {
               }
               bars={monthlyBars()}
               highlightIndex={highlightedBarIndex()}
-              animateDraw={shouldDraw()}
+              animateDraw={shouldDraw() && !lookId()}
+              coins={lookId() !== null}
               height={240}
               testId="overview-hero-bars"
               onBarTrace={(bar, idx) => {
