@@ -13,6 +13,7 @@ import {
   For,
   Match,
   onCleanup,
+  onMount,
   Show,
   Switch,
   untrack,
@@ -990,13 +991,19 @@ export default function DashboardRedesign() {
   const pageReady = createMemo(
     () => !loadingMetrics() && !loadingCharts() && metrics() !== null && monthlyData() !== null
   )
+  // A card rises once, as it first appears (its frame at mount), and never again: nothing
+  // lifts when the figures come in.
+  onMount(() => {
+    requestAnimationFrame(() => {
+      entranceOnReplay()
+    })
+  })
   let entered = false
   createEffect(() => {
     if (!pageReady() || entered) return
     entered = true
     requestAnimationFrame(() => {
       requestAnimationFrame(() => {
-        entranceOnReplay()
         window.dispatchEvent(new CustomEvent('tc:settled'))
       })
     })

@@ -22,6 +22,11 @@ export interface GroundInput {
   visible?: boolean
   /** The month line, in CSS px, when the page has one: the place is composed on it. */
   stage?: { on: boolean; x0: number; y0: number; x1: number; today: number; band: number }
+  /** Draw at full light at once (a canvas made ready behind the one on screen). */
+  lit?: boolean
+  /** The worker's own: draw this look on the canvas behind, or swap the two canvases. */
+  prepare?: number
+  swap?: boolean
 }
 
 type AnyCanvas = HTMLCanvasElement | OffscreenCanvas
@@ -81,6 +86,7 @@ export function createGroundLoop(
     line: u('uLine'),
     band: u('uBand'),
     stageOn: u('uStageOn'),
+    stageBlend: u('uStageBlend'),
   }
 
   let look = -1
@@ -97,6 +103,9 @@ export function createGroundLoop(
   let last = 0
   let drawn = false
   let stage = { on: false, x0: 0, y0: 0, x1: 1, today: 0, band: 0 }
+  // How much of the stage's composition shows: all of it while the month line is in view, none
+  // once it has scrolled away, eased between.
+  const blend = { v: 0, to: 0 }
 
   const ease = (s: { v: number; to: number }, dt: number, tau: number) => {
     s.v += (s.to - s.v) * (1 - Math.exp(-dt / tau))
@@ -115,7 +124,8 @@ export function createGroundLoop(
     gl.uniform3f(U.focus, focus.x, focus.y, focus.v)
     gl.uniform4f(U.line, stage.x0, stage.y0, stage.x1, stage.today)
     gl.uniform1f(U.band, stage.band)
-    gl.uniform1f(U.stageOn, stage.on ? 1 : 0)
+    gl.uniform1f(U.stageOn, stage.on || blend.v > 0 ? 1 : 0)
+    gl.uniform1f(U.stageBlend, blend.v)
     gl.drawArrays(gl.TRIANGLES, 0, 3)
     if (!drawn) {
       drawn = true
@@ -134,6 +144,7 @@ export function createGroundLoop(
       px.v = px.to
       py.v = py.to
       focus.v = focus.to
+      blend.v = blend.to
     } else {
       const t = Math.min(1, (clock.now() - lightStart) / FIRST_LIGHT_MS)
       // The light comes up quickly and settles slowly, like an eye adjusting.
@@ -143,6 +154,7 @@ export function createGroundLoop(
       moving = ease(px, dt, 0.7) || moving
       moving = ease(py, dt, 0.7) || moving
       moving = ease(focus, dt, 0.18) || moving
+      moving = ease(blend, dt, 0.22) || moving
     }
     draw()
     if (moving) kick()
@@ -182,8 +194,15 @@ export function createGroundLoop(
       }
       // The stage moves with the page: it is drawn where it is now, at once.
       if (m.stage) {
-        stage = m.stage
+        // A line that is out of view hands over to the place's own composition.
+        if (m.stage.on) stage = m.stage
+        blend.to = m.stage.on ? Math.min(1, Math.max(0, (m.stage.y0 + 120) / 180)) : 0
+        if (!drawn || m.lit) blend.v = blend.to
         if (visible && drawn) draw()
+      }
+      if (m.lit) {
+        lightStart = clock.now() - FIRST_LIGHT_MS
+        light = 1
       }
       if (m.replay) {
         lightStart = clock.now()

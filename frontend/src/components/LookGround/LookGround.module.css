@@ -13,6 +13,10 @@
 .shown {
   opacity: 1;
 }
+/* Of the two canvases only the front one shows; the other is where the next look is drawn. */
+.ground:not(.front) {
+  visibility: hidden;
+}
 @media (prefers-reduced-motion: reduce) {
   .ground {
     transition-duration: 120ms;

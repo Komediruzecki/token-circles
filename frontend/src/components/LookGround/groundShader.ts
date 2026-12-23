@@ -45,6 +45,7 @@ uniform vec3 uFocus;    // a dialog's centre (0 to 1, y down) and how much the l
 uniform vec4 uLine;     // the month line in CSS px: its start x, its ends' y, its end x, today's x
 uniform float uBand;    // how far above the line the open stage reaches, CSS px
 uniform float uStageOn; // 1 on a page with a month line: the place is composed on it
+uniform float uStageBlend; // how much of the stage composition shows: 0 off it, 1 on it
 
 out vec4 outColor;
 
@@ -106,14 +107,28 @@ float cssH() { return uRes.y / uDpr; }
 // Where a bright line may stand: the open band above the month line, never left of its start.
 // Off the stage (and on pages without one) bright lines are not drawn at all: nothing bright ever
 // passes behind text.
+bool ST = false;       // set by main(): this evaluation composes on the stage
+float cssW() { return uRes.x / uDpr; }
+// Off the stage a bright line may stand only where no text stands: the right gutter on a wide
+// screen, the top bar's right end on a phone.
+float offStage(vec2 p) {
+  vec2 q = p * cssH();
+  float W = cssW();
+  if (W >= 1100.0) return smoothstep(W - 112.0, W - 96.0, q.x);
+  if (W < 600.0) return (1.0 - smoothstep(40.0, 52.0, q.y)) * smoothstep(W * 0.55, W * 0.62, q.x);
+  return 0.0;
+}
+// On the stage, bright lines stand in the open band above the month line, never left of its
+// start, and keep clear of the month's coin.
 float stageMask(vec2 p) {
-  if (uStageOn < 0.5) return 0.0;
+  if (!ST) return offStage(p);
   vec2 q = p * cssH();
   float top = uLine.y - uBand;
   float bottom = uLine.y + 10.0;
   float my = smoothstep(top, top + 26.0, q.y) * (1.0 - smoothstep(bottom - 8.0, bottom + 6.0, q.y));
   float mx = smoothstep(uLine.x - 4.0, uLine.x + 30.0, q.x);
-  return my * mx;
+  float coin = smoothstep(24.0, 42.0, length(q - vec2(uLine.w, uLine.y - 19.0)));
+  return my * mx * coin;
 }
 
 // ---- places ---------------------------------------------------------------------------------
@@ -126,12 +141,12 @@ vec3 night(vec2 p, float aspect, float px, float L) {
   vec2 C = vec2(aspect + a, -a) + uPointer * vec2(0.006, 0.004) + vec2(0.0, -0.05 * uScroll);
   float R = length(vec2(a + 0.56 * big, a));
   float faceAt = 2.36;
-  if (uStageOn > 0.5) {
+  if (ST) {
     // The disc stands up and to the right of today; its rim meets the month line there.
     float H = cssH();
     float Rp = max(420.0, 0.40 * aspect * H);
     vec2 dir = normalize(vec2(0.62, -0.78));
-    C = (vec2(uLine.w, uLine.y) + dir * Rp) / H + uPointer * vec2(0.004, 0.003);
+    C = (vec2(uLine.w + 40.0, uLine.y) + dir * Rp) / H + uPointer * vec2(0.004, 0.003);
     R = Rp / H;
     faceAt = atan(-dir.y, -dir.x);
     big = Rp / H / 0.75;
@@ -146,7 +161,8 @@ vec3 night(vec2 p, float aspect, float px, float L) {
   float eo = max(e, 0.0);
   // Streamers: the corona is not a smooth halo.
   float ray = 0.70 + 0.22 * gnoise(vec2(th * 11.0, 2.3)) + 0.12 * gnoise(vec2(th * 37.0, 8.1 + eo * 3.0));
-  float corona = L * (0.46 * exp(-eo / (0.018 * big)) * (0.45 + 0.55 * face)
+  float inner = ST ? 1.0 : 0.3 + 0.7 * offStage(p);
+  float corona = L * (0.46 * inner * exp(-eo / (0.018 * big)) * (0.45 + 0.55 * face)
                     + 0.26 * exp(-eo / (0.10 * big)) * ray * (0.35 + 0.65 * face)
                     + 0.12 * exp(-eo / (0.48 * big)) * (0.4 + 0.6 * face));
   float rim = L * exp(-abs(e - 0.4 * px) / (0.55 * px)) * (0.18 + 0.55 * face + 1.2 * bead) * stageMask(p);
@@ -164,7 +180,7 @@ vec3 night(vec2 p, float aspect, float px, float L) {
 // Dusk: the sky after sunset, night overhead, a few stars, the last light on a low wide horizon.
 vec3 dusk(vec2 p, float aspect, float px, float L) {
   float wide = max(aspect, 1.0);
-  float yH = 0.90 - 0.035 * uScroll;
+  float yH = 0.965 - 0.02 * uScroll;
   float R = 2.6 * wide;
   vec2 C = vec2(aspect * 0.60 + uPointer.x * 0.012 * wide, yH + R);
   vec2 d = p - C;
@@ -172,7 +188,7 @@ vec3 dusk(vec2 p, float aspect, float px, float L) {
   float ang = atan(d.x, -d.y);
   float s = (ang - 0.11 - uPointer.x * 0.01) * R;    // along the horizon from where the sun went
   float soft = 0.6 * px;
-  if (uStageOn > 0.5) {
+  if (ST) {
     // The month line is the horizon: a circle through its ends and its crown (9 px above them).
     float H = cssH();
     float c = 0.5 * (uLine.z - uLine.x);
@@ -188,6 +204,8 @@ vec3 dusk(vec2 p, float aspect, float px, float L) {
   float near = 1.0 / (1.0 + pow(s / (0.40 * wide), 2.0));
   float broad = 1.0 / (1.0 + pow(s / (1.30 * wide), 2.0));
   float glow = L * (0.62 * exp(-hp / 0.070) * near + 0.36 * exp(-hp / 0.26) * broad + 0.14 * exp(-hp / 0.80));
+  if (ST) glow *= smoothstep(uLine.x - 30.0, uLine.x + 90.0, p.x * cssH());
+  else glow *= 0.82;
   float base = 0.10 * exp(-hp / 0.55);
   float t = clamp(base + glow, 0.0, 1.0);
   vec3 sky = ramp5(${lab('#080b26')}, ${lab('#1b1b4c')}, ${lab('#4a2c68')}, ${lab('#bd5e74')}, ${lab('#ffbf86')}, t);
@@ -200,14 +218,14 @@ vec3 dusk(vec2 p, float aspect, float px, float L) {
     float dd = length(sp - at) * 46.0;               // CSS px from the star
     float size = 0.55 + 0.9 * hash(cell + 5.3);
     float b = exp(-dd * dd / (size * size)) * pow(hash(cell + 1.9), 2.0);
-    float high = uStageOn > 0.5 ? smoothstep(0.004, 0.05, h) : smoothstep(0.46, 0.06, p.y);
+    float high = ST ? smoothstep(0.004, 0.05, h) : smoothstep(0.46, 0.06, p.y);
     sky = mix(sky, ${lab('#fff4e8')}, clamp(b * high * (0.25 + 0.75 * L) * (1.0 - 1.4 * t), 0.0, 1.0));
   }
   // The land below the horizon: dark, a little warmth along its edge near the sun.
   float under = smoothstep(-soft, soft, -h);
   vec3 land = mix(${lab('#07081a')}, ${lab('#3a2338')}, L * near * exp(min(h, 0.0) / 0.018) * 0.9);
   vec3 col = mix(sky, land, under);
-  float limb = L * exp(-abs(h) / (1.2 * px)) * near * 0.85 * stageMask(p) * (1.0 - uStageOn);
+  float limb = L * exp(-abs(h) / (1.2 * px)) * near * 0.85 * stageMask(p) * (ST ? 0.0 : 1.0);
   col = mix(col, ${lab('#ffd6a8')}, clamp(limb, 0.0, 1.0));
   return col;
 }
@@ -220,12 +238,12 @@ Coin coin(vec2 p, float aspect) {
   vec2 C = vec2(aspect + a, -a) + uPointer * vec2(0.004, 0.003) + vec2(0.0, -0.04 * uScroll);
   Coin c;
   c.R = length(vec2(a + 0.70 * big, a));
-  if (uStageOn > 0.5) {
+  if (ST) {
     // The coin stands up and to the right of today; its rim meets the month line there.
     float H = cssH();
     float Rp = max(520.0, 0.50 * aspect * H);
     vec2 dir = normalize(vec2(0.60, -0.80));
-    C = (vec2(uLine.w, uLine.y + 2.0) + dir * Rp) / H + uPointer * vec2(0.003, 0.002);
+    C = (vec2(uLine.w + 40.0, uLine.y + 2.0) + dir * Rp) / H + uPointer * vec2(0.003, 0.002);
     c.R = Rp / H;
   }
   vec2 d = p - C;
@@ -276,6 +294,7 @@ vec3 patina(vec2 p, float aspect, float px, float L) {
   tRim = mix(0.05 + lit * 0.09, tRim, sm);
   // Outside the coin: the dark struck plate, barely touched by the light.
   float tOut = 0.035 + lit * 0.10 * (0.9 + 0.2 * n1);
+  if (!ST) tField = min(tField, 0.36 + 0.3 * offStage(p));
   float t = field * tField + inRim * tRim + outside * tOut;
   // The field's foot sits in a little shadow where it meets the rim; a shadow falls beyond the rim.
   t *= mix(1.0, 0.5, field * exp(-(inner - c.r) / (6.0 * px)));
@@ -331,10 +350,24 @@ void main() {
   float px = 1.0 / uRes.y * uDpr;                     // one CSS pixel in view units
   float L = clamp(uLight, 0.0, 1.0);
   vec3 lab;
-  if (uLook == 1) lab = dusk(p, aspect, px, L);
-  else if (uLook == 2) lab = patina(p, aspect, px, L);
-  else if (uLook == 3) lab = paper(p, aspect, px, L);
-  else lab = night(p, aspect, px, L);
+  vec3 onStage = vec3(0.0);
+  vec3 offIt = vec3(0.0);
+  float blend = uStageOn > 0.5 ? clamp(uStageBlend, 0.0, 1.0) : 0.0;
+  if (blend > 0.001) {
+    ST = true;
+    if (uLook == 1) onStage = dusk(p, aspect, px, L);
+    else if (uLook == 2) onStage = patina(p, aspect, px, L);
+    else if (uLook == 3) onStage = paper(p, aspect, px, L);
+    else onStage = night(p, aspect, px, L);
+  }
+  if (blend < 0.999) {
+    ST = false;
+    if (uLook == 1) offIt = dusk(p, aspect, px, L);
+    else if (uLook == 2) offIt = patina(p, aspect, px, L);
+    else if (uLook == 3) offIt = paper(p, aspect, px, L);
+    else offIt = night(p, aspect, px, L);
+  }
+  lab = blend >= 0.999 ? onStage : blend <= 0.001 ? offIt : mix(offIt, onStage, blend);
   // A dialog: the light narrows toward it.
   if (uFocus.z > 0.0) {
     vec2 f = vec2(uFocus.x * aspect, uFocus.y);

@@ -17,15 +17,17 @@ interface ViewTransitionDoc {
   }
 }
 
-/** Resolves when the ground has drawn the new look, or after a short wait at most. */
-const groundDrawn = () =>
+/** Asks the ground to draw a look behind the canvas on screen; resolves when it has, or soon. */
+const prepared = (id: string) =>
   new Promise<void>((resolve) => {
     const done = () => {
-      window.removeEventListener('tc:ground-drawn', done)
+      window.removeEventListener('tc:look-prepared', done)
+      window.clearTimeout(late)
       resolve()
     }
-    window.addEventListener('tc:ground-drawn', done)
-    window.setTimeout(done, 90)
+    window.addEventListener('tc:look-prepared', done)
+    const late = window.setTimeout(done, 160)
+    window.dispatchEvent(new CustomEvent('tc:look-prepare', { detail: id }))
   })
 
 export default function LookSwitch() {
@@ -59,25 +61,30 @@ export default function LookSwitch() {
       Math.max(y, window.innerHeight - y)
     )
     const html = document.documentElement
-    // The whole page is one picture for this move: the rail and the add button change with it.
-    html.classList.add('lk-switching')
-    const vt = doc.startViewTransition(async () => {
-      apply(id)
-      setOpen(false)
-      await groundDrawn()
-    })
-    void vt.ready.then(() => {
-      html.animate(
-        { clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${reach}px at ${x}px ${y}px)`] },
-        {
-          duration: 620,
-          easing: 'cubic-bezier(0.65, 0, 0.35, 1)',
-          pseudoElement: '::view-transition-new(root)',
-        }
-      )
-    })
-    void vt.finished.finally(() => {
-      html.classList.remove('lk-switching')
+    // The new place is drawn first, behind the one on screen; the transition then holds the old
+    // page as one picture and the new place is swapped in inside it, so no frame shows the old
+    // cards on the new ground.
+    void prepared(id).then(() => {
+      // The whole page is one picture for this move: the rail and the add button change with it.
+      html.classList.add('lk-switching')
+      const vt = doc.startViewTransition!(() => {
+        apply(id)
+        window.dispatchEvent(new CustomEvent('tc:look-swap'))
+        setOpen(false)
+      })
+      void vt.ready.then(() => {
+        html.animate(
+          { clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${reach}px at ${x}px ${y}px)`] },
+          {
+            duration: 620,
+            easing: 'cubic-bezier(0.65, 0, 0.35, 1)',
+            pseudoElement: '::view-transition-new(root)',
+          }
+        )
+      })
+      void vt.finished.finally(() => {
+        html.classList.remove('lk-switching')
+      })
     })
   }
 

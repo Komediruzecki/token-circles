@@ -8,7 +8,13 @@ import type { GroundInput } from './groundLoop'
 
 declare const self: DedicatedWorkerGlobalScope
 
-let loop: ReturnType<typeof createGroundLoop> = null
+type Loop = NonNullable<ReturnType<typeof createGroundLoop>>
+// Two canvases: the one on screen, and one behind it where a new look is drawn before it is
+// swapped in (inside the look change's transition), so the picture on screen never changes under
+// the old page.
+const loops: Loop[] = []
+let active = 0
+let state: GroundInput = {}
 
 const clock = {
   now: () => self.performance.now(),
@@ -24,16 +30,49 @@ const clock = {
   },
 }
 
-self.onmessage = (e: MessageEvent<GroundInput & { canvas?: OffscreenCanvas }>) => {
-  const { canvas, ...input } = e.data
+self.onmessage = (
+  e: MessageEvent<
+    GroundInput & {
+      canvas?: OffscreenCanvas
+      canvas2?: OffscreenCanvas
+      prepare?: number
+      swap?: boolean
+    }
+  >
+) => {
+  const { canvas, canvas2, prepare, swap, ...input } = e.data
   if (canvas) {
-    loop = createGroundLoop(canvas, clock, (kind) => {
-      self.postMessage(kind === 'first' ? 'drawn' : 'look-drawn')
+    const front = createGroundLoop(canvas, clock, (kind) => {
+      if (active === 0) self.postMessage(kind === 'first' ? 'drawn' : 'look-drawn')
+      else self.postMessage('prepared')
     })
-    if (!loop) {
+    if (!front) {
       self.postMessage('nogl')
       return
     }
+    loops[0] = front
+    if (canvas2) {
+      const back = createGroundLoop(canvas2, clock, (kind) => {
+        if (active === 1) self.postMessage(kind === 'first' ? 'drawn' : 'look-drawn')
+        else self.postMessage('prepared')
+      })
+      if (back) loops[1] = back
+    }
   }
-  loop?.input(input)
+  if (prepare !== undefined) {
+    const back = loops[1 - active]
+    if (!back) {
+      self.postMessage('prepared')
+      return
+    }
+    // The canvas behind gets everything the one on screen has, the new look, at full light.
+    back.input({ ...state, look: prepare, lit: true, visible: true, replay: false })
+    return
+  }
+  if (swap) {
+    if (loops[1 - active]) active = 1 - active
+    return
+  }
+  state = { ...state, ...input, replay: false }
+  loops[active]?.input(input)
 }

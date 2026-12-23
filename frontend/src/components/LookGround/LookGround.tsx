@@ -17,6 +17,7 @@ const LOOK_INDEX: Record<string, number> = { night: 0, dusk: 1, patina: 2, 'pati
 
 export default function LookGround() {
   let canvas!: HTMLCanvasElement
+  let canvas2!: HTMLCanvasElement
 
   onMount(() => {
     onCleanup(installSurfaceLight())
@@ -29,12 +30,14 @@ export default function LookGround() {
     }
     const shown = () => {
       canvas.classList.add(styles.shown)
+      canvas2.classList.add(styles.shown)
     }
 
     const readLook = () => {
       const id = root.getAttribute('data-look')
       const look = id && id in LOOK_INDEX ? LOOK_INDEX[id]! : -1
       canvas.style.display = look < 0 ? 'none' : ''
+      canvas2.style.display = look < 0 ? 'none' : ''
       return look
     }
     const readSize = () => {
@@ -68,7 +71,8 @@ export default function LookGround() {
     const readStage = () => {
       const line = document.querySelector<HTMLElement>('[data-stage-line]')
       const box = line?.closest<HTMLElement>('[data-month-line]')
-      if (!line || !box) return standIn()
+      // The Dashboard stays mounted while hidden: a line without width is no line.
+      if (!line || !box || !line.getBoundingClientRect().width) return standIn()
       const r = line.getBoundingClientRect()
       const top = box.getBoundingClientRect().top
       const t = Number(line.dataset.now ?? '0')
@@ -93,12 +97,16 @@ export default function LookGround() {
       replay: true,
       stage: readStage(),
     }
+    let doubled = false
     if ('transferControlToOffscreen' in canvas && typeof Worker !== 'undefined') {
       const off = canvas.transferControlToOffscreen()
+      const off2 = canvas2.transferControlToOffscreen()
+      doubled = true
       worker = new Worker(new URL('./groundWorker.ts', import.meta.url), { type: 'module' })
       worker.onmessage = (e: MessageEvent<string>) => {
         if (e.data === 'drawn') shown()
         if (e.data === 'look-drawn') window.dispatchEvent(new CustomEvent('tc:ground-drawn'))
+        if (e.data === 'prepared') window.dispatchEvent(new CustomEvent('tc:look-prepared'))
         if (e.data === 'nogl') fallback()
       }
       worker.onerror = fallback
@@ -106,8 +114,9 @@ export default function LookGround() {
       send = (m) => {
         w.postMessage(m)
       }
-      w.postMessage({ ...first, canvas: off }, [off])
+      w.postMessage({ ...first, canvas: off, canvas2: off2 }, [off, off2])
     } else {
+      canvas2.style.display = 'none'
       const loop = createGroundLoop(
         canvas,
         {
@@ -136,7 +145,7 @@ export default function LookGround() {
       if (scrollRaf) return
       scrollRaf = requestAnimationFrame(() => {
         scrollRaf = 0
-        send({ scroll: readScroll(), stage: readStage() })
+        send(held ? { scroll: readScroll() } : { scroll: readScroll(), stage: readStage() })
       })
     }
     const onPointer = (e: PointerEvent) => {
@@ -153,14 +162,62 @@ export default function LookGround() {
     }
     // A page change or a late card can move the month line: look again, once a frame at most.
     let stageRaf = 0
+    // While a view transition holds the old page's picture, the stage waits; it eases in after.
+    let held = 0
+    const vtDoc = document as Document & {
+      startViewTransition?: (cb: () => unknown) => { finished: Promise<void> }
+      __tcGround?: boolean
+    }
+    if (vtDoc.startViewTransition && !vtDoc.__tcGround) {
+      vtDoc.__tcGround = true
+      const start = vtDoc.startViewTransition.bind(vtDoc)
+      vtDoc.startViewTransition = (cb) => {
+        held++
+        const vt = start(cb)
+        const done = () => {
+          held = Math.max(0, held - 1)
+          if (!held) onLayout()
+        }
+        vt.finished.then(done, done)
+        return vt
+      }
+    }
     const onLayout = () => {
-      if (stageRaf) return
+      if (stageRaf || held) return
       stageRaf = requestAnimationFrame(() => {
         stageRaf = 0
-        send({ stage: readStage() })
+        if (!held) send({ stage: readStage() })
       })
     }
+    // A look change drawn behind, then swapped in inside the transition (LookSwitch): the canvas
+    // on screen never shows the new place under the old page.
+    let front = canvas
+    let back = canvas2
+    let preparedFor: string | null = null
+    const onPrepare = (e: Event) => {
+      const id = (e as CustomEvent<string>).detail
+      if (!doubled || !(id in LOOK_INDEX)) {
+        window.dispatchEvent(new CustomEvent('tc:look-prepared'))
+        return
+      }
+      preparedFor = id
+      send({ prepare: LOOK_INDEX[id] })
+    }
+    const onSwap = () => {
+      if (!doubled || !preparedFor) return
+      back.classList.add(styles.front)
+      front.classList.remove(styles.front)
+      ;[front, back] = [back, front]
+      send({ swap: true })
+    }
     const onLook = () => {
+      const id = root.getAttribute('data-look')
+      if (preparedFor && id === preparedFor) {
+        preparedFor = null
+        readLook()
+        return
+      }
+      preparedFor = null
       send({ look: readLook(), size: readSize() })
     }
     const onReplay = () => {
@@ -186,6 +243,8 @@ export default function LookGround() {
     window.addEventListener('scroll', onScroll, { passive: true })
     window.addEventListener('pointermove', onPointer, { passive: true })
     window.addEventListener('tc:look', onLook)
+    window.addEventListener('tc:look-prepare', onPrepare)
+    window.addEventListener('tc:look-swap', onSwap)
     window.addEventListener('tc:replay', onReplay)
     window.addEventListener('tc:focus', onFocus)
     document.addEventListener('visibilitychange', onVisible)
@@ -201,6 +260,8 @@ export default function LookGround() {
       window.removeEventListener('scroll', onScroll)
       window.removeEventListener('pointermove', onPointer)
       window.removeEventListener('tc:look', onLook)
+      window.removeEventListener('tc:look-prepare', onPrepare)
+      window.removeEventListener('tc:look-swap', onSwap)
       window.removeEventListener('tc:replay', onReplay)
       window.removeEventListener('tc:focus', onFocus)
       document.removeEventListener('visibilitychange', onVisible)
@@ -211,7 +272,13 @@ export default function LookGround() {
 
   return (
     <>
-      <canvas ref={canvas} class={styles.ground} aria-hidden="true" data-ground="" />
+      <canvas
+        ref={canvas}
+        class={`${styles.ground} ${styles.front}`}
+        aria-hidden="true"
+        data-ground=""
+      />
+      <canvas ref={canvas2} class={styles.ground} aria-hidden="true" />
       {/* Shared paints for the app's own round tokens under a look (look-surfaces.css): a rim of
           the look's metal, and the gloss on enamel set into it. */}
       <svg class={styles.defs} aria-hidden="true">

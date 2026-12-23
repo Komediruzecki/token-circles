@@ -69,18 +69,20 @@ export function rollIn(
   return host.animate(frames, timing).finished
 }
 
-/** The jar's spin-down: a precessing wobble that dies away and quickens. */
-export function spinDown(c: CoinParts, ms = 600): Promise<void> {
+/**
+ * The coin settles from flat: two easy swings, to about 35 degrees and then 18, 280 ms each, and
+ * a little nod with them. It never turns far enough to lose its light.
+ */
+export function spinDown(c: CoinParts, ms = 560): Promise<void> {
   return new Promise((resolve) => {
-    const tilt0 = 62
-    const turns = 2.6
     const t0 = window.performance.now()
     const step = (now: number) => {
       const u = Math.min(1, (now - t0) / ms)
-      const rem = 1 - u
-      const tilt = tilt0 * Math.pow(rem, 1 / 3)
-      const phase = turns * 2 * Math.PI * (1 - Math.pow(rem, 5 / 6))
-      pose(c, tilt * Math.cos(phase), tilt * 0.45 * Math.sin(phase))
+      // One full sway in two halves, the second smaller, easing in and out of each.
+      const half = u < 0.5 ? u * 2 : (u - 0.5) * 2
+      const ease = Math.sin(Math.PI * half)
+      const yaw = u < 0.5 ? 35 * ease : -18 * ease
+      pose(c, yaw, yaw * 0.25)
       if (u < 1) requestAnimationFrame(step)
       else {
         pose(c, 0, 0)
