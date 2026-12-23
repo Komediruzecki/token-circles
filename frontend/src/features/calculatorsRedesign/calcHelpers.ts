@@ -112,8 +112,8 @@ export function signedAxis(minVal: number, maxVal: number, floor = 1000): Signed
 
 /**
  * Reactive base currency accessor for keep-alive calculator pages.
- * Reads getLocalCurrency() on mount and refreshes whenever the page becomes active,
- * the active profile changes, or localStorage emits a storage event.
+ * Reads getLocalCurrency() on mount and refreshes whenever the page becomes active, the active
+ * profile changes, or this tab shows another currency.
  */
 export function useBaseCurrency(
   page: Models.PageName,
@@ -133,16 +133,10 @@ export function useBaseCurrency(
     if (pv >= 0 && isActive()) sync()
   })
 
+  // No `storage` listener: a currency shown in another tab is that tab's (core/shownCurrency.ts).
+  // The effect above reads getLocalCurrency, so a change in this tab reaches the page.
   onMount(() => {
     sync()
-    if (typeof window === 'undefined') return
-    const onStorage = (e: StorageEvent) => {
-      if (e.key === null || e.key === 'localCurrency') sync()
-    }
-    window.addEventListener('storage', onStorage)
-    onCleanup(() => {
-      window.removeEventListener('storage', onStorage)
-    })
   })
 
   return () => override?.() || baseCurrency()

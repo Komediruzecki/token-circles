@@ -27,6 +27,7 @@ vi.mock('../../../core/pageVisibility', async (importOriginal) => {
   }
 })
 
+import { showCurrency } from '../../../core/shownCurrency'
 import CompoundRedesign from '../CompoundRedesign'
 import EmergencyFundRedesign from '../EmergencyFundRedesign'
 import RentBuyRedesign from '../RentBuyRedesign'
@@ -62,7 +63,7 @@ afterEach(() => {
 describe('Wave-3c Calculators Redesign', () => {
   describe('CompoundRedesign', () => {
     it('renders synchronously with zero network calls, zero Chart.js canvas, and reactive USD/GBP currency', () => {
-      localStorage.setItem('localCurrency', 'USD')
+      showCurrency('USD')
       dispose = render(() => <CompoundRedesign />, host)
 
       expect(mockApiPost).not.toHaveBeenCalled()
@@ -78,9 +79,15 @@ describe('Wave-3c Calculators Redesign', () => {
       expect(balanceText).toContain('$')
       expect(host.textContent).not.toContain('€')
 
-      // Switching localStorage to GBP + storage event updates currency reactively.
-      localStorage.setItem('localCurrency', 'GBP')
-      window.dispatchEvent(new StorageEvent('storage', { key: 'localCurrency', newValue: 'GBP' }))
+      // Another tab showing francs changes nothing here: its currency is that tab's.
+      localStorage.setItem('localCurrency', 'CHF')
+      window.dispatchEvent(new StorageEvent('storage', { key: 'localCurrency', newValue: 'CHF' }))
+      expect(
+        host.querySelector('[data-test-id="compound-kpi-balance"]')?.textContent ?? ''
+      ).toContain('$')
+
+      // This tab showing GBP (a profile in pounds opened here) updates currency reactively.
+      showCurrency('GBP')
       const gbpText = host.querySelector('[data-test-id="compound-kpi-balance"]')?.textContent ?? ''
       expect(gbpText).toContain('£')
       expect(host.textContent).not.toContain('$')
