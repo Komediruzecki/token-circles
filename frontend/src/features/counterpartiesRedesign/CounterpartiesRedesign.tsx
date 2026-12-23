@@ -142,7 +142,7 @@ export default function CounterpartiesRedesign() {
   const [savingGroup, setSavingGroup] = createSignal(false)
 
   const [view, setView] = createViewChoice<CounterpartyView>('counterparties.view', 'overview')
-  const [period, setPeriod] = createSignal<CounterpartyPeriod>('90d')
+  const [period, setPeriod] = createViewChoice<CounterpartyPeriod>('counterparties.period', '90d')
   const [userChosePeriod, setUserChosePeriod] = createSignal(false)
   const [searchQuery, setSearchQuery] = createSignal('')
   const [mobileSearchOpen, setMobileSearchOpen] = createSignal(false)

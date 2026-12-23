@@ -194,9 +194,10 @@ All notable changes to Token Circles are documented here. The format is based on
   Compound growth show nobody's rows and stay. App applies a switch in one `batch`, so a page is
   made once. The profile list does the same when the open profile is gone, or a ticked one is
   (`takeProfiles`): that did not reload the pages before.
-- **What outlives a switch, `core/viewChoice.ts`:** the tab, the sort and a chart's toggle, so who
-  looks at one profile's calendar of bills sees the next one's. Filters, searches and open drawers
-  name rows and go. `dropRowsFromAddress()` (`core/hashRoute.ts`) takes a loan's id, a tag, an
+- **What outlives a switch, `core/viewChoice.ts`:** the tab, the sort, the period and a chart's
+  toggle, so who looks at one profile's calendar of bills sees the next one's. Import stays on its tab
+  with its bank rules open, now the other profile's. Filters, searches and open drawers name rows and
+  go. `dropRowsFromAddress()` (`core/hashRoute.ts`) takes a loan's id, a tag, an
   account and a traced figure off the address; the page, the period and the Dashboard's view stay.
 - **An entry saved from the + is no switch.** App says both with `profileVersion`, and pages reset on
   it: Emergency Fund's typed amounts, the person open on Who owes whom, Counterparties' 90 days, Car
