@@ -17,7 +17,7 @@
  * - Solid 420px slide-over / mobile bottom-sheet CounterpartyDetailDrawer with per-profile
  *   `/api/settings` group override persistence gated by `activeIsReadOnly()`.
  */
-import { createEffect, createMemo, createSignal, For, on, Show } from 'solid-js'
+import { createMemo, createSignal, For, Show } from 'solid-js'
 import { formatDate } from '../../../../shared/dateFormat'
 import { personNameKey } from '../../../../shared/peopleLedger'
 import { GlobalHeaderActions } from '../../components/GlobalUtility/GlobalHeaderActions'
@@ -31,6 +31,7 @@ import { signalPageReady } from '../../core/pageTransition'
 import { refetchOnActive } from '../../core/pageVisibility'
 import { activeIsReadOnly } from '../../core/profileAccess'
 import { stickyPeriodBar } from '../../core/uiPrefs'
+import { createViewChoice } from '../../core/viewChoice'
 import { personHref } from '../people/peopleRoute'
 import shell from '../redesignShell/RedesignShell.module.css'
 import { useStickyHeader } from '../redesignShell/useStickyHeader'
@@ -140,12 +141,12 @@ export default function CounterpartiesRedesign() {
   const [entriesRead, setEntriesRead] = createSignal(false)
   const [savingGroup, setSavingGroup] = createSignal(false)
 
-  const [view, setView] = createSignal<CounterpartyView>('overview')
+  const [view, setView] = createViewChoice<CounterpartyView>('counterparties.view', 'overview')
   const [period, setPeriod] = createSignal<CounterpartyPeriod>('90d')
   const [userChosePeriod, setUserChosePeriod] = createSignal(false)
   const [searchQuery, setSearchQuery] = createSignal('')
   const [mobileSearchOpen, setMobileSearchOpen] = createSignal(false)
-  const [sort, setSort] = createSignal<CounterpartySort>('net')
+  const [sort, setSort] = createViewChoice<CounterpartySort>('counterparties.sort', 'net')
   const [hideSmallShops, setHideSmallShops] = createSignal(true)
   const [showHiddenRows, setShowHiddenRows] = createSignal(false)
   const [drawerEntityName, setDrawerEntityName] = createSignal<string | null>(null)
@@ -233,19 +234,6 @@ export default function CounterpartiesRedesign() {
     () => {
       void loadData(period(), !userChosePeriod())
     }
-  )
-
-  // Reset user period selection when switching profiles so auto-fallback works on the new profile.
-  createEffect(
-    on(
-      () => state.profileVersion,
-      () => {
-        setUserChosePeriod(false)
-        setPeriod('90d')
-        setDrawerEntityName(null)
-      },
-      { defer: true }
-    )
   )
 
   const handlePeriodChange = (next: CounterpartyPeriod) => {

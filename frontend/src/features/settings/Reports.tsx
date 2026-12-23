@@ -5,7 +5,7 @@ import { createSignal, For } from 'solid-js'
 import { MONTHS_LONG } from '../../../../shared/dateFormat'
 import { toast } from '../../core/api.js'
 import { apiFetch } from '../../core/apiFetch'
-import { profileRequestHeaders } from '../../core/apiProfileScope'
+import { profileReadScope, profileRequestHeaders } from '../../core/apiProfileScope'
 import { getProfileVersion } from '../../core/appStore'
 import { entityVersion } from '../../core/dataVersions'
 import { refetchOnActive } from '../../core/pageVisibility'
@@ -38,11 +38,16 @@ export function Reports() {
   }
 
   // The years come from the transactions table, so any transaction write can add or remove one.
+  // Settings stays open over a switch of profile, so the last one's years go as the read starts.
+  let yearsOf: string | null = null
   refetchOnActive(
     'settings',
     () => [getProfileVersion(), entityVersion('transactions')],
     () => {
       const currentYear = new Date().getFullYear()
+      const scope = profileReadScope()
+      if (scope !== yearsOf) setAvailableYears([currentYear])
+      yearsOf = scope
       // Use the shared builder rather than reading the two localStorage keys by hand: hand-rolled
       // copies passed `selectedProfileIds` straight through, so they reproduced the split-brain
       // (a read set that omits the profile being written to) even after it was fixed at the seam.
@@ -50,12 +55,13 @@ export function Reports() {
       apiFetch('/api/analytics/distinct-years', { credentials: 'include', headers })
         .then((r) => r.json())
         .then((data) => {
+          if (scope !== yearsOf) return
           const years: number[] = data.years || []
           if (!years.includes(currentYear)) years.unshift(currentYear)
           setAvailableYears(years.sort((a, b) => b - a))
         })
         .catch(() => {
-          setAvailableYears([currentYear])
+          if (scope === yearsOf) setAvailableYears([currentYear])
         })
     }
   )

@@ -6,7 +6,7 @@
 import { createSignal, onCleanup } from 'solid-js'
 import { apiHouseholdGet } from '../../core/api'
 import { plainMessage } from '../../core/apiError'
-import { useAppState } from '../../core/appStore'
+import { openScope, useAppState } from '../../core/appStore'
 import { entityVersion } from '../../core/dataVersions'
 import { refetchOnActive } from '../../core/pageVisibility'
 import { activeIsTotalsOnly } from '../../core/profileAccess'
@@ -23,13 +23,13 @@ export function createCarEntries(page: PageName) {
   const [settled, setSettled] = createSignal(false)
   const [late, setLate] = createSignal(false)
   const [problem, setProblem] = createSignal('')
-  let loadedFor = -1
+  let loadedFor: string | null = null
   let asked = 0
   let timer: ReturnType<typeof setTimeout> | undefined
 
   const load = async () => {
-    const version = state.profileVersion
-    const switched = version !== loadedFor
+    const scope = openScope()
+    const switched = scope !== loadedFor
     const ask = (asked += 1)
     if (switched) {
       setFound(null)
@@ -43,12 +43,12 @@ export function createCarEntries(page: PageName) {
       // A profile shared as Totals only gives no entries, and the Worker refuses to be asked.
       const answer = activeIsTotalsOnly() ? null : await apiHouseholdGet<CarEntries>(PATH)
       if (ask !== asked) return
-      loadedFor = version
+      loadedFor = scope
       setFound(answer)
       setProblem('')
     } catch (err) {
       if (ask !== asked) return
-      loadedFor = version
+      loadedFor = scope
       // What is on screen stays there when a later read fails.
       if (!found()) setProblem(plainMessage(err, "Couldn't read your entries."))
     } finally {

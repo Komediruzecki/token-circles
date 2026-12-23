@@ -76,6 +76,7 @@ import { rowsOfProfile } from '../../core/quickEntryLists'
 import { takeTransactionDraft, transactionDraftWaiting } from '../../core/transactionDraft'
 import { listTransferReviews, separateLine, unlinkTransfer } from '../../core/transferReviews'
 import { stickyPeriodBar } from '../../core/uiPrefs'
+import { createViewChoice } from '../../core/viewChoice'
 import { useSheetViewport } from '../../core/visualViewport'
 import { dialogFocus } from '../../utils/dialogFocus'
 import { fromPill, stepLabel, toRange } from '../../utils/period'
@@ -382,8 +383,8 @@ export default function TransactionsRedesign() {
   const [selectedCategories, setSelectedCategories] = createSignal<number[]>([])
   const [selectedTags, setSelectedTags] = createSignal<number[]>([])
   const [selectedAccountIds, setSelectedAccountIds] = createSignal<number[]>([])
-  const [sortField, setSortField] = createSignal<SortField>('date')
-  const [sortOrder, setSortOrder] = createSignal<SortOrder>('desc')
+  const [sortField, setSortField] = createViewChoice<SortField>('transactions.sort', 'date')
+  const [sortOrder, setSortOrder] = createViewChoice<SortOrder>('transactions.order', 'desc')
   const [filterType, setFilterType] = createSignal<TypeFilter>('all')
   const [searchTerm, setSearchTerm] = createSignal('')
   const [showReconciled, setShowReconciled] = createSignal(true)

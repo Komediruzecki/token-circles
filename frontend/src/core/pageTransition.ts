@@ -14,9 +14,16 @@
  *   for the rest of the session.
  */
 
-import { isPageReady, markPageReady, onPageReady, resetPageReadiness } from './pageReadiness'
+import {
+  isPageReady,
+  isPageVisited,
+  markPageReady,
+  markPageVisited,
+  onPageReady,
+  resetPageReadiness,
+} from './pageReadiness'
 
-export { isPageReady, onPageReady }
+export { isPageReady, markPageVisited, onPageReady }
 
 export const WIPE_DURATION_MS = 320
 export const EDGE_FADE_MS = 120
@@ -46,7 +53,6 @@ export interface PageTransitionOptions {
   holdMs?: number
 }
 
-const visitedPages = new Set<string>()
 const readyWaiters = new Map<string, Set<() => void>>()
 let consecutiveSlowWipes = 0
 let wipeDisabled = false
@@ -54,12 +60,8 @@ let inFlightPage: string | null = null
 let activeTransition: ViewTransitionLike | null = null
 let activeCleanup: (() => void) | null = null
 
-export function markPageVisited(page: string): void {
-  visitedPages.add(page)
-}
-
 export function signalPageReady(page: string): void {
-  visitedPages.add(page)
+  markPageVisited(page)
   markPageReady(page)
   const waiters = readyWaiters.get(page)
   if (!waiters) return
@@ -72,7 +74,6 @@ export function isWipeDisabledForSession(): boolean {
 }
 
 export function resetPageTransitionState(): void {
-  visitedPages.clear()
   readyWaiters.clear()
   resetPageReadiness()
   consecutiveSlowWipes = 0
@@ -88,7 +89,7 @@ function prefersReducedMotion(): boolean {
 }
 
 function waitForPageReady(page: string, holdMs: number): Promise<void> {
-  if (holdMs <= 0 || visitedPages.has(page)) return Promise.resolve()
+  if (holdMs <= 0 || isPageVisited(page)) return Promise.resolve()
   return new Promise<void>((resolve) => {
     let settled = false
     const done = () => {
@@ -260,7 +261,7 @@ export async function transitionToPage(
     }
     inFlightPage = null
     apply()
-    visitedPages.add(page)
+    markPageVisited(page)
     return
   }
 
@@ -275,12 +276,12 @@ export async function transitionToPage(
 
   if (!canWipe) {
     apply()
-    visitedPages.add(page)
+    markPageVisited(page)
     return
   }
 
   inFlightPage = page
-  const holdMs = options.holdMs ?? (visitedPages.has(page) ? 0 : PAGE_HOLD_MS)
+  const holdMs = options.holdMs ?? (isPageVisited(page) ? 0 : PAGE_HOLD_MS)
   const { cx, cy, r0 } = findWipeOrigin(page)
   const vw = window.innerWidth || 1280
   const vh = window.innerHeight || 800
@@ -309,7 +310,7 @@ export async function transitionToPage(
     edge?.cleanup()
     edge = null
     restoreTransitionNames(appliedNames)
-    if (applied) visitedPages.add(page)
+    if (applied) markPageVisited(page)
     if (inFlightPage === page) inFlightPage = null
     if (activeCleanup === cleanup) activeCleanup = null
   }

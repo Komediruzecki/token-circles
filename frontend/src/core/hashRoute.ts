@@ -110,6 +110,32 @@ export function takeHashParam(page: string, name: string): string | null {
   return value
 }
 
+/** Pages whose path names a row: `#loans/12/compare` a loan, the old `#people/12` a person. */
+const PATH_NAMES_A_ROW = new Set(['loans', 'people'])
+
+/** What an address may say to another profile: the period, and the Dashboard's view. */
+const NAMES_NO_ROW = new Set(['period', 'from', 'to', 'focus'])
+
+/**
+ * Takes what names the last profile's rows off the address, as another profile opens: a loan's own
+ * page, a tag, an account, the figure a link to Transactions was traced from. The pages are made
+ * anew for the profile that opens and read their address again (core/openPages.ts): they would ask
+ * it for a row it does not have, or call its entries the last one's figure. The page itself, the
+ * period and the Dashboard's view stay. Settings stays open, its tab in the address with it.
+ */
+export function dropRowsFromAddress(): void {
+  const raw = window.location.hash.replace(/^#/, '')
+  const q = raw.indexOf('?')
+  const path = q < 0 ? raw : raw.slice(0, q)
+  const page = path.split('/')[0]
+  if (page === 'settings') return
+  const params = new URLSearchParams(q < 0 ? '' : raw.slice(q + 1))
+  for (const name of [...params.keys()]) if (!NAMES_NO_ROW.has(name)) params.delete(name)
+  const query = params.toString()
+  const next = `${PATH_NAMES_A_ROW.has(page) ? page : path}${query ? `?${query}` : ''}`
+  if (next !== raw) history.replaceState(history.state, '', `#${next}`)
+}
+
 /**
  * Sets `name` to `value` in the query of the address while it shows `page`, or takes it off for
  * null: how a page keeps what it shows in the address, such as the tag filter in

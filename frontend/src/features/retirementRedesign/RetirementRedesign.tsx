@@ -45,6 +45,7 @@ import { signalPageReady } from '../../core/pageTransition'
 import { refetchOnActive } from '../../core/pageVisibility'
 import { activeIsReadOnly } from '../../core/profileAccess'
 import { stickyPeriodBar } from '../../core/uiPrefs'
+import { createViewChoice } from '../../core/viewChoice'
 import { useSheetViewport } from '../../core/visualViewport'
 import { dialogFocus } from '../../utils/dialogFocus'
 import { localMonth } from '../../utils/period'
@@ -144,9 +145,9 @@ export default function RetirementRedesign() {
    */
   const planUnread = () => !loading() && planOf() !== openNow()
   const planHidden = () => (planUnread() ? 'display: none' : undefined)
-  const [showNominal, setShowNominal] = createSignal(false)
-  const [showBand, setShowBand] = createSignal(true)
-  const [showMarkers, setShowMarkers] = createSignal(true)
+  const [showNominal, setShowNominal] = createViewChoice<boolean>('retirement.nominal', false)
+  const [showBand, setShowBand] = createViewChoice<boolean>('retirement.band', true)
+  const [showMarkers, setShowMarkers] = createViewChoice<boolean>('retirement.markers', true)
   const [hoverIdx, setHoverIdx] = createSignal<number | null>(null)
   // The chart fills what its card leaves it, one SVG unit per CSS pixel (chartBox.ts).
   const chartBox = createChartBox()

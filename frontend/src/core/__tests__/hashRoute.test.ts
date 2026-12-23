@@ -7,7 +7,7 @@
  * which clears the hash — left the user on it.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { resolvePageFromHash, setHashParam, takeHashFlag } from '../hashRoute'
+import { dropRowsFromAddress, resolvePageFromHash, setHashParam, takeHashFlag } from '../hashRoute'
 
 const PAGES = new Set([
   'dashboard',
@@ -127,6 +127,56 @@ describe('takeHashFlag', () => {
     history.replaceState(null, '', '#bills?scan=yes')
     expect(takeHashFlag('bills', 'scan')).toBe(false)
     expect(window.location.hash).toBe('#bills?scan=yes')
+  })
+})
+
+describe('dropRowsFromAddress', () => {
+  const left = (hash: string) => {
+    window.location.hash = hash
+    dropRowsFromAddress()
+    return window.location.hash
+  }
+  afterEach(() => {
+    window.location.hash = ''
+  })
+
+  it('takes a row of the last profile off the address', () => {
+    expect(left('#loans/12/compare?b=one-payment.10000.12.lower')).toBe('#loans')
+    expect(left('#people/12')).toBe('#people')
+    expect(left('#people?person=12')).toBe('#people')
+    expect(left('#analytics?tag=3')).toBe('#analytics')
+    expect(left('#budgets?focusCategory=5')).toBe('#budgets')
+  })
+
+  it('takes a traced figure off with everything it filtered by', () => {
+    expect(
+      left(
+        '#transactions?type=expense&categoryId=5&excludeExcluded=1&trace=Groceries&period=2026-12'
+      )
+    ).toBe('#transactions?period=2026-12')
+  })
+
+  it('leaves the page, its period and the views that name nobody', () => {
+    for (const hash of [
+      '#dashboard?focus=spending&period=2026-12',
+      '#transactions?from=2026-11-05&to=2026-12-04',
+      '#progress/4',
+      '#import/bank',
+      '#carCosts/afford',
+      '#loans',
+      // Settings stays open over a switch, on its tab.
+      '#settings?tab=household',
+      '',
+    ]) {
+      expect(left(hash)).toBe(hash)
+    }
+  })
+
+  it('adds no step to the history', () => {
+    window.location.hash = '#loans/12'
+    const steps = history.length
+    dropRowsFromAddress()
+    expect(history.length).toBe(steps)
   })
 })
 

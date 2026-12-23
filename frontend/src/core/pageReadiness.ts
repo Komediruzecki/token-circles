@@ -3,6 +3,7 @@
  * engine.
  */
 
+const visitedPages = new Set<string>()
 const readyPages = new Set<string>()
 const readyListeners = new Map<string, Set<() => void>>()
 
@@ -36,6 +37,22 @@ export function markPageReady(page: string): void {
   for (const cb of listeners) cb()
 }
 
+/** Record that `page` has been on screen: going back to it waits for nothing. */
+export function markPageVisited(page: string): void {
+  visitedPages.add(page)
+}
+
+/** Whether `page` has been on screen since it was opened. */
+export function isPageVisited(page: string): boolean {
+  return visitedPages.has(page)
+}
+
+/** `page` went, and opens as new when next visited (core/openPages.ts). */
+export function forgetPage(page: string): void {
+  visitedPages.delete(page)
+  readyPages.delete(page)
+}
+
 /** Whether `page` has signalled that its initial load is ready. */
 export function isPageReady(page: string): boolean {
   return readyPages.has(page)
@@ -67,6 +84,7 @@ export function onPageReady(page: string, cb: () => void): () => void {
 
 /** Clear all tracked readiness state (for tests). */
 export function resetPageReadiness(): void {
+  visitedPages.clear()
   readyPages.clear()
   readyListeners.clear()
 }

@@ -43,7 +43,7 @@ import {
 } from '../../core/api'
 import { plainMessage } from '../../core/apiError'
 import { activeProfileId } from '../../core/apiProfileScope'
-import { useAppState } from '../../core/appStore'
+import { openScope, useAppState } from '../../core/appStore'
 import { listWaiting } from '../../core/checkedPeriod'
 import { asOneWrite, entityVersion } from '../../core/dataVersions'
 import { moneyAccounts } from '../../core/moneyAccounts'
@@ -161,10 +161,9 @@ export default function AccountsRedesign() {
   const [worthRead, setWorthRead] = createSignal<{ for: string; read: NetWorthResponse } | null>(
     null
   )
-  const worthScope = () => `${state.profileVersion}|${activeProfileId()}`
   const worth = () => {
     const held = worthRead()
-    return held && held.for === worthScope() ? held.read : null
+    return held && held.for === openScope() ? held.read : null
   }
   const [loanRows, setLoanRows] = createSignal<
     { id: number; monthly_payment?: number; next_payment_date?: string | null }[]
@@ -206,7 +205,7 @@ export default function AccountsRedesign() {
       setWaiting(waitingRes)
       // A read that failed keeps the last answer for these profiles; without one, the strip is
       // the one without net worth's parts, never a part read as €0.
-      const scope = worthScope()
+      const scope = openScope()
       if (worthRes) setWorthRead({ for: scope, read: worthRes })
       else if (worthRead()?.for !== scope) setWorthRead(null)
       setLoanRows(Array.isArray(loansRes) ? loansRes : [])

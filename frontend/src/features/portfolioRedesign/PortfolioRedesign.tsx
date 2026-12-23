@@ -36,6 +36,7 @@ import { signalPageReady } from '../../core/pageTransition'
 import { refetchOnActive } from '../../core/pageVisibility'
 import { activeIsReadOnly } from '../../core/profileAccess'
 import { stickyPeriodBar } from '../../core/uiPrefs'
+import { createViewChoice } from '../../core/viewChoice'
 import { useSheetViewport } from '../../core/visualViewport'
 import { dialogFocus } from '../../utils/dialogFocus'
 import { createHoldingForm } from '../holdingForm'
@@ -73,7 +74,10 @@ export default function PortfolioRedesign() {
   const [lastQuoteTime, setLastQuoteTime] = createSignal<string | null>(null)
 
   const [classFilter, setClassFilter] = createSignal<'all' | HoldingAssetClass>('all')
-  const [allocMode, setAllocMode] = createSignal<'holding' | 'class'>('holding')
+  const [allocMode, setAllocMode] = createViewChoice<'holding' | 'class'>(
+    'portfolio.allocation',
+    'holding'
+  )
   const [drawerHoldingId, setDrawerHoldingId] = createSignal<number | null>(null)
 
   const holdingForm = createHoldingForm({ holdings })
