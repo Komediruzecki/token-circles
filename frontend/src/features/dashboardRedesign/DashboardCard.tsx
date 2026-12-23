@@ -1,4 +1,4 @@
-import { createEffect, createSignal, For, onCleanup, Show } from 'solid-js'
+import { createEffect, createSignal, For, Match, onCleanup, Show, Switch } from 'solid-js'
 import { FigureBar } from '../../components/Figure'
 import InfoTip, { InfoTipRow } from '../../components/InfoTip'
 import { WidgetBoundary } from '../../components/WidgetBoundary'
@@ -31,6 +31,8 @@ export interface DashboardCardProps {
   minBodyHeight?: number
   /** Show a chart-shaped placeholder block instead of text rows while loading. */
   loadingVariant?: 'rows' | 'plot'
+  /** What stands in the body while loading, for a card whose height follows its width. */
+  loadingBody?: () => JSX.Element
   error?: string | null
   onRetry?: () => void
   empty?: boolean
@@ -40,6 +42,15 @@ export interface DashboardCardProps {
   tourAnchor?: string
   class?: string
   children: JSX.Element
+}
+
+/** Four rows of a card that is loading. */
+export function LoadingBlocks() {
+  return (
+    <For each={[85, 65, 78, 55]}>
+      {(w) => <div class={styles.loadingBlock} style={{ width: `${w}%` }} />}
+    </For>
+  )
 }
 
 /**
@@ -196,7 +207,9 @@ function CardFrame(props: DashboardCardProps) {
                       style={bodyStyle()}
                       aria-busy="true"
                       data-loading-hold="true"
-                    />
+                    >
+                      {props.loadingBody?.()}
+                    </div>
                   }
                 >
                   <div
@@ -206,16 +219,12 @@ function CardFrame(props: DashboardCardProps) {
                     aria-label={`Loading ${props.title}`}
                     data-loading-blocks="true"
                   >
-                    <Show
-                      when={props.loadingVariant === 'plot'}
-                      fallback={
-                        <For each={[85, 65, 78, 55]}>
-                          {(w) => <div class={styles.loadingBlock} style={{ width: `${w}%` }} />}
-                        </For>
-                      }
-                    >
-                      <div class={styles.loadingPlot} />
-                    </Show>
+                    <Switch fallback={<LoadingBlocks />}>
+                      <Match when={props.loadingBody}>{(body) => body()()}</Match>
+                      <Match when={props.loadingVariant === 'plot'}>
+                        <div class={styles.loadingPlot} />
+                      </Match>
+                    </Switch>
                   </div>
                 </Show>
               </Show>

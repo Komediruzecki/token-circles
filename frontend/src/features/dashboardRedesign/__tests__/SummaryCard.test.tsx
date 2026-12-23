@@ -7,6 +7,7 @@
 import { createSignal } from 'solid-js'
 import { render } from 'solid-js/web'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { keepRoom } from '../../../core/cardRoom'
 import SummaryCard from '../SummaryCard'
 import type { MonthChange } from '../../dashboardMonth'
 import type { SummaryMetric, UpcomingMonth } from '../SummaryCard'
@@ -34,6 +35,7 @@ function mount(
     onTrace?: (m: SummaryMetric) => void
     profiles?: string[]
     upcoming?: UpcomingMonth | null
+    loading?: boolean
   } = {}
 ) {
   const [selected, setSelected] = createSignal<SummaryMetric>('kept')
@@ -60,7 +62,7 @@ function mount(
         upcoming={overrides.upcoming}
         tagName={null}
         onToggleIncludeExcluded={() => {}}
-        loading={false}
+        loading={overrides.loading ?? false}
         error={null}
         empty={false}
         onRetry={() => {}}
@@ -302,5 +304,31 @@ describe('SummaryCard for a month that has not started', () => {
   it('has no way to all bills when five or fewer are due', () => {
     const { q } = mount({ upcoming: upcoming() })
     expect(q('summary-upcoming-all-bills')).toBeNull()
+  })
+})
+
+describe('the Summary while it loads', () => {
+  const room = () => host!.querySelector<HTMLElement>('[aria-busy="true"]')
+
+  afterEach(() => {
+    localStorage.removeItem('dashboard_summary_room')
+  })
+
+  it('has the room of its four rows from the first frame, and then a block in each', () => {
+    vi.useFakeTimers()
+    mount({ loading: true })
+    expect(room()?.dataset.loadingHold).toBe('true')
+    expect(room()?.style.minHeight).toBe('240px')
+    const rows = () => room()!.querySelector('[class*="waitingRows"]')
+    expect(rows()?.children).toHaveLength(4)
+    vi.advanceTimersByTime(150)
+    expect(room()?.dataset.loadingBlocks).toBe('true')
+    expect(rows()?.children).toHaveLength(4)
+  })
+
+  it('has the room its rows took last time, when that was more', () => {
+    keepRoom('summary', 388)
+    mount({ loading: true })
+    expect(room()?.style.minHeight).toBe('388px')
   })
 })
