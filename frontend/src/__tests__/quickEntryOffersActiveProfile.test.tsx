@@ -492,22 +492,24 @@ describe.each(['serverless', 'self-hosted'] as const)(
       }, WAIT)
     })
 
-    it('never sends a category from another profile to the save', async () => {
+    it("files the entry under this tab's profile when another tab switches meanwhile", async () => {
       await mountApp(mode, 1)
       await openOrbAtCategories()
       await pickCategory('Groceries')
 
-      // Another tab switches to Family while this one sits on the confirm step: the save would be
-      // filed under Family, with Personal's category.
+      // Another tab switches to Family while this one sits on the confirm step. This tab still
+      // shows Personal, and Personal is where its entry goes, with Personal's category: it used
+      // to go to Family, the profile the other tab stored (core/apiProfileScope.ts).
       localStorage.setItem('currentProfileId', '2')
       localStorage.setItem('selectedProfileIds', JSON.stringify([2]))
       addButton()!.click()
-      await settle()
-
-      expect(transactionPosts()).toEqual([])
       await vi.waitFor(() => {
-        expect(offered()).toEqual(['Eating out', 'Fuel'])
+        expect(transactionPosts()).toHaveLength(1)
       }, WAIT)
+
+      const [save] = transactionPosts()
+      expect(save.headers['x-profile-id']).toBe('1')
+      expect(save.body).toMatchObject({ category_id: 11, account_id: 31, amount: 50 })
     })
 
     it('files an entry under the active profile with its own category and account', async () => {
@@ -535,23 +537,22 @@ describe.each(['serverless', 'self-hosted'] as const)(
       expect(picked(select)).not.toBe('Eating out')
     })
 
-    it('the command bar never sends a category from another profile to the save', async () => {
+    it("the command bar files the entry under this tab's profile when another tab switches meanwhile", async () => {
       await mountApp(mode, 1)
       const { input, select } = await openCommandBar('coffee 5 groceries')
       expect(picked(select)).toBe('Groceries')
 
-      // Another tab switches to Family before Enter: the save would be filed under Family, with
-      // Personal's category.
+      // Another tab switches to Family before Enter: this tab's entry is still Personal's.
       localStorage.setItem('currentProfileId', '2')
       localStorage.setItem('selectedProfileIds', JSON.stringify([2]))
       input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
-      await settle()
-
-      expect(transactionPosts()).toEqual([])
       await vi.waitFor(() => {
-        expect(optionNames(select)).toContain('Eating out')
+        expect(transactionPosts()).toHaveLength(1)
       }, WAIT)
-      expect(picked(select)).not.toBe('Groceries')
+
+      const [save] = transactionPosts()
+      expect(save.headers['x-profile-id']).toBe('1')
+      expect(save.body).toMatchObject({ category_id: 11, amount: 5 })
     })
 
     // A save bumps `transactions`, which moves `accounts`, and App's onSave then bumps the profile

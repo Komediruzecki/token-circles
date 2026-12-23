@@ -35,6 +35,8 @@ import { apiFetch, READ_DEADLINE_MS } from './apiFetch'
 
 const MARKER = 'tc:sign-out-pending'
 const SESSION = 'tc:session'
+/** The item that names this browser's session, for a tab to hear another tab change it (App.tsx). */
+export const SESSION_ITEM = SESSION
 
 const FIRST_WAIT_MS = 5_000
 const LONGEST_WAIT_MS = 60_000

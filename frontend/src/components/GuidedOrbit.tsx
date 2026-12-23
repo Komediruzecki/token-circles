@@ -19,6 +19,7 @@ import {
 } from 'solid-js'
 import { getLocalCurrency, toast } from '../core/api'
 import { plainMessage } from '../core/apiError'
+import { activeProfileId } from '../core/apiProfileScope'
 import { handFocusTo, isEditableTarget } from '../core/domFocus'
 import { saveQuickEntry } from '../core/entryQueue'
 import { quickEntrySave } from '../core/quickEntryLists'
@@ -74,7 +75,7 @@ function CategoriesDidNotLoad(props: {
 }
 
 const todayIso = () => localToday()
-const lastAccountKey = () => `lastAccountId:${localStorage.getItem('currentProfileId') || '1'}`
+const lastAccountKey = () => `lastAccountId:${activeProfileId()}`
 const STEPS = 3
 
 /*

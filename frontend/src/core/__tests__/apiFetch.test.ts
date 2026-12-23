@@ -388,3 +388,40 @@ describe('a request that runs out of time', () => {
     expect(noAnswer).not.toHaveBeenCalled()
   })
 })
+
+describe('a write refused because its profile is gone', () => {
+  it.each(['serverless', 'self-hosted'] as const)(
+    'reads the profile list again, in %s mode, so the tab moves off it',
+    async (mode) => {
+      vi.resetModules()
+      vi.stubEnv('VITE_API_URL', '')
+      const { PROFILE_GONE_REFUSAL } = await import('../../../../shared/householdAccess')
+      const refused = () =>
+        new Response(JSON.stringify({ error: PROFILE_GONE_REFUSAL }), {
+          status: 403,
+          headers: { 'Content-Type': 'application/json' },
+        })
+      vi.doMock('../storage/storageFactory', () => ({ getStorageMode: () => mode }))
+      vi.doMock('../storage/localApiRouter', () => ({
+        routeApiRequest: () => Promise.resolve(refused()),
+      }))
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(() => Promise.resolve(refused()))
+      )
+      const { apiFetch } = await import('../apiFetch')
+      const dataVersions = await import('../dataVersions')
+
+      const res = await apiFetch('/api/transactions', { method: 'POST', body: '{}' })
+      expect(res.status).toBe(403)
+      expect(await res.json()).toEqual({ error: PROFILE_GONE_REFUSAL })
+      expect(dataVersions.entityVersion('profiles')).toBe(1)
+    }
+  )
+
+  it('leaves the list alone for any other refusal', async () => {
+    const { apiFetch, dataVersions } = await loadApiFetch('self-hosted', undefined, 403)
+    await apiFetch('/api/transactions', { method: 'POST', body: '{}' })
+    expect(dataVersions.entityVersion('profiles')).toBe(0)
+  })
+})

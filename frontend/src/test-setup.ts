@@ -1,4 +1,6 @@
 import 'fake-indexeddb/auto'
+import { beforeEach } from 'vitest'
+import { resetTabProfileForTests } from './core/apiProfileScope'
 
 const localStorageMock = (function () {
   let store: Record<string, string> = {}
@@ -28,6 +30,12 @@ const localStorageMock = (function () {
 Object.defineProperty(window, 'localStorage', {
   value: localStorageMock,
   writable: true,
+})
+
+// Each test starts as a new tab does: with no profile or currency of its own, reading what
+// localStorage keeps (core/apiProfileScope.ts). A profile App opened in one test is not the next's.
+beforeEach(() => {
+  resetTabProfileForTests()
 })
 
 // ApiClient.request imports the response schemas (core/apiSchemas.ts, zod included) on first use.

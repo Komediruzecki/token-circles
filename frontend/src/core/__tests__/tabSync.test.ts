@@ -3,6 +3,7 @@
  * what this tab posts is recorded, and another tab's message is handed to `onmessage`.
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { openProfile } from '../apiProfileScope'
 import {
   __resetDataVersionsForTest,
   asOneWrite,
@@ -180,6 +181,31 @@ describe("this tab follows the other tabs' writes", () => {
     expect(entityVersion('bills')).toBe(1)
     opened[0]?.hear(message({ profileId: 5, tags: ['bills'] }))
     expect(entityVersion('bills')).toBe(1)
+  })
+
+  it('follows by the profiles this tab reads, not the ones the last switch in any tab stored', () => {
+    // This tab has profile 2 open; another tab then opened profile 1, which localStorage keeps.
+    openProfile(2, [2])
+    localStorage.setItem('currentProfileId', '1')
+    localStorage.setItem('selectedProfileIds', JSON.stringify([1]))
+    startTabSync('account-12', fakeChannels)
+    opened[0]?.hear(message({ profileId: 1, profileIds: [1], tags: ['bills'] }))
+    expect(entityVersion('bills')).toBe(0)
+    opened[0]?.hear(message({ profileId: 2, profileIds: [2], tags: ['bills'] }))
+    expect(entityVersion('bills')).toBe(1)
+  })
+
+  it("follows a change to the owner's profile list whichever profile it landed on", () => {
+    // Profile 2 deleted, restored under a new id or given a new base currency from a tab on
+    // profile 5: this tab, on 2, reads its list again and moves off a profile that went.
+    openProfile(2, [2])
+    startTabSync('account-12', fakeChannels)
+    opened[0]?.hear(message({ profileId: 5, profileIds: [5], tags: ['profiles', 'settings'] }))
+    expect(entityVersion('profiles')).toBe(1)
+    // What else the write changed is profile 5's.
+    expect(entityVersion('settings')).toBe(0)
+    opened[0]?.hear(message({ profileId: 5, profileIds: [5], tags: ['households'] }))
+    expect(entityVersion('households')).toBe(1)
   })
 
   it("ignores another owner's write and anything that is not a write message", () => {

@@ -13,6 +13,7 @@ import {
   resolveEffectiveRules,
 } from '../../../../shared/bankImport/rulesSpec'
 import { DEFAULT_TRANSFER_RULES } from '../../../../shared/bankImport/transferRules'
+import { activeProfileId } from '../apiProfileScope'
 import { EARLIER_BUILT_IN_RULES, earlierBuiltInGroup, sameJson } from './earlierBuiltInRules'
 import type { CategoryRuleSet, TransferRuleSet } from '../../../../shared/bankImport/types'
 
@@ -26,7 +27,7 @@ const SYNCED_KEY = 'bankImportSyncedRules'
  * (the import flow's editable drafts) compares this with the scope it loaded that copy for.
  */
 export function rulesScope(): string {
-  return localStorage.getItem('currentProfileId') || '1'
+  return String(activeProfileId())
 }
 
 function scoped(key: string): string {

@@ -2,6 +2,7 @@
  * Storage Factory - Creates the appropriate storage adapter based on mode
  */
 
+import { activeProfileId, followStorageMode } from '../apiProfileScope'
 import type { BackupAdapter } from '../../types/storage'
 
 // Storage modes
@@ -62,6 +63,9 @@ export function getStorageMode(): StorageMode {
 
   return detectStorageMode()
 }
+
+// A tab's open profile belongs to the mode it was opened in (core/apiProfileScope.ts).
+followStorageMode(getStorageMode)
 
 /**
  * Set the storage mode
@@ -126,7 +130,7 @@ export async function migrateData(
   try {
     const sourceAdapter = await getStorageAdapter()
     const data = await sourceAdapter.exportData()
-    const current = Number(localStorage.getItem('currentProfileId'))
+    const current = activeProfileId()
     const open = data.profiles.find((profile) => profile.id === current)?.name
 
     setStorageMode(targetMode)

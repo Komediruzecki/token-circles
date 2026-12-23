@@ -13,6 +13,7 @@ import {
   profileNameTaken,
   renamesProfile,
 } from '../../../../../shared/profileSchema'
+import { dropProfiles } from '../../apiProfileScope'
 import { configuredBaseCurrency } from '../baseCurrency'
 import { getDB } from '../idb'
 import {
@@ -144,25 +145,10 @@ export async function profilesDelete(params: Record<string, string>): Promise<Re
 
   await adapter.clearProfileData([profileId], { deleteProfiles: true })
 
-  // If the deleted profile was the current one, clear the selection
-  const stored = localStorage.getItem('currentProfileId')
-  if (stored && parseInt(stored, 10) === profileId) {
-    localStorage.removeItem('currentProfileId')
-  }
-  const selected = localStorage.getItem('selectedProfileIds')
-  if (selected) {
-    try {
-      const ids = JSON.parse(selected) as number[]
-      const filtered = ids.filter((id) => id !== profileId)
-      if (filtered.length > 0) {
-        localStorage.setItem('selectedProfileIds', JSON.stringify(filtered))
-      } else {
-        localStorage.removeItem('selectedProfileIds')
-      }
-    } catch {
-      /* ignore */
-    }
-  }
+  // Neither this tab nor the last choice names it any more. Another tab that has it open hears of
+  // the delete (core/tabSync.ts) and opens a profile that exists; until then its writes are refused
+  // (idb.ts ProfileGoneError).
+  dropProfiles([profileId])
 
   return ok()
 }

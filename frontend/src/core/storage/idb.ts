@@ -90,7 +90,15 @@ import {
   STORAGE_UPGRADE_FAILED_EVENT,
   STORAGE_UPGRADING_EVENT,
 } from '../apiError'
-import { householdProfileIds, storedProfileSelection } from '../apiProfileScope'
+import {
+  activeProfileId,
+  followProfileIds,
+  forgetProfile,
+  householdProfileIds,
+  NO_PROFILE_HERE,
+  profileOpenedHere,
+  rememberProfile,
+} from '../apiProfileScope'
 import { theme } from '../theme'
 import {
   ANCHORS_STORE,
@@ -690,6 +698,20 @@ export class ProfileOwnershipError extends Error {
   constructor(message = 'Linked record does not belong to this profile.') {
     super(message)
     this.name = 'ProfileOwnershipError'
+  }
+}
+
+/**
+ * Thrown by getCurrentProfileId when the profile this tab has open is not in the browser any more:
+ * deleted in another tab, or every profile given a new id by a restore there. The router answers
+ * it as the Worker does, 403 PROFILE_GONE_REFUSAL (handlers/helpers.ts `profileGone`), so the
+ * write is refused, never filed on another profile. The tab opens one that exists when its profile
+ * list comes in (App.tsx).
+ */
+export class ProfileGoneError extends Error {
+  constructor() {
+    super('The profile open in this tab is gone')
+    this.name = 'ProfileGoneError'
   }
 }
 
@@ -1718,9 +1740,9 @@ async function unlinkTransferHalvesOutside(
 }
 
 export class IndexedDBAdapter implements StorageAdapter {
+  /** This tab's open profile (core/apiProfileScope.ts), or the last choice before it has one. */
   private getProfileId(): number {
-    const stored = localStorage.getItem('currentProfileId')
-    return stored ? parseInt(stored, 10) : 1
+    return activeProfileId()
   }
 
   /**
@@ -1743,6 +1765,16 @@ export class IndexedDBAdapter implements StorageAdapter {
     const db = await getDB()
     let profiles = await db.getAll('profiles')
 
+    // A tab that has a profile open writes there or nowhere. Its profile went in another tab (a
+    // delete, a restore, everything erased) or belongs to the other storage mode: refused, until
+    // the tab hears of it and opens one that exists. Moving it to the first profile here filed
+    // what it wrote under a profile it did not show.
+    if (profileOpenedHere()) {
+      const open = this.getProfileId()
+      if (open !== NO_PROFILE_HERE && profiles.some((p) => p.id === open)) return open
+      throw new ProfileGoneError()
+    }
+
     // No profiles: a browser that never had any gets the example profiles. The seed adds all three
     // in one transaction that only runs on an empty store, and ensureAProfile below adds its one in
     // one transaction that only runs on an empty store too, so whichever runs first, the other
@@ -1758,7 +1790,7 @@ export class IndexedDBAdapter implements StorageAdapter {
     const profileId = this.getProfileId()
     if (profiles.find((p) => p.id === profileId)) return profileId
     if (profiles.length > 0) {
-      localStorage.setItem('currentProfileId', String(profiles[0].id))
+      rememberProfile(profiles[0].id)
       return profiles[0].id
     }
     // No profile at all: make the one the workspace needs, as the Worker does for an account with
@@ -1766,7 +1798,7 @@ export class IndexedDBAdapter implements StorageAdapter {
     // which no read asks for: an import into a workspace that had left the setup wizard before
     // naming its space reported every row imported and showed none of them.
     const id = await ensureAProfile()
-    localStorage.setItem('currentProfileId', String(id))
+    rememberProfile(id)
     return id
   }
 
@@ -1779,7 +1811,7 @@ export class IndexedDBAdapter implements StorageAdapter {
       .add({ name, created_at: new Date().toISOString() })) as number
     await addDefaultCategories(tx.objectStore('categories'), id)
     await tx.done
-    localStorage.setItem('currentProfileId', String(id))
+    rememberProfile(id)
     return id
   }
 
@@ -4787,8 +4819,7 @@ export class IndexedDBAdapter implements StorageAdapter {
       await tx.done
     }
     if (options.includeProfiles) {
-      localStorage.removeItem('currentProfileId')
-      localStorage.removeItem('selectedProfileIds')
+      forgetProfile()
       localStorage.removeItem('finance_had_profiles')
     }
   }
@@ -4913,7 +4944,7 @@ export async function seedDemoProfiles(): Promise<void> {
   if (!claimed) return
   localStorage.setItem('finance_had_profiles', '1')
   // The profile in use is the mid-income (second) one.
-  localStorage.setItem('currentProfileId', String(claimed[1]))
+  rememberProfile(claimed[1])
 }
 
 /** Aborts a readwrite transaction that failed, and waits for it to end. */
@@ -5508,13 +5539,7 @@ async function resetInTransaction(
  */
 function followRemovedProfiles(removed: ReadonlyArray<{ id: number; keptId: number }>): void {
   if (removed.length === 0) return
-  const keptFor = new Map(removed.map((r) => [r.id, r.keptId]))
-  const current = Number(localStorage.getItem('currentProfileId'))
-  if (keptFor.has(current)) localStorage.setItem('currentProfileId', String(keptFor.get(current)))
-  const selected = storedProfileSelection()
-  if (selected.length === 0) return
-  const next = [...new Set(selected.map((id) => keptFor.get(id) ?? id))]
-  localStorage.setItem('selectedProfileIds', JSON.stringify(next))
+  followProfileIds(new Map(removed.map((r) => [r.id, r.keptId])))
 }
 
 /** Drops the rows a restored backup kept for the profiles `ids` (backup.ts, its extensions). */

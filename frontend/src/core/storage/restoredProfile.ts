@@ -1,4 +1,5 @@
 import { sameProfileName } from '../../../../shared/profileName'
+import { rememberProfile } from '../apiProfileScope'
 
 /**
  * Opens a profile after a restore: the one named `open`, which is the one that was open before, or
@@ -14,6 +15,5 @@ export function openRestoredProfile(
     open === undefined ? -1 : profiles.findIndex((profile) => sameProfileName(profile.name, open))
   const id = ids[at] ?? ids[0]
   if (id === undefined) return
-  localStorage.setItem('currentProfileId', String(id))
-  localStorage.setItem('selectedProfileIds', JSON.stringify([id]))
+  rememberProfile(id, [id])
 }

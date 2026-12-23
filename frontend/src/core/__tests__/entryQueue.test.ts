@@ -270,6 +270,16 @@ describe('a quick entry', () => {
     expect(net.toast).toHaveBeenCalledWith(writes.NO_ANSWER_WAITING_TOAST, 'info', waitingToast())
   })
 
+  it('waits for the profile open in this tab, whichever one another tab opens meanwhile', async () => {
+    // The same module as the queue's: they were imported together after vi.resetModules.
+    const scope = await import('../apiProfileScope')
+    scope.openProfile(2, [2])
+    // Another tab of the browser opens profile 5.
+    localStorage.setItem('currentProfileId', '5')
+    const key = await addOffline('Market run')
+    expect(queue.storedEntries(ACCOUNT)).toEqual([expect.objectContaining({ key, profileId: 2 })])
+  })
+
   it('says there is no connection when the browser went offline while it was on its way', async () => {
     net.createTransaction.mockImplementationOnce(async () => {
       net.state.connection = 'offline'

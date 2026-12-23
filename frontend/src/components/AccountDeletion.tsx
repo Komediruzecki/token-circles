@@ -2,6 +2,7 @@ import { createSignal, Show } from 'solid-js'
 import { toast } from '../core/api'
 import { isCancelled } from '../core/apiError'
 import { apiFetch } from '../core/apiFetch'
+import { forgetProfile } from '../core/apiProfileScope'
 import { dropWaitingEntriesHere } from '../core/eraseEverything'
 import { dialogFocus } from '../utils/dialogFocus'
 import styles from './DangerZone.module.css'
@@ -44,12 +45,7 @@ export default function AccountDeletion() {
       // Its entries waiting on this device can never go now (core/eraseEverything.ts).
       await dropWaitingEntriesHere()
       // Account + session are gone server-side; clear local selection and reload into sign-in.
-      try {
-        localStorage.removeItem('currentProfileId')
-        localStorage.removeItem('selectedProfileIds')
-      } catch {
-        /* ignore */
-      }
+      forgetProfile()
       toast('Your account has been deleted', 'success')
       window.location.href = '/'
     } catch (error) {

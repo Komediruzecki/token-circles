@@ -6,6 +6,7 @@ import { isExcludedCategory } from '../../../../shared/dataScope'
 import { formatDate } from '../../../../shared/dateFormat'
 import { reportFooter } from '../../../../shared/reportFooter'
 import { getLocalCurrency } from '../../core/api'
+import { activeProfileId } from '../../core/apiProfileScope'
 import { moneyRgb, pdfReportTheme } from '../../core/brandPalette'
 import { txBaseValue } from '../../core/currency'
 import { ensurePdfFonts, PDF_FONT } from '../../core/reportFonts'
@@ -69,9 +70,9 @@ function addBrandPage(doc: jsPDF, theme: PdfReportTheme) {
 
 // ── Helpers ─────────────────────────────────────────────────────────────────
 
+/** The profile this tab has open (core/apiProfileScope.ts). */
 function getProfileId(): number {
-  const stored = localStorage.getItem('currentProfileId')
-  return stored ? parseInt(stored, 10) : 1
+  return activeProfileId()
 }
 
 /**

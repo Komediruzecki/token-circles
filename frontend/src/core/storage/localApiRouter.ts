@@ -1,6 +1,7 @@
 import { GENERIC_ERROR } from '../../../../shared/genericError'
+import { PROFILE_GONE_REFUSAL } from '../../../../shared/householdAccess'
 import { validateBody } from '../validation'
-import { AccountInUseError, databaseOpen, ProfileOwnershipError } from './idb'
+import { AccountInUseError, databaseOpen, ProfileGoneError, ProfileOwnershipError } from './idb'
 import * as h from './localHandlers'
 
 // ── Route types ──────────────────────────────────────────────────────────────
@@ -1325,6 +1326,8 @@ export async function routeApiRequest(url: string, init?: RequestInit): Promise<
       // surface as an unhandled 500 instead of a 400 (audit H-03).
       if (err instanceof ProfileOwnershipError) return json({ error: err.message }, 400)
       if (err instanceof AccountInUseError) return json({ error: err.message }, 409)
+      // The profile this tab has open is gone: refused as the Worker refuses it (idb.ts).
+      if (err instanceof ProfileGoneError) return json({ error: PROFILE_GONE_REFUSAL }, 403)
       return failed(method, `/api${path}`, 500, err)
     }
     // Many handlers answer their own catch with the exception's text: here, once, for them all.
