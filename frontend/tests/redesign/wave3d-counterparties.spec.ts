@@ -225,14 +225,14 @@ test.describe('Wave-3d Counterparties & Import pill switcher on desktop (1440x90
       const tablist = page.locator('[role="tablist"][data-tour="import-methods"]')
       await expect(tablist).toBeVisible()
       const sheetsTab = page.getByTestId('import-tab-google-sheets')
-      const uploadTab = page.getByTestId('import-tab-file-upload')
+      const bankTab = page.getByTestId('import-tab-bank-imports')
       await expect(sheetsTab).toHaveAttribute('role', 'tab')
       await expect(sheetsTab).toHaveAttribute('aria-selected', 'true')
 
       await sheetsTab.focus()
       await page.keyboard.press('ArrowRight')
-      await expect(uploadTab).toHaveAttribute('aria-selected', 'true')
-      await expect(page.getByTestId('import-file-input')).toBeAttached()
+      await expect(bankTab).toHaveAttribute('aria-selected', 'true')
+      await expect(page.getByTestId('bank-file-input')).toBeAttached()
       await page.keyboard.press('ArrowLeft')
       await expect(sheetsTab).toHaveAttribute('aria-selected', 'true')
       await assertZeroOverflowAndInputs(page, `1440 ${theme} import`, false)
@@ -299,9 +299,9 @@ test.describe('Wave-3d mobile layout, FAB clearance, and single-row Import pill 
         const tabBoxes = await page.evaluate(() => {
           const ids = [
             'import-tab-google-sheets',
+            'import-tab-bank-imports',
             'import-tab-file-upload',
             'import-tab-paste-csv',
-            'import-tab-bank-imports',
           ]
           return ids.map((id) => {
             const el = document.querySelector(`[data-test-id="${id}"]`) as HTMLElement | null
