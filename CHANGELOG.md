@@ -8,6 +8,13 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [6.0.3] — 2026-12-23
+
+### Fixed
+
+- **Restore backup works while you're signed in.** So does moving your data between this browser and your account. Both stopped with an error before they changed anything.
+- **Downloads stay ready for a minute.** Safari could lose a backup or your recovery codes when it was slow to start saving them.
+
 ## [6.0.2] — 2026-12-23
 
 ### Added

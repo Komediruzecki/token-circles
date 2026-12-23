@@ -9,6 +9,37 @@ All notable changes to Token Circles are documented here. The format is based on
 
 ## [Unreleased]
 
+## [6.0.3] — 2026-12-23
+
+The frontend alone changes: no migration, and the local database stays at version 25.
+
+### A backup restores into the account on a deployed site
+
+- **What went wrong.** `core/storage/storageFactory.ts` kept a second client for the account: 41
+  plain `fetch('/api/…')` calls, of which the app used the backup's export and its restore. A
+  relative path asks the page's own address. On a deployed site the API has an address of its own
+  (`VITE_API_URL`) and the page's answers 404, so Restore backup while signed in ended in "That
+  isn't there anymore. It may have been deleted." and Storage's Migrate & Switch failed both ways,
+  on prod since its build got `VITE_API_URL` (14 Jul 2026, #321). No request reached the Worker, so
+  no data was changed. Local-first restores were never affected.
+- **Now** `core/storage/accountBackup.ts` has the two requests and sends them through `apiFetch`,
+  like the rest of the app: the API's address, the time zone, "still saving" after 30 seconds, and
+  after 10 minutes the words that it may still go through. A restore had no such limit before. The
+  other 39 calls are gone, and `getStorageAdapter()` answers a `BackupAdapter`: export and import.
+- **Why no test saw it.** They serve the app and the API on one address (Vite's proxy), and the one
+  browser test of a restore while signed in called the API itself.
+  `src/__tests__/apiAddress.test.ts` refuses a plain `fetch` of an `/api` path in `src/`.
+  `tests/restore-in-account.spec.ts` presses the buttons: a backup taken, an entry deleted and the
+  backup restored, and the data moved to this browser and back.
+
+### A saved file keeps its address for a minute
+
+- Every download the app makes (the backup, exports, recovery codes, PDF reports, a loan's schedule,
+  the import template, the bank rules, the app logs, a badge's picture) goes through
+  `utils/saveFile.ts`. The address was let go in the same tick as the click, while the download
+  starts after the click returns, and Safari has lost one whose address was gone. FileSaver.js waits
+  40 seconds for the same reason. `utils/__tests__/saveFile.test.ts` holds every download to it.
+
 ## [6.0.2] — 2026-12-23
 
 ### 6.0.1 as it was meant to go out
