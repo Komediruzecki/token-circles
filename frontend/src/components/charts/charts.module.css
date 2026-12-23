@@ -583,6 +583,26 @@
 }
 
 /* Prototype: coin stacks (BarChart coins). The metal comes from the look (look-motion.css). */
+.coinWrap {
+  position: relative;
+}
+/* The stacks stand in a layer over the chart, cut off at the baseline so they rise out of it. */
+.stackLayer {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.stack {
+  position: absolute;
+  overflow: visible;
+}
+/* Under a coin stack the chart's own bar only takes the pointer and the focus ring. */
+.barUnder {
+  fill: transparent;
+}
 .stk0 {
   stop-color: var(--stk-0, #3a3a3a);
 }

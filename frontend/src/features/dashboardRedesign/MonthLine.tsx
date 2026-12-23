@@ -172,20 +172,25 @@ export default function MonthLine(props: MonthLineProps) {
             <path class={styles.lit} d="M0,15 Q500,-3 1000,15" />
           </svg>
         </div>
-        <For each={[1, 8, 15, 22, 29].filter((d) => d <= days())}>
-          {(d) => <span class={styles.tick} style={{ '--t': String(at(d)) }} aria-hidden="true" />}
-        </For>
-        <For each={due()}>
-          {([day, bills], i) => (
-            <span
-              class={styles.due}
-              classList={{ [styles.duePast]: day <= now().day }}
-              style={{ '--t': String(at(day)), '--i': String(i()), '--n': String(bills.length) }}
-              title={`${day} ${MONTHS[props.month]}: ${bills.map((b) => b.name).join(', ')}`}
-              aria-hidden="true"
-            />
-          )}
-        </For>
+        {/* The week marks and the bills' days draw with the line, in one clip. */}
+        <div class={styles.marks} aria-hidden="true">
+          <For each={[1, 8, 15, 22, 29].filter((d) => d <= days())}>
+            {(d) => (
+              <span class={styles.tick} style={{ '--t': String(at(d)) }} aria-hidden="true" />
+            )}
+          </For>
+          <For each={due()}>
+            {([day, bills], i) => (
+              <span
+                class={styles.due}
+                classList={{ [styles.duePast]: day <= now().day }}
+                style={{ '--t': String(at(day)), '--i': String(i()), '--n': String(bills.length) }}
+                title={`${day} ${MONTHS[props.month]}: ${bills.map((b) => b.name).join(', ')}`}
+                aria-hidden="true"
+              />
+            )}
+          </For>
+        </div>
         <Show when={now().t > 0}>
           <span class={styles.today} style={{ '--t': String(now().t) }} aria-hidden="true">
             <span class={styles.coin} ref={boxRef}>

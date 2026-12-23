@@ -31,15 +31,23 @@ export function playEntrance(): void {
     const rb = b.getBoundingClientRect()
     return ra.top - rb.top || ra.left - rb.left
   })
+  // Each card gets its own layer once for the whole move, so the staggered starts and ends do
+  // not rebuild the layer tree on every frame.
+  for (const el of cards) el.style.willChange = 'transform'
+  let last: Animation | null = null
   cards.forEach((el, i) => {
     // Short, uneven steps: the first cards go together, the later ones a little apart.
     const delay = 80 + Math.round(70 * Math.sqrt(i))
-    el.animate([{ transform: 'translateY(12px)' }, { transform: 'translateY(0)' }], {
+    last = el.animate([{ transform: 'translateY(12px)' }, { transform: 'translateY(0)' }], {
       duration: 640,
       delay,
       easing: 'cubic-bezier(0.23, 1, 0.32, 1)',
     })
   })
+  const release = () => {
+    for (const el of cards) el.style.willChange = ''
+  }
+  if (last) (last as Animation).finished.then(release, release)
 }
 
 let hooked = false

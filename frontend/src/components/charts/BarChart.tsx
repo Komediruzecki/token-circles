@@ -39,43 +39,71 @@ export interface BarChartProps {
   coins?: boolean
 }
 
-/** Prototype: a stack of coins seen a little from above, from the baseline up to the bar's top. */
-function CoinStack(p: { x: number; y: number; w: number; base: number; gid: string }) {
+/**
+ * Prototype: a stack of coins seen a little from above, in its own small SVG over the chart, so the
+ * pour is a compositor transform and never repaints the chart. x and base are in chart pixels.
+ */
+function CoinStack(p: {
+  x: number
+  y: number
+  w: number
+  base: number
+  gid: string
+  lit: boolean
+}) {
   const pitch = () => Math.max(3, Math.round(p.w * 0.17))
   const ry = () => Math.max(2, p.w * 0.2)
   const n = () => Math.max(1, Math.round((p.base - p.y) / pitch()))
-  const top = () => p.base - n() * pitch()
+  const h = () => n() * pitch()
+  const pad = 4
   const rx = () => p.w / 2
-  const cx = () => p.x + p.w / 2
-  // The body: down the left side, the bottom coin's front edge, up the right, the top coin's front.
+  // Local coordinates: the stack's bottom coin rests at y = top + h.
+  const top = () => ry() + pad
+  const bottom = () => top() + h()
+  const L = pad
+  const R = () => pad + p.w
   const body = () =>
-    `M${p.x},${top()} L${p.x},${p.base} A${rx()},${ry()} 0 0 0 ${p.x + p.w},${p.base} ` +
-    `L${p.x + p.w},${top()} A${rx()},${ry()} 0 0 1 ${p.x},${top()} Z`
-  // Where one coin sits on the next: the front half of each coin's lower rim.
+    `M${L},${top()} L${L},${bottom()} A${rx()},${ry()} 0 0 0 ${R()},${bottom()} ` +
+    `L${R()},${top()} A${rx()},${ry()} 0 0 1 ${L},${top()} Z`
   const seams = () => {
     let d = ''
     for (let k = 1; k < n(); k++) {
-      const y = p.base - k * pitch()
-      d += `M${p.x},${y} A${rx()},${ry()} 0 0 0 ${p.x + p.w},${y} `
+      const y = bottom() - k * pitch()
+      d += `M${L},${y} A${rx()},${ry()} 0 0 0 ${R()},${y} `
     }
     return d
   }
+  const W = () => p.w + pad * 2
+  const H = () => bottom() + ry() + pad
   return (
-    <g class={styles.stack} data-stack="">
+    <svg
+      class={styles.stack}
+      classList={{ [styles.stackLit]: p.lit, [styles.stackMuted]: !p.lit }}
+      data-stack=""
+      viewBox={`0 0 ${W()} ${H()}`}
+      width={W()}
+      height={H()}
+      style={{ left: `${p.x - pad}px`, top: `${p.base - h() - ry() - pad}px` }}
+      aria-hidden="true"
+    >
       <ellipse
-        cx={cx()}
-        cy={p.base + 1}
-        rx={rx() * 1.3}
-        ry={ry() * 1.1}
+        cx={pad + rx()}
+        cy={bottom() + 1}
+        rx={rx() * 1.25}
+        ry={ry() * 1.05}
         fill={`url(#${p.gid}-shadow)`}
       />
       <path d={body()} fill={`url(#${p.gid}-side)`} />
       <path d={seams()} class={styles.stackSeam} />
-      <g class={styles.stackTop} data-stack-top="">
-        <ellipse cx={cx()} cy={top()} rx={rx()} ry={ry()} fill={`url(#${p.gid}-face)`} />
-        <ellipse cx={cx()} cy={top()} rx={rx() * 0.72} ry={ry() * 0.72} class={styles.stackRing} />
-      </g>
-    </g>
+      <ellipse cx={pad + rx()} cy={top()} rx={rx()} ry={ry()} fill={`url(#${p.gid}-face)`} />
+      <ellipse
+        cx={pad + rx()}
+        cy={top()}
+        rx={rx() * 0.72}
+        ry={ry() * 0.72}
+        class={styles.stackRing}
+      />
+    </svg>
   )
 }
 
@@ -91,30 +119,17 @@ export default function BarChart(props: BarChartProps) {
   const pour = () => {
     if (!props.coins || !svgRef) return
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
-    const stacks = [...svgRef.querySelectorAll<SVGGElement>('[data-stack]')]
-    stacks.forEach((g, i) => {
-      const delay = 60 + i * 38
-      g.animate(
-        [{ clipPath: 'inset(100% -2px 0 -2px)' }, { clipPath: 'inset(-40% -2px 0 -2px)' }],
-        {
-          duration: 420,
-          delay,
-          easing: 'cubic-bezier(0.23, 1, 0.32, 1)',
-          fill: 'backwards',
-        }
-      )
-      g.querySelector('[data-stack-top]')?.animate(
-        [
-          { transform: 'translateY(-14px)', opacity: 0 },
-          { transform: 'translateY(0)', opacity: 1 },
-        ],
-        {
-          duration: 300,
-          delay: delay + 200,
-          easing: 'cubic-bezier(0.23, 1, 0.32, 1)',
-          fill: 'backwards',
-        }
-      )
+    const layer = svgRef.parentElement?.querySelector('[data-stack-layer]')
+    if (!layer) return
+    const stacks = [...layer.querySelectorAll<SVGSVGElement>('[data-stack]')]
+    stacks.forEach((el, i) => {
+      const rise = el.getBoundingClientRect().height
+      el.animate([{ transform: `translateY(${rise}px)` }, { transform: 'translateY(0)' }], {
+        duration: 460,
+        delay: 60 + i * 36,
+        easing: 'cubic-bezier(0.23, 1, 0.32, 1)',
+        fill: 'backwards',
+      })
     })
   }
   let poured = false
@@ -254,172 +269,179 @@ export default function BarChart(props: BarChartProps) {
       sentence={props.sentence}
       testId={props.testId}
     >
-      <svg
-        ref={svgRef}
-        class={styles.svg}
-        viewBox={`0 0 ${viewW()} ${viewH()}`}
-        role="img"
-        aria-label={props.sentence}
-        onMouseLeave={() => {
-          setActiveIndex(null)
-        }}
-      >
-        <Show when={props.coins}>
-          <defs>
-            <linearGradient id={`${gid}-side`} x1="0" x2="1" y1="0" y2="0">
-              <stop offset="0" class={styles.stk0} />
-              <stop offset="0.28" class={styles.stk1} />
-              <stop offset="0.55" class={styles.stk2} />
-              <stop offset="0.86" class={styles.stk3} />
-              <stop offset="1" class={styles.stk4} />
-            </linearGradient>
-            <radialGradient id={`${gid}-shadow`}>
-              <stop offset="0" stop-color="#000" stop-opacity="0.42" />
-              <stop offset="1" stop-color="#000" stop-opacity="0" />
-            </radialGradient>
-            <radialGradient id={`${gid}-face`} cx="0.38" cy="0.32" r="0.8">
-              <stop offset="0" class={styles.face0} />
-              <stop offset="0.55" class={styles.face1} />
-              <stop offset="1" class={styles.face2} />
-            </radialGradient>
-          </defs>
-        </Show>
-        <For each={scale().ticks}>
-          {(tick) => {
-            const y = () => scaleY(tick, scale().min, scale().max, pad.top, plotBottom())
-            return (
-              <g>
-                <line
-                  x1={pad.left}
-                  x2={pad.left + plotW()}
-                  y1={y()}
-                  y2={y()}
-                  class={tick === 0 ? styles.zeroLine : styles.gridLine}
-                />
-                <text
-                  x={pad.left - 8}
-                  y={y() + 4}
-                  text-anchor="end"
-                  class={styles.axisText}
-                  data-test-id="svg-chart-y-tick"
-                >
-                  {formatAxisAmount(tick)}
-                </text>
-              </g>
-            )
+      <div class={styles.coinWrap}>
+        <svg
+          ref={svgRef}
+          class={styles.svg}
+          viewBox={`0 0 ${viewW()} ${viewH()}`}
+          role="img"
+          aria-label={props.sentence}
+          onMouseLeave={() => {
+            setActiveIndex(null)
           }}
-        </For>
-
-        <For each={barRects()}>
-          {(r) => {
-            const isHighlighted = () => r.index === highlightIdx()
-            const isActive = () => activeIndex() === r.index
-            const isTabStop = () =>
-              focusIndex() === r.index ||
-              (focusIndex() >= props.bars.length && r.index === props.bars.length - 1)
-            return (
-              <g
-                ref={(el) => {
-                  barRefs[r.index] = el
-                }}
-                class={styles.barGroup}
-                role="button"
-                tabIndex={isTabStop() ? 0 : -1}
-                aria-label={`${r.bar.tooltipTitle ?? r.bar.label}: ${formatAxisAmount(r.bar.value)}`}
-                data-test-id={`svg-bar-${r.index}`}
-                onMouseEnter={() => {
-                  setActiveIndex(r.index)
-                }}
-                onFocus={() => {
-                  setFocusIndex(r.index)
-                  setActiveIndex(r.index)
-                }}
-                onBlur={() => {
-                  setActiveIndex((cur) => (cur === r.index ? null : cur))
-                }}
-                onClick={() => {
-                  if (longPress.consumeFired()) return
-                  props.onBarTrace?.(r.bar, r.index)
-                }}
-                onContextMenu={(e) => {
-                  if (!props.onBarTrace) return
-                  e.preventDefault()
-                  longPress.cancel()
-                  props.onBarTrace(r.bar, r.index)
-                }}
-                onPointerDown={(e) => {
-                  if (props.onBarTrace) longPress.start(e, { bar: r.bar, index: r.index })
-                }}
-                onPointerMove={(e) => {
-                  longPress.move(e)
-                }}
-                onPointerUp={() => {
-                  longPress.end()
-                }}
-                onPointerCancel={() => {
-                  longPress.cancel()
-                }}
-                on:keydown={(e) => {
-                  handleBarKeyDown(e, r.index)
-                }}
-              >
-                <Show
-                  when={props.coins && r.bar.value > 0}
-                  fallback={
-                    <rect
-                      x={r.x}
-                      y={r.y}
-                      width={r.width}
-                      height={r.height}
-                      rx={4}
-                      class={`${styles.barRect} ${toneClass()}`}
-                      classList={{
-                        [styles.barActive]: isHighlighted() || isActive(),
-                        [styles.barMuted]: !isHighlighted() && !isActive(),
-                        [styles.barDraw]: Boolean(props.animateDraw),
-                      }}
-                    />
-                  }
-                >
-                  <g
-                    class={styles.barRect}
-                    classList={{
-                      [styles.stackLit]: isHighlighted() || isActive(),
-                      [styles.stackMuted]: !isHighlighted() && !isActive(),
-                    }}
-                  >
-                    <CoinStack x={r.x} y={r.y} w={r.width} base={zeroY()} gid={gid} />
-                  </g>
-                </Show>
-                <Show when={isHighlighted()}>
+        >
+          <Show when={props.coins}>
+            <defs>
+              <linearGradient id={`${gid}-side`} x1="0" x2="1" y1="0" y2="0">
+                <stop offset="0" class={styles.stk0} />
+                <stop offset="0.28" class={styles.stk1} />
+                <stop offset="0.55" class={styles.stk2} />
+                <stop offset="0.86" class={styles.stk3} />
+                <stop offset="1" class={styles.stk4} />
+              </linearGradient>
+              <radialGradient id={`${gid}-shadow`}>
+                <stop offset="0" stop-color="#000" stop-opacity="0.42" />
+                <stop offset="1" stop-color="#000" stop-opacity="0" />
+              </radialGradient>
+              <radialGradient id={`${gid}-face`} cx="0.38" cy="0.32" r="0.8">
+                <stop offset="0" class={styles.face0} />
+                <stop offset="0.55" class={styles.face1} />
+                <stop offset="1" class={styles.face2} />
+              </radialGradient>
+            </defs>
+          </Show>
+          <For each={scale().ticks}>
+            {(tick) => {
+              const y = () => scaleY(tick, scale().min, scale().max, pad.top, plotBottom())
+              return (
+                <g>
+                  <line
+                    x1={pad.left}
+                    x2={pad.left + plotW()}
+                    y1={y()}
+                    y2={y()}
+                    class={tick === 0 ? styles.zeroLine : styles.gridLine}
+                  />
                   <text
-                    x={r.cx}
-                    y={r.bar.value >= 0 ? Math.max(14, r.y - 6) : r.y + r.height + 14}
-                    text-anchor="middle"
-                    class={styles.endLabel}
-                    data-test-id="svg-bar-end-label"
+                    x={pad.left - 8}
+                    y={y() + 4}
+                    text-anchor="end"
+                    class={styles.axisText}
+                    data-test-id="svg-chart-y-tick"
                   >
-                    {formatAxisAmount(r.bar.value)}
+                    {formatAxisAmount(tick)}
                   </text>
-                </Show>
-                <Show
-                  when={(() => {
-                    const lastIdx = props.bars.length - 1
-                    const stride = xLabelStride()
-                    if (r.index === lastIdx) return true
-                    if (r.index % stride !== 0) return false
-                    return lastIdx - r.index >= stride
-                  })()}
+                </g>
+              )
+            }}
+          </For>
+
+          <For each={barRects()}>
+            {(r) => {
+              const isHighlighted = () => r.index === highlightIdx()
+              const isActive = () => activeIndex() === r.index
+              const isTabStop = () =>
+                focusIndex() === r.index ||
+                (focusIndex() >= props.bars.length && r.index === props.bars.length - 1)
+              return (
+                <g
+                  ref={(el) => {
+                    barRefs[r.index] = el
+                  }}
+                  class={styles.barGroup}
+                  role="button"
+                  tabIndex={isTabStop() ? 0 : -1}
+                  aria-label={`${r.bar.tooltipTitle ?? r.bar.label}: ${formatAxisAmount(r.bar.value)}`}
+                  data-test-id={`svg-bar-${r.index}`}
+                  onMouseEnter={() => {
+                    setActiveIndex(r.index)
+                  }}
+                  onFocus={() => {
+                    setFocusIndex(r.index)
+                    setActiveIndex(r.index)
+                  }}
+                  onBlur={() => {
+                    setActiveIndex((cur) => (cur === r.index ? null : cur))
+                  }}
+                  onClick={() => {
+                    if (longPress.consumeFired()) return
+                    props.onBarTrace?.(r.bar, r.index)
+                  }}
+                  onContextMenu={(e) => {
+                    if (!props.onBarTrace) return
+                    e.preventDefault()
+                    longPress.cancel()
+                    props.onBarTrace(r.bar, r.index)
+                  }}
+                  onPointerDown={(e) => {
+                    if (props.onBarTrace) longPress.start(e, { bar: r.bar, index: r.index })
+                  }}
+                  onPointerMove={(e) => {
+                    longPress.move(e)
+                  }}
+                  onPointerUp={() => {
+                    longPress.end()
+                  }}
+                  onPointerCancel={() => {
+                    longPress.cancel()
+                  }}
+                  on:keydown={(e) => {
+                    handleBarKeyDown(e, r.index)
+                  }}
                 >
-                  <text x={r.cx} y={viewH() - 6} text-anchor="middle" class={styles.axisText}>
-                    {r.bar.label}
-                  </text>
-                </Show>
-              </g>
-            )
-          }}
-        </For>
-      </svg>
+                  <rect
+                    x={r.x}
+                    y={r.y}
+                    width={r.width}
+                    height={r.height}
+                    rx={4}
+                    class={`${styles.barRect} ${toneClass()}`}
+                    classList={{
+                      [styles.barActive]: isHighlighted() || isActive(),
+                      [styles.barMuted]: !isHighlighted() && !isActive(),
+                      [styles.barDraw]: Boolean(props.animateDraw),
+                      [styles.barUnder]: Boolean(props.coins) && r.bar.value > 0,
+                    }}
+                  />
+                  <Show when={isHighlighted()}>
+                    <text
+                      x={r.cx}
+                      y={r.bar.value >= 0 ? Math.max(14, r.y - 6) : r.y + r.height + 14}
+                      text-anchor="middle"
+                      class={styles.endLabel}
+                      data-test-id="svg-bar-end-label"
+                    >
+                      {formatAxisAmount(r.bar.value)}
+                    </text>
+                  </Show>
+                  <Show
+                    when={(() => {
+                      const lastIdx = props.bars.length - 1
+                      const stride = xLabelStride()
+                      if (r.index === lastIdx) return true
+                      if (r.index % stride !== 0) return false
+                      return lastIdx - r.index >= stride
+                    })()}
+                  >
+                    <text x={r.cx} y={viewH() - 6} text-anchor="middle" class={styles.axisText}>
+                      {r.bar.label}
+                    </text>
+                  </Show>
+                </g>
+              )
+            }}
+          </For>
+        </svg>
+        <Show when={props.coins}>
+          <div class={styles.stackLayer} data-stack-layer="" style={{ height: `${zeroY() + 8}px` }}>
+            <For each={barRects().filter((r) => r.bar.value > 0)}>
+              {(r) => (
+                <CoinStack
+                  x={r.x}
+                  y={r.y}
+                  w={r.width}
+                  base={zeroY()}
+                  gid={gid}
+                  lit={
+                    r.index === (props.highlightIndex ?? props.bars.length - 1) ||
+                    activeIndex() === r.index
+                  }
+                />
+              )}
+            </For>
+          </div>
+        </Show>
+      </div>
 
       <ChartTooltip
         visible={activeBar() !== null}

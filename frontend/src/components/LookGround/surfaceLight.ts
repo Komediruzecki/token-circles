@@ -16,6 +16,26 @@ const SURFACE = [
   .map((c) => `[class*='${c}']`)
   .join(',')
 
+/**
+ * How near each card in view stands to the look's light, as --lk-near (0 to 1): the light is at the
+ * top under the eclipse and the coin, at the bottom under Dusk. Measured once when the scrolling
+ * stops, never while it moves, and eased by the card's own transition.
+ */
+function measureNear() {
+  const root = document.documentElement
+  const look = root.getAttribute('data-look')
+  if (!look) return
+  const fromBottom = look === 'dusk'
+  const vh = window.innerHeight
+  for (const el of document.querySelectorAll<HTMLElement>(SURFACE)) {
+    const r = el.getBoundingClientRect()
+    if (r.bottom < 0 || r.top > vh || !r.width) continue
+    const mid = (r.top + r.bottom) / 2 / vh
+    const near = Math.min(1, Math.max(0, fromBottom ? mid : 1 - mid))
+    el.style.setProperty('--lk-near', near.toFixed(2))
+  }
+}
+
 export function installSurfaceLight(): () => void {
   let card: HTMLElement | null = null
   let raf = 0
@@ -36,9 +56,28 @@ export function installSurfaceLight(): () => void {
     y = e.clientY
     if (card && !raf) raf = requestAnimationFrame(apply)
   }
+  let settle = 0
+  const later = () => {
+    window.clearTimeout(settle)
+    settle = window.setTimeout(measureNear, 160)
+  }
   document.addEventListener('pointermove', onMove, { passive: true })
+  window.addEventListener('scroll', later, { passive: true })
+  window.addEventListener('resize', later)
+  window.addEventListener('tc:look', later)
+  // Cards arrive with the page: measure once they have settled.
+  const first = window.setTimeout(measureNear, 1600)
+  const pages = new MutationObserver(later)
+  const main = document.querySelector('main')
+  if (main) pages.observe(main, { childList: true })
   return () => {
     document.removeEventListener('pointermove', onMove)
+    window.removeEventListener('scroll', later)
+    window.removeEventListener('resize', later)
+    window.removeEventListener('tc:look', later)
+    pages.disconnect()
+    window.clearTimeout(settle)
+    window.clearTimeout(first)
     if (raf) cancelAnimationFrame(raf)
   }
 }

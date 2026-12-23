@@ -164,9 +164,9 @@
       )
       border-box;
   box-shadow: var(--lk-shadow);
-  transition: --lk-hov 240ms cubic-bezier(0.2, 0, 0, 1);
-  animation: var(--lk-near-anim) linear both;
-  animation-timeline: view();
+  transition:
+    --lk-hov 240ms cubic-bezier(0.2, 0, 0, 1),
+    --lk-near 420ms ease;
 }
 [data-look]
   :is(

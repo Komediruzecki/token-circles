@@ -70,6 +70,17 @@
   clip-path: inset(-6px calc((1 - var(--lit)) * 100%) -6px 0);
 }
 
+/* The marks draw with the line: one clip for all of them, no motion of their own. */
+.marks {
+  position: absolute;
+  inset: 0;
+  clip-path: inset(-20px 0 -10px 0);
+  transition: clip-path 640ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+.month[data-state='pre'] .marks {
+  clip-path: inset(-20px 100% -10px 0);
+}
+
 /* Weeks: small marks hanging under the line. */
 .tick {
   position: absolute;
@@ -97,18 +108,9 @@
     var(--coin-edge, var(--primary))
   );
   box-shadow: 0 0 0 0.5px color-mix(in oklab, var(--coin-edge, #000) 70%, transparent);
-  transform-origin: 50% 100%;
-  transition:
-    transform 420ms cubic-bezier(0.23, 1, 0.32, 1),
-    opacity 240ms ease;
-  transition-delay: calc(220ms + var(--i) * 45ms);
 }
 .duePast {
   opacity: 0.42;
-}
-.month[data-state='pre'] .due {
-  opacity: 0;
-  transform: scaleY(0.2);
 }
 
 /* Today: the coin resting on the line (monthCoin.ts moves it), and the day under it. */
@@ -181,8 +183,8 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .arc,
+  .marks,
   .litWrap,
-  .due,
   .coin,
   .dayNum {
     transition: none;
@@ -190,6 +192,6 @@
 }
 
 /* Going back to the undrawn state (a replay) is instant; only drawing animates. */
-.month[data-state='pre'] :is(.arc, .litWrap, .due, .coin, .dayNum) {
+.month[data-state='pre'] :is(.arc, .marks, .litWrap, .coin, .dayNum) {
   transition: none;
 }
