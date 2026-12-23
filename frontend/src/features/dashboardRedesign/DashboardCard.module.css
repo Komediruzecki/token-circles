@@ -87,6 +87,11 @@
   width: 100%;
 }
 
+/* The first 100 ms: the room is there, the blocks are not. */
+.loadingHold > * {
+  visibility: hidden;
+}
+
 .loadingWrap {
   display: flex;
   flex-direction: column;

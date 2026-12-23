@@ -27,6 +27,17 @@
   position: relative;
 }
 
+/* The card's place while its step is worked out (DashboardNextStep.tsx): the same box at the height
+   it had last time, with bars where its heading, its step and its reason will stand. */
+.place {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 16px;
+  overflow: hidden;
+}
+
 .head {
   display: flex;
   flex-wrap: wrap;

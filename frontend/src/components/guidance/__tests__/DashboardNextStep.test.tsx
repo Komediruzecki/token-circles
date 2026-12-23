@@ -1,6 +1,6 @@
 /**
  * Getting started's place on Dashboard (design.md 2.1): Getting started while its record is shown
- * and less than a year is on file, Your next step otherwise, and nothing until both are known.
+ * and less than a year is on file, Your next step otherwise, and its place held until both are known.
  */
 import { render } from 'solid-js/web'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -9,6 +9,7 @@ import { ledgerRows, ledgerStatus } from '../../../../../shared/guidance/ledger'
 import { nextStepOf, nextStepOnceHidden } from '../../../../../shared/guidance/nextStep'
 import { facts, words } from '../../../core/__tests__/guidanceFixtures'
 import { setCurrentProfile } from '../../../core/appStore'
+import { keepRoom, USUAL_NEXT_STEP } from '../../../core/cardRoom'
 import { takeAnswers } from '../../../core/guidance'
 import { saveAnswers } from '../../../core/guidanceAnswers'
 import {
@@ -109,14 +110,18 @@ afterEach(() => {
 
 async function mount(
   view: GuidanceView | null,
-  profile: string | null = null
+  profile: string | null = null,
+  more: { hidden?: () => boolean; failed?: () => boolean } = {}
 ): Promise<HTMLDivElement> {
   const { createRoot, createSignal } = await import('solid-js')
   const [current, set] = createRoot(() => createSignal<GuidanceView | null>(view))
   setView = (next) => set(() => next)
   host = document.createElement('div')
   document.body.appendChild(host)
-  dispose = render(() => <DashboardNextStep view={current} profile={() => profile} />, host)
+  dispose = render(
+    () => <DashboardNextStep view={current} profile={() => profile} {...more} />,
+    host
+  )
   return host
 }
 
@@ -509,5 +514,107 @@ describe('Your next step folds and hides on Dashboard (the Overview view setting
     dispose = render(() => <NextStepCard step={view.next} view={view} />, host)
     expect(q(host, 'next-step-card')).not.toBeNull()
     expect(q(host, 'next-step-collapse')).toBeNull()
+  })
+})
+
+describe('its place while neither is known', () => {
+  const place = (c: HTMLElement) => c.querySelector<HTMLElement>('[data-test-id="next-step-place"]')
+  const NOTHING = { gettingStarted: false, nextStep: false }
+
+  beforeEach(() => {
+    localStorage.removeItem('dashboard_next_step_room')
+  })
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+    localStorage.removeItem('dashboard_next_step_room')
+  })
+
+  it('is held at the usual height, and the card takes it', async () => {
+    const c = await mount(null)
+    expect(place(c)?.style.height).toBe(`${USUAL_NEXT_STEP}px`)
+    expect(place(c)?.getAttribute('aria-hidden')).toBe('true')
+    expect(shows(c)).toEqual(NOTHING)
+    setView(viewOf(YEAR))
+    expect(place(c)).toBeNull()
+    expect(shows(c)).toEqual({ gettingStarted: false, nextStep: true })
+  })
+
+  it("is held while Getting started's record is out, and Getting started takes it", async () => {
+    record.setKnown!(false)
+    record.set!({ hidden: false })
+    const { loadGettingStarted } = await import('../../../core/gettingStarted')
+    vi.mocked(loadGettingStarted).mockReturnValueOnce(new Promise(() => undefined))
+    const c = await mount(viewOf(SEVEN_MONTHS))
+    expect(place(c)).not.toBeNull()
+    record.setKnown!(true)
+    expect(place(c)).toBeNull()
+    expect(shows(c)).toEqual({ gettingStarted: true, nextStep: false })
+  })
+
+  it('is as high as the card was last time', async () => {
+    keepRoom('next_step', 341)
+    const c = await mount(null)
+    expect(place(c)?.style.height).toBe('341px')
+  })
+
+  it('is not held where no card stood last time', async () => {
+    keepRoom('next_step', 0)
+    const c = await mount(null)
+    expect(place(c)).toBeNull()
+  })
+
+  it('is not held on a first visit with Your next step switched off', async () => {
+    const c = await mount(null, null, { hidden: () => true })
+    expect(place(c)).toBeNull()
+  })
+
+  it('goes when the circles could not be worked out', async () => {
+    const { createRoot, createSignal } = await import('solid-js')
+    const [failed, setFailed] = createRoot(() => createSignal(false))
+    const c = await mount(null, null, { failed })
+    expect(place(c)).not.toBeNull()
+    setFailed(true)
+    expect(place(c)).toBeNull()
+    expect(shows(c)).toEqual(NOTHING)
+  })
+
+  it("goes when Getting started's record could not be read", async () => {
+    record.setKnown!(false)
+    const c = await mount(viewOf(YEAR))
+    await vi.waitFor(() => {
+      expect(place(c)).toBeNull()
+    })
+    expect(shows(c)).toEqual(NOTHING)
+  })
+
+  it('keeps the height the card stands at, but not the 0 of a page off screen', async () => {
+    let measure: () => void = () => undefined
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(callback: () => void) {
+          measure = callback
+        }
+        observe() {}
+        disconnect() {}
+      }
+    )
+    const height = vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(298)
+    await mount(viewOf(YEAR))
+    measure()
+    height.mockReturnValue(0)
+    measure()
+    dispose?.()
+    host.remove()
+    height.mockRestore()
+    expect(place(await mount(null))?.style.height).toBe('298px')
+  })
+
+  it('keeps that no card stood while Your next step is switched off', async () => {
+    await mount(viewOf(YEAR), null, { hidden: () => true })
+    dispose?.()
+    host.remove()
+    expect(place(await mount(null))).toBeNull()
   })
 })
