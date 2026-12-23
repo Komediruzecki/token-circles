@@ -118,9 +118,9 @@
   --tr-ease: cubic-bezier(0.25, 0.8, 0.3, 1);
 }
 
-/* The strip's frames carry their light: a rim of the look's light round the outline, and a turned
+/* The strip's frames carry their light: a rim of the look's light round the outline, and the front
    face lifted from 18 degrees on, so a coin keeps its brightness as it swings (Dusk's holds 41% of
-   it at 35 degrees by itself).
+   it at 35 degrees by itself). No frame is brighter than it was rendered or than the face.
 
    A phone's screen has three pixels to a CSS pixel: the strip's frames are 192 px there (a coin of
    64 px), 128 px elsewhere. A coin drawn larger than that is the still face, 768 px, which only the
@@ -175,8 +175,8 @@
   width: 10px;
   height: 10px;
   border-radius: 50%;
-  /* The baked coin's face (assets/coins), its first frame. */
-  background: var(--coin-sprite) 0 0 / calc(37 * 10px) 10px no-repeat;
+  /* The baked coin's face (assets/coins), its first frame, drawn 9/8 as large to fill the circle. */
+  background: var(--coin-sprite) -0.625px -0.625px / calc(37 * 11.25px) 11.25px no-repeat;
   box-shadow: 0 1px 1.5px -0.5px rgba(0, 0, 0, 0.45);
 }
 .tc-traveller-mark,

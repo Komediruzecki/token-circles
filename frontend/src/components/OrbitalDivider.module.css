@@ -118,9 +118,13 @@
     opacity 280ms ease;
   transition-delay: calc(160ms + var(--i) * 70ms);
 }
-/* Under a look the tokens are the baked coin's face (assets/coins, its first frame). */
+/* Under a look the tokens are the baked coin's face (assets/coins, its first frame). The coin fills
+   8/9 of its frame, so the frame is drawn 9/8 as large: the coin fills its circle, and the shadow
+   starts at its edge. */
 :global([data-look]) .token {
-  background: var(--coin-sprite) 0 0 / calc(37 * var(--s)) var(--s) no-repeat;
+  --f: calc(var(--s) * 1.125);
+  background: var(--coin-sprite) calc(var(--s) * -0.0625) calc(var(--s) * -0.0625) /
+    calc(37 * var(--f)) var(--f) no-repeat;
   box-shadow: 0 1.5px 2px -0.5px rgba(0, 0, 0, 0.5);
 }
 .line[data-state='pre'] .token {
