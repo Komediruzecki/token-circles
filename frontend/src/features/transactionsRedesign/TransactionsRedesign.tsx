@@ -3356,7 +3356,7 @@ export default function TransactionsRedesign() {
         aria-label="Period summary"
         data-test-id="transactions-summary"
       >
-        <div class={styles.kpiGrid}>
+        <div class={`${styles.kpiGrid} ${shell.kpiFlow}`}>
           <div class={styles.kpiCell} data-test-id="tx-kpi-income">
             <span class={styles.kpiLabel}>Income</span>
             <span class={`${styles.kpiValue} ${styles.toneIncome}`}>
