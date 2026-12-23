@@ -34,6 +34,14 @@ const pastTheScreen = (page: Page, root: string): Promise<string[]> =>
     return out
   })
 
+/** Every badge drawn, and those of them that aren't round. */
+const badges = (page: Page): Promise<{ drawn: number; oval: string[] }> =>
+  page.locator('div[data-on][aria-hidden="true"]').evaluateAll((all) => {
+    const boxes = all.map((el) => el.getBoundingClientRect()).filter((box) => box.width > 0)
+    const oval = boxes.filter((box) => Math.abs(box.width - box.height) > 0.5)
+    return { drawn: boxes.length, oval: oval.map((box) => `${box.width}x${box.height}`) }
+  })
+
 test.describe('The circles at phone width', () => {
   test.beforeEach(() => {
     test.setTimeout(150_000)
@@ -77,6 +85,12 @@ test.describe('The circles at phone width', () => {
         `${hash}, scrolled sideways`
       ).toBe(0)
       expect(await pastTheScreen(page, '[data-test-id="progress-sheet"]'), hash).toEqual([])
+      if (hash.startsWith('progress/badges')) {
+        // Four to a row leave a badge 70 px at 320, less than the 76 it asks for.
+        const { drawn, oval } = await badges(page)
+        expect(drawn, hash).toBeGreaterThan(0)
+        expect(oval, hash).toEqual([])
+      }
     }
   })
 
