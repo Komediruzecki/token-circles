@@ -255,6 +255,35 @@ describe('apiFetch sends the person’s time zone', () => {
   })
 })
 
+/**
+ * The Worker answers in the language the page is in, its refusals too (worker/src/request-language.ts),
+ * and only the page knows which that is.
+ */
+describe('apiFetch sends the page’s language', () => {
+  const sentLanguage = (fetchSpy: { mock: { calls: unknown[][] } }, call = 0): string | null =>
+    new Headers((fetchSpy.mock.calls[call]?.[1] as RequestInit | undefined)?.headers).get(
+      'X-Language'
+    )
+
+  it('as X-Language, whatever it is at that moment', async () => {
+    const { apiFetch, fetchSpy } = await loadApiFetch('self-hosted', API)
+    const { readLanguageFrom } = await import('../../../../shared/i18n/languages')
+    await apiFetch('/api/bills')
+    readLanguageFrom(() => 'hr')
+    await apiFetch('/api/bills')
+    readLanguageFrom(() => 'en')
+    await apiFetch('/api/bills')
+    expect([0, 1, 2].map((call) => sentLanguage(fetchSpy, call))).toEqual(['en', 'hr', 'en'])
+  })
+
+  it('unless the caller named one, and never to anyone but the app’s API', async () => {
+    const { apiFetch, fetchSpy } = await loadApiFetch('self-hosted', API)
+    await apiFetch('/api/bills', { headers: { 'x-language': 'hr' } })
+    await apiFetch('https://fonts.googleapis.com/css2?family=Inter')
+    expect([0, 1].map((call) => sentLanguage(fetchSpy, call))).toEqual(['hr', null])
+  })
+})
+
 describe('a refusal because the address is not confirmed yet', () => {
   const unlisten: Array<() => void> = []
   afterEach(() => {

@@ -4,6 +4,7 @@
  */
 import { CLIENT_KEY_REUSED } from '../../../shared/clientKey'
 import { PROFILE_GONE_REFUSAL } from '../../../shared/householdAccess'
+import { language } from '../../../shared/i18n/languages'
 import { ONCE_HEADER, REPLAYED_HEADER } from '../../../shared/once'
 import { REAUTH_REQUIRED } from '../../../shared/reauth'
 import { networkError, RequestTimeoutError, WriteUnconfirmedError } from './apiError'
@@ -411,11 +412,16 @@ export function browserTimeZone(): string | undefined {
   }
 }
 
-/** The caller's headers, in whatever shape they came, plus the person's zone unless one is set. */
-function withTimeZone(headers: HeadersInit | undefined): Headers {
+/**
+ * The caller's headers, in whatever shape they came, plus the person's zone and the language the page
+ * is in, unless one is set. The Worker answers in that language, its refusals too
+ * (worker/src/request-language.ts), and keeps it on the account for what it writes later.
+ */
+function withZoneAndLanguage(headers: HeadersInit | undefined): Headers {
   const merged = new Headers(headers)
   const zone = browserTimeZone()
   if (zone && !merged.has('X-Time-Zone')) merged.set('X-Time-Zone', zone)
+  if (!merged.has('X-Language')) merged.set('X-Language', language())
   return merged
 }
 
@@ -628,7 +634,7 @@ export async function apiFetch(
       const target = `${API_ORIGIN}${apiPath}`
       const request: RequestInit = {
         ...init,
-        headers: withTimeZone(init?.headers),
+        headers: withZoneAndLanguage(init?.headers),
         // Pin credentials last so a caller's own `init.credentials` can't override it
         // and silently drop the cross-origin session cookie.
         credentials: 'include',

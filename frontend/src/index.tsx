@@ -13,6 +13,7 @@ import { applyDemoModeFromUrl } from './core/demoMode'
 import { consumeEmailVerifyRedirect } from './core/emailVerification'
 import { consumeForgotPasswordLink } from './core/forgotPasswordLink'
 import { isCardRoute } from './core/hashRoute'
+import { startLanguage } from './core/language'
 import { watchPageLeaving } from './core/pageLeaving'
 import { applyPlanIntentFromUrl } from './core/planIntent'
 import { Root } from './Root'
@@ -92,7 +93,14 @@ if (import.meta.env.DEV && !(root instanceof HTMLElement)) {
   )
 }
 
-render(() => <Root />, root)
+const open = (): void => {
+  render(() => <Root />, root)
+  // Signal a successful boot so the pre-JS watchdog in index.html stands down.
+  markBooted()
+}
 
-// Signal a successful boot so the pre-JS watchdog in index.html stands down.
-markBooted()
+// A page in another language waits a moment for its texts (core/language.ts). In English there is
+// nothing to wait for.
+const texts = startLanguage()
+if (texts) void texts.then(open)
+else open()
