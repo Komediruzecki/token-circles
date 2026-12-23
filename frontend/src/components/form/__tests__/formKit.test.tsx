@@ -922,6 +922,46 @@ describe('Field', () => {
     expect(label.className).toBe('')
   })
 
+  it('keeps an explanation behind an "i" beside the label, and nothing under the field', () => {
+    const form = createForm<Values>({ initial: INITIAL, send: () => undefined, failure: 'x' })
+    const [info, setInfo] = createSignal<string | undefined>('What the entry is called in lists.')
+    host = document.createElement('div')
+    document.body.appendChild(host)
+    dispose = render(
+      () => (
+        <Field
+          form={form}
+          name="name"
+          label="Description"
+          labelClass="page-label"
+          info={info()}
+          infoTestId="description-info"
+        >
+          {(control) => <input {...control} />}
+        </Field>
+      ),
+      host
+    )
+
+    const input = host.querySelector('input')!
+    const label = host.querySelector(`label[for="${input.id}"]`)!
+    const tip = host.querySelector<HTMLButtonElement>('[data-test-id="description-info"]')!
+    expect(tip.getAttribute('aria-label')).toBe('What the entry is called in lists.')
+    expect(tip.parentElement).toBe(label.parentElement)
+    expect(label.textContent).toBe('Description')
+    expect(host.textContent).toBe('Description')
+    expect(input.getAttribute('aria-describedby')).toBeNull()
+
+    // It follows what the form holds, and goes when there is nothing to explain.
+    setInfo('What the entry is called everywhere.')
+    expect(
+      host.querySelector('[data-test-id="description-info"]')!.getAttribute('aria-label')
+    ).toBe('What the entry is called everywhere.')
+    setInfo(undefined)
+    expect(host.querySelector('[data-test-id="description-info"]')).toBeNull()
+    expect(host.querySelector(`label[for="${input.id}"]`)!.className).toBe('page-label')
+  })
+
   it('labels its control, and a group by aria-labelledby', () => {
     mount()
 

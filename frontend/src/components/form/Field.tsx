@@ -13,9 +13,13 @@
  * `aria-describedby` naming the message first and the hint second. A `group` (a row of swatch
  * buttons) is labelled by `aria-labelledby` instead, since a `<label>` can only name one control.
  *
- * A `tip` (an InfoTip) sits beside the label, outside it. Inside a `<label>` its whole explanation
- * would become part of the control's name, and a screen reader would read a paragraph where the
- * field's name belongs.
+ * `info` is an explanation, behind an "i" beside the label. A `hint` stays in sight under the field,
+ * for what the person needs while they fill it in: how something was worked out, where a value came
+ * from. A form doesn't explain itself in sentences under every field.
+ *
+ * A `tip` is anything else that sits beside the label. Both are outside it: inside a `<label>` the
+ * whole explanation would become part of the control's name, and a screen reader would read a
+ * paragraph where the field's name belongs.
  *
  * `floating` puts the label inside the box, where the value will go, and moves it to the box's top
  * edge once the field has focus or a value (Form.module.css). It is still a `<label for>`; it
@@ -33,6 +37,7 @@
  * `floating` and `reveal` are fixed for the field's life, like its form and name.
  */
 import { createSignal, createUniqueId, onCleanup, onMount, Show } from 'solid-js'
+import InfoTip from '../InfoTip'
 import ErrorGlyph from './ErrorGlyph'
 import EyeGlyph from './EyeGlyph'
 import styles from './Form.module.css'
@@ -59,7 +64,10 @@ export interface FieldProps<T extends FormValues> {
   label: JSX.Element
   /** Help that stays under the field, after the message. */
   hint?: JSX.Element
-  /** An explanation beside the label (an InfoTip), kept out of the control's name. */
+  /** An explanation, behind an "i" beside the label. */
+  info?: string
+  infoTestId?: string
+  /** Something else beside the label, kept out of the control's name. */
   tip?: JSX.Element
   /** The control is a set of controls (a row of buttons), labelled as a group. */
   group?: boolean
@@ -178,6 +186,13 @@ export default function Field<T extends FormValues>(props: FieldProps<T>): JSX.E
     })
   })
 
+  const tip = () =>
+    props.info ? (
+      <InfoTip text={props.info} testId={props.infoTestId} onLabel={!floating} />
+    ) : (
+      props.tip
+    )
+
   /** The label, with the page's class unless a wrapper beside a tip carries it. */
   const label = (labelClass: string | undefined) => (
     <Show
@@ -231,10 +246,10 @@ export default function Field<T extends FormValues>(props: FieldProps<T>): JSX.E
   return (
     <div class={props.class ? `${styles.field} ${props.class}` : styles.field}>
       {floating ? null : (
-        <Show when={props.tip} fallback={label(props.labelClass)}>
+        <Show when={props.info || props.tip} fallback={label(props.labelClass)}>
           <div class={props.labelClass}>
             {label(undefined)}
-            {props.tip}
+            {tip()}
           </div>
         </Show>
       )}
@@ -252,8 +267,8 @@ export default function Field<T extends FormValues>(props: FieldProps<T>): JSX.E
           {props.hint}
         </span>
       </Show>
-      <Show when={floating && props.tip}>
-        <div class={styles.floatTip}>{props.tip}</div>
+      <Show when={floating && (props.info || props.tip)}>
+        <div class={styles.floatTip}>{tip()}</div>
       </Show>
     </div>
   )

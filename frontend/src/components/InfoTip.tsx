@@ -71,6 +71,12 @@ interface InfoTipProps {
    * a row's padding), so the box still meets no neighbour.
    */
   overhang?: boolean
+  /**
+   * It sits beside a form field's label. The 44 px box takes 12 px of the gap above the field and
+   * ends with the line, so the line is 32 px tall, not 44 px, and the box reaches over neither the
+   * control above nor the one below. `Field`'s `info` sets it.
+   */
+  onLabel?: boolean
 }
 
 /**
@@ -259,6 +265,7 @@ export default function InfoTip(props: InfoTipProps) {
           styles.trigger,
           props.leading ? styles.leading : '',
           props.overhang ? styles.overhang : '',
+          props.onLabel ? styles.onLabel : '',
           props.class ?? '',
         ]
           .filter(Boolean)

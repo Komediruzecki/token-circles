@@ -18,7 +18,6 @@ import { formatDate } from '../../../../shared/dateFormat'
 import { receiptPreview } from '../../../../shared/receiptFiles'
 import ConfirmButton from '../../components/ConfirmButton'
 import { Field, FormNotice, SubmitButton } from '../../components/form'
-import InfoTip from '../../components/InfoTip'
 import { Writable } from '../../components/WriteGate'
 import { accountTypeBadge } from '../../core/accountTypes'
 import { formatCurrency, getLocalCurrency } from '../../core/api'
@@ -409,9 +408,7 @@ export default function TransactionDetailDrawer(props: TransactionDetailDrawerPr
                 form={props.txForm}
                 name="amount"
                 label="Amount"
-                tip={
-                  <InfoTip text="How much money moved, as a positive number. The Type sets the direction: expense subtracts from the account, income adds to it." />
-                }
+                info="How much money moved, as a positive number. The Type sets the direction: expense subtracts from the account, income adds to it."
                 class={styles.fieldGroup}
                 labelClass={styles.fieldLabel}
               >

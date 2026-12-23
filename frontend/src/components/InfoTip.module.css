@@ -43,6 +43,14 @@
   margin-block: -10px;
 }
 
+/* `onLabel`: beside a field's label the line is 32 px tall. The box's other 12 px are the gap above
+   the field (the forms leave 12 px or more), and the glyph sits in the middle of the line, not of
+   the box. */
+.onLabel {
+  margin-top: -12px;
+  padding-top: 12px;
+}
+
 /* The glyph: a footnote mark in the label's secondary ink, no ring and no fill. The disc and the
    rings below are drawn on it, never on the box, so nothing visible grows past 24 px. */
 .trigger svg {

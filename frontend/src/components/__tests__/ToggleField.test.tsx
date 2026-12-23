@@ -93,4 +93,36 @@ describe('ToggleField', () => {
     expect(changes).toEqual([])
     expect(toggle.getAttribute('aria-checked')).toBe('false')
   })
+
+  it('opens its explanation from the "i", and leaves the switch alone', () => {
+    host = document.createElement('div')
+    document.body.appendChild(host)
+    const changes: boolean[] = []
+    dispose = render(
+      () => (
+        <ToggleField
+          title="Autopay"
+          info="The app records the payment on its due date."
+          checked={false}
+          onChange={(v) => {
+            changes.push(v)
+          }}
+        />
+      ),
+      host
+    )
+    const toggle = host.querySelector<HTMLButtonElement>('[role="switch"]')!
+    expect(document.getElementById(toggle.getAttribute('aria-labelledby')!)?.textContent).toBe(
+      'Autopay'
+    )
+    const tip = host.querySelector<HTMLButtonElement>('[data-info-tip]')!
+    expect(tip.getAttribute('aria-label')).toBe('The app records the payment on its due date.')
+
+    tip.click()
+    expect(tip.getAttribute('aria-expanded')).toBe('true')
+    expect(document.body.textContent).toContain('The app records the payment on its due date.')
+    expect(changes).toEqual([])
+    host.querySelector<HTMLElement>('label')!.click()
+    expect(changes).toEqual([true])
+  })
 })
