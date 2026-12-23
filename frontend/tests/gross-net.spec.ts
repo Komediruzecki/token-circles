@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test'
 import axe from 'axe-core'
+import { aSpaceIn } from './circles-fixture'
 import { caseStamp, MODES, sweepProfiles, toasts, viaApp } from './form-errors-helpers'
 import { phoneFloors } from './phone-floors'
 import { gotoServerless } from './test-helpers'
@@ -437,9 +438,8 @@ test('a town is found by keyboard, without its accents, and kept', async ({ page
 })
 
 test('it counts in euro when the app is set to dollars', async ({ page }) => {
-  await page.addInitScript(() => {
-    localStorage.setItem('localCurrency', 'USD')
-  })
+  await aSpaceIn(page, 'USD')
+  expect(await page.evaluate(() => localStorage.getItem('localCurrency'))).toBe('USD')
   await open(page)
   await expect(byId(page, 'answer')).toHaveText('€1,370.00')
   await expect(page.locator(PAGE)).not.toContainText('$')

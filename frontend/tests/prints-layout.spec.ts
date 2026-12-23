@@ -10,7 +10,7 @@
  * tests measure the right edge of what is drawn.
  */
 import { expect, test } from '@playwright/test'
-import { aSpaceOnly, go } from './circles-fixture'
+import { aSpaceIn, aSpaceOnly, go } from './circles-fixture'
 import { phoneFloors } from './phone-floors'
 import { aMonth, monthsBack, write } from './prints-fixture'
 import { gotoServerless } from './test-helpers'
@@ -193,14 +193,11 @@ test.describe('Prints as drawn', () => {
     page,
   }) => {
     await page.setViewportSize({ width: 320, height: 844 })
-    await aSpaceOnly(page)
+    await aSpaceIn(page, 'HUF')
     await write(
       page,
       monthsBack(12).flatMap((m) => aMonth(m, 4, 1_450_000, 420_000, 185_500))
     )
-    await page.evaluate(() => {
-      localStorage.setItem('localCurrency', 'HUF')
-    })
     await go(page, 'progress')
     await page.reload({ waitUntil: 'domcontentloaded' })
     await expect(page.getByTestId('prints-kept')).toContainText('HUF', { timeout: 60_000 })
