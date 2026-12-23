@@ -5,9 +5,9 @@ import { daysInMonth } from '../../../../../shared/calendarMonths'
 import { formatDate } from '../../../../../shared/dateFormat'
 import { PROFILE_GONE_REFUSAL } from '../../../../../shared/householdAccess'
 import { refusalOf } from '../../../../../shared/refusal'
-import { activeProfileId } from '../../apiProfileScope'
+import { activeProfileId, profileOpenedHere } from '../../apiProfileScope'
 import { normalizedTransactionAmount } from '../../transactionAmount'
-import { getDB, IndexedDBAdapter } from '../idb'
+import { getDB, IndexedDBAdapter, ProfileGoneError } from '../idb'
 import type { FieldErrors } from '../../../../../shared/refusal'
 
 // Singleton: do NOT create additional IndexedDBAdapter instances.
@@ -81,7 +81,10 @@ export async function currentProfileOwns(
   return (await currentProfileRecord(storeName, parsed, profileId)) !== null
 }
 
-/** Resolve the immutable write profile carried by one local API request. */
+/**
+ * Resolve the immutable write profile carried by one local API request. One that names a profile
+ * this browser no longer has, from a tab that has a profile open, throws ProfileGoneError (403).
+ */
 export async function writeProfileIdFromHeaders(headers?: HeadersInit): Promise<number> {
   if (headers) {
     const normalized = new Headers(headers)
@@ -91,6 +94,10 @@ export async function writeProfileIdFromHeaders(headers?: HeadersInit): Promise<
       if (Number.isInteger(id) && id > 0) {
         const db = await getDB()
         if (await db.get('profiles', id)) return id
+        // A request built before this tab moved off a profile that went names that profile: refused,
+        // as the Worker refuses it, never filed on the one the tab has open now. A tab with none
+        // open yet keeps the fallback below.
+        if (profileOpenedHere()) throw new ProfileGoneError()
       }
     }
   }
