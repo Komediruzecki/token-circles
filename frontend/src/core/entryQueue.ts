@@ -198,6 +198,47 @@ export function inFirstSend(key: string): boolean {
 export const waitingEntries = (): readonly WaitingEntry[] =>
   entries().filter((e) => !firstSends().has(e.key) && e.undone === undefined)
 
+/**
+ * An entry this tab sent from the waiting list and Token Circles saved, with the id of the row it
+ * saved (null when the answer named none), and when (`Date.now()`).
+ */
+export interface LandedEntry {
+  readonly entry: WaitingEntry
+  readonly id: number | null
+  readonly at: number
+}
+
+/** How long a landed entry is remembered at most, read or not. */
+export const LANDED_HOLD_MS = 30_000
+
+/**
+ * The entries sent from the waiting list a moment ago. The Transactions list shows a waiting entry
+ * until its row is read (features/transactionsRedesign/QueuedRows.tsx): the entry leaves the list
+ * the moment its send is answered, and the list's read of the row comes after, so without these it
+ * would be in neither for that while. Here, in the entry chunk, so the page reads them without the
+ * sender's chunk (core/entrySender.ts), which notes them.
+ */
+const [landed, setLanded] = createSignal<readonly LandedEntry[]>([])
+
+/** The entries sent from the waiting list in the last LANDED_HOLD_MS, oldest first. Reactive. */
+export const landedEntries = landed
+
+/** `entry` was sent and saved as row `id`: noted before it leaves the waiting list. */
+export function noteLanded(entry: WaitingEntry, id: number | null): void {
+  const now = Date.now()
+  setLanded((held) => [
+    ...held.filter((one) => one.entry.key !== entry.key && now - one.at < LANDED_HOLD_MS),
+    { entry, id, at: now },
+  ])
+}
+
+/** The landed entry `key` is shown in its own row now, or never will be: forget it. */
+export function forgetLanded(key: string): void {
+  setLanded((held) =>
+    held.some((one) => one.entry.key === key) ? held.filter((one) => one.entry.key !== key) : held
+  )
+}
+
 /** How many entries wait, refused ones included. Reactive. */
 export const waitingCount = (): number => waitingEntries().length
 
@@ -436,5 +477,6 @@ export function __resetEntryQueueForTest(): void {
   setOwner(null)
   setEntries([])
   setFirstSends(new Set<string>())
+  setLanded([])
   setReviewOpen(false)
 }
