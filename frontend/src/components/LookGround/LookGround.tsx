@@ -205,6 +205,7 @@ export default function LookGround() {
     }
     const onSwap = () => {
       if (!doubled || !preparedFor) return
+      preparedFor = null
       back.classList.add(styles.front)
       front.classList.remove(styles.front)
       ;[front, back] = [back, front]
@@ -212,8 +213,8 @@ export default function LookGround() {
     }
     const onLook = () => {
       const id = root.getAttribute('data-look')
+      // Drawn already on the canvas behind: it is swapped in by LookSwitch (tc:look-swap).
       if (preparedFor && id === preparedFor) {
-        preparedFor = null
         readLook()
         return
       }

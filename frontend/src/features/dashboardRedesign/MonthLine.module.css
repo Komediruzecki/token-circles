@@ -128,8 +128,20 @@
   width: 38px;
   height: 38px;
   /* A rim of the look's light keeps the coin's edge when its face turns away. */
-  filter: brightness(var(--coin-lift, 1)) drop-shadow(0 0 0.8px var(--coin-rim, transparent));
+  filter: brightness(calc(1 + var(--coin-lift-k, 0) * var(--coin-turn, 0)))
+    drop-shadow(0 0 0.8px var(--coin-rim, transparent));
   transition: opacity 160ms ease;
+}
+/* How much a turned coin is lifted at 35 degrees, from each look's baked frames (Patina light's
+   face keeps its light as it turns). */
+:global([data-look='dusk']) .coin {
+  --coin-lift-k: 0.54;
+}
+:global([data-look='night']) .coin {
+  --coin-lift-k: 0.59;
+}
+:global([data-look='patina']) .coin {
+  --coin-lift-k: 0.26;
 }
 .coinWindow {
   display: block;

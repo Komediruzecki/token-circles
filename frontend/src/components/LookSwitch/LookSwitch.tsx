@@ -73,9 +73,18 @@ export default function LookSwitch() {
       html.classList.add('lk-switching')
       const vt = doc.startViewTransition!(() => {
         apply(id)
-        window.dispatchEvent(new CustomEvent('tc:look-swap'))
         setOpen(false)
       })
+      // The new ground is swapped in once the transition's pictures are on screen, a frame after
+      // its circle has started: filmed, a swap inside the update showed two frames of the new
+      // ground beside the old cards before the pictures took over. Inside the circle, still a
+      // few pixels wide, the swap lands a frame later and cannot be seen.
+      const swap = () => {
+        window.dispatchEvent(new CustomEvent('tc:look-swap'))
+      }
+      void vt.ready.then(() => {
+        requestAnimationFrame(swap)
+      }, swap)
       void vt.ready.then(() => {
         html.animate(
           { clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${reach}px at ${x}px ${y}px)`] },
@@ -88,6 +97,7 @@ export default function LookSwitch() {
         )
       })
       void vt.finished.finally(() => {
+        swap()
         html.classList.remove('lk-switching')
         html.style.removeProperty('--lk-x')
         html.style.removeProperty('--lk-y')

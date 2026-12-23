@@ -12,7 +12,7 @@
   left: calc(15px + env(safe-area-inset-left, 0px));
 }
 /* At 834 the captioned rail stands taller: the switch stands higher in it, clear of Settings. */
-:global(body:has([data-rail='captioned'])) .switch {
+:global(body:has([data-rail='captioned'][data-rail])) .switch {
   bottom: calc(300px + env(safe-area-inset-bottom, 0px));
 }
 /* On a phone it is one small swatch in the top bar, in the gap before the bar's icons, and the
