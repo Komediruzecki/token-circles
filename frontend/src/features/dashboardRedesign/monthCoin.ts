@@ -9,7 +9,7 @@ import { curveAt } from '../../components/dividerMotion'
 
 export const COIN_FRAMES = 37
 const STEP_DEG = 5
-const SIZE = 20
+const SIZE = 24
 const R = SIZE / 2
 
 export interface CoinParts {

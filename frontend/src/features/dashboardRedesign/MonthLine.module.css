@@ -10,7 +10,7 @@
   flex: 0 0 auto;
   margin: 0;
   color: var(--text);
-  font: 600 15px/1.25 var(--font-inter);
+  font: 600 16px/1.25 var(--font-inter);
   white-space: nowrap;
 }
 
@@ -121,37 +121,37 @@
   width: 0;
   height: 0;
   /* It rolls about its own centre, one radius above the line. */
-  transform-origin: 0 -10px;
+  transform-origin: 0 -12px;
 }
 .coin {
   position: absolute;
-  top: -20px;
-  left: -10px;
-  width: 20px;
-  height: 20px;
+  top: -24px;
+  left: -12px;
+  width: 24px;
+  height: 24px;
   filter: drop-shadow(0 1.5px 1.5px rgba(0, 0, 0, 0.45));
   transition: opacity 160ms ease;
 }
 .coinWindow {
   display: block;
-  width: 20px;
-  height: 20px;
+  width: 24px;
+  height: 24px;
   overflow: hidden;
   border-radius: 50%;
 }
 .coinStrip {
   display: block;
-  width: calc(37 * 20px);
-  height: 20px;
+  width: calc(37 * 24px);
+  height: 24px;
   background:
-    radial-gradient(circle at 7px 6px, var(--coin-glint, #fff) 0, transparent 7px) no-repeat,
+    radial-gradient(circle at 8.5px 7px, var(--coin-glint, #fff) 0, transparent 8.5px) no-repeat,
     radial-gradient(
-        circle at 10px 10px,
-        var(--coin-face, #ccc) 0 5px,
-        var(--coin-ring, #999) 6px 7px,
-        var(--coin-face, #ccc) 7.5px,
-        var(--coin-edge, #666) 10px,
-        transparent 10.5px
+        circle at 12px 12px,
+        var(--coin-face, #ccc) 0 6px,
+        var(--coin-ring, #999) 7px 8.5px,
+        var(--coin-face, #ccc) 9px,
+        var(--coin-edge, #666) 12px,
+        transparent 12.5px
       )
       no-repeat;
 }
