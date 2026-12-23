@@ -391,9 +391,26 @@ transaction is written for them. The import's answer counts them in `waiting_at_
 and a line per check, such as "2 rows wait at your 30 Nov 2026 check on Everyday.") and
 `already_waiting` (rows of this import that were waiting already, which it doesn't hold twice).
 `list_rows_waiting_at_checks` lists every waiting row with its checks, by account if you like.
+Each row says what it does to the balance of the account it waits at (`effect`, null for a move
+between two accounts that both wait, or an amount whose value there isn't known) and a transaction
+already in the app it may be (`twin`, with its id, date and description, or null). The list's
+`accounts` give each such account its `balance` now, its `checks` from the earliest waiting row's
+day on, and `asks`: whether every one of those checks is the person's own typed one.
 `import_rows_waiting_at_checks` plans the rows again against today's data, so a row may link with
-its transfer or turn out to be in already; it asks first, with the same 409 and question, unless
-`confirmCheckChange: true`. `skip_rows_waiting_at_checks` keeps rows out for good: they become
+its transfer or turn out to be in already. Its `check` says what happens to the checks the rows
+are dated in. Ask the person what their bank shows now first, and offer the two balances: the
+account's balance now, and that plus the rows' effects.
+
+- `check: "keep"` (the default): the rows had been in the typed balance already. The checks stay
+  and their differences change, so the call asks first, with the same 409 and question, unless
+  `confirmCheckChange: true`.
+- `check: "move"`: the typed balance didn't have them yet. Every check on or after a row's day
+  moves by it, no difference changes and nothing asks. A check from a statement or the bank
+  refuses it with 409 and `code: "check_not_yours"`, and nothing is written. A dry run lists the
+  moves in `check_moves`.
+
+A row with a `twin` may be a payment already in the app: ask before importing it, and skip it if
+it is. The answer gives each account's `balances` after it. `skip_rows_waiting_at_checks` keeps rows out for good: they become
 deleted rows, which `restore_deleted_sources` lets back in with the next import. Both act on
 `ids`, or on every row of one account (`accountId`, with `asOfDate` for one check), run as a dry
 run unless `dryRun: false`, and count the rows acted on. Undoing the import, deleting all
@@ -408,7 +425,7 @@ entry, and `GET /api/accounts` gives each account its latest check (`anchor_date
 The waiting rows have `GET /api/transfer-reviews/checked-period` (`?account_id=` for one
 account), `POST /api/transfer-reviews/checked-period/import` and `POST
 /api/transfer-reviews/checked-period/skip`, with `{ ids }` or `{ account_id, as_of_date? }`,
-`dryRun` and, for import, `confirmCheckChange`.
+`dryRun` and, for import, `check` and `confirmCheckChange`.
 
 ## Analysing locally
 

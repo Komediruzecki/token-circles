@@ -32,6 +32,7 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Import's boxes keep their labels.** A start date, a starting balance and the period to import still say what they are once they're filled in.
 - **Shorter forms.** What a field means now sits behind the (i) beside its name, in accounts, categories, loans, bills and import rules.
 - **An entry added offline is in Transactions at once.** It stands at the top of the list, marked as waiting for a connection, and takes its own place in the list once it's sent.
+- **Rows waiting at a balance check ask what your bank shows now.** Pick the balance and the check keeps its figure or moves with the rows, and a row that's in the app already says so.
 - **Retirement starts from your savings and investments.** A home or a car isn't money a plan can grow, so it stays out.
 - **Every mail says who sent it.** The footer now carries the legal name and postal address of the business that runs Token Circles, under the contact address.
 
