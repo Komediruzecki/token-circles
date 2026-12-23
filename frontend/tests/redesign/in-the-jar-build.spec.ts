@@ -19,6 +19,9 @@ async function serveJarBuild(context: BrowserContext, fetched: string[]): Promis
     const url = new URL(route.request().url())
     if (url.origin !== ORIGIN) return route.abort()
     fetched.push(url.pathname)
+    if (route.request().method() === 'HEAD') {
+      return route.fulfill({ status: 200, body: '', headers: { 'Cache-Control': 'no-store' } })
+    }
     const rel =
       url.pathname === '/in-the-jar' || url.pathname === '/in-the-jar/'
         ? 'in-the-jar.html'
@@ -43,9 +46,10 @@ test.describe('In the Jar in a real build', () => {
 
     const fetched: string[] = []
     await serveJarBuild(context, fetched)
-    await page.goto(`${ORIGIN}/in-the-jar`, { waitUntil: 'networkidle' })
+    await page.goto(`${ORIGIN}/in-the-jar`, { waitUntil: 'domcontentloaded' })
     await expect(page.getByTestId('in-the-jar-page')).toBeVisible({ timeout: 30_000 })
     await expect(page.getByTestId('in-the-jar-canvas')).toBeVisible()
+    await page.waitForLoadState('networkidle')
 
     const forbidden = fetched.filter((p) => /OrbitRail|OrbitAdd|GlobalUtility/.test(p))
     expect(forbidden).toEqual([])

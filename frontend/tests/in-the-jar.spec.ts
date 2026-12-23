@@ -121,24 +121,51 @@ test.describe('In the Jar: Core Sample', () => {
 
     await page.getByTestId('jar-options-btn').click()
     await expect(page.getByTestId('jar-options-sheet')).toBeVisible()
-    const beforeDataUrl = await page
+    const beforeFingerprint = await page
       .getByTestId('in-the-jar-canvas')
-      .evaluate((c: HTMLCanvasElement) => c.toDataURL('image/png'))
+      .evaluate((c: HTMLCanvasElement) => {
+        const ctx = c.getContext('2d')
+        if (!ctx || c.width === 0 || c.height === 0) return ''
+        const { data } = ctx.getImageData(0, 0, c.width, c.height)
+        let h = 2166136261
+        for (let i = 0; i < data.length; i += 64) {
+          h = Math.imul(h ^ data[i]!, 16777619)
+        }
+        return `${c.width}x${c.height}:${h >>> 0}`
+      })
+    expect(beforeFingerprint).not.toBe('')
     await page.getByTestId('jar-pour-again').click()
     await expect(page.getByTestId('in-the-jar-stage')).toHaveAttribute('data-playing', '1')
-    // Wait for live playback rAF frames into the rewind/empty-glass phase (works on fast GPUs & slow SwiftShader CI)
-    await expect(page.getByTestId('jar-headline')).not.toHaveText(restHeadline, { timeout: 6_000 })
-    await expect(page.getByTestId('jar-layer-band-5')).not.toHaveText(restTopBand, {
-      timeout: 6_000,
-    })
-    const duringDataUrl = await page
-      .getByTestId('in-the-jar-canvas')
-      .evaluate((c: HTMLCanvasElement) => c.toDataURL('image/png'))
-    expect(duringDataUrl).not.toBe(beforeDataUrl)
+    // Observe live playback on-frame inside the browser so slow SwiftShader CI cannot finish the
+    // 5.6 s pour and enter the 6.8..8.0 s rest hold between separate Playwright IPC calls.
+    await page.waitForFunction(
+      ({ expectedHeadline, expectedTopBand, before }) => {
+        const hl = document.querySelector('[data-test-id="jar-headline"]')?.textContent?.trim()
+        const band = document
+          .querySelector('[data-test-id="jar-layer-band-5"]')
+          ?.textContent?.trim()
+        const canvas = document.querySelector<HTMLCanvasElement>(
+          '[data-test-id="in-the-jar-canvas"]'
+        )
+        const ctx = canvas?.getContext('2d')
+        if (!hl || !band || !canvas || !ctx || canvas.width === 0 || canvas.height === 0) {
+          return false
+        }
+        if (hl === expectedHeadline || band === expectedTopBand) return false
+        const { data } = ctx.getImageData(0, 0, canvas.width, canvas.height)
+        let h = 2166136261
+        for (let i = 0; i < data.length; i += 64) {
+          h = Math.imul(h ^ data[i]!, 16777619)
+        }
+        return `${canvas.width}x${canvas.height}:${h >>> 0}` !== before
+      },
+      { expectedHeadline: restHeadline, expectedTopBand: restTopBand, before: beforeFingerprint },
+      { timeout: 10_000, polling: 'raf' }
+    )
 
     // Wait for one-shot Pour again to complete and verify exact model figures return
     await expect(page.getByTestId('in-the-jar-stage')).toHaveAttribute('data-playing', '0', {
-      timeout: 12_000,
+      timeout: 15_000,
     })
     await expect(page.getByTestId('jar-headline')).toHaveText(restHeadline)
     await expect(page.getByTestId('jar-layer-band-5')).toHaveText(restTopBand)

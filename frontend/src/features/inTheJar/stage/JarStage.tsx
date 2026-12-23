@@ -299,9 +299,9 @@ export function JarStage(props: {
     if (props.reducedMotion) return
     openingDone = true
     oneShotPlay = true
-    // Start right at the physics rewind (1200 ms) so "Pour again" responds immediately
+    // Start just past the 1200 ms rest hold so the very first rAF frame enters the rewind
     loopStartMs = null
-    loopInitialOffsetMs = 1200
+    loopInitialOffsetMs = 1240
     props.setPlaying(true)
     schedulePaint()
   }
