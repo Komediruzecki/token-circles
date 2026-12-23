@@ -1,6 +1,7 @@
 /**
  * Every mail Token Circles sends, rendered with sample data that is plainly not real: example.com
- * addresses, EXAMPLE-ONLY tokens, a TC-SAMPLE reference and round made-up amounts.
+ * addresses, EXAMPLE-ONLY tokens, a TC-SAMPLE reference and round made-up amounts. The sender's
+ * name and postal address come only from the caller (SampleOptions.sender), never from this file.
  *
  * worker/test/mail-catalogue.test.ts holds every mail to the same rules through this list, and
  * checks that every renderer in emailTemplates.ts is on it. send-sample-mails.ts mails the list to
@@ -31,6 +32,7 @@ import {
   renderWeekOneDay2,
   renderWeekOneDay7,
   renderWelcome,
+  type MailSender,
   type RenderedEmail,
 } from '../src/emailTemplates.ts';
 
@@ -51,6 +53,11 @@ export interface SampleOptions {
   apiUrl?: string;
   /** Where the mails load the wordmark and the art from. */
   assetOrigin?: string;
+  /**
+   * The sender's name and postal address every footer prints (emailTemplates.ts mailSenderOf).
+   * None by default: the footers then leave them out, as a deployment that names none does.
+   */
+  sender?: MailSender;
 }
 
 /** The amount mails render nothing without data; the samples always have some. */
@@ -62,7 +69,7 @@ function rendered(mail: RenderedEmail | null, template: string): RenderedEmail {
 export function mailSamples(opts: SampleOptions = {}): MailSample[] {
   const appUrl = opts.appUrl ?? 'https://tokencircles.com';
   const assetOrigin = opts.assetOrigin ?? appUrl;
-  const origins = { appUrl, aboutUrl: opts.aboutUrl, assetOrigin };
+  const origins = { appUrl, aboutUrl: opts.aboutUrl, assetOrigin, sender: opts.sender };
   const api = opts.apiUrl ?? 'https://api.tokencircles.com';
   /** A sample link, to an address that answers nothing. */
   const sampleLink = (path: string) => `${api}${path}?token=EXAMPLE-ONLY`;

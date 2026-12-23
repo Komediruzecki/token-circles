@@ -20,3 +20,11 @@ CORS_ORIGIN="http://localhost:3800"
 # STRIPE_PRICE_ADVANCED_ANNUAL="price_..."
 # STRIPE_PRICE_ULTIMATE_MONTHLY="price_..."
 # STRIPE_PRICE_ULTIMATE_ANNUAL="price_..."
+
+# Optional: the sender's legal name and postal address every mail's footer prints. The deploy
+# passes the real ones from the repository's secrets; never write them into a file in the repo.
+# With any of the four unset the footer leaves both lines out. Made-up values to try the layout:
+# PUBLIC_COMPANY_NAME="Primjer Studio, obrt za testiranje, vl. Ana Primjer"
+# PUBLIC_COMPANY_STREET="Testna ulica 1"
+# PUBLIC_COMPANY_CITY="10000 Zagreb"
+# PUBLIC_COMPANY_COUNTRY="Croatia"

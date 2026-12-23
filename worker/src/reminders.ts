@@ -6,6 +6,7 @@ import { planHasFeature, planLimit } from './plans';
 import { normalizedTransactionAmountSql } from './transaction-amount';
 import {
   BRAND,
+  mailSenderOf,
   renderBillsReminder,
   renderBudgetAlert,
   renderSpendingReport,
@@ -66,10 +67,22 @@ export function aboutOrigin(env: Env): string {
   return env.ABOUT_ORIGIN || DEFAULT_ABOUT_ORIGIN;
 }
 
-/** Where THIS deployment's mails link and load their art from (emailTemplates.ts MailOrigins). */
+/**
+ * Where THIS deployment's mails link and load their art from, and who sends them: the name and
+ * postal address its PUBLIC_COMPANY_* vars give the footer (emailTemplates.ts MailOrigins).
+ */
 export function mailOriginsOf(env: Env): MailOrigins {
   const app = appOrigin(env);
-  return { appUrl: app, aboutUrl: aboutOrigin(env), assetOrigin: app };
+  return { appUrl: app, aboutUrl: aboutOrigin(env), assetOrigin: app, sender: mailSenderOf(env) };
+}
+
+/**
+ * mailOriginsOf for a mail a request sends, which links into the app that request came from:
+ * CORS_ORIGIN, or the request's own origin where the deployment names no app. The art loads from
+ * that app too; the about site and the sender stay the deployment's.
+ */
+export function mailOriginsWithApp(env: Env, app: string): MailOrigins {
+  return { ...mailOriginsOf(env), appUrl: app, assetOrigin: app };
 }
 
 export function unsubscribeUrl(unsubToken: string | null, env: Env): string | null {

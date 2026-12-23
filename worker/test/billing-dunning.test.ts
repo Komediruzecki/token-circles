@@ -24,7 +24,7 @@ const mailFor = (
   type: string,
   obj: Record<string, unknown> = {},
   account: { email: string | null; plan: string | null } | null = ACCOUNT
-) => mailForBillingEvent(type, obj, account, APP);
+) => mailForBillingEvent(type, obj, account, { appUrl: APP });
 
 // ── The decision ───────────────────────────────────────────────────────────────────────────────
 
@@ -62,7 +62,7 @@ describe('a declined card', () => {
       'invoice.payment_failed',
       FAILED,
       { ...ACCOUNT, time_zone: 'Pacific/Kiritimati' },
-      APP
+      { appUrl: APP }
     );
     expect(out?.mail.html).toContain('22 September 2026');
     expect(out?.mail.text).toContain('22 September 2026');

@@ -116,6 +116,12 @@ The Worker reads its mail-link origins from `CORS_ORIGIN` (links into the app) a
 `up` and `playwright.config.ts` pass both origins to the run, so the confirm link sends the browser
 to this run's app and not to `:3800`.
 
+Every mail's footer prints the sender's legal name and postal address once the Worker has all four
+of `PUBLIC_COMPANY_NAME`, `PUBLIC_COMPANY_STREET`, `PUBLIC_COMPANY_CITY` and
+`PUBLIC_COMPANY_COUNTRY`; with any one missing it leaves both lines out. `up` hands them on from its
+own environment when they are set there, and `worker/.dev.vars` works too. Use made-up values, as
+`worker/.dev.vars.example` has them: the real ones are repository secrets and never go in a file.
+
 ## Firing the daily job
 
 `wrangler dev` serves `/cdn-cgi/handler/scheduled?cron=<cron>&time=<epoch ms>` on every local

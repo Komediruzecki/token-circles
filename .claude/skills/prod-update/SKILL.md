@@ -214,16 +214,18 @@ timeout 1800 gh run watch <run-id> --exit-status
 2. `Typecheck`
 3. `Read the prod database binding`: the database the standby prune must never delete
 4. `Verify required prod secrets`
-5. `Record and validate D1 restore point before migrations (prod)`: the Time Travel bookmark a
+5. `Check the sender's name and address secrets`: the four `PUBLIC_COMPANY_*` repository secrets
+   the mail footers print; a missing one stops the run here and is named
+6. `Record and validate D1 restore point before migrations (prod)`: the Time Travel bookmark a
    restore needs, also in the job summary
-6. `Back up prod D1 database to verified standby clone`: a copy of prod inside Cloudflare, also
+7. `Back up prod D1 database to verified standby clone`: a copy of prod inside Cloudflare, also
    named in the job summary
-7. `Apply D1 migrations (prod)`: wrangler's table must show every migration as applied (its
+8. `Apply D1 migrations (prod)`: wrangler's table must show every migration as applied (its
    success mark) and none as failed. The list is every migration after the one prod was on, which
    the step's own output names; do not count from a number written down earlier
-8. `Deploy worker (prod)`
-9. `Confirm the active Worker version through the Cloudflare API (prod)`
-10. `Verify live worker health (prod)`
+9. `Deploy worker (prod)`
+10. `Confirm the active Worker version through the Cloudflare API (prod)`
+11. `Verify live worker health (prod)`
 
 **Deploy Frontend (prod)** then runs `Build (prod)`, `Verify build output`,
 `Refuse a build below the live IndexedDB version (prod)`, `Deploy (prod)`,

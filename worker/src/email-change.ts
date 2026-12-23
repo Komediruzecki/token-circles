@@ -15,7 +15,7 @@ import { insertEmailVerification, verifyLink, VERIFY_TOKEN_TTL_HOURS } from './e
 import { renderEmailChange, renderEmailChangeNotice } from './emailTemplates';
 import { HttpError } from './http';
 import { clientIp, enforce } from './ratelimit';
-import { aboutOrigin } from './reminders';
+import { mailOriginsWithApp } from './reminders';
 import { requestTimeZone } from './local-date';
 import { claimWelcomeOnMove, welcomeClaimed } from './welcome';
 import { STORED_EMAIL_PATTERN } from '../../shared/signInSchema';
@@ -120,9 +120,7 @@ export async function sendEmailChangeLink(
   const mail = renderEmailChange({
     link: verifyLink(new URL(c.req.url).origin, token, base),
     ttlHours: VERIFY_TOKEN_TTL_HOURS,
-    appUrl: base,
-    aboutUrl: aboutOrigin(c.env),
-    assetOrigin: base,
+    ...mailOriginsWithApp(c.env, base),
     // The account's own request: its zone, or the one its app last sent.
     timeZone: requestTimeZone(c),
   });
@@ -159,8 +157,7 @@ async function mailEmailChangeNotice(
 ): Promise<void> {
   const notice = renderEmailChangeNotice({
     newEmail: named,
-    appUrl: appBase(c),
-    aboutUrl: aboutOrigin(c.env),
+    ...mailOriginsWithApp(c.env, appBase(c)),
     timeZone: requestTimeZone(c),
   });
   await sendMail(c.env, current, notice.subject, notice.html, { text: notice.text }).catch(

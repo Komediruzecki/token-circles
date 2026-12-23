@@ -79,7 +79,7 @@ const END_SESSION_LIMIT = 120;
 import { getTotpForLogin, issueTwofaChallengeCookie } from '../twofa';
 import { logAuthEvent } from '../authlog';
 import { captchaRejection, verifyTurnstileDetailed } from '../turnstile';
-import { aboutOrigin } from '../reminders';
+import { mailOriginsWithApp } from '../reminders';
 import { CAPTCHA_ACTIONS } from '../../../shared/captchaActions';
 import { checkSignInTry, coverNextTry, endLoginCheck, useUpLoginChecks } from '../login-check';
 import {
@@ -359,8 +359,7 @@ async function signUpAfterAnswer(
       .bind(email)
       .first<{ time_zone: string | null }>();
     const notice = renderAccountExists({
-      appUrl: base,
-      aboutUrl: aboutOrigin(env),
+      ...mailOriginsWithApp(env, base),
       timeZone: mailZone(owner?.time_zone, requestZone),
     });
     await sendMail(env, email, notice.subject, notice.html, { text: notice.text }).catch(
@@ -373,9 +372,7 @@ async function signUpAfterAnswer(
   const confirm = renderConfirmEmail({
     link: verifyLink(apiOrigin, account.made.token, base),
     ttlHours: VERIFY_TOKEN_TTL_HOURS,
-    appUrl: base,
-    aboutUrl: aboutOrigin(env),
-    assetOrigin: base,
+    ...mailOriginsWithApp(env, base),
     // A new account has no zone yet: the sign-up request's.
     timeZone: requestZone,
   });
@@ -621,9 +618,7 @@ async function mailResetLinkIfAccount(
   const reset = renderPasswordReset({
     link,
     ttlHours: RESET_TOKEN_TTL_HOURS,
-    appUrl: base,
-    aboutUrl: aboutOrigin(env),
-    assetOrigin: base,
+    ...mailOriginsWithApp(env, base),
     timeZone: mailZone(user.time_zone, requestZone),
   });
   await sendMail(env, email, reset.subject, reset.html, { text: reset.text });
@@ -984,9 +979,7 @@ async function mailFreshConfirmLink(
   const mail = renderEmailVerification({
     link: verifyLink(apiOrigin, token, base),
     ttlHours: VERIFY_TOKEN_TTL_HOURS,
-    appUrl: base,
-    aboutUrl: aboutOrigin(env),
-    assetOrigin: base,
+    ...mailOriginsWithApp(env, base),
     timeZone: mailZone(account?.time_zone, requestZone),
   });
   await sendMail(env, email, mail.subject, mail.html, { text: mail.text });
@@ -1063,9 +1056,7 @@ authRoutes.post('/api/auth/resend-verification', requireAuthEvenUnconfirmed, asy
   const mail = renderEmailVerification({
     link,
     ttlHours: VERIFY_TOKEN_TTL_HOURS,
-    appUrl: base,
-    aboutUrl: aboutOrigin(c.env),
-    assetOrigin: base,
+    ...mailOriginsWithApp(c.env, base),
     // The account's own request: its zone, or the one its app last sent.
     timeZone: requestTimeZone(c),
   });

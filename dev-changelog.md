@@ -9,6 +9,41 @@ All notable changes to Token Circles are documented here. The format is based on
 
 ## [Unreleased]
 
+### The sender's name and postal address in every mail
+
+- **Why.** US CAN-SPAM wants "a valid physical postal address of the sender" in commercial mail
+  (15 U.S.C. 7704(a)(5)(A)(iii)), and ePrivacy Art. 13(4) bans direct marketing mail that hides who
+  sends it. All mails share one footer, so all of them say it, sign-in codes included.
+- **The footer** (`worker/src/emailTemplates.ts`) prints the legal name on one line and "street,
+  postcode city, country" on the next, under the contact address and above the reason, in the HTML
+  and in the text twin. Neither line is `nowrap`: a long name wraps on a 320 px phone, its last two
+  words held together, and so are the postcode and its city.
+- **The values** are the Worker's vars `PUBLIC_COMPANY_NAME`, `PUBLIC_COMPANY_STREET`,
+  `PUBLIC_COMPANY_CITY` (postcode and city) and `PUBLIC_COMPANY_COUNTRY`, read by `mailSenderOf`. With
+  any one missing or blank the footer leaves both lines out: the whole address or none of it, and
+  never a stand-in. That is how local development and the tests run.
+- **Who passes them on.** `mailOriginsOf(env)` (`worker/src/reminders.ts`) carries the sender beside
+  the origins, and `mailOriginsWithApp(env, app)` does for a mail that links into the app a request
+  came from. The senders that listed `appUrl`, `aboutUrl` and `assetOrigin` by hand use one of the
+  two now: sign-up, reset and confirm (`auth.ts`), the sign-in code, the proof code (`reauth.ts`), a
+  change of address, billing, the welcome and the first-week mails. A contact form message, which
+  only goes to the support inbox, has no footer and stays as it was.
+- **The deploy** (`deploy-worker.yml`) takes all four from the repository secrets of the same names
+  and hands them to `wrangler deploy --var`. Secrets and not variables: GitHub prints a variable in
+  the log of each step that reads it, and this repository's logs are public. `release-prod.yml`
+  passes each on by name, or a prod release would have none. "Check the sender's name and address
+  secrets" stops the run before the restore point, the standby copy and the migrations when one is
+  missing or blank, and names it. A deploy replaces every plain var the Worker had, so they ride on
+  each one.
+- **To look at it**: `worker/.dev.vars.example` has made-up values, `pnpm run time-machine up` hands on
+  the ones its shell has, and `send-sample-mails.ts --dry-run` prints them in every sample.
+- **Tests.** `mail-origins-senders.test.ts` sends each mail through its route or run on a deployment
+  with a made-up sender, now with the proof code, the "someone joined" mail and all three billing
+  mails; `bill-missed-reminders.test.ts` does it for the 09:00 run with a missed payment;
+  `mail-catalogue.test.ts` for every renderer. `deploySenderAddress.test.ts` runs the workflow's
+  check and its deploy step with bash, reads what reaches wrangler, and fails when a workflow reads
+  one of the four as a variable or when a prod release does not pass one on.
+
 ### A tab reads and writes the profile it shows
 
 - **The fault.** `currentProfileId` and `selectedProfileIds` lived only in localStorage, which every

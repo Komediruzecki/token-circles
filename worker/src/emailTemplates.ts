@@ -45,9 +45,68 @@ const CONTACT_EMAIL = 'hello@tokencircles.com';
 const FONT = "-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
 
 /**
- * Where a mail's links and art point: the sending environment's (worker/src/reminders.ts
- * `appOrigin` and `aboutOrigin`), so a mail from dev or a self-hosted Worker never links into
- * production. Each is production's when the caller names none.
+ * Who sends the mail: the legal name and the postal address every footer prints. US CAN-SPAM wants
+ * "a valid physical postal address of the sender" in every commercial mail (15 U.S.C.
+ * 7704(a)(5)(A)(iii)), and the owner's rule puts it on every mail. A deployment names it in four
+ * plain vars that nothing in the repository holds (mailSenderOf); the deploy passes them from the
+ * repository's secrets (.github/workflows/deploy-worker.yml).
+ */
+export interface MailSender {
+  /** The legal name. */
+  name: string;
+  /** The street and the number. */
+  street: string;
+  /** The postcode and the city. */
+  city: string;
+  country: string;
+}
+
+/** The vars a deployment names its sender in, under the names the deploy passes them. */
+export interface MailSenderVars {
+  PUBLIC_COMPANY_NAME?: unknown;
+  PUBLIC_COMPANY_STREET?: unknown;
+  PUBLIC_COMPANY_CITY?: unknown;
+  PUBLIC_COMPANY_COUNTRY?: unknown;
+}
+
+/** A part of the sender as a footer prints it: trimmed, any run of spaces or line breaks one space. */
+const senderPart = (value: unknown): string =>
+  typeof value === 'string' ? value.replace(/\s+/g, ' ').trim() : '';
+
+/** `sender` with each part as a footer prints it, or none unless all four have words in them. */
+function wholeSender(
+  sender: { [K in keyof MailSender]?: unknown } | undefined
+): MailSender | undefined {
+  const name = senderPart(sender?.name);
+  const street = senderPart(sender?.street);
+  const city = senderPart(sender?.city);
+  const country = senderPart(sender?.country);
+  return name && street && city && country ? { name, street, city, country } : undefined;
+}
+
+/**
+ * The sender a deployment's vars name, or none unless all four have words in them, as in local
+ * development and the tests: a footer prints the whole address or no part of it, and never a
+ * stand-in for one.
+ */
+export function mailSenderOf(vars: MailSenderVars): MailSender | undefined {
+  return wholeSender({
+    name: vars.PUBLIC_COMPANY_NAME,
+    street: vars.PUBLIC_COMPANY_STREET,
+    city: vars.PUBLIC_COMPANY_CITY,
+    country: vars.PUBLIC_COMPANY_COUNTRY,
+  });
+}
+
+/** The sender's address on one line: the street, the postcode and city, and the country. */
+const senderAddress = ({ street, city, country }: MailSender): string =>
+  `${street}, ${city}, ${country}`;
+
+/**
+ * Where a mail's links and art point, and who sends it: the sending environment's
+ * (worker/src/reminders.ts `appOrigin`, `aboutOrigin` and `mailOriginsOf`), so a mail from dev or a
+ * self-hosted Worker never links into production. Each origin is production's when the caller
+ * names none.
  */
 export interface MailOrigins {
   /** The app the links open: the wordmark, "Open the app" and every button into the app. */
@@ -62,6 +121,8 @@ export interface MailOrigins {
    * someone whose zone is not known.
    */
   timeZone?: string | null;
+  /** The sender's legal name and postal address, in the footer. None where the deployment names none. */
+  sender?: MailSender;
 }
 
 /** The zone a mail's dates are on: the recipient's, or UTC's when it is not known. */
@@ -71,12 +132,13 @@ const mailZone = (origins: MailOrigins): string =>
 /** The app a mail's links open, as renderMail reads it. */
 const appOf = (origins: MailOrigins): string => origins.appUrl || APP_URL;
 
-/** The origins a renderer hands the layout. */
+/** The origins and the sender a renderer hands the layout. */
 const mailOrigins = (origins: MailOrigins): MailOrigins => ({
   appUrl: origins.appUrl,
   aboutUrl: origins.aboutUrl,
   assetOrigin: origins.assetOrigin,
   timeZone: origins.timeZone,
+  sender: origins.sender,
 });
 
 export interface RenderedEmail {
@@ -451,14 +513,16 @@ const footerLink = ({ label, href }: MailLink, color: string = INK.link, cls = '
 
 /**
  * The footer, centred under the card, one block a line: the tagline, the links, the copyright,
- * the contact address, and then, set apart, why this mail came with its unsubscribe link.
+ * the contact address, the sender's name and postal address, and then, set apart, why this mail
+ * came with its unsubscribe link.
  */
 function mailFooter(
   reason: string,
   unsubUrl: string | null | undefined,
   unsubLabel = 'Unsubscribe',
   about = ABOUT_URL,
-  year: string
+  year: string,
+  sender?: MailSender
 ): string {
   // Each sentence of the tagline holds together, so a phone breaks it between them and never
   // after "local-", which left "first." alone on a line at 375 px.
@@ -471,6 +535,17 @@ function mailFooter(
   const dot = `<span class="tc-sep" style="color:${INK.rule}">&nbsp;&middot;&nbsp;</span>`;
   const p = (margin: string, size: number, html: string, extra = '') =>
     `<p class="tc-muted" style="margin:${margin};font:${size}px/1.6 ${FONT};color:${INK.muted};${extra}">${html}</p>`;
+  // The sender, a line for the name and one for the address. Neither is nowrap, so a long legal
+  // name wraps on a 320 px phone instead of running past it, and as they break only at spaces no
+  // line starts with a dot or a comma. The name's last two words hold together, as a headline's do,
+  // and so do the postcode and its city. A mail app that turns the address into a map link gives it
+  // the colour of these words (AUTO_LINK_STYLE), as each line carries its own. None at all, and not
+  // an empty line, where the deployment names no sender.
+  const senderHtml = sender
+    ? `${p('4px 0 0', 12, escapeHtml(sender.name).replace(/ (\S+)$/, '&nbsp;$1'))}
+${p('0', 12, `${escapeHtml(sender.street)}, ${escapeHtml(sender.city).replace(/ /g, '&nbsp;')}, ${escapeHtml(sender.country)}`)}
+`
+    : '';
   return `<tr><td align="center" style="padding:24px 16px 8px;text-align:center">
 ${p('0 0 12px', 14, taglineHtml)}
 ${p(
@@ -483,7 +558,7 @@ ${p(
 )}
 ${p('0 0 4px', 12, `&copy; ${year} ${BRAND} &middot; AGPL-3.0`, 'white-space:nowrap')}
 ${p('0', 12, footerLink({ label: CONTACT_EMAIL, href: `mailto:${CONTACT_EMAIL}` }, INK.muted, 'tc-muted'))}
-${p('18px 0 0', 12, `${escapeHtml(reason)}${unsubUrl ? ` ${footerLink({ label: unsubLabel, href: unsubUrl })}` : ''}`)}
+${senderHtml}${p('18px 0 0', 12, `${escapeHtml(reason)}${unsubUrl ? ` ${footerLink({ label: unsubLabel, href: unsubUrl })}` : ''}`)}
 </td></tr>`;
 }
 
@@ -495,7 +570,8 @@ const mailTextFooter = (
   unsubLabel = 'Unsubscribe',
   app = APP_URL,
   about = ABOUT_URL,
-  year: string
+  year: string,
+  sender?: MailSender
 ) =>
   [
     TAGLINE,
@@ -503,6 +579,7 @@ const mailTextFooter = (
     ...footerLinks(about).map(({ label, href }) => `${label}: ${href}`),
     `© ${year} ${BRAND} · AGPL-3.0`,
     CONTACT_EMAIL,
+    ...(sender ? [sender.name, senderAddress(sender)] : []),
     '',
     reason,
     ...(unsubUrl ? [`${unsubLabel}: ${unsubUrl}`] : []),
@@ -519,6 +596,8 @@ export function renderMail(spec: MailSpec): RenderedEmail {
   // The year it is where the recipient reads the mail: on New Year's Eve UTC, Kiritimati has
   // already begun the next one.
   const year = calendarDateIn(mailZone(spec)).slice(0, 4);
+  // The sender in the footer, whole or not at all, in both parts alike.
+  const sender = wholeSender(spec.sender);
   const art = ART[spec.art];
   const wordmark = `<img src="${assets}/icon-192.png" width="26" height="26" alt="" class="tc-text" style="vertical-align:middle;border:0;border-radius:7px;color:${INK.text}"><span class="tc-text" style="font:600 16px/1 ${FONT};color:${INK.text};vertical-align:middle;letter-spacing:-0.1px">&nbsp;&nbsp;${BRAND}</span>`;
   const img = `<img src="${assets}${art.path}" width="${art.width}" height="${art.height}" alt="" class="tc-soft" style="display:block;width:100%;height:auto;border:0;border-radius:18px 18px 0 0;color:${INK.soft}">`;
@@ -568,7 +647,7 @@ ${mailStyle(!!spec.tables, !!spec.steps)}
 <table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:600px">
 <tr><td style="padding:2px 6px 14px">${spec.unconfirmed ? wordmark : `<a class="tc-text" href="${escapeHtml(app)}" style="text-decoration:none;color:${INK.text}">${wordmark}</a>`}</td></tr>
 <tr><td class="tc-card" bgcolor="${INK.card}" style="background:${INK.card};border-radius:18px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">${rows}</table></td></tr>
-${mailFooter(spec.reason, spec.unsubUrl, spec.unsubLabel, about, year)}
+${mailFooter(spec.reason, spec.unsubUrl, spec.unsubLabel, about, year, sender)}
 </table>
 <!--[if mso]></td></tr></table><![endif]-->
 </td></tr></table>
@@ -596,7 +675,16 @@ ${mailFooter(spec.reason, spec.unsubUrl, spec.unsubLabel, about, year)}
       : []),
     ...(spec.signOff ? [spec.signOff] : []),
     ...(spec.aside ? [spec.aside] : []),
-    mailTextFooter(spec.reason, spec.unsubUrl, spec.unconfirmed, spec.unsubLabel, app, about, year),
+    mailTextFooter(
+      spec.reason,
+      spec.unsubUrl,
+      spec.unconfirmed,
+      spec.unsubLabel,
+      app,
+      about,
+      year,
+      sender
+    ),
   ].join('\n\n');
   // The footer's unsubscribe link is also the List-Unsubscribe header sendMail sends, so the two
   // can never name different links.

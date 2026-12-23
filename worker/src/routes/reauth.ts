@@ -44,7 +44,7 @@ import {
   useUpProofChallenge,
   type ProofFor,
 } from '../reauth';
-import { aboutOrigin } from '../reminders';
+import { mailOriginsWithApp } from '../reminders';
 import { matchSecondFactor } from '../twofa';
 import {
   REAUTH_REFUSED,
@@ -326,9 +326,7 @@ async function mailProofCode(
   const mail = renderProofCode({
     code,
     ttlMinutes: LOGIN_CODE_TTL_MINUTES,
-    appUrl: base,
-    aboutUrl: aboutOrigin(env),
-    assetOrigin: base,
+    ...mailOriginsWithApp(env, base),
     timeZone: mailZone(account?.time_zone, requestZone),
   });
   await sendMail(env, email, mail.subject, mail.html, { text: mail.text });

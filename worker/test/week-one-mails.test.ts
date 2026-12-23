@@ -12,6 +12,7 @@ import { env } from 'cloudflare:test';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { renderWeekOneDay2, renderWeekOneDay7, renderWelcome } from '../src/emailTemplates';
 import { runWeekOneMails, WEEK_ONE, WEEK_ONE_CRON } from '../src/weekOne';
+import { FAKE_SENDER_TEXT, FAKE_SENDER_VARS, fakeSenderIn } from './helpers/fake-sender';
 import { offOrigins } from './helpers/mail-links';
 
 const NOW = new Date('2030-06-15T09:30:00Z');
@@ -599,6 +600,34 @@ describe("the links in the first-week mails, on this deployment's origins", () =
     expect(mailsTo(day2.email)[0]!.html).toContain(
       `href="${ABOUT}/articles/getting-a-year-out-of-your-bank/"`
     );
+  });
+});
+
+describe("the sender's legal name and postal address in the first-week mails", () => {
+  // The deployment's PUBLIC_COMPANY_* vars, made up here, as the deploy passes the real ones.
+  const vars = env as unknown as Record<string, string | undefined>;
+  afterEach(() => {
+    for (const name of Object.keys(FAKE_SENDER_VARS)) delete vars[name];
+  });
+
+  it('day 2 and day 7 print them above the reason and the stop link, in the HTML and the text', async () => {
+    Object.assign(vars, FAKE_SENDER_VARS);
+    const day2 = await account({ confirmedAgo: 3 * DAY });
+    const day7 = await account({ confirmedAgo: 7 * DAY });
+    await imported(day7.id);
+    await run();
+    for (const a of [day2, day7]) {
+      const [mail] = mailsTo(a.email);
+      expect(mail, a.email).toBeDefined();
+      expect(fakeSenderIn(mail!)).toEqual({ html: true, text: true });
+      // The stop link is still the text twin's last line, the sender above the reason before it.
+      const lines = mail!.text.split('\n');
+      expect(lines.at(-1)).toMatch(/^Stop first-week mails: \S+list=week-one/);
+      expect(lines.at(-2)).toMatch(/^You are getting this because/);
+      expect(lines.at(-3)).toBe('');
+      expect(lines.slice(-5, -3).join('\n')).toBe(FAKE_SENDER_TEXT);
+      expect(lines.at(-6)).toBe('hello@tokencircles.com');
+    }
   });
 });
 

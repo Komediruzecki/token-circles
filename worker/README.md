@@ -156,6 +156,15 @@ Prerequisites:
 - Repo secrets **`CLOUDFLARE_API_TOKEN`** + **`CLOUDFLARE_ACCOUNT_ID`** (deploy steps skip if the
   token is absent). The token needs Workers Scripts / D1 / R2 / Workers Routes / SSL edit (the
   "Edit Cloudflare Workers" template + SSL); add Zone DNS:Edit if custom-domain attach fails.
+- Repo secrets **`PUBLIC_COMPANY_NAME`**, **`PUBLIC_COMPANY_STREET`**, **`PUBLIC_COMPANY_CITY`**
+  (postcode and city) and **`PUBLIC_COMPANY_COUNTRY`**: the sender's legal name and postal address,
+  which every mail's footer prints. They are secrets and not variables because GitHub prints a
+  variable in the log of each step that reads it, and this repository's logs are public. They live
+  only in the repository's settings, never in a file; each deploy passes them to the Worker as plain vars (`wrangler deploy --var`), and the job stops
+  before migrating when one is missing or blank. Without them (local dev, tests) the footer leaves
+  both lines out. A deploy replaces every plain var the Worker had, so a deploy by hand
+  (`pnpm run deploy:dev`) needs the same four `--var` flags, or the mails lose the address until the
+  next CI deploy.
 - The one-time `d1:create` / `r2:create` / `secret:` setup above must be done per env, and the
   printed `database_id` pasted into `wrangler.jsonc`, before the first CI deploy. On `prod`,
   `worker/scripts/check-prod-secrets.mjs` verifies all required Worker secrets are present before

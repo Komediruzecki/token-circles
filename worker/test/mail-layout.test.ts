@@ -10,6 +10,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { renderMail, type MailSpec } from '../src/emailTemplates';
+import { FAKE_SENDER, FAKE_SENDER_HTML, fakeSenderPartsIn } from './helpers/fake-sender';
 
 const LINK = 'https://app.example/#thing?a=1&b=2';
 
@@ -332,6 +333,89 @@ describe('the mail layout', () => {
         `Unsubscribe: ${unsubUrl}`,
       ].join('\n')
     );
+  });
+
+  it("prints the sender's legal name and postal address under the contact address, above the reason", () => {
+    // US CAN-SPAM wants the sender's postal address in every commercial mail, and the owner's rule
+    // puts it on every mail: a line for the name, one for the address, muted 12 px like the
+    // copyright and the contact address, in the HTML and the text twin alike.
+    const unsubUrl = 'https://api.example/api/notifications/unsubscribe?token=t';
+    const { html, text } = renderMail({ ...SPEC, unsubUrl, sender: FAKE_SENDER });
+    const footer = html.slice(cardOf(html).end);
+    const blocks = [...footer.matchAll(/<p [^>]*style="([^"]*)">(.*?)<\/p>/g)];
+    const words = blocks.map((b) => b[2]!.replace(/<[^>]+>/g, '').replaceAll('&nbsp;', ' '));
+    expect(words.slice(2)).toEqual([
+      `&copy; ${new Date().getUTCFullYear()} Token Circles &middot; AGPL-3.0`,
+      'hello@tokencircles.com',
+      'Primjer Studio, obrt za testiranje, vl. Ana Primjer',
+      'Testna ulica 1, 10000 Zagreb, Croatia',
+      `${SPEC.reason} Unsubscribe`,
+    ]);
+    for (const [line, style] of [
+      [blocks[4]!, 'margin:4px 0 0;'],
+      [blocks[5]!, 'margin:0;'],
+    ] as const) {
+      expect(line[0]).toMatch(/^<p class="tc-muted" style="/);
+      expect(line[1]).toBe(`${style}font:12px/1.6 ${FONT};color:#8f9cbd;`);
+    }
+    // The reason stays set apart, 18 px below the address.
+    expect(blocks[6]![1]).toMatch(/^margin:18px 0 0;/);
+    expect(text.slice(text.indexOf('hello@tokencircles.com'))).toBe(
+      [
+        'hello@tokencircles.com',
+        'Primjer Studio, obrt za testiranje, vl. Ana Primjer',
+        'Testna ulica 1, 10000 Zagreb, Croatia',
+        '',
+        SPEC.reason,
+        `Unsubscribe: ${unsubUrl}`,
+      ].join('\n')
+    );
+  });
+
+  it('lets the sender wrap on a phone, keeping the last two words of the name and the postcode with its city', () => {
+    // A 320 px phone leaves the footer 264 px, less than a long legal name needs, so neither line
+    // is nowrap. Each breaks only at a space, so no line starts with a dot or a comma.
+    const { html } = renderMail({ ...SPEC, sender: FAKE_SENDER });
+    for (const line of FAKE_SENDER_HTML) expect(html).toContain(line);
+    const lines = [...html.matchAll(/<p [^>]*style="([^"]*)">([^<]*)<\/p>/g)].filter((m) =>
+      FAKE_SENDER_HTML.includes(`>${m[2]}</p>` as (typeof FAKE_SENDER_HTML)[number])
+    );
+    expect(lines).toHaveLength(2);
+    for (const line of lines) expect(line[1]).not.toContain('nowrap');
+  });
+
+  it.each([
+    ['no sender', undefined],
+    ['an empty name', { ...FAKE_SENDER, name: '' }],
+    ['a street of spaces', { ...FAKE_SENDER, street: '   ' }],
+    ['no city', { ...FAKE_SENDER, city: undefined as unknown as string }],
+    ['an empty country', { ...FAKE_SENDER, country: '' }],
+  ])('leaves the name and the address out, with nothing in their place, given %s', (_, sender) => {
+    const unsubUrl = 'https://api.example/api/notifications/unsubscribe?token=t';
+    const mail = renderMail({ ...SPEC, unsubUrl, sender });
+    // The same mail, word for word, as one rendered with no sender at all.
+    expect(mail).toEqual(renderMail({ ...SPEC, unsubUrl }));
+    expect(fakeSenderPartsIn(mail)).toEqual([]);
+    expect(mail.text).toContain(`hello@tokencircles.com\n\n${SPEC.reason}`);
+  });
+
+  it("escapes the sender's name and address in the HTML, and keeps them as written in the text twin", () => {
+    const sender = {
+      name: 'Primjer & Test <b>Studio</b> "Proba"',
+      street: "Testna <script>alert('x')</script> 1",
+      city: '10000 Zagreb',
+      country: 'Croatia',
+    };
+    const { html, text } = renderMail({ ...SPEC, sender });
+    expect(html).not.toContain('<b>Studio');
+    expect(html).not.toContain('<script>');
+    expect(html).toContain(
+      '>Primjer &amp; Test &lt;b&gt;Studio&lt;/b&gt;&nbsp;&quot;Proba&quot;</p>'
+    );
+    expect(html).toContain(
+      '>Testna &lt;script&gt;alert(&#39;x&#39;)&lt;/script&gt; 1, 10000&nbsp;Zagreb, Croatia</p>'
+    );
+    expect(text).toContain(`\n${sender.name}\n${sender.street}, 10000 Zagreb, Croatia\n`);
   });
 
   it('weighs a few kilobytes, far under the 102 KB at which Gmail clips a mail', () => {

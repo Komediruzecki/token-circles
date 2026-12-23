@@ -27,6 +27,7 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Progress has a new look.** Your seven circles are one drawing with your own figures in it, every print has its money beside it, and a line shows what each year kept.
 - **Cash flow adds up, whatever the period.** The chart on Analytics follows the month, year or range you pick, and shows what you kept or took from savings. On a phone it lists where the money came from and where it went.
 - **Retirement starts from your savings and investments.** A home or a car isn't money a plan can grow, so it stays out.
+- **Every mail says who sent it.** The footer now carries the legal name and postal address of the business that runs Token Circles, under the contact address.
 
 ### Fixed
 
