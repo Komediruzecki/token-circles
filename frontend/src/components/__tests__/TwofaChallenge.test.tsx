@@ -138,11 +138,11 @@ describe('verifying', () => {
 
   it('says an expired sign-in in the notice, not at the code', async () => {
     verifyResponse = () =>
-      Promise.resolve(json({ error: 'Sign-in expired — enter your password again' }, 401))
+      Promise.resolve(json({ error: 'Sign-in expired. Enter your password again.' }, 401))
     await mount()
     await enterAndSubmit('123456')
 
-    expect(notice()).toBe('Sign-in expired — enter your password again')
+    expect(notice()).toBe('Sign-in expired. Enter your password again.')
     expect(codeInput().getAttribute('aria-invalid')).toBeNull()
   })
 

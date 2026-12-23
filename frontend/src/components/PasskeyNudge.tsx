@@ -53,7 +53,7 @@ export default function PasskeyNudge() {
       }
       const result = await ceremonies.registerPasskey('This device')
       if (result.ok) {
-        toast('Passkey added — next sign-in is one tap', 'success')
+        toast('Passkey added. Your next sign-in is one tap.', 'success')
         setVisible(false)
       } else if (result.aborted) {
         setVisible(false)
@@ -71,7 +71,7 @@ export default function PasskeyNudge() {
       <div data-test-id="passkey-nudge" class={styles.nudge}>
         <div class={styles.title}>Sign in faster next time</div>
         <p class={styles.text}>
-          This device supports passkeys — add one and your screen lock signs you in, no password.
+          This device supports passkeys. Add one and your screen lock signs you in, no password.
         </p>
         <div class={styles.actions}>
           <button

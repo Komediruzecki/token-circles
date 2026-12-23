@@ -173,7 +173,7 @@ export async function verifyTurnstileDetailed(
     if (ours) {
       console.error(
         `Turnstile rejected this deployment's TURNSTILE_SECRET (${codes.join(', ')}). ` +
-          'It does not belong to the site key the frontend is using — rotate it for this environment.'
+          'It does not belong to the site key the frontend is using. Rotate it for this environment.'
       );
       return { ok: false, reason: 'secret-rejected', codes };
     }

@@ -225,9 +225,9 @@ export function checkImportRowNumbers(raw: {
 
 /** The message shown for a row whose date the sheet did not supply. */
 export const MISSING_DATE_WARNING =
-  "No date in this row — imported with today's date. Open the transaction to set the real one.";
+  "No date in this row, so it was imported with today's date. Open the transaction to set the real one.";
 
 /** The reason string for a row whose numbers could not be read. */
 export function unreadableNumbersReason(invalidFields: string[]): string {
-  return `Could not read ${invalidFields.join(', ')} — check the number format`;
+  return `Could not read ${invalidFields.join(', ')}. Check the number format.`;
 }

@@ -75,7 +75,7 @@ async function stripeCall(
       502,
       res.status >= 500
         ? 'Billing is temporarily unavailable. Please try again shortly.'
-        : 'Could not start checkout — something is wrong on our side, and it has been logged.'
+        : 'Could not start checkout. Something is wrong on our side, and it has been logged.'
     );
   }
   return data;

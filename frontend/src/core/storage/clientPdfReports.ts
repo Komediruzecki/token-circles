@@ -759,7 +759,7 @@ export async function generateAnnualPdf(year: number, dark: boolean): Promise<Bl
   addTitle(
     doc,
     ctx,
-    `Annual Financial Report — ${year}`,
+    `Annual Financial Report ${year}`,
     span.soFar
       ? `Token Circles | ${spanMonths(span)} ${year}, so far | Generated: ${formatDate(new Date())}`
       : `Token Circles | Generated: ${formatDate(new Date())}`
@@ -885,7 +885,7 @@ export async function generateTaxSummaryPdf(year: number, dark: boolean): Promis
   const { theme } = ctx
   const pageW = doc.internal.pageSize.getWidth()
 
-  addTitle(doc, ctx, `Year-End Tax Summary — ${year}`, formatDate(new Date()))
+  addTitle(doc, ctx, `Year-End Tax Summary ${year}`, formatDate(new Date()))
 
   const taxPct = totalExp > 0 ? ((taxTotal / totalExp) * 100).toFixed(1) : '0.0'
   let posY = addSummaryBox(
@@ -1004,7 +1004,7 @@ export async function generatePlSummaryPdf(year: number, dark: boolean): Promise
   const { theme } = ctx
   const pageW = doc.internal.pageSize.getWidth()
 
-  addTitle(doc, ctx, `Year-End P&L Summary — ${year}`, `Token Circles | ${formatDate(new Date())}`)
+  addTitle(doc, ctx, `Year-End P&L Summary ${year}`, `Token Circles | ${formatDate(new Date())}`)
 
   let posY = addSummaryBox(
     doc,

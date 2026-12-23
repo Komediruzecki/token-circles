@@ -90,7 +90,7 @@ function isNotAllowed(err: unknown): boolean {
 }
 
 const NO_PASSKEY_MESSAGE =
-  'No passkey was used. If yours is saved for a different site or device, it cannot be used here — try another way to sign in.'
+  "No passkey was used. If yours is saved for a different site or device, it can't be used here. Try another way to sign in."
 
 /** The options of a ceremony whose answer broke on the way. */
 const NO_OPTIONS_MESSAGE = "Token Circles didn't finish answering. Try again."

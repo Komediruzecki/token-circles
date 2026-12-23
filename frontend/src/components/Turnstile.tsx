@@ -141,7 +141,7 @@ export function captchaStatusMessage(
     case 'unreachable':
       // Offline is the reason, not a blocker: the connection notice above already says so.
       if (offline) return CAPTCHA_OFFLINE
-      return `The verification step could not load. It comes from ${CHALLENGE_HOST} — an ad blocker, a privacy extension, or a network filter is almost always the reason. Allow that domain for this site, or try a different network, then retry.`
+      return `The verification step could not load. It comes from ${CHALLENGE_HOST}, and an ad blocker, a privacy extension or a network filter is almost always the reason. Allow that domain for this site, or try a different network, then retry.`
     case 'failed':
       return 'Verification could not run. That is usually a blocked third-party request, or a temporary problem at Cloudflare. Retry, or try a different network.'
     case 'unsupported':

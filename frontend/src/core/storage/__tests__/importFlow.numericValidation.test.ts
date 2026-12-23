@@ -63,12 +63,12 @@ describe('serverless import numeric validation', () => {
     expect(body.skipped_items).toEqual([
       {
         index: 0,
-        reason: 'Could not read amount_local — check the number format',
+        reason: 'Could not read amount_local. Check the number format.',
         label: '2026-01-01 · Bad local',
       },
       {
         index: 1,
-        reason: 'Could not read exchange_rate — check the number format',
+        reason: 'Could not read exchange_rate. Check the number format.',
         label: '2026-01-02 · Bad rate',
       },
     ])

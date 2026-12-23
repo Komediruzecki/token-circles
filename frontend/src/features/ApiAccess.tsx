@@ -238,7 +238,7 @@ export default function ApiAccess() {
     } catch {
       // Clipboard is unavailable over plain HTTP and when permission is refused. The secret is
       // on screen and selectable, so say so rather than implying the token failed to create.
-      toast('Could not copy — select the token and copy it manually', 'error')
+      toast("Couldn't copy. Select the token and copy it by hand.", 'error')
     }
   }
 
@@ -305,7 +305,7 @@ export default function ApiAccess() {
               setProfileId(e.currentTarget.value === '' ? null : Number(e.currentTarget.value))
             }}
           >
-            <option value="">No default — use the first profile</option>
+            <option value="">No default: use the first profile</option>
             <For each={profiles()}>
               {(profile) => (
                 <option value={String(profile.id)} selected={profile.id === profileId()}>

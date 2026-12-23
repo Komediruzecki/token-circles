@@ -125,7 +125,7 @@ twofaRoutes.post('/api/auth/2fa/verify', async (c) => {
   }
   if (!challenge) {
     logAuthEvent(c, { event: 'twofa', outcome: 'denied', reason: 'challenge_missing' });
-    return c.json({ error: 'Sign-in expired — enter your password again' }, 401);
+    return c.json({ error: 'Sign-in expired. Enter your password again.' }, 401);
   }
   const { userId } = challenge;
   const bucket = secondFactorBucket(userId);

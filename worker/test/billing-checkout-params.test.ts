@@ -150,7 +150,7 @@ describe('checkout session params', () => {
     // A Stripe 4xx is our misconfiguration and is permanent, so the message must not invite a
     // retry. Stripe's own 5xx gets the "try again shortly" wording instead.
     expect(body.error).toBe(
-      'Could not start checkout — something is wrong on our side, and it has been logged.'
+      'Could not start checkout. Something is wrong on our side, and it has been logged.'
     );
     expect(body.error).not.toContain('customer_update');
     const line = logged.mock.calls.flat().join(' ');

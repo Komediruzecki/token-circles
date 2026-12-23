@@ -71,7 +71,7 @@ export function AccountSelect(props: AccountSelectProps) {
       return
     }
     if (props.accounts().some((a) => a.name.toLowerCase() === trimmed.toLowerCase())) {
-      setFormError('An account with this name already exists — pick it from the list instead')
+      setFormError('An account with this name already exists. Pick it from the list.')
       return
     }
     setSubmitting(true)

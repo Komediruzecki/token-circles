@@ -88,7 +88,7 @@ export default function ConfirmDialog() {
                   </Show>
                   <Show when={req().stalled}>
                     <p class={styles.progressLabel} data-test-id="confirm-stalled">
-                      This is taking longer than usual. You can close this — the action may still
+                      This is taking longer than usual. You can close this: the action may still
                       finish on its own.
                     </p>
                   </Show>

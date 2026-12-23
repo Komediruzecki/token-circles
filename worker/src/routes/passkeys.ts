@@ -211,7 +211,7 @@ passkeyRoutes.post('/api/auth/passkeys/register/options', requireAuth, requirePr
   if (existing.results.length >= MAX_PASSKEYS_PER_USER) {
     // Unbounded rows would eventually overflow authenticators' excludeCredentials limits and
     // break the legitimate owner's own "add" button.
-    return c.json({ error: 'Passkey limit reached — remove one you no longer use first' }, 400);
+    return c.json({ error: 'Passkey limit reached. Remove one you no longer use first.' }, 400);
   }
   const options = await generateRegistrationOptions({
     rpName: RP_NAME,
@@ -242,7 +242,7 @@ passkeyRoutes.post('/api/auth/passkeys/register/verify', requireAuth, requirePro
   const userId = c.get('userId');
   const ceremony = await readCeremony(c.req.raw, c.env, 'reg');
   if (!ceremony || ceremony.userId !== userId) {
-    return c.json({ error: 'Registration expired — try again' }, 401);
+    return c.json({ error: 'Registration expired. Try again.' }, 401);
   }
   const body = (await c.req.json().catch(() => ({}))) as {
     response?: RegistrationResponseJSON;
@@ -349,7 +349,7 @@ passkeyRoutes.post('/api/auth/passkeys/login/verify', async (c) => {
   const ceremony = await readCeremony(c.req.raw, c.env, 'auth');
   if (!ceremony) {
     logAuthEvent(c, { event: 'login', outcome: 'denied', reason: 'passkey_challenge_missing' });
-    return c.json({ error: 'Sign-in expired — try again' }, 401);
+    return c.json({ error: 'Sign-in expired. Try again.' }, 401);
   }
   const body = (await c.req.json().catch(() => ({}))) as { response?: AuthenticationResponseJSON };
   if (!body.response?.rawId) return c.json({ error: 'Missing response' }, 400);

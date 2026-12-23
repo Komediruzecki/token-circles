@@ -324,7 +324,7 @@ describe('splitTagRuleConditions', () => {
 
 describe('describeTagRuleCriteria', () => {
   it('says plainly that an empty rule matches nothing', () => {
-    expect(describeTagRuleCriteria(criteria())).toBe('No conditions — matches nothing')
+    expect(describeTagRuleCriteria(criteria())).toBe('No conditions, so it matches nothing')
   })
 
   it('joins conditions with the active match mode', () => {
