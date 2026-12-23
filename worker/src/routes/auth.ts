@@ -3,7 +3,7 @@ import type { Context } from 'hono';
 import type { AppEnv, Env } from '../index';
 import * as db from '../db';
 import { deviceLabel } from '../deviceLabel';
-import { mailZone, rememberTimeZone, requestTimeZone } from '../local-date';
+import { mailZone, rememberZoneAndLanguage, requestTimeZone } from '../local-date';
 import {
   authenticateRequest,
   clearedAccess,
@@ -1094,13 +1094,13 @@ authRoutes.get('/api/auth/me', requireAuthEvenUnconfirmed, async (c) => {
   const userId = c.get('userId');
   // The app asks this on every start, so a session under the cookie's old name moves here.
   moveSessionCookie(c);
-  // The app asks this on every start, so the zone it sends is kept here for every account: the
-  // reminder and week-one crons read each person's date from it (reminders.ts, weekOne.ts). Kept
-  // only when it changed, and a failure to keep it never fails the answer.
+  // The app asks this on every start, so the zone and the language it sends are kept here for every
+  // account: the reminder and week-one crons read each person's date from the zone (reminders.ts,
+  // weekOne.ts). Kept only when one changed, and a failure to keep them never fails the answer.
   try {
-    await rememberTimeZone(c);
+    await rememberZoneAndLanguage(c);
   } catch (e) {
-    console.error('[auth] keeping the time zone failed:', (e as Error).message);
+    console.error('[auth] keeping the time zone and language failed:', (e as Error).message);
   }
   // has_password: whether a password signs in too. Linking Google keeps the password and sets
   // auth_provider to 'google' (src/auth.ts, where a Google sign-in links an account), and

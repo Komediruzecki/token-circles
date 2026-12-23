@@ -66,6 +66,7 @@ import { errorResponse, rejectMalformedJson } from './error-response';
 import { type TokenIdentity } from './apitoken';
 import type { HeldSession } from './auth';
 import { readTimeZone } from './local-date';
+import { readLanguage } from './request-language';
 import { requireAppRequest } from './request-origin';
 import { WORKER_BUILD } from './build-stamp';
 
@@ -133,9 +134,10 @@ const app = new Hono<AppEnv>();
 // session cookie cross-origin; with credentials, `*` is invalid anyway, so fail CLOSED (allow
 // nothing cross-origin) rather than reflect `*` when CORS_ORIGIN is unset/misconfigured.
 //
-// maxAge: the app sends X-Time-Zone on every request (local-date.ts), and a custom header makes the
-// browser ask with a preflight first, including for the GETs that used to be simple requests. Two
-// hours is the longest Chromium caches the answer for (Firefox allows a day, Safari less).
+// maxAge: the app sends X-Time-Zone and X-Language on every request (local-date.ts,
+// request-language.ts), and a custom header makes the browser ask with a preflight first, including
+// for the GETs that used to be simple requests. Two hours is the longest Chromium caches the answer
+// for (Firefox allows a day, Safari less).
 //
 // exposeHeaders: the browser shows a cross-origin page only a few response headers unless told
 // otherwise. The app reads Retry-After on a 429 (ratelimit.ts sets it) to say how long to wait and
@@ -194,6 +196,10 @@ app.use('*', async (c, next) => {
   }
 });
 app.get('/robots.txt', (c) => c.text('User-agent: *\nDisallow: /\n'));
+
+// The person's language: every text and number from here on is in it, a refusal's too
+// (request-language.ts).
+app.use('*', readLanguage);
 
 // Requests that change data are taken from the app's own pages, with a JSON body, before any route
 // runs; the routes called from elsewhere by design are listed there, each with why

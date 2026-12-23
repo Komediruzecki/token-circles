@@ -1,7 +1,7 @@
 /**
  * The reminder mails go out on each person's calendar (src/reminders.ts). The crons fire on UTC,
  * and the Worker's clock is UTC, so "today" and "this month" come from the zone the app last sent
- * for that person (users.time_zone, local-date.ts rememberTimeZone), worked out per person.
+ * for that person (users.time_zone, local-date.ts rememberZoneAndLanguage), worked out per person.
  *
  * Here each mail is sent at a chosen instant, as Settings' trigger sends one at once, so the
  * person's date can be pinned at any hour of their night. The hourly runs send only in each

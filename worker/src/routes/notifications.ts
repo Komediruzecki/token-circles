@@ -15,6 +15,7 @@ import {
   sendSpendingReportForUser,
 } from '../reminders';
 import type { UserRow } from '../reminders';
+import { inMailLanguage } from '../request-language';
 import { enforce } from '../ratelimit';
 import { proofNeeded } from '../reauth';
 import { requireFeature } from '../plan';
@@ -188,12 +189,8 @@ notificationsRoutes.post('/api/notifications/test-email', requireAuth, async (c)
   const type = ((await c.req.json().catch(() => ({}))) as { type?: string }).type ?? 'basic';
   let mail = renderTestBasic({ ...mailOriginsOf(c.env), timeZone: requestTimeZone(c) });
   if (type === 'spending' || type === 'budget' || type === 'bills') {
-    const preview = await composeReminderPreview(
-      c.env,
-      c.get('userId'),
-      type,
-      localToday(c),
-      requestTimeZone(c)
+    const preview = await inMailLanguage(() =>
+      composeReminderPreview(c.env, c.get('userId'), type, localToday(c), requestTimeZone(c))
     );
     if (!preview) {
       throw new HttpError(
@@ -236,11 +233,17 @@ notificationsRoutes.post('/api/notifications/trigger', requireAuth, async (c) =>
   );
   if (!u) throw new HttpError(404, 'User not found');
   const type = ((await c.req.json().catch(() => ({}))) as { type?: string }).type;
-  let sent = false;
-  if (type === 'budget') sent = await sendBudgetAlertsForUser(c.env, u);
-  else if (type === 'spending') sent = await sendSpendingReportForUser(c.env, u);
-  else if (type === 'bills') sent = await sendBillsRemindersForUser(c.env, u);
-  else throw new HttpError(400, 'Unknown reminder type (use "budget", "spending" or "bills")');
+  const send =
+    type === 'budget'
+      ? sendBudgetAlertsForUser
+      : type === 'spending'
+        ? sendSpendingReportForUser
+        : type === 'bills'
+          ? sendBillsRemindersForUser
+          : null;
+  if (!send)
+    throw new HttpError(400, 'Unknown reminder type (use "budget", "spending" or "bills")');
+  const sent = await inMailLanguage(() => send(c.env, u));
   return c.json({ ok: true, sent });
 });
 
