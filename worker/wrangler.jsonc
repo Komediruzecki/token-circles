@@ -9,6 +9,8 @@
   "compatibility_date": "2026-06-26",
   "compatibility_flags": ["nodejs_compat"],
   "observability": { "enabled": true },
+  // The fonts of the PDF reports (src/fonts), imported as bytes.
+  "rules": [{ "type": "Data", "globs": ["**/*.ttf"], "fallthrough": true }],
 
   // The Cloudflare account that owns the Worker + D1 + R2. From `wrangler whoami`,
   // or export CLOUDFLARE_ACCOUNT_ID instead of setting it here.
