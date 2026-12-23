@@ -183,7 +183,7 @@ export function describeImportNumberFlags(
   if (flags.length === 0) return null;
   const shown = String(raw).trim();
   if (flags.includes('ambiguous-separator')) {
-    return `${field} "${shown}" has three digits after the separator — read as a decimal. If your sheet meant thousands, fix the row before importing.`;
+    return `${field} "${shown}" has three digits after the separator, so it was read as a decimal. If your sheet meant thousands, fix the row before importing.`;
   }
-  return `${field} "${shown}" has more than two decimals — rounded to cents.`;
+  return `${field} "${shown}" has more than two decimals, so it was rounded to cents.`;
 }

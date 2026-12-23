@@ -5,7 +5,7 @@
  * primary strategy: dates come as `Date(2026,1,3)` rather than a formatted string. Both defects
  * below were reported from the running app:
  *
- *   Row 12 (Date(2026,): Could not read description — check the number format
+ *   Row 12 (Date(2026,): Could not read description. Check the number format.
  *
  * — a row rejected for having no description (a rule the Worker never had, so the same sheet
  * imported clean in the cloud), labelled with a date cut mid-token.
@@ -152,7 +152,7 @@ describe('import of a Google Sheet row set', () => {
     expect(body.skipped_items[0].label).toBe('2026-02-03 · Phone top-up')
     expect(body.skipped_items[0].label).not.toContain('Date(')
     expect(body.skipped_items[0].reason).toBe(
-      'Could not read amount, amount_local — check the number format'
+      'Could not read amount, amount_local. Check the number format.'
     )
   })
 

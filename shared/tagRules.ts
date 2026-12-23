@@ -403,7 +403,7 @@ export function describeTagRuleCriteria(criteria: TagRuleCriteria): string {
   } else if (criteria.dateTo) {
     parts.push(`until ${criteria.dateTo}`);
   }
-  if (!parts.length) return 'No conditions — matches nothing';
+  if (!parts.length) return 'No conditions, so it matches nothing';
   return parts.join(criteria.match === 'any' ? ' OR ' : ' AND ');
 }
 

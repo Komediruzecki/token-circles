@@ -762,7 +762,7 @@ export async function executeImport(
         created_accounts: [],
         created_categories: [],
         created_people: [],
-        message: 'Dry run — no changes made',
+        message: 'Dry run: no changes made',
       },
     };
   }

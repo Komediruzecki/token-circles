@@ -110,7 +110,7 @@ describe('a number cell', () => {
     const checked = checkImportRowNumbers({ amount, amountLocal: '', exchangeRate: '' })
     expect(String(checked.amount)).toBe('-7.53')
     expect(checked.warnings).toEqual([
-      `amount "${amount}" has more than two decimals — rounded to cents.`,
+      `amount "${amount}" has more than two decimals, so it was rounded to cents.`,
     ])
     expect(amount).toBe('-7.5340')
     // A number with more than three digits after the point is written as it is.

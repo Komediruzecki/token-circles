@@ -190,7 +190,7 @@ export async function processFiles(
         meta: {},
         error: 'Could not detect the bank for this file',
       });
-      warnings.push(`${file.filename}: unknown bank — skipped`);
+      warnings.push(`${file.filename}: unknown bank, skipped`);
       continue;
     }
 
@@ -204,7 +204,7 @@ export async function processFiles(
       const targetAccount = file.targetAccount || adapter.label;
       // A file that names each row's account (YNAB's register) needs no target account.
       if (!file.targetAccount && !parsed.meta.accounts?.length) {
-        warnings.push(`${file.filename}: no target account chosen — using "${adapter.label}"`);
+        warnings.push(`${file.filename}: no target account chosen, using "${adapter.label}"`);
       }
       const ctx: TransformContext = {
         targetAccount,

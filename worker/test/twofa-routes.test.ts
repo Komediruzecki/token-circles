@@ -154,7 +154,7 @@ describe('login challenge', () => {
     const res = await post('/api/auth/2fa/verify', null, { code: '123456' });
     expect(res.status).toBe(401);
     // Not the code's fault: the sign-in it belonged to has to start again.
-    expect(await res.json()).toEqual({ error: 'Sign-in expired — enter your password again' });
+    expect(await res.json()).toEqual({ error: 'Sign-in expired. Enter your password again.' });
   });
 
   it('the same TOTP code is never accepted twice (anti-replay)', async () => {

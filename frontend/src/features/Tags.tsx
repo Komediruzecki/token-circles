@@ -698,7 +698,7 @@ export default function Tags() {
           offer the retry, instead of rendering a confident "No tags yet". */}
       <Show when={loadFailed()}>
         <div class={styles.loadError} data-test-id="tags-load-error">
-          <span>Couldn’t load your tags — the server returned an error.</span>
+          <span>Couldn't load your tags.</span>
           <button class={styles.secondaryButton} type="button" onClick={refreshOverview}>
             Retry
           </button>
@@ -1166,7 +1166,7 @@ export default function Tags() {
                         <div class={styles.previewBox} data-test-id="tag-rule-preview">
                           <strong>
                             {result().matched} matching transaction
-                            {result().matched === 1 ? '' : 's'} — {result().new_matches} would be
+                            {result().matched === 1 ? '' : 's'}, {result().new_matches} would be
                             newly tagged
                           </strong>
                           <Show when={result().truncated}>

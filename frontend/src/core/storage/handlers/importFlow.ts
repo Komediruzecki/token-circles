@@ -194,7 +194,7 @@ export async function importGoogleSheet(body: unknown): Promise<Response> {
     // Reject HTML responses (Google login walls, CORS errors disguised as HTML)
     const trimmed = text.trim()
     if (trimmed.startsWith('<!DOCTYPE') || trimmed.startsWith('<html')) {
-      throw new Error('HTML response — likely CORS or auth wall')
+      throw new Error('HTML response: likely CORS or auth wall')
     }
     const parsed = parser(trimmed)
     if (parsed) return parsed

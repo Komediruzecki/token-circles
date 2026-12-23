@@ -93,7 +93,7 @@ export function LogViewer() {
     }
     // Last resort: the clipboard is fully blocked — hand the logs over as a file instead.
     exportLogs()
-    toast('Clipboard blocked — downloaded logs as a file instead', 'info')
+    toast('The clipboard is blocked, so the logs were downloaded as a file.', 'info')
   }
 
   const getFilteredLogs = () => {

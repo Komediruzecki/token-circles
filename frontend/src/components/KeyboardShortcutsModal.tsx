@@ -29,7 +29,7 @@ const GROUPS: Group[] = [
   {
     title: 'General',
     shortcuts: [
-      { combos: [[MOD, 'K']], label: 'Open the command bar — add a transaction or jump anywhere' },
+      { combos: [[MOD, 'K']], label: 'Open the command bar: add a transaction or jump anywhere' },
       { combos: [['N']], label: 'Press the add button at the bottom right' },
       { combos: [['T']], label: 'Add a transaction, from any page' },
       { combos: [['?']], label: 'Show this shortcuts guide' },
@@ -41,7 +41,7 @@ const GROUPS: Group[] = [
     shortcuts: [
       {
         combos: [['←'], ['→']],
-        label: 'Previous / next period (month, range, or year) — on any page',
+        label: 'Previous / next period (month, range or year), on any page',
       },
     ],
   },
@@ -141,7 +141,7 @@ export default function KeyboardShortcutsModal(props: { onClose: () => void }) {
             <kbd class={styles.kbd}>Shift</kbd>
             <span class={styles.plus}>+</span>
             <kbd class={styles.kbd}>T</kbd> also opens the command bar, but most browsers reserve it
-            (reopen last tab) — prefer <kbd class={styles.kbd}>{MOD}</kbd>
+            (reopen last tab), so use <kbd class={styles.kbd}>{MOD}</kbd>
             <span class={styles.plus}>+</span>
             <kbd class={styles.kbd}>K</kbd>.
           </p>

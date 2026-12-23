@@ -768,7 +768,7 @@ transactionsRoutes.put('/api/transactions/bulk', requireAuth, async (c) => {
               ? null
               : parseInt(data.category_id, 10);
           if (catId !== null && (!Number.isFinite(catId) || catId <= 0)) {
-            throw new HttpError(400, 'Invalid category_id — must be a positive integer or null');
+            throw new HttpError(400, 'Invalid category_id: must be a positive integer or null');
           }
           // The person's from now on, the app's own choice picked again included.
           updates.push('category_id = ?', CLEAR_FILED);
