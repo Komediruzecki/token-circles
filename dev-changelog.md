@@ -846,6 +846,79 @@ shown.
   Not held to it: the marks of a chart, the heatmap's days, links in a sentence, and the name in a
   row that opens on a press anywhere, where the row is measured instead. It fails on the old styles.
 
+### Pages hold with the text at 200% on a phone
+
+WCAG 1.4.4, measured as a guest in the example household at 390 and 360 px with
+`-webkit-text-size-adjust: 200%` on `html, body` (Safari's aA menu scales the text, not the layout).
+Nothing changes at 100% from 360 px up: 192 full-page pictures (24 pages, 390, 360, 768 and 1280 px,
+both themes) differ from two runs of the old build by antialiasing alone, and so do 25 pages at 320,
+344, 360, 390, 768, 820 and 1024 px, apart from what no longer cuts a word on a small phone:
+Budgets' and Portfolio's figures at 320 px, a loan card's third figure at 320 px, and "Next" on
+Bills' calendar at 360 px and under.
+
+- **KPI strips flow on a phone** (`RedesignShell.module.css`, `max-width: 768px`). `.kpiStrip` is a
+  wrapping flex row instead of a grid; each cell is `flex: 1 1 calc(50% - 1px)` with
+  `min-width: min-content`, so a cell whose label, figure or second line does not fit beside its
+  neighbour takes a row of its own instead of ending in an ellipsis. The hairlines stay on their
+  pixels: odd cells carry `margin-right: 1px` and even cells `margin-left: -1px`, so a cell that
+  starts a row sits 1 px under the strip's edge, where `overflow: hidden` hides its hairline; every
+  cell's `border-top` with `margin-top: -1px` draws the line between rows on the old bottom border
+  of the row above, and the first row's is hidden the same way. `.cols3` keeps the grid's auto
+  columns (`flex: 1 1 auto`), `.cols5`'s last cell its own row. Budgets (three, then two, with
+  `order`) and Accounts' net-worth strip (net worth alone, then pairs starting on an even child) set
+  their own bases and margins; Transactions' strip takes the rule with `shell.kpiFlow`, doubled in
+  the selector so it wins over the page's grid.
+- **Tab pills** grow round their words: `.tabPill` has `min-height: 30px` instead of `height: 30px`
+  (a scaled `line-height` pushed the words out of the bottom) and `flex-shrink: 0`, so the bar
+  scrolls sideways instead of squeezing a pill below its words. Bills' and Portfolio's counts take
+  `line-height: 1`, without which a count made the pill 31 px. Budgets' two tabs are
+  `minmax(max-content, 1fr)` halves in a list `min-width: 100%; width: max-content`.
+- **Titles** wrap: `.titleWrap` may shrink (`flex: 0 1 auto`). `.headerMeta` may wrap.
+- **Loans:** a card's three figures are a wrapping flex row (`flex: 1 1 0; min-width: max-content`
+  for the old `repeat(3, minmax(max-content, 1fr))`), so the card no longer grows past the screen
+  and takes Rate, What if and the pull with it.
+- **Compound's** return rate table sits in `shell.scrollXWrap`.
+- **Gross to Net:** the town row wraps with its value at the end; the answer may break
+  (`overflow-wrap: anywhere`) when it is wider than the screen.
+- **Toasts** wrap: the message is `flex: 1 1 12ch` (120 px at 100%, inside the room the longest
+  action, "Review in Settings", leaves on a 360 px phone), so with larger text the action and the
+  cross go under the words. `ch` follows the text size in Chromium (10ch was 80 px at 100% and
+  170 px at 200%, where 10em stayed 140 px); `px` and `em` don't.
+- **Bills' calendar** columns are `minmax(auto, 1fr)` with `min-width: 0` on the day cells, so only
+  a day's name can widen a column, and the month scrolls sideways in its frame.
+- **The period bar's pills** (Tags, and every page with `PeriodBar`) are never narrower than their
+  words and take a second row. Progress's section heads wrap. Budgets' amounts line wraps, with
+  what is left at its end. Portfolio's phone rows wrap the value and arrow under the name when the
+  shares and price don't fit beside them (the name button is `contain: inline-size`, so only the
+  shares and price set the minimum).
+- **No words over other words.** A name in a `minmax(0, 1fr)` column shrank to nothing beside a
+  figure that kept its width, and the two were drawn over each other. The rows now read their width
+  in characters: `ch` in a container query follows the text size (`width < 27ch` is false on a
+  320 px phone at 100% and true from about 150%), where px, em and a media query do not. Below it
+  the Dashboard's Summary puts a figure and its change under the label (`summary-list`), Categories
+  puts the budget and the pencil under the name (`category-list`), Counterparties' chart draws its
+  bars under the name and the net amount (`flow-meridian`), Bills' calendar puts "Next" under the
+  day in a column as wide as the word (`bill-calendar`, `32ch`), and Gross to Net's salary puts its
+  amount under its name.
+- **The seven circles grow with their words** (`progress/growthShape.ts`, `Growth.tsx`): every
+  circle's height was made for its words at 100%. `growthOf` takes `text`, how much larger the
+  browser draws a line than the CSS asks, read from an unseen 20 px line by a `ResizeObserver`.
+- **Gross to Net's coins** lie under a line's words however tall the words are (`.stack .part` pads
+  for the roll instead of fixing the row's height), and the answer breaks before its cents
+  (`Figure`), not inside them.
+- **Counterparties:** the three tabs are thirds until a word is wider than its third, then the bar
+  scrolls; the net amounts' column is `max(64px, 5.5ch)`. **Goals'** "Reached" cell wraps a goal's
+  own name, which `min-width: min-content` would have let push the strip past the screen.
+  **Portfolio's** value and arrow go under the name together.
+- `tests/larger-text-phone.spec.ts` (helper `tests/larger-text.ts`) walks every page at 200%, the
+  Add account, bill editor and quick entry dialogs and the first-visit toast. On the old CSS five
+  of its seven tests fail (the four walks and the toast). At every word it also asks what is drawn
+  over it (`wordsCovered`: a button, a bar, another line; what floats over the page is left out).
+  Two one-line names are let off: an account's last entry (`account-last-entry`), cut at 100% on a
+  360 px phone already, and a ranked bar's name (`ranked-bar-name`), which ends in an ellipsis by
+  design and on Portfolio carries the holding's share. Letting either wrap would change long ones
+  at 100%.
+
 ### A Dashboard load reads 16,000 rows of D1, not 73,000
 
 Measured on an invented profile of 5,700 entries over five years: one signed-in load read 73,563 rows, every entry about
