@@ -1,0 +1,120 @@
+/* QueuedRows: the entries waiting on this device, drawn with the list's own row classes
+   (TransactionsRedesign.module.css). Only what a button and a heading need on top of them, and the
+   desktop ledger's columns for rows that are buttons rather than table rows. Two classes deep, so
+   they win over the list's classes whichever stylesheet loads first. */
+
+.block {
+  margin-bottom: 12px;
+}
+
+.list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.item {
+  min-width: 0;
+}
+
+/* The phone's day header, standing still (it heads a few rows, not a scrolling day), and with no
+   band of its own: the page shows through. */
+.block .heading {
+  position: static;
+  margin: 0;
+  background: transparent;
+}
+
+.block .rowButton {
+  font: inherit;
+  line-height: inherit;
+}
+
+.block .title {
+  display: block;
+  cursor: inherit;
+}
+
+.state {
+  display: inline-flex;
+  flex-shrink: 0;
+  color: var(--text-secondary);
+}
+
+.block .stateRefused,
+.block .refused {
+  color: var(--danger-text);
+}
+
+/* Desktop: the ledger's day divider as the heading, and its six columns as a grid. */
+.desktopHeading {
+  margin: 0;
+  padding: 7px 12px;
+  background: var(--bg-secondary);
+  border-bottom: 1px solid var(--border);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.ledgerRow {
+  display: grid;
+  grid-template-columns: 40px 96px minmax(0, 1fr) 18% 21% 132px;
+  align-items: center;
+  width: 100%;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  line-height: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--motion-fast, 120ms)
+    var(--ease-standard, cubic-bezier(0.2, 0, 0, 1));
+}
+
+.item:last-child .ledgerRow {
+  border-bottom: 0;
+}
+
+.ledgerRow:hover {
+  background: var(--surface-hover, var(--bg-secondary));
+}
+
+.ledgerRow:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
+}
+
+.cell {
+  min-width: 0;
+  padding: 11px 12px;
+  overflow: hidden;
+}
+
+.block .descText {
+  display: block;
+  cursor: inherit;
+}
+
+.refusedLine {
+  display: block;
+  margin-top: 2px;
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+@media (max-width: 960px) and (min-width: 769px) {
+  .ledgerRow {
+    grid-template-columns: 40px 84px minmax(0, 1fr) 19% 20% 112px;
+  }
+
+  .cell {
+    padding: 9px 8px;
+  }
+}

@@ -92,6 +92,7 @@ import {
 } from '../transactionForm'
 import BulkBar from './BulkBar'
 import { stepTarget } from './listKeys'
+import QueuedRows from './QueuedRows'
 import RecurringStrip from './RecurringStrip'
 import TransactionDetailDrawer from './TransactionDetailDrawer'
 import TransactionFilterSheet from './TransactionFilterSheet'
@@ -403,6 +404,10 @@ export default function TransactionsRedesign() {
   )
   const scopeNow = createMemo(
     on([() => state.profileVersion, () => state.currentProfile?.id], () => profileReadScope())
+  )
+  /** The profiles whose rows the list shows. */
+  const shownProfileIds = createMemo(
+    on([() => state.profileVersion, () => state.currentProfile?.id], () => householdProfileIds())
   )
   const categoriesLoaded = createMemo(
     on(
@@ -3584,6 +3589,19 @@ export default function TransactionsRedesign() {
           setSelectedTransactions([])
           setMobileSelectMode(false)
         }}
+      />
+
+      {/* The quick entries waiting on this device, drawn as rows, outside the panel's states so
+          they show while it loads, failed or is empty (QueuedRows.tsx) */}
+      <QueuedRows
+        query={baseQuery()}
+        activeProfileId={activeId()}
+        profileIds={shownProfileIds()}
+        categories={categories()}
+        accounts={accounts()}
+        mobile={isMobile()}
+        listRows={transactions()}
+        listSettled={() => pager.settled()}
       />
 
       {/* Main ledger / list panel: rows load as the list scrolls, and only those near the screen

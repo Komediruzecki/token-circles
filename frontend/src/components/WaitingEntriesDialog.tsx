@@ -26,20 +26,15 @@ import { writeAmount } from '../core/typedNumber'
 import { useSheetViewport } from '../core/visualViewport'
 import { dialogFocus } from '../utils/dialogFocus'
 import styles from './WaitingEntriesDialog.module.css'
+import { entryStatus } from './waitingEntryStatus'
 import type { WaitingEntry } from '../core/entryQueue'
 
 export const DROP_TITLE = 'Drop this entry?'
 export const DROP_MESSAGE = 'It never reached your account, so dropping it deletes it for good.'
 
-/** What the line under an entry says. */
-export function entryStatus(entry: WaitingEntry, online: boolean): string {
-  if (entry.refused !== undefined) {
-    return entry.profileBlocked
-      ? `Can't save it there: ${entry.refused}`
-      : `Not saved: ${entry.refused}`
-  }
-  return online ? 'Waiting to be sent' : 'Waiting for a connection'
-}
+// What the line under an entry says: its own module, as the Transactions list's waiting rows say
+// it too (features/transactionsRedesign/QueuedRows.tsx) and this dialog stays a chunk of its own.
+export { entryStatus } from './waitingEntryStatus'
 
 /** The profile an entry was made in, by name. */
 export function entryProfileName(entry: WaitingEntry): string {
