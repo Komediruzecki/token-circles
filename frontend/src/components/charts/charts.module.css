@@ -396,6 +396,15 @@
   grid-auto-flow: column;
   gap: 3px;
 }
+/* Narrower than the 717 px the year needs at 10 px a week (a tablet beside its rail): the weeks
+   narrow instead, so December still shows. */
+@media (max-width: 1100px) {
+  .heatYearMonths,
+  .heatYearGrid {
+    grid-template-columns: 28px repeat(53, minmax(5px, 1fr));
+    gap: 2px;
+  }
+}
 
 .heatDayLabel {
   font-size: 12px;
