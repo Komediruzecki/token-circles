@@ -128,10 +128,12 @@ describe.each(PROFILES)('%s, seeded today', (name) => {
     const pid = useProfile(name)
     const housing = (await rowsOf('categories', pid)).find((c) => c.name === 'Housing')!
     const bill = (await rowsOf('bills', pid)).find((b) => b.category_id === housing.id)!
+    // The bill is named for the landlord or the bank it is paid to.
     const rows = (await rowsOf('transactions', pid)).filter(
       (r) => r.category_id === housing.id && r.date.startsWith(thisMonth)
     )
-    expect(rows.map((r) => [r.amount, r.date.slice(8)])).toEqual([[bill.amount, '01']])
+    const paid = rows.filter((r) => r.beneficiary === bill.name)
+    expect(paid.map((r) => [r.amount, r.date.slice(8)])).toEqual([[bill.amount, '01']])
   })
 
   it('keeps each balance at its opening plus every row after it, Checking above zero', async () => {
@@ -185,13 +187,17 @@ describe('the believability slips', () => {
     expect(loans.map((l) => l.name)).toEqual(['Car Loan'])
   })
 
-  it('High keeps its pension in a "Pension fund" and pays a mortgage, not rent', async () => {
+  it('High keeps its pension in a "Pension fund", and pays a mortgage since it bought its home', async () => {
     const pid = profileIds.get('Example High Income')!
     const names = (await rowsOf('accounts', pid)).map((a) => a.name)
     expect(names).toContain('Pension fund')
     expect(names).not.toContain('Retirement 401k')
     const rows = await rowsOf('transactions', pid)
-    expect(rows.some((r) => r.description === 'Monthly rent')).toBe(false)
+    const days = (text: string) =>
+      rows.filter((r) => r.description === text).map((r) => r.date as string)
+    expect(days('Monthly rent').sort().at(-1)).toBe('2021-02-01')
+    expect(days('Mortgage payment').sort()[0]).toBe('2021-03-01')
+    expect(days('Mortgage payment').sort().at(-1)).toBe(`${thisMonth}-01`)
   })
 
   it('Low has no car insurance', async () => {

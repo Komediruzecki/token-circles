@@ -8,11 +8,12 @@
  * - Mid's Netflix went from 13.99 to 15.99 six months ago, and the scan reads 15.99.
  * - Each tier pays for plans it has no bill for, and the scan finds them: Low a gym and Nintendo
  *   Online; Mid Audible, Microsoft 365 (yearly) and a swim school; High Adobe Creative Cloud,
- *   ChatGPT and a tennis club.
+ *   ChatGPT and a tennis club. The loans they repay are read as tracked, with or without a bill.
  *
  * The real seed on fake-indexeddb, scanned as the Subscriptions view scans it.
  */
 import { beforeAll, describe, expect, it } from 'vitest'
+import { linksOf } from '../../../features/billLinks'
 import { detectSubscriptions, recentForScan } from '../../../features/subscriptionDetection'
 import { localToday } from '../../../utils/period'
 import { getDB, seedDemoProfiles } from '../idb'
@@ -32,22 +33,28 @@ beforeAll(async () => {
   ids = new Map(((await db.getAll('profiles')) as Row[]).map((p) => [p.name, p.id]))
 }, 120_000)
 
-async function get(path: string): Promise<any> {
+async function answer(path: string): Promise<any> {
   const res = await routeApiRequest(`/api${path}`, { method: 'GET' })
   expect(res.status, `GET ${path}`).toBe(200)
-  const body = await res.json()
+  return res.json()
+}
+
+async function get(path: string): Promise<any> {
+  const body = await answer(path)
   return Array.isArray(body) ? body : body.rows
 }
 
 async function scan(name: string) {
   localStorage.setItem('currentProfileId', String(ids.get(name)))
-  const [transactions, bills, categories] = await Promise.all([
+  const [transactions, bills, categories, linked] = await Promise.all([
     get('/transactions'),
     get('/bills'),
     get('/categories'),
+    answer('/bills/linked-transactions'),
   ])
   const found = detectSubscriptions(recentForScan(transactions, localToday()), bills, {
     categories,
+    linkedTransactionIds: linksOf(linked),
   })
   return { found, bills: bills as Row[], transactions: transactions as Row[] }
 }
@@ -58,6 +65,17 @@ const FINDS: Record<string, string[]> = {
   'Example High Income': ['Adobe Creative Cloud', 'ChatGPT', 'Pinewood Tennis Club'],
 }
 
+/** Who each loan is paid to, and what tracks it: the bill's name, or the loan's. */
+const LENDERS: Record<string, string[][]> = {
+  'Example Low Income': [],
+  'Example Mid Income': [['Fernway Car Finance', 'Car Loan']],
+  'Example High Income': [
+    ['Harbourline Bank', 'Harbourline Bank'],
+    ['Orvanta Leasing', 'Luxury Car Lease'],
+    ['Westmarsh Savings Bank', 'Investment Property Loan'],
+  ],
+}
+
 describe.each(Object.keys(FINDS))('%s', (name) => {
   it('finds the plans it pays for with no bill yet', async () => {
     const { found } = await scan(name)
@@ -66,6 +84,15 @@ describe.each(Object.keys(FINDS))('%s', (name) => {
       .map((f) => f.name)
       .sort()
     expect(untracked).toEqual(FINDS[name])
+  })
+
+  it("reads a loan's payments as tracked: by its bill, or by the loan when it has none", async () => {
+    const { found } = await scan(name)
+    const by = found
+      .filter((f: DetectedSubscription) => LENDERS[name].some(([lender]) => lender === f.name))
+      .map((f: DetectedSubscription) => [f.name, f.trackedBy?.name ?? f.paysLoan])
+      .sort()
+    expect(by).toEqual(LENDERS[name])
   })
 
   it('lists every brand subscription bill as tracked, with two years of charges at its price', async () => {
