@@ -25,6 +25,7 @@ import {
   Show,
   Suspense,
 } from 'solid-js'
+import { isExcludedCategory } from '../../../../shared/dataScope'
 import {
   categoryLookup,
   effectiveKind,
@@ -738,7 +739,9 @@ export default function CategoriesRedesign() {
                         const budgetInfo = () => budgetsByCategory()[cat.id]
                         const allocated = () => budgetInfo()?.allocated ?? 0
                         const spent = () => budgetInfo()?.spent ?? 0
-                        const hasBudget = () => cat.type === 'expense' && allocated() > 0
+                        // Budgets has no row for a category kept out of totals (one for loans always is).
+                        const takesBudget = () => cat.type === 'expense' && !isExcludedCategory(cat)
+                        const hasBudget = () => takesBudget() && allocated() > 0
                         const isOver = () => hasBudget() && spent() > allocated()
                         const swatchColor = () => cat.color || DEFAULT_COLOR
 
@@ -802,7 +805,7 @@ export default function CategoriesRedesign() {
                             <div class={styles.rowActions}>
                               <div class={styles.budgetSlot}>
                                 <Show
-                                  when={cat.type === 'expense'}
+                                  when={takesBudget()}
                                   fallback={
                                     <span class={styles.typeTag}>{capitalizeType(cat.type)}</span>
                                   }

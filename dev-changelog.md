@@ -338,6 +338,16 @@ All notable changes to Token Circles are documented here. The format is based on
 
 - The method tabs run Google Sheets, Bank Imports, File Upload, Paste CSV (`ImportDataEntry.tsx`): the two sources people come back to every month first. At 390 px Bank Imports was the one cut off by the strip's edge; it is in full view now. Ids, addresses and the tab the page opens on are as they were.
 
+### A budget is offered only where Budgets has a row
+
+- Categories and Search offered "Set budget" on every expense category. Budgets lists none that is
+  excluded from totals (`GET /api/budgets/zero-based`, and one that holds loans always is), so on
+  Borrowed the press opened Budgets with nothing marked. Such a row on Categories now says its type,
+  as an income row does, and in Search it offers Entries alone, reads "Excluded from totals" where it
+  read "€0 spent · No limit", and opens its entries when picked.
+- Found by the whole browser suite run on one database: `wave2-mobile-and-pages.spec.ts` takes the
+  first category, and another spec had left Borrowed at the top.
+
 ### Rows waiting at a balance check ask what the bank shows now
 
 - **Why it matters:** the owner met "7 rows wait at your check" with Import anyway and Skip on each, and could not tell which to press. Nothing said what either does to the balance, and the app knows. A row held at a check is one of three things: the typed balance did not have it yet (Import anyway left the balance too high by the rows' sum, a balance being its latest check plus the rows after it), it had it already (Import anyway was right), or the row is in the app already (Skip was right; importing it made a double).
