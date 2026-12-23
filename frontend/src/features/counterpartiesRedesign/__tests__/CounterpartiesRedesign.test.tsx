@@ -493,15 +493,15 @@ describe('ImportDataEntry pill view switcher', () => {
     const tabs = Array.from(host.querySelectorAll<HTMLButtonElement>('[role="tab"]'))
     expect(tabs.map((t) => t.getAttribute('data-test-id'))).toEqual([
       'import-tab-google-sheets',
+      'import-tab-bank-imports',
       'import-tab-file-upload',
       'import-tab-paste-csv',
-      'import-tab-bank-imports',
     ])
     expect(tabs.map((t) => t.textContent?.trim())).toEqual([
       'Google Sheets',
+      'Bank Imports',
       'File Upload',
       'Paste CSV',
-      'Bank Imports',
     ])
 
     // Initial selection and roving tabIndex
@@ -510,7 +510,7 @@ describe('ImportDataEntry pill view switcher', () => {
     expect(tabs[1]!.getAttribute('aria-selected')).toBe('false')
     expect(tabs[1]!.tabIndex).toBe(-1)
 
-    // ArrowRight moves to File Upload
+    // ArrowRight moves to Bank Imports
     tabs[0]!.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }))
     await vi.waitFor(() => {
       expect(tabs[1]!.getAttribute('aria-selected')).toBe('true')
@@ -518,14 +518,14 @@ describe('ImportDataEntry pill view switcher', () => {
       expect(tabs[0]!.tabIndex).toBe(-1)
     }, LOADED)
 
-    // End moves to Bank Imports
+    // End moves to Paste CSV
     tabs[1]!.dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true }))
     await vi.waitFor(() => {
       expect(tabs[3]!.getAttribute('aria-selected')).toBe('true')
       expect(tabs[3]!.tabIndex).toBe(0)
     }, LOADED)
 
-    // ArrowLeft moves to Paste CSV
+    // ArrowLeft moves to File Upload
     tabs[3]!.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }))
     await vi.waitFor(() => {
       expect(tabs[2]!.getAttribute('aria-selected')).toBe('true')

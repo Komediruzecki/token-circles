@@ -1,6 +1,6 @@
 /**
- * Data-entry step of the import flow: the method tabs (Google Sheets, File
- * Upload, Paste CSV, Bank Imports) and each tab's ingestion UI. Shared by the
+ * Data-entry step of the import flow: the method tabs (Google Sheets, Bank
+ * Imports, File Upload, Paste CSV) and each tab's ingestion UI. Shared by the
  * Import page and the onboarding wizard — pass `compact` to drop the page-sized
  * explainer table.
  */
@@ -31,11 +31,12 @@ import { createUploadForm } from './uploadForm'
 import type { BankId } from '../../core/bankImport'
 import type { ImportFlow, ImportTab } from './importFlow'
 
+/** The sources people come back to every month first. */
 const TABS: { id: ImportTab; label: string }[] = [
   { id: 'google-sheets', label: 'Google Sheets' },
+  { id: 'bank-imports', label: 'Bank Imports' },
   { id: 'file-upload', label: 'File Upload' },
   { id: 'paste-csv', label: 'Paste CSV' },
-  { id: 'bank-imports', label: 'Bank Imports' },
 ]
 
 function ImportTabIcon(props: { id: ImportTab }) {

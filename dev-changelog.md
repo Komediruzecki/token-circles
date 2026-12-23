@@ -214,6 +214,10 @@ All notable changes to Token Circles are documented here. The format is based on
 - **Under the cards**, the pairs of `JoinPairs`, each with Same payment and Two payments, and a line for the rows that will wait at a balance check. Back on the step after the import, a line says which rows wait.
 - **"2 new transactions" on a card is the import's own count** once it is in, the one the button shows: a row that joins or waits adds none. `newCount` and `alreadyHere`, which nothing had read since the button took the Import page's label, are gone with their test.
 
+### Bank Imports is second on Import
+
+- The method tabs run Google Sheets, Bank Imports, File Upload, Paste CSV (`ImportDataEntry.tsx`): the two sources people come back to every month first. At 390 px Bank Imports was the one cut off by the strip's edge; it is in full view now. Ids, addresses and the tab the page opens on are as they were.
+
 ### One reader for typed amounts
 
 - **The fault.** Seven readers with seven rules: `core/decimalInput.ts` `parseDecimalInput` (16
