@@ -1145,6 +1145,26 @@ thirteen times. It reads 16,057 now, and a third of those are the badges' one pa
   profiles; all three fail before), `worker/test/profile-currency.test.ts`, `shownCurrency.test.ts`,
   `onboardingOverExamples.test.tsx`.
 
+### The circles say why nothing was worked out, and follow other tabs and devices
+
+- **A failed evaluation is said.** `core/achievementsStore.ts` keeps why the last one failed (`evaluationFailure()`), and `components/guidance/WorkingOut.tsx` stands where the circles, the savings rate and the Dashboard's Progress tab wait for the first one: "Working it out from your numbers.", or the reason and Try again. Before, a read that failed left the first sentence up for good, and the Dashboard's Progress tab showed "0 of 7 reached" and no badges until everything was in: the state now arrives in one `batch`, and nothing is drawn from an evaluation that isn't there (`progressData.ts evaluated`).
+- **It follows what others wrote.** The evaluation ran after this tab's own writes (`DATA_CHANGED_EVENT`), so an entry added on a phone or in another tab reached every page but the circles, the savings rate and the next step. `followReads` watches the versions of what it reads (`READS`, by `entityVersion`) while a page that shows them is on screen, and evaluates once after a burst.
+
+### Rent vs. Buy keeps its figures per profile
+
+- They were in one `localStorage` entry for the whole browser: a home price typed in one profile, or in an account signed out since, opened in every other. `features/calculatorsRedesign/rentBuySaved.ts` keeps them by `core/deviceOwner.ts` ("local" or "account", and the profile's id), which Gross to Net uses too (it was `payOwner`).
+- The old entry goes to the first profile of the person's own that opens the page, never to an example profile, and is then removed. A profile that only looked saves nothing. What was typed in the last quarter of a second before a switch is saved under the profile it was typed in.
+- Deleting or resetting a local profile removes its entry (`PROFILE_LOCAL_KEY_PREFIXES`).
+
+### Bills: the focus stays with its bill
+
+- Mark paid leaves a row once its bill is paid, the row moves down the list, and every read of the list made its rows again: each dropped the focus to the page, so a keyboard started again from the top. The rows are keyed by bill now (`core/keyedRows.ts`), and the bill's name takes a focus that is lost. The drawer gives it back to the name, or to the open tab once the bill has left the list.
+- `utils/returnFocus.ts` gives focus back to a drawing's own controls as well (a circle of the orbit is an SVG element, which it skipped).
+
+### A request still running when its account is deleted answers 401
+
+- `ensureProfile` (`worker/src/profile.ts`) found no profile and tried to make one, which broke on the account that was gone: "FOREIGN KEY constraint failed", a 500 and a line in `error_logs`. It makes one only for an account that is there, and answers what the next request will.
+
 ### Phone strips on one edge, Counterparties at full width, and toasts beside the add button
 
 - **Eleven empty columns.** `.pageGrid` is one column up to 768 px, and `grid-column: span 12` in it makes eleven more,
