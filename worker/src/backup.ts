@@ -23,6 +23,7 @@ import {
 import { backfillSourceOf, minimalTombstone } from '../../shared/transactionSources';
 import { transferPairKey, waitingPairKey } from '../../shared/transferLinks';
 import { readReviewDetail, writeReviewDetail } from '../../shared/transferReviews';
+import { JOIN_KIND, joinPairKey } from '../../shared/joinedLines';
 import {
   CHECKED_PERIOD_KIND,
   checkedPeriodPairKey,
@@ -1764,13 +1765,20 @@ export async function restoreBackup(
     // names one row and no second source.
     const oneRow = (row: Row) => namesOneRow(row);
     const waitsAtCheck = (row: Row) => row.kind === CHECKED_PERIOD_KIND;
-    const reviews = data.transferReviews.filter(
-      (row) =>
-        sourceMap.has(Number(row.first_source_id)) &&
-        (oneRow(row) || sourceMap.has(Number(row.second_source_id)))
+    // A joined line's record names the line and the person's row, and no first source when that
+    // row was typed (shared/joinedLines.ts): its key is the line's.
+    const joined = (row: Row) => row.kind === JOIN_KIND;
+    const reviews = data.transferReviews.filter((row) =>
+      joined(row)
+        ? sourceMap.has(Number(row.second_source_id))
+        : sourceMap.has(Number(row.first_source_id)) &&
+          (oneRow(row) || sourceMap.has(Number(row.second_source_id)))
     );
     await insertRows('transfer_reviews', reviews, (row, index) => {
-      const first = sourceMap.get(Number(row.first_source_id))!;
+      const first =
+        joined(row) && (row.first_source_id === null || row.first_source_id === undefined)
+          ? null
+          : (sourceMap.get(Number(row.first_source_id)) ?? null);
       const second = oneRow(row) ? null : sourceMap.get(Number(row.second_source_id))!;
       return {
         ...withProfile(row, `transferReviews[${index}]`),
@@ -1786,12 +1794,13 @@ export async function restoreBackup(
         ),
         first_source_id: first,
         second_source_id: second,
-        pair_key:
-          second !== null
-            ? transferPairKey(first, second)
+        pair_key: joined(row)
+          ? joinPairKey(second!)
+          : second !== null
+            ? transferPairKey(first!, second)
             : waitsAtCheck(row)
-              ? checkedPeriodPairKey(first)
-              : waitingPairKey(first),
+              ? checkedPeriodPairKey(first!)
+              : waitingPairKey(first!),
         proposed_from_account_id: accountMap.get(Number(row.proposed_from_account_id)) ?? null,
         proposed_to_account_id: accountMap.get(Number(row.proposed_to_account_id)) ?? null,
         detail: waitsAtCheck(row)

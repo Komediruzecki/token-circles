@@ -184,6 +184,9 @@ export async function runScheduledSheetSyncs(cron: string, env: Env): Promise<vo
         ...options,
         importId,
         source: { kind: 'sheet', ref: String(src.id) },
+        // A sync has no preview: a row that surely is a payment the person added joins it, and one
+        // that may be another comes in (shared/joinedLines.ts).
+        joins: 'sure',
         // On the sheet owner's calendar, as in the app: a row with no date is dated their today,
         // and a date cell that is an instant is the day it falls on in their zone.
         timeZone: await ownersZone(env.DB, src.profile_id),
@@ -220,7 +223,7 @@ export async function runScheduledSheetSyncs(cron: string, env: Env): Promise<vo
       // (every row already exists) and must not spam Recent Imports with an entry every day. A row
       // linked into a transfer already in the app adds no transaction but a source, which undo
       // removes, so it counts.
-      if (imported > 0 || Number(body.linked ?? 0) > 0) {
+      if (imported > 0 || Number(body.linked ?? 0) > 0 || Number(body.joined ?? 0) > 0) {
         await db.insert(env.DB, 'import_logs', {
           profile_id: src.profile_id,
           import_id: importId,
@@ -238,6 +241,8 @@ export async function runScheduledSheetSyncs(cron: string, env: Env): Promise<vo
             // Rows linked into a transfer another row records, and pairs left to check.
             rows_linked: Number(body.linked ?? 0),
             transfers_to_check: Number(body.to_check ?? 0),
+            // Rows that joined a payment the person added: no row of their own.
+            rows_joined: Number(body.joined ?? 0),
             rows_without_category: Number(body.without_category ?? 0),
             issues: issueMessagesForLog(body.issues),
             rows_with_warnings: warned,

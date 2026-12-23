@@ -14,6 +14,7 @@ import {
   SOURCES_STORE,
 } from '../idb'
 import { adapter, idParam, json } from './helpers'
+import { separateJoinsOfImport } from './joinedLines'
 import { undoLinksOfImport } from './transferReviews'
 
 export async function importLogsList(): Promise<Response> {
@@ -70,6 +71,9 @@ export async function importLogsDelete(params: Record<string, string>): Promise<
   if (importId) {
     // The links the import took part in come apart first, and the review items naming its
     // sources go, as on the Worker (importBatchDeletes).
+    // A line of another import joined to one of its rows gets its own row first, as on the Worker.
+    const separated = await separateJoinsOfImport(pid, importId)
+    if (separated.changedElsewhere) return json({ error: ROWS_CHANGED }, 409)
     const unlinked = await undoLinksOfImport(pid, importId)
     // Another device changed a linked row meanwhile: nothing was written and the log stays.
     if (unlinked.changedElsewhere) return json({ error: ROWS_CHANGED }, 409)
@@ -89,7 +93,7 @@ export async function importLogsDelete(params: Record<string, string>): Promise<
     await removeSourcesOfImport(tx.objectStore(SOURCES_STORE), pid, importId)
     await dropPaymentsOfDeleted(paymentStoresOf(tx), deletedIds)
     await tx.done
-    if (deleted > 0 || unlinked.changed) await adapter.recomputeBalances(pid)
+    if (deleted > 0 || unlinked.changed || separated.changed) await adapter.recomputeBalances(pid)
   }
   await db.delete('import_logs', logId)
   return json({ deleted, import_id: importId || null })

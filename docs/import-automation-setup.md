@@ -19,6 +19,10 @@ Zero setup, no credentials — it reuses a saved source.
    only new rows via the shared `executeImport` (dedup is automatic — re-syncing a growing ledger
    never creates duplicates and never disturbs earlier transactions). Each run that lands or skips
    rows is recorded as **"Google Sheet (daily sync)"** in Recent Imports (and is undoable there).
+   A sync has no preview, so a row that surely is a payment already in the app (same account and
+   amount, at most 5 days apart, nothing in the person's categories speaking against it) joins
+   that payment instead of coming in twice (`joins: "sure"`, shared/joinedLines.ts), and one that
+   may be another payment comes in as its own row. The session's details count both.
 
 Required columns must still resolve (date + amount); if the sheet owner renames/removes them, that
 source is skipped for the day (a manual **Fetch & preview** will surface the mismatch).

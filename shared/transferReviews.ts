@@ -20,6 +20,7 @@ import { categoryForImportRow } from './importCategories';
 import { readImportDate } from './importDate';
 import { personNameKey } from './peopleLedger';
 import { sourceCurrencyOf } from './transactionSources';
+import { joinedRowIds } from './joinedLines';
 import {
   linkedDescription,
   linkedNoteLabel,
@@ -1419,8 +1420,11 @@ export function planStoredTransferScan<
   link?: boolean;
 }): StoredTransferScanPlan {
   const autoLink = args.link !== false;
+  // A row that holds a line joined to it (shared/joinedLines.ts) is a payment the person added,
+  // and is never linked into a move: linking would change it.
+  const joined = joinedRowIds(args.reviews);
   const { candidates, byRef } = storedLinkCandidates({
-    transactions: args.transactions,
+    transactions: args.transactions.filter((row) => !joined.has(row.id)),
     sources: args.sources,
     categories: args.categories,
     people: args.people,

@@ -5,6 +5,7 @@ import { getProfileId, getProfileIds } from '../profile';
 import * as db from '../db';
 import { recomputeBalancesForAccounts } from '../recompute-balances';
 import { undoLinksOfImport } from '../transfer-reviews';
+import { separateJoinsOfImport } from '../joined-lines';
 import { storedBankFormats } from '../../../shared/bankFormats';
 import { ROWS_CHANGED } from '../../../shared/rowGuard';
 
@@ -81,9 +82,19 @@ export async function importBatchDeletes(
   profileId: number,
   importId: string
 ): Promise<{ deleted: number; changed: boolean; changedElsewhere: boolean }> {
+  // A line of another import joined to one of this import's rows gets its own row first
+  // (shared/joinedLines.ts), as a row linked into one of them does just below.
+  const separated = await separateJoinsOfImport(DB, profileId, importId);
+  if (separated.changedElsewhere) {
+    return { deleted: 0, changed: separated.accounts.length > 0, changedElsewhere: true };
+  }
   const unlinked = await undoLinksOfImport(DB, profileId, importId);
   if (unlinked.changedElsewhere) {
-    return { deleted: 0, changed: unlinked.accounts.length > 0, changedElsewhere: true };
+    return {
+      deleted: 0,
+      changed: unlinked.accounts.length + separated.accounts.length > 0,
+      changedElsewhere: true,
+    };
   }
   const [, res] = await DB.batch([
     DB.prepare('DELETE FROM transaction_sources WHERE profile_id = ? AND import_id = ?').bind(
@@ -96,7 +107,11 @@ export async function importBatchDeletes(
     ),
   ]);
   const deleted = res?.meta?.changes ?? 0;
-  return { deleted, changed: deleted > 0 || unlinked.accounts.length > 0, changedElsewhere: false };
+  return {
+    deleted,
+    changed: deleted > 0 || unlinked.accounts.length > 0 || separated.accounts.length > 0,
+    changedElsewhere: false,
+  };
 }
 
 // ── DELETE /api/import-logs/:id — undo an import: delete its transactions + the log ──

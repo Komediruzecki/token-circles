@@ -5,6 +5,7 @@ import * as db from './db';
 import { CLEAR_FILED } from './filed-by';
 import { recomputeBalancesForAccounts } from './recompute-balances';
 import { GUARD_READ_COLUMNS, landed, rowsStillAsRead } from './row-guard';
+import { notJoinedSource } from './joined-lines';
 import type { Guard } from './recompute-balances';
 import { loadProfileBankImportRules } from './bank-import-rules';
 import { resolveProfileBaseCurrency } from './base-currency';
@@ -612,7 +613,8 @@ export async function scanTransferReviews(
   );
   const reviews = await db.all<StoredCandidateReview>(
     DB,
-    `SELECT pair_key, status, proposed_from_account_id, proposed_to_account_id,
+    `SELECT pair_key, status, kind, first_transaction_id, second_source_id,
+            proposed_from_account_id, proposed_to_account_id,
             proposed_amount, proposed_currency, proposed_date, proposed_transfer_date
        FROM transfer_reviews WHERE profile_id = ?`,
     pid
@@ -1060,7 +1062,8 @@ async function activeSources(
   return db.all<ReviewSource>(
     DB,
     `SELECT ${SOURCE_COLUMNS} FROM transaction_sources
-      WHERE profile_id = ? AND transaction_id = ? AND status = 'active'`,
+      WHERE profile_id = ? AND transaction_id = ? AND status = 'active'
+        AND ${notJoinedSource('transaction_sources')}`,
     pid,
     transactionId
   );

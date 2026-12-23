@@ -51,6 +51,7 @@ import {
   isImportSourceSchedule,
   sourceJsonObject,
 } from '../../../../shared/importSourceSchema'
+import { JOIN_KIND, joinPairKey } from '../../../../shared/joinedLines'
 import { toCents } from '../../../../shared/money'
 import {
   inertVerdict,
@@ -567,7 +568,9 @@ export async function settleReviewsOfDeleted(
     for (const side of ['first', 'second'] as const) {
       const index = side === 'first' ? 'by_first' : 'by_second'
       for (const review of await store.index(index).getAll(transactionId)) {
-        if (review.status === 'open') await store.delete(review.id)
+        // A line joined to the row goes with it too: there is no pair left (migration 0078).
+        if (review.status === 'open' || (review.kind === 'join' && review.status === 'joined'))
+          await store.delete(review.id)
         else await store.put({ ...review, [`${side}_transaction_id`]: null })
       }
     }
@@ -4401,21 +4404,28 @@ export class IndexedDBAdapter implements StorageAdapter {
           id === null || id === undefined ? null : (transactionIdMap.get(Number(id)) ?? null)
         for (const review of data.transferReviews) {
           const oneRow = namesOneRow(review)
-          const first = sourceIdMap.get(Number(review.first_source_id))
+          // A joined line's record names the line and the person's row, and no first source when
+          // that row was typed (shared/joinedLines.ts): its key is the line's.
+          const joined = review.kind === JOIN_KIND
+          const noFirst =
+            joined && (review.first_source_id === null || review.first_source_id === undefined)
+          const first = noFirst ? null : sourceIdMap.get(Number(review.first_source_id))
           const second = oneRow ? null : sourceIdMap.get(Number(review.second_source_id))
           if (first === undefined || second === undefined) continue
+          if (joined && second === null) continue
           const row: Record<string, unknown> = {
             ...remap(review),
             first_transaction_id: transactionOf(review.first_transaction_id),
             second_transaction_id: transactionOf(review.second_transaction_id),
             first_source_id: first,
             second_source_id: second,
-            pair_key:
-              second !== null
-                ? transferPairKey(first, second)
+            pair_key: joined
+              ? joinPairKey(second!)
+              : second !== null
+                ? transferPairKey(first!, second)
                 : review.kind === CHECKED_PERIOD_KIND
-                  ? checkedPeriodPairKey(first)
-                  : waitingPairKey(first),
+                  ? checkedPeriodPairKey(first!)
+                  : waitingPairKey(first!),
           }
           delete row.id
           await reviewStore.add(row)

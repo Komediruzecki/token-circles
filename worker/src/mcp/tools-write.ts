@@ -93,6 +93,12 @@ defineTool({
         )
         .min(1)
         .max(500),
+      joins: z
+        .enum(['sure'])
+        .optional()
+        .describe(
+          'sure: a row that surely is a payment already in the app (same account and amount, at most 5 days apart, nothing speaking against it) joins that payment instead of coming in twice. Left out, every row comes in and the look-alikes are named.'
+        ),
     })
     .strict(),
   handler: async (c, args, profileId) => {
@@ -170,6 +176,8 @@ defineTool({
       // (docs/mcp-server.md, "Dates"). Every row carries its own date and no categoryTypes means
       // no account is created, so it only reads a date cell that is an instant.
       timeZone: requestTimeZone(c),
+      // Asked for, the sure look-alikes join the payment they look like (shared/joinedLines.ts).
+      ...(args.joins ? { joins: args.joins } : {}),
     });
     if (outcome.status >= 400) {
       throw new HttpError(outcome.status, String(outcome.body.error ?? 'Could not create rows'));
@@ -184,6 +192,8 @@ defineTool({
       // pairs left in the transfers to check (list_transfer_reviews).
       linked: Number(body.linked ?? 0),
       toCheck: Number(body.to_check ?? 0),
+      // Rows that joined a payment already in the app, with no row of their own.
+      joined: Number(body.joined ?? 0),
       // Rows left without a category, for the person or categorize_transactions.
       withoutCategory: Number(body.without_category ?? 0),
     };

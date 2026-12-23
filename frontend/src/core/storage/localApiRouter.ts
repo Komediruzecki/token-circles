@@ -221,6 +221,11 @@ const routes: RouteDef[] = [
     handler: dispatch({ POST: (ctx) => h.transactionUnlink(ctx.params, ctx.body, ctx.headers) }),
   },
   {
+    pattern: /^\/transactions\/(\d+)\/separate$/,
+    methods: ['POST'],
+    handler: dispatch({ POST: (ctx) => h.transactionSeparate(ctx.params, ctx.body, ctx.headers) }),
+  },
+  {
     pattern: /^\/transactions\/(\d+)\/reconcile$/,
     methods: ['PATCH'],
     handler: dispatch({ PATCH: (ctx) => h.reconcileToggle(ctx.params, ctx.headers, ctx.body) }),

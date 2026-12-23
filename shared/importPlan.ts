@@ -84,7 +84,10 @@ import {
   unreadableNumbersReason,
 } from './importRowChecks';
 import { importRowLabel } from './importRowLabel';
-import { LOOK_ALIKE_DAYS, lookAlikes } from './lookAlikes';
+import { LOOK_ALIKE_DAYS, lookAlikeCandidates, pairLookAlikes } from './lookAlikes';
+import type { StoredLedgerRow } from './lookAlikes';
+import { categorySpeaks, joinedRowIds, joinedSourceIds, readJoinsRequest } from './joinedLines';
+import { nameReader } from './filing/words';
 import { otherAccounts } from './otherAccount';
 import { transactionInvariantError } from './transactionInvariant';
 import { accountNamesBank } from './bankImport/accountResolver';
@@ -238,6 +241,10 @@ export interface ExistingImportSource {
 export interface ExistingTransferReview {
   pair_key: unknown;
   status: unknown;
+  /** A joined line's record (kind `join`, shared/joinedLines.ts) names its row and its source. */
+  kind?: unknown;
+  first_transaction_id?: unknown;
+  second_source_id?: unknown;
   proposed_from_account_id?: unknown;
   proposed_to_account_id?: unknown;
   proposed_amount?: unknown;
@@ -397,6 +404,12 @@ export interface ImportPlanOptions {
    * category. Absent: only the rows already filed say anything about it.
    */
   categoryRules?: CategoryRuleSet | null;
+  /**
+   * Which rows that look like a transaction the person added join it instead of coming in
+   * (shared/joinedLines.ts readJoinsRequest): the pairs named by row and transaction id, while each
+   * still holds; `sure` for every pair nothing speaks against; absent, none.
+   */
+  joins?: unknown;
 }
 
 /**
@@ -772,6 +785,8 @@ export type ImportIssueKind =
   | 'pending_booked'
   | 'reverted'
   | 'look_alike'
+  | 'joined'
+  | 'join_lost'
   | 'other_account'
   | 'sub_account_move'
   | 'sub_account_held'
@@ -882,6 +897,33 @@ export interface PlannedCheckedRow {
   choice: CategoryChoice | null;
 }
 
+/** A row that joins a transaction already here (shared/joinedLines.ts): not inserted. */
+export interface PlannedJoin {
+  index: number;
+  transactionId: number;
+  /** The row's source, written onto that transaction. */
+  source: PlannedSource;
+  /** The category the row would have had by itself, for Separate to give it back. */
+  second: { categoryId: number | null; categoryName: string; filed: PlannedFiled | null };
+  line: { date: string; description: string; amount: number; currency: string };
+}
+
+/** A row and the transaction it looks like, as the preview offers them. */
+export interface PlannedJoinPair {
+  index: number;
+  transactionId: number;
+  /** Nothing speaks against joining them. */
+  sure: boolean;
+  joined: boolean;
+  line: { date: string; description: string; amount: number; currency: string };
+  transaction: {
+    date: string;
+    description: string;
+    categoryId: number | null;
+    category: string | null;
+  };
+}
+
 export interface ImportAccountError {
   name: string;
   kind: 'balance' | 'type';
@@ -935,6 +977,12 @@ export interface ImportPlan {
   reviews: PlannedReview[];
   /** Sources the rows change instead of adding rows: pending rows that booked, reverted ones. */
   sourceUpdates: PlannedSourceUpdate[];
+  /** Rows that join a transaction the person added: each becomes one of its sources. */
+  joins: PlannedJoin[];
+  /** Every row that looks like a transaction here, with the one it looks like. */
+  joinPairs: PlannedJoinPair[];
+  /** Pairs the request named that no longer hold: those rows come in as their own. */
+  joinLost: Array<{ index: number; transactionId: number }>;
   /** Rows dated inside a checked period: they wait at a balance check instead (L4a). */
   checkedPeriod: PlannedCheckedRow[];
   /**
@@ -1094,6 +1142,12 @@ export function importIssueMessage(
         return `${what} Untick ${one ? 'it if it is' : 'the ones that are'} the same payment, or ${twice}.`;
       return `${what} If ${one ? 'it is the same payment, delete one of the two' : 'they are the same payments, delete one of each pair'} in Transactions, or ${twice}.`;
     }
+    case 'joined':
+      return preview
+        ? `${n} ${one ? 'joins a payment' : 'join payments'} you added${names.length > 0 ? ` (${list})` : ''}.`
+        : `${n} joined ${one ? 'a payment' : 'payments'} you added${names.length > 0 ? ` (${list})` : ''}.`;
+    case 'join_lost':
+      return `${n} ${preview ? (one ? 'comes' : 'come') : 'came'} in as ${its} own: the ${one ? 'payment it was' : 'payments they were'} to join changed or ${one ? 'is' : 'are'} gone.`;
     case 'other_account': {
       const [other, picked] = names;
       const what = `${rows} of the ${of} rows in a statement for ${picked} ${preview ? 'are' : 'were'} in ${other} already, with the same dates and amounts. If it belongs to ${other},`;
@@ -1178,6 +1232,8 @@ const ISSUE_GROUP: Record<ImportIssueKind, ImportIssueGroup> = {
   pending_booked: 'notes',
   reverted: 'notes',
   look_alike: 'notes',
+  joined: 'notes',
+  join_lost: 'notes',
   other_account: 'notes',
   sub_account_move: 'read_differently',
   sub_account_held: 'read_differently',
@@ -1861,12 +1917,15 @@ export function planImport(
   const byRaw = new Map<string, SourceEntry[]>();
   const byKey = new Map<string, SourceEntry[]>();
   const pendingSources: SourceEntry[] = [];
+  // A line joined to a row the person added is no source of the row itself: the row is still
+  // matched as it reads now, as before the line joined it (shared/joinedLines.ts).
+  const joinedSources = joinedSourceIds(catalog.reviews ?? []);
   for (const source of catalog.sources ?? []) {
     const transactionId =
       source.status !== 'deleted' && typeof source.transaction_id === 'number'
         ? source.transaction_id
         : null;
-    if (transactionId !== null) sourced.add(transactionId);
+    if (transactionId !== null && !joinedSources.has(source.id)) sourced.add(transactionId);
     const entry: SourceEntry = {
       id: source.id,
       transactionId,
@@ -2060,7 +2119,12 @@ export function planImport(
     }
     const live = entry.transaction !== null ? entry.transactionId : null;
     if (row.state === 'booked' && entry.state === 'pending') {
-      // The pending row booked: its source and its transaction take the booked date and amount.
+      // The pending row booked: its source and its transaction take the booked date and amount. A
+      // line joined to a row the person added gives it the amount the bank took, and the row keeps
+      // its own date.
+      const keptDate = joinedSources.has(entry.id)
+        ? readImportDate(entry.transaction?.date) || text(entry.transaction?.date)
+        : '';
       sourceUpdates.push(
         updateOf(
           row,
@@ -2070,7 +2134,7 @@ export function planImport(
             ? null
             : {
                 id: live,
-                date: row.date,
+                date: keptDate || row.date,
                 amount: row.amount,
                 amountLocal: row.amountLocal,
                 exchangeRate: row.exchangeRate,
@@ -2188,12 +2252,66 @@ export function planImport(
   }
   duplicates.sort((a, b) => a - b);
 
+  // Rows that look like a transaction already here, added in the app or listed by another kind of
+  // source in other words (shared/lookAlikes.ts): each may join it (step 4d), or come in and be
+  // named (6b).
+  const ledgerRowOf = (row: ResolvedRow): LedgerRow => ({
+    type: row.type,
+    account: row.accountId,
+    transferAccount: row.transferAccountId,
+    currency: row.currency,
+    amount: row.amount,
+    date: row.date,
+  });
+  const ledgerRowOfStored = (stored: ExistingImportTransaction): LedgerRow => ({
+    type: text(stored.type),
+    account: stored.account_id ?? null,
+    transferAccount: stored.transfer_account_id ?? null,
+    currency: currencyOf(stored.currency, defaultCurrency),
+    amount: Number(stored.amount),
+    date: readImportDate(stored.date) || text(stored.date),
+  });
+  const recognisedAs = new Map<ExistingImportTransaction, LedgerRow[]>();
+  for (const row of resolved) {
+    const stored = matched.get(row.index)?.transaction ?? unsourcedMatch.get(row.index);
+    if (stored) bucketPush(recognisedAs, stored, ledgerRowOf(row));
+  }
+  const sourcesOf = new Map<number, ExistingImportSource[]>();
+  for (const source of catalog.sources ?? []) {
+    if (source.status !== 'deleted' && typeof source.transaction_id === 'number') {
+      bucketPush(sourcesOf, source.transaction_id, source);
+    }
+  }
+  const storedLedger: StoredLedgerRow<ExistingImportTransaction>[] = catalog.transactions.flatMap(
+    (stored) => {
+      const sources = sourcesOf.get(stored.id ?? NaN) ?? [];
+      // Imported, by a runtime that has no source for it: where it came from is not known.
+      if (stored.imported && sources.length === 0) return [];
+      return {
+        ...ledgerRowOfStored(stored),
+        item: stored,
+        sources,
+        recognised: recognisedAs.get(stored) ?? [],
+      };
+    }
+  );
+  // A held sub-account row is one leg of a move, never a payment someone added.
+  const lookAlikeRows = survivors.filter((row) => !row.held);
+  const lookAlikeFound = lookAlikeCandidates(
+    lookAlikeRows.map(ledgerRowOf),
+    storedLedger,
+    connection.statement ? 'statement' : 'ledger'
+  ).map((candidate) => ({ ...candidate, at: lookAlikeRows[candidate.at]!.index }));
+  const mayJoin = new Set(lookAlikeFound.map((candidate) => candidate.at));
+
   // 4b. Rows dated inside a checked period (L4a). A row with an effect on or before its account's
   // last check, in an anchor's period, would change that check as an edit there would: it is not
   // imported, and waits at the check for the person (shared/checkedPeriod.ts). It takes no part
   // in linking and makes no category. A row of an account the import creates, or dated on or
-  // before an account's first anchor, changes no check.
+  // before an account's first anchor, changes no check. A row that may join a transaction here
+  // changes no balance when it does: it waits only once step 4d has kept it out of a join.
   const checkedPeriod: PlannedCheckedRow[] = [];
+  const waitsUnlessJoined = new Map<number, PlannedCheckedRow>();
   if (options.checks) {
     const ledgers = options.checks;
     for (let i = survivors.length - 1; i >= 0; i--) {
@@ -2212,7 +2330,7 @@ export function planImport(
           : [{ account_id: anchor.account_id, as_of_date: anchor.as_of_date }];
       });
       if (checks.length === 0) continue;
-      checkedPeriod.unshift({
+      const held: PlannedCheckedRow = {
         index: row.index,
         source: sourceFor(row),
         checks,
@@ -2225,7 +2343,12 @@ export function planImport(
         date: row.date,
         description: row.description,
         choice: choiceByName(options.categoryChoices?.[row.index], catalog.categories),
-      });
+      };
+      if (mayJoin.has(row.index)) {
+        waitsUnlessJoined.set(row.index, held);
+        continue;
+      }
+      checkedPeriod.unshift(held);
       survivors.splice(i, 1);
     }
   }
@@ -2403,6 +2526,138 @@ export function planImport(
       filed: filing.by && { by: filing.by, at: null },
     };
   };
+  // 4d. Rows that join a transaction the person added (shared/joinedLines.ts). Each look-alike is
+  // paired one for one, the pairs the request names first while each still holds; then, for a
+  // row or a stored side with several, the one that shares a payee word with it, or has the
+  // category the import would file it under, before a nearer date. A pair is sure unless the
+  // import would file the row, by more than a keyword, under another category than the stored
+  // row has. Which join is the request's: the pairs it names, every sure one, or none.
+  const joinRequest = readJoinsRequest(options.joins);
+  const readWords = nameReader();
+  const wordsOf = (...texts: unknown[]): Set<string> =>
+    new Set(texts.flatMap((value) => readWords(text(value)).words));
+  const resolvedByIndex = new Map(resolved.map((row) => [row.index, row]));
+  /** The category the import would give a row by itself, and whether it says more than a keyword. */
+  const fileOf = (
+    row: ResolvedRow
+  ): { id: number | null; name: string; speaks: boolean } | null => {
+    if (row.type === 'transfer') return null;
+    const filing = filings.get(row.index);
+    if (filing) {
+      if (!filing.name) return null;
+      const speaks = filing.chosen || (filing.by !== null && filing.by !== 'keyword');
+      return { id: filing.id, name: filing.name, speaks };
+    }
+    if (!categorySpeaks(row.categoryName)) return null;
+    const held = heldCategoryOf(keyOf(row.categoryName), row.type);
+    return { id: held?.id ?? null, name: row.categoryName, speaks: true };
+  };
+  const storedCategoryOf = (stored: ExistingImportTransaction) => {
+    const id = typeof stored.category_id === 'number' ? stored.category_id : null;
+    const name = id === null ? null : (categoryById.get(id)?.name ?? null);
+    return { id, name };
+  };
+  const sameCategory = (
+    filed: { id: number | null; name: string },
+    stored: { id: number | null; name: string | null }
+  ) =>
+    filed.id !== null && stored.id !== null
+      ? filed.id === stored.id
+      : keyOf(filed.name) === keyOf(stored.name);
+  const fits = (index: number, stored: ExistingImportTransaction): boolean => {
+    const row = resolvedByIndex.get(index)!;
+    const theirs = wordsOf(stored.description, stored.beneficiary, stored.payor);
+    for (const word of wordsOf(row.description, row.row.beneficiary, row.row.payor)) {
+      if (theirs.has(word)) return true;
+    }
+    const filed = fileOf(row);
+    return filed !== null && sameCategory(filed, storedCategoryOf(stored));
+  };
+  const sureOf = (index: number, stored: ExistingImportTransaction): boolean => {
+    const filed = fileOf(resolvedByIndex.get(index)!);
+    if (!filed || !filed.speaks || !categorySpeaks(filed.name)) return true;
+    const theirs = storedCategoryOf(stored);
+    if (!categorySpeaks(theirs.name)) return true;
+    // The app's own keyword guess on the stored row says nothing either.
+    if (filedMarkOf(stored)?.by === 'keyword') return true;
+    return sameCategory(filed, theirs);
+  };
+  const storedById = new Map<number, ExistingImportTransaction>();
+  for (const stored of catalog.transactions) {
+    if (typeof stored.id === 'number') storedById.set(stored.id, stored);
+  }
+  const asked = Array.isArray(joinRequest) ? joinRequest : [];
+  const askedPairs = new Set(asked.map(({ index, transactionId }) => `${index}:${transactionId}`));
+  const lookAlikePairs = pairLookAlikes(lookAlikeFound, {
+    prefer: fits,
+    first: asked.flatMap(({ index, transactionId }) => {
+      const item = storedById.get(transactionId);
+      return item ? [{ at: index, item }] : [];
+    }),
+  });
+  const joins: PlannedJoin[] = [];
+  const joinPairs: PlannedJoinPair[] = [];
+  const joinedIndex = new Set<number>();
+  for (const [index, stored] of [...lookAlikePairs].sort(([a], [b]) => a - b)) {
+    const row = resolvedByIndex.get(index)!;
+    const transactionId = stored.id as number;
+    const sure = sureOf(index, stored);
+    const joined = joinRequest === 'sure' ? sure : askedPairs.has(`${index}:${transactionId}`);
+    const line = {
+      date: row.date,
+      description: row.description,
+      amount: row.amount,
+      currency: row.currency,
+    };
+    const category = storedCategoryOf(stored);
+    joinPairs.push({
+      index,
+      transactionId,
+      sure,
+      joined,
+      line,
+      transaction: {
+        date: readImportDate(stored.date) || text(stored.date),
+        description: text(stored.description),
+        categoryId: category.id,
+        category: category.name,
+      },
+    });
+    if (!joined) continue;
+    joinedIndex.add(index);
+    joins.push({
+      index,
+      transactionId,
+      source: sourceByIndex.get(index) ?? sourceFor(row),
+      second: categoryBefore(row),
+      line,
+    });
+  }
+  // A pair the request named that no longer holds: its row comes in as its own, and is named.
+  const survivorIndex = new Set(survivors.map((row) => row.index));
+  const joinLost = asked.filter(
+    ({ index }, at) =>
+      survivorIndex.has(index) &&
+      !joinedIndex.has(index) &&
+      asked.findIndex((pair) => pair.index === index) === at
+  );
+  if (joinedIndex.size > 0) {
+    for (let i = survivors.length - 1; i >= 0; i--) {
+      if (joinedIndex.has(survivors[i]!.index)) survivors.splice(i, 1);
+    }
+  }
+  // A row in a checked period that did not join waits at its check after all.
+  for (const [index, held] of waitsUnlessJoined) {
+    if (joinedIndex.has(index)) continue;
+    checkedPeriod.push(held);
+    const at = survivors.findIndex((row) => row.index === index);
+    if (at >= 0) survivors.splice(at, 1);
+  }
+  checkedPeriod.sort((a, b) => a.index - b.index);
+  // The rows the person added that a line joins now, or before, take no part in linking moves.
+  const joinedRows = joinedRowIds(catalog.reviews ?? []);
+  for (const { transactionId } of joins) joinedRows.add(transactionId);
+
   const incoming = new Map<string, ResolvedRow>();
   const candidates: LinkCandidate[] = [];
   for (const row of survivors) {
@@ -2419,7 +2674,9 @@ export function planImport(
     const windowDays = linkSettings.reviewWindowDays;
     const incomingDays = candidates.map((candidate) => dayNumber(candidate.date));
     const storedSet = storedLinkCandidates({
-      transactions: catalog.transactions,
+      transactions: catalog.transactions.filter(
+        (stored) => typeof stored.id !== 'number' || !joinedRows.has(stored.id)
+      ),
       sources: catalog.sources ?? [],
       categories: catalog.categories,
       people: catalog.people ?? [],
@@ -2926,49 +3183,10 @@ export function planImport(
     loanRole: loanRoleByIndex.get(row.index) ?? null,
   }));
 
-  // 6b. Rows that look like a transaction already here, added in the app or listed by another kind
-  // of source in other words (shared/lookAlikes.ts). They are imported, and named in a note.
-  const ledgerRowOf = (row: ResolvedRow): LedgerRow => ({
-    type: row.type,
-    account: row.accountId,
-    transferAccount: row.transferAccountId,
-    currency: row.currency,
-    amount: row.amount,
-    date: row.date,
-  });
-  const ledgerRowOfStored = (stored: ExistingImportTransaction): LedgerRow => ({
-    type: text(stored.type),
-    account: stored.account_id ?? null,
-    transferAccount: stored.transfer_account_id ?? null,
-    currency: currencyOf(stored.currency, defaultCurrency),
-    amount: Number(stored.amount),
-    date: readImportDate(stored.date) || text(stored.date),
-  });
-  const recognisedAs = new Map<ExistingImportTransaction, LedgerRow[]>();
-  for (const row of resolved) {
-    const stored = matched.get(row.index)?.transaction ?? unsourcedMatch.get(row.index);
-    if (stored) bucketPush(recognisedAs, stored, ledgerRowOf(row));
-  }
-  const sourcesOf = new Map<number, ExistingImportSource[]>();
-  for (const source of catalog.sources ?? []) {
-    if (source.status !== 'deleted' && typeof source.transaction_id === 'number') {
-      bucketPush(sourcesOf, source.transaction_id, source);
-    }
-  }
-  const likeStored = lookAlikes(
-    survivors.map(ledgerRowOf),
-    catalog.transactions.flatMap((stored) => {
-      const sources = sourcesOf.get(stored.id ?? NaN) ?? [];
-      // Imported, by a runtime that has no source for it: where it came from is not known.
-      if (stored.imported && sources.length === 0) return [];
-      return {
-        ...ledgerRowOfStored(stored),
-        item: stored,
-        sources,
-        recognised: recognisedAs.get(stored) ?? [],
-      };
-    }),
-    connection.statement ? 'statement' : 'ledger'
+  // 6b. Rows that look like a transaction already here and did not join it: imported, and named.
+  const imported = new Set(plannedRows.map((row) => row.index));
+  const likeStored = [...lookAlikePairs].filter(
+    ([index]) => imported.has(index) && !joinedIndex.has(index)
   );
 
   // 6c. A statement read into the wrong account: another one has most of its rows already
@@ -3012,9 +3230,13 @@ export function planImport(
   for (const index of deletedBefore) note('deleted_before', index, '');
   for (const index of booked) note('pending_booked', index, '');
   for (const { index } of reverted) note('reverted', index, '');
-  for (const [at, stored] of likeStored) {
-    note('look_alike', survivors[at]!.index, text(stored.description).trim());
+  for (const [index, stored] of likeStored) {
+    note('look_alike', index, text(stored.description).trim());
   }
+  for (const { index, transactionId } of joins) {
+    note('joined', index, text(storedById.get(transactionId)?.description).trim());
+  }
+  for (const { index } of joinLost) note('join_lost', index, '');
   const issues: ImportIssue[] = [];
   // First, a statement whose rows are in another account: everything below is about its rows.
   for (const { picked, other, rows: indices, of } of elsewhere) {
@@ -3220,6 +3442,9 @@ export function planImport(
     links,
     reviews,
     sourceUpdates,
+    joins,
+    joinPairs,
+    joinLost,
     checkedPeriod,
     alreadyWaiting,
     booked,
