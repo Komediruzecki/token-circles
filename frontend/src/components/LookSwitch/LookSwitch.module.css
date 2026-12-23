@@ -17,13 +17,14 @@
 }
 /* On a phone it is one small swatch in the top bar, in the gap before the bar's icons, and the
    four open under it. */
-:global(body:has([data-rail='drawer'])) .switch {
-  /* Midway between the Example data pill (it ends 167 px from the left) and the bar's first
-     icon (184 px from the right), with 4 px or more either side from 390 px up. */
-  top: calc(env(safe-area-inset-top, 0px) + 7px);
-  right: auto;
-  bottom: auto;
-  left: calc(50vw - 23.5px);
+/* Docked in the phone's top bar (LookSwitch.tsx), first among its icons. */
+.switch[data-docked] {
+  position: relative;
+  inset: auto;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  margin-right: 4px;
 }
 :global(body:has([data-rail='drawer'])) .hub {
   width: 30px;

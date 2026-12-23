@@ -5,9 +5,10 @@
  * open from it as a circle; a look chosen opens over the page as a circle from its own disc (a view
  * transition, like the page change), once the ground has drawn the new place.
  */
-import { createSignal, For, onCleanup, onMount } from 'solid-js'
+import { createEffect, createSignal, For, onCleanup, onMount } from 'solid-js'
 import { lookById, LOOKS } from '../../core/looks'
 import { theme } from '../../core/theme'
+import { railMode } from '../OrbitRail/railState'
 import styles from './LookSwitch.module.css'
 
 interface ViewTransitionDoc {
@@ -117,6 +118,39 @@ export default function LookSwitch() {
     onCleanup(() => {
       window.removeEventListener('pointerdown', away, true)
       window.removeEventListener('keydown', key)
+    })
+  })
+
+  // On a phone the switch docks in the top bar, first among its icons: the bar's own row then
+  // keeps it clear of the page's name and the Example data pill, which a fixed place could not
+  // (the name takes the bar once the page scrolls). It goes back where it was off a phone.
+  let home: Node | null = null
+  let homeNext: Node | null = null
+  onMount(() => {
+    home = root?.parentNode ?? null
+    homeNext = root?.nextSibling ?? null
+  })
+  createEffect(() => {
+    const phone = railMode() === 'drawer'
+    let tries = 0
+    let raf = 0
+    const dock = () => {
+      if (!root) return
+      const actions = document.querySelector("[class*='_stripActions_']")
+      if (!actions) {
+        if (tries++ < 30) raf = requestAnimationFrame(dock)
+        return
+      }
+      if (root.parentNode !== actions) actions.prepend(root)
+      root.setAttribute('data-docked', '')
+    }
+    if (phone) dock()
+    else if (root?.hasAttribute('data-docked') && home) {
+      home.insertBefore(root, homeNext && homeNext.parentNode === home ? homeNext : null)
+      root.removeAttribute('data-docked')
+    }
+    onCleanup(() => {
+      cancelAnimationFrame(raf)
     })
   })
 
