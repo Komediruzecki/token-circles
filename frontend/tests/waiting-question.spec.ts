@@ -252,6 +252,8 @@ for (const width of [360, 390, 1280]) {
       )
       await card.getByTestId('waiting-import-answer').click()
       await expect(page.getByText('2 rows imported. Example joint is €66.95 now.')).toBeVisible()
+      // The card's own balance list follows.
+      await expect(page.getByTestId('import-balance-today')).toHaveText('€66.95')
       await expect(card.getByTestId('import-after-waiting-done')).toBeVisible()
       await expect(card.getByTestId('import-after-waiting-done')).toBeFocused()
 
