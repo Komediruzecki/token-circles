@@ -110,7 +110,7 @@ person.
 
 - **The zone:** the app sends its IANA zone (`Intl.DateTimeFormat().resolvedOptions().timeZone`)
   as `X-Time-Zone` on every request (`frontend/src/core/apiFetch.ts`). `readTimeZone` keeps it for
-  the request, and `rememberTimeZone` stores it in `users.time_zone` (migration 0056) on every
+  the request, and `rememberZoneAndLanguage` stores it in `users.time_zone` (migration 0056) on every
   start of the app (`GET /api/auth/me`) and on bills reads. A zone the runtime does not know, or
   an offset such as `+02:00`, is ignored.
 - **A request that sends no zone** (an API token, the MCP endpoint, a signed upload, an app older

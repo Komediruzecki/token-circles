@@ -33,9 +33,9 @@ import type { MailHourZones } from './mailHour';
 
 // Each mail is on its person's calendar and clock. The crons fire on UTC and the Worker's clock is
 // UTC, so "today" and "this month" are read for each person from the zone their app last sent
-// (users.time_zone, local-date.ts rememberTimeZone): the bills due tomorrow, this month's budget,
-// the report's last day and the month a send counts against. A person whose app never sent a zone
-// gets UTC's calendar. Each mail goes in the person's 09:00 hour (mailHour.ts), on an hourly
+// (users.time_zone, local-date.ts rememberZoneAndLanguage): the bills due tomorrow, this month's
+// budget, the report's last day and the month a send counts against. A person whose app never sent
+// a zone gets UTC's calendar. Each mail goes in the person's 09:00 hour (mailHour.ts), on an hourly
 // trigger, and each one's dedup key is the person's date, so a re-fired run sends nothing twice.
 
 /** The zone `u`'s calendar is in: the one their app last sent, or UTC's without one. */
@@ -127,7 +127,7 @@ export interface UserRow {
   plan: string | null;
   notifications_unsubscribed: number | null;
   unsubscribe_token: string | null;
-  /** The zone the app last sent (local-date.ts rememberTimeZone), or none. */
+  /** The zone the app last sent (local-date.ts rememberZoneAndLanguage), or none. */
   time_zone?: string | null;
 }
 

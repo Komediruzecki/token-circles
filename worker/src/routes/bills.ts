@@ -58,7 +58,7 @@ import { missedPayments } from '../billMissed';
 import { isDueDateGoneBy } from '../../../shared/billMissed';
 import { accept, HttpError, refuse } from '../http';
 import * as db from '../db';
-import { localToday, rememberTimeZone, requestTimeZone } from '../local-date';
+import { localToday, rememberZoneAndLanguage, requestTimeZone } from '../local-date';
 import { formatDate } from '../../../shared/dateFormat';
 import {
   carryExpenseStatement,
@@ -136,14 +136,14 @@ async function refusedWords(DB: D1Database, profileId: number, words: string | n
 // the list, the calendar, GET /api/bills/upcoming, the Dashboard and mark-paid, in both runtimes.
 /**
  * checkWritableBillPayments for the caller's `pids` on `today`, first keeping the zone the app sent
- * for the bills reminder cron (local-date.ts rememberTimeZone).
+ * for the bills reminder cron (local-date.ts rememberZoneAndLanguage).
  */
 async function checkForRequest(c: Context<AppEnv>, pids: readonly number[], today: string) {
   // Kept as the match is: a failure is logged, and the read still answers.
   try {
-    await rememberTimeZone(c);
+    await rememberZoneAndLanguage(c);
   } catch (e) {
-    console.error('[bills] keeping the time zone failed:', (e as Error).message);
+    console.error('[bills] keeping the time zone and language failed:', (e as Error).message);
   }
   return checkWritableBillPayments(c.env.DB, c.get('userId'), pids, today);
 }

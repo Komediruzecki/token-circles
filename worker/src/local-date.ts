@@ -3,6 +3,7 @@ import { calendarDateIn, isTimeZone, wallClockIn } from '../../shared/calendarDa
 import { addCalendarMonths } from '../../shared/calendarMonths';
 import { HttpError } from './http';
 import type { AppEnv } from './index';
+import { languageToKeep } from './request-language';
 
 // The person's calendar, for a Worker whose clock is UTC.
 //
@@ -78,18 +79,27 @@ export async function mailZoneFor(
 }
 
 /**
- * Keeps the zone the app sent on the caller's user row (users.time_zone, migration 0056), for the
- * crons, which have no request to read a calendar from: the reminder mails and the week-one mails
- * read each person's date from it. GET /api/auth/me keeps it on every start of the app, and the
- * bills reads keep it too. A request with no zone this runtime knows leaves the stored one as it
- * is. Writes only when the zone changed.
+ * Keeps the zone and the language the app sent on the caller's user row (users.time_zone, migration
+ * 0056, and users.language, 0079), for what has no request to read them from. The crons read each
+ * person's date from the zone, for the reminder mails and the week-one mails; the mails will be in
+ * the language once they are translated. GET /api/auth/me keeps both on every start of the app, and
+ * the bills reads keep them too. A request that names no zone this runtime knows, or no language
+ * this Worker has, leaves the stored one as it is. One statement for the two, which writes only
+ * when one of them changed.
  */
-export async function rememberTimeZone(c: Context<AppEnv>): Promise<void> {
+export async function rememberZoneAndLanguage(c: Context<AppEnv>): Promise<void> {
   const sent = c.req.header(TIME_ZONE_HEADER);
+  const zone = isTimeZone(sent) ? sent : null;
+  const language = languageToKeep(c);
   const userId = c.get('userId');
-  if (!isTimeZone(sent) || !userId) return;
-  await c.env.DB.prepare('UPDATE users SET time_zone = ? WHERE id = ? AND time_zone IS NOT ?')
-    .bind(sent, userId, sent)
+  if ((zone === null && language === null) || !userId) return;
+  await c.env.DB.prepare(
+    `UPDATE users
+        SET time_zone = COALESCE(?1, time_zone), language = COALESCE(?2, language)
+      WHERE id = ?3
+        AND (time_zone IS NOT COALESCE(?1, time_zone) OR language IS NOT COALESCE(?2, language))`
+  )
+    .bind(zone, language, userId)
     .run();
 }
 

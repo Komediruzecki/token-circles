@@ -78,8 +78,8 @@ The app sends its IANA zone on every request as `X-Time-Zone: Europe/Zagreb`
 The zone arithmetic is `shared/calendarDate.ts`, which keeps one formatter per zone (case-blind,
 at most 256 of them, because the header arrives before sign-in).
 
-The zone is kept on the account too: `rememberTimeZone` writes `users.time_zone` on every start
-of the app (`GET /api/auth/me`) and on bills reads. A signed-in request that sends no usable
+The zone is kept on the account too: `rememberZoneAndLanguage` writes `users.time_zone` on every
+start of the app (`GET /api/auth/me`) and on bills reads. A signed-in request that sends no usable
 header (an API token, an `/api/v1/import` upload, an MCP client, an app older than the header)
 reads that stored zone, through the check that let it in (`fallBackToStoredZone`). The scheduled
 jobs have no caller, so they read it per person: the reminder mails, the week-one mails, and the

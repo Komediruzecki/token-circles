@@ -160,7 +160,7 @@ async function forgetStoredZone(): Promise<void> {
   await env.DB.prepare('UPDATE users SET time_zone = NULL WHERE id = ?').bind(USER).run();
 }
 
-/** The zone the person's app last sent, as rememberTimeZone keeps it. */
+/** The zone the person's app last sent, as rememberZoneAndLanguage keeps it. */
 async function storeZone(zone: string): Promise<void> {
   await env.DB.prepare('UPDATE users SET time_zone = ? WHERE id = ?').bind(zone, USER).run();
 }
