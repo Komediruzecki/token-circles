@@ -52,6 +52,7 @@ import { sameJson } from '../../core/bankImport/earlierBuiltInRules'
 import { loadBankImportMemory, rememberBankImportChoice } from '../../core/bankImport/memory'
 import { savedFormerNames } from '../../core/bankImport/rulesCheck'
 import { autoDetectMapping, resolveHeaderMapping } from '../../core/importMapping'
+import { saveFile } from '../../utils/saveFile'
 import { createCategoryReview, pickName } from '../categoryReview/review'
 import { factsOf, filingByRow, NO_CATEGORY, NO_FACTS } from './filingRows'
 import { importAction as importActionOf } from './importAction'
@@ -2350,15 +2351,7 @@ export function createImportFlow(opts: ImportFlowOptions = {}) {
       const text = await res.text()
       const mime = format === 'csv' ? 'text/csv;charset=utf-8' : 'application/json;charset=utf-8'
       const filename = format === 'csv' ? 'bank-import-rules.csv' : 'bank-import-rules.json'
-      const blob = new Blob([text], { type: mime })
-      const url = URL.createObjectURL(blob)
-      const a = document.createElement('a')
-      a.href = url
-      a.download = filename
-      document.body.appendChild(a)
-      a.click()
-      a.remove()
-      URL.revokeObjectURL(url)
+      saveFile(new Blob([text], { type: mime }), filename)
       return { ok: true }
     } catch (err) {
       return {

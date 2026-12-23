@@ -3,6 +3,7 @@
  * realistic rows covering every column the importer maps, so a user can see the
  * exact expected shape (and re-import the file as a test).
  */
+import { saveFile } from '../../utils/saveFile'
 
 const TEMPLATE_HEADER = [
   'Date',
@@ -333,10 +334,5 @@ const TEMPLATE_ROWS: string[][] = [
 export function downloadSampleTemplate() {
   const csv = [TEMPLATE_HEADER, ...TEMPLATE_ROWS].map((r) => r.join(',')).join('\n')
   const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' })
-  const url = URL.createObjectURL(blob)
-  const a = document.createElement('a')
-  a.href = url
-  a.download = 'finance_import_template.csv'
-  a.click()
-  URL.revokeObjectURL(url)
+  saveFile(blob, 'finance_import_template.csv')
 }

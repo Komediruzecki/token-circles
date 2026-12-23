@@ -14,6 +14,7 @@
  * Both of those shipped at once and every Share ended in "Could not build the share card".
  */
 import { medallionSvg } from '../../components/BadgeMedallion'
+import { saveFile } from '../../utils/saveFile'
 import { achievementById, BANDS } from './definitions'
 import type { AchievementId } from './definitions'
 
@@ -111,13 +112,7 @@ export async function shareOrSave(
     await nav.share({ files: [file], title: words.title, text: words.text })
     return 'shared'
   }
-  const a = document.createElement('a')
-  a.href = URL.createObjectURL(png)
-  a.download = name
-  a.click()
-  setTimeout(() => {
-    URL.revokeObjectURL(a.href)
-  }, 10_000)
+  saveFile(png, name)
   return 'downloaded'
 }
 

@@ -39,6 +39,7 @@ import {
 import { theme } from '../../core/theme'
 import { loadChartExportSettings } from '../../utils/chartExportSettings'
 import { localToday } from '../../utils/period'
+import { saveFile } from '../../utils/saveFile'
 import { createBaseCurrencyForm } from '../baseCurrencyForm'
 import {
   createAccountEmailForm,
@@ -782,13 +783,7 @@ export function createSettingsState() {
 
       if (!response.ok) throw new Error('Export failed')
 
-      const blob = await response.blob()
-      const url = URL.createObjectURL(blob)
-      const a = document.createElement('a')
-      a.href = url
-      a.download = `finance-backup-all-profiles-${localToday()}.json`
-      a.click()
-      URL.revokeObjectURL(url)
+      saveFile(await response.blob(), `finance-backup-all-profiles-${localToday()}.json`)
 
       // A receipt whose stored file has gone missing no longer fails the whole export — but the
       // user has to be told, because the one thing a backup must never do is look complete when
@@ -816,13 +811,7 @@ export function createSettingsState() {
         headers: exportProfileHeaders(),
       })
       if (!response.ok) throw await apiErrorFrom(response)
-      const blob = await response.blob()
-      const url = URL.createObjectURL(blob)
-      const a = document.createElement('a')
-      a.href = url
-      a.download = `${type}-${profileFileLabel()}-${localToday()}.${fmt}`
-      a.click()
-      URL.revokeObjectURL(url)
+      saveFile(await response.blob(), `${type}-${profileFileLabel()}-${localToday()}.${fmt}`)
     } catch (error) {
       // A selection that takes in a profile shared as totals only: say why, not just that it failed.
       if (isTotalsOnlyRefusal(error)) toast(TOTALS_ONLY_REASON, 'info')
