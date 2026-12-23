@@ -558,7 +558,8 @@
   line-height: 20px;
 }
 
-/* A figure wider than the screen (larger text) breaks onto a second line rather than run off it. */
+/* A figure wider than the screen (larger text) breaks before its cents (GrossNet.tsx, Figure), or
+   anywhere when even that is too wide, rather than run off it. */
 .big {
   margin: 0;
   font-family: var(--font-display);
@@ -693,11 +694,11 @@
   display: none;
 }
 
-/* No room beside the coins: every line keeps its words above them. */
+/* No room beside the coins: every line keeps its words above them, however tall the words are. */
 .stack .part {
   align-items: flex-start;
   min-height: calc(var(--roll) + 64px);
-  padding-top: 8px;
+  padding: 8px 0 calc(var(--roll) + 15px);
 }
 
 .stack .part .coins {
@@ -961,6 +962,17 @@
   /* The dearest job there is keeps its name, its i and its amount on one line. */
   .row .what {
     font-size: 15px;
+  }
+}
+
+/* Larger text on a small phone (`ch` grows with it): the salary's amount goes under its name. */
+@container (width < 20ch) {
+  .salary {
+    flex-wrap: wrap;
+  }
+
+  .salary b {
+    margin-left: auto;
   }
 }
 

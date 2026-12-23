@@ -2,7 +2,7 @@
  * The seven circles, each round the ones before it (growthShape.ts), with the words that stand in them.
  * Each circle's words are its link, `#progress/<n>`: a fingertip tall, and no two overlap.
  */
-import { createMemo, For, Show } from 'solid-js'
+import { createMemo, createSignal, For, onCleanup, onMount, Show } from 'solid-js'
 import { PILLS } from '../../../../shared/guidance/ledger'
 import { circleHash } from '../../core/progressRoute'
 import styles from './Growth.module.css'
@@ -10,6 +10,9 @@ import { growthOf, toneOf, tookThatFits } from './growthShape'
 import type { JSX } from 'solid-js'
 import type { PathCircle } from '../../../../shared/guidance/path'
 import type { GrowthSize } from './growthShape'
+
+/** The height of the unseen line in Growth.module.css, in px, at the usual text size. */
+const LINE = 20
 
 export default function Growth(props: {
   circles: readonly PathCircle[]
@@ -19,7 +22,22 @@ export default function Growth(props: {
   /** Draw it growing: once, when the page first opens. */
   grow: boolean
 }): JSX.Element {
-  const art = createMemo(() => growthOf(props.circles, { size: props.size, width: props.width }))
+  /** How much larger the browser draws the words than the CSS asks: a phone set to larger text. */
+  const [text, setText] = createSignal(1)
+  let line!: HTMLElement
+  onMount(() => {
+    if (typeof ResizeObserver === 'undefined') return
+    const watch = new ResizeObserver(() => {
+      setText(line.getBoundingClientRect().height / LINE || 1)
+    })
+    watch.observe(line)
+    onCleanup(() => {
+      watch.disconnect()
+    })
+  })
+  const art = createMemo(() =>
+    growthOf(props.circles, { size: props.size, width: props.width, text: text() })
+  )
   const done = () => props.circles.filter((c) => c.state === 'reached').length
   /** Wider than its column, the drawing runs off both sides of it. */
   const runsOver = () => art().width > props.width
@@ -33,6 +51,9 @@ export default function Growth(props: {
       data-over={runsOver() ? '' : undefined}
       style={{ height: `${art().height}px` }}
     >
+      <i ref={line} class={styles.line} aria-hidden="true">
+        0
+      </i>
       <div class={styles.inside} style={{ width: `${art().width}px`, height: `${art().height}px` }}>
         <svg
           viewBox={`0 0 ${art().width} ${art().height}`}
@@ -105,7 +126,7 @@ export default function Growth(props: {
                 <Show
                   when={
                     circle().state === 'reached'
-                      ? tookThatFits(circle().took, ring(), props.size)
+                      ? tookThatFits(circle().took, ring(), props.size, text())
                       : circle().under
                   }
                 >

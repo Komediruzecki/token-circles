@@ -91,11 +91,15 @@ export type GrowthSize = 'phone' | 'wide'
 const scaleFor = (size: GrowthSize, width: number): number =>
   size === 'wide' ? 1.32 : width < 370 ? 1 : Math.min(1.12, (width - 12) / 378)
 
+/**
+ * `text` is how much larger the browser draws the words than the CSS asks (1 at the usual size, 2
+ * for a phone set to 200%): the circles grow with them, so no words lie over the next circle's.
+ */
 export function growthOf(
   circles: readonly PathCircle[],
-  { size, width }: { size: GrowthSize; width: number }
+  { size, width, text = 1 }: { size: GrowthSize; width: number; text?: number }
 ): GrowthDrawing {
-  const k = scaleFor(size, width)
+  const k = scaleFor(size, width) * text
   let sum = 0
   const sizes = circles.map((c, i) => {
     const [tall, room] = ROOM[c.state][i]
@@ -124,7 +128,7 @@ export function growthOf(
       top: n2(top),
       height: n2(next - top),
       pad: n2(pad),
-      width: n2(Math.min(dia * 0.86, 300 * k)),
+      width: n2(Math.min(dia * 0.86, 300 * k, text > 1 ? width : Infinity)),
     }
     const lines: GrowthLine[] = [{ r: n2(dia / 2), edge: true }]
     let figurePx: number | null = null
@@ -135,15 +139,15 @@ export function growthOf(
       }
     }
     if (c.state === 'current') {
-      const wordsScale = size === 'wide' ? k : 1
+      const wordsScale = size === 'wide' ? k : text
       // The height the words begin at, from the point below.
       const words = dia - pad - WORDS * wordsScale - 1
       const long = (c.at?.length ?? 0) * FIGURE_CHAR
       const room = Math.min(across(dia, dia - pad - 48 * wordsScale), width) - 24
-      if (long * FIGURE_PX[size] > room) {
-        figurePx = Math.max(SMALLEST_FIGURE, Math.floor(room / long))
+      if (long * FIGURE_PX[size] * text > room) {
+        figurePx = Math.max(SMALLEST_FIGURE, Math.floor(room / long / text))
       }
-      const amount = (long * (figurePx ?? FIGURE_PX[size])) / 2 + 10
+      const amount = (long * (figurePx ?? FIGURE_PX[size]) * text) / 2 + 10
       const ray = Math.atan(Math.max((i > 0 ? 74 : 70) * k, amount) / words)
       const steps = c.months === null ? STEPS : 12
       const from = i > 0 ? inside : 14 * k
@@ -164,16 +168,17 @@ const SMALL_CHAR = { phone: 6.3, wide: 7.4 }
 
 /**
  * What a reached circle took, as much of it as fits across: "€881 left a month", else
- * "€881 left", else nothing. The circle's own sheet always says it whole.
+ * "€881 left", else nothing. The circle's own sheet always says it whole. `text` as in `growthOf`.
  */
 export function tookThatFits(
   took: string | null,
   ring: GrowthRing,
-  size: GrowthSize
+  size: GrowthSize,
+  text = 1
 ): string | null {
   if (took === null) return null
   const room = ring.label.width - 8
-  const fits = (text: string): boolean => text.length * SMALL_CHAR[size] <= room
+  const fits = (words: string): boolean => words.length * SMALL_CHAR[size] * text <= room
   if (fits(took)) return took
   const short = took.replace(/ (?:a month|put by|in reach|reached)$/, '')
   return fits(short) ? short : null

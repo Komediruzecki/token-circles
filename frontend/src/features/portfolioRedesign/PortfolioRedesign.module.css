@@ -226,9 +226,10 @@
   flex-direction: column;
 }
 
-/* The name, its value and the arrow on one line; when the shares and price don't fit beside the
-   value (larger text) the value and the arrow go under them. The name gives way to its ellipsis
-   (contain: inline-size), the shares and price never do. */
+/* The name, its value and the arrow on one line. Short of room, the shares and price take two
+   lines, and when even the price alone doesn't fit beside the value (larger text) the value and
+   the arrow go under them together. The name gives way to its ellipsis (contain: inline-size),
+   the shares and price never do. */
 .mobileHoldingRow {
   display: flex;
   flex-wrap: wrap;
@@ -252,11 +253,18 @@
   contain: inline-size;
 }
 
-.mobileHoldingRow > .mobileAmountCol {
+.mobileHoldingRow .holdingMeta {
+  white-space: normal;
+}
+
+.mobileEnd {
+  display: flex;
+  align-items: center;
+  gap: 10px;
   margin-inline-start: auto;
 }
 
-.mobileHoldingRow > .chev {
+.mobileEnd > .chev {
   width: 14px;
 }
 

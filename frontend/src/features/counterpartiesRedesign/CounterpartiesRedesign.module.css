@@ -234,6 +234,7 @@
   display: flex;
   flex-direction: column;
   min-width: 0;
+  container: flow-meridian / inline-size;
 }
 
 .meridianHead {
@@ -1235,10 +1236,14 @@
     width: 100%;
   }
 
+  /* Thirds, until a tab's words are wider than its third (larger text): then the bar scrolls
+     sideways, as on Budgets. */
   .cpTabWrap > div {
-    width: 100%;
+    flex-shrink: 0;
+    width: max-content;
+    min-width: 100%;
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(max-content, 1fr));
   }
 
   .cpTabWrap button {
@@ -1290,9 +1295,11 @@
     gap: 2px;
   }
 
+  /* The amounts' column grows with larger text, by characters: every row the same, so the middle
+     line stays one line. */
   .meridianHead,
   .meridianRow {
-    grid-template-columns: 96px minmax(0, 1fr) 64px;
+    grid-template-columns: 96px minmax(0, 1fr) max(64px, 5.5ch);
     gap: 6px;
   }
 
@@ -1400,7 +1407,32 @@
 
   .meridianHead,
   .meridianRow {
-    grid-template-columns: 84px minmax(0, 1fr) 58px;
+    grid-template-columns: 84px minmax(0, 1fr) max(58px, 5.5ch);
+  }
+}
+
+/* Larger text: `ch` grows with it, so the chart is few characters wide. The bars go under the name
+   and the net amount, over the chart's whole width. */
+@container flow-meridian (width < 26ch) {
+  .meridianHead,
+  .meridianRow {
+    grid-template-columns: minmax(0, 1fr) max-content;
+  }
+
+  .meridianRow {
+    height: auto;
+    padding-block: 6px;
+    row-gap: 2px;
+  }
+
+  .meridianAxisPair,
+  .meridianTrack {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+
+  .meridianTrack {
+    height: 24px;
   }
 }
 

@@ -320,3 +320,12 @@
     height: 44px;
   }
 }
+
+/* On a phone a cell of the strip is as wide as its words (RedesignShell.module.css, .kpiStrip). A
+   goal's name is the person's own, of any length: it wraps inside its half. */
+@media (max-width: 768px) {
+  .reachedName.reachedName {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
