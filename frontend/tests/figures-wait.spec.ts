@@ -10,8 +10,8 @@
  * the reads are let go.
  */
 import { expect, test } from '@playwright/test'
-import { E2E_BASE } from './test-helpers'
-import type { Locator, Page, Route } from '@playwright/test'
+import { E2E_BASE, wordsOnScreen } from './test-helpers'
+import type { Page, Route } from '@playwright/test'
 
 /** The reads the shell needs to draw a page at all. Every other /api read is held. */
 const BOOT_READS = new Set(['/api/auth/me', '/api/profiles', '/api/settings'])
@@ -131,6 +131,49 @@ const PAGES: PageCase[] = [
     },
   },
   {
+    name: 'Bills & Subscriptions',
+    route: 'bills',
+    container: 'bills',
+    header: 'bills-header',
+    busy: ['bills-kpi-strip'],
+    never: [/All paid/, /Nothing due/, /Loading\.\.\./],
+    landed: async (page) => {
+      await landing(page.getByTestId('kpi-monthly-pace')).toContainText(CURRENCY)
+      await landing(page.getByTestId('recurring-row').first()).toBeVisible()
+    },
+  },
+  {
+    name: 'Budgets',
+    route: 'budgets',
+    container: 'budgets',
+    header: 'budgets-header',
+    never: [/No budgets/, /Loading\.\.\./],
+    landed: async (page) => {
+      await landing(page.getByTestId('budget-summary')).toContainText(CURRENCY)
+    },
+  },
+  {
+    name: 'Analytics',
+    route: 'analytics',
+    container: 'analytics',
+    header: 'analytics-header',
+    never: [/No analytics data/, /Loading\.\.\./],
+    landed: async (page) => {
+      await landing(page.getByTestId('analytics-kpi-strip')).toContainText(CURRENCY)
+    },
+  },
+  {
+    name: 'Tags',
+    route: 'tags',
+    container: 'tags',
+    header: 'tags-summary',
+    busy: ['tags-summary'],
+    never: [/Loading\.\.\.\s*$/],
+    landed: async (page) => {
+      await landing(page.getByTestId('tags-summary')).toContainText(CURRENCY)
+    },
+  },
+  {
     name: 'Import',
     route: 'import',
     container: 'import',
@@ -181,9 +224,6 @@ async function holdReads(page: Page): Promise<() => Promise<void>> {
   }
 }
 
-/** The page's own words: its container, without the shell around it. */
-const pageText = async (container: Locator): Promise<string> => container.innerText()
-
 const VIEWPORTS = [
   { width: 390, height: 844 },
   { width: 1280, height: 800 },
@@ -205,7 +245,7 @@ for (const viewport of VIEWPORTS) {
         await page.waitForTimeout(1_000)
 
         const container = page.locator(`[data-page-container="${c.container}"]`)
-        const text = await pageText(container)
+        const text = await wordsOnScreen(container)
         expect(text, 'an amount').not.toMatch(CURRENCY)
         expect(text, 'a zero count').not.toMatch(/(^|[^\d.,:])0 [a-z]/im)
         expect(text, 'a count of nothing').not.toMatch(/\(0\)/)

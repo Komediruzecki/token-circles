@@ -8,7 +8,7 @@
  * and presses Try again.
  */
 import { expect, test } from '@playwright/test'
-import { E2E_BASE } from './test-helpers'
+import { E2E_BASE, wordsOnScreen } from './test-helpers'
 import type { Page } from '@playwright/test'
 
 interface FailedList {
@@ -134,8 +134,9 @@ const LISTS: FailedList[] = [
     words: /Who owes whom didn't load\./,
     never: /All settled|second profile/,
     landed: async (page) => {
-      await landing(page.getByTestId('who-owes-whom-card')).toContainText(
-        /All settled|second profile|owes/
+      await landing(page.getByTestId('who-owes-whom-failed')).toHaveCount(0)
+      await expect(page.getByTestId('who-owes-whom-card')).toContainText(
+        /All settled|second profile|owes /
       )
     },
   },
@@ -164,6 +165,21 @@ const LISTS: FailedList[] = [
     landed: async (page) => {
       await landing(page.getByTestId('tags-load-error')).toHaveCount(0)
       await landing(page.locator('[data-figure="failed"]')).toHaveCount(0)
+    },
+  },
+  {
+    name: 'the bills',
+    route: 'bills',
+    fails: '/api/bills',
+    said: 'bills-load-error',
+    retry: async (page) => {
+      await page.getByTestId('bills-load-error').getByRole('button').click()
+    },
+    words: /Your bills and subscriptions didn't load\./,
+    never: /No bills or subscriptions yet|All paid|Nothing due|[€$£]\s?0/,
+    landed: async (page) => {
+      await landing(page.getByTestId('recurring-row').first()).toBeVisible()
+      await expect(shown(page).locator('[data-figure="failed"]')).toHaveCount(0)
     },
   },
   {
@@ -236,7 +252,7 @@ for (const viewport of [
         const said = page.getByTestId(list.said)
         await landing(said).toBeVisible()
         await expect(said).toContainText(list.words)
-        const text = `${await shown(page).innerText()}\n${await said.innerText()}`
+        const text = `${await wordsOnScreen(shown(page))}\n${await said.innerText()}`
         expect(text).not.toMatch(list.never)
 
         mend()

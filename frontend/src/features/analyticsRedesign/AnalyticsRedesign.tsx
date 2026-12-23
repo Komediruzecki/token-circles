@@ -59,7 +59,7 @@ import InfoTip, { InfoTipRow } from '../../components/InfoTip'
 import PageTitle from '../../components/PageTitle'
 import TraceDrawer from '../../components/TraceDrawer'
 import { TotalsOnlyNote, WidgetBoundary } from '../../components/WidgetBoundary'
-import { answered } from '../../core/answered'
+import { answered, firstReadOut } from '../../core/answered'
 import { api, apiHouseholdGet, formatCurrency, getLocalCurrency, listRows } from '../../core/api'
 import { householdProfileIds } from '../../core/apiProfileScope'
 import { getProfileVersion, setPage, useAppState } from '../../core/appStore'
@@ -290,7 +290,7 @@ export default function AnalyticsRedesign() {
 
   createEffect(() => {
     const id = selectedTagId()
-    const list = tags.latest
+    const list = answered(tags)
     if (id !== null && !tags.loading && list && !list.some((t) => t.id === id)) {
       setSelectedTagId(null)
     }
@@ -411,12 +411,14 @@ export default function AnalyticsRedesign() {
   )
 
   const monthlyRows = (): MonthlyStatsRow[] =>
-    monthlyRes.state === 'errored' || monthlyRes.error ? [] : (monthlyRes.latest ?? [])
+    monthlyRes.error ? [] : (answered(monthlyRes) ?? [])
   const expenseCatsData = (): CategoryTrendsResponse | undefined =>
-    expenseCatsRes.state === 'errored' || expenseCatsRes.error ? undefined : expenseCatsRes.latest
+    expenseCatsRes.error ? undefined : answered(expenseCatsRes)
   const cashFlowData = (): CashFlowReply | undefined => answered(cashFlowRes)
   const heatmapData = (): HeatmapResponse | undefined =>
-    heatmapRes.state === 'errored' || heatmapRes.error ? undefined : heatmapRes.latest
+    heatmapRes.error ? undefined : answered(heatmapRes)
+  /** The cards come in together: none says there is nothing while its own read is out. */
+  const opening = () => firstReadOut(monthlyRes, previousRes, expenseCatsRes, heatmapRes)
   const hasVisibleError = () =>
     Boolean(
       monthlyRes.error ||
@@ -426,12 +428,12 @@ export default function AnalyticsRedesign() {
     )
 
   createEffect(() => {
-    if (!monthlyRes.loading && !expenseCatsRes.loading) {
-      signalPageReady('analytics')
-    }
+    if (!opening()) signalPageReady('analytics')
   })
 
-  const availableYears = createMemo(() => availableYearList(yearsData.latest ?? [], selectedYear()))
+  const availableYears = createMemo(() =>
+    availableYearList(answered(yearsData) ?? [], selectedYear())
+  )
 
   // The year before or after the one shown. From a month or a range, the year of the month it
   // opens on is the one shown (selectedYear), so the arrows leave it for the years either side.
@@ -451,7 +453,7 @@ export default function AnalyticsRedesign() {
   const activeTag = createMemo(() => {
     const tid = selectedTagId()
     if (tid === null) return null
-    return (tags.latest ?? []).find((t) => t.id === tid) ?? null
+    return (answered(tags) ?? []).find((t) => t.id === tid) ?? null
   })
 
   // The months the monthly charts draw, and the months of the period's days.
@@ -478,7 +480,7 @@ export default function AnalyticsRedesign() {
     avgMonths() > 1 ? `${wholeMoney(perMonthOf(total))} / mo avg` : periodText()
 
   const prevYearKept = createMemo<number | null>(() => {
-    const rows = previousRes.latest
+    const rows = answered(previousRes)
     if (!rows || rows.length === 0) return null
     return rows.reduce((sum, r) => sum + ((r.income ?? 0) - (r.expense ?? 0)), 0)
   })
@@ -1009,7 +1011,7 @@ export default function AnalyticsRedesign() {
             <option value="" selected={selectedTagId() === null}>
               All tags
             </option>
-            <For each={tags.latest ?? []}>
+            <For each={answered(tags) ?? []}>
               {(tag) => (
                 <option value={String(tag.id)} selected={selectedTagId() === tag.id}>
                   #{tag.name}
@@ -1058,7 +1060,7 @@ export default function AnalyticsRedesign() {
       </Show>
 
       <Show
-        when={!monthlyRes.loading || hasYearData() || hasVisibleError()}
+        when={!opening() && (!monthlyRes.loading || hasYearData() || hasVisibleError())}
         fallback={
           <div class={shell.pageGrid} data-test-id="loading-state" aria-busy="true">
             <div class={`${shell.card} ${shell.c12}`}>

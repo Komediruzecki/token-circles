@@ -242,3 +242,20 @@ export async function openOnProfile(
   )
   await page.goto(url, { waitUntil: 'domcontentloaded' })
 }
+
+/**
+ * The words on screen in `part`. `innerText` alone also has those of a dialog that is shut but
+ * stays on the page, faded out and inert: Bills' catalog, with a price in every row.
+ */
+export async function wordsOnScreen(part: Locator): Promise<string> {
+  return part.evaluate((el) => {
+    const shut = [...el.querySelectorAll<HTMLElement>('[inert]')]
+    const was = shut.map((dialog) => dialog.style.display)
+    for (const dialog of shut) dialog.style.display = 'none'
+    const words = (el as HTMLElement).innerText
+    shut.forEach((dialog, i) => {
+      dialog.style.display = was[i] ?? ''
+    })
+    return words
+  })
+}
