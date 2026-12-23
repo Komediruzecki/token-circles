@@ -1,0 +1,20 @@
+/* One line between two rows, not one each. */
+.list li + li a {
+  margin-top: 0;
+  border-top: 0;
+}
+
+/* The word stays whole beside a title that wraps (larger text). */
+.list a > span {
+  flex: none;
+}
+
+.list .hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

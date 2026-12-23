@@ -136,6 +136,12 @@ describe('Progress page', () => {
     expect(document.querySelector('[role="tooltip"]')!.textContent).toContain('Nothing leaves it')
   })
 
+  it('ends with the articles', async () => {
+    const c = await mount(() => <Progress />)
+    const sections = [...c.querySelectorAll('section')].map((s) => s.dataset.testId)
+    expect(sections.slice(-2)).toEqual(['progress-badges', 'progress-articles'])
+  })
+
   it('says what the badge rail says when no streak is running', async () => {
     const snap = (globalThis as never as { __snap: { streak?: number } }).__snap
     snap.streak = 0

@@ -50,11 +50,18 @@ const opens = (article: ArticleId) => ({
 
 describe('an article link', () => {
   it('opens the article in a new tab, named by its title, and says so to a screen reader', () => {
-    const c = mount(() => <ArticleLink article="one-month" />)
+    const c = mount(() => <ArticleLink article="token-circles" />)
     const a = c.querySelector<HTMLAnchorElement>('a')!
-    expect(links(c)).toEqual([opens('one-month')])
-    expect(a.textContent).toBe(`${ARTICLES['one-month'].title} (article, opens in a new tab)`)
+    expect(links(c)).toEqual([opens('token-circles')])
+    expect(a.textContent).toBe(`${ARTICLES['token-circles'].title} (article, opens in a new tab)`)
     expect(a.querySelector('svg')!.getAttribute('aria-hidden')).toBe('true')
+  })
+
+  it('tells a screen reader when what opens is a lesson', () => {
+    const c = mount(() => <ArticleLink article="one-month" />)
+    expect(c.querySelector('a')!.textContent).toBe(
+      `${ARTICLES['one-month'].title} (lesson, opens in a new tab)`
+    )
   })
 
   it('opens it on the about site the build names (A20), so dev links to dev', () => {

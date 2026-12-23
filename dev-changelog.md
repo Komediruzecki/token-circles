@@ -9,6 +9,18 @@ All notable changes to Token Circles are documented here. The format is based on
 
 ## [Unreleased]
 
+### Every article is on Progress
+
+- **Why.** The app linked three articles, each only where it answered something: a Getting started
+  step, Your next step, a circle's months on file, a month in the red. Such a link goes once its step
+  is done, and "What Token Circles is" was linked nowhere.
+- **The list** (`features/progress/ArticlesPart.tsx`) is the last part of Progress: a row per entry of
+  `ARTICLES` (`shared/articles.ts`), in the site's order, on the about site the build names. The new id
+  is `token-circles`.
+- **Lessons.** The about site opens three of the four as lessons since its 0.3.0. `lesson` in `ARTICLES`
+  says which: their rows say Lesson, and `ArticleLink` tells a screen reader "lesson", not "article".
+  The site's own tests pin the same four files and the same three lessons.
+
 ### The sender's name and postal address in every mail
 
 - **Why.** US CAN-SPAM wants "a valid physical postal address of the sender" in commercial mail

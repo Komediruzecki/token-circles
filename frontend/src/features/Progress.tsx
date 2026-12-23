@@ -37,6 +37,7 @@ import {
 } from '../core/progressRoute'
 import { scrollAndHold } from '../core/scrollAndHold'
 import { spotlightActive, spotlightStep, tourSteps } from '../core/spotlightStore'
+import ArticlesPart from './progress/ArticlesPart'
 import BadgeSheet, { AlbumSheet } from './progress/BadgeSheet'
 import BadgesPart from './progress/BadgesPart'
 import CircleSheet from './progress/CircleSheet'
@@ -437,6 +438,7 @@ export default function Progress(): JSX.Element {
         <YearsPart data={data} width={yearsWidth()} tall={size() === 'wide' ? 150 : 88} />
         <Show when={data.partIsIn('badges')}>
           <BadgesPart data={data} shown={size() === 'wide' ? 8 : 4} />
+          <ArticlesPart />
         </Show>
       </div>
 
