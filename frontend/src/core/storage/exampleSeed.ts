@@ -1384,7 +1384,13 @@ export function planExampleProfile(
         for (const bill of bills) {
           if (bill.category === 'Housing' || bill.frequency !== 'monthly') continue
           if (BANK_TEXT[bill.name]) continue
-          if (!bill.last_paid_date.startsWith(monthStr)) continue
+          if (!bill.last_paid_date.startsWith(monthStr)) {
+            // The bill is still to come, so its category's row is what the category spends on the
+            // rest: named "Car insurance", it asked to be the Car Insurance bill's payment.
+            const rest = spending.find((r) => r.category === bill.category && !('payee' in r))
+            if (rest && REMAINDER[bill.category]) rest.description = REMAINDER[bill.category]
+            continue
+          }
           takeFrom(spending, bill.category, bill.amount)
           spending.push({
             category: bill.category,
