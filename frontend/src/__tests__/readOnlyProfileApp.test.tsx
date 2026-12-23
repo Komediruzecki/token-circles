@@ -143,10 +143,14 @@ async function mountOn(profileId: number) {
   localStorage.setItem('selectedProfileIds', JSON.stringify([profileId]))
   const { App } = await import('../App')
   dispose = render(() => <App />, host)
-  await vi.waitFor(() => {
-    expect(state.currentProfile?.id).toBe(profileId)
-    expect(byTestId('profile-dropdown-btn')).not.toBeNull()
-  })
+  // The whole App starts here: a second is too short for it while every test file runs at once.
+  await vi.waitFor(
+    () => {
+      expect(state.currentProfile?.id).toBe(profileId)
+      expect(byTestId('profile-dropdown-btn')).not.toBeNull()
+    },
+    { timeout: 10_000 }
+  )
   await settle()
 }
 
