@@ -39,6 +39,7 @@
 @import './themes/look-patina-light.css';
 @import './themes/look-ground.css';
 @import './themes/look-surfaces.css';
+@import './themes/look-motion.css';
 
 /* Primary-button skin, defined once. Every page's own .btn-primary rule consumes these;
    before this the recipe was pasted into thirteen stylesheets and, in twelve of them,

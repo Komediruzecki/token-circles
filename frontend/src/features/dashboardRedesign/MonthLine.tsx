@@ -1,0 +1,178 @@
+/**
+ * Prototype: the month line, the first line on the Dashboard. The line is the month shown, a mark
+ * stands on each day a bill falls due, and the look's traveller runs to today and stays there as
+ * the coin. Past months are lit to their end; a month to come has no coin yet.
+ */
+import { createMemo, For, onCleanup, onMount, Show } from 'solid-js'
+import { reducedMotion, runTraveller, watchDivider } from '../../components/dividerMotion'
+import { nextDue } from '../billDue'
+import styles from './MonthLine.module.css'
+import type { Bill } from '../../types/models'
+
+const MONTHS = [
+  'January',
+  'February',
+  'March',
+  'April',
+  'May',
+  'June',
+  'July',
+  'August',
+  'September',
+  'October',
+  'November',
+  'December',
+]
+
+const parse = (iso: string) => {
+  const [y, m, d] = iso.split('-').map(Number)
+  return { y: y!, m: m! - 1, d: d! }
+}
+
+/** The days of the month (1 to n) on which a bill falls due, with the bills due on each. */
+export function dueDaysInMonth(bills: Bill[], year: number, month: number): Map<number, Bill[]> {
+  const days = new Date(year, month + 1, 0).getDate()
+  const out = new Map<number, Bill[]>()
+  const add = (day: number, b: Bill) => {
+    if (day < 1 || day > days) return
+    out.set(day, [...(out.get(day) ?? []), b])
+  }
+  for (const b of bills) {
+    if (b.is_active === false || b.is_active === 0) continue
+    const due = nextDue(b)
+    if (!due) continue
+    const d = parse(due)
+    const freq = (b.frequency ?? 'monthly').toLowerCase()
+    const monthsApart = (year - d.y) * 12 + (month - d.m)
+    if (freq === 'weekly' || freq === 'biweekly' || freq === 'daily') {
+      const step = freq === 'daily' ? 1 : freq === 'weekly' ? 7 : 14
+      const first = new Date(year, month, 1).getTime()
+      const at = new Date(d.y, d.m, d.d).getTime()
+      const dayMs = 86400000
+      const offset = Math.round((first - at) / dayMs)
+      let k = ((-offset % step) + step) % step
+      for (; k < days; k += step) add(k + 1, b)
+    } else if (freq === 'yearly' || freq === 'annual' || freq === 'annually') {
+      if (d.m === month) add(Math.min(d.d, days), b)
+    } else if (freq === 'quarterly') {
+      if (((monthsApart % 3) + 3) % 3 === 0) add(Math.min(d.d, days), b)
+    } else {
+      add(Math.min(d.d, days), b)
+    }
+  }
+  return out
+}
+
+interface MonthLineProps {
+  year: number
+  /** 0 to 11. */
+  month: number
+  /** Today, YYYY-MM-DD. */
+  today: string
+  bills: Bill[]
+  class?: string
+}
+
+export default function MonthLine(props: MonthLineProps) {
+  let rootRef: HTMLDivElement | undefined
+  let lineRef: HTMLDivElement | undefined
+  const days = createMemo(() => new Date(props.year, props.month + 1, 0).getDate())
+  const at = (day: number) => (day - 0.5) / days()
+  const now = createMemo(() => {
+    const t = parse(props.today)
+    if (t.y === props.year && t.m === props.month) return { day: t.d, t: at(t.d), lit: at(t.d) }
+    const past = t.y > props.year || (t.y === props.year && t.m > props.month)
+    return past ? { day: days(), t: 1, lit: 1 } : { day: 0, t: 0, lit: 0 }
+  })
+  const due = createMemo(() => [...dueDaysInMonth(props.bills, props.year, props.month)])
+  const label = createMemo(() => {
+    const n = now()
+    const left = due().filter(([d]) => d > n.day).length
+    const where = n.day > 0 ? `day ${n.day} of ${days()}` : 'not started'
+    return `${MONTHS[props.month]}: ${where}, ${left} ${left === 1 ? 'day' : 'days'} with bills still to come`
+  })
+
+  onMount(() => {
+    const el = rootRef
+    const line = lineRef
+    if (!el || !line) return
+    if (reducedMotion()) {
+      el.dataset.state = 'shown'
+      return
+    }
+    el.dataset.state = 'pre'
+    let shown = false
+    onCleanup(
+      watchDivider(el, {
+        line,
+        rerun: false,
+        onReveal: () => {
+          if (shown) return
+          shown = true
+          el.dataset.state = 'drawn'
+          const n = now()
+          const run = n.t > 0 ? runTraveller(line, { to: n.t, delay: 140, duration: 820 }) : null
+          const settle = () => {
+            el.dataset.state = 'shown'
+          }
+          if (run) run.addEventListener('finish', settle)
+          else window.setTimeout(settle, 260)
+        },
+        onReset: () => {
+          shown = false
+          el.dataset.state = 'pre'
+        },
+      })
+    )
+  })
+
+  return (
+    <div
+      ref={rootRef}
+      class={`${styles.month} ${props.class ?? ''}`}
+      data-divider=""
+      data-month-line=""
+      data-test-id="dashboard-month-line"
+    >
+      <h2 class={styles.label}>{MONTHS[props.month]}</h2>
+      <div
+        class={styles.line}
+        ref={lineRef}
+        role="img"
+        aria-label={label()}
+        style={{ '--lit': String(now().lit), '--now': String(now().t) }}
+      >
+        <svg class={styles.arc} viewBox="0 0 1000 24" preserveAspectRatio="none" aria-hidden="true">
+          <path class={styles.groove} d="M0,15 Q500,-3 1000,15" />
+          <path class={styles.base} d="M0,15 Q500,-3 1000,15" />
+        </svg>
+        {/* The part of the month that has passed, lit as the traveller crosses it. */}
+        <div class={styles.litWrap} aria-hidden="true">
+          <svg class={styles.arc} viewBox="0 0 1000 24" preserveAspectRatio="none">
+            <path class={styles.lit} d="M0,15 Q500,-3 1000,15" />
+          </svg>
+        </div>
+        <For each={[1, 8, 15, 22, 29].filter((d) => d <= days())}>
+          {(d) => <span class={styles.tick} style={{ '--t': String(at(d)) }} aria-hidden="true" />}
+        </For>
+        <For each={due()}>
+          {([day, bills], i) => (
+            <span
+              class={styles.due}
+              classList={{ [styles.duePast]: day <= now().day }}
+              style={{ '--t': String(at(day)), '--i': String(i()), '--n': String(bills.length) }}
+              title={`${day} ${MONTHS[props.month]}: ${bills.map((b) => b.name).join(', ')}`}
+              aria-hidden="true"
+            />
+          )}
+        </For>
+        <Show when={now().t > 0}>
+          <span class={styles.today} style={{ '--t': String(now().t) }} aria-hidden="true">
+            <span class={styles.coin} />
+            <span class={styles.dayNum}>{now().day}</span>
+          </span>
+        </Show>
+      </div>
+    </div>
+  )
+}

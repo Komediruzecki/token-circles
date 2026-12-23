@@ -43,7 +43,8 @@ export function installDialogLight(): () => void {
     const r = a.getBoundingClientRect()
     tapX = r.left + r.width / 2
     tapY = r.top + r.height / 2
-    tapAt = window.performance.now()
+    // A dialog opened from the keyboard appears at once: no animation on a keyboard action.
+    tapAt = -Infinity
   }
 
   const arrive = (d: HTMLElement) => {
@@ -67,10 +68,10 @@ export function installDialogLight(): () => void {
     const oy = Math.max(-40, Math.min(r.height + 40, tapY - r.top))
     d.animate(
       [
-        { transformOrigin: `${ox}px ${oy}px`, transform: 'scale(0.62)', opacity: 0 },
+        { transformOrigin: `${ox}px ${oy}px`, transform: 'scale(0.9)', opacity: 0 },
         { transformOrigin: `${ox}px ${oy}px`, transform: 'scale(1)', opacity: 1, offset: 1 },
       ],
-      { duration: 340, easing: 'cubic-bezier(0.2, 0, 0, 1)' }
+      { duration: 300, easing: 'cubic-bezier(0.23, 1, 0.32, 1)' }
     )
   }
   const leaveAll = () => {

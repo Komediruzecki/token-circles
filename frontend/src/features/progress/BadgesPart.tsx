@@ -2,6 +2,7 @@
 import { For, Show } from 'solid-js'
 import { formatDate } from '../../../../shared/dateFormat'
 import InfoTip from '../../components/InfoTip'
+import { DividerLine } from '../../components/OrbitalDivider'
 import { ACHIEVEMENTS } from '../../core/achievements/definitions'
 import { sheetHash } from '../../core/progressRoute'
 import styles from './Badges.module.css'
@@ -53,6 +54,7 @@ export default function BadgesPart(props: { data: ProgressData; shown: number })
       <div class={page.head}>
         <h2>Badges</h2>
         <InfoTip label="About badges" testId="badges-info" text={BADGES_INFO} />
+        <DividerLine class={page.headLine} />
       </div>
       <Show when={props.data.latest().length > 0}>
         <ul class={styles.latest}>

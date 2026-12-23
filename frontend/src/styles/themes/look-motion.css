@@ -1,0 +1,135 @@
+/*
+ * Prototype: the section line's colours and travellers under each look (components/dividerMotion.ts,
+ * components/OrbitalDivider). The travellers are made in script, so their styles are global.
+ */
+
+[data-look='night'] {
+  --dv-line-a: rgba(110, 140, 205, 0.16);
+  --dv-line-b: rgba(150, 186, 245, 0.42);
+  --dv-line-c: #d4e5ff;
+  --coin-face: #9db7de;
+  --coin-ring: #6a84b0;
+  --coin-edge: #2f4a7c;
+  --coin-glint: #f6f9ff;
+  --tr-head: #f4f9ff;
+  --tr-halo: rgba(150, 205, 255, 0.75);
+  --tr-tail: rgba(150, 205, 255, 0.9);
+  --tr-len: 84px;
+  --tr-glint: #e8f4ff;
+  --tr-ease: cubic-bezier(0.55, 0, 0.25, 1);
+}
+[data-look='dusk'] {
+  --dv-line-a: rgba(160, 150, 215, 0.18);
+  --dv-line-b: rgba(226, 170, 175, 0.42);
+  --dv-line-c: #ffcaa2;
+  --coin-face: #f4b593;
+  --coin-ring: #d4866a;
+  --coin-edge: #93503f;
+  --coin-glint: #fff5ea;
+  --tr-head: #fff7ec;
+  --tr-halo: rgba(255, 190, 140, 0.75);
+  --tr-tail: rgba(255, 180, 130, 0.92);
+  --tr-len: 64px;
+  --tr-glint: #fff1df;
+  --tr-ease: cubic-bezier(0.55, 0, 0.25, 1);
+}
+[data-look='patina'] {
+  --dv-groove: rgba(0, 0, 0, 0.6);
+  --dv-line-a: rgba(210, 140, 95, 0.14);
+  --dv-line-b: rgba(222, 150, 104, 0.38);
+  --dv-line-c: #f2b384;
+  --coin-face: #d48d5b;
+  --coin-ring: #a35f37;
+  --coin-edge: #6a3317;
+  --coin-glint: #ffe7cf;
+  --tr-glint: #ffe2c4;
+  --tr-ease: cubic-bezier(0.25, 0.8, 0.3, 1);
+}
+[data-look='patina-light'] {
+  --dv-groove: rgba(120, 80, 48, 0.3);
+  --dv-line-a: rgba(255, 255, 255, 0.55);
+  --dv-line-b: rgba(255, 255, 255, 0.85);
+  --dv-line-c: #ffffff;
+  --coin-face: #d38c5c;
+  --coin-ring: #a6623a;
+  --coin-edge: #6e3519;
+  --coin-glint: #fff0e0;
+  --tr-glint: #b86f40;
+  --tr-ease: cubic-bezier(0.25, 0.8, 0.3, 1);
+}
+
+.tc-traveller {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+  will-change: transform, opacity;
+}
+.tc-traveller-head {
+  position: absolute;
+  top: -2px;
+  left: -2px;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--tr-head, #fff);
+  box-shadow: 0 0 5px 1px var(--tr-halo, rgba(255, 255, 255, 0.6));
+}
+.tc-traveller-tail {
+  position: absolute;
+  top: -0.75px;
+  right: 0;
+  width: var(--tr-len, 64px);
+  height: 1.5px;
+  border-radius: 1px;
+  background: linear-gradient(90deg, transparent, var(--tr-tail, #fff));
+}
+.tc-traveller-coin,
+.tc-traveller-shine {
+  position: absolute;
+  top: -5px;
+  left: -5px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+.tc-traveller-coin {
+  background: radial-gradient(
+    circle at 50% 50%,
+    var(--coin-face) 0 50%,
+    var(--coin-ring) 57% 66%,
+    var(--coin-face) 72%,
+    var(--coin-edge) 100%
+  );
+  box-shadow:
+    0 0 0 0.5px var(--coin-edge),
+    0 1px 2px rgba(0, 0, 0, 0.45);
+}
+.tc-traveller-mark {
+  position: absolute;
+  top: 1.5px;
+  left: 50%;
+  width: 2px;
+  height: 2px;
+  margin-left: -1px;
+  border-radius: 50%;
+  background: var(--coin-edge);
+}
+/* The light on a rolling coin stays where the light is. */
+.tc-traveller-shine {
+  background: radial-gradient(circle at 34% 28%, var(--coin-glint) 0, transparent 38%);
+}
+.tc-glint {
+  position: absolute;
+  width: 15px;
+  height: 15px;
+  pointer-events: none;
+  background:
+    radial-gradient(circle, var(--tr-glint, #fff) 0 1.2px, transparent 2.6px),
+    linear-gradient(90deg, transparent, var(--tr-glint, #fff), transparent) center / 100% 1px
+      no-repeat,
+    linear-gradient(0deg, transparent, var(--tr-glint, #fff), transparent) center / 1px 100%
+      no-repeat;
+}

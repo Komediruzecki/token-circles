@@ -96,6 +96,12 @@
   margin-left: auto;
 }
 
+/* Prototype: the section line fills the head between its name and what stands at its end. */
+.headLine {
+  flex: 1 1 120px;
+  margin: 0 14px 0 12px;
+}
+
 .quiet {
   color: var(--text-secondary);
 }

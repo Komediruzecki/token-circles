@@ -1,14 +1,13 @@
 /**
- * OrbitalDivider — the brand's section separator. A thin orbit arc spans the row with a
- * few small planets resting on it; the section title sits at the left like a station
- * label, and section actions dock on the right. Sections read as stops along one orbit
- * instead of cards glued together.
+ * OrbitalDivider: the line that opens a section. The section's name, a fine arc across the row
+ * with two or three tokens resting on it in the look's metal, and the section's actions at the end.
  *
- * The arc draws itself in and the planets drift into place the first time the divider
- * scrolls into view (disabled under prefers-reduced-motion). Give it an `id` to make the
- * section a link target.
+ * Prototype: when it first comes into view the arc draws, the tokens slide to their places and the
+ * look's traveller runs the line once (dividerMotion.ts). Under reduced motion it stands drawn.
+ * Give it an `id` to make the section a link target.
  */
-import { onCleanup, onMount, Show } from 'solid-js'
+import { createUniqueId, onCleanup, onMount, Show } from 'solid-js'
+import { reducedMotion, runTraveller, watchDivider } from './dividerMotion'
 import InfoTip from './InfoTip'
 import styles from './OrbitalDivider.module.css'
 import type { JSX } from 'solid-js'
@@ -24,61 +23,108 @@ interface OrbitalDividerProps {
   /** Right-side slot for section actions; use <OrbitalAction/> for brand styling. */
   actions?: JSX.Element
   testId?: string
+  /** How many tokens rest on the line (two or three). */
+  tokens?: 2 | 3
+  /** The heading level of the label; h2 unless the section sits under another heading. */
+  level?: 2 | 3
+  class?: string
 }
 
-export default function OrbitalDivider(props: OrbitalDividerProps) {
-  let rootRef: HTMLDivElement | undefined
+/** Where the tokens rest, as a share of the line, and their sizes in px. */
+const RESTS: Record<2 | 3, [number, number][]> = {
+  2: [
+    [0.8, 11],
+    [0.9, 8],
+  ],
+  3: [
+    [0.66, 8],
+    [0.79, 11],
+    [0.9, 8],
+  ],
+}
+
+/**
+ * The line alone: the arc and its tokens, for a heading row that already has its name and actions.
+ * It draws when it first comes into view and runs the look's traveller once.
+ */
+export function DividerLine(props: { tokens?: 2 | 3; class?: string }) {
+  let lineRef: HTMLDivElement | undefined
+  const gid = `dv-${createUniqueId()}`
 
   onMount(() => {
-    const el = rootRef
-    if (!el) return
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      el.classList.add(styles.inView)
+    const line = lineRef
+    if (!line) return
+    if (reducedMotion()) {
+      line.dataset.state = 'shown'
       return
     }
-    // Reveal once when the divider enters the viewport. Plain rect checks on scroll
-    // (capture sees inner scrollers too) instead of IntersectionObserver/rAF — those are
-    // suspended in throttled/background contexts, and the divider must never get stuck
-    // in its pre-reveal state. Dividers already on screen at mount appear settled; ones
-    // below the fold animate in when scrolled to (the class flip triggers the CSS
-    // transitions on its own — no frame staging needed).
-    let done = false
-    let heartbeat = 0
-    const stop = () => {
-      window.removeEventListener('scroll', check, true)
-      window.removeEventListener('resize', check)
-      if (heartbeat) window.clearInterval(heartbeat)
-    }
-    const check = () => {
-      if (done) return
-      const r = el.getBoundingClientRect()
-      if (r.top < window.innerHeight * 0.92 && r.bottom > 0) {
-        done = true
-        stop()
-        el.classList.add(styles.inView)
-      }
-    }
-    window.addEventListener('scroll', check, { passive: true, capture: true })
-    window.addEventListener('resize', check)
-    // Defer the first check one tick so mount-visible dividers still transition in.
-    const kickoff = window.setTimeout(check, 30)
-    // Slow heartbeat backstop: scroll events can be suppressed entirely in throttled
-    // contexts, and a divider must never stay stuck pre-reveal. Cleared once revealed.
-    heartbeat = window.setInterval(check, 900)
-    onCleanup(() => {
-      stop()
-      window.clearTimeout(kickoff)
-    })
+    // Drawn by default, so a line can never be stuck undrawn; hidden only until it is seen.
+    line.dataset.state = 'pre'
+    let shown = false
+    onCleanup(
+      watchDivider(line, {
+        line,
+        rerun: true,
+        onReveal: () => {
+          if (shown) return
+          shown = true
+          line.dataset.state = 'shown'
+          runTraveller(line, { delay: 380 })
+        },
+        onReset: () => {
+          shown = false
+          line.dataset.state = 'pre'
+        },
+      })
+    )
   })
 
   return (
-    <div id={props.id} ref={rootRef} class={styles.divider} data-test-id={props.testId}>
-      {/* The label and its orbit share one row that never wraps: the orbit takes what the label
-          leaves, and only the actions move to a row of their own. */}
+    <div
+      class={`${styles.line} ${props.class ?? ''}`}
+      ref={lineRef}
+      aria-hidden="true"
+      data-divider-line=""
+    >
+      <svg class={styles.arc} viewBox="0 0 1000 24" preserveAspectRatio="none">
+        <defs>
+          <linearGradient id={gid} x1="0" x2="1" y1="0" y2="0">
+            <stop offset="0" class={styles.stopA} />
+            <stop offset="0.55" class={styles.stopB} />
+            <stop offset="1" class={styles.stopC} />
+          </linearGradient>
+        </defs>
+        <path class={styles.groove} d="M0,15 Q500,-3 1000,15" />
+        <path class={styles.stroke} d="M0,15 Q500,-3 1000,15" stroke={`url(#${gid})`} />
+      </svg>
+      {RESTS[props.tokens ?? 3].map(([t, s], i) => (
+        <span
+          class={styles.token}
+          style={{ '--t': String(t), '--s': `${s}px`, '--i': String(i) }}
+        />
+      ))}
+    </div>
+  )
+}
+
+export default function OrbitalDivider(props: OrbitalDividerProps) {
+  const Heading = (p: { children: JSX.Element }) =>
+    props.level === 3 ? (
+      <h3 class={styles.label}>{p.children}</h3>
+    ) : (
+      <h2 class={styles.label}>{p.children}</h2>
+    )
+
+  return (
+    <div
+      id={props.id}
+      class={`${styles.divider} ${props.class ?? ''}`}
+      data-test-id={props.testId}
+      data-divider=""
+    >
       <div class={styles.head}>
         <div class={styles.labelWrap}>
-          <span class={styles.sun} aria-hidden="true" />
-          <h2 class={styles.label}>{props.label}</h2>
+          <Heading>{props.label}</Heading>
           <Show when={props.info}>
             <InfoTip text={props.info!} class={styles.info} />
           </Show>
@@ -86,16 +132,7 @@ export default function OrbitalDivider(props: OrbitalDividerProps) {
             <span class={styles.meta}>{props.meta}</span>
           </Show>
         </div>
-        {/* The orbit: a gently bowed arc (viewBox height is fixed, width stretches) with
-            planets absolutely positioned ON the curve — y(t) = 17 - 28·t·(1-t). */}
-        <div class={styles.orbit} aria-hidden="true">
-          <svg class={styles.arc} viewBox="0 0 100 24" preserveAspectRatio="none">
-            <path d="M0,17 Q50,3 100,17" />
-          </svg>
-          <span class={`${styles.planet} ${styles.p1}`} />
-          <span class={`${styles.planet} ${styles.p2}`} />
-          <span class={`${styles.planet} ${styles.p3}`} />
-        </div>
+        <DividerLine tokens={props.tokens} />
       </div>
       <Show when={props.actions}>
         <div class={styles.actions}>{props.actions}</div>
@@ -118,8 +155,8 @@ interface OrbitalActionProps {
 }
 
 /**
- * OrbitalAction — pill button meant to dock in an OrbitalDivider's action slot. A small
- * planet leads the label (or a passed icon); on hover it orbits once around its axis.
+ * OrbitalAction — pill button meant to dock in an OrbitalDivider's action slot. A small token leads
+ * the label (or a passed icon).
  */
 export function OrbitalAction(props: OrbitalActionProps) {
   return (

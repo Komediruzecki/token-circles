@@ -2783,6 +2783,7 @@ export default function TransactionsRedesign() {
           <td colSpan={6}>
             <div class={styles.dayDividerFlex}>
               <span>{dayGroupLabel(item.day)}</span>
+              <span class={styles.dayLine} aria-hidden="true" />
               <span class={styles.dayDividerNet}>{dayNetLabel(item.day)}</span>
             </div>
           </td>
@@ -2956,6 +2957,7 @@ export default function TransactionsRedesign() {
           role="listitem"
         >
           <span>{dayGroupLabel(item.day)}</span>
+          <span class={styles.dayLine} aria-hidden="true" />
           <span class={styles.dayDividerNet}>{dayNetLabel(item.day)}</span>
         </div>
       )

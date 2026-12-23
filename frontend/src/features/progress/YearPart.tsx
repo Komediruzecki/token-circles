@@ -7,6 +7,7 @@ import { formatDate, monthName } from '../../../../shared/dateFormat'
 import { drawSeal, THEME } from '../../../../shared/prints/seal'
 import { streakLabel } from '../../components/BadgeRail'
 import InfoTip from '../../components/InfoTip'
+import { DividerLine } from '../../components/OrbitalDivider'
 import { FIRST_HEADING, plateTitle, PRINTS_INFO } from '../../core/prints/copy'
 import { bestOf, yearTitle, yearTitleShort } from '../../core/prints/money'
 import { NEXT_PRINT, sheetHash } from '../../core/progressRoute'
@@ -127,6 +128,7 @@ export default function YearPart(props: {
                   {props.narrow ? yearTitleShort(print().from) : yearTitle(print().from)}
                 </h2>
                 <InfoTip label="About prints" testId="prints-info" text={PRINTS_INFO} />
+                <DividerLine class={styles.headLine} />
                 <button
                   type="button"
                   class={`${styles.tap} ${styles.headEnd}`}

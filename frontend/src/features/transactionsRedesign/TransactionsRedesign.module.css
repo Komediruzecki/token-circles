@@ -1003,6 +1003,40 @@
   color: var(--text-secondary);
 }
 
+/* Prototype: a day's heading is the section line's lighter form, a fine line and one token. */
+.dayLine {
+  position: relative;
+  flex: 1 1 auto;
+  align-self: center;
+  height: 1px;
+  margin: 0 12px 0 4px;
+  background: linear-gradient(
+    90deg,
+    var(--dv-line-a, color-mix(in oklab, var(--text-secondary) 14%, transparent)),
+    var(--dv-line-b, color-mix(in oklab, var(--text-secondary) 30%, transparent)) 70%,
+    var(--dv-line-c, color-mix(in oklab, var(--text-secondary) 50%, transparent))
+  );
+}
+.dayLine::after {
+  content: '';
+  position: absolute;
+  top: -3px;
+  right: -3px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 34% 28%, var(--coin-glint, #fff) 0, transparent 38%),
+    radial-gradient(
+      circle,
+      var(--coin-face, #bbb) 0 50%,
+      var(--coin-ring, #888) 58% 66%,
+      var(--coin-face, #bbb) 72%,
+      var(--coin-edge, #666) 100%
+    );
+  box-shadow: 0 0 0 0.5px var(--coin-edge, #555);
+}
+
 .txTr {
   cursor: pointer;
   transition: background-color var(--motion-fast, 120ms)

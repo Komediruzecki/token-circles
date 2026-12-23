@@ -21,6 +21,7 @@ import { isHousingLoanName } from '../../../../shared/netWorth'
 import { Field, FormNotice, SubmitButton } from '../../components/form'
 import { GlobalHeaderActions } from '../../components/GlobalUtility/GlobalHeaderActions'
 import InfoTip, { InfoTipRow } from '../../components/InfoTip'
+import OrbitalDivider from '../../components/OrbitalDivider'
 import PageTitle from '../../components/PageTitle'
 import ToggleField from '../../components/ToggleField'
 import { Writable } from '../../components/WriteGate'
@@ -1072,6 +1073,11 @@ export default function AccountsRedesign() {
               }
             >
               {/* Flat Whole-Unit Account Circles (c5) */}
+              <OrbitalDivider
+                label="Balances"
+                class={shell.c12}
+                testId="accounts-divider-balances"
+              />
               <section class={`${shell.card} ${shell.c5}`} data-test-id="accounts-circles-card">
                 <div class={shell.cardHead}>
                   <InfoTipRow>

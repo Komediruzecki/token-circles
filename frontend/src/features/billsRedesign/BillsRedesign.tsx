@@ -29,6 +29,7 @@ import { WAITING_FOR_IMPORT } from '../../../../shared/billMissedCopy'
 import { leftThisMonth } from '../../../../shared/billsDue'
 import { GlobalHeaderActions } from '../../components/GlobalUtility/GlobalHeaderActions'
 import InfoTip, { InfoTipRow } from '../../components/InfoTip'
+import OrbitalDivider from '../../components/OrbitalDivider'
 import ProfileOwnerBadge, { spansProfiles } from '../../components/ProfileOwnerBadge'
 import SubscriptionCatalogModal from '../../components/SubscriptionCatalogModal'
 import { SubscriptionScanModal } from '../../components/SubscriptionScan'
@@ -1092,6 +1093,11 @@ export default function BillsRedesign() {
                     }
                   >
                     {/* Overview tab: Left 2-Tier Recurring Orbit (c7) + Right Calendar (c5) */}
+                    <OrbitalDivider
+                      label="This month"
+                      class={shell.c12}
+                      testId="bills-divider-month"
+                    />
                     <section class={`${shell.card} ${shell.c7}`} data-test-id="bills-orbit-card">
                       <div class={shell.cardHead}>
                         <InfoTipRow>
@@ -1142,6 +1148,11 @@ export default function BillsRedesign() {
                     />
 
                     {/* Full-width unified Subscriptions & Bills list synced with Orbit */}
+                    <OrbitalDivider
+                      label="Every payment"
+                      class={shell.c12}
+                      testId="bills-divider-list"
+                    />
                     <section
                       ref={listSectionRef}
                       id="bills-unified-list"

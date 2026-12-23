@@ -229,6 +229,11 @@
     order: -1;
   }
 
+  /* Prototype: the month line still opens the page, above the summary. */
+  .monthFirst {
+    order: -2;
+  }
+
   .banner {
     flex-wrap: wrap;
   }

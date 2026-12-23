@@ -1,0 +1,182 @@
+/* The month line. Its arc is the section line's (dividerMotion.ts): y(t) = 15 - 36·t(1-t). */
+.month {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  margin: 8px 0 22px;
+}
+
+.label {
+  flex: 0 0 auto;
+  margin: 0;
+  color: var(--text);
+  font: 600 15px/1.25 var(--font-inter);
+  white-space: nowrap;
+}
+
+.line {
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 120px;
+  height: 24px;
+  margin-bottom: 10px;
+}
+
+.arc {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.arc {
+  clip-path: inset(-6px 0 -6px 0);
+  transition: clip-path 640ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+.month[data-state='pre'] .arc {
+  clip-path: inset(-6px 100% -6px 0);
+}
+.groove,
+.base,
+.lit {
+  fill: none;
+  vector-effect: non-scaling-stroke;
+  stroke-linecap: round;
+}
+.groove {
+  stroke: var(--dv-groove, transparent);
+  stroke-width: 3px;
+  transform: translateY(-0.75px);
+}
+.base {
+  stroke: var(--dv-line-a, color-mix(in oklab, var(--text-secondary) 22%, transparent));
+  stroke-width: 1.25px;
+}
+.lit {
+  stroke: var(--dv-line-c, var(--primary));
+  stroke-width: 1.75px;
+}
+
+.litWrap {
+  position: absolute;
+  inset: 0;
+  clip-path: inset(-6px calc((1 - var(--lit)) * 100%) -6px 0);
+  transition: clip-path 820ms var(--tr-ease, cubic-bezier(0.55, 0, 0.25, 1)) 140ms;
+}
+.month:is([data-state='pre'], [data-state='drawn']) .litWrap {
+  clip-path: inset(-6px 100% -6px 0);
+}
+.month[data-state='drawn'] .litWrap {
+  clip-path: inset(-6px calc((1 - var(--lit)) * 100%) -6px 0);
+}
+
+/* Weeks: small marks hanging under the line. */
+.tick {
+  position: absolute;
+  left: calc(var(--t) * 100%);
+  top: calc(15px - 36px * var(--t) * (1 - var(--t)) + 4px);
+  width: 1px;
+  height: 4px;
+  margin-left: -0.5px;
+  background: color-mix(in oklab, var(--text-secondary) 38%, transparent);
+}
+
+/* A bill's day: a mark standing on the line, taller for each more bill that day. */
+.due {
+  position: absolute;
+  left: calc(var(--t) * 100%);
+  top: calc(15px - 36px * var(--t) * (1 - var(--t)) - 3px - (5px + var(--n) * 3px));
+  width: 3px;
+  height: calc(5px + var(--n) * 3px);
+  margin-left: -1.5px;
+  border-radius: 2px;
+  background: linear-gradient(
+    180deg,
+    var(--coin-glint, #fff),
+    var(--coin-face, var(--primary)) 40%,
+    var(--coin-edge, var(--primary))
+  );
+  box-shadow: 0 0 0 0.5px color-mix(in oklab, var(--coin-edge, #000) 70%, transparent);
+  transform-origin: 50% 100%;
+  transition:
+    transform 420ms cubic-bezier(0.23, 1, 0.32, 1),
+    opacity 240ms ease;
+  transition-delay: calc(220ms + var(--i) * 45ms);
+}
+.duePast {
+  opacity: 0.42;
+}
+.month[data-state='pre'] .due {
+  opacity: 0;
+  transform: scaleY(0.2);
+}
+
+/* Today: the coin resting on the line, and the day under it. */
+.today {
+  position: absolute;
+  left: calc(var(--t) * 100%);
+  top: calc(15px - 36px * var(--t) * (1 - var(--t)));
+  width: 0;
+  height: 0;
+}
+.coin {
+  position: absolute;
+  top: -15px;
+  left: -7px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 34% 28%, var(--coin-glint, #fff) 0, transparent 36%),
+    radial-gradient(
+      circle,
+      var(--coin-face, #ccc) 0 50%,
+      var(--coin-ring, #999) 57% 65%,
+      var(--coin-face, #ccc) 71%,
+      var(--coin-edge, #666) 100%
+    );
+  box-shadow:
+    0 0 0 0.5px var(--coin-edge, #555),
+    0 2px 3px rgba(0, 0, 0, 0.45);
+  transition:
+    transform 320ms cubic-bezier(0.23, 1, 0.32, 1),
+    opacity 200ms ease;
+}
+.dayNum {
+  position: absolute;
+  top: 6px;
+  left: 0;
+  transform: translateX(-50%);
+  color: var(--text-secondary);
+  font: 600 11px/1 var(--font-inter);
+  font-variant-numeric: tabular-nums;
+  transition: opacity 200ms ease;
+}
+.month:is([data-state='pre'], [data-state='drawn']) .coin {
+  opacity: 0;
+  transform: scale(0.6);
+}
+.month:is([data-state='pre'], [data-state='drawn']) .dayNum {
+  opacity: 0;
+}
+
+@media (max-width: 600px) {
+  .month {
+    gap: 14px;
+    margin: 4px 0 18px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .arc,
+  .litWrap,
+  .due,
+  .coin,
+  .dayNum {
+    transition: none;
+  }
+}
+
+/* Going back to the undrawn state (a replay) is instant; only drawing animates. */
+.month[data-state='pre'] :is(.arc, .litWrap, .due, .coin, .dayNum) {
+  transition: none;
+}

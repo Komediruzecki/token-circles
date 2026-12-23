@@ -13,6 +13,7 @@ import {
   For,
   Match,
   onCleanup,
+  onMount,
   Show,
   Switch,
   untrack,
@@ -23,6 +24,8 @@ import { getCategorySvg } from '../../components/CategoryIcon'
 import { HeatGrid, RankedBars } from '../../components/charts'
 import DataScopeInfo from '../../components/DataScopeInfo'
 import DashboardNextStep from '../../components/guidance/DashboardNextStep'
+import { entranceOnReplay } from '../../components/LookGround/entrance'
+import OrbitalDivider from '../../components/OrbitalDivider'
 import ProfileOwnerBadge, { profileNameOf, spansProfiles } from '../../components/ProfileOwnerBadge'
 import TraceDrawer from '../../components/TraceDrawer'
 import { TotalsOnlyNote, WidgetBoundary } from '../../components/WidgetBoundary'
@@ -98,6 +101,7 @@ import {
 } from './dashboardFocus'
 import DashboardHeader from './DashboardHeader'
 import styles from './DashboardRedesign.module.css'
+import MonthLine from './MonthLine'
 import NetWorthAsk from './NetWorthAsk'
 import {
   holdsMoreThanMoney,
@@ -977,6 +981,17 @@ export default function DashboardRedesign() {
     }
   })
 
+  // Prototype: every bill, for the month line's marks on the days bills fall due.
+  const [lineBills] = createResource(
+    () => subscriptionsReload(),
+    (round) => dashboardBills(round).catch(() => [] as Models.Bill[])
+  )
+  // Prototype: the page's entrance, now and on the switcher's replay.
+  onMount(() => {
+    requestAnimationFrame(() => {
+      entranceOnReplay()
+    })
+  })
   const upcomingBills = createMemo(() => {
     const list = metrics()?.upcomingBills ?? []
     return [...list].sort((a, b) => daysToDue(a) - daysToDue(b)).slice(0, 5)
@@ -1145,6 +1160,13 @@ export default function DashboardRedesign() {
       </Show>
 
       <div class={styles.grid}>
+        <MonthLine
+          year={shownMonth().year}
+          month={shownMonth().month}
+          today={localToday()}
+          bills={lineBills() ?? []}
+          class={`${styles.span12} ${styles.monthFirst}`}
+        />
         <OverviewHero
           metric={summaryMetric()}
           periodLabel={periodText()}
@@ -1198,6 +1220,11 @@ export default function DashboardRedesign() {
           />
         </Show>
 
+        <OrbitalDivider
+          label="Spending"
+          class={styles.span12}
+          testId="dashboard-divider-spending"
+        />
         <div
           class={`${styles.span12} ${styles.grid}`}
           data-test-id="dashboard-overview-deck"
@@ -1389,6 +1416,12 @@ export default function DashboardRedesign() {
         </div>
 
         <Show when={isVisible('deck-heatmap')}>
+          <OrbitalDivider
+            label="Your year"
+            tokens={2}
+            class={`${styles.span12} ${styles.desktopOnly}`}
+            testId="dashboard-divider-year"
+          />
           <DashboardCard
             title={`Spending by day, ${shownMonth().year}`}
             loading={heatmapResource.loading && !heatmapData()}
@@ -1423,6 +1456,11 @@ export default function DashboardRedesign() {
         </Show>
 
         <Show when={isVisible('badges') && !activeIsTotalsOnly()}>
+          <OrbitalDivider
+            label="Progress"
+            class={styles.span12}
+            testId="dashboard-divider-progress"
+          />
           <WidgetBoundary id="badges" title="Badges and streak" class={styles.span12}>
             <OverviewBadgeStrip
               class={styles.span12}
