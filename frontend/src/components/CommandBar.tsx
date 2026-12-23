@@ -15,7 +15,7 @@ import {
   Show,
   untrack,
 } from 'solid-js'
-import { getLocalCurrency, toast } from '../core/api'
+import { formatCurrency, getLocalCurrency, toast } from '../core/api'
 import { plainMessage } from '../core/apiError'
 import { activeProfileId } from '../core/apiProfileScope'
 import { handFocusTo } from '../core/domFocus'
@@ -286,12 +286,7 @@ export function CommandBar(props: CommandBarProps) {
     })
   })
 
-  const money = (n: number) =>
-    new Intl.NumberFormat(undefined, {
-      style: 'currency',
-      currency: getLocalCurrency(),
-      maximumFractionDigits: 2,
-    }).format(n)
+  const money = (n: number) => formatCurrency(n)
 
   return (
     <div

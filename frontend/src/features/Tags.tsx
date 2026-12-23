@@ -1171,8 +1171,8 @@ export default function Tags() {
                           </strong>
                           <Show when={result().truncated}>
                             <span class={styles.warning}>
-                              Only the most recent {result().scanned.toLocaleString()} transactions
-                              were scanned.
+                              Only the most recent {result().scanned.toLocaleString('en-US')}{' '}
+                              transactions were scanned.
                             </span>
                           </Show>
 
