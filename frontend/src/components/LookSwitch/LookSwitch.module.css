@@ -4,15 +4,17 @@
   bottom: calc(16px + env(safe-area-inset-bottom, 0px));
   left: calc(16px + env(safe-area-inset-left, 0px));
   z-index: 10001;
+  transition: opacity 160ms ease;
 }
-:global(body:has([data-rail='rail'])) .switch {
-  left: calc(92px + env(safe-area-inset-left, 0px));
+/* Where there is a rail the switch stands in it, above Settings, off the page's text. */
+:global(body:has([data-rail]:not([data-rail='drawer']))) .switch {
+  bottom: calc(176px + env(safe-area-inset-bottom, 0px));
+  left: calc(15px + env(safe-area-inset-left, 0px));
 }
-:global(body:has([data-rail='captioned'])) .switch {
-  left: calc(112px + env(safe-area-inset-left, 0px));
-}
-:global(body:has([data-rail='open'])) .switch {
-  left: calc(264px + env(safe-area-inset-left, 0px));
+/* It steps aside while a dialog or a panel is open. */
+:global([data-dialog-open]) .switch {
+  opacity: 0;
+  pointer-events: none;
 }
 
 .hub,

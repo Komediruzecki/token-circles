@@ -1,9 +1,6 @@
 /* The line that opens a section. The arc's geometry is shared with dividerMotion.ts:
    y(t) = 15 - 36·t(1-t) px in a 24 px box. Colours come from the look (look-motion.css). */
 .divider {
-  --dv-a: var(--dv-line-a, color-mix(in oklab, var(--text-secondary) 18%, transparent));
-  --dv-b: var(--dv-line-b, color-mix(in oklab, var(--text-secondary) 40%, transparent));
-  --dv-c: var(--dv-line-c, color-mix(in oklab, var(--primary) 70%, transparent));
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -50,7 +47,11 @@
   white-space: nowrap;
 }
 
+/* The line's colours live on the line, so a line standing in another heading draws them too. */
 .line {
+  --dv-a: var(--dv-line-a, color-mix(in oklab, var(--text-secondary) 18%, transparent));
+  --dv-b: var(--dv-line-b, color-mix(in oklab, var(--text-secondary) 40%, transparent));
+  --dv-c: var(--dv-line-c, color-mix(in oklab, var(--primary) 70%, transparent));
   position: relative;
   flex: 1 1 auto;
   min-width: 48px;

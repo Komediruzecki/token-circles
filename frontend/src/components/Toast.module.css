@@ -256,3 +256,10 @@ html:has([aria-controls='orbit-add-menu'][aria-expanded='true']) .toastContainer
     animation: none;
   }
 }
+
+/* Prototype: under a look a message stands under the header, clear of the cards' figures. */
+:global([data-look]) .toastContainer {
+  top: calc(88px + env(safe-area-inset-top, 0px));
+  bottom: auto;
+  right: 24px;
+}

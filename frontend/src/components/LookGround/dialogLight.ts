@@ -85,6 +85,8 @@ export function installDialogLight(): () => void {
     for (const d of now) if (!open.has(d) && d instanceof HTMLElement) arrive(d)
     if (open.size && !now.size) leaveAll()
     open = now
+    // The look switch steps aside while a dialog or panel is open (LookSwitch.module.css).
+    root.toggleAttribute('data-dialog-open', open.size > 0)
   }
   const schedule = () => {
     if (!raf) raf = requestAnimationFrame(scan)

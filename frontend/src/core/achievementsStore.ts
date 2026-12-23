@@ -530,10 +530,13 @@ const PRINT_BADGES = new Set<string>([
 ])
 
 function announceNow(newly: UnlockRecord[], firstRun: boolean): void {
+  // Prototype: a first load says nothing about the history it found; the Dashboard's badge row
+  // shows it. A badge earned later is said for 4 s, under the header (Toast.module.css).
+  if (firstRun && document.documentElement.hasAttribute('data-look')) return
   const toast = (text: string, label: string, onClick: () => void) => {
     addToast(text, 'success', {
       channel: CHANNEL,
-      durationMs: 9000,
+      durationMs: document.documentElement.hasAttribute('data-look') ? 4000 : 9000,
       action: { label, onClick },
     })
   }

@@ -101,3 +101,9 @@
     font-size: 12px;
   }
 }
+
+/* Prototype: under Dusk the yearly line stands in front of the horizon: cream, in a dark casing. */
+:global([data-look='dusk']) .years svg {
+  stroke: #fff1df;
+  filter: drop-shadow(0 0 1.25px rgba(8, 6, 28, 0.95)) drop-shadow(0 0 3px rgba(8, 6, 28, 0.55));
+}
