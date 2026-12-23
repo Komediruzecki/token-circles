@@ -44,8 +44,23 @@ vi.mock('../../core/api', async (importOriginal) => ({
   ...(await importOriginal<typeof ApiModule>()),
   apiPut: vi.fn(async () => ({})),
 }))
+/** The badges' evaluation: an empty one, unless a test says none came. */
+const evaluated = vi.hoisted(() => ({
+  snapshot: {
+    transactions: [],
+    budgets: [],
+    goals: [],
+    importLogs: [],
+    categories: [],
+    bills: [],
+    evaluation: { earned: [], streak: 0, trackedMonths: [] },
+    today: '2026-12-15',
+  } as unknown,
+  failure: null as string | null,
+}))
 vi.mock('../../core/achievementsStore', () => ({
-  snapshot: () => null,
+  snapshot: () => evaluated.snapshot,
+  evaluationFailure: () => evaluated.failure,
   unlocks: () => [],
   streak: () => 0,
   dismissedAdvice: () => [],
@@ -156,6 +171,48 @@ describe('circles that never come', () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+})
+
+describe('an evaluation that never comes', () => {
+  const EMPTY = evaluated.snapshot
+  afterEach(() => {
+    evaluated.snapshot = EMPTY
+    evaluated.failure = null
+  })
+
+  it('is waited for in words, and no part of the page is drawn without it', () => {
+    vi.useFakeTimers()
+    try {
+      evaluated.snapshot = null
+      const c = mount(() => <Progress />)
+      vi.advanceTimersByTime(20_000)
+      const circles = q(c, '[data-test-id="progress-circles"]')
+      expect(circles.querySelector('[aria-busy="true"]')?.textContent).toBe(
+        'Working it out from your numbers.'
+      )
+      expect(q(c, '[data-test-id="progress-badges"]')).toBeNull()
+      expect(c.textContent).not.toContain('0 of 34')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('says why it failed, and Try again asks once more', async () => {
+    evaluated.snapshot = null
+    evaluated.failure = "Couldn't reach Token Circles. Check your connection."
+    const c = mount(() => <Progress />)
+    const circles = q(c, '[data-test-id="progress-circles"]')
+    expect(circles.querySelector('[aria-busy]')).toBeNull()
+    expect(q(circles, '[role="alert"]').textContent).toBe(evaluated.failure)
+    const again = q(circles, '[data-test-id="working-out-again"]') as HTMLButtonElement
+    again.click()
+    expect(refreshAchievements).toHaveBeenCalledTimes(1)
+    // One press at a time, and the button is there again if that one fails too.
+    expect(again.disabled).toBe(true)
+    await vi.waitFor(() => {
+      expect(again.disabled).toBe(false)
+    })
   })
 })
 

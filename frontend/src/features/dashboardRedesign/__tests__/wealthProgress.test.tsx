@@ -23,11 +23,22 @@ const mockUnlocks = vi.fn(() => [
   { id: 'first-budget' as const, earnedOn: '2026-12-13', unlockedAt: '2026-12-13T12:00:00Z' },
 ])
 const mockStreak = vi.fn(() => 7)
+/** What the evaluation has come to: worked out, unless a test says otherwise. */
+const evaluation = vi.hoisted(() => ({
+  set: (_: { snapshot: unknown; failure?: string }) => undefined as unknown,
+  again: vi.fn(async () => []),
+}))
 
 vi.mock('../../../core/achievementsStore', async (importOriginal) => {
   const actual = await importOriginal<typeof AchievementsStoreModule>()
+  const { createSignal } = await import('solid-js')
+  const [now, setNow] = createSignal<{ snapshot: unknown; failure?: string }>({ snapshot: {} })
+  evaluation.set = (next) => setNow(next)
   return {
     ...actual,
+    snapshot: () => now().snapshot,
+    evaluationFailure: () => now().failure ?? null,
+    refreshAchievements: evaluation.again,
     unlocks: () => mockUnlocks(),
     streak: () => mockStreak(),
   }
@@ -51,6 +62,8 @@ beforeEach(() => {
   localStorage.clear()
   setPage('dashboard')
   mockHoldings.mockReset()
+  evaluation.set({ snapshot: {} })
+  evaluation.again.mockClear()
   document.body.innerHTML = ''
 })
 
@@ -186,5 +199,42 @@ describe('Progress preset (PR 6)', () => {
     dispose = render(() => <ProgressView guidance={() => null} profile={() => null} />, host)
     const afterRemount = host.querySelector('[data-test-id="progress-badge-first-budget"]')
     expect(afterRemount?.getAttribute('data-badge-wipe')).toBeNull()
+  })
+
+  /** The three cards read from one evaluation. */
+  const CARDS = ['progress-streak-card', 'progress-circles-card', 'progress-badges-card']
+  const at = (host: ParentNode, id: string) => host.querySelector(`[data-test-id="${id}"]`)
+
+  it('says no figure before the evaluation is here, and shows what it earned once it is', () => {
+    localStorage.setItem(SEEN_BADGES_STORAGE_KEY, JSON.stringify(['first-entry']))
+    evaluation.set({ snapshot: null })
+    const host = mount(() => <ProgressView guidance={() => null} profile={() => null} />)
+    for (const id of CARDS) expect(at(host, id)?.querySelector('[aria-busy="true"]')).toBeTruthy()
+    // "0 of 7 reached" and "Earned 0 of 34" stood here, as if they were the person's figures.
+    expect(host.textContent).not.toMatch(/\d of \d/)
+    expect(at(host, 'progress-badges-filter-all')).toBeNull()
+    expect(localStorage.getItem(SEEN_BADGES_STORAGE_KEY)).toBe(JSON.stringify(['first-entry']))
+
+    evaluation.set({ snapshot: {} })
+    expect(at(host, 'progress-streak-value')?.textContent).toBe('7 months in a row')
+    expect(at(host, 'progress-badges-card')?.textContent).toContain('Earned 2 of 34.')
+    // Earned while the page was open: it wipes in, and is seen from then on.
+    expect(at(host, 'progress-badge-first-budget')?.getAttribute('data-badge-wipe')).toBe('true')
+    expect(at(host, 'progress-badge-first-entry')?.getAttribute('data-badge-wipe')).toBeNull()
+    expect(localStorage.getItem(SEEN_BADGES_STORAGE_KEY)).toContain('first-budget')
+  })
+
+  it('says why nothing was worked out, and asks again', () => {
+    evaluation.set({ snapshot: null, failure: "Couldn't reach Token Circles." })
+    const host = mount(() => <ProgressView guidance={() => null} profile={() => null} />)
+    for (const id of CARDS) {
+      expect(at(host, id)?.textContent).toContain("Couldn't reach Token Circles.")
+      expect(at(host, id)?.querySelector('[aria-busy="true"]')).toBeNull()
+    }
+    const again = [...at(host, 'progress-circles-card')!.querySelectorAll('button')].find(
+      (b) => b.textContent?.trim() === 'Try again'
+    )
+    again!.click()
+    expect(evaluation.again).toHaveBeenCalledTimes(1)
   })
 })

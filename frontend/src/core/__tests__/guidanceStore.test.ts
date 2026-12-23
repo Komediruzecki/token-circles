@@ -20,7 +20,7 @@ import type { AchievementsSnapshot } from '../achievementsStore'
 import type { GuidanceView } from '../guidance'
 
 const store = vi.hoisted(() => ({ set: null as ((s: unknown) => void) | null }))
-const counted = vi.hoisted(() => ({ facts: 0 }))
+const counted = vi.hoisted(() => ({ facts: 0, follows: 0 }))
 const net = vi.hoisted(() => ({
   settings: {} as Record<string, unknown>,
   holdings: [] as unknown[],
@@ -35,7 +35,7 @@ vi.mock('../achievementsStore', async () => {
   return createRoot(() => {
     const [snapshot, setSnapshot] = createSignal<unknown>(null)
     store.set = (s) => setSnapshot(() => s)
-    return { snapshot }
+    return { snapshot, followReads: () => counted.follows++ }
   })
 })
 
@@ -157,6 +157,19 @@ afterEach(() => {
 })
 
 describe('when it works the circles out', () => {
+  it('has the evaluation follow what it read while its page is on screen', async () => {
+    setPage('transactions')
+    mount('progress')
+    await settled()
+    const before = counted.follows
+    setPage('dashboard')
+    await settled()
+    expect(counted.follows).toBe(before)
+    setPage('progress')
+    await settled()
+    expect(counted.follows).toBe(before + 1)
+  })
+
   it('works nothing out while neither Progress nor Dashboard is on screen', async () => {
     setPage('transactions')
     mount('progress')

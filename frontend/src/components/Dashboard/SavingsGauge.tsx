@@ -27,6 +27,7 @@ import { DEFAULT_SAVINGS_GOAL } from '../../core/savingsGoal'
 import { setSettingsTab } from '../../core/settingsStore'
 import { createAnswerSave } from '../guidance/questionParts'
 import { regionReasonText } from '../guidance/regionWords'
+import WorkingOut from '../guidance/WorkingOut'
 import NumberField from '../NumberField'
 import OrbitGauge from './OrbitGauge'
 import styles from './SavingsGauge.module.css'
@@ -121,10 +122,7 @@ export default function SavingsGauge(props: {
           Details
         </a>
       </div>
-      <Show
-        when={props.view}
-        fallback={<p class={styles.line}>Working it out from your numbers.</p>}
-      >
+      <Show when={props.view} fallback={<WorkingOut line={styles.line} button={styles.again} />}>
         {(view) => {
           const facts = () => view().facts
           const months = () => facts().months.length

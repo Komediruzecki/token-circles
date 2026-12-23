@@ -8,7 +8,7 @@
  * only that profile reads them. They used to be judged on the household view, so ticking another
  * profile into it in Settings earned the active profile that profile's badges, permanently.
  */
-import { createEffect, createRoot, createSignal, on } from 'solid-js'
+import { batch, createEffect, createRoot, createSignal, on, untrack } from 'solid-js'
 import { localToday } from '../utils/period'
 import {
   diffUnlocks,
@@ -18,8 +18,10 @@ import {
   SETTINGS_KEY,
 } from './achievements/records'
 import { api } from './api'
+import { plainMessage } from './apiError'
 import { activeProfileId } from './apiProfileScope'
-import { setPage } from './appStore'
+import { getProfileVersion, setPage } from './appStore'
+import { entityVersion } from './dataVersions'
 import { onboardingOpen } from './onboardingStore'
 import { shelfOf } from './prints/windows'
 import { activeIsReadOnly, activeIsTotalsOnly } from './profileAccess'
@@ -95,6 +97,7 @@ const state = createRoot(() => {
   const [unlocks, setUnlocks] = createSignal<UnlockRecord[]>([])
   const [streak, setStreak] = createSignal(0)
   const [snapshot, setSnapshot] = createSignal<AchievementsSnapshot | null>(null)
+  const [failure, setFailure] = createSignal<{ profileId: number; said: string } | null>(null)
   const [dismissedAdvice, setDismissedAdvice] = createSignal<string[]>([])
   return {
     unlocks,
@@ -103,6 +106,8 @@ const state = createRoot(() => {
     setStreak,
     snapshot,
     setSnapshot,
+    failure,
+    setFailure,
     dismissedAdvice,
     setDismissedAdvice,
   }
@@ -112,6 +117,17 @@ export const unlocks = state.unlocks
 export const streak = state.streak
 export const snapshot = state.snapshot
 export const dismissedAdvice = state.dismissedAdvice
+
+/**
+ * Why nothing is worked out for the active profile, or null: every evaluation so far failed. One
+ * that comes through clears it. A failure after that keeps what is on screen.
+ */
+export function evaluationFailure(): string | null {
+  void getProfileVersion()
+  const failed = state.failure()
+  if (failed === null || failed.profileId !== activeProfileId()) return null
+  return state.snapshot()?.profileId === failed.profileId ? null : failed.said
+}
 
 /**
  * Where a profile's badge record is stored.
@@ -186,6 +202,52 @@ interface Running {
 
 let inFlight: Running | null = null
 
+/** What an evaluation reads, by the counters that move when one of them is written. */
+const READS = [
+  'transactions',
+  'accounts',
+  'loans',
+  'bills',
+  'categories',
+  'budgets',
+  'savings-goals',
+  'import-logs',
+] as const
+
+/** Where those counters stand (core/dataVersions.ts). Read in an effect, it follows them. */
+const readsNow = (): string => READS.map((tag) => entityVersion(tag)).join(' ')
+
+/** Where they stood when the last evaluation began: null before the first. */
+let evaluatedOn: string | null = null
+
+const SOON_MS = 1200
+let soon: ReturnType<typeof setTimeout> | undefined
+
+/** Evaluate a moment from now, once for however many writes ask in the meantime. */
+export function evaluateSoon(): void {
+  clearTimeout(soon)
+  soon = setTimeout(() => {
+    refreshAchievements().catch(() => undefined)
+  }, SOON_MS)
+}
+
+/** Drop the evaluation `evaluateSoon` has waiting. */
+export function forgetSoon(): void {
+  clearTimeout(soon)
+}
+
+/**
+ * Evaluate again once what the last evaluation read has changed: called in an effect while a page
+ * that shows the answer is on screen. This tab's own writes ask by themselves (AchievementsHost).
+ * Another tab's, and what a return to the app or to a connection reads anew, only move the
+ * counters: the entries added on the phone showed on the Dashboard, while the savings rate and
+ * the next step beside them stayed as they were before.
+ */
+export function followReads(): void {
+  const now = readsNow()
+  if (evaluatedOn !== null && now !== evaluatedOn) evaluateSoon()
+}
+
 /**
  * Evaluate, persist what is new, toast. A call after a profile switch starts its own run, so the
  * new profile is not handed the old one's.
@@ -201,6 +263,7 @@ function clearState(): void {
   state.setStreak(0)
   state.setUnlocks([])
   state.setSnapshot(null)
+  state.setFailure(null)
   state.setDismissedAdvice([])
   loadedFor = null
 }
@@ -219,10 +282,18 @@ export function refreshAchievements(): Promise<UnlockRecord[]> {
     )
     return running.again
   }
+  evaluatedOn = untrack(readsNow)
   const entry: Running = { profileId, run: run(profileId), again: null }
-  entry.run = entry.run.finally(() => {
-    if (inFlight === entry) inFlight = null
-  })
+  entry.run = entry.run
+    .catch((e: unknown) => {
+      if (activeProfileId() === profileId) {
+        state.setFailure({ profileId, said: plainMessage(e, "Couldn't load your numbers.") })
+      }
+      throw e
+    })
+    .finally(() => {
+      if (inFlight === entry) inFlight = null
+    })
   inFlight = entry
   return entry.run
 }
@@ -354,24 +425,28 @@ async function run(profileId: number): Promise<UnlockRecord[]> {
     selfHosted: isSelfHosted(),
     today,
   })
-  state.setStreak(evaluation.streak)
-  state.setDismissedAdvice(dismissed)
-  state.setSnapshot({
-    profileId,
-    transactions,
-    budgets,
-    goals,
-    importLogs,
-    loans,
-    categories,
-    bills,
-    billLinks,
-    accounts,
-    evaluation,
-    today,
-  })
   const { newly, merged } = diffUnlocks(stored, evaluation.earned, now.toISOString())
-  state.setUnlocks(merged)
+  // One update: whoever waits for the snapshot finds the badges it earned beside it.
+  batch(() => {
+    state.setStreak(evaluation.streak)
+    state.setDismissedAdvice(dismissed)
+    state.setSnapshot({
+      profileId,
+      transactions,
+      budgets,
+      goals,
+      importLogs,
+      loans,
+      categories,
+      bills,
+      billLinks,
+      accounts,
+      evaluation,
+      today,
+    })
+    state.setUnlocks(merged)
+    state.setFailure(null)
+  })
   loadedFor = profileId
   // On a shared profile the person cannot write settings, so never persist or announce unlocks.
   if (activeIsReadOnly()) return []

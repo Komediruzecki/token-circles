@@ -64,6 +64,9 @@ import { parseRecords } from '../achievements/records'
 import {
   dismissAdvice,
   dismissedAdvice,
+  evaluationFailure,
+  followReads,
+  forgetSoon,
   refreshAchievements,
   restoreAdvice,
   snapshot,
@@ -71,7 +74,9 @@ import {
   unlocks,
 } from '../achievementsStore'
 import { api } from '../api'
+import { ApiError } from '../apiError'
 import { setCurrentProfile } from '../appStore'
+import { invalidateAllEntities, invalidateEntity } from '../dataVersions'
 import {
   completeOnboarding,
   onboardingOpen,
@@ -694,6 +699,103 @@ describe('a refresh asked for while an evaluation is running', () => {
     await refreshAchievements()
     await new Promise((resolve) => setTimeout(resolve, 20))
     expect(apiMock.getSettings).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('an evaluation that fails', () => {
+  const profile = (id: number) => {
+    localStorage.setItem('currentProfileId', String(id))
+    setCurrentProfile({
+      id,
+      name: `P${id}`,
+      is_default: 0,
+      currency: 'EUR',
+      role: 'owner',
+    } as never)
+  }
+  const refused = () => new ApiError(500, 'Something went wrong on our side.', {})
+
+  it('says why while nothing is worked out, and clears once one comes through', async () => {
+    profile(41)
+    apiMock.getSettings.mockRejectedValueOnce(refused())
+    await expect(refreshAchievements()).rejects.toThrow()
+    expect(evaluationFailure()).toBe('Something went wrong on our side.')
+    await refreshAchievements()
+    expect(evaluationFailure()).toBeNull()
+    expect(snapshot()?.profileId).toBe(41)
+  })
+
+  it('keeps what is on screen when a later one fails', async () => {
+    profile(42)
+    await refreshAchievements()
+    apiMock.getSettings.mockRejectedValueOnce(refused())
+    await expect(refreshAchievements()).rejects.toThrow()
+    expect(evaluationFailure()).toBeNull()
+    expect(snapshot()?.profileId).toBe(42)
+  })
+
+  it('keeps an error of the code to itself', async () => {
+    profile(43)
+    apiMock.getSettings.mockRejectedValueOnce(new TypeError('x is undefined'))
+    await expect(refreshAchievements()).rejects.toThrow()
+    expect(evaluationFailure()).toBe("Couldn't load your numbers.")
+  })
+
+  it('is not said of another profile', async () => {
+    profile(44)
+    apiMock.getSettings.mockRejectedValueOnce(refused())
+    await expect(refreshAchievements()).rejects.toThrow()
+    profile(45)
+    expect(evaluationFailure()).toBeNull()
+  })
+})
+
+describe('what an evaluation read has changed elsewhere', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  })
+  afterEach(() => {
+    forgetSoon()
+    vi.useRealTimers()
+  })
+  /** How many evaluations ran: each reads the settings once. */
+  const runs = () => apiMock.getSettings.mock.calls.length
+
+  it('evaluates again a moment after another tab wrote, and once for several writes', async () => {
+    await refreshAchievements()
+    followReads()
+    await vi.advanceTimersByTimeAsync(5000)
+    expect(runs()).toBe(1)
+    invalidateEntity('transactions')
+    followReads()
+    await vi.advanceTimersByTimeAsync(600)
+    invalidateEntity('accounts')
+    followReads()
+    await vi.advanceTimersByTimeAsync(600)
+    expect(runs()).toBe(1)
+    await vi.advanceTimersByTimeAsync(700)
+    expect(runs()).toBe(2)
+    followReads()
+    await vi.advanceTimersByTimeAsync(5000)
+    expect(runs()).toBe(2)
+  })
+
+  it('tries again when the connection is back after a failure', async () => {
+    apiMock.getSettings.mockRejectedValueOnce(new ApiError(0, "You're offline.", {}))
+    await expect(refreshAchievements()).rejects.toThrow()
+    invalidateAllEntities()
+    followReads()
+    await vi.advanceTimersByTimeAsync(1300)
+    expect(runs()).toBe(2)
+    expect(evaluationFailure()).toBeNull()
+  })
+
+  it('leaves a write of something it does not read alone', async () => {
+    await refreshAchievements()
+    invalidateEntity('receipts')
+    followReads()
+    await vi.advanceTimersByTimeAsync(5000)
+    expect(runs()).toBe(1)
   })
 })
 

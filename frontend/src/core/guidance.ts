@@ -38,7 +38,7 @@ import { chooseRegion } from '../../../shared/guidance/region'
 import { orientationSteps } from '../../../shared/orientation'
 import { normalizeSettings } from '../../../shared/retirementSettings'
 import { rememberWeekRegion } from '../utils/weekStart'
-import { snapshot } from './achievementsStore'
+import { followReads, snapshot } from './achievementsStore'
 import { afterPaint } from './afterPaint'
 import { api, formatWholeCurrency, getLocalCurrency } from './api'
 import { activeProfileId } from './apiProfileScope'
@@ -311,6 +311,10 @@ export function useGuidance(page: GuidancePage): () => GuidanceView | null {
       void loadInputs(activeProfileId())
     }
   )
+  // What the badges' snapshot was read from: another tab or device may have written since.
+  createEffect(() => {
+    if (getPage() === page) followReads()
+  })
   let waiting = false
   const work = () => {
     waiting = false

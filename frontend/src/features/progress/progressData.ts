@@ -65,15 +65,19 @@ export function createProgressData(measured: () => boolean = () => true) {
    * The page is worked out and drawn a part to a task (PARTS), so a slow phone never stands still
    * for long (scripts/prints-perf.mjs). They come from the top down, once the circles are known and
    * their drawing has its size, so nothing on screen is moved by what comes after it. Where the
-   * circles don't come (a read that failed), the rest does after a while.
+   * circles don't come (a read of theirs that failed), the rest does after a while. All of it is
+   * read from the evaluation: without one the page says why (WorkingOut) and draws no part of it,
+   * as "0 of 34 earned" would be a figure nobody worked out.
    */
   const [part, setPart] = createSignal(0)
   const ready = createMemo(() => measured() && view() !== null)
+  const evaluated = createMemo(() => snapshot() !== null)
   createEffect(() => {
     const next = () => {
       if (setPart((n) => n + 1) < PARTS.badges) later = window.setTimeout(next, 0)
     }
     if (!ready()) setPart(0)
+    if (!evaluated()) return
     let later = window.setTimeout(next, ready() ? 0 : LATE_MS)
     onCleanup(() => {
       clearTimeout(later)
