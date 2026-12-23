@@ -179,6 +179,51 @@ All notable changes to Token Circles are documented here. The format is based on
   which knew only the id on screen, took the first of the list: it takes the one the restore opened
   (`src/__tests__/restoredProfileStaysOpen.test.tsx`).
 
+### Another profile's pages are made anew at a switch (`core/openPages.ts`)
+
+- **Why it matters:** pages stay mounted once visited, and each kept the last profile's rows and
+  figures under the new profile's name until its own reads were in, and for good when one failed.
+  Measured signed in at 1280 px, switching to an empty second profile: 70 of the Dashboard's 76
+  lines stayed while the reads were held and 20 when they failed, on Portfolio all 35 both ways,
+  and every page kept some.
+- **The rule:** `createOpenPages()` gives App the pages it holds and a key for each, what the page is
+  open for. When the key changes the page goes, and the one on screen is made anew at once. Most
+  pages are open for the whole read scope (`profileReadScope()`: the open profile and the household
+  around it). Import, Retirement, Emergency Fund, Rent vs. Buy and Gross to Net are open for the
+  open profile alone, so a household tick leaves a plan or a statement being checked. Settings and
+  Compound growth show nobody's rows and stay. App applies a switch in one `batch`, so a page is
+  made once. The profile list does the same when the open profile is gone, or a ticked one is
+  (`takeProfiles`): that did not reload the pages before.
+- **What outlives a switch, `core/viewChoice.ts`:** the tab, the sort and a chart's toggle, so who
+  looks at one profile's calendar of bills sees the next one's. Filters, searches and open drawers
+  name rows and go. `dropRowsFromAddress()` (`core/hashRoute.ts`) takes a loan's id, a tag, an
+  account and a traced figure off the address; the page, the period and the Dashboard's view stay.
+- **An entry saved from the + is no switch.** App says both with `profileVersion`, and pages reset on
+  it: Emergency Fund's typed amounts, the person open on Who owes whom, Counterparties' 90 days, Car
+  Costs' form, the Dashboard's and Accounts' net worth. They follow `openScope()`
+  (`core/appStore.ts`) now, which a quick entry leaves the same.
+- **Outside the pages:** Activity lists the bills, alerts and imports of the scope they were read for
+  (`feedsShown()`), says "Loading your activity...", and when it could not be read says so with Try
+  again in place of "All clear here."; invites are the account's and stay. The badges, the streak
+  and the snapshot are the open profile's or none (`achievementsStore.ts` `isOpenProfiles`).
+  Settings' report years start from this year at a switch, and a late answer of the last profile is
+  dropped.
+- **An import stays with its profile, `importFlow.ts` `forThisProfile`:** what a press started named
+  whichever profile was open when each request went out. A switch while an import ran put its
+  History row, the sheet's remembered choices and the budgets from its spending on the other
+  profile, and a switch while Sync read the sheet put the rows there too. Every request of the work
+  names the profile it was started for. When another one is open by the time it ends, its message
+  says whose it is ("Personal: Imported 12 transactions"), a failure or a sheet to check included.
+  Local-first's import, its log, its undo and the budgets from spending read the profile from the
+  request now (`writeProfileIdFromHeaders`), as the Worker does; they used the tab's open one.
+- **Tests:** `tests/profile-switch.spec.ts` fills two profiles with rows of the same kinds under
+  different names and switches every page twice, with the reads held and failing: no line that only
+  the last profile's page has may stay (133 did on the Dashboard to Categories alone). It also
+  covers a loan's address, a page's tab, a pasted statement under a household tick and an entry from
+  the +. Unit: `openPages`, `viewChoice`, `hashRoute`, `activityFollowsProfile`,
+  `quickEntryLeavesPages`, `importStaysWithItsProfile`, `achievementsStore`,
+  `reportsFollowsWrites` and `carCostsPage`.
+
 ### A row changed in the sheet changes its transaction (`shared/editedRows.ts`)
 
 - **Why.** An import knows a row by its line, or by its date, words, account and amount. A date put
@@ -364,7 +409,7 @@ All notable changes to Token Circles are documented here. The format is based on
 ### Figures wait for their data
 
 - **Why it matters:** until a page's first answer arrived it stated zeros and absences as facts. Held every read (signed in, 390 px): Transactions said Income +€0.00, "0 entries" and Recurring "0 active"; Accounts €0 four times, "0 active accounts" and "No credit debt"; Portfolio €0 three times and "0 positions"; Housing €0.00, 0, 0; Categories "Expenses (0)"; Emergency Fund "From profile · No full month yet"; Import "No saved sheets yet"; Plan & billing "You're on the Free plan" and "Billing isn't configured"; Household "All settled between profiles" or "Add or join a second profile"; the Dashboard "You kept €0 of €0", a 0 months streak and "See all (0/34)", and Wealth "Current net worth stands at €0.00". On a slow phone that stood for a second or more, and after a failed read it stayed.
-- **One piece, `components/Figure.tsx`:** `readState({ answered, failed })` gives `waiting`, `failed` or `ready` (an answer from before outranks a later failure, so figures on screen stay through another month, a write or a profile switch, as before). `<Figure state chars>` draws its children when ready, a bar while waiting and a dash when failed; the children are not read before that. The bar (`Figure.module.css`) is `--skeleton-base`, with the `--skeleton-shine` sweep of Loans' skeleton under `prefers-reduced-motion: no-preference` only, 0.75em high, `chars` ch wide (4 to 6 for a figure), inline-block in the figure's own line, so the line keeps its height and nothing moves when the figure lands. The dash is `–` with a visually hidden "Not loaded" (`NOT_LOADED`). `<FigureLine>` holds the line under a figure with a no-break space until ready; `FigureBar`, `FigureDisc` (a round place, for a badge) and `FigureDash` stand alone. Bars are `aria-hidden`; each strip has `aria-busy="true"` while it waits.
+- **One piece, `components/Figure.tsx`:** `readState({ answered, failed })` gives `waiting`, `failed` or `ready` (an answer from before outranks a later failure, so figures on screen stay through another month or a write, as before; at a profile switch the page is made anew). `<Figure state chars>` draws its children when ready, a bar while waiting and a dash when failed; the children are not read before that. The bar (`Figure.module.css`) is `--skeleton-base`, with the `--skeleton-shine` sweep of Loans' skeleton under `prefers-reduced-motion: no-preference` only, 0.75em high, `chars` ch wide (4 to 6 for a figure), inline-block in the figure's own line, so the line keeps its height and nothing moves when the figure lands. The dash is `–` with a visually hidden "Not loaded" (`NOT_LOADED`). `<FigureLine>` holds the line under a figure with a no-break space until ready; `FigureBar`, `FigureDisc` (a round place, for a badge) and `FigureDash` stand alone. Bars are `aria-hidden`; each strip has `aria-busy="true"` while it waits.
 - **Per page:** Transactions' strip from the pager (`summary !== null || phase === 'ready'`, failed on `phase === 'failed'`), Recurring's count and its empty line from their own read (`RecurringStrip.tsx`, failed when a first read fails). Accounts and Portfolio count an answer once their accounts or holdings are read; their "No accounts yet" and "No holdings yet" wait for it, and after a failed first read only the page's error and Retry stand there. Housing's three figures and its empty state likewise. Categories leaves a tab's count out until the categories are read. Emergency Fund's "From profile ·" waits for the baseline, and its strip is a dash after a failed baseline read while the values are the baseline (typed values show as before). Connected sources waits for its list; `listImportSources` throws on a refusal now instead of answering an empty list (its callers already caught a throw). Plan & billing: `billingRead` in `settingsState.tsx`; the status line waits, `BillingPlans` takes `status` (no card is "Your plan", none offers a button and "isn't configured" is not said until the status is read; after a failed read the buttons are left out), and a failed re-read keeps the plan it had instead of clearing it to Free. Household's Who owes whom line waits for `/api/transfers/balances` and a listed profile. Dashboard: the hero's sentence reads the summary (`/api/dashboard`) through `heroFigures`, not the chart's read: a bar in the sentence's line until it answers (`DashboardCard` `sentenceWaiting`), the cards' own failure words after a failed read, and during a read for another view the sentence it showed, month included. Wealth's net worth the same. The badge strip waits for the first evaluation (`badgesRead()` in `achievementsStore.ts`: ready once `snapshot()` is set, failed when `evaluationFailure()` names why, and ready at once on a profile shared as totals only, whose badges are never worked out, so it shows what it showed before): the streak circle holds a 58 px disc inside its ring (`FigureDisc`), the shelf four 48 px discs in the badges' own boxes (two on a phone), See all has no count, and the empty sentence comes only once an evaluation found no badges. After a failure the circle is a dash and the shelf says the evaluation's own words.
 - **Tests:** `tests/figures-wait.spec.ts` holds every read but the session, the profiles and the settings and checks each page at 390 and 1280 px: no amount, no "0 something", no "(0)", no "No … yet", no plan, strips busy; then lets them go and finds the figures. It also holds `/api/dashboard` alone and `/api/dashboard/charts` alone, and fails the first. It fails on main on every case. Unit: `components/__tests__/Figure.test.tsx`, `features/__tests__/accountsFailedRead.test.tsx`, `transactionsRedesign/__tests__/transactionsFailedRead.test.tsx` (both fail without the change).
 
