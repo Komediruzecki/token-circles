@@ -124,6 +124,7 @@ function separateStatements(
     ref !== null && 'id' in ref ? ref.id : null;
   const filed = filedColumns(args.filed, args.categoryId);
   return [
+    ...giveBackStatements(DB, pid, record, transactionId, still, stillBinds),
     DB.prepare(
       `INSERT INTO transactions (description, amount, date, beneficiary, payor, category_id,
           currency, amount_local, means_of_payment, exchange_rate, type, notes, profile_id,
@@ -169,6 +170,41 @@ function separateStatements(
             WHERE id = ? AND profile_id = ? AND status = '${JOINED_STATUS}'
               AND EXISTS (SELECT 1 FROM transaction_sources WHERE id = ? AND transaction_id != ?)`
         ).bind(line.id, record.id, pid, line.id, transactionId),
+  ];
+}
+
+/**
+ * The person's row gets back the category it had before the line gave it one (shared/
+ * joinedLines.ts categoryGivenBack), while it still has the one given: a later change wins. Held to
+ * `still`, so it lands with the rest of the batch or not at all.
+ */
+function giveBackStatements(
+  DB: D1Database,
+  pid: number,
+  record: TransferReviewRow,
+  transactionId: number,
+  still: string,
+  stillBinds: unknown[]
+): D1PreparedStatement[] {
+  const fill = readReviewDetail(record.detail).fill;
+  if (!fill || fill.given.category_id === null) return [];
+  const filed = filedColumns(fill.before.filed ?? null, fill.before.category_id);
+  return [
+    DB.prepare(
+      `UPDATE transactions
+          SET category_id = ?, filed_by = ?, filed_category_id = ?, filed_at = ?,
+              updated_at = datetime('now')
+        WHERE id = ? AND profile_id = ? AND category_id = ? AND ${still}`
+    ).bind(
+      fill.before.category_id,
+      filed.filed_by,
+      filed.filed_category_id,
+      filed.filed_at,
+      transactionId,
+      pid,
+      fill.given.category_id,
+      ...stillBinds
+    ),
   ];
 }
 
@@ -266,8 +302,9 @@ export async function separateLine(
 
 /**
  * Before an import is undone: each line of another import joined to one of its rows gets its own
- * row, filed as its import filed it, and keeps that import; the record goes with the row. Lines of
- * this import go with its sources (transfer-reviews.ts undoLinksOfImport removes their records).
+ * row, filed as its import filed it, and keeps that import; the record goes with the row. Each line
+ * of this import on another row gives that row back the category it had before the line gave it
+ * one, then goes with its sources (transfer-reviews.ts undoLinksOfImport removes the records).
  * Returns the accounts whose balance changed, or that another device changed one in between.
  */
 export async function separateJoinsOfImport(
@@ -275,13 +312,16 @@ export async function separateJoinsOfImport(
   pid: number,
   importId: string
 ): Promise<{ accounts: number[]; changedElsewhere: boolean }> {
-  const records = await db.all<TransferReviewRow>(
+  // The rows of this import that hold a line, and the lines of this import on other rows.
+  const records = await db.all<TransferReviewRow & { row_import_id: string | null }>(
     DB,
-    `SELECT r.* FROM transfer_reviews r
+    `SELECT r.*, t.import_id AS row_import_id FROM transfer_reviews r
        JOIN transactions t ON t.id = r.first_transaction_id AND t.profile_id = r.profile_id
       WHERE r.profile_id = ? AND r.kind = '${JOIN_KIND}' AND r.status = '${JOINED_STATUS}'
-        AND t.import_id = ?`,
+        AND (t.import_id = ? OR EXISTS (SELECT 1 FROM transaction_sources ls
+              WHERE ls.id = r.second_source_id AND ls.import_id = ?))`,
     pid,
+    importId,
     importId
   );
   const accounts: number[] = [];
@@ -291,7 +331,22 @@ export async function separateJoinsOfImport(
       record.second_source_id === null
         ? null
         : await lineOf(DB, pid, transactionId, record.second_source_id);
-    if (!line || line.import_id === importId) continue;
+    if (!line) continue;
+    // Both of this import: both go.
+    if (line.import_id === importId && record.row_import_id === importId) continue;
+    if (line.import_id === importId) {
+      // The line goes with its import: the row gets its category back first, while the line is
+      // still on it (undoLinksOfImport then removes the record).
+      const still = `EXISTS (SELECT 1 FROM transaction_sources WHERE id = ? AND profile_id = ?
+          AND transaction_id = ? AND status = 'active')`;
+      const back = giveBackStatements(DB, pid, record, transactionId, still, [
+        line.id,
+        pid,
+        transactionId,
+      ]);
+      if (back.length > 0) await DB.batch(back);
+      continue;
+    }
     const read = await lineRow(DB, pid, line, record, transactionId);
     // A line that no longer reads stays out with the row, as its tombstone.
     if ('error' in read) continue;

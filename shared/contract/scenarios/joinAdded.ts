@@ -174,6 +174,7 @@ export const joinAdded = [
             description: 'Kino s Anom',
             category_id: fun,
             category: 'Fun',
+            filled: null,
           },
         },
       ]);
@@ -411,7 +412,8 @@ export const joinAdded = [
         await run(api, expect, CINEMA, { ...statement, importId: 'bank-first' })
       ).toMatchObject({ imported: 1 });
       const [bankRow] = await listTransactions(api, expect);
-      const bankBefore = ownView(bankRow);
+      // The bank's row had no category: it takes the one the sheet gives it.
+      const bankBefore = { ...ownView(bankRow), category_id: fun };
       const fromSheet = await run(api, expect, sheetRow, {
         ...sheet,
         importId: 'sheet-second',
@@ -878,6 +880,13 @@ export const joinAdded = [
     });
     const typed = await listTransactions(api, expect);
     expect(typed).toHaveLength(300);
+    // Every line has a payee the person taught: each row, with none of its own, takes its category.
+    const tickets = await addCategory(api, expect, 'Tickets');
+    await added(api, expect, '/api/remembered', {
+      match: 'word',
+      text: 'bank',
+      category_id: tickets,
+    });
     const lines = sheetRows.map((row) => [
       addDays(row[0]!, 1),
       `BANK ${row[1]}`,
@@ -902,12 +911,16 @@ export const joinAdded = [
       })),
     });
     expect(done).toMatchObject({ imported: 0, joined: 300 });
-    expect(await listTransactions(api, expect)).toHaveLength(300);
+    const filled = await listTransactions(api, expect);
+    expect(filled).toHaveLength(300);
+    expect(filled.filter((row) => row.category_id === tickets)).toHaveLength(300);
     expect((await api.stored(api.profile))['transaction sources']).toBe(600);
     await undo(api, expect, 'big-bank');
     expect((await api.stored(api.profile))['transaction sources']).toBe(300);
     expect((await api.stored(api.profile))['transfer reviews']).toBe(0);
-    expect(await listTransactions(api, expect)).toHaveLength(300);
+    // Undone, every row has no category again.
+    const undone = await listTransactions(api, expect);
+    expect(undone.filter((row) => (row.category_id ?? null) === null)).toHaveLength(300);
     void checking;
   }),
 
@@ -976,6 +989,173 @@ export const joinAdded = [
       expect(late.status).toBe(409);
       expect(typeof late.body.error).toBe('string');
       void ROWS_CHANGED;
+    }
+  ),
+
+  scenario(
+    "a row whose category says nothing takes the line's, and gets its own back when the line goes",
+    async (api, expect) => {
+      const checking = await account(api, expect, 'Checking', 1000);
+      const tickets = await addCategory(api, expect, 'Tickets');
+      const fun = await addCategory(api, expect, 'Fun');
+      await added(api, expect, '/api/remembered', {
+        match: 'word',
+        text: 'cinestar',
+        category_id: tickets,
+      });
+      const typed = (description: string, category_id: number | null) =>
+        addTransaction(api, expect, {
+          description,
+          amount: 12,
+          date: '2026-03-31',
+          account_id: checking,
+          category_id,
+        });
+      const mark = async (id: number) => {
+        const row = await transaction(api, expect, id);
+        return [row.category_id ?? null, row.filed_by ?? null];
+      };
+      // Typed in a hurry, with no category: the line's payee is one the person taught.
+      const hurry = await typed('Kino', null);
+      const statement = onChecking('april.csv', CINEMA);
+      const preview = await run(api, expect, CINEMA, { ...statement, dry_run: true });
+      expect(preview.join_pairs[0].transaction.filled).toEqual({
+        category_id: tickets,
+        category: 'Tickets',
+        filed_by: 'word',
+      });
+      const joinIt = (importId: string, id: number) =>
+        run(api, expect, CINEMA, {
+          ...statement,
+          importId,
+          joins: [{ row: 0, transaction_id: id }],
+        });
+      expect(await joinIt('fill-1', hurry)).toMatchObject({ joined: 1 });
+      expect(await mark(hurry)).toEqual([tickets, 'word']);
+      // Undoing the line's import gives the row its own back.
+      await undo(api, expect, 'fill-1');
+      expect(await mark(hurry)).toEqual([null, null]);
+      // Changed by hand after the join, it stays as the person left it.
+      await joinIt('fill-2', hurry);
+      expectOk(expect, await api.put(`/api/transactions/${hurry}`, { category_id: fun }), 'PUT');
+      await undo(api, expect, 'fill-2');
+      expect((await mark(hurry))[0]).toBe(fun);
+      // Separate gives it back too, and a backup keeps both.
+      const other = await typed('Kino again', null);
+      await run(
+        api,
+        expect,
+        [['2026-04-02', 'CINESTAR 0042 ZAGREB', '-12.00', '', 'Checking', 'Expense', '']],
+        {
+          ...onChecking('april-2.csv', CINEMA),
+          importId: 'fill-3',
+          joins: [{ row: 0, transaction_id: other }],
+        }
+      );
+      expect(await mark(other)).toEqual([tickets, 'word']);
+      // A category the person gave is never touched.
+      const given = await typed('Kino with a category', fun);
+      await run(
+        api,
+        expect,
+        [['2026-04-01', 'CINESTAR 0042 ZAGREB', '-12.00', '', 'Checking', 'Expense', '']],
+        {
+          ...onChecking('april-3.csv', CINEMA),
+          importId: 'fill-4',
+          joins: [{ row: 0, transaction_id: given }],
+        }
+      );
+      expect(await mark(given)).toEqual([fun, null]);
+      const third = await typed('Kino third', null);
+      await run(
+        api,
+        expect,
+        [['2026-03-30', 'CINESTAR 0042 ZAGREB', '-12.00', '', 'Checking', 'Expense', '']],
+        {
+          ...onChecking('april-5.csv', CINEMA),
+          importId: 'fill-5',
+          joins: [{ row: 0, transaction_id: third }],
+        }
+      );
+      expect(await mark(third)).toEqual([tickets, 'word']);
+      const taken = await api.unscoped.get('/api/export');
+      expectOk(expect, taken, 'GET /api/export');
+      expectOk(expect, await api.unscoped.post('/api/import', taken.body), 'POST /api/import');
+      const me = (await profileList(api.unscoped, expect)).find((p) => p.name === 'Me')!;
+      const back = api.as(me.id as number);
+      const restored = (await listTransactions(back, expect)).find(
+        (t) => t.description === 'Kino again'
+      )!;
+      const ticketsBack = (await back.get('/api/categories')).body.find(
+        (c: Json) => c.name === 'Tickets'
+      ).id;
+      expect(restored.category_id).toBe(ticketsBack);
+      const [line] = (await transaction(back, expect, restored.id)).joined_lines as Json[];
+      await separate(back, expect, restored.id, { source_id: line.source_id });
+      const separated = await transaction(back, expect, restored.id);
+      expect([separated.category_id ?? null, separated.filed_by ?? null]).toEqual([null, null]);
+      // Undoing a line's import after the restore gives its row's category back as well.
+      await undo(back, expect, 'fill-5');
+      const thirdBack = (await listTransactions(back, expect)).find(
+        (t) => t.description === 'Kino third'
+      )!;
+      expect([thirdBack.category_id ?? null, thirdBack.filed_by ?? null]).toEqual([null, null]);
+    }
+  ),
+
+  scenario(
+    "the person's sheet after the bank's statement: the catch-all gives way",
+    async (api, expect) => {
+      const checking = await account(api, expect, 'Checking', 1000);
+      const fun = await addCategory(api, expect, 'Other');
+      const tickets = await addCategory(api, expect, 'Tickets');
+      // The statement first, its line under the catch-all. (A keyword guess on the stored row gives
+      // way the same: frontend/src/core/__tests__/joinedLines.test.ts.)
+      await run(
+        api,
+        expect,
+        [['2026-04-01', 'NETFLIX.COM', '-12.00', 'Other', 'Checking', 'Expense', '']],
+        {
+          ...onChecking('april.csv', CINEMA),
+          importId: 'bank-guess',
+        }
+      );
+      const [bank] = await listTransactions(api, expect);
+      const guessed = await transaction(api, expect, bank.id);
+      expect([guessed.category_id, guessed.filed_by ?? null]).toEqual([fun, null]);
+      // The sheet the person keeps says Tickets: that is what the row is now.
+      const sheetRow = [
+        ['2026-03-31', 'Kino s Anom', '-12.00', 'Tickets', 'Checking', 'Expense', ''],
+      ];
+      const preview = await run(api, expect, sheetRow, {
+        source: { kind: 'sheet', ref: 'sheet-1' },
+        dry_run: true,
+      });
+      expect(preview.join_pairs).toMatchObject([
+        {
+          row: 0,
+          transaction_id: bank.id,
+          sure: true,
+          transaction: { filled: { category_id: tickets, filed_by: null } },
+        },
+      ]);
+      expect(
+        await run(api, expect, sheetRow, {
+          source: { kind: 'sheet', ref: 'sheet-1' },
+          importId: 'sheet-after',
+          joins: 'sure',
+        })
+      ).toMatchObject({ joined: 1, imported: 0 });
+      const now = await transaction(api, expect, bank.id);
+      expect([now.category_id, now.filed_by ?? null, now.description]).toEqual([
+        tickets,
+        null,
+        'NETFLIX.COM',
+      ]);
+      await undo(api, expect, 'sheet-after');
+      const again = await transaction(api, expect, bank.id);
+      expect([again.category_id, again.filed_by ?? null]).toEqual([fun, null]);
+      void checking;
     }
   ),
 ];

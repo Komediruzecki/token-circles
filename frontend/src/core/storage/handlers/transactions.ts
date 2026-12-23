@@ -288,9 +288,15 @@ function rowEnricher(from: {
       .map((r) => [receiptKey(r.profile_id, r.transaction_id), r])
   )
   const sourcesByTx = new Map<string, number>()
-  for (const src of from.sourceRows) {
+  const joinedByTx = new Map<string, ReturnType<typeof joinedLineView>[]>()
+  for (const src of [...from.sourceRows].sort((a, b) => a.id - b.id)) {
     if (src.status !== 'active' || typeof src.transaction_id !== 'number') continue
-    if (from.joined?.has(src.id as number)) continue
+    if (from.joined?.has(src.id as number)) {
+      // A line joined to the row (shared/joinedLines.ts): listed in its details, as on the Worker.
+      const key = receiptKey(src.profile_id, src.transaction_id)
+      joinedByTx.set(key, [...(joinedByTx.get(key) ?? []), joinedLineView(src as never)])
+      continue
+    }
     const key = receiptKey(src.profile_id, src.transaction_id)
     sourcesByTx.set(key, (sourcesByTx.get(key) ?? 0) + 1)
   }
@@ -317,6 +323,7 @@ function rowEnricher(from: {
       receipt_id: receipt?.id ?? null,
       receipt_name: receipt?.original_name ?? null,
       source_count: sourcesByTx.get(receiptKey(t.profile_id, t.id)) ?? 0,
+      joined_lines: joinedByTx.get(receiptKey(t.profile_id, t.id)) ?? [],
     })
   }
 }

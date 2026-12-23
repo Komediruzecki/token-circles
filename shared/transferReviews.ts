@@ -119,6 +119,12 @@ export interface TransferReviewDetail {
    * category from the row's source.
    */
   second?: SecondCategory;
+  /**
+   * For a joined line (shared/joinedLines.ts) that gave the person's row its category, the row's
+   * saying nothing: the category it had, and the one it was given. Separate and undoing the line's
+   * import give the first back while the row still has the second.
+   */
+  fill?: { before: SecondCategory; given: SecondCategory };
 }
 
 const EMPTY_DETAIL: TransferReviewDetail = {
@@ -159,6 +165,22 @@ export function readReviewDetail(raw: unknown): TransferReviewDetail {
       ? (d.second as Record<string, unknown>)
       : null;
   const secondFiled = readFiledMark(second?.filed);
+  const fill =
+    d.fill && typeof d.fill === 'object' && !Array.isArray(d.fill)
+      ? (d.fill as Record<string, unknown>)
+      : null;
+  const categoryOf = (value: unknown): SecondCategory => {
+    const given =
+      value && typeof value === 'object' && !Array.isArray(value)
+        ? (value as Record<string, unknown>)
+        : {};
+    const filed = readFiledMark(given.filed);
+    return {
+      category_id: idOrNull(given.category_id),
+      category_name: textOf(given.category_name),
+      ...(filed ? { filed } : {}),
+    };
+  };
   return {
     reasons: Array.isArray(d.reasons)
       ? (d.reasons.filter((r) => typeof r === 'string') as TransferReviewReason[])
@@ -193,6 +215,7 @@ export function readReviewDetail(raw: unknown): TransferReviewDetail {
           },
         }
       : {}),
+    ...(fill ? { fill: { before: categoryOf(fill.before), given: categoryOf(fill.given) } } : {}),
   };
 }
 

@@ -174,3 +174,48 @@ describe('which pairs join', () => {
     ])
   })
 })
+
+describe("a category that says nothing takes the line's", () => {
+  const keyword = {
+    filed_by: 'keyword',
+    filed_category_id: FUN,
+    filed_at: '2026-03-31T10:00:00.000Z',
+  }
+
+  it("replaces the app's keyword guess, none and the catch-all, with the line's own category", () => {
+    for (const stored of [
+      typed(1, '2026-03-31', 'Kino', FUN, keyword),
+      typed(1, '2026-03-31', 'Kino'),
+      typed(1, '2026-03-31', 'Kino', OTHER),
+    ]) {
+      const result = plan([line('2026-04-01', 'TICKETS 77', 'Health')], [stored], 'sure')
+      expect(result.joins.map((join) => join.fill && join.fill.categoryId)).toEqual([HEALTH])
+      expect(result.joins[0]!.fill!.before.categoryId).toBe(stored.category_id ?? null)
+      expect(result.joinPairs[0]!.transaction.filled).toEqual({
+        categoryId: HEALTH,
+        category: 'Health',
+        filedBy: null,
+      })
+    }
+  })
+
+  it('never touches a category the person gave, and takes no keyword of the line', () => {
+    const given = plan(
+      [line('2026-04-01', 'A', 'Health')],
+      [typed(1, '2026-03-31', 'Kino', FUN)],
+      [{ row: 0, transaction_id: 1 }]
+    )
+    expect(given.joins.map((join) => join.fill)).toEqual([null])
+    const none = plan([line('2026-04-01', 'A')], [typed(1, '2026-03-31', 'Kino')], 'sure')
+    expect(none.joins.map((join) => join.fill)).toEqual([null])
+  })
+
+  it('leaves a transfer as it is', () => {
+    const move = typed(1, '2026-03-31', 'To the jar', null, {
+      type: 'transfer',
+      transfer_account_id: 2,
+    })
+    const result = plan([line('2026-04-01', 'A', 'Health')], [move], 'sure')
+    expect(result.joins.map((join) => join.fill)).toEqual([null])
+  })
+})
