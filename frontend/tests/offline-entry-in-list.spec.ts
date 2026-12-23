@@ -113,6 +113,11 @@ test.describe('a quick entry waiting for a connection, in the Transactions list'
         await expect(summary).toContainText('2.10')
         const totals = await summary.innerText()
 
+        // Review's code is on the device, as the worker's install keeps it in a build
+        // (src/shellChunks.ts); the dev server has no worker, so it is fetched here first.
+        await page.evaluate(async () => {
+          await import('/src/components/WaitingEntriesDialog.tsx' as string)
+        })
         await context.setOffline(true)
         await expect(page.getByTestId('connection-notice')).toContainText("You're offline.", {
           timeout: 15_000,
