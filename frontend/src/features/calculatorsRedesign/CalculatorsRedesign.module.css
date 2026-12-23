@@ -290,6 +290,19 @@
     color var(--motion-fast, 120ms) var(--ease-standard, cubic-bezier(0.2, 0, 0, 1));
 }
 
+/* On a tablet with a finger a chip narrower than 44 px takes the rest of it from the gaps. */
+@media (min-width: 769px) and (pointer: coarse) {
+  .presetChip {
+    position: relative;
+  }
+
+  .presetChip::after {
+    position: absolute;
+    inset: 0 min(0px, calc(50% - 22px));
+    content: '';
+  }
+}
+
 .presetChip:hover {
   color: var(--text-primary, var(--text));
   border-color: var(--border-floating, var(--border));

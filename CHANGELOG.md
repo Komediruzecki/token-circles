@@ -54,6 +54,7 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Pressed twice, counted once.** When the connection drops while you put money into a goal, pay extra on a loan or add an account, you can press again: it's never added twice.
 - **An API token keeps to its own profile.** Once its profile was deleted or restored, it read and wrote in your first one. It now follows its profile through a restore, and is refused when that profile is gone.
 - **Small buttons on a phone take your whole fingertip.** The year arrows in the month picker and the × on a message were the easiest to miss.
+- **On a tablet, small buttons take your whole fingertip too.** Transactions' checkboxes and column names, the month arrows and the tabs keep their look.
 - **Retirement asks for your birth month with two menus.** In Firefox and in Safari on a Mac it was an empty box that turned "May 1985" down.
 - **A bill opened from the Dashboard's Subscriptions view covers the page.** On a phone, the top strip and the + button used to lie over it.
 - **Rows with the bank's own transaction number come in from a balance check.** Import anyway used to end in an error for them.
