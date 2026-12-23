@@ -139,7 +139,9 @@ vec3 night(vec2 p, float aspect, float px, float L) {
   float big = clamp(aspect, 0.55, 1.0);
   float a = 0.52 * big;
   vec2 C = vec2(aspect + a, -a) + uPointer * vec2(0.006, 0.004) + vec2(0.0, -0.05 * uScroll);
-  float R = length(vec2(a + 0.56 * big, a));
+  // Off the stage the eclipse keeps to the corner: its edge stays right of the content's text
+  // (x 1340 at 1440) and above the title on a phone.
+  float R = length(vec2(a + 0.12 * big, a));
   float faceAt = 2.36;
   if (ST) {
     // The disc stands up and to the right of today; its rim meets the month line there.
@@ -180,7 +182,9 @@ vec3 night(vec2 p, float aspect, float px, float L) {
 // Dusk: the sky after sunset, night overhead, a few stars, the last light on a low wide horizon.
 vec3 dusk(vec2 p, float aspect, float px, float L) {
   float wide = max(aspect, 1.0);
-  float yH = 0.965 - 0.02 * uScroll;
+  // Off the stage the horizon lies on the screen's bottom edge: its light is a low band under
+  // the page, not behind text that scrolls past.
+  float yH = 1.0 - 0.012 * uScroll;
   float R = 2.6 * wide;
   vec2 C = vec2(aspect * 0.60 + uPointer.x * 0.012 * wide, yH + R);
   vec2 d = p - C;
@@ -205,7 +209,7 @@ vec3 dusk(vec2 p, float aspect, float px, float L) {
   float broad = 1.0 / (1.0 + pow(s / (1.30 * wide), 2.0));
   float glow = L * (0.62 * exp(-hp / 0.070) * near + 0.36 * exp(-hp / 0.26) * broad + 0.14 * exp(-hp / 0.80));
   if (ST) glow *= smoothstep(uLine.x - 30.0, uLine.x + 90.0, p.x * cssH());
-  else glow *= 0.82;
+  else glow = L * (0.7 * exp(-hp / 0.03) * near + 0.16 * exp(-hp / 0.12) * broad);
   float base = 0.10 * exp(-hp / 0.55);
   float t = clamp(base + glow, 0.0, 1.0);
   vec3 sky = ramp5(${lab('#080b26')}, ${lab('#1b1b4c')}, ${lab('#4a2c68')}, ${lab('#bd5e74')}, ${lab('#ffbf86')}, t);
