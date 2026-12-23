@@ -22,6 +22,7 @@ import { householdCreates } from './householdCreates';
 import { householdReads } from './householdReads';
 import { housing } from './housing';
 import { importChoices } from './importChoices';
+import { joinAdded } from './joinAdded';
 import { imports } from './imports';
 import { importReadings } from './importReadings';
 import { importRuleTypes } from './importRuleTypes';
@@ -77,6 +78,7 @@ export const SCENARIOS: Readonly<Record<string, readonly Scenario[]>> = {
   householdReads,
   housing,
   importChoices,
+  joinAdded,
   imports,
   importReadings,
   importRuleTypes,
