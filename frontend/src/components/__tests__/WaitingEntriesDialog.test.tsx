@@ -11,6 +11,7 @@ import { acceptConfirm, confirmRequests, resolveConfirm } from '../../core/confi
 import * as queue from '../../core/entryQueue'
 import { PROFILE_SELECT_EVENT } from '../../core/profileAccess'
 import { takeTransactionDraft } from '../../core/transactionDraft'
+import { blankTransaction, draftValues, transactionBody } from '../../features/transactionForm'
 import WaitingEntriesDialog, { DROP_TITLE } from '../WaitingEntriesDialog'
 
 const ACCOUNT = 'account-12'
@@ -97,6 +98,19 @@ describe('WaitingEntriesDialog', () => {
       expect.objectContaining({ clientKey: 'k-1', note: 'Market run', amount: '23.5' })
     )
     expect(queue.waitingCount()).toBe(2)
+  })
+
+  it('opens an entry queued with three decimals to the cent, never a thousand times it', () => {
+    const old = waiting('k-3', 3, 'Use at most two decimal places, like 12.50.')
+    hold({ ...old, body: { ...old.body, description: 'Corner shop', amount: 123.456 } })
+    const row = rows().find((r) => r.textContent?.includes('Corner shop'))!
+    row.querySelector<HTMLButtonElement>('[data-test-id="waiting-entry-fix"]')!.click()
+
+    const draft = takeTransactionDraft()!
+    expect(draft.amount).toBe('123.46')
+    // As the form reads it: "123.456" would be 123456.
+    const values = draftValues(draft, blankTransaction(3), 1)
+    expect(String(transactionBody(values).amount)).toBe('123.46')
   })
 
   it('drops one only once the person says so', async () => {
