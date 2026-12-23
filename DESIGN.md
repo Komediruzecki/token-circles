@@ -357,9 +357,9 @@ row on the Subscriptions tab, Refresh Prices beside the Holdings heading.
   its name. A list that runs past the screen ends with room for its last row to scroll clear of
   the button, and a table that scrolls sideways ends with the same room after its last column.
 - **Checked by a sweep:** every 2 px of scroll, the resting button with its halo against every
-  control and every line of text. From 769 px: nothing under it at any position. Phones: no
-  control under it at any position, and nothing under it at the end of the scroll; text may pass
-  under it in between.
+  control and every line of text. From 769 px: nothing under it at any position. Phones: every
+  control keeps a fingertip's 44 px free of it at any position, and nothing is under it at the end
+  of the scroll; text may pass under it in between.
 
 ### Rules for every width
 

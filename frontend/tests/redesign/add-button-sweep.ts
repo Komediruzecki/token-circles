@@ -6,6 +6,10 @@ import type { Page } from '@playwright/test'
  * every position, list each control and each line of text under the resting button. "Under" is
  * the button's disc and the 6 px halo its satellites sit in, a circle.
  *
+ * At 768 px and below, a control that keeps a fingertip's 44 px free beside the button, or above or
+ * below it, is not under it: a circle of the Bills orbit, 62 px wide, reaches 14 px into the
+ * button's column and scrolls past it whenever something stands above the orbit.
+ *
  * A box counts only where it is painted: its rect is cut to every ancestor that clips, so a row of
  * a table that scrolls sideways counts where the table shows it, not where it would be unclipped.
  */
@@ -126,11 +130,17 @@ export async function sweepUnderAddButton(page: Page, step = 2): Promise<SweepRe
         const y = Math.max(box.top, Math.min(cy, box.bottom))
         return (x - cx) ** 2 + (y - cy) ** 2 < r * r
       }
+      const fingertipFree = (box: Box | null) =>
+        box !== null &&
+        window.innerWidth <= 768 &&
+        Math.max(cx - r - box.left, box.right - cx - r, cy - r - box.top, box.bottom - cy - r) >= 44
       const hitControls: string[] = []
       for (const el of controls) {
         const rect = el.getBoundingClientRect()
         if (rect.width === 0 && rect.height === 0) continue
-        if (near(rect) && shown(el) && under(painted(rect, el))) hitControls.push(label(el))
+        if (!near(rect) || !shown(el)) continue
+        const box = painted(rect, el)
+        if (under(box) && !(at < max && fingertipFree(box))) hitControls.push(label(el))
       }
       const hitTexts: string[] = []
       for (const text of texts) {

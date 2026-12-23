@@ -115,37 +115,55 @@ export async function seedProfile(
     description: string
     amount: number
     type: string
-    days: number
+    date: string
     category: string
   }[] = []
-  // The newest rent falls in this month on its first days too. Categories and Transactions open on
-  // the month, and with nothing spent in it there is no amount to show and no row for a tour.
-  const newestRent = Math.min(3, new Date(now).getUTCDate() - 1)
+  // Rent is paid on one day of every month, one the running month has had. Categories and
+  // Transactions open on that month, and the Dashboard compares its days with the same days of the
+  // month before: with nothing spent in either there is no amount, no row and no change to show.
+  const today = new Date(now)
+  const rentDay = Math.max(1, today.getUTCDate() - 3)
+  const rentOn = (monthsAgo: number): string => {
+    const [year, month] = [today.getUTCFullYear(), today.getUTCMonth() - monthsAgo]
+    const lastDay = new Date(Date.UTC(year, month + 1, 0)).getUTCDate()
+    return new Date(Date.UTC(year, month, Math.min(rentDay, lastDay))).toISOString().slice(0, 10)
+  }
   for (let monthsAgo = 0; monthsAgo < MONTHS_OF_HISTORY; monthsAgo += 1) {
     const base = monthsAgo * 30
-    const rent = monthsAgo === 0 ? newestRent : base + 3
     transactions.push(
-      { description: 'Salary', amount: 3200, type: 'income', days: base + 2, category: 'Salary' },
-      { description: 'Rent', amount: 1150, type: 'expense', days: rent, category: 'Housing' },
+      {
+        description: 'Salary',
+        amount: 3200,
+        type: 'income',
+        date: isoDaysAgo(base + 2, now),
+        category: 'Salary',
+      },
+      {
+        description: 'Rent',
+        amount: 1150,
+        type: 'expense',
+        date: rentOn(monthsAgo),
+        category: 'Housing',
+      },
       {
         description: 'Weekly groceries',
         amount: 86.4,
         type: 'expense',
-        days: base + 6,
+        date: isoDaysAgo(base + 6, now),
         category: 'Groceries',
       },
       {
         description: 'Streamflix',
         amount: 9.99,
         type: 'expense',
-        days: base + 11,
+        date: isoDaysAgo(base + 11, now),
         category: 'Subscriptions',
       },
       {
         description: 'Coffee',
         amount: 4.2,
         type: 'expense',
-        days: base + 14,
+        date: isoDaysAgo(base + 14, now),
         category: 'Eating out',
       }
     )
@@ -156,7 +174,7 @@ export async function seedProfile(
       description: t.description,
       amount: t.amount,
       type: t.type,
-      date: isoDaysAgo(t.days, now),
+      date: t.date,
       account_id: accountId,
       category_id: categoryIds[t.category],
     })
@@ -204,7 +222,6 @@ export async function seedProfile(
   // the dashboard's budget alerts have real progress to draw rather than an empty state. The
   // start date is the first of the current month: a budget's period is derived from it, so one
   // dated mid-month reads as a partial period and every figure on the page is a fraction.
-  const today = new Date(now)
   const monthStart = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), 1))
     .toISOString()
     .slice(0, 10)
