@@ -64,7 +64,8 @@ export function installSurfaceLight(): () => void {
   document.addEventListener('pointermove', onMove, { passive: true })
   window.addEventListener('scroll', later, { passive: true })
   window.addEventListener('resize', later)
-  window.addEventListener('tc:look', later)
+  // A look change measures at once, inside the switch, before the new look's circle opens.
+  window.addEventListener('tc:look', measureNear)
   // Cards arrive with the page: measure once they have settled.
   const first = window.setTimeout(measureNear, 1600)
   const pages = new MutationObserver(later)
@@ -74,7 +75,7 @@ export function installSurfaceLight(): () => void {
     document.removeEventListener('pointermove', onMove)
     window.removeEventListener('scroll', later)
     window.removeEventListener('resize', later)
-    window.removeEventListener('tc:look', later)
+    window.removeEventListener('tc:look', measureNear)
     pages.disconnect()
     window.clearTimeout(settle)
     window.clearTimeout(first)

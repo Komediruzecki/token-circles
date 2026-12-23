@@ -209,5 +209,26 @@ export default function LookGround() {
     })
   })
 
-  return <canvas ref={canvas} class={styles.ground} aria-hidden="true" data-ground="" />
+  return (
+    <>
+      <canvas ref={canvas} class={styles.ground} aria-hidden="true" data-ground="" />
+      {/* Shared paints for the app's own round tokens under a look (look-surfaces.css): a rim of
+          the look's metal, and the gloss on enamel set into it. */}
+      <svg class={styles.defs} aria-hidden="true">
+        <defs>
+          <linearGradient id="tc-metal-ring" x1="0.15" y1="0" x2="0.85" y2="1">
+            <stop offset="0" class="tc-stop-hi" />
+            <stop offset="0.38" class="tc-stop-1" />
+            <stop offset="0.72" class="tc-stop-2" />
+            <stop offset="1" class="tc-stop-3" />
+          </linearGradient>
+          <radialGradient id="tc-enamel-gloss" cx="0.36" cy="0.28" r="0.75">
+            <stop offset="0" class="tc-gloss-0" />
+            <stop offset="0.55" class="tc-gloss-1" />
+            <stop offset="1" class="tc-gloss-2" />
+          </radialGradient>
+        </defs>
+      </svg>
+    </>
+  )
 }

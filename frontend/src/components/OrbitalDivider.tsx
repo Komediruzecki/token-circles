@@ -30,17 +30,10 @@ interface OrbitalDividerProps {
   class?: string
 }
 
-/** Where the tokens rest, as a share of the line, and their sizes in px. */
+/** Where the line's coin rests, as a share of the line, and its size in px. */
 const RESTS: Record<2 | 3, [number, number][]> = {
-  2: [
-    [0.8, 11],
-    [0.9, 8],
-  ],
-  3: [
-    [0.66, 8],
-    [0.79, 11],
-    [0.9, 8],
-  ],
+  2: [[0.86, 19]],
+  3: [[0.86, 19]],
 }
 
 /**

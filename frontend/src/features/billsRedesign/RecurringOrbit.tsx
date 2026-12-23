@@ -15,7 +15,7 @@
  *   onto the soonest satellite disc when expanded.
  * - On <= 768px phones, tapping a cluster also displays a 44px-target breakdown tray below the SVG.
  */
-import { createMemo, createSignal, For, onCleanup, Show } from 'solid-js'
+import { createEffect, createMemo, createSignal, For, on, onCleanup, Show } from 'solid-js'
 import { formatCurrency, getLocalCurrency } from '../../core/api'
 import { localToday } from '../../utils/period'
 import shell from '../redesignShell/RedesignShell.module.css'
@@ -793,6 +793,31 @@ export default function RecurringOrbit(props: RecurringOrbitProps) {
     props.onLockCluster(null)
   }
 
+  // Prototype: under a look the orbit fills its card. The view box is cut to what the orbit
+  // draws at rest (its clusters and labels) with a margin for the satellites, so the ring reads
+  // larger and its labels at about 1.5 times their size.
+  let orbitSvg: SVGSVGElement | undefined
+  const [fitBox, setFitBox] = createSignal<string | null>(null)
+  createEffect(
+    on(
+      () => [props.model.clusters.length, narrow()] as const,
+      () => {
+        requestAnimationFrame(() => {
+          if (!orbitSvg || !document.documentElement.hasAttribute('data-look') || narrow()) {
+            setFitBox(null)
+            return
+          }
+          const b = orbitSvg.getBBox()
+          if (!b.width || !b.height) return
+          const m = 22
+          setFitBox(
+            `${(b.x - m).toFixed(1)} ${(b.y - m).toFixed(1)} ${(b.width + 2 * m).toFixed(1)} ${(b.height + 2 * m).toFixed(1)}`
+          )
+        })
+      }
+    )
+  )
+
   return (
     <div
       ref={stageEl}
@@ -827,8 +852,9 @@ export default function RecurringOrbit(props: RecurringOrbitProps) {
     >
       <div class={styles.orbitCanvas} ref={watchWidth}>
         <svg
+          ref={orbitSvg}
           class={styles.orbitSvg}
-          viewBox={narrow() ? NARROW_VIEW_BOX : `0 0 ${ORBIT_VIEW_W} ${ORBIT_VIEW_H}`}
+          viewBox={fitBox() ?? (narrow() ? NARROW_VIEW_BOX : `0 0 ${ORBIT_VIEW_W} ${ORBIT_VIEW_H}`)}
           data-narrow={narrow() ? 'true' : undefined}
           role="img"
           aria-label={`Recurring orbit showing ${coreReadout().top} monthly pace across ${props.model.clusters.length} spending clusters`}
@@ -874,7 +900,12 @@ export default function RecurringOrbit(props: RecurringOrbitProps) {
               }
             }}
           >
-            <circle cx={ORBIT_CX} cy={ORBIT_CY} r={ORBIT_CORE_R} class={styles.orbitCoreRing} />
+            <circle
+              cx={ORBIT_CX}
+              cy={ORBIT_CY}
+              r={ORBIT_CORE_R}
+              class={`${styles.orbitCoreRing} tc-core`}
+            />
             <text
               x={ORBIT_CX}
               y={ORBIT_CY - 5}
@@ -1044,6 +1075,7 @@ export default function RecurringOrbit(props: RecurringOrbitProps) {
                     r={geom().r + 4}
                     fill={c.colorVar}
                     opacity={isExpanded() ? 0.22 : 0.12}
+                    class="tc-rim"
                   />
                   <circle
                     cx={geom().x.toFixed(1)}
@@ -1052,6 +1084,13 @@ export default function RecurringOrbit(props: RecurringOrbitProps) {
                     fill={c.colorVar}
                     stroke="var(--card-bg)"
                     stroke-width="2"
+                    class="tc-enamel"
+                  />
+                  <circle
+                    cx={geom().x.toFixed(1)}
+                    cy={geom().y.toFixed(1)}
+                    r={geom().r}
+                    class="tc-gloss"
                   />
                   <text
                     x={geom().x.toFixed(1)}

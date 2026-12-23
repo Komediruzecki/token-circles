@@ -16,8 +16,8 @@
   --stk-seam: rgba(3, 9, 28, 0.55);
   --face-ring: rgba(12, 30, 70, 0.5);
   --coin-sprite: url('../../assets/coins/coin-night.webp');
-  --dv-line-a: rgba(110, 140, 205, 0.16);
-  --dv-line-b: rgba(150, 186, 245, 0.42);
+  --dv-line-a: rgba(120, 150, 215, 0.3);
+  --dv-line-b: rgba(160, 195, 250, 0.62);
   --dv-line-c: #d4e5ff;
   --coin-face: #9db7de;
   --coin-ring: #6a84b0;
@@ -26,7 +26,7 @@
   --tr-head: #f4f9ff;
   --tr-halo: rgba(150, 205, 255, 0.75);
   --tr-tail: rgba(150, 205, 255, 0.9);
-  --tr-len: 84px;
+  --tr-len: 170px;
   --tr-glint: #e8f4ff;
   --tr-ease: cubic-bezier(0.55, 0, 0.25, 1);
 }
@@ -43,8 +43,8 @@
   --stk-seam: rgba(58, 18, 30, 0.5);
   --face-ring: rgba(130, 56, 44, 0.45);
   --coin-sprite: url('../../assets/coins/coin-dusk.webp');
-  --dv-line-a: rgba(160, 150, 215, 0.18);
-  --dv-line-b: rgba(226, 170, 175, 0.42);
+  --dv-line-a: rgba(175, 165, 225, 0.32);
+  --dv-line-b: rgba(236, 186, 186, 0.62);
   --dv-line-c: #ffcaa2;
   --coin-face: #f4b593;
   --coin-ring: #d4866a;
@@ -53,7 +53,7 @@
   --tr-head: #fff7ec;
   --tr-halo: rgba(255, 190, 140, 0.75);
   --tr-tail: rgba(255, 180, 130, 0.92);
-  --tr-len: 64px;
+  --tr-len: 160px;
   --tr-glint: #fff1df;
   --tr-ease: cubic-bezier(0.55, 0, 0.25, 1);
 }
@@ -71,8 +71,8 @@
   --face-ring: rgba(64, 26, 10, 0.5);
   --coin-sprite: url('../../assets/coins/coin-patina.webp');
   --dv-groove: rgba(0, 0, 0, 0.6);
-  --dv-line-a: rgba(210, 140, 95, 0.14);
-  --dv-line-b: rgba(222, 150, 104, 0.38);
+  --dv-line-a: rgba(215, 148, 102, 0.28);
+  --dv-line-b: rgba(230, 160, 112, 0.58);
   --dv-line-c: #f2b384;
   --coin-face: #d48d5b;
   --coin-ring: #a35f37;
@@ -117,20 +117,20 @@
 }
 .tc-traveller-head {
   position: absolute;
-  top: -2px;
-  left: -2px;
-  width: 4px;
-  height: 4px;
+  top: -3px;
+  left: -3px;
+  width: 6px;
+  height: 6px;
   border-radius: 50%;
   background: var(--tr-head, #fff);
   box-shadow: 0 0 5px 1px var(--tr-halo, rgba(255, 255, 255, 0.6));
 }
 .tc-traveller-tail {
   position: absolute;
-  top: -0.75px;
+  top: -1px;
   right: 0;
-  width: var(--tr-len, 64px);
-  height: 1.5px;
+  width: var(--tr-len, 160px);
+  height: 2px;
   border-radius: 1px;
   background: linear-gradient(90deg, transparent, var(--tr-tail, #fff));
 }

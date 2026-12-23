@@ -194,7 +194,7 @@ export default function AccountCircles(props: AccountCirclesProps) {
               cx={CIRCLES_CENTER}
               cy={CIRCLES_CENTER}
               r={CIRCLES_CORE_R}
-              class={styles.coreRing}
+              class={`${styles.coreRing} tc-core`}
             />
             <text
               x={CIRCLES_CENTER}
@@ -263,6 +263,7 @@ export default function AccountCircles(props: AccountCirclesProps) {
                     r={(node.rad + 4).toFixed(1)}
                     fill={node.meta.fill}
                     opacity="0.14"
+                    class="tc-rim"
                   />
                   <circle
                     cx={node.x.toFixed(1)}
@@ -271,6 +272,13 @@ export default function AccountCircles(props: AccountCirclesProps) {
                     fill={node.meta.fill}
                     stroke="var(--card-bg)"
                     stroke-width="1.5"
+                    class="tc-enamel"
+                  />
+                  <circle
+                    cx={node.x.toFixed(1)}
+                    cy={node.y.toFixed(1)}
+                    r={node.rad.toFixed(1)}
+                    class="tc-gloss"
                   />
                 </g>
               )}

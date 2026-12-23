@@ -100,7 +100,10 @@ export function runTraveller(line: HTMLElement, opts: RunOptions = {}): Animatio
     const p = curveAt(t, width)
     // A coin rests on the line: its centre stands one radius off it, square to the tangent.
     const lift = kind === 'coin' ? ` translate(0px, ${-COIN_R}px)` : ''
-    const fade = kind === 'coin' ? 1 : Math.min(1, i / 4) * (!opts.stay && i > steps - 3 ? 0.4 : 1)
+    const fade =
+      kind === 'coin'
+        ? Math.min(1, i / 2)
+        : Math.min(1, i / 4) * (!opts.stay && i > steps - 3 ? 0.4 : 1)
     frames.push({
       transform: `translate(${p.x.toFixed(2)}px, ${p.y.toFixed(2)}px) rotate(${p.a.toFixed(4)}rad)${lift}`,
       opacity: fade,
@@ -114,8 +117,9 @@ export function runTraveller(line: HTMLElement, opts: RunOptions = {}): Animatio
     duration,
     delay: opts.delay ?? 0,
     easing,
-    // A coin holds its place while it settles; a star or comet is gone when it ends.
-    fill: opts.stay || kind === 'coin' ? 'forwards' : 'none',
+    // It holds its first frame (unseen) through the delay; a coin holds its place while it
+    // settles, and a star or comet is gone when it ends.
+    fill: opts.stay || kind === 'coin' ? 'both' : 'backwards',
   }
   const anim = el.animate(frames, timing)
   // The face turns by the distance covered over its radius, on the same clock: it rolls, never slides.
@@ -182,6 +186,21 @@ const inView = new Set<Element>()
 let observer: IntersectionObserver | null = null
 let timer = 0
 let replayHooked = false
+// Lines are armed once the page's layout has settled (tc:settled from a page, or a moment after
+// the first line mounts), so none plays while the page is still filling in.
+let armed = false
+let armTimer = 0
+const arm = () => {
+  if (armed) return
+  armed = true
+  window.clearTimeout(armTimer)
+  armTimer = 0
+  // Look again at every line: one already inside the window plays now.
+  for (const el of watched.keys()) {
+    observer?.unobserve(el)
+    observer?.observe(el)
+  }
+}
 
 /** The switcher's replay: lines in view go back undrawn and draw again on the next frames. */
 function replay() {
@@ -221,13 +240,14 @@ export function watchDivider(root: Element, w: Watched): () => void {
           if (!it) continue
           if (e.isIntersecting) {
             inView.add(e.target)
-            it.onReveal()
+            if (armed) it.onReveal()
           } else {
             inView.delete(e.target)
           }
         }
       },
-      { threshold: 0.6 }
+      // It plays when it is 15% of the window inside it.
+      { rootMargin: '0px 0px -15% 0px', threshold: 0 }
     )
     observer.observe(root)
   }
@@ -235,14 +255,21 @@ export function watchDivider(root: Element, w: Watched): () => void {
   if (!replayHooked) {
     replayHooked = true
     window.addEventListener('tc:replay', replay)
+    window.addEventListener('tc:settled', arm)
   }
+  // A new page's lines arm a moment after it mounts, unless the page says it settled sooner.
+  if (!armed && !armTimer) armTimer = window.setTimeout(arm, 1800)
   return () => {
     watched.delete(root)
     inView.delete(root)
     observer?.unobserve(root)
-    if (!watched.size && timer) {
-      window.clearTimeout(timer)
+    if (!watched.size) {
+      if (timer) window.clearTimeout(timer)
       timer = 0
+      // The page is gone: the next page's lines wait for it to settle again.
+      armed = false
+      window.clearTimeout(armTimer)
+      armTimer = 0
     }
   }
 }

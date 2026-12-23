@@ -25,7 +25,7 @@ const groundDrawn = () =>
       resolve()
     }
     window.addEventListener('tc:ground-drawn', done)
-    window.setTimeout(done, 180)
+    window.setTimeout(done, 90)
   })
 
 export default function LookSwitch() {

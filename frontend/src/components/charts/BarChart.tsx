@@ -50,18 +50,22 @@ function CoinStack(p: {
   base: number
   gid: string
   lit: boolean
+  /** The figure over the stack, which rises with it. */
+  label?: string
 }) {
   const pitch = () => Math.max(3, Math.round(p.w * 0.17))
   const ry = () => Math.max(2, p.w * 0.2)
   const n = () => Math.max(1, Math.round((p.base - p.y) / pitch()))
   const h = () => n() * pitch()
   const pad = 4
+  // Room for the figure: it stands 8 px clear of the top coin.
+  const head = () => (p.label ? 26 : 0)
   const rx = () => p.w / 2
   // Local coordinates: the stack's bottom coin rests at y = top + h.
-  const top = () => ry() + pad
+  const top = () => head() + ry() + pad
   const bottom = () => top() + h()
-  const L = pad
-  const R = () => pad + p.w
+  const L = pad + (p.label ? 20 : 0)
+  const R = () => L + p.w
   const body = () =>
     `M${L},${top()} L${L},${bottom()} A${rx()},${ry()} 0 0 0 ${R()},${bottom()} ` +
     `L${R()},${top()} A${rx()},${ry()} 0 0 1 ${L},${top()} Z`
@@ -73,7 +77,8 @@ function CoinStack(p: {
     }
     return d
   }
-  const W = () => p.w + pad * 2
+  const W = () => p.w + pad * 2 + (p.label ? 40 : 0)
+  const L0 = () => (p.label ? 20 : 0)
   const H = () => bottom() + ry() + pad
   return (
     <svg
@@ -83,11 +88,11 @@ function CoinStack(p: {
       viewBox={`0 0 ${W()} ${H()}`}
       width={W()}
       height={H()}
-      style={{ left: `${p.x - pad}px`, top: `${p.base - h() - ry() - pad}px` }}
+      style={{ left: `${p.x - pad - L0()}px`, top: `${p.base - h() - ry() - pad - head()}px` }}
       aria-hidden="true"
     >
       <ellipse
-        cx={pad + rx()}
+        cx={L + rx()}
         cy={bottom() + 1}
         rx={rx() * 1.25}
         ry={ry() * 1.05}
@@ -95,14 +100,19 @@ function CoinStack(p: {
       />
       <path d={body()} fill={`url(#${p.gid}-side)`} />
       <path d={seams()} class={styles.stackSeam} />
-      <ellipse cx={pad + rx()} cy={top()} rx={rx()} ry={ry()} fill={`url(#${p.gid}-face)`} />
+      <ellipse cx={L + rx()} cy={top()} rx={rx()} ry={ry()} fill={`url(#${p.gid}-face)`} />
       <ellipse
-        cx={pad + rx()}
+        cx={L + rx()}
         cy={top()}
         rx={rx() * 0.72}
         ry={ry() * 0.72}
         class={styles.stackRing}
       />
+      <Show when={p.label}>
+        <text x={L + rx()} y={top() - ry() - 8} text-anchor="middle" class={styles.endLabel}>
+          {p.label}
+        </text>
+      </Show>
     </svg>
   )
 }
@@ -395,7 +405,7 @@ export default function BarChart(props: BarChartProps) {
                       [styles.barUnder]: Boolean(props.coins) && r.bar.value > 0,
                     }}
                   />
-                  <Show when={isHighlighted()}>
+                  <Show when={isHighlighted() && !(props.coins && r.bar.value > 0)}>
                     <text
                       x={r.cx}
                       y={r.bar.value >= 0 ? Math.max(14, r.y - 6) : r.y + r.height + 14}
@@ -437,6 +447,11 @@ export default function BarChart(props: BarChartProps) {
                   lit={
                     r.index === (props.highlightIndex ?? props.bars.length - 1) ||
                     activeIndex() === r.index
+                  }
+                  label={
+                    r.index === (props.highlightIndex ?? props.bars.length - 1)
+                      ? formatAxisAmount(r.bar.value)
+                      : undefined
                   }
                 />
               )}

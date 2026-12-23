@@ -395,3 +395,93 @@
   border-color: var(--lk-dialog-line);
   box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.28);
 }
+
+/* ---- The app's own coins ------------------------------------------------------------------ */
+
+/* Shared paints (LookGround's defs) take the look's metal. */
+.tc-stop-hi {
+  stop-color: var(--face-0, #fff);
+}
+.tc-stop-1 {
+  stop-color: var(--stk-1, #ddd);
+}
+.tc-stop-2 {
+  stop-color: var(--stk-2, #aaa);
+}
+.tc-stop-3 {
+  stop-color: var(--stk-3, #777);
+}
+.tc-gloss-0 {
+  stop-color: #fff;
+  stop-opacity: 0.5;
+}
+.tc-gloss-1 {
+  stop-color: #fff;
+  stop-opacity: 0.08;
+}
+.tc-gloss-2 {
+  stop-color: #fff;
+  stop-opacity: 0;
+}
+.tc-gloss {
+  display: none;
+}
+/* A person's own colour (a category, a bill, an account) stays: enamel set into a coin of the
+   look's metal, with its gloss. */
+[data-look] .tc-rim {
+  fill: url(#tc-metal-ring);
+  opacity: 1;
+}
+[data-look] .tc-enamel {
+  stroke: rgba(0, 0, 0, 0.38);
+  stroke-width: 1.25px;
+}
+[data-look] .tc-gloss {
+  display: inline;
+  fill: url(#tc-enamel-gloss);
+  pointer-events: none;
+}
+[data-look] .tc-core {
+  stroke: url(#tc-metal-ring);
+  stroke-width: 4px;
+}
+
+/* The add button: a struck coin, its plus in relief, no halo. */
+[data-look] [data-test-id='orbit-add-btn'] {
+  background: var(--coin-sprite) 0 0 / calc(37 * 100%) 100% no-repeat;
+  color: var(--coin-edge);
+  box-shadow:
+    0 0 0 0.75px var(--coin-rim, transparent),
+    0 8px 16px -8px rgba(0, 0, 0, 0.7);
+}
+[data-look] [data-test-id='orbit-add-btn'] svg {
+  filter: drop-shadow(0 1px 0 rgba(255, 255, 255, 0.55)) drop-shadow(0 -1px 0 rgba(0, 0, 0, 0.35));
+}
+
+/* Badges: struck coins of the look's metal, the badge's mark pressed into the face. */
+[data-look] [class*='_medal_'] {
+  border-radius: 50%;
+  background: var(--coin-sprite) 0 0 / calc(37 * 100%) 100% no-repeat;
+  filter: drop-shadow(0 0 0.6px var(--coin-rim, transparent))
+    drop-shadow(0 3px 4px rgba(0, 0, 0, 0.4));
+}
+[data-look]
+  [class*='_medal_']
+  :is([class*='_base_'], [class*='_art_'], [class*='_orbs_'], [class*='_shine_']) {
+  display: none;
+}
+[data-look] [class*='_medal_'] [class*='_glyph_'] {
+  filter: brightness(0.28) sepia(0.5) drop-shadow(0 1px 0 rgba(255, 255, 255, 0.5));
+}
+
+/* A category's dot in Add transaction: its colour as enamel in a small coin. */
+[data-look] [class*='_catDot_'] {
+  width: 16px;
+  height: 16px;
+  background-image: radial-gradient(circle at 36% 30%, rgba(255, 255, 255, 0.55), transparent 46%);
+  box-shadow:
+    inset 0 0 0 2.5px var(--stk-2),
+    inset 0 0 0 3.25px rgba(0, 0, 0, 0.35),
+    0 0 0 0.5px var(--stk-3),
+    0 1px 2px rgba(0, 0, 0, 0.4);
+}

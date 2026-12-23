@@ -86,7 +86,7 @@
   vector-effect: non-scaling-stroke;
 }
 .stroke {
-  stroke-width: 1.25px;
+  stroke-width: 1.75px;
   stroke-linecap: round;
 }
 /* Under the Patinas the line is cut into the metal: a dark groove with the light on its far lip. */
@@ -102,7 +102,8 @@
   top: calc(15px - 36px * var(--t) * (1 - var(--t)));
   width: var(--s);
   height: var(--s);
-  margin: calc(var(--s) / -2) 0 0 calc(var(--s) / -2);
+  /* It rests on the line: its bottom stands on the line, a hair into it. */
+  margin: calc(var(--s) * -1 + 1px) 0 0 calc(var(--s) / -2);
   border-radius: 50%;
   background:
     radial-gradient(circle at 34% 28%, var(--coin-glint, #fff) 0, transparent 32%),
@@ -125,7 +126,8 @@
 :global([data-look]) .token {
   background: var(--coin-sprite) 0 0 / calc(37 * var(--s)) var(--s) no-repeat;
   box-shadow: none;
-  filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.5));
+  filter: drop-shadow(0 0 0.6px var(--coin-rim, transparent))
+    drop-shadow(0 1.5px 1.5px rgba(0, 0, 0, 0.5));
 }
 .line[data-state='pre'] .token {
   opacity: 0;

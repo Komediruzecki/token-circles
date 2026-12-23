@@ -1720,3 +1720,10 @@
   font-weight: 600;
   color: var(--text-secondary);
 }
+
+/* Prototype: under a look the orbit's view box is cut to its content (RecurringOrbit), and the
+   drawing takes the height that box asks for. */
+:global([data-look]) .orbitSvg {
+  height: auto;
+  max-height: none;
+}
