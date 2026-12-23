@@ -2,7 +2,7 @@
  * The period picker's panel sits over the busiest screens in the app: the dashboard's charts and
  * its orbit. At 88% the page read through the panel and pulled the light theme's month names under
  * 4.5:1, and the ring's track showed through each month button right behind its name. These keep
- * the panel nearly solid and the buttons solid; the painted contrast was measured in a browser.
+ * the panel and the buttons solid; the painted contrast was measured in a browser.
  */
 import { describe, expect, it } from 'vitest'
 import css from '../PeriodOrbit.module.css?raw'
@@ -16,12 +16,8 @@ function rule(selector: string): string {
 }
 
 describe('the period picker surface', () => {
-  it('keeps the panel at least 95% opaque', () => {
-    const mix = /background:\s*color-mix\(in oklab, var\(--card-bg\) (\d+)%, transparent\)/.exec(
-      rule('.panel')
-    )
-    expect(mix, 'the panel background').not.toBeNull()
-    expect(Number(mix![1])).toBeGreaterThanOrEqual(95)
+  it('paints the panel solid', () => {
+    expect(rule('.panel')).toMatch(/background:\s*var\(--card-bg\);/)
   })
 
   it('paints the month buttons solid, over the ring track', () => {
