@@ -1,15 +1,16 @@
 /**
- * A read that starts on a press never takes the page off the screen.
+ * A read never takes the page off the screen.
  *
  * Reading `resource()`, or `resource.latest` before its first answer, hands the wait to the nearest
  * Suspense, and on a page that is the page host's: "Loading..." takes the place of everything until
  * the read answers. Mark paid, a bill's editor, an account's drawer and its balance checks, a tag's
  * details and a loan's page all did that for a moment on every opening, which dropped the scroll
- * position and the focus, and for good when the read never answered. `answered(resource)`
- * (core/answered.ts) reads without waiting: undefined until the first answer, and after a failure.
+ * position and the focus, and for good when the read never answered. Bills, Budgets, Analytics and
+ * Tags opened that way: no header, no tabs, up to two seconds of "Loading..." on a slow phone.
+ * `answered(resource)` (core/answered.ts) reads without waiting: undefined until the first answer,
+ * and after a failure.
  *
- * Read from the source: every resource is read through `answered`, but for the ones a page opens
- * with, whose wait is the page's own first loading state.
+ * Read from the source: every resource is read through `answered`.
  */
 /* eslint-disable security/detect-non-literal-fs-filename, security/detect-non-literal-regexp --
    every path is walked from the repo's own source folder, and every name comes from those files. */
@@ -25,22 +26,6 @@ function sources(dir: string): string[] {
     if (statSync(path).isDirectory()) return name === '__tests__' ? [] : sources(path)
     return /\.tsx?$/.test(name) && !/\.test\.tsx?$/.test(name) ? [path] : []
   })
-}
-
-/** Resources a page starts reading as it opens, by file: until they answer, the page's loader. */
-const OPENS_THE_PAGE: Record<string, readonly string[]> = {
-  'features/Tags.tsx': ['overview'],
-  'features/analyticsRedesign/AnalyticsRedesign.tsx': [
-    'tags',
-    'yearsData',
-    'monthlyRes',
-    'previousRes',
-    'expenseCatsRes',
-    'heatmapRes',
-  ],
-  'features/billsRedesign/BillsRedesign.tsx': ['billsResource'],
-  'features/billsRedesign/PaymentsToCheck.tsx': ['checks'],
-  'features/budgetsRedesign/BudgetsRedesign.tsx': ['budgetResource'],
 }
 
 /** Read with `.latest` only behind a check of their own state, which suspends nothing. */
@@ -71,20 +56,17 @@ function direct(): string[] {
   return found.sort()
 }
 
-const listed = (lists: Record<string, readonly string[]>[]) =>
-  lists.flatMap((list) =>
-    Object.entries(list).flatMap(([file, names]) => names.map((n) => `${file} ${n}`))
-  )
+const allowed = Object.entries(CHECKED_FIRST).flatMap(([file, names]) =>
+  names.map((name) => `${file} ${name}`)
+)
 
-describe('a read that starts on a press', () => {
-  it('is read through answered(), so the page stays while it waits', () => {
-    const allowed = listed([OPENS_THE_PAGE, CHECKED_FIRST])
+describe('a read', () => {
+  it('goes through answered(), so the page stays while it waits', () => {
     expect(direct().filter((read) => !allowed.includes(read))).toEqual([])
   })
 
   it('has no exception left over from code that is gone', () => {
     const found = direct()
-    const unused = listed([OPENS_THE_PAGE, CHECKED_FIRST]).filter((read) => !found.includes(read))
-    expect(unused).toEqual([])
+    expect(allowed.filter((read) => !found.includes(read))).toEqual([])
   })
 })

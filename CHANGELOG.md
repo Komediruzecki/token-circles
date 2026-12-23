@@ -32,6 +32,7 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Cash flow adds up, whatever the period.** The chart on Analytics follows the month, year or range you pick, and shows what you kept or took from savings. On a phone it lists where the money came from and where it went.
 - **Shorter forms.** What a field means now sits behind the (i) beside its name, in accounts, categories, loans, bills and import rules.
 - **An entry added offline is in Transactions at once.** It stands at the top of the list, marked as waiting for a connection, and takes its own place in the list once it's sent.
+- **Bills, Budgets, Analytics and Tags open right away.** They showed only "Loading..." until all their data was in, a second or two on a slower phone.
 - **Rows waiting at a balance check ask what your bank shows now.** Pick the balance and the check keeps its figure or moves with the rows, and a row that's in the app already says so.
 - **Retirement starts from your savings and investments.** A home or a car isn't money a plan can grow, so it stays out.
 - **Every mail says who sent it.** The footer now carries the legal name and postal address of the business that runs Token Circles, under the contact address.

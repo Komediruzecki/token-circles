@@ -140,32 +140,32 @@ export default function Tags() {
   )
 
   /** True when the tag list itself could not be loaded (network, auth, or a server error). */
-  const loadFailed = () => overview.latest?.failed === true
+  const loadFailed = () => answered(overview)?.failed === true
   /** The summary's figures: none after a list that failed. */
   const figures = () => readState({ answered: !loading() && !loadFailed(), failed: loadFailed() })
   /** True when the rules could not be loaded, the tags or not. */
-  const rulesFailed = () => overview.latest?.rulesFailed === true
+  const rulesFailed = () => answered(overview)?.rulesFailed === true
 
   /** Refetch without letting a rejection escape as an unhandled promise rejection. */
   const refreshOverview = () => void Promise.resolve(refetchOverview()).catch(() => {})
 
-  const tags = () => overview.latest?.summary ?? []
-  const rules = () => overview.latest?.rules ?? []
+  const tags = () => answered(overview)?.summary ?? []
+  const rules = () => answered(overview)?.rules ?? []
   // Rule criteria apply against the ACTIVE profile only, so the editor's category/account chips
   // must show just that profile's rows — getCategories/getAccounts fetch at household scope, and
   // offering another profile's (often same-named) category would build a condition that silently
   // matches nothing.
   const categories = () => {
     const pid = state.currentProfile?.id
-    const all = overview.latest?.categories ?? []
+    const all = answered(overview)?.categories ?? []
     return pid === undefined ? all : all.filter((c) => c.profile_id === pid)
   }
   const accounts = () => {
     const pid = state.currentProfile?.id
-    const all = overview.latest?.accounts ?? []
+    const all = answered(overview)?.accounts ?? []
     return pid === undefined ? all : all.filter((a) => a.profile_id === pid)
   }
-  const loading = () => overview.loading && !overview.latest
+  const loading = () => answered(overview) === undefined
 
   // With a single tag there is nothing to choose between, and leaving it unselected hides the
   // rules behind a click nobody knows to make. So select it for the user — but only when the LIST
@@ -692,7 +692,11 @@ export default function Tags() {
           here too, detached from the tag it was changing and above every other card. */}
       <Show when={tagForm.isOpen() && !tagForm.editing()}>{tagFormView()}</Show>
 
-      <div class={styles.summaryRow} data-test-id="tags-summary">
+      <div
+        class={styles.summaryRow}
+        data-test-id="tags-summary"
+        aria-busy={figures() === 'waiting' ? 'true' : undefined}
+      >
         <div class={styles.summaryCard}>
           <div class={styles.summaryLabel}>Tags</div>
           <div class={styles.summaryValue}>
@@ -722,7 +726,11 @@ export default function Tags() {
       <OrbitalDivider
         id="tags-sec-list"
         label="Your tags"
-        meta={loadFailed() ? undefined : `${tags().length} tags`}
+        meta={
+          figures() === 'ready'
+            ? `${tags().length} ${tags().length === 1 ? 'tag' : 'tags'}`
+            : undefined
+        }
       />
 
       {/* A failed load used to be indistinguishable from having no tags. Say which it is, and
@@ -736,7 +744,7 @@ export default function Tags() {
         </div>
       </Show>
 
-      <Show when={!loading()} fallback={<div class={styles.loadingState}>Loading tags…</div>}>
+      <Show when={!loading()} fallback={<div class={styles.loadingState}>Loading tags...</div>}>
         <Show
           when={tags().length > 0}
           fallback={

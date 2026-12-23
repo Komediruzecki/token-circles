@@ -27,12 +27,14 @@ import {
 } from 'solid-js'
 import { WAITING_FOR_IMPORT } from '../../../../shared/billMissedCopy'
 import { leftThisMonth } from '../../../../shared/billsDue'
+import { Figure, FigureLine, readState } from '../../components/Figure'
 import { GlobalHeaderActions } from '../../components/GlobalUtility/GlobalHeaderActions'
 import InfoTip, { InfoTipRow } from '../../components/InfoTip'
 import ProfileOwnerBadge, { spansProfiles } from '../../components/ProfileOwnerBadge'
 import SubscriptionCatalogModal from '../../components/SubscriptionCatalogModal'
 import { SubscriptionScanModal } from '../../components/SubscriptionScan'
 import { Writable } from '../../components/WriteGate'
+import { answered } from '../../core/answered'
 import {
   apiDelete,
   apiHouseholdGet,
@@ -48,6 +50,7 @@ import { useAppState } from '../../core/appStore'
 import { entityVersion } from '../../core/dataVersions'
 import { takeHashFlag } from '../../core/hashRoute'
 import { keyedRows } from '../../core/keyedRows'
+import { describeFailure, failureFollowUp } from '../../core/loadFailure'
 import { headerAddsShown } from '../../core/orbitAdd'
 import { usePageAdds } from '../../core/pageAddsRegistry'
 import { signalPageReady } from '../../core/pageTransition'
@@ -101,6 +104,15 @@ interface ExpenseCategory {
   profile_id?: number | null
 }
 
+/** What the page opens with: the bills, and the categories their forms offer. */
+interface BillsRead {
+  bills: RecurringRecord[]
+  categories: ExpenseCategory[]
+}
+
+/** How long the list waits for the card over it (Payments to check). */
+const CHECKS_WAIT_MS = 1500
+
 const MONTH_SHORT = [
   'Jan',
   'Feb',
@@ -141,7 +153,7 @@ export default function BillsRedesign() {
     gatedSource('bills', () =>
       [state.profileVersion, entityVersion('categories'), entityVersion('bills')].join('|')
     ),
-    async () => {
+    async (): Promise<BillsRead> => {
       const [allRes, categoryRes] = await Promise.all([
         apiHouseholdGet<RecurringRecord[]>('/api/bills'),
         apiHouseholdGet<ExpenseCategory[]>('/api/categories'),
@@ -155,13 +167,29 @@ export default function BillsRedesign() {
     }
   )
 
-  createEffect(() => {
-    if (!billsResource.loading) signalPageReady('bills')
-  })
+  /** The last answer. When a later read fails, the bills stay, under what the page says about it. */
+  const billsRead = createMemo<BillsRead | undefined>((last) => answered(billsResource) ?? last)
+  const bills = () => billsRead()?.bills ?? []
+  const categories = () => billsRead()?.categories ?? []
+  /** Kept until a retry settles, so its button keeps the focus while the bars are back. */
+  const loadFailure = () => (billsResource.error ? describeFailure(billsResource.error) : null)
+  const figures = () =>
+    readState({ answered: billsRead() !== undefined, failed: billsResource.state === 'errored' })
 
-  const initialLoad = () => billsResource.loading && !billsResource.latest
-  const bills = () => billsResource.latest?.bills ?? []
-  const categories = () => billsResource.latest?.categories ?? []
+  // The list waits for the payments card over it, so no row moves under a finger. Not for long:
+  // the first read of that card after an update weighs every charge against every bill.
+  const [checksIn, setChecksIn] = createSignal(false)
+  createEffect(() => {
+    if (figures() !== 'ready' || checksIn()) return
+    const late = setTimeout(() => setChecksIn(true), CHECKS_WAIT_MS)
+    onCleanup(() => {
+      clearTimeout(late)
+    })
+  })
+  const listShown = () => figures() === 'ready' && checksIn()
+  createEffect(() => {
+    if (listShown() || figures() === 'failed') signalPageReady('bills')
+  })
 
   const closeBillModal = () => {
     setShowAddModal(false)
@@ -865,8 +893,12 @@ export default function BillsRedesign() {
                     }}
                   >
                     {tab.label}
-                    <Show when={tab.count && tab.count() > 0}>
-                      <span class={styles.tabCount}>{tab.count!()}</span>
+                    <Show when={tab.count && (figures() === 'waiting' || tab.count() > 0)}>
+                      <span class={styles.tabCount}>
+                        <Figure state={figures()} chars={1}>
+                          {tab.count!()}
+                        </Figure>
+                      </span>
                     </Show>
                   </button>
                 )
@@ -895,18 +927,22 @@ export default function BillsRedesign() {
         </div>
       </header>
 
-      <Show when={billsResource.error}>
-        <div class={styles.errorBanner} role="alert" data-test-id="bills-load-error">
-          <span>Couldn't load your bills and subscriptions. Try again.</span>
-          <button
-            type="button"
-            class={shell.btnSecondary}
-            data-read-only-ok="true"
-            onClick={() => void refetchBills()}
-          >
-            Retry
-          </button>
-        </div>
+      <Show when={loadFailure()}>
+        {(failure) => (
+          <div class={styles.errorBanner} role="alert" data-test-id="bills-load-error">
+            <span>Your bills and subscriptions didn't load. {failureFollowUp(failure())}</span>
+            <Show when={failure().retry}>
+              <button
+                type="button"
+                class={shell.btnSecondary}
+                data-read-only-ok="true"
+                onClick={() => void refetchBills()}
+              >
+                Try again
+              </button>
+            </Show>
+          </div>
+        )}
       </Show>
 
       <div id="bills-tabpanel" role="tabpanel" aria-labelledby={`bills-tab-${billTab()}`}>
@@ -915,64 +951,83 @@ export default function BillsRedesign() {
           <section
             class={`${shell.kpiStrip} ${shell.cols4} ${shell.c12} ${styles.billsKpiStrip}`}
             aria-label="Bills and subscriptions summary"
+            aria-busy={figures() === 'waiting' ? 'true' : undefined}
             data-test-id="bills-kpi-strip"
           >
             <div class={`${shell.kpiCell} ${styles.billsKpiCell}`} data-test-id="kpi-monthly-pace">
               <span class={shell.kpiLabel}>Monthly pace</span>
               <span class={`${shell.kpiValue} ${styles.billsKpiValue}`}>
-                {wholeMoney(orbitModel().totalMonthly)}
+                <Figure state={figures()}>{wholeMoney(orbitModel().totalMonthly)}</Figure>
               </span>
               <span class={`${shell.kpiSub} ${styles.kpiSubHide}`}>
-                {wholeMoney(orbitModel().totalYearly)}/yr · {activeItems().length} active
+                <FigureLine state={figures()}>
+                  {wholeMoney(orbitModel().totalYearly)}/yr · {activeItems().length} active
+                </FigureLine>
               </span>
             </div>
 
             <div class={`${shell.kpiCell} ${styles.billsKpiCell}`} data-test-id="kpi-remaining">
               <span class={shell.kpiLabel}>Remaining {currentMonthShort()}</span>
               <span class={`${shell.kpiValue} ${styles.billsKpiValue}`}>
-                {formatCurrency(remaining().amount, getLocalCurrency())}
+                <Figure state={figures()} chars={6}>
+                  {formatCurrency(remaining().amount, getLocalCurrency())}
+                </Figure>
               </span>
               <span class={`${shell.kpiSub} ${styles.kpiSubHide}`}>
-                {remaining().payments} left · {remaining().paid} paid
+                <FigureLine state={figures()}>
+                  {remaining().payments} left · {remaining().paid} paid
+                </FigureLine>
               </span>
             </div>
 
             <div class={`${shell.kpiCell} ${styles.billsKpiCell}`} data-test-id="kpi-next-charge">
               <span class={shell.kpiLabel}>Next charge</span>
               <span class={`${shell.kpiValue} ${styles.billsKpiValue}`}>
-                {orbitModel().soonestItem
-                  ? formatCurrency(orbitModel().soonestItem!.amount, getLocalCurrency())
-                  : 'All paid'}
+                <Figure state={figures()} chars={6}>
+                  {orbitModel().soonestItem
+                    ? formatCurrency(orbitModel().soonestItem!.amount, getLocalCurrency())
+                    : 'All paid'}
+                </Figure>
               </span>
               <span
                 class={`${shell.kpiSub} ${styles.kpiSubHide}`}
                 classList={{ [styles.toneWarn]: orbitModel().soonestItem !== null }}
               >
-                {orbitModel().soonestItem
-                  ? `${orbitModel().soonestItem!.name} · ${compactDueWords(orbitModel().soonestItem!, today())}`
-                  : 'Nothing due this month'}
+                <FigureLine state={figures()}>
+                  {orbitModel().soonestItem
+                    ? `${orbitModel().soonestItem!.name} · ${compactDueWords(orbitModel().soonestItem!, today())}`
+                    : 'Nothing due this month'}
+                </FigureLine>
               </span>
             </div>
 
             <div class={`${shell.kpiCell} ${styles.billsKpiCell}`} data-test-id="kpi-regular-bills">
               <span class={shell.kpiLabel}>Regular bills</span>
               <span class={`${shell.kpiValue} ${styles.billsKpiValue}`}>
-                {wholeMoney(regularBillsMonthly())}
+                <Figure state={figures()}>{wholeMoney(regularBillsMonthly())}</Figure>
               </span>
               <span class={`${shell.kpiSub} ${styles.kpiSubHide}`}>
-                {activeRegularBills().length} active · {regularBillsAutopay()} autopay
+                <FigureLine state={figures()}>
+                  {activeRegularBills().length} active · {regularBillsAutopay()} autopay
+                </FigureLine>
               </span>
             </div>
           </section>
 
-          <PaymentsToCheck />
+          <PaymentsToCheck onRead={() => setChecksIn(true)} />
 
           <Show
-            when={!initialLoad()}
+            when={listShown()}
             fallback={
-              <div class={`${shell.card} ${shell.c12}`} data-test-id="loading-state">
-                <div class={styles.loadingBlock} />
-              </div>
+              <Show when={figures() !== 'failed'}>
+                <div
+                  class={`${shell.card} ${shell.c12}`}
+                  data-test-id="loading-state"
+                  aria-busy="true"
+                >
+                  <div class={styles.loadingBlock} />
+                </div>
+              </Show>
             }
           >
             <Show

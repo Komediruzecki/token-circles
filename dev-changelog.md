@@ -414,6 +414,31 @@ All notable changes to Token Circles are documented here. The format is based on
 - **Per page:** Transactions' strip from the pager (`summary !== null || phase === 'ready'`, failed on `phase === 'failed'`), Recurring's count and its empty line from their own read (`RecurringStrip.tsx`, failed when a first read fails). Accounts and Portfolio count an answer once their accounts or holdings are read; their "No accounts yet" and "No holdings yet" wait for it, and after a failed first read only the page's error and Retry stand there. Housing's three figures and its empty state likewise. Categories leaves a tab's count out until the categories are read. Emergency Fund's "From profile ·" waits for the baseline, and its strip is a dash after a failed baseline read while the values are the baseline (typed values show as before). Connected sources waits for its list; `listImportSources` throws on a refusal now instead of answering an empty list (its callers already caught a throw). Plan & billing: `billingRead` in `settingsState.tsx`; the status line waits, `BillingPlans` takes `status` (no card is "Your plan", none offers a button and "isn't configured" is not said until the status is read; after a failed read the buttons are left out), and a failed re-read keeps the plan it had instead of clearing it to Free. Household's Who owes whom line waits for `/api/transfers/balances` and a listed profile. Dashboard: the hero's sentence reads the summary (`/api/dashboard`) through `heroFigures`, not the chart's read: a bar in the sentence's line until it answers (`DashboardCard` `sentenceWaiting`), the cards' own failure words after a failed read, and during a read for another view the sentence it showed, month included. Wealth's net worth the same. The badge strip waits for the first evaluation (`badgesRead()` in `achievementsStore.ts`: ready once `snapshot()` is set, failed when `evaluationFailure()` names why, and ready at once on a profile shared as totals only, whose badges are never worked out, so it shows what it showed before): the streak circle holds a 58 px disc inside its ring (`FigureDisc`), the shelf four 48 px discs in the badges' own boxes (two on a phone), See all has no count, and the empty sentence comes only once an evaluation found no badges. After a failure the circle is a dash and the shelf says the evaluation's own words.
 - **Tests:** `tests/figures-wait.spec.ts` holds every read but the session, the profiles and the settings and checks each page at 390 and 1280 px: no amount, no "0 something", no "(0)", no "No … yet", no plan, strips busy; then lets them go and finds the figures. It also holds `/api/dashboard` alone and `/api/dashboard/charts` alone, and fails the first. It fails on main on every case. Unit: `components/__tests__/Figure.test.tsx`, `features/__tests__/accountsFailedRead.test.tsx`, `transactionsRedesign/__tests__/transactionsFailedRead.test.tsx` (both fail without the change).
 
+### Bills, Budgets, Analytics and Tags open at once
+
+- **Why it matters:** each read its first answers with `resource.latest`, which hands the wait to the page
+  host's Suspense. The page was "Loading..." and nothing else until the last of them was in: 0.8 to 2.1 s
+  from the tap with the CPU slowed four times (example household, 390 px). The header is up after 0.3 to
+  0.4 s now. Three of the four had a skeleton of their own that nobody had ever seen.
+- **Bills:** the strip's figures and the counts on the tabs are `Figure`s from the first read of
+  `/api/bills` and `/api/categories`. The list also waits for Payments to check over it (`onRead`), so no
+  row moves once it can be pressed, and 1.5 s at most: that card's first read after an update weighs every
+  charge against every bill. A failed first read put the whole page behind the page's failure screen. Now
+  the strip has dashes and a banner says what didn't load, and a later read that fails leaves the bills on
+  screen.
+- **Analytics** keeps its skeleton until the monthly sums, the period before, the categories and the
+  heatmap have answered (`firstReadOut`, `core/answered.ts`): no card says there is nothing while its own
+  read is out. The tags and the years with entries come in by themselves.
+- **Budgets** shows its skeleton during a retry too, not the figures of the month before. **Tags** counts
+  "1 tag", and no "0 tags" stands beside its heading while the list is out.
+- **The recurring orbit** read its width as it was made, before it was in the page. A phone painted the
+  wide drawing first, and the chips under it jumped down 109 px a frame later. It reads it on mount.
+- `readsNeverHoldThePage.test.ts` has no exception left for the reads a page opens with.
+- **Tests:** `billsRedesign/__tests__/billsOpensAtOnce.test.tsx` (inside a Suspense, with reads that never
+  answer, fail first and fail later), `recurringOrbitWidth.test.tsx`, the four pages in
+  `tests/figures-wait.spec.ts` and the bills in `tests/lists-that-failed.spec.ts`, which read the words on
+  screen (`wordsOnScreen`): the subscription catalog stays on the page while it is shut.
+
 ### Selects of the form kit open on what is stored
 
 - `<select {...control} value={...}>` gets its value before a `<For>` or a `<Show>` has put its options in, and

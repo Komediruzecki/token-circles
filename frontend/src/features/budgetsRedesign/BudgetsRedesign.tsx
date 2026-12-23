@@ -46,6 +46,7 @@ import PageTitle from '../../components/PageTitle'
 import PeriodOrbit from '../../components/PeriodOrbit'
 import ProfileOwnerBadge, { profileNameOf, spansProfiles } from '../../components/ProfileOwnerBadge'
 import { Writable } from '../../components/WriteGate'
+import { answered } from '../../core/answered'
 import {
   apiGet,
   apiHouseholdGet,
@@ -264,13 +265,13 @@ export default function BudgetsRedesign() {
 
   // The month's allocations and summary are essential: when either fails the page says so
   // inline (budgets-load-error) instead of throwing to the page's error boundary, and shows no
-  // figures. Reading `.latest` of an errored resource throws, so it is read only without an error
-  // (a retry keeps the old error until it settles, which keeps the loading state up meanwhile).
-  // The forecast and the adherence history are extras, already caught in the fetcher.
-  const loaded = () => (budgetResource.error ? undefined : budgetResource.latest)
+  // figures. A retry keeps the old error until it settles: the loading state is up meanwhile, not
+  // the figures of the month before. The forecast and the adherence history are extras, already
+  // caught in the fetcher.
+  const loaded = () => (budgetResource.error ? undefined : answered(budgetResource))
   const loadFailure = () =>
     budgetResource.state === 'errored' ? describeFailure(budgetResource.error) : null
-  const loading = () => budgetResource.loading && !loaded()
+  const loading = () => !loaded() && budgetResource.state !== 'errored'
   const allocations = () => loaded()?.allocations ?? []
   const summaryRaw = () => loaded()?.summary ?? {}
   const improvements = () => loaded()?.improvements ?? []

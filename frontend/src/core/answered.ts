@@ -14,3 +14,11 @@ export function answered<T>(resource: Resource<T>): T | undefined {
   const state = resource.state
   return state === 'ready' || state === 'refreshing' ? resource.latest : undefined
 }
+
+/**
+ * Whether any of `resources` is still on its first read. A page whose cards come in together
+ * keeps its skeleton until none is, under a header that is up at once.
+ */
+export function firstReadOut(...resources: Resource<unknown>[]): boolean {
+  return resources.some(({ state }) => state === 'unresolved' || state === 'pending')
+}
