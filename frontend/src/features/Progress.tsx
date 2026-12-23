@@ -19,7 +19,6 @@ import { ACHIEVEMENTS } from '../core/achievements/definitions'
 import { dismissAdvice, dismissedAdvice, restoreAdvice } from '../core/achievementsStore'
 import { setPage } from '../core/appStore'
 import { applyExploreAnswers, applyExploreEssentials } from '../core/guidanceExplore'
-import { usePagePalette } from '../core/palette'
 import { FIRST_HEADING, NEXT_HEADING } from '../core/prints/copy'
 import { yearTitle } from '../core/prints/money'
 import {
@@ -43,7 +42,6 @@ import styles from './progress/Progress.module.css'
 import { createProgressData } from './progress/progressData'
 import ProgressSheet from './progress/ProgressSheet'
 import ReachedRow from './progress/ReachedRow'
-import { Laces } from './progress/Rosette'
 import YearPart from './progress/YearPart'
 import YearsPart from './progress/YearsPart'
 import type { JSX } from 'solid-js'
@@ -96,7 +94,6 @@ function sheetAt(hash: string): SheetView | null {
 }
 
 export default function Progress(): JSX.Element {
-  const palette = usePagePalette('progress')
   /** The page's own width: the rail opens and folds, so the window's says little. */
   const [width, setWidth] = createSignal(0)
   const data = createProgressData(() => width() > 0)
@@ -116,7 +113,7 @@ export default function Progress(): JSX.Element {
   })
 
   const size = () => (width() >= WIDE ? 'wide' : 'phone')
-  /** --pt-gutter (styles/themes/patina.css), for the line of years, which is drawn to its width. */
+  /** --page-gutter (styles/index.css), for the line of years, which is drawn to its width. */
   const gutter = () => (width() < 360 ? 16 : 20)
   let root!: HTMLDivElement
   let ruler!: HTMLDivElement
@@ -321,16 +318,7 @@ export default function Progress(): JSX.Element {
   const mayWrite = () => !data.readOnly() && !data.explore()
 
   return (
-    <div
-      class={styles.page}
-      ref={root}
-      data-palette={palette}
-      data-size={size()}
-      data-test-id="progress-page"
-    >
-      <Show when={data.partIsIn('laces') || sheet() !== null}>
-        <Laces />
-      </Show>
+    <div class={styles.page} ref={root} data-size={size()} data-test-id="progress-page">
       <div ref={ruler} aria-hidden="true" />
       {/* A frame goes by before the width is known, and with it which of its two shapes this is. */}
       <div class={styles.column} data-waiting={width() > 0 ? undefined : ''}>

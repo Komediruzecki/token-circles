@@ -1,4 +1,4 @@
-/** The line of what every year kept (yearsShape.ts): verdigris over zero, copper where it is under. */
+/** The line of what every year kept (yearsShape.ts): blue over zero, orange where it is under. */
 import { createUniqueId, For, Show } from 'solid-js'
 import styles from './Years.module.css'
 import type { JSX } from 'solid-js'

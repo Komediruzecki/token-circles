@@ -46,7 +46,7 @@ vi.mock('../../core/achievementsStore', () => ({
     bills: [],
     evaluation: {
       earned: [],
-      streak: 2,
+      streak: (globalThis as never as { __snap: { streak?: number } }).__snap.streak ?? 2,
       trackedMonths: (globalThis as never as { __snap: { month: string; tracked?: string[] } })
         .__snap.tracked ?? [(globalThis as never as { __snap: { month: string } }).__snap.month],
     },
@@ -191,15 +191,19 @@ describe('Progress page', () => {
   })
 
   it('says nothing about the month before there is an entry to look at', async () => {
-    const snap = (globalThis as never as { __snap: { transactions: unknown[] } }).__snap
+    const snap = (globalThis as never as { __snap: { transactions: unknown[]; streak?: number } })
+      .__snap
     const before = snap.transactions
     snap.transactions = []
+    // No entries, no months in a row: with some, the month's last days would ask for this one.
+    snap.streak = 0
     try {
       const c = await mount(() => <Progress />)
       expect(c.textContent).not.toContain('Nothing needs your attention')
       expect(c.querySelector('[data-test-id="advice"]')).toBeNull()
     } finally {
       snap.transactions = before
+      delete snap.streak
     }
   })
 

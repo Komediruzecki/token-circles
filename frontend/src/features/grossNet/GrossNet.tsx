@@ -13,7 +13,6 @@ import PageTitle from '../../components/PageTitle'
 import { useAppState } from '../../core/appStore'
 import { signalPageReady } from '../../core/pageTransition'
 import { usePageActive } from '../../core/pageVisibility'
-import { usePagePalette } from '../../core/palette'
 import AdvancedRows from './AdvancedRows'
 import { AnswerBar, YearRows } from './AnswerParts'
 import { Chevron, Pick, Stepper, stepTo } from './controls'
@@ -53,7 +52,6 @@ const MODES = [
 ] as const
 
 export default function GrossNet() {
-  const palette = usePagePalette('grossNet')
   const active = usePageActive('grossNet')
   const today = useLocalDay(active)
   const thisYear = createMemo(() => payYear(today()))
@@ -195,7 +193,7 @@ export default function GrossNet() {
   const older = () => olderYearNote(year(), answer().rules.year, answer().townYear)
 
   return (
-    <div class={styles.page} data-palette={palette} data-test-id="gross-net-page">
+    <div class={styles.page} data-test-id="gross-net-page">
       <header class={styles.header} data-test-id="gross-net-header">
         <PageTitle data-tour="calc-grossnet">Gross to Net</PageTitle>
         <div class={styles.when}>

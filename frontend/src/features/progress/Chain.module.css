@@ -13,12 +13,12 @@
 }
 
 .ring[data-state='current'] {
-  --tone: var(--pt-spent);
+  --tone: var(--spent);
   stroke-width: 0.75;
 }
 
 .ring[data-state='later'] {
-  --tone: var(--pt-faint);
+  --tone: var(--faint);
   stroke-width: 0.75;
 }
 

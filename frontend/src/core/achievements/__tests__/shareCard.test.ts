@@ -1,24 +1,40 @@
+/* eslint-disable security/detect-non-literal-fs-filename -- fixed paths: the dark theme and the four glass pictures. */
 /**
- * A badge shared as an image (core/achievements/shareCard.ts): its own engraving in Progress's
- * light colours, and its words in the app's display font, set on the canvas.
+ * A badge shared as an image (core/achievements/shareCard.ts): its band's glass with its own mark, on
+ * the dark theme's ground, and its words in the app's display font, set on the canvas.
  */
 
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { FACE_SRC, MARK } from '../badgeMarks'
 import { ACHIEVEMENTS } from '../definitions'
-import { largeLace, MARK } from '../rosetteLace'
-import { badgeCardSvg, linesThatFit, shareBadge, SHARED, writeBadgeCard } from '../shareCard'
+import {
+  badgeGlyphSvg,
+  drawBadge,
+  linesThatFit,
+  shareBadge,
+  SHARED,
+  writeBadgeCard,
+} from '../shareCard'
 
 /** A canvas context that writes down what is set on it, each letter half as wide as it is tall. */
 function pen() {
   const said: { text: string; x: number; y: number; font: string; colour: string }[] = []
+  const drawImage = vi.fn()
+  const fillRect = vi.fn()
   const ctx = {
     font: '',
     fillStyle: '',
     textAlign: '',
     textBaseline: '',
-    drawImage: vi.fn(),
+    drawImage,
+    fillRect,
+    save: vi.fn(),
+    restore: vi.fn(),
+    beginPath: vi.fn(),
+    arc: vi.fn(),
+    clip: vi.fn(),
     measureText: (text: string) => ({
       width: (text.length * Number(/(\d+)px/.exec(ctx.font)![1])) / 2,
     }),
@@ -26,7 +42,7 @@ function pen() {
       said.push({ text, x, y, font: ctx.font, colour: ctx.fillStyle })
     },
   }
-  return { ctx: ctx as unknown as CanvasRenderingContext2D, said }
+  return { ctx: ctx as unknown as CanvasRenderingContext2D, said, drawImage, fillRect }
 }
 
 afterEach(() => {
@@ -36,71 +52,87 @@ afterEach(() => {
 })
 
 describe('the drawing on a shared badge', () => {
-  it("wears Progress's light colours, and no others", () => {
-    const css = readFileSync(join(import.meta.dirname, '../../../styles/themes/patina.css'), 'utf8')
-    const light = /\[data-theme='light'\] \{([^}]*)\}/.exec(css)![1]
+  it("wears the dark theme's colours", () => {
+    const css = readFileSync(
+      join(import.meta.dirname, '../../../styles/themes/orbit-dark.css'),
+      'utf8'
+    )
+    const names = { ground: '--bg', ink: '--text', soft: '--text-secondary' }
     for (const [name, colour] of Object.entries(SHARED)) {
-      expect(light, name).toContain(`--pt-${name}: ${colour};`)
-    }
-    for (const a of ACHIEVEMENTS) {
-      const svg = badgeCardSvg(a.id)
-      const known: string[] = Object.values(SHARED)
-      for (const colour of svg.match(/#[0-9a-f]{3,8}\b/gi)!) expect(known, a.id).toContain(colour)
-      expect(svg, a.id).not.toMatch(/gradient|url\(|rgba?\(/i)
-    }
-  })
-
-  it("is the badge's own engraving, 1200 by 630, round its glyph or its number", () => {
-    for (const a of ACHIEVEMENTS) {
-      const svg = badgeCardSvg(a.id)
-      expect(svg).toMatch(/^<svg[^>]*width="1200"[^>]*height="630"/)
-      for (const lace of largeLace(a.id)) expect(svg, a.id).toContain(`<path d="${lace}"/>`)
-      expect(svg.includes('scale(1.75)'), a.id).toBe(MARK[a.id] === undefined)
+      expect(css, name).toContain(`  ${names[name as keyof typeof names]}: ${colour};`)
     }
   })
 
   /*
-   * The drawing is rasterised by handing this string to an `<img>`. An SVG that is not well-formed
-   * never loads there, a `<foreignObject>` taints the canvas so `toBlob` throws, and a `<text>`
-   * comes out in whatever serif the system has.
+   * The glyph is rasterised by handing this string to an `<img>`. An SVG that is not well-formed
+   * never loads there, a `<foreignObject>` taints the canvas so `toBlob` throws, a `<text>` comes
+   * out in whatever serif the system has, and an `<image>` not at all.
    */
-  it('is well-formed, with no text and no foreignObject', () => {
+  it('is a glyph where the badge has no number, well-formed, with no text and no picture', () => {
     const parser = new DOMParser()
     for (const a of ACHIEVEMENTS) {
-      const svg = badgeCardSvg(a.id)
+      const svg = badgeGlyphSvg(a.id)
+      expect(svg === null, a.id).toBe(MARK[a.id] !== undefined)
+      if (svg === null) continue
+      expect(svg).toMatch(/^<svg[^>]*width="440"[^>]*height="440"/)
       const doc = parser.parseFromString(svg, 'image/svg+xml')
       expect(doc.querySelector('parsererror'), a.id).toBeNull()
       expect(svg, a.id).not.toMatch(/<text|<foreignObject|<image/)
     }
   })
+
+  it('puts the mark on the glass, and on plain navy where the glass cannot be had', () => {
+    const glass = new Image()
+    const glyph = new Image()
+    const numbered = pen()
+    drawBadge(numbered.ctx, 'a-year', glass, null)
+    expect(numbered.drawImage.mock.calls).toEqual([[glass, 702, 95, 440, 440]])
+    expect(numbered.said.map((s) => [s.text, s.x])).toEqual([['12', 922]])
+    expect(numbered.fillRect).not.toHaveBeenCalled()
+
+    const drawn = pen()
+    drawBadge(drawn.ctx, 'first-budget', null, glyph)
+    expect(drawn.drawImage.mock.calls).toEqual([[glyph, 702, 95, 440, 440]])
+    expect(drawn.fillRect).toHaveBeenCalledWith(702, 95, 440, 440)
+    expect(drawn.said).toEqual([])
+  })
+
+  it('has a glass for every band, and marks only for badges', () => {
+    const files = new Set(ACHIEVEMENTS.map((a) => FACE_SRC[a.band]))
+    expect(files.size).toBe(4)
+    for (const file of files) {
+      const bytes = readFileSync(join(import.meta.dirname, '../../../../public', file))
+      expect(bytes.subarray(8, 12).toString('latin1'), file).toBe('WEBP')
+    }
+    const ids = new Set<string>(ACHIEVEMENTS.map((a) => a.id))
+    for (const id of Object.keys(MARK)) expect(ids.has(id), id).toBe(true)
+  })
 })
 
 describe('the words on a shared badge', () => {
-  it('are its name over its line, the address, and its number in the engraving', () => {
+  it('are its name over its line, and the address', () => {
     const { ctx, said } = pen()
     writeBadgeCard(ctx, 'a-year')
     expect(said.map((s) => s.text)).toEqual([
       'A year',
       'Tracked my money for a year.',
       'tokencircles.com',
-      '12',
     ])
     for (const { font } of said) expect(font).toMatch(/^600 [\d.]+px Jost, /)
   })
 
-  it('stay left of the engraving and inside the image for every badge', () => {
+  it('stay left of the badge and inside the image for every badge', () => {
     for (const a of ACHIEVEMENTS) {
       const { ctx, said } = pen()
       writeBadgeCard(ctx, a.id)
-      const left = said.filter((s) => s.x < 600)
-      expect(left.map((s) => s.text).join(' '), a.id).toBe(`${a.name} ${a.share} tokencircles.com`)
-      for (const { text, x, font } of left) {
+      expect(said.map((s) => s.text).join(' '), a.id).toBe(`${a.name} ${a.share} tokencircles.com`)
+      for (const { text, x, font } of said) {
         ctx.font = font
         expect(x + ctx.measureText(text).width, `${a.id}: ${text}`).toBeLessThanOrEqual(664)
       }
       // The line ends well above the address.
-      expect(left.at(-1)!.y - left.at(-2)!.y, a.id).toBeGreaterThan(60)
-      expect(left[0].y, a.id).toBeGreaterThan(100)
+      expect(said.at(-1)!.y - said.at(-2)!.y, a.id).toBeGreaterThan(60)
+      expect(said[0].y, a.id).toBeGreaterThan(100)
     }
   })
 

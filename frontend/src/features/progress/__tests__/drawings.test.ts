@@ -1,12 +1,9 @@
-/** The geometry of Progress's drawings: the circles, the rings, the line of years, the badges. */
+/** The geometry of Progress's drawings: the circles, the rings, the line of years. */
 import { describe, expect, it } from 'vitest'
-import { ACHIEVEMENTS, BANDS } from '../../../core/achievements/definitions'
-import { largeLace, MARK, smallLace } from '../../../core/achievements/rosetteLace'
 import { chainOf, madeOf, PAGER, ROW } from '../chainShape'
 import { growthOf, tookThatFits } from '../growthShape'
 import { yearsLine } from '../yearsShape'
 import type { PathCircle } from '../../../../../shared/guidance/path'
-import type { Band } from '../../../core/achievements/definitions'
 
 const circles = (current: number, over: Partial<PathCircle> = {}): PathCircle[] =>
   Array.from({ length: 7 }, (_, i) => ({
@@ -113,24 +110,5 @@ describe('the line of years', () => {
     const ys = [...strokes[0].d.matchAll(/-?[\d.]+ (-?[\d.]+)/g)].map((m) => Number(m[1]))
     expect(Math.min(...ys)).toBeGreaterThanOrEqual(2)
     expect(Math.max(...ys)).toBeLessThanOrEqual(98)
-  })
-})
-
-describe('a badge', () => {
-  it('has a small lace for its band and a large one of its own, both light', () => {
-    for (const band of Object.keys(BANDS) as Band[]) {
-      expect(smallLace(band)).toBe(smallLace(band))
-      expect(smallLace(band).length).toBeLessThan(9000)
-    }
-    for (const { id } of ACHIEVEMENTS) {
-      const d = largeLace(id).join('')
-      expect(d.length).toBeLessThan(70_000)
-      expect(/NaN|undefined/.test(d)).toBe(false)
-    }
-  })
-
-  it('has a mark only where it is a badge', () => {
-    const ids = new Set<string>(ACHIEVEMENTS.map((a) => a.id))
-    for (const id of Object.keys(MARK)) expect(ids.has(id), id).toBe(true)
   })
 })

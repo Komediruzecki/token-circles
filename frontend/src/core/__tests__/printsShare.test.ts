@@ -1,13 +1,12 @@
 /**
- * A print shared as an image (core/prints/share.ts): the seal at print detail in Progress's light
- * colours, 1200 by 1200, named for its months, through the share sheet where the platform takes files and a
+ * A print shared as an image (core/prints/share.ts): the seal on paper at print detail, 1200 by
+ * 1200, named for its months, through the share sheet where the platform takes files and a
  * download otherwise.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { SAMPLE_SLOTS } from '../../../../shared/fixtures/sealSample'
-import { PAPER } from '../../../../shared/prints/seal'
 import * as shareCard from '../achievements/shareCard'
-import { PRINT_PX, printFileName, printImageSvg, SHARED_PRINT, sharePrint } from '../prints/share'
+import { PRINT_PX, printFileName, printImageSvg, sharePrint } from '../prints/share'
 
 vi.mock('../achievements/shareCard', async (load) => {
   const actual = await load<typeof shareCard>()
@@ -15,7 +14,7 @@ vi.mock('../achievements/shareCard', async (load) => {
 })
 
 describe('the image', () => {
-  it('is the print as the page draws it, sized 1200 by 1200 for the canvas, and well-formed', () => {
+  it('is the print on paper, sized 1200 by 1200 for the canvas, and well-formed', () => {
     const svg = printImageSvg(SAMPLE_SLOTS)
     expect(
       svg.startsWith('<svg width="1200" height="1200" xmlns="http://www.w3.org/2000/svg"')
@@ -24,10 +23,6 @@ describe('the image', () => {
     expect(doc.querySelector('parsererror')).toBeNull()
     // Text, CSS variables and foreignObject cannot survive an <img> and a canvas.
     expect(svg).not.toMatch(/<text|<foreignObject|var\(/)
-    // The page's ink, verdigris and copper on its ground, and nothing of the mail's blue print.
-    const colours = new Set(svg.match(/#[0-9a-f]{6}/gi))
-    expect(colours).toEqual(new Set(Object.values(SHARED_PRINT)))
-    for (const blue of [PAPER.band, PAPER.ink, PAPER.ground!]) expect(colours).not.toContain(blue)
   })
 
   it('is named for the months it holds', () => {

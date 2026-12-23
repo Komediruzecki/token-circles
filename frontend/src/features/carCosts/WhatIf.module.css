@@ -32,7 +32,7 @@
   font: inherit;
   font-size: 13px;
   line-height: 18px;
-  color: var(--pt-soft);
+  color: var(--text-secondary);
   white-space: nowrap;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
@@ -43,7 +43,7 @@
 }
 
 .choices [aria-checked='true'] {
-  color: var(--pt-ink);
+  color: var(--text);
   font-weight: 500;
 }
 
@@ -105,26 +105,26 @@
   font: inherit;
   font-size: 16px;
   font-weight: 500;
-  color: var(--pt-ink);
+  color: var(--text);
   cursor: pointer;
 }
 
 .years option {
-  background: var(--pt-float);
-  color: var(--pt-ink);
+  background: var(--surface-floating);
+  color: var(--text);
 }
 
 .years svg {
   position: absolute;
   right: 0;
-  color: var(--pt-soft);
+  color: var(--text-secondary);
   pointer-events: none;
 }
 
 .choices button:focus-visible,
 .years select:focus-visible,
 .press:focus-visible {
-  outline: 2px solid var(--pt-ink);
+  outline: 2px solid var(--text);
   outline-offset: 2px;
   border-radius: 4px;
 }
@@ -170,7 +170,7 @@
 }
 
 .tar {
-  fill: color-mix(in oklab, var(--pt-soft) 12%, var(--pt-ground));
+  fill: color-mix(in oklab, var(--text-secondary) 12%, var(--bg));
 }
 
 .strips figcaption {
@@ -205,12 +205,12 @@
   padding: 0;
   border: 0;
   background: none;
-  color: var(--pt-ink);
+  color: var(--text);
   cursor: pointer;
 }
 
 .press[aria-disabled='true'] {
-  color: var(--pt-faint);
+  color: var(--faint);
   cursor: default;
 }
 
@@ -226,7 +226,7 @@ button.line {
   padding: 0 0 8px;
   font-size: 13px;
   line-height: 18px;
-  color: var(--pt-soft);
+  color: var(--text-secondary);
 }
 
 .line > span {
@@ -238,7 +238,7 @@ button.line {
 }
 
 .other {
-  border-block: 1px solid var(--pt-line);
+  border-block: 1px solid var(--border);
 }
 
 /* ── Both sides in figures ────────────────────────────────────────────────── */
@@ -250,7 +250,7 @@ button.line {
 
 .sides :is(th, td) {
   padding: 12px 0;
-  border-bottom: 1px solid var(--pt-line);
+  border-bottom: 1px solid var(--border);
   font-weight: 400;
   text-align: left;
   vertical-align: top;
@@ -268,7 +268,7 @@ button.line {
 }
 
 .sides tbody th {
-  color: var(--pt-soft);
+  color: var(--text-secondary);
 }
 
 /* Long amounts on a narrow phone: the name above its two figures. */
@@ -280,7 +280,7 @@ button.line {
   display: grid;
   grid-template-columns: 1fr 1fr;
   padding: 10px 0;
-  border-bottom: 1px solid var(--pt-line);
+  border-bottom: 1px solid var(--border);
 }
 
 .sides [data-stacked] :is(th, td) {
@@ -303,11 +303,11 @@ button.line {
   justify-content: space-between;
   gap: 16px;
   padding: 12px 0;
-  border-top: 1px solid var(--pt-line);
+  border-top: 1px solid var(--border);
 }
 
 .ledger > div:last-child {
-  border-bottom: 1px solid var(--pt-line);
+  border-bottom: 1px solid var(--border);
 }
 
 .ledger dt {
@@ -315,7 +315,7 @@ button.line {
   align-items: center;
   align-self: start;
   min-width: 0;
-  color: var(--pt-soft);
+  color: var(--text-secondary);
 }
 
 .ledger small {
@@ -347,39 +347,39 @@ button.line {
 
 .ruler text {
   font-size: 13px;
-  fill: var(--pt-ink);
+  fill: var(--text);
 }
 
 .ruler tspan,
 .ruler .small {
-  fill: var(--pt-soft);
+  fill: var(--text-secondary);
 }
 
 .band {
-  fill: color-mix(in oklab, var(--pt-soft) 16%, var(--pt-ground));
+  fill: color-mix(in oklab, var(--text-secondary) 16%, var(--bg));
 }
 
 .base {
   fill: none;
-  stroke: var(--pt-soft);
+  stroke: var(--text-secondary);
 }
 
 .ruler g path {
   fill: none;
-  stroke: var(--pt-ink);
+  stroke: var(--text);
   stroke-width: 2;
 }
 
 .ruler g circle {
-  fill: var(--pt-ink);
+  fill: var(--text);
 }
 
 .ruler [data-mark='costs'] path {
-  stroke: var(--pt-spent);
+  stroke: var(--spent);
 }
 
 .ruler [data-mark='costs'] circle {
-  fill: var(--pt-spent);
+  fill: var(--spent);
 }
 
 /* ── Wide ─────────────────────────────────────────────────────────────────── */

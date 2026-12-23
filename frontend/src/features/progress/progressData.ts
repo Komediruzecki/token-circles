@@ -36,9 +36,7 @@ const PARTS = {
   /** Their money, and the newest print. */
   print: 4,
   years: 5,
-  /** The engraving the small badges share. */
-  laces: 6,
-  badges: 7,
+  badges: 6,
 } as const
 
 /** How long the parts wait for the circles before they are drawn without them. */

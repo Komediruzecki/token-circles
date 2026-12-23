@@ -6,6 +6,7 @@
  * (packages/showcase-gallery/gallery-viewer/token-circles-badges.html).
  */
 import { createUniqueId, Show } from 'solid-js'
+import { FACE_SRC } from '../core/achievements/badgeMarks'
 import { BADGE_GLYPHS, GLYPH_OFFSET } from './badgeGlyphs'
 import styles from './BadgeMedallion.module.css'
 import type { JSX } from 'solid-js'
@@ -79,13 +80,6 @@ const orbsMarkup = (band: Band): string =>
  * no-download fallback and for tests.
  */
 export type BadgeFace = 'art' | 'plain'
-
-const FACE_SRC: Record<Band, string> = {
-  beginnings: '/badges/face-beginnings.webp',
-  building: '/badges/face-building.webp',
-  mastery: '/badges/face-mastery.webp',
-  legacy: '/badges/face-legacy.webp',
-}
 
 export interface BadgeMedallionProps {
   id: AchievementId

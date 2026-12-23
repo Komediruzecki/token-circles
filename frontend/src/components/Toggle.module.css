@@ -69,9 +69,8 @@
 .on .knob {
   transform: translateX(18px);
   /* Fixed white knob reads correctly on the azure primary in both themes,
-     matching the app's other on-primary foregrounds (e.g. .btn-primary). A page whose primary
-     is its ink says what stands out on it. */
-  background: var(--toggle-knob-on, #fff);
+     matching the app's other on-primary foregrounds (e.g. .btn-primary). */
+  background: #fff;
 }
 
 /* Smaller pill for rows of switches that annotate something else — chart options above a

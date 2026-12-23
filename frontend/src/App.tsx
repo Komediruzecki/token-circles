@@ -104,7 +104,6 @@ import {
 } from './core/orbitAdd'
 import { homeScreenNoticeWanted, watchOwnEntries } from './core/ownEntries'
 import { PAGE_ADDS } from './core/pageAdds'
-import { pagePalette } from './core/palette'
 import { signOut } from './core/pendingSignOut'
 import { initPeriodSync, orbitOpen, stepPeriod } from './core/periodStore'
 import { clearPlanIntent, setHighlightedPlan, storedPlanIntent } from './core/planIntent'
@@ -232,6 +231,9 @@ const VerifyEmailBanner = lazy(() =>
   import('./components/VerifyEmailBanner').then((m) => ({ default: m.VerifyEmailBanner }))
 )
 
+/** The pages drawn straight on the ground, which is one colour there (styles/index.css). */
+const FLAT_GROUND: ReadonlySet<string> = new Set(['progress', 'carCosts', 'grossNet'])
+
 /**
  * The pages made of single records. On a profile its owner shares with this person as totals only,
  * each shows TotalsOnlyPage in its place: the Worker refuses their reads there. Progress counts as
@@ -277,6 +279,9 @@ export function App() {
   // works regardless of storage mode or session.
   const isResetRoute = window.location.hash.slice(1).split('?')[0] === 'reset-password'
   const activePage = () => state.page
+  createEffect(() => {
+    document.documentElement.toggleAttribute('data-flat-ground', FLAT_GROUND.has(activePage()))
+  })
   // The setup wizard covers the whole screen, and the document behind it would still scroll under
   // a wheel or a finger on the wizard. Held for as long as it is open, and let go when the App
   // closes with it open.
@@ -1281,7 +1286,6 @@ export function App() {
   const quickAddButton = () => (
     <button
       class={layoutStyles.fab}
-      data-palette={pagePalette()}
       classList={{ [layoutStyles.fabReadOnly]: activeIsReadOnly() }}
       onClick={openGuided}
       aria-label="Quick add entry"

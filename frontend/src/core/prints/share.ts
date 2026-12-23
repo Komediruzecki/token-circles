@@ -1,31 +1,21 @@
 /**
- * A finished print as an image to share (phase 4 design, section 3.7): the seal at print detail,
- * 1200 by 1200 pixels, through the platform's share sheet where it takes files and a download
- * otherwise, as a badge goes. In the light colours Progress draws it in; PAPER stays the mail's.
- * The image holds no text, and no amount: the drawing is made from shares.
+ * A finished print as an image to share (phase 4 design, section 3.7): the seal on its paper at
+ * print detail, 1200 by 1200 pixels, through the platform's share sheet where it takes files and
+ * a download otherwise, as a badge's card goes. The image holds no text, and no amount: the
+ * drawing is made from shares.
  */
-import { drawSeal } from '../../../../shared/prints/seal'
+import { drawSeal, PAPER } from '../../../../shared/prints/seal'
 import { addMonths } from '../achievements/months'
-import { SHARED, shareOrSave, toPng } from '../achievements/shareCard'
+import { shareOrSave, toPng } from '../achievements/shareCard'
 import { SHARE_TEXT, shareTitle } from './copy'
-import type { SealPalette, SealSlot } from '../../../../shared/prints/seal'
+import type { SealSlot } from '../../../../shared/prints/seal'
 
 /** The shared image's width and height, in pixels. */
 export const PRINT_PX = 1200
 
-/** The page's own colours for a print (`--seal-*` in styles/themes/patina.css), on its ground. */
-export const SHARED_PRINT: SealPalette = {
-  ground: SHARED.ground,
-  hub: SHARED.ground,
-  ink: SHARED.ink,
-  band: SHARED.kept,
-  rule: SHARED.faint,
-  copper: SHARED.spent,
-}
-
-/** The print as a document an `<img>` can size: the drawing with its width and height. */
+/** The print on paper as a document an `<img>` can size: the drawing with its width and height. */
 export const printImageSvg = (slots: readonly SealSlot[]): string =>
-  drawSeal(slots, { palette: SHARED_PRINT, detail: 'print' }).replace(
+  drawSeal(slots, { palette: PAPER, detail: 'print' }).replace(
     '<svg ',
     `<svg width="${PRINT_PX}" height="${PRINT_PX}" `
   )

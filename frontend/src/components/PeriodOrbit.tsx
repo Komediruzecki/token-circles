@@ -7,7 +7,6 @@
  */
 import { createMemo, createSignal, For, onCleanup, onMount, Show } from 'solid-js'
 import { Portal } from 'solid-js/web'
-import { pagePalette } from '../core/palette'
 import { setOrbitOpen, usePeriod } from '../core/periodStore'
 import { useSheetViewport } from '../core/visualViewport'
 import { dialogFocus } from '../utils/dialogFocus'
@@ -201,7 +200,6 @@ export default function PeriodOrbit(props: Props) {
     <Portal>
       <div
         class={styles.overlay}
-        data-palette={pagePalette()}
         onClick={() => {
           props.onClose()
         }}

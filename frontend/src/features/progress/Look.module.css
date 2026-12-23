@@ -3,7 +3,7 @@
 }
 
 .note {
-  border-bottom: 0.5px solid var(--pt-line);
+  border-bottom: 0.5px solid var(--border);
 }
 
 .note summary {
@@ -36,16 +36,16 @@
 .first > span {
   flex: none;
   margin-left: auto;
-  color: var(--pt-soft);
+  color: var(--text-secondary);
   font-size: 15px;
   font-variant-numeric: tabular-nums;
 }
 
 .first > span b {
-  color: var(--pt-ink);
+  color: var(--text);
 }
 
-/* Spent, in copper, to the limit's own line; where the month is heading, thinner; and what is
+/* Spent, in orange, to the limit's own line; where the month is heading, thinner; and what is
    past the limit, in the colour of a mistake. */
 .gauge {
   position: relative;
@@ -63,36 +63,36 @@
 .gauge [data-bar='base'] {
   left: 0;
   right: 0;
-  background: var(--pt-line);
+  background: var(--border);
 }
 
 .gauge [data-bar='spent'] {
   top: 5px;
   height: 3px;
-  background: var(--pt-spent);
+  background: var(--spent);
 }
 
 .gauge [data-bar='ahead'] {
-  background: var(--pt-spent);
+  background: var(--spent);
 }
 
 .gauge [data-bar='ahead-past'] {
   top: 5.5px;
   height: 2px;
-  background: var(--pt-danger);
+  background: var(--danger-text);
 }
 
 .gauge [data-bar='past'] {
   top: 4px;
   height: 5px;
-  background: var(--pt-danger);
+  background: var(--danger-text);
 }
 
 .gauge [data-bar='limit'] {
   top: 0;
   width: 1px;
   height: 13px;
-  background: var(--pt-ink);
+  background: var(--text);
 }
 
 .second {
@@ -100,14 +100,14 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  color: var(--pt-soft);
+  color: var(--text-secondary);
   font-size: 14px;
   line-height: 20px;
   font-variant-numeric: tabular-nums;
 }
 
 .second em {
-  color: var(--pt-danger);
+  color: var(--danger-text);
   font-style: normal;
 }
 
@@ -124,7 +124,7 @@
 }
 
 .fold p {
-  color: var(--pt-soft);
+  color: var(--text-secondary);
 }
 
 .article {

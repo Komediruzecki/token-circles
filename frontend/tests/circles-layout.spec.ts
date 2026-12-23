@@ -1,8 +1,9 @@
 /**
  * The circles as drawn: the seven names fit beside the drawing at every width and never cover each
- * other, a circle's sheet holds the keyboard and gives focus back, Progress paints its own ground
- * in both themes and takes it along when it goes, and a link inside running text keeps a 48 px
- * target without spreading the lines apart. Local-first, on the workspace in circles-fixture.ts.
+ * other, a circle's sheet holds the keyboard and gives focus back, Progress stands on one flat
+ * colour in both themes and the sky is back on the next page, and a link inside running text keeps
+ * a 48 px target without spreading the lines apart. Local-first, on the workspace in
+ * circles-fixture.ts.
  */
 import { expect, test } from '@playwright/test'
 import { aSpaceOnly, aYear, go } from './circles-fixture'
@@ -139,7 +140,7 @@ test.describe('The circles as drawn', () => {
     await expect(row).toBeFocused()
   })
 
-  test("the page's own ground in both themes, up to the phone's strip, and gone on the next page", async ({
+  test("one flat colour under the page, up to the phone's strip, and the sky back on the next page", async ({
     page,
   }) => {
     await aSpaceOnly(page)
@@ -166,20 +167,21 @@ test.describe('The circles as drawn', () => {
       await go(page, 'dashboard')
       await inTheme(page, theme)
       await expect(page.getByTestId('dashboard-container')).toBeVisible({ timeout: 30_000 })
-      const elsewhere = await page.evaluate(() => getComputedStyle(document.body).backgroundColor)
+      const sky = () => page.evaluate(() => getComputedStyle(document.body).backgroundImage)
+      const elsewhere = await sky()
+      // Only the dark theme has a night sky.
+      expect(elsewhere.includes('gradient'), `${theme}: ${elsewhere.slice(0, 60)}`).toBe(
+        theme === 'dark'
+      )
       await go(page, 'progress')
       await expect(page.getByTestId('circle-row')).toHaveCount(7, { timeout: 30_000 })
       await expect
         .poll(async () => new Set(Object.values(await ground())).size, `${theme}: one ground`)
         .toBe(1)
-      expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).not.toBe(
-        elsewhere
-      )
+      expect(await sky(), `${theme}: none on Progress`).toBe('none')
       seen.push((await ground()).body)
       await go(page, 'dashboard')
-      await expect
-        .poll(() => page.evaluate(() => getComputedStyle(document.body).backgroundColor))
-        .toBe(elsewhere)
+      await expect.poll(sky).toBe(elsewhere)
     }
     expect(new Set(seen).size, 'a ground for each theme').toBe(2)
   })

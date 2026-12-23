@@ -1,7 +1,7 @@
 /**
  * The seal's marks must be seen in every theme (WCAG 1.4.11 asks 3:1 of a graphical object that
- * carries meaning). The plate on Progress is drawn in the theme's `--seal-*` tokens on the card; a
- * finished print in PAPER, on its own cream sheet. Ink draws the petals and the hour marks, the
+ * carries meaning). The seal on Progress is drawn in the theme's `--seal-*` tokens on the page and
+ * on a sheet over it; a print in a mail or shared as an image in PAPER, on its own cream sheet. Ink draws the petals and the hour marks, the
  * band each month's woven stretch, and copper a month that spent more than came in. `--seal-rule`
  * draws hairlines only (the border rules and the fine rings), so it has no floor here.
  *
@@ -55,7 +55,7 @@ function contrast(a: string, b: string): number {
 
 const MARKS = ['ink', 'band', 'copper'] as const
 
-describe('the seal on the card, in each theme', () => {
+describe('the seal on the page and on a sheet, in each theme', () => {
   for (const file of ['orbit-dark.css', 'dawn-light.css']) {
     const t = tokens(file)
     it(`${file}: names every colour the THEME palette reads`, () => {
@@ -65,9 +65,9 @@ describe('the seal on the card, in each theme', () => {
       }
     })
     for (const mark of MARKS) {
-      it(`${file}: ${mark} holds 3:1 on --card-bg`, () => {
+      it.each(['--bg', '--card-bg'])(`${file}: ${mark} holds 3:1 on %s`, (ground) => {
         const fg = colour(t, THEME[mark])
-        const bg = colour(t, t['--card-bg'])
+        const bg = colour(t, t[ground])
         const ratio = contrast(fg, bg)
         expect(ratio, `${mark} ${fg} on ${bg} is ${ratio.toFixed(2)}:1`).toBeGreaterThanOrEqual(3)
       })

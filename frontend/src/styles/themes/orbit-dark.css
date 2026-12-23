@@ -160,6 +160,14 @@
   --accent-warm: #f0a860;
   --glow-primary: 0 0 24px rgba(59, 111, 224, 0.35);
 
+  /* Money drawn by what became of it (see the light theme): blue is kept or finished, orange is
+     spent or still being made. */
+  --kept: var(--primary);
+  --kept-text: var(--primary-hover);
+  --spent: var(--accent-warm);
+  --spent-text: var(--warning-text);
+  --faint: #44527a;
+
   /* The seal on Progress (shared/prints/seal.ts THEME): the plate still filling in is drawn in these,
      on the card. A finished print is paper in both themes (PAPER, its own colours). Ink, band and
      copper hold 3:1 on --card-bg (sealContrast.test.ts); --seal-rule draws hairlines only. */

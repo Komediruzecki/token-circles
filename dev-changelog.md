@@ -178,23 +178,26 @@ shown.
   or read. The pace to the next circle is what the last twelve finished months kept, and is said
   only for a circle measured in money. A share is rounded down, so none reads 100% early. No date is
   given for when a circle was reached, as the app has none.
-- **Its own palette** (`styles/themes/patina.css`, `core/palette.ts`), both themes, on this page
-  only: `data-palette="patina"` on the page's root, `usePagePalette(page)` in its component. The
-  document, the phone's top strip and the status bar take its ground while it is on screen, and what
-  a page draws at the end of the document (tips, menus, dialogs) carries the palette along. So do the
-  toasts, the notices over the page and the round add button with its fan and its form, which are the
-  page's ink there. The rail keeps its colours. `--pt-gutter` is every such page's gutter on a phone,
-  and `--control-radius` lets shared question controls follow the palette's corners.
+- **Drawn on the ground, in the app's colours.** No cards: hairlines and space part the sections, here
+  and on Car Costs and Gross to Net. Both themes have five new names for it (`--kept`, `--kept-text`,
+  `--spent`, `--spent-text`, `--faint`): blue is kept or finished, orange is spent or still being
+  made, and `moneyMarks.test.ts` measures them on every ground. While such a page is on screen
+  `App.tsx` sets `data-flat-ground` on `<html>`, which takes the dark theme's night sky away: a
+  ring's gap and the row of a year are painted in `--bg`. `--page-gutter` is such a page's gutter on a
+  phone, and `--control-radius` lets shared question controls follow its corners.
+- **Badges** (`features/progress/GlassBadge.tsx`, `core/achievements/badgeMarks.ts`) are the glass the
+  Dashboard shows, one picture per band, with the number a badge stands for or its glyph in white. One
+  still to earn is a ring round the same mark. The glass's own navy lies under the picture, so a mark
+  can be read before it loads.
 - **Shared parts.** The answer to a step's question moved out of `NextStepCard` into
   `guidance/stepAnswer.ts`, which Dashboard's card and Progress both use. The seal has a `plate`
   detail between the full print and the thumbnail. `monthLine` and `streakStrip`, which only the old
   page read, are gone.
-- **Shared images** (`core/achievements/shareCard.ts`, `core/prints/share.ts`). A badge's card is its
-  own engraving with its name and line, and a print is the page's drawing, both in the palette's
-  light colours in either theme (`SHARED`, held to patina.css by a test). An SVG drawn as an image
-  loads no fonts, so a badge's words are set in Jost on the canvas once `document.fonts.load` has it.
-  `PAPER` is only the mail's now. `rosetteLace.ts` moved to `core/achievements`, and
-  `medallionSvg`, which only the old card drew, is gone.
+- **A shared badge** (`core/achievements/shareCard.ts`) is its glass on the dark theme's ground, with
+  its name and line, in either theme (`SHARED`, held to orbit-dark.css by a test). An SVG drawn as an
+  image loads neither fonts nor pictures, so the glass is drawn on the canvas itself and the words are
+  set in Jost once `document.fonts.load` has it. Where the glass can't be had it is plain navy.
+  `medallionSvg`, which only the old card drew, is gone. A shared print stays on its paper.
 - **Weight.** 105 kB of markup with 26 prints (the budget is 150 kB). What is under the circles is
   worked out and drawn a part to a task (`PARTS` in `progressData.ts`), and a print in its sheet a
   task after the sheet. On the page a month's woven strands are one path, so a print there is 106
@@ -213,7 +216,7 @@ shown.
 
 - **`#grossNet`, "Gross to Net (Croatia)"**, first in Calculators
   (`frontend/src/features/grossNet/`). Amount, town and children in, net or gross out, on the engine
-  of the block below. It wears patina (`usePagePalette`).
+  of the block below. No cards, as on Progress.
 - **The roll.** The gross is a hundred coin edges drawn on a canvas once per width and theme
   (`coinRoll.ts`) and copied onto one canvas per slice, so the content policy needs no new kind of
   image. Each part is the whole roll cut with `clip-path`, so it falls to its line from where it lay.
@@ -332,7 +335,7 @@ shown.
   `car_costs`, with no migration: `GET` and `PUT /api/calculator/car-costs`, in the Worker
   (`worker/src/routes/car-costs.ts`) and local-first (`handlers/carCosts.ts`). `PUT /api/settings`
   refuses the key. It goes into a backup and comes back out of it under the profile's new id.
-- **The page** (`features/carCosts/`), in the patina palette (`core/palette.ts`): the figure, the road
+- **The page** (`features/carCosts/`), without cards, as Progress: the figure, the road
   (`road.ts`: one dash per cent up to 60, then 2, 5, 10...), two readings of the year, the parts as
   rows that open in place, and the car's fields. It saves by itself, on the profile it was typed on,
   and says when it could not. A profile without a car opens on the questions.
@@ -387,7 +390,7 @@ shown.
 - **What the entries say about the fields**: Still owed lists the loans, and the distance the ticked
   fuel buys is offered where it is 5% or more from the one on the page.
 - **`MobileVerdictBar`** takes `away`: the bar also shows while the figures are still below the
-  screen. The other calculators don't set it. On a page with a palette it is a strip under the header,
+  screen. The other calculators don't set it. On a page without cards it is a strip under the header,
   from edge to edge, instead of a floating card.
 - **The rail's satellites** stand 18 degrees apart instead of 20 (`orbitGeometry.ts`). Calculators
   has four pages now, as Planning above it, and their dots read as one string: 1.57 times the step

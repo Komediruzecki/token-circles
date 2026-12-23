@@ -169,6 +169,17 @@
   --accent-warm: #d97f2e;
   --glow-primary: 0 6px 18px rgba(59, 111, 224, 0.25);
 
+  /* Money drawn by what became of it (Progress, Car Costs, Gross to Net): blue is kept or finished,
+     orange is spent or still being made. Each is a mark, 3:1 or more, and the same in text, 4.5:1 or
+     more, on --bg, --card-bg and --surface-floating (moneyMarks.test.ts). The orange mark is not
+     --accent-warm, which is 2.99:1 on white. --faint draws a line or a ring still to come, never the
+     only sign of anything. */
+  --kept: var(--primary);
+  --kept-text: var(--primary-text);
+  --spent: #c46a2c;
+  --spent-text: var(--warning-text);
+  --faint: #a9b6d6;
+
   /* The seal on Progress (shared/prints/seal.ts THEME): the plate still filling in is drawn in these,
      on the card. A finished print is paper in both themes (PAPER, its own colours), edged here
      because cream on white is 1.12:1. Ink, band and copper hold 3:1 on --card-bg
