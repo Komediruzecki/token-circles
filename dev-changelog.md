@@ -9,6 +9,29 @@ All notable changes to Token Circles are documented here. The format is based on
 
 ## [Unreleased]
 
+### English everywhere, until another language is whole
+
+- **Why.** Gross to Net put a payslip's Croatian word beside each of its own ("bruto", "MIO I",
+  "porez na dohodak"), and a few places elsewhere had one: a placeholder and a message in Categories,
+  the gazette behind Car Costs, a German term in a guidance question, the titles behind How you
+  compare. The app has no other language yet, so all of them are English now. The plan for Croatian
+  and more, on the web and in the native app, is [docs/plans/languages.md](docs/plans/languages.md).
+- **Gross to Net.** `payTerms.ts` is gone. A part of the gross says its share instead ("15% of
+  gross"), on a phone too; an untaxed extra says its limit; a source names the Official Gazette.
+  `countyName` (`shared/pay/hrTowns.ts`) has the 21 counties in English; the rows keep the tables' own.
+- **How you compare.** Three sources link to the English release or page of their statistics office
+  (Croatia's of 2025 and 2022, Germany's table for 2024), with the figures checked to be the same. Two
+  German pages have no English one, and their titles say so. A card cites "Croatian Bureau of
+  Statistics", which "DZS" stood for.
+- **Numbers.** Quick entry, the guided add, the subscription catalog and scan, Auto-categorize, the
+  tag rule's count and the count of entries took their format from the device. They use
+  `formatCurrency`, or name `en-US`, like the rest.
+- **The test that let it through.** `englishOnlyCopy.test.ts` left `payTerms.ts` out, knew ten words
+  and read no data file. It reads the Worker, every JSON file and the changelog too, knows pay words,
+  office initials and German, and fails on a number that follows the device. `shownText.ts` reads the
+  source for it and for `productVoiceCopy.test.ts`, through the TypeScript parser: the regular
+  expression before it missed words beside a `{value}`.
+
 ### Every article is on Progress
 
 - **Why.** The app linked three articles, each only where it answered something: a Getting started
@@ -821,7 +844,6 @@ shown.
   dark theme's track is near white too. Unset, nothing changes.
 - The tax line says "halved" only where the kind of pay is (a contract for work is not), and the line
   under the field no longer measures a contract against the minimum wage.
-- `englishOnlyCopy.test.ts` leaves out `payTerms.ts`, the payslip's own terms.
 - Tests: `payAdvanced.test.ts` holds Advanced untouched to Simple over the 44 cases, reaches the 44
   through Advanced's own fields with the official settlements, and walks 4,000 people to see that
   Simple never differs from its own answer without naming why.

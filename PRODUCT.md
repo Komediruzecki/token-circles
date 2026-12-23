@@ -18,8 +18,8 @@ own figures one day and at the household's the next: the app selects several pro
 marks the one new entries go to.
 
 The euro is the default currency, and names carry letters such as č, ć, ž, š and đ. Amounts and
-dates are written in English formats in most places today (`€1,234.00`, `Dec 28, 2026`); a few
-dates follow the browser's language.
+dates are written the English way on every device (`€1,234.00`, `28 Dec 2026`), until the app has
+other languages ([plan](docs/plans/languages.md)).
 
 They choose where their data lives:
 
@@ -131,5 +131,6 @@ yet.
 - Touch targets are at least 44 px on phones and tablets.
 - `prefers-reduced-motion` is honoured: nothing needed to understand a screen depends on motion.
 - Every page works by keyboard; every orbit drawing has a text equivalent.
-- Copy is in English, and so are most number and date formats today. Names with diacritics must
-  render in every face the app uses.
+- Copy is in English, and so is every number and date (`englishOnlyCopy.test.ts` and
+  `datesThroughOneFormatter.test.ts` hold it). Names with diacritics must render in every face the
+  app uses.
