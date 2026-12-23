@@ -55,7 +55,8 @@ a wrangler problem shows up in both at once and looks like two unrelated bugs.
    TOUR=categories pnpm run test:tours   # just one tour
    ```
 
-   Env: `BASE_URL` (default `http://127.0.0.1:3800`), `E2E_API_PORT` (default 8787 — must match
+   Env: `BASE_URL` (default `http://localhost:3800`; the saved session's cookie is for `localhost`,
+   so `127.0.0.1` would be signed out), `E2E_API_PORT` (default 8787 — must match
    what the dev server proxies at), `CHROMIUM` (sandboxes usually need
    `CHROMIUM=/opt/pw-browsers/chromium`), `WORKER_MAX_UPTIME_MS` (see below).
 

@@ -22,7 +22,7 @@ import { articleUrl } from '../../shared/articles'
 import { BANK_IMPORT_HASH } from '../../shared/importRoute'
 import { bootApp, openSignIn } from './boot'
 import { sql } from './db'
-import { E2E_API_BASE, E2E_API_PORT, E2E_BASE, E2E_MAIL_BASE, E2E_PORT } from './e2e-constants'
+import { E2E_API_BASE, E2E_APP_API_BASE, E2E_BASE, E2E_MAIL_BASE } from './e2e-constants'
 import { deleteAccount } from './own-account'
 import { gotoServerlessZeroState } from './test-helpers'
 import { timeMachine } from './time-machine/harness'
@@ -37,10 +37,6 @@ const CONFIRM = 'Confirm your email for Token Circles'
 const WELCOME = 'Welcome to Token Circles: start with a year'
 const DAY2 = 'How to get a year of statements out of your bank'
 const DAY7 = 'Your first week in Token Circles'
-
-/** This run's app and Worker as the Worker names them in mail links (playwright.config.ts). */
-const APP_LINK = `http://localhost:${String(E2E_PORT)}`
-const API_LINK = `http://localhost:${String(E2E_API_PORT)}`
 
 /** Three entries, so the month they are in counts as tracked. */
 const STATEMENT = (dates: [string, string, string]) =>
@@ -67,16 +63,12 @@ function confirmLink(mail: Mail): string {
   return link as string
 }
 
-/**
- * Open the confirm link in this browser and land where it sends the browser, on this run's app.
- * Its redirect names the app the mails link to (localhost); the browser signed up on 127.0.0.1,
- * where its cookies are, so the fragment is opened there, in a page load of its own.
- */
+/** Open the confirm link in this browser and land where it sends the browser, on this run's app. */
 async function openConfirmLink(page: Page, link: string): Promise<void> {
   const opened = await page.request.get(link, { maxRedirects: 0 })
   expect(opened.status()).toBe(302)
   const to = new URL(opened.headers()['location'])
-  expect(to.origin).toBe(APP_LINK)
+  expect(to.origin).toBe(E2E_BASE)
   await page.goto('about:blank')
   await page.goto(`${E2E_BASE}/${to.hash}`)
 }
@@ -184,9 +176,11 @@ test.describe('the first week of a new account', () => {
       await machine.fire(email)
       const day2 = await machine.waitForMail(email, DAY2, { after: before })
       const links = machine.links(day2)
-      expect(links).toContain(`${APP_LINK}/${BANK_IMPORT_HASH}`)
+      expect(links).toContain(`${E2E_BASE}/${BANK_IMPORT_HASH}`)
       expect(links).toContain(articleUrl('bank-year'))
-      const stop = links.find((l) => l.startsWith(`${API_LINK}/api/notifications/unsubscribe?`))
+      const stop = links.find((l) =>
+        l.startsWith(`${E2E_APP_API_BASE}/api/notifications/unsubscribe?`)
+      )
       expect(stop, 'the day-2 mail has its stop link').toBeTruthy()
       expect(new URL(stop as string).searchParams.get('list')).toBe('week-one')
       expect(day2.headers?.['List-Unsubscribe']).toBe(`<${stop as string}>`)
@@ -223,7 +217,7 @@ test.describe('the first week of a new account', () => {
       const day2 = await machine.waitForMail(email, DAY2, { after: before })
       const stop = machine
         .links(day2)
-        .find((l) => l.startsWith(`${API_LINK}/api/notifications/unsubscribe?`))
+        .find((l) => l.startsWith(`${E2E_APP_API_BASE}/api/notifications/unsubscribe?`))
       expect(stop).toBeTruthy()
 
       // The link only asks; the button stops.

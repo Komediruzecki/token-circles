@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { aSpaceIn } from '../circles-fixture'
+import { E2E_BASE } from '../e2e-constants'
 import { openGate, waitForApp } from './orbit-add-helpers'
 import type { Page } from '@playwright/test'
 
@@ -29,18 +30,12 @@ const DEAR = {
 
 /** Saves these cars as the page would, for the profile the fixture signs in to. */
 async function putCars(page: Page, cars: unknown[]) {
-  const status = await page.evaluate(async (body) => {
-    const answer = await fetch('/api/calculator/car-costs', {
-      method: 'PUT',
-      headers: {
-        'Content-Type': 'application/json',
-        'X-Profile-Id': localStorage.getItem('currentProfileId') ?? '1',
-      },
-      body: JSON.stringify({ cars: body }),
-    })
-    return answer.status
-  }, cars)
-  expect(status).toBe(200)
+  const profile = await page.evaluate(() => localStorage.getItem('currentProfileId') ?? '1')
+  const answer = await page.request.put(`${E2E_BASE}/api/calculator/car-costs`, {
+    headers: { 'X-Profile-Id': profile },
+    data: { cars },
+  })
+  expect(answer.status()).toBe(200)
 }
 
 async function open(page: Page, cars: unknown[], currency = 'EUR') {

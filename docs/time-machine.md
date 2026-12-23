@@ -203,8 +203,7 @@ moves in the last one, so a batch sent twice, or one worked out from a stale rea
 - **Delivery.** The mailbox takes every mail. Resend's suppression list, bounces, spam folders and
   rate limits (a 429 stops a run) are not there.
 - **Passkeys under `up`.** `up` serves the app on 127.0.0.1 so the confirm link's cookies land; a
-  passkey needs a name such as localhost. The E2E suite's own origins are `localhost` for that
-  reason, and its spec opens the confirm link's fragment on 127.0.0.1 itself.
+  passkey needs a name such as localhost. The E2E suite is on `localhost` throughout.
 - **Several runs a day.** Only the week-one cron is fired, once, for the one account. The reminder
   mails, each on its own hourly cron, and the 08:00 daily job's sheet syncs are not part of `fire`.
 
