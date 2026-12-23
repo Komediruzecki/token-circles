@@ -40,6 +40,10 @@ that are not negotiable.
 - [Theme tokens](../frontend/src/styles/themes/README.md): Theme token contract (`orbit-dark`, `dawn-light`, `instrument-deck`), contrast rules, and motion tokens
 - [Mail art](design/mail-art/README.md): the engraved art at the top of the mails, its master and prompt, and why a file under `frontend/public/email/` is never overwritten
 
+## Languages
+
+- [Languages](plans/languages.md): the plan for English and Croatian, then more, on the web and in the native app, and the rule until then: English everywhere
+
 ## Croatian pay
 
 - [Croatian pay rules](pay-rules.md): the numbers behind the gross to net calculator, their laws, and what to refresh every December
