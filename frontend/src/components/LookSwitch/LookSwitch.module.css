@@ -155,3 +155,12 @@
     transition: opacity 100ms linear;
   }
 }
+
+/* With the swatch docked the bar's icons start 34 px further left: the page's name, shown once
+   the page scrolls, ends before them (with an ellipsis) instead of running under the swatch. */
+:global(body:has([data-test-id='look-switch'][data-docked]) [class*='_strip-name_']) {
+  max-width: calc(100vw - 328px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
