@@ -42,11 +42,11 @@ const entry = (page: Page, n: number) =>
  * `count` invented entries in the profile, entry 1 the newest, each on an account of the profile's
  * own and in one of the categories a new profile starts with, as the edit form asks.
  */
-function seedCloudRows(profileId: number, count: number): void {
+async function seedCloudRows(profileId: number, count: number): Promise<void> {
   const pid = String(profileId)
   // One call, two statements. The entries go in oldest first, so ids grow with the date and a
   // day's entries list in number order.
-  sql(
+  await sql(
     `INSERT INTO accounts (profile_id, name, type, currency)
        VALUES (${pid}, 'Everyday account', 'giro', 'EUR');
      WITH RECURSIVE seq(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM seq WHERE n < ${String(count)})
@@ -91,7 +91,7 @@ async function allTime(page: Page): Promise<void> {
 /** Opens the list on a profile of the case's own, holding `count` entries. */
 async function openCloud(page: Page, count: number): Promise<number> {
   const profileId = await newCloudProfile(page, `Scroll ${caseStamp()}`)
-  seedCloudRows(profileId, count)
+  await seedCloudRows(profileId, count)
   await page.addInitScript(
     ({ pid }) => {
       localStorage.setItem('currentProfileId', String(pid))
@@ -378,7 +378,7 @@ for (const screen of WIDTHS) {
       await scrollToEntry(page, 160)
       const seen = await entryBelow(page, line)
       expect(seen).not.toBeNull()
-      sql(
+      await sql(
         `INSERT INTO transactions
            (profile_id, description, amount, amount_local, currency, exchange_rate, date, type)
          VALUES (${String(profileId)}, 'Made in another tab', 12, 12, 'EUR', 1,
@@ -787,7 +787,7 @@ for (const screen of WIDTHS) {
       const errors: string[] = []
       page.on('pageerror', (error) => errors.push(error.message))
       profileId = await newCloudProfile(page, `Scroll ${caseStamp()}`)
-      seedCloudRows(profileId, 120)
+      await seedCloudRows(profileId, 120)
       await page.addInitScript(
         ({ pid }) => {
           localStorage.setItem('currentProfileId', String(pid))

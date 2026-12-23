@@ -11,11 +11,10 @@
  * that budget and started failing on the machines with the most cores.
  */
 import { expect, request, test as setup } from '@playwright/test'
-import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync } from 'node:fs'
-import { dirname, resolve } from 'node:path'
+import { mkdirSync } from 'node:fs'
+import { dirname } from 'node:path'
 import { USER_STATE_PATH } from '../../shared/accountStateKeys'
-import { accountMade } from './db'
+import { accountMade, sql } from './db'
 import { E2E_BASE, E2E_EMAIL, E2E_PASSWORD, E2E_PROFILE, STORAGE_STATE } from './e2e-constants'
 import { seedProfile } from './e2e-seed'
 
@@ -26,7 +25,7 @@ setup('sign in and save the session', async () => {
   // so the seventh `pnpm run test:e2e` of an afternoon failed at sign-in with 429 and took the
   // whole suite with it. The limiter is doing its job; a fixture database has no business
   // remembering yesterday's attempts.
-  sql('DELETE FROM rate_limits')
+  await sql('DELETE FROM rate_limits')
 
   // Register is idempotent by design: the route is deliberately anti-enumerating, so an address
   // that already exists gets the same neutral response as a new one. A rerun against a local D1
@@ -46,7 +45,7 @@ setup('sign in and save the session', async () => {
   // one hit the cap and failed with a plan error, which is a true thing about the Free tier and a
   // useless thing to discover from a subscription-scan spec. Plan limits are the worker suite's
   // job; this suite should not be quietly rationed by them.
-  sql(`UPDATE users SET email_verified = 1, plan = 'ultimate' WHERE email = '${E2E_EMAIL}'`)
+  await sql(`UPDATE users SET email_verified = 1, plan = 'ultimate' WHERE email = '${E2E_EMAIL}'`)
 
   const login = await api.post('/api/auth/login', {
     data: { email: E2E_EMAIL, password: E2E_PASSWORD },
@@ -109,21 +108,4 @@ async function e2eProfile(api: Awaited<ReturnType<typeof request.newContext>>): 
   const created = await api.post('/api/profiles', { data: { name: E2E_PROFILE } })
   expect(created.ok(), `could not create the test profile: ${created.status()}`).toBeTruthy()
   return ((await created.json()) as { id: number }).id
-}
-
-/**
- * Run one statement against the local D1. `wrangler dev` and `wrangler d1 execute --local` share
- * the same state directory, so this reaches the database the Worker is serving from.
- */
-function sql(command: string): void {
-  const workerDir = resolve(process.cwd(), '..', 'worker')
-  // eslint-disable-next-line security/detect-non-literal-fs-filename -- derived from cwd, not input
-  if (!existsSync(workerDir)) throw new Error(`worker/ not found next to ${process.cwd()}`)
-  // The worker's own wrangler, by path. Not `npx wrangler`: resolving a binary off PATH is how a
-  // test harness ends up running something other than the tool it meant to.
-  const wrangler = resolve(workerDir, 'node_modules', '.bin', 'wrangler')
-  execFileSync(wrangler, ['d1', 'execute', 'finance-manager', '--local', '--command', command], {
-    cwd: workerDir,
-    stdio: 'pipe',
-  })
 }

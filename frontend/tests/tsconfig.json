@@ -1,7 +1,7 @@
 {
   // The Playwright suite is checked separately from the app, because it is the one place in this
-  // package that legitimately runs in Node: the setup project shells out to `wrangler d1 execute`
-  // and writes the saved storageState to disk. Adding "node" to the app's `types` would put
+  // package that legitimately runs in Node: the setup project writes the saved storageState to
+  // disk, and specs read files and hash tokens. Adding "node" to the app's `types` would put
   // `process`, `Buffer` and `fs` in scope for every component, where reaching for them is a bug.
   //
   // It lives here rather than as ../tsconfig.tests.json so ESLint's project service finds it by

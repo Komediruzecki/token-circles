@@ -33,20 +33,24 @@ const SERVER_FAILS = (route: Route) =>
   })
 
 async function plantKnownCode(email: string): Promise<void> {
-  const unused = () =>
-    sqlRows<{ n: number }>(
-      `SELECT COUNT(*) AS n FROM login_codes WHERE email = '${email}' AND used_at IS NULL`
+  const unused = async () =>
+    (
+      await sqlRows<{ n: number }>(
+        `SELECT COUNT(*) AS n FROM login_codes WHERE email = '${email}' AND used_at IS NULL`
+      )
     )[0]?.n ?? 0
   await expect.poll(unused, { timeout: 15_000 }).toBeGreaterThan(0)
-  sql(
+  await sql(
     `UPDATE login_codes SET code_hash = '${sha256Hex(KNOWN_CODE)}'
      WHERE id = (SELECT MAX(id) FROM login_codes WHERE email = '${email}')`
   )
 }
 
-const sessionsOf = (email: string) =>
-  sqlRows<{ n: number }>(
-    `SELECT COUNT(*) AS n FROM auth_sessions WHERE user_id = (SELECT id FROM users WHERE email = '${email}')`
+const sessionsOf = async (email: string) =>
+  (
+    await sqlRows<{ n: number }>(
+      `SELECT COUNT(*) AS n FROM auth_sessions WHERE user_id = (SELECT id FROM users WHERE email = '${email}')`
+    )
   )[0]?.n ?? 0
 
 test.use({ storageState: { cookies: [], origins: [] } })
@@ -61,7 +65,7 @@ test('a sign-out Token Circles did not hear, then another account by code: the n
   const { email: first } = await signUpAndIn(context)
   const second = `e2e-signout-${randomBytes(6).toString('hex')}@tokencircles.test`
   try {
-    sql('DELETE FROM rate_limits')
+    await sql('DELETE FROM rate_limits')
     const api = await request.newContext({ baseURL: E2E_BASE })
     await api.post('/api/auth/register', { data: { email: second, password: PASSWORD } })
     await api.dispose()
@@ -88,7 +92,7 @@ test('a sign-out Token Circles did not hear, then another account by code: the n
     await page.getByTestId('boot-failure-sign-out').click()
     await expect(page.getByTestId('sign-in-screen')).toBeVisible({ timeout: 10_000 })
     // Nothing reached the Worker: the first account's session still holds there.
-    expect(sessionsOf(first)).toBe(1)
+    expect(await sessionsOf(first)).toBe(1)
 
     // Token Circles answers again, all but end-session. The cookie still holds the first account's
     // session, which /api/auth/me answers: a start shows the sign-in screen, never that account.
@@ -96,7 +100,7 @@ test('a sign-out Token Circles did not hear, then another account by code: the n
     await page.reload({ waitUntil: 'domcontentloaded' })
     await expect(page.getByTestId('sign-in-screen')).toBeVisible({ timeout: 30_000 })
     await expect(page.getByTestId('app-shell')).toHaveCount(0)
-    expect(sessionsOf(first)).toBe(1)
+    expect(await sessionsOf(first)).toBe(1)
 
     // The second account signs in there with an emailed code.
     await getByTestId(page, 'emailcode-open').click()
@@ -117,7 +121,7 @@ test('a sign-out Token Circles did not hear, then another account by code: the n
     await page.unrouteAll({ behavior: 'ignoreErrors' })
     await page.reload({ waitUntil: 'domcontentloaded' })
     await expectSignedIn(page, 30_000)
-    await expect.poll(() => sessionsOf(first), { timeout: 20_000 }).toBe(0)
+    await expect.poll(async () => await sessionsOf(first), { timeout: 20_000 }).toBe(0)
     await expect
       .poll(() => page.evaluate(() => localStorage.getItem('tc:sign-out-pending')))
       .toBeNull()

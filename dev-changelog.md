@@ -582,6 +582,14 @@ shown.
 - `E2E_APP_API_PORT` moves the second port; it is `E2E_PORT` + 1000 by itself. `pnpm dev` is as it
   was, on one address. `scripts/walk-tours.mjs` opens `localhost` too: it loads the session the
   suite's setup saves, and that session's cookie is now for `localhost`.
+- **A spec's own statements run in the test Worker** (`tests/db.ts` `sql`, `sqlRows`). They ran in
+  a second process, `wrangler d1 execute --local`: two seconds each, and while one held the file
+  the Worker answered 500 to whatever test asked at that moment ("database is locked"), so specs
+  that share nothing failed each other when several ran at once. They now go to wrangler's local
+  explorer (`/cdn-cgi/local/explorer/api/d1/…/raw`), which runs them inside the Worker's own
+  process: a few milliseconds, and no lock. `tests/time-machine/harness.ts` keeps the command: a
+  move of an account's days has to land as one batch. The specs that open confirm links clear the
+  limit on them (30 a minute from one address) first: four at a time now reach it.
 
 ### Payments to check: an everyday word is no payee
 

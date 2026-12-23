@@ -71,15 +71,16 @@ for (const boot of BOOTS) {
     try {
       // Sign-up is limited per network address, and specs earlier in a run sign up from the same
       // one. Only that bucket is cleared: a spec counting its own limits elsewhere is left alone.
-      sql("DELETE FROM rate_limits WHERE bucket LIKE 'register:%'")
+      await sql("DELETE FROM rate_limits WHERE bucket LIKE 'register:%'")
       // page.request shares the page's cookies, so signing in here signs the page in.
       await page.request.post(`${E2E_BASE}/api/auth/register`, {
         data: { email, password: PASSWORD },
       })
       await confirmAccount(email)
       // Email reminders, and with them the Save button, need a paid plan.
-      sql(`UPDATE users SET plan = 'ultimate' WHERE email = '${email}'`)
-      userId = sqlRows<{ id: number }>(`SELECT id FROM users WHERE email = '${email}'`)[0].id
+      await sql(`UPDATE users SET plan = 'ultimate' WHERE email = '${email}'`)
+      userId = (await sqlRows<{ id: number }>(`SELECT id FROM users WHERE email = '${email}'`))[0]
+        .id
       await bootApp(context, boot, email)
       if (boot === 'server') {
         const login = await page.request.post(`${E2E_BASE}/api/auth/login`, {
@@ -94,12 +95,12 @@ for (const boot of BOOTS) {
       const field = getByTestId(page, 'settings-email-input')
       const save = getByTestId(page, 'settings-email-save')
       const pending = getByTestId(page, 'settings-email-pending')
-      const accountRows = () =>
-        sqlRows<{ email: string; email_verified: number }>(
+      const accountRows = async () =>
+        await sqlRows<{ email: string; email_verified: number }>(
           `SELECT email, email_verified FROM users WHERE email IN ('${email}', '${next}')`
         )
-      const changeRows = () =>
-        sqlRows<{ id: number }>(
+      const changeRows = async () =>
+        await sqlRows<{ id: number }>(
           `SELECT id FROM email_verifications
          WHERE purpose = 'change' AND email = '${next}' AND used_at IS NULL ORDER BY id`
         )
@@ -114,13 +115,13 @@ for (const boot of BOOTS) {
         `We sent a link to ${next}. Your sign-in address changes when you open it.`
       )
       await expect(field).toHaveValue(email)
-      expect(accountRows()).toEqual([{ email, email_verified: 1 }])
+      expect(await accountRows()).toEqual([{ email, email_verified: 1 }])
 
       // ── Send again: a fresh link, and the first one stops working ──────────────────────────────
-      const [first] = changeRows()
+      const [first] = await changeRows()
       await getByTestId(page, 'settings-email-resend').click()
       await expect(toasts(page).getByText(`Link sent again to ${next}.`)).toBeVisible()
-      const resent = changeRows()
+      const resent = await changeRows()
       expect(resent).toHaveLength(1)
       expect(resent[0].id).toBeGreaterThan(first.id)
 
@@ -130,13 +131,13 @@ for (const boot of BOOTS) {
         toasts(page).getByText(`Email change canceled. Your account keeps ${email}.`)
       ).toBeVisible()
       await expect(pending).toHaveCount(0)
-      expect(changeRows()).toEqual([])
+      expect(await changeRows()).toEqual([])
 
       // ── Ask again, and open the link ───────────────────────────────────────────────────────────
       await field.fill(next)
       await save.click()
       await expect(pending).toContainText(next)
-      sql(
+      await sql(
         `UPDATE email_verifications SET token_hash = '${sha256Hex(knownToken)}'
        WHERE id = (SELECT MAX(id) FROM email_verifications WHERE purpose = 'change' AND email = '${next}')`
       )
@@ -144,7 +145,7 @@ for (const boot of BOOTS) {
       const opened = await page.request.get(link, { maxRedirects: 0 })
       expect(opened.status()).toBe(302)
       expect(new URL(opened.headers()['location']).hash).toBe('#everified=1&change=1')
-      expect(accountRows()).toEqual([{ email: next, email_verified: 1 }])
+      expect(await accountRows()).toEqual([{ email: next, email_verified: 1 }])
 
       // The app reads that fragment at boot, so it needs a fresh document, not a hash change.
       await page.goto('about:blank')
@@ -159,7 +160,7 @@ for (const boot of BOOTS) {
       // ── The link works once ────────────────────────────────────────────────────────────────────
       const reopened = await page.request.get(link, { maxRedirects: 0 })
       expect(new URL(reopened.headers()['location']).hash).toBe('#everified_error=invalid_or_used')
-      expect(accountRows()).toEqual([{ email: next, email_verified: 1 }])
+      expect(await accountRows()).toEqual([{ email: next, email_verified: 1 }])
 
       // Leave nothing of this run's account in the local database.
       const removed = await page.request.delete(`${E2E_BASE}/api/account`, {
@@ -171,7 +172,7 @@ for (const boot of BOOTS) {
       if (!deleted) await deleteRunAccount(page, [next, email])
       // This run's own limit buckets: its addresses', its account's, and the email change count
       // for the network address the run asks from. No other spec asks for an email change.
-      sql(
+      await sql(
         `DELETE FROM rate_limits WHERE bucket LIKE '%${run}%'
        OR bucket IN ('email-change-account:${userId}', 'email-change-account-day:${userId}')
        OR bucket LIKE 'email-change-ip:%'`

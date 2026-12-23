@@ -48,7 +48,7 @@ for (const size of [
   }) => {
     test.setTimeout(120_000)
     await page.setViewportSize(size)
-    sql("DELETE FROM rate_limits WHERE bucket LIKE 'register%' OR bucket LIKE 'login%'")
+    await sql("DELETE FROM rate_limits WHERE bucket LIKE 'register%' OR bucket LIKE 'login%'")
     // Hyphens where the test run's address had them, and short enough for one line at 390.
     const email = `uat-a10-${randomBytes(4).toString('hex')}@example.test`
     await bootApp(context, 'server')

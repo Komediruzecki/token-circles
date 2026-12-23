@@ -773,8 +773,8 @@ async function localWorkspace(
 }
 
 /** The account's first-week mails switch, as the Worker stores it: 1 on, 0 off. */
-function mailsOn(email: string): number | null {
-  const rows = sqlRows<{ on: number }>(
+async function mailsOn(email: string): Promise<number | null> {
+  const rows = await sqlRows<{ on: number }>(
     `SELECT week_one_mails AS "on" FROM users WHERE email = '${email.replace(/'/g, "''")}'`
   )
   return rows[0]?.on ?? null
@@ -823,10 +823,10 @@ test.describe('keeping the data in this browser, over the demo @smoke', () => {
       await expect(page.getByRole('alertdialog')).toContainText(
         'Your account stays empty and sends no first-week mails.'
       )
-      expect(mailsOn(email), 'first-week mails before the switch').toBe(1)
+      expect(await mailsOn(email), 'first-week mails before the switch').toBe(1)
       await page.getByTestId('confirm-accept').click()
       // The account stays, and the switch turned its first-week mails off on the way out.
-      await expect.poll(() => mailsOn(email), { timeout: 30_000 }).toBe(0)
+      await expect.poll(async () => await mailsOn(email), { timeout: 30_000 }).toBe(0)
 
       // The reload lands on the local workspace, and setup opens on its space over the examples.
       await expect(page.getByTestId('onboarding-examples-choice')).toBeVisible({ timeout: 60_000 })

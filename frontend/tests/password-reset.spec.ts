@@ -28,7 +28,7 @@ const sha256Hex = (s: string) => createHash('sha256').update(s).digest('hex')
 const runEmail = () => `e2e-reset-${randomBytes(6).toString('hex')}@tokencircles.test`
 
 async function signUp(api: APIRequestContext, email: string): Promise<void> {
-  sql("DELETE FROM rate_limits WHERE bucket LIKE 'register:%' OR bucket LIKE 'login%'")
+  await sql("DELETE FROM rate_limits WHERE bucket LIKE 'register:%' OR bucket LIKE 'login%'")
   const registered = await api.post(`${E2E_BASE}/api/auth/register`, {
     data: { email, password: OLD_PASSWORD },
   })
@@ -42,9 +42,9 @@ async function signUp(api: APIRequestContext, email: string): Promise<void> {
  * had to be confirmed: confirmed while it sets the token up, and waiting again after.
  */
 async function addApiToken(api: APIRequestContext, email: string): Promise<void> {
-  sql("DELETE FROM rate_limits WHERE bucket LIKE 'login%'")
+  await sql("DELETE FROM rate_limits WHERE bucket LIKE 'login%'")
   // API tokens come with a paid plan.
-  sql(`UPDATE users SET plan = 'ultimate', email_verified = 1 WHERE email = '${email}'`)
+  await sql(`UPDATE users SET plan = 'ultimate', email_verified = 1 WHERE email = '${email}'`)
   const signedIn = await api.post(`${E2E_BASE}/api/auth/login`, {
     data: { email, password: OLD_PASSWORD },
   })
@@ -53,18 +53,20 @@ async function addApiToken(api: APIRequestContext, email: string): Promise<void>
     data: { name: 'Reset spec', scopes: ['read'] },
   })
   expect(minted.status(), 'making an API token').toBe(201)
-  sql(`UPDATE users SET email_verified = 0 WHERE email = '${email}'`)
+  await sql(`UPDATE users SET email_verified = 0 WHERE email = '${email}'`)
 }
 
-const apiTokensOf = (email: string) =>
-  sqlRows<{ n: number }>(
-    `SELECT COUNT(*) AS n FROM api_tokens
+const apiTokensOf = async (email: string) =>
+  (
+    await sqlRows<{ n: number }>(
+      `SELECT COUNT(*) AS n FROM api_tokens
      WHERE user_id = (SELECT id FROM users WHERE email = '${email}')`
+    )
   )[0]?.n
 
 /** Ask for a reset on the sign-in screen, as the person does. */
 async function askForReset(page: Page, email: string): Promise<void> {
-  sql("DELETE FROM rate_limits WHERE bucket LIKE 'reset:%'")
+  await sql("DELETE FROM rate_limits WHERE bucket LIKE 'reset:%'")
   await page.getByRole('button', { name: 'Forgot password?' }).click()
   await page.locator('#login-email').fill(email)
   await page.getByRole('button', { name: 'Send reset link' }).click()
@@ -76,14 +78,16 @@ async function askForReset(page: Page, email: string): Promise<void> {
 
 /** The link the reset mail carries, with a token the spec gave the request's row. */
 async function plantResetLink(email: string): Promise<string> {
-  const unused = () =>
-    sqlRows<{ n: number }>(
-      `SELECT COUNT(*) AS n FROM password_resets
+  const unused = async () =>
+    (
+      await sqlRows<{ n: number }>(
+        `SELECT COUNT(*) AS n FROM password_resets
        WHERE used_at IS NULL AND user_id = (SELECT id FROM users WHERE email = '${email}')`
+      )
     )[0]?.n ?? 0
   await expect.poll(unused, { timeout: 15_000 }).toBeGreaterThan(0)
   const token = randomBytes(32).toString('hex')
-  sql(
+  await sql(
     `UPDATE password_resets SET token_hash = '${sha256Hex(token)}'
      WHERE id = (SELECT MAX(id) FROM password_resets
                  WHERE user_id = (SELECT id FROM users WHERE email = '${email}'))`
@@ -115,7 +119,7 @@ async function setNewPassword(
 }
 
 const signInStatus = async (api: APIRequestContext, email: string, password: string) => {
-  sql("DELETE FROM rate_limits WHERE bucket LIKE 'login%'")
+  await sql("DELETE FROM rate_limits WHERE bucket LIKE 'login%'")
   return (await api.post(`${E2E_BASE}/api/auth/login`, { data: { email, password } })).status()
 }
 
@@ -140,7 +144,7 @@ for (const boot of BOOTS) {
       const email = runEmail()
       try {
         await signUp(request, email)
-        sql(`UPDATE users SET email_verified = 1 WHERE email = '${email}'`)
+        await sql(`UPDATE users SET email_verified = 1 WHERE email = '${email}'`)
         await bootApp(context, boot)
         await openSignIn(page, boot, E2E_BASE)
         await askForReset(page, email)
@@ -168,7 +172,7 @@ for (const boot of BOOTS) {
       try {
         await signUp(request, email)
         await addApiToken(request, email)
-        expect(apiTokensOf(email)).toBe(1)
+        expect(await apiTokensOf(email)).toBe(1)
         await bootApp(context, boot)
         await openSignIn(page, boot, E2E_BASE)
         await askForReset(page, email)
@@ -179,7 +183,7 @@ for (const boot of BOOTS) {
         await expect(opened.page.getByTestId('auth-notice')).toHaveText(
           'Resetting your password confirmed your email, so your API tokens no longer work. Sign in, then set them up again in Settings.'
         )
-        expect(apiTokensOf(email)).toBe(0)
+        expect(await apiTokensOf(email)).toBe(0)
         expect(await signInStatus(request, email, OLD_PASSWORD)).toBe(401)
         await signInWithPassword(opened.page, email, NEW_PASSWORD)
         await opened.context.close()

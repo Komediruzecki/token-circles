@@ -34,8 +34,8 @@ for (const boot of BOOTS) {
     const EMAIL = emailFor(boot)
 
     const api = await request.newContext({ baseURL: E2E_BASE })
-    sql('DELETE FROM rate_limits')
-    sql(
+    await sql('DELETE FROM rate_limits')
+    await sql(
       `DELETE FROM webauthn_credentials WHERE user_id IN (SELECT id FROM users WHERE email = '${EMAIL}')`
     )
     await api.post('/api/auth/register', { data: { email: EMAIL, password: PASSWORD } })
