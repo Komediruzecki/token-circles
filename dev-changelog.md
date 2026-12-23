@@ -422,6 +422,28 @@ All notable changes to Token Circles are documented here. The format is based on
   `selectOptionsFollowModel.test.ts` asks it of every option a loop or a condition puts into a select that
   spreads its props.
 
+### The Dashboard holds its cards' places while it loads
+
+- **Why it matters:** Your next step is worked out from every entry, so it comes a second or more after the page, and it pushed all of it down by 291 px (its 275 px and the gap). Layout shift on a first visit with the example data: 0.180 at 1440x900, 0.302 at 834x1194, 0.296 at 390 px. Now 0.033, 0.043 and 0.017, and on the next visit 0.007, 0.044 and 0. The rest is the page's own bar coming in and, at 834 px, Upcoming growing under the first cards.
+- **The place** (`components/guidance/DashboardNextStep.tsx`): until the circles and Getting started's record are both known, the card's box stands there with three skeleton bars (`Figure.tsx`), hidden from screen readers. It never shows a heading, because either card may come.
+- **Its height** (`core/cardRoom.ts`) is what the card had last time in this browser, kept as `dashboard_next_step_room` with the window's width: another width wraps the words differently. A `ResizeObserver` on the card keeps it through a fold or a longer step and ignores the 0 of a page off screen. With nothing kept it is 275 px, the height most steps have at every width.
+- **No empty box stays:** no place is held where no card stood last time, or on a first visit with Your next step switched off, and it goes when the circles could not be worked out (`evaluationFailure()`) or Getting started's record could not be read.
+- **The Summary** (`SummaryCard.tsx`) loads in the room its rows take at that width, 240 px or 368 px stacked, so the chart beside it doesn't grow under the reader. A line of parts under net worth is 20 px more, which only the next visit knows (`dashboard_summary_room`).
+- **Tests:** `DashboardNextStep.test.tsx`, `SummaryCard.test.tsx` and `cardRoom.test.ts`; `tests/dashboard-steady.spec.ts` reads every frame: the next step's place is there from the first one and the Summary under it does not move on the next visit (390 and 1280 px), and the Summary is as high while it loads as with its figures (390 and 834 px).
+
+### Dialogs are solid
+
+- **Why it matters:** six dialogs were glass, the card's colour at 82 to 96% over a blur of the page: the quick entry bar, the guided entry sheet, the period picker, the subscription list, the subscription scan and setup. Each wrote `backdrop-filter` and then `-webkit-backdrop-filter`. The build keeps one of the two, and it kept Safari's, so Chrome drew the glass without the blur: the dimmed page's words read through, and Dawn's white card turned grey.
+- **Fix:** `background: var(--card-bg)` and no blur, as DESIGN.md section 5 asks (no glass, no blur panels). The scrims and the page cards that write the pair in the same order are left as they are.
+- **Test:** `dialogEdges.test.ts` finds no see-through background and no blur on any dialog's box, including the three whose class is not `.modal`, `.dialog` or `.sheet`.
+
+### The Summary on a tablet held upright
+
+- **Why it matters:** from 769 to about 960 px the card stands beside the chart in 185 to 265 px. The label's column could shrink to nothing, so its "i" lay over it: 27 px into "Net worth" and 56 px into "Expenses" at 834 px.
+- **Fix** (`SummaryCard.module.css`): under 30 characters of width the label keeps the first line with its "i" and Trace, and the figure and its change stand under it. This was there for a phone with larger text and now holds at every width. Above that the label's column is its words (`max-content`), and a change line that doesn't fit takes a second line.
+- **The chart beside it** (`OverviewHero.tsx`) takes the 99 px the stacked card adds, up to 1.2 times its own width, instead of standing over an empty band. It lies out of the flow, so it gives the height back when the tablet is turned. At every other width it is 240 px as before.
+- **Tests:** `tests/summary-card.spec.ts` runs at 834x1194 with touch too, and holds the chart to its card there and on its side.
+
 ### A budget is offered only where Budgets has a row
 
 - Categories and Search offered "Set budget" on every expense category. Budgets lists none that is
