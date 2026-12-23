@@ -12,7 +12,7 @@
  *   real CRUD modal via createRetirementGoalForm + usePageAdds('retirement', { 'retirement-goal' }).
  * - Full WriteGate protection (WriteForm, Writable).
  */
-import { createMemo, createSignal, For, Index, Show, untrack } from 'solid-js'
+import { createMemo, createSignal, For, Index, on, Show, untrack } from 'solid-js'
 import { formatDate } from '../../../../shared/dateFormat'
 import { fieldErrorsOf } from '../../../../shared/refusal'
 import { isMonth } from '../../../../shared/retirement'
@@ -35,6 +35,7 @@ import ScaleRange from '../../components/ScaleRange'
 import { Writable, WriteForm } from '../../components/WriteGate'
 import { apiDelete, apiGet, apiPut, getLocalCurrency, showToast } from '../../core/api'
 import { isAnswerLost, plainMessage } from '../../core/apiError'
+import { activeProfileId } from '../../core/apiProfileScope'
 import { useAppState } from '../../core/appStore'
 import { entityVersion } from '../../core/dataVersions'
 import { describeFailure, failureFollowUp } from '../../core/loadFailure'
@@ -128,6 +129,21 @@ export default function RetirementRedesign() {
   const [goalsError, setGoalsError] = createSignal<string | null>(null)
   const [dirty, setDirty] = createSignal(false)
   const [savedLabel, setSavedLabel] = createSignal('Saved')
+  const openNow = createMemo(
+    on(
+      () => state.profileVersion,
+      () => activeProfileId()
+    )
+  )
+  /** The profile whose stored plan the fields hold: null until a read has answered. */
+  const [planOf, setPlanOf] = createSignal<number | null>(null)
+  /**
+   * The open profile's plan could not be read. The fields hold the starting figures then, or
+   * another profile's, and a save would put them over a plan nobody has seen: none is shown until
+   * a read answers.
+   */
+  const planUnread = () => !loading() && planOf() !== openNow()
+  const planHidden = () => (planUnread() ? 'display: none' : undefined)
   const [showNominal, setShowNominal] = createSignal(false)
   const [showBand, setShowBand] = createSignal(true)
   const [showMarkers, setShowMarkers] = createSignal(true)
@@ -140,7 +156,6 @@ export default function RetirementRedesign() {
   const [editingGoal, setEditingGoal] = createSignal<RetirementGoal | null>(null)
   useSheetViewport(() => showAddModal() || editingGoal() !== null)
 
-  let loadedForProfile = -1
   // The plan is written elsewhere too: Gross to Net puts its net in as the monthly income.
   const planVersion = () => untrack(() => entityVersion('retirement'))
   let loadedPlan = planVersion()
@@ -192,13 +207,16 @@ export default function RetirementRedesign() {
   })
 
   const loadSettings = async () => {
-    const pv = state.profileVersion
+    const profile = activeProfileId()
     const version = planVersion()
-    const edited = () => dirty() && loadedForProfile === pv
+    const edited = () => dirty() && planOf() === profile
     if (edited() && loadedPlan === version) return
     setSettingsError(null)
+    if (planOf() !== profile) setLoading(true)
     try {
       const res = await apiGet<SettingsResponse>('/api/retirement/settings')
+      // Another profile was opened meanwhile: its own read is on its way.
+      if (activeProfileId() !== profile) return
       const norm = normalizeSettings(res.settings)
       const income = norm.monthlyIncome
       const changed = income !== loadedIncome
@@ -216,14 +234,17 @@ export default function RetirementRedesign() {
       if (res.startMonth) setStartMonth(res.startMonth)
       setDirty(false)
       setSavedLabel('Saved')
-      loadedForProfile = pv
+      setPlanOf(profile)
     } catch (err) {
+      if (activeProfileId() !== profile) return
       setSettingsError(
         `Your retirement assumptions didn't load. ${failureFollowUp(describeFailure(err))}`
       )
     } finally {
-      setLoading(false)
-      signalPageReady('retirement')
+      if (activeProfileId() === profile) {
+        setLoading(false)
+        signalPageReady('retirement')
+      }
     }
   }
 
@@ -344,7 +365,7 @@ export default function RetirementRedesign() {
   }
 
   const handleResetDefaults = () => {
-    if (activeIsReadOnly()) return
+    if (activeIsReadOnly() || planUnread()) return
     form.reset({
       ...DEFAULT_SETTINGS,
       netWorth: plan().netWorth,
@@ -494,7 +515,7 @@ export default function RetirementRedesign() {
                   aria-selected={plan().mode === item.id}
                   aria-controls="retirement-assumptions-panel"
                   tabIndex={plan().mode === item.id ? 0 : -1}
-                  disabled={activeIsReadOnly()}
+                  disabled={activeIsReadOnly() || planUnread()}
                   data-test-id={item.testId}
                   onClick={() => {
                     selectMode(item.id)
@@ -511,7 +532,7 @@ export default function RetirementRedesign() {
         </div>
 
         <div class={shell.headerRight}>
-          <span class={shell.headerMeta}>{savedLabel()}</span>
+          <span class={shell.headerMeta}>{planUnread() ? '' : savedLabel()}</span>
           <Writable>
             <Show when={headerAddsShown()}>
               <button
@@ -530,6 +551,7 @@ export default function RetirementRedesign() {
               type="button"
               class={shell.ctrlBtn}
               data-test-id="retirement-reset-defaults"
+              disabled={planUnread()}
               onClick={handleResetDefaults}
             >
               Reset defaults
@@ -576,7 +598,11 @@ export default function RetirementRedesign() {
           </Show>
 
           {/* Left c-4: Plan assumptions */}
-          <section class={`${shell.card} ${shell.c4}`} data-test-id="retirement-assumptions">
+          <section
+            class={`${shell.card} ${shell.c4}`}
+            style={planHidden()}
+            data-test-id="retirement-assumptions"
+          >
             <div class={shell.cardHead}>
               <h2 class={shell.cardTitle}>Plan assumptions</h2>
             </div>
@@ -1063,7 +1089,11 @@ export default function RetirementRedesign() {
           </section>
 
           {/* Right c-8: Net worth projection */}
-          <section class={`${shell.card} ${shell.c8}`} data-test-id="retirement-results">
+          <section
+            class={`${shell.card} ${shell.c8}`}
+            style={planHidden()}
+            data-test-id="retirement-results"
+          >
             <div class={shell.cardHead}>
               <h2 class={shell.cardTitle}>Net worth projection</h2>
             </div>
