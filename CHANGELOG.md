@@ -41,6 +41,7 @@ project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Retirement asks for your birth month with two menus.** In Firefox and in Safari on a Mac it was an empty box that turned "May 1985" down.
 - **A bill opened from the Dashboard's Subscriptions view covers the page.** On a phone, the top strip and the + button used to lie over it.
 - **Downloads stay ready for a minute.** Safari could lose a backup or your recovery codes when it was slow to start saving them.
+- **Bills asks only about charges that could be the bill's.** A transport pass was offered as your Xbox Game Pass payment, because both say "pass".
 
 ## [6.0.2] — 2026-12-23
 

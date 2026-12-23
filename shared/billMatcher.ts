@@ -15,14 +15,17 @@
  * - its amount, in the base currency, is within 5% or 0.50 of the bill's, whichever is larger, or
  *   inside the bill's own range ("Amount varies"); and it is on the bill's account, when the bill
  *   names one.
- * A charge that fits every rule but the last links only when the person says so. The dates and
- * charges that fit are paired best first, across every bill: the pair nearest its date, then the
- * nearer amount, links, and its date and its charge are taken. So a charge the next bill fits worse
- * still pays it when the bill it fits best took a nearer one. A charge two bills' open dates fit
- * equally well links to neither on its own: each asks. A date paid outside the app takes the
- * bank's charge when it comes, and so does a date autopay recorded an expense for (the expense goes,
- * shared/billAutopay.ts); a date the person recorded an expense for asks whether to remove it, and
- * so does an autopay date whose charge does not fit.
+ * A charge that fits every rule but the last links only when the person says so. One at another
+ * amount is asked about only when it may well be the bill's (mayBeTheBills): "Health insurance"
+ * shares a word with "Contents insurance", and that alone is no question worth asking.
+ *
+ * The dates and charges that fit are paired best first, across every bill: the pair nearest its
+ * date, then the nearer amount, links, and its date and its charge are taken. So a charge the next
+ * bill fits worse still pays it when the bill it fits best took a nearer one. A charge two bills'
+ * open dates fit equally well links to neither on its own: each asks. A date paid outside the app
+ * takes the bank's charge when it comes, and so does a date autopay recorded an expense for (the
+ * expense goes, shared/billAutopay.ts); a date the person recorded an expense for asks whether to
+ * remove it, and so does an autopay date whose charge does not fit.
  */
 import { baseAmountOf, paymentBehind } from './billPayments';
 import { addCalendarMonths } from './calendarMonths';
@@ -35,7 +38,7 @@ import {
   paymentCovers,
   periodBegun,
 } from './billSchedule';
-import { namesBillByWords, payeeFits, payeePatternOf, payeeText } from './payeeText';
+import { nameSureness, namesBillByWords, payeeFits, payeePatternOf, payeeText } from './payeeText';
 import { keptPattern, wordsToLearn } from './payeeWords';
 import type { BillCharge, BillPaymentKind, ReplacedPayment } from './billPayments';
 import type { PayeeTexts } from './payeeText';
@@ -238,11 +241,10 @@ export interface MatchResult {
   checks: PaymentCheck[];
 }
 
-/** The amount a charge may differ from the bill's by and still link: 5% or 0.50, the larger. */
-export function amountFits(
-  bill: Pick<MatchBill, 'amount' | 'amount_min' | 'amount_max'>,
-  amount: number
-): boolean {
+/** A bill's own range ("Amount varies"); null when it has none. */
+function rangeOf(
+  bill: Pick<MatchBill, 'amount_min' | 'amount_max'>
+): { min: number; max: number } | null {
   const min = Number(bill.amount_min);
   const max = Number(bill.amount_max);
   const ranged =
@@ -252,9 +254,35 @@ export function amountFits(
     bill.amount_max !== undefined &&
     Number.isFinite(min) &&
     Number.isFinite(max);
-  if (ranged && amount >= min - 0.005 && amount <= max + 0.005) return true;
+  return ranged ? { min, max } : null;
+}
+
+/** The amount a charge may differ from the bill's by and still link: 5% or 0.50, the larger. */
+export function amountFits(
+  bill: Pick<MatchBill, 'amount' | 'amount_min' | 'amount_max'>,
+  amount: number
+): boolean {
+  const range = rangeOf(bill);
+  if (range && amount >= range.min - 0.005 && amount <= range.max + 0.005) return true;
   const expected = Math.abs(Number(bill.amount) || 0);
   return Math.abs(amount - expected) <= Math.max(0.5, expected * 0.05) + 1e-9;
+}
+
+/** How far from the bill's amount a charge that shares only part of its name may be: a fifth. */
+const NEAR_AMOUNT = 0.2;
+
+/**
+ * Whether a charge from the bill's payee, at an amount that is not the bill's, may well be its
+ * payment: the bill's payee words found it, its texts name the bill (payeeText.ts nameSureness), or
+ * they name part of it and the amount is near.
+ */
+function mayBeTheBills(bill: MatchBill, charge: PayeeTexts, amount: number): boolean {
+  if (typeof bill.payee_pattern === 'string' && bill.payee_pattern.trim() !== '') return true;
+  const sure = nameSureness(bill.name, charge);
+  if (sure !== 'partly') return sure === 'payee';
+  const expected = Math.abs(Number(bill.amount) || 0);
+  const { min, max } = rangeOf(bill) ?? { min: expected, max: expected };
+  return amount >= min * (1 - NEAR_AMOUNT) - 1e-9 && amount <= max * (1 + NEAR_AMOUNT) + 1e-9;
 }
 
 const isActive = (bill: MatchBill) =>
@@ -403,6 +431,7 @@ export function matchBillPayments(input: MatchInput): MatchResult {
       const apart = Math.abs(daysFrom(occurrence, day));
       const amount = baseAmountOf(charge);
       const amountFit = amountFits(bill, amount);
+      if (!amountFit && !mayBeTheBills(bill, charge, amount)) continue;
       const accountFits =
         bill.account_id === null ||
         bill.account_id === undefined ||

@@ -408,6 +408,70 @@ describe('Payments to check', () => {
     ])
   })
 
+  describe('at another amount', () => {
+    const asked = (name: string, amount: number, text: string, paid: number, over = {}) =>
+      run([bill({ name, amount, ...over })], [charge(71, '2026-11-15', text, -paid)]).checks.map(
+        (c) => c.reason
+      )
+
+    it('says nothing when a charge shares an everyday word and names something else', () => {
+      expect(asked('Xbox Game Pass', 14.99, 'Transport pass', 495)).toEqual([])
+      expect(asked('Contents insurance', 85, 'Health insurance', 98)).toEqual([])
+      expect(asked('Car registration', 310, 'Car insurance', 285)).toEqual([])
+      expect(asked('Internet Service', 60, 'Service and repairs', 424)).toEqual([])
+      expect(asked('Rent', 950, 'RENT A CAR EXAMPLE', 240)).toEqual([])
+      expect(asked('Životno osiguranje', 40, 'ZDRAVSTVENO OSIGURANJE', 44)).toEqual([])
+      // So does a price inside a fifth: the words say it is another insurance.
+      expect(asked('Contents insurance', 85, 'Health insurance', 93)).toEqual([])
+    })
+
+    it('asks when only part of the name is shared and the amount is near', () => {
+      expect(asked('Auto osiguranje', 40, 'EXAMPLE OSIGURANJE D.D.', 47)).toEqual(['amount'])
+      expect(asked('Auto osiguranje', 40, 'EXAMPLE OSIGURANJE D.D.', 49)).toEqual([])
+      expect(asked('Auto osiguranje', 40, 'EXAMPLE OSIGURANJE D.D.', 33)).toEqual(['amount'])
+      expect(asked('Auto osiguranje', 40, 'EXAMPLE OSIGURANJE D.D.', 31)).toEqual([])
+      // Near its own range, for a bill whose amount varies.
+      const varies = { amount_min: 30, amount_max: 60 }
+      expect(asked('Auto osiguranje', 40, 'EXAMPLE OSIGURANJE D.D.', 71, varies)).toEqual([
+        'amount',
+      ])
+      expect(asked('Auto osiguranje', 40, 'EXAMPLE OSIGURANJE D.D.', 73, varies)).toEqual([])
+    })
+
+    it('asks at any amount when the charge names the payee, or the whole bill', () => {
+      expect(asked('Netflix Premium', 13.99, 'NETFLIX.COM AMSTERDAM', 19.99)).toEqual(['amount'])
+      expect(asked('Xbox Game Pass', 14.99, 'XBOX GAME PASS ULTIMATE', 29.99)).toEqual(['amount'])
+      expect(asked('Gym', 24.9, 'IRONLEAF GYM ZAGREB', 249)).toEqual(['amount'])
+      expect(asked('Struja', 60, 'STRUJA 11/2026 INTERNET BANKARSTVO', 184)).toEqual(['amount'])
+      expect(asked('Car Insurance', 120, 'CAR INSURANCE', 240)).toEqual(['amount'])
+      expect(
+        asked('Contents insurance', 85, 'EXAMPLE COVER HOME INSURANCE', 170, {
+          payee_pattern: 'example cover',
+        })
+      ).toEqual(['amount'])
+    })
+
+    it('still links a charge that shares one everyday word when everything else fits', () => {
+      const answer = run(
+        [bill({ name: 'Contents insurance', amount: 85 })],
+        [charge(72, '2026-11-15', 'EXAMPLE COVER HOME INSURANCE', -85)]
+      )
+      expect(answer.links.map((l) => l.transaction_id)).toEqual([72])
+      expect(answer.checks).toEqual([])
+    })
+
+    it('asks about the right charge when another one only shares an everyday word', () => {
+      const answer = run(
+        [bill({ name: 'Netflix Pass', amount: 13.99 })],
+        [
+          charge(73, '2026-11-15', 'Transport pass', -40),
+          charge(74, '2026-11-16', 'NETFLIX.COM', -17.99),
+        ]
+      )
+      expect(answer.checks.map((c) => c.transaction_id)).toEqual([74])
+    })
+  })
+
   it("asks about a charge on another account than the bill's", () => {
     const answer = run(
       [bill({ account_id: 2 })],
