@@ -168,7 +168,8 @@
 }
 
 .figure {
-  flex: 1 1 5.5rem;
+  flex: 0 1 auto;
+  min-width: 7.5rem;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -251,8 +252,31 @@
   background: var(--btn-primary-bg-hover, var(--btn-primary-bg));
 }
 
-/* A narrow card: each row's buttons take the row's width, side by side. */
+/* A narrow card: each row's buttons take the row's width, side by side. A row with Skip alone
+   keeps it beside its amount, and the figures share their line. */
 @media (max-width: 480px) {
+  .row:has(> .actions > .button:only-child) .text {
+    flex-basis: 7rem;
+  }
+
+  .row .actions:has(> .button:only-child) {
+    flex: 0 0 auto;
+  }
+
+  .row .actions:has(> .button:only-child) .button {
+    flex: 0 0 auto;
+  }
+
+  .figure {
+    flex: 1 1 5.5rem;
+    min-width: 0;
+  }
+
+  /* Another amount, the longest of the three, takes a little more of the line. */
+  .figure:last-child {
+    flex: 1.4 1 7rem;
+  }
+
   .row .actions,
   .twin .actions,
   .all {
