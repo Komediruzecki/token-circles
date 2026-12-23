@@ -1531,6 +1531,46 @@ thirteen times. It reads 16,057 now, and a third of those are the badges' one pa
 - Tests: `guidanceFacts`, `guidanceCircles`, `guidanceNextStep`, `guidanceLedger`,
   `guidanceCircleView`, `guidanceStore`, `progressCircles`.
 
+### A list that could not be read says so, and nothing is saved over it
+
+- **Found by failing one read at a time** on every page (signed in, 1280 px) and reading what the page
+  then claims. A failed read that left a list empty read as "nothing there", and three of them were one
+  press from replacing what was stored.
+- **`features/redesignShell/DidNotLoad.tsx`**: "Your tags didn't load." with Try again, in the list's
+  place, `role="alert"`, focus handed on when the press takes the line away. It stands in the account
+  drawer ("No transactions recorded on this account yet."), Transactions' filters, on a wide screen
+  (`MultiSelectDropdown` props `read`, `readFailed`, `onRetry`) and in the sheet, the bulk bar's
+  Category and Tag dialogs, the transaction form's accounts (was `AccountsDidNotLoad`), Recurring, the
+  Dashboard's search ("No matches"), Housing, Connected sources, Who owes whom and Plan & billing (the
+  last five said nothing at all since the figures wait). Counterparties and People show their empty card
+  only once the entries, or the people, were read. Tags' summary, count and rules likewise, and a tag's
+  details stay out until its own read answers. Analytics' "Top N categories account for 0% of your €0"
+  goes with the months it divides by.
+- **Retirement:** a plan that could not be read left the starting figures in the fields with Save and
+  Reset beside them, and the record is saved whole. The two plan cards stay hidden until the open
+  profile's plan is in (`planOf`), and mode and Reset wait for it. The page also compared
+  `state.profileVersion`, which a quick entry moves too: an entry from the + dropped unsaved changes. It
+  compares the profile itself now.
+- **Counterparties:** the groups are one record. With the settings unread the page had none, and giving
+  one counterparty a group wrote a record of that one. `persistOverrides` takes a change, reads the
+  record right before it writes and applies the change to that; when it cannot be read nothing is
+  written. Two tabs no longer undo each other either.
+- **Bank rules:** `PUT /api/import-rules` replaces the set. A device that had never read the stored one
+  (its read failed) sent its built-in rules over it, and a tab left open undid what another device had
+  saved. `persistSyncedBankRules` reads the stored set first; one nobody here has seen
+  (`storedRulesSeenFor`, `updatedAt`) opens the banner that asks which to keep, and is not written over.
+- **Categories:** with the month's limits unread every row offered "Set budget", one with a limit
+  included. The slot stays empty until they are read, and a failed refresh keeps them.
+- **Bulk Category and Type** open with nothing picked, and Apply waits for a pick ("No category" is one).
+  Category opened on "No category": Apply alone cleared the category of every selected row, and with the
+  categories unread that was all it could do.
+- A Dashboard card said "Could not load this." over "Couldn't load this. Try again."; it says it once.
+- Tests: `tests/lists-that-failed.spec.ts` (each list at 390 and 1280 px: said, never shown as empty,
+  read again), `rulesNobodyHereHasSeen`, `retirementPlanner`, `CounterpartiesRedesign`,
+  `categoriesLimitsNotRead`, `bulkCategoryAndType`, `filterSheetTags`, `accountDrawerList`,
+  `transactionsBulkTags`, `PeoplePage`.
+- `larger-text-phone.spec.ts` pressed the page's add button before the page it had asked for was shown.
+
 ### Rent vs. Buy keeps its figures per profile
 
 - They were in one `localStorage` entry for the whole browser: a home price typed in one profile, or in an account signed out since, opened in every other. `features/calculatorsRedesign/rentBuySaved.ts` keeps them by `core/deviceOwner.ts` ("local" or "account", and the profile's id), which Gross to Net uses too (it was `payOwner`).
