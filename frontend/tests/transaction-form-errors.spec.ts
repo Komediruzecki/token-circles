@@ -339,7 +339,7 @@ for (const mode of MODES) {
 
       for (const [amount, message] of [
         ['0', 'Enter an amount more than zero.'],
-        ['12.345', 'Use at most two decimal places, like 12.50.'],
+        ['1234.567', 'Use at most two decimal places, like 12.50.'],
       ]) {
         await control(page, 'tx-amount').fill(amount)
         await save(page)

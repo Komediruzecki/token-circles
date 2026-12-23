@@ -231,7 +231,7 @@ for (const mode of MODES) {
         ['', 'Enter the budget amount.'],
         ['lots', 'Enter the amount as a number, like 250.00.'],
         ['-5', 'Enter an amount of zero or more.'],
-        ['12.345', 'Use at most two decimal places, like 250.50.'],
+        ['1234.567', 'Use at most two decimal places, like 250.50.'],
       ] as const) {
         await allocateAmount(page).fill(typed)
         await submit(allocateDialog(page))

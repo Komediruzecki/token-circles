@@ -364,7 +364,7 @@ for (const mode of MODES) {
       for (const [typed, said] of [
         ['', 'Enter the amount of the extra payment.'],
         ['lots', 'Enter the amount as a number, like 1000.'],
-        ['10.555', 'Use at most two decimal places, like 1000.50.'],
+        ['1000.555', 'Use at most two decimal places, like 1000.50.'],
       ] as const) {
         await amount.fill(typed)
         await form.getByTestId('loans-extra-add').click()
