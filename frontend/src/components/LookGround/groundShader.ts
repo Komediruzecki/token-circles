@@ -140,8 +140,8 @@ vec3 night(vec2 p, float aspect, float px, float L) {
   float a = 0.52 * big;
   vec2 C = vec2(aspect + a, -a) + uPointer * vec2(0.006, 0.004) + vec2(0.0, -0.05 * uScroll);
   // Off the stage the eclipse keeps to the corner: its edge stays right of the content's text
-  // (x 1340 at 1440) and above the title on a phone.
-  float R = length(vec2(a + 0.12 * big, a));
+  // (x 1350 at 1440: W - 0.1 of the height) and above the title on a phone.
+  float R = length(vec2(a + 0.1 * big, a));
   float faceAt = 2.36;
   if (ST) {
     // The disc stands up and to the right of today; its rim meets the month line there.
