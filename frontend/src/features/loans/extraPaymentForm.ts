@@ -19,7 +19,7 @@ import { checkExtraPaymentCreate, checkExtraPaymentEdit } from '../../../../shar
 import { fieldErrorsOf } from '../../../../shared/refusal'
 import { createForm } from '../../components/form'
 import { apiPost, apiPut, formatDate, showToast } from '../../core/api'
-import { numberOf } from './loanForm'
+import { sentAmount, typedQuantity, writeAmount } from '../../core/typedNumber'
 import type { Form } from '../../components/form'
 import type { SavedExtra } from './loanData'
 
@@ -47,11 +47,12 @@ export interface ExtraPaymentLoan {
  */
 export function extraPaymentBody(
   values: Omit<ExtraPaymentValues, 'paid_on'> & { paid_on?: string },
-  hadDay = false
+  hadDay = false,
+  stored: { amount: number } | null = null
 ): Record<string, unknown> {
   return {
-    month: numberOf(values.month),
-    amount: numberOf(values.amount),
+    month: typedQuantity(values.month),
+    amount: sentAmount(values.amount, stored?.amount),
     note: values.note,
     ...(values.paid_on ? { paid_on: values.paid_on } : hadDay ? { paid_on: null } : {}),
   }
@@ -85,7 +86,7 @@ export function createExtraPaymentForm(options: ExtraPaymentFormOptions): ExtraP
   const form = createForm<ExtraPaymentValues>({
     initial: { month: '1', amount: '', note: '', paid_on: '' },
     check: (values) => {
-      const body = extraPaymentBody(values, Boolean(editing?.paidOn))
+      const body = extraPaymentBody(values, Boolean(editing?.paidOn), editing)
       const { term_months: term, start_date: start } = options.loan()
       const before = opened()
       return fieldErrorsOf(
@@ -96,7 +97,7 @@ export function createExtraPaymentForm(options: ExtraPaymentFormOptions): ExtraP
     },
     send: async (values) => {
       const loan = options.loan()
-      const body = extraPaymentBody(values, Boolean(editing?.paidOn))
+      const body = extraPaymentBody(values, Boolean(editing?.paidOn), editing)
       const when = values.paid_on
         ? `paid on ${formatDate(values.paid_on)}`
         : `with payment ${values.month}`
@@ -126,7 +127,7 @@ export function createExtraPaymentForm(options: ExtraPaymentFormOptions): ExtraP
       editing = extra
       form.reset({
         month: String(extra.month),
-        amount: String(extra.amount),
+        amount: writeAmount(extra.amount),
         note: extra.note,
         paid_on: extra.paidOn ?? '',
       })

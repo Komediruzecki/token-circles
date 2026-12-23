@@ -7,7 +7,7 @@
  * is sent. A refused save used to say "Failed to save housing expense" in a toast, with nothing
  * in the dialog marked, and the browser's own bubble said the rest in its words.
  *
- * The amount is read with a comma or a dot for the cents, as the Bills dialog reads it, and the
+ * The amount is read as every amount is (core/typedNumber.ts: "1.150" is 1150), and the
  * due day is the text typed: a day that is not a whole number from 1 to 31 is marked, where the
  * old field turned it into the 1st without a word.
  */
@@ -15,7 +15,7 @@ import { checkHousingCreate } from '../../../shared/housingSchema'
 import { fieldErrorsOf } from '../../../shared/refusal'
 import { createForm } from '../components/form'
 import { apiPost, showToast } from '../core/api'
-import { parseDecimalInput } from '../core/decimalInput'
+import { typedAmount, typedQuantity } from '../core/typedNumber'
 import { localMonth } from '../utils/period'
 import type { Form } from '../components/form'
 
@@ -48,24 +48,14 @@ const blank = (): HousingFormValues => ({
   notes: '',
 })
 
-/**
- * A number field as typed: a number when it reads as one, the text when it does not, so the rules
- * say what is wrong with it, and null when it is blank.
- */
-function numberOf(text: string): number | string | null {
-  const trimmed = text.trim()
-  if (!trimmed) return null
-  return parseDecimalInput(trimmed) ?? trimmed
-}
-
 /** The body the dialog sends. */
 export function housingBody(values: HousingFormValues): Record<string, unknown> {
   return {
     type: values.type,
     property_name: values.property_name,
-    monthly_amount: numberOf(values.monthly_amount),
+    monthly_amount: typedAmount(values.monthly_amount),
     due_month: values.due_month ? Number(values.due_month) : null,
-    due_day: numberOf(values.due_day),
+    due_day: typedQuantity(values.due_day),
     autopay: values.autopay,
     notes: values.notes,
   }

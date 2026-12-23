@@ -32,6 +32,32 @@ describe('normalizeAmount', () => {
     expect(normalizeAmount('€12')).toBe(12)
     expect(normalizeAmount('abc')).toBeNull()
   })
+  it('reads a thousand written with a dot as the amount fields do', () => {
+    expect(normalizeAmount('1.150')).toBe(1150)
+    expect(normalizeAmount('1.150,50')).toBe(1150.5)
+    expect(normalizeAmount('9,5')).toBe(9.5)
+    expect(normalizeAmount('0.500')).toBe(0.5)
+    expect(normalizeAmount('12.34.56')).toBeNull()
+  })
+})
+
+describe('parseEntry — a thousand as people write one', () => {
+  it.each([
+    ['rent 1.150', 1150],
+    ['rent 1,150', 1150],
+    ['rent 1.150,50', 1150.5],
+    ['rent 1,150.50', 1150.5],
+    ['lunch 9,5', 9.5],
+    ['tea 0.500', 0.5],
+    ['lunch 12, yesterday', 12],
+    ['coffee 4.50.', 4.5],
+  ])('reads "%s" as %s', (text, amount) => {
+    expect(parseEntry(text, ctx).amount).toBe(amount)
+  })
+
+  it('finds no amount in a malformed one', () => {
+    expect(parseEntry('rent 12.34.56', ctx).amount).toBeNull()
+  })
 })
 
 describe('parseEntry — amount', () => {

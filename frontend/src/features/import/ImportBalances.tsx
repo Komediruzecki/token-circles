@@ -8,7 +8,7 @@
 import { createSignal, Index, onMount, Show } from 'solid-js'
 import { formatCurrency, showToast } from '../../core/api'
 import { balanceToday, setBalanceToday, storedAccounts } from '../../core/balanceToday'
-import { parseDecimalInput } from '../../core/decimalInput'
+import { readAmount } from '../../core/typedNumber'
 import pageStyles from '../Import.module.css'
 import styles from './ImportBalances.module.css'
 import type { JSX } from 'solid-js'
@@ -70,7 +70,7 @@ export function ImportBalances(props: {
   }
 
   const save = async (row: Row) => {
-    const figure = parseDecimalInput(draft())
+    const figure = readAmount(draft())
     if (draft().trim() === '' || figure === null) {
       setError(UNREAD)
       input?.focus()

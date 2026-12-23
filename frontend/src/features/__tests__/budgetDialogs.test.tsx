@@ -461,7 +461,7 @@ describe('the phone sheet a row opens', () => {
 describe('a budget stored with a float error', () => {
   const NOISY = 0.1 + 0.2 + 0.3
 
-  it('opens Allocate on the amount to the cent, and saves it as it is', async () => {
+  it('opens Allocate on the amount to the cent, and saved untouched it writes nothing', async () => {
     await budgetThisMonth(NOISY)
     await mountBudgets()
     const dialog = await openAllocate()
@@ -472,7 +472,8 @@ describe('a budget stored with a float error', () => {
     await vi.waitFor(() => {
       expect(allocateDialog()).toBeNull()
     })
-    expect(await budgets()).toEqual([expect.objectContaining({ amount: 0.6 })])
+    // An edit changes what the person changed: the budget stays as it was stored.
+    expect(await budgets()).toEqual([expect.objectContaining({ amount: NOISY })])
     expect(successToasts()).toEqual([
       `Set the Groceries budget for ${monthName(localMonth())} to €0.60.`,
     ])

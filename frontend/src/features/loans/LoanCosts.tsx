@@ -18,6 +18,7 @@ import { Field, FormNotice, SubmitButton } from '../../components/form'
 import { apiDelete, errorStatus, showToast } from '../../core/api'
 import { plainMessage } from '../../core/apiError'
 import { invalidateEntity } from '../../core/dataVersions'
+import { writeAmount } from '../../core/typedNumber'
 import { createFeeForm, createPolicyForm } from './costForms'
 import {
   rateCopy,
@@ -110,7 +111,7 @@ export default function LoanCosts(props: Props) {
     const item = props.prefill
     if (!item) return
     feeForm.set('date', item.date)
-    feeForm.set('amount', String(item.amount))
+    feeForm.set('amount', writeAmount(item.amount))
     queueMicrotask(() => {
       feeAmount?.scrollIntoView?.({ block: 'center' })
       feeAmount?.focus({ preventScroll: true })

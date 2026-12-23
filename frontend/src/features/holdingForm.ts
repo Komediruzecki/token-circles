@@ -11,8 +11,8 @@
  * shares and price are worked out here, rounded (toHoldingPrecision), and the runtime checks them
  * as an edit of that holding: a refusal of the merge is marked at the field it names.
  *
- * Shares and the price are read with a comma or a dot for the decimals, as the Housing and Bills
- * dialogs read an amount. An edit opens with them to fifteen significant digits, written out: a
+ * Shares and the price are quantities (core/typedNumber.ts): "1,5" and "1.500" are one and a
+ * half, and "1.250.000" is grouped. An edit opens with them to fifteen significant digits, written out: a
  * holding stored with a sum's float error (0.30000000000000004 shares) opens as 0.3, and one stored
  * with more decimals than a merge keeps (1.123456789123 shares) opens, and is sent back, as stored.
  */
@@ -27,7 +27,7 @@ import { createForm, NOT_SENT } from '../components/form'
 import { apiPost, apiPut, formatCurrency, showToast } from '../core/api'
 import { activeProfileId } from '../core/apiProfileScope'
 import { showChoice } from '../core/confirmStore'
-import { parseDecimalInput } from '../core/decimalInput'
+import { typedQuantity } from '../core/typedNumber'
 import type { HoldingInput } from '../../../shared/holdingSchema'
 import type { Form } from '../components/form'
 import type { PortfolioHolding } from '../types/models'
@@ -76,22 +76,12 @@ const BLANK: HoldingFormValues = {
   notes: '',
 }
 
-/**
- * A number field as typed: a number when it reads as one, the text when it does not, so the rules
- * say what is wrong with it, and null when it is blank.
- */
-function numberOf(text: string): number | string | null {
-  const trimmed = text.trim()
-  if (!trimmed) return null
-  return parseDecimalInput(trimmed) ?? trimmed
-}
-
 /** The body the dialog sends. */
 export function holdingBody(values: HoldingFormValues): Record<string, unknown> {
   return {
     ticker: values.ticker.trim().toUpperCase(),
-    shares: numberOf(values.shares),
-    purchase_price: numberOf(values.purchase_price),
+    shares: typedQuantity(values.shares),
+    purchase_price: typedQuantity(values.purchase_price),
     purchase_date: values.purchase_date,
     notes: values.notes,
   }

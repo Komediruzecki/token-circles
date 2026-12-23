@@ -13,16 +13,15 @@
  * profile's category sent as the active one was refused at the category.
  *
  * The check is the one both runtimes run (shared/budgetSchema.ts): an amount of zero or more, to
- * the cent, read with a comma or a dot for the cents. A refused save is said under the field;
+ * the cent, read as every amount is (core/typedNumber.ts: "1.150" is 1150). A refused save is said under the field;
  * "Failed to allocate budget" and "Failed to set budget" in a toast said nothing about which.
  */
 import { checkAllocation } from '../../../shared/budgetSchema'
 import { formatDate } from '../../../shared/dateFormat'
-import { toCents } from '../../../shared/money'
 import { fieldErrorsOf } from '../../../shared/refusal'
 import { createForm } from '../components/form'
 import { apiPost, formatCurrency, showToast } from '../core/api'
-import { parseDecimalInput } from '../core/decimalInput'
+import { sentAmount, writeAmount } from '../core/typedNumber'
 import type { Form } from '../components/form'
 
 export interface BudgetFormValues {
@@ -50,21 +49,14 @@ export interface BudgetFormOptions {
   profileOf?: (categoryId: number) => number | null | undefined
 }
 
-/**
- * The amount as typed: a number when it reads as one, the text when it does not, so the rules say
- * what is wrong with it, and null when it is blank.
- */
-function amountOf(text: string): number | string | null {
-  const trimmed = text.trim()
-  if (!trimmed) return null
-  return parseDecimalInput(trimmed) ?? trimmed
-}
-
 /** The body the dialogs send: a monthly budget, for one category. */
-export function budgetBody(values: BudgetFormValues): Record<string, unknown> {
+export function budgetBody(
+  values: BudgetFormValues,
+  stored: number | null = null
+): Record<string, unknown> {
   return {
     category_id: values.category_id ? Number(values.category_id) : null,
-    amount: amountOf(values.amount),
+    amount: sentAmount(values.amount, stored),
     period: 'monthly',
   }
 }
@@ -75,18 +67,34 @@ export function monthName(month: string): string {
 }
 
 export function createBudgetForm(options: BudgetFormOptions): BudgetForm {
+  /** The budget the dialog opened on: its category's, and the amount stored for it. */
+  let opened: { category_id: string; amount: number } | null = null
+  /** The stored amount, while the dialog is still on its category. */
+  const stored = (values: BudgetFormValues) =>
+    opened && opened.category_id === values.category_id ? opened.amount : null
+  /**
+   * The budget as it opened: nothing to check or write. A budget stored with a sum's float error
+   * (0.6000000000000001) is one the cents rule refuses, and it was not changed.
+   */
+  const unchanged = (values: BudgetFormValues) => {
+    const amount = stored(values)
+    return amount !== null && budgetBody(values, amount).amount === amount
+  }
   const form = createForm<BudgetFormValues>({
     initial: { category_id: '', amount: '' },
-    check: (values) => fieldErrorsOf(checkAllocation(budgetBody(values))),
+    check: (values) =>
+      unchanged(values) ? {} : fieldErrorsOf(checkAllocation(budgetBody(values, stored(values)))),
     send: async (values) => {
-      const body = budgetBody(values)
+      const body = budgetBody(values, stored(values))
       const month = options.month()
       const profileId = options.profileOf?.(Number(values.category_id))
-      await apiPost(
-        `/api/budgets/allocate?month=${encodeURIComponent(month)}`,
-        body,
-        profileId === undefined || profileId === null ? undefined : { profileId }
-      )
+      if (!unchanged(values)) {
+        await apiPost(
+          `/api/budgets/allocate?month=${encodeURIComponent(month)}`,
+          body,
+          profileId === undefined || profileId === null ? undefined : { profileId }
+        )
+      }
       const name = options.nameOf(Number(values.category_id)) ?? 'the category'
       showToast(
         `Set the ${name} budget for ${monthName(month)} to ${formatCurrency(Number(body.amount))}.`,
@@ -102,9 +110,10 @@ export function createBudgetForm(options: BudgetFormOptions): BudgetForm {
   // The amount to the cent: a budget stored as 0.6000000000000001 (a sum with a float error, from
   // an older row or an API client) opened as that text, and the cents rule refused to save it.
   const open = (categoryId: number, amount?: number | null) => {
+    opened = amount ? { category_id: String(categoryId), amount } : null
     form.reset({
       category_id: String(categoryId),
-      amount: amount ? String(toCents(amount)) : '',
+      amount: amount ? writeAmount(amount) : '',
     })
   }
 

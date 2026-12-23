@@ -1,8 +1,9 @@
 import { Show } from 'solid-js'
 import ScaleRange from '../../components/ScaleRange'
-import { parseLocaleNumber } from './calcHelpers'
+import { readField } from './calcHelpers'
 import styles from './CalculatorsRedesign.module.css'
 import type { JSX } from 'solid-js'
+import type { NumberKind } from '../../core/typedNumber'
 import type { SliderScale } from '../../utils/sliderScale'
 
 export interface SliderNumberFieldProps {
@@ -25,6 +26,11 @@ export interface SliderNumberFieldProps {
   inputMax?: number
   prefix?: string
   suffix?: string
+  /**
+   * How "1.150" reads: a thousand in an amount, one and fifteen hundredths in a quantity. A field
+   * with a currency in front is an amount unless this says otherwise; any other a quantity.
+   */
+  kind?: NumberKind
   narrow?: boolean
   inputMode?: 'decimal' | 'numeric'
   inputTestId?: string
@@ -76,7 +82,7 @@ export default function SliderNumberField(props: SliderNumberFieldProps) {
             data-read-only-ok={readOnlyAttr()}
             onInput={(e) => {
               const raw = e.currentTarget.value
-              const parsed = parseLocaleNumber(raw, 0)
+              const parsed = readField(raw, props.kind ?? (props.prefix ? 'amount' : 'quantity'))
               const lo = props.inputMin ?? 0
               const hi = props.inputMax ?? Number.MAX_SAFE_INTEGER
               props.onTextChange(raw, Math.min(hi, Math.max(lo, parsed)))
@@ -106,7 +112,7 @@ export default function SliderNumberField(props: SliderNumberFieldProps) {
               data-test-id={props.sliderTestId}
               data-read-only-ok={readOnlyAttr()}
               onInput={(e) => {
-                const parsed = Number.parseFloat(e.currentTarget.value)
+                const parsed = Number(e.currentTarget.value)
                 if (Number.isFinite(parsed)) props.onSliderChange(parsed)
               }}
             />

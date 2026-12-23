@@ -17,6 +17,13 @@
 import { fieldErrorsOf } from '../../../shared/refusal'
 import { checkTransactionCreate, checkTransactionEdit } from '../../../shared/transactionSchema'
 import { getLocalCurrency } from '../core/api'
+import {
+  readAmount,
+  sentAmount,
+  typedQuantity,
+  writeAmount,
+  writeQuantity,
+} from '../core/typedNumber'
 import { localToday } from '../utils/period'
 import type { LoanRole } from '../../../shared/peopleLedger'
 import type { FieldErrors } from '../../../shared/refusal'
@@ -98,7 +105,7 @@ export function transactionValues(row: Transaction): TransactionFormValues {
   return {
     type: row.type,
     description: row.description,
-    amount: String(row.amount),
+    amount: writeAmount(row.amount),
     currency: row.currency || getLocalCurrency(),
     date: row.date,
     category_id: row.category_id || null,
@@ -107,7 +114,7 @@ export function transactionValues(row: Transaction): TransactionFormValues {
     beneficiary: row.beneficiary || '',
     payor: row.payor || '',
     amount_local: '',
-    exchange_rate: String(row.exchange_rate ?? 1),
+    exchange_rate: writeQuantity(row.exchange_rate ?? 1),
     notes: row.notes || '',
     person_id: row.person_id ?? null,
     person_name: '',
@@ -134,7 +141,7 @@ export function draftValues(
   return {
     ...blank,
     type: draft.type,
-    amount: Number(amount) > 0 ? amount : '',
+    amount: (readAmount(amount) ?? 0) > 0 ? amount : '',
     date: draft.date || blank.date,
     description: draft.note,
     category_id: sameProfile ? draft.categoryId : blank.category_id,
@@ -142,23 +149,30 @@ export function draftValues(
   }
 }
 
-/** A number as typed, or undefined for a blank one. Not parseFloat: "12abc" is not 12. */
-function typed(text: string): number | undefined {
-  return text.trim() === '' ? undefined : Number(text.trim())
-}
+/**
+ * A number as typed, or undefined for a blank one: the amounts read as every amount is
+ * (core/typedNumber.ts), the exchange rate as a quantity, and a text that is no number goes as it
+ * is, for the runtimes' check to refuse.
+ */
+const amountOf = (text: string, stored?: number | null) => sentAmount(text, stored) ?? undefined
+const rateOf = (text: string) => typedQuantity(text) ?? undefined
 
 /**
  * The body for these values: every field the form shows, so an edit can clear one. A blank local
  * amount or exchange rate is left out rather than sent blank: the edit form opens with no local
  * amount, and sent blank it would clear the row's. A category goes only with income and expenses,
- * a destination only with a transfer.
+ * a destination only with a transfer. `opened` is the row an edit opened: its amount goes back as
+ * stored while the field still shows it as it opened.
  */
-export function transactionBody(values: TransactionFormValues): Record<string, unknown> {
+export function transactionBody(
+  values: TransactionFormValues,
+  opened: Transaction | null = null
+): Record<string, unknown> {
   const transfer = values.type === 'transfer'
   return {
     type: values.type,
     description: values.description.trim(),
-    amount: typed(values.amount),
+    amount: amountOf(values.amount, opened?.amount),
     currency: values.currency || getLocalCurrency(),
     date: values.date,
     category_id: transfer ? null : values.category_id,
@@ -166,8 +180,8 @@ export function transactionBody(values: TransactionFormValues): Record<string, u
     account_id: values.account_id ?? undefined,
     beneficiary: values.beneficiary,
     payor: values.payor,
-    amount_local: typed(values.amount_local),
-    exchange_rate: typed(values.exchange_rate),
+    amount_local: amountOf(values.amount_local),
+    exchange_rate: rateOf(values.exchange_rate),
     notes: values.notes,
     person_id: transfer ? null : values.person_id,
     loan_role: transfer ? null : values.loan_role,
@@ -183,7 +197,7 @@ export function checkTransactionForm(
   values: TransactionFormValues,
   opened: Transaction | null
 ): FieldErrors {
-  const body = transactionBody(values)
+  const body = transactionBody(values, opened)
   const defaults = transactionDefaults()
   const fields: FieldErrors = {
     ...fieldErrorsOf(

@@ -17,7 +17,7 @@ import {
 import { checkProfileCreate, checkProfileRename } from '../../../../shared/profileSchema'
 import { fieldErrorsOf } from '../../../../shared/refusal'
 import { apiPost } from '../../core/api'
-import { parseDecimalInput } from '../../core/decimalInput'
+import { readAmount } from '../../core/typedNumber'
 import { createForm } from '../form'
 import type { AnswerChanges, AnswersRecord } from '../../../../shared/guidance/answers'
 import type { FieldErrors } from '../../../../shared/refusal'
@@ -113,7 +113,7 @@ export function firstAccountBody(values: FirstAccountValues): {
   body: Record<string, unknown>
   fields: FieldErrors
 } {
-  const balance = values.balance.trim() ? parseDecimalInput(values.balance) : 0
+  const balance = values.balance.trim() ? readAmount(values.balance) : 0
   return {
     body: {
       name: values.name,

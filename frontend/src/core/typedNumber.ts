@@ -3,7 +3,7 @@
  * "1,150", "1 150", "1'150", "1.150,50" and "€1,150.50" all mean what they look like.
  *
  * 1. Spaces of every kind and apostrophes group thousands and are dropped. A currency sign, a unit
- *    or a percent sign at either end is dropped. A minus is "-" or "−".
+ *    or a percent sign at either end is dropped (core/typedNumber.ts SHAPE has the units). A minus is "-" or "−"; a plus changes nothing.
  * 2. With both "." and ",", the last one is the decimal mark and the other groups. One kind several
  *    times groups.
  * 3. One mark once, with exactly three digits after it and one to three before that don't start
@@ -23,8 +23,13 @@ import { toCents } from '../../../shared/money'
 
 export type NumberKind = 'amount' | 'quantity'
 
-/** A sign, then an optional currency, unit or percent, a sign again, the digits, and a unit. */
-const SHAPE = /^([-−]?)[\p{L}\p{Sc}%‰]*([-−]?)([\d.,]+)[\p{L}\p{Sc}%‰]*$/u
+/**
+ * A sign, a currency in front (a sign or a code: "€", "EUR"), a sign again, the digits, and what can
+ * follow them: a currency, a percent, or one of the units the app's fields write ("km", "kWh", "l").
+ * Other words are no part of a number: "about 900" is refused, not read as 900.
+ */
+const SHAPE =
+  /^([-−+]?)(?:\p{Sc}|[A-Z]{3})?([-−+]?)([\d.,]+)(?:\p{Sc}|[A-Z]{3}|%|‰|km|kWh|kW|l|cc|g|kn)?$/u
 
 /** "1.250.000" with `mark` "." : one to three digits that don't start with 0, then threes. */
 const grouped = (text: string, mark: '.' | ','): boolean =>
@@ -38,6 +43,7 @@ export function readNumber(text: string, kind: NumberKind): number | null {
   if (!shape) return null
   const [, before, after, body] = shape as unknown as [string, string, string, string]
   if (before && after) return null
+  const minus = /[-−]/.test(before + after)
   const dots = count(body, '.')
   const commas = count(body, ',')
   let whole: string
@@ -67,7 +73,7 @@ export function readNumber(text: string, kind: NumberKind): number | null {
   if (!/^\d*$/.test(whole) || !/^\d*$/.test(fraction) || whole + fraction === '') return null
   const value = Number(`${whole || '0'}.${fraction || '0'}`)
   if (!Number.isFinite(value)) return null
-  return before || after ? -value || 0 : value
+  return minus ? -value || 0 : value
 }
 
 /** Money typed into a field: "1.150" is a thousand one hundred and fifty. */
@@ -83,7 +89,11 @@ export const readQuantity = (text: string): number | null => readNumber(text, 'q
 function typed(text: string, kind: NumberKind): number | string | null {
   const trimmed = text.trim()
   if (trimmed === '') return null
-  return readNumber(trimmed, kind) ?? trimmed
+  const value = readNumber(trimmed, kind)
+  if (value !== null) return value
+  // The runtimes' checks read a text with Number(), which takes "1e5" and "0x10": those go as a
+  // text no check reads as a number.
+  return Number.isFinite(Number(trimmed)) ? 'NaN' : trimmed
 }
 
 export const typedAmount = (text: string): number | string | null => typed(text, 'amount')

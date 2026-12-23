@@ -7,14 +7,19 @@ import { formatWholeCurrency, getLocalCurrency } from '../../core/api'
 import { useAppState } from '../../core/appStore'
 import { currencySymbol } from '../../core/currencies'
 import { usePageActive } from '../../core/pageVisibility'
+import { readNumber, writeAmount, writeQuantity } from '../../core/typedNumber'
 import type { Accessor } from 'solid-js'
+import type { NumberKind } from '../../core/typedNumber'
 import type * as Models from '../../types/models'
 
-export function parseLocaleNumber(raw: string, fallback = 0): number {
-  const cleaned = raw.trim().replace(',', '.')
-  if (!cleaned) return fallback
-  const parsed = Number.parseFloat(cleaned)
-  return Number.isFinite(parsed) ? parsed : fallback
+/** A calculator's field as typed, or `fallback` while it is empty or no number. */
+export function readField(raw: string, kind: NumberKind, fallback = 0): number {
+  return readNumber(raw, kind) ?? fallback
+}
+
+/** A number as a calculator's field shows it: an amount to the cent, a rate with its decimals. */
+export function writeField(value: number, kind: NumberKind): string {
+  return kind === 'amount' ? writeAmount(value) : writeQuantity(value)
 }
 
 export function currencyPrefix(currency: string): string {

@@ -57,6 +57,7 @@ describe('an amount as people type one', () => {
     ['0', 0],
     ['-0', 0],
     ['-12', -12],
+    ['+12', 12],
     ['−12', -12],
     ['-1.150', -1150],
     ['−1.150,50', -1150.5],
@@ -106,6 +107,12 @@ describe('an amount as people type one', () => {
     'NaN',
     '0x10',
     '+-12',
+    'about 900',
+    '900 or so',
+    '12abc',
+    'abc12',
+    'eur 12',
+    '-+12',
   ])('refuses %j', (text) => {
     expect(readAmount(text)).toBeNull()
   })
@@ -144,6 +151,11 @@ describe('what a form check is handed', () => {
     expect(typedAmount('abc')).toBe('abc')
     expect(typedQuantity('1,150')).toBe(1.15)
     expect(typedQuantity('x')).toBe('x')
+    // A text the runtimes' Number() would still read is no number to them either.
+    for (const text of ['1e5', '0x10', '1E3']) {
+      expect(typedAmount(text)).toBe('NaN')
+      expect(Number.isFinite(Number(typedAmount(text)))).toBe(false)
+    }
   })
 
   it('reads Car Costs as its fields ask, keeping a text that is no number for the check', () => {

@@ -44,6 +44,7 @@ import {
   tickMoney,
   useBaseCurrency,
   wholeMoney,
+  writeField,
 } from './calcHelpers'
 import styles from './CalculatorsRedesign.module.css'
 import MobileVerdictBar from './MobileVerdictBar'
@@ -94,9 +95,9 @@ export default function EmergencyFundRedesign() {
 
   const applyBaseline = (nextSpend: number, nextCash: number) => {
     setSpend(nextSpend)
-    setSpendRaw(String(nextSpend))
+    setSpendRaw(writeField(nextSpend, 'amount'))
     setCash(nextCash)
-    setCashRaw(String(nextCash))
+    setCashRaw(writeField(nextCash, 'amount'))
     setSimulated(false)
   }
 
@@ -577,7 +578,7 @@ export default function EmergencyFundRedesign() {
                   }}
                   onSliderChange={(val) => {
                     setSpend(val)
-                    setSpendRaw(String(val))
+                    setSpendRaw(writeField(val, 'amount'))
                     setSimulated(true)
                   }}
                 />
@@ -601,7 +602,7 @@ export default function EmergencyFundRedesign() {
                   }}
                   onSliderChange={(val) => {
                     setCash(val)
-                    setCashRaw(String(val))
+                    setCashRaw(writeField(val, 'amount'))
                     setSimulated(true)
                   }}
                 />
@@ -651,7 +652,7 @@ export default function EmergencyFundRedesign() {
                   }}
                   onSliderChange={(val) => {
                     setTopUp(val)
-                    setTopUpRaw(String(val))
+                    setTopUpRaw(writeField(val, 'amount'))
                   }}
                 />
               </div>

@@ -23,6 +23,7 @@ import { handFocusTo, isEditableTarget } from '../core/domFocus'
 import { saveQuickEntry } from '../core/entryQueue'
 import { quickEntrySave } from '../core/quickEntryLists'
 import { leaveTransactionDraft } from '../core/transactionDraft'
+import { readAmount } from '../core/typedNumber'
 import { useSheetViewport } from '../core/visualViewport'
 import { dialogFocusWhile } from '../utils/dialogFocus'
 import { localToday } from '../utils/period'
@@ -109,10 +110,8 @@ export function GuidedOrbit(props: GuidedOrbitProps) {
   /** Step 2's live region: it announces the category states, and takes focus from a retry. */
   let categoryStatus: HTMLDivElement | undefined
 
-  const amount = () => {
-    const n = parseFloat(amountStr() || '0')
-    return Number.isFinite(n) ? n : 0
-  }
+  // The keypad writes digits and one '.', at most two decimals after it ("12.", "1150.5").
+  const amount = () => readAmount(amountStr()) ?? 0
   const poolCats = createMemo(() => props.categories.items().filter((c) => c.type === type()))
   const category = () => props.categories.items().find((c) => c.id === categoryId()) || null
   const accounts = () => props.accounts.items()

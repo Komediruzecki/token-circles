@@ -9,6 +9,7 @@
  */
 import { categoryLookup, effectiveKind } from '../../../../shared/guidance/kinds'
 import { isoDate, localToday, parseLocalDate } from '../../utils/period'
+import { readAmount } from '../typedNumber'
 import type { Kind } from '../../../../shared/guidance/kinds'
 
 export interface ParseCategory {
@@ -151,30 +152,11 @@ function shiftDate(iso: string, days: number): string {
 }
 
 /**
- * Normalise a matched number token to a JS number, tolerating both "4.50" and
- * "4,50", and thousands separators ("1,234.56" / "1.234,56" / "3000").
+ * A matched number token as an amount, read as every amount field reads one (core/typedNumber.ts):
+ * "4,50", "1.150", "1.234,56". A mark that ends the token is the sentence's ("lunch 12, yesterday").
  */
 export function normalizeAmount(token: string): number | null {
-  let t = token.replace(/[^\d.,-]/g, '')
-  const neg = t.startsWith('-')
-  t = t.replace(/-/g, '')
-  if (!t) return null
-  const hasDot = t.includes('.')
-  const hasComma = t.includes(',')
-  if (hasDot && hasComma) {
-    // The right-most separator is the decimal point.
-    const dec = t.lastIndexOf('.') > t.lastIndexOf(',') ? '.' : ','
-    const thou = dec === '.' ? ',' : '.'
-    t = t.split(thou).join('')
-    if (dec === ',') t = t.replace(',', '.')
-  } else if (hasComma) {
-    // Only commas: decimal if it trails 1-2 digits, else thousands.
-    t = /,\d{1,2}$/.test(t) ? t.replace(',', '.') : t.split(',').join('')
-  }
-  // Only dots (or none): parseFloat reads it directly.
-  const n = parseFloat(t)
-  if (!Number.isFinite(n)) return null
-  return neg ? -n : n
+  return readAmount(token.replace(/[.,]+$/, ''))
 }
 
 /** Pick the best category for the given tokens, constrained to `type`. */

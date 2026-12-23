@@ -9,8 +9,8 @@
  * whatever was wrong, with nothing in the dialog marked; a rate period with no first payment was
  * dropped from the save without a word, and an empty rate was sent as 0 %.
  *
- * Every number is typed as text and sent as a number when it reads as one (a comma or a dot for
- * the decimals), or as the text when it does not, so the rules say what is wrong with it. A rate
+ * Every number is typed as text and sent as a number when it reads as one (core/typedNumber.ts:
+ * the principal and a residual as amounts, "1.150" being 1150, a rate as a quantity), or as the text when it does not, so the rules say what is wrong with it. A rate
  * period's field is named `rate_periods.<index>.<field>`, as the runtimes name it in a refusal.
  *
  * An edit checks only what it changes, as the runtimes do: a loan saved under older rules (a name
@@ -28,7 +28,13 @@ import { createForm } from '../../components/form'
 import { createdRow, savedButNotShown } from '../../core/afterLostAnswer'
 import { apiGet, apiPost, apiPut, listRows, showToast } from '../../core/api'
 import { ApiError } from '../../core/apiError'
-import { parseDecimalInput } from '../../core/decimalInput'
+import {
+  readQuantity,
+  sentAmount,
+  typedQuantity,
+  writeAmount,
+  writeQuantity,
+} from '../../core/typedNumber'
 import type { InterestMethod, RepaymentType } from '../../../../shared/loanSchedule'
 import type { Form } from '../../components/form'
 import type { StoredLoan, StoredRatePeriod } from './loanData'
@@ -176,23 +182,13 @@ export function bankValues(bank: LoanBankTerms | undefined): Pick<LoanFormValues
   }
   return {
     repayment_type: bank!.repayment_type ?? '',
-    residual_amount: bank!.residual_amount ? String(bank!.residual_amount) : '',
+    residual_amount: bank!.residual_amount ? writeAmount(bank!.residual_amount) : '',
     interest_method: bank!.interest_method === 'conformal' ? 'conformal' : 'proportional',
     bank_rounding: bank!.bank_rounding === true || Number(bank!.bank_rounding) === 1,
     // A date input shows a day.
     payout_date: (bank!.payout_date ?? '').slice(0, 10),
     interest_only_months: bank!.interest_only_months ? String(bank!.interest_only_months) : '',
   }
-}
-
-/**
- * A number as typed: a number when it reads as one, the text when it does not, so the rules say
- * what is wrong with it, and null when it is blank.
- */
-export function numberOf(text: string): number | string | null {
-  const trimmed = text.trim()
-  if (!trimmed) return null
-  return parseDecimalInput(trimmed) ?? trimmed
 }
 
 /**
@@ -204,39 +200,42 @@ export function numberOf(text: string): number | string | null {
 export function loanBody(
   values: LoanBodyValues,
   withPeriods = true,
-  hadBankTerms = false
+  hadBankTerms = false,
+  stored: { principal?: number; residual_amount?: number | null } | null = null
 ): Record<string, unknown> {
   const type = values.repayment_type ?? ''
   return {
     name: values.name,
-    principal: numberOf(values.principal),
-    interest_rate: numberOf(values.interest_rate),
-    term_months: numberOf(values.term_months),
+    principal: sentAmount(values.principal, stored?.principal),
+    interest_rate: typedQuantity(values.interest_rate),
+    term_months: typedQuantity(values.term_months),
     start_date: values.start_date,
     // Not answered yet stays so: the switch sends an answer once it is moved.
     ...(typeof values.in_net_worth === 'boolean'
       ? { in_net_worth: values.in_net_worth ? 1 : 0 }
       : {}),
     ...(values.property_account_id !== undefined
-      ? { property_account_id: numberOf(values.property_account_id) }
+      ? { property_account_id: typedQuantity(values.property_account_id) }
       : {}),
     ...(withPeriods
       ? {
           rate_periods: values.rate_periods.map((period) => ({
-            rate: numberOf(period.rate),
-            start_month: numberOf(period.start_month),
-            end_month: numberOf(period.end_month),
+            rate: typedQuantity(period.rate),
+            start_month: typedQuantity(period.start_month),
+            end_month: typedQuantity(period.end_month),
           })),
         }
       : {}),
     ...(type
       ? {
           repayment_type: type,
-          residual_amount: takesResidual(type) ? numberOf(values.residual_amount ?? '') : null,
+          residual_amount: takesResidual(type)
+            ? sentAmount(values.residual_amount ?? '', stored?.residual_amount)
+            : null,
           interest_method: values.interest_method ?? 'proportional',
           bank_rounding: values.bank_rounding === false ? 0 : 1,
           payout_date: values.payout_date || null,
-          interest_only_months: numberOf(values.interest_only_months ?? ''),
+          interest_only_months: typedQuantity(values.interest_only_months ?? ''),
         }
       : hadBankTerms
         ? {
@@ -264,8 +263,8 @@ export function periodDayHint(
   which: 'from' | 'to',
   termMonths = ''
 ): string | null {
-  const n = Number(payment.trim())
-  const term = Number(termMonths.trim())
+  const n = readQuantity(payment) ?? Number.NaN
+  const term = readQuantity(termMonths) ?? Number.NaN
   const last =
     Number.isInteger(term) && term >= 1 ? Math.min(term, MAX_TERM_MONTHS) : MAX_TERM_MONTHS
   if (payment.trim() === '' || !Number.isInteger(n) || n < 1 || n > last) return null
@@ -280,7 +279,7 @@ export function periodDayHint(
 /** A stored rate period as the form shows it. An end of 0, as older versions stored it, is none. */
 export function periodValues(period: StoredRatePeriod): RatePeriodValues {
   return {
-    rate: String(period.rate),
+    rate: writeQuantity(period.rate),
     start_month: String(period.start_month),
     end_month: period.end_month ? String(period.end_month) : '',
   }
@@ -324,12 +323,12 @@ export function createLoanForm(options: LoanFormOptions): LoanForm {
   const form = createForm<LoanFormValues>({
     initial: BLANK_LOAN,
     check: (values) => {
-      const body = loanBody(values, periods() === 'ready', hadBank())
+      const body = loanBody(values, periods() === 'ready', hadBank(), opened())
       const before = opened()
       return fieldErrorsOf(before ? checkLoanEdit(body, before) : checkLoanCreate(body))
     },
     send: async (values) => {
-      const body = loanBody(values, periods() === 'ready', hadBank())
+      const body = loanBody(values, periods() === 'ready', hadBank(), opened())
       const name = values.name.trim()
       if (editing) {
         await apiPut(`/api/loans/${editing.id}`, body)
@@ -379,8 +378,8 @@ export function createLoanForm(options: LoanFormOptions): LoanForm {
       loan
         ? {
             name: loan.name,
-            principal: String(loan.principal),
-            interest_rate: String(loan.interest_rate),
+            principal: writeAmount(loan.principal),
+            interest_rate: writeQuantity(loan.interest_rate),
             term_months: String(loan.term_months),
             // A date input shows a day, and older rows can carry a time after it.
             start_date: (loan.start_date ?? '').slice(0, 10),
