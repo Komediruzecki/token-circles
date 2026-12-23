@@ -127,7 +127,8 @@
   grid-column: 1;
   grid-row: 1 / 3;
   align-self: center;
-  min-width: 0;
+  /* Never narrower than its label: at 834 px the column gave way and the "i" printed over it. */
+  min-width: max-content;
 }
 
 .label {
@@ -156,11 +157,12 @@
   white-space: nowrap;
 }
 
-/* The "i": the 44 px column after the label, the glyph 4 px after its last letter (InfoTip). */
+/* The "i": the 44 px column after the label, the glyph 6 px after its last letter. */
 .row > [data-info-tip] {
   grid-column: 2;
   grid-row: 1 / 3;
   align-self: center;
+  padding-left: 6px;
 }
 
 .selectBtn {
