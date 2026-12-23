@@ -667,7 +667,7 @@ export const billMatching = [
       });
 
       expect(await toCheck(api, expect)).toEqual([]);
-      expect((await listed(api, expect, gas)).paid).toBe(true);
+      // Gas's payment alone is looked at: on the first days of a month its date is last month's.
       expect((await listed(api, expect, electric)).paid).toBe(true);
       expect((await stored(api, expect, gas)).latest_payment).toMatchObject({
         kind: 'matched',

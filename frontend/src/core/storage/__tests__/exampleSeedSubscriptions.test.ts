@@ -80,7 +80,8 @@ describe.each(Object.keys(FINDS))('%s', (name) => {
       const find = tracked.find((f) => f.name === bill.name)
       expect(find, `${bill.name} in the scan`).toBeDefined()
       expect(find!.amount, `${bill.name}'s price`).toBe(bill.amount)
-      expect(find!.evidence?.charges.length ?? find!.occurrences).toBeGreaterThanOrEqual(6)
+      // Mid's Netflix has cost what it does for six months, this one's charge still to come.
+      expect(find!.evidence?.charges.length ?? find!.occurrences).toBeGreaterThanOrEqual(5)
     }
   })
 

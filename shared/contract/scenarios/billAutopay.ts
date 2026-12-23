@@ -975,10 +975,14 @@ export const billAutopay = [
     'Forget payee brings back the autopay payment a charge with those words took the place of',
     async (api, expect) => {
       const everyday = await account(api, expect, 'Everyday', 500);
+      // First due on today's day of a month that has it: from 30 November, 31 January is no date
+      // of the bill's.
+      let first = 2;
+      while (addCalendarMonths(today(), -first).slice(8) !== today().slice(8)) first += 1;
       const rent = await autopayBill(api, expect, {
         name: 'Rent',
         amount: 40,
-        dueDate: addCalendarMonths(today(), -2),
+        dueDate: addCalendarMonths(today(), -first),
         account_id: everyday,
       });
       // Autopay records today's date on the account kept by hand.

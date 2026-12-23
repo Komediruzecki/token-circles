@@ -348,7 +348,10 @@ export const loanHistory = [
       // One id that is not the loan's (another loan's, or gone) leaves every row as it was.
       const other = await added(api, expect, '/api/loans', loanForm({ name: 'Second loan' }));
       const theirs = await api.post(`/api/loans/${other}/payments`, {
-        links: [{ transaction_id: null, due_date: today(), role: 'installment', amount: 150.4 }],
+        // A due date of its plan (loanForm starts it on 15 January 2026), whatever the day is now.
+        links: [
+          { transaction_id: null, due_date: '2026-03-15', role: 'installment', amount: 150.4 },
+        ],
       });
       expectOk(expect, theirs, 'POST paid another way on the second loan');
       const theirId = ((await history(api, expect, other)).linked as Json[])[0]!.id as number;

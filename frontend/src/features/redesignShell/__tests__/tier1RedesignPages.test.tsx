@@ -66,6 +66,8 @@ import RetirementRedesign from '../../retirementRedesign/RetirementRedesign'
 let dispose: (() => void) | undefined
 
 beforeEach(() => {
+  // In December 2026, the month the pages below are opened on: only the month under way has a pace.
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 11, 22, 12) })
   document.body.innerHTML = ''
   window.location.hash = ''
   mockApiGet.mockReset()
@@ -89,6 +91,7 @@ beforeEach(() => {
 afterEach(() => {
   dispose?.()
   dispose = undefined
+  vi.useRealTimers()
   document.body.innerHTML = ''
 })
 

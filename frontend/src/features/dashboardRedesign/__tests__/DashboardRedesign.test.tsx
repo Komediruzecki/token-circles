@@ -44,6 +44,8 @@ function mount() {
 }
 
 beforeEach(() => {
+  // In the month of the figures below.
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 11, 22, 12) })
   localStorage.clear()
   setPage('dashboard')
   window.history.replaceState(null, '', '#dashboard')
@@ -85,6 +87,7 @@ beforeEach(() => {
 afterEach(() => {
   dispose?.()
   dispose = undefined
+  vi.useRealTimers()
   vi.restoreAllMocks()
   document.body.innerHTML = ''
 })
@@ -234,7 +237,7 @@ describe('the Upcoming card', () => {
     const row = host.querySelector('[data-test-id="dashboard-needs-you-row"]')!
     expect(row.textContent).toContain('Needs you')
     expect(row.querySelector('[data-test-id="missed-question"]')?.textContent).toMatch(
-      /^Did you pay Example Home Loan (this|last) month\? The payment due 10 Dec hasn't shown up\.$/
+      /^Did you pay Example Home Loan this month\? The payment due 10 Dec hasn't shown up\.$/
     )
     row.querySelector<HTMLButtonElement>('[data-test-id="missed-paid-outside"]')!.click()
     await vi.waitFor(() => {

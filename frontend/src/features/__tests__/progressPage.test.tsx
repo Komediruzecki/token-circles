@@ -295,11 +295,12 @@ describe('#progress/prints', () => {
     window.location.hash = '#progress/prints'
     // The address's own hashchange fires a task later; let it pass before the page mounts.
     await new Promise((resolve) => setTimeout(resolve, 0))
-    await mount(() => <Progress />)
+    const whole = mount(() => <Progress />)
     // At once, and again when what is over them stands and they are drawn.
     expect(scrolled).toEqual(['progress-sec-prints'])
+    await whole
     await vi.waitFor(() => {
-      expect(scrolled).toHaveLength(2)
+      expect(scrolled).toEqual(['progress-sec-prints', 'progress-sec-prints'])
     })
     vi.useFakeTimers()
     scrolled = []

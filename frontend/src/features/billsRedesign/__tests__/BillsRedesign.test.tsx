@@ -668,6 +668,8 @@ describe('a missed payment on the Bills page', () => {
   ]
 
   beforeEach(() => {
+    // The month these bills are read in: the question names this month and the last one.
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 11, 22, 12) })
     localStorage.clear()
     localStorage.setItem('currentProfileId', '1')
     localStorage.setItem('localCurrency', 'EUR')
@@ -714,6 +716,7 @@ describe('a missed payment on the Bills page', () => {
     dispose?.()
     dispose = undefined
     host.remove()
+    vi.useRealTimers()
     vi.restoreAllMocks()
     vi.unstubAllGlobals()
   })
@@ -733,7 +736,7 @@ describe('a missed payment on the Bills page', () => {
     expect(
       row('Example Home Loan')!.querySelector('[data-test-id="missed-question"]')!.textContent
     ).toMatch(
-      /^Did you pay Example Home Loan (this|last) month\? The payment due 10 Dec hasn't shown up\.$/
+      /^Did you pay Example Home Loan this month\? The payment due 10 Dec hasn't shown up\.$/
     )
     row('Example Home Loan')!
       .querySelector<HTMLButtonElement>('[data-test-id="missed-paid-outside"]')!

@@ -17,7 +17,9 @@ import { render } from 'solid-js/web'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { setCurrentProfile, setPage, setProfiles } from '../../../core/appStore'
 import { __resetDataVersionsForTest } from '../../../core/dataVersions'
+import { setPeriod } from '../../../core/periodStore'
 import { getDB, seedDemoProfiles } from '../../../core/storage/idb'
+import { defaultPeriod } from '../../../utils/period'
 import BillsRedesign from '../BillsRedesign'
 
 type Row = Record<string, any>
@@ -29,6 +31,8 @@ async function seedOn(moment: Date): Promise<void> {
   await import('../../../core/storage/localApiRouter')
   vi.useFakeTimers({ toFake: ['Date'] })
   vi.setSystemTime(moment)
+  // The calendar opens on the month picked, which the app reads once, as it starts.
+  setPeriod(defaultPeriod())
   localStorage.clear()
   localStorage.setItem('finance_storage_mode', 'serverless')
   localStorage.setItem('localCurrency', 'EUR')

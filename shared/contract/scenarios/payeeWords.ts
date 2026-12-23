@@ -253,7 +253,12 @@ export const payeeWords = [
   scenario(
     "a rent bill keeps its landlord's words beside dinners with the same name",
     async (api, expect) => {
-      const last = addDays(today(), -30);
+      // The same day of last month and of this one, today or before it: a payment counts once the
+      // month it pays for has begun, and thirty days before a 31st is this month too.
+      const month = `${today().slice(0, 7)}-01`;
+      const day = today().slice(8) > '28' ? '28' : today().slice(8);
+      const rent = `${month.slice(0, 7)}-${day}`;
+      const last = `${addDays(month, -1).slice(0, 7)}-${day}`;
       const flat = await added(
         api,
         expect,
@@ -263,7 +268,7 @@ export const payeeWords = [
       const rents = [];
       for (const [date, note] of [
         [last, 'Rent November'],
-        [today(), 'Rent December'],
+        [rent, 'Rent December'],
       ]) {
         rents.push(
           await addTransaction(api, expect, {

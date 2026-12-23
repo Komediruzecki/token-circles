@@ -66,6 +66,8 @@ beforeAll(async () => {
 }, 120_000)
 
 beforeEach(async () => {
+  // In the statement's own year: a date of any other names its year.
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 5, 25, 12) })
   localStorage.clear()
   localStorage.setItem('finance_storage_mode', 'serverless')
   localStorage.setItem('currentProfileId', '1')
@@ -127,6 +129,7 @@ afterEach(() => {
   takeHandedImportFile()
   setCurrentProfile(null)
   setPage('dashboard')
+  vi.useRealTimers()
 })
 
 const byTestId = (id: string): HTMLElement | null =>
