@@ -24,6 +24,7 @@ import { accountTypeBadge } from '../../core/accountTypes'
 import { answered } from '../../core/answered'
 import { apiGet, formatCurrency, getLocalCurrency } from '../../core/api'
 import { activeProfileId } from '../../core/apiProfileScope'
+import { waitingBlocks } from '../../core/checkedPeriod'
 import { entityVersion } from '../../core/dataVersions'
 import { ACCOUNT_DELETE_LINE } from '../../core/deleteDisclosure'
 import { activeIsReadOnly } from '../../core/profileAccess'
@@ -145,7 +146,8 @@ export default function AccountDetailDrawer(props: AccountDetailDrawerProps) {
 
   const isActiveProfileAccount = () => props.account.profile_id === activeProfileId()
 
-  const accountWaitingGroups = createMemo(() => {
+  // The rows waiting at this account's checks, as one block (WaitingRows.tsx).
+  const accountWaiting = createMemo(() => {
     const list = props.waiting
     if (
       !list ||
@@ -153,15 +155,12 @@ export default function AccountDetailDrawer(props: AccountDetailDrawerProps) {
       !Array.isArray(list.items) ||
       !isActiveProfileAccount()
     ) {
-      return []
+      return null
     }
-    return list.checks
-      .filter((group) => group.account_id === props.account.id)
-      .map((group) => ({
-        group,
-        items: list.items.filter((item) => group.item_ids.includes(item.id)),
-      }))
-      .filter((entry) => entry.items.length > 0)
+    const block = waitingBlocks({ ...list, accounts: list.accounts ?? [] }).find(
+      (entry) => entry.account_id === props.account.id
+    )
+    return block && block.items.length > 0 ? block : null
   })
 
   const subtitle = createMemo(() => {
@@ -312,22 +311,25 @@ export default function AccountDetailDrawer(props: AccountDetailDrawerProps) {
           </div>
         </Show>
 
-        <Show when={accountWaitingGroups().length > 0}>
-          <div class={styles.drawerWaitingWrap} data-test-id="drawer-waiting-section">
-            <For each={accountWaitingGroups()}>
-              {({ group, items }) => (
-                <WaitingRows
-                  lines={[group.message]}
-                  items={items}
-                  all={{ account_id: group.account_id, as_of_date: group.as_of_date }}
-                  onActed={() => {
-                    props.onWaitingActed()
-                  }}
-                  testId="drawer-waiting-rows"
-                />
-              )}
-            </For>
-          </div>
+        <Show when={accountWaiting()}>
+          {(block) => (
+            <div
+              class={styles.drawerWaitingWrap}
+              data-test-id="drawer-waiting-section"
+              data-waiting-host
+            >
+              <WaitingRows
+                lines={block().lines}
+                items={block().items}
+                account={block().account}
+                all={{ account_id: props.account.id }}
+                onActed={() => {
+                  props.onWaitingActed()
+                }}
+                testId="drawer-waiting-rows"
+              />
+            </div>
+          )}
         </Show>
 
         <Show when={isActiveProfileAccount() || !activeIsReadOnly()}>

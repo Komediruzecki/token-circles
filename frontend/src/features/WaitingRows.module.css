@@ -1,5 +1,5 @@
-/* Rows waiting at a balance check (WaitingRows.tsx): after an import and in an account's Balance
-   check. Each row wraps instead of scrolling: on a phone the text takes the full width and the two
+/* Rows waiting at a balance check (WaitingRows.tsx): after an import, in an account's Balance
+   check and drawer, and on Transfers to check. Each row wraps instead of scrolling: on a phone the text takes the full width and the two
    buttons share the line below it. Every button is a 44px target. */
 .block {
   display: flex;
@@ -121,14 +121,146 @@
   opacity: 0.6;
 }
 
+/* A row that looks like a transaction already in the app: what it may be, and the two answers.
+   It takes the row's whole width under the row's own line. */
+.twin {
+  flex: 1 1 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+  min-width: 0;
+}
+
+.twinText {
+  flex: 1 1 12rem;
+  min-width: 0;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+/* "What does your bank show now?": the two figures and Another amount as one radio group, then
+   what each does to the checks. The lines keep their height before anything is picked, so a pick
+   moves nothing. */
+.question {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.ask {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.45;
+  color: var(--text);
+}
+
+.figures {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.figure {
+  flex: 1 1 5.5rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--text);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.figure:hover:not(:disabled) {
+  background: var(--border);
+}
+
+.figure[aria-checked='true'] {
+  border-color: var(--primary);
+  box-shadow: inset 0 0 0 1px var(--primary);
+  font-weight: 600;
+}
+
+.figure:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+@media (forced-colors: active) {
+  .figure[aria-checked='true'] {
+    border-color: Highlight;
+    box-shadow: inset 0 0 0 1px Highlight;
+  }
+}
+
+.other {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.error {
+  margin: 0;
+  font-size: 13px;
+  color: var(--danger-text);
+}
+
+.checkLines {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.checkLine {
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.reserved {
+  visibility: hidden;
+}
+
+.primary {
+  background: var(--btn-primary-bg);
+  color: var(--btn-primary-fg);
+  border: var(--btn-primary-border, none);
+  box-shadow: var(--btn-primary-shadow, none);
+  font-weight: 600;
+}
+
+.primary:hover:not(:disabled) {
+  background: var(--btn-primary-bg-hover, var(--btn-primary-bg));
+}
+
 /* A narrow card: each row's buttons take the row's width, side by side. */
 @media (max-width: 480px) {
   .row .actions,
+  .twin .actions,
   .all {
     flex: 1 1 100%;
   }
 
   .row .actions .button,
+  .twin .actions .button,
   .all .button {
     flex: 1 1 0;
   }

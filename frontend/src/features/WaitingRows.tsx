@@ -1,28 +1,51 @@
 /**
- * Rows waiting at a balance check (L4a, shared/checkedPeriod.ts): an import left them out because
- * each is dated inside a check that counts, and importing it would change that check. Each row
- * offers Import anyway and Skip, and the list offers both for all its rows. Import anyway asks
- * first, in the soft lock's words, before the check changes; Skip keeps the row out of later
- * imports too, as a deleted row is.
+ * Rows waiting at a balance check (L4a, shared/checkedPeriod.ts), one block per account: an import
+ * left them out because each is dated inside a check that counts, and importing it would change
+ * that check.
  *
- * Shown after an import (ImportAfter.tsx) and in an account's Balance check (BalanceCheck.tsx),
- * until Transfers to check gives the rows their own page.
+ * Where it can be true (6.1.0, shared/waitingQuestion.ts), the block asks one question: what does
+ * the bank show now? One figure keeps the checks (the balance now), the other moves them with the
+ * rows (the balance now plus the rows). The figures follow the rows: skip one, or say Another
+ * payment on a row that looks like a transaction already in the app, and both change at once.
+ * Import N rows sends the answer, so nothing asks again. Another amount takes the nearer figure,
+ * imports, and saves the typed amount as today's balance, as Enter today's balance does.
+ *
+ * Where it can't (a statement's or the bank's check, a move between two accounts that both wait,
+ * an amount whose value isn't known), the rows keep Import anyway, under the soft lock's question,
+ * and Skip. Skip keeps a row out of later imports too, as a deleted row is.
+ *
+ * Shown after an import (ImportAfter.tsx), in an account's Balance check (BalanceCheck.tsx), in its
+ * drawer (AccountDetailDrawer.tsx) and on Transfers to check (TransferReviews.tsx).
  */
-import { createSignal, For, Show } from 'solid-js'
+import { createMemo, createSignal, createUniqueId, For, Show } from 'solid-js'
 import { checkDayLabel } from '../../../shared/balanceAnchors'
+import { toCents } from '../../../shared/money'
+import {
+  checkShortLabel,
+  nearerFigure,
+  waitingCheckLine,
+  waitingFigures,
+  waitingQuestion,
+} from '../../../shared/waitingQuestion'
+import FloatingInput from '../components/form/FloatingInput'
 import { Writable } from '../components/WriteGate'
-import { formatCurrency, toast } from '../core/api'
+import { apiPost, formatCurrency, toast } from '../core/api'
 import { isAnswerLost, plainMessage } from '../core/apiError'
 import {
+  balanceNowLine,
   IMPORT_KEPT,
+  importAnswered,
   importedLine,
   importWaiting,
   skippedLine,
   skipWaiting,
   stillWaitingLine,
 } from '../core/checkedPeriod'
+import { readAmount } from '../core/typedNumber'
+import { localToday } from '../utils/period'
 import styles from './WaitingRows.module.css'
 import type { CheckedPeriodItemView, CheckedPeriodResult } from '../../../shared/checkedPeriod'
+import type { WaitingAccountView } from '../../../shared/waitingQuestion'
 import type { WaitingChoice } from '../core/checkedPeriod'
 
 /** The accounts a row moves money between, as it reads: "Everyday", "Everyday to Jar". */
@@ -39,42 +62,129 @@ export function waitingAmount(item: CheckedPeriodItemView): string {
   return amount
 }
 
+/** An amount with its sign, as Balance checks writes a difference: +12.40, -3.00. */
+function signedAmount(amount: number): string {
+  const cents = toCents(amount)
+  return `${cents > 0 ? '+' : cents < 0 ? '-' : ''}${formatCurrency(Math.abs(cents))}`
+}
+
 /** What is running: one row's Import anyway or Skip (`import:7`), or one for all the rows. */
 type Busy = string | null
+
+/** The answer picked: one of the two figures, or another amount. */
+type Picked = 'keep' | 'move' | 'other'
+
+const rows = (n: number) => (n === 1 ? '1 row' : `${n} rows`)
 
 export function WaitingRows(props: {
   /** One line per check the rows wait at: "2 rows wait at your 30 Nov 2026 check on Everyday." */
   lines: readonly string[]
   /** The rows still waiting, oldest first. */
   items: readonly CheckedPeriodItemView[]
-  /** Which rows Import all anyway and Skip all take. */
+  /** The account the rows wait at, from the list's `accounts`: what the question asks about. */
+  account?: WaitingAccountView | null
+  /** Which rows Import all anyway takes where nothing is asked. */
   all: WaitingChoice
   /** The ids whose wait an action ended. */
   onActed: (ids: number[]) => void
   testId: string
 }) {
+  const id = createUniqueId()
+  let root: HTMLDivElement | undefined
   const [busy, setBusy] = createSignal<Busy>(null)
+  /** Rows with a twin the person said are another payment, while the block is on screen. */
+  const [another, setAnother] = createSignal<ReadonlySet<number>>(new Set())
+  const [picked, setPicked] = createSignal<Picked | null>(null)
+  const [typed, setTyped] = createSignal('')
+
+  /** A row whose twin is still to be told apart: it is in no sum and imports with nothing. */
+  const twinOpen = (item: CheckedPeriodItemView) => item.twin !== null && !another().has(item.id)
+  const settled = () => props.items.filter((item) => !twinOpen(item))
+  const figures = createMemo(() =>
+    props.account ? waitingFigures(props.account, settled()) : null
+  )
+  const asking = () => {
+    const f = figures()
+    return f !== null && !f.same
+  }
+  /** Rows the figures count: Import N rows takes them, and they show Skip alone. */
+  const counted = () => new Set(figures()?.counted ?? [])
+  const ownButtons = (item: CheckedPeriodItemView) => !twinOpen(item) && !counted().has(item.id)
+
+  const typedAmount = () => readAmount(typed())
+  /** The figure the answer stands for: a picked one, or the one another amount is nearer. */
+  const answer = (): 'keep' | 'move' | null => {
+    const choice = picked()
+    const f = figures()
+    if (choice === null || f === null) return null
+    if (choice !== 'other') return choice
+    const amount = typedAmount()
+    return amount === null ? null : nearerFigure(f, amount)
+  }
+  const options = () => {
+    const f = figures()
+    if (!f) return []
+    const both = [
+      { key: 'keep' as const, amount: f.keep },
+      { key: 'move' as const, amount: f.move },
+    ]
+    return both.sort((a, b) => a.amount - b.amount)
+  }
+  const order = (): Picked[] => [...options().map((o) => o.key), 'other']
+  const radios: Partial<Record<Picked, HTMLButtonElement>> = {}
+  const onKey = (event: KeyboardEvent) => {
+    const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[event.key]
+    if (step === undefined) return
+    event.preventDefault()
+    const list = order()
+    const from = picked() ?? (step > 0 ? list[list.length - 1] : list[0])!
+    const next = list[(list.indexOf(from) + step + list.length) % list.length]!
+    setPicked(next)
+    radios[next]?.focus()
+  }
+
+  /** After an action: focus stays somewhere sensible when the rows it took were the last. */
+  const afterAction = (emptied: boolean) => {
+    const host = root?.parentElement?.closest('section, [role="dialog"], [data-waiting-host]')
+    queueMicrotask(() => {
+      if (!emptied && root?.isConnected && root.contains(document.activeElement)) return
+      const stillHere = root?.isConnected
+        ? root.querySelector<HTMLElement>('button:not(:disabled)')
+        : null
+      const target =
+        (!emptied && stillHere) ||
+        host?.querySelector<HTMLElement>('[data-waiting-focus]') ||
+        host?.querySelector<HTMLElement>('h2, h3') ||
+        null
+      if (!target) return
+      if (!target.matches('button, a, input, [tabindex]')) target.setAttribute('tabindex', '-1')
+      target.focus()
+    })
+  }
 
   const done = (result: CheckedPeriodResult, line: string) => {
     toast(line, 'success')
     const still = stillWaitingLine(result)
     if (still) toast(still, 'warning')
-    props.onActed(result.items.map((item) => item.id))
+    const ids = result.items.map((item) => item.id)
+    afterAction(props.items.every((item) => ids.includes(item.id)))
+    props.onActed(ids)
   }
 
   /** Saved with its answer lost (core/apiError.ts): no counts to say, and the list is read again. */
   const doneWithoutAnswer = (line: string) => {
     toast(line, 'success')
+    afterAction(false)
     props.onActed([])
   }
 
   const importRows = async (choice: WaitingChoice, mark: Busy) => {
     setBusy(mark)
     try {
-      const answer = await importWaiting(choice)
-      if (answer.kept) toast(IMPORT_KEPT, 'info')
-      else if (isAnswerLost(answer.value)) doneWithoutAnswer('Imported the rows.')
-      else done(answer.value, importedLine(answer.value))
+      const result = await importWaiting(choice)
+      if (result.kept) toast(IMPORT_KEPT, 'info')
+      else if (isAnswerLost(result.value)) doneWithoutAnswer('Imported the rows.')
+      else done(result.value, importedLine(result.value))
     } catch (err) {
       toast(plainMessage(err, "Couldn't import the rows. Nothing changed."), 'error')
     } finally {
@@ -95,8 +205,69 @@ export function WaitingRows(props: {
     }
   }
 
+  /** Import N rows: the counted rows with the answer, and another amount as today's balance. */
+  const importAnswer = async () => {
+    const f = figures()
+    const check = f?.same ? 'move' : answer()
+    const account = props.account
+    if (!f || !check || !account) return
+    const today = picked() === 'other' ? typedAmount() : null
+    setBusy('answer')
+    try {
+      const result = await importAnswered(f.counted, check)
+      if (isAnswerLost(result)) {
+        doneWithoutAnswer('Imported the rows.')
+        return
+      }
+      const now = balanceNowLine(result, account.account_id)
+      toast(`${importedLine(result)}${now ? ` ${now}` : ''}`, 'success')
+      const still = stillWaitingLine(result)
+      if (still) toast(still, 'warning')
+      if (today !== null && result.items.length > 0) {
+        try {
+          await apiPost(`/api/accounts/${account.account_id}/history`, { balance: today })
+          const difference = toCents(today - (check === 'move' ? f.move : f.keep))
+          toast(
+            difference === 0
+              ? "Today's balance saved. It matches the app's count."
+              : `Today's balance saved. Difference ${signedAmount(difference)}.`,
+            'success'
+          )
+        } catch (err) {
+          toast(
+            `The rows are in. Today's balance isn't saved: ${plainMessage(err, "it couldn't be sent.")}`,
+            'error'
+          )
+        }
+      }
+      const ids = result.items.map((item) => item.id)
+      afterAction(props.items.every((item) => ids.includes(item.id)))
+      props.onActed(ids)
+      setPicked(null)
+      setTyped('')
+    } catch (err) {
+      toast(plainMessage(err, "Couldn't import the rows. Nothing changed."), 'error')
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  const today = localToday()
+  const checkLines = () => {
+    const f = figures()
+    if (!f) return []
+    const choice = answer()
+    return f.checks.map((line) => ({
+      text: waitingCheckLine(line, choice ?? 'move', (n) => formatCurrency(n), today),
+      shown: choice !== null,
+    }))
+  }
+  const importLabel = () => `Import ${rows(figures()?.counted.length ?? 0)}`
+  const plainImportIds = () =>
+    props.items.filter((item) => !twinOpen(item) && ownButtons(item)).map((item) => item.id)
+
   return (
-    <div class={styles.block} data-test-id={props.testId}>
+    <div ref={root} class={styles.block} data-test-id={props.testId}>
       <ul class={styles.lines}>
         <For each={props.lines}>
           {(line) => (
@@ -130,16 +301,18 @@ export function WaitingRows(props: {
                 <span class={styles.amount}>{waitingAmount(item)}</span>
                 <Writable>
                   <div class={styles.actions}>
-                    <button
-                      type="button"
-                      class={styles.button}
-                      disabled={busy() !== null}
-                      aria-label={`Import anyway: ${name()}, ${day()}`}
-                      data-test-id="waiting-row-import"
-                      onClick={() => void importRows({ ids: [item.id] }, `import:${item.id}`)}
-                    >
-                      {busy() === `import:${item.id}` ? 'Working…' : 'Import anyway'}
-                    </button>
+                    <Show when={ownButtons(item)}>
+                      <button
+                        type="button"
+                        class={styles.button}
+                        disabled={busy() !== null}
+                        aria-label={`Import anyway: ${name()}, ${day()}`}
+                        data-test-id="waiting-row-import"
+                        onClick={() => void importRows({ ids: [item.id] }, `import:${item.id}`)}
+                      >
+                        {busy() === `import:${item.id}` ? 'Working…' : 'Import anyway'}
+                      </button>
+                    </Show>
                     <button
                       type="button"
                       class={styles.button}
@@ -152,35 +325,196 @@ export function WaitingRows(props: {
                     </button>
                   </div>
                 </Writable>
+                <Show when={twinOpen(item) ? item.twin : null}>
+                  {(twin) => (
+                    <div class={styles.twin} data-test-id="waiting-twin">
+                      <span class={styles.twinText}>
+                        Already in: {twin().description || 'No description'},{' '}
+                        <span class={styles.nowrap}>{checkShortLabel(twin().date, today)}</span>
+                      </span>
+                      <Writable>
+                        <div class={styles.actions}>
+                          <button
+                            type="button"
+                            class={styles.button}
+                            disabled={busy() !== null}
+                            aria-label={`Same payment: ${name()}, ${day()}`}
+                            data-test-id="waiting-twin-same"
+                            onClick={() => void skipRows({ ids: [item.id] }, `skip:${item.id}`)}
+                          >
+                            {busy() === `skip:${item.id}` ? 'Working…' : 'Same payment'}
+                          </button>
+                          <button
+                            type="button"
+                            class={styles.button}
+                            disabled={busy() !== null}
+                            aria-label={`Another payment: ${name()}, ${day()}`}
+                            data-test-id="waiting-twin-another"
+                            onClick={() => setAnother(new Set([...another(), item.id]))}
+                          >
+                            Another payment
+                          </button>
+                        </div>
+                      </Writable>
+                    </div>
+                  )}
+                </Show>
               </li>
             )
           }}
         </For>
       </ul>
-      <Show when={props.items.length > 1}>
+
+      <Show when={asking()}>
         <Writable>
-          <div class={`${styles.actions} ${styles.all}`}>
-            <button
-              type="button"
-              class={styles.button}
-              disabled={busy() !== null}
-              data-test-id="waiting-import-all"
-              onClick={() => void importRows(props.all, 'import-all')}
+          <div class={styles.question} data-test-id="waiting-question">
+            <p class={styles.ask} id={`${id}-ask`}>
+              {waitingQuestion(props.account?.type ?? null)}
+            </p>
+            <div
+              class={styles.figures}
+              role="radiogroup"
+              aria-labelledby={`${id}-ask`}
+              onKeyDown={onKey}
             >
-              {busy() === 'import-all' ? 'Working…' : 'Import all anyway'}
-            </button>
-            <button
-              type="button"
-              class={styles.button}
-              disabled={busy() !== null}
-              data-test-id="waiting-skip-all"
-              onClick={() => void skipRows(props.all, 'skip-all')}
-            >
-              {busy() === 'skip-all' ? 'Working…' : 'Skip all'}
-            </button>
+              <For each={options()}>
+                {(option) => (
+                  <button
+                    ref={(el) => {
+                      radios[option.key] = el
+                    }}
+                    type="button"
+                    role="radio"
+                    class={styles.figure}
+                    aria-checked={picked() === option.key}
+                    tabindex={
+                      picked() === option.key ||
+                      (picked() === null && options()[0]?.key === option.key)
+                        ? 0
+                        : -1
+                    }
+                    disabled={busy() !== null}
+                    data-test-id={`waiting-figure-${option.key}`}
+                    onClick={() => setPicked(option.key)}
+                  >
+                    {formatCurrency(option.amount)}
+                  </button>
+                )}
+              </For>
+              <button
+                ref={(el) => {
+                  radios.other = el
+                }}
+                type="button"
+                role="radio"
+                class={styles.figure}
+                aria-checked={picked() === 'other'}
+                tabindex={picked() === 'other' ? 0 : -1}
+                disabled={busy() !== null}
+                data-test-id="waiting-figure-other"
+                onClick={() => setPicked('other')}
+              >
+                Another amount
+              </button>
+            </div>
+            <Show when={picked() === 'other'}>
+              <div class={styles.other}>
+                <FloatingInput
+                  label={props.account?.type === 'cash' ? 'Cash now' : "Your bank's balance now"}
+                  inputmode="decimal"
+                  value={typed()}
+                  onInput={setTyped}
+                  testId="waiting-other-amount"
+                />
+                <Show when={typed().trim() !== '' && typedAmount() === null}>
+                  <p class={styles.error} role="alert">
+                    Enter the balance as a number, like 1250.00.
+                  </p>
+                </Show>
+              </div>
+            </Show>
+            <ul class={styles.checkLines} aria-live="polite" data-test-id="waiting-check-lines">
+              <For each={checkLines()}>
+                {(line) => (
+                  <li
+                    class={styles.checkLine}
+                    classList={{ [styles.reserved]: !line.shown }}
+                    aria-hidden={line.shown ? undefined : 'true'}
+                  >
+                    {line.text}
+                  </li>
+                )}
+              </For>
+            </ul>
           </div>
         </Writable>
       </Show>
+
+      <Writable>
+        <Show
+          when={figures()}
+          fallback={
+            <Show when={props.items.length > 1}>
+              <div class={`${styles.actions} ${styles.all}`}>
+                <Show when={plainImportIds().length > 0}>
+                  <button
+                    type="button"
+                    class={styles.button}
+                    disabled={busy() !== null}
+                    data-test-id="waiting-import-all"
+                    onClick={() =>
+                      void importRows(
+                        plainImportIds().length === props.items.length
+                          ? props.all
+                          : { ids: plainImportIds() },
+                        'import-all'
+                      )
+                    }
+                  >
+                    {busy() === 'import-all' ? 'Working…' : 'Import all anyway'}
+                  </button>
+                </Show>
+                <button
+                  type="button"
+                  class={styles.button}
+                  disabled={busy() !== null}
+                  data-test-id="waiting-skip-all"
+                  onClick={() =>
+                    void skipRows({ ids: props.items.map((item) => item.id) }, 'skip-all')
+                  }
+                >
+                  {busy() === 'skip-all' ? 'Working…' : 'Skip all'}
+                </button>
+              </div>
+            </Show>
+          }
+        >
+          <div class={`${styles.actions} ${styles.all}`}>
+            <button
+              type="button"
+              class={`${styles.button} ${styles.primary}`}
+              disabled={busy() !== null || (asking() && answer() === null)}
+              data-test-id="waiting-import-answer"
+              onClick={() => void importAnswer()}
+            >
+              {busy() === 'answer' ? 'Working…' : importLabel()}
+            </button>
+            <Show when={props.items.length > 1}>
+              <button
+                type="button"
+                class={styles.button}
+                disabled={busy() !== null}
+                data-test-id="waiting-skip-all"
+                onClick={() =>
+                  void skipRows({ ids: props.items.map((item) => item.id) }, 'skip-all')
+                }
+              >
+                {busy() === 'skip-all' ? 'Working…' : 'Skip all'}
+              </button>
+            </Show>
+          </div>
+        </Show>
+      </Writable>
     </div>
   )
 }
