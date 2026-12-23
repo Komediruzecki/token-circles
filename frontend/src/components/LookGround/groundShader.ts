@@ -118,6 +118,12 @@ float offStage(vec2 p) {
   if (W < 600.0) return (1.0 - smoothstep(40.0, 52.0, q.y)) * smoothstep(W * 0.55, W * 0.62, q.x);
   return 0.0;
 }
+// The same gutter for broad light, which has no line to keep off the text: it grows over 250 px,
+// so the metal has no seam where the page's column ends.
+float gutter(vec2 p) {
+  float W = cssW();
+  return W >= 1100.0 ? smoothstep(W - 310.0, W - 60.0, p.x * cssH()) : offStage(p);
+}
 // On the stage, bright lines stand in the open band above the month line, never left of its
 // start, and keep clear of the month's coin.
 float stageMask(vec2 p) {
@@ -207,9 +213,17 @@ vec3 dusk(vec2 p, float aspect, float px, float L) {
   float hp = max(h, 0.0);
   float near = 1.0 / (1.0 + pow(s / (0.40 * wide), 2.0));
   float broad = 1.0 / (1.0 + pow(s / (1.30 * wide), 2.0));
-  float glow = L * (0.62 * exp(-hp / 0.070) * near + 0.36 * exp(-hp / 0.26) * broad + 0.14 * exp(-hp / 0.80));
-  if (ST) glow *= smoothstep(uLine.x - 30.0, uLine.x + 90.0, p.x * cssH());
-  else glow = L * (0.7 * exp(-hp / 0.03) * near + 0.16 * exp(-hp / 0.12) * broad);
+  float glow = L * (0.7 * exp(-hp / 0.03) * near + 0.16 * exp(-hp / 0.12) * broad);
+  if (ST) {
+    // The sunset grows over a third of the page's width from where the line starts (260 px on a
+    // phone), and the violet over it spans the page: the sky has no edge beside the month's name.
+    float x = p.x * cssH();
+    float warm = 0.62 * exp(-hp / 0.070) * near;
+    float violet = 0.36 * exp(-hp / 0.26) * broad + 0.14 * exp(-hp / 0.80);
+    warm *= smoothstep(uLine.x - 30.0, uLine.x - 30.0 + max(0.36 * cssW(), 260.0), x);
+    violet *= mix(0.45, 1.0, smoothstep(0.0, uLine.x + 0.45 * cssW(), x));
+    glow = L * (warm + violet);
+  }
   float base = 0.10 * exp(-hp / 0.55);
   float t = clamp(base + glow, 0.0, 1.0);
   vec3 sky = ramp5(${lab('#080b26')}, ${lab('#1b1b4c')}, ${lab('#4a2c68')}, ${lab('#bd5e74')}, ${lab('#ffbf86')}, t);
@@ -295,10 +309,17 @@ vec3 patina(vec2 p, float aspect, float px, float L) {
   float spec = pow(max(dot(n, H), 0.0), 40.0);
   float tRim = 0.05 + lit * (0.30 * diff + 0.75 * spec) * (0.85 + 0.3 * band);
   // Off the stage the rim is metal in shade, never a bright line.
-  tRim = mix(0.05 + lit * 0.09, tRim, sm);
+  float open = ST ? sm : gutter(p);
+  tRim = mix(0.05 + lit * 0.09, tRim, open);
   // Outside the coin: the dark struck plate, barely touched by the light.
   float tOut = 0.035 + lit * 0.10 * (0.9 + 0.2 * n1);
-  if (!ST) tField = min(tField, 0.36 + 0.3 * offStage(p));
+  // Behind text the metal's shade is whole and its lit marks are held back: a soft knee, never a
+  // flat cut.
+  if (!ST) {
+    float knee = mix(0.22, 0.50, open);
+    float room = mix(0.20, 0.35, open);
+    if (tField > knee) tField = knee + room * (1.0 - exp((knee - tField) / room));
+  }
   float t = field * tField + inRim * tRim + outside * tOut;
   // The field's foot sits in a little shadow where it meets the rim; a shadow falls beyond the rim.
   t *= mix(1.0, 0.5, field * exp(-(inner - c.r) / (6.0 * px)));
@@ -308,7 +329,7 @@ vec3 patina(vec2 p, float aspect, float px, float L) {
   float groove = exp(-pow((c.r - (inner - 58.0 * px)) / (1.6 * px), 2.0));
   float foot = field * exp(-(inner - c.r) / (3.0 * px));
   float worn = smoothstep(-0.2, 0.3, n1 + 0.45 * gnoise(vec2(th * c.R / px / 60.0, 1.7)));
-  float verd = clamp((groove * 0.95 + foot * 0.7) * worn, 0.0, 1.0) * sm;
+  float verd = clamp((groove * 0.95 + foot * 0.7) * worn, 0.0, 1.0) * (ST ? sm : open * open * open);
   vec3 green = mix(${lab('#14342c')}, ${lab('#4a9c83')}, clamp(0.2 + 1.4 * lit, 0.0, 1.0));
   col = mix(col, green, verd * (0.3 + 0.6 * L));
   return col;
