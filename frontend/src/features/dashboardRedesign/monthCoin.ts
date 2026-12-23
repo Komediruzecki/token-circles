@@ -43,6 +43,7 @@ export function rollIn(c: CoinParts, line: HTMLElement, today: number, delay: nu
     })
   }
   const host = c.box.parentElement!
+  if (typeof host.animate !== 'function') return Promise.resolve()
   return host.animate(frames, { duration: 540, delay, easing: 'cubic-bezier(0.23, 1, 0.32, 1)' })
     .finished
 }

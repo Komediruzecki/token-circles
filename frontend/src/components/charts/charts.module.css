@@ -604,37 +604,45 @@
   fill: transparent;
 }
 .stk0 {
-  stop-color: var(--stk-0, #3a3a3a);
+  stop-color: var(--stk-0);
 }
 .stk1 {
-  stop-color: var(--stk-1, #d8d8d8);
+  stop-color: var(--stk-1);
 }
 .stk2 {
-  stop-color: var(--stk-2, #a8a8a8);
+  stop-color: var(--stk-2);
 }
 .stk3 {
-  stop-color: var(--stk-3, #6f6f6f);
+  stop-color: var(--stk-3);
 }
 .stk4 {
-  stop-color: var(--stk-4, #2a2a2a);
+  stop-color: var(--stk-4);
 }
 .face0 {
-  stop-color: var(--face-0, #fff);
+  stop-color: var(--face-0);
 }
 .face1 {
-  stop-color: var(--face-1, #c8c8c8);
+  stop-color: var(--face-1);
 }
 .face2 {
-  stop-color: var(--face-2, #8a8a8a);
+  stop-color: var(--face-2);
 }
 .stackSeam {
   fill: none;
-  stroke: var(--stk-seam, rgba(0, 0, 0, 0.5));
+  stroke: var(--stk-seam);
   stroke-width: 0.9px;
+}
+.shadow0 {
+  stop-color: var(--stk-shadow);
+  stop-opacity: 0.42;
+}
+.shadow1 {
+  stop-color: var(--stk-shadow);
+  stop-opacity: 0;
 }
 .stackRing {
   fill: none;
-  stroke: var(--face-ring, rgba(0, 0, 0, 0.3));
+  stroke: var(--face-ring);
   stroke-width: 0.8px;
 }
 .stackMuted {
@@ -646,14 +654,14 @@
 
 /* Prototype: under a look, ranked bars and the day cells are the look's metal. */
 :global([data-look]) .rankedTrack {
-  background: color-mix(in oklab, var(--stk-0, #333) 40%, var(--surface-hover));
-  box-shadow: inset 0 1px 1px rgba(0, 0, 0, 0.3);
+  background: color-mix(in oklab, var(--stk-0) 40%, var(--surface-hover));
+  box-shadow: inset 0 1px 1px var(--lk-track-shade);
 }
 :global([data-look]) .rankedFill {
   background:
-    linear-gradient(90deg, transparent calc(100% - 7px), rgba(255, 255, 255, 0.55)),
+    linear-gradient(90deg, transparent calc(100% - 7px), var(--lk-edge-glint)),
     linear-gradient(180deg, var(--face-0) 0%, var(--stk-1) 28%, var(--stk-2) 66%, var(--stk-3) 100%);
-  box-shadow: inset 0 -1px 0 rgba(0, 0, 0, 0.22);
+  box-shadow: inset 0 -1px 0 var(--lk-inset-shade);
 }
 :global([data-look]) .heatLevel1 {
   background: linear-gradient(
@@ -679,7 +687,7 @@
 :global([data-look]) .heatLevel4 {
   background: linear-gradient(180deg, var(--face-0), var(--stk-2) 55%, var(--stk-3));
   box-shadow: inset 0 0 0 0.5px var(--stk-3);
-  color: var(--lk-metal-ink, #111);
+  color: var(--lk-metal-ink);
 }
 /* On paper the older months fade toward the paper instead of darkening. */
 :global([data-look='patina-light']) .stackMuted {

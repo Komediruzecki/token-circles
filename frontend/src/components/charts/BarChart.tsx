@@ -121,7 +121,9 @@ export default function BarChart(props: BarChartProps) {
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
     const layer = svgRef.parentElement?.querySelector('[data-stack-layer]')
     if (!layer) return
-    const stacks = [...layer.querySelectorAll<SVGSVGElement>('[data-stack]')]
+    const stacks = [...layer.querySelectorAll<SVGSVGElement>('[data-stack]')].filter(
+      (el) => typeof el.animate === 'function'
+    )
     stacks.forEach((el, i) => {
       const rise = el.getBoundingClientRect().height
       el.animate([{ transform: `translateY(${rise}px)` }, { transform: 'translateY(0)' }], {
@@ -290,8 +292,8 @@ export default function BarChart(props: BarChartProps) {
                 <stop offset="1" class={styles.stk4} />
               </linearGradient>
               <radialGradient id={`${gid}-shadow`}>
-                <stop offset="0" stop-color="#000" stop-opacity="0.42" />
-                <stop offset="1" stop-color="#000" stop-opacity="0" />
+                <stop offset="0" class={styles.shadow0} />
+                <stop offset="1" class={styles.shadow1} />
               </radialGradient>
               <radialGradient id={`${gid}-face`} cx="0.38" cy="0.32" r="0.8">
                 <stop offset="0" class={styles.face0} />

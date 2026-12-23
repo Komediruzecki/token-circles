@@ -58,7 +58,7 @@ export function installDialogLight(): () => void {
         detail: { x: cx / window.innerWidth, y: cy / window.innerHeight, on: true },
       })
     )
-    if (!root.hasAttribute('data-look') || reduce.matches) return
+    if (!root.hasAttribute('data-look') || reduce.matches || typeof d.animate !== 'function') return
     if (window.performance.now() - tapAt > 900) return
     // A drawer pinned to an edge already slides; it keeps that.
     const edge =

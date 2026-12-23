@@ -84,7 +84,7 @@ let running: Animation | null = null
 
 /** Runs the look's traveller along the line once. Returns null when nothing may move now. */
 export function runTraveller(line: HTMLElement, opts: RunOptions = {}): Animation | null {
-  if (reducedMotion() || document.hidden) return null
+  if (reducedMotion() || document.hidden || typeof line.animate !== 'function') return null
   if (running && !opts.stay) return null
   const width = line.clientWidth
   if (width < 40) return null

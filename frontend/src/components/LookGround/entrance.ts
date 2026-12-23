@@ -22,6 +22,7 @@ export function playEntrance(): void {
   if (reducedMotion() || !document.documentElement.hasAttribute('data-look')) return
   const vh = window.innerHeight
   const cards = [...document.querySelectorAll<HTMLElement>(CARDS)].filter((el) => {
+    if (typeof el.animate !== 'function') return false
     if (el.parentElement?.closest(CARDS)) return false
     const r = el.getBoundingClientRect()
     return r.width > 0 && r.top < vh && r.bottom > 0

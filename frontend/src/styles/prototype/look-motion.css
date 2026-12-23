@@ -158,6 +158,14 @@
       no-repeat;
 }
 
+/* Shades the coin stacks and metal bars use (the charts module holds no literal colours). */
+[data-look] {
+  --stk-shadow: #000;
+  --lk-edge-glint: rgba(255, 255, 255, 0.55);
+  --lk-inset-shade: rgba(0, 0, 0, 0.22);
+  --lk-track-shade: rgba(0, 0, 0, 0.3);
+}
+
 /* A look change is one picture opening as a circle: nothing keeps its own view-transition name. */
 .lk-switching * {
   view-transition-name: none !important;
