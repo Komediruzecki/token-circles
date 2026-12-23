@@ -1819,7 +1819,7 @@ export async function restoreBackup(
         proposed_from_account_id: accountMap.get(Number(row.proposed_from_account_id)) ?? null,
         proposed_to_account_id: accountMap.get(Number(row.proposed_to_account_id)) ?? null,
         detail: waitsAtCheck(row)
-          ? remapCheckedPeriodDetail(row.detail, accountMap)
+          ? remapCheckedPeriodDetail(row.detail, accountMap, transactionMap)
           : remapReviewDetail(row.detail, accountMap, categoryMap),
       };
     });

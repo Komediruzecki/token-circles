@@ -123,7 +123,7 @@ describe('rows waiting at a balance check, through MCP', () => {
       }),
     ]);
     const none = unwrap(await call('list_rows_waiting_at_checks', { accountId: everyday + 1 }));
-    expect(none).toEqual({ total: 0, items: [], checks: [] });
+    expect(none).toEqual({ total: 0, items: [], checks: [], accounts: [] });
   });
 
   it('import_rows_waiting_at_checks runs as a dry run, then asks before it changes a check', async () => {

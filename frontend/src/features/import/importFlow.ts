@@ -485,7 +485,8 @@ export function waitingOf(value: unknown): CheckedPeriodList | null {
   const list = value as Partial<CheckedPeriodList>
   if (!Array.isArray(list.items) || !Array.isArray(list.checks)) return null
   const total = typeof list.total === 'number' ? list.total : list.items.length
-  return total > 0 ? { total, items: list.items, checks: list.checks } : null
+  const accounts = Array.isArray(list.accounts) ? list.accounts : []
+  return total > 0 ? { total, items: list.items, checks: list.checks, accounts } : null
 }
 
 /** What the page says when a finding asks for a change it does not make. */

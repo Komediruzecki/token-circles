@@ -34,12 +34,15 @@ const waitingAt = (id: number, accountId: number, account: string): CheckedPerio
   reason: '',
   checks: [{ account_id: accountId, account, as_of_date: '2026-11-30' }],
   created_at: '2026-12-01T08:00:00Z',
+  twin: null,
+  effect: -2.5,
 })
 
 const waiting: CheckedPeriodList = {
   total: 2,
   checks: [],
   items: [waitingAt(1, 3, 'Everyday'), waitingAt(2, 3, 'Everyday')],
+  accounts: [],
 }
 
 // The page reads the profile list through the read it shares with App (core/profileList.ts).

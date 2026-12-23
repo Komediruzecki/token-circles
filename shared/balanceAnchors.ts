@@ -1466,6 +1466,121 @@ export function checkChangeRefusal(
   return { error: checkChangeMessage(checked), code: ANCHOR_CHECK_CHANGES, changes };
 }
 
+// ---- Moving a check with the rows it was missing (6.1.0) ---------------------------------------
+
+/** The code a move refused for a check the person did not type answers with. */
+export const CHECK_NOT_YOURS = 'check_not_yours';
+
+/** How one anchor moves when rows dated inside its checked period come in with it. */
+export interface AnchorMove {
+  anchor_id: number;
+  account_id: number;
+  as_of_date: string;
+  /** Its balance before and after. */
+  from: number;
+  to: number;
+  /** What its balance moves by. */
+  change: number;
+  /**
+   * What `rows_at_save` moves by: the effects that land in its own recorded period. Zero for an
+   * anchor whose period they don't land in, or that recorded no rows.
+   */
+  rows: number;
+}
+
+export type AnchorMovePlan =
+  | { ok: true; moves: AnchorMove[] }
+  | { ok: false; error: string; code: typeof CHECK_NOT_YOURS; anchor: AnchorLike };
+
+/** "Your 21 Dec 2026 check came from a statement, so it can't move with the rows." */
+export function checkNotYoursMessage(anchor: Pick<AnchorLike, 'as_of_date' | 'source'>): string {
+  const from = anchor.source === 'bank_api' ? 'your bank' : 'a statement';
+  return `Your ${checkDayLabel(anchor.as_of_date)} check came from ${from}, so it can't move with the rows. Import them with the check kept as it is.`;
+}
+
+/**
+ * Moving the checks with the rows a write puts in (`after`, and the `before` it takes out): the
+ * person's typed balance did not have them yet. For each effect that lands in a checked period
+ * (the period of an anchor on or before its account's last check), every anchor of that account
+ * on or after the effect's day moves by it, so no difference changes: `drift_at_save` and
+ * `accepted_at` stay as they are. The anchor whose own recorded period the effect lands in counts
+ * it in `rows_at_save`. The opening comes before every period, so it never moves. An anchor that would move and is not the
+ * person's own (source `you`) refuses the whole plan: a statement's or the bank's figure had the
+ * rows already.
+ */
+export function planCheckMove(
+  ledgers: CheckLedgers,
+  before: readonly RowEffect[],
+  after: readonly RowEffect[]
+): AnchorMovePlan {
+  const moved = new Map<number, { anchor: AnchorLike; change: number; rows: number }>();
+  const apply = (effect: RowEffect, sign: 1 | -1) => {
+    const ledger = ledgers.get(effect.accountId);
+    const sorted = ledger?.anchors ?? [];
+    const where = landingOf(sorted, effect.date);
+    if (where.at !== 'period') return;
+    const checked = lastCheckedAnchor(ledger);
+    if (checked === null || checked.as_of_date < sorted[where.index].as_of_date) return;
+    for (let index = where.index; index < sorted.length; index++) {
+      const anchor = sorted[index];
+      const entry = moved.get(anchor.id) ?? { anchor, change: 0, rows: 0 };
+      entry.change += sign * effect.delta;
+      const recorded =
+        typeof anchor.rows_at_save === 'number' && typeof anchor.rows_from === 'string';
+      if (
+        index === where.index &&
+        recorded &&
+        effect.date > anchor.rows_from! &&
+        effect.date <= anchor.as_of_date
+      ) {
+        entry.rows += sign;
+      }
+      moved.set(anchor.id, entry);
+    }
+  };
+  for (const effect of before) apply(effect, -1);
+  for (const effect of after) apply(effect, 1);
+  const moves: AnchorMove[] = [];
+  for (const { anchor, change, rows } of moved.values()) {
+    const cents = toCents(change);
+    if (Math.abs(cents) < 0.005 && rows === 0) continue;
+    if (Math.abs(cents) >= 0.005 && anchor.source !== 'you') {
+      return { ok: false, error: checkNotYoursMessage(anchor), code: CHECK_NOT_YOURS, anchor };
+    }
+    const from = toCents(Number(anchor.balance) || 0);
+    moves.push({
+      anchor_id: anchor.id,
+      account_id: anchor.account_id,
+      as_of_date: anchor.as_of_date,
+      from,
+      to: toCents(from + cents),
+      change: cents,
+      rows,
+    });
+  }
+  moves.sort((a, b) =>
+    a.as_of_date < b.as_of_date ? -1 : a.as_of_date > b.as_of_date ? 1 : a.anchor_id - b.anchor_id
+  );
+  return { ok: true, moves };
+}
+
+/** An anchor after its move: the balance and the rows it counted, nothing else. */
+export function movedAnchor<T extends AnchorLike & { updated_at?: string }>(
+  anchor: T,
+  move: AnchorMove,
+  now: string
+): T {
+  return {
+    ...anchor,
+    balance: move.to,
+    rows_at_save:
+      typeof anchor.rows_at_save === 'number'
+        ? Math.max(0, anchor.rows_at_save + move.rows)
+        : anchor.rows_at_save,
+    updated_at: now,
+  };
+}
+
 /** Whether a query string value asks to go ahead with a change to a checked period. */
 export function confirmsCheckChangeQuery(value: string | null | undefined): boolean {
   return value === 'true' || value === '1';

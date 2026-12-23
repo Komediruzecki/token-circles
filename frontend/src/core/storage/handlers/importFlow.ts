@@ -5,6 +5,8 @@ import { importedAccountTypeError } from '../../../../../shared/accountSchema'
 import {
   checkChangeRefusal,
   defaultDriftCheck,
+  movedAnchor,
+  planCheckMove,
   withRowsNow,
 } from '../../../../../shared/balanceAnchors'
 import {
@@ -15,6 +17,7 @@ import {
   checkedPeriodItemFields,
   checkedPeriodList,
   checkedPeriodPairKey,
+  NOT_WAITING,
   planEffects,
   previewWaitingList,
   readingOf,
@@ -70,7 +73,8 @@ import { localBankImportRules } from './importRules'
 import { recordStopsSoftly, rememberedRows } from './remembered'
 import { teachAfterImport } from './teach'
 import { readUploadWithin, uploadReader } from './uploadRead'
-import type { LedgerRow } from '../../../../../shared/balanceAnchors'
+import { waitingLedger } from './waitingLedger'
+import type { AnchorMove, LedgerRow } from '../../../../../shared/balanceAnchors'
 import type {
   AccountRef,
   CategoryRef,
@@ -370,6 +374,11 @@ export async function importGoogleSheet(body: unknown): Promise<Response> {
 export interface ReleaseHeld {
   sourceIds: number[]
   confirm: boolean
+  /**
+   * `move`: the checks move with the rows (shared/balanceAnchors.ts planCheckMove), so nothing
+   * asks; `keep` (the default) keeps them, under the soft lock.
+   */
+  check?: 'keep' | 'move'
 }
 
 export async function importExecute(body: unknown, release?: ReleaseHeld): Promise<Response> {
@@ -615,7 +624,28 @@ export async function importExecute(body: unknown, release?: ReleaseHeld): Promi
     // Import anyway changes a checked period only once the person says so (the soft lock), before
     // anything is written; a dry run says what it would change. As on the Worker.
     let releaseChanges: Record<string, unknown> = {}
-    if (release) {
+    let checkMoves: AnchorMove[] = []
+    if (release?.check === 'move') {
+      // The checks move with the rows, as on the Worker: no difference changes, so nothing asks.
+      const storedRows = new Map(
+        existingTxns
+          .filter((t) => typeof t.id === 'number')
+          .map((t) => [t.id as number, t as unknown as LedgerRow])
+      )
+      const { before, after } = planEffects(plan, storedRows)
+      const read = db.transaction([ANCHORS_STORE, 'accounts'])
+      const ledgers = await checksForAccounts(
+        {
+          anchors: read.objectStore(ANCHORS_STORE) as never,
+          accounts: read.objectStore('accounts'),
+        },
+        [...before, ...after].map((effect) => effect.accountId)
+      )
+      const moved = planCheckMove(ledgers, before, after)
+      if (!moved.ok) return json({ error: moved.error, code: moved.code }, 409)
+      checkMoves = moved.moves
+      releaseChanges = { check_changes: [], check_message: null, check_moves: moved.moves }
+    } else if (release) {
       const storedRows = new Map(
         existingTxns
           .filter((t) => typeof t.id === 'number')
@@ -878,6 +908,26 @@ export async function importExecute(body: unknown, release?: ReleaseHeld): Promi
         // A stored row this import links into is read again inside the write, as the Worker's
         // statements check it (shared/rowGuard.ts): when another device has changed or deleted
         // it since the plan read it, nothing of the import's rows is written.
+        // Import anyway: the held sources of the rows it settles are read again inside the write,
+        // as the Worker's batch guards on them. When another request ended their wait first,
+        // nothing is written, so a row never comes in twice.
+        if (release) {
+          const settled = new Set([
+            ...plan.rows.map((r) => r.index),
+            ...plan.linked,
+            ...plan.duplicates,
+            ...plan.booked,
+          ])
+          for (const [index, sourceId] of release.sourceIds.entries()) {
+            if (!settled.has(index)) continue
+            const held = (await sourceStore.get(sourceId)) as Record<string, unknown> | undefined
+            if (held?.profile_id !== profileId || held.status !== 'held') {
+              tx.abort()
+              await tx.done.catch(() => undefined)
+              return json({ error: 'These rows no longer wait.', code: NOT_WAITING }, 409)
+            }
+          }
+        }
         const readById = new Map(existingTxns.map((t) => [t.id as number, t]))
         for (const link of plan.links) {
           if (!link.update || 'index' in link.kept) continue
@@ -1318,6 +1368,26 @@ export async function importExecute(body: unknown, release?: ReleaseHeld): Promi
 
         const balances = new Map<number, number>()
         const missing = new Set<number>()
+        // The checks move with the rows (`check: 'move'`): each anchor by its move, and an account
+        // whose latest anchor moved by that move too, as its balance counts from it.
+        if (checkMoves.length > 0) {
+          const anchorStore = tx.objectStore(ANCHORS_STORE)
+          const latestOf = await latestAnchorDays(
+            anchorStore,
+            checkMoves.map((move) => move.account_id)
+          )
+          for (const move of checkMoves) {
+            const anchor = (await anchorStore.get(move.anchor_id)) as
+              (Record<string, unknown> & { id: number }) | undefined
+            if (!anchor || anchor.source !== 'you') continue
+            const to = Math.round((Number(anchor.balance) + move.change) * 100) / 100
+            await anchorStore.put(movedAnchor(anchor as never, { ...move, to }, now))
+            if (latestOf.get(move.account_id) === move.as_of_date) {
+              const acct = await acctStore.get(move.account_id)
+              if (acct) balances.set(move.account_id, (acct.balance as number) + move.change)
+            }
+          }
+        }
         const latest = await latestAnchorDays(
           tx.objectStore(ANCHORS_STORE),
           deltas.map((d) => d.accountId)
@@ -1377,7 +1447,11 @@ export async function importExecute(body: unknown, release?: ReleaseHeld): Promi
         ])) as TransferReviewRow | undefined
         if (item) items.push(item)
       }
-      waitingAtChecks = checkedPeriodList(items, accountNameOf)
+      waitingAtChecks = checkedPeriodList(
+        items,
+        accountNameOf,
+        items.length > 0 ? await waitingLedger(profileId, items) : null
+      )
     }
     return json({
       ...teachOutcome,

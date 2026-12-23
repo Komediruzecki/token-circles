@@ -56,6 +56,7 @@ const EMPTY_WAITING: CheckedPeriodList = {
   total: 0,
   items: [],
   checks: [],
+  accounts: [],
 }
 
 function rowAccountLabel(row: TransferReviewRowView): string {

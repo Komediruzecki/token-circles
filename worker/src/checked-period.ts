@@ -5,8 +5,8 @@
  */
 import * as db from './db';
 import { executeImport } from './routes/imports';
-import { ANCHOR_CHECK_CHANGES } from '../../shared/balanceAnchors';
-import type { AnchorChange } from '../../shared/balanceAnchors';
+import { ANCHOR_CHECK_CHANGES, CHECK_NOT_YOURS } from '../../shared/balanceAnchors';
+import type { AnchorChange, AnchorMove } from '../../shared/balanceAnchors';
 import {
   CHECKED_PERIOD_MESSAGES,
   checkedPeriodList,
@@ -14,6 +14,7 @@ import {
   countOutcomes,
   emptyCheckedPeriodResult,
   listForAccount,
+  NOT_WAITING,
   readCheckedPeriodDetail,
   REPLAY_MAPPING,
   replayGroups,
@@ -26,6 +27,7 @@ import type {
   HeldSource,
   ReplayItem,
 } from '../../shared/checkedPeriod';
+import { waitingLedger } from './waiting-ledger';
 import { ROWS_CHANGED } from '../../shared/rowGuard';
 import type { SourceConnection } from '../../shared/transactionSources';
 import type { TransferReviewRow } from '../../shared/transferReviews';
@@ -63,7 +65,12 @@ export async function listCheckedPeriod(
   pid: number,
   accountId: number | null
 ): Promise<CheckedPeriodList> {
-  const list = checkedPeriodList(await openItems(DB, pid), await accountNames(DB, pid));
+  const items = await openItems(DB, pid);
+  const list = checkedPeriodList(
+    items,
+    await accountNames(DB, pid),
+    await waitingLedger(DB, pid, items)
+  );
   return accountId === null ? list : listForAccount(list, accountId);
 }
 
@@ -106,7 +113,8 @@ function runGroup(
   group: readonly ReplayItem[],
   dryRun: boolean,
   confirm: boolean,
-  timeZone: string
+  timeZone: string,
+  check: CheckedPeriodRequest['check']
 ) {
   const rows = replayRows(group);
   const [first] = group;
@@ -135,7 +143,7 @@ function runGroup(
     categoryGuesses: reading.statement ? rows.map((row) => row.categoryGuess) : null,
     categoryChoices: rows.map((row) => row.categoryChoice),
     dryRun,
-    release: { sourceIds: group.map((item) => item.source.id), confirm },
+    release: { sourceIds: group.map((item) => item.source.id), confirm, check },
   });
 }
 
@@ -169,12 +177,22 @@ export async function importCheckedPeriod(
     ready.push({ review, source, detail: readCheckedPeriodDetail(review.detail) });
   }
   const groups = replayGroups(ready);
+  // Moving the checks with the rows: refused as a whole, before anything is written, when a check
+  // that would move is not the person's own.
+  if (request.check === 'move') {
+    for (const group of groups) {
+      const preview = await runGroup(DB, pid, group, true, false, timeZone, 'move');
+      if (preview.status === 409 && preview.body.code === CHECK_NOT_YOURS) {
+        return { status: 409, body: { ...preview.body } };
+      }
+    }
+  }
   // The soft lock over the whole request first: a dry run of every group.
-  if (!request.dryRun && !request.confirm) {
+  if (request.check !== 'move' && !request.dryRun && !request.confirm) {
     const changes: AnchorChange[] = [];
     let message: string | null = null;
     for (const group of groups) {
-      const preview = await runGroup(DB, pid, group, true, false, timeZone);
+      const preview = await runGroup(DB, pid, group, true, false, timeZone, 'keep');
       if (preview.status !== 200) continue;
       changes.push(...((preview.body.check_changes as AnchorChange[] | undefined) ?? []));
       if (message === null && typeof preview.body.check_message === 'string') {
@@ -186,9 +204,31 @@ export async function importCheckedPeriod(
     }
   }
   const changes: AnchorChange[] = [];
+  const moves: AnchorMove[] = [];
   for (const group of groups) {
-    const ran = await runGroup(DB, pid, group, request.dryRun, request.confirm, timeZone);
-    if (ran.status === 409 && ran.body.code === ANCHOR_CHECK_CHANGES) {
+    const ran = await runGroup(
+      DB,
+      pid,
+      group,
+      request.dryRun,
+      request.confirm,
+      timeZone,
+      request.check
+    );
+    if (ran.status === 409 && ran.body.code === NOT_WAITING) {
+      // Another request ended their wait first: nothing of this group was written.
+      for (const item of group) {
+        result.refused.push({
+          id: item.review.id,
+          error: CHECKED_PERIOD_MESSAGES.notOpen(item.review.id),
+        });
+      }
+      continue;
+    }
+    if (
+      ran.status === 409 &&
+      (ran.body.code === ANCHOR_CHECK_CHANGES || ran.body.code === CHECK_NOT_YOURS)
+    ) {
       // The data changed since the check above: nothing of this group was written.
       for (const item of group)
         result.refused.push({ id: item.review.id, error: String(ran.body.error) });
@@ -200,6 +240,7 @@ export async function importCheckedPeriod(
       continue;
     }
     changes.push(...((ran.body.check_changes as AnchorChange[] | undefined) ?? []));
+    moves.push(...((ran.body.check_moves as AnchorMove[] | undefined) ?? []));
     const imported = indicesOf(ran.body.imported_indices);
     const linked = indicesOf(ran.body.linked_indices);
     // A row the app holds already, or one that booked a pending row it holds: its wait ends.
@@ -231,7 +272,39 @@ export async function importCheckedPeriod(
   }
   const body: CheckedPeriodResult & { check_changes?: AnchorChange[] } = countOutcomes(result);
   if (request.dryRun) body.check_changes = changes;
+  if (request.check === 'move') body.check_moves = moves;
+  body.balances = await balancesOf(DB, pid, items);
   return { status: 200, body };
+}
+
+/** The balance of each account the items touch, as it is now. */
+async function balancesOf(
+  DB: D1Database,
+  pid: number,
+  items: readonly TransferReviewRow[]
+): Promise<NonNullable<CheckedPeriodResult['balances']>> {
+  const ids = [
+    ...new Set(
+      items.flatMap((item) =>
+        [item.proposed_from_account_id, item.proposed_to_account_id].filter(
+          (id): id is number => typeof id === 'number'
+        )
+      )
+    ),
+  ];
+  if (ids.length === 0) return [];
+  const rows = await db.all<{ id: number; name: string; balance: number }>(
+    DB,
+    `SELECT id, name, balance FROM accounts
+      WHERE profile_id = ? AND id IN (SELECT value FROM json_each(?)) ORDER BY id`,
+    pid,
+    JSON.stringify(ids)
+  );
+  return rows.map((row) => ({
+    account_id: row.id,
+    account: row.name,
+    balance: Math.round((Number(row.balance) || 0) * 100) / 100,
+  }));
 }
 
 /**

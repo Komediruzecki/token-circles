@@ -170,6 +170,8 @@ const CHECKED_PERIOD_WAITING: CheckedPeriodList = {
       reason: 'Dated on or before your 28 Feb 2026 check on Checking.',
       checks: [{ account_id: 1, account: 'Checking', as_of_date: '2026-02-28' }],
       created_at: '2026-03-01T10:00:00Z',
+      twin: null,
+      effect: -6.5,
     },
   ],
   checks: [
@@ -182,9 +184,10 @@ const CHECKED_PERIOD_WAITING: CheckedPeriodList = {
       message: '1 row waits at your 28 Feb 2026 check on Checking.',
     },
   ],
+  accounts: [],
 }
 
-const EMPTY_WAITING: CheckedPeriodList = { total: 0, items: [], checks: [] }
+const EMPTY_WAITING: CheckedPeriodList = { total: 0, items: [], checks: [], accounts: [] }
 
 describe('TransferReviews page', () => {
   let host: HTMLDivElement

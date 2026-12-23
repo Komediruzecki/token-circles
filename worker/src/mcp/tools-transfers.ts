@@ -161,6 +161,7 @@ function waitingRequest(args: {
   asOfDate?: string;
   dryRun: boolean;
   confirmCheckChange?: boolean;
+  check?: 'keep' | 'move';
 }) {
   const request = readCheckedPeriodRequest({
     ids: args.ids,
@@ -168,6 +169,7 @@ function waitingRequest(args: {
     as_of_date: args.asOfDate,
     dryRun: args.dryRun,
     confirmCheckChange: args.confirmCheckChange === true,
+    check: args.check,
   });
   if (!request.ok) throw new HttpError(400, Object.values(request.fields).join(' '));
   return request.value;
@@ -177,7 +179,7 @@ defineTool({
   name: 'list_rows_waiting_at_checks',
   title: 'List rows waiting at a balance check',
   description:
-    "Rows an import left out because they are dated inside a checked period: after an account's first check and on or before its latest check that matched the count or was accepted, so importing them would change a check. Each row names its date, description, amount, accounts and the checks it waits at; the checks list says how many rows wait at each. Nothing of these rows is in the balances until import_rows_waiting_at_checks imports them, or skip_rows_waiting_at_checks skips them for good. accountId lists only the rows waiting at that account's checks.",
+    "Rows an import left out because they are dated inside a checked period: after an account's first check and on or before its latest check that matched the count or was accepted, so importing them would change a check. Each row names its date, description, amount, accounts and the checks it waits at, what it does to that account's balance (effect), and a transaction already in the app it may be (twin). The checks list says how many rows wait at each; the accounts list gives each account's balance now, its checks from the earliest waiting row on, and whether moving them can be asked (asks: every one of them is the person's own). Nothing of these rows is in the balances until import_rows_waiting_at_checks imports them, or skip_rows_waiting_at_checks skips them for good. accountId lists only the rows waiting at that account's checks.",
   scope: 'read',
   input: z
     .object({
@@ -193,7 +195,7 @@ defineTool({
   name: 'import_rows_waiting_at_checks',
   title: 'Import rows waiting at a balance check anyway',
   description:
-    'Import rows from list_rows_waiting_at_checks, by ids, or every row waiting at one account\'s checks (accountId, with asOfDate for one check). Each row is planned again against the data of today, as its import read it: it may link with a stored row as the other record of a transfer, or turn out to be in the app already. Importing changes the checks the rows are dated in: without confirmCheckChange the call refuses with the change in words, such as "This changes your 30 Nov 2026 check by 12.40. Change it anyway?", and a dry run lists every check change it would make. Send confirmCheckChange: true to go ahead. The counts are of the rows acted on. Runs as a dry run unless dryRun is false.',
+    "Import rows from list_rows_waiting_at_checks, by ids, or every row waiting at one account's checks (accountId, with asOfDate for one check). Each row is planned again against the data of today, as its import read it: it may link with a stored row as the other record of a transfer, or turn out to be in the app already. Before choosing check, ask the person what their bank shows now, and offer the two balances: the account's balance now (check: keep) and that plus the rows' effects (check: move). check: move is for rows their typed balance did not have yet: every check on or after the rows' day moves with them, no difference changes and nothing asks; it is refused when a check that would move came from a statement or their bank. check: keep (the default) is for rows the balance had already: importing changes the checks' differences, so without confirmCheckChange the call refuses with the change in words, such as \"This changes your 30 Nov 2026 check by 12.40. Change it anyway?\". A row with a twin may be a payment that is in the app already: ask before importing it, and skip it if it is. A dry run lists every check change or move it would make. The answer gives each account's balance after. The counts are of the rows acted on. Runs as a dry run unless dryRun is false.",
   scope: 'import',
   input: z
     .object({
@@ -202,7 +204,13 @@ defineTool({
       confirmCheckChange: z
         .boolean()
         .default(false)
-        .describe('Go ahead although importing changes a balance check.'),
+        .describe('With check: keep, go ahead although importing changes a balance check.'),
+      check: z
+        .enum(['keep', 'move'])
+        .default('keep')
+        .describe(
+          "keep: the checks stay as they are and their differences change. move: the checks move with the rows, for rows the person's typed balance did not have yet."
+        ),
       dryRun: z.boolean().default(true).describe('Show what importing does without doing it.'),
     })
     .strict(),
