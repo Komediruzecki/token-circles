@@ -10,8 +10,11 @@ export type ApiProfileScope = 'none' | 'active' | 'household'
  * A's next read filled its page with B's rows under A's profile's name.
  *
  * So this module keeps the tab's own two values in memory, and is the only code that changes them
- * (`openProfile`, `setProfileSelection`, `forgetProfile`, `rememberProfile`, `dropProfiles`,
- * `followProfileIds`).
+ * (`openProfile`, `setProfileSelection`, `forgetProfile`, `rememberProfile`, `keepProfilesIn`,
+ * `dropProfiles`, `followProfileIds`). A choice (the profile menu, the household ticks, a profile
+ * created, restored or seeded) writes both keys from this tab; a repair after the profile list
+ * came in (`keepProfilesIn`) only drops from them the ids the list no longer has, so the pair in
+ * localStorage always comes from one tab's one choice.
  * Each writes memory and localStorage together. localStorage keeps the last choice made in any
  * tab: a new tab and a reload start from it. The reads below answer from memory once this tab has
  * opened a profile, and from localStorage until then, which is how the many unit tests that set
@@ -80,6 +83,18 @@ function write(key: string, value: string | null): void {
   } catch {
     // Storage refused (private mode, full): this tab keeps its own values all the same.
   }
+}
+
+/**
+ * The last choice is this tab's choice now: both keys, from this tab's own values. The pair in
+ * localStorage always comes from one tab's one choice. Written one key at a time, a tab's
+ * selection beside another tab's open profile made a reload read two profiles' rows under one
+ * name.
+ */
+function writeChoice(): void {
+  if (openedId === null) return
+  write(CURRENT_PROFILE_ID_KEY, String(openedId))
+  write(SELECTED_PROFILE_IDS_KEY, JSON.stringify(openedSelection ?? []))
 }
 
 function currentMode(): string | null {
@@ -162,7 +177,7 @@ export function storedProfileSelection(storage?: Pick<Storage, 'getItem'>): numb
 /**
  * Open `id` in this tab: where its writes land from now on. `selection` sets the household with
  * it; left out, the tab keeps the one it has (the last choice's, read once, before it had one).
- * The last choice is kept for a new tab and a reload.
+ * A choice: both keys are this tab's last choice, for a new tab and a reload.
  */
 export function openProfile(id: number, selection?: readonly number[]): void {
   const opened = positiveInteger(id)
@@ -171,10 +186,10 @@ export function openProfile(id: number, selection?: readonly number[]): void {
     openedSelection = readSelection(localStorage)
   }
   if (carriedAcrossModes()) openedSelection = []
+  if (selection !== undefined) openedSelection = uniqueIds(selection)
   openedMode = currentMode()
   openedId = opened
-  write(CURRENT_PROFILE_ID_KEY, String(opened))
-  if (selection !== undefined) setProfileSelection(selection)
+  writeChoice()
 }
 
 /**
@@ -198,8 +213,8 @@ export function rememberProfile(id: number, selection?: readonly number[]): void
 
 /**
  * The profiles this tab's household reads cover, as picked in the profile menu or Settings >
- * Household. Kept for a new tab and a reload as well. The active profile is added at read time
- * (`householdProfileIds`).
+ * Household. A choice: both keys are this tab's last choice, for a new tab and a reload. The
+ * active profile is added at read time (`householdProfileIds`).
  */
 export function setProfileSelection(ids: readonly number[]): void {
   stamp()
@@ -211,7 +226,40 @@ export function setProfileSelection(ids: readonly number[]): void {
     // the tab's two values come from one choice.
     openedId = readActive(localStorage)
   }
-  write(SELECTED_PROFILE_IDS_KEY, JSON.stringify(next))
+  if (openedId !== null) writeChoice()
+  else write(SELECTED_PROFILE_IDS_KEY, JSON.stringify(next))
+}
+
+/**
+ * The profile list came in with the profiles `existing`: a repair, no choice. This tab keeps only
+ * those in its household (or `selection`, the household App repaired from them), and opens `open`
+ * when the profile it had open went. The last choice in localStorage stays whole, another tab's as
+ * much as this one's: only the ids the list no longer has are dropped from it. When its open
+ * profile is gone, or is the one this tab has open, the pair becomes this tab's.
+ */
+export function keepProfilesIn(
+  existing: readonly number[],
+  repair: { open?: number; selection?: readonly number[] } = {}
+): void {
+  const kept = new Set(uniqueIds(existing))
+  const instead = repair.open === undefined ? null : positiveInteger(repair.open)
+  if (instead !== null) {
+    if (openedSelection === null) openedSelection = readSelection(localStorage)
+    openedId = instead
+    openedMode = currentMode()
+  }
+  if (repair.selection !== undefined && openedId !== null) {
+    openedSelection = uniqueIds(repair.selection)
+  }
+  if (openedSelection !== null) openedSelection = openedSelection.filter((id) => kept.has(id))
+  const stored = readActive(localStorage)
+  if (stored === null || !kept.has(stored) || stored === openedId) {
+    writeChoice()
+    return
+  }
+  const storedSelection = readSelection(localStorage)
+  const left = storedSelection.filter((id) => kept.has(id))
+  if (left.length !== storedSelection.length) write(SELECTED_PROFILE_IDS_KEY, JSON.stringify(left))
 }
 
 /**

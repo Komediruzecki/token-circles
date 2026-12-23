@@ -126,6 +126,68 @@ async function signInAgainAndDelete(ctx: BrowserContext, email: string): Promise
   await deleteAccount(ctx, email)
 }
 
+/**
+ * Tab A shows `mine`, tab B switches to `theirs` and closes, and A reads its profile list again
+ * after a rename there: a repair, no choice. A new tab opens B's choice whole, `theirs` alone. Then
+ * A ticks both profiles in its household, a choice: the next new tab opens A's pair whole.
+ */
+async function lastChoiceStaysWhole(
+  ctx: BrowserContext,
+  mine: { id: number; name: string },
+  theirs: { id: number; name: string }
+): Promise<void> {
+  const tabA = await ctx.newPage()
+  await tabA.goto(`${E2E_BASE}/#transactions`, { waitUntil: 'domcontentloaded' })
+  await expect(chip(tabA)).toHaveAccessibleName(new RegExp(mine.name), { timeout: 45_000 })
+  const tabB = await ctx.newPage()
+  await tabB.goto(`${E2E_BASE}/#transactions`, { waitUntil: 'domcontentloaded' })
+  await expect(chip(tabB)).toHaveAccessibleName(new RegExp(mine.name), { timeout: 45_000 })
+  await switchTo(tabB, theirs.id, theirs.name)
+  await tabB.close()
+
+  // A renames its profile, and reads its own list again.
+  await viaApp(tabA, 'PUT', `/api/profiles/${mine.id}`, { name: `${mine.name} Renamed` })
+  await expect
+    .poll(
+      () =>
+        tabA.evaluate(async () => {
+          const spec = '/src/core/appStore.ts'
+          const mod = (await import(/* @vite-ignore */ spec)) as {
+            getProfiles: () => Array<{ name: string }>
+          }
+          return mod.getProfiles().map((profile) => profile.name)
+        }),
+      { timeout: 15_000 }
+    )
+    .toContain(`${mine.name} Renamed`)
+  expect(await scopeOf(tabA)).toEqual({ active: mine.id, household: [mine.id] })
+
+  // B's choice, whole: a reload of B or a new tab reads `theirs` alone.
+  const tabC = await ctx.newPage()
+  await tabC.goto(`${E2E_BASE}/#transactions`, { waitUntil: 'domcontentloaded' })
+  await expect(chip(tabC)).toHaveAccessibleName(new RegExp(theirs.name), { timeout: 45_000 })
+  expect(await scopeOf(tabC)).toEqual({ active: theirs.id, household: [theirs.id] })
+  await tabC.close()
+
+  // A ticks both, as Settings > Household does: a choice, A's pair.
+  await tabA.evaluate(
+    async (ids) => {
+      const spec = '/src/core/apiProfileScope.ts'
+      const mod = (await import(/* @vite-ignore */ spec)) as {
+        setProfileSelection: (ids: number[]) => void
+      }
+      mod.setProfileSelection(ids)
+    },
+    [mine.id, theirs.id]
+  )
+  const tabD = await ctx.newPage()
+  await tabD.goto(`${E2E_BASE}/#transactions`, { waitUntil: 'domcontentloaded' })
+  await expect(chip(tabD)).toBeVisible({ timeout: 45_000 })
+  await expect
+    .poll(() => scopeOf(tabD), { timeout: 15_000 })
+    .toEqual({ active: mine.id, household: [mine.id, theirs.id] })
+}
+
 async function freshContext(browser: Browser): Promise<BrowserContext> {
   return browser.newContext({ baseURL: E2E_BASE, storageState: { cookies: [], origins: [] } })
 }
@@ -276,6 +338,39 @@ test.describe('two tabs on two profiles, signed in', () => {
       await expect(chip(tabA)).toHaveAccessibleName(/Birch Sample/, { timeout: 20_000 })
       expect(await scopeOf(tabA)).toEqual({ active: birch, household: [birch] })
       await expect.poll(() => shownCurrency(tabA)).toBe('HUF')
+    } finally {
+      await deleteAccount(ctx, account.email)
+      await ctx.close()
+    }
+  })
+
+  test("a list read again in tab A leaves tab B's last choice whole: B's reload and a new tab read B's profile alone", async ({
+    browser,
+  }) => {
+    test.setTimeout(150_000)
+    const ctx = await freshContext(browser)
+    const account = await signUpAndIn(ctx)
+    try {
+      const { pine, birch } = await twoProfiles(ctx)
+      const flags = onboardingDecided([account.id])
+      await ctx.addInitScript(
+        ({ id, flags }) => {
+          if (localStorage.getItem('tc-spec-started') === null) {
+            localStorage.setItem('tc-spec-started', '1')
+            localStorage.setItem('finance_storage_mode', 'self-hosted')
+            localStorage.setItem('darkMode', 'false')
+            localStorage.setItem('currentProfileId', String(id))
+            localStorage.setItem('selectedProfileIds', JSON.stringify([id]))
+            for (const [key, value] of flags) localStorage.setItem(key, value)
+          }
+        },
+        { id: pine, flags }
+      )
+      await lastChoiceStaysWhole(
+        ctx,
+        { id: pine, name: 'Pine Sample' },
+        { id: birch, name: 'Birch Sample' }
+      )
     } finally {
       await deleteAccount(ctx, account.email)
       await ctx.close()
@@ -579,6 +674,29 @@ test.describe('two tabs on two profiles, local-first', () => {
       await tabA.reload({ waitUntil: 'domcontentloaded' })
       await expect(chip(tabA)).toHaveAccessibleName(new RegExp(theirs.name), { timeout: 30_000 })
       expect(await scopeOf(tabA)).toEqual({ active: theirs.id, household: [theirs.id] })
+    } finally {
+      await ctx.close()
+    }
+  })
+
+  test("a list read again in tab A leaves tab B's last choice whole: B's reload and a new tab read B's profile alone", async ({
+    browser,
+  }) => {
+    test.setTimeout(180_000)
+    const ctx = await localContext(browser)
+    try {
+      const first = await ctx.newPage()
+      await openLocal(first)
+      const profiles = await viaApp<Array<{ id: number; name: string }>>(
+        first,
+        'GET',
+        '/api/profiles?counts=0'
+      )
+      const { active } = await scopeOf(first)
+      const mine = profiles.find((profile) => profile.id === active)!
+      const theirs = profiles.find((profile) => profile.id !== active)!
+      await first.close()
+      await lastChoiceStaysWhole(ctx, mine, theirs)
     } finally {
       await ctx.close()
     }
