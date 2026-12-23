@@ -485,3 +485,21 @@
     0 0 0 0.5px var(--stk-3),
     0 1px 2px rgba(0, 0, 0, 0.4);
 }
+
+/* ---- Patina light: warm paper in daylight, copper on it -------------------------------------- */
+[data-look='patina-light'] :is([class*='_rankedTrack_'], [class*='_track_']) {
+  background: #eadccf;
+  box-shadow: none;
+}
+[data-look='patina-light'] :is([class*='_rankedFill_'], [class*='_track_'] > i) {
+  background: linear-gradient(180deg, #d98d55 0%, #c9783f 42%, #a9562a 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 236, 214, 0.55);
+}
+[data-look='patina-light'] [class*='_rowSelected_'] {
+  background: #f6e9dd;
+}
+/* A switch that is on is copper. */
+[data-look='patina-light']
+  :is([role='switch'][aria-checked='true'], input[type='checkbox']:checked) {
+  accent-color: #b5683a;
+}
